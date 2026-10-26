@@ -1260,8 +1260,8 @@ func (w *Wiki) handleDag(ctx context.Context, req DagRequest) (DagResponse, erro
 	for _, res := range resolutions {
 		dagRes = append(dagRes, DagResolution{
 			ResolverPubkey: res.ResolverPubkey,
-			RevisionID:      res.RevisionID,
-			ResolvedAt:      res.ResolvedAt,
+			RevisionID:     res.RevisionID,
+			ResolvedAt:     res.ResolvedAt,
 		})
 	}
 	return DagResponse{Nodes: nodes, Edges: edges, Resolutions: dagRes}, nil
@@ -1297,7 +1297,7 @@ func (w *Wiki) handleAcceptVersion(ctx context.Context, req AcceptVersionRequest
 		// an immediate recalculation or broadcast. Same pseudo-evidence
 		// convention the live path uses (ADR 0038): the mapped lean at
 		// the override strength.
-		if err := w.wotStore.SaveSelfRating(ctx, "", rev.AuthorPubkey, wot.FromLean(trust, wot.OverrideMass)); err != nil {
+		if err := w.wotStore.SaveSelfRating(ctx, "", rev.AuthorPubkey, wot.FromLean(trust, wot.OverrideMass), time.Now()); err != nil {
 			return AcceptVersionResponse{}, fmt.Errorf("wiki: save trust: %w", err)
 		}
 	}

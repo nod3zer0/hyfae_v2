@@ -194,7 +194,7 @@ type CreateRequest struct {
 // wire — the standard successful-but-unpublished result every write op
 // here carries when the network send fails.
 type CreateResponse struct {
-	Note     repository.CommunityNote `json:"note"`
+	Note      repository.CommunityNote `json:"note"`
 	Published bool                     `json:"published"`
 }
 
@@ -243,8 +243,8 @@ type VoteRequest struct {
 // wire — the standard successful-but-unpublished result every write op
 // here carries when the network send fails.
 type VoteResponse struct {
-	Vote     repository.CheckVote `json:"vote"`
-	Published bool                `json:"published"`
+	Vote      repository.CheckVote `json:"vote"`
+	Published bool                 `json:"published"`
 }
 
 func (c *Community) Operations() []module.Operation {
@@ -635,7 +635,7 @@ func (c *Community) adjustCheckTrust(ctx context.Context, target, tag string, de
 	if c.trust != nil {
 		return c.trust.ApplyTaggedEvidence(ctx, tag, target, next)
 	}
-	return c.wotStore.SaveSelfRating(ctx, tag, target, next)
+	return c.wotStore.SaveSelfRating(ctx, tag, target, next, time.Now())
 }
 
 // postPrimaryTag resolves the post's primary tag — the per-tag

@@ -443,7 +443,7 @@ func (r *Rendezvous) handleContribution(ctx context.Context) (ContributionRespon
 			// as pseudo-evidence at the override strength (the axis is
 			// recomputed wholesale each read, so history never accrues
 			// here — a fixed mass keeps the row shape uniform).
-			if err := r.wotStore.SaveSelfRating(ctx, tag, peer, wot.FromLean(score, wot.OverrideMass)); err != nil {
+			if err := r.wotStore.SaveSelfRating(ctx, tag, peer, wot.FromLean(score, wot.OverrideMass), time.Now()); err != nil {
 				return ContributionResponse{}, fmt.Errorf("rendezvous: save contribution rating: %w", err)
 			}
 		}

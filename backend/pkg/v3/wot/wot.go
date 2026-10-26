@@ -3,8 +3,10 @@ package wot
 import (
 	"context"
 	"fmt"
+	"math"
 	"sort"
 	"sync"
+	"time"
 )
 
 // ─── Evidence and the opinion view (ADR 0038) ─────────────────────────────────
@@ -101,6 +103,72 @@ func (e Evidence) Add(o Evidence) Evidence { return Evidence{R: e.R + o.R, W: e.
 // discounting both act on mass, never on the derived opinion.
 func (e Evidence) Scale(k float64) Evidence { return Evidence{R: e.R * k, W: e.W * k} }
 
+// ─── Forgetting (ticket 08) ───────────────────────────────────────────────────
+//
+// Evidence fades: a cell's mass (both counts) is scaled by
+// 2^(−days/half-life), whole days only (SL §16.5's aging decay — the
+// ticket-01 parameter table, sources.md §2, defines λ_d = 2^(−1/180)
+// per day; sub-day smoothness buys nothing a trust graph can feel).
+// Storage never holds rolling sums at two scales: every cell carries
+// the stamp of the last write, reads decay lazily from that stamp, and
+// a write first decays the stored aggregate to now, adds the new
+// testimony, and restamps — exactly equivalent to decaying every
+// historical row (λ^(d1+d2) = λ^d1·λ^d2 holds for the day-floored
+// ages because each horizon is a whole number of days), which the
+// decay test proves numerically.
+
+// HalfLifeDays is the evidence half-life in days from ticket 01's
+// parameter table (sources.md §2): after 180 days testimony carries
+// half its weight; P relaxes back toward the base rate as uncertainty
+// grows. Exported and fixed (not per-engine) because the rating
+// module's recompute sites decay per-row aggregates offline — outside
+// any engine — and the two must agree exactly, or the stored cells and
+// the SQL-side sums would describe different histories.
+const HalfLifeDays = 180.0
+
+// DecayFactor is the forgetting multiplier 2^(−age/half-life) for
+// testimony stamped at materializedAt and read at now, clamped at 1 —
+// clock skew ages evidence by zero, never amplifies it. Aging is
+// day-granular: the factor steps on whole days since the stamp, not on
+// seconds — sources.md §2's λ_d = 2^(−1/180) is per-day by definition,
+// and a trust horizon that never needs sub-day precision must not
+// drift on every wall-clock tick (lazy readings at sub-second spacing
+// would otherwise fight every exact-value pin in the test suites).
+// Callers that walk per-row masses directly (the rating module's
+// alignment pooling) read the factor rather than round-tripping
+// through Decayed.
+func DecayFactor(materializedAt, now time.Time) float64 {
+	age := now.Sub(materializedAt)
+	if age <= 0 {
+		return 1
+	}
+	return math.Pow(2, -math.Floor(age.Hours()/24)/HalfLifeDays)
+}
+
+// Decayed returns ev with its mass scaled by the forgetting multiplier
+// from materializedAt to now. The lean never moves — decay acts on
+// mass alone, so a forgetting opinion relaxes toward the vacuous
+// opinion (P → a, u → 1) without ever flipping sides.
+func Decayed(ev Evidence, materializedAt, now time.Time) Evidence {
+	if ev.R == 0 && ev.W == 0 {
+		return ev
+	}
+	return ev.Scale(DecayFactor(materializedAt, now))
+}
+
+// StampedEvidence is one persisted self-vector cell with the stamp
+// forgetting decays from (ticket 08). A cell with no stamp — one
+// written by a build predating this column — reads as stamped at
+// materializedAt zero: it has been decaying ever since, which is the
+// honest reading of legacy scalar data, and practically it retires
+// itself long before anyone reruns the backfill.
+type StampedEvidence struct {
+	Tag            string
+	Target         string
+	Ev             Evidence
+	MaterializedAt time.Time
+}
+
 // Config controls the pruning threshold and ingestion gatekeeping.
 //
 // Scoring is trust-discounted cumulative fusion (ticket 03):
@@ -165,8 +233,11 @@ type ScoredOpinion struct {
 //	trustGraph   := NewWoTEngine(cfg)
 //	qualityGraph := NewWoTEngine(cfg)
 //
-// Scores are materialised only when RecalculateScores is called explicitly,
-// making GetFeedScores an O(1) cache read with zero computation on every call.
+// Peer contributions are materialised only when RecalculateScores is
+// called explicitly, and every read folds in the owner's own evidence
+// decayed to that read's moment (ticket 08: forgetting is a read-time
+// view, never a stored rewrite) — so reads stay O(1) with exactly one
+// power-law evaluation per returned cell.
 type WoTEngine struct {
 	mu     sync.RWMutex
 	config Config
@@ -180,7 +251,28 @@ type WoTEngine struct {
 	peerMatrix map[string]map[string]map[string]Evidence
 
 	// scores[tag][nodeID] = materialised read — populated by RecalculateScores.
-	scores map[string]map[string]ScoredOpinion
+	// selfStamp[tag][targetID] = the write-time stamp forgetting decays
+	// selfVector cells from (ticket 08). Peer rows carry none: a peer
+	// re-broadcasts its decayed-to-at-broadcast vector on every share, so
+	// the receiver's row is already the aged value, and decaying it
+	// again by holding time would decay the sender's fresh testimony
+	// twice over.
+	selfStamp map[string]map[string]time.Time
+
+	// peerParts[tag][nodeID] = materialised discounted-peer testimony
+	// with SELF'S OWN cell deliberately left out. Self evidence decays
+	// with wall-clock time (ticket 08) and must be folded in lazily at
+	// every read; caching only the parts that never age keeps every
+	// read at current-time exactness without re-fusing the network.
+	// Populated by RecalculateScores.
+	peerParts map[string]map[string]Evidence
+
+	// now is the engine's clock — injectable so decay acceptance tests
+	// (and the hyfsim's accelerated clock, ticket 11) can advance time
+	// without touching wall time. Set before first use, never
+	// concurrently with a running reader — same caveat as the rating
+	// module's TrustShareDebounce seam.
+	now func() time.Time
 }
 
 // NewWoTEngine constructs an engine with the given configuration.
@@ -189,8 +281,19 @@ func NewWoTEngine(cfg Config) *WoTEngine {
 		config:     cfg,
 		selfVector: make(map[string]map[string]Evidence),
 		peerMatrix: make(map[string]map[string]map[string]Evidence),
-		scores:     make(map[string]map[string]ScoredOpinion),
+		selfStamp:  make(map[string]map[string]time.Time),
+		peerParts:  make(map[string]map[string]Evidence),
+		now:        time.Now,
 	}
+}
+
+// SetNow swaps the engine's clock — the time seam decay tests and the
+// hyfsim need (ticket 08's acceptance). Set before first use, as the
+// field doc requires.
+func (e *WoTEngine) SetNow(clk func() time.Time) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.now = clk
 }
 
 // ─── Self vector (local user's own ratings) ───────────────────────────────────
@@ -198,19 +301,32 @@ func NewWoTEngine(cfg Config) *WoTEngine {
 // SetSelf sets the local user's direct evidence for targetID under tag.
 // Positions with negligible mass (below Config.Threshold testimony units)
 // are pruned — that is honest absence, never a lying zero. Distrust is
-// real data and never prunes: a w-heavy position has full mass. No
-// recalculation is triggered; call RecalculateScores() when ready.
+// real data and never prunes: a w-heavy position has full mass. The
+// caller has already decayed-and-added any prior mass (GetSelfEvidence
+// hands writers the decayed-to-now view for exactly that), so the write
+// stamps the cell now — the moment forgetting continues from (ticket
+// 08). No recalculation is triggered; reads fold the cell in decayed.
 func (e *WoTEngine) SetSelf(tag, targetID string, ev Evidence) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	e.setSelfStamped(tag, targetID, ev, e.now())
+}
 
+// setSelfStamped is the SetSelf semantics with an explicit stamp — the
+// store cold path (Rehydrate) carries persisted stamps it must not
+// lose, or every restart would restart forgetting. Must be called with
+// e.mu held.
+func (e *WoTEngine) setSelfStamped(tag, targetID string, ev Evidence, at time.Time) {
 	if _, ok := e.selfVector[tag]; !ok {
 		e.selfVector[tag] = make(map[string]Evidence)
+		e.selfStamp[tag] = make(map[string]time.Time)
 	}
 	if ev.Mass() < e.config.Threshold {
 		delete(e.selfVector[tag], targetID)
+		delete(e.selfStamp[tag], targetID)
 	} else {
 		e.selfVector[tag][targetID] = ev
+		e.selfStamp[tag][targetID] = at
 	}
 }
 
@@ -222,18 +338,44 @@ func (e *WoTEngine) RemoveSelf(tag, targetID string) {
 	if v, ok := e.selfVector[tag]; ok {
 		delete(v, targetID)
 	}
+	if s, ok := e.selfStamp[tag]; ok {
+		delete(s, targetID)
+	}
+}
+
+// decayedSelfLocked returns the cell's evidence decayed from its write
+// stamp to now (ticket 08), pruned out of existence when the aged mass
+// fell below Config.Threshold — the same honest absence SetSelf enforces
+// for unsalvageably thin writes, read-side. A stamp present at mass
+// above the threshold never goes missing in-engine; Rehydrate persists
+// it. Must be called with e.mu held.
+func (e *WoTEngine) decayedSelfLocked(tag, targetID string, now time.Time) (Evidence, bool) {
+	ev, ok := e.selfVector[tag][targetID]
+	if !ok {
+		return Evidence{}, false
+	}
+	if at, stamped := e.selfStamp[tag][targetID]; stamped {
+		ev = Decayed(ev, at, now)
+	}
+	if ev.Mass() < e.config.Threshold {
+		return Evidence{}, false
+	}
+	return ev, true
 }
 
 // GetSelfEvidence returns this node's own direct evidence for (tag,
-// targetID) — the write-side read mutation paths need (the dispute
-// penalty scales self testimony, never the fused score, which mixes in
-// peer testimony and must stay read-only).
+// targetID), decayed from its write stamp to now — the write-side read
+// mutation paths need (the dispute penalty scales self testimony, never
+// the fused score, which mixes in peer testimony and must stay
+// read-only). The decayed view is what makes every accumulate-write
+// under ticket 08's discipline automatic: read decayed → add the new
+// testimony → SetSelf restamps, exactly equivalent to decaying every
+// historical row.
 func (e *WoTEngine) GetSelfEvidence(tag, targetID string) (Evidence, bool) {
 	e.mu.RLock()
 	defer e.mu.RUnlock()
 
-	ev, ok := e.selfVector[tag][targetID]
-	return ev, ok
+	return e.decayedSelfLocked(tag, targetID, e.now())
 }
 
 // ─── Peer matrix (network gossip) ─────────────────────────────────────────────
@@ -295,23 +437,48 @@ func (e *WoTEngine) isSenderTrusted(senderID string) bool {
 	if e.config.IngestThreshold <= 0 {
 		return true
 	}
-	for _, tagScores := range e.scores {
-		if so, ok := tagScores[senderID]; ok && so.P >= e.config.IngestThreshold {
-			return true
-		}
-	}
-	// Fallback: owner explicitly trusts this sender in selfVector.
-	for _, tagVec := range e.selfVector {
-		if ev, ok := tagVec[senderID]; ok && ev.P() >= e.config.IngestThreshold {
+	now := e.now()
+	for tag := range e.allTagsLocked() {
+		if ev, ok := e.fusedEvidenceLocked(tag, senderID, now); ok && ev.P() >= e.config.IngestThreshold {
 			return true
 		}
 	}
 	return false
 }
 
+// allTagsLocked lists every tag either data source knows. Must be
+// called with e.mu held.
+func (e *WoTEngine) allTagsLocked() map[string]struct{} {
+	tags := make(map[string]struct{}, len(e.selfVector)+len(e.peerMatrix))
+	for tag := range e.selfVector {
+		tags[tag] = struct{}{}
+	}
+	for tag := range e.peerMatrix {
+		tags[tag] = struct{}{}
+	}
+	return tags
+}
+
+// fusedEvidenceLocked composes the read-time view of (tag, node): the
+// materialised discounted-peer testimony plus the owner's own cell
+// decayed to now (ticket 08). found=false means absence in both halves
+// — a cell decayed under the threshold, never a lying zero. Must be
+// called with e.mu held.
+func (e *WoTEngine) fusedEvidenceLocked(tag, nodeID string, now time.Time) (Evidence, bool) {
+	peers, hasPeers := e.peerParts[tag][nodeID]
+	self, hasSelf := e.decayedSelfLocked(tag, nodeID, now)
+	if !hasPeers && !hasSelf {
+		return Evidence{}, false
+	}
+	return self.Add(peers), true
+}
+
 // ─── Scoring ──────────────────────────────────────────────────────────────────
 
-// RecalculateScores rematerialises the score cache for every known tag.
+// RecalculateScores rematerialises the discounted-peer cache for every
+// known tag — the only parts of the fused view that never age on their
+// own (ticket 08 leaves the owner's self evidence to the read-time
+// decay fold).
 //
 // Uses the fusion formula documented on Config.
 //
@@ -324,41 +491,38 @@ func (e *WoTEngine) RecalculateScores() {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 
-	// Union of all known tags across both data sources.
-	tags := make(map[string]struct{}, len(e.selfVector)+len(e.peerMatrix))
-	for tag := range e.selfVector {
-		tags[tag] = struct{}{}
+	newParts := make(map[string]map[string]Evidence, len(e.selfVector)+len(e.peerMatrix))
+	for tag := range e.allTagsLocked() {
+		newParts[tag] = e.computeTag(tag)
 	}
-	for tag := range e.peerMatrix {
-		tags[tag] = struct{}{}
-	}
-
-	newScores := make(map[string]map[string]ScoredOpinion, len(tags))
-	for tag := range tags {
-		newScores[tag] = e.computeTag(tag)
-	}
-	e.scores = newScores
+	e.peerParts = newParts
 }
 
-// computeTag computes the fused projected-probability vector for one tag
-// (ticket 03; formula on Config). Must be called with e.mu held for
-// writing.
-func (e *WoTEngine) computeTag(tag string) map[string]ScoredOpinion {
-	t := e.selfVector[tag]
+// computeTag materialises the discounted-PEER half of one tag's fused
+// view (ticket 03; formula on Config); the owner's own cell never
+// enters this cache, so forgetting can fold it in decayed at every read
+// (ticket 08) rather than being frozen at recalc time. The trust
+// opinion each discount reads, though, decays with everything else —
+// folding self evidence at face value INTO a peer's discount weight
+// would let stale trust over-credit stale referrals forever. Must be
+// called with e.mu held.
+func (e *WoTEngine) computeTag(tag string) map[string]Evidence {
 	M := e.peerMatrix[tag]
+	now := e.now()
 
-	// Own evidence counts at face value; then every owner-trusted peer's
-	// report, discounted by the owner's trust opinion of that peer, fuses
-	// in by count addition. Iterates only the peers the owner trusts
-	// (sparse t), then their outgoing edges (sparse M rows) — never
-	// touches the full N×N space, and never iterates a second hop: M
-	// rows are the senders' own self vectors, so a node carried only
-	// through a peer's own fused read simply isn't in any row here.
-	fused := make(map[string]Evidence, len(t))
-	for nodeID, ev := range t {
-		fused[nodeID] = ev
-	}
-	for peerID, trust := range t {
+	// Every owner-trusted peer's report, discounted by the owner's
+	// (decayed) trust opinion of that peer, fused by count addition.
+	// Iterates only the peers the owner trusts (sparse t), then their
+	// outgoing edges (sparse M rows) — never touches the full N×N space,
+	// and never iterates a second hop: M rows are the senders' own self
+	// vectors, so a node carried only through a peer's own fused read
+	// simply isn't in any row here.
+	fused := make(map[string]Evidence, len(e.selfVector[tag]))
+	for peerID := range e.selfVector[tag] {
+		trust, ok := e.decayedSelfLocked(tag, peerID, now)
+		if !ok {
+			continue
+		}
 		peerRow, ok := M[peerID]
 		if !ok {
 			continue
@@ -367,13 +531,7 @@ func (e *WoTEngine) computeTag(tag string) map[string]ScoredOpinion {
 			fused[nodeID] = fused[nodeID].Add(Discount(trust, reported))
 		}
 	}
-
-	result := make(map[string]ScoredOpinion, len(fused))
-	for nodeID, ev := range fused {
-		_, _, u := ev.Opinion()
-		result[nodeID] = ScoredOpinion{P: ev.P(), U: u}
-	}
-	return result
+	return fused
 }
 
 // Discount is Def 14.6's uncertainty-favouring trust discounting (p.256)
@@ -411,37 +569,58 @@ func DiscountOpinion(bT, dT, uT float64, reported Evidence) Evidence {
 }
 
 // ─── Read API ─────────────────────────────────────────────────────────────────
+//
+// Every read folds the owner's own evidence in decayed to the read's
+// moment (ticket 08), so two reads of an untouched graph correctly
+// drift apart in time — that is forgetting, not a cache miss.
 
-// GetFeedScores returns a copy of the materialised projected probabilities
-// for tag. O(1) cache read.
-// Returns an empty map if RecalculateScores has never been called for this tag.
+// tagScoresLocked materialises one tag's read view: every node either
+// half of the fusion knows, with the self half decayed to now. Must be
+// called with e.mu held.
+func (e *WoTEngine) tagScoresLocked(tag string, now time.Time) map[string]ScoredOpinion {
+	peers := e.peerParts[tag]
+	out := make(map[string]ScoredOpinion, len(peers)+len(e.selfVector[tag]))
+	for nodeID := range peers {
+		ev, _ := e.fusedEvidenceLocked(tag, nodeID, now)
+		_, _, u := ev.Opinion()
+		out[nodeID] = ScoredOpinion{P: ev.P(), U: u}
+	}
+	for nodeID := range e.selfVector[tag] {
+		ev, ok := e.fusedEvidenceLocked(tag, nodeID, now)
+		if !ok {
+			continue // decayed under the threshold — honest absence
+		}
+		_, _, u := ev.Opinion()
+		out[nodeID] = ScoredOpinion{P: ev.P(), U: u}
+	}
+	return out
+}
+
+// GetFeedScores returns a copy of the tag's projected probabilities:
+// discounted-peer testimony from the materialised cache fused with the
+// owner's own evidence decayed to now. Empty if nothing is known under
+// the tag.
 func (e *WoTEngine) GetFeedScores(tag string) map[string]float64 {
 	e.mu.RLock()
 	defer e.mu.RUnlock()
 
-	src, ok := e.scores[tag]
-	if !ok {
-		return map[string]float64{}
-	}
-	out := make(map[string]float64, len(src))
-	for id, so := range src {
+	scores := e.tagScoresLocked(tag, e.now())
+	out := make(map[string]float64, len(scores))
+	for id, so := range scores {
 		out[id] = so.P
 	}
 	return out
 }
 
-// GetScore returns the materialised projected probability P for a single
-// node under a tag. The second return value is false if the node has no
-// position for that tag.
+// GetScore returns the projected probability P for a single node under
+// a tag (same fold as GetFeedScores). The second return value is false
+// if the node has no position for that tag.
 func (e *WoTEngine) GetScore(tag, nodeID string) (float64, bool) {
 	e.mu.RLock()
 	defer e.mu.RUnlock()
 
-	if tagScores, ok := e.scores[tag]; ok {
-		so, found := tagScores[nodeID]
-		return so.P, found
-	}
-	return 0, false
+	so, found := e.tagScoresLocked(tag, e.now())[nodeID]
+	return so.P, found
 }
 
 // GetOpinion is the full-triple read the confidence displays and
@@ -450,16 +629,15 @@ func (e *WoTEngine) GetScore(tag, nodeID string) (float64, bool) {
 // uncertainty — either no direct evidence (a peer-carried position,
 // until ticket 03's fused u) or a single thin data point. Absent means
 // absent: found=false, and only u distinguishes a balanced history from
-// an empty one (both project to the base rate).
+// an empty one (both project to the base rate). Ticket 08: a node whose
+// only evidence decayed under the prune threshold reads as absent, not
+// as barely-there.
 func (e *WoTEngine) GetOpinion(tag, nodeID string) (p, u float64, found bool) {
 	e.mu.RLock()
 	defer e.mu.RUnlock()
 
-	if tagScores, ok := e.scores[tag]; ok {
-		so, found := tagScores[nodeID]
-		return so.P, so.U, found
-	}
-	return 0, 0, false
+	so, found := e.tagScoresLocked(tag, e.now())[nodeID]
+	return so.P, so.U, found
 }
 
 // FeedItem represents a single item in a feed: who posted it and under which tag.
@@ -475,13 +653,16 @@ func (e *WoTEngine) ScoreFeedItems(items []FeedItem) []ScoredNode {
 	e.mu.RLock()
 	defer e.mu.RUnlock()
 
+	now := e.now()
+	perTag := make(map[string]map[string]ScoredOpinion)
 	scored := make([]ScoredNode, len(items))
 	for i, item := range items {
-		var s float64
-		if tagScores, ok := e.scores[item.Tag]; ok {
-			s = tagScores[item.NodeID].P
+		tagScores, ok := perTag[item.Tag]
+		if !ok {
+			tagScores = e.tagScoresLocked(item.Tag, now)
+			perTag[item.Tag] = tagScores
 		}
-		scored[i] = ScoredNode{ID: item.NodeID, Score: s}
+		scored[i] = ScoredNode{ID: item.NodeID, Score: tagScores[item.NodeID].P}
 	}
 	sort.Slice(scored, func(i, j int) bool {
 		if scored[i].Score != scored[j].Score {
@@ -656,15 +837,15 @@ func Rehydrate(ctx context.Context, store WoTStore) (*WoTEngine, error) {
 	if store == nil {
 		return e, nil
 	}
-	selfVector, err := store.LoadSelfVector(ctx)
+	stamped, err := store.LoadSelfVectorStamped(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("wot: load self vector: %w", err)
 	}
-	for tag, targets := range selfVector {
-		for target, ev := range targets {
-			e.SetSelf(tag, target, ev)
-		}
+	e.mu.Lock()
+	for _, cell := range stamped {
+		e.setSelfStamped(cell.Tag, cell.Target, cell.Ev, cell.MaterializedAt)
 	}
+	e.mu.Unlock()
 	e.RecalculateScores()
 
 	peerMatrix, err := store.LoadPeerMatrix(ctx)
@@ -697,9 +878,10 @@ func Rehydrate(ctx context.Context, store WoTStore) (*WoTEngine, error) {
 func (e *WoTEngine) OverallScore(nodeID string) float64 {
 	e.mu.RLock()
 	defer e.mu.RUnlock()
+	now := e.now()
 	best := 0.0
-	for _, tagScores := range e.scores {
-		if so := tagScores[nodeID]; so.P > best {
+	for tag := range e.allTagsLocked() {
+		if so := e.tagScoresLocked(tag, now)[nodeID]; so.P > best {
 			best = so.P
 		}
 	}
@@ -711,6 +893,10 @@ func (e *WoTEngine) OverallScore(nodeID string) float64 {
 // it). Declared here rather than importing repository so wot stays
 // dependency-free of the storage layer.
 type WoTStore interface {
-	LoadSelfVector(ctx context.Context) (map[string]map[string]Evidence, error)
+	// LoadSelfVectorStamped returns every persisted self-vector cell
+	// with the stamp forgetting decays it from (ticket 08) — the cold
+	// path cannot rebuild cells without their stamps, or each restart
+	// would reset aging to zero.
+	LoadSelfVectorStamped(ctx context.Context) ([]StampedEvidence, error)
 	LoadPeerMatrix(ctx context.Context) (map[string]map[string]map[string]Evidence, error)
 }

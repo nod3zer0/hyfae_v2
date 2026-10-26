@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"github.com/nbd-wtf/go-nostr"
 
@@ -284,6 +285,7 @@ func resolveEndorsementTarget(ctx module.Context, st state, evt *nostr.Event) (n
 // in a passed tag, the endorser is left untouched (unknown) there —
 // unconnected bots get nothing (Q3).
 func (r *Rating) recomputeEndorserTrust(ctx context.Context, st state, endorser string, tags []string) error {
+	now := Now()
 	for _, tag := range tags {
 		pairs, err := st.ratings.EndorserAlignmentForTag(ctx, endorser, st.self, tag)
 		if err != nil {
@@ -299,12 +301,15 @@ func (r *Rating) recomputeEndorserTrust(ctx context.Context, st state, endorser 
 		// When both slices are empty the fused value is honest absence:
 		// SetSelf prunes zero-mass evidence, so a fully retracted
 		// fossil reads as unknown again rather than lingering (the
-		// deletion path relies on exactly this).
-		avg, n, err := st.ratings.AverageQualityForAuthorTag(ctx, st.self, endorser, tag)
+		// deletion path relies on exactly this). Ticket 08: both
+		// slices decay per row to now before pooling — the recompute
+		// must not re-materialize ancient testimony at full mass every
+		// time it re-derives the cell.
+		compass, err := st.ratings.QualityHistoryForAuthorTag(ctx, st.self, endorser, tag)
 		if err != nil {
 			return fmt.Errorf("rating: compass slice for tag %q: %w", tag, err)
 		}
-		ev := alignmentEvidence(pairs).Add(wot.FromQualitySummary(avg, n))
+		ev := alignmentEvidence(pairs, now).Add(decayedQualityEvidence(compass, now))
 		if err := r.applyTrust(ctx, st, tag, endorser, ev); err != nil {
 			return fmt.Errorf("rating: apply endorser trust for tag %q: %w", tag, err)
 		}
@@ -316,21 +321,20 @@ func (r *Rating) recomputeEndorserTrust(ctx context.Context, st state, endorser 
 // evidence: each pair is a Bernoulli trial — matched when the endorser's
 // lean and self's quality verdict land on the same side of neutral —
 // massed by source (stated compass judgements full, derived clicks
-// scrap), then the matched fraction is remapped full-strength below
-// neutral and slope-damped above (see the policy constants), so the
-// lean's asymptote tops out at 0.5 + 0.5·implicitRewardSlope and mass
-// controls only how fast the opinion gets there.
-func alignmentEvidence(pairs []repository.EndorserAlignment) wot.Evidence {
+// scrap) and DECAYED from when the pair's newer half was committed
+// (ticket 08: ancient predictions fade; the lean's match fraction is
+// computed over the decayed weights, so a stale record shifts its
+// certainty down, never its verdict), then the matched fraction is
+// remapped full-strength below neutral and slope-damped above (see the
+// policy constants), so the lean's asymptote tops out at
+// 0.5 + 0.5·implicitRewardSlope and mass controls only how fast the
+// opinion gets there.
+func alignmentEvidence(pairs []repository.EndorserAlignment, now time.Time) wot.Evidence {
 	var mass, matched float64
 	for _, p := range pairs {
-		m := implicitPairMass
-		if p.EndorserSource == repository.RatingSourceCompass {
-			m = implicitCompassPairMass
-		}
-		mass += m
-		if p.EndorserAgreement*(2*p.SelfQuality-1) > 0 { // same-side-of-neutral check
-			matched += m
-		}
+		pm, m := pairEvidenceAt(p, now)
+		mass += pm
+		matched += m
 	}
 	if mass == 0 {
 		return wot.Evidence{}

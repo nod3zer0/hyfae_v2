@@ -366,8 +366,12 @@ func TestIngestBulk_TrustedInAnyTagSuffices(t *testing.T) {
 func TestDebounce_ScoresStaleUntilRecalculate(t *testing.T) {
 	e := NewWoTEngine(cfg(0, 0))
 	e.SetSelf("go", "bob", leanEv(0.8))
-	// RecalculateScores NOT called yet → cache is empty
-	assert.Empty(t, e.GetFeedScores("go"))
+	// Ticket 08 changed what "before recalculate" means: self evidence
+	// folds into every read live (and decayed to now) — only the
+	// discounted-PEER half waits for RecalculateScores, which is what
+	// the debounce actually guards. (Old contract: the feed read empty
+	// here.)
+	assertScore(t, e.GetFeedScores("go"), "bob", 0.8)
 
 	e.RecalculateScores()
 	assertScore(t, e.GetFeedScores("go"), "bob", 0.8)
@@ -524,13 +528,16 @@ func TestGetScore_UnknownTagReturnsFalse(t *testing.T) {
 	assert.False(t, ok)
 }
 
-func TestGetScore_BeforeRecalculateReturnsFalse(t *testing.T) {
+func TestGetScore_BeforeRecalculateReadsSelfLive(t *testing.T) {
 	e := NewWoTEngine(cfg(0, 0))
 	e.SetSelf("go", "bob", leanEv(0.8))
-	// RecalculateScores NOT called
-
-	_, ok := e.GetScore("go", "bob")
-	assert.False(t, ok)
+	// RecalculateScores NOT called: the owner's own cell still reads —
+	// ticket 08's read-time fold. (Old contract: found=false.) What
+	// recalc still gates is peer testimony, which the debounce tests
+	// pin next.
+	score, ok := e.GetScore("go", "bob")
+	assert.True(t, ok)
+	assert.InDelta(t, 0.8, score, 1e-9)
 }
 
 // ─── ScoreFeedItems ───────────────────────────────────────────────────────────

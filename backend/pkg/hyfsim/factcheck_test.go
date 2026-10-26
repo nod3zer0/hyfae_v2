@@ -29,7 +29,7 @@ import (
 func TestBrain_ObservationRendersCheckMarkers(t *testing.T) {
 	cfg := &hyfsim.Config{
 		TurnInterval: time.Millisecond,
-		MaxTurns:      8,
+		MaxTurns:     8,
 		Personas: []hyfsim.PersonaConfig{
 			{Name: "alice", Card: "a sim test persona"},
 			{Name: "bob", Card: "believer persona", Script: []hyfsim.ScriptedAction{
@@ -81,7 +81,7 @@ func TestBrain_ObservationRendersCheckMarkers(t *testing.T) {
 	// hana's article check: publish, then the note on the post.
 	var pub struct {
 		Revision struct {
-			ID  string `json:"id"`
+			ID   string `json:"id"`
 			DTag string `json:"dTag"`
 		} `json:"revision"`
 	}
@@ -108,7 +108,7 @@ func TestBrain_ObservationRendersCheckMarkers(t *testing.T) {
 
 	// alice's graph: macink is a trusted fact-checking carrier.
 	for _, tag := range []string{"", "fn:fact-checking"} {
-		if err := alice.Store().WoT().SaveSelfRating(ctx, tag, macink.Pubkey(), wot.FromLean(0.6, wot.OverrideMass)); err != nil {
+		if err := alice.Store().WoT().SaveSelfRating(ctx, tag, macink.Pubkey(), wot.FromLean(0.6, wot.OverrideMass), time.Now()); err != nil {
 			t.Fatalf("alice trusts macink (%q): %v", tag, err)
 		}
 	}
@@ -228,7 +228,7 @@ func TestFactChecks_Report(t *testing.T) {
 	// claim post — logged exactly as the driver would log them.
 	var pub struct {
 		Revision struct {
-			ID  string `json:"id"`
+			ID   string `json:"id"`
 			DTag string `json:"dTag"`
 		} `json:"revision"`
 	}
@@ -251,7 +251,7 @@ func TestFactChecks_Report(t *testing.T) {
 	// alice's graph: macink is a trusted carrier (nobody else's graph
 	// rates him) — the two trust graphs the divergence metric needs.
 	for _, tag := range []string{"", "fn:fact-checking"} {
-		if err := alice.Store().WoT().SaveSelfRating(ctx, tag, macink.Pubkey(), wot.FromLean(0.6, wot.OverrideMass)); err != nil {
+		if err := alice.Store().WoT().SaveSelfRating(ctx, tag, macink.Pubkey(), wot.FromLean(0.6, wot.OverrideMass), time.Now()); err != nil {
 			t.Fatalf("alice trusts macink (%q): %v", tag, err)
 		}
 	}

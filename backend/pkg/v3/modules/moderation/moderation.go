@@ -1280,7 +1280,7 @@ func (m *Moderation) adjustFlagTrust(ctx context.Context, flagger, tag string, d
 	if m.trust != nil {
 		return m.trust.ApplyTaggedEvidence(ctx, tag, flagger, next)
 	}
-	return m.wotStore.SaveSelfRating(ctx, tag, flagger, next)
+	return m.wotStore.SaveSelfRating(ctx, tag, flagger, next, time.Now())
 }
 
 // currentFlagTrust reads the flagger's overall flagging-trust axis.

@@ -16,8 +16,8 @@ import (
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
-	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 )
 
 // relayListEvent builds and signs a kind-10002 event for author with
@@ -115,8 +115,8 @@ func TestGraph_PeopleUnionAndAxes(t *testing.T) {
 
 	// alice: followed, trusted under "" and "rust", rated +0.5, named.
 	store.Follows().ReplaceAll(ctx, self, []string{"alice"}, 100)
-	require.NoError(t, store.WoT().SaveSelfRating(ctx, "", "alice", wot.FromLean(0.7, wot.OverrideMass)))
-	require.NoError(t, store.WoT().SaveSelfRating(ctx, "rust", "alice", wot.FromLean(0.9, wot.OverrideMass)))
+	require.NoError(t, store.WoT().SaveSelfRating(ctx, "", "alice", wot.FromLean(0.7, wot.OverrideMass), time.Now()))
+	require.NoError(t, store.WoT().SaveSelfRating(ctx, "rust", "alice", wot.FromLean(0.9, wot.OverrideMass), time.Now()))
 	require.NoError(t, store.Nodes().Save(ctx, social.Node{Pubkey: "alice", Name: "Alice", UpdatedAt: 1}))
 	require.NoError(t, store.Notes().Save(ctx, network.Note{
 		ID: "p1", Content: "rated", Timestamp: time.Unix(1, 0).UTC(),
@@ -129,7 +129,7 @@ func TestGraph_PeopleUnionAndAxes(t *testing.T) {
 	// bob: NOT followed, only a trust target — still a person ("some
 	// trust value about" them), with no agreement and no name. bob also
 	// follows self, so the Follower flag is observable inside the set.
-	require.NoError(t, store.WoT().SaveSelfRating(ctx, "", "bob", wot.FromLean(0.3, wot.OverrideMass)))
+	require.NoError(t, store.WoT().SaveSelfRating(ctx, "", "bob", wot.FromLean(0.3, wot.OverrideMass), time.Now()))
 	store.Follows().ReplaceAll(ctx, "bob", []string{self}, 100)
 	// carol: follows self but is neither followed nor trusted — NOT one
 	// of "the people we know" (the user's union), so she must not
@@ -211,7 +211,7 @@ func TestGraph_SelfNeverARow(t *testing.T) {
 	// Self trusts itself (the ApplyLocalTrust convention can produce
 	// self rows); self follows itself is rejected by follow.add, so
 	// seed the trust directly.
-	require.NoError(t, store.WoT().SaveSelfRating(ctx, "", self, wot.FromLean(1, wot.OverrideMass)))
+	require.NoError(t, store.WoT().SaveSelfRating(ctx, "", self, wot.FromLean(1, wot.OverrideMass), time.Now()))
 
 	var resp struct {
 		People []struct {
@@ -307,7 +307,7 @@ func TestGraph_RelayListFetch(t *testing.T) {
 		Addresses: []network.Address{{Transport: network.TransportWSS, Addr: "wss://serving.example"}},
 		Type:      network.RelayOutbox,
 	}})
-	require.NoError(t, store.WoT().SaveSelfRating(ctx, "", "bob", wot.FromLean(0.3, wot.OverrideMass)))
+	require.NoError(t, store.WoT().SaveSelfRating(ctx, "", "bob", wot.FromLean(0.3, wot.OverrideMass), time.Now()))
 
 	// The history only the fetch can see: relay lists sitting on the
 	// outbox relay, never delivered on the wire leg. The dialer

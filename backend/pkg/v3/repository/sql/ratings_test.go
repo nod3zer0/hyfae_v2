@@ -183,12 +183,14 @@ func TestRatings_SaveOverwritesTheRatersPriorRatingOfTheSamePost(t *testing.T) {
 	}
 }
 
-func TestRatings_AverageQualityForAuthorTagAveragesAcrossPostsUnderThatTag(t *testing.T) {
+func TestRatings_QualityHistoryForAuthorTagRowsCarryQualityAndTimestamps(t *testing.T) {
+	// Ticket 08 replaced the pooled (avg, n) summary with the per-row
+	// history — forgetting decays each rating from its own timestamp,
+	// so the recompute reads rows, not averages. Same fixtures as the
+	// old average test: p1/p2 tagged golang, p3 rust-only and excluded.
 	store := openTestStore(t)
 	ctx := context.Background()
 
-	// p1 and p2 are both by "author", tagged golang; p3 is by "author" but
-	// tagged rust only — it must not count toward the golang average.
 	if err := store.Notes().Save(ctx, testNoteByAuthor("p1", "author", 100, "golang")); err != nil {
 		t.Fatalf("Save note: %v", err)
 	}
@@ -209,27 +211,33 @@ func TestRatings_AverageQualityForAuthorTagAveragesAcrossPostsUnderThatTag(t *te
 		t.Fatalf("Save rating: %v", err)
 	}
 
-	avg, n, err := store.Ratings().AverageQualityForAuthorTag(ctx, "rater1", "author", "golang")
+	history, err := store.Ratings().QualityHistoryForAuthorTag(ctx, "rater1", "author", "golang")
 	if err != nil {
-		t.Fatalf("AverageQualityForAuthorTag: %v", err)
+		t.Fatalf("QualityHistoryForAuthorTag: %v", err)
 	}
-	if n != 2 || avg != 0.5 {
-		t.Fatalf("avg=%v n=%v, want avg=0.5 n=2 (p3's rust-only rating excluded)", avg, n)
+	want := []repository.QualityPoint{{Quality: 1.0, CreatedAt: 1}, {Quality: 0.0, CreatedAt: 2}}
+	if len(history) != len(want) {
+		t.Fatalf("history = %+v, want %d rows (p3's rust-only rating excluded)", history, len(want))
+	}
+	for i, p := range history {
+		if p != want[i] {
+			t.Fatalf("history[%d] = %+v, want %+v (oldest first)", i, p, want[i])
+		}
 	}
 }
 
-func TestRatings_AverageQualityForAuthorTagWithNoRatingsReturnsZeroCount(t *testing.T) {
+func TestRatings_QualityHistoryForAuthorTagWithNoRatingsReturnsEmpty(t *testing.T) {
 	store := openTestStore(t)
-	avg, n, err := store.Ratings().AverageQualityForAuthorTag(context.Background(), "rater1", "nobody", "golang")
+	history, err := store.Ratings().QualityHistoryForAuthorTag(context.Background(), "rater1", "nobody", "golang")
 	if err != nil {
-		t.Fatalf("AverageQualityForAuthorTag: %v", err)
+		t.Fatalf("QualityHistoryForAuthorTag: %v", err)
 	}
-	if n != 0 || avg != 0 {
-		t.Fatalf("avg=%v n=%v, want avg=0 n=0", avg, n)
+	if len(history) != 0 {
+		t.Fatalf("history = %+v, want empty", history)
 	}
 }
 
-func TestRatings_AverageIsScopedToTheRequestedRater(t *testing.T) {
+func TestRatings_QualityHistoryIsScopedToTheRequestedRater(t *testing.T) {
 	store := openTestStore(t)
 	ctx := context.Background()
 	if err := store.Notes().Save(ctx, testNoteByAuthor("p1", "author", 100, "golang")); err != nil {
@@ -242,12 +250,13 @@ func TestRatings_AverageIsScopedToTheRequestedRater(t *testing.T) {
 		t.Fatalf("Save rating: %v", err)
 	}
 
-	avg, n, err := store.Ratings().AverageQualityForAuthorTag(ctx, "rater1", "author", "golang")
+	history, err := store.Ratings().QualityHistoryForAuthorTag(ctx, "rater1", "author", "golang")
 	if err != nil {
-		t.Fatalf("AverageQualityForAuthorTag: %v", err)
+		t.Fatalf("QualityHistoryForAuthorTag: %v", err)
 	}
-	if n != 1 || avg != 1.0 {
-		t.Fatalf("rater1's avg=%v n=%v, want avg=1.0 n=1 (rater2's rating must not count)", avg, n)
+	if len(history) != 1 || history[0].Quality != 1.0 {
+		t.Fatalf("rater1's history = %+v, want exactly their own one rating (rater2's must not count)", history)
+
 	}
 }
 

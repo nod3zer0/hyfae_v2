@@ -3,9 +3,9 @@ package post_test
 import (
 	"context"
 	"encoding/json"
-	"math"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"sync"
 	"testing"
@@ -22,9 +22,9 @@ import (
 	rating "nod3zer0/hyfae-v2/backend/pkg/v3/modules/rating"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
-	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 )
 
 // user bundles one identity's engine and store — mirroring the friendship
@@ -138,10 +138,10 @@ func TestPost_CreateRequiresAtLeastOneTag(t *testing.T) {
 	alice := newUser(t, net)
 
 	for _, tags := range [][]string{
-		nil,                            // absent
-		{},                             // present but empty
-		{"   ", "\t"},                  // normalize away to empties
-		{""},                           // explicit empty
+		nil,           // absent
+		{},            // present but empty
+		{"   ", "\t"}, // normalize away to empties
+		{""},          // explicit empty
 	} {
 		payload, _ := json.Marshal(post.CreateRequest{Content: "tagless take", Tags: tags})
 		if _, err := alice.engine.Handle(context.Background(), "post", "create", payload); err == nil {
@@ -1438,10 +1438,10 @@ func TestPost_AttachedContextCollapsesToOneCardPerArticle(t *testing.T) {
 	}
 
 	ctx := context.Background()
-	if err := dave.store.WoT().SaveSelfRating(ctx, "", carol.pubkey(), wot.FromLean(0.8, wot.OverrideMass)); err != nil {
+	if err := dave.store.WoT().SaveSelfRating(ctx, "", carol.pubkey(), wot.FromLean(0.8, wot.OverrideMass), time.Now()); err != nil {
 		t.Fatalf("save trust carol: %v", err)
 	}
-	if err := dave.store.WoT().SaveSelfRating(ctx, "", bob.pubkey(), wot.FromLean(0.2, wot.OverrideMass)); err != nil {
+	if err := dave.store.WoT().SaveSelfRating(ctx, "", bob.pubkey(), wot.FromLean(0.2, wot.OverrideMass), time.Now()); err != nil {
 		t.Fatalf("save trust bob: %v", err)
 	}
 

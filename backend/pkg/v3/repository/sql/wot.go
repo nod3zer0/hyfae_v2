@@ -3,6 +3,7 @@ package sql
 import (
 	"context"
 	"database/sql"
+	"time"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql/db"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
@@ -15,7 +16,7 @@ type sqlWoTRepo struct {
 
 // ─── Self vector ──────────────────────────────────────────────────────────────
 
-func (r *sqlWoTRepo) SaveSelfRating(ctx context.Context, tag, targetID string, ev wot.Evidence) error {
+func (r *sqlWoTRepo) SaveSelfRating(ctx context.Context, tag, targetID string, ev wot.Evidence, at time.Time) error {
 	// Zero mass is honest absence (ADR 0038): persist it as no row, not
 	// as a (0,0) ghost whose P would read the base rate ½ from a
 	// "known" position. The engine prunes sub-threshold mass on its
@@ -27,10 +28,11 @@ func (r *sqlWoTRepo) SaveSelfRating(ctx context.Context, tag, targetID string, e
 		})
 	}
 	return r.q.SaveSelfRating(ctx, db.SaveSelfRatingParams{
-		Tag:      tag,
-		TargetID: targetID,
-		R:        ev.R,
-		W:        ev.W,
+		Tag:            tag,
+		TargetID:       targetID,
+		R:              ev.R,
+		W:              ev.W,
+		MaterializedAt: at.Unix(),
 	})
 }
 
@@ -52,6 +54,23 @@ func (r *sqlWoTRepo) LoadSelfVector(ctx context.Context) (map[string]map[string]
 			out[row.Tag] = make(map[string]wot.Evidence)
 		}
 		out[row.Tag][row.TargetID] = wot.Evidence{R: row.R, W: row.W}
+	}
+	return out, nil
+}
+
+func (r *sqlWoTRepo) LoadSelfVectorStamped(ctx context.Context) ([]wot.StampedEvidence, error) {
+	rows, err := r.q.LoadSelfVectorStamped(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]wot.StampedEvidence, len(rows))
+	for i, row := range rows {
+		out[i] = wot.StampedEvidence{
+			Tag:            row.Tag,
+			Target:         row.TargetID,
+			Ev:             wot.Evidence{R: row.R, W: row.W},
+			MaterializedAt: time.Unix(row.MaterializedAt, 0).UTC(),
+		}
 	}
 	return out, nil
 }

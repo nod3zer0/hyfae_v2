@@ -25,9 +25,11 @@ func (q *Queries) DeleteRatingBySourceEvent(ctx context.Context, sourceEventID s
 
 const endorserAlignmentForTag = `-- name: EndorserAlignmentForTag :many
 SELECT
-    e.agreement AS endorser_agreement,
-    s.quality  AS self_quality,
-    e.source   AS endorser_source
+    e.agreement  AS endorser_agreement,
+    s.quality    AS self_quality,
+    e.source     AS endorser_source,
+    e.created_at AS endorser_created_at,
+    s.created_at AS self_created_at
 FROM notes n
 JOIN note_tags nt ON nt.note_id = n.id
 JOIN ratings e ON e.post_id = n.id AND e.rater_pubkey = ?
@@ -45,6 +47,8 @@ type EndorserAlignmentForTagRow struct {
 	EndorserAgreement float64
 	SelfQuality       float64
 	EndorserSource    string
+	EndorserCreatedAt int64
+	SelfCreatedAt     int64
 }
 
 // Mechanism A's material: every post carrying tag that BOTH the
@@ -56,6 +60,9 @@ type EndorserAlignmentForTagRow struct {
 // self-joins pick out the doubly-judged ones. No author filter: the
 // endorser's alignment in a tag is over everything either of us judged
 // under it, not one author's posts.
+// Ticket 08: both rows' created_at come along so the recompute decays
+// each (prediction, truth) pair from when the newer of the two halves
+// was committed - a pair ages as one unit of testimony.
 func (q *Queries) EndorserAlignmentForTag(ctx context.Context, arg EndorserAlignmentForTagParams) ([]EndorserAlignmentForTagRow, error) {
 	rows, err := q.db.QueryContext(ctx, endorserAlignmentForTag, arg.RaterPubkey, arg.RaterPubkey_2, arg.Tag)
 	if err != nil {
@@ -65,7 +72,13 @@ func (q *Queries) EndorserAlignmentForTag(ctx context.Context, arg EndorserAlign
 	items := []EndorserAlignmentForTagRow{}
 	for rows.Next() {
 		var i EndorserAlignmentForTagRow
-		if err := rows.Scan(&i.EndorserAgreement, &i.SelfQuality, &i.EndorserSource); err != nil {
+		if err := rows.Scan(
+			&i.EndorserAgreement,
+			&i.SelfQuality,
+			&i.EndorserSource,
+			&i.EndorserCreatedAt,
+			&i.SelfCreatedAt,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

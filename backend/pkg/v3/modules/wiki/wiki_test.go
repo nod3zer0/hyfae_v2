@@ -18,9 +18,9 @@ import (
 	wiki "nod3zer0/hyfae-v2/backend/pkg/v3/modules/wiki"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
-	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 )
 
 // user bundles one identity's engine and store, mirroring the other
@@ -1596,7 +1596,7 @@ func TestWiki_ListRevisionsWidensThinByDTag(t *testing.T) {
 // with no engine wiring.
 func trustFrom(t *testing.T, u *user, target string, score float64) {
 	t.Helper()
-	if err := u.store.WoT().SaveSelfRating(context.Background(), "", target, wot.FromLean(score, wot.OverrideMass)); err != nil {
+	if err := u.store.WoT().SaveSelfRating(context.Background(), "", target, wot.FromLean(score, wot.OverrideMass), time.Now()); err != nil {
 		t.Fatalf("SaveSelfRating: %v", err)
 	}
 }

@@ -276,12 +276,12 @@ func TestCommunity_IngestDropsADTaglessEvent(t *testing.T) {
 // trust, on the viewing node too. The post itself never changes.
 func TestCommunity_CheckVotesTierNotesPerViewer(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
-	alice := newUser(t, net)  // post author
-	bob := newUser(t, net)    // note author: the check
-	carol := newUser(t, net)  // voter dave trusts
-	eve := newUser(t, net)    // voter dave's weight for is pruned away
-	dave := newUser(t, net)   // the viewer
-	frank := newUser(t, net)  // a viewer with no trust at all
+	alice := newUser(t, net) // post author
+	bob := newUser(t, net)   // note author: the check
+	carol := newUser(t, net) // voter dave trusts
+	eve := newUser(t, net)   // voter dave's weight for is pruned away
+	dave := newUser(t, net)  // the viewer
+	frank := newUser(t, net) // a viewer with no trust at all
 
 	postID := publishPost(t, alice, "a claim that needs checking")
 	bob.handle(t, "community", "create", community.CreateRequest{
@@ -292,7 +292,7 @@ func TestCommunity_CheckVotesTierNotesPerViewer(t *testing.T) {
 	// time — it must exist before the vote arrives. The carrier
 	// weight (fn:fact-checking) is read at tally time instead.
 	ctx := context.Background()
-	if err := dave.store.WoT().SaveSelfRating(ctx, "", carol.pubkey(), wot.FromLean(0.6, wot.OverrideMass)); err != nil {
+	if err := dave.store.WoT().SaveSelfRating(ctx, "", carol.pubkey(), wot.FromLean(0.6, wot.OverrideMass), time.Now()); err != nil {
 		t.Fatalf("save overall trust: %v", err)
 	}
 
@@ -318,7 +318,7 @@ func TestCommunity_CheckVotesTierNotesPerViewer(t *testing.T) {
 
 	// dave trusts carol's fact-checking (0.5, a trusted carrier): the
 	// note lifts from hidden to prominent.
-	if err := dave.store.WoT().SaveSelfRating(ctx, "fn:fact-checking", carol.pubkey(), wot.FromLean(0.5, wot.OverrideMass)); err != nil {
+	if err := dave.store.WoT().SaveSelfRating(ctx, "fn:fact-checking", carol.pubkey(), wot.FromLean(0.5, wot.OverrideMass), time.Now()); err != nil {
 		t.Fatalf("save carol's carrier weight: %v", err)
 	}
 	dave.handle(t, "community", "list", community.ListRequest{PostID: postID}, &list)
@@ -420,10 +420,10 @@ func TestCommunity_FeedCardCarriesAttachedCheck(t *testing.T) {
 		{frank, 0.6},
 		{gina, 0.7},
 	} {
-		if err := dave.store.WoT().SaveSelfRating(ctx, "", tv.voter.pubkey(), wot.FromLean(tv.weight, wot.OverrideMass)); err != nil {
+		if err := dave.store.WoT().SaveSelfRating(ctx, "", tv.voter.pubkey(), wot.FromLean(tv.weight, wot.OverrideMass), time.Now()); err != nil {
 			t.Fatalf("save overall trust: %v", err)
 		}
-		if err := dave.store.WoT().SaveSelfRating(ctx, "fn:fact-checking", tv.voter.pubkey(), wot.FromLean(tv.weight, wot.OverrideMass)); err != nil {
+		if err := dave.store.WoT().SaveSelfRating(ctx, "fn:fact-checking", tv.voter.pubkey(), wot.FromLean(tv.weight, wot.OverrideMass), time.Now()); err != nil {
 			t.Fatalf("save carrier weight: %v", err)
 		}
 	}
@@ -517,10 +517,10 @@ func TestCommunity_DisagreeSinksAnAttachment(t *testing.T) {
 		{frank, 0.6},
 		{gina, 0.7},
 	} {
-		if err := dave.store.WoT().SaveSelfRating(ctx, "", tv.voter.pubkey(), wot.FromLean(tv.weight, wot.OverrideMass)); err != nil {
+		if err := dave.store.WoT().SaveSelfRating(ctx, "", tv.voter.pubkey(), wot.FromLean(tv.weight, wot.OverrideMass), time.Now()); err != nil {
 			t.Fatalf("save overall trust: %v", err)
 		}
-		if err := dave.store.WoT().SaveSelfRating(ctx, "fn:fact-checking", tv.voter.pubkey(), wot.FromLean(tv.weight, wot.OverrideMass)); err != nil {
+		if err := dave.store.WoT().SaveSelfRating(ctx, "fn:fact-checking", tv.voter.pubkey(), wot.FromLean(tv.weight, wot.OverrideMass), time.Now()); err != nil {
 			t.Fatalf("save carrier weight: %v", err)
 		}
 	}

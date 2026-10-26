@@ -20,14 +20,14 @@ func (r *sqlRatingRepo) Save(ctx context.Context, rt repository.Rating) error {
 		source = repository.RatingSourceCompass
 	}
 	return r.q.UpsertRating(ctx, db.UpsertRatingParams{
-		PostID:          rt.PostID,
-		RaterPubkey:     rt.RaterPubkey,
-		AuthorPubkey:    rt.AuthorPubkey,
-		Agreement:       rt.Agreement,
-		Quality:         rt.Quality,
-		CreatedAt:       rt.CreatedAt,
-		Source:          source,
-		SourceEventID:   sql.NullString{String: rt.SourceEventID, Valid: rt.SourceEventID != ""},
+		PostID:        rt.PostID,
+		RaterPubkey:   rt.RaterPubkey,
+		AuthorPubkey:  rt.AuthorPubkey,
+		Agreement:     rt.Agreement,
+		Quality:       rt.Quality,
+		CreatedAt:     rt.CreatedAt,
+		Source:        source,
+		SourceEventID: sql.NullString{String: rt.SourceEventID, Valid: rt.SourceEventID != ""},
 	})
 }
 
@@ -42,19 +42,20 @@ func (r *sqlRatingRepo) Get(ctx context.Context, postID, raterPubkey string) (re
 	return ratingFromRow(row), nil
 }
 
-func (r *sqlRatingRepo) AverageQualityForAuthorTag(ctx context.Context, rater, author, tag string) (float64, int, error) {
-	row, err := r.q.AverageQualityForAuthorTag(ctx, db.AverageQualityForAuthorTagParams{
+func (r *sqlRatingRepo) QualityHistoryForAuthorTag(ctx context.Context, rater, author, tag string) ([]repository.QualityPoint, error) {
+	rows, err := r.q.QualityHistoryForAuthorTag(ctx, db.QualityHistoryForAuthorTagParams{
 		RaterPubkey:  rater,
 		AuthorPubkey: author,
 		Tag:          tag,
 	})
 	if err != nil {
-		return 0, 0, err
+		return nil, err
 	}
-	if row.N == 0 || !row.AvgQuality.Valid {
-		return 0, 0, nil
+	out := make([]repository.QualityPoint, len(rows))
+	for i, row := range rows {
+		out[i] = repository.QualityPoint{Quality: row.Quality, CreatedAt: row.CreatedAt}
 	}
-	return row.AvgQuality.Float64, int(row.N), nil
+	return out, nil
 }
 
 // SummaryForPosts batches one RatingSummaryForPost query per id. At the
@@ -85,13 +86,13 @@ func (r *sqlRatingRepo) SummaryForPosts(ctx context.Context, postIDs []string) (
 
 func ratingFromRow(row db.Rating) repository.Rating {
 	return repository.Rating{
-		PostID:       row.PostID,
-		RaterPubkey:  row.RaterPubkey,
-		AuthorPubkey: row.AuthorPubkey,
-		Agreement:    row.Agreement,
-		Quality:      row.Quality,
-		CreatedAt:    row.CreatedAt,
-		Source:       row.Source,
+		PostID:        row.PostID,
+		RaterPubkey:   row.RaterPubkey,
+		AuthorPubkey:  row.AuthorPubkey,
+		Agreement:     row.Agreement,
+		Quality:       row.Quality,
+		CreatedAt:     row.CreatedAt,
+		Source:        row.Source,
 		SourceEventID: row.SourceEventID.String,
 	}
 }
@@ -132,6 +133,8 @@ func (r *sqlRatingRepo) EndorserAlignmentForTag(ctx context.Context, endorser, s
 			EndorserAgreement: row.EndorserAgreement,
 			SelfQuality:       row.SelfQuality,
 			EndorserSource:    row.EndorserSource,
+			EndorserCreatedAt: row.EndorserCreatedAt,
+			SelfCreatedAt:     row.SelfCreatedAt,
 		}
 	}
 	return out, nil
@@ -172,13 +175,13 @@ func (r *sqlRatingRepo) ListByRater(ctx context.Context, rater, person string, l
 	for i, row := range rows {
 		out[i] = repository.RatingHistoryItem{
 			Rating: repository.Rating{
-				PostID:       row.PostID,
-				RaterPubkey:  row.RaterPubkey,
-				AuthorPubkey: row.AuthorPubkey,
-				Agreement:    row.Agreement,
-				Quality:      row.Quality,
-				CreatedAt:    row.CreatedAt,
-				Source:       row.Source,
+				PostID:        row.PostID,
+				RaterPubkey:   row.RaterPubkey,
+				AuthorPubkey:  row.AuthorPubkey,
+				Agreement:     row.Agreement,
+				Quality:       row.Quality,
+				CreatedAt:     row.CreatedAt,
+				Source:        row.Source,
 				SourceEventID: row.SourceEventID.String,
 			},
 			Excerpt: row.Excerpt,

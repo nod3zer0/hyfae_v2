@@ -84,6 +84,9 @@ func NewStore(dsn string, opts ...StoreOption) (*SQLStore, error) {
 		pool.Close()
 		return nil, fmt.Errorf("ensure relays columns: %w", err)
 	}
+	if err := ensureWoTSelfColumns(pool); err != nil {
+		return nil, err
+	}
 	if err := ensureRatingColumns(pool); err != nil {
 		pool.Close()
 		return nil, fmt.Errorf("ensure ratings columns: %w", err)
@@ -169,6 +172,17 @@ func ensureRatingColumns(pool *sql.DB) error {
 	return ensureColumns(pool, "ratings",
 		columnDef{"source", "TEXT NOT NULL DEFAULT 'compass'"},
 		columnDef{"source_event_id", "TEXT"},
+	)
+}
+
+// ensureWoTSelfColumns adds the ticket 08 forgetting stamp to a
+// wot_self table created by a build predating it -- same
+// data-preserving PRAGMA convention as ensureNoteColumns. Rows from
+// before decay bookkeeping get stamp zero: ancient testimony by
+// construction, retiring itself on first rewrite (see schema.sql).
+func ensureWoTSelfColumns(pool *sql.DB) error {
+	return ensureColumns(pool, "wot_self",
+		columnDef{"materialized_at", "INTEGER NOT NULL DEFAULT 0"},
 	)
 }
 

@@ -189,6 +189,7 @@ func (r *Rating) Provision(ctx module.Context) error {
 	}
 
 	st.engine = wot.NewWoTEngine(wot.DefaultConfig())
+	st.engine.SetNow(func() time.Time { return Now() })
 	if st.wotStore != nil {
 		// Rehydrate in one call: the self vector is loaded and
 		// materialised before the peer matrix is ingested (IngestBulk's
@@ -201,6 +202,10 @@ func (r *Rating) Provision(ctx module.Context) error {
 		if err != nil {
 			return fmt.Errorf("rating: rehydrate trust graph: %w", err)
 		}
+		// One clock across engine, store stamps, and recompute horizons
+		// (ticket 08): the closure dispatches dynamically so a test
+		// rebinding Now advances an engine Provision built earlier.
+		engine.SetNow(func() time.Time { return Now() })
 		st.engine = engine
 	}
 
@@ -240,7 +245,7 @@ func (r *Rating) Validate() error {
 // Callers must hold mutateMu.
 func (r *Rating) applyTrustLocked(ctx context.Context, st state, tag, target string, ev wot.Evidence) error {
 	st.engine.SetSelf(tag, target, ev)
-	return st.wotStore.SaveSelfRating(ctx, tag, target, ev)
+	return st.wotStore.SaveSelfRating(ctx, tag, target, ev, Now())
 }
 
 // applyTrust is applyTrustLocked for a single-target update, acquiring
@@ -326,13 +331,27 @@ func (r *Rating) broadcastTrustShare(ctx context.Context) {
 		return
 	}
 
-	selfVector, err := st.wotStore.LoadSelfVector(ctx)
+	// The wire carries the vector decayed to send time (ticket 08):
+	// receivers store peer rows without stamps and trust the refresh
+	// cycle, so shipping last-write aggregates verbatim would let a
+	// strong-but-ancient cell read fresh at every receiver. Cells that
+	// decayed to nothing are simply absent — honest, and the receiver's
+	// IngestBulk prunes the rest by its own threshold.
+	stamped, err := st.wotStore.LoadSelfVectorStamped(ctx)
 	if err != nil {
 		return
 	}
-	updates := make(map[string]wot.BulkUpdate, len(selfVector))
-	for tag, targets := range selfVector {
-		updates[tag] = wot.BulkUpdate(targets)
+	now := Now()
+	updates := make(map[string]wot.BulkUpdate)
+	for _, cell := range stamped {
+		ev := wot.Decayed(cell.Ev, cell.MaterializedAt, now)
+		if ev.Mass() < wot.DefaultConfig().Threshold {
+			continue
+		}
+		if updates[cell.Tag] == nil {
+			updates[cell.Tag] = wot.BulkUpdate{}
+		}
+		updates[cell.Tag][cell.Target] = ev
 	}
 	payload, err := json.Marshal(wireTrustShare{Updates: updates})
 	if err != nil {
@@ -715,10 +734,16 @@ func (r *Rating) handleRate(ctx context.Context, req RateRequest) (RateResponse,
 		return RateResponse{}, fmt.Errorf("rating: marshal: %w", err)
 	}
 	evt := nostr.Event{
-		PubKey:    st.self,
-		Kind:      KindRating,
-		Content:   string(payload),
-		CreatedAt: nostr.Now(),
+		PubKey:  st.self,
+		Kind:    KindRating,
+		Content: string(payload),
+		// The event carries the module clock, matching the row below:
+		// FakeNetwork's loopback redelivers this event into this node's
+		// own ratings subscription, and ingestRating rewrites the row's
+		// created_at from the event — a real-clock event would refresh
+		// a fake-clock row mid-test and (in production) nothing depends
+		// on second-level precision either way.
+		CreatedAt: nostr.Timestamp(Now().Unix()),
 	}
 	evt.Tags = append(evt.Tags, nostr.Tag{"e", post.ID}, nostr.Tag{"p", post.Author.Node.Pubkey})
 	for _, tag := range post.Tags {
@@ -734,7 +759,7 @@ func (r *Rating) handleRate(ctx context.Context, req RateRequest) (RateResponse,
 		AuthorPubkey: post.Author.Node.Pubkey,
 		Agreement:    req.Agreement,
 		Quality:      req.Quality,
-		CreatedAt:    time.Now().Unix(),
+		CreatedAt:    Now().Unix(),
 	}
 
 	updated, err := func() (map[string]float64, error) {
@@ -746,28 +771,31 @@ func (r *Rating) handleRate(ctx context.Context, req RateRequest) (RateResponse,
 		}
 
 		updated := make(map[string]float64, len(post.Tags))
+		now := Now()
 		for _, tag := range post.Tags {
-			avg, n, err := st.ratings.AverageQualityForAuthorTag(ctx, st.self, post.Author.Node.Pubkey, tag)
+			compass, err := st.ratings.QualityHistoryForAuthorTag(ctx, st.self, post.Author.Node.Pubkey, tag)
 			if err != nil {
 				return nil, fmt.Errorf("rating: recompute trust for tag %q: %w", tag, err)
 			}
 			// ADR 0038: trust is stored as evidence, not a score — each
-			// rating of quality q added q to r and (1−q) to w, and the
-			// ratings table's (average, count) summary is exactly the
-			// running total of those additions. Ticket 06: the cell
-			// fuses this compass slice with the author's mechanism-A
-			// alignment slice (their prediction record) by count
-			// addition, so neither mechanism's recompute clobbers the
-			// other's evidence. Alignment is gated to graph members
-			// (Q3) — compass trust is self's own judgement of work self
-			// chose to read, legitimate for anyone.
-			ev := wot.FromQualitySummary(avg, n)
+			// rating of quality q adds q to r and (1−q) to w, decayed
+			// per row from its own commit time (ticket 08: the recompute
+			// sums the AGED history, then applyTrust stamps now, and the
+			// lazy-decay equivalence theorem is what makes that loop
+			// exact). Ticket 06: the cell fuses this compass slice with
+			// the author's mechanism-A alignment slice (their prediction
+			// record) by count addition, so neither mechanism's
+			// recompute clobbers the other's evidence. Alignment is
+			// gated to graph members (Q3) — compass trust is self's own
+			// judgement of work self chose to read, legitimate for
+			// anyone.
+			ev := decayedQualityEvidence(compass, now)
 			if st.isGraphMember(ctx, post.Author.Node.Pubkey) {
 				pairs, err := st.ratings.EndorserAlignmentForTag(ctx, post.Author.Node.Pubkey, st.self, tag)
 				if err != nil {
 					return nil, fmt.Errorf("rating: author alignment for tag %q: %w", tag, err)
 				}
-				ev = ev.Add(alignmentEvidence(pairs))
+				ev = ev.Add(alignmentEvidence(pairs, now))
 			}
 			if err := r.applyTrustLocked(ctx, st, tag, post.Author.Node.Pubkey, ev); err != nil {
 				return nil, fmt.Errorf("rating: apply trust for tag %q: %w", tag, err)

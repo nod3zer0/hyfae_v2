@@ -70,11 +70,16 @@ CREATE TABLE IF NOT EXISTS note_embeddings (
 -- units negative), never as a score — ADR 0038: writers only ever add
 -- testimony; the opinion ⟨b, d, u⟩ and the projected read P are derived
 -- at compute time with prior weight W = 2.
+-- materialized_at is the write-time stamp the ticket 08 forgetting
+-- operator decays each cell from. Zero (build predating the column)
+-- means the cell predates decay bookkeeping: it reads as ancient
+-- testimony, pruned away on its first rewrite.
 CREATE TABLE IF NOT EXISTS wot_self (
-    tag       TEXT NOT NULL,
-    target_id TEXT NOT NULL,
-    r         REAL NOT NULL,
-    w         REAL NOT NULL,
+    tag            TEXT NOT NULL,
+    target_id      TEXT NOT NULL,
+    r              REAL NOT NULL,
+    w              REAL NOT NULL,
+    materialized_at INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (tag, target_id)
 );
 

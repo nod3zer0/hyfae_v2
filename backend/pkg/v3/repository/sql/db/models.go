@@ -315,8 +315,9 @@ type WotPeer struct {
 }
 
 type WotSelf struct {
-	Tag      string
-	TargetID string
-	R        float64
-	W        float64
+	Tag            string
+	TargetID       string
+	R              float64
+	W              float64
+	MaterializedAt int64
 }

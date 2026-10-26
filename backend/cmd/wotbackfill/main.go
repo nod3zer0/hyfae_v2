@@ -9,10 +9,13 @@
 //
 //	go run ./cmd/wotbackfill -store /path/to/store.db -rater <pubkey>
 //
-// The aggregation is exactly handleRate's: for each (author, tag) the
-// rater has rated under, average quality a over n ratings becomes
-// evidence r = a·n, w = n − a·n (wot.FromQualitySummary), from which
-// the opinion (b, d, u) and projection P derive at read.
+// The aggregation is exactly handleRate's with ticket 08's forgetting
+// folded in: each rating of quality q at time t contributes
+// FromLean(q, 1) decayed by 2^(-(now-t)/half-life) — per-row decay from
+// the timestamps the live recompute sites use. The lazy-decay
+// equivalence theorem (proved in the wot decay tests) is what makes
+// the backfilled cells identical to what a live node would hold after
+// decaying-and-restamping history at every write.
 package main
 
 import (
@@ -22,6 +25,7 @@ import (
 	"math"
 	"os"
 	"sort"
+	"time"
 
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
@@ -55,14 +59,16 @@ func main() {
 	}
 
 	// Group by (author, tag): one rating of quality q adds q to r and
-	// (1−q) to w under every tag the rated post carries — the same
-	// credit rule handleRate applies (ADR 0008), so the per-group
-	// (average, count) summary is exactly the running evidence total.
-	// A tagless post earns no axis, matching handleRate's per-tag loop.
+	// (1−q) to w under every tag the rated post carries, each row's mass
+	// decayed from its own created_at to now (ticket 08) — the same
+	// credit rule handleRate's decayed-sums recompute applies (ADR
+	// 0008). A tagless post earns no axis, matching handleRate's
+	// per-tag loop.
+	now := time.Now()
 	type key struct{ author, tag string }
 	sums := make(map[key]struct {
-		n   int
-		sum float64
+		n  int
+		ev wot.Evidence
 	})
 	tagless := 0
 	for _, item := range history {
@@ -75,7 +81,7 @@ func main() {
 			k := key{item.AuthorPubkey, tag}
 			g := sums[k]
 			g.n++
-			g.sum += item.Quality
+			g.ev = g.ev.Add(wot.Decayed(wot.FromLean(item.Quality, 1), time.Unix(item.CreatedAt, 0), now))
 			sums[k] = g
 		}
 		if len(item.Tags) == 0 {
@@ -96,22 +102,21 @@ func main() {
 
 	fmt.Printf("backfilling %d ratings (%d tagless, no axis write) into %d (author, tag) axes\n\n",
 		len(history), tagless, len(keys))
-	fmt.Printf("%-14s %-20s %4s %7s | %8s %8s | %7s %7s %7s | %7s | %7s\n",
-		"author", "tag", "n", "avg", "r", "w", "b", "d", "u", "P", "read")
+	fmt.Printf("%-14s %-20s %4s %8s | %8s %8s | %7s %7s %7s | %7s | %7s\n",
+		"author", "tag", "n", "mass", "r", "w", "b", "d", "u", "P", "read")
 
 	bad := 0
 	for _, k := range keys {
 		g := sums[k]
-		avg := g.sum / float64(g.n)
-		ev := wot.FromQualitySummary(avg, g.n)
-		if err := store.WoT().SaveSelfRating(ctx, k.tag, k.author, ev); err != nil {
+		ev := g.ev
+		if err := store.WoT().SaveSelfRating(ctx, k.tag, k.author, ev, now); err != nil {
 			fmt.Fprintf(os.Stderr, "save (%s, %s): %v\n", k.author, k.tag, err)
 			bad++
 			continue
 		}
 		b, d, u := ev.Opinion()
-		fmt.Printf("%-14.14s %-20.20s %4d %7.4f | %8.4f %8.4f | %7.4f %7.4f %7.4f | %7.4f",
-			k.author, k.tag, g.n, avg, ev.R, ev.W, b, d, u, ev.P())
+		fmt.Printf("%-14.14s %-20.20s %4d %8.4f | %8.4f %8.4f | %7.4f %7.4f %7.4f | %7.4f",
+			k.author, k.tag, g.n, ev.Mass(), ev.R, ev.W, b, d, u, ev.P())
 		fmt.Printf(" | %7.4f\n", readBackP(ctx, store, k.tag, k.author))
 	}
 	if bad > 0 {
@@ -133,7 +138,7 @@ func main() {
 				fmt.Printf("MISMATCH (%s, %s): stored but not in rating history — pre-existing non-rating write, left alone\n", target, tag)
 				continue
 			}
-			want := wot.FromQualitySummary(g.sum/float64(g.n), g.n).P()
+			want := g.ev.P()
 			if math.Abs(ev.P()-want) > 1e-9 {
 				fmt.Printf("MISMATCH (%s, %s): stored P %.6f, want %.6f\n", target, tag, ev.P(), want)
 				mismatch++

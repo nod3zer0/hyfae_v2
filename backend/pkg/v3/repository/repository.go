@@ -18,6 +18,7 @@ package repository
 import (
 	"context"
 	"errors"
+	"time"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
@@ -520,12 +521,22 @@ type PersonLabel struct {
 type WoTRepository interface {
 	// --- Self vector ---
 
-	// SaveSelfRating upserts the local user's evidence for targetID under tag.
-	SaveSelfRating(ctx context.Context, tag, targetID string, ev wot.Evidence) error
+	// SaveSelfRating upserts the local user's evidence for targetID under
+	// tag, stamped at `at` — the moment ticket 08's forgetting decays the
+	// cell from. The caller's clock is the authority, never SQL-server
+	// time: fake-clock tests and the hyfsim keep stamps and decayed reads
+	// in one timeline only because both read the module clock.
+	SaveSelfRating(ctx context.Context, tag, targetID string, ev wot.Evidence, at time.Time) error
 	// DeleteSelfRating removes the local user's evidence for targetID under tag.
 	DeleteSelfRating(ctx context.Context, tag, targetID string) error
-	// LoadSelfVector loads the full self vector: tag → targetID → evidence.
+	// LoadSelfVector loads the full self vector: tag → targetID → evidence
+	// (raw, as last written — the display paths and snapshots that show
+	// what was stored, not a decayed view).
 	LoadSelfVector(ctx context.Context) (map[string]map[string]wot.Evidence, error)
+	// LoadSelfVectorStamped loads the same cells with their write stamps —
+	// wot.Rehydrate cannot rebuild an engine without them, or every
+	// restart would reset ticket 08's aging to zero.
+	LoadSelfVectorStamped(ctx context.Context) ([]wot.StampedEvidence, error)
 
 	// --- Peer matrix ---
 
@@ -957,11 +968,11 @@ type RatingRepository interface {
 	Save(ctx context.Context, r Rating) error
 	// Get returns rater's rating of a post. Returns ErrNotFound if absent.
 	Get(ctx context.Context, postID, raterPubkey string) (Rating, error)
-	// AverageQualityForAuthorTag averages the quality axis across every
-	// rating rater has given to a post by author carrying tag — the
-	// aggregate person-trust derives from. n is the number of ratings
-	// averaged; n == 0 means rater has never rated author under tag.
-	AverageQualityForAuthorTag(ctx context.Context, rater, author, tag string) (avg float64, n int, err error)
+	// QualityHistoryForAuthorTag returns self's quality ratings of the
+	// author's posts under tag, per row with commit times — ticket 08's
+	// recompute sites decay each rating's mass from its own timestamp,
+	// so the pooled average is no longer enough. Ordered oldest first.
+	QualityHistoryForAuthorTag(ctx context.Context, rater, author, tag string) ([]QualityPoint, error)
 	// SummaryForPosts returns the batched per-post compass aggregates the
 	// feed needs (ticket 18): how many raters interacted, and the averages
 	// over whatever ratings this node has actually seen. A post nobody has
@@ -1054,6 +1065,23 @@ type EndorserAlignment struct {
 	EndorserAgreement float64 `json:"endorserAgreement"`
 	SelfQuality       float64 `json:"selfQuality"`
 	EndorserSource    string  `json:"endorserSource"`
+	// EndorserCreatedAt and SelfCreatedAt are unix seconds of the two
+	// underlying ratings-table rows: ticket 08's forgetting decays the
+	// pair's mass from the newer of the two halves — the pair first
+	// became true testimony when both judgements existed, but self's
+	// verdict restamps the slice every own-rating recompute, which the
+	// max naturally honours for free.
+	EndorserCreatedAt int64 `json:"endorserCreatedAt"`
+	SelfCreatedAt     int64 `json:"selfCreatedAt"`
+}
+
+// QualityPoint is one quality rating with its commit time — mechanism
+// B's per-row history, fetched by QualityHistoryForAuthorTag so
+// recompute sites can decay each unit of testimony individually
+// (ticket 08); pooling into an average would erase the ages.
+type QualityPoint struct {
+	Quality   float64 `json:"quality"`
+	CreatedAt int64   `json:"createdAt"`
 }
 
 // RatingHistoryItem is one row of a rater's own history, joined with

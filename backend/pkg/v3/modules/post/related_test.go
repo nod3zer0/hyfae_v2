@@ -17,9 +17,9 @@ import (
 	rating "nod3zer0/hyfae-v2/backend/pkg/v3/modules/rating"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
-	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 )
 
 // followsFeedHost is feedHost widened with the follow graph the related
@@ -109,7 +109,7 @@ func seedPost(t *testing.T, u *user, id, author string, ts int64, tags ...string
 func seedTrust(t *testing.T, u *user, tag, target string, score float64) {
 	t.Helper()
 	if err := u.store.WoT().SaveSelfRating(context.Background(), tag, target,
-		wot.Evidence{R: 10*score - 1, W: 9 - 10*score}); err != nil {
+		wot.Evidence{R: 10*score - 1, W: 9 - 10*score}, time.Now()); err != nil {
 		t.Fatalf("seed trust (%s, %s): %v", tag, target, err)
 	}
 }
@@ -282,7 +282,7 @@ func signAs(t *testing.T, u *user, evt *nostr.Event) {
 
 func TestPost_CreateMentionPersistsTheEdgeRoutesAndNotifies(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
-	author, _ := newRelatedUser(t, net) // the mentioned post's author
+	author, _ := newRelatedUser(t, net)    // the mentioned post's author
 	mentioner, _ := newRelatedUser(t, net) // the post's author
 
 	// The mentioned post: authored by author, held locally (on author's own

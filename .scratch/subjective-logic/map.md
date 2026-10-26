@@ -188,7 +188,21 @@ sections `sec:trust-calculation` / `sec:multi-dimensional-system` in
   frontend chip follow-on = fact-checks issue 10.
 - [08-forgetting-operator](issues/08-forgetting-operator.md) —
   continuous decay of r, w (lazy decay ≡ per-row decay, cited to
-  Eq 16.5-16.6).
+  Eq 16.5-16.6). **Resolved 2026-10-26** — stamp-carrying cells
+  (wot_self.materialized_at), day-granular λ_d = 2^(−1/180) (the
+  book's discrete form; keeps every pin exact against wall clock);
+  engine caches peer parts only, self folds decayed at every read,
+  below-threshold cells read absent; write discipline = decay-then-
+  add through one seam (decayed GetSelfEvidence → Add → applyTrust
+  stamps Now); peer matrix undecayed (re-broadcast ships decayed);
+  lazy≡per-row proven to 1e-12; clock seams = wot SetNow + rating.Now
+  (moderation/wiki/rendezvous seams on ticket 11's list); acceptance
+  corrected: 1 HL → u = 0.8 exactly, but the unit-mass cell crosses
+  absence at 180·log2(10) ≈ 598 days (pinned 597/598), not at two
+  half-lives; sustained accrual caps at 1/(1−2^(−1/180)) ≈ 260.2·m
+  (book's t½/ln2 continuous approx sits 1/2 below, Euler–Maclaurin);
+  wotbackfill replays per-row (equiv ⇒ identical to live), mechanism-
+  B-only caveat landed; hyfsim acceptance deferred to ticket 11.
 - [09-friends-split-and-dis-stat](issues/09-friends-split-and-dis-stat.md) —
   the `dis` table; dependence-discounted friend fusion; the split
   badge; the legs table + prohibition.

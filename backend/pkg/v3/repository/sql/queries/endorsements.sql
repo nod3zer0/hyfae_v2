@@ -23,10 +23,15 @@ DELETE FROM ratings WHERE source_event_id = ?;
 -- self-joins pick out the doubly-judged ones. No author filter: the
 -- endorser's alignment in a tag is over everything either of us judged
 -- under it, not one author's posts.
+-- Ticket 08: both rows' created_at come along so the recompute decays
+-- each (prediction, truth) pair from when the newer of the two halves
+-- was committed - a pair ages as one unit of testimony.
 SELECT
-    e.agreement AS endorser_agreement,
-    s.quality  AS self_quality,
-    e.source   AS endorser_source
+    e.agreement  AS endorser_agreement,
+    s.quality    AS self_quality,
+    e.source     AS endorser_source,
+    e.created_at AS endorser_created_at,
+    s.created_at AS self_created_at
 FROM notes n
 JOIN note_tags nt ON nt.note_id = n.id
 JOIN ratings e ON e.post_id = n.id AND e.rater_pubkey = ?
