@@ -239,6 +239,18 @@ func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork
 	}
 
 	mediaMod := &media.Media{}
+	// The webrtc rung joins before HTTP, in the production ladder order
+	// (local → bitswap → webrtc → http) — AddSource appends and handleGet
+	// walks in append order, so an install-after-HTTP test could never
+	// assert the shipped order. It is inert until a test stands a relay
+	// leg on it: unwired, the source declines with os.ErrNotExist and
+	// the walk is the pre-feature walk, so LLM runs and every other
+	// fabric test see exactly the behaviour they measured before.
+	var webrtcSrc *media.WebRTCSource
+	if stack != nil {
+		webrtcSrc = &media.WebRTCSource{}
+		mediaMod.AddSource(webrtcSrc)
+	}
 	mediaMod.AddSource(media.HTTPSource{})
 	mediaInfo := mediaMod.HyfaeModule()
 	mediaInfo.New = func() module.Module { return mediaMod }
@@ -285,15 +297,17 @@ func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork
 	}
 
 	return &Persona{
-		Name:     name,
-		identity: id,
-		eng:      eng,
-		store:    store,
-		follows:  follows,
-		card:     cfg.Personas[idx].Card,
-		stack:    stack,
-		home:     home,
-		stopNet:  stopNet,
+		Name:      name,
+		identity:  id,
+		eng:       eng,
+		store:     store,
+		follows:   follows,
+		media:     mediaMod,
+		webrtcSrc: webrtcSrc,
+		card:      cfg.Personas[idx].Card,
+		stack:     stack,
+		home:      home,
+		stopNet:   stopNet,
 	}, nil
 }
 

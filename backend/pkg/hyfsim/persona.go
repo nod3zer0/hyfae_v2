@@ -7,6 +7,7 @@ import (
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/media"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
@@ -22,6 +23,18 @@ type Persona struct {
 	eng      *engine.Engine
 	store    *sqlstore.SQLStore
 	follows  *social.FollowGraph
+
+	// media is the persona's own media module instance — exposed
+	// because the serve half of the WebRTC tier stands on it
+	// (OpenServe), and webrtcSrc is that tier's rung, installed in the
+	// ladder before HTTP for every relay-fabric persona in production
+	// order. Both stay nil on the fake wire. An installed-but-unstood
+	// webrtcSrc is inert by construction: unwired it declines with
+	// os.ErrNotExist, and the ladder walks exactly as it did before
+	// the rung existed — which is what lets the fabric tests opt in
+	// per persona (relayleg.Stand) without reshaping every other run.
+	media     *media.Media
+	webrtcSrc *media.WebRTCSource
 
 	// Relay-fabric fields (net: relay): the persona's production
 	// network stack, its pinned home hub, and the teardown handle that
