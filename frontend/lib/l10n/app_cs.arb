@@ -497,6 +497,7 @@
   "communityNoteSaveFailed": "Poznámka nebyla uložena: {error}",
   "communityNoteCount": "{count, plural, one{poznámka komunity} few{poznámky komunity} many{poznámky komunity} other{poznámek komunity}}",
   "communityStaleAnchor": "ukotvený text už v příspěvku není",
+  "checkDissentersApproving": "{count, plural, one{Jeden člověk, který se s tebou obvykle neshodne, tuto kontrolu podporuje} few{{count} lidé, kteří se s tebou obvykle neshodnou, tuto kontrolu podporují} many{{count} lidí, kteří se s tebou obvykle neshodnou, tuto kontrolu podporuje} other{{count} lidí, kteří se s tebou obvykle neshodnou, tuto kontrolu podporuje}}",
   "debugLoadError": "Chyba: {error}",
   "feedSearchArticlesTooltip": "Hledat články",
   "feedMenuTooltip": "Menu",

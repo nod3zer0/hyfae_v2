@@ -219,7 +219,16 @@ sections `sec:trust-calculation` / `sec:multi-dimensional-system` in
   consumers not retrofitted — 10 wires in next.
 - [10-check-votes-across-the-divide](issues/10-check-votes-across-the-divide.md) —
   bridge-weighted check tallies; cross-camp prominent tier; author
-  feedback state.
+  feedback state. **Resolved 2026-10-26** — the tally fuses each
+  side's ballots with 09's dependence discount (a clone chorus sums
+  to ~one voice, pinned 0.5 vs 1.5); prominent is gated on a
+  cross-camp supporter pair (one camp's word tops out at plain;
+  own-check unchanged); the author's `dissentersApproving` flavor
+  speaks the (author, rater) leg, display-only, and the (self, ·)
+  prohibition is pinned experimentally. Three pre-ticket tier
+  assertions flipped with reasons, per decision 6. Formulas mirrored
+  (not shared) from rating/disagreement.go into community/bridge.go,
+  pinned to drift loudly. Sim harness runs land under ticket 11.
 - [11-hyfsim-validation](issues/11-hyfsim-validation.md) — personas on
   the SL engine; before/after figure.
 - [12-thesis-text-pass](issues/12-thesis-text-pass.md) — positioning,

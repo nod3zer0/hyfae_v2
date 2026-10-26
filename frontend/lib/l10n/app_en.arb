@@ -3659,6 +3659,15 @@
   "@checkVoteRecordedInvalid": {
     "description": "Confirmation shown after the reader voted a fact check invalid (fact-checks ticket 09)."
   },
+  "checkDissentersApproving": "{count, plural, =1{One person who usually disagrees with you backs this check} other{{count} people who usually disagree with you back this check}}",
+  "@checkDissentersApproving": {
+    "description": "The author's feedback line on their own check's detail sheet (subjective-logic ticket 10): supporters whose co-rating history with the author is mostly disagreement backed this check anyway. Shown to the author only; the disagreement habit is display flavor, never a vote weight.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "checkVoteFailed": "Could not record your verdict: {error}",
   "@checkVoteFailed": {
     "description": "Snackbar when the check vote was rejected by the engine (fact-checks ticket 09).",

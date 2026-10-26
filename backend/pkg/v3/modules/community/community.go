@@ -58,9 +58,14 @@ const KindCheckVote = 8823
 // shared: the two ladders must be free to drift once real use says
 // how loud a check vote is next to a flag.
 const (
-	// checkThreshold is the prominent tier: a single trusted carrier
-	// or a net tally at/above this — wot.DefaultConfig's own pruning
-	// threshold, the same alignment flagThreshold keeps.
+	// checkThreshold is the prominent tier's bar: a trusted carrier
+	// (a single agreeing vote at/above this weight) or a net tally
+	// at/above this — wot.DefaultConfig's own pruning threshold, the
+	// same alignment flagThreshold keeps. Since subjective-logic
+	// ticket 10 the bar is necessary but NOT sufficient: prominent
+	// also asks for a cross-camp supporter pair (bridge.go), so a
+	// check only one camp likes — however trusted — tops out at
+	// plain.
 	checkThreshold = 0.1
 	// checkPromptThreshold is the plain tier's floor: below
 	// checkThreshold but at/above this, the check shows without
@@ -110,6 +115,13 @@ type Community struct {
 	// plumbing. Nil in the storeless test shape — tallies then
 	// degrade to self-votes only.
 	wotStore repository.WoTRepository
+	// legs backs ticket 10's bridge (bridge.go): the dependence
+	// discount's (rater, rater) pairs and the author feedback's
+	// (author, rater) pairs read ticket 09's co-rating legs. Nil in
+	// the storeless test shape — an honest "no legs seen", which
+	// yields the pre-ticket tally and never the prominent tier for
+	// another's check.
+	legs legsReader
 	// trust is rating's live accrual seam, resolved at Provision the
 	// moderation module's own trustSharer way: check votes move
 	// fn:fact-checking axes through the engine that owns them, so
@@ -145,9 +157,16 @@ func (c *Community) Provision(ctx module.Context) error {
 	c.publish = ctx.Publish
 	c.notes = nil
 	c.wotStore = nil
+	c.legs = nil
 	if ctx.Store != nil {
 		c.notes = ctx.Store.Notes()
 		c.wotStore = ctx.Store.WoT()
+		// Any ratings-bearing store satisfies the one-method seam; a
+		// store without ratings leaves the bridge silent rather than
+		// failing Provision.
+		if lr, ok := any(ctx.Store.Ratings()).(legsReader); ok {
+			c.legs = lr
+		}
 	}
 	c.trust = nil
 	if anyMod, err := ctx.Module("rating"); err == nil {
@@ -211,6 +230,11 @@ type NoteVerdict struct {
 	// Tier is one of "hidden", "plain", "prominent" — this viewer's
 	// verdict, never a global one.
 	Tier string `json:"tier"`
+	// DissentersApproving names the note's supporters who habitually
+	// disagree WITH THE AUTHOR (ticket 10's author feedback, the
+	// (author, rater) leg): populated only when the viewer IS the
+	// author, display flavor on their own check — never a weight.
+	DissentersApproving []string `json:"dissentersApproving,omitempty"`
 }
 
 // ListResponse carries the post's notes ordered by the viewer's
@@ -337,7 +361,12 @@ func (c *Community) handleList(ctx context.Context, req ListRequest) (ListRespon
 	for _, n := range notes {
 		key := checkKey{target: checkTargetNote, checkAuthor: n.AuthorPubkey}
 		v := verdicts[key]
-		out = append(out, NoteVerdict{Note: n, Tally: v.tally, Tier: v.tier})
+		out = append(out, NoteVerdict{
+			Note:                n,
+			Tally:               v.tally,
+			Tier:                v.tier,
+			DissentersApproving: v.dissentersApproving,
+		})
 	}
 	// Most supported first for this viewer; equal tallies keep the
 	// oldest-first order the plain list always had.
@@ -461,6 +490,9 @@ type checkKey struct {
 type checkTally struct {
 	tally float64
 	tier  string
+	// dissentersApproving carries ticket 10's author feedback through
+	// the note list (see NoteVerdict).
+	dissentersApproving []string
 }
 
 // checkVerdicts tallies every check of one post for THIS viewer
@@ -468,11 +500,18 @@ type checkTally struct {
 // expertise score for them — ExpertiseScore's global/per-tag 0.7
 // blend, the rendezvous fn:contribution precedent, no new formula —
 // with the viewer's own vote at weight 1. The net tally is agrees
-// minus disagrees; the tier ladder is ADR 0030's: prominent on a
-// trusted carrier (weight >= checkThreshold), the applied tally, or
-// the viewer's own check; plain at/above the prompt floor; hidden
-// below. Never any post-level effect — the verdict describes the
-// check's fit, not the post.
+// minus disagrees, each side fused with ticket 10's dependence
+// discount over the co-rating legs (bridge.go: a clone chorus counts
+// like one voice). The tier ladder is ADR 0030's, gated since ticket
+// 10 by the bridge: prominent on the viewer's own check, or on a
+// trusted carrier / threshold-reaching tally ONLY when the agreeing
+// supporters include a pair of habitual dissenters (a check just one
+// camp likes tops out at plain — the mf_core_scorer question, asked
+// of a friend graph); plain at/above the prompt floor; hidden below.
+// The author's own list additionally names their dissenters who
+// approve (decision 11's (author, rater) leg, display flavor only).
+// Never any post-level effect — the verdict describes the check's
+// fit, not the post.
 func (c *Community) checkVerdicts(ctx context.Context, postID string) (map[checkKey]checkTally, error) {
 	var engine *wot.WoTEngine
 	if c.wotStore != nil {
@@ -496,9 +535,18 @@ func (c *Community) checkVerdictsWith(ctx context.Context, engine *wot.WoTEngine
 	}
 	postTag := c.postPrimaryTag(ctx, postID)
 
+	voters := make([]string, 0, len(votes))
+	for _, v := range votes {
+		voters = append(voters, v.VoterPubkey)
+	}
+	// The author is a legs endpoint too — dissentersOf asks for the
+	// (author, rater) pairs.
+	voters = append(voters, c.self)
+	legs := bridgeLegs(ctx, c.legs, voters)
+
 	type agg struct {
-		agree, disagree float64
-		trustedCarrier  bool
+		agrees, disagrees []ballot
+		trustedCarrier    bool
 	}
 	rows := map[checkKey]*agg{}
 	for _, v := range votes {
@@ -510,18 +558,20 @@ func (c *Community) checkVerdictsWith(ctx context.Context, engine *wot.WoTEngine
 		}
 		w := c.checkWeight(engine, postTag, v.VoterPubkey)
 		if v.Agree {
-			a.agree += w
+			a.agrees = append(a.agrees, ballot{voter: v.VoterPubkey, weight: w})
 			if w >= checkThreshold {
 				a.trustedCarrier = true
 			}
 		} else {
-			a.disagree += w
+			a.disagrees = append(a.disagrees, ballot{voter: v.VoterPubkey, weight: w})
 		}
 	}
 
 	out := make(map[checkKey]checkTally, len(rows))
 	for key, a := range rows {
-		tally := a.agree - a.disagree
+		agree := discountedSum(a.agrees, legs)
+		disagree := discountedSum(a.disagrees, legs)
+		tally := agree - disagree
 		tier := tierHidden
 		// The check's author always sees their own check — the note
 		// author their note, the article author their article. The
@@ -529,17 +579,28 @@ func (c *Community) checkVerdictsWith(ctx context.Context, engine *wot.WoTEngine
 		// community's votes must be able to overrule (the
 		// disagree-sink rule's whole point).
 		ownCheck := key.checkAuthor == c.self
-		// A trusted carrier's agree lifts the check to prominent only
-		// while the net tally stays positive — unlike a flag, a check
-		// vote is a fit judgment that disagreement can sink: one
+		// A trusted carrier's agree lifts the check toward prominent
+		// only while the net tally stays positive — unlike a flag, a
+		// check vote is a fit judgment that disagreement can sink: one
 		// trusted upvote must not lock a check in over sustained
 		// opposition (the disagree-sink rule, ADR 0034's own ask).
-		if (a.trustedCarrier && tally > 0) || tally >= checkThreshold || ownCheck {
+		qualified := (a.trustedCarrier && tally > 0) || tally >= checkThreshold
+		// Ticket 10's bridge gate: prominent is the community's word
+		// for "this belongs here", and one camp's word is not the
+		// community's — the agreeing supporters must include a pair
+		// whose co-rating history says they habitually dissent from
+		// EACH OTHER (bridge.go). Without that pair, a well-supported
+		// check reads plain: supported, and honestly so.
+		if ownCheck || (qualified && crossCampSupporters(a.agrees, legs)) {
 			tier = tierProminent
 		} else if tally >= checkPromptThreshold {
 			tier = tierPlain
 		}
-		out[key] = checkTally{tally: tally, tier: tier}
+		row := checkTally{tally: tally, tier: tier}
+		if ownCheck {
+			row.dissentersApproving = dissentersOf(c.self, sortBallots(a.agrees), legs)
+		}
+		out[key] = row
 	}
 	return out, nil
 }

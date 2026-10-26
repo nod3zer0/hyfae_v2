@@ -26,10 +26,11 @@ class CommunityNoteView {
     required this.createdAt,
     this.tally = 0,
     this.tier = '',
+    this.dissentersApproving = const <String>[],
   });
 
   factory CommunityNoteView.fromWire(Map<String, Object?> m) {
-    // The NoteVerdict wrapper: {note, tally, tier}.
+    // The NoteVerdict wrapper: {note, tally, tier, dissentersApproving}.
     final Map<String, Object?> verdict =
         (m['note'] as Map?)?.cast<String, Object?>() ?? m;
     final Object? anchor = verdict['anchor'];
@@ -44,6 +45,9 @@ class CommunityNoteView {
           1000 * (verdict['createdAt'] as int? ?? 0)),
       tally: (m['tally'] as num?)?.toDouble() ?? 0,
       tier: m['tier']?.toString() ?? '',
+      dissentersApproving:
+          (m['dissentersApproving'] as List?)?.whereType<String>().toList() ??
+              const <String>[],
     );
   }
 
@@ -64,6 +68,13 @@ class CommunityNoteView {
   /// The viewer's verdict tier: "prominent", "plain", or "hidden".
   /// Empty when the list path carried no verdict (a bare note row).
   final String tier;
+
+  /// The author's feedback line's material (subjective-logic ticket
+  /// 10): the supporters of this check who habitually disagree WITH
+  /// THE AUTHOR. Populated only when the viewer is the author — for
+  /// everyone else the field stays empty and the line never renders.
+  /// Counted, not resolved: the copy says how many, never who.
+  final List<String> dissentersApproving;
 }
 
 /// The community notes shown inline on one post (sketch-gaps ticket

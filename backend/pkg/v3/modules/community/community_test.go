@@ -317,13 +317,16 @@ func TestCommunity_CheckVotesTierNotesPerViewer(t *testing.T) {
 	}
 
 	// dave trusts carol's fact-checking (0.5, a trusted carrier): the
-	// note lifts from hidden to prominent.
+	// note lifts from hidden — and since ticket 10 tops out at PLAIN:
+	// a single carrier's agree is one camp's word, and prominent now
+	// asks for a cross-camp supporter pair the legs table has not
+	// seen (bridge_test.go pins the pair earning prominent).
 	if err := dave.store.WoT().SaveSelfRating(ctx, "fn:fact-checking", carol.pubkey(), wot.FromLean(0.5, wot.OverrideMass), time.Now()); err != nil {
 		t.Fatalf("save carol's carrier weight: %v", err)
 	}
 	dave.handle(t, "community", "list", community.ListRequest{PostID: postID}, &list)
-	if list.Notes[0].Tier != "prominent" || list.Notes[0].Tally != 0.5 {
-		t.Fatalf("dave's verdict = %+v, want prominent at 0.5", list.Notes[0])
+	if list.Notes[0].Tier != "plain" || list.Notes[0].Tally != 0.5 {
+		t.Fatalf("dave's verdict = %+v, want plain at 0.5 (ticket 10: no cross-camp pair, no prominent)", list.Notes[0])
 	}
 
 	// frank trusts nobody: the same votes leave the note hidden for
@@ -333,10 +336,12 @@ func TestCommunity_CheckVotesTierNotesPerViewer(t *testing.T) {
 		t.Fatalf("frank's verdict = %+v, want hidden at 0 (no trust, no weight)", list.Notes[0])
 	}
 
-	// eve's own vote counts at weight 1 for eve herself.
+	// eve's own vote counts at weight 1 for eve herself — and still no
+	// prominent: eve's is the only positive-weight supporter she sees,
+	// one voice is never a cross-camp pair (ticket 10).
 	eve.handle(t, "community", "list", community.ListRequest{PostID: postID}, &list)
-	if list.Notes[0].Tier != "prominent" || list.Notes[0].Tally != 1 {
-		t.Fatalf("eve's verdict = %+v, want prominent at 1 (own vote, weight 1)", list.Notes[0])
+	if list.Notes[0].Tier != "plain" || list.Notes[0].Tally != 1 {
+		t.Fatalf("eve's verdict = %+v, want plain at 1 (own vote, weight 1, no cross-camp pair)", list.Notes[0])
 	}
 
 	// Accrual on carol's node (ticket 05's Dirichlet accrual): her agree
@@ -451,8 +456,8 @@ func TestCommunity_FeedCardCarriesAttachedCheck(t *testing.T) {
 	if marker.AuthorPubkey != carol.pubkey() || marker.DTag != "atlas" {
 		t.Fatalf("marker names (%s, %s), want carol's atlas", marker.AuthorPubkey, marker.DTag)
 	}
-	if marker.Tier != "prominent" {
-		t.Fatalf("tier = %q, want prominent (frank is a trusted carrier agreeing at 0.6)", marker.Tier)
+	if marker.Tier != "plain" {
+		t.Fatalf("tier = %q, want plain (ticket 10: frank is a trusted carrier at 0.6 but a lone camp, no cross-camp pair)", marker.Tier)
 	}
 	if marker.RevisedAt != 1700000000 {
 		t.Fatalf("revisedAt = %d, want the article's revision time", marker.RevisedAt)
