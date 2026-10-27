@@ -525,7 +525,9 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
             agreement: _intentX.clamp(-1.0, 1.0),
             quality: ((_intentY + 1) / 2).clamp(0.0, 1.0),
           );
-        } catch (_) {}
+        } catch (e) {
+          debugPrint('mention rating after compose failed: $e');
+        }
       }
 
       if (mounted) {
