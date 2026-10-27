@@ -26,6 +26,13 @@ type Healer struct {
 	queue *DeliveryQueue // where emitted notices go; nil disables emission
 	self  social.Contact // author of emitted notices; zero pubkey disables emission
 
+	// Signer signs the emitted migration/congestion events so they can
+	// reach a real relay (the WSS publish path refuses an unsigned
+	// note). nil keeps the pre-signing behavior — the in-memory test
+	// nets the healer was developed against never verified a
+	// signature. Wired from the composition root (see cmd/hyfae_ffi).
+	Signer SignerOfEvents
+
 	// LatencyThresholdMS and SubCountThreshold define "congested": a relay slower
 	// than the latency bound, or carrying more than this many of our subscriptions,
 	// is treated as overloaded.
@@ -163,7 +170,7 @@ func (h *Healer) reroute(relay Relay) {
 			Type:      relay.Type,
 			Addresses: alt.Addresses,
 		}
-		note := m.ToNote(h.self)
+		note := h.signed(m.ToNote(h.self))
 		h.view.ApplyMigration(RelayMigration{
 			From: h.self.Node.Pubkey, OldRelay: relay.ID, NewRelay: alt.ID,
 			Type: relay.Type, Addresses: alt.Addresses,
@@ -176,8 +183,23 @@ func (h *Healer) reroute(relay Relay) {
 			SuggestedRelay: alt.ID,
 			ExpiresAt:      time.Now().Add(h.NoticeTTL),
 		}
-		h.queue.Enqueue(n.ToNote(h.self))
+		h.queue.Enqueue(h.signed(n.ToNote(h.self)))
 	}
+}
+
+// signed stamps the outbound notice's wire form, best-effort: a signing
+// failure leaves the note as built (the publish path refuses it and the
+// queue owns the retry), matching this package's rule that a coordination
+// event's honest failure mode is "never sent", never a half-sent one.
+// Same contract as Backfill's signed helper — the healer's events are the
+// last coordination publishes that were still unsigned on a real relay
+// (finding RL-S 8).
+func (h *Healer) signed(n Note) Note {
+	s, err := SignCoordinationNote(h.Signer, n)
+	if err != nil {
+		return n
+	}
+	return s
 }
 
 // Stop signals Loop to exit and waits for it to actually return: a heal

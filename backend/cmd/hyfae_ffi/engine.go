@@ -415,7 +415,7 @@ func InitEngine(configJSON string) error {
 	// and re-seeds the relay with this node's own recent content plus
 	// the current state events. Best-effort and logged, never
 	// boot-fatal.
-	startRelayRobustness(id.Signer.Pubkey(), store, followMod, profileMod, rendezvousMod)
+	startRelayRobustness(id.Signer.Pubkey(), id.Signer, store, followMod, profileMod, rendezvousMod)
 
 	purgeFirehose(id.Signer.Pubkey())
 
@@ -1874,7 +1874,7 @@ func fireProfileFetch(e *v3engine.Engine, errFormat string) {
 // re-push always carries freshest-or-equal content to whatever the
 // wiped relay lost. Best-effort and logged throughout, per the
 // module layer's own degradation rule.
-func startRelayRobustness(self string, store repository.Store,
+func startRelayRobustness(self string, signer network.SignerOfEvents, store repository.Store,
 	followMod *v3follow.Follow, profileMod *v3profile.Profile, rendezvousMod *v3rendezvous.Rendezvous) {
 	source := network.NewMultiSource(repobridge.New(store), netNotes)
 	redeliverer := network.NewRedeliverer(netConn, source, self, func() []network.Note {
@@ -1896,6 +1896,10 @@ func startRelayRobustness(self string, store repository.Store,
 	})
 
 	healer := network.NewHealer(netConn, social.Contact{Node: social.NewNode(self, "")}, netQueue)
+	// The healer's migration/congestion notices are coordination events
+	// like the backfill's requests: unsigned, the WSS publish path
+	// refuses them and the heal never reaches a peer (finding RL-S 8).
+	healer.Signer = signer
 	healer.SetWipedCallback(func(relayID string) {
 		convergence.Kick()
 		if err := redeliverer.Redeliver(relayID); err != nil {
