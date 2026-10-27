@@ -1,10 +1,8 @@
 package hyfsim
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
-	"strings"
 	"sync"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine"
@@ -50,13 +48,16 @@ import (
 //     the sink replays from that cache: when a fetched note arrives, any
 //     cached note referencing it is re-delivered. Same healing, paid for
 //     with a harness-side re-delivery instead of a relay re-query.
-//   - The cache's retained notes carry a derived ReplyTo (withThreadRefs,
-//     next to the pump path), because the wire Note carries none and the
-//     comment module that would persist one drops the note when its root
-//     is absent — together leaving the app's gap detection structurally
-//     blind to the hole the pump just displayed. That blindness is
-//     reported as a finding, not silently measured past: see
-//     withThreadRefs' own comment.
+//   - The cache's retained notes carry a derived ReplyTo
+//     (network.WithThreadRefs, applied on the pump path), because the wire
+//     Note carries none and the comment module that would persist one drops
+//     the note when its root is absent — together leaving gap detection
+//     structurally blind to the hole the pump just displayed. That blindness
+//     is reported as a finding, not silently measured past: see
+//     network.WithThreadRefs' own comment. As of relay-robustness ticket 01
+//     the keep-and-dispatch and parent-arrival replay are the same
+//     network.DispatchSink the app runs (see dispatchsink.go), so these
+//     gates pin production code rather than a sim dialect of it.
 
 // simIngest is the persona's single delivery path into its engine: the
 // pump's raw subscription events and the backfill sink's fetched notes
@@ -72,6 +73,12 @@ type simIngest struct {
 	// a missing parent gap-detectable at all: the module refused the row,
 	// but the note is held here, and DetectGaps sees its dangling ref.
 	cache *network.NoteStore
+	// sink is the production last hop (network.DispatchSink) over this
+	// persona's cache and engine — relay-robustness ticket 01 made the
+	// keep-and-dispatch and the parent-arrival replay shared network
+	// package code, so the green relay gates exercise the app's own
+	// implementation, not a sim dialect of it.
+	sink *network.DispatchSink
 
 	mu   sync.Mutex
 	seen map[string]struct{}
@@ -88,11 +95,16 @@ const simIngestSeenBound = 4096
 const simIngestCacheBound = 4096
 
 func newSimIngest(eng *engine.Engine) *simIngest {
-	return &simIngest{
+	si := &simIngest{
 		eng:   eng,
 		cache: network.NewNoteStore(simIngestCacheBound),
 		seen:  make(map[string]struct{}, 256),
 	}
+	si.sink = &network.DispatchSink{
+		Store:   si.cache,
+		Deliver: func(evt *nostr.Event) { eng.DeliverEvent(evt) },
+	}
+	return si
 }
 
 // deliver is the pump path: dedup, retain, dispatch.
@@ -111,83 +123,29 @@ func (s *simIngest) deliver(n network.Note) {
 			return
 		}
 	}
-	s.force(withThreadRefs(n))
-}
-
-// withThreadRefs derives ReplyTo for a wire Note that lacks one, from the
-// event's own e/E/p tags, walked exactly as comment.ingestComment walks
-// them (uppercase E = root, lowercase e = parent, last occurrence wins per
-// NIP-22's multi-context allowance).
-//
-// The derivation exists because of an engine invariant with two edges:
-// NoteFromEvent never reads e tags — ReplyTo is only ever set by the
-// modules, on notes they persist (post.go's editions test pins that
-// invariant) — and comment ingest DROPS a comment whose root is not local
-// rather than storing it unresolved. So on the app's own netNotes cache, a
-// comment that arrived under a missing parent leaves no held note with a
-// reference in it: DetectGaps' dangling-ref layer never sees the exact
-// hole the pump just showed the node, and the shape never self-heals. The
-// sim's cache is where gap detection reads the hole, so the cache carries
-// the reference the module would have stored had its root been present —
-// and the drop-without-a-trace behavior itself stands reported as a
-// finding rather than silently inherited by the runs.
-//
-// Notes that already carry a ReplyTo (sink-put notes from the repository
-// bridge, locally-authored content) are passed through untouched; other
-// kinds' tag shapes are not guessed at — kind 1111 is the shape the gate
-// scenario measures. Kinds that reference a post without a ReplyTo-shaped
-// derivation (ratings' "e" tag and friends) do not need one: the sink's
-// replay matches raw tag values directly, see referencesNote.
-func withThreadRefs(n network.Note) network.Note {
-	if n.ReplyTo != nil || n.Kind != 1111 || len(n.Raw) == 0 {
-		return n
-	}
-	var evt nostr.Event
-	if err := json.Unmarshal(n.Raw, &evt); err != nil {
-		return n
-	}
-	var rootID, parentID, parentAuthor string
-	for _, tag := range evt.Tags {
-		if len(tag) < 2 {
-			continue
-		}
-		switch tag[0] {
-		case "E":
-			rootID = tag[1]
-		case "e":
-			parentID = tag[1]
-		case "p":
-			parentAuthor = tag[1]
-		}
-	}
-	if rootID == "" || parentID == "" {
-		return n // the ingest would drop it as malformed too
-	}
-	n.ReplyTo = &network.NoteRef{ID: parentID, Root: rootID, Author: parentAuthor}
-	return n
+	s.force(network.WithThreadRefs(n))
 }
 
 // force skips the dedup — it is the re-delivery path (a sink Put for a
 // freshly fetched note, or a replay of a note the modules refused once),
-// where being unseen is exactly the point. Engine ingest is idempotent by
-// content-derived id, so a genuinely duplicate force costs one no-op
-// insert attempt.
+// where being unseen is exactly the point. It keeps-and-dispatches through
+// the persona's DispatchSink (no replay — that is Put's job); engine
+// ingest is idempotent by content-derived id, so a genuinely duplicate
+// force costs one no-op insert attempt.
 func (s *simIngest) force(n network.Note) {
 	if os.Getenv("HYFSIM_INGEST_TRACE") != "" {
 		fmt.Fprintf(os.Stderr, "hyfsim-ingest-trace: force kind=%d id=%.8s\n", n.Kind, n.ID)
 	}
-	s.cache.Put(n)
-	var evt nostr.Event
-	if err := json.Unmarshal(n.Raw, &evt); err != nil {
-		return // not a signed event this engine could dispatch
-	}
-	s.eng.DeliverEvent(&evt)
+	s.sink.Keep(n)
 }
 
-// simSink is the backfill's NoteSink: cache-and-deliver, then replay the
-// notes that were waiting on this one. DeliverEvent dispatches module
-// handlers synchronously, so the put-before-replay order is the engine
-// actually seeing the parent row before the child event.
+// simSink is the backfill's NoteSink: it delegates to the persona's
+// network.DispatchSink, which lands the fetched note and re-feeds every
+// cached note that references it (the reply-to and raw-tag replay lives in
+// network.ReferencesNote). DeliverEvent dispatches module handlers
+// synchronously, so the keep-before-replay order is the engine actually
+// seeing the parent row before the child event. The sim adds only the
+// ingest trace line around it.
 type simSink struct{ ingest *simIngest }
 
 func (s *simSink) Put(n network.Note) {
@@ -197,33 +155,7 @@ func (s *simSink) Put(n network.Note) {
 	if os.Getenv("HYFSIM_INGEST_TRACE") != "" {
 		fmt.Fprintf(os.Stderr, "hyfsim-ingest-trace: sink.Put kind=%d id=%.8s\n", n.Kind, n.ID)
 	}
-	s.ingest.force(n)
-	for _, m := range s.ingest.cache.Snapshot() {
-		if m.ID != n.ID && referencesNote(m, n.ID) {
-			s.ingest.force(m)
-		}
-	}
-}
-
-// referencesNote reports whether a cached note names the given note id —
-// through the derived ReplyTo (comments, which the modules would have
-// persisted with a parent ref) or through any tag value in the raw event
-// that equals it. The tag scan is a 64-hex-char substring test, not a
-// parse: a false positive needs an accidental 64-hex collision, and the
-// cost of a miss is what replay exists for. Matching raw tags instead of
-// only ReplyTo is what carries RATINGS (kind 8801, target post in the "e"
-// tag) and every other post-referencing kind into the replay: the FK-
-// dropped rating is exactly radek's other half, and the app's pump
-// re-feeds it from persisted since-marks once the parent post exists —
-// the sim's live-tail pump cannot re-query, so the cache replay stands in
-// for that re-feed with no kind list to maintain. Engine ingest is
-// idempotent by content-derived id, so re-forcing an already-stored
-// rating is a no-op insert attempt.
-func referencesNote(m network.Note, id string) bool {
-	if m.ReplyTo != nil && (m.ReplyTo.ID == id || m.ReplyTo.Root == id) {
-		return true
-	}
-	return len(m.Raw) > 0 && strings.Contains(string(m.Raw), id)
+	s.ingest.sink.Put(n)
 }
 
 // simCatchup bundles one persona's backfill machinery for the persona's

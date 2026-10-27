@@ -1138,6 +1138,21 @@ func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds [
 					// (routed above) never do, and their origins are
 					// never asked for.
 					sink.recordOrigins(n)
+					// The pump retains what it delivered (relay-scale
+					// ticket 01): the cache is the backfill's
+					// observed-notes half — gap detection reads a dropped
+					// comment's dangling ref here (WithThreadRefs supplies
+					// the ReplyTo the module never got to store), and the
+					// DispatchSink's replay re-feeds a refused
+					// comment/rating once its post arrives. A note that
+					// reached neither the store nor this cache is gone
+					// from the node's memory with its since-mark behind
+					// it. Discovery-ring notes branched above do not
+					// land here: they never reach the engine, so they own
+					// no refused class to replay.
+					if netNotes != nil {
+						netNotes.Put(network.WithThreadRefs(n))
+					}
 					var evt nostr.Event
 					if err := json.Unmarshal(n.Raw, &evt); err != nil {
 						continue // not a signed event this engine could ever dispatch
@@ -1651,9 +1666,15 @@ func newNetworkPublisher(self string) network.EnginePublisher {
 // pkg/v3/network, but nothing in this composition root ever instantiated
 // it, so archive-mode backfill never fired). store/sink layering follows
 // NewBackfill's own contract: gap detection and held-content checks see
-// the merged view (repository first — its copy is the canonical one), while
-// relay-fetched notes land in the in-memory cache only, keeping a bare
-// Note's write out of the module system's domain storage.
+// the merged view (repository first — its copy is the canonical one).
+// The sink is a network.DispatchSink (relay-scale ticket 01): a fetched
+// note lands in the cache AND reaches the engine through DeliverEvent —
+// the same entry point the pump uses, so modules persist it the way they
+// persist anything observed on the wire; the bare-cache sink this used to
+// be informed serving and dedup but never healed a module (finding
+// RL-S 6). The pump's cache writes put the refused classes (a comment
+// dropped for a missing root, an FK-refused rating) into that same cache,
+// and the sink's replay re-feeds them once the fetched parent lands.
 //
 // User-search ticket 01 also closes the production gap this root never
 // filled on the responder side: the wantlist two-phase protocol's Fulfiller
@@ -1676,7 +1697,19 @@ func newNetworkPublisher(self string) network.EnginePublisher {
 // store's contribution_ledger, the fn:contribution axis's raw material.
 func startBackfill(self social.Contact, store repository.Store, signer network.SignerOfEvents) *network.Backfill {
 	source := network.NewMultiSource(repobridge.New(store), netNotes)
-	b := network.NewBackfill(netConn, source, netNotes, self, netQueue)
+	// The engine is built after this function runs, so the delivery leg
+	// reads the global at dispatch time, not capture time — a fetched
+	// note can only arrive once a relay connection exists, which is well
+	// after init assigned eng.
+	sink := &network.DispatchSink{
+		Store: netNotes,
+		Deliver: func(evt *nostr.Event) {
+			if eng != nil {
+				eng.DeliverEvent(evt)
+			}
+		},
+	}
+	b := network.NewBackfill(netConn, source, sink, self, netQueue)
 	// The coordination events this node sends (want-lists, fetch requests)
 	// are nostr events like any other: unsigned, the WSS publish path
 	// refuses them and every peer-fetch dies before it leaves the process.

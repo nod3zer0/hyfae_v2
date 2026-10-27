@@ -1,7 +1,7 @@
 # 01 - Drain the app's fetched-note cache into the engine; stop the traceless comment drop
 
 Type: task
-Status: open
+Status: resolved
 
 ## Purpose
 
@@ -54,3 +54,24 @@ the app:
 - The relay gates keep passing unchanged (they pin the engine, not the
   wiring).
 - Findings RL-S 5 and 6 marked fixed in `~/hyfsim_runs/relay-scale-status.md`.
+
+## Comments
+
+Implemented. Landed as one change:
+
+- `network.DispatchSink` (`pkg/v3/network/dispatchsink.go`) with `Keep`
+  (keep-and-dispatch) / `Put` (Keep + replay of referencing cached notes),
+  plus `ReferencesNote` and `WithThreadRefs` pulled up from the sim.
+- The app pump (`startEventPump`) now retains every engine-bound delivery
+  into `netNotes` through `WithThreadRefs`; `startBackfill`'s sink is a
+  `DispatchSink` delivering via `engine.DeliverEvent`.
+- `simSink`/`simIngest` run the shared `DispatchSink`, so the green relay
+  gates now exercise the app's own last hop. The heal gate + control + the
+  `DispatchSink` unit tests (`dispatchsink_test.go`) all pass.
+
+Caveat kept honest: a cross-node backfill heal cannot be a Go test at the
+literal FFI composition — `startBackfill`/`startEventPump` read the
+`InitEngine` globals (`netConn`/`netQueue`/`netNotes`/`eng`) and two
+`InitEngine` instances cannot coexist in one process. The sim relay gate
+remains the project's proxy for that path; the point of this change is that
+the proxy now runs the same `DispatchSink` the app runs.
