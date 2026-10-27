@@ -404,12 +404,13 @@ func TestRelayFollowUnfollowCutOver(t *testing.T) {
 	// One wall-clock second past the unfollow, deliberately: nostr
 	// timestamps are whole seconds and the backfill's author-gap cursor is
 	// inclusive at second precision, so content published in the SAME
-	// second as bob's oldest held note from alice would ride that cursor's
-	// page back to him no matter which paths are closed — a timestamp-
-	// precision boundary, reported as a finding, not this gate's subject. A
-	// full second later, the cursor (until = oldest) provably excludes the
-	// new post, so what this window measures is delivery-path closure:
-	// pump, Layer 1, Layer 2 — all closed, all swept.
+	// second as bob's oldest held note from alice would pass the cursor's
+	// wire filter (until = oldest, inclusive). That boundary case is now
+	// closed client-side too — paginate delivers only notes strictly older
+	// than the cursor (relay-robustness ticket 02,
+	// TestBackfill_PaginateHoldsTheCursorSecond pins it) — but the spacing
+	// stays so this window measures the WIRE filter's exclusion rather than
+	// the client-side one: pump, Layer 1, Layer 2 — all closed, all swept.
 	time.Sleep(1200 * time.Millisecond)
 	unfollowedID := posted(t, alice, "posted after the unfollow")
 	// A negative that must be given time: sweeps run throughout this window

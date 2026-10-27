@@ -1,7 +1,7 @@
 # 02 - Exclude the author-gap cursor's own second from delivered notes
 
 Type: task
-Status: open
+Status: resolved
 
 ## Purpose
 
@@ -33,3 +33,14 @@ strictly-older loses nothing that gap detection asked for.
 - The >1 s spacing comment in the gate updated once the filter makes it
   unnecessary (or kept if still load-bearing for a different shape).
 - Finding RL-S 4 marked fixed in `~/hyfsim_runs/relay-scale-status.md`.
+
+## Comments
+
+Implemented. `paginate` now sinks a note only when
+`n.Timestamp.Before(gap.Until)` (zero cursor = unbounded pull, unchanged),
+reusing the same strictly-older predicate the cursor advance already used.
+Cursor note is already held, so no history is lost — only the
+indistinguishable same-second tail. Pinned by
+`TestBackfill_PaginateHoldsTheCursorSecond`; the relay follow-gate keeps its
+>1 s spacing (so it still exercises the wire filter, not the client one),
+comment updated to say so. Finding RL-S 4 marked fixed.

@@ -512,8 +512,18 @@ func (b *Backfill) paginate(gap Gap) {
 		advanced := false
 		for _, n := range notes {
 			// Same rule as fetch: a page always re-contains the cursor,
-			// and what this node already knows is not a thing to learn.
-			if !b.store.Has(n.ID) {
+			// and what this node already knows is not a thing to learn —
+			// plus the same-second boundary (relay-robustness ticket 02):
+			// the wire query is inclusive at whole-second precision, so a
+			// note the author published in the cursor note's OWN second
+			// rides the page back even though it is not older than what we
+			// hold. The unfollow gate caught exactly this crossing a closed
+			// edge, so an author-gap page delivers only notes strictly
+			// older than the cursor that drove it. The cursor note is
+			// already held, so this drops no history — only the
+			// indistinguishable same-second tail. (Zero cursor = an
+			// unbounded profile pull with no boundary, unchanged.)
+			if !b.store.Has(n.ID) && (gap.Until.IsZero() || n.Timestamp.Before(gap.Until)) {
 				b.sink.Put(n)
 			}
 			if until.IsZero() || n.Timestamp.Before(until) {
