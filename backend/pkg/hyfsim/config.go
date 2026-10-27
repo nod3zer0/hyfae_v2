@@ -97,6 +97,19 @@ type Config struct {
 	// over the factcheck cast — cmd/hyfsim/relaydefault.yaml — not a
 	// code path. Unpinned personas round-robin.
 	RelayPins map[string]int `yaml:"relayPins,omitempty" json:"relayPins,omitempty"`
+
+	// BackfillSweep compresses the backfiller's sweep tick in relay
+	// mode; zero (default) keeps the app's 2-minute cadence. Scripted
+	// gates set it to seconds so a gap-to-fill round finishes inside a
+	// test; LLM runs leave it alone and measure the app's cadence.
+	BackfillSweep time.Duration `yaml:"backfillSweep,omitempty" json:"backfillSweep,omitempty"`
+
+	// NoBackfill keeps relay-mode personas without the Backfill,
+	// Fulfiller, and coordination Subscriber entirely — the A/B control
+	// for the pre-backfill physics (content older than the pump's
+	// one-minute window is then permanently missed, exactly what the
+	// fake-bus radek failure looked like).
+	NoBackfill bool `yaml:"noBackfill,omitempty" json:"noBackfill,omitempty"`
 }
 
 // Topic is one contested topic with its named stances — a subject

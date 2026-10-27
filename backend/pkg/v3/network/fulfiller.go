@@ -29,6 +29,13 @@ type Fulfiller struct {
 	store ContentSource
 	self  social.Contact
 
+	// Signer signs this node's outbound answer events (Have, marker,
+	// FetchReject) so they can reach a real relay; the delivered content
+	// originals already carry their own signatures and are never re-signed
+	// (verbatim contract). nil keeps the unsigned test-net behavior. Wired
+	// from the composition root alongside the Backfill's.
+	Signer SignerOfEvents
+
 	// trust gates whom we serve, protecting our own upload: a requester below
 	// minTrust is ignored. nil ⇒ serve everyone (correctness never needs trust —
 	// delivered notes are verbatim and self-verifying).
@@ -266,8 +273,18 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 	// what we already claimed.
 	f.recordHave(handle, ids)
 	have := Have{Request: handle, IDs: ids}.ToNote(f.self)
-	_ = f.conn.Fulfill([]Note{have}, request.SeenOn)
+	_ = f.conn.Fulfill([]Note{f.signed(have)}, request.SeenOn)
 	return true
+}
+
+// signed stamps an outbound answer's wire form; see Backfill.signed for
+// why a signing failure degrades to the unsigned note rather than a drop.
+func (f *Fulfiller) signed(n Note) Note {
+	s, err := SignCoordinationNote(f.Signer, n)
+	if err != nil {
+		return n
+	}
+	return s
 }
 
 // OnFetch answers a fetch request: it delivers the requested originals verbatim if
@@ -313,7 +330,7 @@ func (f *Fulfiller) OnFetch(request Note) bool {
 	// Publish our marker to the request's home relays so still-waiting peers count
 	// it, then deliver the originals verbatim over the chosen transport.
 	marker := FulfillmentMarker{Request: handle}.ToNote(f.self)
-	_ = f.conn.Fulfill([]Note{marker}, request.SeenOn)
+	_ = f.conn.Fulfill([]Note{f.signed(marker)}, request.SeenOn)
 	if err := f.conn.FulfillOn(held, targets, prefer); err != nil {
 		// Every endpoint's send failed (FulfillOn errors only when
 		// sent == 0; a partial success is a delivered fetch): nothing
@@ -423,7 +440,7 @@ func (f *Fulfiller) rejectFetch(handle string, seenOn []string) {
 		return // a peer already offered an alternative for this handle
 	}
 	reject := FetchReject{Request: handle, Supported: f.usableTransports()}.ToNote(f.self)
-	_ = f.conn.Fulfill([]Note{reject}, seenOn)
+	_ = f.conn.Fulfill([]Note{f.signed(reject)}, seenOn)
 }
 
 // usableTransports lists the transports this responder can currently deliver over,

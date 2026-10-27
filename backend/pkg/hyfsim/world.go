@@ -288,10 +288,27 @@ func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork
 	// The pump last: it delivers into a fully provisioned engine, and
 	// its stop closes the persona's network half (subscriptions first,
 	// then the stack's background services) before engine shutdown.
+	// The catchup legs ride the pump's delivery path (simIngest) and the
+	// stack's conn/queue, so they stand after the pump and stop before
+	// it — no sweep mid-query when the subscriptions go away.
 	var stopNet func()
 	if stack != nil {
-		pumpStop := startSimPump(eng, stack, followMod, id.Signer.Pubkey())
+		ingest, pumpStop := startSimPump(eng, stack, followMod, id.Signer.Pubkey())
+		var catchup *simCatchup
+		if !cfg.NoBackfill {
+			catchup, err = standSimCatchup(ingest, stack, store, id.Signer.Pubkey(), id.Signer, cfg)
+			if err != nil {
+				pumpStop()
+				stack.stop()
+				_ = eng.Shutdown(context.Background())
+				store.Close()
+				return nil, err
+			}
+		}
 		stopNet = func() {
+			if catchup != nil {
+				catchup.stop()
+			}
 			pumpStop()
 			stack.stop()
 		}

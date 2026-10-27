@@ -2,10 +2,13 @@ package network
 
 import (
 	"encoding/json"
+	"fmt"
 	"slices"
 	"time"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
+
+	"github.com/nbd-wtf/go-nostr"
 )
 
 // Relay-coordination event kinds. Both are trust-gated on ingest so a hostile
@@ -409,6 +412,45 @@ func eventNote(author social.Contact, kind int, payload any) Note {
 		Content:   string(body),
 		Timestamp: time.Now(),
 	}
+}
+
+// SignCoordinationNote fills an eventNote-built note with its signed wire
+// form — event id and Raw — so the WSS publish path (which refuses any
+// note without a signed Raw) can carry it, and the From-stamping in
+// parseEvent rests on what it claims: a relay verifies the signature
+// against the event id, so the author a receiver stamps into From is the
+// signer.
+//
+// A nil signer is a no-op, not an error: the protocol's in-memory test
+// nets never needed signatures, and composition roots that have not wired
+// an identity keep behaving exactly as they did. A signer whose Sign call
+// fails leaves the note unsigned for the same reason — the honest failure
+// is at publish time (the dialer refuses it, the queue retries), never a
+// silently dropped request.
+//
+// Signing is idempotent by construction: a note that already carries Raw
+// (a delivered content note, a re-published original) is returned
+// untouched — the verbatim-delivery contract forbids re-signing.
+func SignCoordinationNote(signer SignerOfEvents, n Note) (Note, error) {
+	if signer == nil || len(n.Raw) > 0 {
+		return n, nil
+	}
+	evt := nostr.Event{
+		PubKey:    n.Author.Node.Pubkey,
+		Kind:      n.Kind,
+		Content:   n.Content,
+		CreatedAt: nostr.Timestamp(n.Timestamp.Unix()),
+	}
+	if err := signer.Sign(&evt); err != nil {
+		return n, fmt.Errorf("network: sign coordination event (kind %d): %w", n.Kind, err)
+	}
+	raw, err := json.Marshal(evt)
+	if err != nil {
+		return n, fmt.Errorf("network: marshal signed coordination event: %w", err)
+	}
+	n.ID = evt.ID
+	n.Raw = raw
+	return n, nil
 }
 
 // fromStamper is implemented by every coordination payload so parseEvent can

@@ -266,6 +266,7 @@ func InitEngine(configJSON string) error {
 	netBackfill = startBackfill(
 		social.Contact{Node: social.NewNode(id.Signer.Pubkey(), "")},
 		store,
+		id.Signer,
 	)
 
 	if config.DisableBootstrapRelays {
@@ -1673,9 +1674,15 @@ func newNetworkPublisher(self string) network.EnginePublisher {
 // the local pubkey), and the Backfill's requester-side hook attributes
 // markers on our fetch handles to the serving peer. Both append to the
 // store's contribution_ledger, the fn:contribution axis's raw material.
-func startBackfill(self social.Contact, store repository.Store) *network.Backfill {
+func startBackfill(self social.Contact, store repository.Store, signer network.SignerOfEvents) *network.Backfill {
 	source := network.NewMultiSource(repobridge.New(store), netNotes)
 	b := network.NewBackfill(netConn, source, netNotes, self, netQueue)
+	// The coordination events this node sends (want-lists, fetch requests)
+	// are nostr events like any other: unsigned, the WSS publish path
+	// refuses them and every peer-fetch dies before it leaves the process.
+	// Same device identity as every event this node signs — the From an
+	// answering peer stamps is the verified signer.
+	b.Signer = signer
 	if err := b.Start(); err != nil {
 		log.Printf("Failed to start backfill: %v\n", err)
 	}
@@ -1695,6 +1702,9 @@ func startBackfill(self social.Contact, store repository.Store) *network.Backfil
 	b.SetServedRecorder(recordContribution)
 
 	ful := network.NewFulfiller(netConn, source, self, nil, 0)
+	// Answers (Have, FulfillmentMarker, FetchReject) are nostr events too —
+	// unsigned, the relay refuses them and the requester never hears back.
+	ful.Signer = signer
 	ful.SetNameSearcher(func(query string, limit int) []string {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()

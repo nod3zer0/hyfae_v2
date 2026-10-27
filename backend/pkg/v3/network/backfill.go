@@ -119,6 +119,13 @@ type Backfill struct {
 	queue  *DeliveryQueue // outbound request publish path
 	direct *DirectFetcher // optional; see SetDirectFetcher
 
+	// Signer signs this node's outbound request/coordination events so
+	// they can reach a real relay (the WSS publish path refuses an
+	// unsigned note). nil keeps the pre-signing behavior — the in-memory
+	// test nets the protocol was developed against never verified a
+	// signature. Wired from the composition root (see cmd/hyfae_ffi).
+	Signer SignerOfEvents
+
 	// recordServedBy is the contribution ledger's requester-side
 	// attribution hook: when a fulfillment marker names one of our
 	// outstanding fetch handles, it fires with the serving peer and the
@@ -129,6 +136,12 @@ type Backfill struct {
 
 	// MaxPages caps how many older pages Layer 1 fetches per author gap.
 	MaxPages int
+	// SweepInterval is the Loop's tick period. Zero (the default, and what
+	// every composition root leaves) means the 2-minute cadence Start arms;
+	// a positive value only shortens the wait between sweeps, never what a
+	// sweep does. It exists for callers whose clock is compressed — hyfsim's
+	// scripted relay gates run sweeps in seconds, not minutes.
+	SweepInterval time.Duration
 	// Transports is our fetch delivery preference, most preferred first. Empty means
 	// any transport (the responder delivers over whatever the target relays allow).
 	Transports []Transport
@@ -222,7 +235,11 @@ func randomHandle() string {
 // Start launches Loop in the background.
 func (b *Backfill) Start() error {
 	if b.tick == nil {
-		b.tick = time.NewTicker(2 * time.Minute).C
+		interval := b.SweepInterval
+		if interval <= 0 {
+			interval = 2 * time.Minute
+		}
+		b.tick = time.NewTicker(interval).C
 	}
 	go b.Loop()
 	return nil
@@ -340,7 +357,19 @@ func (b *Backfill) issueFetch(ids []string, transports []Transport, sent map[Tra
 	b.mu.Unlock()
 
 	fr := FetchRequest{Handle: handle, IDs: ids, Transports: transports}
-	b.queue.Enqueue(fr.ToNote(b.self))
+	b.queue.Enqueue(b.signed(fr.ToNote(b.self)))
+}
+
+// signed stamps the outbound request's wire form, best-effort: a signing
+// failure leaves the note as built (the publish path refuses it and the
+// queue owns the retry), matching this package's rule that a coordination
+// event's honest failure mode is "never sent", never a half-sent one.
+func (b *Backfill) signed(n Note) Note {
+	s, err := SignCoordinationNote(b.Signer, n)
+	if err != nil {
+		return n
+	}
+	return s
 }
 
 // RecordHave folds a peer's discovery response into the wanted set: ids we do not
@@ -440,15 +469,29 @@ func firstUntried(supported []Transport, tried map[Transport]struct{}) []Transpo
 
 // fetch runs one historical Query and merges results into the store. Returns how
 // many notes it stored.
+//
+// Already-held results are not re-put: the cursor that drove the query is
+// inclusive on the wire (nostr timestamps are whole seconds), so every page
+// contains at least the note the cursor sits on, and re-putting it every
+// sweep turned "page older history" into a permanent re-delivery loop —
+// the unfollow gate caught it as an ex-followed author's content crossing
+// a closed edge. The cost is that a re-fetch no longer refreshes a held
+// note's SeenOn union; live subscriptions remain the provenance refresh
+// path, and the backfill's job is learning things it did not know.
 func (b *Backfill) fetch(filter Filter) int {
 	notes, err := b.conn.Query(filter)
 	if err != nil {
 		return 0
 	}
+	stored := 0
 	for _, n := range notes {
+		if b.store.Has(n.ID) {
+			continue
+		}
 		b.sink.Put(n)
+		stored++
 	}
-	return len(notes)
+	return stored
 }
 
 // paginate walks an author's older history, shrinking Until past the oldest note
@@ -468,7 +511,11 @@ func (b *Backfill) paginate(gap Gap) {
 		}
 		advanced := false
 		for _, n := range notes {
-			b.sink.Put(n)
+			// Same rule as fetch: a page always re-contains the cursor,
+			// and what this node already knows is not a thing to learn.
+			if !b.store.Has(n.ID) {
+				b.sink.Put(n)
+			}
 			if until.IsZero() || n.Timestamp.Before(until) {
 				until = n.Timestamp
 				advanced = true
@@ -494,7 +541,7 @@ func (b *Backfill) RequestReplies(parent Note) {
 		Kinds:     []int{parent.Kind},
 		RefEvents: []string{parent.ID},
 	}
-	b.queue.Enqueue(w.ToNote(b.self))
+	b.queue.Enqueue(b.signed(w.ToNote(b.self)))
 }
 
 // SetDirectFetcher wires in the direct-mode fetch path (ticket 16)

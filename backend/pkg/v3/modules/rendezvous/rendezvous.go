@@ -567,11 +567,10 @@ func (r *Rendezvous) handleBroadcast(ctx context.Context, req BroadcastRequest) 
 		return BroadcastResponse{}, fmt.Errorf("rendezvous: unknown wantlist type %q", req.Type)
 	}
 
-	// The handle correlates Have/Fetch responses with this request before a
-	// signing layer assigns note ids; it is echoed so a future push path
-	// (ticket 32) can key status events on it.
+	// The handle correlates Have/Fetch responses with this request; it is
+	// echoed so a future push path (ticket 32) can key status events on it.
 	w.Handle = newHandle()
-	note := w.ToNote(social.Contact{Node: social.NewNode(r.self, "")})
+	note := r.signed(w.ToNote(social.Contact{Node: social.NewNode(r.self, "")}))
 	// Enqueue off the request path, the rule follow.publishEditionAsync
 	// established (ui-crash-fixes 01): Enqueue's immediate attempt runs on
 	// the caller's goroutine, and an unreachable relay means serial 10s WSS
@@ -581,6 +580,23 @@ func (r *Rendezvous) handleBroadcast(ctx context.Context, req BroadcastRequest) 
 	// business, and the retry Loop owns it if the first attempt fails.
 	go r.queue.Enqueue(note)
 	return BroadcastResponse{QueryID: queryID, Handle: w.Handle}, nil
+}
+
+// signed stamps a coordination note with this node's identity before it
+// goes out on the queue. A want-list is a nostr event like any other:
+// unsigned, the WSS publish path refuses it ("cannot publish a note with
+// no signed Raw form") and the broadcast dies inside this process — the
+// two-phase protocol never reaches a peer. A signing failure therefore
+// degrades to the old unsigned behavior rather than dropping the request
+// outright: on a signing failure the delivery queue's own log will show
+// the refused publishes, which is the same visible failure the unsigned
+// note always produced. See network.SignCoordinationNote.
+func (r *Rendezvous) signed(n network.Note) network.Note {
+	s, err := network.SignCoordinationNote(r.signer, n)
+	if err != nil {
+		return n
+	}
+	return s
 }
 
 // unixTime converts a unix-seconds boundary (0 = open-ended) to a Time,
@@ -881,7 +897,7 @@ func (r *Rendezvous) handleWatermarkCheck(ctx context.Context, req WatermarkChec
 		Since:   monday,
 	}
 	w.Handle = newHandle()
-	note := w.ToNote(social.Contact{Node: social.NewNode(r.self, "")})
+	note := r.signed(w.ToNote(social.Contact{Node: social.NewNode(r.self, "")}))
 	go r.queue.Enqueue(note)
 	return resp, nil
 }
