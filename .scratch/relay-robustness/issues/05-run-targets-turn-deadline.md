@@ -1,7 +1,7 @@
 # 05 - Per-turn deadline in the hyfsim driver
 
 Type: task
-Status: open
+Status: resolved
 
 ## Purpose
 
@@ -32,3 +32,28 @@ event so the census distinguishes it.
   answers (past even the transport's own timeout): the driver logs the
   timeout, runs the idle fallback, and keeps taking turns.
 - Existing LLM-mode tests unchanged.
+
+## Comments
+
+Implemented. `runTargets` wraps every `runTurn` in
+`context.WithTimeout(ctx, TurnTimeout)` — a new `Config.TurnTimeout`
+knob defaulting to `defaultTurnTimeout` = 10 min, the ticket's budget
+(honest worst turn ≈ 6.5 min, so it only fires on genuinely-dead
+waits). No plumbing was needed downstream: the LLM semaphore acquire
+already selects on `ctx.Done()` and `LLMBrain.Decide` already idles when
+`ctx.Err()` is set, so the deadline lands exactly on the wedge's two
+park sites (semaphore queue, stalled stream) and the brain's existing
+retry-then-idle contract takes the fallback. One real trap surfaced:
+`runTurn` reads its own ctx's cancellation as "end the run" (the idle
+path returns `ctx.Err() != nil`), so the wrapper distinguishes the
+**turn's** deadline from the **run's** cancellation — deadline-cut turns
+log a new `turn-timeout` event (kind on the census, carries the budget)
+and the stop is suppressed; only run-cancel or the turn budget end the
+run. `TestDriver_TurnTimeoutCutsWedgedLLM` replays run 2 in miniature
+(server never answers, client timeout 100× the turn deadline so only
+the deadline can cut): 3 turns, 3 timeouts, 3 idles, 0 acts, run returns
+in ~1 s; `TestDriver_RunCancelStillStops` pins that cancellation still
+stops. Whole hyfsim + ffi suites green unchanged. (Test authoring note:
+the wedged handler must park on a test-owned channel, not
+`r.Context().Done()` — a blocked h1 handler is the only party that can
+notice a dead connection, so that idiom deadlocks `srv.Close()`.)

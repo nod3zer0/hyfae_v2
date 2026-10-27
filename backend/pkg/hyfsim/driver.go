@@ -3,6 +3,7 @@ package hyfsim
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math/rand"
 	"sort"
@@ -323,12 +324,38 @@ func (d *Driver) sweepTargets() []sweepTarget {
 	return targets
 }
 
+// defaultTurnTimeout is the per-turn deadline used when
+// Config.TurnTimeout is zero. The honest worst turn — both brain
+// attempts, each with the LLM client's full retry budget and backoffs,
+// at the client's 60 s request timeout — is ≈ 6.5 minutes; 10 minutes
+// only ever fires on a genuinely-dead wait (relay-robustness ticket 05,
+// the run-2 wedge: stalled endpoint streams parked both semaphore
+// holders and runTargets' unbounded Wait froze the whole run).
+const defaultTurnTimeout = 10 * time.Minute
+
+// turnTimeout resolves the per-turn deadline (Config.TurnTimeout, or
+// defaultTurnTimeout when unset).
+func (d *Driver) turnTimeout() time.Duration {
+	if d.cfg.TurnTimeout > 0 {
+		return d.cfg.TurnTimeout
+	}
+	return defaultTurnTimeout
+}
+
 // runTargets runs one sweep's persona turns concurrently, one goroutine
 // per target (each target's turns stay sequential within its
 // goroutine). Shared state is safe: the turn counter and event log are
 // concurrency-safe by construction, per-persona state is touched only by
 // its own goroutine, and the checkpoint (the one whole-state rewrite)
 // is mutex-guarded. Returns true when the run must stop.
+//
+// Every turn runs under its own deadline (ticket 05): a turn that
+// outlives the budget cannot hold the sweep — let alone the run — open.
+// The deadline propagates into the brain's HTTP calls and the LLM
+// semaphore acquire (both already ctx-honoring), so a wedged transport
+// surfaces as a failed attempt, the brain's retry-then-idle contract
+// takes the scripted idle path, and the census gets a turn-timeout
+// event naming the cut.
 func (d *Driver) runTargets(ctx context.Context, targets []sweepTarget) bool {
 	var wg sync.WaitGroup
 	var stop atomic.Bool
@@ -337,7 +364,24 @@ func (d *Driver) runTargets(ctx context.Context, targets []sweepTarget) bool {
 		go func(t sweepTarget) {
 			defer wg.Done()
 			for i := 0; i < t.times; i++ {
-				if d.runTurn(ctx, t.p) {
+				tctx, cancel := context.WithTimeout(ctx, d.turnTimeout())
+				stopped := d.runTurn(tctx, t.p)
+				// A deadline-cut turn returns stopped as well: runTurn
+				// reads cancellation on its own ctx as "the run is
+				// over" (the idle path returns ctx.Err() != nil), and
+				// the turn's deadline is not the run's. So a fired
+				// deadline — with the run itself still live — is
+				// recorded as a turn-timeout (a census-visible cut,
+				// distinct from a chosen idle) and the stop suppressed;
+				// only a live-run cancellation or the turn budget may
+				// end the run from in here.
+				if ctx.Err() == nil && errors.Is(tctx.Err(), context.DeadlineExceeded) {
+					_ = d.log.Append(Event{Kind: EventTurnTimeout, Turn: d.turns.load(), Persona: t.p.Name,
+						Detail: mustJSON(map[string]any{"timeout": d.turnTimeout().String()})})
+					stopped = false
+				}
+				cancel()
+				if stopped {
 					stop.Store(true)
 					return
 				}

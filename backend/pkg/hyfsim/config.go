@@ -37,6 +37,17 @@ type Config struct {
 	// sweep. Small default; the overnight run stretches via Duration.
 	TurnInterval time.Duration `yaml:"turnInterval" json:"turnInterval"`
 
+	// TurnTimeout is the hard deadline one persona turn may consume,
+	// including every brain attempt and LLM retry inside it (relay-
+	// robustness ticket 05: the run-2 wedge parked runTargets' Wait on
+	// stalled streams for 25+ minutes with the process looking alive).
+	// The honest worst turn is brain attempts × LLM attempts × request
+	// timeout + backoffs ≈ 2 × (3 × 60 s + 10 s) ≈ 6.5 min, so the 0
+	// default of 10 minutes fires only on genuinely-dead waits; a
+	// timed-out turn idles (the brain's own failure path) and logs a
+	// turn-timeout event the census can tell apart.
+	TurnTimeout time.Duration `yaml:"turnTimeout,omitempty" json:"turnTimeout,omitempty"`
+
 	// QuietHours, when non-zero, is a window in which ordinary
 	// personas idle (the [start,end) pair in local hours, e.g.
 	// {23, 7} spans midnight). Troll personas (QuietHours:false) keep
