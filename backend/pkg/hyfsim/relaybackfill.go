@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strings"
 	"sync"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine"
@@ -43,8 +44,8 @@ import (
 //     serving, relay-mediated delivery) runs unmodified.
 //   - The app's pump re-reads from persisted since-marks, so a replan
 //     re-feeds recently-seen events and an event the modules once refused
-//     (a comment whose post row was missing — the radek FK failure) lands
-//     on the retry once its parent exists. The sim pump is live-tail only,
+//     (a comment or a rating whose post row was missing — the radek FK
+//     failure) lands on the retry once its parent exists. The sim pump is live-tail only,
 //     so it retains what it delivered in a bounded cache (simIngest) and
 //     the sink replays from that cache: when a fetched note arrives, any
 //     cached note referencing it is re-delivered. Same healing, paid for
@@ -134,7 +135,9 @@ func (s *simIngest) deliver(n network.Note) {
 // Notes that already carry a ReplyTo (sink-put notes from the repository
 // bridge, locally-authored content) are passed through untouched; other
 // kinds' tag shapes are not guessed at — kind 1111 is the shape the gate
-// scenario measures.
+// scenario measures. Kinds that reference a post without a ReplyTo-shaped
+// derivation (ratings' "e" tag and friends) do not need one: the sink's
+// replay matches raw tag values directly, see referencesNote.
 func withThreadRefs(n network.Note) network.Note {
 	if n.ReplyTo != nil || n.Kind != 1111 || len(n.Raw) == 0 {
 		return n
@@ -196,13 +199,31 @@ func (s *simSink) Put(n network.Note) {
 	}
 	s.ingest.force(n)
 	for _, m := range s.ingest.cache.Snapshot() {
-		if m.ReplyTo == nil || m.ID == n.ID {
-			continue
-		}
-		if m.ReplyTo.ID == n.ID || m.ReplyTo.Root == n.ID {
+		if m.ID != n.ID && referencesNote(m, n.ID) {
 			s.ingest.force(m)
 		}
 	}
+}
+
+// referencesNote reports whether a cached note names the given note id —
+// through the derived ReplyTo (comments, which the modules would have
+// persisted with a parent ref) or through any tag value in the raw event
+// that equals it. The tag scan is a 64-hex-char substring test, not a
+// parse: a false positive needs an accidental 64-hex collision, and the
+// cost of a miss is what replay exists for. Matching raw tags instead of
+// only ReplyTo is what carries RATINGS (kind 8801, target post in the "e"
+// tag) and every other post-referencing kind into the replay: the FK-
+// dropped rating is exactly radek's other half, and the app's pump
+// re-feeds it from persisted since-marks once the parent post exists —
+// the sim's live-tail pump cannot re-query, so the cache replay stands in
+// for that re-feed with no kind list to maintain. Engine ingest is
+// idempotent by content-derived id, so re-forcing an already-stored
+// rating is a no-op insert attempt.
+func referencesNote(m network.Note, id string) bool {
+	if m.ReplyTo != nil && (m.ReplyTo.ID == id || m.ReplyTo.Root == id) {
+		return true
+	}
+	return len(m.Raw) > 0 && strings.Contains(string(m.Raw), id)
 }
 
 // simCatchup bundles one persona's backfill machinery for the persona's

@@ -103,6 +103,16 @@ func holdsPost(t *testing.T, p *Persona, postID string) bool {
 	return err == nil
 }
 
+// ratedHere asks the rating repository directly: Save is the call the FK
+// refuses against a missing post row, so the row's presence is proof the
+// persona's rating ingest ACCEPTED that rater's rating — not merely that
+// a cache held the event.
+func ratedHere(t *testing.T, p *Persona, postID, raterPubkey string) bool {
+	t.Helper()
+	_, err := p.store.Ratings().Get(context.Background(), postID, raterPubkey)
+	return err == nil
+}
+
 // commentIDs lists the comment ids the persona's comment module holds for
 // the root.
 func commentIDs(t *testing.T, p *Persona, rootID string) []string {
@@ -225,6 +235,14 @@ func TestRelayBackfillHealsDanglingThread(t *testing.T) {
 		map[string]any{"rootId": rootID, "content": "carol's comment, landing where bob can read it"}, &cmt); err != nil {
 		t.Fatalf("carol comment.create: %v", err)
 	}
+	// radek's OTHER half: a rating, which lands on bob like the comment
+	// does (kind 8801 crosses his hub) and FK-drops against the missing
+	// post row — the class the live relay run dropped by the thousand
+	// until the replay grew to cover rating refs.
+	if err := carol.ActJSON(ctx, "rating", "rate",
+		map[string]any{"postId": rootID, "agreement": 0.6, "quality": 0.8}, &json.RawMessage{}); err != nil {
+		t.Fatalf("carol rating.rate: %v", err)
+	}
 
 	// The radek shape, reproduced: bob's control REQ delivers the comment's
 	// event (it is a control kind) while the parent stays unreachable — so
@@ -236,6 +254,9 @@ func TestRelayBackfillHealsDanglingThread(t *testing.T) {
 	time.Sleep(300 * time.Millisecond)
 	if holdsPost(t, bob, rootID) || len(commentIDs(t, bob, rootID)) > 0 {
 		t.Fatal("bob holds the thread from the start — the topology failed to reproduce the dangling shape")
+	}
+	if ratedHere(t, bob, rootID, carol.Pubkey()) {
+		t.Fatal("bob's rating module held carol's rating before the post existed — the FK refusal is not happening")
 	}
 
 	// The heal, end to end: the fetched root landing in bob's repository is
@@ -249,6 +270,9 @@ func TestRelayBackfillHealsDanglingThread(t *testing.T) {
 	}
 	if !waitFor(15*time.Second, func() bool { return hasID(commentIDs(t, bob, rootID), cmt.Comment.ID) }) {
 		t.Fatal("bob got the root but the refused comment never reattached — the delivery-cache replay is not healing modules")
+	}
+	if !waitFor(15*time.Second, func() bool { return ratedHere(t, bob, rootID, carol.Pubkey()) }) {
+		t.Fatal("the root healed but carol's rating never reached bob's rating module — the replay is not covering rating refs")
 	}
 
 	// Protocol evidence, so the heal is proven to have taken the Layer-2
@@ -304,6 +328,10 @@ func TestRelayBackfillControlStaysBroken(t *testing.T) {
 		map[string]any{"rootId": rootID, "content": "carol's comment, orphaned for bob"}, &json.RawMessage{}); err != nil {
 		t.Fatalf("carol comment.create: %v", err)
 	}
+	if err := carol.ActJSON(context.Background(), "rating", "rate",
+		map[string]any{"postId": rootID, "agreement": 0.6, "quality": 0.8}, &json.RawMessage{}); err != nil {
+		t.Fatalf("carol rating.rate: %v", err)
+	}
 
 	// Longer than several sweep intervals and the delivery jitter: without
 	// the backfill legs there is nothing to run, so anything arriving here
@@ -315,6 +343,9 @@ func TestRelayBackfillControlStaysBroken(t *testing.T) {
 	}
 	if len(commentIDs(t, bob, rootID)) > 0 {
 		t.Fatal("bob's comment module holds the orphaned comment with NoBackfill set — the FK-refused row is not being refused")
+	}
+	if ratedHere(t, bob, rootID, carol.Pubkey()) {
+		t.Fatal("bob's rating module holds carol's rating with NoBackfill set — the replay healed without the backfill")
 	}
 }
 
