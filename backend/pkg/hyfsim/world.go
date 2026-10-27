@@ -119,6 +119,16 @@ func NewWorld(cfg *Config, runDir string) (*World, error) {
 	}
 
 	net := &enginetest.FakeNetwork{}
+	if !cfg.relayMode() {
+		// Subscriptions-up boot barrier (relay-robustness ticket 04): the
+		// bus has no retention, so a boot-time fan-out reaches only the
+		// engines registered so far and a late persona's missed ancestry
+		// is permanent — the radek artifact's shape. Buffering from here
+		// means the first delivery to any engine happens at ReleaseBoot,
+		// after every persona's engine (and every module subscription
+		// engine.New installed) is on the bus.
+		net.ArmBootBuffer()
+	}
 	w := &World{net: net, runDir: runDir, posts: map[string][]string{}}
 
 	if cfg.relayMode() {
@@ -145,6 +155,14 @@ func NewWorld(cfg *Config, runDir string) (*World, error) {
 			net.Register(p.eng)
 		}
 		w.personas = append(w.personas, p)
+	}
+	if !w.relayMode {
+		// Every persona is booted and registered: the barrier's buffered
+		// boot publishes now land on every engine exactly once, and the
+		// wire goes live. NewWorld returning is what "first turn sees a
+		// fully attached bus" means — the driver only acts through a
+		// returned World.
+		net.ReleaseBoot()
 	}
 	return w, nil
 }
