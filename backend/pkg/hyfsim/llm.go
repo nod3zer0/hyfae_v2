@@ -3,6 +3,7 @@ package hyfsim
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -78,11 +79,32 @@ type LLMClient struct {
 }
 
 // NewLLMClient builds a client from the run config (defaults filled).
+//
+// The transport deliberately does NOT negotiate HTTP/2: on
+// 2026-10-27 the CERIT endpoint's h2 streams wedged mid-run — two
+// requests sat in http2ClientConn.roundTrip awaiting response frames
+// that never came, and the client's 60 s timeout did not surface, so
+// both semaphore slots stayed held forever and the whole run stalled
+// for 25+ minutes with zero turn events (goroutine dump in
+// relay100-sl-run2-wedge.log). Over h1 the same stall is bounded twice
+// over: the response-header/read paths honor the client timeout, and a
+// timed-out request tears its connection down instead of parking a
+// stream on a live one.
 func NewLLMClient(cfg LLMRunConfig) *LLMClient {
 	cfg.fill()
 	return &LLMClient{
 		cfg: cfg,
-		hc:  &http.Client{Timeout: cfg.Timeout},
+		hc: &http.Client{
+			Timeout: cfg.Timeout,
+			Transport: &http.Transport{
+				Proxy:               http.ProxyFromEnvironment,
+				MaxIdleConnsPerHost: 4,
+				// A non-nil, empty TLSNextProto disables the
+				// automatic http2 upgrade: ALPN then lands on
+				// http/1.1.
+				TLSNextProto: map[string]func(string, *tls.Conn) http.RoundTripper{},
+			},
+		},
 		sem: make(chan struct{}, cfg.MaxConcurrent),
 	}
 }
