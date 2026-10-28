@@ -17,11 +17,14 @@ package main
 // wrong key.
 
 import (
+	"encoding/hex"
 	"errors"
 	"strings"
 	"testing"
 
+	"nod3zer0/hyfae-v2/backend/pkg/ncryptsec"
 	"nod3zer0/hyfae-v2/backend/pkg/sealedkey"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
 )
 
 // testPassphrase is the passphrase every engine-under-test boots with. Long
@@ -370,3 +373,189 @@ func TestAccountReasonDefaultsToStrayErrors(t *testing.T) {
 // The reason strings themselves are pinned in pkg/v3/account, where they are
 // written: the constants above are aliases, so pinning them here would only prove
 // that an alias equals itself.
+
+// --- NIP-49 import (key-custody ticket 01, ADR 0040) -------------------------
+
+// exportPassword is the backup's own password: a different string from
+// testPassphrase on purpose, because the two being different is the design, and a
+// test that reused them could not tell a wiring mistake from a policy.
+const exportPassword = "the backup's own password"
+
+// backupOf makes a NIP-49 export of a mnemonic's derived key at the cheapest cost
+// the format allows. These tests are about which door a boot came through and what
+// a refusal leaves behind; pkg/ncryptsec's own suite is where the real NIP-49
+// vector is paid for.
+func backupOf(t *testing.T, mnemonic, password string) (string, string) {
+	t.Helper()
+	hexKey, err := identity.PrivateKeyFromMnemonic(mnemonic)
+	if err != nil {
+		t.Fatalf("derive the fixture key: %v", err)
+	}
+	priv, err := hex.DecodeString(hexKey)
+	if err != nil {
+		t.Fatalf("decode the fixture key: %v", err)
+	}
+	backup, err := ncryptsec.EncryptAtLogN(priv, password, 6)
+	if err != nil {
+		t.Fatalf("encrypt the fixture backup: %v", err)
+	}
+	return backup, hexKey
+}
+
+func TestResolveAccount_ImportsAnEncryptedBackupAsThisAccountsKey(t *testing.T) {
+	store := &memKeyStore{}
+	backup, hexKey := backupOf(t, fixtureMnemonic, exportPassword)
+
+	answer, err := resolveAccount(accountRequest{
+		Password: testPassphrase, Ncryptsec: backup, NcryptsecPassword: exportPassword,
+	}, store)
+	if err != nil {
+		t.Fatalf("import: %v", err)
+	}
+	if got := answer.Identity.Signer.Pubkey(); got != fixturePubkey {
+		t.Fatalf("imported %s, want the key the fixture phrase derives (%s)", got, fixturePubkey)
+	}
+	// The absence is the finding, not an omission: a NIP-49 export carries a key
+	// and never the seed the words come from, so reveal must refuse on this
+	// account for the rest of its life rather than show a phrase it was not given.
+	if answer.Mnemonic != "" {
+		t.Fatalf("an imported account reported a phrase %q; it has none", answer.Mnemonic)
+	}
+	// And the envelope has to be re-sealable from what it actually holds, or the
+	// passphrase-change form would refuse an account that plainly has one.
+	if answer.SealedContent != hexKey {
+		t.Fatal("the envelope content of an imported account is not the imported key")
+	}
+	if store.writes() != 1 {
+		t.Fatalf("writes = %d, want exactly one (the re-sealed envelope)", store.writes())
+	}
+	for _, secret := range []string{hexKey, backup, exportPassword} {
+		if strings.Contains(store.blob, secret) {
+			t.Fatalf("the stored envelope leaks %q", secret)
+		}
+	}
+}
+
+// TestResolveAccount_AWrongBackupPasswordOpensNothingAndStoresNothing is the
+// half of the import that a user hits first: they paste the backup, type the
+// password from the same password manager, and get it wrong. The reason is its
+// own so the screen re-asks the backup's box and not the device's, and nothing is
+// written — a refused import must leave the device exactly as locked as it was.
+func TestResolveAccount_AWrongBackupPasswordOpensNothingAndStoresNothing(t *testing.T) {
+	store := &memKeyStore{}
+	backup, _ := backupOf(t, fixtureMnemonic, exportPassword)
+
+	_, err := resolveAccount(accountRequest{
+		Password: testPassphrase, Ncryptsec: backup, NcryptsecPassword: "not the backup's password",
+	}, store)
+	if reason := AccountReason(err); reason != ReasonWrongExportPassword {
+		t.Fatalf("reason = %q, want %q", reason, ReasonWrongExportPassword)
+	}
+	if store.writes() != 0 {
+		t.Fatalf("writes = %d after a refused import, want 0", store.writes())
+	}
+
+	// The refusal order, pinned from the other side: with *both* fields wrong, the
+	// backup's password wins, because the field that gates the import is the one
+	// worth failing on (changeAccountPassphrase's rule, inherited). Send the right
+	// backup password with the same weak device passphrase and the answer flips to
+	// weak-passphrase below — the pair is what pins the order, either one alone
+	// would pass with the checks in either sequence.
+	_, err = resolveAccount(accountRequest{
+		Password: "x", Ncryptsec: backup, NcryptsecPassword: "not the backup's password",
+	}, store)
+	if reason := AccountReason(err); reason != ReasonWrongExportPassword {
+		t.Fatalf("reason = %q, want the gate to fail before the passphrase is judged", reason)
+	}
+
+	// And with the gate satisfied, the passphrase is judged: a backup that opens
+	// must not smuggle an account onto a device behind a one-character passphrase.
+	_, err = resolveAccount(accountRequest{
+		Password: "x", Ncryptsec: backup, NcryptsecPassword: exportPassword,
+	}, store)
+	if reason := AccountReason(err); reason != ReasonWeakPassphrase {
+		t.Fatalf("reason = %q, want %q once the backup itself opens", reason, ReasonWeakPassphrase)
+	}
+	if store.writes() != 0 {
+		t.Fatalf("writes = %d after two refused imports, want 0", store.writes())
+	}
+}
+
+// TestResolveAccount_AMalformedBackupIsCorruptRatherThanWrongPassword keeps the
+// two refusals apart: "type it again" against a blob that no password will ever
+// open is the failure that makes people give up on a backup they can still re-
+// export.
+func TestResolveAccount_AMalformedBackupIsCorruptRatherThanWrongPassword(t *testing.T) {
+	store := &memKeyStore{}
+	backup, _ := backupOf(t, fixtureMnemonic, exportPassword)
+
+	for name, offered := range map[string]string{
+		"not bech32 at all": "hello world",
+		"wrong prefix":      strings.Replace(backup, "ncryptsec1", "bc1q", 1),
+		"truncated":         backup[:len(backup)-12],
+		"empty-ish":         "ncryptsec1",
+	} {
+		_, err := resolveAccount(accountRequest{
+			Password: testPassphrase, Ncryptsec: offered, NcryptsecPassword: exportPassword,
+		}, store)
+		if reason := AccountReason(err); reason != ReasonCorruptKey {
+			t.Errorf("%s: reason = %q, want %q", name, reason, ReasonCorruptKey)
+		}
+	}
+	if store.writes() != 0 {
+		t.Fatalf("writes = %d after four refused imports, want 0", store.writes())
+	}
+}
+
+// TestResolveAccount_AnImportNeverReplacesAnExistingAccount: the import is a third
+// way to arrive with a key, and it inherits the oldest rule in this file —
+// replacing an identity is the most destructive thing the software does, so it is
+// never a side effect of a paste.
+func TestResolveAccount_AnImportNeverReplacesAnExistingAccount(t *testing.T) {
+	store := &memKeyStore{}
+	if _, err := resolveAccount(accountRequest{Password: testPassphrase, CreateAccount: true}, store); err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	before := store.blob
+
+	backup, _ := backupOf(t, fixtureMnemonic, exportPassword)
+	_, err := resolveAccount(accountRequest{
+		Password: testPassphrase, Ncryptsec: backup, NcryptsecPassword: exportPassword,
+	}, store)
+	if reason := AccountReason(err); reason != ReasonAccountExists {
+		t.Fatalf("reason = %q, want %q", reason, ReasonAccountExists)
+	}
+	if store.writes() != 1 || store.blob != before {
+		t.Fatal("an import overwrote the account this device already had")
+	}
+}
+
+// TestResolveAccount_AnImportedAccountUnlocksLikeAnyOther is the unlock side of the
+// envelope holding a key instead of a phrase — the one place that had to learn the
+// difference, and the one that would strand an imported account on its own device
+// if it were wrong.
+func TestResolveAccount_AnImportedAccountUnlocksLikeAnyOther(t *testing.T) {
+	store := &memKeyStore{}
+	backup, _ := backupOf(t, fixtureMnemonic, exportPassword)
+	imported, err := resolveAccount(accountRequest{
+		Password: testPassphrase, Ncryptsec: backup, NcryptsecPassword: exportPassword,
+	}, store)
+	if err != nil {
+		t.Fatalf("import: %v", err)
+	}
+
+	unlocked, err := resolveAccount(accountRequest{Password: testPassphrase}, store)
+	if err != nil {
+		t.Fatalf("unlock an imported account: %v", err)
+	}
+	if unlocked.Identity.Signer.Pubkey() != imported.Identity.Signer.Pubkey() {
+		t.Fatalf("unlock gave %s, want the imported key %s",
+			unlocked.Identity.Signer.Pubkey(), imported.Identity.Signer.Pubkey())
+	}
+	if unlocked.Mnemonic != "" {
+		t.Fatalf("an unlock of an imported account produced a phrase %q", unlocked.Mnemonic)
+	}
+	if unlocked.Blob != store.blob {
+		t.Fatal("the unlocked answer does not name the envelope it came from, so changePassword would refuse it")
+	}
+}

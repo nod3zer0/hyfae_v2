@@ -47,6 +47,13 @@ const (
 	// ReasonBadMnemonic: a typed recovery phrase that is not one. The words were
 	// misread or mis-typed; nothing was stored.
 	ReasonBadMnemonic = "bad-mnemonic"
+	// ReasonWrongExportPassword: an imported NIP-49 backup that is well formed but
+	// does not open with the password offered. Deliberately its own reason rather
+	// than ReasonWrongPassphrase, which the lock screen answers by re-asking the
+	// *sealing* field — a different box, on a different screen, for a different
+	// secret. The backup's password and this device's passphrase are two secrets by
+	// design (ADR 0040), so their failures must not share a word.
+	ReasonWrongExportPassword = "wrong-export-password"
 	// ReasonCorruptKey: the stored envelope is not a key this build can open, for
 	// a reason that is not a wrong passphrase (bad format, unknown KDF,
 	// implausible cost). Re-asking for a passphrase cannot fix it.

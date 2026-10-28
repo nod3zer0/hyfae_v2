@@ -37,11 +37,14 @@ var _ v3identity.Custody = accountCustody{}
 
 // Phrase reports the recovery phrase of the open account.
 //
-// Two states answer "there is none": an extension identity (ADR 0027), whose key
-// lives in window.nostr and was never a phrase this device held, and no account at
-// all — a logged-out process, or one that never booted. Both make reveal refuse
-// rather than show an empty box, and both make state report the account as not
-// revealable, so the settings row and the op's behaviour cannot disagree.
+// Three states answer "there is none": an extension identity (ADR 0027), whose key
+// lives in window.nostr and was never a phrase this device held; an account
+// adopted from a NIP-49 backup, whose export carried the key and not the seed the
+// words come from; and no account at all — a logged-out process, or one that never
+// booted. All three make reveal refuse rather than show an empty box, and all three
+// make state report the account as not revealable, so the settings row and the op's
+// behaviour cannot disagree. The middle one is worth naming to the user in copy:
+// that account can be exported again, but it can never be printed on paper.
 func (c accountCustody) Phrase() (string, bool) {
 	acc := accountSnapshot()
 	if acc.Identity == nil || acc.Mnemonic == "" {

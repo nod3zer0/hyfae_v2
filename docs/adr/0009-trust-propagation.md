@@ -9,3 +9,5 @@ Own-opinion broadcast (already how `friendship.ShareTrustData` works) is kept as
 No sybil defense is built at this stage — nothing in the relevant literature is non-vacuous below roughly 10⁴ nodes, so building one now would be pure cost against a threat that doesn't exist yet. Storage is one table pair (`wot_self`/`wot_peers`) with an axis discriminator, not duplicate schemas per axis. Trust-share broadcasts trigger on change, debounced/coalesced rather than fired per individual rating.
 
 Amended by ADR 0033: agreement may now be derived viewer-locally as a private sort key for the viewer's own feed — computed from the viewer's own ratings, never rendered as an agreement value, never propagated, never blended into trust. "Never derived for anyone" narrows to "never derived for any shared or displayed surface"; the propagation prohibition is unchanged in full.
+
+Superseded in its Sybil paragraph by ADR 0043: the posture is now a recorded membership decision — permissive walk membership bought for growth, containment as what ships, strict friendship-only membership as the named reversal path. The deferral of detection mechanisms stands unchanged.

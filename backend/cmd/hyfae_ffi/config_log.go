@@ -4,8 +4,9 @@ import "encoding/json"
 
 // redactedConfigJSON renders an init config for logging with every
 // account-bearing field blanked: mnemonic (the legacy plaintext key), password
-// (the sealing passphrase), restore (a recovery phrase being typed in) and
-// sealedKey (the envelope).
+// (the sealing passphrase), restore (a recovery phrase being typed in),
+// sealedKey (the envelope), and ncryptsec with ncryptsecPassword (an encrypted
+// backup being imported and the password that opens it).
 //
 // The identity is never logged — that is pkg/v3/identity's own contract, and
 // identity_js.go has honoured it since it was written. What user-testing ticket
@@ -37,6 +38,12 @@ func redactedConfigJSON(configStr string) string {
 	config.Password = ""
 	config.Restore = ""
 	config.SealedKey = ""
+	// An encrypted key and the words that open it. The encryption is not a reason
+	// to log either one: the scrypt cost that makes the blob slow to brute-force
+	// is chosen by whoever exported it, and the log line would be handing out the
+	// other half of the pair.
+	config.Ncryptsec = ""
+	config.NcryptsecPassword = ""
 	redacted, err := json.Marshal(config)
 	if err != nil {
 		return "<unrenderable>"

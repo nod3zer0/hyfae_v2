@@ -28,6 +28,7 @@ import (
 	"errors"
 	"fmt"
 
+	"nod3zer0/hyfae-v2/backend/pkg/ncryptsec"
 	"nod3zer0/hyfae-v2/backend/pkg/sealedkey"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/account"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
@@ -46,15 +47,16 @@ import (
 // spell them differently. These are aliases so the policy below reads in one
 // vocabulary without a second copy of it.
 const (
-	ReasonNoAccount       = account.ReasonNoAccount
-	ReasonLocked          = account.ReasonLocked
-	ReasonWrongPassphrase = account.ReasonWrongPassphrase
-	ReasonLegacyPlaintext = account.ReasonLegacyPlaintext
-	ReasonAccountExists   = account.ReasonAccountExists
-	ReasonWeakPassphrase  = account.ReasonWeakPassphrase
-	ReasonBadMnemonic     = account.ReasonBadMnemonic
-	ReasonCorruptKey      = account.ReasonCorruptKey
-	ReasonStorage         = account.ReasonStorage
+	ReasonNoAccount           = account.ReasonNoAccount
+	ReasonLocked              = account.ReasonLocked
+	ReasonWrongPassphrase     = account.ReasonWrongPassphrase
+	ReasonLegacyPlaintext     = account.ReasonLegacyPlaintext
+	ReasonAccountExists       = account.ReasonAccountExists
+	ReasonWeakPassphrase      = account.ReasonWeakPassphrase
+	ReasonBadMnemonic         = account.ReasonBadMnemonic
+	ReasonWrongExportPassword = account.ReasonWrongExportPassword
+	ReasonCorruptKey          = account.ReasonCorruptKey
+	ReasonStorage             = account.ReasonStorage
 )
 
 // accountError is the refusal type, named as it reads here; the type itself (and
@@ -96,6 +98,20 @@ type accountRequest struct {
 	// Restore is a recovery phrase the user typed, adopted as this device's
 	// account and sealed under Password.
 	Restore string
+	// Ncryptsec is a NIP-49 encrypted export of a private key (an
+	// identity.exportEncrypted artifact from any client), adopted as this device's
+	// account and sealed under Password. It is the backup a password manager was
+	// actually suited to hold, which is why ADR 0040 mints it; it carries the key
+	// and no mnemonic, and that absence is what this account can never get back
+	// (see accountAnswer.Mnemonic).
+	Ncryptsec string
+	// NcryptsecPassword opens Ncryptsec. A second secret and not the field above:
+	// the sealing passphrase is re-seatable (identity.changePassword) while the
+	// export password is written into a file the user keeps forever, so the two
+	// must never be the same string — pinning them together would make every
+	// backup go stale the first time a passphrase is changed, which is the exact
+	// failure the sealed envelope already has and ADR 0040 exists to escape.
+	NcryptsecPassword string
 	// SealedKey is the browser tier's pre-loaded blob: the worker host reads
 	// IndexedDB before calling hy_init, because InitEngine is synchronous and
 	// a worker blocked inside it cannot answer its own promise. Native builds
@@ -114,7 +130,19 @@ type accountAnswer struct {
 	// that made it available, and an account that could not reproduce its own
 	// phrase could not answer it. Nothing writes this field back to storage
 	// unsealed, and shutdownLocked drops it.
+	//
+	// Empty for two kinds of account, both honest rather than both fixable: an
+	// extension identity (the key lives in window.nostr) and one adopted from a
+	// NIP-49 backup, which carries a key and never the seed the words come from.
+	// reveal refuses on both; a paper backup cannot be re-derived from either.
 	Mnemonic string
+	// SealedContent is whatever this account's envelope opens to — the recovery
+	// phrase for an account this software created or restored, or the bare
+	// private key for one adopted from a NIP-49 backup. identity.changePassword
+	// re-seals *this* rather than Mnemonic, so an imported account can still change
+	// its passphrase; keeping the two fields apart is what stops the same screen
+	// from claiming it can reveal words it was never given.
+	SealedContent string
 	// LegacyPlaintext is the unsealed key that is still sitting where it was,
 	// named for the UI to keep naming. Opening an account never deletes it.
 	LegacyPlaintext string
@@ -129,12 +157,20 @@ type accountAnswer struct {
 
 // resolveAccount is the whole policy, shared by both tiers.
 //
-// The order is the design: an explicit request (create, restore) is handled
-// first and never overwrites an existing account; otherwise this is an unlock,
-// which needs both a stored key and a passphrase, and a failure says which one
-// was missing. Nothing here reads a legacy plaintext key on any path — the
-// refusal is the only thing it ever does — which is what makes "we will not
-// silently pick up the old unencrypted file" true rather than merely intended.
+// The order is the design: an explicit request (create, restore, import) is
+// handled first and never overwrites an existing account; otherwise this is an
+// unlock, which needs both a stored key and a passphrase, and a failure says
+// which one was missing. Within an explicit request, the thing the user supplied
+// to be adopted is judged before the passphrase this device now demands of them,
+// for the reason changeAccountPassphrase gives: the field that gates the
+// operation is the one worth failing on. Nothing here reads a legacy plaintext
+// key on any path — the refusal is the only thing it ever does — which is what
+// makes "we will not silently pick up the old unencrypted file" true rather than
+// merely intended.
+//
+// A refusal anywhere on an explicit request persists nothing. That is the
+// property that makes a mistyped backup password survivable rather than a
+// half-installed account, and account_test.go holds it.
 func resolveAccount(req accountRequest, store keyStore) (accountAnswer, error) {
 	legacy := store.Legacy()
 
@@ -143,29 +179,27 @@ func resolveAccount(req accountRequest, store keyStore) (accountAnswer, error) {
 		return accountAnswer{}, accountFail(ReasonStorage, "hyfae: cannot read the stored key: %v", err)
 	}
 
-	if req.CreateAccount || req.Restore != "" {
+	if req.CreateAccount || req.Restore != "" || req.Ncryptsec != "" {
 		if blob != "" {
 			return accountAnswer{}, accountFail(ReasonAccountExists,
 				"hyfae: an account already exists on this device; log out and choose a different data directory to create another")
 		}
+		sealWith, id, mnemonic, fail := adopt(req)
+		if fail != nil {
+			return accountAnswer{}, fail
+		}
 		if err := sealedkey.ValidatePassword(req.Password); err != nil {
 			return accountAnswer{}, accountFail(ReasonWeakPassphrase, "hyfae: %v", err)
 		}
-		id, err := newOrRestore(req.Restore)
-		if err != nil {
-			if req.Restore != "" {
-				return accountAnswer{}, accountFail(ReasonBadMnemonic, "hyfae: %v", err)
-			}
-			return accountAnswer{}, accountFail(ReasonStorage, "hyfae: cannot create an identity: %v", err)
-		}
-		sealed, err := sealedkey.Seal(id.Mnemonic, req.Password)
+		sealed, err := sealedkey.Seal(sealWith, req.Password)
 		if err != nil {
 			return accountAnswer{}, accountFail(ReasonStorage, "hyfae: cannot seal the new key: %v", err)
 		}
 		if err := store.Persist(sealed); err != nil {
 			return accountAnswer{}, accountFail(ReasonStorage, "hyfae: cannot store the sealed key: %v", err)
 		}
-		return accountAnswer{Identity: id, Mnemonic: id.Mnemonic, LegacyPlaintext: legacy, Blob: sealed}, nil
+		return accountAnswer{Identity: id, Mnemonic: mnemonic, SealedContent: sealWith,
+			LegacyPlaintext: legacy, Blob: sealed}, nil
 	}
 
 	if blob == "" {
@@ -179,7 +213,7 @@ func resolveAccount(req accountRequest, store keyStore) (accountAnswer, error) {
 		return accountAnswer{}, accountFail(ReasonLocked, "hyfae: the key is sealed; a passphrase is needed to open it")
 	}
 
-	mnemonic, err := sealedkey.Open(blob, req.Password)
+	content, err := sealedkey.Open(blob, req.Password)
 	if err != nil {
 		if errors.Is(err, sealedkey.ErrWrongPassword) {
 			// The one message the lock screen repeats rather than reporting:
@@ -189,24 +223,86 @@ func resolveAccount(req accountRequest, store keyStore) (accountAnswer, error) {
 		}
 		return accountAnswer{}, accountFail(ReasonCorruptKey, "hyfae: the stored key cannot be read: %v", err)
 	}
-	id, err := identity.RestoreMnemonic(mnemonic)
+	id, mnemonic, err := restoreSealed(content)
 	if err != nil {
-		// A blob that opens to something that is not a mnemonic: sealed by a
-		// different build, or corrupted in a way GCM's tag did not catch
-		// (impossible for the ciphertext; possible if a whole field was
+		// A blob that opens to something that is neither a recovery phrase nor a
+		// key: sealed by a different build, or corrupted in a way GCM's tag did
+		// not catch (impossible for the ciphertext; possible if a whole field was
 		// replaced with another valid blob's).
 		return accountAnswer{}, accountFail(ReasonCorruptKey, "hyfae: %v", err)
 	}
-	return accountAnswer{Identity: id, Mnemonic: mnemonic, LegacyPlaintext: legacy, Blob: blob}, nil
+	return accountAnswer{Identity: id, Mnemonic: mnemonic, SealedContent: content,
+		LegacyPlaintext: legacy, Blob: blob}, nil
 }
 
-// newOrRestore is the generate-or-adopt choice, kept apart so the policy above
-// reads as a policy.
-func newOrRestore(mnemonic string) (*identity.Identity, error) {
-	if mnemonic != "" {
-		return identity.RestoreMnemonic(mnemonic)
+// adopt is the generate-or-adopt choice — the three things a user can arrive with
+// (nothing, a typed phrase, an encrypted backup) turned into the identity to open
+// and the string its new envelope should hold. Kept apart so the policy above
+// reads as a policy; its fourth result is the refusal to return verbatim, already
+// carrying the reason the screen branches on.
+//
+// What an envelope holds differs by origin, and only by origin: a create seals its
+// mnemonic, a restore seals the phrase that was typed, and an import seals the
+// decrypted key — NIP-49 carries a key, so there is nothing else to write. That
+// is why the envelope's contents are read back through restoreSealed rather than
+// assumed to be a phrase.
+func adopt(req accountRequest) (string, *identity.Identity, string, error) {
+	switch {
+	case req.Ncryptsec != "":
+		key, err := ncryptsec.DecryptToHex(req.Ncryptsec, req.NcryptsecPassword)
+		if err != nil {
+			if errors.Is(err, ncryptsec.ErrWrongPassword) {
+				// Its own reason, not ReasonWrongPassphrase: this is the backup's
+				// password on an import screen, not this device's passphrase on the
+				// lock screen, and a UI that conflates them re-asks the wrong box.
+				return "", nil, "", accountFail(ReasonWrongExportPassword,
+					"hyfae: that password does not open the backup")
+			}
+			// Bad bech32, an unknown version, an implausible cost parameter —
+			// nothing a second attempt with the same words can change.
+			return "", nil, "", accountFail(ReasonCorruptKey, "hyfae: the backup cannot be read: %v", err)
+		}
+		id, err := identity.RestoreKey(key)
+		if err != nil {
+			return "", nil, "", accountFail(ReasonCorruptKey, "hyfae: the backup did not hold a key: %v", err)
+		}
+		// No mnemonic, and not an omission to fix later: the seed the words come
+		// from was never inside a NIP-49 export. reveal refuses; ADR 0042's
+		// rotation, which derives from that seed, cannot run on this account.
+		return key, id, "", nil
+	case req.Restore != "":
+		id, err := identity.RestoreMnemonic(req.Restore)
+		if err != nil {
+			return "", nil, "", accountFail(ReasonBadMnemonic, "hyfae: %v", err)
+		}
+		return req.Restore, id, req.Restore, nil
+	default:
+		id, err := identity.Generate()
+		if err != nil {
+			return "", nil, "", accountFail(ReasonStorage, "hyfae: cannot create an identity: %v", err)
+		}
+		return id.Mnemonic, id, id.Mnemonic, nil
 	}
-	return identity.Generate()
+}
+
+// restoreSealed opens an envelope's contents, which are a recovery phrase for
+// every account this software created or restored and a bare private key for one
+// adopted from a NIP-49 backup. The phrase is tried first because it is the case
+// by far and BIP-39 validation is cheap; a hex key fails that check immediately
+// rather than after any work, so neither kind of account pays for the other.
+//
+// It returns the phrase it recognised, empty for a key-only account — which is
+// what makes identity.reveal's refusal fall out of the data rather than out of a
+// flag someone has to remember to set.
+func restoreSealed(content string) (*identity.Identity, string, error) {
+	if id, err := identity.RestoreMnemonic(content); err == nil {
+		return id, content, nil
+	}
+	id, err := identity.RestoreKey(content)
+	if err != nil {
+		return nil, "", err
+	}
+	return id, "", nil
 }
 
 // changeAccountPassphrase re-seals an already-open account under a new
@@ -226,12 +322,16 @@ func newOrRestore(mnemonic string) (*identity.Identity, error) {
 // A refusal leaves the stored envelope untouched, which is the property that
 // makes a mistyped new passphrase survivable.
 func changeAccountPassphrase(dataDir string, acc accountAnswer, current, next string) (hostBlob string, err error) {
-	if acc.Mnemonic == "" || acc.Blob == "" {
+	if acc.SealedContent == "" || acc.Blob == "" {
 		// Not a refusal the form can act on: an account with no envelope (an
 		// extension identity, whose key lives in window.nostr) never had a
 		// passphrase, and a screen offering to change one on it is a wiring bug
 		// rather than a user error. Reported as an error, so it cannot be
 		// mistaken for "type it again".
+		//
+		// SealedContent and not Mnemonic is the test: an account adopted from a
+		// NIP-49 backup has no phrase and still has a passphrase, and refusing one
+		// here would strand it on this device forever.
 		return "", fmt.Errorf("hyfae: this account was not opened from a sealed key, so it has no passphrase to change")
 	}
 	if _, err := sealedkey.Open(acc.Blob, current); err != nil {
@@ -247,7 +347,11 @@ func changeAccountPassphrase(dataDir string, acc accountAnswer, current, next st
 	if err := sealedkey.ValidatePassword(next); err != nil {
 		return "", accountFail(ReasonWeakPassphrase, "hyfae: %v", err)
 	}
-	sealed, err := sealedkey.Seal(acc.Mnemonic, next)
+	// SealedContent again, not Mnemonic: an imported account has no phrase, and
+	// re-sealing that would strand it behind a passphrase it can never change —
+	// sealedkey refuses to seal nothing, so the failure at least arrives as an
+	// error rather than as an empty envelope that opens for nobody.
+	sealed, err := sealedkey.Seal(acc.SealedContent, next)
 	if err != nil {
 		return "", accountFail(ReasonStorage, "hyfae: cannot re-seal the key: %v", err)
 	}

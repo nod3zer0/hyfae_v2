@@ -137,3 +137,58 @@ Left for the next slice, on purpose:
   Boot work, not a handler.
 - The browser tier's cost at `DefaultLogN` is unmeasured; wasm runs the generic
   path as it does for Argon2.
+
+**2026-10-28 — import path landed (boot work, as predicted).**
+
+Landed:
+
+- Two one-shot `hy_init` inputs beside `restore`: `ncryptsec` and
+  `ncryptsecPassword`, both blanked by `redactedConfigJSON` (the reflection guard
+  went red until they were, which is that test doing what it exists to do). Native
+  and browser both accept them — a backup the user pasted is in the same category
+  as the phrase they type at the restore screen, and it becomes the device's
+  account only by being sealed into the device's own store. `sealedKey` stays
+  browser-only, and the distinction is written down where a reader would otherwise
+  assume it was an oversight.
+- `resolveAccount`'s explicit branch is now three-way (create / restore / import),
+  with `adopt()` turning whatever arrived into (identity, envelope content,
+  phrase). The envelope holds a **phrase** for a created or restored account and a
+  **bare key** for an imported one, because NIP-49 carries a key and no seed.
+  `restoreSealed()` reads either back — phrase first, key second.
+- `accountAnswer` gains `SealedContent`, and `identity.changePassword` re-seals
+  *that*. Guarding on `Mnemonic` instead (the obvious shape) strands an imported
+  account behind a passphrase it can never change; `sealedkey.Seal` refusing to
+  seal nothing is the only reason that bug surfaces as an error rather than as a
+  key file that opens for nobody. It was caught that way, by the test.
+- New reason `wrong-export-password`, deliberately not `wrong-passphrase`: the
+  backup's password and this device's passphrase are two secrets by design, so the
+  screen must re-ask a different box. Refusal order inside an import: the backup's
+  password first (the gate), then the sealing passphrase's strength — pinned by
+  asserting both orders against each other, since either assertion alone passes
+  with the checks in either sequence.
+
+Consequences, both honest and both needing copy rather than a fix:
+
+- An imported account has **no mnemonic, ever** — `identity.reveal` refuses it (as
+  it already refuses an extension identity), and a paper backup cannot be
+  re-derived from it. `custody.Phrase`'s comment names the three states that mean
+  "none".
+- ADR 0042's rotation derives from the **seed**, which a NIP-49 export never
+  contained. An account adopted this way can be exported again but cannot rotate;
+  rotating it means restoring by words on some device first.
+
+Verified: `go build ./...`;
+`GOOS=js GOARCH=wasm go build -tags nop2p ./cmd/hyfae_ffi`;
+`go test $(go list ./... | grep -v hyfsim)` all ok; `go test ./cmd/hyfae_ffi/`
+including six new tests (import round-trip asserting the pubkey and the empty
+phrase; wrong backup password → its own reason **and zero writes**, plus both
+refusal orders; four malformed shapes → `corrupt-key`, not "type it again"; an
+import never overwriting an existing account; an imported account unlocking; and
+the native-tier change-passphrase round-trip above). `apidocgen` re-run produces
+no diff — these are config inputs, not ops, so the three generated docs are
+unchanged.
+
+Still open: **no Dart sends these fields.** The screen that would (ticket 02's
+"open a backup" affordance) does not exist yet, so the import is reachable from Go
+tests and `hy_init` callers only. And the browser tier's scrypt cost at
+`DefaultLogN = 16` remains unmeasured.

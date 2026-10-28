@@ -500,3 +500,59 @@ func TestInitEngineBootsAnAccountAndDropsItOnShutdown(t *testing.T) {
 		t.Fatal("the reopened account is a different identity than the one that booted first")
 	}
 }
+
+// TestCustody_AnImportedAccountHasNoPhraseButChangesItsPassphrase is the
+// consequence pair of a NIP-49 import, on the tier that owns its own key file: the
+// account cannot reveal words it was never given, and it can still do everything
+// else an account does — including the passphrase change that a guard on Mnemonic
+// would have wrongly refused it, stranding the account on this device.
+func TestCustody_AnImportedAccountHasNoPhraseButChangesItsPassphrase(t *testing.T) {
+	dir := t.TempDir()
+	const newPassphrase = "an entirely different set of words"
+	backup, _ := backupOf(t, fixtureMnemonic, exportPassword)
+
+	imported, err := accountFor(engineConfigSpec{
+		DataDir: dir, Password: testPassphrase,
+		Ncryptsec: backup, NcryptsecPassword: exportPassword,
+	})
+	if err != nil {
+		t.Fatalf("import at boot: %v", err)
+	}
+	if imported.Identity.Signer.Pubkey() != fixturePubkey {
+		t.Fatalf("imported %s, want the fixture key %s", imported.Identity.Signer.Pubkey(), fixturePubkey)
+	}
+	lifecycleMu.Lock()
+	currentAccount = imported
+	lifecycleMu.Unlock()
+	t.Cleanup(forgetAccount)
+
+	// reveal's gate, read the way the settings row reads it: not an empty box, a
+	// refusal — there is no phrase, and printing one is not a thing this account
+	// can ever do.
+	if _, ok := (accountCustody{dataDir: dir}).Phrase(); ok {
+		t.Fatal("an account imported from a NIP-49 backup reported a recovery phrase")
+	}
+
+	handBack, err := accountCustody{dataDir: dir}.ChangePassphrase(testPassphrase, newPassphrase)
+	if err != nil {
+		t.Fatalf("an imported account could not change its passphrase: %v", err)
+	}
+	if handBack != "" {
+		t.Errorf("native change handed back %q, want \"\": this tier stores its own key", handBack)
+	}
+
+	after, err := accountFor(engineConfigSpec{DataDir: dir, Password: newPassphrase})
+	if err != nil {
+		t.Fatalf("unlock with the new passphrase: %v", err)
+	}
+	if after.Identity.Signer.Pubkey() != fixturePubkey {
+		t.Fatalf("the change altered the identity (%s) — it re-seals a key, it does not replace it",
+			after.Identity.Signer.Pubkey())
+	}
+	if after.Mnemonic != "" {
+		t.Fatalf("a re-seal invented a phrase %q for a key-only account", after.Mnemonic)
+	}
+	if _, err := accountFor(engineConfigSpec{DataDir: dir, Password: testPassphrase}); AccountReason(err) != ReasonWrongPassphrase {
+		t.Fatalf("the old passphrase still opens the account: %v", err)
+	}
+}

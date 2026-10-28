@@ -114,11 +114,19 @@ func (s *fileKeyStore) Legacy() string {
 // silently adopted — resolveAccount only ever names it. The one path onto this
 // device's account list is the user typing their words into the restore screen,
 // after which they are sealed.
+// An ncryptsec import is accepted here even though SealedKey is not, and the
+// distinction is the one the paragraph above draws: a backup the user pasted is
+// something they brought, in the same category as the phrase they type at the
+// restore screen, and it becomes this device's account only by being sealed into
+// the file. A key handed in as the device's own state would be the second source
+// of truth this tier exists to avoid.
 func accountFor(config engineConfigSpec) (accountAnswer, error) {
 	return resolveAccount(accountRequest{
-		Password:      config.Password,
-		CreateAccount: config.CreateAccount,
-		Restore:       config.Restore,
+		Password:          config.Password,
+		CreateAccount:     config.CreateAccount,
+		Restore:           config.Restore,
+		Ncryptsec:         config.Ncryptsec,
+		NcryptsecPassword: config.NcryptsecPassword,
 	}, newFileKeyStore(config.DataDir))
 }
 

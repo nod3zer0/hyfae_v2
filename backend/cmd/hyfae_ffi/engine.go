@@ -1665,6 +1665,18 @@ type engineConfigSpec struct {
 	// the hyfaeNewSealedKey global (identity_js.go). Native builds ignore it and
 	// read DataDir/identity.sealed.json.
 	SealedKey string `json:"sealedKey"`
+	// Ncryptsec is a NIP-49 encrypted backup of a private key, offered once at
+	// boot to adopt an account from a password manager or a file (ADR 0040,
+	// key-custody ticket 01). Like Restore it is something the user supplied
+	// rather than a device's own key, so both tiers accept it; unlike SealedKey it
+	// is not this device's state, and it is never written back anywhere.
+	Ncryptsec string `json:"ncryptsec"`
+	// NcryptsecPassword opens Ncryptsec. A different secret from Password, on
+	// purpose: Password can be re-seated by identity.changePassword while the
+	// export password is baked into a backup the user keeps forever, so making
+	// them the same string would date every backup the first time a passphrase
+	// changes. One-shot; never stored; never logged.
+	NcryptsecPassword string `json:"ncryptsecPassword"`
 	// IdentityMode selects between the local-key identity ("local",
 	// the default) and the browser extension identity ("extension",
 	// ADR 0027/NIP-07: the engine signs and encrypts through

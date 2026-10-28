@@ -100,10 +100,12 @@ func accountFor(config engineConfigSpec) (accountAnswer, error) {
 		legacy = legacyIdentityLocation
 	}
 	return resolveAccount(accountRequest{
-		Password:      config.Password,
-		CreateAccount: config.CreateAccount,
-		Restore:       config.Restore,
-		SealedKey:     config.SealedKey,
+		Password:          config.Password,
+		CreateAccount:     config.CreateAccount,
+		Restore:           config.Restore,
+		Ncryptsec:         config.Ncryptsec,
+		NcryptsecPassword: config.NcryptsecPassword,
+		SealedKey:         config.SealedKey,
 	}, newBrowserKeyStore(config.SealedKey, legacy))
 }
 
