@@ -1,7 +1,7 @@
 # 03: Draft the compromise-alarm and migration-claim NIP
 
 Type: task
-Status: not started
+Status: **drafted 2026-10-28** — `docs/nips/compromise-and-migration.md`
 Blocked by: —
 ADR: 0041
 
@@ -36,6 +36,46 @@ A spec at `docs/nips/` (alongside `content-requests.md` and
    the design most likely has a hole; the event exists, nobody sees it.
 4. Whether `content-requests.md`'s family (kinds 21002/11002) is the numbering
    convention to follow for anything genuinely new.
+
+## Answers (2026-10-28), in that order
+
+1. **Yes — labels may target a pubkey.** Quoted into the draft rather than
+   paraphrased, per the ticket's own rule: NIP-32 says a label event "MUST
+   include one or more tags representing the object or objects being labeled:
+   `e`, `p`, `a`, `r`, or `t` tags" and "An `l` tag's value can be any string."
+   The repo already proves it end-to-end, not just in theory:
+   `labels.Label.TargetPubkey` is the p-tag form, `labels.BuildForProfile`
+   publishes it, and `moderation.flagPerson` → `person_labels` →
+   `handlePersonFlags`' trust split already runs on it. **The ticket shrinks a
+   lot: all three statements are label values under the `annotation` namespace,
+   no kind is minted.**
+2. **One kind, three values** — `key-compromised` (p = old key, signed by the old
+   key), `migration-from:<old-hex>` (p = new key),
+   `attests-migration-from:<old-hex>` (p = new key). Separate kinds were the
+   other option and lost for a concrete reason, not taste: **a label carries
+   exactly one pubkey** (`labels.Parse` resolves an event carrying both an `e`
+   and a `p` tag to the post target, "one event is one label, not two"), so a
+   two-pubkey statement cannot be a label *unless* one pubkey goes into the
+   value — which NIP-32 explicitly permits. Given that, a new kind would buy
+   nothing and cost interop with every client that already relays and stores
+   kind 1985.
+3. **Discovery is the hole and it is named in the draft** ("Finding the events"),
+   with the answer in two parts. Two of the three statements are authored by keys
+   the reader already follows (the alarm by the old key, attestations by friends),
+   so the broad kind-1985 subscription moderation already registers ingests them
+   with no new plumbing. The claim — authored by a key the reader has no reason to
+   be subscribed to — is the weak leg: `module.Context` has **no ad-hoc REQ
+   seam** (checked: `Publish`/`Seal` only, and subscriptions are collected once at
+   boot, `engine.go:332`), so a client cannot ask a question like this at runtime
+   today. The draft's answer is that **the alarm is the index** — a reader only
+   ever needs claims about a key they already know is compromised, and for that
+   the value is constructible, `{"kinds":[1985],"#l":["migration-from:<old>"]}` —
+   which is exactly the generic filter NIP-HR's kind 21000 discovery request
+   carries. Plus the honest main path: a human carries the pointer, and the
+   attestations are what make the pointer verifiable once followed.
+4. **Moot, deliberately recorded as moot.** No kind was minted, so the
+   2xxxx/1xxxx convention never applies. Written down so the question is not
+   reopened by the next person to find this file.
 
 ## Explicitly not in the draft
 

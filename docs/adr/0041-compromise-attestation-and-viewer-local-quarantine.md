@@ -105,12 +105,16 @@ nobody builds "the old account also confirmed" as a trust signal.
 - An alarm is deniable-proof but not free: a holder of a key can also burn its
   reputation out of spite, which is why the transition is a freeze rather than a
   destruction, and why clearing it is possible at all.
-- The carrier is an open question, deliberately unresolved before checking:
-  `backend/pkg/v3/labels/labels.go` already issues signed third-party labels at
-  kind 1985 per NIP-32, and if a label may target a pubkey rather than a topic,
-  both the alarm and the attestation are *label values* on an existing kind
-  rather than new kinds. That check comes before any kind is minted, per ADR
-  0011 — this ADR does not decide it.
+- The carrier was left open pending a check, and the check answered it: **no kind
+  is minted.** NIP-32 lets a label event target a pubkey (`p` tag) and says an
+  `l` tag's value "can be any string", and this repo already runs that path
+  end-to-end (`labels.BuildForProfile` → `moderation.flagPerson` →
+  `person_labels` → the trust-weighted `personFlags` split). So the alarm, the
+  claim and the attestation are three `annotation`-namespace label values on kind
+  1985. One consequence of the carrier, found by reading `labels.Parse`: a label
+  carries exactly **one** pubkey, so a two-pubkey statement has to put one of them
+  in the value — hence `migration-from:<old-hex>`. The wire contract is
+  `docs/nips/compromise-and-migration.md`.
 - Recovery restores a network, not an audience. A restored or migrated identity
   is believable to people who share history with the user and has no stranger-
   facing credibility at all. True of every scheme in this space; the copy should
