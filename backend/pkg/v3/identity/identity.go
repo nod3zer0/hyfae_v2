@@ -63,6 +63,27 @@ func RestoreMnemonic(mnemonic string) (*Identity, error) {
 	return &Identity{Signer: signer, Mnemonic: mnemonic}, nil
 }
 
+// PrivateKeyFromMnemonic returns the hex secp256k1 key a mnemonic derives,
+// without an Identity and without a Signer around it.
+//
+// It exists for one caller: identity.exportEncrypted, which has to hand the raw
+// key to NIP-49. That is deliberately not a method on Signer — ADR 0027's rule
+// is that the port carries capabilities and never key material, and a
+// PrivateKey() on the interface would put it in reach of every module that holds
+// a signer. This is the same derivation RestoreMnemonic already runs, exposed as
+// a function so the key exists only in the call that needs it, and it is in this
+// package because deriveSecp256k1 is not exported and should stay that way.
+func PrivateKeyFromMnemonic(mnemonic string) (string, error) {
+	if !bip39.IsMnemonicValid(mnemonic) {
+		return "", fmt.Errorf("identity: invalid mnemonic")
+	}
+	priv, err := deriveSecp256k1(bip39.NewSeed(mnemonic, ""), 0)
+	if err != nil {
+		return "", fmt.Errorf("identity: derive signing key: %w", err)
+	}
+	return hex.EncodeToString(priv[:]), nil
+}
+
 // RestoreKey restores an identity directly from a raw Nostr private key,
 // hex-encoded or nsec-encoded, with no mnemonic — the case where only the
 // key itself was kept.

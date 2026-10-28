@@ -20,12 +20,16 @@ package identity
 
 import (
 	"context"
+	"encoding/hex"
 	"fmt"
 	"log/slog"
 
 	"github.com/nbd-wtf/go-nostr/nip19"
 
+	"nod3zer0/hyfae-v2/backend/pkg/ncryptsec"
+	"nod3zer0/hyfae-v2/backend/pkg/sealedkey"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/account"
+	v3identity "nod3zer0/hyfae-v2/backend/pkg/v3/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 )
 
@@ -207,11 +211,44 @@ type ChangePasswordResponse struct {
 	SealedKey string `json:"sealedKey,omitempty"`
 }
 
+// ExportEncryptedRequest asks for the account key as a NIP-49 `ncryptsec`
+// string: the key encrypted under [Password], for a password manager or a file
+// (ADR 0040).
+//
+// [ExportEncryptedResponse] explains why that password is the caller's own and
+// not the sealing passphrase.
+type ExportEncryptedRequest struct {
+	Password string `json:"password"`
+}
+
+// ExportEncryptedResponse carries the encrypted export, or the reason there is
+// none.
+//
+// The password in the request is deliberately *not* the account's sealing
+// passphrase, and the reason is a staleness bug this format exists to avoid:
+// sealing is re-seated by identity.changePassword (ADR 0037), so an export made
+// under it would go quietly stale the next time the user changed their
+// passphrase, with a vault entry that still looked like a backup. An ncryptsec
+// is sealed under its own password, chosen at export, never rotated underneath
+// the person holding it.
+//
+// Reason is `weak-passphrase` when the password is below the same floor the
+// sealing path enforces — the form reddens a field — and `corrupt-key` when the
+// open account's own phrase no longer derives a key, which is the sentence the
+// gate already has. Both are refusals in the payload rather than transport
+// errors for the reason ADR 0037 gives: the ABI flattens a module error to one
+// human-readable string, and a screen cannot localise English prose.
+type ExportEncryptedResponse struct {
+	NCryptsec string `json:"ncryptsec,omitempty"`
+	Reason    string `json:"reason,omitempty"`
+}
+
 func (i *Identity) Operations() []module.Operation {
 	return []module.Operation{
 		module.Op("whoami", i.handleWhoami),
 		module.Op("state", i.handleState),
 		module.Op("reveal", i.handleReveal),
+		module.Op("exportEncrypted", i.handleExportEncrypted),
 		module.Op("changePassword", i.handleChangePassword),
 	}
 }
@@ -262,6 +299,60 @@ func (i *Identity) handleReveal(_ context.Context, _ RevealRequest) (RevealRespo
 		"words", wordCount(mnemonic),
 	)
 	return RevealResponse{Mnemonic: mnemonic}, nil
+}
+
+// handleExportEncrypted is reveal's encrypted sibling: same gate (an open
+// account, custody attached, a phrase that exists), same refusals, and the same
+// record made in the log — a human caused the account key to leave the process,
+// which is the fact worth keeping. What differs is the artifact: reveal answers
+// with words a person copies, this answers with a ciphertext a person stores.
+//
+// It is the only operation in this module that derives the raw key, and it does
+// so through a function rather than through the Signer, because ADR 0027's rule
+// that a port carries capabilities and never key material is exactly the rule an
+// export has to cross once and only once.
+func (i *Identity) handleExportEncrypted(_ context.Context, req ExportEncryptedRequest) (ExportEncryptedResponse, error) {
+	if i.custody == nil {
+		return ExportEncryptedResponse{}, fmt.Errorf("identity: this host keeps no recoverable key for this node")
+	}
+	mnemonic, ok := i.custody.Phrase()
+	if !ok || mnemonic == "" {
+		return ExportEncryptedResponse{}, fmt.Errorf("identity: this identity has no recovery phrase to export (it is signed by a browser extension, not by a key this device holds)")
+	}
+	if err := sealedkey.ValidatePassword(req.Password); err != nil {
+		// The form is supposed to say this first; refusing anyway is what keeps
+		// the two from disagreeing about the floor (sealedkey owns the number,
+		// ADR 0040).
+		i.log.Warn("identity: encrypted export refused a weak password", "pubkey", i.pubkey)
+		return ExportEncryptedResponse{Reason: account.ReasonWeakPassphrase}, nil
+	}
+	privHex, err := v3identity.PrivateKeyFromMnemonic(mnemonic)
+	if err != nil {
+		// The phrase came out of an account that is open right now, so a phrase
+		// that will not derive is a broken key on disk, not a user mistake —
+		// which is what "corrupt-key" means to a screen, and the gate already
+		// has a sentence for it.
+		i.log.Error("identity: encrypted export found an unusable phrase", "pubkey", i.pubkey, "err", err)
+		return ExportEncryptedResponse{Reason: account.ReasonCorruptKey}, nil
+	}
+	priv, err := hex.DecodeString(privHex)
+	if err != nil {
+		return ExportEncryptedResponse{}, fmt.Errorf("identity: exported key did not decode: %w", err)
+	}
+	blob, err := ncryptsec.Encrypt(priv, req.Password)
+	if err != nil {
+		// A wrong-password refusal is impossible here (this call made the
+		// password) so anything coming back is a real failure, and it is
+		// reported as one rather than dressed up as a refusal.
+		return ExportEncryptedResponse{}, fmt.Errorf("identity: encrypted export: %w", err)
+	}
+
+	// The identity and the act, and nothing else. Not the word count reveal
+	// records: this response carries a key rather than a phrase, so a word count
+	// would describe bytes that were never in it — and the password, which is the
+	// one string here that a log line must never learn.
+	i.log.Info("identity: account key exported encrypted", "pubkey", i.pubkey)
+	return ExportEncryptedResponse{NCryptsec: blob}, nil
 }
 
 // handleChangePassword re-seals the existing key. "Re-seals" is the whole

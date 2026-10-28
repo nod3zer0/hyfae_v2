@@ -285,6 +285,21 @@ _None._
 | `reason` | `string` |
 | `sealedKey` | `string` |
 
+### identity.exportEncrypted
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `password` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `ncryptsec` | `string` |
+| `reason` | `string` |
+
 ### identity.reveal
 
 **Request**

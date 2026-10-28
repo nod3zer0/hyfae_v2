@@ -1,0 +1,58 @@
+# Key custody and recovery
+
+Status: open
+Opened: 2026-10-28
+ADRs: 0040 (vault + NIP-49), 0041 (compromise attestation + quarantine), 0042 (rotation)
+Absorbs: `next-horizon/issues/07` Q1 (key-backup UX — this is its option (a) plus
+the vault), and its open question on identity migration, which ADR 0042 names
+without building.
+
+## Goal
+
+Two failures that are both currently fatal and both fixable without inventing a
+protocol.
+
+**Failure 1 — the user never saved the key.** The recovery phrase is the only way
+back (ADR 0037:152-154) and it depends on paper discipline from people who do not
+have it. Fix: export in the standard NIP-49 `ncryptsec` form and offer to put it
+in the platform password manager, where the user already keeps everything else.
+
+**Failure 2 — the key got copied and the user knows it.** Nothing exists in
+Nostr: the NIPs index has no revocation, rotation or migration entry (checked
+2026-10-28) and the one delegation NIP is `unrecommended`. Fix: a self-signed
+compromise alarm plus attestations from other people, honoured locally per viewer.
+
+Deliberately independent. Tickets 01-02 ship value with 03-05 unstarted; nothing
+in the backup path waits on the protocol work.
+
+## Constraints agreed with the owner (2026-10-28)
+
+- **Threat model is a low-effort attacker.** Sybil-resistant quorums, guardian
+  sets, cool-down state machines and out-of-band identity challenges were raised
+  in discussion and dropped as sized for an adversary this deployment does not
+  have. ADR 0041 records what survives and why. The ceiling for a targeted
+  adversary is ADR 0042's bunker custody, not this effort.
+- **Reuse before inventing.** Before any new event kind is minted, check whether
+  NIP-32 `kind:1985` signed labels (`backend/pkg/v3/labels/labels.go:27`) can
+  carry a pubkey as their target. ADR 0011.
+- **The count is computed, never received; a quarantined key cannot vouch for its
+  own successor.** These two are correctness, not hardening, and they are the
+  cheapest way in which the feature could be a lie.
+- **No new plaintext on disk.** Anything this effort writes that a read could
+  reach is a bug. The vault is the only place key material may sit outside the
+  envelope, and only on the tiers that have one.
+- **`BACKEND_API.json` grows** with every op added here; the manifest-conformance
+  gate fails otherwise.
+
+## Ticket map
+
+| # | Ticket | Tier |
+|---|--------|------|
+| 01 | NIP-49 export/import in Go | engine, all tiers |
+| 02 | Vault save UI, download fallback, passphrase prompt | native + browser |
+| 03 | Draft the compromise/migration NIP | spec only |
+| 04 | Alarm + attestation + local quarantine derivation | engine |
+| 05 | Flagged profile, migration claim, recomputed tally | UI |
+
+Ship order is 01 → 02 (user value today, no protocol dependency), then 03 → 04
+→ 05. Ticket 05's copy is written before its widgets.
