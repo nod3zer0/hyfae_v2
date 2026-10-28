@@ -143,6 +143,13 @@ type Post struct {
 	// When present it subsumes detacher's detach-only answer, and the
 	// feed passes resolve one verdict per note, never two passes.
 	effects feedEffectsProvider
+	// authors is the author leg of the same moderation seam: of the
+	// authors a feed is about to show, the ones this viewer holds a
+	// compromise alarm about, whose notes therefore leave this viewer's
+	// feed (ADR 0041). Resolved from the same sibling as effects, nil in
+	// an engine without moderation — and, like effects, it carries its
+	// own kill-switch answer, so "badges only" restores the whole feed.
+	authors authorQuarantine
 	// suggester is the tag-suggestion embedding seam (tag-suggestion
 	// ticket 01): resolved from the suggesthost sibling (the
 	// relayhost pattern), nil in an engine without one — suggestTags
@@ -187,6 +194,19 @@ type checkTallier interface {
 // full method never pays for two passes per note.
 type feedEffectsProvider interface {
 	FeedEffects(ctx context.Context, postID string) (hidden, blurred bool, detached map[string]bool)
+}
+
+// authorQuarantine is the author leg of the same moderation seam (ADR 0041):
+// given the authors one page of a feed is about to show, which of them this
+// viewer holds a self-signed compromise alarm about, and whose notes therefore
+// leave this viewer's feed. Declared locally for the labelDetacher reason —
+// post never imports moderation's package.
+//
+// Batch rather than per-note because the verdict is a property of an author and
+// a page is a handful of authors spread over hundreds of notes; one call per
+// feed pass answers the whole page, and moderation answers it with one read.
+type authorQuarantine interface {
+	FeedAuthorsHidden(ctx context.Context, pubkeys []string) map[string]bool
 }
 
 // postReadStore is the feed's slice of the repository's PostRead
@@ -276,17 +296,22 @@ func (p *Post) Provision(ctx module.Context) error {
 			p.aliases = q
 		}
 	}
-	// The off-topic detach seam and the full per-viewer effect seam
-	// (ADR 0030), both resolved the same way from moderation: whichever
-	// shape the sibling answers with, the feed uses the widest one it
-	// gets and never pays twice per note (see noteEffects).
-	p.detacher, p.effects = nil, nil
+	// The off-topic detach seam, the full per-viewer effect seam (ADR 0030)
+	// and the author quarantine leg of it (ADR 0041), all resolved the same
+	// way from moderation: whichever shape the sibling answers with, the feed
+	// uses the widest one it gets and never pays twice per note (see
+	// noteEffects). authors is asked per feed pass rather than per note, so
+	// it is resolved even in an engine whose moderation answers only this leg.
+	p.detacher, p.effects, p.authors = nil, nil, nil
 	if anyMod, err := ctx.Module("moderation"); err == nil {
 		if d, ok := anyMod.(labelDetacher); ok {
 			p.detacher = d
 		}
 		if e, ok := anyMod.(feedEffectsProvider); ok {
 			p.effects = e
+		}
+		if a, ok := anyMod.(authorQuarantine); ok {
+			p.authors = a
 		}
 	}
 	// The check-vote seam (ADR 0034): community's per-viewer verdicts
@@ -2189,6 +2214,46 @@ func (p *Post) noteEffects(ctx context.Context, id string) (hidden, blurred bool
 	return false, false, nil
 }
 
+// dropFrozenAuthors removes the notes of authors this viewer holds a
+// compromise alarm about (ADR 0041) — the reach half of a quarantine whose
+// other half is rating's frozen vouching weight. It runs before the per-note
+// effect pass and before every cap, so a flagged author spends no visible slot
+// either; the notes themselves are untouched, and every other viewer's feed
+// carries them, because the alarm is a label in this viewer's store and not a
+// bit on the wire.
+//
+// One batched call per pass rather than one per note: the verdict follows the
+// author, so a page of hundreds of notes asks once per distinct author. An
+// engine without moderation, or whose moderation answers only the post-shaped
+// leg, gets the notes back whole (the same optional-by-design degrade as every
+// other seam here); the effects kill-switch is moderation's to apply and it
+// answers empty, which falls out as "show everything".
+func (p *Post) dropFrozenAuthors(ctx context.Context, notes []network.Note) []network.Note {
+	if p.authors == nil || len(notes) == 0 {
+		return notes
+	}
+	seen := make(map[string]bool, len(notes))
+	authors := make([]string, 0, 16)
+	for _, n := range notes {
+		if pk := n.Author.Node.Pubkey; pk != "" && !seen[pk] {
+			seen[pk] = true
+			authors = append(authors, pk)
+		}
+	}
+	frozen := p.authors.FeedAuthorsHidden(ctx, authors)
+	if len(frozen) == 0 {
+		return notes
+	}
+	out := notes[:0]
+	for _, n := range notes {
+		if frozen[n.Author.Node.Pubkey] {
+			continue
+		}
+		out = append(out, n)
+	}
+	return out
+}
+
 // markBlurred stamps the cards of the blurred ids with the render flag,
 // after engagement attachment turned the kept notes into wire cards.
 func markBlurred(posts []PostWithEngagement, blurred map[string]bool) {
@@ -2238,6 +2303,10 @@ func stampResurfaced(posts []PostWithEngagement, resurfaced map[string]int) {
 // flagged. Detach needs a tag to revoke and is meaningless here.
 func (p *Post) moderateUntagged(ctx context.Context, notes []network.Note) ([]network.Note, map[string]bool) {
 	blurred := map[string]bool{}
+	// The author leg first, and deliberately before the guard: an engine whose
+	// moderation answers the quarantine but not the per-post verdict still
+	// honours the alarms it holds.
+	notes = p.dropFrozenAuthors(ctx, notes)
 	if p.effects == nil || len(notes) == 0 {
 		return notes, blurred
 	}
@@ -2264,6 +2333,7 @@ func (p *Post) moderateUntagged(ctx context.Context, notes []network.Note) ([]ne
 // established) — a tag feed is capped small by construction.
 func (p *Post) detachOffTopic(ctx context.Context, notes []network.Note, tag string) ([]network.Note, map[string]bool) {
 	blurred := map[string]bool{}
+	notes = p.dropFrozenAuthors(ctx, notes) // author leg, ahead of the guard
 	if (p.effects == nil && p.detacher == nil) || len(notes) == 0 {
 		return notes, blurred
 	}
@@ -2296,6 +2366,7 @@ func (p *Post) detachOffTopic(ctx context.Context, notes []network.Note, tag str
 // no member worth listing.
 func (p *Post) detachOffTopicSet(ctx context.Context, notes []network.Note, tagSet []string, matchAll bool) ([]network.Note, map[string]bool) {
 	blurred := map[string]bool{}
+	notes = p.dropFrozenAuthors(ctx, notes) // author leg, ahead of the guard
 	if (p.effects == nil && p.detacher == nil) || len(tagSet) == 0 || len(notes) == 0 {
 		return notes, blurred
 	}

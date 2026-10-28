@@ -262,6 +262,18 @@ type NoteRepository interface {
 	// the caller's own trust in each labeler (WoT is the caller's
 	// computation, never SQL's).
 	ListPersonLabels(ctx context.Context, subjectPubkey string) ([]PersonLabel, error)
+	// ListPersonLabelsWithValue returns every person label carrying exactly
+	// this value, across all subjects, oldest first — the one read that goes
+	// the other way round. Every other label read starts from a subject, and
+	// a person's *successors* are by definition not subjects they hold: a
+	// migration claim targets the new key, so asking "who claims to be me
+	// now?" is a question about a value, not about a row the viewer already
+	// has (ADR 0041, docs/nips/compromise-and-migration.md).
+	//
+	// Exact match, not a prefix: the compound values
+	// ("migration-from:<pubkey>") are built so that one whole statement is
+	// one exact string.
+	ListPersonLabelsWithValue(ctx context.Context, value string) ([]PersonLabel, error)
 
 	// --- Post wiki context (ticket 27) ---
 

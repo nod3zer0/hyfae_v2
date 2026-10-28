@@ -423,6 +423,12 @@ CREATE TABLE IF NOT EXISTS person_labels (
 
 CREATE INDEX IF NOT EXISTS idx_person_labels_labeler ON person_labels(labeler_pubkey);
 
+-- Serves ListPersonLabelsWithValue (ADR 0041): "who claims to be me now?"
+-- selects on value, which the primary key cannot reach (it leads with
+-- subject_pubkey). IF NOT EXISTS, so an existing database picks it up on the
+-- next boot exactly the way the table itself does.
+CREATE INDEX IF NOT EXISTS idx_person_labels_value ON person_labels(value);
+
 -- A post's attached wiki context (ticket 27): one attacher's current
 -- article-as-context reference on one post. The article is named by the
 -- pair (author_pubkey, d_tag), ADR 0016's article identity, plus the

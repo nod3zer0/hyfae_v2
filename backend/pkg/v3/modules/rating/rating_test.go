@@ -34,6 +34,18 @@ type user struct {
 
 func newUser(t *testing.T, net *enginetest.FakeNetwork) *user {
 	t.Helper()
+	return newUserModules(t, net, map[string]module.ModuleInfo{
+		"post":   (&post.Post{}).HyfaeModule(),
+		"rating": (&rating.Rating{}).HyfaeModule(),
+	})
+}
+
+// newUserModules boots an engine with an explicit module set, for the tests
+// whose subject needs a module the standard newUser does not boot — the
+// quarantine tests need moderation, whose predicate rating consults as a
+// sibling seam.
+func newUserModules(t *testing.T, net *enginetest.FakeNetwork, mods map[string]module.ModuleInfo) *user {
+	t.Helper()
 	id, err := identity.Generate()
 	if err != nil {
 		t.Fatalf("identity.Generate: %v", err)
@@ -44,10 +56,7 @@ func newUser(t *testing.T, net *enginetest.FakeNetwork) *user {
 	}
 	t.Cleanup(func() { store.Close() })
 
-	e, err := engine.New(map[string]module.ModuleInfo{
-		"post":   (&post.Post{}).HyfaeModule(),
-		"rating": (&rating.Rating{}).HyfaeModule(),
-	},
+	e, err := engine.New(mods,
 		engine.WithSigner(id.Signer),
 		engine.WithPublisher(net),
 		engine.WithStore(store),

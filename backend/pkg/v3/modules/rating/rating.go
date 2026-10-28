@@ -117,6 +117,10 @@ type state struct {
 	follows    repository.FollowRepository
 	self       string
 	engine     *wot.WoTEngine
+	// quarantine is moderation's frozen-vouching predicate, resolved as a
+	// sibling seam (see quarantine.go). Nil in an engine without moderation,
+	// where the freeze is inert.
+	quarantine quarantineChecker
 }
 
 // Rating is the module. All configuration lives in state, replaced
@@ -187,6 +191,8 @@ func (r *Rating) Provision(ctx module.Context) error {
 	if ctx.Identity != nil {
 		st.self = ctx.Identity.Pubkey()
 	}
+
+	st.quarantine = resolveQuarantine(ctx)
 
 	st.engine = wot.NewWoTEngine(wot.DefaultConfig())
 	st.engine.SetNow(func() time.Time { return Now() })
@@ -1201,6 +1207,9 @@ func (r *Rating) ingestTrustShare(ctx module.Context, evt *nostr.Event) error {
 	}
 	if !r.trustedShareSender(ctx, st, rumor.PubKey) {
 		return nil // neither friend nor followee; their broadcast is not honored
+	}
+	if st.vouchingFrozen(ctx, rumor.PubKey) {
+		return nil // ADR 0041: a quarantined key's testimony stops accruing, its history stays
 	}
 
 	var w wireTrustShare

@@ -17,3 +17,16 @@ SELECT subject_pubkey, labeler_pubkey, namespace, value, reason, created_at
 FROM person_labels
 WHERE subject_pubkey = ?
 ORDER BY created_at ASC;
+
+-- Every person label carrying exactly this value, across all subjects,
+-- oldest first. The read that goes the other way round: a migration claim
+-- targets the NEW key, so "who claims to be me now?" is a question about a
+-- value and not about a subject this node already holds (ADR 0041). Exact
+-- match, never a prefix - the compound values are built so that one whole
+-- statement is one exact string. idx_person_labels_value is what serves it;
+-- the primary key leads with subject_pubkey and cannot.
+-- name: ListPersonLabelsWithValue :many
+SELECT subject_pubkey, labeler_pubkey, namespace, value, reason, created_at
+FROM person_labels
+WHERE value = ?
+ORDER BY created_at ASC;

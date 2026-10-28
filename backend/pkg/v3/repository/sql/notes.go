@@ -556,6 +556,23 @@ func (r *sqlNoteRepo) SavePersonLabel(ctx context.Context, l repository.PersonLa
 // the caller like every label read.
 func (r *sqlNoteRepo) ListPersonLabels(ctx context.Context, subjectPubkey string) ([]repository.PersonLabel, error) {
 	rows, err := r.q.ListPersonLabels(ctx, subjectPubkey)
+	return personLabelsFromRows(rows), err
+}
+
+// ListPersonLabelsWithValue is the person-label read that goes the other way
+// round: by value, across every subject. A migration claim targets the new
+// key, so the question "who claims to be me now?" cannot be asked of a subject
+// this node already holds — see the repository method's comment for why no
+// other label read has this shape.
+func (r *sqlNoteRepo) ListPersonLabelsWithValue(ctx context.Context, value string) ([]repository.PersonLabel, error) {
+	rows, err := r.q.ListPersonLabelsWithValue(ctx, value)
+	return personLabelsFromRows(rows), err
+}
+
+// personLabelsFromRows is postLabelsFromRows' person sibling: one row shape,
+// one conversion, shared by both person-label reads so a new column cannot be
+// mapped by one and forgotten by the other.
+func personLabelsFromRows(rows []db.PersonLabel) []repository.PersonLabel {
 	out := make([]repository.PersonLabel, len(rows))
 	for i, row := range rows {
 		out[i] = repository.PersonLabel{
@@ -567,7 +584,7 @@ func (r *sqlNoteRepo) ListPersonLabels(ctx context.Context, subjectPubkey string
 			CreatedAt:     row.CreatedAt,
 		}
 	}
-	return out, err
+	return out
 }
 
 func postLabelsFromRows(rows []db.PostLabel) []repository.PostLabel {
@@ -1303,7 +1320,6 @@ func (r *sqlNoteRepo) CountCommentsByRootAuthor(ctx context.Context, rootID, aut
 	})
 	return int(n), err
 }
-
 
 // postContextsForPostsSQL is the feed-card marker's batched context read,
 // run raw rather than through sqlc for the same reason commentCountsSQL

@@ -162,6 +162,9 @@ func (r *Rating) ingestEndorsement(ctx module.Context, evt *nostr.Event) error {
 	if evt.PubKey != st.self && !st.isGraphMember(ctx, evt.PubKey) {
 		return nil // Q3: only graph members' signals derive
 	}
+	if st.vouchingFrozen(ctx, evt.PubKey) {
+		return nil // ADR 0041: an endorsement from a quarantined key endorses nothing
+	}
 
 	post, ok := resolveEndorsementTarget(ctx, st, evt)
 	if !ok {

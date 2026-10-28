@@ -67,6 +67,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"sync"
 	"time"
@@ -268,6 +269,13 @@ type Moderation struct {
 	follows repository.FollowRepository
 	// settings backs the effects kill-switch.
 	settings repository.SettingsRepository
+	// log is the host's logger, captured at Provision the way the identity
+	// module captures its own. It exists because an operation handler
+	// receives a plain context.Context — the module.Context a subscription
+	// handler is handed, with its Log field, is not reachable at that call
+	// site — and the acts worth recording (a key declaring itself
+	// compromised, a migration claim going out) are all operations.
+	log *slog.Logger
 	// muteMu serializes the mute op's read-merge-commit (its own
 	// field rather than a package var so tests never share it):
 	// two concurrent mutes would both read the same baseline set
@@ -340,6 +348,12 @@ func (m *Moderation) Provision(ctx module.Context) error {
 		m.mutes = ctx.Store.Mutes()
 	}
 	m.now = ctx.Now // never nil: NewContext defaults time.Now
+	m.log = ctx.Log
+	if m.log == nil {
+		// The nil-guard is for a hand-built Context in a test harness, not
+		// this module naming its own logger (identity's reason, same rule).
+		m.log = slog.Default()
+	}
 	m.identity = ctx.Identity
 	m.self = ""
 	if ctx.Identity != nil {
@@ -550,6 +564,13 @@ func (m *Moderation) Operations() []module.Operation {
 		module.Op("mutes", m.handleMutes),
 		module.Op("flagPerson", m.handleFlagPerson),
 		module.Op("personFlags", m.handlePersonFlags),
+		// Identity state (ADR 0041): the compromise alarm, the migration
+		// claim and its attestations, and the per-viewer derivation of all
+		// three. See identity_state.go.
+		module.Op("declareCompromised", m.handleDeclareCompromised),
+		module.Op("claimMigration", m.handleClaimMigration),
+		module.Op("attestMigration", m.handleAttestMigration),
+		module.Op("identityStatus", m.handleIdentityStatus),
 	}
 }
 
@@ -1437,6 +1458,18 @@ func (m *Moderation) Subscriptions() []module.Subscription {
 				// This node's own votes are applied by handleVote itself;
 				// the echo back here would double-count the step.
 				if evt.PubKey == m.self {
+					return nil
+				}
+				// A quarantined key's vouching is frozen, ADR 0041: a vote
+				// from a key this viewer has flagged accrues nothing, while
+				// the flagging-trust it already earned stays exactly where it
+				// was. Frozen and not zero on purpose — an owner who migrates
+				// or is believed again resumes rather than starting cold.
+				flagged, err := m.Quarantined(ctx, evt.PubKey)
+				if err != nil {
+					return err
+				}
+				if flagged {
 					return nil
 				}
 				// A foreign vote accrues on this node as the voter's unit

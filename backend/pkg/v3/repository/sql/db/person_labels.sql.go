@@ -48,6 +48,50 @@ func (q *Queries) ListPersonLabels(ctx context.Context, subjectPubkey string) ([
 	return items, nil
 }
 
+const listPersonLabelsWithValue = `-- name: ListPersonLabelsWithValue :many
+SELECT subject_pubkey, labeler_pubkey, namespace, value, reason, created_at
+FROM person_labels
+WHERE value = ?
+ORDER BY created_at ASC
+`
+
+// Every person label carrying exactly this value, across all subjects,
+// oldest first. The read that goes the other way round: a migration claim
+// targets the NEW key, so "who claims to be me now?" is a question about a
+// value and not about a subject this node already holds (ADR 0041). Exact
+// match, never a prefix - the compound values are built so that one whole
+// statement is one exact string. idx_person_labels_value is what serves it;
+// the primary key leads with subject_pubkey and cannot.
+func (q *Queries) ListPersonLabelsWithValue(ctx context.Context, value string) ([]PersonLabel, error) {
+	rows, err := q.db.QueryContext(ctx, listPersonLabelsWithValue, value)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PersonLabel{}
+	for rows.Next() {
+		var i PersonLabel
+		if err := rows.Scan(
+			&i.SubjectPubkey,
+			&i.LabelerPubkey,
+			&i.Namespace,
+			&i.Value,
+			&i.Reason,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const upsertPersonLabel = `-- name: UpsertPersonLabel :exec
 
 INSERT INTO person_labels (subject_pubkey, labeler_pubkey, namespace, value, reason, created_at)

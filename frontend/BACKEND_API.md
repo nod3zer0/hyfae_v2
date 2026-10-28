@@ -424,6 +424,54 @@ _None._
 
 ## moderation
 
+### moderation.attestMigration
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `newPubkey` | `string` |
+| `fromPubkey` | `string` |
+| `reason` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `label` | `repository.PersonLabel` |
+| `published` | `bool` |
+
+### moderation.claimMigration
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `fromPubkey` | `string` |
+| `reason` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `label` | `repository.PersonLabel` |
+| `published` | `bool` |
+
+### moderation.declareCompromised
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `reason` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `label` | `repository.PersonLabel` |
+| `published` | `bool` |
+
 ### moderation.flag
 
 **Request**
@@ -483,6 +531,23 @@ _None._
 | Field | Type |
 |---|---|
 | `enabled` | `bool` |
+
+### moderation.identityStatus
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `pubkey` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `pubkey` | `string` |
+| `compromised` | `bool` |
+| `continues` | `[]moderation.Migration` |
+| `succeededBy` | `[]moderation.Migration` |
 
 ### moderation.mute
 
