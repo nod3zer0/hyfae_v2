@@ -149,7 +149,7 @@ func (p *Persona) trustTop(limit int) map[string]float64 {
 		return nil
 	}
 	// Collapse tag → peer → evidence into peer → best projected
-	// probability (ADR 0038: the store holds testimony now, not the
+	// probability (ADR 0039: the store holds testimony now, not the
 	// scalar this snapshot was built to observe — P is that scalar).
 	best := map[string]float64{}
 	for _, byPeer := range vec {

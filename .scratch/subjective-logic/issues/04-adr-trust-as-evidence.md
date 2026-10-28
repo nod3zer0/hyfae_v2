@@ -1,10 +1,10 @@
-# 04 - ADR 0038: trust as evidence, opinion as view
+# 04 - ADR 0039: trust as evidence, opinion as view
 
 Type: task
 Status: resolved
 Blocked by: 01
 
-Write `docs/adr/0038-trust-as-evidence-opinion-as-view.md` **before
+Write `docs/adr/0039-trust-as-evidence-opinion-as-view.md` **before
 ticket 02 lands** (0037 is the current top; numbering follows).
 Precedent for doing this job: ADR 0008 (multi-tag credit), 0009
 (never derive agreement).

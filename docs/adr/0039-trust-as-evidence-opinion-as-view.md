@@ -2,6 +2,11 @@
 
 Date: 2026-10-25
 Status: accepted
+Number: 0039 — filed as 0038, renumbered 2026-10-28 when the SL and
+    WebRTC lines merged and both had claimed it (theirs was filed first by
+    hours, main's is what its code cites). Earlier text citing "ADR 0038"
+    about trust, evidence or the opinion view means this document; 0038 is
+    media now.
 
 ## Context
 

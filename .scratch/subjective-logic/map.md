@@ -151,8 +151,8 @@ sections `sec:trust-calculation` / `sec:multi-dimensional-system` in
   the trusted dissenter keeps visible d-mass (P = 585/1282 pinned);
   overnight LLM sanity queued to the user.
 - [04-adr-trust-as-evidence](issues/04-adr-trust-as-evidence.md) —
-  ADR 0038, written before 02 lands. **Resolved 2026-10-25** —
-  `docs/adr/0038-trust-as-evidence-opinion-as-view.md`.
+  ADR 0039, written before 02 lands. **Resolved 2026-10-25** —
+  `docs/adr/0039-trust-as-evidence-opinion-as-view.md`.
 - [05-flag-fusion-and-tier-retune](issues/05-flag-fusion-and-tier-retune.md) —
   flags as fused evidence; five constants → P vs two thresholds;
   Dirichlet accrual. **Resolved 2026-10-25** — the label tally is

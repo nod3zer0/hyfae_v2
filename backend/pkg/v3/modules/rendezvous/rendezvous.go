@@ -439,7 +439,7 @@ func (r *Rendezvous) handleContribution(ctx context.Context) (ContributionRespon
 			return ContributionResponse{}, fmt.Errorf("rendezvous: load contribution ratings: %w", err)
 		}
 		for peer, score := range keep {
-			// ADR 0038: the normalised ledger share is a lean, persisted
+			// ADR 0039: the normalised ledger share is a lean, persisted
 			// as pseudo-evidence at the override strength (the axis is
 			// recomputed wholesale each read, so history never accrues
 			// here — a fixed mass keeps the row shape uniform).

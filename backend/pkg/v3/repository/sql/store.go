@@ -240,7 +240,7 @@ func ensureNodeColumns(pool *sql.DB) error {
 }
 
 // ensureWoTEvidenceTables drops legacy wot_self / wot_peers tables that
-// still carry the pre-ADR-0038 scalar `score` column, so the schema below
+// still carry the pre-ADR-0039 scalar `score` column, so the schema below
 // can recreate them with the (r, w) evidence columns. Unlike the
 // data-preserving ensure*Columns migrations, this one throws the old rows
 // away deliberately: a scalar trust score is a lossy projection of an

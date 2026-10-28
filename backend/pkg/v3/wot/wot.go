@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// ─── Evidence and the opinion view (ADR 0038) ─────────────────────────────────
+// ─── Evidence and the opinion view (ADR 0039) ─────────────────────────────────
 //
 // Trust is stored as Dirichlet evidence counts (r, w) per position, never
 // as a score: writers only ever add testimony, and every read derives the
@@ -211,7 +211,7 @@ type ScoredNode struct {
 }
 
 // BulkUpdate is a sender's reported evidence for one tag — the wire
-// carries (r, w) counts, never a score (ADR 0038: the receiver must see
+// carries (r, w) counts, never a score (ADR 0039: the receiver must see
 // the sender's certainty, which a projected probability has already
 // collapsed away; ticket 03's discounting reads it).
 type BulkUpdate = map[string]Evidence

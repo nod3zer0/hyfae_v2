@@ -245,7 +245,7 @@ func TestCombined_DirectPlusTransitive(t *testing.T) {
 
 // ─── Pruning ──────────────────────────────────────────────────────────────────
 
-// Since ADR 0038 pruning acts on evidence MASS, not the lean: thin
+// Since ADR 0039 pruning acts on evidence MASS, not the lean: thin
 // testimony is honest absence and drops out, while a lean of any
 // strength — including pure distrust — with real mass behind it stays.
 func TestPruning_SelfBelowThresholdIgnored(t *testing.T) {

@@ -514,7 +514,7 @@ func TestPost_FeedBuilderDistrustFloorDemotes(t *testing.T) {
 
 	// Alice trusts bob (0.9) and holds eve in real distrust — 8 units of
 	// negative testimony, P = (0 + 1)/(8 + 2) = 0.1, below the default
-	// floor (0.15). (ADR 0038: a low LEAN is no longer a low score —
+	// floor (0.15). (ADR 0039: a low LEAN is no longer a low score —
 	// priors pull every finite mass toward ½ — distrust must be stated
 	// as mass on the w side, which is exactly what this evidence is.)
 	// Eve's post is the HIGHER quality one, so without the floor the

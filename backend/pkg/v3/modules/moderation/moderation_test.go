@@ -1020,7 +1020,7 @@ func TestModeration_EffectsKillSwitchStopsHiding(t *testing.T) {
 }
 
 // selfVector reads a node's raw persisted self vector (tag → target →
-// lean), the same store the flagging-trust axes live in. Since ADR 0038
+// lean), the same store the flagging-trust axes live in. Since ADR 0039
 // the store holds evidence counts; tests read the projected probability
 // (the scalar the old snapshot asserted), which is P per wot.Evidence.
 func selfVector(t *testing.T, u *user) map[string]map[string]float64 {

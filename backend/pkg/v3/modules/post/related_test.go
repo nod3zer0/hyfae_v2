@@ -103,7 +103,7 @@ func seedPost(t *testing.T, u *user, id, author string, ts int64, tags ...string
 
 // seedTrust writes a per-tag trust position directly — the read side
 // (related's ranking) is what these tests prove, not rating's own
-// derivation of it. Since ADR 0038 the store holds evidence, so the
+// derivation of it. Since ADR 0039 the store holds evidence, so the
 // lean is expressed as exact-P counts: r = 10·score−1, w = 9−10·score
 // (mass 8) projects to P = score exactly under the W = 2, a = ½ prior.
 func seedTrust(t *testing.T, u *user, tag, target string, score float64) {

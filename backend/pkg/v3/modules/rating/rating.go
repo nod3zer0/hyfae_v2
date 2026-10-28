@@ -847,7 +847,7 @@ func (r *Rating) handleRate(ctx context.Context, req RateRequest) (RateResponse,
 			if err != nil {
 				return nil, fmt.Errorf("rating: recompute trust for tag %q: %w", tag, err)
 			}
-			// ADR 0038: trust is stored as evidence, not a score — each
+			// ADR 0039: trust is stored as evidence, not a score — each
 			// rating of quality q adds q to r and (1−q) to w, decayed
 			// per row from its own commit time (ticket 08: the recompute
 			// sums the AGED history, then applyTrust stamps now, and the
@@ -949,7 +949,7 @@ func (r *Rating) handleSetTrust(ctx context.Context, req SetTrustRequest) (SetTr
 		return SetTrustResponse{}, fmt.Errorf("rating: score must be in [0,1], got %v", req.Score)
 	}
 	st := r.snapshot()
-	// ADR 0038: a manual trust setting is pseudo-evidence at the override
+	// ADR 0039: a manual trust setting is pseudo-evidence at the override
 	// strength E — lean t carried by OverrideMass units of testimony.
 	// t = 0 is stated absence (zero mass prunes), matching the old
 	// scalar model where a sub-threshold score wrote nothing.
@@ -1087,7 +1087,7 @@ func (r *Rating) handleResolveDispute(ctx context.Context, req ResolveDisputeReq
 	}
 
 	if !req.Valid {
-		// ADR 0038: the penalty acts on the disputer's testimony, not a
+		// ADR 0039: the penalty acts on the disputer's testimony, not a
 		// derived score — scaling the evidence mass by the penalty factor
 		// regresses their opinion toward the base rate (uncertainty
 		// absorbs the removed mass), which is the evidence-honest shape

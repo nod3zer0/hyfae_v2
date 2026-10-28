@@ -17,7 +17,7 @@ type sqlWoTRepo struct {
 // ─── Self vector ──────────────────────────────────────────────────────────────
 
 func (r *sqlWoTRepo) SaveSelfRating(ctx context.Context, tag, targetID string, ev wot.Evidence, at time.Time) error {
-	// Zero mass is honest absence (ADR 0038): persist it as no row, not
+	// Zero mass is honest absence (ADR 0039): persist it as no row, not
 	// as a (0,0) ghost whose P would read the base rate ½ from a
 	// "known" position. The engine prunes sub-threshold mass on its
 	// own side; the store only honours exact zero.

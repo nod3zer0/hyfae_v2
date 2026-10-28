@@ -516,7 +516,7 @@ type PersonLabel struct {
 //   - Self vector  (t): the local user's own direct testimony.
 //   - Peer matrix (M): gossip testimony received from the network.
 //   - Computed scores are never stored; the opinion is derived at
-//     runtime (ADR 0038: evidence counts (r, w) are the unit of
+//     runtime (ADR 0039: evidence counts (r, w) are the unit of
 //     storage, the projected probability is a read).
 type WoTRepository interface {
 	// --- Self vector ---

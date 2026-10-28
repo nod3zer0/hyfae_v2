@@ -41,7 +41,7 @@ convert together; no dual representation coexists anywhere.
 - **Override**: `SetTrustRequest` trust t writes r = t·E, w = (1−t)·E
   with ticket-01's E — pseudo-evidence (decision 3). The
   hard-override column is explicitly NOT built; its one-line
-  rationale is in ADR-0038 (ticket 04).
+  rationale is in ADR-0039 (ticket 04).
 - **Known() and benefit of the doubt**: "absent means absent" stays a
   real state; a present-but-thin opinion with u ≈ 1 is *not* absent —
   the known-ness rule becomes a threshold on u, so a
@@ -130,4 +130,4 @@ Implemented as decided; every acceptance sentence holds.
   P-average with U = 1 until ticket 03's Def-14.6 discounting (the
   engine stages `(p, u)` reads for exactly that); threshold/known-ness
   on u belongs to the transparency effort's displays; the
-  hard-override column stays unbuilt (ADR 0038's one-liner).
+  hard-override column stays unbuilt (ADR 0039's one-liner).

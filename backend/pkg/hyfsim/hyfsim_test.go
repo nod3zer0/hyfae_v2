@@ -210,7 +210,7 @@ func TestDriver_RatingIngestedByAuthor(t *testing.T) {
 	}
 	// The response surfaces the opinion's projected probability: one
 	// 0.9-quality rating is evidence (r=0.9, w=0.1), P = 1.9/3 — the
-	// base-rate regression while mass is thin (ADR 0038).
+	// base-rate regression while mass is thin (ADR 0039).
 	if got := rateResp.UpdatedTrust["intro"]; got < 1.9/3-1e-9 || got > 1.9/3+1e-9 {
 		t.Fatalf("bob's UpdatedTrust[intro] = %v, want P = 1.9/3", rateResp.UpdatedTrust)
 	}

@@ -1,5 +1,5 @@
 // wotbackfill replays a node's rating history into the evidence-valued
-// WoT self vector — ticket 02's derivability proof (ADR 0038): the
+// WoT self vector — ticket 02's derivability proof (ADR 0039): the
 // (r, w) representation is *derivable* from the raw ratings table, so a
 // store whose legacy scalar column was dropped can be rebuilt from the
 // ratings alone. Pre-release data is disposable, so this is a dev-time

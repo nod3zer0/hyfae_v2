@@ -120,7 +120,7 @@ scalars. One row per landed ticket:
   addition; **W1/W2/W3 retired** (boundedness structural: discounting never inflates counts);
   a trusted dissenter keeps visible d-mass (P = 585/1282 pinned) — the weighted-average
   formula recorded below is gone, not tuned.
-- **04** — `docs/adr/0038-trust-as-evidence-opinion-as-view.md`, the normative record.
+- **04** — `docs/adr/0039-trust-as-evidence-opinion-as-view.md`, the normative record.
 - **05** — flag tally = Def-14.6-discounted unit testimony count-fused per (post, value);
   tiers are P vs 0.6 apply / 0.55 prompt; vote accrual is real (r, w) addition (agree+disagree
   = honestly contested).

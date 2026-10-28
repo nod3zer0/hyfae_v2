@@ -139,7 +139,7 @@ func TestRating_RatingAPostUpdatesTheAuthorsTrustUnderEveryTagItCarries(t *testi
 
 	// One rating of quality q writes evidence (r = q, w = 1−q, mass 1);
 	// the surfaced score is the projected probability with prior W = 2,
-	// a = ½ (ADR 0038): P = (q + 1)/(1 + 2) = 0.6 for q = 0.8.
+	// a = ½ (ADR 0039): P = (q + 1)/(1 + 2) = 0.6 for q = 0.8.
 	const onePointEightOver3 = 1.8 / 3
 	if rated.UpdatedTrust["golang"] != onePointEightOver3 || rated.UpdatedTrust["nostr"] != onePointEightOver3 {
 		t.Fatalf("UpdatedTrust = %+v, want P=0.6 under both golang and nostr (multi-tag post credits every tag)", rated.UpdatedTrust)
@@ -214,7 +214,7 @@ func TestRating_ManualOverrideMakesAnUnratedPersonVisible(t *testing.T) {
 
 	var after rating.TrustResponse
 	bob.handle(t, "rating", "trust", rating.TrustRequest{Tag: "golang", Person: alice.pubkey()}, &after)
-	// ADR 0038: the manual lean 0.6 rides at the override strength E = 4,
+	// ADR 0039: the manual lean 0.6 rides at the override strength E = 4,
 	// so the projected score shrinks toward the base rate:
 	// P = (0.6·4 + 1)/(4 + 2) = 3.4/6.
 	if !after.Found || after.Score != 3.4/6 {

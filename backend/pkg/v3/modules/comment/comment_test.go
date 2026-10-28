@@ -365,7 +365,7 @@ func TestComment_CanBeRatedExactlyLikeAPostWithNoChangesToRating(t *testing.T) {
 
 	var rated rating.RateResponse
 	carol.handle(t, "rating", "rate", rating.RateRequest{PostID: commented.Comment.ID, Quality: 0.9}, &rated)
-	// One rating of quality 0.9 → evidence (0.9, 0.1); P = 1.9/3 (ADR 0038).
+	// One rating of quality 0.9 → evidence (0.9, 0.1); P = 1.9/3 (ADR 0039).
 	if math.Abs(rated.UpdatedTrust["golang"]-1.9/3) > 1e-9 {
 		t.Fatalf("UpdatedTrust = %+v, want bob (the commenter) credited P=1.9/3 under golang, the root's own tag", rated.UpdatedTrust)
 	}

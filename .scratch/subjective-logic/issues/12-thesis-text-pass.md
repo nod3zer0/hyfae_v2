@@ -73,7 +73,7 @@ check against 02/03/05-08 bodies, not against this sentence.)
   conventions) gets a row per landed ticket.
 - Update `CONTEXT.md`'s trust-model vocabulary if it still says the
   score is "the mean" (check, don't assume).
-- ADR-0038 (ticket 04) is the normative record; the thesis cites it.
+- ADR-0039 (ticket 04) is the normative record; the thesis cites it.
 
 ## Acceptance
 
@@ -143,7 +143,7 @@ items:
 **Housekeeping**: `evidence.md` got its dated row-block per ticket
 under (d) plus the (g) update (suite exists, what's still open);
 CONTEXT.md was checked — no "score is the mean" vocabulary survives;
-ADR 0038 was already cited in the implementation chapter and stays
+ADR 0039 was already cited in the implementation chapter and stays
 the normative record.
 
 **For the owner to review (draft status)**: the prose is in the

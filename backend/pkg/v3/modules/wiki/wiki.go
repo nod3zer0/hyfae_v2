@@ -1295,7 +1295,7 @@ func (w *Wiki) handleAcceptVersion(ctx context.Context, req AcceptVersionRequest
 		// live engine (if any other module holds one) picks it up on
 		// its next rehydrate — acceptVersion still works, just without
 		// an immediate recalculation or broadcast. Same pseudo-evidence
-		// convention the live path uses (ADR 0038): the mapped lean at
+		// convention the live path uses (ADR 0039): the mapped lean at
 		// the override strength.
 		if err := w.wotStore.SaveSelfRating(ctx, "", rev.AuthorPubkey, wot.FromLean(trust, wot.OverrideMass), time.Now()); err != nil {
 			return AcceptVersionResponse{}, fmt.Errorf("wiki: save trust: %w", err)

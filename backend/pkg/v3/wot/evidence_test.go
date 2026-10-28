@@ -10,7 +10,7 @@ import (
 // ─── Ticket 02 acceptance: evidence representation, pinned by hand ────────────
 //
 // Every expectation below is hand-computed from the adopted parameters
-// (sources.md §2 / ADR 0038): prior weight W = 2 forced by the book
+// (sources.md §2 / ADR 0039): prior weight W = 2 forced by the book
 // (Beta(1,1) ↔ vacuous opinion at a = ½, pp.27-28), base rate a = ½,
 // mapping b = r/(r+w+W), d = w/(r+w+W), u = W/(r+w+W) (Def 3.3, Eq 3.11,
 // p.28), projected probability P = b + a·u (Eq 3.2, p.24), and one
@@ -75,7 +75,7 @@ func TestEvidence_AddIsTheoremTwelveTwo(t *testing.T) {
 	assert.InDelta(t, whole.P(), fused.P(), eps)
 }
 
-// A manual override is pseudo-evidence at strength E = 4 (ADR 0038):
+// A manual override is pseudo-evidence at strength E = 4 (ADR 0039):
 // trust t writes r = t·E, w = (1−t)·E.
 func TestEvidence_OverrideMassIsTwoPriors(t *testing.T) {
 	ev := FromLean(0.75, OverrideMass)
