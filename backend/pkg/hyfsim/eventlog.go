@@ -63,6 +63,11 @@ const (
 	EventError    = "error"
 	EventSnapshot = "snapshot"
 	EventResume   = "resume"
+
+	// EventTurnTimeout marks a turn whose TurnTimeout deadline fired —
+	// the census must be able to tell turns the harness cut from turns
+	// the persona chose to idle.
+	EventTurnTimeout = "turn-timeout"
 )
 
 // EventLog is the run's append-only JSONL writer. It is safe for

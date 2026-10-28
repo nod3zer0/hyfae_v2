@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../shared/engine_provider.dart';
 import '../../shared/models/post.dart';
@@ -110,7 +111,9 @@ class TwitterTagFeedController extends Notifier<TwitterFeedState> {
               },
             ),
           );
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('tag feed fetch failed: $e');
+    }
   }
 
   void _onEvent(EngineEvent event) {

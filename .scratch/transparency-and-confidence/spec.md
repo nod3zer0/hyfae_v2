@@ -129,3 +129,17 @@ contributor's digest counts only genuine, trusted adoption.
 3. **Confidence pack**: the rating-sheet honesty line, the
    post-rating "what changed" confirmation, first-run compass
    education, the impact digest (notification.raise).
+
+## Comments
+
+- 2026-10-25, subjective-logic grilling: the confidence tree's
+  "your small contributions matter, and here is how much" now has a
+  formal carrier — the uncertainty dimension u of the opinion
+  calculus lands as code in `.scratch/subjective-logic` (ticket 02
+  ships the read: one rating collapses u from 1 toward the prior
+  weight, forty barely move it). **Display decisions stay owned
+  here** — when the Confidence pack is built, the honest arithmetical
+  answers ("your first rating moves this author's trust a lot
+  right now") come from u, not from invented counters; and the
+  farmability rule holds untouched: u is the viewer's own, never a
+  public number. See `subjective-logic/map.md` decision 14.

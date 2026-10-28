@@ -25,8 +25,11 @@ func (q *Queries) DeleteRatingBySourceEvent(ctx context.Context, sourceEventID s
 
 const endorserAlignmentForTag = `-- name: EndorserAlignmentForTag :many
 SELECT
-    e.agreement AS endorser_agreement,
-    s.quality  AS self_quality
+    e.agreement  AS endorser_agreement,
+    s.quality    AS self_quality,
+    e.source     AS endorser_source,
+    e.created_at AS endorser_created_at,
+    s.created_at AS self_created_at
 FROM notes n
 JOIN note_tags nt ON nt.note_id = n.id
 JOIN ratings e ON e.post_id = n.id AND e.rater_pubkey = ?
@@ -43,15 +46,23 @@ type EndorserAlignmentForTagParams struct {
 type EndorserAlignmentForTagRow struct {
 	EndorserAgreement float64
 	SelfQuality       float64
+	EndorserSource    string
+	EndorserCreatedAt int64
+	SelfCreatedAt     int64
 }
 
 // Mechanism A's material: every post carrying tag that BOTH the
 // endorser and self have judged, with the endorser's lean (agreement
-// axis, signed) and self's own quality judgement. The join to
-// note_tags resolves which posts carry the tag; the two ratings
+// axis, signed), self's own quality judgement, and the endorser row's
+// source (ticket 06: a stated compass judgement is a full-mass
+// prediction pair; a derived repost/reaction pair is scrap mass). The
+// join to note_tags resolves which posts carry the tag; the two ratings
 // self-joins pick out the doubly-judged ones. No author filter: the
 // endorser's alignment in a tag is over everything either of us judged
 // under it, not one author's posts.
+// Ticket 08: both rows' created_at come along so the recompute decays
+// each (prediction, truth) pair from when the newer of the two halves
+// was committed - a pair ages as one unit of testimony.
 func (q *Queries) EndorserAlignmentForTag(ctx context.Context, arg EndorserAlignmentForTagParams) ([]EndorserAlignmentForTagRow, error) {
 	rows, err := q.db.QueryContext(ctx, endorserAlignmentForTag, arg.RaterPubkey, arg.RaterPubkey_2, arg.Tag)
 	if err != nil {
@@ -61,7 +72,13 @@ func (q *Queries) EndorserAlignmentForTag(ctx context.Context, arg EndorserAlign
 	items := []EndorserAlignmentForTagRow{}
 	for rows.Next() {
 		var i EndorserAlignmentForTagRow
-		if err := rows.Scan(&i.EndorserAgreement, &i.SelfQuality); err != nil {
+		if err := rows.Scan(
+			&i.EndorserAgreement,
+			&i.SelfQuality,
+			&i.EndorserSource,
+			&i.EndorserCreatedAt,
+			&i.SelfCreatedAt,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -106,7 +123,6 @@ func (q *Queries) GetRatingBySourceEvent(ctx context.Context, sourceEventID sql.
 const listRatersOfPost = `-- name: ListRatersOfPost :many
 SELECT rater_pubkey FROM ratings
 WHERE post_id = ? AND rater_pubkey != ?
-  AND source IN ('repost', 'reaction')
 `
 
 type ListRatersOfPostParams struct {
@@ -115,12 +131,14 @@ type ListRatersOfPostParams struct {
 }
 
 // Who has rated this post (mechanism A maintenance: self's own rating of
-// a post changes every endorser's alignment on it, so their derived
+// a post changes every co-rater's alignment on it, so their derived
 // trust must be recomputed). exclude drops self, whose trust recompute
-// handleRate already did. Derived rows only: a compass rater's trust
-// comes from AverageQualityForAuthorTag aggregation, never the
-// alignment path, so recomputing them here would overwrite
-// compass-built trust with a capped alignment score.
+// handleRate already did. ALL sources: since ticket 06's slope-damped,
+// fused recompute replaced the capped formula, a compass co-rater's
+// stated judgement is exactly the alignment material mechanism A wants
+// (a full-mass prediction pair) -- the old derived-only filter existed
+// to keep the cap from clobbering compass-built trust, a clobber the
+// fused write no longer performs.
 func (q *Queries) ListRatersOfPost(ctx context.Context, arg ListRatersOfPostParams) ([]string, error) {
 	rows, err := q.db.QueryContext(ctx, listRatersOfPost, arg.PostID, arg.RaterPubkey)
 	if err != nil {

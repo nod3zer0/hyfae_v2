@@ -206,7 +206,11 @@ class DmThreadController extends Notifier<DmThreadState> {
       final observer = _ResumeObserver(onResumed: () => unawaited(_refresh()));
       binding.addObserver(observer);
       ref.onDispose(() => binding.removeObserver(observer));
-    } catch (_) {}
+    } catch (e) {
+      // Defensive: a host without a WidgetsBinding (tests) simply gets
+      // no resume-refresh; named, never silent.
+      debugPrint('dm resume observer not attached: $e');
+    }
   }
 
   Future<void> _refresh() async {

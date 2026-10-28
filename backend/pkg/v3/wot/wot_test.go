@@ -10,10 +10,20 @@ import (
 
 const eps = 1e-9
 
-// cfg builds a Config with explicit values.
-// w1, w2, w3, pruneThreshold, ingestThreshold
-func cfg(w1, w2, w3, prune, ingest float64) Config {
-	return Config{W1: w1, W2: w2, W3: w3, Threshold: prune, IngestThreshold: ingest}
+// cfg builds a Config with explicit threshold values (pruneThreshold,
+// ingestThreshold) — the fusion formula has no free weights.
+func cfg(prune, ingest float64) Config {
+	return Config{Threshold: prune, IngestThreshold: ingest}
+}
+
+// leanEv builds evidence whose projected probability is EXACTLY lean:
+// mass 8 with r = 10·lean − 1, w = 9 − 10·lean gives
+// P = (r + a·W)/(r + w + W) = (10·lean)/(10) = lean under the fixed
+// prior (W = 2, a = ½), and every leanEv shares opinion (b = lean−0.1,
+// d = 0.9−lean, u = 0.2). Test values stay in (0.1, 0.9]: P = 1.0 is
+// unreachable at finite mass, and below 0.1 the counts go negative.
+func leanEv(lean float64) Evidence {
+	return Evidence{R: 10*lean - 1, W: 9 - 10*lean}
 }
 
 func assertScore(t *testing.T, scores map[string]float64, id string, want float64) {
@@ -31,28 +41,29 @@ func assertAbsent(t *testing.T, scores map[string]float64, id string) {
 
 // ─── Direct trust (selfVector only) ──────────────────────────────────────────
 
-func TestDirect_W1Applied(t *testing.T) {
-	e := NewWoTEngine(cfg(0.8, 0, 0, 0, 0))
-	e.SetSelf("go", "bob", 0.9)
-	e.SetSelf("go", "carol", 0.5)
+// Own evidence counts at face value — fusion has no W1 to damp it with.
+func TestDirect_OwnEvidenceAtFaceValue(t *testing.T) {
+	e := NewWoTEngine(cfg(0, 0))
+	e.SetSelf("go", "bob", leanEv(0.9))
+	e.SetSelf("go", "carol", leanEv(0.5))
 	e.RecalculateScores()
 
 	scores := e.GetFeedScores("go")
-	assertScore(t, scores, "bob", 0.8*0.9)
-	assertScore(t, scores, "carol", 0.8*0.5)
+	assertScore(t, scores, "bob", 0.9)
+	assertScore(t, scores, "carol", 0.5)
 }
 
 func TestDirect_UnknownTagEmpty(t *testing.T) {
 	e := NewWoTEngine(DefaultConfig())
-	e.SetSelf("go", "bob", 0.9)
+	e.SetSelf("go", "bob", leanEv(0.9))
 	e.RecalculateScores()
 
 	assert.Empty(t, e.GetFeedScores("rust"))
 }
 
 func TestDirect_RemoveSelfDropsNode(t *testing.T) {
-	e := NewWoTEngine(cfg(1, 0, 0, 0, 0))
-	e.SetSelf("go", "bob", 0.8)
+	e := NewWoTEngine(cfg(0, 0))
+	e.SetSelf("go", "bob", leanEv(0.8))
 	e.RecalculateScores()
 	assertScore(t, e.GetFeedScores("go"), "bob", 0.8)
 
@@ -64,117 +75,212 @@ func TestDirect_RemoveSelfDropsNode(t *testing.T) {
 // ─── Transitive trust (peerMatrix) ───────────────────────────────────────────
 
 func TestTransitive_SinglePeer(t *testing.T) {
-	// With W1=0: S[dave] = W2*W3 * (weighted average of one contributor)
-	//          = 0.5*0.5 * 0.7 = 0.175
-	// A single contributor's own value flows through unchanged — the
-	// weighted average of one term is that term, regardless of how much
-	// the owner trusts bob (trust only gates whether bob is used at all).
-	e := NewWoTEngine(cfg(0, 0.5, 0.5, 0, 0))
-	e.SetSelf("go", "bob", 0.8)
+	// Trust in bob is leanEv(0.8) → opinion ⟨0.7, 0.1, 0.2⟩; bob reports
+	// dave at leanEv(0.7) → ⟨0.6, 0.2, 0.2⟩. Def-14.6 discounting:
+	// b′ = 0.42, d′ = 0.14, u′ = 0.1+0.2+0.7·0.2 = 0.44 — and a single
+	// contributor fuses alone, so P = b′+½u′ = 0.64 with real uncertainty
+	// u = 0.44 (the old weighted average pinned 0.25·0.7 = 0.175 and
+	// reported u = 1 for peer-only positions).
+	e := NewWoTEngine(cfg(0, 0))
+	e.SetSelf("go", "bob", leanEv(0.8))
 	e.RecalculateScores() // materialise so bob is trusted for IngestBulk
 
 	ok := e.IngestBulk("bob", map[string]BulkUpdate{
-		"go": {"dave": 0.7},
+		"go": {"dave": leanEv(0.7)},
 	})
 	require.True(t, ok)
 	e.RecalculateScores()
 
 	scores := e.GetFeedScores("go")
-	assertScore(t, scores, "dave", 0.5*0.5*0.7)
-	assertAbsent(t, scores, "bob") // W1=0 and no peer points to bob
+	assertScore(t, scores, "dave", 0.42+0.44/2)
+	assertScore(t, scores, "bob", 0.8) // bob's own evidence counts at face value
 }
 
 func TestTransitive_MultiplePeersAccumulate(t *testing.T) {
-	// S[dave] = W2*W3 * weighted-average(t[bob]*M[bob][dave], t[carol]*M[carol][dave])
-	//         = 0.25 * (0.8*0.7 + 0.6*0.9) / (0.8 + 0.6)
-	//         = 0.25 * 1.10 / 1.4 = 0.19642857...
-	// A normalized average, not a raw sum: bounded regardless of how many
-	// peers contribute (ADR 0009).
-	e := NewWoTEngine(cfg(0, 0.5, 0.5, 0, 0))
-	e.SetSelf("go", "bob", 0.8)
-	e.SetSelf("go", "carol", 0.6)
+	// bob (trust ⟨0.7, 0.1, 0.2⟩) reports dave ⟨0.6, 0.2, 0.2⟩ →
+	// discounted ⟨0.42, 0.14, 0.44⟩ → counts (r,w) = (21/11, 7/11);
+	// carol (trust ⟨0.5, 0.3, 0.2⟩) reports dave ⟨0.8, 0, 0.2⟩ →
+	// discounted ⟨0.4, 0, 0.6⟩ → counts (4/3, 0). Fusion is count
+	// addition: r = 107/33, w = 21/33 → P = 140/194 = 70/97.
+	// The two witnesses' masses ADD — the old normalized average
+	// (0.25·1.10/1.4 ≈ 0.196) cancelled them against each other.
+	e := NewWoTEngine(cfg(0, 0))
+	e.SetSelf("go", "bob", leanEv(0.8))
+	e.SetSelf("go", "carol", leanEv(0.6))
 	e.RecalculateScores()
 
-	e.IngestBulk("bob", map[string]BulkUpdate{"go": {"dave": 0.7}})
-	e.IngestBulk("carol", map[string]BulkUpdate{"go": {"dave": 0.9}})
+	e.IngestBulk("bob", map[string]BulkUpdate{"go": {"dave": leanEv(0.7)}})
+	e.IngestBulk("carol", map[string]BulkUpdate{"go": {"dave": leanEv(0.9)}})
 	e.RecalculateScores()
 
-	assertScore(t, e.GetFeedScores("go"), "dave", 0.5*0.5*(0.8*0.7+0.6*0.9)/(0.8+0.6))
+	assertScore(t, e.GetFeedScores("go"), "dave", 70.0/97.0)
 }
 
-func TestTransitive_ManyPeersDoesNotOutscoreFewPeers(t *testing.T) {
-	// ADR 0009: propagated quality stays bounded and comparable regardless
-	// of how many friends contribute to it — a target rated 1.0 by 50
-	// equally-trusted friends must score the same as one rated 1.0 by a
-	// single friend, not 50x higher.
-	many := NewWoTEngine(cfg(0, 0.5, 0.5, 0, 0))
-	few := NewWoTEngine(cfg(0, 0.5, 0.5, 0, 0))
+func TestTransitive_ConcordantWitnessesAddCertaintyNeverDilute(t *testing.T) {
+	// Per witness: trust ⟨0.7, 0.1, 0.2⟩ discounts report ⟨0.8, 0, 0.2⟩
+	// to ⟨0.56, 0, 0.44⟩ → counts (28/11, 0). Cumulative fusion of 50
+	// concordant witnesses raises mass to 1400/11 → P = 1411/1422 ≈
+	// 0.9923, one witness gives P = 39/50 = 0.78. Boundedness the old
+	// normalized average bought by clamp (many == few) is now structural:
+	// P stays in [0,1] as mass grows, approaching the witnesses' common
+	// lean from below — more independent trusted witnesses MEAN more
+	// certainty (Thm 12.2), which is the property the formula is for.
+	many := NewWoTEngine(cfg(0, 0))
+	few := NewWoTEngine(cfg(0, 0))
 
 	for i := 0; i < 50; i++ {
 		peer := string(rune('a' + i))
-		many.SetSelf("go", peer, 0.8)
+		many.SetSelf("go", peer, leanEv(0.8))
 	}
 	many.RecalculateScores()
 	for i := 0; i < 50; i++ {
 		peer := string(rune('a' + i))
-		many.IngestBulk(peer, map[string]BulkUpdate{"go": {"target": 1.0}})
+		many.IngestBulk(peer, map[string]BulkUpdate{"go": {"target": leanEv(0.9)}})
 	}
 	many.RecalculateScores()
 
-	few.SetSelf("go", "solo", 0.8)
+	few.SetSelf("go", "solo", leanEv(0.8))
 	few.RecalculateScores()
-	few.IngestBulk("solo", map[string]BulkUpdate{"go": {"target": 1.0}})
+	few.IngestBulk("solo", map[string]BulkUpdate{"go": {"target": leanEv(0.9)}})
 	few.RecalculateScores()
 
 	manyScore, ok := many.GetScore("go", "target")
 	require.True(t, ok)
 	fewScore, ok := few.GetScore("go", "target")
 	require.True(t, ok)
-	assert.InDelta(t, fewScore, manyScore, eps, "50 equally-trusted friends reporting the same opinion must not outscore a single one reporting it")
+	assert.InDelta(t, 39.0/50.0, fewScore, eps)
+	assert.InDelta(t, 1411.0/1422.0, manyScore, eps)
+	assert.Less(t, manyScore, 1.0, "certainty approaches 1 asymptotically, never reaches it")
+	assert.Greater(t, manyScore, fewScore, "concordant witnesses add mass, never dilute it")
+}
+
+// TestFusion_TrustedDissenterSurvives is ticket 03's first acceptance
+// sentence: one highly-trusted peer reporting strong disbelief must keep
+// visible d-mass in the fused opinion, even against three lukewarm
+// believers. Bob (trusted ⟨0.8, 0, 0.2⟩) reports pure distrust ⟨0, 0.8,
+// 0.2⟩ → discounted ⟨0, 0.64, 0.36⟩ → counts (0, 32/9). Three strangers
+// (trusted ⟨0.4, 0.4, 0.2⟩) each report ⟨0.8, 0, 0.2⟩ → discounted
+// ⟨0.32, 0, 0.68⟩ → counts (16/17, 0) apiece. Fused: r = 48/17,
+// w = 32/9 → P = 585/1282 ≈ 0.4563 — below the base rate; the dissenter
+// was not averaged away. The old normalized average would give
+// 0.25·(0.9·0.1 + 3·0.5·0.9)/2.4 = 0.15: it preserved the lean by
+// accident of the weights while throwing the dissenter's uncertainty
+// structure away — the fused d-mass (32/9 ≈ 3.56 of 6.38 total) is the
+// real dissent signal the debate-rot argument needs.
+func TestFusion_TrustedDissenterSurvives(t *testing.T) {
+	e := NewWoTEngine(cfg(0, 0))
+	e.SetSelf("go", "bob", leanEv(0.9))
+	e.SetSelf("go", "x1", leanEv(0.5))
+	e.SetSelf("go", "x2", leanEv(0.5))
+	e.SetSelf("go", "x3", leanEv(0.5))
+	e.RecalculateScores()
+
+	e.IngestBulk("bob", map[string]BulkUpdate{"go": {"target": {W: 8}}})
+	for _, s := range []string{"x1", "x2", "x3"} {
+		e.IngestBulk(s, map[string]BulkUpdate{"go": {"target": leanEv(0.9)}})
+	}
+	e.RecalculateScores()
+
+	assertScore(t, e.GetFeedScores("go"), "target", 585.0/1282.0)
+	p, u, found := e.GetOpinion("go", "target")
+	require.True(t, found)
+	assert.Less(t, p, 0.5, "the trusted dissenter must pull the fused read below the base rate")
+	assert.InDelta(t, 306.0/1282.0, u, eps, "fused u = W/(mass+W) = 2/(976/153+2)")
+}
+
+// TestFusion_AllPeersUnknownOwnEvidenceOnly is ticket 03's second
+// acceptance sentence: peers the owner has no trust opinion about
+// contribute exactly nothing — the result is the owner's own evidence
+// plus honest uncertainty, never a fabricated certainty.
+func TestFusion_AllPeersUnknownOwnEvidenceOnly(t *testing.T) {
+	e := NewWoTEngine(cfg(0, 0))
+	e.SetSelf("go", "mine", leanEv(0.7))
+	// "stranger" reports loudly but is not in the owner's self vector.
+	// (IngestBulk still needs SOME trusted sender, so let trusted bob
+	// ingest a row about a target only strangers otherwise touch.)
+	e.SetSelf("go", "bob", leanEv(0.8))
+	e.RecalculateScores()
+	e.IngestBulk("bob", map[string]BulkUpdate{"go": {"bob's own node only": leanEv(0.9)}})
+	e.RecalculateScores()
+
+	scores := e.GetFeedScores("go")
+	assertScore(t, scores, "mine", 0.7)
+	assertScore(t, scores, "bob", 0.8)
+	// bob's report landed (bob IS trusted); nothing else leaked in.
+	require.Len(t, scores, 3)
+	// bob (trusted ⟨0.7, 0.1, 0.2⟩) reports ⟨0.8, 0, 0.2⟩ → discounted
+	// ⟨0.56, 0, 0.44⟩ → P = 0.78, u = 0.44.
+	p, u, found := e.GetOpinion("go", "bob's own node only")
+	require.True(t, found)
+	assert.InDelta(t, 0.78, p, eps)
+	assert.InDelta(t, 0.44, u, eps, "peer-only positions carry their real discounted u, not a placeholder 1")
+
+	// And a sender with no trust row at all never contributes.
+	e2 := NewWoTEngine(cfg(0, 0))
+	e2.SetSelf("go", "mine", leanEv(0.7))
+	e2.RecalculateScores()
+	e2.IngestBulk("stranger", map[string]BulkUpdate{"go": {"mine": leanEv(0.9)}})
+	e2.RecalculateScores()
+	assertScore(t, e2.GetFeedScores("go"), "mine", 0.7)
 }
 
 // ─── Combined formula ─────────────────────────────────────────────────────────
-
 func TestCombined_DirectPlusTransitive(t *testing.T) {
-	// alice trusts carol directly (0.4) and trusts bob (0.8)
-	// bob trusts carol (0.6)
-	// S[carol] = W1*0.4 + W2*W3*(weighted average of one contributor, bob's 0.6)
-	//          = 1.0*0.4 + 0.5*0.5*0.6 = 0.4 + 0.15 = 0.55
-	e := NewWoTEngine(cfg(1.0, 0.5, 0.5, 0, 0))
-	e.SetSelf("go", "bob", 0.8)
-	e.SetSelf("go", "carol", 0.4)
+	// alice trusts carol directly (leanEv(0.4) = counts (3,5)) and trusts
+	// bob (⟨0.7, 0.1, 0.2⟩); bob reports carol ⟨0.5, 0.3, 0.2⟩, discounted
+	// to ⟨0.35, 0.21, 0.44⟩ → counts (35/22, 21/22). Own and referred
+	// fuse by count addition (no W1/W2 blend to tune): r = 101/22,
+	// w = 131/22 → P = 123/276 = 41/92 (the old scalar formula pinned
+	// 0.4 + 0.25·0.6 = 0.55).
+	e := NewWoTEngine(cfg(0, 0))
+	e.SetSelf("go", "bob", leanEv(0.8))
+	e.SetSelf("go", "carol", leanEv(0.4))
 	e.RecalculateScores()
 
-	e.IngestBulk("bob", map[string]BulkUpdate{"go": {"carol": 0.6}})
+	e.IngestBulk("bob", map[string]BulkUpdate{"go": {"carol": leanEv(0.6)}})
 	e.RecalculateScores()
 
-	want := 1.0*0.4 + 0.5*0.5*0.6
-	assertScore(t, e.GetFeedScores("go"), "carol", want)
+	assertScore(t, e.GetFeedScores("go"), "carol", 41.0/92.0)
 }
 
 // ─── Pruning ──────────────────────────────────────────────────────────────────
 
+// Since ADR 0038 pruning acts on evidence MASS, not the lean: thin
+// testimony is honest absence and drops out, while a lean of any
+// strength — including pure distrust — with real mass behind it stays.
 func TestPruning_SelfBelowThresholdIgnored(t *testing.T) {
-	e := NewWoTEngine(cfg(1, 0, 0, 0.1, 0))
-	e.SetSelf("go", "bob", 0.05) // below Threshold
+	e := NewWoTEngine(cfg(0.1, 0))
+	e.SetSelf("go", "bob", Evidence{R: 0.05, W: 0.025}) // mass 0.075 < Threshold
 	e.RecalculateScores()
 	assertAbsent(t, e.GetFeedScores("go"), "bob")
 }
 
 func TestPruning_SelfAtThresholdIncluded(t *testing.T) {
-	e := NewWoTEngine(cfg(1, 0, 0, 0.1, 0))
-	e.SetSelf("go", "bob", 0.1) // exactly at Threshold
+	e := NewWoTEngine(cfg(0.1, 0))
+	e.SetSelf("go", "bob", Evidence{R: 0.05, W: 0.05}) // mass exactly at Threshold
 	e.RecalculateScores()
+	// P of balanced evidence is the base rate ½, not the mass.
+	assertScore(t, e.GetFeedScores("go"), "bob", 0.5)
+}
+
+// Distrust with real mass is never pruned — only its uncertainty
+// distinguishes it from thin support; a lying zero would erase evidence.
+func TestPruning_DistrustNeverPrunes(t *testing.T) {
+	e := NewWoTEngine(cfg(0.1, 0))
+	e.SetSelf("go", "bob", Evidence{W: 8}) // mass 8, pure distrust
+	e.RecalculateScores()
+	// P = (0 + a·W₀)/(8 + W₀) = 1/10: real distrust reads low, not absent.
 	assertScore(t, e.GetFeedScores("go"), "bob", 0.1)
 }
 
 func TestPruning_PeerEdgeBelowThresholdNotStored(t *testing.T) {
-	e := NewWoTEngine(cfg(0, 0.5, 0.5, 0.1, 0))
-	e.SetSelf("go", "bob", 0.8)
+	e := NewWoTEngine(cfg(0.1, 0))
+	e.SetSelf("go", "bob", leanEv(0.8))
 	e.RecalculateScores()
 
-	// carol's score from bob is below edge threshold — should not propagate
-	e.IngestBulk("bob", map[string]BulkUpdate{"go": {"carol": 0.05}})
+	// bob's testimony for carol is too thin to keep — pruned on receipt,
+	// so it cannot propagate into the score cache either.
+	e.IngestBulk("bob", map[string]BulkUpdate{"go": {"carol": {R: 0.05, W: 0.025}}})
 	e.RecalculateScores()
 	assertAbsent(t, e.GetFeedScores("go"), "carol")
 }
@@ -182,11 +288,11 @@ func TestPruning_PeerEdgeBelowThresholdNotStored(t *testing.T) {
 // ─── IngestBulk gatekeeping ───────────────────────────────────────────────────
 
 func TestIngestBulk_TrustedSenderAccepted(t *testing.T) {
-	e := NewWoTEngine(cfg(1, 0.5, 0.5, 0, 0.1))
-	e.SetSelf("go", "bob", 0.8)
+	e := NewWoTEngine(cfg(0, 0.1))
+	e.SetSelf("go", "bob", leanEv(0.8))
 	e.RecalculateScores() // bob's cache score = 0.8 >= IngestThreshold
 
-	ok := e.IngestBulk("bob", map[string]BulkUpdate{"go": {"dave": 0.7}})
+	ok := e.IngestBulk("bob", map[string]BulkUpdate{"go": {"dave": leanEv(0.7)}})
 	assert.True(t, ok, "trusted sender should be accepted")
 
 	e.RecalculateScores()
@@ -200,30 +306,33 @@ func TestIngestBulk_ReplacesRatherThanMergesASendersRowSoRetractionsTakeEffect(t
 	// never a diff: a target present in an earlier payload but absent
 	// from a later one for the same tag has been retracted and must stop
 	// contributing, not linger forever.
-	e := NewWoTEngine(cfg(0, 1, 1, 0, 0))
-	e.SetSelf("go", "bob", 1.0)
+	e := NewWoTEngine(cfg(0, 0))
+	e.SetSelf("go", "bob", leanEv(0.9))
 	e.RecalculateScores()
 
-	e.IngestBulk("bob", map[string]BulkUpdate{"go": {"carol": 0.9}})
+	// bob is trusted ⟨0.8, 0, 0.2⟩; his report ⟨0.8, 0, 0.2⟩ discounts to
+	// ⟨0.64, 0, 0.36⟩ → P = 0.82.
+	e.IngestBulk("bob", map[string]BulkUpdate{"go": {"carol": leanEv(0.9)}})
 	e.RecalculateScores()
-	assertScore(t, e.GetFeedScores("go"), "carol", 0.9)
+	assertScore(t, e.GetFeedScores("go"), "carol", 0.82)
 
 	// bob's next broadcast no longer mentions carol at all — she has been
 	// retracted, not merely left unmentioned in this update.
-	e.IngestBulk("bob", map[string]BulkUpdate{"go": {"dave": 0.5}})
+	e.IngestBulk("bob", map[string]BulkUpdate{"go": {"dave": leanEv(0.5)}})
 	e.RecalculateScores()
 
 	assertAbsent(t, e.GetFeedScores("go"), "carol")
+	// ⟨0.4, 0.4, 0.2⟩ discounted by ⟨0.8, 0, 0.2⟩ → ⟨0.32, 0.32, 0.36⟩ → P = 0.5.
 	assertScore(t, e.GetFeedScores("go"), "dave", 0.5)
 }
 
 func TestIngestBulk_UnknownSenderRejected(t *testing.T) {
-	e := NewWoTEngine(cfg(1, 0.5, 0.5, 0, 0.1))
-	e.SetSelf("go", "bob", 0.8)
+	e := NewWoTEngine(cfg(0, 0.1))
+	e.SetSelf("go", "bob", leanEv(0.8))
 	e.RecalculateScores()
 
 	// carol has no score in the cache
-	ok := e.IngestBulk("carol", map[string]BulkUpdate{"go": {"dave": 0.9}})
+	ok := e.IngestBulk("carol", map[string]BulkUpdate{"go": {"dave": leanEv(0.9)}})
 	assert.False(t, ok, "unknown sender should be rejected")
 
 	e.RecalculateScores()
@@ -232,44 +341,48 @@ func TestIngestBulk_UnknownSenderRejected(t *testing.T) {
 
 func TestIngestBulk_SenderScoreTooLow(t *testing.T) {
 	// bob's score is 0.05, IngestThreshold is 0.1 → rejected
-	e := NewWoTEngine(cfg(1, 0.5, 0.5, 0, 0.1))
-	e.SetSelf("go", "bob", 0.5)
+	e := NewWoTEngine(cfg(0, 0.1))
+	e.SetSelf("go", "bob", leanEv(0.5))
 	e.RecalculateScores()
 	// manually lower bob's score by overwriting with a tiny direct value
-	e2 := NewWoTEngine(cfg(1, 0.5, 0.5, 0, 0.1))
+	e2 := NewWoTEngine(cfg(0, 0.1))
 	// bob's cache score in e2 would be 0, so he'd be untrusted
-	ok := e2.IngestBulk("bob", map[string]BulkUpdate{"go": {"dave": 0.9}})
+	ok := e2.IngestBulk("bob", map[string]BulkUpdate{"go": {"dave": leanEv(0.9)}})
 	assert.False(t, ok, "sender below IngestThreshold should be rejected")
 }
 
 func TestIngestBulk_TrustedInAnyTagSuffices(t *testing.T) {
 	// sender is trusted under "rust" tag; their "go" payload should still be accepted
-	e := NewWoTEngine(cfg(1, 0.5, 0.5, 0, 0.1))
-	e.SetSelf("rust", "bob", 0.9)
+	e := NewWoTEngine(cfg(0, 0.1))
+	e.SetSelf("rust", "bob", leanEv(0.9))
 	e.RecalculateScores() // bob's score ≥ IngestThreshold under "rust"
 
-	ok := e.IngestBulk("bob", map[string]BulkUpdate{"go": {"dave": 0.8}})
+	ok := e.IngestBulk("bob", map[string]BulkUpdate{"go": {"dave": leanEv(0.8)}})
 	assert.True(t, ok)
 }
 
 // ─── Debounce / explicit recalculation ────────────────────────────────────────
 
 func TestDebounce_ScoresStaleUntilRecalculate(t *testing.T) {
-	e := NewWoTEngine(cfg(1, 0, 0, 0, 0))
-	e.SetSelf("go", "bob", 0.8)
-	// RecalculateScores NOT called yet → cache is empty
-	assert.Empty(t, e.GetFeedScores("go"))
+	e := NewWoTEngine(cfg(0, 0))
+	e.SetSelf("go", "bob", leanEv(0.8))
+	// Ticket 08 changed what "before recalculate" means: self evidence
+	// folds into every read live (and decayed to now) — only the
+	// discounted-PEER half waits for RecalculateScores, which is what
+	// the debounce actually guards. (Old contract: the feed read empty
+	// here.)
+	assertScore(t, e.GetFeedScores("go"), "bob", 0.8)
 
 	e.RecalculateScores()
 	assertScore(t, e.GetFeedScores("go"), "bob", 0.8)
 }
 
 func TestDebounce_IngestWithoutRecalculateKeepsOldScores(t *testing.T) {
-	e := NewWoTEngine(cfg(1, 0.5, 0.5, 0, 0))
-	e.SetSelf("go", "bob", 0.8)
+	e := NewWoTEngine(cfg(0, 0))
+	e.SetSelf("go", "bob", leanEv(0.8))
 	e.RecalculateScores() // cache: bob=0.8
 
-	e.IngestBulk("bob", map[string]BulkUpdate{"go": {"dave": 0.9}})
+	e.IngestBulk("bob", map[string]BulkUpdate{"go": {"dave": leanEv(0.9)}})
 	// RecalculateScores NOT called — dave must not appear yet
 	assertAbsent(t, e.GetFeedScores("go"), "dave")
 
@@ -280,27 +393,28 @@ func TestDebounce_IngestWithoutRecalculateKeepsOldScores(t *testing.T) {
 
 func TestDebounce_MultipleIngestsBeforeRecalculate(t *testing.T) {
 	// All three ingests should be batched and reflected in a single recalculate.
-	e := NewWoTEngine(cfg(0, 0.5, 0.5, 0, 0))
-	e.SetSelf("go", "bob", 1.0)
-	e.SetSelf("go", "carol", 1.0)
-	e.SetSelf("go", "dave", 1.0)
+	e := NewWoTEngine(cfg(0, 0))
+	e.SetSelf("go", "bob", leanEv(0.9))
+	e.SetSelf("go", "carol", leanEv(0.9))
+	e.SetSelf("go", "dave", leanEv(0.9))
 	e.RecalculateScores()
 
-	e.IngestBulk("bob", map[string]BulkUpdate{"go": {"eve": 0.5}})
-	e.IngestBulk("carol", map[string]BulkUpdate{"go": {"eve": 0.6}})
-	e.IngestBulk("dave", map[string]BulkUpdate{"go": {"eve": 0.7}})
+	e.IngestBulk("bob", map[string]BulkUpdate{"go": {"eve": leanEv(0.5)}})
+	e.IngestBulk("carol", map[string]BulkUpdate{"go": {"eve": leanEv(0.6)}})
+	e.IngestBulk("dave", map[string]BulkUpdate{"go": {"eve": leanEv(0.7)}})
 	e.RecalculateScores()
 
-	// S[eve] = W2*W3 * weighted-average(1*0.5, 1*0.6, 1*0.7) with equal
-	// weights = W2*W3 * plain average = 0.25 * 1.8/3 = 0.15
-	assertScore(t, e.GetFeedScores("go"), "eve", 0.5*0.5*(0.5+0.6+0.7)/3)
+	// Each sender is trusted ⟨0.8, 0, 0.2⟩ → every report discounts with
+	// u′ = 0.36; eve's reports fuse to r = (16+20+24)/9 = 60/9, w = 36/9
+	// → P = 69/114 = 23/38 (old plain average: 0.25·0.6 = 0.15).
+	assertScore(t, e.GetFeedScores("go"), "eve", 23.0/38.0)
 }
 
 // ─── Read API ─────────────────────────────────────────────────────────────────
 
 func TestGetFeedScores_ReturnsCopy(t *testing.T) {
-	e := NewWoTEngine(cfg(1, 0, 0, 0, 0))
-	e.SetSelf("go", "bob", 0.8)
+	e := NewWoTEngine(cfg(0, 0))
+	e.SetSelf("go", "bob", leanEv(0.8))
 	e.RecalculateScores()
 
 	scores := e.GetFeedScores("go")
@@ -309,10 +423,10 @@ func TestGetFeedScores_ReturnsCopy(t *testing.T) {
 }
 
 func TestGetRankedFeed_DescendingOrder(t *testing.T) {
-	e := NewWoTEngine(cfg(1, 0, 0, 0, 0))
-	e.SetSelf("go", "bob", 0.3)
-	e.SetSelf("go", "carol", 0.9)
-	e.SetSelf("go", "dave", 0.6)
+	e := NewWoTEngine(cfg(0, 0))
+	e.SetSelf("go", "bob", leanEv(0.3))
+	e.SetSelf("go", "carol", leanEv(0.9))
+	e.SetSelf("go", "dave", leanEv(0.6))
 	e.RecalculateScores()
 
 	ranked := e.GetRankedFeed("go")
@@ -323,9 +437,9 @@ func TestGetRankedFeed_DescendingOrder(t *testing.T) {
 }
 
 func TestGetRankedFeed_TiesBreakAlphabetically(t *testing.T) {
-	e := NewWoTEngine(cfg(1, 0, 0, 0, 0))
-	e.SetSelf("go", "zoe", 0.5)
-	e.SetSelf("go", "ann", 0.5)
+	e := NewWoTEngine(cfg(0, 0))
+	e.SetSelf("go", "zoe", leanEv(0.5))
+	e.SetSelf("go", "ann", leanEv(0.5))
 	e.RecalculateScores()
 
 	ranked := e.GetRankedFeed("go")
@@ -337,11 +451,11 @@ func TestGetRankedFeed_TiesBreakAlphabetically(t *testing.T) {
 // ─── Tag isolation ────────────────────────────────────────────────────────────
 
 func TestTagIsolation_IndependentAxes(t *testing.T) {
-	trust := NewWoTEngine(cfg(1, 0, 0, 0, 0))
-	quality := NewWoTEngine(cfg(1, 0, 0, 0, 0))
+	trust := NewWoTEngine(cfg(0, 0))
+	quality := NewWoTEngine(cfg(0, 0))
 
-	trust.SetSelf("go", "bob", 0.8)
-	quality.SetSelf("go", "bob", 0.3)
+	trust.SetSelf("go", "bob", leanEv(0.8))
+	quality.SetSelf("go", "bob", leanEv(0.3))
 	trust.RecalculateScores()
 	quality.RecalculateScores()
 
@@ -350,9 +464,9 @@ func TestTagIsolation_IndependentAxes(t *testing.T) {
 }
 
 func TestTagIsolation_DifferentTagsDontCrossContaminate(t *testing.T) {
-	e := NewWoTEngine(cfg(1, 0, 0, 0, 0))
-	e.SetSelf("go", "bob", 0.8)
-	e.SetSelf("rust", "carol", 0.7)
+	e := NewWoTEngine(cfg(0, 0))
+	e.SetSelf("go", "bob", leanEv(0.8))
+	e.SetSelf("rust", "carol", leanEv(0.7))
 	e.RecalculateScores()
 
 	goScores := e.GetFeedScores("go")
@@ -368,26 +482,27 @@ func TestTagIsolation_DifferentTagsDontCrossContaminate(t *testing.T) {
 
 func TestScores_FiniteAndNonNegative(t *testing.T) {
 	e := NewWoTEngine(DefaultConfig())
-	e.SetSelf("go", "bob", 1.0)
-	e.SetSelf("go", "carol", 0.5)
+	e.SetSelf("go", "bob", leanEv(0.9))
+	e.SetSelf("go", "carol", leanEv(0.5))
 	e.RecalculateScores()
 
-	e.IngestBulk("bob", map[string]BulkUpdate{"go": {"dave": 0.8}})
-	e.IngestBulk("carol", map[string]BulkUpdate{"go": {"dave": 0.3}})
+	e.IngestBulk("bob", map[string]BulkUpdate{"go": {"dave": leanEv(0.8)}})
+	e.IngestBulk("carol", map[string]BulkUpdate{"go": {"dave": leanEv(0.3)}})
 	e.RecalculateScores()
 
 	for id, score := range e.GetFeedScores("go") {
 		assert.False(t, math.IsNaN(score), "score for %q is NaN", id)
 		assert.False(t, math.IsInf(score, 0), "score for %q is Inf", id)
 		assert.GreaterOrEqual(t, score, 0.0, "score for %q is negative", id)
+		assert.LessOrEqual(t, score, 1.0, "score for %q above 1 — fused P is bounded structurally", id)
 	}
 }
 
 // ─── GetScore ─────────────────────────────────────────────────────────────────
 
 func TestGetScore_KnownNodeReturnsScore(t *testing.T) {
-	e := NewWoTEngine(cfg(1, 0, 0, 0, 0))
-	e.SetSelf("go", "bob", 0.8)
+	e := NewWoTEngine(cfg(0, 0))
+	e.SetSelf("go", "bob", leanEv(0.8))
 	e.RecalculateScores()
 
 	score, ok := e.GetScore("go", "bob")
@@ -396,8 +511,8 @@ func TestGetScore_KnownNodeReturnsScore(t *testing.T) {
 }
 
 func TestGetScore_UnknownNodeReturnsFalse(t *testing.T) {
-	e := NewWoTEngine(cfg(1, 0, 0, 0, 0))
-	e.SetSelf("go", "bob", 0.8)
+	e := NewWoTEngine(cfg(0, 0))
+	e.SetSelf("go", "bob", leanEv(0.8))
 	e.RecalculateScores()
 
 	_, ok := e.GetScore("go", "carol")
@@ -405,30 +520,33 @@ func TestGetScore_UnknownNodeReturnsFalse(t *testing.T) {
 }
 
 func TestGetScore_UnknownTagReturnsFalse(t *testing.T) {
-	e := NewWoTEngine(cfg(1, 0, 0, 0, 0))
-	e.SetSelf("go", "bob", 0.8)
+	e := NewWoTEngine(cfg(0, 0))
+	e.SetSelf("go", "bob", leanEv(0.8))
 	e.RecalculateScores()
 
 	_, ok := e.GetScore("rust", "bob")
 	assert.False(t, ok)
 }
 
-func TestGetScore_BeforeRecalculateReturnsFalse(t *testing.T) {
-	e := NewWoTEngine(cfg(1, 0, 0, 0, 0))
-	e.SetSelf("go", "bob", 0.8)
-	// RecalculateScores NOT called
-
-	_, ok := e.GetScore("go", "bob")
-	assert.False(t, ok)
+func TestGetScore_BeforeRecalculateReadsSelfLive(t *testing.T) {
+	e := NewWoTEngine(cfg(0, 0))
+	e.SetSelf("go", "bob", leanEv(0.8))
+	// RecalculateScores NOT called: the owner's own cell still reads —
+	// ticket 08's read-time fold. (Old contract: found=false.) What
+	// recalc still gates is peer testimony, which the debounce tests
+	// pin next.
+	score, ok := e.GetScore("go", "bob")
+	assert.True(t, ok)
+	assert.InDelta(t, 0.8, score, 1e-9)
 }
 
 // ─── ScoreFeedItems ───────────────────────────────────────────────────────────
 
 func TestScoreFeedItems_SortedDescending(t *testing.T) {
-	e := NewWoTEngine(cfg(1, 0, 0, 0, 0))
-	e.SetSelf("go", "alice", 0.9)
-	e.SetSelf("go", "bob", 0.4)
-	e.SetSelf("go", "carol", 0.7)
+	e := NewWoTEngine(cfg(0, 0))
+	e.SetSelf("go", "alice", leanEv(0.9))
+	e.SetSelf("go", "bob", leanEv(0.4))
+	e.SetSelf("go", "carol", leanEv(0.7))
 	e.RecalculateScores()
 
 	items := []FeedItem{
@@ -446,9 +564,9 @@ func TestScoreFeedItems_SortedDescending(t *testing.T) {
 
 func TestScoreFeedItems_MixedTags(t *testing.T) {
 	// Each post is scored against its own tag, not a single global tag.
-	e := NewWoTEngine(cfg(1, 0, 0, 0, 0))
-	e.SetSelf("go", "alice", 0.9)
-	e.SetSelf("rust", "bob", 0.6)
+	e := NewWoTEngine(cfg(0, 0))
+	e.SetSelf("go", "alice", leanEv(0.9))
+	e.SetSelf("rust", "bob", leanEv(0.6))
 	e.RecalculateScores()
 
 	items := []FeedItem{
@@ -465,8 +583,8 @@ func TestScoreFeedItems_MixedTags(t *testing.T) {
 }
 
 func TestScoreFeedItems_UnknownAuthorScoresZero(t *testing.T) {
-	e := NewWoTEngine(cfg(1, 0, 0, 0, 0))
-	e.SetSelf("go", "alice", 0.9)
+	e := NewWoTEngine(cfg(0, 0))
+	e.SetSelf("go", "alice", leanEv(0.9))
 	e.RecalculateScores()
 
 	items := []FeedItem{
@@ -482,9 +600,9 @@ func TestScoreFeedItems_UnknownAuthorScoresZero(t *testing.T) {
 }
 
 func TestScoreFeedItems_TiesBreakAlphabetically(t *testing.T) {
-	e := NewWoTEngine(cfg(1, 0, 0, 0, 0))
-	e.SetSelf("go", "zoe", 0.5)
-	e.SetSelf("go", "ann", 0.5)
+	e := NewWoTEngine(cfg(0, 0))
+	e.SetSelf("go", "zoe", leanEv(0.5))
+	e.SetSelf("go", "ann", leanEv(0.5))
 	e.RecalculateScores()
 
 	ranked := e.ScoreFeedItems([]FeedItem{
@@ -504,42 +622,42 @@ func TestScoreFeedItems_EmptyInputReturnsEmpty(t *testing.T) {
 
 func TestScoreFeedItems_WithTransitiveScores(t *testing.T) {
 	// Ensure transitive scores from IngestBulk flow through ScoreFeedItems.
-	e := NewWoTEngine(cfg(0, 0.5, 0.5, 0, 0))
-	e.SetSelf("go", "bob", 0.8)
+	e := NewWoTEngine(cfg(0, 0))
+	e.SetSelf("go", "bob", leanEv(0.8))
 	e.RecalculateScores()
-	e.IngestBulk("bob", map[string]BulkUpdate{"go": {"dave": 0.7}})
+	e.IngestBulk("bob", map[string]BulkUpdate{"go": {"dave": leanEv(0.7)}})
 	e.RecalculateScores()
 
-	// S[dave] = 0.5*0.5*0.7 = 0.175 (single contributor's value flows
-	// through unchanged under the normalized-average formula)
+	// Same derivation as TestTransitive_SinglePeer: discounted report
+	// ⟨0.42, 0.14, 0.44⟩ fuses alone → P = 0.64.
 	ranked := e.ScoreFeedItems([]FeedItem{{NodeID: "dave", Tag: "go"}})
 	require.Len(t, ranked, 1)
-	assert.InDelta(t, 0.5*0.5*0.7, ranked[0].Score, eps)
+	assert.InDelta(t, 0.42+0.44/2, ranked[0].Score, eps)
 }
 
 // ─── Peer-trust-in reads (trust-surfacing ticket 01) ─────────────────────────
 
 func TestPeerTrustIn_AveragesAcrossSenders(t *testing.T) {
-	e := NewWoTEngine(cfg(1, 0.5, 0.5, 0, 0))
-	e.IngestBulk("bob", map[string]BulkUpdate{"go": {"self": 0.8}})
-	e.IngestBulk("carol", map[string]BulkUpdate{"go": {"self": 1.0}})
+	e := NewWoTEngine(cfg(0, 0))
+	e.IngestBulk("bob", map[string]BulkUpdate{"go": {"self": leanEv(0.7)}})
+	e.IngestBulk("carol", map[string]BulkUpdate{"go": {"self": leanEv(0.9)}})
 
 	score, n := e.PeerTrustIn("go", "self")
-	assert.InDelta(t, 0.9, score, eps)
+	assert.InDelta(t, 0.8, score, eps)
 	assert.Equal(t, 2, n)
 }
 
 func TestPeerTrustIn_NoReportsIsZeroCount(t *testing.T) {
-	e := NewWoTEngine(cfg(1, 0.5, 0.5, 0, 0))
+	e := NewWoTEngine(cfg(0, 0))
 	score, n := e.PeerTrustIn("go", "nobody")
 	assert.Equal(t, 0.0, score)
 	assert.Equal(t, 0, n, "an unreported target is (0,0), never a fake zero average")
 }
 
 func TestPeerTagsFor_DerivesAxesFromTheMatrix(t *testing.T) {
-	e := NewWoTEngine(cfg(1, 0.5, 0.5, 0, 0))
-	e.IngestBulk("bob", map[string]BulkUpdate{"go": {"self": 0.8}, "rust": {"dave": 0.9}})
-	e.IngestBulk("carol", map[string]BulkUpdate{"rust": {"self": 0.6}})
+	e := NewWoTEngine(cfg(0, 0))
+	e.IngestBulk("bob", map[string]BulkUpdate{"go": {"self": leanEv(0.8)}, "rust": {"dave": leanEv(0.9)}})
+	e.IngestBulk("carol", map[string]BulkUpdate{"rust": {"self": leanEv(0.6)}})
 
 	// self is reported under go (by bob) and rust (by carol); dave's
 	// presence under rust must not add dave's tags to self's axis set.
@@ -585,9 +703,9 @@ func TestBlend_ShrinkageCombinations(t *testing.T) {
 // otherwise, and a wholly unscored node stays unscored.
 func TestExpertiseScore_BlendsGlobalAndPerTag(t *testing.T) {
 	e := NewWoTEngine(DefaultConfig())
-	e.SetSelf("fn:curating", "bob", 0.5)
-	e.SetSelf("fn:curating:golang", "bob", 0.9)
-	e.SetSelf("fn:curating", "carol", 0.4)
+	e.SetSelf("fn:curating", "bob", leanEv(0.5))
+	e.SetSelf("fn:curating:golang", "bob", leanEv(0.9))
+	e.SetSelf("fn:curating", "carol", leanEv(0.4))
 	e.RecalculateScores()
 
 	v, found := e.ExpertiseScore("curating", "golang", "bob")

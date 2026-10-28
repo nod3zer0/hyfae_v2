@@ -10,34 +10,6 @@ import (
 	"database/sql"
 )
 
-const averageQualityForAuthorTag = `-- name: AverageQualityForAuthorTag :one
-SELECT AVG(r.quality) AS avg_quality, COUNT(*) AS n
-FROM ratings r
-JOIN note_tags nt ON nt.note_id = r.post_id
-WHERE r.rater_pubkey = ? AND r.author_pubkey = ? AND nt.tag = ?
-`
-
-type AverageQualityForAuthorTagParams struct {
-	RaterPubkey  string
-	AuthorPubkey string
-	Tag          string
-}
-
-type AverageQualityForAuthorTagRow struct {
-	AvgQuality sql.NullFloat64
-	N          int64
-}
-
-// Filters on ratings' own rater_pubkey/author_pubkey (denormalized onto the
-// row already) rather than joining notes for author; notes is only
-// needed to resolve which posts carry tag.
-func (q *Queries) AverageQualityForAuthorTag(ctx context.Context, arg AverageQualityForAuthorTagParams) (AverageQualityForAuthorTagRow, error) {
-	row := q.db.QueryRowContext(ctx, averageQualityForAuthorTag, arg.RaterPubkey, arg.AuthorPubkey, arg.Tag)
-	var i AverageQualityForAuthorTagRow
-	err := row.Scan(&i.AvgQuality, &i.N)
-	return i, err
-}
-
 const avgAgreementByAuthor = `-- name: AvgAgreementByAuthor :many
 SELECT author_pubkey, AVG(agreement) AS avg_agreement
 FROM ratings
@@ -215,7 +187,9 @@ SELECT
     r.source,
     r.source_event_id,
     substr(n.content, 1, 140) AS excerpt,
-    (SELECT group_concat(nt.tag, ' ') FROM note_tags nt WHERE nt.note_id = r.post_id) AS tags
+    -- COALESCE+CAST: a tagless rated post group_concats to NULL; CAST
+    -- keeps sqlc's inferred Go type a plain string (bare COALESCE is ANY).
+    CAST(COALESCE((SELECT group_concat(nt.tag, ' ') FROM note_tags nt WHERE nt.note_id = r.post_id), '') AS TEXT) AS tags
 FROM ratings r
 JOIN notes n ON n.id = r.post_id
 WHERE r.rater_pubkey = ? AND (? = '' OR r.author_pubkey = ?)
@@ -277,6 +251,55 @@ func (q *Queries) ListRatingsByRater(ctx context.Context, arg ListRatingsByRater
 			&i.Excerpt,
 			&i.Tags,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const qualityHistoryForAuthorTag = `-- name: QualityHistoryForAuthorTag :many
+SELECT r.quality AS quality, r.created_at AS created_at
+FROM ratings r
+JOIN note_tags nt ON nt.note_id = r.post_id
+WHERE r.rater_pubkey = ? AND r.author_pubkey = ? AND nt.tag = ?
+ORDER BY r.created_at ASC
+`
+
+type QualityHistoryForAuthorTagParams struct {
+	RaterPubkey  string
+	AuthorPubkey string
+	Tag          string
+}
+
+type QualityHistoryForAuthorTagRow struct {
+	Quality   float64
+	CreatedAt int64
+}
+
+// Ticket 08 replaces the AVG/COUNT summary: forgetting decays each
+// rating's mass from its own created_at, so the recompute needs the
+// rows, not the pooled aggregates (the whole history is r = decayed q
+// sum, w = decayed (1-q) sum - with equal timestamps this collapses
+// back to avg*n exactly). Filters on ratings' own rater/author pubkey
+// (denormalized onto the row already) rather than joining notes for
+// author; notes is only needed to resolve which posts carry tag.
+func (q *Queries) QualityHistoryForAuthorTag(ctx context.Context, arg QualityHistoryForAuthorTagParams) ([]QualityHistoryForAuthorTagRow, error) {
+	rows, err := q.db.QueryContext(ctx, qualityHistoryForAuthorTag, arg.RaterPubkey, arg.AuthorPubkey, arg.Tag)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []QualityHistoryForAuthorTagRow{}
+	for rows.Next() {
+		var i QualityHistoryForAuthorTagRow
+		if err := rows.Scan(&i.Quality, &i.CreatedAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

@@ -372,6 +372,113 @@ func (d *Driver) noteFlagged(p *Persona, req json.RawMessage) {
 	d.flagged[p.Name+"\x00"+key] = true
 }
 
+// postRefFields are the request fields that can carry a post reference
+// a scripted action writes as an @by: placeholder. Person-ref fields
+// similarly carry @pk: placeholders: rating.trustForPerson's "person",
+// moderation.vote-style "labeler", post.attachContext-style
+// "authorPubkey", the generic "pubkey". Scripted scenarios (the
+// subjective-logic validation runs) need both: the rating a script
+// issues names the post its own script caused, and the probe it runs
+// at the end names the persona whose trust it reads.
+var postRefFields = map[string]bool{
+	"postId": true, "rootId": true, "parentId": true, "mentionsPostId": true,
+}
+var personRefFields = map[string]bool{
+	"pubkey": true, "person": true, "authorPubkey": true, "labeler": true, "peerPubkey": true,
+}
+
+// Placeholder prefixes for scenario scripts. A real post id or pubkey
+// can never begin with '@', so the prefixes are unambiguous.
+const (
+	postByPrefix   = "@by:" // newest post by a persona; "#N" suffix indexes creation order
+	personByPrefix = "@pk:" // a persona's pubkey
+)
+
+// resolveScenarioRefs rewrites the script-addressable placeholders the
+// other resolvers cannot: name → pubkey works only for the handful of
+// engine ops with their own resolver (a moderation.vote's labeler, a
+// community.vote's checkAuthor), and only during hybrid runs where the
+// MODEL names people. A pure scripted scenario has no observation to
+// read ids from and no model to fail-learn against — its reference to
+// the post its own earlier turn created is "@by:art", to the persona
+// whose trust it probes "@pk:art". The rewrite is the resolveVoteLabeler
+// shape: runs before dedup and dispatch so both see the exact bytes
+// that will be recorded. A placeholder that does not resolve (author
+// never posted, index out of range, unknown name) passes through
+// untouched and fails honestly at the engine, logged like any other
+// engine error. Values without a placeholder prefix pass through
+// byte-identical — a real id or pubkey is never touched.
+func (d *Driver) resolveScenarioRefs(req json.RawMessage) json.RawMessage {
+	if len(req) == 0 || string(req) == "null" {
+		return req
+	}
+	var m map[string]any
+	if err := json.Unmarshal(req, &m); err != nil {
+		return req
+	}
+	changed := false
+	for k, v := range m {
+		s, _ := v.(string)
+		if s == "" {
+			continue
+		}
+		switch {
+		case strings.HasPrefix(s, postByPrefix) && postRefFields[k]:
+			name, index := parsePostRef(s[len(postByPrefix):])
+			if id := d.world.postBy(name, index); id != "" {
+				m[k] = id
+				changed = true
+			}
+		case strings.HasPrefix(s, personByPrefix) && personRefFields[k]:
+			name := s[len(personByPrefix):]
+			if pk := d.world.personaPubkey(name); pk != "" {
+				m[k] = pk
+				changed = true
+			}
+		}
+	}
+	if !changed {
+		return req
+	}
+	b, err := json.Marshal(m)
+	if err != nil {
+		return req
+	}
+	return b
+}
+
+// parsePostRef splits a placeholder tail into (name, index): bare
+// "alice" is index -1 (the newest post), "alice#2" is the third post
+// alice created (0-based, creation order). A garbled index keeps the
+// name with the newest-post default — better the run log an odd
+// reference than silence a typo into nothing.
+func parsePostRef(tail string) (string, int) {
+	name, idxStr, found := strings.Cut(tail, "#")
+	if !found {
+		return tail, -1
+	}
+	if n, err := strconv.Atoi(idxStr); err == nil && n >= 0 {
+		return name, n
+	}
+	return name, -1
+}
+
+// createdPostID parses the post id out of a successful post.create
+// response ({"note":{"ID":...}}). The response rides the same bytes
+// the event log records, so the resolver's registry and the audit
+// trail can never disagree about which ids exist.
+func createdPostID(resp json.RawMessage) string {
+	var got struct {
+		Note struct {
+			ID string `json:"ID"`
+		} `json:"note"`
+	}
+	if json.Unmarshal(resp, &got) != nil {
+		return ""
+	}
+	return got.Note.ID
+}
+
 // resolveVoteLabeler rewrites a moderation.vote's labeler from persona
 // name to pubkey: the engine resolves votes by pubkey, while every
 // surface the model reads — the feed, the observation's flag markers —

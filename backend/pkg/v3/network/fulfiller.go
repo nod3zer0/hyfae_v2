@@ -3,6 +3,9 @@ package network
 import (
 	"log"
 	"math/rand"
+	"slices"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -21,6 +24,9 @@ import (
 //     verbatim if it can serve a requested transport — behind a jitter + marker cap
 //     so only a couple of peers send the same bytes — otherwise it rejects with the
 //     transports it does support so the requester can re-issue over a compatible one.
+//     A served ask is then remembered by its content — requester, named ids,
+//     transports — for AnswerTTL, so a requester whose sweeps re-ask the same
+//     gap under fresh handles is answered once, not once per sweep.
 //
 // It is a BackgroundService only for housekeeping: Loop periodically prunes the
 // per-request coordination memory. The actual answering runs in a short-lived
@@ -36,7 +42,10 @@ type Fulfiller struct {
 	// ("carry, don't transcode", ADR 0002), so an unsigned emission dies
 	// at the dialer exactly as it did before this seam existed (the
 	// dead-wire bug pkg/hyfsim/signedcoord_test.go guards). The
-	// production composition root sets it; see SignNote.
+	// production composition root sets it; see SignNote. Only our own
+	// answer events (Have, marker, FetchReject) go through it — the
+	// delivered content originals already carry their own signatures and
+	// are never re-signed (verbatim contract).
 	Signer SignerOfEvents
 
 	// trust gates whom we serve, protecting our own upload: a requester below
@@ -81,6 +90,14 @@ type Fulfiller struct {
 	MaxHandlers   int
 	ServeTTL      time.Duration
 
+	// AnswerTTL is how long a served fetch request's content identity
+	// suppresses re-serving (relay-robustness ticket 03). It must exceed
+	// the requester's sweep period (Backfill's is 2 minutes in the app) so
+	// the re-asks one unfilled gap generates collapse into one verbatim
+	// publish; a gap still open after AnswerTTL lost its answer for real
+	// and is served again.
+	AnswerTTL time.Duration
+
 	// sleep and rng are injectable so tests run deterministically (zero jitter).
 	sleep func(time.Duration)
 	rng   func(int64) int64
@@ -91,6 +108,16 @@ type Fulfiller struct {
 	// is either a discovery handle (uses haveSeen) or a fetch handle (uses
 	// markers/served/rejected), and unused fields stay zero.
 	states map[string]*handleState
+	// answered remembers the content identity (fetchKey) of fetch requests
+	// already served, with the time they were served: a requester's
+	// sweeps re-ask an unfilled gap under a fresh handle and a fresh
+	// event id every tick, which the per-handle claim cannot see, so the
+	// identity a re-ask does not change — requester, named ids, asked
+	// transports — is what suppresses the re-serving. answerOrder is the
+	// FIFO eviction order bounding the set under a flood of fresh
+	// identities; entries age out on AnswerTTL in prune.
+	answered    map[string]time.Time
+	answerOrder []string
 	// active counts request handlers currently running, bounding concurrency to
 	// MaxHandlers so a request flood cannot exhaust goroutines before trust checks.
 	active int
@@ -123,9 +150,11 @@ func NewFulfiller(conn *ConnectionManager, store ContentSource, self social.Cont
 		MaxFulfillers: 2,
 		MaxHandlers:   64,
 		ServeTTL:      30 * time.Second,
+		AnswerTTL:     5 * time.Minute,
 		sleep:         time.Sleep,
 		rng:           rand.Int63n,
 		states:        make(map[string]*handleState),
+		answered:      make(map[string]time.Time),
 		done:          make(chan struct{}),
 	}
 }
@@ -303,6 +332,14 @@ func (f *Fulfiller) OnFetch(request Note) bool {
 	}
 	if !f.claim(handle) {
 		return false // already answered this handle
+	}
+	if !f.claimFetch(fetchKey(fr)) {
+		// The same ask again under a fresh handle — the requester's
+		// sweeps re-publish while a fill is outstanding, minting a new
+		// handle and a new event id each time, which the claim above
+		// cannot see. Already served; the publish stays one. (Ticket 03,
+		// finding RL-S 7.)
+		return false
 	}
 
 	// Deliver only to the relay(s) we saw the fetch on (SeenOn), never a payload
@@ -526,6 +563,61 @@ func (f *Fulfiller) claim(handle string) bool {
 	return true
 }
 
+// maxAnswered bounds the served-request memory (relay-robustness ticket
+// 03): a FIFO of the most recent request identities, evicted oldest-first,
+// so a flood of distinct fresh asks cannot grow the set without limit —
+// the same shape as the sim's bounded seen-set.
+const maxAnswered = 4096
+
+// fetchKey is the content identity of a fetch request: requester, named
+// ids, and asked-for transports, each order-normalized so a re-ask of the
+// same gap keys the same however its lists were assembled. It excludes the
+// handle and event id on purpose — issueFetch mints a fresh one of each per
+// sweep, so those distinguish every re-ask rather than collapsing it — and
+// it includes From on purpose, so two requesters wanting the same note are
+// each served. Transports are in the key because a re-issue over an
+// untried transport after a FetchReject is a genuinely different ask, and
+// transport negotiation must stay open.
+func fetchKey(fr FetchRequest) string {
+	ids := append([]string(nil), fr.IDs...)
+	slices.Sort(ids)
+	trs := make([]string, len(fr.Transports))
+	for i, t := range fr.Transports {
+		trs[i] = strconv.Itoa(int(t))
+	}
+	slices.Sort(trs)
+	return fr.From + "\x00" + strings.Join(ids, ",") + "\x00" + strings.Join(trs, ",")
+}
+
+// claimFetch records that this fetch request's content has been answered,
+// reporting false when an identical ask was served less than AnswerTTL
+// ago — the suppression of finding RL-S 7's re-serving loop. A hit does not
+// refresh the memory: it ages from the serve that earned it, so a
+// persistent re-ask cannot hold a gap unserved forever. After AnswerTTL the
+// gap is still open on the requester's side, which means the answer was
+// really lost, and the ask is served again. Like the per-handle claim, a
+// claim here survives a failed delivery: this fulfiller tried and failed,
+// and the requester's own sweep owns the recovery — at worst after
+// AnswerTTL.
+func (f *Fulfiller) claimFetch(key string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	now := time.Now()
+	if at, ok := f.answered[key]; ok && now.Sub(at) < f.AnswerTTL {
+		return false
+	}
+	if _, fresh := f.answered[key]; !fresh {
+		f.answerOrder = append(f.answerOrder, key)
+	}
+	f.answered[key] = now
+	for len(f.answered) > maxAnswered && len(f.answerOrder) > 0 {
+		oldest := f.answerOrder[0]
+		f.answerOrder = f.answerOrder[1:]
+		delete(f.answered, oldest) // a queue entry already expired from the map: no-op
+	}
+	return true
+}
+
 // claimReject records that we are rejecting a fetch handle, returning false if a
 // rejection for it was already seen or sent.
 func (f *Fulfiller) claimReject(handle string) bool {
@@ -581,6 +673,10 @@ func (f *Fulfiller) Loop() {
 // prune drops per-request coordination state untouched for a full ServeTTL,
 // bounding memory. One loop covers every dimension: markers, discovery ids, and
 // the served/rejected flags all live in one handleState aged by its touched time.
+// The served-request memory (answered) ages on its own AnswerTTL — it must
+// outlive a sweep period, not a coordination round — and the FIFO queue is
+// compacted against the map so it cannot accumulate entries whose keys have
+// already aged out.
 func (f *Fulfiller) prune(now time.Time) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -589,6 +685,18 @@ func (f *Fulfiller) prune(now time.Time) {
 			delete(f.states, handle)
 		}
 	}
+	for key, servedAt := range f.answered {
+		if now.Sub(servedAt) >= f.AnswerTTL {
+			delete(f.answered, key)
+		}
+	}
+	keep := f.answerOrder[:0]
+	for _, key := range f.answerOrder {
+		if _, ok := f.answered[key]; ok {
+			keep = append(keep, key)
+		}
+	}
+	f.answerOrder = keep
 }
 
 // Stop signals Loop to exit.

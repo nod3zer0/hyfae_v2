@@ -494,3 +494,41 @@ func TestBackfill_RecordMarkerClipsToUnheldIds(t *testing.T) {
 	assert.Equal(t, []string{"Q"}, recorded[0].ids,
 		"a marker claims only the ids we still lacked")
 }
+
+// TestBackfill_PaginateHoldsTheCursorSecond is relay-robustness ticket 02:
+// the author-gap wire cursor is inclusive at whole-second precision, so a
+// note the author published in the cursor's OWN second rides the page back
+// at any engine's precision — the unfollow gate caught exactly this
+// crossing the closed edge. paginate must deliver only strictly older.
+func TestBackfill_PaginateHoldsTheCursorSecond(t *testing.T) {
+	cursor := time.Unix(1_700_000_000, 0)
+
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+	outboxRelay(view, "alice", "alice-outbox", "wss://alice-outbox")
+	conn := &fakeConn{queryNotes: []Note{
+		{ID: "same-second", Author: contact("alice"), Timestamp: cursor},                    // the cursor's own second: must NOT arrive
+		{ID: "newer-second", Author: contact("alice"), Timestamp: cursor.Add(time.Second)},  // newer still: out of range, must NOT arrive
+		{ID: "older", Author: contact("alice"), Timestamp: cursor.Add(-5 * time.Second)},    // genuinely older: must arrive
+	}}
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	mgr.RegisterDialer(&fakeDialer{transport: TransportWSS, conn: conn})
+
+	// The store holds one note from alice AT the cursor second — the
+	// oldest known, i.e. what DetectGaps would build the cursor from.
+	store := NewNoteStore(8)
+	store.Put(Note{ID: "cursor-note", Author: contact("alice"), Timestamp: cursor})
+
+	b := NewBackfill(mgr, store, store, contact("self"), NewDeliveryQueueFunc(func(Note) error { return nil }))
+	b.paginate(Gap{Authors: []string{"alice"}, Until: cursor})
+
+	if !store.Has("older") {
+		t.Fatal("the genuinely older note was not delivered — the boundary filter cut too deep")
+	}
+	if store.Has("same-second") {
+		t.Fatal("a note from the cursor's own second crossed the author-gap page")
+	}
+	if store.Has("newer-second") {
+		t.Fatal("a note newer than the cursor crossed the author-gap page")
+	}
+}

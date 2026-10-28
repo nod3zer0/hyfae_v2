@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"github.com/nbd-wtf/go-nostr"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 )
 
 // Implicit endorsement (spec Q1-Q9, mechanism A): a followed author's
@@ -29,26 +31,53 @@ import (
 //
 // Trust semantics (Q2/Q3): an endorsement is a prediction of self's own
 // quality verdicts. Each post both the endorser and self have judged
-// contributes one (prediction, truth) pair; the endorser's derived
-// trust in a tag starts at neutral 0.5 and moves toward the implicit
-// cap (0.5 of the compass range) or toward 0 by how well their lean
-// matches self's verdicts. Recompute fires on every derived write, on
-// every retraction, and on self's own compass rating of a post someone
-// else also judged (the truth changed under an existing prediction).
+// contributes one (prediction, truth) pair, massed by source (see the
+// constants below); the matched fraction — reward-damped — is the lean
+// of the endorser's derived trust in the tag, derived like any other
+// evidence cell. Recompute fires on every derived write, on every
+// retraction, on every ingested rating that completes a new pair, and
+// on self's own compass rating of a post someone else also judged (the
+// truth changed under an existing prediction). The cell each recompute
+// writes fuses this alignment slice with the compass slice (self's
+// ratings of the endorser's own posts) by count addition, so neither
+// mechanism erases the other.
 //
 // Propagation (Q8): derived rows are local-only in detail — the self
 // vector value they produce does ride the broadcast like any trust
 // value, but the row itself never leaves this node; friends re-derive
 // from the public kind:6/7 wire events themselves.
 
-// Endorsement damping constants (spec Q3, tunable later in wot.Config):
-// a derived row's axes carry these magnitudes, and mechanism-A trust is
-// clamped to implicitTrustCap so no one becomes highly trusted on
-// reposts alone.
+// Endorsement evidence policy (ticket 06 — the implicitTrustCap clamp
+// retired here): mechanism A now carries its anti-gaming intent in two
+// explicit dials instead of a hidden clamp.
+//
+//   - implicitRewardSlope damps the REWARD half of the alignment lean:
+//     above coin-flip prediction accuracy the lean grows at 1/5 slope,
+//     so endorsement-built trust asymptotically tops out at
+//     0.5 + 0.5·slope = 0.6 — modest standing, never "highly trusted
+//     on reposts alone". The punishment half keeps full strength: a
+//     consistently wrong predictor is honest information of the
+//     ordinary kind, and the cheapness of the signal does not excuse
+//     it. The old cap hard-clamped the lean at exactly neutral 0.5 —
+//     flattening even a perfect predictor to "certainly neutral" while
+//     their certainty grew without bound; the audit's claim that the
+//     cap "falls out of u" was refuted in sources.md §4.4 (P's
+//     asymptote is the lean, not the mass), so the ceiling has to live
+//     in the lean mapping, not in hope.
+//   - implicitPairMass vs implicitCompassPairMass carry the mass
+//     asymmetry: a repost or reaction is one cheap click (scrap mass
+//     per prediction pair), a stated compass judgement is a full unit
+//     like any explicit rating (sources.md §2). One compass rating an
+//     endorser gives outweighs four reposts, and a whole repost season
+//     converges only slowly. Ticket 08's forgetting (Eq 16.8, p.294)
+//     adds an independent bound on sustained accumulation when it
+//     lands.
 const (
-	implicitAgreement = 0.5  // support: +0.5, opposition: -0.5
-	implicitQuality   = 0.75 // support: 0.75, opposition: 0.25
-	implicitTrustCap  = 0.5  // ceiling on mechanism-A-derived trust
+	implicitAgreement       = 0.5  // support: +0.5, opposition: -0.5
+	implicitQuality         = 0.75 // support: 0.75, opposition: 0.25
+	implicitPairMass        = 0.25 // per derived (repost/reaction) alignment pair
+	implicitCompassPairMass = 1.0  // per stated (compass) alignment pair
+	implicitRewardSlope     = 0.2  // reward-half slope; ceiling 0.5 + 0.5·slope = 0.6
 )
 
 // KindRepost/KindReaction are the NIP-18/NIP-25 wire kinds (kept local
@@ -199,7 +228,7 @@ func (r *Rating) ingestEndorsement(ctx module.Context, evt *nostr.Event) error {
 
 	// Mechanism A recompute, synchronously — the same discipline
 	// handleRate's mutateMu block uses for its own recompute.
-	return r.recomputeEndorserTrust(ctx, st, evt.PubKey)
+	return r.recomputeEndorserTrust(ctx, st, evt.PubKey, post.Tags)
 }
 
 // resolveEndorsementTarget finds the post an endorsement event points
@@ -243,89 +272,78 @@ func resolveEndorsementTarget(ctx module.Context, st state, evt *nostr.Event) (n
 }
 
 // recomputeEndorserTrust recomputes the endorser's mechanism-A trust in
-// every tag their judgements touch, from the alignment material. With
-// no doubly-judged posts in a tag, the endorser is left untouched
-// (unknown) there — unconnected bots get nothing (Q3).
-func (r *Rating) recomputeEndorserTrust(ctx context.Context, st state, endorser string) error {
-	tags, err := tagsTouchedBy(ctx, st, endorser)
-	if err != nil {
-		return err
-	}
-	return r.recomputeEndorserTrustTags(ctx, st, endorser, tags)
-}
-
-// recomputeEndorserTrustTags is recomputeEndorserTrust over an explicit
-// tag set — the deletion path passes the retracted row's tags (gathered
-// before the row vanishes, since tagsTouchedBy reads them off exactly
-// those rows).
-func (r *Rating) recomputeEndorserTrustTags(ctx context.Context, st state, endorser string, tags []string) error {
+// exactly the tags of the post that triggered it, from the alignment
+// material. The scope is the triggering post's tags, never the
+// endorser's whole history: a new (prediction, truth) row changes
+// alignment material only under the tags that post carries, and
+// mechanism B's compass slice moves only when that post is the
+// endorser's own — an unscoped sweep would absolute-SET cells
+// unconnected to the event, and a manual override in an unrelated tag
+// is store-unbacked, so a zero-material rewrite there would silently
+// erase it (the pair-completion guard narrows WHICH recomputes run;
+// this scope narrows WHAT each may write). With no doubly-judged posts
+// in a passed tag, the endorser is left untouched (unknown) there —
+// unconnected bots get nothing (Q3).
+func (r *Rating) recomputeEndorserTrust(ctx context.Context, st state, endorser string, tags []string) error {
+	now := Now()
 	for _, tag := range tags {
 		pairs, err := st.ratings.EndorserAlignmentForTag(ctx, endorser, st.self, tag)
 		if err != nil {
 			return fmt.Errorf("rating: endorser alignment for tag %q: %w", tag, err)
 		}
-		if len(pairs) == 0 {
-			// No alignment material left — every derived row the
-			// endorser's tag trust was computed from is gone (NIP-09
-			// retraction, or the only posts were evicted). The derived
-			// trust must not linger as a fossil: zero it (SetSelf prunes
-			// edges below its threshold, so this reads as unknown
-			// again, and the retraction below the compassion threshold
-			// is exactly the "opposed" floor of [0, cap]).
-			if err := r.applyTrust(ctx, st, tag, endorser, 0); err != nil {
-				return fmt.Errorf("rating: clear endorser trust for tag %q: %w", tag, err)
-			}
-			continue
+		// The cell fuses BOTH mechanisms' evidence by count addition
+		// (Thm 12.2, p.227): mechanism A's alignment slice plus
+		// mechanism B's compass slice — self's own ratings of the
+		// endorser's posts. Pre-ticket-06 each mechanism absolutely SET
+		// the cell from its own ground truth alone, so whichever
+		// recomputed last clobbered the other — with the cap gone,
+		// endorsement volume could have erased compass-earned standing.
+		// When both slices are empty the fused value is honest absence:
+		// SetSelf prunes zero-mass evidence, so a fully retracted
+		// fossil reads as unknown again rather than lingering (the
+		// deletion path relies on exactly this). Ticket 08: both
+		// slices decay per row to now before pooling — the recompute
+		// must not re-materialize ancient testimony at full mass every
+		// time it re-derives the cell.
+		compass, err := st.ratings.QualityHistoryForAuthorTag(ctx, st.self, endorser, tag)
+		if err != nil {
+			return fmt.Errorf("rating: compass slice for tag %q: %w", tag, err)
 		}
-		score := alignmentScore(pairs)
-		// Clamp to the implicit cap (Q3): mechanism A alone can never
-		// push past half the compass range.
-		if score > implicitTrustCap {
-			score = implicitTrustCap
-		}
-		if err := r.applyTrust(ctx, st, tag, endorser, score); err != nil {
+		ev := alignmentEvidence(pairs, now).Add(decayedQualityEvidence(compass, now))
+		if err := r.applyTrust(ctx, st, tag, endorser, ev); err != nil {
 			return fmt.Errorf("rating: apply endorser trust for tag %q: %w", tag, err)
 		}
 	}
 	return nil
 }
 
-// alignmentScore maps the (prediction, truth) pairs onto one trust
-// score: the fraction of the endorser's leans that matched self's
-// quality verdicts (above/below 0.5), scaled into [0,1]. An endorser
-// whose leans always match self's verdicts reads 1.0 (clamped to the
-// cap by the caller); always-opposed reads 0.
-func alignmentScore(pairs []repository.EndorserAlignment) float64 {
-	if len(pairs) == 0 {
-		return 0
-	}
-	var matched float64
+// alignmentEvidence maps the (prediction, truth) pairs onto mechanism-A
+// evidence: each pair is a Bernoulli trial — matched when the endorser's
+// lean and self's quality verdict land on the same side of neutral —
+// massed by source (stated compass judgements full, derived clicks
+// scrap) and DECAYED from when the pair's newer half was committed
+// (ticket 08: ancient predictions fade; the lean's match fraction is
+// computed over the decayed weights, so a stale record shifts its
+// certainty down, never its verdict), then the matched fraction is
+// remapped full-strength below neutral and slope-damped above (see the
+// policy constants), so the lean's asymptote tops out at
+// 0.5 + 0.5·implicitRewardSlope and mass controls only how fast the
+// opinion gets there.
+func alignmentEvidence(pairs []repository.EndorserAlignment, now time.Time) wot.Evidence {
+	var mass, matched float64
 	for _, p := range pairs {
-		selfVerdict := 2*p.SelfQuality - 1 // -1..1
-		if p.EndorserAgreement*selfVerdict > 0 {
-			matched++
-		}
+		pm, m := pairEvidenceAt(p, now)
+		mass += pm
+		matched += m
 	}
-	return matched / float64(len(pairs))
-}
-
-// tagsTouchedBy lists every tag carried by any post endorser has rated.
-func tagsTouchedBy(ctx context.Context, st state, endorser string) ([]string, error) {
-	history, err := st.ratings.ListByRater(ctx, endorser, "", 500)
-	if err != nil {
-		return nil, fmt.Errorf("rating: list endorser history: %w", err)
+	if mass == 0 {
+		return wot.Evidence{}
 	}
-	seen := make(map[string]struct{}, len(history))
-	var tags []string
-	for _, item := range history {
-		for _, tag := range item.Tags {
-			if _, dup := seen[tag]; !dup {
-				seen[tag] = struct{}{}
-				tags = append(tags, tag)
-			}
-		}
+	lean := matched / mass
+	if lean > 0.5 {
+		lean = 0.5 + implicitRewardSlope*(lean-0.5)
 	}
-	return tags, nil
+	return wot.FromLean(lean, mass)
 }
 
 // ingestDeletion retracts the derived row whose wire event a NIP-09
@@ -345,8 +363,6 @@ func (r *Rating) ingestDeletion(ctx module.Context, evt *nostr.Event) error {
 		return nil
 	}
 
-	// Gather the affected tags before deleting: tagsTouchedBy reads
-	// them off exactly the rows being retracted.
 	retractedTags := map[string]struct{}{}
 	retracted := false
 	for _, tag := range evt.Tags {
@@ -364,45 +380,54 @@ func (r *Rating) ingestDeletion(ctx module.Context, evt *nostr.Event) error {
 			// names their event; anything else is not theirs to delete).
 			continue
 		}
-		// The row's tags: same join the history read uses.
-		history, err := st.ratings.ListByRater(ctx, evt.PubKey, "", 500)
-		if err == nil {
-			for _, item := range history {
-				if item.PostID == derived.PostID {
-					for _, t := range item.Tags {
-						retractedTags[t] = struct{}{}
-					}
-				}
-			}
-		}
 		if _, err := st.ratings.DeleteBySourceEvent(ctx, tag[1]); err != nil {
 			return fmt.Errorf("rating: retract derived row: %w", err)
 		}
 		retracted = true
+		// The recompute's tag scope is the retracted post's tags, read
+		// off the note (which the deletion leaves alone) rather than
+		// the row that just vanished.
+		if st.notes != nil {
+			if note, err := st.notes.Get(ctx, derived.PostID); err == nil {
+				for _, t := range note.Tags {
+					retractedTags[t] = struct{}{}
+				}
+			}
+		}
 	}
 	if !retracted {
+		return nil
+	}
+	if !st.isGraphMember(ctx, evt.PubKey) {
+		// Q3, symmetric with every other mechanism-A trigger: the row
+		// retraction is honored for anyone (retracted signals must stop
+		// counting), but an endorser outside the graph earns no cell
+		// writes off the back of it.
 		return nil
 	}
 	tags := make([]string, 0, len(retractedTags))
 	for tag := range retractedTags {
 		tags = append(tags, tag)
 	}
-	return r.recomputeEndorserTrustTags(ctx, st, evt.PubKey, tags)
+	return r.recomputeEndorserTrust(ctx, st, evt.PubKey, tags)
 }
 
 // recomputeAfterOwnRating is the mechanism-A maintenance hook handleRate
-// calls after self's own compass rating lands: every endorser whose
-// derived row sits on the same post has a (prediction, truth) pair
-// whose truth just changed, so their derived trust needs the same
-// recompute the endorsement path itself runs. Only derived-row raters
-// (ListRatersOfPost filters to source repost/reaction): a compass
-// rater's trust comes from AverageQualityForAuthorTag aggregation, and
-// running the alignment formula over them would overwrite compass-built
-// trust with a capped score — mechanism A never touches what mechanism
-// A did not build. Errors are swallowed by design: this is a post-write
-// maintenance pass, not a user-facing operation — one rater's failed
-// recompute must not fail the whole rating op that triggered it.
-func (r *Rating) recomputeAfterOwnRating(ctx context.Context, postID string) {
+// calls after self's own compass rating lands: every co-rater of that
+// post now has a new (prediction, truth) pair whose truth half just
+// became known, so their fused trust needs the same recompute the
+// endorsement path runs. Ticket 06 widened the co-rater set to ALL
+// sources (the old derived-only filter existed to stop the retired
+// cap-clamped formula from overwriting compass-built trust; the fused
+// write clobbers nothing, and a compass co-rater's stated judgement is
+// exactly the full-mass alignment material mechanism A wants) — and
+// gates each recompute to graph members, keeping Q3's "unconnected
+// accounts earn nothing" true for the compass-pair path too. Errors
+// are swallowed per-rater by design: this is a post-write maintenance
+// pass, not a user-facing operation — one rater's failed recompute
+// must neither fail the rating op that triggered it nor skip the
+// remaining co-raters' maintenance.
+func (r *Rating) recomputeAfterOwnRating(ctx context.Context, postID string, tags []string) {
 	st := r.snapshot()
 	if st.ratings == nil {
 		return
@@ -412,8 +437,9 @@ func (r *Rating) recomputeAfterOwnRating(ctx context.Context, postID string) {
 		return
 	}
 	for _, rater := range raters {
-		if err := r.recomputeEndorserTrust(ctx, st, rater); err != nil {
-			return // logged upstream by handleRate's caller policy: swallow, the rating itself already succeeded
+		if !st.isGraphMember(ctx, rater) {
+			continue // Q3: unconnected accounts earn no standing here
 		}
+		_ = r.recomputeEndorserTrust(ctx, st, rater, tags) // swallowed per the doc comment — the rating itself already succeeded
 	}
 }

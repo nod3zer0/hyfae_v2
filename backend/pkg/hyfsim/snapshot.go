@@ -148,12 +148,14 @@ func (p *Persona) trustTop(limit int) map[string]float64 {
 	if err != nil {
 		return nil
 	}
-	// Collapse tag → peer → score into peer → best score.
+	// Collapse tag → peer → evidence into peer → best projected
+	// probability (ADR 0038: the store holds testimony now, not the
+	// scalar this snapshot was built to observe — P is that scalar).
 	best := map[string]float64{}
 	for _, byPeer := range vec {
-		for peer, score := range byPeer {
-			if score > best[peer] {
-				best[peer] = score
+		for peer, ev := range byPeer {
+			if p := ev.P(); p > best[peer] {
+				best[peer] = p
 			}
 		}
 	}
@@ -188,13 +190,13 @@ func (p *Persona) peerTrustSummary(limit int) peerSummary {
 	for _, bySender := range matrix {
 		for sender, byTarget := range bySender {
 			senders[sender] = struct{}{}
-			for target, score := range byTarget {
+			for target, ev := range byTarget {
 				// Seen-aware max: a target peers only have NEGATIVE
 				// trust in is precisely the echo-chamber evidence,
 				// so it must survive (trustTop's plain > would drop
 				// it against the map's 0 zero value).
-				if prev, ok := best[target]; !ok || score > prev {
-					best[target] = score
+				if p, ok := best[target]; !ok || ev.P() > p {
+					best[target] = ev.P()
 				}
 			}
 		}

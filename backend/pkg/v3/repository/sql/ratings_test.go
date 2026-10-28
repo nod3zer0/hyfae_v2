@@ -183,12 +183,14 @@ func TestRatings_SaveOverwritesTheRatersPriorRatingOfTheSamePost(t *testing.T) {
 	}
 }
 
-func TestRatings_AverageQualityForAuthorTagAveragesAcrossPostsUnderThatTag(t *testing.T) {
+func TestRatings_QualityHistoryForAuthorTagRowsCarryQualityAndTimestamps(t *testing.T) {
+	// Ticket 08 replaced the pooled (avg, n) summary with the per-row
+	// history — forgetting decays each rating from its own timestamp,
+	// so the recompute reads rows, not averages. Same fixtures as the
+	// old average test: p1/p2 tagged golang, p3 rust-only and excluded.
 	store := openTestStore(t)
 	ctx := context.Background()
 
-	// p1 and p2 are both by "author", tagged golang; p3 is by "author" but
-	// tagged rust only — it must not count toward the golang average.
 	if err := store.Notes().Save(ctx, testNoteByAuthor("p1", "author", 100, "golang")); err != nil {
 		t.Fatalf("Save note: %v", err)
 	}
@@ -209,27 +211,33 @@ func TestRatings_AverageQualityForAuthorTagAveragesAcrossPostsUnderThatTag(t *te
 		t.Fatalf("Save rating: %v", err)
 	}
 
-	avg, n, err := store.Ratings().AverageQualityForAuthorTag(ctx, "rater1", "author", "golang")
+	history, err := store.Ratings().QualityHistoryForAuthorTag(ctx, "rater1", "author", "golang")
 	if err != nil {
-		t.Fatalf("AverageQualityForAuthorTag: %v", err)
+		t.Fatalf("QualityHistoryForAuthorTag: %v", err)
 	}
-	if n != 2 || avg != 0.5 {
-		t.Fatalf("avg=%v n=%v, want avg=0.5 n=2 (p3's rust-only rating excluded)", avg, n)
+	want := []repository.QualityPoint{{Quality: 1.0, CreatedAt: 1}, {Quality: 0.0, CreatedAt: 2}}
+	if len(history) != len(want) {
+		t.Fatalf("history = %+v, want %d rows (p3's rust-only rating excluded)", history, len(want))
+	}
+	for i, p := range history {
+		if p != want[i] {
+			t.Fatalf("history[%d] = %+v, want %+v (oldest first)", i, p, want[i])
+		}
 	}
 }
 
-func TestRatings_AverageQualityForAuthorTagWithNoRatingsReturnsZeroCount(t *testing.T) {
+func TestRatings_QualityHistoryForAuthorTagWithNoRatingsReturnsEmpty(t *testing.T) {
 	store := openTestStore(t)
-	avg, n, err := store.Ratings().AverageQualityForAuthorTag(context.Background(), "rater1", "nobody", "golang")
+	history, err := store.Ratings().QualityHistoryForAuthorTag(context.Background(), "rater1", "nobody", "golang")
 	if err != nil {
-		t.Fatalf("AverageQualityForAuthorTag: %v", err)
+		t.Fatalf("QualityHistoryForAuthorTag: %v", err)
 	}
-	if n != 0 || avg != 0 {
-		t.Fatalf("avg=%v n=%v, want avg=0 n=0", avg, n)
+	if len(history) != 0 {
+		t.Fatalf("history = %+v, want empty", history)
 	}
 }
 
-func TestRatings_AverageIsScopedToTheRequestedRater(t *testing.T) {
+func TestRatings_QualityHistoryIsScopedToTheRequestedRater(t *testing.T) {
 	store := openTestStore(t)
 	ctx := context.Background()
 	if err := store.Notes().Save(ctx, testNoteByAuthor("p1", "author", 100, "golang")); err != nil {
@@ -242,12 +250,13 @@ func TestRatings_AverageIsScopedToTheRequestedRater(t *testing.T) {
 		t.Fatalf("Save rating: %v", err)
 	}
 
-	avg, n, err := store.Ratings().AverageQualityForAuthorTag(ctx, "rater1", "author", "golang")
+	history, err := store.Ratings().QualityHistoryForAuthorTag(ctx, "rater1", "author", "golang")
 	if err != nil {
-		t.Fatalf("AverageQualityForAuthorTag: %v", err)
+		t.Fatalf("QualityHistoryForAuthorTag: %v", err)
 	}
-	if n != 1 || avg != 1.0 {
-		t.Fatalf("rater1's avg=%v n=%v, want avg=1.0 n=1 (rater2's rating must not count)", avg, n)
+	if len(history) != 1 || history[0].Quality != 1.0 {
+		t.Fatalf("rater1's history = %+v, want exactly their own one rating (rater2's must not count)", history)
+
 	}
 }
 
@@ -372,5 +381,126 @@ func TestRatings_AvgAgreementByTagAuthorGroupsPerTagPerAuthor(t *testing.T) {
 	}
 	if _, ok := got["golang"]["stranger"]; ok {
 		t.Errorf("stranger's rows leaked into self's stance model: %+v", got["golang"])
+	}
+}
+
+// --- Ticket 09: the co-rating legs table ---
+
+// TestCoRatings_RefreshOnSaveCountsEachPostOnce pins the refresh
+// discipline: co-rating a post records the pair's fact once, with the
+// conflict flag derived from the two LATEST stances -- a re-rating
+// flips the conflict without double-counting the co-rating, and a
+// zero stance conflicts with nothing.
+func TestCoRatings_RefreshOnSaveCountsEachPostOnce(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+
+	if err := store.Notes().Save(ctx, testNoteByAuthor("p1", "author", 100)); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Notes().Save(ctx, testNoteByAuthor("p2", "author", 200)); err != nil {
+		t.Fatal(err)
+	}
+	rate := func(post, rater string, agreement float64, ts int64) {
+		t.Helper()
+		if err := store.Ratings().Save(ctx, repository.Rating{
+			PostID: post, RaterPubkey: rater, AuthorPubkey: "author",
+			Agreement: agreement, Quality: 0.5, CreatedAt: ts,
+		}); err != nil {
+			t.Fatalf("Save(%s, %s): %v", post, rater, err)
+		}
+	}
+	statsFor := func(rater string) map[string]repository.CoRatingStat {
+		t.Helper()
+		rows, err := store.Ratings().CoRatedStats(ctx, rater)
+		if err != nil {
+			t.Fatalf("CoRatedStats(%s): %v", rater, err)
+		}
+		out := map[string]repository.CoRatingStat{}
+		for _, row := range rows {
+			out[row.Partner] = row
+		}
+		return out
+	}
+
+	// alice and bob co-rate p1 on the same side: one fact, no conflict.
+	rate("p1", "alice", 1, 100)
+	rate("p1", "bob", 1, 101)
+	if got := statsFor("alice")["bob"]; got.CoRated != 1 || got.Conflicts != 0 {
+		t.Fatalf("after co-rating p1: %+v, want 1 co-rated, 0 conflicts", got)
+	}
+
+	// Bob changes his mind on p1: the fact flips, the count does not grow.
+	rate("p1", "bob", -1, 150)
+	if got := statsFor("alice")["bob"]; got.CoRated != 1 || got.Conflicts != 1 {
+		t.Fatalf("after bob's re-rating: %+v, want still 1 co-rated, conflict flipped to 1", got)
+	}
+
+	// A neutral stance conflicts with nothing, whichever side holds it.
+	rate("p2", "alice", 0, 200)
+	rate("p2", "bob", -1, 201)
+	if got := statsFor("bob")["alice"]; got.CoRated != 2 || got.Conflicts != 1 {
+		t.Fatalf("after the neutral p2: %+v, want 2 co-rated, still 1 conflict", got)
+	}
+
+	// The pair is symmetric -- whichever leg the read plugs, same counts.
+	a, b := statsFor("alice")["bob"], statsFor("bob")["alice"]
+	if a.CoRated != b.CoRated || a.Conflicts != b.Conflicts {
+		t.Fatalf("pair not symmetric: from alice %+v, from bob %+v", a, b)
+	}
+	// A stranger to the pair has no rows.
+	if _, ok := statsFor("carol")["alice"]; ok {
+		t.Fatal("carol never co-rated: no row expected")
+	}
+}
+
+// TestCoRatings_RebuildEqualsIncremental is the derivability proof: the
+// legs table carries nothing the ratings table doesn't, so the one-shot
+// rebuild from ratings must reproduce exactly what continuous ingest
+// maintained.
+func TestCoRatings_RebuildEqualsIncremental(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+
+	for _, p := range []string{"p1", "p2", "p3"} {
+		if err := store.Notes().Save(ctx, testNoteByAuthor(p, "author", 100)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rate := func(post, rater string, agreement float64, ts int64) {
+		t.Helper()
+		if err := store.Ratings().Save(ctx, repository.Rating{
+			PostID: post, RaterPubkey: rater, AuthorPubkey: "author",
+			Agreement: agreement, Quality: 0.5, CreatedAt: ts,
+		}); err != nil {
+			t.Fatalf("Save(%s, %s): %v", post, rater, err)
+		}
+	}
+	rate("p1", "alice", 1, 100)
+	rate("p1", "bob", -1, 101)
+	rate("p2", "alice", 1, 102)
+	rate("p2", "bob", 1, 103)
+	rate("p3", "carol", 1, 104)
+	rate("p3", "alice", -1, 105)
+	rate("p1", "carol", 0, 106)
+
+	beforeA, err := store.Ratings().CoRatedStats(ctx, "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Ratings().RebuildCoRatings(ctx); err != nil {
+		t.Fatalf("RebuildCoRatings: %v", err)
+	}
+	afterA, err := store.Ratings().CoRatedStats(ctx, "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(beforeA) != len(afterA) {
+		t.Fatalf("rebuild changed the pair count: before %v, after %v", beforeA, afterA)
+	}
+	for i := range beforeA {
+		if beforeA[i] != afterA[i] {
+			t.Errorf("rebuild drifted: before %+v, after %+v", beforeA[i], afterA[i])
+		}
 	}
 }

@@ -1,0 +1,94 @@
+{
+  "turn": 12,
+  "time": "2026-10-26T05:32:09.499875532+01:00",
+  "personas": [
+    {
+      "name": "alice",
+      "feedTopIds": [
+        "0faa5f5bfd00bc421c32eda269f4c3f74691e923390ca30202659063bff803a9",
+        "b638a603fc1f46e2ff2ad36e78e93e4537928e95fd27848cfbb614c7a4269cf2",
+        "4c42806e04eb9e568a8cbe2888c948bfb06fb8ca3acfc9801cc5a672707337bc",
+        "ba957dd3b2f4f54519ae1e7fca1268e0c36d165d9ad058d47cd4f0345398c34b",
+        "ac7a7e2369370dfe2ab588cf3b2a5b73ee9769a1ab340cb8beb7463b7f69fca1",
+        "e3175561397499006899a5e13d83c0f37af16c7ab2fc2c6f0b25451abe53bf86",
+        "da51fc185adc48d789416c6a85293efbb0c1c25f3bd919028c6998e95c14e4fd"
+      ],
+      "composedTag": "go",
+      "notificationBacklog": 0,
+      "lastAction": "post.create"
+    },
+    {
+      "name": "bob",
+      "feedTopIds": [
+        "4c42806e04eb9e568a8cbe2888c948bfb06fb8ca3acfc9801cc5a672707337bc",
+        "b638a603fc1f46e2ff2ad36e78e93e4537928e95fd27848cfbb614c7a4269cf2",
+        "0faa5f5bfd00bc421c32eda269f4c3f74691e923390ca30202659063bff803a9",
+        "ba957dd3b2f4f54519ae1e7fca1268e0c36d165d9ad058d47cd4f0345398c34b",
+        "da51fc185adc48d789416c6a85293efbb0c1c25f3bd919028c6998e95c14e4fd",
+        "e3175561397499006899a5e13d83c0f37af16c7ab2fc2c6f0b25451abe53bf86",
+        "ac7a7e2369370dfe2ab588cf3b2a5b73ee9769a1ab340cb8beb7463b7f69fca1"
+      ],
+      "composedTag": "go",
+      "notificationBacklog": 0,
+      "lastAction": "post.create"
+    },
+    {
+      "name": "carol",
+      "feedTopIds": [
+        "da51fc185adc48d789416c6a85293efbb0c1c25f3bd919028c6998e95c14e4fd",
+        "b638a603fc1f46e2ff2ad36e78e93e4537928e95fd27848cfbb614c7a4269cf2",
+        "0faa5f5bfd00bc421c32eda269f4c3f74691e923390ca30202659063bff803a9",
+        "4c42806e04eb9e568a8cbe2888c948bfb06fb8ca3acfc9801cc5a672707337bc",
+        "ba957dd3b2f4f54519ae1e7fca1268e0c36d165d9ad058d47cd4f0345398c34b",
+        "e3175561397499006899a5e13d83c0f37af16c7ab2fc2c6f0b25451abe53bf86",
+        "ac7a7e2369370dfe2ab588cf3b2a5b73ee9769a1ab340cb8beb7463b7f69fca1"
+      ],
+      "composedTag": "go",
+      "notificationBacklog": 0,
+      "lastAction": "post.create"
+    },
+    {
+      "name": "dave",
+      "feedTopIds": [
+        "b638a603fc1f46e2ff2ad36e78e93e4537928e95fd27848cfbb614c7a4269cf2",
+        "0faa5f5bfd00bc421c32eda269f4c3f74691e923390ca30202659063bff803a9",
+        "4c42806e04eb9e568a8cbe2888c948bfb06fb8ca3acfc9801cc5a672707337bc",
+        "ba957dd3b2f4f54519ae1e7fca1268e0c36d165d9ad058d47cd4f0345398c34b",
+        "e3175561397499006899a5e13d83c0f37af16c7ab2fc2c6f0b25451abe53bf86",
+        "ac7a7e2369370dfe2ab588cf3b2a5b73ee9769a1ab340cb8beb7463b7f69fca1",
+        "da51fc185adc48d789416c6a85293efbb0c1c25f3bd919028c6998e95c14e4fd"
+      ],
+      "composedTag": "go",
+      "notificationBacklog": 0,
+      "lastAction": "post.create"
+    },
+    {
+      "name": "erin",
+      "feedTopIds": [
+        "b1122a2487729f69fe1b8165f754d5e58fe774613cc15a85b7898c829e78599b",
+        "64ca1335e902c74f6e78482a96e91d52df7ea2cc0eceadf06c4d9d39c47b25c6",
+        "7b5c416285f77e29f4342de1e38e7727bbc13c345e97497055970640352ee864",
+        "8838454b1016bf7b82fb99ca505eddf747b93325b0da5cf4a3c43a97e4b58061",
+        "bcb27cb45fb13ea02bce073eb2501292d0bea367a5b67d77e38e578e6178a5b1"
+      ],
+      "composedTag": "rust",
+      "notificationBacklog": 0,
+      "lastAction": "post.create"
+    },
+    {
+      "name": "frank",
+      "feedTopIds": [
+        "ba957dd3b2f4f54519ae1e7fca1268e0c36d165d9ad058d47cd4f0345398c34b",
+        "b638a603fc1f46e2ff2ad36e78e93e4537928e95fd27848cfbb614c7a4269cf2",
+        "0faa5f5bfd00bc421c32eda269f4c3f74691e923390ca30202659063bff803a9",
+        "4c42806e04eb9e568a8cbe2888c948bfb06fb8ca3acfc9801cc5a672707337bc",
+        "da51fc185adc48d789416c6a85293efbb0c1c25f3bd919028c6998e95c14e4fd",
+        "e3175561397499006899a5e13d83c0f37af16c7ab2fc2c6f0b25451abe53bf86",
+        "ac7a7e2369370dfe2ab588cf3b2a5b73ee9769a1ab340cb8beb7463b7f69fca1"
+      ],
+      "composedTag": "go",
+      "notificationBacklog": 0,
+      "lastAction": "post.create"
+    }
+  ]
+}

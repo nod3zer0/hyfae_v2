@@ -39,7 +39,7 @@ func (q *Queries) DeleteSelfRating(ctx context.Context, arg DeleteSelfRatingPara
 }
 
 const loadPeerMatrix = `-- name: LoadPeerMatrix :many
-SELECT tag, sender_id, target_id, score FROM wot_peers
+SELECT tag, sender_id, target_id, r, w FROM wot_peers
 `
 
 func (q *Queries) LoadPeerMatrix(ctx context.Context) ([]WotPeer, error) {
@@ -55,7 +55,8 @@ func (q *Queries) LoadPeerMatrix(ctx context.Context) ([]WotPeer, error) {
 			&i.Tag,
 			&i.SenderID,
 			&i.TargetID,
-			&i.Score,
+			&i.R,
+			&i.W,
 		); err != nil {
 			return nil, err
 		}
@@ -71,11 +72,52 @@ func (q *Queries) LoadPeerMatrix(ctx context.Context) ([]WotPeer, error) {
 }
 
 const loadSelfVector = `-- name: LoadSelfVector :many
-SELECT tag, target_id, score FROM wot_self
+SELECT tag, target_id, r, w FROM wot_self
 `
 
-func (q *Queries) LoadSelfVector(ctx context.Context) ([]WotSelf, error) {
+type LoadSelfVectorRow struct {
+	Tag      string
+	TargetID string
+	R        float64
+	W        float64
+}
+
+func (q *Queries) LoadSelfVector(ctx context.Context) ([]LoadSelfVectorRow, error) {
 	rows, err := q.db.QueryContext(ctx, loadSelfVector)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LoadSelfVectorRow{}
+	for rows.Next() {
+		var i LoadSelfVectorRow
+		if err := rows.Scan(
+			&i.Tag,
+			&i.TargetID,
+			&i.R,
+			&i.W,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const loadSelfVectorStamped = `-- name: LoadSelfVectorStamped :many
+SELECT tag, target_id, r, w, materialized_at FROM wot_self
+`
+
+// The cold path (wot.Rehydrate) replays cells with their write stamps
+// intact so forgetting keeps counting across restarts (ticket 08).
+func (q *Queries) LoadSelfVectorStamped(ctx context.Context) ([]WotSelf, error) {
+	rows, err := q.db.QueryContext(ctx, loadSelfVectorStamped)
 	if err != nil {
 		return nil, err
 	}
@@ -83,7 +125,13 @@ func (q *Queries) LoadSelfVector(ctx context.Context) ([]WotSelf, error) {
 	items := []WotSelf{}
 	for rows.Next() {
 		var i WotSelf
-		if err := rows.Scan(&i.Tag, &i.TargetID, &i.Score); err != nil {
+		if err := rows.Scan(
+			&i.Tag,
+			&i.TargetID,
+			&i.R,
+			&i.W,
+			&i.MaterializedAt,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -98,16 +146,17 @@ func (q *Queries) LoadSelfVector(ctx context.Context) ([]WotSelf, error) {
 }
 
 const savePeerRating = `-- name: SavePeerRating :exec
-INSERT INTO wot_peers (tag, sender_id, target_id, score)
-VALUES (?, ?, ?, ?)
-ON CONFLICT(tag, sender_id, target_id) DO UPDATE SET score = excluded.score
+INSERT INTO wot_peers (tag, sender_id, target_id, r, w)
+VALUES (?, ?, ?, ?, ?)
+ON CONFLICT(tag, sender_id, target_id) DO UPDATE SET r = excluded.r, w = excluded.w
 `
 
 type SavePeerRatingParams struct {
 	Tag      string
 	SenderID string
 	TargetID string
-	Score    float64
+	R        float64
+	W        float64
 }
 
 func (q *Queries) SavePeerRating(ctx context.Context, arg SavePeerRatingParams) error {
@@ -115,24 +164,37 @@ func (q *Queries) SavePeerRating(ctx context.Context, arg SavePeerRatingParams) 
 		arg.Tag,
 		arg.SenderID,
 		arg.TargetID,
-		arg.Score,
+		arg.R,
+		arg.W,
 	)
 	return err
 }
 
 const saveSelfRating = `-- name: SaveSelfRating :exec
-INSERT INTO wot_self (tag, target_id, score)
-VALUES (?, ?, ?)
-ON CONFLICT(tag, target_id) DO UPDATE SET score = excluded.score
+INSERT INTO wot_self (tag, target_id, r, w, materialized_at)
+VALUES (?, ?, ?, ?, ?)
+ON CONFLICT(tag, target_id) DO UPDATE SET
+    r = excluded.r, w = excluded.w, materialized_at = excluded.materialized_at
 `
 
 type SaveSelfRatingParams struct {
-	Tag      string
-	TargetID string
-	Score    float64
+	Tag            string
+	TargetID       string
+	R              float64
+	W              float64
+	MaterializedAt int64
 }
 
+// The caller stamps explicitly (module clock), never SQL-server time:
+// fake-clock tests and the hyfsim's accelerated clock must keep the
+// stamp in the same timeline as the events being aggregated.
 func (q *Queries) SaveSelfRating(ctx context.Context, arg SaveSelfRatingParams) error {
-	_, err := q.db.ExecContext(ctx, saveSelfRating, arg.Tag, arg.TargetID, arg.Score)
+	_, err := q.db.ExecContext(ctx, saveSelfRating,
+		arg.Tag,
+		arg.TargetID,
+		arg.R,
+		arg.W,
+		arg.MaterializedAt,
+	)
 	return err
 }

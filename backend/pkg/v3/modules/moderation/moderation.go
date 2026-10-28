@@ -5,19 +5,25 @@
 // flagging the same way any other trust signal is — flags from people
 // you trust affect what you see, flags from strangers don't.
 //
-// The tally is weighted, not counted. A labeler at or above
-// flagThreshold applies a label outright (the pre-ticket-02 behavior);
-// below it, labels accumulate per (post, value) with weight, and the
-// accumulated tally decides the tier: applied (at/above
-// flagThreshold), prompt (at/above promptThreshold — the middle tier,
-// rendered as the agree/disagree question with the flag count), or
-// invisible. Weight is the flagger's overall WoT trust plus their
-// accrued flagging-trust (this node's own and its trusted friends'
-// agree/disagree votes on their past flags, the distributed
-// collaborative scoring the ticket decided), plus benefit of the doubt:
-// unscored people inside the follow graph get a small nonzero weight
+// The tally is fused evidence, not a weighted vote (ticket 05): one
+// flag is one unit of testimony that the post carries the value,
+// discounted by this node's trust opinion of the flagger (Def 14.6 —
+// the overall/flagging-trust max shrunk with the per-value axis at 0.7
+// and the moderated post's domain axis at 0.5, whole opinions mixed),
+// fused across flaggers by Thm-12.2 count addition per (post, value).
+// The fused opinion's projected probability decides the tier: applied
+// (at/above labelApplyP — "confidently carries the value"), prompt
+// (at/above labelPromptP — the middle tier, rendered as the
+// agree/disagree question with the flag count), or invisible. The trust
+// opinion is overall WoT trust or accrued flagging-trust (this node's
+// own and its trusted friends' agree/disagree votes on their past
+// flags, the distributed collaborative scoring the ticket decided),
+// whichever carries more belief, plus benefit of the doubt: a wholly
+// unscored flagger inside the follow graph contributes pseudo-evidence
 // scaled by graph distance (closer = heavier — a lone friend-of-friend
-// flag never applies a label, three of them reach the prompt tier).
+// flag stays invisible, three of them reach the prompt tier). Strangers
+// contribute nothing: consensus outside the graph never outranks this
+// node's own reading.
 //
 // The personal mute set (block-and-report ticket 01, mute.go) rides
 // this module: moderation.mute/unmute/mutes ops over a
@@ -61,7 +67,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"strings"
 	"sync"
 	"time"
@@ -109,69 +114,60 @@ func validNamespace(ns string) bool {
 	return labels.ValidNamespace(ns)
 }
 
-// flagThreshold is the trust score at and above which a labeler's flag
-// counts as trusted for this node's reads: the same 0.1 the WoT engine
-// itself uses to prune negligible edges (wot.DefaultConfig's Threshold),
-// so a flag from someone the engine already considers noise is noise
-// here too. A single flag at or above it applies a label outright — the
-// pre-ticket-02 rule, preserved.
-const flagThreshold = 0.1
-
-// promptThreshold is the weighted-tally floor of the middle tier: a
-// (post, value) tally below flagThreshold but at or above this surfaces
-// as the interactive agree/disagree prompt. Sits between one
-// friend-of-friend flag (graphDistanceWeight/2 = 0.015, invisible) and
-// three of them (0.045, prompted) — the two anchors the ticket's
-// benefit-of-the-doubt decision names.
-const promptThreshold = 0.03
-
-// graphDistanceWeight is the benefit-of-the-doubt weight a wholly
-// unscored flagger inside the follow graph contributes per flag,
-// divided by their graph distance (1 = direct follow, 2 =
-// friend-of-friend). One direct follow's lone flag (0.03) reaches the
-// prompt tier; one friend-of-friend's (0.015) stays invisible; three
-// friend-of-friends (0.045) prompt.
-const graphDistanceWeight = 0.03
-
-// voteTrustStep is how far one agree/disagree vote moves the flagger's
-// accrued flagging-trust, clamped to [0, 1]. A flagger starts unscored
-// (0, pruned by the WoT engine's own threshold rule); two agrees put
-// them at 0.4, past flagThreshold on the accrual axis alone.
-const voteTrustStep = 0.2
-
-// voteSkillStep is how far one cast vote accrues to the VOTER's own
-// judgment-skill axes: voting is practice and practice earns — the
-// "everyone who votes accrues judgment skill, skill and not
-// reputation" rule made arithmetical (ADR 0030). Positive-only, always
-// agree or disagree alike: a wrong call costs nothing but the missing
-// upside, so dissent is never punished twice, and the penalty side of
-// a verdict stays where it belongs — on the flagger's score.
-const voteSkillStep = 0.1
-
-// domainBlendWeight is how much the post-tag domain axis counts when
-// the tally blends a flagger's general weight with their topical
-// position (wot.Blend's shrinkage weight — softer than the value
-// axis's 0.7 on purpose: a post's primary tag is one coarse signal
-// about which domain a flag exercised judgment in, so it discounts the
-// general figure rather than overwriting it).
-const domainBlendWeight = 0.5
-
-// foreignVoteScale scales a foreign voter's word on this node's
-// accrual of the flagger's trust. The existing gate decides whether
-// the vote counts at all (a voter below flagThreshold is noise,
-// discarded); this decides how far a counted vote moves the needle —
-// a barely-trusted friend's verdict lands half a step, a fully
-// trusted one's the whole step. A stranger's consensus never outranks
-// the node's own reading of the flagger.
-func foreignVoteScale(voterTrust float64) float64 {
-	if voterTrust > 1 {
-		voterTrust = 1
-	}
-	if voterTrust < 0 {
-		voterTrust = 0
-	}
-	return 0.5 + voterTrust/2
-}
+// The label tiers are two cuts on the fused opinion's projected
+// probability (ticket 05's surviving knobs — the old flagThreshold,
+// promptThreshold, graphDistanceWeight, voteTrustStep/voteSkillStep,
+// and foreignVoteScale retired with the weighted tally).
+const (
+	// labelApplyP is the apply cut: the label is read as confidently
+	// carrying the value. One strongly trusted flagger's discounted
+	// flag lands exactly here (override-strength trust at lean 0.9,
+	// ⟨bT 0.6, dT 1/15, uT 1/3⟩: the lone flag fuses to P = 0.6), and
+	// corroborating weaker carriers reach it as evidence mass adds.
+	labelApplyP = 0.6
+	// labelPromptP is the interactive middle tier's floor. Anchored by
+	// the ticket's benefit-of-the-doubt fixtures under fusion: one
+	// unscored direct follow's flag (pseudo-evidence 0.3, P = 1.3/2.3 ≈
+	// 0.565) prompts; one friend-of-friend's alone (0.15, P = 1.15/2.15
+	// ≈ 0.535) stays invisible; three friends-of-friends (0.45, P =
+	// 1.45/2.45 ≈ 0.592) prompt.
+	labelPromptP = 0.55
+	// benefitOfDoubtMass is the pseudo-evidence a wholly unscored
+	// in-graph flagger's flag contributes per flag, divided by graph
+	// distance (1 = direct follow, 2 = friend-of-friend) — the old
+	// graphDistanceWeight as evidence mass, sized so the anchors on
+	// labelPromptP survive Thm-12.2 accumulation. Fires only when NO
+	// trust evidence about the flagger exists anywhere; a scored weak
+	// opinion is real testimony and never gets floored up to this.
+	benefitOfDoubtMass = 0.3
+	// flagEvidenceMass is the testimony one flag carries — one
+	// assertion, one evidence unit (ticket 01's per-rating unit, flag
+	// side). Trusting a flagger fully cannot inflate it past a unit
+	// (Def 14.6 never returns more mass than was reported), so "one
+	// trusted flag applies" means the fused draft lands on the apply
+	// cut, not on fabricated certainty.
+	flagEvidenceMass = 1.0
+	// voteEvidenceMass is the testimony one agree/disagree vote adds to
+	// the flagger's accrual axes — Dirichlet accrual replaces the old
+	// voteTrustStep lean steps. The marginal P gain per vote shrinks as
+	// the mass grows (P = (n+1)/(n+2) for n straight agrees, so a wrong
+	// early call costs real earned ground to undo), which is the
+	// anti-gamification behavior the old [0,1] clamp faked.
+	voteEvidenceMass = 1.0
+	// voteSkillMass is the practice testimony one cast vote adds to the
+	// VOTER's own judgment-skill axes, positive-only, agree or disagree
+	// alike — the "everyone who votes accrues judgment skill, skill and
+	// not reputation" rule (ADR 0030), the old voteSkillStep. Half a
+	// flagged-side unit: the verdict's weight belongs on the flagger.
+	voteSkillMass = 0.5
+	// domainBlendWeight is how much the post-tag domain axis pulls the
+	// opinion mix when the tally blends a flagger's general position
+	// with their topical one — whole opinions now, softer than the
+	// value axis's 0.7 on purpose: a post's primary tag is one coarse
+	// signal about which domain a flag exercised judgment in, so it
+	// discounts the general figure rather than overwriting it.
+	domainBlendWeight = 0.5
+)
 
 // The flagging-trust axes, persisted in the WoT self vector under
 // reserved tags so no schema migration is needed (the ticket's minimal
@@ -305,7 +301,10 @@ type Moderation struct {
 // moderation never imports rating's package (post's labelDetacher and
 // aliasQuerier seams' pattern).
 type trustSharer interface {
-	ApplyTaggedTrust(ctx context.Context, tag, target string, score float64) error
+	// ApplyTaggedEvidence is the accrual write (ticket 05): moderation's
+	// votes carry real (r, w) counts, and the live engine sync,
+	// persistence, and debounced share keep riding the sibling seam.
+	ApplyTaggedEvidence(ctx context.Context, tag, target string, ev wot.Evidence) error
 }
 
 func (*Moderation) HyfaeModule() module.ModuleInfo {
@@ -420,11 +419,12 @@ type TrustedLabel struct {
 // full weight, classified into a tier. The render tiers (wayfinder
 // ticket 02): applied labels act (blur, hide, detach, badge); prompt
 // labels surface the agree/disagree question with the flag count; a
-// tally below promptThreshold is invisible and never appears here.
+// tally below labelPromptP is invisible and never appears here.
 type AppliedLabel struct {
 	Namespace string `json:"namespace"`
 	Value     string `json:"value"`
-	// Tally is the sum of every carrier's weight.
+	// Tally is the fused label opinion's projected probability (P) —
+	// was the sum of every carrier's weight, before ticket 05's fusion.
 	Tally float64 `json:"tally"`
 	// FlagCount is how many labelers currently carry this value.
 	FlagCount int `json:"flagCount"`
@@ -732,7 +732,7 @@ func (m *Moderation) handlePostLabels(ctx context.Context, req PostLabelsRequest
 	for _, row := range tallies {
 		if appliesTally(row) {
 			out.Applied = append(out.Applied, row.applied)
-		} else if row.applied.Tally >= promptThreshold {
+		} else if row.applied.Tally >= labelPromptP {
 			out.Prompt = append(out.Prompt, row.applied)
 		}
 	}
@@ -765,7 +765,7 @@ func (m *Moderation) handlePostLabelsBatch(ctx context.Context, req PostLabelsBa
 			for _, row := range tallies {
 				if appliesTally(row) {
 					item.Applied = append(item.Applied, row.applied)
-				} else if row.applied.Tally >= promptThreshold {
+				} else if row.applied.Tally >= labelPromptP {
 					item.Prompt = append(item.Prompt, row.applied)
 				}
 			}
@@ -779,20 +779,29 @@ func (m *Moderation) handlePostLabelsBatch(ctx context.Context, req PostLabelsBa
 // tally total, the flag count, the author's self-label marker, and
 // whether any carrier cleared flagThreshold on raw trust (the outright
 // apply of the preserved pre-ticket-02 rule).
+// tallyRow is one (namespace, value) tally: the fused label opinion's
+// evidence counts the label loop accumulates, projected into the
+// wire's Tally (P) when the read returns (ticket 05 — Tally was the
+// sum of weights; it is the projected probability of the fused
+// opinion now).
 type tallyRow struct {
-	applied           AppliedLabel
-	anyTrustedCarrier bool
+	applied  AppliedLabel
+	evidence wot.Evidence
 }
 
 // appliesTally is the apply rule — the one decision point every reader
 // shares, so the wire and the feed can never disagree about what
-// "applied" means: a single trusted carrier applies outright (the
-// pre-ticket-02 rule, preserved), else the accumulated weighted vote
-// must itself reach flagThreshold. A poster's own-content claim applies
-// without trust — the content-warning use is the author marking their
-// own work, not a moderation judgment.
+// "applied" means: the fused label opinion reads "confidently carries
+// the value" — P at or above labelApplyP. The old anyTrustedCarrier
+// shortcut (one trusted flagger applying against a thin tally) fell
+// out of the fusion: a trusted flagger's discounted flag is real
+// evidence toward the very opinion everyone else's flag fuses into, no
+// separate rule needed — the ticket-03 trusted-dissenter argument in
+// moderation's setting. A poster's own-content claim applies without
+// trust — the content-warning use is the author marking their own
+// work, not a moderation judgment.
 func appliesTally(row *tallyRow) bool {
-	return row.anyTrustedCarrier || row.applied.Tally >= flagThreshold || row.applied.SelfLabel
+	return row.applied.Tally >= labelApplyP || row.applied.SelfLabel
 }
 
 // tallyLabels is the single weighted-vote pass both readers share —
@@ -841,9 +850,9 @@ func (m *Moderation) tallyLabelsWith(ctx context.Context, engine *wot.WoTEngine,
 		} else {
 			score = 1
 		}
-		weight := m.labelWeight(engine, graph, l, score, author, postTag)
+		contrib, weight := m.labelContribution(engine, graph, l, author, postTag)
 		tl := TrustedLabel{PostLabel: l, FlaggerTrust: score, Weight: weight}
-		if score >= flagThreshold {
+		if l.LabelerPubkey == m.self || carriesBelief(engine, l.LabelerPubkey) {
 			trusted = append(trusted, tl)
 		} else {
 			untrusted = append(untrusted, tl)
@@ -855,14 +864,14 @@ func (m *Moderation) tallyLabelsWith(ctx context.Context, engine *wot.WoTEngine,
 			row = &tallyRow{applied: AppliedLabel{Namespace: l.Namespace, Value: l.Value}}
 			tallies[key] = row
 		}
-		row.applied.Tally += weight
+		row.evidence = row.evidence.Add(contrib)
 		row.applied.FlagCount++
 		if l.LabelerPubkey == author && author != "" {
 			row.applied.SelfLabel = true
 		}
-		if score >= flagThreshold {
-			row.anyTrustedCarrier = true
-		}
+	}
+	for _, row := range tallies {
+		row.applied.Tally = row.evidence.P()
 	}
 	return tallies, trusted, untrusted, nil
 }
@@ -883,80 +892,96 @@ func (m *Moderation) postPrimaryTag(ctx context.Context, postID string) string {
 	return n.Tags[0]
 }
 
-// labelWeight is one labeler's full weight for one label: the maximum
-// of their overall WoT trust and their accrued flagging-trust (this
-// node's own and its trusted friends' past votes on their flags),
-// blended — not stacked — with their value-specific flagging-trust via
-// the same Bayesian shrinkage wot.Blend gives the fn: expertise axes
-// (ticket 05's answer 2, the refinement ticket 02's raw add was waiting
-// for: specific value evidence pulls the weight toward itself at 0.7,
-// the global flagging-trust prior carries as value evidence thins,
-// and neither can double-count the other), blended again — at the
-// softer domainBlendWeight — with their judgment in the moderated
-// post's topical domain (the flag:tag/<tag> axis: agreement with a
-// flagger discounts later dissent in that domain, disagreement
-// discounts later agreement, absence leaves the general figure alone
-// — per-domain distrust made arithmetical, ADR 0030's "skill and not
-// reputation"), plus the follow graph's benefit of the doubt for a
-// wholly unscored in-graph flagger — graph distance scaled, closer
-// heavier. The viewer's own labels weight at 1, and the post author's
-// own-content claims weight at 1 (the self-label rule); everything is
-// clamped to [0, 1] so no combination of boosts can manufacture more
-// than one person's full trust.
-func (m *Moderation) labelWeight(engine *wot.WoTEngine, graph map[string]int, l repository.PostLabel, overall float64, author, postTag string) float64 {
-	if l.LabelerPubkey == m.self {
-		return 1
+// labelContribution is one labeler's evidence toward one (post, value)
+// label, ticket 05's replacement for the weighted vote: their flag —
+// one flagEvidenceMass assertion that the post carries the value —
+// discounted by this node's trust opinion of their flagging judgment
+// (Def 14.6), with the returned weight kept for the mod panel's "how
+// much did this labeler's word count" read. The trust opinion is the
+// higher-belief of their overall WoT position and their accrued
+// flagging-trust (this node's own and its trusted friends' past votes
+// on their flags), shrunk with the value-specific axis at 0.7 (the
+// wot.ExpertiseScore pairing), then with their judgment in the
+// moderated post's topical domain at domainBlendWeight (flag:tag/<tag>
+// — agreement with a flagger prices later dissent in that domain,
+// disagreement prices later agreement, absence leaves the general
+// figure alone: per-domain distrust made arithmetical, ADR 0030's
+// "skill and not reputation"). The blend speaks whole opinions now —
+// componentwise mix, belief/disbelief/uncertainty all carried — so a
+// thin specific position pulls toward itself as its mass thickens and
+// no axis double-counts another, the old scalar blend's one weighted
+// opinion. The viewer's own labels and the post author's own-content
+// claims are full undiscounted assertions; a wholly unscored in-graph
+// flagger gets the follow graph's benefit of the doubt as
+// pseudo-evidence, heavier closer; outside the graph, nothing —
+// consensus from strangers never outranks this node's own reading.
+func (m *Moderation) labelContribution(engine *wot.WoTEngine, graph map[string]int, l repository.PostLabel, author, postTag string) (wot.Evidence, float64) {
+	if l.LabelerPubkey == m.self || (author != "" && l.LabelerPubkey == author) {
+		return wot.Evidence{R: flagEvidenceMass}, 1
 	}
-	// The author self-labeling their own post: weight 1 for the
-	// own-content values, whatever a viewer thinks of them — the
-	// content-warning use. (Off-topic self-labels never reach here;
-	// handleFlag rejects them at write time.)
-	if author != "" && l.LabelerPubkey == author {
-		return 1
+	// The general position: the more assertive of overall trust and the
+	// accrued flag axis (the old max — an accrued standing overrides a
+	// weak general read, never stacks with it).
+	bT, dT, uT, found := fusedOpinion(engine, "", l.LabelerPubkey)
+	if fb, fd, fu, fFound := fusedOpinion(engine, trustTag, l.LabelerPubkey); fFound && (!found || fb+wot.BaseRate*fu > bT+wot.BaseRate*uT) {
+		bT, dT, uT, found = fb, fd, fu, true
 	}
-	// The global position: overall WoT trust, or accrued flagging-trust
-	// when that is higher — the max the tally has always taken. Present
-	// when either scale actually scored this flagger (the flag axis
-	// reports absence for a wholly unscored flagger; overall trust of 0
-	// from a scored vouch is a real opinion of "noise").
-	global, globalFound := overall, overall > 0
-	if flagTrust, ok := engine.GetScore(trustTag, l.LabelerPubkey); ok {
-		globalFound = true
-		if flagTrust > global {
-			global = flagTrust
+	// The value-specific shrinkage: 0.7 toward the flag:<value> opinion
+	// when it exists, the general figure whole when it doesn't.
+	if vb, vd, vu, vFound := fusedOpinion(engine, fmt.Sprintf(valueTrustFmt, l.Value), l.LabelerPubkey); vFound {
+		if found {
+			bT, dT, uT = 0.3*bT+0.7*vb, 0.3*dT+0.7*vd, 0.3*uT+0.7*vu
+		} else {
+			bT, dT, uT, found = vb, vd, vu, true
 		}
 	}
-	// The shrinkage blend with the value-specific axis: the ticket's
-	// answer 2 names the flag / flag:<value> pair as the two scales the
-	// blend combines (0.7 on the specific side, mirroring
-	// wot.ExpertiseScore's own weight).
-	valueTrust, valueFound := engine.GetScore(fmt.Sprintf(valueTrustFmt, l.Value), l.LabelerPubkey)
-	w, wFound := wot.Blend(global, globalFound, valueTrust, valueFound, 0.7)
-	// The domain leg: judgment is topical. The flagger's accrued
-	// standing in the moderated post's domain shrinks (or carries) the
-	// general figure — a flagger voted down about spiders keeps full
-	// weight on politics. No row for this domain leaves the general
-	// figure untouched; the graph-distance fallback below only fires
-	// when the blend holds no evidence at all.
+	// The domain leg, softer: judgment is topical, but a post's primary
+	// tag is one coarse signal of the domain the flag judged in.
 	if postTag != "" {
-		if domainTrust, ok := engine.GetScore(tagAxis(postTag), l.LabelerPubkey); ok {
-			w, wFound = wot.Blend(w, wFound, domainTrust, true, domainBlendWeight)
+		if gb, gd, gu, gFound := fusedOpinion(engine, tagAxis(postTag), l.LabelerPubkey); gFound {
+			if found {
+				w := domainBlendWeight
+				bT, dT, uT = (1-w)*bT+w*gb, (1-w)*dT+w*gd, (1-w)*uT+w*gu
+			} else {
+				bT, dT, uT, found = gb, gd, gu, true
+			}
 		}
 	}
-	if w == 0 {
+	if !found {
 		// Benefit of the doubt: an unscored flagger inside the follow
-		// graph still carries small weight, heavier the closer they are.
+		// graph contributes small pseudo-evidence, heavier the closer —
+		// real distrust evidence (a scored opinion of noise) never gets
+		// floored up to this.
 		if dist, in := graph[l.LabelerPubkey]; in && dist > 0 {
-			w = graphDistanceWeight / float64(dist)
+			return wot.Evidence{R: benefitOfDoubtMass / float64(dist)}, benefitOfDoubtMass / float64(dist)
 		}
+		return wot.Evidence{}, 0
 	}
-	if w < 0 {
-		w = 0
+	return wot.DiscountOpinion(bT, dT, uT, wot.Evidence{R: flagEvidenceMass}), bT
+}
+
+// fusedOpinion reads one (axis, target) position from the engine as a
+// full opinion. GetOpinion's (P, u) recovers b exactly — P = b + a·u
+// under the engine's single base rate — so nothing is lost by not
+// exporting the counts.
+func fusedOpinion(engine *wot.WoTEngine, tag, nodeID string) (b, d, u float64, found bool) {
+	p, u, ok := engine.GetOpinion(tag, nodeID)
+	if !ok {
+		return 0, 0, 0, false
 	}
-	if w > 1 {
-		w = 1
-	}
-	return w
+	b = p - wot.BaseRate*u
+	return b, 1 - u - b, u, true
+}
+
+// carriesBelief reports whether this node's fused overall opinion of
+// nodeID holds any belief mass — the trusted/untrusted split's rule
+// after ticket 05 retired flagThreshold: under fusion a labeler's flag
+// counts at all exactly when bT > 0 (belief mass in the discount pulls
+// the label above the base rate), and a stranger or pure-distrust
+// opinion (bT = 0) never does.
+func carriesBelief(engine *wot.WoTEngine, nodeID string) bool {
+	p, u, found := engine.GetOpinion("", nodeID)
+	return found && p > wot.BaseRate*u
 }
 
 // followGraph computes the viewer's follow graph distances out to two
@@ -1028,9 +1053,11 @@ func (m *Moderation) handleFriendFlags(ctx context.Context, req FriendFlagsReque
 			if l.LabelerPubkey == m.self {
 				continue
 			}
-			score, found := engine.GetScore("", l.LabelerPubkey)
-			if !found || score < flagThreshold {
-				continue // a stranger's or distrusted labeler's flag never surfaces here
+			// A stranger's or distrusted labeler's flag never surfaces here
+			// — belief mass in the viewer's fused opinion of the labeler is
+			// exactly what lets their testimony move a read (ticket 05).
+			if !carriesBelief(engine, l.LabelerPubkey) {
+				continue
 			}
 			out.Flags = append(out.Flags, FriendFlag{
 				FriendPubkey:  f.PeerPubkey,
@@ -1103,12 +1130,12 @@ func (m *Moderation) handleVote(ctx context.Context, req VoteRequest) (VoteRespo
 		// The vote still counts locally — publish failure never discards
 		// the user's decision, the same successful-but-unpublished rule
 		// every write op here carries.
-		if err := m.applyVote(ctx, evt, 1); err != nil {
+		if err := m.applyVote(ctx, evt, voteEvidenceFor(req.Agree)); err != nil {
 			return VoteResponse{}, err
 		}
 		return VoteResponse{Published: false, FlaggerTrust: m.currentFlagTrust(ctx, req.Labeler)}, nil
 	}
-	if err := m.applyVote(ctx, evt, 1); err != nil {
+	if err := m.applyVote(ctx, evt, voteEvidenceFor(req.Agree)); err != nil {
 		return VoteResponse{}, err
 	}
 	return VoteResponse{Published: true, FlaggerTrust: m.currentFlagTrust(ctx, req.Labeler)}, nil
@@ -1119,23 +1146,32 @@ type voteVerdict struct {
 	Agree bool `json:"agree"`
 }
 
+// voteEvidenceFor is one vote's testimony shape (ticket 05): agreeing
+// is r-evidence on the flagger, disagreeing is w-evidence to the same
+// mass — real Dirichlet accrual replacing the old additive lean step.
+func voteEvidenceFor(agree bool) wot.Evidence {
+	if agree {
+		return wot.Evidence{R: voteEvidenceMass}
+	}
+	return wot.Evidence{W: voteEvidenceMass}
+}
+
 // applyVote applies one vote event's effects locally: the flagger's
-// flagging-trust moves on all three axes — overall, value, and the
+// flagging-trust accrues on all three axes — overall, value, and the
 // moderated post's topical domain (per-domain distrust: being voted
 // down about spiders prices one's spider judgment, not one's politics)
 // — and on agree the voter's own label row lands too (the label applies
-// for the voter). The voter accrues judgment skill on their own axes on
-// their own node: every vote cast, agree or disagree alike, lifts the
-// voter's flag / flag:<value> / flag:tag/<tag> standing a voteSkillStep
-// (positive-only — voting is practice, and practice earns; the penalty
-// side of a verdict stays on the flagger). Shared by handleVote (this
-// node's own vote, applied unconditionally at scale 1) and the vote
-// subscription (a foreign vote, applied only when this node trusts the
-// voter, scaled by that trust — the distributed half: every node
-// accrues its own flagging-trust view from the votes it sees, gated
-// and weighted by its own trust in the voter, the same gatekeeping
-// philosophy IngestBulk applies to trust gossip).
-func (m *Moderation) applyVote(ctx context.Context, evt nostr.Event, scale float64) error {
+// for the voter). delta is the evidence this node credits the vote
+// with: full voteEvidenceFor mass for this node's own vote, the vote
+// discounted by this node's trust opinion of the voter for a foreign
+// one (Def 14.6 — the old flagThreshold gate and foreignVoteScale
+// curve retired; a stranger the discount zeroes never lands). The
+// voter accrues judgment skill on their own axes on their own node
+// only: every vote cast, agree or disagree alike, adds voteSkillMass
+// of positive testimony to the voter's flag / flag:<value> /
+// flag:tag/<tag> standing (voting is practice, and practice earns;
+// the penalty side of a verdict stays on the flagger).
+func (m *Moderation) applyVote(ctx context.Context, evt nostr.Event, delta wot.Evidence) error {
 	var verdict voteVerdict
 	if err := json.Unmarshal([]byte(evt.Content), &verdict); err != nil {
 		return fmt.Errorf("moderation: parse vote: %w", err)
@@ -1160,21 +1196,18 @@ func (m *Moderation) applyVote(ctx context.Context, evt nostr.Event, scale float
 		return nil // malformed, nothing usable
 	}
 
-	step := voteTrustStep * scale
-	if !verdict.Agree {
-		step = -step
-	}
-	if err := m.adjustFlagTrust(ctx, labeler, trustTag, step); err != nil {
+	if err := m.adjustFlagTrust(ctx, labeler, trustTag, delta); err != nil {
 		return err
 	}
-	if err := m.adjustFlagTrust(ctx, labeler, fmt.Sprintf(valueTrustFmt, value), step); err != nil {
+	if err := m.adjustFlagTrust(ctx, labeler, fmt.Sprintf(valueTrustFmt, value), delta); err != nil {
 		return err
 	}
 	// The domain leg of the flagger's accrual, keyed to the moderated
-	// post's primary tag — the axis labelWeight's domain blend reads.
+	// post's primary tag — the axis labelContribution's domain blend
+	// reads.
 	postTag := m.postPrimaryTag(ctx, postID)
 	if postTag != "" {
-		if err := m.adjustFlagTrust(ctx, labeler, tagAxis(postTag), step); err != nil {
+		if err := m.adjustFlagTrust(ctx, labeler, tagAxis(postTag), delta); err != nil {
 			return err
 		}
 	}
@@ -1183,15 +1216,16 @@ func (m *Moderation) applyVote(ctx context.Context, evt nostr.Event, scale float
 	// the voter's behalf. Ships outward later through the ordinary
 	// self-vector share, so a well-calibrated voter's word about a
 	// domain gains weight where they are trusted.
+	skill := wot.Evidence{R: voteSkillMass}
 	if evt.PubKey == m.self {
-		if err := m.adjustFlagTrust(ctx, evt.PubKey, trustTag, voteSkillStep); err != nil {
+		if err := m.adjustFlagTrust(ctx, evt.PubKey, trustTag, skill); err != nil {
 			return err
 		}
-		if err := m.adjustFlagTrust(ctx, evt.PubKey, fmt.Sprintf(valueTrustFmt, value), voteSkillStep); err != nil {
+		if err := m.adjustFlagTrust(ctx, evt.PubKey, fmt.Sprintf(valueTrustFmt, value), skill); err != nil {
 			return err
 		}
 		if postTag != "" {
-			if err := m.adjustFlagTrust(ctx, evt.PubKey, tagAxis(postTag), voteSkillStep); err != nil {
+			if err := m.adjustFlagTrust(ctx, evt.PubKey, tagAxis(postTag), skill); err != nil {
 				return err
 			}
 		}
@@ -1216,35 +1250,37 @@ func (m *Moderation) applyVote(ctx context.Context, evt nostr.Event, scale float
 	return nil
 }
 
-// adjustFlagTrust moves one flagging-trust axis by step, clamped to
-// [0, 1] and persisted in the WoT self vector so it survives restarts
-// and rehydrates into every read. Below the engine's own pruning
-// threshold (0.1) the write prunes to nothing — the same rule the whole
-// self vector follows. The write itself routes through rating's live
-// seam when the sibling is provisioned (trustSharer): the live engine
-// stays in sync and the debounced trust-share broadcast fires, so a
-// vote's movement reaches friends and followers the way a rating's
-// does (the broadcast is change-triggered only — accrual written off
-// the live path would sit unrouted in the store until some unrelated
-// change re-fires it). Without rating, the direct store write keeps
-// accrual working locally, unshipped until the next broadcast.
-func (m *Moderation) adjustFlagTrust(ctx context.Context, flagger, tag string, step float64) error {
-	if m.wotStore == nil {
+// adjustFlagTrust adds one vote's evidence to one flagging-trust axis
+// and persists it in the WoT self vector so it survives restarts and
+// rehydrates into every read. This is Dirichlet accrual (ticket 05),
+// the old additive lean step retired: an agree's r and a disagree's w
+// ADD to the stored counts, so the marginal P gain per vote shrinks as
+// the mass thickens (the [0,1] clamp the old step needed is a property
+// of the Beta lens now), and an agree-then-disagree history reads
+// honestly contested — {r: 1, w: 1}, P at the base rate under real
+// mass — never the clamped-zero "absence" the lean read fabricated.
+// The write routes through rating's live evidence seam when the
+// sibling is provisioned (trustSharer): the live engine stays in sync
+// and the debounced trust-share broadcast fires, so a vote's movement
+// reaches friends and followers the way a rating's does (the broadcast
+// is change-triggered only — accrual written off the live path would
+// sit unrouted in the store until some unrelated change re-fires it).
+// Without rating, the direct store write keeps accrual working
+// locally, unshipped until the next broadcast.
+func (m *Moderation) adjustFlagTrust(ctx context.Context, flagger, tag string, delta wot.Evidence) error {
+	if m.wotStore == nil || delta.Mass() == 0 {
 		return nil
 	}
-	current := 0.0
 	engine, err := wot.Rehydrate(ctx, m.wotStore)
 	if err != nil {
 		return fmt.Errorf("moderation: rehydrate trust graph: %w", err)
 	}
-	if score, ok := engine.GetScore(tag, flagger); ok {
-		current = score
-	}
-	next := math.Max(0, math.Min(1, current+step))
+	current, _ := engine.GetSelfEvidence(tag, flagger)
+	next := current.Add(delta)
 	if m.trust != nil {
-		return m.trust.ApplyTaggedTrust(ctx, tag, flagger, next)
+		return m.trust.ApplyTaggedEvidence(ctx, tag, flagger, next)
 	}
-	return m.wotStore.SaveSelfRating(ctx, tag, flagger, next)
+	return m.wotStore.SaveSelfRating(ctx, tag, flagger, next, time.Now())
 }
 
 // currentFlagTrust reads the flagger's overall flagging-trust axis.
@@ -1403,20 +1439,32 @@ func (m *Moderation) Subscriptions() []module.Subscription {
 				if evt.PubKey == m.self {
 					return nil
 				}
-				// A foreign vote's accrual is gated on this node's trust in
-				// the voter — distributed collaborative scoring with local
-				// trust gating, the IngestBulk philosophy — and scaled by
-				// it once counted: a barely-trusted voter's verdict moves
-				// the flagger half as far as a fully trusted one's.
+				// A foreign vote accrues on this node as the voter's unit
+				// verdict discounted by this node's fused trust opinion
+				// of the voter — distributed collaborative scoring with
+				// local trust gating, the IngestBulk philosophy. The old
+				// flagThreshold floor and foreignVoteScale curve retired
+				// (ticket 05): discounting is the gate-flavored scaling
+				// all at once — a stranger (bT = 0) contributes exactly
+				// nothing and a barely-trusted voter's record lands
+				// proportionally thin, and the engine's own mass prune
+				// drops whatever stays below real mass.
 				engine, err := wot.Rehydrate(ctx, m.wotStore)
 				if err != nil {
 					return err
 				}
-				score, ok := engine.GetScore("", evt.PubKey)
-				if !ok || score < flagThreshold {
-					return nil
+				p, u, found := engine.GetOpinion("", evt.PubKey)
+				if !found {
+					return nil // stranger or pure distrust: bT = 0, the discount zeroes it anyway
 				}
-				return m.applyVote(ctx, *evt, foreignVoteScale(score))
+				var verdict voteVerdict
+				_ = json.Unmarshal([]byte(evt.Content), &verdict)
+				bT := p - wot.BaseRate*u
+				delta := wot.DiscountOpinion(bT, 1-u-bT, u, voteEvidenceFor(verdict.Agree))
+				if delta.Mass() == 0 {
+					return nil // pure-distrust voter: nothing accrues, not even their label row
+				}
+				return m.applyVote(ctx, *evt, delta)
 			},
 		},
 		m.muteSubscription(),

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 	"testing"
 
 	"github.com/nbd-wtf/go-nostr"
@@ -364,14 +365,15 @@ func TestComment_CanBeRatedExactlyLikeAPostWithNoChangesToRating(t *testing.T) {
 
 	var rated rating.RateResponse
 	carol.handle(t, "rating", "rate", rating.RateRequest{PostID: commented.Comment.ID, Quality: 0.9}, &rated)
-	if rated.UpdatedTrust["golang"] != 0.9 {
-		t.Fatalf("UpdatedTrust = %+v, want bob (the commenter) credited 0.9 under golang, the root's own tag", rated.UpdatedTrust)
+	// One rating of quality 0.9 → evidence (0.9, 0.1); P = 1.9/3 (ADR 0038).
+	if math.Abs(rated.UpdatedTrust["golang"]-1.9/3) > 1e-9 {
+		t.Fatalf("UpdatedTrust = %+v, want bob (the commenter) credited P=1.9/3 under golang, the root's own tag", rated.UpdatedTrust)
 	}
 
 	var trust rating.TrustResponse
 	carol.handle(t, "rating", "trust", rating.TrustRequest{Tag: "golang", Person: bob.pubkey()}, &trust)
-	if !trust.Found || trust.Score != 0.9 {
-		t.Fatalf("carol's trust in bob = %+v, want found=true score=0.9", trust)
+	if !trust.Found || math.Abs(trust.Score-1.9/3) > 1e-9 {
+		t.Fatalf("carol's trust in bob = %+v, want found=true score≈1.9/3", trust)
 	}
 }
 

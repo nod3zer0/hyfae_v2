@@ -146,7 +146,11 @@ func (m *Moderation) handlePersonFlags(ctx context.Context, req PersonFlagsReque
 			score = 1
 		}
 		tl := TrustedPersonLabel{PersonLabel: l, FlaggerTrust: score}
-		if score >= flagThreshold {
+		// The split's rule after ticket 05 retired flagThreshold: a
+		// person flag counts for this viewer exactly when their fused
+		// opinion carries belief mass (their testimony would move a
+		// read), which for the self is true by construction.
+		if l.LabelerPubkey == m.self || carriesBelief(engine, l.LabelerPubkey) {
 			out.Trusted = append(out.Trusted, tl)
 		} else {
 			out.Untrusted = append(out.Untrusted, tl)

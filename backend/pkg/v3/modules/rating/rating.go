@@ -189,6 +189,7 @@ func (r *Rating) Provision(ctx module.Context) error {
 	}
 
 	st.engine = wot.NewWoTEngine(wot.DefaultConfig())
+	st.engine.SetNow(func() time.Time { return Now() })
 	if st.wotStore != nil {
 		// Rehydrate in one call: the self vector is loaded and
 		// materialised before the peer matrix is ingested (IngestBulk's
@@ -201,6 +202,10 @@ func (r *Rating) Provision(ctx module.Context) error {
 		if err != nil {
 			return fmt.Errorf("rating: rehydrate trust graph: %w", err)
 		}
+		// One clock across engine, store stamps, and recompute horizons
+		// (ticket 08): the closure dispatches dynamically so a test
+		// rebinding Now advances an engine Provision built earlier.
+		engine.SetNow(func() time.Time { return Now() })
 		st.engine = engine
 	}
 
@@ -232,15 +237,15 @@ func (r *Rating) Validate() error {
 	return nil
 }
 
-// applyTrustLocked writes score to both the live engine and its persisted
-// backing store, without rematerializing the score cache — callers
-// updating several targets in one logical operation (handleRate's
+// applyTrustLocked writes evidence to both the live engine and its
+// persisted backing store, without rematerializing the score cache —
+// callers updating several targets in one logical operation (handleRate's
 // per-tag loop) call RecalculateScores themselves, once, after the last
 // write, instead of paying its full O(self-vector-size) cost per tag.
 // Callers must hold mutateMu.
-func (r *Rating) applyTrustLocked(ctx context.Context, st state, tag, target string, score float64) error {
-	st.engine.SetSelf(tag, target, score)
-	return st.wotStore.SaveSelfRating(ctx, tag, target, score)
+func (r *Rating) applyTrustLocked(ctx context.Context, st state, tag, target string, ev wot.Evidence) error {
+	st.engine.SetSelf(tag, target, ev)
+	return st.wotStore.SaveSelfRating(ctx, tag, target, ev, Now())
 }
 
 // applyTrust is applyTrustLocked for a single-target update, acquiring
@@ -248,10 +253,10 @@ func (r *Rating) applyTrustLocked(ctx context.Context, st state, tag, target str
 // the dispute penalty both want. Schedules a debounced trust-share
 // broadcast: this node's self vector just changed, and friends only ever
 // learn that from us.
-func (r *Rating) applyTrust(ctx context.Context, st state, tag, target string, score float64) error {
+func (r *Rating) applyTrust(ctx context.Context, st state, tag, target string, ev wot.Evidence) error {
 	r.mutateMu.Lock()
 	defer r.mutateMu.Unlock()
-	if err := r.applyTrustLocked(ctx, st, tag, target, score); err != nil {
+	if err := r.applyTrustLocked(ctx, st, tag, target, ev); err != nil {
 		return err
 	}
 	st.engine.RecalculateScores()
@@ -326,13 +331,27 @@ func (r *Rating) broadcastTrustShare(ctx context.Context) {
 		return
 	}
 
-	selfVector, err := st.wotStore.LoadSelfVector(ctx)
+	// The wire carries the vector decayed to send time (ticket 08):
+	// receivers store peer rows without stamps and trust the refresh
+	// cycle, so shipping last-write aggregates verbatim would let a
+	// strong-but-ancient cell read fresh at every receiver. Cells that
+	// decayed to nothing are simply absent — honest, and the receiver's
+	// IngestBulk prunes the rest by its own threshold.
+	stamped, err := st.wotStore.LoadSelfVectorStamped(ctx)
 	if err != nil {
 		return
 	}
-	updates := make(map[string]wot.BulkUpdate, len(selfVector))
-	for tag, targets := range selfVector {
-		updates[tag] = wot.BulkUpdate(targets)
+	now := Now()
+	updates := make(map[string]wot.BulkUpdate)
+	for _, cell := range stamped {
+		ev := wot.Decayed(cell.Ev, cell.MaterializedAt, now)
+		if ev.Mass() < wot.DefaultConfig().Threshold {
+			continue
+		}
+		if updates[cell.Tag] == nil {
+			updates[cell.Tag] = wot.BulkUpdate{}
+		}
+		updates[cell.Tag][cell.Target] = ev
 	}
 	payload, err := json.Marshal(wireTrustShare{Updates: updates})
 	if err != nil {
@@ -500,10 +519,37 @@ type FriendAgreement struct {
 	Trust        float64 `json:"trust"`
 }
 
+// FriendSplit is the per-post badge state beside the agreements list
+// (ticket 09): the reader's own perception of conflict among their
+// friends' real stated stances — fused with trust and dependence
+// discounts (disagreement.go) — read as one of three states. It
+// aggregates nobody's identity away into a prediction: every horn of
+// the fused opinion is traceable to the individually-attributed rows
+// in Agreements, which remain the primary surface.
+type FriendSplit struct {
+	// State is "split" (real conflicting testimony: both horns carry
+	// belief mass), "consensus" (one side dominant), or "thin"
+	// (nobody has spoken yet, or almost). Thresholds in
+	// disagreement.go.
+	State       string  `json:"state"`
+	Belief      float64 `json:"belief"`
+	Disbelief   float64 `json:"disbelief"`
+	Uncertainty float64 `json:"uncertainty"`
+	// DissentersApproving lists friends whose history says they
+	// usually disagree with SELF but who landed on self's side on this
+	// post — the (self, rater) legs' display flavor ("your usual
+	// dissenter approves this"). Display only, never a weight
+	// (decision 11's prohibition).
+	DissentersApproving []string `json:"dissentersApproving,omitempty"`
+}
+
 // FriendAgreementsResponse lists every direct friend who rated the post,
-// most-trusted first.
+// most-trusted first. Split is the fused badge state beside the list —
+// new computation beside it, not inside it (ADR 0009 holds for the
+// list exactly as before).
 type FriendAgreementsResponse struct {
 	Agreements []FriendAgreement `json:"agreements"`
+	Split      *FriendSplit      `json:"split,omitempty"`
 }
 
 // DisputesForPostRequest asks for one post's tag-repair disputes — the
@@ -595,6 +641,17 @@ func (r *Rating) handleGet(ctx context.Context, req GetRequest) (GetResponse, er
 // agreement on a post — ADR 0009: agreement is never derived or estimated
 // for anyone, only ever shown as the real value the person themselves
 // broadcast, ordered (never blended) by how much this node trusts them.
+//
+// The Split field beside the list is this node's OWN reading of where
+// its friends' testimony points (ticket 09): the same real stated
+// values, fused with trust and the co-rating dependence discount into
+// a badge the post view explains AGAINST the list — "these friends,
+// these stances". The ADR's prohibition is why the badge is a state of
+// the reader's perception rather than a number attributed to anyone:
+// it never derives, predicts, or speaks for a friend who did not
+// speak; the list stays untouched so a future reader cannot "improve"
+// the badge into a blend without touching the surface this comment
+// guarantees.
 func (r *Rating) handleFriendAgreements(ctx context.Context, req FriendAgreementsRequest) (FriendAgreementsResponse, error) {
 	st := r.snapshot()
 	post, err := st.notes.Get(ctx, req.PostID)
@@ -624,7 +681,39 @@ func (r *Rating) handleFriendAgreements(ctx context.Context, req FriendAgreement
 		}
 		return out[i].FriendPubkey < out[j].FriendPubkey
 	})
-	return FriendAgreementsResponse{Agreements: out}, nil
+
+	// The legs table read: every speaker's pair stats with every other
+	// speaker (dependence weights), and self's own stats with the
+	// speakers (the flavor leg — never a weight).
+	speakerStats := make(map[string]map[string]repository.CoRatingStat, len(out))
+	for _, s := range out {
+		stats, err := st.ratings.CoRatedStats(ctx, s.FriendPubkey)
+		if err != nil {
+			return FriendAgreementsResponse{}, fmt.Errorf("rating: co-rated stats of %q: %w", s.FriendPubkey, err)
+		}
+		byPartner := make(map[string]repository.CoRatingStat, len(stats))
+		for _, row := range stats {
+			byPartner[row.Partner] = row
+		}
+		speakerStats[s.FriendPubkey] = byPartner
+	}
+
+	fused := fusedFriendStatements(out, speakerStats)
+	b, d, u := fused.Opinion()
+	split := &FriendSplit{State: friendSplitState(b, d, u), Belief: b, Disbelief: d, Uncertainty: u}
+
+	if selfRating, err := st.ratings.Get(ctx, req.PostID, st.self); err == nil {
+		selfStats, err := st.ratings.CoRatedStats(ctx, st.self)
+		if err != nil {
+			return FriendAgreementsResponse{}, fmt.Errorf("rating: co-rated stats of self: %w", err)
+		}
+		byPartner := make(map[string]repository.CoRatingStat, len(selfStats))
+		for _, row := range selfStats {
+			byPartner[row.Partner] = row
+		}
+		split.DissentersApproving = usualDissentersApproving(out, byPartner, selfRating.Agreement, true)
+	}
+	return FriendAgreementsResponse{Agreements: out, Split: split}, nil
 }
 
 // handleDisputesForPost lists one post's tag-repair disputes, most
@@ -715,10 +804,16 @@ func (r *Rating) handleRate(ctx context.Context, req RateRequest) (RateResponse,
 		return RateResponse{}, fmt.Errorf("rating: marshal: %w", err)
 	}
 	evt := nostr.Event{
-		PubKey:    st.self,
-		Kind:      KindRating,
-		Content:   string(payload),
-		CreatedAt: nostr.Now(),
+		PubKey:  st.self,
+		Kind:    KindRating,
+		Content: string(payload),
+		// The event carries the module clock, matching the row below:
+		// FakeNetwork's loopback redelivers this event into this node's
+		// own ratings subscription, and ingestRating rewrites the row's
+		// created_at from the event — a real-clock event would refresh
+		// a fake-clock row mid-test and (in production) nothing depends
+		// on second-level precision either way.
+		CreatedAt: nostr.Timestamp(Now().Unix()),
 	}
 	evt.Tags = append(evt.Tags, nostr.Tag{"e", post.ID}, nostr.Tag{"p", post.Author.Node.Pubkey})
 	for _, tag := range post.Tags {
@@ -734,7 +829,7 @@ func (r *Rating) handleRate(ctx context.Context, req RateRequest) (RateResponse,
 		AuthorPubkey: post.Author.Node.Pubkey,
 		Agreement:    req.Agreement,
 		Quality:      req.Quality,
-		CreatedAt:    time.Now().Unix(),
+		CreatedAt:    Now().Unix(),
 	}
 
 	updated, err := func() (map[string]float64, error) {
@@ -746,15 +841,36 @@ func (r *Rating) handleRate(ctx context.Context, req RateRequest) (RateResponse,
 		}
 
 		updated := make(map[string]float64, len(post.Tags))
+		now := Now()
 		for _, tag := range post.Tags {
-			avg, _, err := st.ratings.AverageQualityForAuthorTag(ctx, st.self, post.Author.Node.Pubkey, tag)
+			compass, err := st.ratings.QualityHistoryForAuthorTag(ctx, st.self, post.Author.Node.Pubkey, tag)
 			if err != nil {
 				return nil, fmt.Errorf("rating: recompute trust for tag %q: %w", tag, err)
 			}
-			if err := r.applyTrustLocked(ctx, st, tag, post.Author.Node.Pubkey, avg); err != nil {
+			// ADR 0038: trust is stored as evidence, not a score — each
+			// rating of quality q adds q to r and (1−q) to w, decayed
+			// per row from its own commit time (ticket 08: the recompute
+			// sums the AGED history, then applyTrust stamps now, and the
+			// lazy-decay equivalence theorem is what makes that loop
+			// exact). Ticket 06: the cell fuses this compass slice with
+			// the author's mechanism-A alignment slice (their prediction
+			// record) by count addition, so neither mechanism's
+			// recompute clobbers the other's evidence. Alignment is
+			// gated to graph members (Q3) — compass trust is self's own
+			// judgement of work self chose to read, legitimate for
+			// anyone.
+			ev := decayedQualityEvidence(compass, now)
+			if st.isGraphMember(ctx, post.Author.Node.Pubkey) {
+				pairs, err := st.ratings.EndorserAlignmentForTag(ctx, post.Author.Node.Pubkey, st.self, tag)
+				if err != nil {
+					return nil, fmt.Errorf("rating: author alignment for tag %q: %w", tag, err)
+				}
+				ev = ev.Add(alignmentEvidence(pairs, now))
+			}
+			if err := r.applyTrustLocked(ctx, st, tag, post.Author.Node.Pubkey, ev); err != nil {
 				return nil, fmt.Errorf("rating: apply trust for tag %q: %w", tag, err)
 			}
-			updated[tag] = avg
+			updated[tag] = ev.P()
 		}
 		// One recalculation for the whole rating, not one per tag: each
 		// call is O(self-vector-size), and a multi-tag post would
@@ -772,7 +888,7 @@ func (r *Rating) handleRate(ctx context.Context, req RateRequest) (RateResponse,
 	// endorsement-derived trust needs recomputing. Logged-not-failed on
 	// error (see recomputeAfterOwnRating) so maintenance can never fail
 	// the user-facing rating op that triggered it.
-	r.recomputeAfterOwnRating(ctx, req.PostID)
+	r.recomputeAfterOwnRating(ctx, req.PostID, post.Tags)
 
 	if err := st.publish.Publish(ctx, evt); err != nil {
 		return RateResponse{Rating: rt, UpdatedTrust: updated, Published: false}, nil
@@ -833,7 +949,15 @@ func (r *Rating) handleSetTrust(ctx context.Context, req SetTrustRequest) (SetTr
 		return SetTrustResponse{}, fmt.Errorf("rating: score must be in [0,1], got %v", req.Score)
 	}
 	st := r.snapshot()
-	if err := r.applyTrust(ctx, st, req.Tag, req.Person, req.Score); err != nil {
+	// ADR 0038: a manual trust setting is pseudo-evidence at the override
+	// strength E — lean t carried by OverrideMass units of testimony.
+	// t = 0 is stated absence (zero mass prunes), matching the old
+	// scalar model where a sub-threshold score wrote nothing.
+	ev := wot.FromLean(req.Score, wot.OverrideMass)
+	if req.Score <= 0 {
+		ev = wot.Evidence{}
+	}
+	if err := r.applyTrust(ctx, st, req.Tag, req.Person, ev); err != nil {
 		return SetTrustResponse{}, fmt.Errorf("rating: set trust: %w", err)
 	}
 	return SetTrustResponse{Score: req.Score}, nil
@@ -865,7 +989,29 @@ func (r *Rating) ApplyLocalTrust(ctx context.Context, target string, score float
 // writer keeps that promise.
 func (r *Rating) ApplyTaggedTrust(ctx context.Context, tag, target string, score float64) error {
 	st := r.snapshot()
-	return r.applyTrust(ctx, st, tag, target, score)
+	// Same pseudo-evidence convention as the manual trust setter (ADR
+	// 0038): score is a lean, carried at the override strength. A lean
+	// of zero is honest absence (zero mass, pruned), not full-mass
+	// distrust — this seam is a LEAN setter, and the clamp-to-0 of a
+	// step-down is the absence of standing, not negative testimony
+	// (accumulated negative evidence arrives as real w, e.g. the
+	// endorsement path's, and keeps its mass).
+	if score <= 0 {
+		return r.applyTrust(ctx, st, tag, target, wot.Evidence{})
+	}
+	return r.applyTrust(ctx, st, tag, target, wot.FromLean(score, wot.OverrideMass))
+}
+
+// ApplyTaggedEvidence is ApplyTaggedTrust for an evidence-bearing
+// write: moderation's and community's vote-driven accruals carry real
+// (r, w) counts now (ticket 05 — a vote is testimony, so an agree adds
+// r and a disagree adds w instead of stepping a lean), and the
+// lean-styled seam cannot carry them without re-rewriting the history.
+// Same live-write path: engine sync, persistence, recalculation, and
+// the debounced trust-share broadcast keep riding it.
+func (r *Rating) ApplyTaggedEvidence(ctx context.Context, tag, target string, ev wot.Evidence) error {
+	st := r.snapshot()
+	return r.applyTrust(ctx, st, tag, target, ev)
 }
 
 func (r *Rating) handleTrust(_ context.Context, req TrustRequest) (TrustResponse, error) {
@@ -924,8 +1070,9 @@ func (r *Rating) handleDispute(ctx context.Context, req DisputeRequest) (Dispute
 }
 
 // handleResolveDispute judges a pending dispute. A resolution of invalid
-// halves the disputer's current trust in the disputed tag
-// (disputePenaltyFactor) — "wrongly disputing one costs the disputer trust
+// halves the disputer's evidence mass in the disputed tag
+// (disputePenaltyFactor, scaling their testimony so uncertainty absorbs
+// the removed belief) — "wrongly disputing one costs the disputer trust
 // in that tag" (ADR 0008). Resolve itself rejects a dispute that isn't
 // currently pending (repository.ErrAlreadyResolved), so resolving twice
 // can never compound the penalty or flip an already-applied verdict
@@ -940,9 +1087,15 @@ func (r *Rating) handleResolveDispute(ctx context.Context, req ResolveDisputeReq
 	}
 
 	if !req.Valid {
-		current, _ := st.engine.GetScore(req.Tag, req.DisputerPubkey)
-		if err := r.applyTrust(ctx, st, req.Tag, req.DisputerPubkey, current*disputePenaltyFactor); err != nil {
-			return ResolveDisputeResponse{}, fmt.Errorf("rating: apply dispute penalty: %w", err)
+		// ADR 0038: the penalty acts on the disputer's testimony, not a
+		// derived score — scaling the evidence mass by the penalty factor
+		// regresses their opinion toward the base rate (uncertainty
+		// absorbs the removed mass), which is the evidence-honest shape
+		// of "costs the disputer trust in that tag."
+		if current, found := st.engine.GetSelfEvidence(req.Tag, req.DisputerPubkey); found {
+			if err := r.applyTrust(ctx, st, req.Tag, req.DisputerPubkey, current.Scale(disputePenaltyFactor)); err != nil {
+				return ResolveDisputeResponse{}, fmt.Errorf("rating: apply dispute penalty: %w", err)
+			}
 		}
 	}
 
@@ -986,9 +1139,7 @@ func (r *Rating) Subscriptions() []module.Subscription {
 			Filter: func(module.Context) nostr.Filter {
 				return nostr.Filter{Kinds: []int{KindRating}}
 			},
-			Handle: func(ctx module.Context, evt *nostr.Event) error {
-				return ingestRating(ctx, evt)
-			},
+			Handle: r.ingestRating,
 		},
 		{
 			Name: "disputes",
@@ -1094,7 +1245,23 @@ func (r *Rating) trustedShareSender(ctx context.Context, st state, sender string
 	return false
 }
 
-func ingestRating(ctx module.Context, evt *nostr.Event) error {
+// ingestRating ingests a foreign rating row from the wire. Beyond the
+// row itself, the rating may complete a mechanism-A (prediction, truth)
+// pair — when the rater is a graph member AND self already judged the
+// same post — so their fused trust is recomputed here exactly as the
+// endorsement path would (ticket 06: an ingested stated judgement is
+// full-mass alignment material the moment it lands). Ratings of posts
+// self never judged skip the recompute: they carry no new alignment
+// material, and an empty-ground-truth recompute would wrongly write an
+// empty cell over rater trust self earned by other means (a manual
+// override, the compass path — the trust-share broadcast test pins
+// exactly that regression). Strangers are gated out (Q3: unconnected
+// accounts earn nothing), and self's own echoing rating events skip
+// the recompute (handleRate already wrote that slice; a "trust in
+// self" prediction record is meaningless). Recompute errors are
+// logged, not returned: the rating row already landed, and maintenance
+// must not fail ingest of it.
+func (r *Rating) ingestRating(ctx module.Context, evt *nostr.Event) error {
 	postTag, authorTag := evt.Tags.Find("e"), evt.Tags.Find("p")
 	if len(postTag) < 2 || len(authorTag) < 2 {
 		return nil // malformed, nothing to record
@@ -1137,6 +1304,24 @@ func ingestRating(ctx module.Context, evt *nostr.Event) error {
 		}); err != nil {
 			return fmt.Errorf("rating: notify post author: %w", err)
 		}
+	}
+
+	st := r.snapshot()
+	if evt.PubKey == st.self || !st.isGraphMember(ctx, evt.PubKey) {
+		return nil
+	}
+	if _, err := st.ratings.Get(ctx, postTag[1], st.self); err != nil {
+		return nil // self never judged this post: no new alignment pair
+	}
+	if st.notes == nil {
+		return nil
+	}
+	note, err := st.notes.Get(ctx, postTag[1])
+	if err != nil {
+		return nil // post unknown here: no tag scope to recompute under
+	}
+	if err := r.recomputeEndorserTrust(ctx, st, evt.PubKey, note.Tags); err != nil {
+		ctx.Log.Error("rating: endorser recompute after ingest", "rater", evt.PubKey, "error", err)
 	}
 	return nil
 }

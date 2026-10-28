@@ -46,6 +46,47 @@ class RatingHistoryItem {
   final String source;
 }
 
+/// The friend-split badge's data (rating.friendAgreements' split
+/// field, subjective-logic ticket 09): the reader's own perception of
+/// conflict among their friends' real stated stances on one post —
+/// fused with trust and the co-rating dependence discount — read as
+/// one of three states, plus the (self, rater) flavor line's material.
+/// Never a prediction of anyone's stance: ADR 0009's individually-
+/// attributed agreements list stays the primary surface, and this
+/// badge explains itself against it.
+class FriendSplit {
+  const FriendSplit({
+    required this.state,
+    required this.dissentersApproving,
+  });
+
+  factory FriendSplit.fromJson(Map<String, Object?> json) {
+    return FriendSplit(
+      state: json['state']?.toString() ?? stateThin,
+      dissentersApproving:
+          (json['dissentersApproving'] as List?)
+              ?.whereType<String>()
+              .toList() ??
+          const [],
+    );
+  }
+
+  /// Backend states (rating.disagreement.go): thin = nobody has spoken
+  /// yet (or almost), consensus = one side dominant, split = real
+  /// conflicting testimony reaching the badge's balance floor.
+  static const String stateThin = 'thin';
+  static const String stateConsensus = 'consensus';
+  static const String stateSplit = 'split';
+
+  final String state;
+
+  /// Pubkeys of friends who usually DISAGREE with self but landed on
+  /// self's side here — the (self, rater) legs' flavor only, never
+  /// weight. Named here means the copy may count them, not that the
+  /// widget should resolve their profiles.
+  final List<String> dissentersApproving;
+}
+
 /// Service for the v3 rating module's post-centric operations.
 ///
 /// The old TrustService spoke the never-existent network.trust.evaluate
@@ -93,6 +134,26 @@ class RatingService {
       agreement: (payload['agreement'] as num?)?.toDouble() ?? 0,
       quality: (payload['quality'] as num?)?.toDouble() ?? 0,
     );
+  }
+
+  /// The friend-split badge for one post (the response's split field;
+  /// the individually-attributed agreements list is deliberately NOT
+  /// read here — the badge is its own small surface). Null when the
+  /// backend carries no badge, so the widget renders nothing rather
+  /// than an empty chip or an error the reader cannot act on.
+  static Future<FriendSplit?> friendSplit({
+    required HyfaeEngine engine,
+    required String postId,
+  }) async {
+    final Map<String, Object?> payload = await EngineHelper.sendQuery(
+      engine: engine,
+      module: BackendEndpoints.ratingModule,
+      operation: BackendEndpoints.ratingFriendAgreements,
+      payload: <String, Object?>{'postId': postId},
+    );
+    final Object? split = payload['split'];
+    if (split is! Map) return null;
+    return FriendSplit.fromJson(split.cast<String, Object?>());
   }
 
   /// This node's own rating history, newest first, optionally filtered

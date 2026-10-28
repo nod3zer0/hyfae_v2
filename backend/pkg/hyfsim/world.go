@@ -56,6 +56,19 @@ type World struct {
 	net      *enginetest.FakeNetwork
 	runDir   string
 
+	// posts, keyed by lowercase persona name, holds this run's created
+	// post ids in creation order — the @by:name scripted-reference
+	// target (resolvePostRef, forcing.go): a script cannot know a post
+	// id ahead of time (it is the event id of a create the script
+	// itself causes), so it names posts by AUTHOR. Every successful
+	// post.create — scripted action, beat, or brain — records here.
+	// In-memory only: on a resume the registry starts empty, so #N
+	// indices refer to posts created since the resume. The scripted
+	// scenario runs this serves never resume (turn-budgeted, minutes
+	// long), and the event log keeps the full create history for any
+	// postmortem that needs the older ids.
+	posts map[string][]string
+
 	// Relay-fabric state (net: relay); all zero on the default
 	// FakeNetwork wire. fabric owns the localrelay hubs,
 	// restoreBootstrap re-arms the internet relay defaults the world
@@ -106,7 +119,17 @@ func NewWorld(cfg *Config, runDir string) (*World, error) {
 	}
 
 	net := &enginetest.FakeNetwork{}
-	w := &World{net: net, runDir: runDir}
+	if !cfg.relayMode() {
+		// Subscriptions-up boot barrier (relay-robustness ticket 04): the
+		// bus has no retention, so a boot-time fan-out reaches only the
+		// engines registered so far and a late persona's missed ancestry
+		// is permanent — the radek artifact's shape. Buffering from here
+		// means the first delivery to any engine happens at ReleaseBoot,
+		// after every persona's engine (and every module subscription
+		// engine.New installed) is on the bus.
+		net.ArmBootBuffer()
+	}
+	w := &World{net: net, runDir: runDir, posts: map[string][]string{}}
 
 	if cfg.relayMode() {
 		fabric, err := startRelayFabric(cfg.relayCount())
@@ -132,6 +155,14 @@ func NewWorld(cfg *Config, runDir string) (*World, error) {
 			net.Register(p.eng)
 		}
 		w.personas = append(w.personas, p)
+	}
+	if !w.relayMode {
+		// Every persona is booted and registered: the barrier's buffered
+		// boot publishes now land on every engine exactly once, and the
+		// wire goes live. NewWorld returning is what "first turn sees a
+		// fully attached bus" means — the driver only acts through a
+		// returned World.
+		net.ReleaseBoot()
 	}
 	return w, nil
 }
@@ -287,10 +318,27 @@ func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork
 	// The pump last: it delivers into a fully provisioned engine, and
 	// its stop closes the persona's network half (subscriptions first,
 	// then the stack's background services) before engine shutdown.
+	// The catchup legs ride the pump's delivery path (simIngest) and the
+	// stack's conn/queue, so they stand after the pump and stop before
+	// it — no sweep mid-query when the subscriptions go away.
 	var stopNet func()
 	if stack != nil {
-		pumpStop := startSimPump(eng, stack, followMod, id.Signer.Pubkey())
+		ingest, pumpStop := startSimPump(eng, stack, followMod, id.Signer.Pubkey())
+		var catchup *simCatchup
+		if !cfg.NoBackfill {
+			catchup, err = standSimCatchup(ingest, stack, store, id.Signer.Pubkey(), id.Signer, cfg)
+			if err != nil {
+				pumpStop()
+				stack.stop()
+				_ = eng.Shutdown(context.Background())
+				store.Close()
+				return nil, err
+			}
+		}
 		stopNet = func() {
+			if catchup != nil {
+				catchup.stop()
+			}
 			pumpStop()
 			stack.stop()
 		}
@@ -413,6 +461,43 @@ func (w *World) personaPubkey(name string) string {
 		}
 	}
 	return ""
+}
+
+// notePost records one created post under its author's persona name.
+// Called from the two posting paths (runTurn's dispatch of post.create,
+// firePostBeat) after a successful create — a failed create never arms
+// a reference, honest as the force-post clock staying success-only.
+func (w *World) notePost(authorName, postID string) {
+	if authorName == "" || postID == "" {
+		return
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.posts == nil {
+		w.posts = map[string][]string{}
+	}
+	w.posts[strings.ToLower(authorName)] = append(w.posts[strings.ToLower(authorName)], postID)
+}
+
+// postBy reports the named persona's recorded post: index -1 (or out of
+// range negative) is the newest, index 0.. is the Nth in creation
+// order. "" for an unknown author or an out-of-range index — the
+// resolver passes a placeholder through untouched, and the request
+// fails honestly at the engine like any other unresolvable reference.
+func (w *World) postBy(authorName string, index int) string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	list := w.posts[strings.ToLower(authorName)]
+	if len(list) == 0 {
+		return ""
+	}
+	if index < 0 {
+		return list[len(list)-1]
+	}
+	if index >= len(list) {
+		return ""
+	}
+	return list[index]
 }
 
 // repairPubkey is personaPubkey's second chance for inputs that are

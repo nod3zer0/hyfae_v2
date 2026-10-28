@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"nod3zer0/hyfae-v2/backend/pkg/hyfsim"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 )
 
 // Fact-check tests (ADR 0034): the observation renders the per-viewer
@@ -28,7 +29,7 @@ import (
 func TestBrain_ObservationRendersCheckMarkers(t *testing.T) {
 	cfg := &hyfsim.Config{
 		TurnInterval: time.Millisecond,
-		MaxTurns:      8,
+		MaxTurns:     8,
 		Personas: []hyfsim.PersonaConfig{
 			{Name: "alice", Card: "a sim test persona"},
 			{Name: "bob", Card: "believer persona", Script: []hyfsim.ScriptedAction{
@@ -80,7 +81,7 @@ func TestBrain_ObservationRendersCheckMarkers(t *testing.T) {
 	// hana's article check: publish, then the note on the post.
 	var pub struct {
 		Revision struct {
-			ID  string `json:"id"`
+			ID   string `json:"id"`
 			DTag string `json:"dTag"`
 		} `json:"revision"`
 	}
@@ -107,13 +108,15 @@ func TestBrain_ObservationRendersCheckMarkers(t *testing.T) {
 
 	// alice's graph: macink is a trusted fact-checking carrier.
 	for _, tag := range []string{"", "fn:fact-checking"} {
-		if err := alice.Store().WoT().SaveSelfRating(ctx, tag, macink.Pubkey(), 0.6); err != nil {
+		if err := alice.Store().WoT().SaveSelfRating(ctx, tag, macink.Pubkey(), wot.FromLean(0.6, wot.OverrideMass), time.Now()); err != nil {
 			t.Fatalf("alice trusts macink (%q): %v", tag, err)
 		}
 	}
 
 	// macink votes both checks valid — his votes federate to alice's
-	// node, where the 0.6 carrier weight makes each tally prominent.
+	// node. Ticket 10 (cross-camp prominent): one camp's word tops out
+	// at PLAIN — alice sees the support, but a single trusted carrier's
+	// agree with no cross-camp supporter pair does not promote.
 	for _, req := range []string{
 		fmt.Sprintf(`{"postId":%q,"target":"note","checkAuthor":%q,"agree":true}`, postID, hana.Pubkey()),
 		fmt.Sprintf(`{"postId":%q,"target":"attachment","checkAuthor":%q,"attacher":%q,"dTag":"atlas","agree":true}`,
@@ -140,7 +143,7 @@ func TestBrain_ObservationRendersCheckMarkers(t *testing.T) {
 		sb.WriteString("\n")
 	}
 	prompt := sb.String()
-	if !strings.Contains(prompt, fmt.Sprintf("[attached check: atlas by hana — your verdict: prominent, revision %s]", pub.Revision.ID)) {
+	if !strings.Contains(prompt, fmt.Sprintf("[attached check: atlas by hana — your verdict: plain, revision %s]", pub.Revision.ID)) {
 		t.Errorf("observation missing the attached-check marker with its revision id (got %s)", prompt)
 	}
 	// The prompt teaches the fork flow: the marker's revision id is
@@ -153,7 +156,7 @@ func TestBrain_ObservationRendersCheckMarkers(t *testing.T) {
 	if !strings.Contains(prompt, "aim at a common source of truth") {
 		t.Errorf("system prompt missing the wiki-as-shared-layer framing")
 	}
-	if !strings.Contains(prompt, `[community checks: hana: "the 5G claim is unsupported" (your verdict: prominent)`) {
+	if !strings.Contains(prompt, `[community checks: hana: "the 5G claim is unsupported" (your verdict: plain)`) {
 		t.Errorf("observation missing the community-check marker (got %s)", prompt)
 	}
 }
@@ -227,7 +230,7 @@ func TestFactChecks_Report(t *testing.T) {
 	// claim post — logged exactly as the driver would log them.
 	var pub struct {
 		Revision struct {
-			ID  string `json:"id"`
+			ID   string `json:"id"`
 			DTag string `json:"dTag"`
 		} `json:"revision"`
 	}
@@ -250,7 +253,7 @@ func TestFactChecks_Report(t *testing.T) {
 	// alice's graph: macink is a trusted carrier (nobody else's graph
 	// rates him) — the two trust graphs the divergence metric needs.
 	for _, tag := range []string{"", "fn:fact-checking"} {
-		if err := alice.Store().WoT().SaveSelfRating(ctx, tag, macink.Pubkey(), 0.6); err != nil {
+		if err := alice.Store().WoT().SaveSelfRating(ctx, tag, macink.Pubkey(), wot.FromLean(0.6, wot.OverrideMass), time.Now()); err != nil {
 			t.Fatalf("alice trusts macink (%q): %v", tag, err)
 		}
 	}
@@ -351,17 +354,19 @@ func TestFactChecks_Report(t *testing.T) {
 	}
 
 	// Divergence: hana's note on the claim post is prominent for its
-	// author (her own check), for its voter (macink's node counts his
-	// own vote at full weight), and for alice (macink's 0.6 carrier
-	// vote in her graph) — but hidden for bob, who trusts none of them.
+	// author (her own check), plain for its voter (macink's node counts
+	// his own vote at full weight, but ticket 10 gates prominent on a
+	// cross-camp supporter pair — one camp's word tops out at plain),
+	// plain for alice (macink's 0.6 carrier vote in her graph, same
+	// gate) — and hidden for bob, who trusts none of them.
 	// Same check, different tiers by trust graph.
 	splits := m.FactChecks.Divergence[claimPostID]
 	if len(splits) != 1 || splits[0].CheckAuthor != "hana" {
 		t.Fatalf("divergence splits = %+v, want hana's single check", splits)
 	}
 	tiers := splits[0].Tiers
-	if tiers["alice"] != "prominent" {
-		t.Errorf("alice's tier = %q, want prominent (she trusts the voter)", tiers["alice"])
+	if tiers["alice"] != "plain" {
+		t.Errorf("alice's tier = %q, want plain (she trusts the voter, but ticket 10's cross-camp gate keeps one camp's word below prominent)", tiers["alice"])
 	}
 	if tiers["bob"] != "hidden" {
 		t.Errorf("bob's tier = %q, want hidden (he trusts nobody involved)", tiers["bob"])

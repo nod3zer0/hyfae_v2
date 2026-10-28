@@ -32,14 +32,19 @@ HAVING COUNT(*) >= ?
 ORDER BY n DESC
 LIMIT ?;
 
--- name: AverageQualityForAuthorTag :one
--- Filters on ratings' own rater_pubkey/author_pubkey (denormalized onto the
--- row already) rather than joining notes for author; notes is only
--- needed to resolve which posts carry tag.
-SELECT AVG(r.quality) AS avg_quality, COUNT(*) AS n
+-- name: QualityHistoryForAuthorTag :many
+-- Ticket 08 replaces the AVG/COUNT summary: forgetting decays each
+-- rating's mass from its own created_at, so the recompute needs the
+-- rows, not the pooled aggregates (the whole history is r = decayed q
+-- sum, w = decayed (1-q) sum - with equal timestamps this collapses
+-- back to avg*n exactly). Filters on ratings' own rater/author pubkey
+-- (denormalized onto the row already) rather than joining notes for
+-- author; notes is only needed to resolve which posts carry tag.
+SELECT r.quality AS quality, r.created_at AS created_at
 FROM ratings r
 JOIN note_tags nt ON nt.note_id = r.post_id
-WHERE r.rater_pubkey = ? AND r.author_pubkey = ? AND nt.tag = ?;
+WHERE r.rater_pubkey = ? AND r.author_pubkey = ? AND nt.tag = ?
+ORDER BY r.created_at ASC;
 
 -- name: RatingSummaryForPost :one
 -- Per-post compass aggregates: the count is how many raters interacted
@@ -73,7 +78,9 @@ SELECT
     r.source,
     r.source_event_id,
     substr(n.content, 1, 140) AS excerpt,
-    (SELECT group_concat(nt.tag, ' ') FROM note_tags nt WHERE nt.note_id = r.post_id) AS tags
+    -- COALESCE+CAST: a tagless rated post group_concats to NULL; CAST
+    -- keeps sqlc's inferred Go type a plain string (bare COALESCE is ANY).
+    CAST(COALESCE((SELECT group_concat(nt.tag, ' ') FROM note_tags nt WHERE nt.note_id = r.post_id), '') AS TEXT) AS tags
 FROM ratings r
 JOIN notes n ON n.id = r.post_id
 WHERE r.rater_pubkey = ? AND (? = '' OR r.author_pubkey = ?)

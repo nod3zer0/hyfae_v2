@@ -1,7 +1,6 @@
 package hyfsim
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"sync"
@@ -13,8 +12,6 @@ import (
 	v3post "nod3zer0/hyfae-v2/backend/pkg/v3/modules/post"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
-
-	"github.com/nbd-wtf/go-nostr"
 )
 
 // This file is the relay-topology spec's D1-D3: the `net: relay` wire.
@@ -191,8 +188,10 @@ func withRelayType(r network.Relay, t network.RelayType) network.Relay {
 // kinds-only-but-graph-planned control REQ (Filter.GraphScoped, ADR 0036:
 // the plan widens to the graph's hubs, the REQ itself stays author-free so
 // strangers' checks still arrive), the one-minute since cutoff separating
-// live tail from history, the shared bounded dedup map, and delivery of the
-// raw signed bytes through DeliverEvent — and drops the app-only parts:
+// live tail from history, and delivery of the raw signed bytes through the
+// simIngest — the shared bounded dedup, the delivery cache the backfill
+// sink reads and replays from (see relaybackfill.go), and DeliverEvent —
+// and drops the app-only parts:
 // the discovery REQ (the sim has no discovery tab) and SeenOn
 // provenance recording (the report never asks which relay served a
 // note).
@@ -213,7 +212,7 @@ func withRelayType(r network.Relay, t network.RelayType) network.Relay {
 // does, and teardown precedes re-stand so two live pumps never share the
 // dedup map. Every relay here is an in-process loopback hub, so a rebuild
 // costs milliseconds and the sim rebuilds per signal where the app debounces.
-func startSimPump(eng *engine.Engine, stack *relayStack, followMod *follow.Follow, self string) (stop func()) {
+func startSimPump(eng *engine.Engine, stack *relayStack, followMod *follow.Follow, self string) (ingest *simIngest, stop func()) {
 	var postKinds, otherKinds []int
 	for _, k := range eng.SubscriptionFilters() {
 		switch k {
@@ -224,8 +223,7 @@ func startSimPump(eng *engine.Engine, stack *relayStack, followMod *follow.Follo
 		}
 	}
 
-	var seenMu sync.Mutex
-	seen := make(map[string]struct{}, 256)
+	ingest = newSimIngest(eng)
 
 	var replanMu sync.Mutex
 	var current []*network.Subscription
@@ -260,25 +258,7 @@ func startSimPump(eng *engine.Engine, stack *relayStack, followMod *follow.Follo
 		for _, sub := range subs {
 			go func(sub *network.Subscription) {
 				for n := range sub.Notes {
-					if n.ID != "" {
-						seenMu.Lock()
-						_, dup := seen[n.ID]
-						if !dup {
-							seen[n.ID] = struct{}{}
-							if len(seen) > 4096 { // the FFI pump's bound: a re-seen note re-delivers harmlessly
-								seen = make(map[string]struct{}, 256)
-							}
-						}
-						seenMu.Unlock()
-						if dup {
-							continue
-						}
-					}
-					var evt nostr.Event
-					if err := json.Unmarshal(n.Raw, &evt); err != nil {
-						continue // not a signed event this engine could dispatch
-					}
-					eng.DeliverEvent(&evt)
+					ingest.deliver(n)
 				}
 			}(sub)
 		}
@@ -311,7 +291,7 @@ func startSimPump(eng *engine.Engine, stack *relayStack, followMod *follow.Follo
 	unhookConvergence := stack.convergence.OnConverged(replan)
 
 	var once sync.Once
-	return func() {
+	return ingest, func() {
 		once.Do(func() {
 			unhook()
 			unhookConvergence()

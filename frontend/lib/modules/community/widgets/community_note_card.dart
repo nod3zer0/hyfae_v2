@@ -135,6 +135,33 @@ class CommunityNoteCard extends ConsumerWidget {
                 ),
               ],
             ),
+            // The author's feedback (subjective-logic ticket 10):
+            // only the backend's author-only field can fill this, so
+            // the line is the author's alone — a small dissenting
+            // contribution shown AS dissent, not averaged away.
+            if (note.dissentersApproving.isNotEmpty) ...<Widget>[
+              SizedBox(height: HyfaeTokens.space2),
+              Row(
+                children: <Widget>[
+                  const Icon(
+                    Icons.handshake_outlined,
+                    size: 14,
+                    color: HyfaeTokens.textSecondary,
+                  ),
+                  SizedBox(width: HyfaeTokens.space2),
+                  Expanded(
+                    child: Text(
+                      AppLocalizations.of(context).checkDissentersApproving(
+                        note.dissentersApproving.length,
+                      ),
+                      style: HyfaeText.caption.copyWith(
+                        color: HyfaeTokens.textSecondary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
             if (note.anchor != null) ...<Widget>[
               SizedBox(height: HyfaeTokens.space2),
               Container(

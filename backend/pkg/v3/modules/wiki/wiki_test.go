@@ -20,6 +20,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 )
 
 // user bundles one identity's engine and store, mirroring the other
@@ -1176,9 +1177,10 @@ func TestWiki_AcceptVersionBumpsAuthorTrust(t *testing.T) {
 		t.Fatal("acceptVersion did not record trust for the revision's author")
 	}
 	// score 4 of 5 maps to (4-1)/4 = 0.75, matching the pre-v3
-	// WotRatingValue slider's semantics.
-	if trust.Score < 0.74 || trust.Score > 0.76 {
-		t.Fatalf("trust score = %v, want 0.75", trust.Score)
+	// WotRatingValue slider's semantics. The write stores that lean at
+	// OverrideMass 4, so the read projects to P = (0.75·4+1)/6 = 4/6.
+	if want := 4.0 / 6.0; trust.Score < want-1e-9 || trust.Score > want+1e-9 {
+		t.Fatalf("trust score = %v, want the projected 4/6 of the 0.75 lean", trust.Score)
 	}
 }
 
@@ -1594,7 +1596,7 @@ func TestWiki_ListRevisionsWidensThinByDTag(t *testing.T) {
 // with no engine wiring.
 func trustFrom(t *testing.T, u *user, target string, score float64) {
 	t.Helper()
-	if err := u.store.WoT().SaveSelfRating(context.Background(), "", target, score); err != nil {
+	if err := u.store.WoT().SaveSelfRating(context.Background(), "", target, wot.FromLean(score, wot.OverrideMass), time.Now()); err != nil {
 		t.Fatalf("SaveSelfRating: %v", err)
 	}
 }
@@ -1638,19 +1640,28 @@ func TestWiki_ResolveCurrentHonorsTrustedEndorser(t *testing.T) {
 	if res := resolve(dave); res.Revision.ID != rev2.Revision.ID || res.Basis != "trusted-endorsement" {
 		t.Fatalf("dave resolved %+v (%s), want rev2 trusted-endorsement", res.Revision.ID, res.Basis)
 	}
-	// No trust rows: neither endorsement is trusted, both revisions sit
-	// at one net endorsement, and the tie breaks to the newest.
-	if res := resolve(frank); res.Revision.ID != rev2.Revision.ID || res.Basis != "global-endorsement" {
-		t.Fatalf("frank resolved %+v (%s), want rev2 global-endorsement", res.Revision.ID, res.Basis)
+	// No trust rows and no endorsements of his own: nobody frank trusts
+	// said anything, so the no-opinion default renders the newest —
+	// the raw net counts the old global fallback ranked by are gone
+	// (ticket 07 flip: was rev2 "global-endorsement" on a 1-1 net tie
+	// broken by recency; same revision, honest basis).
+	if res := resolve(frank); res.Revision.ID != rev2.Revision.ID || res.Basis != "newest" {
+		t.Fatalf("frank resolved %+v (%s), want rev2 newest", res.Revision.ID, res.Basis)
 	}
 }
 
-// TestWiki_ResolveCurrentGlobalFallbackPrefersMostEndorsed pins the
-// cold-start branch: with no trusted endorser, the globally most
-// net-endorsed revision wins over a newer one — and a below-floor
-// trust row is the same as no trust at all (the endorser does not
-// count for that viewer).
-func TestWiki_ResolveCurrentGlobalFallbackPrefersMostEndorsed(t *testing.T) {
+// TestWiki_ResolveCurrentSelfEndorsementOutranksStrangerVolume is the
+// ticket-07 rewrite of what the retired global-fallback test pinned.
+// dave (the viewer) endorses rev2 himself — a full undiscounted
+// assertion, {r:1} → P = 2/3; bob, whom dave trusts at 0.2, endorses
+// rev1 — discounted to {r:0.093} → P ≈ 0.522; eve the stranger's
+// endorsement of rev1 is not testimony at all. Two belief-backed
+// candidates within each other's uncertainty → "contested" with the
+// viewer's own choice on top (was: rev1 by raw net 2-vs-1 on the
+// "global-endorsement" basis, the fifty-strangers-clicks defect this
+// ticket retires — stranger volume now weighs exactly zero, and a
+// 0.2-trusted word is heard in proportion, not floored out).
+func TestWiki_ResolveCurrentSelfEndorsementOutranksStrangerVolume(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	author := newUser(t, net)
 	bob := newUser(t, net)
@@ -1667,21 +1678,32 @@ func TestWiki_ResolveCurrentGlobalFallbackPrefersMostEndorsed(t *testing.T) {
 	eve.handle(t, "endorse", wiki.EndorseRequest{RevisionID: rev1.Revision.ID, Verdict: "endorse"}, &end)
 	dave.handle(t, "endorse", wiki.EndorseRequest{RevisionID: rev2.Revision.ID, Verdict: "endorse"}, &end)
 
-	// dave trusts bob at 0.2 — below the floor, so bob's endorsement is
-	// not trusted and the global branch runs.
+	// dave trusts bob at 0.2 — below the retired floor, but the
+	// discount has no cliff: bob's endorsement is heard at his belief.
 	trustFrom(t, dave, bob.pubkey(), 0.2)
 
 	var res wiki.ResolveCurrentResponse
 	dave.handle(t, "resolveCurrent", wiki.ResolveCurrentRequest{AuthorPubkey: author.pubkey(), DTag: rev1.Revision.DTag}, &res)
-	if res.Revision.ID != rev1.Revision.ID || res.Basis != "global-endorsement" {
-		t.Fatalf("resolved %+v (%s), want rev1 global-endorsement (2 net vs 1)", res.Revision.ID, res.Basis)
+	if res.Revision.ID != rev2.Revision.ID || res.Basis != "contested" {
+		t.Fatalf("resolved %+v (%s), want rev2 contested (was: rev1 global-endorsement on raw net counts)", res.Revision.ID, res.Basis)
+	}
+	if res.ContestedWith == nil || res.ContestedWith.ID != rev1.Revision.ID {
+		t.Fatalf("contestedWith = %+v, want rev1 — bob's discounted endorsement surfaces as the contest, not a silent loss", res.ContestedWith)
 	}
 }
 
-// TestWiki_ResolveCurrentSkipsDebunkedNewest pins the newest branch:
-// with no endorsements at all the newest revision is the viewer's
-// current (the old caller default, now server-side) — but a debunked
-// newest revision never is, while an older non-debunked one exists.
+// TestWiki_ResolveCurrentSkipsDebunkedNewest pins the no-opinion
+// fallback in three acts (ADR 0034's rule, fused):
+//  1. no verdicts at all → the newest revision (the old caller
+//     default, server-side);
+//  2. a debunk from someone the viewer does NOT trust → nothing
+//     changes: a stranger's debunk is not testimony, so raw
+//     net-debunking can no longer demote a revision (ticket 07 flip:
+//     the old count-based skip fired here);
+//  3. the same debunk once the viewer trusts its author → the
+//     debunked newest is skipped for the older un-debunked revision,
+//     the rule's original content preserved under the fused reads
+//     (net-debunked = more disbelief than belief mass).
 func TestWiki_ResolveCurrentSkipsDebunkedNewest(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	author := newUser(t, net)
@@ -1701,12 +1723,151 @@ func TestWiki_ResolveCurrentSkipsDebunkedNewest(t *testing.T) {
 		t.Fatalf("resolved %+v (%s), want rev3 newest before any verdicts", res.Revision.ID, res.Basis)
 	}
 
+	// A stranger's debunk moves nothing (was: rev2 — the raw net
+	// counted bob regardless of who he is to the viewer).
 	var end wiki.EndorseResponse
 	bob.handle(t, "endorse", wiki.EndorseRequest{RevisionID: rev3.Revision.ID, Verdict: "debunk"}, &end)
+	viewer.handle(t, "resolveCurrent", wiki.ResolveCurrentRequest{AuthorPubkey: author.pubkey(), DTag: rev1.Revision.DTag}, &res)
+	if res.Revision.ID != rev3.Revision.ID || res.Basis != "newest" {
+		t.Fatalf("resolved %+v (%s), want rev3 newest — a stranger's debunk is not testimony", res.Revision.ID, res.Basis)
+	}
 
+	// Trusted now: bob's debunk is one discounted unit of disbelief
+	// ({w:0.5} → P = 0.4, net-debunked) and rev3 falls out of the
+	// fallback pick for the older un-debunked rev2.
+	trustFrom(t, viewer, bob.pubkey(), 0.9)
 	viewer.handle(t, "resolveCurrent", wiki.ResolveCurrentRequest{AuthorPubkey: author.pubkey(), DTag: rev1.Revision.DTag}, &res)
 	if res.Revision.ID != rev2.Revision.ID || res.Basis != "newest" {
-		t.Fatalf("resolved %+v (%s), want rev2 newest after rev3's debunk", res.Revision.ID, res.Basis)
+		t.Fatalf("resolved %+v (%s), want rev2 newest once the debunker is trusted", res.Revision.ID, res.Basis)
+	}
+}
+
+// TestWiki_ResolveCurrentWeakEndorserDoesNotOutrankStrongOnes pins
+// ticket 07's first acceptance case: one barely-over-floor endorser
+// of the NEWER revision silently outranked four strong-trust
+// endorsers of the older one under the existential floor; under fused
+// ranking the four are the top candidate (hand-computed: rev1 fuses
+// 4 × 0.9-trust endorsements to {r:2} → P = 0.75, rev2's single
+// 0.5-trust endorsement to {r:0.25} → P = 5/9 ≈ 0.556) — and the
+// residual contest surfaces honestly instead of the weak endorsement
+// vanishing (P gap 0.194 within the combined uncertainty: contested).
+func TestWiki_ResolveCurrentWeakEndorserDoesNotOutrankStrongOnes(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	author := newUser(t, net)
+	weak := newUser(t, net)
+	strong := make([]*user, 4)
+	for i := range strong {
+		strong[i] = newUser(t, net)
+	}
+	viewer := newUser(t, net)
+
+	var rev1, rev2 wiki.PublishResponse
+	author.handle(t, "publish", wiki.PublishRequest{Title: "Atlas", Content: "v1"}, &rev1)
+	time.Sleep(1100 * time.Millisecond)
+	author.handle(t, "publish", wiki.PublishRequest{DTag: rev1.Revision.DTag, Title: "Atlas", Content: "v2"}, &rev2)
+
+	var end wiki.EndorseResponse
+	for _, s := range strong {
+		s.handle(t, "endorse", wiki.EndorseRequest{RevisionID: rev1.Revision.ID, Verdict: "endorse"}, &end)
+		trustFrom(t, viewer, s.pubkey(), 0.9)
+	}
+	// The weak endorser champions the newer revision: exactly the old
+	// floor-existential's outrank scenario.
+	weak.handle(t, "endorse", wiki.EndorseRequest{RevisionID: rev2.Revision.ID, Verdict: "endorse"}, &end)
+	trustFrom(t, viewer, weak.pubkey(), 0.5)
+
+	var res wiki.ResolveCurrentResponse
+	viewer.handle(t, "resolveCurrent", wiki.ResolveCurrentRequest{AuthorPubkey: author.pubkey(), DTag: rev1.Revision.DTag}, &res)
+	if res.Revision.ID != rev1.Revision.ID || res.Basis != "contested" {
+		t.Fatalf("resolved %+v (%s), want rev1 contested (was: rev2 trusted-endorsement — the floor-passing endorser silently won)", res.Revision.ID, res.Basis)
+	}
+	if res.ContestedWith == nil || res.ContestedWith.ID != rev2.Revision.ID {
+		t.Fatalf("contestedWith = %+v, want rev2 — the weak endorsement is heard as a contest, not erased and not obeyed", res.ContestedWith)
+	}
+}
+
+// TestWiki_ResolveCurrentStrangersNeverOutweighTrusted pins ticket
+// 07's second acceptance case — the audit's artifact as a regression
+// test: fifty strangers' clicks must not outweigh two trusted words.
+// Strangers (no trust position) are discounted to NOTHING, so their
+// count is irrelevant at any N; here five strangers champion rev2
+// against two 0.9-trusted endorsers of rev1 (fused {r:1} → P = 2/3 ≥
+// the applied bar) and rev1 resolves honored, "trusted-endorsement".
+func TestWiki_ResolveCurrentStrangersNeverOutweighTrusted(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	author := newUser(t, net)
+	trusted := make([]*user, 2)
+	for i := range trusted {
+		trusted[i] = newUser(t, net)
+	}
+	strangers := make([]*user, 5)
+	for i := range strangers {
+		strangers[i] = newUser(t, net)
+	}
+	viewer := newUser(t, net)
+
+	var rev1, rev2 wiki.PublishResponse
+	author.handle(t, "publish", wiki.PublishRequest{Title: "Atlas", Content: "v1"}, &rev1)
+	time.Sleep(1100 * time.Millisecond)
+	author.handle(t, "publish", wiki.PublishRequest{DTag: rev1.Revision.DTag, Title: "Atlas", Content: "v2"}, &rev2)
+
+	var end wiki.EndorseResponse
+	for _, s := range trusted {
+		s.handle(t, "endorse", wiki.EndorseRequest{RevisionID: rev1.Revision.ID, Verdict: "endorse"}, &end)
+		trustFrom(t, viewer, s.pubkey(), 0.9)
+	}
+	for _, s := range strangers {
+		s.handle(t, "endorse", wiki.EndorseRequest{RevisionID: rev2.Revision.ID, Verdict: "endorse"}, &end)
+	}
+
+	var res wiki.ResolveCurrentResponse
+	viewer.handle(t, "resolveCurrent", wiki.ResolveCurrentRequest{AuthorPubkey: author.pubkey(), DTag: rev1.Revision.DTag}, &res)
+	if res.Revision.ID != rev1.Revision.ID || res.Basis != "trusted-endorsement" {
+		t.Fatalf("resolved %+v (%s), want rev1 trusted-endorsement — stranger volume weighs exactly zero", res.Revision.ID, res.Basis)
+	}
+}
+
+// TestWiki_ResolveCurrentNetZeroEndorseDebunkIsContested pins ticket
+// 07's third acceptance case: two trusted debunks cancelling two
+// trusted endorses on one revision is "contested", not a verdict any
+// rule settled — the old ladder never even saw the debunks (one
+// floor-passing endorse sufficed for trusted-endorsement) and the net
+// read of the same evidence was a recency coin flip. Fused: rev2
+// carries {r:1, w:1} → P = 0.5 at u = 0.5, real mass on both horns
+// of the base rate → contested, with the untouched older revision
+// surfaced as the fallback alternative.
+func TestWiki_ResolveCurrentNetZeroEndorseDebunkIsContested(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	author := newUser(t, net)
+	readers := make([]*user, 4)
+	for i := range readers {
+		readers[i] = newUser(t, net)
+	}
+	viewer := newUser(t, net)
+
+	var rev1, rev2 wiki.PublishResponse
+	author.handle(t, "publish", wiki.PublishRequest{Title: "Atlas", Content: "v1"}, &rev1)
+	time.Sleep(1100 * time.Millisecond)
+	author.handle(t, "publish", wiki.PublishRequest{DTag: rev1.Revision.DTag, Title: "Atlas", Content: "v2"}, &rev2)
+
+	var end wiki.EndorseResponse
+	for _, r := range readers[:2] {
+		r.handle(t, "endorse", wiki.EndorseRequest{RevisionID: rev2.Revision.ID, Verdict: "endorse"}, &end)
+	}
+	for _, r := range readers[2:] {
+		r.handle(t, "endorse", wiki.EndorseRequest{RevisionID: rev2.Revision.ID, Verdict: "debunk"}, &end)
+	}
+	for _, r := range readers {
+		trustFrom(t, viewer, r.pubkey(), 0.9)
+	}
+
+	var res wiki.ResolveCurrentResponse
+	viewer.handle(t, "resolveCurrent", wiki.ResolveCurrentRequest{AuthorPubkey: author.pubkey(), DTag: rev1.Revision.DTag}, &res)
+	if res.Revision.ID != rev2.Revision.ID || res.Basis != "contested" {
+		t.Fatalf("resolved %+v (%s), want rev2 contested (was: trusted-endorsement — the two debunks were invisible)", res.Revision.ID, res.Basis)
+	}
+	if res.ContestedWith == nil || res.ContestedWith.ID != rev1.Revision.ID {
+		t.Fatalf("contestedWith = %+v, want rev1 — the untouched fallback alternative surfaces alongside the conflict", res.ContestedWith)
 	}
 }
 

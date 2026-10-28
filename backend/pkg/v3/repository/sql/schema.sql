@@ -66,10 +66,20 @@ CREATE TABLE IF NOT EXISTS note_embeddings (
     PRIMARY KEY (note_id)
 );
 
+-- Trust is stored as Dirichlet evidence counts (r units positive, w
+-- units negative), never as a score — ADR 0038: writers only ever add
+-- testimony; the opinion ⟨b, d, u⟩ and the projected read P are derived
+-- at compute time with prior weight W = 2.
+-- materialized_at is the write-time stamp the ticket 08 forgetting
+-- operator decays each cell from. Zero (build predating the column)
+-- means the cell predates decay bookkeeping: it reads as ancient
+-- testimony, pruned away on its first rewrite.
 CREATE TABLE IF NOT EXISTS wot_self (
-    tag       TEXT NOT NULL,
-    target_id TEXT NOT NULL,
-    score     REAL NOT NULL,
+    tag            TEXT NOT NULL,
+    target_id      TEXT NOT NULL,
+    r              REAL NOT NULL,
+    w              REAL NOT NULL,
+    materialized_at INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (tag, target_id)
 );
 
@@ -77,7 +87,8 @@ CREATE TABLE IF NOT EXISTS wot_peers (
     tag       TEXT NOT NULL,
     sender_id TEXT NOT NULL,
     target_id TEXT NOT NULL,
-    score     REAL NOT NULL,
+    r         REAL NOT NULL,
+    w         REAL NOT NULL,
     PRIMARY KEY (tag, sender_id, target_id)
 );
 
@@ -112,6 +123,32 @@ CREATE TABLE IF NOT EXISTS ratings (
 -- author_pubkey); the primary key (post_id, rater_pubkey) can't serve a
 -- rater_pubkey-only or rater+author predicate.
 CREATE INDEX IF NOT EXISTS idx_ratings_rater_author ON ratings(rater_pubkey, author_pubkey);
+
+-- Ticket 09's legs table: one co-rating fact per (rater pair, post) --
+-- the shared organ every dependence-weighted consumer reads, differing
+-- only by which legs they plug (rater/rater -> dependence discount in
+-- fusion; author/rater -> author feedback; self/rater -> display flavor
+-- only, never evidence weights). Facts, not a statistic: the sign-
+-- conflict flag of the pair's LATEST agreement stances on this post.
+-- Refreshed on every rating save (Save rewrites the pair's rows for
+-- that post, so a re-rating flips the conflict without double-counting
+-- the co-rating) and fully derivable from ratings via RebuildCoRatings.
+-- rater_a < rater_b lexicographically -- the pair is symmetric.
+CREATE TABLE IF NOT EXISTS co_ratings (
+    rater_a    TEXT    NOT NULL,
+    rater_b    TEXT    NOT NULL,
+    post_id    TEXT    NOT NULL,
+    -- 1 when the two latest stances sit on strictly opposite sides of
+    -- neutral (a.agreement * b.agreement < 0); a 0 stance conflicts
+    -- with nothing.
+    conflict   INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (rater_a, rater_b, post_id)
+);
+
+-- CoRatedStats asks "rater X vs anyone", indexed from either leg.
+CREATE INDEX IF NOT EXISTS idx_co_ratings_a ON co_ratings(rater_a);
+CREATE INDEX IF NOT EXISTS idx_co_ratings_b ON co_ratings(rater_b);
 
 -- A post-to-post reference (shelf-mentions): the mentioning post names
 -- the mentioned post inline (plain, no-stance). One direction per edge.

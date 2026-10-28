@@ -3,6 +3,7 @@ package community_test
 import (
 	"context"
 	"encoding/json"
+	"math"
 	"testing"
 	"time"
 
@@ -275,12 +276,12 @@ func TestCommunity_IngestDropsADTaglessEvent(t *testing.T) {
 // trust, on the viewing node too. The post itself never changes.
 func TestCommunity_CheckVotesTierNotesPerViewer(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
-	alice := newUser(t, net)  // post author
-	bob := newUser(t, net)    // note author: the check
-	carol := newUser(t, net)  // voter dave trusts
-	eve := newUser(t, net)    // voter dave's weight for is pruned away
-	dave := newUser(t, net)   // the viewer
-	frank := newUser(t, net)  // a viewer with no trust at all
+	alice := newUser(t, net) // post author
+	bob := newUser(t, net)   // note author: the check
+	carol := newUser(t, net) // voter dave trusts
+	eve := newUser(t, net)   // voter dave's weight for is pruned away
+	dave := newUser(t, net)  // the viewer
+	frank := newUser(t, net) // a viewer with no trust at all
 
 	postID := publishPost(t, alice, "a claim that needs checking")
 	bob.handle(t, "community", "create", community.CreateRequest{
@@ -291,7 +292,7 @@ func TestCommunity_CheckVotesTierNotesPerViewer(t *testing.T) {
 	// time — it must exist before the vote arrives. The carrier
 	// weight (fn:fact-checking) is read at tally time instead.
 	ctx := context.Background()
-	if err := dave.store.WoT().SaveSelfRating(ctx, "", carol.pubkey(), 0.6); err != nil {
+	if err := dave.store.WoT().SaveSelfRating(ctx, "", carol.pubkey(), wot.FromLean(0.6, wot.OverrideMass), time.Now()); err != nil {
 		t.Fatalf("save overall trust: %v", err)
 	}
 
@@ -316,13 +317,16 @@ func TestCommunity_CheckVotesTierNotesPerViewer(t *testing.T) {
 	}
 
 	// dave trusts carol's fact-checking (0.5, a trusted carrier): the
-	// note lifts from hidden to prominent.
-	if err := dave.store.WoT().SaveSelfRating(ctx, "fn:fact-checking", carol.pubkey(), 0.5); err != nil {
+	// note lifts from hidden — and since ticket 10 tops out at PLAIN:
+	// a single carrier's agree is one camp's word, and prominent now
+	// asks for a cross-camp supporter pair the legs table has not
+	// seen (bridge_test.go pins the pair earning prominent).
+	if err := dave.store.WoT().SaveSelfRating(ctx, "fn:fact-checking", carol.pubkey(), wot.FromLean(0.5, wot.OverrideMass), time.Now()); err != nil {
 		t.Fatalf("save carol's carrier weight: %v", err)
 	}
 	dave.handle(t, "community", "list", community.ListRequest{PostID: postID}, &list)
-	if list.Notes[0].Tier != "prominent" || list.Notes[0].Tally != 0.5 {
-		t.Fatalf("dave's verdict = %+v, want prominent at 0.5", list.Notes[0])
+	if list.Notes[0].Tier != "plain" || list.Notes[0].Tally != 0.5 {
+		t.Fatalf("dave's verdict = %+v, want plain at 0.5 (ticket 10: no cross-camp pair, no prominent)", list.Notes[0])
 	}
 
 	// frank trusts nobody: the same votes leave the note hidden for
@@ -332,37 +336,43 @@ func TestCommunity_CheckVotesTierNotesPerViewer(t *testing.T) {
 		t.Fatalf("frank's verdict = %+v, want hidden at 0 (no trust, no weight)", list.Notes[0])
 	}
 
-	// eve's own vote counts at weight 1 for eve herself.
+	// eve's own vote counts at weight 1 for eve herself — and still no
+	// prominent: eve's is the only positive-weight supporter she sees,
+	// one voice is never a cross-camp pair (ticket 10).
 	eve.handle(t, "community", "list", community.ListRequest{PostID: postID}, &list)
-	if list.Notes[0].Tier != "prominent" || list.Notes[0].Tally != 1 {
-		t.Fatalf("eve's verdict = %+v, want prominent at 1 (own vote, weight 1)", list.Notes[0])
+	if list.Notes[0].Tier != "plain" || list.Notes[0].Tally != 1 {
+		t.Fatalf("eve's verdict = %+v, want plain at 1 (own vote, weight 1, no cross-camp pair)", list.Notes[0])
 	}
 
-	// Accrual on carol's node: her agree moved bob's fn:fact-checking
-	// standing a full step (global and per-tag), and her own skill a
-	// skill step.
+	// Accrual on carol's node (ticket 05's Dirichlet accrual): her agree
+	// adds a full unit on bob's fn:fact-checking standing (global and
+	// per-tag — {r: 1}, P = 2/3) and practice testimony on her own
+	// skill ({r: 0.5}, P = 0.6).
 	engineC, err := wot.Rehydrate(ctx, carol.store.WoT())
 	if err != nil {
 		t.Fatalf("rehydrate carol's graph: %v", err)
 	}
-	if s, _ := engineC.GetScore("fn:fact-checking", bob.pubkey()); s != 0.2 {
-		t.Fatalf("bob's global axis on carol's node = %v, want 0.2", s)
+	if s, _ := engineC.GetScore("fn:fact-checking", bob.pubkey()); math.Abs(s-2.0/3.0) > 1e-9 {
+		t.Fatalf("bob's global axis on carol's node = %v, want P({r: 1}) = 2/3", s)
 	}
-	if s, _ := engineC.GetScore("fn:fact-checking:golang", bob.pubkey()); s != 0.2 {
-		t.Fatalf("bob's per-tag axis on carol's node = %v, want 0.2", s)
+	if s, _ := engineC.GetScore("fn:fact-checking:golang", bob.pubkey()); math.Abs(s-2.0/3.0) > 1e-9 {
+		t.Fatalf("bob's per-tag axis on carol's node = %v, want P({r: 1}) = 2/3", s)
 	}
-	if s, _ := engineC.GetScore("fn:fact-checking", carol.pubkey()); s != 0.1 {
-		t.Fatalf("carol's own skill axis = %v, want 0.1", s)
+	if s, _ := engineC.GetScore("fn:fact-checking", carol.pubkey()); math.Abs(s-0.6) > 1e-9 {
+		t.Fatalf("carol's own skill axis = %v, want P({r: 0.5}) = 0.6", s)
 	}
-	// On dave's node the same vote moved bob a SCALED step: overall
-	// trust 0.6 scales to 0.8, so 0.2*0.8 = 0.16. eve's vote applied
-	// nothing (no overall trust to open the gate).
+	// On dave's node the same vote lands as DISCOUNTED evidence: dave's
+	// overall standing toward carol (FromLean(0.6, 4): ⟨0.4, 4/15, 1/3⟩)
+	// discounts her unit agreement (⟨1/3, 0, 2/3⟩) to b′ = 2/15, u′ =
+	// 13/15 ⇒ r′ = 4/13 → P = 17/30 ≈ 0.5667. eve's vote applied
+	// nothing — no overall trust, the discount zeroes it outright (the
+	// old scaled-step gate retired with ticket 05).
 	engineD, err := wot.Rehydrate(ctx, dave.store.WoT())
 	if err != nil {
 		t.Fatalf("rehydrate dave's graph: %v", err)
 	}
-	if s, _ := engineD.GetScore("fn:fact-checking", bob.pubkey()); s < 0.1599 || s > 0.1601 {
-		t.Fatalf("bob's global axis on dave's node = %v, want 0.16 (scaled by foreign trust)", s)
+	if s, _ := engineD.GetScore("fn:fact-checking", bob.pubkey()); math.Abs(s-17.0/30.0) > 1e-9 {
+		t.Fatalf("bob's global axis on dave's node = %v, want the discounted 17/30 (≈0.5667)", s)
 	}
 
 	// The post itself is untouched (ADR 0034's hard rule): it still
@@ -415,10 +425,10 @@ func TestCommunity_FeedCardCarriesAttachedCheck(t *testing.T) {
 		{frank, 0.6},
 		{gina, 0.7},
 	} {
-		if err := dave.store.WoT().SaveSelfRating(ctx, "", tv.voter.pubkey(), tv.weight); err != nil {
+		if err := dave.store.WoT().SaveSelfRating(ctx, "", tv.voter.pubkey(), wot.FromLean(tv.weight, wot.OverrideMass), time.Now()); err != nil {
 			t.Fatalf("save overall trust: %v", err)
 		}
-		if err := dave.store.WoT().SaveSelfRating(ctx, "fn:fact-checking", tv.voter.pubkey(), tv.weight); err != nil {
+		if err := dave.store.WoT().SaveSelfRating(ctx, "fn:fact-checking", tv.voter.pubkey(), wot.FromLean(tv.weight, wot.OverrideMass), time.Now()); err != nil {
 			t.Fatalf("save carrier weight: %v", err)
 		}
 	}
@@ -446,8 +456,8 @@ func TestCommunity_FeedCardCarriesAttachedCheck(t *testing.T) {
 	if marker.AuthorPubkey != carol.pubkey() || marker.DTag != "atlas" {
 		t.Fatalf("marker names (%s, %s), want carol's atlas", marker.AuthorPubkey, marker.DTag)
 	}
-	if marker.Tier != "prominent" {
-		t.Fatalf("tier = %q, want prominent (frank is a trusted carrier agreeing at 0.6)", marker.Tier)
+	if marker.Tier != "plain" {
+		t.Fatalf("tier = %q, want plain (ticket 10: frank is a trusted carrier at 0.6 but a lone camp, no cross-camp pair)", marker.Tier)
 	}
 	if marker.RevisedAt != 1700000000 {
 		t.Fatalf("revisedAt = %d, want the article's revision time", marker.RevisedAt)
@@ -512,10 +522,10 @@ func TestCommunity_DisagreeSinksAnAttachment(t *testing.T) {
 		{frank, 0.6},
 		{gina, 0.7},
 	} {
-		if err := dave.store.WoT().SaveSelfRating(ctx, "", tv.voter.pubkey(), tv.weight); err != nil {
+		if err := dave.store.WoT().SaveSelfRating(ctx, "", tv.voter.pubkey(), wot.FromLean(tv.weight, wot.OverrideMass), time.Now()); err != nil {
 			t.Fatalf("save overall trust: %v", err)
 		}
-		if err := dave.store.WoT().SaveSelfRating(ctx, "fn:fact-checking", tv.voter.pubkey(), tv.weight); err != nil {
+		if err := dave.store.WoT().SaveSelfRating(ctx, "fn:fact-checking", tv.voter.pubkey(), wot.FromLean(tv.weight, wot.OverrideMass), time.Now()); err != nil {
 			t.Fatalf("save carrier weight: %v", err)
 		}
 	}

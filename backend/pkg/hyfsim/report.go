@@ -500,8 +500,8 @@ func buildMetrics(ctx context.Context, world *World, cfg *Config, runDir string)
 				fmt.Sprintf("%s: load self vector: %v", p.Name, err))
 		} else {
 			for _, byPeer := range vec {
-				for _, score := range byPeer {
-					if math.IsNaN(score) {
+				for _, ev := range byPeer {
+					if math.IsNaN(ev.R) || math.IsNaN(ev.W) {
 						m.Invariants.NanTrust = true
 					}
 				}
@@ -685,7 +685,7 @@ func buildMetrics(ctx context.Context, world *World, cfg *Config, runDir string)
 					if pm.Skill == nil {
 						pm.Skill = map[string]float64{}
 					}
-					pm.Skill[tag] = self
+					pm.Skill[tag] = self.P()
 				}
 			}
 		}

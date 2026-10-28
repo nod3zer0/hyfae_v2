@@ -439,7 +439,11 @@ func (r *Rendezvous) handleContribution(ctx context.Context) (ContributionRespon
 			return ContributionResponse{}, fmt.Errorf("rendezvous: load contribution ratings: %w", err)
 		}
 		for peer, score := range keep {
-			if err := r.wotStore.SaveSelfRating(ctx, tag, peer, score); err != nil {
+			// ADR 0038: the normalised ledger share is a lean, persisted
+			// as pseudo-evidence at the override strength (the axis is
+			// recomputed wholesale each read, so history never accrues
+			// here — a fixed mass keeps the row shape uniform).
+			if err := r.wotStore.SaveSelfRating(ctx, tag, peer, wot.FromLean(score, wot.OverrideMass), time.Now()); err != nil {
 				return ContributionResponse{}, fmt.Errorf("rendezvous: save contribution rating: %w", err)
 			}
 		}
@@ -563,9 +567,8 @@ func (r *Rendezvous) handleBroadcast(ctx context.Context, req BroadcastRequest) 
 		return BroadcastResponse{}, fmt.Errorf("rendezvous: unknown wantlist type %q", req.Type)
 	}
 
-	// The handle correlates Have/Fetch responses with this request before a
-	// signing layer assigns note ids; it is echoed so a future push path
-	// (ticket 32) can key status events on it.
+	// The handle correlates Have/Fetch responses with this request; it is
+	// echoed so a future push path (ticket 32) can key status events on it.
 	w.Handle = newHandle()
 	// Signed at the module edge: the relay leg refuses Raw-less notes
 	// ("carry, don't transcode", ADR 0002), and this op's contract is
@@ -1277,12 +1280,12 @@ func (r *Rendezvous) handleGraph(ctx context.Context) (GraphResponse, error) {
 			person.Name = name
 		}
 		for tag, targets := range selfVector {
-			if score, ok := targets[pk]; ok {
+			if ev, ok := targets[pk]; ok {
 				if tag == "" {
-					person.Trust = score
+					person.Trust = ev.P()
 					person.TrustFound = true
 				} else {
-					person.TrustTags[tag] = score
+					person.TrustTags[tag] = ev.P()
 				}
 			}
 		}

@@ -185,6 +185,89 @@ func TestFulfiller_FetchDedupesRepeatedHandle(t *testing.T) {
 	assert.Len(t, contentNotes(dialer.published("req-relay")), 1, "no re-delivery on the second offer")
 }
 
+// TestFulfiller_FetchDedupesReAskedContent is the sweep-loop dedup (relay-
+// robustness ticket 03, finding RL-S 7): a requester whose fill has not
+// landed re-asks the same gap every sweep, and issueFetch mints a fresh
+// handle and a fresh signed event id each time — the per-handle claim above
+// cannot see the re-ask. The content claim answers the gap once; the memory
+// then ages out on AnswerTTL, because a gap the requester is still naming
+// after that long really did lose its answer.
+func TestFulfiller_FetchDedupesReAskedContent(t *testing.T) {
+	f, dialer, _ := fulfillerSetup(t, nil, 0)
+
+	ask := func(handle, id string) Note {
+		req := FetchRequest{Handle: handle, IDs: []string{"n1"}}.ToNote(contact("requester"))
+		req.ID = id
+		req.SeenOn = []string{"req-relay"}
+		return req
+	}
+
+	require.True(t, f.OnFetch(ask("h-1", "e-1")), "the first ask is served")
+	assert.False(t, f.OnFetch(ask("h-2", "e-2")), "the same ask under a fresh handle is not served again")
+	assert.Len(t, contentNotes(dialer.published("req-relay")), 1, "one verbatim publish per gap, not one per sweep")
+
+	// A different requester is a different content key: the memory belongs
+	// to the ask, not to the note.
+	other := FetchRequest{Handle: "h-3", IDs: []string{"n1"}}.ToNote(contact("requester-b"))
+	other.ID = "e-3"
+	other.SeenOn = []string{"req-relay"}
+	require.True(t, f.OnFetch(other), "a fresh requester is served regardless of the first one's memory")
+	assert.Len(t, contentNotes(dialer.published("req-relay")), 2, "one publish per (requester, ask)")
+
+	// Age the memories out, and the still-open ask is served afresh.
+	f.mu.Lock()
+	for key := range f.answered {
+		f.answered[key] = time.Time{}
+	}
+	f.mu.Unlock()
+	require.True(t, f.OnFetch(ask("h-4", "e-4")), "after AnswerTTL a still-open gap is served again")
+	assert.Len(t, contentNotes(dialer.published("req-relay")), 3, "the aged-out re-ask delivers afresh")
+}
+
+// TestFulfiller_FetchDedupesTransportReAsk pins the transports dimension of
+// the content key: a re-issue over a transport set not yet tried is the
+// FetchReject negotiation the protocol promises, not a duplicate — while
+// the identical rejected ask must not negotiate a second time every sweep.
+func TestFulfiller_FetchDedupesTransportReAsk(t *testing.T) {
+	f, dialer, _ := fulfillerSetup(t, nil, 0)
+
+	ask := func(handle string, transports []Transport) Note {
+		req := FetchRequest{Handle: handle, IDs: []string{"n1"}, Transports: transports}.ToNote(contact("requester"))
+		req.ID = handle
+		req.SeenOn = []string{"req-relay"}
+		return req
+	}
+	countRejects := func() int {
+		var n int
+		for _, sent := range dialer.published("req-relay") {
+			if _, ok := ParseFetchReject(sent); ok {
+				n++
+			}
+		}
+		return n
+	}
+
+	require.True(t, f.OnFetch(ask("h-1", nil)), "the open-ended ask is served over WSS")
+	require.False(t, f.OnFetch(ask("h-2", []Transport{TransportYggdrasil})), "we cannot carry yggdrasil")
+	require.Equal(t, 1, countRejects(), "an untried transport set negotiates — the content key keeps the reject path open")
+
+	require.False(t, f.OnFetch(ask("h-3", []Transport{TransportYggdrasil})), "the same rejected ask under a fresh handle does not re-negotiate")
+	assert.Equal(t, 1, countRejects(), "one negotiation per (requester, ids, transports)")
+}
+
+// TestFulfiller_AnsweredMemoryPrunes: the served-ask memory is housekept by
+// the same Loop prune as the per-handle state, on its own (longer) TTL.
+func TestFulfiller_AnsweredMemoryPrunes(t *testing.T) {
+	f, _, _ := fulfillerSetup(t, nil, 0)
+
+	require.True(t, f.OnFetch(fetchRequest(nil)))
+	require.Len(t, f.answered, 1)
+
+	f.prune(time.Now().Add(f.AnswerTTL)) // one full AnswerTTL later
+	assert.Empty(t, f.answered, "served-ask memory ages out")
+	assert.Empty(t, f.answerOrder, "the FIFO queue compacts with it")
+}
+
 func TestFulfiller_FetchDeliversToSeenOnNotInbox(t *testing.T) {
 	f, dialer, view := fulfillerSetup(t, nil, 0)
 	// Even with a requester-advertised inbox relay, delivery ignores it: a
@@ -201,7 +284,9 @@ func TestFulfiller_BoundedConcurrency(t *testing.T) {
 	f.MaxHandlers = 2
 
 	// Block every handler inside the jitter wait so we can observe how many run at
-	// once. Each fetch gets a distinct handle, so none is deduped away before the wait.
+	// once. Each fetch gets distinct content — ids as well as the handle — so
+	// neither the per-handle claim nor the content dedup drops one before the
+	// wait (n1 keeps every request holdable; the x-id makes each ask unique).
 	var inFlight int32
 	release := make(chan struct{})
 	f.sleep = func(time.Duration) {
@@ -210,8 +295,9 @@ func TestFulfiller_BoundedConcurrency(t *testing.T) {
 	}
 
 	for i := 0; i < 6; i++ {
-		req := fetchRequest(nil)
+		req := FetchRequest{Handle: fmt.Sprintf("R%d", i), IDs: []string{"n1", fmt.Sprintf("x%d", i)}}.ToNote(contact("requester"))
 		req.ID = fmt.Sprintf("R%d", i)
+		req.SeenOn = []string{"req-relay"}
 		f.OfferFetch(req)
 	}
 

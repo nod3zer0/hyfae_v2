@@ -19,6 +19,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 )
 
 // feedHost is the relayhost pseudo-module, the same subset shape the
@@ -364,7 +365,7 @@ func TestProfile_FetchEmptyDerivesPeopleSet(t *testing.T) {
 	if err := u.store.Follows().ReplaceAll(ctx, u.pubkey(), []string{followed, known}, 3000); err != nil {
 		t.Fatalf("seed follows: %v", err)
 	}
-	if err := u.store.WoT().SaveSelfRating(ctx, "cultivation", trusted, 0.8); err != nil {
+	if err := u.store.WoT().SaveSelfRating(ctx, "cultivation", trusted, wot.FromLean(0.8, wot.OverrideMass), time.Now()); err != nil {
 		t.Fatalf("seed trust rating: %v", err)
 	}
 	if err := u.store.Nodes().Save(ctx, nodeWith(known, "known-name", "", 4000)); err != nil {

@@ -21,7 +21,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"math"
 	"sort"
 	"time"
 
@@ -59,20 +58,28 @@ const KindCheckVote = 8823
 // shared: the two ladders must be free to drift once real use says
 // how loud a check vote is next to a flag.
 const (
-	// checkThreshold is the prominent tier: a single trusted carrier
-	// or a net tally at/above this — wot.DefaultConfig's own pruning
-	// threshold, the same alignment flagThreshold keeps.
+	// checkThreshold is the prominent tier's bar: a trusted carrier
+	// (a single agreeing vote at/above this weight) or a net tally
+	// at/above this — wot.DefaultConfig's own pruning threshold, the
+	// same alignment flagThreshold keeps. Since subjective-logic
+	// ticket 10 the bar is necessary but NOT sufficient: prominent
+	// also asks for a cross-camp supporter pair (bridge.go), so a
+	// check only one camp likes — however trusted — tops out at
+	// plain.
 	checkThreshold = 0.1
 	// checkPromptThreshold is the plain tier's floor: below
 	// checkThreshold but at/above this, the check shows without
 	// fanfare. Below it, hidden — for this viewer, not for everyone.
 	checkPromptThreshold = 0.03
-	// checkVoteTrustStep is how far one agreeing vote lifts the check
-	// author's fn:fact-checking standing (a disagree moves it down).
-	checkVoteTrustStep = 0.2
-	// checkVoteSkillStep is how far the voter's own fn:fact-checking
-	// standing lifts per vote cast, positive-only.
-	checkVoteSkillStep = 0.1
+	// checkVoteEvidenceMass is the testimony one check vote adds to the
+	// check author's fn:fact-checking standing — Dirichlet accrual
+	// (ticket 05): agreeing adds r, disagreeing adds w, and the
+	// marginal P gain per vote shrinks as the mass thickens, the
+	// anti-gamification behavior the old lean step's [0,1] clamp faked.
+	checkVoteEvidenceMass = 1.0
+	// checkVoteSkillMass is the practice testimony one cast vote adds
+	// to the VOTER's own fn:fact-checking standing, positive-only.
+	checkVoteSkillMass = 0.5
 )
 
 // factCheckingAxis is the expertise axis check votes accrue on — the
@@ -108,6 +115,13 @@ type Community struct {
 	// plumbing. Nil in the storeless test shape — tallies then
 	// degrade to self-votes only.
 	wotStore repository.WoTRepository
+	// legs backs ticket 10's bridge (bridge.go): the dependence
+	// discount's (rater, rater) pairs and the author feedback's
+	// (author, rater) pairs read ticket 09's co-rating legs. Nil in
+	// the storeless test shape — an honest "no legs seen", which
+	// yields the pre-ticket tally and never the prominent tier for
+	// another's check.
+	legs legsReader
 	// trust is rating's live accrual seam, resolved at Provision the
 	// moderation module's own trustSharer way: check votes move
 	// fn:fact-checking axes through the engine that owns them, so
@@ -119,8 +133,10 @@ type Community struct {
 // as a sibling so community never imports the rating package — the
 // moderation module's identical seam, copied rather than shared for
 // the same reason: no feature module imports another's package.
+// ApplyTaggedEvidence is the accrual write (ticket 05): check votes
+// carry real (r, w) counts now.
 type trustSharer interface {
-	ApplyTaggedTrust(ctx context.Context, tag, target string, score float64) error
+	ApplyTaggedEvidence(ctx context.Context, tag, target string, ev wot.Evidence) error
 }
 
 func (*Community) HyfaeModule() module.ModuleInfo {
@@ -141,9 +157,16 @@ func (c *Community) Provision(ctx module.Context) error {
 	c.publish = ctx.Publish
 	c.notes = nil
 	c.wotStore = nil
+	c.legs = nil
 	if ctx.Store != nil {
 		c.notes = ctx.Store.Notes()
 		c.wotStore = ctx.Store.WoT()
+		// Any ratings-bearing store satisfies the one-method seam; a
+		// store without ratings leaves the bridge silent rather than
+		// failing Provision.
+		if lr, ok := any(ctx.Store.Ratings()).(legsReader); ok {
+			c.legs = lr
+		}
 	}
 	c.trust = nil
 	if anyMod, err := ctx.Module("rating"); err == nil {
@@ -190,7 +213,7 @@ type CreateRequest struct {
 // wire — the standard successful-but-unpublished result every write op
 // here carries when the network send fails.
 type CreateResponse struct {
-	Note     repository.CommunityNote `json:"note"`
+	Note      repository.CommunityNote `json:"note"`
 	Published bool                     `json:"published"`
 }
 
@@ -207,6 +230,11 @@ type NoteVerdict struct {
 	// Tier is one of "hidden", "plain", "prominent" — this viewer's
 	// verdict, never a global one.
 	Tier string `json:"tier"`
+	// DissentersApproving names the note's supporters who habitually
+	// disagree WITH THE AUTHOR (ticket 10's author feedback, the
+	// (author, rater) leg): populated only when the viewer IS the
+	// author, display flavor on their own check — never a weight.
+	DissentersApproving []string `json:"dissentersApproving,omitempty"`
 }
 
 // ListResponse carries the post's notes ordered by the viewer's
@@ -239,8 +267,8 @@ type VoteRequest struct {
 // wire — the standard successful-but-unpublished result every write op
 // here carries when the network send fails.
 type VoteResponse struct {
-	Vote     repository.CheckVote `json:"vote"`
-	Published bool                `json:"published"`
+	Vote      repository.CheckVote `json:"vote"`
+	Published bool                 `json:"published"`
 }
 
 func (c *Community) Operations() []module.Operation {
@@ -333,7 +361,12 @@ func (c *Community) handleList(ctx context.Context, req ListRequest) (ListRespon
 	for _, n := range notes {
 		key := checkKey{target: checkTargetNote, checkAuthor: n.AuthorPubkey}
 		v := verdicts[key]
-		out = append(out, NoteVerdict{Note: n, Tally: v.tally, Tier: v.tier})
+		out = append(out, NoteVerdict{
+			Note:                n,
+			Tally:               v.tally,
+			Tier:                v.tier,
+			DissentersApproving: v.dissentersApproving,
+		})
 	}
 	// Most supported first for this viewer; equal tallies keep the
 	// oldest-first order the plain list always had.
@@ -399,7 +432,7 @@ func (c *Community) handleVote(ctx context.Context, req VoteRequest) (VoteRespon
 	if err := c.notes.SaveCheckVote(ctx, vote); err != nil {
 		return VoteResponse{}, fmt.Errorf("community: save vote: %w", err)
 	}
-	if err := c.applyCheckVote(ctx, evt, 1); err != nil {
+	if err := c.applyCheckVote(ctx, evt, checkVoteEvidenceFor(vote.Agree)); err != nil {
 		return VoteResponse{}, err
 	}
 	if err := c.publish.Publish(ctx, evt); err != nil {
@@ -457,6 +490,9 @@ type checkKey struct {
 type checkTally struct {
 	tally float64
 	tier  string
+	// dissentersApproving carries ticket 10's author feedback through
+	// the note list (see NoteVerdict).
+	dissentersApproving []string
 }
 
 // checkVerdicts tallies every check of one post for THIS viewer
@@ -464,11 +500,18 @@ type checkTally struct {
 // expertise score for them — ExpertiseScore's global/per-tag 0.7
 // blend, the rendezvous fn:contribution precedent, no new formula —
 // with the viewer's own vote at weight 1. The net tally is agrees
-// minus disagrees; the tier ladder is ADR 0030's: prominent on a
-// trusted carrier (weight >= checkThreshold), the applied tally, or
-// the viewer's own check; plain at/above the prompt floor; hidden
-// below. Never any post-level effect — the verdict describes the
-// check's fit, not the post.
+// minus disagrees, each side fused with ticket 10's dependence
+// discount over the co-rating legs (bridge.go: a clone chorus counts
+// like one voice). The tier ladder is ADR 0030's, gated since ticket
+// 10 by the bridge: prominent on the viewer's own check, or on a
+// trusted carrier / threshold-reaching tally ONLY when the agreeing
+// supporters include a pair of habitual dissenters (a check just one
+// camp likes tops out at plain — the mf_core_scorer question, asked
+// of a friend graph); plain at/above the prompt floor; hidden below.
+// The author's own list additionally names their dissenters who
+// approve (decision 11's (author, rater) leg, display flavor only).
+// Never any post-level effect — the verdict describes the check's
+// fit, not the post.
 func (c *Community) checkVerdicts(ctx context.Context, postID string) (map[checkKey]checkTally, error) {
 	var engine *wot.WoTEngine
 	if c.wotStore != nil {
@@ -492,9 +535,18 @@ func (c *Community) checkVerdictsWith(ctx context.Context, engine *wot.WoTEngine
 	}
 	postTag := c.postPrimaryTag(ctx, postID)
 
+	voters := make([]string, 0, len(votes))
+	for _, v := range votes {
+		voters = append(voters, v.VoterPubkey)
+	}
+	// The author is a legs endpoint too — dissentersOf asks for the
+	// (author, rater) pairs.
+	voters = append(voters, c.self)
+	legs := bridgeLegs(ctx, c.legs, voters)
+
 	type agg struct {
-		agree, disagree float64
-		trustedCarrier  bool
+		agrees, disagrees []ballot
+		trustedCarrier    bool
 	}
 	rows := map[checkKey]*agg{}
 	for _, v := range votes {
@@ -506,18 +558,20 @@ func (c *Community) checkVerdictsWith(ctx context.Context, engine *wot.WoTEngine
 		}
 		w := c.checkWeight(engine, postTag, v.VoterPubkey)
 		if v.Agree {
-			a.agree += w
+			a.agrees = append(a.agrees, ballot{voter: v.VoterPubkey, weight: w})
 			if w >= checkThreshold {
 				a.trustedCarrier = true
 			}
 		} else {
-			a.disagree += w
+			a.disagrees = append(a.disagrees, ballot{voter: v.VoterPubkey, weight: w})
 		}
 	}
 
 	out := make(map[checkKey]checkTally, len(rows))
 	for key, a := range rows {
-		tally := a.agree - a.disagree
+		agree := discountedSum(a.agrees, legs)
+		disagree := discountedSum(a.disagrees, legs)
+		tally := agree - disagree
 		tier := tierHidden
 		// The check's author always sees their own check — the note
 		// author their note, the article author their article. The
@@ -525,17 +579,28 @@ func (c *Community) checkVerdictsWith(ctx context.Context, engine *wot.WoTEngine
 		// community's votes must be able to overrule (the
 		// disagree-sink rule's whole point).
 		ownCheck := key.checkAuthor == c.self
-		// A trusted carrier's agree lifts the check to prominent only
-		// while the net tally stays positive — unlike a flag, a check
-		// vote is a fit judgment that disagreement can sink: one
+		// A trusted carrier's agree lifts the check toward prominent
+		// only while the net tally stays positive — unlike a flag, a
+		// check vote is a fit judgment that disagreement can sink: one
 		// trusted upvote must not lock a check in over sustained
 		// opposition (the disagree-sink rule, ADR 0034's own ask).
-		if (a.trustedCarrier && tally > 0) || tally >= checkThreshold || ownCheck {
+		qualified := (a.trustedCarrier && tally > 0) || tally >= checkThreshold
+		// Ticket 10's bridge gate: prominent is the community's word
+		// for "this belongs here", and one camp's word is not the
+		// community's — the agreeing supporters must include a pair
+		// whose co-rating history says they habitually dissent from
+		// EACH OTHER (bridge.go). Without that pair, a well-supported
+		// check reads plain: supported, and honestly so.
+		if ownCheck || (qualified && crossCampSupporters(a.agrees, legs)) {
 			tier = tierProminent
 		} else if tally >= checkPromptThreshold {
 			tier = tierPlain
 		}
-		out[key] = checkTally{tally: tally, tier: tier}
+		row := checkTally{tally: tally, tier: tier}
+		if ownCheck {
+			row.dissentersApproving = dissentersOf(c.self, sortBallots(a.agrees), legs)
+		}
+		out[key] = row
 	}
 	return out, nil
 }
@@ -560,17 +625,19 @@ func (c *Community) checkWeight(engine *wot.WoTEngine, postTag, voter string) fl
 }
 
 // applyCheckVote applies one vote event's effects locally (ADR 0034):
-// the check author's fn:fact-checking standing moves on the global
-// axis and, when the post's primary tag resolves, the per-tag axis —
-// a disagree moves it down. On the voter's own node the voter also
-// accrues checkVoteSkillStep (positive-only — voting is practice, and
-// practice earns; the penalty side of a verdict stays on the check
-// author). No label row is ever written: the tally reads the vote
-// rows themselves, and a check vote must never touch the post.
-// Shared by handleVote (this node's own vote, scale 1) and the vote
-// subscription (a foreign vote, gated on the voter's overall trust
-// and scaled by it — the moderation applyVote shape).
-func (c *Community) applyCheckVote(ctx context.Context, evt nostr.Event, scale float64) error {
+// the check author's fn:fact-checking standing accrues on the global
+// axis and, when the post's primary tag resolves, the per-tag axis.
+// delta is the evidence this node credits the vote with: full unit
+// mass for this node's own vote, discounted by this node's trust
+// opinion of the voter for a foreign one (Def 14.6 — the moderation
+// applyVote shape; the old lean step and foreignCheckVoteScale curve
+// retired with ticket 05). On the voter's own node the voter also
+// accrues checkVoteSkillMass of positive testimony (voting is
+// practice, and practice earns; the penalty side of a verdict stays
+// on the check author). No label row is ever written: the tally reads
+// the vote rows themselves, and a check vote must never touch the
+// post.
+func (c *Community) applyCheckVote(ctx context.Context, evt nostr.Event, delta wot.Evidence) error {
 	var verdict voteVerdict
 	if err := json.Unmarshal([]byte(evt.Content), &verdict); err != nil {
 		return fmt.Errorf("community: parse vote: %w", err)
@@ -580,17 +647,13 @@ func (c *Community) applyCheckVote(ctx context.Context, evt nostr.Event, scale f
 		return nil // malformed, nothing usable
 	}
 
-	step := checkVoteTrustStep * scale
-	if !verdict.Agree {
-		step = -step
-	}
 	postTag := c.postPrimaryTag(ctx, vote.PostID)
 	globalTag, perTagTag := wot.ExpertiseTags(factCheckingAxis, postTag)
-	if err := c.adjustCheckTrust(ctx, vote.CheckAuthor, globalTag, step); err != nil {
+	if err := c.adjustCheckTrust(ctx, vote.CheckAuthor, globalTag, delta); err != nil {
 		return err
 	}
 	if postTag != "" {
-		if err := c.adjustCheckTrust(ctx, vote.CheckAuthor, perTagTag, step); err != nil {
+		if err := c.adjustCheckTrust(ctx, vote.CheckAuthor, perTagTag, delta); err != nil {
 			return err
 		}
 	}
@@ -598,11 +661,12 @@ func (c *Community) applyCheckVote(ctx context.Context, evt nostr.Event, scale f
 	// node records what it thinks of the check author, never skill on
 	// the voter's behalf.
 	if evt.PubKey == c.self {
-		if err := c.adjustCheckTrust(ctx, evt.PubKey, globalTag, checkVoteSkillStep); err != nil {
+		skill := wot.Evidence{R: checkVoteSkillMass}
+		if err := c.adjustCheckTrust(ctx, evt.PubKey, globalTag, skill); err != nil {
 			return err
 		}
 		if postTag != "" {
-			if err := c.adjustCheckTrust(ctx, evt.PubKey, perTagTag, checkVoteSkillStep); err != nil {
+			if err := c.adjustCheckTrust(ctx, evt.PubKey, perTagTag, skill); err != nil {
 				return err
 			}
 		}
@@ -610,30 +674,29 @@ func (c *Community) applyCheckVote(ctx context.Context, evt nostr.Event, scale f
 	return nil
 }
 
-// adjustCheckTrust moves one fn:fact-checking axis by step, clamped to
-// [0, 1] and persisted in the WoT self vector — the moderation
-// module's adjustFlagTrust, copied for the fact-checking axes. The
-// write routes through rating's live seam when the sibling is
-// provisioned, so the movement reaches friends through the ordinary
-// trust share; without rating, the direct store write keeps accrual
-// working locally.
-func (c *Community) adjustCheckTrust(ctx context.Context, target, tag string, step float64) error {
-	if c.wotStore == nil {
+// adjustCheckTrust adds one vote's evidence to one fn:fact-checking
+// axis and persists it in the WoT self vector — Dirichlet accrual
+// (ticket 05), the moderation module's adjustFlagTrust copied for the
+// fact-checking axes: agree-then-disagree history reads honestly
+// contested ({r, w} both real), never the clamped-zero absence a
+// drained lean fabricated. The write routes through rating's live
+// evidence seam when the sibling is provisioned, so the movement
+// reaches friends through the ordinary trust share; without rating,
+// the direct store write keeps accrual working locally.
+func (c *Community) adjustCheckTrust(ctx context.Context, target, tag string, delta wot.Evidence) error {
+	if c.wotStore == nil || delta.Mass() == 0 {
 		return nil
 	}
-	current := 0.0
 	engine, err := wot.Rehydrate(ctx, c.wotStore)
 	if err != nil {
 		return fmt.Errorf("community: rehydrate trust graph: %w", err)
 	}
-	if score, ok := engine.GetScore(tag, target); ok {
-		current = score
-	}
-	next := math.Max(0, math.Min(1, current+step))
+	current, _ := engine.GetSelfEvidence(tag, target)
+	next := current.Add(delta)
 	if c.trust != nil {
-		return c.trust.ApplyTaggedTrust(ctx, tag, target, next)
+		return c.trust.ApplyTaggedEvidence(ctx, tag, target, next)
 	}
-	return c.wotStore.SaveSelfRating(ctx, tag, target, next)
+	return c.wotStore.SaveSelfRating(ctx, tag, target, next, time.Now())
 }
 
 // postPrimaryTag resolves the post's primary tag — the per-tag
@@ -779,11 +842,23 @@ func (c *Community) Subscriptions() []module.Subscription {
 				if err != nil {
 					return err
 				}
-				score, found := engine.GetScore("", evt.PubKey)
-				if !found || score < checkThreshold {
+				// Discounting is the gate-flavored scaling all at once
+				// (ticket 05, the moderation-votes handler's shape): a
+				// stranger contributes exactly nothing and a barely
+				// trusted voter's record lands proportionally thin —
+				// no explicit floor, the engine's own mass prune drops
+				// whatever stays below real mass. A pure-distrust voter
+				// is dropped outright: no skill row, no accrual.
+				p, u, found := engine.GetOpinion("", evt.PubKey)
+				if !found {
 					return nil
 				}
-				return c.applyCheckVote(ctx, *evt, foreignCheckVoteScale(score))
+				bT := p - wot.BaseRate*u
+				delta := wot.DiscountOpinion(bT, 1-u-bT, u, checkVoteEvidenceFor(vote.Agree))
+				if delta.Mass() == 0 {
+					return nil
+				}
+				return c.applyCheckVote(ctx, *evt, delta)
 			},
 		},
 	}
@@ -825,18 +900,14 @@ func voteFromEvent(evt nostr.Event) repository.CheckVote {
 	return vote
 }
 
-// foreignCheckVoteScale is how far a counted foreign voter's vote
-// moves the check author's accrual — moderation's foreignVoteScale,
-// copied: a barely-trusted voter's verdict moves half a step, a fully
-// trusted one the whole step.
-func foreignCheckVoteScale(voterTrust float64) float64 {
-	if voterTrust > 1 {
-		voterTrust = 1
+// checkVoteEvidenceFor is one check vote's testimony shape (ticket
+// 05): agreeing is r-evidence on the check author, disagreeing is
+// w-evidence to the same mass.
+func checkVoteEvidenceFor(agree bool) wot.Evidence {
+	if agree {
+		return wot.Evidence{R: checkVoteEvidenceMass}
 	}
-	if voterTrust < 0 {
-		voterTrust = 0
-	}
-	return 0.5 + voterTrust/2
+	return wot.Evidence{W: checkVoteEvidenceMass}
 }
 
 // noteFromEvent builds the local storage representation of a signed

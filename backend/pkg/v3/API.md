@@ -1072,6 +1072,7 @@ _None._
 | Field | Type |
 |---|---|
 | `agreements` | `[]rating.FriendAgreement` |
+| `split` | `rating.FriendSplit` |
 
 ### rating.friendTrustOf
 
@@ -1919,6 +1920,7 @@ _None._
 |---|---|
 | `revision` | `repository.WikiRevision` |
 | `basis` | `string` |
+| `contestedWith` | `repository.WikiRevision` |
 | `published` | `bool` |
 | `changedSinceRead` | `bool` |
 | `lastReadRevisionId` | `string` |

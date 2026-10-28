@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/engine_provider.dart';
@@ -146,7 +147,9 @@ class TwitterMultiTagFeedController extends Notifier<TwitterFeedState> {
               },
             ),
           );
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('aggregate tag feed fetch failed: $e');
+    }
   }
 
   void _onEvent(EngineEvent event) {

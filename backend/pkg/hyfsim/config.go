@@ -37,6 +37,17 @@ type Config struct {
 	// sweep. Small default; the overnight run stretches via Duration.
 	TurnInterval time.Duration `yaml:"turnInterval" json:"turnInterval"`
 
+	// TurnTimeout is the hard deadline one persona turn may consume,
+	// including every brain attempt and LLM retry inside it (relay-
+	// robustness ticket 05: the run-2 wedge parked runTargets' Wait on
+	// stalled streams for 25+ minutes with the process looking alive).
+	// The honest worst turn is brain attempts × LLM attempts × request
+	// timeout + backoffs ≈ 2 × (3 × 60 s + 10 s) ≈ 6.5 min, so the 0
+	// default of 10 minutes fires only on genuinely-dead waits; a
+	// timed-out turn idles (the brain's own failure path) and logs a
+	// turn-timeout event the census can tell apart.
+	TurnTimeout time.Duration `yaml:"turnTimeout,omitempty" json:"turnTimeout,omitempty"`
+
 	// QuietHours, when non-zero, is a window in which ordinary
 	// personas idle (the [start,end) pair in local hours, e.g.
 	// {23, 7} spans midnight). Troll personas (QuietHours:false) keep
@@ -97,6 +108,19 @@ type Config struct {
 	// over the factcheck cast — cmd/hyfsim/relaydefault.yaml — not a
 	// code path. Unpinned personas round-robin.
 	RelayPins map[string]int `yaml:"relayPins,omitempty" json:"relayPins,omitempty"`
+
+	// BackfillSweep compresses the backfiller's sweep tick in relay
+	// mode; zero (default) keeps the app's 2-minute cadence. Scripted
+	// gates set it to seconds so a gap-to-fill round finishes inside a
+	// test; LLM runs leave it alone and measure the app's cadence.
+	BackfillSweep time.Duration `yaml:"backfillSweep,omitempty" json:"backfillSweep,omitempty"`
+
+	// NoBackfill keeps relay-mode personas without the Backfill,
+	// Fulfiller, and coordination Subscriber entirely — the A/B control
+	// for the pre-backfill physics (content older than the pump's
+	// one-minute window is then permanently missed, exactly what the
+	// fake-bus radek failure looked like).
+	NoBackfill bool `yaml:"noBackfill,omitempty" json:"noBackfill,omitempty"`
 }
 
 // Topic is one contested topic with its named stances — a subject
@@ -194,8 +218,13 @@ func (r *RawJSON) UnmarshalYAML(node *yaml.Node) error {
 	return nil
 }
 
-// MarshalYAML implements yaml.Marshaler.
+// MarshalYAML implements yaml.Marshaler. A nil request (a bare
+// {op: idle} script entry, the YAML load having nothing to decode)
+// marshals as null — the same shape the JSON marshaler gives it.
 func (r RawJSON) MarshalYAML() (any, error) {
+	if r == nil {
+		return nil, nil
+	}
 	var v any
 	if err := json.Unmarshal(json.RawMessage(r), &v); err != nil {
 		return nil, err

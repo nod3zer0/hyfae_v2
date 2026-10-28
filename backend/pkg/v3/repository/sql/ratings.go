@@ -19,16 +19,61 @@ func (r *sqlRatingRepo) Save(ctx context.Context, rt repository.Rating) error {
 	if source == "" {
 		source = repository.RatingSourceCompass
 	}
-	return r.q.UpsertRating(ctx, db.UpsertRatingParams{
-		PostID:          rt.PostID,
-		RaterPubkey:     rt.RaterPubkey,
-		AuthorPubkey:    rt.AuthorPubkey,
-		Agreement:       rt.Agreement,
-		Quality:         rt.Quality,
-		CreatedAt:       rt.CreatedAt,
-		Source:          source,
-		SourceEventID:   sql.NullString{String: rt.SourceEventID, Valid: rt.SourceEventID != ""},
+	if err := r.q.UpsertRating(ctx, db.UpsertRatingParams{
+		PostID:        rt.PostID,
+		RaterPubkey:   rt.RaterPubkey,
+		AuthorPubkey:  rt.AuthorPubkey,
+		Agreement:     rt.Agreement,
+		Quality:       rt.Quality,
+		CreatedAt:     rt.CreatedAt,
+		Source:        source,
+		SourceEventID: sql.NullString{String: rt.SourceEventID, Valid: rt.SourceEventID != ""},
+	}); err != nil {
+		return err
+	}
+	// Ticket 09's refresh-on-ingest discipline: the upsert above may
+	// have created a co-rating or flipped a pair's conflict on this
+	// post, and every consumer of the legs table reads it materialized,
+	// never recomputed.
+	return r.RefreshCoRater(ctx, rt.PostID, rt.RaterPubkey)
+}
+
+func (r *sqlRatingRepo) RefreshCoRater(ctx context.Context, postID, rater string) error {
+	if err := r.q.DeleteCoRatingsForPostRater(ctx, db.DeleteCoRatingsForPostRaterParams{
+		PostID: postID,
+		RaterA: rater,
+	}); err != nil {
+		return err
+	}
+	return r.q.InsertCoRatingsForPostRater(ctx, db.InsertCoRatingsForPostRaterParams{
+		PostID:      postID,
+		RaterPubkey: rater,
 	})
+}
+
+func (r *sqlRatingRepo) CoRatedStats(ctx context.Context, rater string) ([]repository.CoRatingStat, error) {
+	rows, err := r.q.CoRatedStats(ctx, rater)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]repository.CoRatingStat, 0, len(rows))
+	for _, row := range rows {
+		partner, _ := row.Partner.(string) // CASE over two TEXT columns
+		conflicts, _ := row.Conflicts.(int64)
+		out = append(out, repository.CoRatingStat{
+			Partner:   partner,
+			CoRated:   int(row.CoRated),
+			Conflicts: int(conflicts),
+		})
+	}
+	return out, nil
+}
+
+func (r *sqlRatingRepo) RebuildCoRatings(ctx context.Context) error {
+	if err := r.q.DeleteAllCoRatings(ctx); err != nil {
+		return err
+	}
+	return r.q.InsertAllCoRatings(ctx)
 }
 
 func (r *sqlRatingRepo) Get(ctx context.Context, postID, raterPubkey string) (repository.Rating, error) {
@@ -42,19 +87,20 @@ func (r *sqlRatingRepo) Get(ctx context.Context, postID, raterPubkey string) (re
 	return ratingFromRow(row), nil
 }
 
-func (r *sqlRatingRepo) AverageQualityForAuthorTag(ctx context.Context, rater, author, tag string) (float64, int, error) {
-	row, err := r.q.AverageQualityForAuthorTag(ctx, db.AverageQualityForAuthorTagParams{
+func (r *sqlRatingRepo) QualityHistoryForAuthorTag(ctx context.Context, rater, author, tag string) ([]repository.QualityPoint, error) {
+	rows, err := r.q.QualityHistoryForAuthorTag(ctx, db.QualityHistoryForAuthorTagParams{
 		RaterPubkey:  rater,
 		AuthorPubkey: author,
 		Tag:          tag,
 	})
 	if err != nil {
-		return 0, 0, err
+		return nil, err
 	}
-	if row.N == 0 || !row.AvgQuality.Valid {
-		return 0, 0, nil
+	out := make([]repository.QualityPoint, len(rows))
+	for i, row := range rows {
+		out[i] = repository.QualityPoint{Quality: row.Quality, CreatedAt: row.CreatedAt}
 	}
-	return row.AvgQuality.Float64, int(row.N), nil
+	return out, nil
 }
 
 // SummaryForPosts batches one RatingSummaryForPost query per id. At the
@@ -85,13 +131,13 @@ func (r *sqlRatingRepo) SummaryForPosts(ctx context.Context, postIDs []string) (
 
 func ratingFromRow(row db.Rating) repository.Rating {
 	return repository.Rating{
-		PostID:       row.PostID,
-		RaterPubkey:  row.RaterPubkey,
-		AuthorPubkey: row.AuthorPubkey,
-		Agreement:    row.Agreement,
-		Quality:      row.Quality,
-		CreatedAt:    row.CreatedAt,
-		Source:       row.Source,
+		PostID:        row.PostID,
+		RaterPubkey:   row.RaterPubkey,
+		AuthorPubkey:  row.AuthorPubkey,
+		Agreement:     row.Agreement,
+		Quality:       row.Quality,
+		CreatedAt:     row.CreatedAt,
+		Source:        row.Source,
 		SourceEventID: row.SourceEventID.String,
 	}
 }
@@ -114,9 +160,9 @@ func (r *sqlRatingRepo) DeleteBySourceEvent(ctx context.Context, sourceEventID s
 	return r.q.DeleteRatingBySourceEvent(ctx, sql.NullString{String: sourceEventID, Valid: true})
 }
 
-// EndorserAlignmentForTag returns every (endorser lean, self quality)
-// pair over posts carrying tag that both parties have judged —
-// mechanism A's material.
+// EndorserAlignmentForTag returns every (endorser lean, self quality,
+// endorser source) pair over posts carrying tag that both parties have
+// judged — mechanism A's material.
 func (r *sqlRatingRepo) EndorserAlignmentForTag(ctx context.Context, endorser, self, tag string) ([]repository.EndorserAlignment, error) {
 	rows, err := r.q.EndorserAlignmentForTag(ctx, db.EndorserAlignmentForTagParams{
 		RaterPubkey:   endorser,
@@ -131,12 +177,17 @@ func (r *sqlRatingRepo) EndorserAlignmentForTag(ctx context.Context, endorser, s
 		out[i] = repository.EndorserAlignment{
 			EndorserAgreement: row.EndorserAgreement,
 			SelfQuality:       row.SelfQuality,
+			EndorserSource:    row.EndorserSource,
+			EndorserCreatedAt: row.EndorserCreatedAt,
+			SelfCreatedAt:     row.SelfCreatedAt,
 		}
 	}
 	return out, nil
 }
 
-// ListRatersOfPost returns every rater of a post except exclude.
+// ListRatersOfPost returns every rater of a post except exclude, all
+// sources — see the interface doc for why the old derived-only filter
+// is gone.
 func (r *sqlRatingRepo) ListRatersOfPost(ctx context.Context, postID, exclude string) ([]string, error) {
 	rows, err := r.q.ListRatersOfPost(ctx, db.ListRatersOfPostParams{
 		PostID:      postID,
@@ -169,13 +220,13 @@ func (r *sqlRatingRepo) ListByRater(ctx context.Context, rater, person string, l
 	for i, row := range rows {
 		out[i] = repository.RatingHistoryItem{
 			Rating: repository.Rating{
-				PostID:       row.PostID,
-				RaterPubkey:  row.RaterPubkey,
-				AuthorPubkey: row.AuthorPubkey,
-				Agreement:    row.Agreement,
-				Quality:      row.Quality,
-				CreatedAt:    row.CreatedAt,
-				Source:       row.Source,
+				PostID:        row.PostID,
+				RaterPubkey:   row.RaterPubkey,
+				AuthorPubkey:  row.AuthorPubkey,
+				Agreement:     row.Agreement,
+				Quality:       row.Quality,
+				CreatedAt:     row.CreatedAt,
+				Source:        row.Source,
 				SourceEventID: row.SourceEventID.String,
 			},
 			Excerpt: row.Excerpt,

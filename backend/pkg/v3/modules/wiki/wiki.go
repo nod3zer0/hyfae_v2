@@ -81,12 +81,21 @@ const (
 // so the reported set and the dialed set can never disagree.
 const maxConsultedRelays = 2
 
-// trustEndorseFloor is the minimum overall trust an endorser must hold
-// in the viewer's WoT graph for their endorsement to count toward
-// resolveCurrent's trusted-endorsement rule (ADR 0034). 0.5 — the
-// midpoint of [0,1], above the benefit-of-the-doubt a stranger's
-// unknown score resolves to, so "someone you trust" means it.
-const trustEndorseFloor = 0.5
+// resolveApplyP is the applied bar: the fused endorsement opinion's
+// projected probability at which a revision is read as confidently
+// endorsed and honored on the trusted-endorsement basis (ADR 0034,
+// ticket 07). 0.6 — the same cut moderation's labelApplyP uses for
+// "confidently carries the value"; the two bars stay independently
+// named so either can move on its own evidence.
+const resolveApplyP = 0.6
+
+// endorsementEvidenceMass is the testimony one endorsement or debunk
+// carries toward its revision before trust discounting — one full
+// unit, the same size ticket 05 gives one flag (flagEvidenceMass).
+// The trust discount (Def 14.6, continuous) does the work the retired
+// trustEndorseFloor existential did crudely: a barely-trusted word is
+// a barely-heard word, no cliff.
+const endorsementEvidenceMass = 1.0
 
 // Wiki is the module. All state is captured once, at Provision, from
 // module.Context — nothing here is constructed or resolved on its own.
@@ -635,14 +644,23 @@ type ResolveCurrentRequest struct {
 }
 
 // ResolveCurrentResponse carries the resolved revision and the basis
-// it was chosen on: "trusted-endorsement" (the newest revision at
-// least one trusted endorser endorses), "global-endorsement" (no
-// endorser passes the viewer's floor; the globally most net-endorsed
-// revision), or "newest" (no endorsements exist at all — the old
-// caller default, now server-side).
+// it was chosen on (ticket 07's vocabulary): "trusted-endorsement"
+// (the revision whose trust-discounted endorsement evidence projects
+// confidently — P at the applied bar), "contested" (trusted readers
+// disagree — split across two revisions within each other's
+// uncertainty, or endorse-vs-debunk on the revision itself; Revision
+// renders as the top-P candidate with ContestedWith surfaced
+// alongside), or "newest" (no trusted testimony anywhere, or none
+// that clears honest doubt — the old no-opinion default, kept with
+// its reason: something must render).
 type ResolveCurrentResponse struct {
 	Revision repository.WikiRevision `json:"revision"`
 	Basis    string                  `json:"basis"`
+	// ContestedWith is the rival revision when basis is "contested":
+	// the sources the viewer trusts disagree between Revision and this
+	// one (or, when nothing else carries trusted testimony, the newest
+	// revision that would otherwise render). Nil otherwise.
+	ContestedWith *repository.WikiRevision `json:"contestedWith,omitempty"`
 	// Published reports whether this resolve emitted a kind:8822
 	// resolution event: only a change of honored revision publishes, so
 	// re-resolving the same revision is silent (ADR 0034). False when
@@ -1242,8 +1260,8 @@ func (w *Wiki) handleDag(ctx context.Context, req DagRequest) (DagResponse, erro
 	for _, res := range resolutions {
 		dagRes = append(dagRes, DagResolution{
 			ResolverPubkey: res.ResolverPubkey,
-			RevisionID:      res.RevisionID,
-			ResolvedAt:      res.ResolvedAt,
+			RevisionID:     res.RevisionID,
+			ResolvedAt:     res.ResolvedAt,
 		})
 	}
 	return DagResponse{Nodes: nodes, Edges: edges, Resolutions: dagRes}, nil
@@ -1276,8 +1294,10 @@ func (w *Wiki) handleAcceptVersion(ctx context.Context, req AcceptVersionRequest
 		// No rating module: write the persisted vector directly. The
 		// live engine (if any other module holds one) picks it up on
 		// its next rehydrate — acceptVersion still works, just without
-		// an immediate recalculation or broadcast.
-		if err := w.wotStore.SaveSelfRating(ctx, "", rev.AuthorPubkey, trust); err != nil {
+		// an immediate recalculation or broadcast. Same pseudo-evidence
+		// convention the live path uses (ADR 0038): the mapped lean at
+		// the override strength.
+		if err := w.wotStore.SaveSelfRating(ctx, "", rev.AuthorPubkey, wot.FromLean(trust, wot.OverrideMass), time.Now()); err != nil {
 			return AcceptVersionResponse{}, fmt.Errorf("wiki: save trust: %w", err)
 		}
 	}
@@ -1285,19 +1305,39 @@ func (w *Wiki) handleAcceptVersion(ctx context.Context, req AcceptVersionRequest
 }
 
 // handleResolveCurrent answers "which revision of this article should
-// I see" with the viewer's own trust graph (ADR 0034): the newest
-// revision at least one currently-trusted endorser endorses; falling
-// back to the globally most net-endorsed revision when no endorser
-// passes the viewer's floor; falling back to newest when nobody has
-// endorsed anything. A debunk never resolves a revision in any branch —
-// the trusted path requires an endorse verdict, and the global
-// fallback requires positive net endorsement.
+// I see" with the viewer's own trust graph (ADR 0034, re-shaped by
+// ticket 07): each endorsement is one unit of testimony — belief mass
+// for endorse, disbelief mass for debunk — discounted by the viewer's
+// overall trust opinion of the endorser (Def 14.6 via
+// wot.DiscountOpinion; the viewer's own word is a full undiscounted
+// assertion, an endorser the viewer has no trust position on
+// contributes exactly nothing — forty strangers' clicks are not fifty
+// times a friend's word, the raw-net-count defect this replaces).
+// The per-revision evidence fuses by count addition (Thm 12.2) and
+// revisions rank by projected probability P:
+//
+//   - the two best-supported belief-backed revisions within each
+//     other's uncertainty → "contested": the sources the viewer
+//     trusts disagree between them, surface both (the same principle
+//     as the friends-split badge, map.md decision 8/12);
+//   - otherwise the top revision at or above the applied bar →
+//     "trusted-endorsement";
+//   - otherwise endorse-vs-debunk conflict on the top revision itself
+//     (both masses real, the interval still spanning the base rate) →
+//     "contested" against the runner-up or the newest fallback;
+//   - otherwise "newest": no trusted testimony, or none that clears
+//     honest doubt — the old no-opinion default, minus revisions the
+//     viewer's trustees net-debunk, exactly its pre-fusion content
+//     (a debunk-only newest is never the viewer's current while an
+//     older non-debunked one exists).
+//
+// The trustEndorseFloor existential and the raw net counts die here:
+// the discount prices endorser strength continuously, and conflict is
+// a representable verdict rather than a cancellation.
 //
 // The trust engine is rehydrated per call — handleDag's own per-read
 // rule — so a trust change takes effect on the next resolve without
-// any invalidation plumbing. Debunked-by-trusted-endorser is not a
-// demotion signal here: a revision without trusted endorsement simply
-// isn't the viewer's current, which is the rule's whole content.
+// any invalidation plumbing.
 func (w *Wiki) handleResolveCurrent(ctx context.Context, req ResolveCurrentRequest) (ResolveCurrentResponse, error) {
 	if req.AuthorPubkey == "" || req.DTag == "" {
 		return ResolveCurrentResponse{}, fmt.Errorf("wiki: authorPubkey and dTag are both required")
@@ -1318,59 +1358,84 @@ func (w *Wiki) handleResolveCurrent(ctx context.Context, req ResolveCurrentReque
 		return ResolveCurrentResponse{}, fmt.Errorf("wiki: rehydrate trust graph: %w", err)
 	}
 
-	trustedEndorsed := map[string]bool{}
-	netByRevision := map[string]int{}
+	evidence := map[string]wot.Evidence{}
 	for _, e := range endorsements {
+		var unit wot.Evidence
 		switch e.Verdict {
 		case "endorse":
-			netByRevision[e.RevisionID]++
-			score, _ := engine.GetScore("", e.LabelerPubkey)
-			if score >= trustEndorseFloor {
-				trustedEndorsed[e.RevisionID] = true
-			}
+			unit = wot.Evidence{R: endorsementEvidenceMass}
 		case "debunk":
-			netByRevision[e.RevisionID]--
+			unit = wot.Evidence{W: endorsementEvidenceMass}
+		default:
+			continue
+		}
+		if e.LabelerPubkey == w.self {
+			evidence[e.RevisionID] = evidence[e.RevisionID].Add(unit)
+			continue
+		}
+		p, u, found := engine.GetOpinion("", e.LabelerPubkey)
+		if !found {
+			continue
+		}
+		b := p - wot.BaseRate*u // P = b + a·u under the engine's base rate
+		evidence[e.RevisionID] = evidence[e.RevisionID].Add(wot.DiscountOpinion(b, 1-b-u, u, unit))
+	}
+
+	// Candidates in newest-first order (ListRevisions is oldest-first),
+	// so a strict-> argmax keeps the newer revision on ties.
+	var cands []resolvedCandidate
+	for i := len(revisions) - 1; i >= 0; i-- {
+		if ev := evidence[revisions[i].ID]; ev.Mass() > 0 {
+			cands = append(cands, resolvedCandidate{rev: revisions[i], ev: ev})
 		}
 	}
 
-	// ListRevisions is oldest-first; walking backwards makes "newest
-	// among the candidates" a first match.
 	var chosen repository.WikiRevision
 	var basis string
-	for i := len(revisions) - 1; i >= 0; i-- {
-		if trustedEndorsed[revisions[i].ID] {
-			chosen, basis = revisions[i], "trusted-endorsement"
-			break
-		}
-	}
-	if basis == "" {
-		// Global fallback: most net endorsement wins, newest breaks
-		// ties (strict > keeps the later-walked, i.e. newer, revision
-		// on a tie).
-		bestNet, bestIdx := 0, -1
-		for i := len(revisions) - 1; i >= 0; i-- {
-			if netByRevision[revisions[i].ID] > bestNet {
-				bestNet, bestIdx = netByRevision[revisions[i].ID], i
+	var contestedWith *repository.WikiRevision
+	if len(cands) == 0 {
+		// Nobody the viewer trusts said anything: the no-opinion
+		// default — newest overall, something must render.
+		chosen, basis = revisions[len(revisions)-1], "newest"
+	} else {
+		top := cands[0]
+		for _, c := range cands[1:] {
+			if c.ev.P() > top.ev.P() {
+				top = c
 			}
 		}
-		if bestIdx >= 0 {
-			chosen, basis = revisions[bestIdx], "global-endorsement"
-		}
-	}
-	if basis == "" {
-		// Newest fallback (no net-positive endorsement anywhere): the
-		// old caller default, minus net-debunked revisions — a
-		// debunk-only newest revision is never the viewer's current
-		// while an older non-debunked one exists. If every revision is
-		// net-debunked, something must still render: newest overall.
-		for i := len(revisions) - 1; i >= 0; i-- {
-			if netByRevision[revisions[i].ID] >= 0 {
-				chosen, basis = revisions[i], "newest"
-				break
+		var runnerUp *resolvedCandidate
+		for i := range cands {
+			if cands[i].rev.ID != top.rev.ID && (runnerUp == nil || cands[i].ev.P() > runnerUp.ev.P()) {
+				runnerUp = &cands[i]
 			}
 		}
-		if basis == "" {
-			chosen, basis = revisions[len(revisions)-1], "newest"
+		pTop, uTop := top.ev.P(), opinionU(top.ev)
+		switch {
+		case runnerUp != nil && runnerUp.ev.R > 0 && top.ev.R > 0 &&
+			pTop-runnerUp.ev.P() <= uTop+opinionU(runnerUp.ev):
+			// Two belief-backed revisions within each other's
+			// uncertainty: trusted readers split between them.
+			basis, chosen = "contested", top.rev
+			contestedWith = &runnerUp.rev
+		case pTop >= resolveApplyP:
+			basis, chosen = "trusted-endorsement", top.rev
+		case top.ev.R > 0 && top.ev.W > 0 && pTop-uTop <= wot.BaseRate:
+			// Endorse-vs-debunk conflict on the revision itself —
+			// real mass on both horns, the verdict unresolved. The
+			// second surface is the runner-up's evidence when there
+			// is one, else what the fallback would render.
+			basis, chosen = "contested", top.rev
+			if runnerUp != nil {
+				contestedWith = &runnerUp.rev
+			} else if fb := fallbackPick(revisions, evidence, top.rev.ID); fb.ID != top.rev.ID {
+				contestedWith = &fb
+			}
+		default:
+			// Below the bar with no honest contest: the no-opinion
+			// default, minus revisions the viewer's trustees
+			// net-debunk.
+			basis, chosen = "newest", fallbackPick(revisions, evidence, "")
 		}
 	}
 
@@ -1413,10 +1478,41 @@ func (w *Wiki) handleResolveCurrent(ctx context.Context, req ResolveCurrentReque
 	return ResolveCurrentResponse{
 		Revision:           chosen,
 		Basis:              basis,
+		ContestedWith:      contestedWith,
 		Published:          published,
 		ChangedSinceRead:   changedSinceRead,
 		LastReadRevisionID: lastRead,
 	}, nil
+}
+
+// opinionU reads an evidence value's uncertainty (the engine's shared
+// prior makes Opinion's b/d/u the exact inverse of the counts).
+func opinionU(ev wot.Evidence) float64 { _, _, u := ev.Opinion(); return u }
+
+// resolvedCandidate is one revision with the endorsement evidence the
+// viewer's trusted readers fused onto it — mass > 0 by construction.
+type resolvedCandidate struct {
+	rev repository.WikiRevision
+	ev  wot.Evidence
+}
+
+// fallbackPick is the no-opinion default's choice: the newest revision
+// the viewer's trustees did not net-debunk (untouched revisions count
+// as non-debunked — a debunk-only newest is never current while an
+// older non-debunked one exists), newest overall when every revision
+// is net-debunked, because something must render. exclude drops one
+// revision from consideration so the contested basis can ask "what
+// would otherwise render".
+func fallbackPick(revisions []repository.WikiRevision, evidence map[string]wot.Evidence, exclude string) repository.WikiRevision {
+	for i := len(revisions) - 1; i >= 0; i-- {
+		if revisions[i].ID == exclude {
+			continue
+		}
+		if ev := evidence[revisions[i].ID]; ev.W <= ev.R {
+			return revisions[i]
+		}
+	}
+	return revisions[len(revisions)-1]
 }
 
 // handleRespondMerge signs and publishes the target author's verdict on

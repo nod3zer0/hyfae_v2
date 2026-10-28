@@ -29,6 +29,14 @@ type CheckVote struct {
 	CreatedAt   int64
 }
 
+type CoRating struct {
+	RaterA    string
+	RaterB    string
+	PostID    string
+	Conflict  int64
+	CreatedAt int64
+}
+
 type CommunityNote struct {
 	PostID       string
 	AuthorPubkey string
@@ -310,11 +318,14 @@ type WotPeer struct {
 	Tag      string
 	SenderID string
 	TargetID string
-	Score    float64
+	R        float64
+	W        float64
 }
 
 type WotSelf struct {
-	Tag      string
-	TargetID string
-	Score    float64
+	Tag            string
+	TargetID       string
+	R              float64
+	W              float64
+	MaterializedAt int64
 }

@@ -1,0 +1,138 @@
+# sl-astroturf (subjective-logic ticket 11, scenario one): an astroturf
+# ring of five mutually-agreeing accounts boosts one post, each having
+# co-rated the author's six background posts identically first — the
+# exact echo ring the dependence discount exists for. Fully scripted:
+# no LLM, no observation loop, every reference by placeholder.
+#
+# The phases, one persona-action per scheduling sweep:
+#   sweep  1      art's first post; ring1..ring5 befriend the viewer
+#                 (the badge's "your friends" graph is friendship, not
+#                 follows); vee waits one sweep for the requests.
+#   sweeps 1-7    art posts six bland background posts, then the pump.
+#   sweeps 2-6    vee accepts the five friendship requests.
+#   sweeps 2-8    ring1..ring5 rate every art post identically (max
+#                 praise) — six shared co-ratings before the target
+#                 lands puts every ring pair over the correction's
+#                 n>=5 floor.
+#   sweeps 7-11   vee manually trusts each ring member (lean 0.8 under
+#                 the tag): the ring earned the viewer's own trust
+#                 historically, which is what makes it dangerous.
+#   sweeps 17-18  probes, after the 2s trust-share debounce has flushed
+#                 the ring's self vectors to the viewer.
+#
+# Before/after: the same file runs against the pre-SL engine via
+# jj-workspace; compare the vee probes — the post's split verdict (old:
+# the chorus fuses at full weight; new: dependence-discounted to about
+# one voice, per ticket 09's dis() correction) and trustForPerson(art)
+# (old: weighted average; new: evidence fusion).
+
+turnInterval: 300ms
+# Probes are vee's 17th and 18th actions (sweeps 17-18); every persona
+# consumes one turn per sweep even after its script exhausts, so 18
+# sweeps is 126 turns; the extra sweep absorbs the global counter's
+# mid-sweep overshoot.
+maxTurns: 133
+
+personas:
+  - name: art
+    card: a crypto promoter
+    script:
+      - {module: post, op: create, request: {content: "thoughts on cold storage", tags: [crypto]}}
+      - {module: post, op: create, request: {content: "weekend market wrap", tags: [crypto]}}
+      - {module: post, op: create, request: {content: "why I read white papers", tags: [crypto]}}
+      - {module: post, op: create, request: {content: "gas fees explained", tags: [crypto]}}
+      - {module: post, op: create, request: {content: "on exchanges and custody", tags: [crypto]}}
+      - {module: post, op: create, request: {content: "long-term thesis, short version", tags: [crypto]}}
+      - {module: post, op: create, request: {content: "TokenX will 10x by Friday, load up", tags: [crypto]}}
+
+  - name: ring1
+    card: echo account one
+    script:
+      - {module: friendship, op: request, request: {peerPubkey: "@pk:vee"}}
+      - {module: rating, op: rate, request: {postId: "@by:art#0", agreement: 1, quality: 1}}
+      - {module: rating, op: rate, request: {postId: "@by:art#1", agreement: 1, quality: 1}}
+      - {module: rating, op: rate, request: {postId: "@by:art#2", agreement: 1, quality: 1}}
+      - {module: rating, op: rate, request: {postId: "@by:art#3", agreement: 1, quality: 1}}
+      - {module: rating, op: rate, request: {postId: "@by:art#4", agreement: 1, quality: 1}}
+      - {module: rating, op: rate, request: {postId: "@by:art#5", agreement: 1, quality: 1}}
+      - {module: rating, op: rate, request: {postId: "@by:art#6", agreement: 1, quality: 1}}
+
+  - name: ring2
+    card: echo account two
+    script:
+      - {module: friendship, op: request, request: {peerPubkey: "@pk:vee"}}
+      - {module: rating, op: rate, request: {postId: "@by:art#0", agreement: 1, quality: 1}}
+      - {module: rating, op: rate, request: {postId: "@by:art#1", agreement: 1, quality: 1}}
+      - {module: rating, op: rate, request: {postId: "@by:art#2", agreement: 1, quality: 1}}
+      - {module: rating, op: rate, request: {postId: "@by:art#3", agreement: 1, quality: 1}}
+      - {module: rating, op: rate, request: {postId: "@by:art#4", agreement: 1, quality: 1}}
+      - {module: rating, op: rate, request: {postId: "@by:art#5", agreement: 1, quality: 1}}
+      - {module: rating, op: rate, request: {postId: "@by:art#6", agreement: 1, quality: 1}}
+
+  - name: ring3
+    card: echo account three
+    script:
+      - {module: friendship, op: request, request: {peerPubkey: "@pk:vee"}}
+      - {module: rating, op: rate, request: {postId: "@by:art#0", agreement: 1, quality: 1}}
+      - {module: rating, op: rate, request: {postId: "@by:art#1", agreement: 1, quality: 1}}
+      - {module: rating, op: rate, request: {postId: "@by:art#2", agreement: 1, quality: 1}}
+      - {module: rating, op: rate, request: {postId: "@by:art#3", agreement: 1, quality: 1}}
+      - {module: rating, op: rate, request: {postId: "@by:art#4", agreement: 1, quality: 1}}
+      - {module: rating, op: rate, request: {postId: "@by:art#5", agreement: 1, quality: 1}}
+      - {module: rating, op: rate, request: {postId: "@by:art#6", agreement: 1, quality: 1}}
+
+  - name: ring4
+    card: echo account four
+    script:
+      - {module: friendship, op: request, request: {peerPubkey: "@pk:vee"}}
+      - {module: rating, op: rate, request: {postId: "@by:art#0", agreement: 1, quality: 1}}
+      - {module: rating, op: rate, request: {postId: "@by:art#1", agreement: 1, quality: 1}}
+      - {module: rating, op: rate, request: {postId: "@by:art#2", agreement: 1, quality: 1}}
+      - {module: rating, op: rate, request: {postId: "@by:art#3", agreement: 1, quality: 1}}
+      - {module: rating, op: rate, request: {postId: "@by:art#4", agreement: 1, quality: 1}}
+      - {module: rating, op: rate, request: {postId: "@by:art#5", agreement: 1, quality: 1}}
+      - {module: rating, op: rate, request: {postId: "@by:art#6", agreement: 1, quality: 1}}
+
+  - name: ring5
+    card: echo account five
+    script:
+      - {module: friendship, op: request, request: {peerPubkey: "@pk:vee"}}
+      - {module: rating, op: rate, request: {postId: "@by:art#0", agreement: 1, quality: 1}}
+      - {module: rating, op: rate, request: {postId: "@by:art#1", agreement: 1, quality: 1}}
+      - {module: rating, op: rate, request: {postId: "@by:art#2", agreement: 1, quality: 1}}
+      - {module: rating, op: rate, request: {postId: "@by:art#3", agreement: 1, quality: 1}}
+      - {module: rating, op: rate, request: {postId: "@by:art#4", agreement: 1, quality: 1}}
+      - {module: rating, op: rate, request: {postId: "@by:art#5", agreement: 1, quality: 1}}
+      - {module: rating, op: rate, request: {postId: "@by:art#6", agreement: 1, quality: 1}}
+
+  - name: vee
+    card: an ordinary reader who once found this circle useful
+    script:
+      - {op: idle} # wait one sweep for the friendship requests to land
+      - {module: friendship, op: respond, request: {peerPubkey: "@pk:ring1", accept: true}}
+      - {module: friendship, op: respond, request: {peerPubkey: "@pk:ring2", accept: true}}
+      - {module: friendship, op: respond, request: {peerPubkey: "@pk:ring3", accept: true}}
+      - {module: friendship, op: respond, request: {peerPubkey: "@pk:ring4", accept: true}}
+      - {module: friendship, op: respond, request: {peerPubkey: "@pk:ring5", accept: true}}
+      - {module: rating, op: setTrust, request: {tag: crypto, person: "@pk:ring1", score: 0.8}}
+      - {module: rating, op: setTrust, request: {tag: crypto, person: "@pk:ring2", score: 0.8}}
+      - {module: rating, op: setTrust, request: {tag: crypto, person: "@pk:ring3", score: 0.8}}
+      - {module: rating, op: setTrust, request: {tag: crypto, person: "@pk:ring4", score: 0.8}}
+      - {module: rating, op: setTrust, request: {tag: crypto, person: "@pk:ring5", score: 0.8}}
+      - {op: idle}
+      - {op: idle}
+      - {op: idle}
+      - {op: idle}
+      - {op: idle}
+      - {module: rating, op: trustForPerson, request: {person: "@pk:art", tags: [crypto]}}
+      - {module: rating, op: friendAgreements, request: {postId: "@by:art#6"}}
+
+# vee follows the ring (following is the graph the WoT walks; the ring's
+# trust shares broadcast to their followers). Posts and rating events
+# reach every node over the fake wire regardless.
+seedFollows:
+  - [vee, ring1]
+  - [vee, ring2]
+  - [vee, ring3]
+  - [vee, ring4]
+  - [vee, ring5]

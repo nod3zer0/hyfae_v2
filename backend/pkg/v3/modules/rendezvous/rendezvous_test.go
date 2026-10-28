@@ -24,6 +24,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 )
 
 // host is the pseudo-module the FFI root registers under relay.HostID: it
@@ -424,10 +425,10 @@ func TestContribution_ReportsDecayedSummary(t *testing.T) {
 	self := id.Signer.Pubkey()
 
 	fresh := time.Now().Add(-time.Hour).Unix()
-	stale := time.Now().Add(-28 * 24 * time.Hour).Unix() // four 7-day half-lives back
-	recordLedger(t, store, self, `["s1","s2"]`, fresh)   // this node served two
+	stale := time.Now().Add(-28 * 24 * time.Hour).Unix()  // four 7-day half-lives back
+	recordLedger(t, store, self, `["s1","s2"]`, fresh)    // this node served two
 	recordLedger(t, store, "alice", `["n1","n2"]`, fresh) // alice served two, recently
-	recordLedger(t, store, "bob", `["n1","n2"]`, stale)  // bob served two, long ago
+	recordLedger(t, store, "bob", `["n1","n2"]`, stale)   // bob served two, long ago
 
 	var resp struct {
 		Self struct {
@@ -462,7 +463,10 @@ func TestContribution_ReportsDecayedSummary(t *testing.T) {
 	require.Contains(t, wotRows, "fn:contribution", "the axis write landed under its reserved tag: %v", wotRows)
 	top, ok := wotRows["fn:contribution"]["alice"]
 	require.True(t, ok, "the top serving peer holds the fn:contribution axis")
-	assert.InDelta(t, 1.0, top, 1e-9, "normalization puts the top scorer at 1.0")
+	// Normalization puts the top scorer at lean 1.0 (FromLean at
+	// OverrideMass 4); the axis row holds the evidence, read as
+	// P = (1·4+1)/6.
+	assert.InDelta(t, 5.0/6.0, top.P(), 1e-9, "normalization puts the top scorer at lean 1.0")
 	_, ok = wotRows["fn:contribution"]["bob"]
 	assert.False(t, ok, "a peer below the 0.1 prune threshold holds no axis write")
 	_, ok = wotRows["fn:contribution"][self]
@@ -503,7 +507,7 @@ func TestContribution_DecayPropagatesOffTheAxis(t *testing.T) {
 	// relative to alice: his write is skipped AND his stale previous
 	// row (seeded here as what an earlier epoch would have left) is
 	// deleted by the same read.
-	require.NoError(t, store.WoT().SaveSelfRating(context.Background(), "fn:contribution", "bob", 0.5))
+	require.NoError(t, store.WoT().SaveSelfRating(context.Background(), "fn:contribution", "bob", wot.FromLean(0.5, wot.OverrideMass), time.Now()))
 	stale := time.Now().Add(-28 * 24 * time.Hour).Unix() // four half-lives: ~1/16 of alice
 	recordLedger(t, store, "bob", `["n1"]`, stale)
 
@@ -548,7 +552,7 @@ func TestContribution_FullyPrunedPeerLosesItsRating(t *testing.T) {
 	// earlier would let the below-threshold delete (a peer visible
 	// in the response under the 0.1 floor) do the work instead, which
 	// is DecayPropagatesOffTheAxis's scenario, not this one.
-	require.NoError(t, store.WoT().SaveSelfRating(context.Background(), "fn:contribution", "bob", 0.5))
+	require.NoError(t, store.WoT().SaveSelfRating(context.Background(), "fn:contribution", "bob", wot.FromLean(0.5, wot.OverrideMass), time.Now()))
 
 	var second rendezvous.ContributionResponse
 	require.NoError(t, json.Unmarshal(invoke(t, e, "contribution", struct{}{}), &second))
@@ -573,7 +577,7 @@ func TestContribution_ZeroTopClearsTheWholeAxis(t *testing.T) {
 
 	// A rating from a livelier epoch, for a peer whose ledger row now
 	// carries zero ids (a hand-seeded `[]`).
-	require.NoError(t, store.WoT().SaveSelfRating(context.Background(), "fn:contribution", "bob", 0.5))
+	require.NoError(t, store.WoT().SaveSelfRating(context.Background(), "fn:contribution", "bob", wot.FromLean(0.5, wot.OverrideMass), time.Now()))
 	recordLedger(t, store, "bob", `[]`, time.Now().Add(-time.Hour).Unix())
 
 	var resp rendezvous.ContributionResponse

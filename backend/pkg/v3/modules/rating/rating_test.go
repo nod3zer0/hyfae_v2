@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"math"
 	"sync"
 	"testing"
 	"time"
@@ -18,6 +20,7 @@ import (
 	rating "nod3zer0/hyfae-v2/backend/pkg/v3/modules/rating"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 )
 
 // user bundles one identity's engine and store — both post and rating
@@ -134,18 +137,22 @@ func TestRating_RatingAPostUpdatesTheAuthorsTrustUnderEveryTagItCarries(t *testi
 	var rated rating.RateResponse
 	bob.handle(t, "rating", "rate", rating.RateRequest{PostID: created.Note.ID, Agreement: -1, Quality: 0.8}, &rated)
 
-	if rated.UpdatedTrust["golang"] != 0.8 || rated.UpdatedTrust["nostr"] != 0.8 {
-		t.Fatalf("UpdatedTrust = %+v, want 0.8 under both golang and nostr (multi-tag post credits every tag)", rated.UpdatedTrust)
+	// One rating of quality q writes evidence (r = q, w = 1−q, mass 1);
+	// the surfaced score is the projected probability with prior W = 2,
+	// a = ½ (ADR 0038): P = (q + 1)/(1 + 2) = 0.6 for q = 0.8.
+	const onePointEightOver3 = 1.8 / 3
+	if rated.UpdatedTrust["golang"] != onePointEightOver3 || rated.UpdatedTrust["nostr"] != onePointEightOver3 {
+		t.Fatalf("UpdatedTrust = %+v, want P=0.6 under both golang and nostr (multi-tag post credits every tag)", rated.UpdatedTrust)
 	}
 
 	var trust rating.TrustResponse
 	bob.handle(t, "rating", "trust", rating.TrustRequest{Tag: "golang", Person: alice.pubkey()}, &trust)
-	if !trust.Found || trust.Score != 0.8 {
-		t.Fatalf("trust(golang, alice) from bob = %+v, want found=true score=0.8", trust)
+	if !trust.Found || trust.Score != onePointEightOver3 {
+		t.Fatalf("trust(golang, alice) from bob = %+v, want found=true score=0.6", trust)
 	}
 	bob.handle(t, "rating", "trust", rating.TrustRequest{Tag: "nostr", Person: alice.pubkey()}, &trust)
-	if !trust.Found || trust.Score != 0.8 {
-		t.Fatalf("trust(nostr, alice) from bob = %+v, want found=true score=0.8", trust)
+	if !trust.Found || trust.Score != onePointEightOver3 {
+		t.Fatalf("trust(nostr, alice) from bob = %+v, want found=true score=0.6", trust)
 	}
 }
 
@@ -207,8 +214,11 @@ func TestRating_ManualOverrideMakesAnUnratedPersonVisible(t *testing.T) {
 
 	var after rating.TrustResponse
 	bob.handle(t, "rating", "trust", rating.TrustRequest{Tag: "golang", Person: alice.pubkey()}, &after)
-	if !after.Found || after.Score != 0.6 {
-		t.Fatalf("trust after manual override = %+v, want found=true score=0.6", after)
+	// ADR 0038: the manual lean 0.6 rides at the override strength E = 4,
+	// so the projected score shrinks toward the base rate:
+	// P = (0.6·4 + 1)/(4 + 2) = 3.4/6.
+	if !after.Found || after.Score != 3.4/6 {
+		t.Fatalf("trust after manual override = %+v, want found=true score=3.4/6 (override lean carried by E=4 of mass)", after)
 	}
 }
 
@@ -234,11 +244,15 @@ func TestRating_ADisputeResolvedInvalidCostsTheDisputerTrustInThatTag(t *testing
 	carol.handle(t, "rating", "resolveDispute", rating.ResolveDisputeRequest{
 		PostID: created.Note.ID, Tag: "golang", DisputerPubkey: bob.pubkey(), Valid: false,
 	}, nil)
+	// Carol's manual override (lean 0.9 at E = 4 → r = 3.6, w = 0.4) is
+	// halved in MASS: r = 1.8, w = 0.2 — so P = (1.8 + 1)/4 = 0.7, and
+	// uncertainty absorbs the removed half instead of the lean dropping
+	// to 0.45 as the pre-evidence scalar model had it.
 
 	var trust rating.TrustResponse
 	carol.handle(t, "rating", "trust", rating.TrustRequest{Tag: "golang", Person: bob.pubkey()}, &trust)
-	if trust.Score != 0.45 {
-		t.Fatalf("bob's trust after a wrongly-resolved dispute = %v, want 0.45 (halved from 0.9)", trust.Score)
+	if trust.Score != 0.7 {
+		t.Fatalf("bob's trust after a wrongly-resolved dispute = %v, want 0.7 (evidence mass halved from the 0.9-lean override)", trust.Score)
 	}
 }
 
@@ -259,8 +273,11 @@ func TestRating_ADisputeResolvedValidDoesNotPenalizeTheDisputer(t *testing.T) {
 
 	var trust rating.TrustResponse
 	carol.handle(t, "rating", "trust", rating.TrustRequest{Tag: "golang", Person: bob.pubkey()}, &trust)
-	if trust.Score != 0.9 {
-		t.Fatalf("bob's trust after a validly-resolved dispute = %v, want unchanged 0.9", trust.Score)
+	// No penalty path ran, so the override's projection stands:
+	// P ≈ (0.9·4 + 1)/6 = 4.6/6 (tolerance-compared: FromLean's own
+	// arithmetic carries harmless last-bit noise).
+	if math.Abs(trust.Score-4.6/6) > 1e-9 {
+		t.Fatalf("bob's trust after a validly-resolved dispute = %v, want unchanged override P≈4.6/6", trust.Score)
 	}
 }
 
@@ -372,7 +389,8 @@ func TestRating_RateSucceedsAsUnpublishedWhenTheSendFails(t *testing.T) {
 	if resp.Published {
 		t.Fatal("expected Published=false when the send failed")
 	}
-	if resp.UpdatedTrust["golang"] != 0.7 {
+	// One rating of quality 0.7 → evidence (0.7, 0.3); P = 1.7/3.
+	if resp.UpdatedTrust["golang"] != 1.7/3 {
 		t.Fatalf("UpdatedTrust = %+v, want trust updated locally despite the publish failure", resp.UpdatedTrust)
 	}
 }
@@ -414,8 +432,11 @@ func TestRating_ResolvingADisputeTwiceFailsAndDoesNotDoublePenalize(t *testing.T
 
 	var trust rating.TrustResponse
 	carol.handle(t, "rating", "trust", rating.TrustRequest{Tag: "golang", Person: bob.pubkey()}, &trust)
-	if trust.Score != 0.4 {
-		t.Fatalf("bob's trust after the rejected second resolution = %v, want 0.4 (halved exactly once)", trust.Score)
+	// The 0.8-lean override is (3.2, 0.8); halved once → (1.6, 0.4), so
+	// P = (1.6 + 1)/4 = 0.65 — and the repository's already-resolved
+	// rejection kept it at exactly one halving.
+	if trust.Score != 0.65 {
+		t.Fatalf("bob's trust after the rejected second resolution = %v, want 0.65 (mass halved exactly once)", trust.Score)
 	}
 }
 
@@ -456,7 +477,11 @@ func TestRating_ConcurrentRatingsOfDifferentPostsBySameRaterDoNotLoseUpdates(t *
 	postIDs := make([]string, n)
 	for i := 0; i < n; i++ {
 		var created post.CreateResponse
-		alice.handle(t, "post", "create", post.CreateRequest{Content: "post", Tags: []string{"golang"}}, &created)
+		// Distinct content per post: identical content from one author in
+		// the same second hashes to one note id, collapsing all 20 rating
+		// rows into one (the old average masked that; the evidence mass
+		// correctly drops to a single unit).
+		alice.handle(t, "post", "create", post.CreateRequest{Content: fmt.Sprintf("post %d", i), Tags: []string{"golang"}}, &created)
 		postIDs[i] = created.Note.ID
 	}
 
@@ -474,13 +499,13 @@ func TestRating_ConcurrentRatingsOfDifferentPostsBySameRaterDoNotLoseUpdates(t *
 	wg.Wait()
 
 	// Every rating scored quality=1.0, so if none were lost to a
-	// check-then-act race, the average bob's own engine holds must still
-	// be exactly 1.0 (a lost update could only ever pull it down, since
-	// there is nothing here to average toward anything else).
+	// check-then-act race, the evidence must be r = 20, w = 0 (a lost
+	// update drops a unit of mass and the lean stays pinned at 1.0 —
+	// with evidence, what the race steals is certainty, not the mean).
 	var trust rating.TrustResponse
 	bob.handle(t, "rating", "trust", rating.TrustRequest{Tag: "golang", Person: alice.pubkey()}, &trust)
-	if trust.Score != 1.0 {
-		t.Fatalf("trust after %d concurrent ratings = %v, want 1.0 (a lost update would show a stale, lower average)", n, trust.Score)
+	if trust.Score != 21.0/22 {
+		t.Fatalf("trust after %d concurrent ratings = %v, want P=21/22 (a lost update would show a smaller mass — score pulled toward ½)", n, trust.Score)
 	}
 }
 
@@ -727,10 +752,13 @@ func TestRating_PropagatedTrustReflectsOnlyQualityNeverAgreement(t *testing.T) {
 	if !trust.Found {
 		t.Fatal("expected a propagated trust score for carol")
 	}
-	// W2*W3 (0.25 by default) * alice's quality (0.9) = 0.225, entirely
-	// unaffected by her agreement=-1.
-	if trust.Score <= 0 {
-		t.Fatalf("propagated trust = %v, want a positive score derived from quality alone", trust.Score)
+	// Bob's trust in alice (lean 0.8 at OverrideMass 4 → ⟨3.2/6, 0.8/6,
+	// 1/3⟩) discounts her quality-only report ⟨0.3, 1/30, 2/3⟩ to
+	// b′ = 0.16, d′ = 0.16/9·... = 0.0178, u′ ≈ 0.8222 → fused P ≈ 0.5711
+	// — derived from quality alone, her agreement=-1 never in it (ADR 0009).
+	want := 0.16 + 0.8222222/2
+	if math.Abs(trust.Score-want) > 1e-6 {
+		t.Fatalf("propagated trust = %v, want the discounted quality-only fusion ≈ %v", trust.Score, want)
 	}
 }
 
@@ -997,8 +1025,10 @@ func TestRating_TrustForPersonBatchesPerTagTrust(t *testing.T) {
 	bob.handle(t, "rating", "trustForPerson", rating.TrustForPersonRequest{
 		Person: alice.pubkey(), Tags: []string{"golang", "rust"},
 	}, &resp)
-	if len(resp.Trust) != 1 || resp.Trust["golang"] != 1.0 {
-		t.Fatalf("trustForPerson = %+v, want only golang:1.0 (rust never rated — absent, not zero)", resp.Trust)
+	// One rating of quality 1.0 → P = (1+1)/3 = 2/3 (rust never rated —
+	// absent, not zero).
+	if len(resp.Trust) != 1 || resp.Trust["golang"] != 2.0/3 {
+		t.Fatalf("trustForPerson = %+v, want only golang:2/3 (rust never rated — absent, not zero)", resp.Trust)
 	}
 }
 
@@ -1025,22 +1055,26 @@ func TestRating_FriendTrustOfAggregatesPeerReports(t *testing.T) {
 		Tag: "mycology", Person: friend2.pubkey(), Score: 0.8}, nil)
 
 	// Both friends' ingested trust shares report self under mycology:
-	// friend1 at 0.8, friend2 at 1.0 — written the way ingestTrustShare
-	// would have landed them (the friendship-sender check and the
-	// ingest path itself are the propagation tests' subject).
+	// friend1 at projected P = 0.8 (r = 3, w = 0 under the W = 2 prior),
+	// friend2 at P = 0.9 (r = 8) — written the way ingestTrustShare would
+	// have landed them (the friendship-sender check and the ingest path
+	// itself are the propagation tests' subject). Exact-P evidence:
+	// P = (r + a·W)/(r+w+W) with a = ½, W = 2.
 	ctx := context.Background()
 	if err := self.store.WoT().BatchSavePeerRatings(ctx, friend1.pubkey(),
-		map[string]map[string]float64{"mycology": {self.pubkey(): 0.8}}); err != nil {
+		map[string]map[string]wot.Evidence{"mycology": {self.pubkey(): {R: 3}}}); err != nil {
 		t.Fatalf("self BatchSavePeerRatings(f1): %v", err)
 	}
 	if err := self.store.WoT().BatchSavePeerRatings(ctx, friend2.pubkey(),
-		map[string]map[string]float64{"mycology": {self.pubkey(): 1.0}}); err != nil {
+		map[string]map[string]wot.Evidence{"mycology": {self.pubkey(): {R: 8}}}); err != nil {
 		t.Fatalf("self BatchSavePeerRatings(f2): %v", err)
 	}
 
 	var resp rating.FriendTrustOfResponse
 	self.handle(t, "rating", "friendTrustOf", struct{}{}, &resp)
-	if len(resp.Tags) != 1 || resp.Tags[0].Tag != "mycology" || resp.Tags[0].Score != 0.9 || resp.Tags[0].Peers != 2 {
-		t.Fatalf("friendTrustOf = %+v, want one axis mycology:0.9 over 2 peers", resp.Tags)
+	want := (0.8 + 0.9) / 2
+	if len(resp.Tags) != 1 || resp.Tags[0].Tag != "mycology" ||
+		math.Abs(resp.Tags[0].Score-want) > 1e-9 || resp.Tags[0].Peers != 2 {
+		t.Fatalf("friendTrustOf = %+v, want one axis mycology:%v over 2 peers", resp.Tags, want)
 	}
 }

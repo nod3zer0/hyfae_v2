@@ -18,9 +18,11 @@ package repository
 import (
 	"context"
 	"errors"
+	"time"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 )
 
 // ErrNotFound is returned by Get operations when the entity does not exist.
@@ -508,33 +510,45 @@ type PersonLabel struct {
 	CreatedAt int64 `json:"createdAt"`
 }
 
-// WoTRepository persists Web-of-Trust ratings.
+// WoTRepository persists Web-of-Trust evidence.
 //
 // Separation of concerns:
-//   - Self vector  (t): the local user's own direct ratings.
-//   - Peer matrix (M): gossip ratings received from the network.
-//   - Computed scores are never stored; they are always derived at runtime.
+//   - Self vector  (t): the local user's own direct testimony.
+//   - Peer matrix (M): gossip testimony received from the network.
+//   - Computed scores are never stored; the opinion is derived at
+//     runtime (ADR 0038: evidence counts (r, w) are the unit of
+//     storage, the projected probability is a read).
 type WoTRepository interface {
 	// --- Self vector ---
 
-	// SaveSelfRating upserts the local user's rating for targetID under tag.
-	SaveSelfRating(ctx context.Context, tag, targetID string, score float64) error
-	// DeleteSelfRating removes the local user's rating for targetID under tag.
+	// SaveSelfRating upserts the local user's evidence for targetID under
+	// tag, stamped at `at` — the moment ticket 08's forgetting decays the
+	// cell from. The caller's clock is the authority, never SQL-server
+	// time: fake-clock tests and the hyfsim keep stamps and decayed reads
+	// in one timeline only because both read the module clock.
+	SaveSelfRating(ctx context.Context, tag, targetID string, ev wot.Evidence, at time.Time) error
+	// DeleteSelfRating removes the local user's evidence for targetID under tag.
 	DeleteSelfRating(ctx context.Context, tag, targetID string) error
-	// LoadSelfVector loads the full self vector: tag → targetID → score.
-	LoadSelfVector(ctx context.Context) (map[string]map[string]float64, error)
+	// LoadSelfVector loads the full self vector: tag → targetID → evidence
+	// (raw, as last written — the display paths and snapshots that show
+	// what was stored, not a decayed view).
+	LoadSelfVector(ctx context.Context) (map[string]map[string]wot.Evidence, error)
+	// LoadSelfVectorStamped loads the same cells with their write stamps —
+	// wot.Rehydrate cannot rebuild an engine without them, or every
+	// restart would reset ticket 08's aging to zero.
+	LoadSelfVectorStamped(ctx context.Context) ([]wot.StampedEvidence, error)
 
 	// --- Peer matrix ---
 
-	// SavePeerRating upserts a single peer rating.
-	SavePeerRating(ctx context.Context, senderID, tag, targetID string, score float64) error
+	// SavePeerRating upserts a single peer's reported evidence.
+	SavePeerRating(ctx context.Context, senderID, tag, targetID string, ev wot.Evidence) error
 	// BatchSavePeerRatings persists a bulk payload atomically (maps to IngestBulk batches).
-	// updates: tag → targetID → score
-	BatchSavePeerRatings(ctx context.Context, senderID string, updates map[string]map[string]float64) error
+	// updates: tag → targetID → reported evidence
+	BatchSavePeerRatings(ctx context.Context, senderID string, updates map[string]map[string]wot.Evidence) error
 	// DeletePeerRating removes a single peer rating.
 	DeletePeerRating(ctx context.Context, senderID, tag, targetID string) error
-	// LoadPeerMatrix loads the full peer matrix: tag → senderID → targetID → score.
-	LoadPeerMatrix(ctx context.Context) (map[string]map[string]map[string]float64, error)
+	// LoadPeerMatrix loads the full peer matrix: tag → senderID → targetID → evidence.
+	LoadPeerMatrix(ctx context.Context) (map[string]map[string]map[string]wot.Evidence, error)
 }
 
 // FriendshipStatus is the state of a friendship record from this node's
@@ -954,11 +968,11 @@ type RatingRepository interface {
 	Save(ctx context.Context, r Rating) error
 	// Get returns rater's rating of a post. Returns ErrNotFound if absent.
 	Get(ctx context.Context, postID, raterPubkey string) (Rating, error)
-	// AverageQualityForAuthorTag averages the quality axis across every
-	// rating rater has given to a post by author carrying tag — the
-	// aggregate person-trust derives from. n is the number of ratings
-	// averaged; n == 0 means rater has never rated author under tag.
-	AverageQualityForAuthorTag(ctx context.Context, rater, author, tag string) (avg float64, n int, err error)
+	// QualityHistoryForAuthorTag returns self's quality ratings of the
+	// author's posts under tag, per row with commit times — ticket 08's
+	// recompute sites decay each rating's mass from its own timestamp,
+	// so the pooled average is no longer enough. Ordered oldest first.
+	QualityHistoryForAuthorTag(ctx context.Context, rater, author, tag string) ([]QualityPoint, error)
 	// SummaryForPosts returns the batched per-post compass aggregates the
 	// feed needs (ticket 18): how many raters interacted, and the averages
 	// over whatever ratings this node has actually seen. A post nobody has
@@ -996,13 +1010,15 @@ type RatingRepository interface {
 	DeleteBySourceEvent(ctx context.Context, sourceEventID string) (int64, error)
 	// EndorserAlignmentForTag is mechanism A's material: for every post
 	// carrying tag that both endorser and self have judged, the
-	// endorser's lean and self's own quality — one (prediction, truth)
-	// pair each.
+	// endorser's lean, self's own quality and the endorser row's source —
+	// one (prediction, truth) pair each, the source deciding the pair's
+	// evidence mass.
 	EndorserAlignmentForTag(ctx context.Context, endorser, self, tag string) ([]EndorserAlignment, error)
 	// ListRatersOfPost returns every rater of a post except exclude —
 	// mechanism A maintenance: when self's own rating of a post changes,
-	// every endorser who also judged it needs their derived trust
-	// recomputed.
+	// every co-rater who also judged it needs their derived trust
+	// recomputed (all sources: a compass judgement is a full-mass
+	// prediction pair since ticket 06).
 	ListRatersOfPost(ctx context.Context, postID, exclude string) ([]string, error)
 	// HotRated returns posts that gathered at least minCount ratings
 	// since (unix seconds), hottest first, bounded by limit — the
@@ -1010,6 +1026,27 @@ type RatingRepository interface {
 	// repost/reaction) count too: an endorsement is engagement whether
 	// stated or implied.
 	HotRated(ctx context.Context, since int64, minCount, limit int) ([]EngagementCount, error)
+
+	// --- Co-rating facts (subjective-logic ticket 09's legs table) ---
+
+	// RefreshCoRater rewrites the co-rating fact rows for (post, rater)
+	// from the current ratings rows: Save calls it on every upsert, so a
+	// re-rating flips the pair's conflict on that post without
+	// double-counting the co-rating. Store-level, like Save itself —
+	// the discipline that keeps the legs table materialized beside the
+	// ratings, never stale.
+	RefreshCoRater(ctx context.Context, postID, rater string) error
+	// CoRatedStats returns, for every rater who has co-rated at least
+	// one post with rater, the pair's (co-rating count, sign-conflict
+	// count) — the legs the dependence discount (rater, rater), author
+	// feedback (author, rater) and display flavor (self, rater) each
+	// plug into ONE statistic. The dis() rate itself is derived in Go
+	// (Laplace-smoothed sign-conflict rate, ticket 01), never stored.
+	CoRatedStats(ctx context.Context, rater string) ([]CoRatingStat, error)
+	// RebuildCoRatings drops and re-derives the whole legs table from
+	// the ratings table — the one-shot repair path (backfill, drift),
+	// proof the facts carry no information ratings don't.
+	RebuildCoRatings(ctx context.Context) error
 
 	// --- Tag aliases (shelf-mentions) ---
 
@@ -1040,11 +1077,43 @@ type TagAlias struct {
 
 // EndorserAlignment is one doubly-judged post from
 // EndorserAlignmentForAuthorTag: the endorser's lean (their derived-or-
-// compass agreement, signed) and self's own quality judgement of the
-// same post — one (prediction, truth) pair for the mechanism-A average.
+// compass agreement, signed), self's own quality judgement of the same
+// post, and the endorser row's source — one (prediction, truth) pair
+// for the mechanism-A evidence, whose mass the source decides (ticket
+// 06: compass = stated judgement, full unit; repost/reaction = cheap
+// click, scrap mass).
 type EndorserAlignment struct {
 	EndorserAgreement float64 `json:"endorserAgreement"`
 	SelfQuality       float64 `json:"selfQuality"`
+	EndorserSource    string  `json:"endorserSource"`
+	// EndorserCreatedAt and SelfCreatedAt are unix seconds of the two
+	// underlying ratings-table rows: ticket 08's forgetting decays the
+	// pair's mass from the newer of the two halves — the pair first
+	// became true testimony when both judgements existed, but self's
+	// verdict restamps the slice every own-rating recompute, which the
+	// max naturally honours for free.
+	EndorserCreatedAt int64 `json:"endorserCreatedAt"`
+	SelfCreatedAt     int64 `json:"selfCreatedAt"`
+}
+
+// QualityPoint is one quality rating with its commit time — mechanism
+// B's per-row history, fetched by QualityHistoryForAuthorTag so
+// recompute sites can decay each unit of testimony individually
+// (ticket 08); pooling into an average would erase the ages.
+type QualityPoint struct {
+	Quality   float64 `json:"quality"`
+	CreatedAt int64   `json:"createdAt"`
+}
+
+// CoRatingStat is one partner's row of the legs table read: the pair
+// (rater from the query, Partner) has co-rated CoRated posts, with
+// Conflicts of those putting their latest agreement stances on
+// strictly opposite sides of neutral. Counts only — smoothing and the
+// co-rating floor live with the consumer (rating.disIndependence).
+type CoRatingStat struct {
+	Partner   string `json:"partner"`
+	CoRated   int    `json:"coRated"`
+	Conflicts int    `json:"conflicts"`
 }
 
 // RatingHistoryItem is one row of a rater's own history, joined with

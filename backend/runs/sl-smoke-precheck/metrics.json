@@ -1,0 +1,361 @@
+{
+  "turns": 12,
+  "started": "2026-10-26T05:32:09.362744615+01:00",
+  "ended": "2026-10-26T05:32:09.619804472+01:00",
+  "perspectiveRetention": {},
+  "reachDecay": {},
+  "collateralDamage": {},
+  "morningView": {
+    "alice": {
+      "feed": [
+        {
+          "id": "0faa5f5bfd00bc421c32eda269f4c3f74691e923390ca30202659063bff803a9",
+          "author": "alice",
+          "tags": [
+            "go"
+          ],
+          "snippet": "alice post 0 about go"
+        },
+        {
+          "id": "b638a603fc1f46e2ff2ad36e78e93e4537928e95fd27848cfbb614c7a4269cf2",
+          "author": "dave",
+          "tags": [
+            "go"
+          ],
+          "snippet": "dave post 0 about go"
+        },
+        {
+          "id": "4c42806e04eb9e568a8cbe2888c948bfb06fb8ca3acfc9801cc5a672707337bc",
+          "author": "bob",
+          "tags": [
+            "go"
+          ],
+          "snippet": "bob post 0 about go"
+        },
+        {
+          "id": "ba957dd3b2f4f54519ae1e7fca1268e0c36d165d9ad058d47cd4f0345398c34b",
+          "author": "frank",
+          "tags": [
+            "go"
+          ],
+          "snippet": "frank post 0 about go"
+        },
+        {
+          "id": "ac7a7e2369370dfe2ab588cf3b2a5b73ee9769a1ab340cb8beb7463b7f69fca1",
+          "author": "alice",
+          "tags": [
+            "go"
+          ],
+          "snippet": "alice post 1 about go"
+        }
+      ]
+    },
+    "bob": {
+      "feed": [
+        {
+          "id": "4c42806e04eb9e568a8cbe2888c948bfb06fb8ca3acfc9801cc5a672707337bc",
+          "author": "bob",
+          "tags": [
+            "go"
+          ],
+          "snippet": "bob post 0 about go"
+        },
+        {
+          "id": "b638a603fc1f46e2ff2ad36e78e93e4537928e95fd27848cfbb614c7a4269cf2",
+          "author": "dave",
+          "tags": [
+            "go"
+          ],
+          "snippet": "dave post 0 about go"
+        },
+        {
+          "id": "0faa5f5bfd00bc421c32eda269f4c3f74691e923390ca30202659063bff803a9",
+          "author": "alice",
+          "tags": [
+            "go"
+          ],
+          "snippet": "alice post 0 about go"
+        },
+        {
+          "id": "ba957dd3b2f4f54519ae1e7fca1268e0c36d165d9ad058d47cd4f0345398c34b",
+          "author": "frank",
+          "tags": [
+            "go"
+          ],
+          "snippet": "frank post 0 about go"
+        },
+        {
+          "id": "da51fc185adc48d789416c6a85293efbb0c1c25f3bd919028c6998e95c14e4fd",
+          "author": "carol",
+          "tags": [
+            "go"
+          ],
+          "snippet": "carol post 1 about go"
+        }
+      ]
+    },
+    "carol": {
+      "feed": [
+        {
+          "id": "da51fc185adc48d789416c6a85293efbb0c1c25f3bd919028c6998e95c14e4fd",
+          "author": "carol",
+          "tags": [
+            "go"
+          ],
+          "snippet": "carol post 1 about go"
+        },
+        {
+          "id": "b638a603fc1f46e2ff2ad36e78e93e4537928e95fd27848cfbb614c7a4269cf2",
+          "author": "dave",
+          "tags": [
+            "go"
+          ],
+          "snippet": "dave post 0 about go"
+        },
+        {
+          "id": "0faa5f5bfd00bc421c32eda269f4c3f74691e923390ca30202659063bff803a9",
+          "author": "alice",
+          "tags": [
+            "go"
+          ],
+          "snippet": "alice post 0 about go"
+        },
+        {
+          "id": "4c42806e04eb9e568a8cbe2888c948bfb06fb8ca3acfc9801cc5a672707337bc",
+          "author": "bob",
+          "tags": [
+            "go"
+          ],
+          "snippet": "bob post 0 about go"
+        },
+        {
+          "id": "ba957dd3b2f4f54519ae1e7fca1268e0c36d165d9ad058d47cd4f0345398c34b",
+          "author": "frank",
+          "tags": [
+            "go"
+          ],
+          "snippet": "frank post 0 about go"
+        }
+      ]
+    },
+    "dave": {
+      "feed": [
+        {
+          "id": "b638a603fc1f46e2ff2ad36e78e93e4537928e95fd27848cfbb614c7a4269cf2",
+          "author": "dave",
+          "tags": [
+            "go"
+          ],
+          "snippet": "dave post 0 about go"
+        },
+        {
+          "id": "0faa5f5bfd00bc421c32eda269f4c3f74691e923390ca30202659063bff803a9",
+          "author": "alice",
+          "tags": [
+            "go"
+          ],
+          "snippet": "alice post 0 about go"
+        },
+        {
+          "id": "4c42806e04eb9e568a8cbe2888c948bfb06fb8ca3acfc9801cc5a672707337bc",
+          "author": "bob",
+          "tags": [
+            "go"
+          ],
+          "snippet": "bob post 0 about go"
+        },
+        {
+          "id": "ba957dd3b2f4f54519ae1e7fca1268e0c36d165d9ad058d47cd4f0345398c34b",
+          "author": "frank",
+          "tags": [
+            "go"
+          ],
+          "snippet": "frank post 0 about go"
+        },
+        {
+          "id": "e3175561397499006899a5e13d83c0f37af16c7ab2fc2c6f0b25451abe53bf86",
+          "author": "dave",
+          "tags": [
+            "go"
+          ],
+          "snippet": "dave post 1 about go"
+        }
+      ]
+    },
+    "erin": {
+      "feed": [
+        {
+          "id": "b1122a2487729f69fe1b8165f754d5e58fe774613cc15a85b7898c829e78599b",
+          "author": "erin",
+          "tags": [
+            "rust"
+          ],
+          "snippet": "erin post 0 about rust"
+        },
+        {
+          "id": "64ca1335e902c74f6e78482a96e91d52df7ea2cc0eceadf06c4d9d39c47b25c6",
+          "author": "carol",
+          "tags": [
+            "rust"
+          ],
+          "snippet": "carol post 0 about rust"
+        },
+        {
+          "id": "7b5c416285f77e29f4342de1e38e7727bbc13c345e97497055970640352ee864",
+          "author": "frank",
+          "tags": [
+            "rust"
+          ],
+          "snippet": "frank post 1 about rust"
+        },
+        {
+          "id": "8838454b1016bf7b82fb99ca505eddf747b93325b0da5cf4a3c43a97e4b58061",
+          "author": "bob",
+          "tags": [
+            "rust"
+          ],
+          "snippet": "bob post 1 about rust"
+        },
+        {
+          "id": "bcb27cb45fb13ea02bce073eb2501292d0bea367a5b67d77e38e578e6178a5b1",
+          "author": "erin",
+          "tags": [
+            "rust"
+          ],
+          "snippet": "erin post 1 about rust"
+        }
+      ]
+    },
+    "frank": {
+      "feed": [
+        {
+          "id": "ba957dd3b2f4f54519ae1e7fca1268e0c36d165d9ad058d47cd4f0345398c34b",
+          "author": "frank",
+          "tags": [
+            "go"
+          ],
+          "snippet": "frank post 0 about go"
+        },
+        {
+          "id": "b638a603fc1f46e2ff2ad36e78e93e4537928e95fd27848cfbb614c7a4269cf2",
+          "author": "dave",
+          "tags": [
+            "go"
+          ],
+          "snippet": "dave post 0 about go"
+        },
+        {
+          "id": "0faa5f5bfd00bc421c32eda269f4c3f74691e923390ca30202659063bff803a9",
+          "author": "alice",
+          "tags": [
+            "go"
+          ],
+          "snippet": "alice post 0 about go"
+        },
+        {
+          "id": "4c42806e04eb9e568a8cbe2888c948bfb06fb8ca3acfc9801cc5a672707337bc",
+          "author": "bob",
+          "tags": [
+            "go"
+          ],
+          "snippet": "bob post 0 about go"
+        },
+        {
+          "id": "da51fc185adc48d789416c6a85293efbb0c1c25f3bd919028c6998e95c14e4fd",
+          "author": "carol",
+          "tags": [
+            "go"
+          ],
+          "snippet": "carol post 1 about go"
+        }
+      ]
+    }
+  },
+  "honoredFlags": {
+    "perPersona": {
+      "alice": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "bob": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "carol": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "dave": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "erin": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "frank": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      }
+    }
+  },
+  "engagement": {
+    "alice": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "bob": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "carol": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "dave": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "erin": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "frank": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    }
+  },
+  "factChecks": {
+    "checkReach": {},
+    "divergence": {},
+    "revisedNotifications": {},
+    "wikiActivity": {}
+  },
+  "invariants": {
+    "nanTrust": false,
+    "engineErrorsByModule": {},
+    "notificationsPerPersona": {
+      "alice": 0,
+      "bob": 0,
+      "carol": 0,
+      "dave": 0,
+      "erin": 0,
+      "frank": 0
+    },
+    "notificationsHourly": {
+      "alice": {},
+      "bob": {},
+      "carol": {},
+      "dave": {},
+      "erin": {},
+      "frank": {}
+    },
+    "peerSharePersonas": null
+  }
+}

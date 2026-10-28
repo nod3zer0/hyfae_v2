@@ -139,6 +139,12 @@ type Backfill struct {
 
 	// MaxPages caps how many older pages Layer 1 fetches per author gap.
 	MaxPages int
+	// SweepInterval is the Loop's tick period. Zero (the default, and what
+	// every composition root leaves) means the 2-minute cadence Start arms;
+	// a positive value only shortens the wait between sweeps, never what a
+	// sweep does. It exists for callers whose clock is compressed — hyfsim's
+	// scripted relay gates run sweeps in seconds, not minutes.
+	SweepInterval time.Duration
 	// Transports is our fetch delivery preference, most preferred first. Empty means
 	// any transport (the responder delivers over whatever the target relays allow).
 	Transports []Transport
@@ -232,7 +238,11 @@ func randomHandle() string {
 // Start launches Loop in the background.
 func (b *Backfill) Start() error {
 	if b.tick == nil {
-		b.tick = time.NewTicker(2 * time.Minute).C
+		interval := b.SweepInterval
+		if interval <= 0 {
+			interval = 2 * time.Minute
+		}
+		b.tick = time.NewTicker(interval).C
 	}
 	go b.Loop()
 	return nil
@@ -452,15 +462,29 @@ func firstUntried(supported []Transport, tried map[Transport]struct{}) []Transpo
 
 // fetch runs one historical Query and merges results into the store. Returns how
 // many notes it stored.
+//
+// Already-held results are not re-put: the cursor that drove the query is
+// inclusive on the wire (nostr timestamps are whole seconds), so every page
+// contains at least the note the cursor sits on, and re-putting it every
+// sweep turned "page older history" into a permanent re-delivery loop —
+// the unfollow gate caught it as an ex-followed author's content crossing
+// a closed edge. The cost is that a re-fetch no longer refreshes a held
+// note's SeenOn union; live subscriptions remain the provenance refresh
+// path, and the backfill's job is learning things it did not know.
 func (b *Backfill) fetch(filter Filter) int {
 	notes, err := b.conn.Query(filter)
 	if err != nil {
 		return 0
 	}
+	stored := 0
 	for _, n := range notes {
+		if b.store.Has(n.ID) {
+			continue
+		}
 		b.sink.Put(n)
+		stored++
 	}
-	return len(notes)
+	return stored
 }
 
 // paginate walks an author's older history, shrinking Until past the oldest note
@@ -480,7 +504,21 @@ func (b *Backfill) paginate(gap Gap) {
 		}
 		advanced := false
 		for _, n := range notes {
-			b.sink.Put(n)
+			// Same rule as fetch: a page always re-contains the cursor,
+			// and what this node already knows is not a thing to learn —
+			// plus the same-second boundary (relay-robustness ticket 02):
+			// the wire query is inclusive at whole-second precision, so a
+			// note the author published in the cursor note's OWN second
+			// rides the page back even though it is not older than what we
+			// hold. The unfollow gate caught exactly this crossing a closed
+			// edge, so an author-gap page delivers only notes strictly
+			// older than the cursor that drove it. The cursor note is
+			// already held, so this drops no history — only the
+			// indistinguishable same-second tail. (Zero cursor = an
+			// unbounded profile pull with no boundary, unchanged.)
+			if !b.store.Has(n.ID) && (gap.Until.IsZero() || n.Timestamp.Before(gap.Until)) {
+				b.sink.Put(n)
+			}
 			if until.IsZero() || n.Timestamp.Before(until) {
 				until = n.Timestamp
 				advanced = true
