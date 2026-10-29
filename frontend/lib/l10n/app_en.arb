@@ -4165,9 +4165,119 @@
   "@recoveryTitle": {
     "description": "Title of the screen that shows the account's recovery phrase, both for the one-time visit after a create and for the account sheet's row."
   },
-  "recoveryBody": "These words are your account. Anyone who reads them can post as you, and if you lose them nobody can send them back. Write them down somewhere that is not this device.",
+  "recoveryBody": "These words are your account. Anyone who reads them can post as you, and if you lose them nobody can send them back.",
   "@recoveryBody": {
-    "description": "Body of the recovery-phrase screen. Both halves are load bearing and both are true of the backend: the words sign, and there is no reset path. It sits above the words, not under them, so the reader meets the sentence before the secret."
+    "description": "Body of the recovery-phrase screen. Both halves are load bearing and both are true of the backend: the words sign, and there is no reset path. It sits above the words, not under them, so the reader meets the sentence before the secret. The sentence about writing them down used to end here and now sits under the paper option it describes (ticket 02), because paper stopped being the only way off this screen and this sentence is not about any of the others."
+  },
+  "recoveryPaperHeading": "On paper",
+  "@recoveryPaperHeading": {
+    "description": "Heading of the paper option. Plain because it is the option that survives a dead password manager, a lost phone and a forgotten vault password, which is worth a word instead of a euphemism."
+  },
+  "recoveryPaperBody": "Write them down somewhere that is not this device.",
+  "@recoveryPaperBody": {
+    "description": "The instruction that used to close recoveryBody, moved to sit with the option it describes rather than above the secret. Unchanged words, new address."
+  },
+  "recoveryKeepHeading": "Or keep a copy you can paste back",
+  "@recoveryKeepHeading": {
+    "description": "Heading over the vault and download options. Says what the artifact is for rather than calling it a secure backup: the app cannot promise the place it is being filed under is secure, and an overclaim here is what a person quotes back at you when it turns out not to be."
+  },
+  "recoverySaveKeyAction": "Save the account key",
+  "@recoverySaveKeyAction": {
+    "description": "Files the encrypted account key in this device's vault. Names the object, not the destination, because the destination is the sentence underneath it and the two are different on every tier."
+  },
+  "recoveryDownloadKeyAction": "Download the backup file",
+  "@recoveryDownloadKeyAction": {
+    "description": "The browser tier's answer to a vault it cannot have: the same encrypted file, arriving through the page's own save path."
+  },
+  "recoveryCopyKeyAction": "Copy the encrypted key",
+  "@recoveryCopyKeyAction": {
+    "description": "For the tier with neither a vault nor a download: the ciphertext goes on the clipboard and the person puts it wherever they keep secrets. Offered as the last option, and captioned as one."
+  },
+  "recoveryKeyPromptTitle": "A password for this backup",
+  "@recoveryKeyPromptTitle": {
+    "description": "Title of the prompt that collects the NIP-49 export password. Indefinite article on purpose: this is a password being made here, not the one being typed at every startup."
+  },
+  "recoveryKeyPromptBody": "This is the account key itself, encrypted. Whoever has it and this password can post as you, from anywhere, and nobody can undo it afterwards: not this app, not the people whose trust you carry. Do not use the passphrase you type to open this app. The backup stays valid when that one changes, and a shared password would go quietly stale on you. Hyfae cannot send this password back.",
+  "@recoveryKeyPromptBody": {
+    "description": "The informed-consent sentence ticket 02 makes non-negotiable, in one string: a compromised store of this artifact means somebody posts as you and there is no revocation. It also carries the one thing a person can get wrong at this field, which is typing the startup passphrase they have just been typing; ADR 0040 keeps those two secrets apart because sealing is re-seated by identity.changePassword and a backup sealed under it would rot without announcing itself."
+  },
+  "recoveryKeyPasswordField": "Password for the backup",
+  "@recoveryKeyPasswordField": {
+    "description": "Label of the export password field. Never 'passphrase', which is this app's word for the startup secret and the one thing this field must not be confused with."
+  },
+  "recoveryPromptAction": "Keep it",
+  "@recoveryPromptAction": {
+    "description": "The submit action of both prompts. 'Keep' rather than 'Save' because on the tier with no vault this button ends with the artifact on a clipboard, and the one thing the screen must not do is use the same verb for a thing it filed and a thing it handed over."
+  },
+  "recoveryPromptRepeatField": "Type it again",
+  "@recoveryPromptRepeatField": {
+    "description": "The confirmation field of both prompts. A backup whose password was mistyped is indistinguishable from a lost one, and nothing downstream can check it, so the check happens here or not at all."
+  },
+  "recoveryVaultKept": "Kept in this device''s vault.",
+  "@recoveryVaultKept": {
+    "description": "The only outcome this screen may call saved, and it is used only after the write was read back and compared. Says where rather than that it is safe, because the vault is unlocked whenever the session is."
+  },
+  "recoveryVaultRefused": "This device''s vault would not take it. Nothing was saved.",
+  "@recoveryVaultRefused": {
+    "description": "The vault said no. The second sentence is the point: a refused write that is not named is how a person ends up believing they hold a backup they do not."
+  },
+  "recoveryVaultUnconfirmed": "The vault did not confirm that it kept that. Assume nothing was saved.",
+  "@recoveryVaultUnconfirmed": {
+    "description": "The write went in and the confirmation read failed, which is a third state and not a variant of either other one. Rounded toward the pessimistic side deliberately: the cost of a person saving a second copy is one more tap."
+  },
+  "recoveryKeyDownloaded": "Your browser should ask where to put the file. Look for it before you close this screen.",
+  "@recoveryKeyDownloaded": {
+    "description": "After a download hand-off. 'should ask' and 'look for it' because the page knows the save was started and nothing about whether it finished; claiming the file is kept would be the same lie the vault read-back exists to prevent."
+  },
+  "recoveryKeyCopied": "The encrypted key is on the clipboard. Paste it wherever you keep secrets, then copy something else over it.",
+  "@recoveryKeyCopied": {
+    "description": "After a clipboard copy of the ciphertext. The last clause is not fussiness: recoveryClipboardNote has already told this reader that anything which can read the clipboard can see what is on it, and the same now applies to the backup they just put there."
+  },
+  "recoveryKeyFailed": "The account key could not be made, and nothing was saved.",
+  "@recoveryKeyFailed": {
+    "description": "Generic line for an export the engine refused for a reason this screen has no sentence of its own for. The mapped reasons (a weak password, a key that will not derive) arrive with their own words from the shared account-form table instead."
+  },
+  "recoverySavePassphraseAction": "Save the startup passphrase",
+  "@recoverySavePassphraseAction": {
+    "description": "The second prompt, deliberately its own button and not half of the first: a screen offering both secrets in one go is how somebody files the startup passphrase as if it were the backup, and finds out the difference on the day the device does not boot."
+  },
+  "recoveryPassphrasePromptTitle": "The passphrase that opens this app",
+  "@recoveryPassphrasePromptTitle": {
+    "description": "Title of the second prompt. Names it by what it does, since 'passphrase' alone now means two different things on this screen."
+  },
+  "recoveryPassphrasePromptBody": "This one unlocks the key that is already on this device. It is worth nothing on another one, so it is not a backup of your account. Type it exactly as you type it when the app asks for it. Hyfae never keeps it, so it cannot check that this is the right one.",
+  "@recoveryPassphrasePromptBody": {
+    "description": "Body of the second prompt. Two admissions in it, both true and both load bearing: the artifact is device-scoped (the key it unlocks lives here), and nothing verifies it, because the app holds no copy to check a typed one against. The second is why the field is asked for twice and why the vault read-back is not described as checking the passphrase."
+  },
+  "recoveryPassphraseField": "The passphrase you type at startup",
+  "@recoveryPassphraseField": {
+    "description": "Label of the second prompt's field. Phrased as a description of an act the reader performs, because that is the only way to tell this secret apart from the one above it."
+  },
+  "recoveryVaultUnavailable": "This device has no vault this app can write to. The paper copy is the way left, or paste the encrypted key yourself wherever you keep secrets.",
+  "@recoveryVaultUnavailable": {
+    "description": "Caption that appears once a vault write has refused (no libsecret, a headless session, a keyring that will not take a new item). It is not shown up front, because knowing whether the Secret Service is answering is a fact about a write and not about a render, and a screen that guessed wrong would have withheld the button for nothing. What it must always do is name what is still possible."
+  },
+  "recoveryDownloadRefused": "The browser would not start the download. Nothing was saved.",
+  "@recoveryDownloadRefused": {
+    "description": "The browser tier's share of the refused-write rule: a save that never started is reported as never started, with the same 'nothing was saved' half-sentence the vault refusal carries, because that half is the one a person acts on."
+  },
+  "recoveryVaultKeyLabel": "Hyfae account key {account}",
+  "@recoveryVaultKeyLabel": {
+    "description": "The name the entry carries in the user's OWN keyring UI, where it sits among entries from other programs and is found again in a year. Names the program, what is stored, and which account, so two accounts on one machine are two readable lines rather than a mystery. {account} is the short npub form.",
+    "placeholders": {
+      "account": {
+        "type": "String"
+      }
+    }
+  },
+  "recoveryVaultPassphraseLabel": "Hyfae startup passphrase {account}",
+  "@recoveryVaultPassphraseLabel": {
+    "description": "The second entry's name in the user's keyring UI. 'startup' is load bearing: the two entries a person can file here differ in what losing them costs, and the labels are the only place they are still distinguishable after the screen is closed.",
+    "placeholders": {
+      "account": {
+        "type": "String"
+      }
+    }
   },
   "recoveryCopy": "Copy phrase",
   "@recoveryCopy": {

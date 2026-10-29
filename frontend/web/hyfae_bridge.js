@@ -526,6 +526,39 @@ function stringifyNip07(result) {
       }
     },
 
+    // Hands a text file to the browser as a download (ticket 02) — the browser
+    // tier's substitute for a keyring, which a page cannot reach. The anchor has
+    // to live here: the Dart that asks for the save runs in the engine Worker, and
+    // a Worker has no DOM.
+    //
+    // Resolves true when the save was started and false when it could not be
+    // (a blocked blob: URL, a page without a body to hang the anchor on). It does
+    // not pretend to know whether the file was kept, so the copy on the other end
+    // says "check your downloads" rather than "saved".
+    async saveFile(name, contents) {
+      let url = null;
+      try {
+        url = URL.createObjectURL(
+          new Blob([contents], { type: "text/plain;charset=utf-8" }),
+        );
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = name;
+        a.rel = "noopener";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        return true;
+      } catch (_) {
+        return false;
+      } finally {
+        // Revoked on a timer rather than inline: a blob URL released before the
+        // download has been handed to the browser's save machinery arrives as an
+        // empty file, which is the worst way for a backup to fail.
+        if (url) setTimeout(() => URL.revokeObjectURL(url), 5000);
+      }
+    },
+
     // The model artifact delivery (tag-suggestion ticket 02): the
     // downloaded bytes land in OPFS (persistence) and in the engine
     // (suggesthost.storeModel, this session's suggestions). Resolves

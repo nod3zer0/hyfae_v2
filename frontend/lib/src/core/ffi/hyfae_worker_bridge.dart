@@ -41,6 +41,17 @@ extension type HyfaeWorkerBridge._(JSObject _) implements JSObject {
   /// them. Nothing deletes it behind the user's back.
   external JSPromise<JSString?> readLegacyMnemonic();
 
+  /// Hands a text file to the browser as a download (ticket 02). Resolves true
+  /// when the save was started, which is the whole of what this page can know:
+  /// whether the person then kept the file has no answer here, which is why the
+  /// copy that follows points at the downloads folder instead of claiming a save.
+  ///
+  /// It is here and not in the Dart caller because the caller runs in the engine
+  /// Worker, and a Worker has no DOM to click an anchor with. Same reason
+  /// [setSealedKey] is here: the main thread owns everything the engine cannot
+  /// reach from inside itself.
+  external JSPromise<JSBoolean> saveFile(JSString name, JSString contents);
+
   /// One hy_send_json round trip into the worker.
   external JSPromise<JSNumber> send(JSString json);
 

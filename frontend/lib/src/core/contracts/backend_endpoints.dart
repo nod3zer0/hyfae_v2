@@ -255,6 +255,17 @@ abstract final class BackendEndpoints {
   /// which is why it refuses for an extension identity and is logged as an act.
   static const String identityReveal = 'reveal';
 
+  /// The account key as a NIP-49 `ncryptsec`: the key itself, sealed under a
+  /// password the caller chooses at this moment and not under the startup
+  /// passphrase (ADR 0040 explains why pinning them together would make every
+  /// backup quietly stale the first time the passphrase is changed). Refusals
+  /// travel in the payload as `reason`, like changePassword's.
+  ///
+  /// This is the one op on the list whose request carries a secret, which is why
+  /// the log never sees a request payload (see the guard in
+  /// test/secret_store_guard_test.dart) and why the password field is obscured.
+  static const String identityExportEncrypted = 'exportEncrypted';
+
   /// Re-seals the device key under a new passphrase. A refusal travels in the
   /// payload (`changed`/`reason`), not as a transport error, so the form can
   /// redden the right field; on the browser tier a success also carries the new
@@ -464,6 +475,7 @@ abstract final class BackendEndpoints {
       identityWhoami,
       identityState,
       identityReveal,
+      identityExportEncrypted,
       identityChangePassword,
     ],
     profileModule: [profileGet, profileSet, profileFetch],

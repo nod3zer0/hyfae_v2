@@ -52,6 +52,22 @@ abstract final class AccountReasons {
   /// re-askable: reporting it beats sending them to a passphrase field forever.
   static const String corruptKey = 'corrupt-key';
 
+  /// A NIP-49 backup that is well formed but does not open with the password
+  /// offered at boot. Spelled apart from [wrongPassphrase] on purpose, by the
+  /// backend and here: the backup's password and this device's sealing passphrase
+  /// are two secrets by design (ADR 0040), so a screen that conflates them re-asks
+  /// the wrong box.
+  ///
+  /// Deliberately NOT in [all] yet, which is the one exception in this file and
+  /// worth the footnote: `all` is the set this app can be *handed*, and no Dart
+  /// caller sends a `ncryptsec` boot field, so nothing can answer with this one.
+  /// It joins `all` in the same change as the screen that offers a backup to
+  /// `hy_init`, which is also the change that owes it a sentence — adding it here
+  /// first would mean the gate's coverage test pumping a reason no screen can
+  /// render, and passing by falling through to a default screen that would be
+  /// wrong. That is the silent-green shape this file exists to avoid.
+  static const String wrongExportPassword = 'wrong-export-password';
+
   /// The key store itself failed (or a failure this vocabulary has no word
   /// for, which is the default). Also not re-askable.
   static const String storage = 'storage';

@@ -161,6 +161,42 @@ func TestExportEncryptedLogsTheActNotTheArtifact(t *testing.T) {
 	}
 }
 
+// TestExportEncryptedLeavesNoSecretAnywhereInTheLog is ticket 02's addition, and
+// the reason it exists as its own test rather than as three more lines in the one
+// above: the test above reads the line this operation wrote, which is the line its
+// author remembers. This one reads everything the process logged during a
+// *successful* export — the successful path being the one nobody writes an
+// assertion for, since it does not look like a failure from the outside.
+//
+// That is also why the Flutter side asks for the same property in a guard test
+// rather than trusting this one: the secret arrives here in a request payload, and
+// the next person to debug this operation will reach for exactly the line that
+// prints a payload.
+func TestExportEncryptedLeavesNoSecretAnywhereInTheLog(t *testing.T) {
+	mod, _, logs := newModule(t, &custodyStub{phrase: revealPhrase, ok: true})
+
+	res, err := exportEncrypted(t, mod, exportPassword)
+	if err != nil {
+		t.Fatalf("exportEncrypted: %v", err)
+	}
+	if res.NCryptsec == "" {
+		t.Fatal("nothing was exported, so this test would pass without testing anything")
+	}
+
+	all := logs.all()
+	for _, secret := range []string{exportPassword, revealPhrase, res.NCryptsec, exportedKeyHex} {
+		if strings.Contains(all, secret) {
+			t.Errorf("the log quoted a secret (%d chars) somewhere in %d lines", len(secret), strings.Count(all, "\n")+1)
+		}
+	}
+	// Non-vacuity, in both directions: the log is not merely empty (which would
+	// satisfy every assertion above and mean the act went unrecorded), and the
+	// word "password" survives only as the name of the thing, never as its value.
+	if !strings.Contains(all, "export") {
+		t.Errorf("a successful export left no trace at all:\n%q", all)
+	}
+}
+
 // TestExportEncryptedIsRegistered keeps the operation visible to the registry walk
 // that generates frontend/BACKEND_API.json — an op reachable only from the Go
 // struct is invisible to the Dart contract gate that reads that file.
