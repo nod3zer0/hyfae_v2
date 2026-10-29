@@ -1,13 +1,13 @@
 # v3 class diagrams
 
 The engine's type-level architecture: what a module implements, what the host
-hands it, how a request reaches a handler and a handler reaches SQLite, and
-where the Go process ends and the Flutter one begins.
+hands it, how a request reaches a handler and a handler reaches SQLite, how a
+note reaches a relay and comes back, and where the Go process ends and the
+Flutter one begins.
 
-Four diagrams, each one seam. They are deliberately not one big diagram: the
-point of a class diagram here is to make the contract legible, and a single
-canvas with the registry, the store, sqlc, cgo and Riverpod on it makes nothing
-legible.
+One seam per diagram, never one big diagram: the point of a class diagram here
+is to make the contract legible, and a single canvas with the registry, the
+store, sqlc, cgo, the relay pool and Riverpod on it makes nothing legible.
 
 **These are checked, but not generated.** `TestArchitectureDoc_AnchorsResolve`
 (`pkg/v3/archdoc_test.go`) fails if any `%% @src` anchor below names a file that
@@ -33,10 +33,9 @@ left exactly as it was: it is history, and it is the record of a design that was
 replaced rather than evolved. It is not a second view of this system. Of the
 class names it draws, most have no declaration anywhere in `backend/` any more,
 and the handful a name-search does find are unrelated types that happen to share
-the name — `pkg/v3/identity.Identity`, `pkg/v3/network.PeerManager`, sqlc's
-`Post` model in `pkg/store/dbgen`, and three graph types in
-`pkg/testbench/inspect`. Draw nothing from it about the current system, and
-change nothing in it.
+the name — `pkg/v3/identity.Identity`, `pkg/v3/network.PeerManager`, and sqlc's
+`Post` model in `pkg/store/dbgen`. Draw nothing from it about the current
+system, and change nothing in it.
 
 For the data model rather than the type model, see `ERD.mmd` (the v3 database)
 and `ERD-swarm.mmd` (the legacy one). Those two ARE generated, from
@@ -508,6 +507,302 @@ DM provider's unread badge is the live example).
 <!-- @src ../frontend/lib/shared/engine_provider.dart engineProvider -->
 <!-- @src ../frontend/lib/src/core/contracts/backend_contracts.dart EngineRequest EngineEvent -->
 
+## 5. The network stack
+
+Diagram 2 stopped at the line where `InitEngine` hands a publisher to
+`v3engine.New`. That publisher is one object out of the dozen drawn here, and
+the least interesting of them: `EnginePublisher` is a struct wrapping a
+`*ConnectionManager` so that a `nostr.Event` becomes a `network.Note` on its way
+out.
+
+The stack is the app's only egress. Notes leave through it, notes arrive through
+it, and everything the engine knows about which relay holds what lives in one
+object. The split between the three central types is the design decision worth
+recording: `NetworkView` is mutable state that many writers push into,
+`Rendezvous` is pure ranking policy over that state which never dials, and
+`ConnectionManager` is the only thing in the package that owns a socket.
+
+```mermaid
+classDiagram
+    direction LR
+
+    class NetworkView {
+        <<struct>>
+        +PinRelay(relay)
+        +SetRelayList(pubkey)
+        +SelectByCoverage(audience)
+        +RecordDial(endpoint)
+        +BestAlternative(exclude)
+        +SetTrustOracle(oracle)
+    }
+    class Rendezvous {
+        <<struct>>
+        +GetOptimalRelays(filter)
+        +GetHistoricalRelays(filter)
+        +GetPublishRelays(note)
+        +GetMirrorRelays(note)
+    }
+    class ConnectionManager {
+        <<struct>>
+        +RegisterDialer(d)
+        +Publish(note)
+        +Query(filter)
+        +Subscribe(filter)
+        +Fulfill(notes)
+        +Connect(relay)
+        +Disconnect(relayID)
+        +Plan(filter)
+        +Mirror(note)
+    }
+    class EnginePublisher {
+        <<struct>>
+        +Conn
+        +Publish(ctx, event)
+    }
+    class Subscriber {
+        <<struct>>
+        +Subscribe(filter)
+        +Drain()
+        +SetFulfiller(f)
+        +SetRequester(r)
+    }
+    class Backfill {
+        <<struct>>
+        +RecordHave(note)
+        +RecordReject(note)
+        +RecordMarker(note)
+        +RequestReplies(parent)
+        +RequestByID(id)
+        +RequestProfile(pubkey)
+    }
+    class Fulfiller {
+        <<struct>>
+        +OnDiscovery(request)
+        +OnFetch(request)
+        +SetNameSearcher(fn)
+        +SetDTagSearcher(fn)
+    }
+    class DeliveryQueue {
+        <<struct>>
+        +Enqueue(note)
+        +Start()
+        +Stop()
+    }
+    class Healer {
+        <<struct>>
+        +TickCanary()
+        +SetWipedCallback(fn)
+    }
+    class Convergence {
+        <<struct>>
+        +Tick(ctx)
+        +Kick()
+        +OnConverged(fn)
+    }
+    class Redeliverer {
+        <<struct>>
+        +Redeliver(relayID)
+    }
+    class NoteStore {
+        <<struct>>
+        +Put(note)
+        +Get(id)
+        +Snapshot()
+    }
+    class MultiSource {
+        <<struct>>
+        +Has(id)
+        +Get(id)
+        +Snapshot()
+    }
+    class DispatchSink {
+        <<struct>>
+        +Store
+        +Deliver
+        +Put(note)
+        +Keep(note)
+    }
+    class Source {
+        <<repobridge>>
+    }
+    class FollowGraph {
+        <<struct>>
+        +Follow(follower)
+        +Unfollow(follower)
+        +Following(pubkey)
+        +Followers(pubkey)
+    }
+
+    ConnectionManager --> Rendezvous : asks where to dial
+    Rendezvous --> NetworkView : ranks what it holds
+    ConnectionManager --> NetworkView : reports dials and sub counts
+    EnginePublisher --> ConnectionManager
+    Subscriber --> ConnectionManager : the fan-in channel
+    Subscriber --> Fulfiller : what arrived that we can serve
+    Subscriber --> Backfill : as Requester
+    Backfill --> MultiSource : two-layer fetch
+    Fulfiller --> MultiSource
+    MultiSource o-- Source : the repository first
+    MultiSource o-- NoteStore : then what was seen on the wire
+    Backfill --> DispatchSink : delivered into the engine
+    DispatchSink --> NoteStore
+    DeliveryQueue --> ConnectionManager : retry through Publish
+    Healer --> ConnectionManager : probes the pool
+    Healer ..> Convergence : Kick on a wiped relay
+    Healer ..> Redeliverer : refill a wiped relay
+    Convergence --> NetworkView : target relay set
+    Convergence --> FollowGraph : whose relays matter
+```
+
+`FollowGraph` is the one type here that is not in `pkg/v3/network`: `pkg/v3/social`
+owns it, and it is the reason relay choice follows the social graph rather than
+a random walk — `Rendezvous` and `Convergence` both take it at construction.
+`repobridge.Source` is the opposite direction, an adapter that lets a
+`repository.Store` answer the same `ContentSource` interface as the in-memory
+`NoteStore`, so a fetch can be served from either without the caller choosing.
+
+Construction is not in this diagram because it is a sequence, not a shape, and
+the sequence is the part that breaks. `cmd/hyfae_ffi` builds the stack in three
+passes around the engine itself:
+
+| pass | function | what it builds | needs |
+|---|---|---|---|
+| before `v3engine.New` | `newNetworkPublisher` | view, follows, rendezvous, connection manager, queue, convergence | nothing but the pubkey |
+| before `v3engine.New` | `startBackfill` | multi-source, dispatch sink, backfill, fulfiller, subscriber | the store, and `netNotes` |
+| after `v3engine.New` | `startRelayRobustness` | redeliverer, healer | live modules, to read current editions |
+| after `v3engine.New` | `startWebrtcTier` | the `relayleg` leg | the media module and `netConn` |
+| last | `standPump` → `startEventPump` | up to three subscriptions | `eng.SubscriptionFilters()` |
+
+The third pass is why `startRelayRobustness` cannot run earlier: the redeliverer
+is handed a closure that reads `profileMod.CurrentMetadata()`,
+`followMod.CurrentEdition()` and `rendezvousMod.CurrentWatermark(ctx)` — three
+live module instances that only exist once the engine has provisioned them.
+
+`startEventPump` opens at most three subscriptions on one connection: discovery
+(kind 1, no watermark, because it is a sample), posts authored by self and by
+follows, and the control plane with `GraphScoped` set. Nothing polls for changes
+to that set. `relayMod.OnPinsChanged` and `followMod.OnFollowsChanged` both call
+`replanNetPump`, and so does `convergence.OnConverged` through a debouncer —
+because a first connect settles into the right relays and the initial
+subscription set was chosen before there were any relays to choose.
+
+```mermaid
+classDiagram
+    direction LR
+
+    class relayHost {
+        <<pseudo-module>>
+        +View() NetworkView
+        +Conn() ConnectionManager
+        +Follows() FollowGraph
+        +Queue() DeliveryQueue
+    }
+    class relayModule {
+        +Provision(ctx)
+    }
+    class rendezvousModule {
+        +Provision(ctx)
+    }
+    class followModule {
+        +Provision(ctx)
+    }
+    class topicModule {
+        +Provision(ctx)
+    }
+    class postModule {
+        <<module>>
+    }
+    class wikiModule {
+        <<module>>
+    }
+    class profileModule {
+        <<module>>
+    }
+
+    relayModule ..> relayHost : View Conn
+    rendezvousModule ..> relayHost : View Conn Follows Queue
+    followModule ..> relayHost : Follows, hard-fail if absent
+    topicModule ..> relayHost : View Conn
+    postModule ..> relayHost : optional assert
+    wikiModule ..> relayHost : optional assert
+    profileModule ..> relayHost : optional assert
+```
+
+The seam is one struct in the composition root with four getters and no
+operations, injected as the pseudo-module `relayhost` (diagram 2). Each consumer
+declares its *own* narrowed `Host` interface: `follow` asks only for the graph,
+`rendezvous` asks for all four, `relay` and `topic` ask for the view and the
+connection pool — so widening `relayhost` never widens what a module is allowed
+to call. The ID they resolve is a string convention rather than one shared
+constant: `relay` and `topic` each declare their own `HostID = "relayhost"`, and
+the other five import `relay.HostID`. `post`, `wiki` and `profile` reach it the
+other way, an optional type assertion in `Provision` that leaves them
+store-only when it is absent. Nothing else in `pkg/v3/modules` holds a network
+type; the modules that import the package at all (`comment`, `rating`,
+`retention`, `search`, `community`) import value types like `Note` and
+`AnchorFromEvent`.
+
+That is also why the media module is absent from these diagrams, which surprises
+people: `pkg/v3/modules/media` uses `pkg/v3/network` for exactly one function,
+`MediaFromEvent`. Its WebRTC path touches the connection manager from the
+outside — `startWebrtcTier` passes `Conn: netConn` into `relayleg.Deps`, and the
+leg calls `Subscribe` and `Fulfill` on it — and its Bitswap path touches no
+network type at all, because it hangs off the swarm module's host.
+
+Two honest gaps, both verified rather than assumed:
+
+- **The peer plane is unshipped.** `PeerManager`, `SourceSelector` and
+  `DirectFetcher` implement fetching a note directly from a peer over
+  `PeerConn`, and `Backfill.SetDirectFetcher` is the seam — but none of the
+  three is constructed anywhere outside their own tests, so the two-layer fetch
+  in the diagram above is relay-query then nothing. `Mirror` and `Signaler`, and
+  with them `Subscriber`'s `SetMirror` and `SetStore`, are in the same state.
+- **Serving is not trust-gated in production.** `NewFulfiller` takes a
+  `TrustOracle` and a minimum trust, and the composition root passes `nil, 0`.
+  The mechanism exists and is exercised in tests; the running engine answers
+  every fetch from anyone.
+
+Teardown mirrors construction in reverse, which is the only reason the
+goroutines are safe to stop: pump first (and wait on its `done` channel), then
+subscriber, fulfiller, backfill, healer, queue, convergence, then
+`eng.Shutdown`, then `DisconnectAll`, then the three leaf pointers.
+
+<!-- @src pkg/v3/network/netview.go NetworkView NewNetworkView PinRelay SetRelayList SelectByCoverage RecordDial BestAlternative SetTrustOracle -->
+<!-- @src pkg/v3/network/relay.go Rendezvous NewRendezvous GetOptimalRelays GetHistoricalRelays GetPublishRelays GetMirrorRelays -->
+<!-- @src pkg/v3/network/connection_manager.go ConnectionManager NewConnectionManager RegisterDialer Publish Query Subscribe Fulfill Connect Disconnect Plan Mirror -->
+<!-- @src pkg/v3/network/enginepublisher.go EnginePublisher Conn -->
+<!-- @src pkg/v3/network/subscriber.go Subscriber NewSubscriber Drain SetFulfiller SetRequester Requester -->
+<!-- @src pkg/v3/network/backfill.go Backfill NewBackfill RecordHave RecordReject RecordMarker RequestReplies RequestByID RequestProfile SetDirectFetcher -->
+<!-- @src pkg/v3/network/fulfiller.go Fulfiller NewFulfiller OnDiscovery OnFetch SetNameSearcher SetDTagSearcher -->
+<!-- @src pkg/v3/network/delivery_queue.go DeliveryQueue NewDeliveryQueue Enqueue -->
+<!-- @src pkg/v3/network/healer.go Healer NewHealer -->
+<!-- @src pkg/v3/network/canary.go SetWipedCallback TickCanary CanaryMissThreshold -->
+<!-- @src pkg/v3/network/convergence.go Convergence NewConvergence Kick OnConverged -->
+<!-- @src pkg/v3/network/redelivery.go Redeliverer NewRedeliverer Redeliver -->
+<!-- @src pkg/v3/network/notestore.go NoteStore NewNoteStore Put Get Snapshot -->
+<!-- @src pkg/v3/network/contentsource.go ContentSource NoteSink MultiSource NewMultiSource -->
+<!-- @src pkg/v3/network/dispatchsink.go DispatchSink Put Keep ReferencesNote -->
+<!-- @src pkg/v3/network/repobridge/repobridge.go Source New -->
+<!-- @src pkg/v3/social/follows.go FollowGraph NewFollowGraph Follow Unfollow Following Followers -->
+<!-- @src pkg/v3/network/peermanager.go PeerManager NotHeldError -->
+<!-- @src pkg/v3/network/sourceselector.go SourceSelector -->
+<!-- @src pkg/v3/network/directfetch.go DirectFetcher ErrNoDirectSource -->
+<!-- @src pkg/v3/network/mirror.go Mirror NewMirror -->
+<!-- @src pkg/v3/network/signaler.go Signaler NewSignaler -->
+<!-- @src pkg/v3/modules/relay/relay.go HostID Host View Conn Provision -->
+<!-- @src pkg/v3/modules/rendezvous/rendezvous.go Host View Conn Follows Queue Provision -->
+<!-- @src pkg/v3/modules/follow/follow.go Host Follows Provision -->
+<!-- @src pkg/v3/modules/topic/topic.go HostID Host View Conn Provision -->
+<!-- @src pkg/v3/modules/post/post.go relay Provision -->
+<!-- @src pkg/v3/modules/wiki/wiki.go relay Provision -->
+<!-- @src pkg/v3/modules/profile/profile.go relay Provision -->
+<!-- @src pkg/v3/network/media.go MediaFromEvent MediaAttachment -->
+<!-- @src pkg/rtc/relayleg/leg.go Deps Conn ManagerFactory Stand -->
+<!-- @src pkg/v3/modules/media/media.go Media -->
+<!-- @src pkg/v3/modules/media/webrtc.go WebRTCSource -->
+<!-- @src cmd/hyfae_ffi/engine.go relayHost newNetworkPublisher startBackfill startRelayRobustness startEventPump standPump replanNetPump View Conn Follows Queue -->
+<!-- @src cmd/hyfae_ffi/wire_webrtc.go startWebrtcTier -->
+
 ## Module census
 
 The whole running system is this table plus the two composition-root
@@ -552,11 +847,14 @@ module exposes operations; only `bazaar` does it with no `Provision` at all.
 
 ## What these diagrams deliberately leave out
 
-- **The network stack.** `pkg/v3/network` (NetworkView, ConnectionManager,
-  Backfill, Healer, Convergence) is a subsystem in its own right, wired by the
-  composition root and reachable by modules only through the `relayhost`
-  sibling. Drawing it would make diagram 2 about transports instead of about
-  boot.
+- **The stack's wire vocabulary.** The coordination notes it exchanges — kinds
+  21000 to 21005 and 11002, the 30006 watermark, the 21006 media signal, each
+  with its `ToNote`/`Parse…` pair — are a protocol, and a class diagram of ten
+  payload structs would state less than the struct definitions do. Diagram 5
+  names the objects that speak it, which is the architecture-relevant part.
+- **The transports under `Conn`.** `WSSDialer` and its js twins, and the pion
+  `Manager` behind the WebRTC leg, all sit behind the one `Dialer`/`Conn` pair
+  that diagram 5 already shows as the chokepoint.
 - **Repository internals.** The 18 interfaces and their `sql*Repo`
   implementations are uniform; the interesting facts about them are which
   columns and constraints exist, and that lives in `ERD.mmd`, generated from the
