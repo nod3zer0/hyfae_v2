@@ -2,6 +2,10 @@
 title: Route Discovery & Gossip
 ---
 flowchart TB
+    %% Live today: the route table is filled by pkg/swarm/{routing,sync,prefetch}.go,
+    %% reached from the v3 "swarm" module's host. Column names are
+    %% pkg/store/sql/schema.sql's verbatim - see ERD-swarm.mmd, which is generated
+    %% from that file rather than kept in sync with it.
     subgraph sources["Route Sources"]
         direction TB
         gossip["Gossip on Connect<br/><i>confidence: 0.5, TTL: 4h</i>"]
@@ -11,9 +15,9 @@ flowchart TB
     end
 
     subgraph storage["Storage"]
-        routes[("p2p_route<br/>sha256 + peer_pub<br/>source, confidence, expires")]
+        routes[("p2p_route<br/>sha256_hash + peer_pub<br/>source, confidence, expires")]
         addrs[("p2p_peer_addr<br/>nostr_pub<br/>peer_id, multiaddrs,<br/>http_gateway, ygg_addr")]
-        seeders[("p2p_seeder<br/>sha256 + peer_id<br/>gateway, expires")]
+        seeders[("p2p_seeder<br/>cid + peer_id<br/>http_gateway, expires")]
     end
 
     subgraph resolution["Resolution Query"]
@@ -29,16 +33,17 @@ flowchart TB
     routes --> resolve
     addrs --> resolve
 
-    subgraph pruning["Background Pruning (every 5 min)"]
-        prune["Delete expired routes<br/>Delete expired peer addrs<br/>Delete expired seeders"]
+    subgraph pruning["Background Pruning - two loops, two ticks"]
+        prune["Delete expired routes<br/>Delete expired peer addrs<br/><i>routePruneLoop, every 5 min</i>"]
+        pruneSeeders["Delete expired seeders<br/><i>seederPruneLoop, every 60 s</i>"]
     end
 
     routes -.->|expires_at < now| prune
     addrs -.->|expires_at < now| prune
-    seeders -.->|expires_at < now| prune
+    seeders -.->|expires_at < now| pruneSeeders
 
     subgraph conflict["Conflict Resolution"]
-        upsert["ON CONFLICT(sha256, peer_pub):<br/>confidence = MAX(old, new)<br/>expires_at = MAX(old, new)<br/>source = highest-confidence source"]
+        upsert["ON CONFLICT(sha256_hash, peer_pub):<br/>confidence = MAX(old, new)<br/>expires_at = MAX(old, new)<br/>source = highest-confidence source"]
     end
 
     routes -.-> upsert

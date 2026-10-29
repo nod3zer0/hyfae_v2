@@ -2,6 +2,10 @@
 title: P2P Routing Protocol (/hyfae/route/1.0.0)
 ---
 sequenceDiagram
+    %% Live today: pkg/swarm/host.go calls RegisterRouteProtocol on the host that
+    %% the v3 "swarm" module owns (pkg/v3/modules/swarm wraps pkg/swarm rather
+    %% than reimplementing it), so this wire protocol runs inside the v3 engine.
+    %% Verified against pkg/swarm/routing.go.
     participant A as Node A
     participant B as Node B
 
