@@ -4343,6 +4343,22 @@
   "@recoveryNotPersisted": {
     "description": "Browser-tier warning when IndexedDB refused the new envelope (private mode, blocked storage). It names the consequence the reader can still act on rather than the storage failure, because the engine's report of that failure reaches the log, not them."
   },
+  "accountNameTitle": "What should people call you?",
+  "@accountNameTitle": {
+    "description": "Title of the one-time name step after a create. A question, not a command: the account already exists and works, so the tone is asking rather than instructing."
+  },
+  "accountNameBody": "A name makes you easier to find than a long key. Publishing it is public, changeable later in Settings, and optional: until you set one, people see you as your npub.",
+  "@accountNameBody": {
+    "description": "Body of the name step. Says the three things a person needs before giving a new key a public name: that publishing is public, that it is not permanent, and what people see instead if they skip - a npub, not nothing."
+  },
+  "accountNameActionSave": "Publish name",
+  "@accountNameActionSave": {
+    "description": "The name step''s primary action. ''Publish'' and not ''save'': the kind-0 profile event leaves this device, and the button is where that is said rather than discovered later."
+  },
+  "accountNameActionSkip": "Skip for now",
+  "@accountNameActionSkip": {
+    "description": "Leaves the name unset and continues. Offered as a control, not only in prose, because the step is optional and the app must make the skip visible on the button rather than hiding it behind a back gesture."
+  },
   "accountTitle": "Account",
   "@accountTitle": {
     "description": "Title of the account screen, and the label of the row that opens it."

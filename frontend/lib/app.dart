@@ -15,6 +15,7 @@ import 'shared/l10n/locale_provider.dart';
 import 'shared/providers/first_run_tour_provider.dart';
 import 'shared/theme/app_theme.dart';
 import 'src/app/account_gate.dart';
+import 'src/app/account_name_screen.dart';
 import 'src/app/app_control.dart';
 import 'src/app/boot_waiting_screen.dart';
 import 'src/app/bootstrap.dart';
@@ -82,6 +83,14 @@ class _HyfaeAppState extends ConsumerState<HyfaeApp> {
   /// restore - leaves this false, and those readers do get the key page, because
   /// nobody has shown them that sentence yet.
   bool _phrasePageShown = false;
+
+  /// Set by the same acknowledgement that sets [_phrasePageShown], and cleared
+  /// by the name step that follows. A created account has no kind-0 anywhere
+  /// yet, which is the one moment a name prompt can never overwrite an older
+  /// public name the reader simply has not fetched - so it is the one moment
+  /// the app asks. The step, and the rule for who meets it, live in
+  /// account_name_screen.dart.
+  bool _awaitingName = false;
 
   @override
   void initState() {
@@ -197,19 +206,22 @@ class _HyfaeAppState extends ConsumerState<HyfaeApp> {
         initFailure: _initFailure,
         createdAccount: _createdAccount,
         phrasePageShown: _phrasePageShown,
+        awaitingName: _awaitingName,
         retrying: _retrying,
         // The bug screen's retry is the same probe the app booted with: no
         // credentials, because that screen speaks about a node that refused for
         // a reason the reader cannot type an answer to.
         onRetry: () => _boot(),
         onBoot: (BootRequest account) => _boot(account: account),
-        // The acknowledgement ends the phrase screen and, in the same frame,
-        // hands the reader to the first-run tour - which does not repeat the
-        // phrase page it just followed (ticket 06).
+        // The acknowledgement ends the phrase screen and hands the reader to
+        // the name step, whose own ending starts the first-run tour - which
+        // does not repeat the phrase page it follows (ticket 06).
         onRecoveryAcknowledged: () => setState(() {
           _createdAccount = false;
           _phrasePageShown = true;
+          _awaitingName = true;
         }),
+        onNamed: () => setState(() => _awaitingName = false),
       ),
     );
   }
@@ -233,10 +245,12 @@ class _HyfaeMaterialApp extends ConsumerWidget {
     this.initFailure,
     this.createdAccount = false,
     this.phrasePageShown = false,
+    this.awaitingName = false,
     this.retrying = false,
     required this.onRetry,
     required this.onBoot,
     required this.onRecoveryAcknowledged,
+    required this.onNamed,
   });
 
   final bool usingMockEngine;
@@ -252,6 +266,11 @@ class _HyfaeMaterialApp extends ConsumerWidget {
   /// screen, which the first-run tour counts as its own page one; see
   /// [_HyfaeAppState._phrasePageShown].
   final bool phrasePageShown;
+
+  /// True between the phrase screen's acknowledgement and the name step's own
+  /// ending (saved or skipped). Clone of the state flag, mirroring
+  /// [phrasePageShown] next to it.
+  final bool awaitingName;
   final bool retrying;
   final Future<void> Function() onRetry;
 
@@ -265,6 +284,11 @@ class _HyfaeMaterialApp extends ConsumerWidget {
   /// when it was created, and an acknowledgement the reader never gave is the
   /// difference between that and a screen that reappears forever (ticket 05).
   final VoidCallback onRecoveryAcknowledged;
+
+  /// Ends the one-time name step, saved or skipped: either answer is a whole
+  /// answer, and neither one sets the account's name on the reader's behalf
+  /// later (account_name_screen.dart says why skipping is a real option).
+  final VoidCallback onNamed;
 
   /// The screen that replaces the app while [initFailure] blocks it.
   ///
@@ -400,6 +424,14 @@ class _HyfaeMaterialApp extends ConsumerWidget {
           // reader's behalf.
           : createdAccount
           ? RecoveryPhraseScreen(onDone: onRecoveryAcknowledged)
+          // The one-time name step (live report 2026-10-29), between the phrase
+          // and the tour: the account has no public name yet and the restoring
+          // of one is a deliberate act here, not something a back gesture can
+          // stand in for. Same one-time rule as the phrase, one exception -
+          // skipping is a real answer, because a name is changeable where the
+          // phrase is not.
+          : awaitingName
+          ? AccountNameScreen(onDone: onNamed)
           : identityState.when(
               data: (identity) => _afterIdentity(ref),
               loading: () => const BootWaitingScreen(),

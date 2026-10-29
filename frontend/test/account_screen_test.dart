@@ -455,14 +455,14 @@ void main() {
   });
 
   testWidgets(
-    'a created account is met by the phrase, and the acknowledgement ends it',
+    'a created account is met by the phrase, then the name, and each ends once',
     (WidgetTester tester) async {
-      // The app-level half of "show once": the flag comes from the boot that
-      // created the account, and the acknowledgement is the only thing that
-      // clears it. `whoami` is stubbed to fail deliberately - what the shell does
-      // with a working identity is a different test's business, and mounting five
-      // live tabs to prove one screen goes away would put a lot of unrelated
-      // engine traffic between this test and what it claims.
+      // The app-level half of "show once": the flags come from the boot that
+      // created the account, and the two acknowledgements are the only things
+      // that clear them. `whoami` is stubbed to fail deliberately - what the
+      // shell does with a working identity is a different test's business, and
+      // mounting five live tabs to prove two screens go away would put a lot of
+      // unrelated engine traffic between this test and what it claims.
       final MockHyfaeEngine engine = MockHyfaeEngine(
         responses: <String, Map<String, Object?>>{
           'identity.reveal': <String, Object?>{'mnemonic': 'one two three'},
@@ -488,13 +488,23 @@ void main() {
       await tester.tap(confirm);
       await tester.pump();
 
+      // The phrase is the account itself and the name is a statement on its
+      // behalf, so the name step comes second, not instead (live report
+      // 2026-10-29: this step did not exist and a create never asked).
       expect(find.text(l10n.recoveryTitle), findsNothing);
-      // Re-pumping the SAME widget - the one that asked for the phrase screen -
-      // does not bring it back, so what ended the visit was state the app consumed
-      // and not the screen dismissing itself.
+      expect(find.text(l10n.accountNameTitle), findsOneWidget);
+
+      await tester.tap(find.text(l10n.accountNameActionSkip));
+      await tester.pump();
+      expect(find.text(l10n.accountNameTitle), findsNothing);
+
+      // Re-pumping the SAME widget - the one that asked for both screens -
+      // brings neither back, so what ended the visits was state the app
+      // consumed and not the screens dismissing themselves.
       await tester.pumpWidget(HyfaeApp(engine: engine, createdAccount: true));
       await tester.pump();
       expect(find.text(l10n.recoveryTitle), findsNothing);
+      expect(find.text(l10n.accountNameTitle), findsNothing);
     },
   );
 }
