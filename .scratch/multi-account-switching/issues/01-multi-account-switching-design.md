@@ -1,7 +1,7 @@
 # 01: Switching accounts on one device - design before code
 
 Type: research
-Status: drafted 2026-10-29 - awaiting owner decision before implementation
+Status: resolved 2026-10-29 - owner decisions in, burndown is 02-04
 Blocked by: —
 ADR: 0037 (one identity per boot), 0040 (key storage tiers)
 
@@ -92,29 +92,31 @@ when >1 slot exists - shows the picker above the passphrase field. The
 unwinding machinery landed 2026-10-29 (`logout_flow.dart`) and a switch is
 the same close with a different next question.
 
-## The open questions (owner's call before any code)
+## Decisions (owner, 2026-10-29)
 
-1. **Picker privacy.** A picker names the device's accounts to anyone holding
-   the phone *before* any passphrase is typed - a shoulder watcher learns the
-   npubs. Npub-only rows (no names, no avatars: locked means no node to fetch
-   kind-0 with) limit it to "these keys live here." Is that acceptable, or
-   should slots be unnamed until unlocked ("another account" behind one row)?
-2. **Migration.** Existing installs have one unnamed slot. Options: adopt the
-   current envelope and DB in place as the first slot (no file moves, the
-   pubkey8 layout appears only when a second account is added), or migrate
-   eagerly on first boot of the new build. Adopt-in-place is reversible and
-   touches nothing; eager migration is tidier for tests that enumerate slots.
-3. **The gate's verbs.** With ≥1 slot, "create" and "restore" read as "add
-   account." Where do they move - rows on the picker, or inside it behind a
-   plus row? (Copy consequence: the verb on the picker must not promise a new
-   *device* state, just a new slot.)
-4. **NIP-07 slots.** An extension account has no sealed envelope - the key
-   never touches this device. Is "log back into the extension account" a slot
-   (a marker record: pubkey + mode=extension, no envelope), or does the picker
-   only list local keys and the extension stays a separate gate verb? A marker
-   slot is one list and one mental model; it also makes the picker claim "this
-   device holds your accounts" about a key it does not hold, so the row would
-   need the custody sentence the account screen already has.
+1. **Picker rows show name + avatar, cached unencrypted, when set** - the
+   owner's own refinement, verbatim: "avatar + username we can store
+   unencrypted so we can show it in the list (if set)". The ground it stands
+   on is sound: kind-0 is published, public relay data, so a local
+   unencrypted cache of it leaks nothing the relays do not already broadcast.
+   The cache (display name + avatar URL) is written only while unlocked, on a
+   profile set or fetch, so nothing reaches local storage that the key's owner
+   did not first publish. With neither set the row falls back to the truncated
+   npub. The avatar renders through the app's one avatar component with its
+   fallback (offline, or never cached); the picker fetches the image lazily
+   from the URL - a locked device has no node, but it has HTTP.
+2. **No migration.** There are no installs (owner, 2026-10-29), so the layout
+   is uniform from the very first account - native `dataDir/<pubkey8>/`,
+   browser records keyed by pubkey - and the adopt-in-place legacy path is
+   never built. This is the "whatever is best design" branch the owner
+   delegated, and without a migration burden the uniform layout is it.
+3. **Gate verbs live behind an "add account" row.** The gate opens on the
+   picker (unlock is the everyday act); create, restore and import sit behind
+   a plus row at its bottom.
+4. **NIP-07 is a marker slot.** A slot record holds pubkey + mode=extension
+   and no envelope; its row carries the custody sentence the account screen
+   already has ("signed by your browser extension"), so a list titled "this
+   device's accounts" never silently claims a key it does not hold.
 
 ## Explicitly out of scope
 
