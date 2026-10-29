@@ -334,6 +334,28 @@ abstract final class BackendEndpoints {
   static const String moderationFlagPerson = 'flagPerson';
   static const String moderationPersonFlags = 'personFlags';
 
+  // ── moderation, key-custody ticket 04/05 (compromise and migration) ─────
+  //
+  // All three statements are kind:1985 profile labels in the `annotation`
+  // namespace (docs/nips/compromise-and-migration.md), so they ride flagPerson's
+  // ingest route, its storage table and its trust weighting. What differs is who
+  // signs what:
+  //
+  //   declareCompromised  this key, about itself, and there is no matching
+  //                       "all clear" — the attacker holds the same key, so any
+  //                       retraction path is his too. Recovery is by migration.
+  //   claimMigration      this key saying it continues an older one.
+  //   attestMigration     somebody else's key saying they believe that claim;
+  //                       its weight is only ever each reader's own trust.
+  //   identityStatus      the read, derived per viewer from the signatures this
+  //                       device holds plus this device's trust. Never a stored
+  //                       verdict, and never supplied by the account described.
+
+  static const String moderationDeclareCompromised = 'declareCompromised';
+  static const String moderationClaimMigration = 'claimMigration';
+  static const String moderationAttestMigration = 'attestMigration';
+  static const String moderationIdentityStatus = 'identityStatus';
+
   // ── retention (cache budgets, implicit-endorsement ticket 04) ───────────
 
   static const String retentionGet = 'get';
@@ -500,6 +522,10 @@ abstract final class BackendEndpoints {
       moderationMutes,
       moderationFlagPerson,
       moderationPersonFlags,
+      moderationDeclareCompromised,
+      moderationClaimMigration,
+      moderationAttestMigration,
+      moderationIdentityStatus,
     ],
     // Retention (implicit-endorsement ticket 04): RetroShare-style cache
     // budgets. get/set power the Storage settings section; run fires on

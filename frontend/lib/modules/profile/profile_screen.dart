@@ -19,6 +19,7 @@ import '../../src/core/identity/identity_provider.dart';
 import '../../shared/engine_provider.dart';
 import '../friendship/friendship_provider.dart';
 import '../dm/dm_chat_screen.dart';
+import 'identity_state_section.dart';
 import 'network_map_screen.dart';
 import 'network_provider.dart';
 import 'mutes_provider.dart';
@@ -519,6 +520,13 @@ class _PostsTab extends ConsumerWidget {
               );
             },
           ),
+
+          // What this device knows about the key itself (key-custody ticket
+          // 05): a self-signed compromise alarm, and any stated successor.
+          // Above the two connect verbs on purpose - it is a fact about the
+          // key those verbs act on, and a warning under a button it concerns
+          // is decoration.
+          if (viewingOther) IdentityStateSection(authorPubkey: authorPubkey!),
 
           // Follow/unfollow directly on the viewed author's profile
           // (user report): the npub-paste modal stays for following

@@ -5,7 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../shared/engine/engine_helper.dart';
 import '../../shared/engine_provider.dart';
+import '../../shared/providers/identity_status_provider.dart';
 import '../../shared/theme/app_theme.dart';
+import '../../shared/utils/npub.dart';
 import '../core/contracts/backend_endpoints.dart';
 import '../core/ffi/account_store_seam.dart';
 import '../core/identity/identity_provider.dart';
@@ -171,6 +173,15 @@ class _AccountBodyState extends ConsumerState<_AccountBody> {
             ),
           ),
         ],
+        const SizedBox(height: HyfaeTokens.space4),
+        // Compromise and migration, in the same breath as the backup rows above
+        // them (ticket 05). Whoever needs these two is reading this screen after
+        // something went wrong, which is not a moment for three levels of menu -
+        // and both are statements about the key the rows above describe, so
+        // splitting them across the app would only split one story in two.
+        _CompromisedSection(pubkey: state.pubkey),
+        const SizedBox(height: HyfaeTokens.space5),
+        _ClaimMigrationSection(pubkey: state.pubkey),
         if (!state.isExtension) const _ChangePassphraseSection(),
         if (state.legacyPlaintext.isNotEmpty) ...<Widget>[
           const SizedBox(height: HyfaeTokens.space4),
@@ -196,6 +207,340 @@ class _AccountBodyState extends ConsumerState<_AccountBody> {
             label: Text(
               _loggingOut ? l10n.accountLoggingOut : l10n.accountLogOutRow,
             ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// "My account is compromised": the self-signed alarm (ticket 05, ADR 0041).
+///
+/// Placed beside the recovery row rather than three settings deep, because the
+/// person looking for it is looking while panicking - and because the two rows
+/// are one story. The row above is the backup that was supposed to make this
+/// unnecessary; this is the row for when it wasn't.
+///
+/// It reports what the operation reported. `moderation.declareCompromised`
+/// answers `published`, and the two outcomes are two sentences: a label this
+/// device stored while every relay refused it is known to exactly one person, and
+/// "done" over that would leave someone believing they had warned the people they
+/// were trying to warn.
+///
+/// There is no "never mind" button, and that absence is the mechanism rather than
+/// a missing feature (ADR 0041): a retraction would be signed with the same key
+/// the attacker now holds, so any undo path is his path too. The confirm dialog
+/// says so *before* the signature, since after it there is nothing left to decide.
+class _CompromisedSection extends ConsumerStatefulWidget {
+  const _CompromisedSection({required this.pubkey});
+
+  /// This device's own account key, hex. The op is self-targeted by construction,
+  /// so there is nothing here for a paste mistake to reach.
+  final String pubkey;
+
+  @override
+  ConsumerState<_CompromisedSection> createState() =>
+      _CompromisedSectionState();
+}
+
+class _CompromisedSectionState extends ConsumerState<_CompromisedSection> {
+  bool _busy = false;
+
+  /// null until something has been signed from this widget; true/false is the
+  /// relay's own answer, which is what decides the sentence below the row.
+  bool? _published;
+  String? _error;
+
+  Future<void> _declare() async {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    // In-flight from before the dialog, not from after it: a row that stays
+    // enabled while its own confirmation is open can be tapped again, and a
+    // second dialog over an irreversible signature is a worse interface than a
+    // row that goes grey for a moment.
+    setState(() {
+      _busy = true;
+      _error = null;
+      _published = null;
+    });
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        title: Text(l10n.accountCompromisedConfirmTitle),
+        content: Text(l10n.accountCompromisedConfirmBody),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(l10n.commonCancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(l10n.accountCompromisedConfirmAction),
+          ),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    if (confirmed != true) {
+      // Declining is a whole answer, not a half-signed one: the row comes back
+      // on immediately, with nothing said.
+      setState(() => _busy = false);
+      return;
+    }
+    try {
+      // A query, not a command: the answer IS the payload (whether the relay took
+      // it), and a command's bare ack would throw it away.
+      final Map<String, Object?> payload = await EngineHelper.sendQuery(
+        engine: ref.read(engineProvider),
+        module: BackendEndpoints.moderationModule,
+        operation: BackendEndpoints.moderationDeclareCompromised,
+        payload: <String, Object?>{},
+      );
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _published = payload['published'] == true;
+      });
+      // The row's own "you already said this" notice comes from the same
+      // derivation everyone else uses, so it cannot disagree with the signature
+      // that was just filed.
+      ref.invalidate(identityStatusProvider(widget.pubkey));
+    } on Object catch (err) {
+      // An engine refusal rather than a relay refusal: nothing was signed, and
+      // the line says why. The headline says that outright instead of leaving it
+      // to be inferred from a red line of English.
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _published = null;
+        _error = '$err';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    // `compromised` is this viewer's own state - true because THIS device holds a
+    // self-signed alarm - so the notice appears for the person who signed it and
+    // for nobody else, which is the intended reading.
+    final bool live =
+        ref.watch(identityStatusProvider(widget.pubkey)).value?.compromised ??
+        false;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(
+            live ? Icons.lock_clock : Icons.vpn_key_off_outlined,
+            size: 18,
+          ),
+          title: Text(l10n.accountCompromisedRow),
+          subtitle: Text(
+            l10n.accountCompromisedRowBody,
+            style: HyfaeText.bodySmall,
+          ),
+          trailing: const Icon(Icons.chevron_right, size: 18),
+          // Re-signable on purpose: a label that no relay took is exactly the
+          // state this row can leave, and taking the row away after a failed
+          // attempt would leave the reader holding an alarm nobody can see.
+          onTap: _busy ? null : _declare,
+        ),
+        if (live) ...<Widget>[
+          const SizedBox(height: HyfaeTokens.space2),
+          _Notice(
+            icon: Icons.campaign_outlined,
+            color: HyfaeTokens.amber,
+            body: l10n.accountCompromisedLive,
+          ),
+        ],
+        if (_published != null) ...<Widget>[
+          const SizedBox(height: HyfaeTokens.space2),
+          _Notice(
+            icon: _published! ? Icons.check : Icons.error_outline,
+            color: _published! ? HyfaeTokens.accent : HyfaeTokens.amber,
+            body: _published!
+                ? l10n.accountCompromisedSent
+                : l10n.accountCompromisedStoredNotPublished,
+          ),
+        ],
+        if (_error != null) ...<Widget>[
+          const SizedBox(height: HyfaeTokens.space2),
+          _Notice(
+            icon: Icons.info_outline,
+            color: HyfaeTokens.red,
+            title: l10n.accountMigrationFailed,
+            body: _error!,
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// "This account continues an earlier one" (ticket 05, ADR 0041/0042).
+///
+/// This is the same statement an attacker can publish about any key - a claim is
+/// publishable by anyone who can sign, and the derivation is written to survive
+/// that. What this screen can do about it is say plainly, before signing, that the
+/// reader is publishing a permanent public link between two of their own keys, and
+/// that it buys no protection for the key they lost.
+///
+/// The npub is checked here before anything leaves the device. The module does
+/// refuse a malformed key, but a refusal arrives as an engine error line, and an
+/// engine error line is not an explanation of a bad paste.
+class _ClaimMigrationSection extends ConsumerStatefulWidget {
+  const _ClaimMigrationSection({required this.pubkey});
+
+  /// This device's own key, hex: the successor, which is the half of the pair the
+  /// reader cannot choose.
+  final String pubkey;
+
+  @override
+  ConsumerState<_ClaimMigrationSection> createState() =>
+      _ClaimMigrationSectionState();
+}
+
+class _ClaimMigrationSectionState
+    extends ConsumerState<_ClaimMigrationSection> {
+  final TextEditingController _from = TextEditingController();
+
+  bool _busy = false;
+  bool? _published;
+  String? _error;
+
+  @override
+  void dispose() {
+    _from.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final String? old = normalizePubkey(_from.text);
+    if (old == null) {
+      setState(() {
+        _error = l10n.accountBadNpub;
+        _published = null;
+      });
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+      _published = null;
+    });
+    final bool confirmed = await _confirm();
+    if (!mounted) return;
+    if (!confirmed) {
+      setState(() => _busy = false);
+      return;
+    }
+    try {
+      // The normalised hex, not the pasted text: the label's value carries this
+      // string into every reader's derivation, and a derivation that compares
+      // `npub1…` against `0a3f…` never matches, so a claim saved in either
+      // spelling would be a claim that silently never resolves.
+      final Map<String, Object?> payload = await EngineHelper.sendQuery(
+        engine: ref.read(engineProvider),
+        module: BackendEndpoints.moderationModule,
+        operation: BackendEndpoints.moderationClaimMigration,
+        payload: <String, Object?>{'fromPubkey': old},
+      );
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _published = payload['published'] == true;
+      });
+      // Both ends of the link: the account that was left behind is where the
+      // banner a reader goes to look at lives.
+      ref.invalidate(identityStatusProvider(widget.pubkey));
+      ref.invalidate(identityStatusProvider(old));
+      _from.clear();
+    } on Object catch (err) {
+      // Includes the module's own refusal of a key claiming to succeed itself -
+      // refused rather than guessed at here, since the engine's line names the
+      // account and the mistake in one sentence.
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _published = null;
+        _error = '$err';
+      });
+    }
+  }
+
+  Future<bool> _confirm() async {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final bool? answer = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        title: Text(l10n.accountContinueOldConfirmTitle),
+        content: Text(l10n.accountContinueOldConfirmBody),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(l10n.commonCancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(l10n.accountCompromisedConfirmAction),
+          ),
+        ],
+      ),
+    );
+    return answer == true;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(l10n.accountContinueOldRow, style: HyfaeText.heading),
+        const SizedBox(height: HyfaeTokens.space2),
+        Text(l10n.accountContinueOldRowBody, style: HyfaeText.bodySmall),
+        const SizedBox(height: HyfaeTokens.space3),
+        TextFormField(
+          controller: _from,
+          enabled: !_busy,
+          autocorrect: false,
+          enableSuggestions: false,
+          keyboardType: TextInputType.text,
+          // An npub is pasted, never typed, so the submit key is the button
+          // below rather than the keyboard's own Enter.
+          decoration: InputDecoration(
+            labelText: l10n.accountContinueOldField,
+            border: const OutlineInputBorder(),
+          ),
+          style: HyfaeText.body.copyWith(color: HyfaeTokens.textPrimary),
+        ),
+        if (_error != null) ...<Widget>[
+          const SizedBox(height: HyfaeTokens.space3),
+          _Notice(
+            icon: Icons.info_outline,
+            color: HyfaeTokens.red,
+            title: l10n.accountMigrationFailed,
+            body: _error!,
+          ),
+        ],
+        if (_published != null) ...<Widget>[
+          const SizedBox(height: HyfaeTokens.space3),
+          _Notice(
+            icon: _published! ? Icons.check : Icons.error_outline,
+            color: _published! ? HyfaeTokens.accent : HyfaeTokens.amber,
+            body: _published!
+                ? l10n.accountContinueOldSent
+                : l10n.accountCompromisedStoredNotPublished,
+          ),
+        ],
+        const SizedBox(height: HyfaeTokens.space3),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: FilledButton(
+            onPressed: _busy ? null : _submit,
+            child: Text(l10n.accountContinueOldAction),
           ),
         ),
       ],

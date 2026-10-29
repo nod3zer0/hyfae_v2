@@ -4543,5 +4543,158 @@
   "diagnosticsWhatWeCollect": "Which screens you opened, which operations failed and how long they took, how large the pages that loaded were, the engine error lines you can read on this screen, and a random per-install identifier that is not your account key. Never: post text, article text, who you follow, what you searched, or anything else you write or read.",
   "@diagnosticsWhatWeCollect": {
     "description": "The what-we-collect list in one paragraph. Every clause names a field on the wire (screen, op result and latency, page rows, the capped engine diag text, the random install id) and the closing sentence names the ticket's deliberately-absent list in user words, including the npub rule."
+  },
+  "accountCompromisedRow": "My account is compromised",
+  "@accountCompromisedRow": {
+    "description": "The row on the account sheet that raises the compromise alarm (key-custody ticket 05, ADR 0041). Deliberately plain: the person finding it is panicking, and a euphemism ('security incident') is something you have to already understand the feature to read."
+  },
+  "accountCompromisedRowBody": "Signs a notice that this account''s key was copied. Nothing here takes it back afterwards.",
+  "@accountCompromisedRowBody": {
+    "description": "The row's subtitle, read BEFORE the tap. Names the act (a signature, not a setting) and the irreversibility, so the confirm dialog is not the first place either appears."
+  },
+  "accountCompromisedConfirmTitle": "Say this account was taken over?",
+  "@accountCompromisedConfirmTitle": {
+    "description": "Title of the confirmation ahead of moderation.declareCompromised."
+  },
+  "accountCompromisedConfirmBody": "You are signing a notice with this account''s own key, saying the key was copied. Three things it does not do: it does not take back anything already delivered, it does not stop this key from working, and other apps do not read it, so only people running Hyfae will see it. It cannot be un-signed, because whoever holds your key could un-sign it too. What clears it is a new account that the people who know you can recognise.",
+  "@accountCompromisedConfirmBody": {
+    "description": "The consequence-naming confirmation the ticket asks for, in the order the reader needs it: what is being signed, then the three limits stated as limits (no retraction of delivered content, the key still works, other clients honour none of it), then why retraction is impossible (the attacker holds the same key), then the way out. Copy never promises a network-wide effect: the derivation is per viewer."
+  },
+  "accountCompromisedConfirmAction": "Sign the notice",
+  "@accountCompromisedConfirmAction": {
+    "description": "The affirmative in that confirmation. Names the act rather than agreeing ('Yes', 'Confirm'), because the whole point of the dialog is that the person knows they are signing something public and permanent."
+  },
+  "accountCompromisedSent": "Signed and handed to your relays. People running Hyfae who trust that key will see the warning.",
+  "@accountCompromisedSent": {
+    "description": "Reported when moderation.declareCompromised answers published: true. Names who will actually see it (this app's users, per-viewer) rather than saying 'everyone has been notified'."
+  },
+  "accountCompromisedStoredNotPublished": "Signed and kept on this device, but no relay took it. Until one does, nobody else can see it. Try again where you have a network.",
+  "@accountCompromisedStoredNotPublished": {
+    "description": "The published: false half of the response, which the Go side returns deliberately: the label is stored locally and the publish failed. Saying 'done' here would leave the victim believing an alarm is raised when nothing reached the wire."
+  },
+  "accountCompromisedLive": "You have said this account''s key was copied. The account stays readable, and everything it posted is still there. If you moved to a new account, sign that from the row below.",
+  "@accountCompromisedLive": {
+    "description": "Shown on the account sheet once this device holds its own self-signed alarm (moderation.identityStatus compromised: true). The state is derived per viewer, so the wording is 'you have said', not 'this account is': no viewer's reading binds another."
+  },
+  "accountContinueOldRow": "This account continues an older one",
+  "@accountContinueOldRow": {
+    "description": "The row that signs moderation.claimMigration: this key stating it is the continuation of another account. Migration is the only thing that clears an alarm, which is why it lives on the same sheet as the alarm."
+  },
+  "accountContinueOldRowBody": "Signs a public notice that this key belongs to the same person as an older account, so the people who knew that one can find you.",
+  "@accountContinueOldRowBody": {
+    "description": "Subtitle of the claim-migration row. 'Public' and 'notice' are load-bearing: it is a kind:1985 label on the wire, not a device setting."
+  },
+  "accountContinueOldField": "The npub of the account this one continues",
+  "accountContinueOldAction": "Sign the claim",
+  "@accountContinueOldAction": {
+    "description": "Label of the button that opens the confirmation ahead of moderation.claimMigration. Says what it does (a signature) rather than 'submit', because the thing being submitted cannot be withdrawn."
+  },
+  "@accountContinueOldField": {
+    "description": "Label of the field that takes the OLD account's npub on the NEW account's sheet."
+  },
+  "accountContinueOldConfirmTitle": "Say these two accounts are you?",
+  "@accountContinueOldConfirmTitle": {
+    "description": "Title of the confirmation ahead of moderation.claimMigration."
+  },
+  "accountContinueOldConfirmBody": "This is a public signature from this account and it cannot be deleted: anyone who ever sees it can read that these two accounts are yours. It does not win back a taken-over account. It says where you went next, and the people who knew you decide whether to follow.",
+  "@accountContinueOldConfirmBody": {
+    "description": "Confirmation ahead of signing a migration claim. Carries ADR 0041's privacy consequence (the link is permanent and world-readable) and the ticket's rule that recovery restores a network, not an audience: no wording may imply the new account picks up the old one's reach automatically."
+  },
+  "accountContinueOldSent": "Signed. Anyone holding this notice will see your old profile point here.",
+  "@accountContinueOldSent": {
+    "description": "Success report for a published migration claim. Scoped to whoever holds the notice, because that is what the derivation actually means."
+  },
+  "accountMigrationFailed": "Nothing was signed.",
+  "@accountMigrationFailed": {
+    "description": "The shared failure line for the three signing verbs (the alarm, a migration claim, an attestation). Says the negative explicitly: 'an error occurred' would leave the reader unable to tell whether the notice went out, which is the one fact they need."
+  },
+  "accountBadNpub": "That is not an npub. Copy it from the old account''s own profile page.",
+  "@accountBadNpub": {
+    "description": "Local refusal when the claim field does not decode. Points at where a correct npub is read from rather than describing the format."
+  },
+  "profileCompromisedTitle": "This account says its key was copied",
+  "@profileCompromisedTitle": {
+    "description": "The quarantine banner on a flagged profile (key-custody ticket 05). Subject of the verb is 'this account', because the alarm is self-signed: nobody else's opinion about a key sets this."
+  },
+  "profileCompromisedBody": "You see this because this device holds a notice signed by that key itself. The profile stays readable on purpose: a blank page cannot tell you the difference between a warning and an outage. Nothing already posted here is taken back, and other apps do not read this notice.",
+  "@profileCompromisedBody": {
+    "description": "Banner body on a flagged profile. Names the two things ADR 0041 spends its design on: the flag is derived from signatures this viewer holds (so it is this viewer's reading, not a verdict), and the account stays reachable because the conversation that resolves a compromise travels through exactly that reachability."
+  },
+  "profileCompromisedFeedNote": "Its posts are left out of your feed. This page stays open so you can still reach whoever is behind it.",
+  "@profileCompromisedFeedNote": {
+    "description": "One-line caption under the banner, explaining the engine's author-level feed drop (FeedAuthorsHidden) as opposed to suppression: hidden from the feed, readable on the profile. Only shown while the effects switch is acting, which is the state where posts really are dropped."
+  },
+  "profileMigrationFrom": "Says it continues another account",
+  "@profileMigrationFrom": {
+    "description": "Header of the successor-side migration card on a profile: this key claims to be the continuation of an older one."
+  },
+  "profileMigrationTo": "Says it moved on to another account",
+  "@profileMigrationTo": {
+    "description": "Header of the old-key-side migration card: someone claims to continue this key, which is what a reader on a compromised profile came to find."
+  },
+  "profileMigrationPair": "From {oldAccount} to {newAccount}",
+  "@profileMigrationPair": {
+    "description": "The two accounts in one migration, in the order the movement happened. Both are the short display forms, so the reader can compare them with what they have open in another tab.",
+    "placeholders": {
+      "oldAccount": {
+        "type": "String"
+      },
+      "newAccount": {
+        "type": "String"
+      }
+    }
+  },
+  "profileMigrationUnclaimed": "Nothing from the new account was signed for this. It is a claim somebody else published.",
+  "@profileMigrationUnclaimed": {
+    "description": "Shown when claimedBySuccessor is false. A migration only a third party published is a rumour about a key, and the UI says which it is holding rather than rendering both as migrations."
+  },
+  "profileMigrationOldKeySilent": "The older account has not confirmed this, and nothing it signed would count here anyway: a key cannot vouch for its own successor.",
+  "profileMigrationFlight": "The account it says it continues has reported its key copied.",
+  "@profileMigrationFlight": {
+    "description": "Shown on a successor's migration card when the OLD key carries a self-signed alarm: this is a flight from a compromise, not an ordinary key rotation (ADR 0042 says the wire statement is identical, so the only place the difference exists is the reader's own signatures)."
+  },
+  "profileVouchFailed": "Nothing was signed: {error}",
+  "@profileVouchFailed": {
+    "description": "Failure report for an attestation, with the engine's line. Says plainly that no signature was filed, so the reader does not believe they vouched when they did not.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "@profileMigrationOldKeySilent": {
+    "description": "Makes ADR 0041's anti-laundering rule visible. The engine refuses to count an attestation from the old key or from the successor at all, so this text is the whole of what the compromised key's own affirmation amounts to, and it is stated as refusal rather than shown as reassurance."
+  },
+  "profileMigrationTally": "You trust {trusted} of the {total, plural, =1{{total} person} other{{total} people}} who signed for it.",
+  "@profileMigrationTally": {
+    "description": "The tally, with the denominator the engine computed. Attestations alone is the attack (five hundred signatures cost an attacker minutes), so both numbers render, and the numerator is this viewer's own trust, not a figure somebody else decided. Czech selects on total and keeps the tail inside each branch so the relative clause agrees with the noun it follows.",
+    "placeholders": {
+      "trusted": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "profileMigrationNone": "Nobody else has signed for it yet.",
+  "@profileMigrationNone": {
+    "description": "The zero case, which is a sentence and not an empty card: an unattested migration is normal on day one and should not look like a failure."
+  },
+  "profileVouchAction": "I know this person",
+  "@profileVouchAction": {
+    "description": "The attest button on a successor's profile (moderation.attestMigration). First person and plain, because what it signs is a statement by the reader about a person they know."
+  },
+  "profileVouchConfirmTitle": "Say you know this account?",
+  "@profileVouchConfirmTitle": {
+    "description": "Title of the confirmation ahead of signing an attestation."
+  },
+  "profileVouchConfirmBody": "This signs a public notice with your own key, saying you recognise this account as the same person as the older one. It cannot be deleted, and anyone who ever sees it can read it. You are not deciding anything for anyone else: it carries weight only for the people who trust you.",
+  "@profileVouchConfirmBody": {
+    "description": "Confirmation ahead of an attestation. ADR 0041's privacy consequence in the reader's own terms (a permanent, world-readable signature linking two accounts of somebody else's), plus the rule that its weight is entirely each reader's trust, so the person is not misled into thinking attesting restores the account for everyone."
+  },
+  "profileVouchSent": "Signed. Only the people who trust you will count it, and they will see it as your signature.",
+  "@profileVouchSent": {
+    "description": "Success report for an attestation. Names both the scope and the attribution, so the reader is not surprised later that their contacts can tell the vouch came from them."
   }
 }
