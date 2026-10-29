@@ -42,27 +42,66 @@ const (
 	fixturePubkey   = "e8bcf3823669444d0b49ad45d65088635d9fd8500a75b5f20b59abefa56a144f"
 )
 
-// memKeyStore is the storage half of the policy's world: one blob, one
-// legacy name, and a record of every write, because several of the properties
-// below are "and nothing was overwritten".
+// memKeyStore is the storage half of the policy's world: a slot list, one
+// blob per slot key, one legacy name, and a record of every write, because
+// several of the properties below are "and nothing was overwritten".
 type memKeyStore struct {
-	blob      string
+	blobs     map[string]string // slot key -> sealed envelope
+	slots     []Slot
 	legacy    string
 	loadErr   error
-	persisted []string
+	persisted []string // every blob written, in order
 }
 
-func (s *memKeyStore) Load() (string, error) { return s.blob, s.loadErr }
+func (s *memKeyStore) Slots() ([]Slot, error) { return s.slots, nil }
 
-func (s *memKeyStore) Persist(blob string) error {
+func (s *memKeyStore) Load(pubkey8 string) (string, error) { return s.blobs[pubkey8], s.loadErr }
+
+func (s *memKeyStore) Persist(slot Slot, blob string) error {
 	s.persisted = append(s.persisted, blob)
-	s.blob = blob
+	if s.blobs == nil {
+		s.blobs = map[string]string{}
+	}
+	s.blobs[slot.Pubkey8] = blob
+	for i, existing := range s.slots {
+		if existing.Pubkey8 == slot.Pubkey8 {
+			s.slots[i] = slot
+			return nil
+		}
+	}
+	s.slots = append(s.slots, slot)
 	return nil
 }
 
 func (s *memKeyStore) Legacy() string { return s.legacy }
 
 func (s *memKeyStore) writes() int { return len(s.persisted) }
+
+// blobFor is the tests' handle on one slot's envelope. onlyBlob is the same
+// for the common case where the store is expected to hold exactly one slot —
+// and fails the test when that premise breaks, rather than picking one.
+func (s *memKeyStore) blobFor(pubkey string) string { return s.blobs[slotKey(pubkey)] }
+
+func (s *memKeyStore) onlyBlob(t *testing.T) string {
+	t.Helper()
+	if len(s.blobs) != 1 {
+		t.Fatalf("the store holds %d slot envelopes; the test expected exactly one", len(s.blobs))
+	}
+	for _, blob := range s.blobs {
+		return blob
+	}
+	return ""
+}
+
+// slotBackedStore hands the corrupt-blob and unreadable-store tests a store
+// whose one slot points at the given blob without paying for a seal: the point
+// of those tests is how a boot treats what it reads, not what sealing wrote.
+func slotBackedStore(pubkey8, blob string) *memKeyStore {
+	return &memKeyStore{
+		blobs: map[string]string{pubkey8: blob},
+		slots: []Slot{{Pubkey8: pubkey8, Mode: SlotModeLocal}},
+	}
+}
 
 func TestResolveAccount_CreatesAnAccountAndSealsIt(t *testing.T) {
 	store := &memKeyStore{}
@@ -84,13 +123,14 @@ func TestResolveAccount_CreatesAnAccountAndSealsIt(t *testing.T) {
 	// The property the ticket exists for, in the smallest possible form: what
 	// went to storage is not the account, and it is not openable without the
 	// phrase's partner.
-	if strings.Contains(store.blob, answer.Mnemonic) {
+	blob := store.onlyBlob(t)
+	if strings.Contains(blob, answer.Mnemonic) {
 		t.Fatal("the stored blob contains the mnemonic")
 	}
-	if _, err := sealedkey.Open(store.blob, "the wrong passphrase entirely"); !errors.Is(err, sealedkey.ErrWrongPassword) {
+	if _, err := sealedkey.Open(blob, "the wrong passphrase entirely"); !errors.Is(err, sealedkey.ErrWrongPassword) {
 		t.Fatalf("the stored blob opened under a wrong passphrase: %v", err)
 	}
-	opened, err := sealedkey.Open(store.blob, testPassphrase)
+	opened, err := sealedkey.Open(blob, testPassphrase)
 	if err != nil {
 		t.Fatalf("reopen with the real passphrase: %v", err)
 	}
@@ -101,7 +141,7 @@ func TestResolveAccount_CreatesAnAccountAndSealsIt(t *testing.T) {
 	// passphrase change verifies the current passphrase against. A create that
 	// left it empty would make changePassword refuse with an error the user cannot
 	// act on, on a device that plainly has an account.
-	if answer.Blob != store.blob {
+	if answer.Blob != blob {
 		t.Fatal("the account answer does not carry the envelope it was just written into")
 	}
 }
@@ -137,7 +177,7 @@ func TestResolveAccount_UnlockReturnsTheSameIdentityAcrossBoots(t *testing.T) {
 	// And the envelope it was read out of, which is the half a passphrase change
 	// needs: an unlock that forgot where the key came from would leave the change
 	// form unable to check anything.
-	if second.Blob != store.blob || first.Blob != store.blob {
+	if blob := store.onlyBlob(t); second.Blob != blob || first.Blob != blob {
 		t.Fatal("an unlock did not carry the stored envelope into the answer")
 	}
 }
@@ -159,13 +199,13 @@ func TestResolveAccount_AKeyWithoutAPassphraseIsLocked(t *testing.T) {
 	if _, err := resolveAccount(accountRequest{Password: testPassphrase, CreateAccount: true}, store); err != nil {
 		t.Fatalf("setup: %v", err)
 	}
-	before := store.blob
+	before := store.onlyBlob(t)
 
 	_, err := resolveAccount(accountRequest{}, store)
 	if reason := AccountReason(err); reason != ReasonLocked {
 		t.Fatalf("reason = %q, want %q", reason, ReasonLocked)
 	}
-	if store.blob != before || store.writes() != 1 {
+	if store.onlyBlob(t) != before || store.writes() != 1 {
 		t.Fatal("a locked boot modified the stored key")
 	}
 }
@@ -178,7 +218,7 @@ func TestResolveAccount_WrongPassphraseIsTheSameRefusalTwice(t *testing.T) {
 	if _, err := resolveAccount(accountRequest{Password: testPassphrase, CreateAccount: true}, store); err != nil {
 		t.Fatalf("setup: %v", err)
 	}
-	before := store.blob
+	before := store.onlyBlob(t)
 
 	for attempt := 1; attempt <= 2; attempt++ {
 		answer, err := resolveAccount(accountRequest{Password: "not the passphrase, but close-ish"}, store)
@@ -189,7 +229,7 @@ func TestResolveAccount_WrongPassphraseIsTheSameRefusalTwice(t *testing.T) {
 			t.Fatalf("attempt %d: a wrong passphrase produced an identity anyway", attempt)
 		}
 	}
-	if store.blob != before || store.writes() != 1 {
+	if store.onlyBlob(t) != before || store.writes() != 1 {
 		t.Fatal("failed unlocks changed the stored key")
 	}
 	// And the key still works for the right passphrase — a wrong guess must not
@@ -240,28 +280,39 @@ func TestResolveAccount_LegacyFileSurvivesACreate(t *testing.T) {
 	}
 }
 
-func TestResolveAccount_CreateNeverReplacesAnExistingAccount(t *testing.T) {
+// TestResolveAccount_ASecondAccountJoinsRatherThanReplacesTheFirst is what the
+// oldest rule in this file became under multi-account (ticket 02): a device may
+// hold several accounts, so a second create is a second slot alongside the
+// first, not a collision. What the rule still guards is the key itself — a key
+// that already lives here is never re-seated, however it is offered again.
+func TestResolveAccount_ASecondAccountJoinsRatherThanReplacesTheFirst(t *testing.T) {
 	store := &memKeyStore{}
 	first, err := resolveAccount(accountRequest{Password: testPassphrase, CreateAccount: true}, store)
 	if err != nil {
 		t.Fatalf("setup: %v", err)
 	}
-	before := store.blob
+	before := store.onlyBlob(t)
 
-	_, err = resolveAccount(accountRequest{Password: testPassphrase, CreateAccount: true}, store)
+	second, err := resolveAccount(accountRequest{Password: testPassphrase, CreateAccount: true}, store)
+	if err != nil {
+		t.Fatalf("a second create on an occupied device: %v", err)
+	}
+	if second.Identity.Signer.Pubkey() == first.Identity.Signer.Pubkey() {
+		t.Fatal("two independent creates produced the same key — the RNG is not the account source")
+	}
+	if store.blobFor(first.Identity.Signer.Pubkey()) != before || store.writes() != 2 {
+		t.Fatal("a second create moved the first account's envelope — replacing an identity is the most destructive thing this code can do")
+	}
+
+	// What account-exists guards now: the key, not the device. Offering the SAME
+	// account again — its own phrase back at the restore screen — is the
+	// collision that must still refuse, and refuse before sealing.
+	_, err = resolveAccount(accountRequest{Password: testPassphrase, Restore: first.Mnemonic}, store)
 	if reason := AccountReason(err); reason != ReasonAccountExists {
-		t.Fatalf("reason = %q, want %q", reason, ReasonAccountExists)
+		t.Fatalf("re-restoring the first account's phrase: reason = %q, want %q", reason, ReasonAccountExists)
 	}
-	if store.blob != before || store.writes() != 1 {
-		t.Fatal("a second create replaced (or rewrote) the device's identity — the most destructive thing this code can do")
-	}
-	// Including when the second attempt brings a phrase to restore: "restore"
-	// onto a device that already has an account is the same collision.
-	if _, err := resolveAccount(accountRequest{Password: testPassphrase, Restore: fixtureMnemonic}, store); AccountReason(err) != ReasonAccountExists {
-		t.Fatalf("restore onto an occupied device: reason = %q, want %q", AccountReason(err), ReasonAccountExists)
-	}
-	if first.Identity == nil {
-		t.Fatal("setup produced no identity")
+	if store.writes() != 2 || store.blobFor(first.Identity.Signer.Pubkey()) != before {
+		t.Fatal("a refused restore re-sealed the account that was already there")
 	}
 }
 
@@ -278,7 +329,7 @@ func TestResolveAccount_RestoreAdoptsTheTypedPhrase(t *testing.T) {
 	if store.writes() != 1 {
 		t.Fatalf("writes = %d, want 1: a restored phrase must be sealed, not kept in the clear", store.writes())
 	}
-	if strings.Contains(store.blob, fixtureMnemonic) {
+	if strings.Contains(store.onlyBlob(t), fixtureMnemonic) {
 		t.Fatal("the restore path stored the phrase unsealed")
 	}
 
@@ -338,7 +389,7 @@ func TestResolveAccount_ABlobThatIsNotABlobIsNotAWrongPassphrase(t *testing.T) {
 		"truncated json": `{"v":1,"kd`,
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := resolveAccount(accountRequest{Password: testPassphrase}, &memKeyStore{blob: blob})
+			_, err := resolveAccount(accountRequest{Password: testPassphrase}, slotBackedStore("deadbeef", blob))
 			if reason := AccountReason(err); reason != ReasonCorruptKey {
 				t.Fatalf("reason = %q, want %q (err %v)", reason, ReasonCorruptKey, err)
 			}
@@ -347,7 +398,9 @@ func TestResolveAccount_ABlobThatIsNotABlobIsNotAWrongPassphrase(t *testing.T) {
 }
 
 func TestResolveAccount_AStoreThatWillNotReadIsNotTheUsersFault(t *testing.T) {
-	_, err := resolveAccount(accountRequest{Password: testPassphrase}, &memKeyStore{loadErr: errors.New("i/o error")})
+	store := slotBackedStore("deadbeef", `{"v":1}`)
+	store.loadErr = errors.New("i/o error")
+	_, err := resolveAccount(accountRequest{Password: testPassphrase}, store)
 	if reason := AccountReason(err); reason != ReasonStorage {
 		t.Fatalf("reason = %q, want %q", reason, ReasonStorage)
 	}
@@ -367,6 +420,97 @@ func TestAccountReasonDefaultsToStrayErrors(t *testing.T) {
 	wrapped := errors.Join(errors.New("context"), accountFail(ReasonLocked, "hyfae: sealed"))
 	if got := AccountReason(wrapped); got != ReasonLocked {
 		t.Fatalf("AccountReason(wrapped accountError) = %q, want %q", got, ReasonLocked)
+	}
+}
+
+// --- Slot selection (multi-account ticket 02) ---------------------------------
+
+// TestResolveAccount_SeveralSlotsAndNoNameIsThePicker is the gate's choose screen
+// arriving at the policy: a device holding several accounts and a boot that named
+// none is answered with the picker reason, not a guess (guessing would re-seat
+// the session on an account the user did not pick) and not a lock screen (which
+// account would it lock?).
+func TestResolveAccount_SeveralSlotsAndNoNameIsThePicker(t *testing.T) {
+	store := &memKeyStore{}
+	for i := 0; i < 2; i++ {
+		if _, err := resolveAccount(accountRequest{Password: testPassphrase, CreateAccount: true}, store); err != nil {
+			t.Fatalf("setup create %d: %v", i, err)
+		}
+	}
+
+	_, err := resolveAccount(accountRequest{Password: testPassphrase}, store)
+	if reason := AccountReason(err); reason != ReasonChooseAccount {
+		t.Fatalf("reason = %q, want %q", reason, ReasonChooseAccount)
+	}
+	// No slot was opened or touched answering that: the picker reads the list,
+	// it does not try passphrases against everything in it.
+	if store.writes() != 2 {
+		t.Fatalf("writes = %d, want the two setup writes and no more", store.writes())
+	}
+}
+
+// TestResolveAccount_ANamedSlotIsTheOneThatUnlocks is the picker's tap coming
+// back: the boot names an account, and that account - not the newest, not the
+// first - is the one the passphrase opens. Both spellings have to work, because
+// both halves of the UI carry one: the picker's rows know the full pubkey, the
+// native bootstrap's config knows the slot's short name.
+func TestResolveAccount_ANamedSlotIsTheOneThatUnlocks(t *testing.T) {
+	store := &memKeyStore{}
+	if _, err := resolveAccount(accountRequest{Password: testPassphrase, Restore: fixtureMnemonic}, store); err != nil {
+		t.Fatalf("setup restore: %v", err)
+	}
+	first, err := resolveAccount(accountRequest{Password: testPassphrase, CreateAccount: true}, store)
+	if err != nil {
+		t.Fatalf("setup create: %v", err)
+	}
+	if len(store.slots) != 2 {
+		t.Fatalf("setup: slots = %d, want 2", len(store.slots))
+	}
+
+	byPubkey, err := resolveAccount(accountRequest{Password: testPassphrase, TargetPubkey: fixturePubkey}, store)
+	if err != nil {
+		t.Fatalf("unlock by full pubkey: %v", err)
+	}
+	if byPubkey.Identity.Signer.Pubkey() != fixturePubkey {
+		t.Fatalf("unlock by full pubkey gave %s", byPubkey.Identity.Signer.Pubkey())
+	}
+	byShort, err := resolveAccount(accountRequest{Password: testPassphrase, TargetPubkey: slotKey(fixturePubkey)}, store)
+	if err != nil {
+		t.Fatalf("unlock by slot key: %v", err)
+	}
+	if byShort.Identity.Signer.Pubkey() != fixturePubkey {
+		t.Fatalf("unlock by slot key gave %s", byShort.Identity.Signer.Pubkey())
+	}
+	// The one-slot convenience did not become a rule: the other account is
+	// still there, unopened, and asking for nothing still asks the picker.
+	if store.blobFor(first.Identity.Signer.Pubkey()) == "" {
+		t.Fatal("the unnamed account's envelope went away")
+	}
+}
+
+// TestResolveAccount_ANameNothingAnswersToResendsThePicker is the stale tap:
+// the slot went away between the listing and the choice, which the refuse-and-
+// re-read shape of the picker handles if the reason is its own.
+func TestResolveAccount_ANameNothingAnswersToResendsThePicker(t *testing.T) {
+	store := &memKeyStore{}
+	if _, err := resolveAccount(accountRequest{Password: testPassphrase, CreateAccount: true}, store); err != nil {
+		t.Fatalf("setup: %v", err)
+	}
+
+	_, err := resolveAccount(accountRequest{Password: testPassphrase, TargetPubkey: "00000000"}, store)
+	if reason := AccountReason(err); reason != ReasonNoSuchAccount {
+		t.Fatalf("reason = %q, want %q", reason, ReasonNoSuchAccount)
+	}
+}
+
+// TestResolveAccount_ASlotWithNoEnvelopeIsStorageTrouble is the interrupted
+// create surfacing honestly: the directory exists (the picker offers the
+// account) but the envelope behind it does not, and no passphrase fixes that,
+// so it is none of the passphrase reasons.
+func TestResolveAccount_ASlotWithNoEnvelopeIsStorageTrouble(t *testing.T) {
+	_, err := resolveAccount(accountRequest{Password: testPassphrase}, slotBackedStore("deadbeef", ""))
+	if reason := AccountReason(err); reason != ReasonStorage {
+		t.Fatalf("reason = %q, want %q", reason, ReasonStorage)
 	}
 }
 
@@ -430,7 +574,7 @@ func TestResolveAccount_ImportsAnEncryptedBackupAsThisAccountsKey(t *testing.T) 
 		t.Fatalf("writes = %d, want exactly one (the re-sealed envelope)", store.writes())
 	}
 	for _, secret := range []string{hexKey, backup, exportPassword} {
-		if strings.Contains(store.blob, secret) {
+		if strings.Contains(store.onlyBlob(t), secret) {
 			t.Fatalf("the stored envelope leaks %q", secret)
 		}
 	}
@@ -507,26 +651,30 @@ func TestResolveAccount_AMalformedBackupIsCorruptRatherThanWrongPassword(t *test
 	}
 }
 
-// TestResolveAccount_AnImportNeverReplacesAnExistingAccount: the import is a third
-// way to arrive with a key, and it inherits the oldest rule in this file —
-// replacing an identity is the most destructive thing the software does, so it is
-// never a side effect of a paste.
+// TestResolveAccount_AnImportNeverReplacesAnExistingAccount: an import is a
+// third way to offer a key this device already holds, and the answer is the
+// same as a restore's — the key lives here already; re-seat nothing. With
+// slots (ticket 02) the collision is keyed by the account, not the device, so
+// the setup imports the backup first and the test offers that same backup
+// again.
 func TestResolveAccount_AnImportNeverReplacesAnExistingAccount(t *testing.T) {
 	store := &memKeyStore{}
-	if _, err := resolveAccount(accountRequest{Password: testPassphrase, CreateAccount: true}, store); err != nil {
-		t.Fatalf("create: %v", err)
-	}
-	before := store.blob
-
 	backup, _ := backupOf(t, fixtureMnemonic, exportPassword)
+	if _, err := resolveAccount(accountRequest{
+		Password: testPassphrase, Ncryptsec: backup, NcryptsecPassword: exportPassword,
+	}, store); err != nil {
+		t.Fatalf("setup import: %v", err)
+	}
+	before := store.onlyBlob(t)
+
 	_, err := resolveAccount(accountRequest{
 		Password: testPassphrase, Ncryptsec: backup, NcryptsecPassword: exportPassword,
 	}, store)
 	if reason := AccountReason(err); reason != ReasonAccountExists {
 		t.Fatalf("reason = %q, want %q", reason, ReasonAccountExists)
 	}
-	if store.writes() != 1 || store.blob != before {
-		t.Fatal("an import overwrote the account this device already had")
+	if store.writes() != 1 || store.onlyBlob(t) != before {
+		t.Fatal("a refused import re-sealed the account that was already there")
 	}
 }
 
@@ -555,7 +703,7 @@ func TestResolveAccount_AnImportedAccountUnlocksLikeAnyOther(t *testing.T) {
 	if unlocked.Mnemonic != "" {
 		t.Fatalf("an unlock of an imported account produced a phrase %q", unlocked.Mnemonic)
 	}
-	if unlocked.Blob != store.blob {
+	if unlocked.Blob != store.onlyBlob(t) {
 		t.Fatal("the unlocked answer does not name the envelope it came from, so changePassword would refuse it")
 	}
 }

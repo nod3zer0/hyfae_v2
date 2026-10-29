@@ -63,7 +63,7 @@ func TestSealedKeyFileIsOwnerReadableAndCarriesNoPhrase(t *testing.T) {
 		t.Fatalf("create: %v", err)
 	}
 
-	path := filepath.Join(dir, sealedKeyFileName)
+	path := filepath.Join(dir, slotKey(answer.Identity.Signer.Pubkey()), sealedKeyFileName)
 	info, err := os.Stat(path)
 	if err != nil {
 		t.Fatalf("the account was not written where this build says it writes it (%s): %v", path, err)
@@ -87,21 +87,22 @@ func TestSealedKeyFileIsOwnerReadableAndCarriesNoPhrase(t *testing.T) {
 	}
 }
 
-// TestPersistCreatesTheDirectoryOwnerOnly covers the half the test above cannot:
-// t.TempDir() exists before the store runs, so only a store that has to build
-// its own directory can be caught choosing 0755 for it.
-func TestPersistCreatesTheDirectoryOwnerOnly(t *testing.T) {
+// TestPersistCreatesTheSlotDirectoryOwnerOnly covers the half the test above
+// cannot: t.TempDir() exists before the store runs, so only a store that has to
+// build its own directory can be caught choosing 0755 for it.
+func TestPersistCreatesTheSlotDirectoryOwnerOnly(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "nested", "hyfae-data")
 
-	if err := newFileKeyStore(dir).Persist(`{"v":1}`); err != nil {
+	slot := Slot{Pubkey8: slotKey(fixturePubkey), Pubkey: fixturePubkey, Mode: SlotModeLocal}
+	if err := newFileKeyStore(dir).Persist(slot, `{"v":1}`); err != nil {
 		t.Fatalf("Persist into a missing directory: %v", err)
 	}
-	info, err := os.Stat(dir)
+	info, err := os.Stat(filepath.Join(dir, slot.Pubkey8))
 	if err != nil {
 		t.Fatalf("stat: %v", err)
 	}
 	if mode := info.Mode().Perm(); mode != 0o700 {
-		t.Errorf("created data directory with mode %o, want 0700", mode)
+		t.Errorf("created slot directory with mode %o, want 0700", mode)
 	}
 }
 
@@ -113,24 +114,25 @@ func TestPersistCreatesTheDirectoryOwnerOnly(t *testing.T) {
 func TestFileKeyStore_WriteLeavesNoTempFile(t *testing.T) {
 	dir := t.TempDir()
 	store := newFileKeyStore(dir)
+	slot := Slot{Pubkey8: slotKey(fixturePubkey), Pubkey: fixturePubkey, Mode: SlotModeLocal}
 
 	for i := 0; i < 3; i++ {
-		if err := store.Persist(`{"v":1,"note":"revision"}`); err != nil {
+		if err := store.Persist(slot, `{"v":1,"note":"revision"}`); err != nil {
 			t.Fatalf("Persist %d: %v", i, err)
 		}
 	}
-	entries, err := os.ReadDir(dir)
+	entries, err := os.ReadDir(filepath.Join(dir, slot.Pubkey8))
 	if err != nil {
-		t.Fatalf("read dir: %v", err)
+		t.Fatalf("read slot dir: %v", err)
 	}
-	if len(entries) != 1 {
+	if len(entries) != 2 {
 		names := make([]string, 0, len(entries))
 		for _, e := range entries {
 			names = append(names, e.Name())
 		}
-		t.Fatalf("data directory holds %v, want exactly the sealed key: a leftover .tmp is a key write that did not finish", names)
+		t.Fatalf("slot directory holds %v, want exactly the sealed key and its record: a leftover .tmp is a key write that did not finish", names)
 	}
-	if got, _ := store.Load(); got != `{"v":1,"note":"revision"}` {
+	if got, _ := store.Load(slot.Pubkey8); got != `{"v":1,"note":"revision"}` {
 		t.Fatalf("Load = %q after three writes, want the last one", got)
 	}
 }
@@ -189,8 +191,8 @@ func TestAccountFor_RefusesALegacyKeyAndLeavesItAlone(t *testing.T) {
 	if string(raw) != fixtureMnemonic {
 		t.Error("the legacy file was modified")
 	}
-	if _, statErr := os.Stat(filepath.Join(dir, sealedKeyFileName)); statErr == nil {
-		t.Error("a refused boot created a sealed key next to the one it refused to adopt")
+	if slots, _ := newFileKeyStore(dir).Slots(); len(slots) != 0 {
+		t.Errorf("a refused boot created a slot (%v) next to the key it refused to adopt", slots)
 	}
 }
 
@@ -231,9 +233,10 @@ func TestAccountFor_IgnoresKeyMaterialInTheConfigOnNative(t *testing.T) {
 // send the user to a field they will type correctly forever.
 func TestAccountFor_AKeyFileThatWillNotReadIsAStorageFailure(t *testing.T) {
 	dir := t.TempDir()
-	// A directory where a file belongs: ReadFile fails with EISDIR, which is
-	// not "not found" and so must not be reported as an empty device.
-	if err := os.Mkdir(filepath.Join(dir, sealedKeyFileName), 0o700); err != nil {
+	// A directory where the envelope file belongs: ReadFile fails with EISDIR,
+	// which is not "not found" and so must not be reported as an empty device.
+	slotDir := filepath.Join(dir, slotKey(fixturePubkey))
+	if err := os.MkdirAll(filepath.Join(slotDir, sealedKeyFileName), 0o700); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
 
@@ -297,7 +300,7 @@ func TestCustody_ChangePassphraseChangesThePassphraseAndNothingElse(t *testing.T
 
 	// The old blob is gone, not appended to: two live envelopes for one account
 	// is how a "changed" password keeps working under the old phrase.
-	raw, err := os.ReadFile(filepath.Join(dir, sealedKeyFileName))
+	raw, err := os.ReadFile(filepath.Join(dir, slotKey(first.Identity.Signer.Pubkey()), sealedKeyFileName))
 	if err != nil {
 		t.Fatalf("read key file: %v", err)
 	}
@@ -314,8 +317,9 @@ func TestCustody_ChangePassphraseVerifiesTheCurrentPassphrase(t *testing.T) {
 	dir := t.TempDir()
 	const newPassphrase = "a passphrase typed over a wrong one"
 
-	openAccountForTest(t, dir, true, testPassphrase)
-	before, err := os.ReadFile(filepath.Join(dir, sealedKeyFileName))
+	opened := openAccountForTest(t, dir, true, testPassphrase)
+	envelopePath := filepath.Join(dir, slotKey(opened.Identity.Signer.Pubkey()), sealedKeyFileName)
+	before, err := os.ReadFile(envelopePath)
 	if err != nil {
 		t.Fatalf("read key file: %v", err)
 	}
@@ -325,7 +329,7 @@ func TestCustody_ChangePassphraseVerifiesTheCurrentPassphrase(t *testing.T) {
 		t.Fatalf("reason = %q, want %q", AccountReason(err), ReasonWrongPassphrase)
 	}
 
-	after, err := os.ReadFile(filepath.Join(dir, sealedKeyFileName))
+	after, err := os.ReadFile(envelopePath)
 	if err != nil {
 		t.Fatalf("read key file after the refusal: %v", err)
 	}
@@ -372,7 +376,8 @@ func TestCustody_ChangePassphraseVerifiesAgainstTheInstalledEnvelope(t *testing.
 func TestCustody_ChangePassphraseRefusesAWeakPassphraseWithoutTouchingTheFile(t *testing.T) {
 	dir := t.TempDir()
 	answer := openAccountForTest(t, dir, true, testPassphrase)
-	before, err := os.ReadFile(filepath.Join(dir, sealedKeyFileName))
+	envelopePath := filepath.Join(dir, slotKey(answer.Identity.Signer.Pubkey()), sealedKeyFileName)
+	before, err := os.ReadFile(envelopePath)
 	if err != nil {
 		t.Fatalf("read key file: %v", err)
 	}
@@ -380,7 +385,7 @@ func TestCustody_ChangePassphraseRefusesAWeakPassphraseWithoutTouchingTheFile(t 
 	if _, err := (accountCustody{dataDir: dir}).ChangePassphrase(testPassphrase, "short"); AccountReason(err) != ReasonWeakPassphrase {
 		t.Fatalf("reason = %q, want %q", AccountReason(err), ReasonWeakPassphrase)
 	}
-	after, err := os.ReadFile(filepath.Join(dir, sealedKeyFileName))
+	after, err := os.ReadFile(envelopePath)
 	if err != nil {
 		t.Fatalf("read key file after the refusal: %v", err)
 	}
@@ -620,5 +625,159 @@ func TestInitEngineAdoptsABackupUnderTheNamesTheHostSends(t *testing.T) {
 		t.Fatal("a config whose backup field the struct does not know booted an account anyway")
 	} else if reason := AccountReason(err); reason != ReasonNoAccount {
 		t.Fatalf("reason = %q, want %q: a dropped field reads as a device holding nothing", reason, ReasonNoAccount)
+	}
+}
+
+// --- Account slots (multi-account ticket 02) ---------------------------------
+
+// TestAccountFor_EachAccountGetsItsOwnSlotDirectory is the layout the ticket
+// asks the filesystem for: two accounts on one device are two directories, each
+// with its own envelope, and no boot of one touches the other.
+func TestAccountFor_EachAccountGetsItsOwnSlotDirectory(t *testing.T) {
+	dir := t.TempDir()
+
+	first, err := accountFor(engineConfigSpec{DataDir: dir, CreateAccount: true, Password: testPassphrase})
+	if err != nil {
+		t.Fatalf("first create: %v", err)
+	}
+	second, err := accountFor(engineConfigSpec{DataDir: dir, CreateAccount: true, Password: testPassphrase})
+	if err != nil {
+		t.Fatalf("second create: %v", err)
+	}
+
+	slots, err := newFileKeyStore(dir).Slots()
+	if err != nil {
+		t.Fatalf("Slots: %v", err)
+	}
+	if len(slots) != 2 {
+		t.Fatalf("Slots() = %d accounts, want 2", len(slots))
+	}
+	for _, answer := range []accountAnswer{first, second} {
+		envelope, err := newFileKeyStore(dir).Load(slotKey(answer.Identity.Signer.Pubkey()))
+		if err != nil || envelope == "" {
+			t.Fatalf("slot %s has no readable envelope: %v", slotKey(answer.Identity.Signer.Pubkey()), err)
+		}
+	}
+}
+
+// TestAccountFor_TheSelectorOpensTheNamedSlot is the native half of the boot
+// selector: the host names the account at init (the picker's tap, as
+// accountPubkey on the config), and that is the account the passphrase opens —
+// not the newest, not the only one.
+func TestAccountFor_TheSelectorOpensTheNamedSlot(t *testing.T) {
+	dir := t.TempDir()
+	if _, err := accountFor(engineConfigSpec{
+		DataDir: dir, Password: testPassphrase, Restore: fixtureMnemonic,
+	}); err != nil {
+		t.Fatalf("setup restore: %v", err)
+	}
+	if _, err := accountFor(engineConfigSpec{DataDir: dir, Password: testPassphrase, CreateAccount: true}); err != nil {
+		t.Fatalf("setup create: %v", err)
+	}
+
+	answer, err := accountFor(engineConfigSpec{
+		DataDir: dir, Password: testPassphrase, AccountPubkey: fixturePubkey,
+	})
+	if err != nil {
+		t.Fatalf("unlock the named account: %v", err)
+	}
+	if answer.Identity.Signer.Pubkey() != fixturePubkey {
+		t.Fatalf("the selector named %s, the boot opened %s", fixturePubkey, answer.Identity.Signer.Pubkey())
+	}
+}
+
+// TestSlotsJSONListsAccountsWhileLocked is the picker's own read: no engine, no
+// passphrase, and the answer is exactly the rows the gate may show — whose key,
+// how it is held, and the cached name. The envelope file is never named in it,
+// which is the whole point of the sidecar being the picker-facing half.
+func TestSlotsJSONListsAccountsWhileLocked(t *testing.T) {
+	dir := t.TempDir()
+	if _, err := accountFor(engineConfigSpec{
+		DataDir: dir, Password: testPassphrase, Restore: fixtureMnemonic,
+	}); err != nil {
+		t.Fatalf("setup restore: %v", err)
+	}
+	cacheSlotProfile(dir, fixturePubkey, "eda", "https://example.test/eda.png")
+
+	var listing struct {
+		Slots []Slot `json:"slots"`
+		Error string `json:"error"`
+	}
+	if err := json.Unmarshal([]byte(slotsJSON(dir)), &listing); err != nil {
+		t.Fatalf("slotsJSON did not produce JSON: %v", err)
+	}
+	if listing.Error != "" {
+		t.Fatalf("slotsJSON reported %q on a healthy store", listing.Error)
+	}
+	if len(listing.Slots) != 1 {
+		t.Fatalf("slots = %d, want 1", len(listing.Slots))
+	}
+	slot := listing.Slots[0]
+	if slot.Pubkey != fixturePubkey || slot.Pubkey8 != slotKey(fixturePubkey) {
+		t.Errorf("slot identities = (%s, %s), want the fixture key and its slot name", slot.Pubkey, slot.Pubkey8)
+	}
+	if slot.Mode != SlotModeLocal {
+		t.Errorf("mode = %q, want %q", slot.Mode, SlotModeLocal)
+	}
+	if slot.DisplayName != "eda" || slot.AvatarURL != "https://example.test/eda.png" {
+		t.Errorf("the cached profile did not reach the locked listing: %+v", slot)
+	}
+}
+
+// TestFileKeyStore_AResealKeepsThePickerCache is the merge in Persist doing its
+// one job: a passphrase change arrives knowing only the identity halves of the
+// record, and the name and avatar the picker was showing must survive it. If
+// they did not, every password change would forget the account's face.
+func TestFileKeyStore_AResealKeepsThePickerCache(t *testing.T) {
+	dir := t.TempDir()
+	slot := Slot{Pubkey8: slotKey(fixturePubkey), Pubkey: fixturePubkey, Mode: SlotModeLocal}
+	store := newFileKeyStore(dir)
+	if err := store.Persist(slot, `{"v":1,"gen":1}`); err != nil {
+		t.Fatalf("persist: %v", err)
+	}
+	cacheSlotProfile(dir, fixturePubkey, "eda", "https://example.test/eda.png")
+
+	if err := store.Persist(slot, `{"v":1,"gen":2}`); err != nil {
+		t.Fatalf("re-seal: %v", err)
+	}
+	slots, err := store.Slots()
+	if err != nil || len(slots) != 1 {
+		t.Fatalf("Slots after re-seal = (%v, %v)", slots, err)
+	}
+	if slots[0].DisplayName != "eda" || slots[0].AvatarURL != "https://example.test/eda.png" {
+		t.Fatalf("the re-seal forgot the picker's cache: %+v", slots[0])
+	}
+}
+
+// TestFileKeyStore_OnlySlotShapedDirectoriesAreAccounts is the admission rule
+// doing its one job: the data dir holds things that are not accounts (the
+// legacy file, a stray backup, an old root-level envelope from before slots),
+// and the picker must offer none of them. Reading the legacy file's bytes to
+// decide would be the failure the whole ticket exists to prevent; the name
+// shape is all the store consults.
+func TestFileKeyStore_OnlySlotShapedDirectoriesAreAccounts(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{
+		"hyfae_v3.db",          // the old root database
+		"identity.mnemonic",    // the legacy plaintext key
+		"identity.sealed.json", // a pre-slots root envelope: not a slot, by the no-migration decision
+		"notes.txt",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o600); err != nil {
+			t.Fatalf("seed %s: %v", name, err)
+		}
+	}
+	for _, name := range []string{"not-hex!", "abcdefg", "abcdef012"} {
+		if err := os.Mkdir(filepath.Join(dir, name), 0o700); err != nil {
+			t.Fatalf("seed dir %s: %v", name, err)
+		}
+	}
+
+	slots, err := newFileKeyStore(dir).Slots()
+	if err != nil {
+		t.Fatalf("Slots: %v", err)
+	}
+	if len(slots) != 0 {
+		t.Fatalf("Slots() = %v over a data dir holding no accounts, want none", slots)
 	}
 }

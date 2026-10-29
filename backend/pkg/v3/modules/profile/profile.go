@@ -79,6 +79,15 @@ type Profile struct {
 	// and a nodes store, nothing more.
 	follows repository.FollowRepository
 	wot     repository.WoTRepository
+	// selfProfileCache fires each time this node learns self's name or
+	// avatar — a set from the reader, or a kind-0 of self's arriving
+	// over the network — so the composition root can cache it where a
+	// locked app can still show it (multi-account ticket 02: the
+	// account picker reads its slot records before any engine exists).
+	// Nil by default; the hook is a leaf, never consulted back, and a
+	// panicking or slow hook is the host's own problem the same way a
+	// panicking store Save would be.
+	selfProfileCache func(name, avatarURL string)
 }
 
 var (
@@ -92,6 +101,24 @@ func (*Profile) HyfaeModule() module.ModuleInfo {
 	return module.ModuleInfo{
 		ID:  "profile",
 		New: func() module.Module { return &Profile{} },
+	}
+}
+
+// AttachSelfProfileCache installs the composition-root half of the
+// picker cache: the module cannot know where a locked app's account
+// list lives (a directory per slot, a browser store) and must not —
+// the engine binary, which owns both halves, wires this to its slot
+// records instead.
+func (p *Profile) AttachSelfProfileCache(f func(name, avatarURL string)) {
+	p.selfProfileCache = f
+}
+
+// cacheSelfProfile fires the hook for one known-about self row,
+// nil-safe. Called only after the row itself saved, so a cache that
+// never fires leaves the truth in the store, not missing.
+func (p *Profile) cacheSelfProfile(name, avatarURL string) {
+	if p.selfProfileCache != nil {
+		p.selfProfileCache(name, avatarURL)
 	}
 }
 
@@ -238,6 +265,7 @@ func (p *Profile) handleSet(ctx context.Context, req SetRequest) (SetResponse, e
 	}); err != nil {
 		return SetResponse{}, fmt.Errorf("profile: save own profile: %w", err)
 	}
+	p.cacheSelfProfile(name, avatar)
 	published := p.publishMetadata(content, createdAt)
 	return SetResponse{Published: published}, nil
 }
@@ -485,6 +513,9 @@ func (p *Profile) ingest(ctx context.Context, pubkey, content string, updatedAt 
 		UpdatedAt: updatedAt,
 	}); err != nil {
 		return false, fmt.Errorf("profile: ingest kind-0 from %s: %w", pubkey, err)
+	}
+	if pubkey == p.self {
+		p.cacheSelfProfile(name, strings.TrimSpace(meta.Picture))
 	}
 	return true, nil
 }

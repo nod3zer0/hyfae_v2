@@ -19,6 +19,8 @@ func TestReasonValuesAreStableStrings(t *testing.T) {
 		{"ReasonWrongPassphrase", ReasonWrongPassphrase, "wrong-passphrase"},
 		{"ReasonLegacyPlaintext", ReasonLegacyPlaintext, "legacy-plaintext"},
 		{"ReasonAccountExists", ReasonAccountExists, "account-exists"},
+		{"ReasonChooseAccount", ReasonChooseAccount, "choose-account"},
+		{"ReasonNoSuchAccount", ReasonNoSuchAccount, "no-such-account"},
 		{"ReasonWeakPassphrase", ReasonWeakPassphrase, "weak-passphrase"},
 		{"ReasonBadMnemonic", ReasonBadMnemonic, "bad-mnemonic"},
 		{"ReasonCorruptKey", ReasonCorruptKey, "corrupt-key"},
@@ -37,7 +39,8 @@ func TestReasonValuesAreStableStrings(t *testing.T) {
 func TestReasonsAreDistinct(t *testing.T) {
 	all := []string{
 		ReasonNoAccount, ReasonLocked, ReasonWrongPassphrase, ReasonLegacyPlaintext,
-		ReasonAccountExists, ReasonWeakPassphrase, ReasonBadMnemonic, ReasonCorruptKey,
+		ReasonAccountExists, ReasonChooseAccount, ReasonNoSuchAccount,
+		ReasonWeakPassphrase, ReasonBadMnemonic, ReasonCorruptKey,
 		ReasonStorage,
 	}
 	seen := map[string]bool{}

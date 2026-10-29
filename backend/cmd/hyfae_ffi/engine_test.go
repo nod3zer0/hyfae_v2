@@ -208,7 +208,10 @@ func TestInitShutdownLifecycle(t *testing.T) {
 	defer ShutdownEngine()
 	_ = ch
 
-	dbPath := filepath.Join(dir, "hyfae_v3.db")
+	// The store lives in the account's slot directory (multi-account ticket
+	// 02): the open account's short key is the one piece of the path the boot
+	// itself chose.
+	dbPath := filepath.Join(dir, slotKey(currentAccount.Identity.Signer.Pubkey()), "hyfae_v3.db")
 	if _, err := os.Stat(dbPath); os.IsNotExist(err) {
 		t.Fatalf("database file not created at %s", dbPath)
 	}
@@ -354,7 +357,7 @@ func TestShutdownEngine_BeforeAnyInitEngineIsANoOp(t *testing.T) {
 func TestInitEngine_CalledTwiceTearsDownThePreviousInstanceRatherThanLeakingIt(t *testing.T) {
 	ch, dir := setupTestEngine(t)
 	defer ShutdownEngine()
-	firstDBPath := filepath.Join(dir, "hyfae_v3.db")
+	firstDBPath := filepath.Join(dir, slotKey(currentAccount.Identity.Signer.Pubkey()), "hyfae_v3.db")
 	if _, err := os.Stat(firstDBPath); err != nil {
 		t.Fatalf("first InitEngine did not create a store: %v", err)
 	}

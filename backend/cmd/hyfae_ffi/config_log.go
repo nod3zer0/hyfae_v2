@@ -53,13 +53,15 @@ func redactedConfigJSON(configStr string) string {
 
 // logSafeConfigStrings are the engineConfigSpec string fields that may survive
 // into a log line, because they locate a thing rather than unlock it: a path, a
-// DSN, the identity mode, and an extension's public key (public by definition,
-// and the thing a relay's own log would name anyway). Anything else that is a
-// string is treated as a secret until somebody argues otherwise here, in a diff
-// a reviewer sees.
+// DSN, the identity mode, and public keys (public by definition — the account
+// selector is the pubkey the locked picker already shows, multi-account ticket
+// 02's decision 1 — and a relay's own log would name it anyway). Anything else
+// that is a string is treated as a secret until somebody argues otherwise here,
+// in a diff a reviewer sees.
 var logSafeConfigStrings = map[string]bool{
-	"DataDir":      true,
-	"DbDsn":        true,
-	"IdentityMode": true,
-	"Pubkey":       true,
+	"DataDir":       true,
+	"DbDsn":         true,
+	"IdentityMode":  true,
+	"Pubkey":        true,
+	"AccountPubkey": true,
 }

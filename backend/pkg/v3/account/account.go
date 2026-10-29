@@ -37,10 +37,22 @@ const (
 	// ReasonLegacyPlaintext: an unsealed key this version refuses to read, named
 	// so the user can act on it. Restore-by-typing is the way past it.
 	ReasonLegacyPlaintext = "legacy-plaintext"
-	// ReasonAccountExists: a create or restore was asked for on a device that
-	// already has an account. Replacing an identity is the most destructive
-	// thing this software can do, so it is never a side effect.
+	// ReasonAccountExists: a create, restore or import was asked for whose key
+	// this device already holds, as one of its several accounts. Replacing an
+	// identity is the most destructive thing this software can do, so it is
+	// never a side effect. (multi-account ticket 02: it once meant "this device
+	// has an account"; with slots it means "this pubkey has a slot".)
 	ReasonAccountExists = "account-exists"
+	// ReasonChooseAccount: several accounts live on this device and the boot
+	// named none of them. The picker's opening state - never a passphrase
+	// field, because nobody yet knows whose passphrase to ask for.
+	// (multi-account ticket 02.)
+	ReasonChooseAccount = "choose-account"
+	// ReasonNoSuchAccount: the boot named an account this device does not hold.
+	// The slot went away between the picker and the unlock (deleted, or a
+	// stale list); the answer is the picker again, freshly read, not a re-try.
+	// (multi-account ticket 02.)
+	ReasonNoSuchAccount = "no-such-account"
 	// ReasonWeakPassphrase: below the sealing package's rule. The form should
 	// have said so first; the Go side refuses anyway.
 	ReasonWeakPassphrase = "weak-passphrase"

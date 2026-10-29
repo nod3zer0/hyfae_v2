@@ -3,6 +3,7 @@
 package main
 
 import (
+	"encoding/json"
 	"syscall/js"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
@@ -34,38 +35,66 @@ const sealedKeyGlobal = "hyfaeNewSealedKey"
 // this app can be in.
 const legacyIdentityLocation = `the browser identity store (IndexedDB "hyfae-identity", key "mnemonic")`
 
-// browserKeyStore is the js twin of fileKeyStore: the blob arrives in the init
-// config and leaves through a global, because InitEngine is synchronous and a
-// worker blocked inside a Go call cannot await its own IndexedDB.
+// browserKeyStore is the js twin of fileKeyStore: slots arrive in the init
+// config and envelopes leave through a global, because InitEngine is
+// synchronous and a worker blocked inside a Go call cannot await its own
+// IndexedDB.
 type browserKeyStore struct {
-	// preloaded is the sealed blob the host read out of IndexedDB before
-	// calling init ("" when there is none).
+	// slots is the account list the host assembled before calling init.
+	// During the 02→03 gap the host still sends one preloaded blob and no
+	// selector, which synthesizes to one anonymous slot below; ticket 03's
+	// bridge sends the real records it keeps per pubkey in IndexedDB.
+	slots []Slot
+	// preloaded is the chosen slot's sealed blob the host read out of
+	// IndexedDB before calling init ("" when there is none).
 	preloaded string
 	// legacy names the plaintext key the host can see, and nothing more: this
 	// build never uses its contents.
 	legacy string
 }
 
-func newBrowserKeyStore(preloaded, legacy string) keyStore {
-	return &browserKeyStore{preloaded: preloaded, legacy: legacy}
+// newBrowserKeyStore builds the store over whatever the host sent. The
+// slot-list fidelity is deliberately thin: a host that knows only "here is a
+// blob" (every host before ticket 03) is told back exactly that - one slot,
+// named by the selector it also sent, or anonymous if it sent none. The
+// policy's chooseSlot opens that one slot unasked, which is what keeps the
+// gap-period host unlocking exactly as it always did.
+func newBrowserKeyStore(preloaded, targetPubkey, legacy string) keyStore {
+	var slots []Slot
+	if preloaded != "" {
+		slots = []Slot{{
+			Pubkey8: slotKey(targetPubkey),
+			Pubkey:  targetPubkey,
+			Mode:    SlotModeLocal,
+		}}
+	}
+	return &browserKeyStore{slots: slots, preloaded: preloaded, legacy: legacy}
 }
 
 // Load cannot fail here: the read already happened, host-side, and a failed
 // read arrived as no blob at all. That is a deliberate loss of fidelity — the Go
 // side cannot tell "no account" from "storage unreadable" on this tier — and it
 // is the same trade the mnemonic path made before it, recorded here so nobody
-// mistakes "" for proof that the device has no account.
-func (s *browserKeyStore) Load() (string, error) { return s.preloaded, nil }
+// mistakes "" for proof that the device has no account. The slot name is not
+// consulted: the host already chose which record to preload (ticket 03's
+// bridge keys it by pubkey; the gap host keys nothing because it holds one).
+func (s *browserKeyStore) Load(string) (string, error) { return s.preloaded, nil }
 
 // Persist publishes the blob for the host to write. Returning nil is honest
 // about what happened (the value is handed over) and dishonest about what
 // happened next (whether IndexedDB took it), which is why the account answer
 // carries the phrase separately: if the write fails, the user still has the
 // words to type on another device.
-func (s *browserKeyStore) Persist(blob string) error {
+//
+// The global stays the plain blob during the 02→03 gap: the current bridge
+// reads it as a string and this build must not hand it an object it would
+// write as the envelope. Ticket 03 widens the packet and the bridge together.
+func (s *browserKeyStore) Persist(_ Slot, blob string) error {
 	js.Global().Set(sealedKeyGlobal, js.ValueOf(blob))
 	return nil
 }
+
+func (s *browserKeyStore) Slots() ([]Slot, error) { return s.slots, nil }
 
 func (s *browserKeyStore) Legacy() string { return s.legacy }
 
@@ -111,7 +140,8 @@ func accountFor(config engineConfigSpec) (accountAnswer, error) {
 		Ncryptsec:         config.Ncryptsec,
 		NcryptsecPassword: config.NcryptsecPassword,
 		SealedKey:         config.SealedKey,
-	}, newBrowserKeyStore(config.SealedKey, legacy))
+		TargetPubkey:      config.AccountPubkey,
+	}, newBrowserKeyStore(config.SealedKey, config.AccountPubkey, legacy))
 }
 
 // installSealedKey is the js twin of a passphrase change's last step, and it
@@ -128,8 +158,34 @@ func accountFor(config engineConfigSpec) (accountAnswer, error) {
 // response is the channel: the caller learns the new envelope from the same call
 // that asked for it, and learns whether the write carried it.
 //
-// The dataDir parameter is this file's share of the shared call signature: the
-// browser tier has no directory, and its envelope's destination is whoever asked.
-func installSealedKey(_, sealed string) (hostBlob string, err error) {
+// The dataDir and pubkey parameters are this file's share of the shared call
+// signature: the browser tier has no directory, and its envelope's destination
+// is whoever asked.
+func installSealedKey(dataDir, pubkey, sealed string) (hostBlob string, err error) {
 	return sealed, nil
+}
+
+// slotsJSON is the js twin of the picker's answer, and it cannot answer: the
+// slots live in IndexedDB, which a synchronous Go call cannot read. The host
+// never calls hy_slots_json against a browser build - the bridge owns the slot
+// list there (ticket 03) - but the symbol exists so the builds export the same
+// surface and the note says where the real answer lives instead of failing
+// with a bare error string.
+func slotsJSON(dataDir string) string {
+	return `{"slots":[],"note":"browser builds keep the slot list host-side; ask the bridge (ticket 03)"}`
+}
+
+// cacheSlotProfile is the js twin of the profile cache hook. It publishes the
+// pair as a global for the host to persist next to the envelope it just wrote;
+// ticket 03's bridge reads it after the op that could have set a profile
+// returns. Until then nobody reads the value, which is honest: the gap-period
+// bridge has no slot records to cache into.
+func cacheSlotProfile(dataDir, pubkey, name, avatarURL string) {
+	raw, err := json.Marshal(map[string]string{
+		"pubkey": pubkey, "displayName": name, "avatarUrl": avatarURL,
+	})
+	if err != nil {
+		return
+	}
+	js.Global().Set("hyfaeSlotProfile", js.ValueOf(string(raw)))
 }

@@ -1,7 +1,7 @@
 # 02: Go - account slots keyed by pubkey, and a boot that names one
 
 Type: task
-Status: open
+Status: resolved 2026-10-30 - slots, selector, picker listing and cache hook in; browser storage is 03, picker UI is 04
 Blocked by: 01
 ADR: 0037 (passphrase stays a boot-time input), 0040 (sealing tiers unchanged)
 
@@ -57,3 +57,36 @@ Backend only (`backend/pkg/v3/account`, `backend/cmd/hyfae_ffi`).
   identity (ADR 0037).
 - The browser tier's storage is 03; this ticket is the Go half and the
   selector contract 03 codes against.
+
+## Resolution notes (2026-10-30)
+
+- Native layout is `dataDir/<pubkey8>/identity.sealed.json` plus a `slot.json`
+  record beside it; `fileKeyStore` gained `Slots`/`Load(p8)`/`Persist(slot,
+  blob)` and the record is merged on re-seal so the picker cache survives a
+  passphrase change. No migration: a pre-ticket-05 root envelope is simply not
+  a slot (01 decision 2).
+- The listing is a free-standing FFI export, `hy_slots_json(dataDir)`, not an
+  engine op: a locked boot has no engine to op against. It reads only slot
+  records; read errors come back in the JSON rather than failing the ABI.
+- The boot selector is `config.accountPubkey`; `chooseSlot` maps the three
+  outcomes onto reasons: one slot and no selector unlocks as before, several
+  slots and no selector is `choose-account` (new vocabulary), a selector naming
+  nothing is `no-such-account` (new). Both reasons are pinned in
+  `pkg/v3/account`'s wire-vocabulary tests.
+- `account-exists` now guards the key, not the device (adopt first, compare
+  pubkeys second); a p8 collision with a different key is an honest `storage`
+  refusal, never a silent merge.
+- Default DSN is `dataDir/<pubkey8>/hyfae_v3.db`, computed after the account
+  opens; explicit `DbDsn` still wins.
+- The picker cache is a profile-module hook (`AttachSelfProfileCache`), fired
+  on set and on ingest of self's kind-0; the engine composition root wires it
+  to `cacheSlotProfile`. The js twin publishes a `hyfaeSlotProfile` global for
+  03's bridge to persist.
+- The js tier stays gap-safe: `browserKeyStore` synthesizes one slot from the
+  preloaded blob, `sealedKeyGlobal` keeps its plain-string payload so the
+  current bridge keeps working until 03 widens the packet and the bridge
+  together.
+- Verified: `go build ./...`, `GOOS=js GOARCH=wasm go build -tags nop2p`,
+  vet both tiers; `go test ./cmd/hyfae_ffi ./pkg/v3/account
+  ./pkg/v3/modules/profile` and `go test ./pkg/...` (hyfsim excluded) all
+  pass.

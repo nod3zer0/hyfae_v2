@@ -239,7 +239,14 @@ func InitEngine(configJSON string) error {
 
 	dbDsn := config.DbDsn
 	if dbDsn == "" {
-		dbDsn = filepath.Join(config.DataDir, "hyfae_v3.db")
+		// Per account, not per device (multi-account ticket 02, design 01
+		// decision: the node DB is written *by an identity* - trust opinions,
+		// read state - so it lives in that identity's slot directory, and the
+		// directory's existence is owed by the account open above: a create's
+		// Persist made it, an unlock found it already there. Computed here and
+		// not before, because the account's pubkey is only knowable after the
+		// envelope opens.
+		dbDsn = filepath.Join(config.DataDir, slotKey(id.Signer.Pubkey()), "hyfae_v3.db")
 	}
 	s, err := sqlstore.NewStore(dbDsn,
 		// The blocked-tag gate's own-content exception (wayfinder
@@ -339,6 +346,14 @@ func InitEngine(configJSON string) error {
 	// closes over these exact instances, so it always reads the cycle's
 	// live modules, never a manifest-fresh copy.
 	profileMod := &v3profile.Profile{}
+	// The slot-record cache (multi-account ticket 02): every time this engine
+	// learns self's name or avatar - set by the reader, or fetched over ingest
+	// - the open account's slot record learns it too, so the locked picker can
+	// show it next boot. The registry default (no hook) stays the answer for
+	// engines with no account store to cache into (hyfsim, unit tests).
+	profileMod.AttachSelfProfileCache(func(name, avatarURL string) {
+		cacheSlotProfile(config.DataDir, id.Signer.Pubkey(), name, avatarURL)
+	})
 	profileInfo := profileMod.HyfaeModule()
 	profileInfo.New = func() module.Module { return profileMod }
 	modules["profile"] = profileInfo
@@ -1651,6 +1666,13 @@ type engineConfigSpec struct {
 	// Never logged: redactedConfigJSON blanks it on the wasm tier, and nothing
 	// else prints a config.
 	Password string `json:"password"`
+	// AccountPubkey is the picker's answer (multi-account ticket 02): which of
+	// this device's accounts an unlock opens. Empty means "the only one there
+	// is" - the pre-slots shape, kept so a host one ticket behind the picker
+	// unlocks its single account exactly as before. Several slots and no
+	// selector is choose-account, a selector naming nothing is no-such-account,
+	// and both are the gate's cue to show the list rather than a field.
+	AccountPubkey string `json:"accountPubkey"`
 	// CreateAccount asks for a brand-new key, sealed under Password. The only
 	// path that generates, and it refuses outright when this device already has
 	// an account (see resolveAccount) rather than replacing it.

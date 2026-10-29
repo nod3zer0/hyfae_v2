@@ -52,6 +52,8 @@ const (
 	ReasonWrongPassphrase     = account.ReasonWrongPassphrase
 	ReasonLegacyPlaintext     = account.ReasonLegacyPlaintext
 	ReasonAccountExists       = account.ReasonAccountExists
+	ReasonChooseAccount       = account.ReasonChooseAccount
+	ReasonNoSuchAccount       = account.ReasonNoSuchAccount
 	ReasonWeakPassphrase      = account.ReasonWeakPassphrase
 	ReasonBadMnemonic         = account.ReasonBadMnemonic
 	ReasonWrongExportPassword = account.ReasonWrongExportPassword
@@ -74,13 +76,64 @@ func accountFail(reason, format string, args ...any) error {
 // (it names the data directory, not the passphrase).
 func AccountReason(err error) string { return account.ReasonOf(err) }
 
-// keyStore is the persistence the policy needs, and nothing else. Load returns
-// the stored sealed blob ("" when there is none), Persist writes a new one, and
-// Legacy names any unsealed key the host can see, for the refusal that must
-// never read it.
+// Slot modes, the two ways a stored account can be signed (multi-account
+// ticket 02). A local slot holds an envelope this device opens; an extension
+// marker holds none - the key never leaves window.nostr, so the record is the
+// picker's whole knowledge of it and exists on the browser tier only.
+const (
+	SlotModeLocal     = "local"
+	SlotModeExtension = "extension"
+)
+
+// Slot is one stored account, as the picker lists it: whose key the slot
+// holds, how it is signed, and the cached kind-0 halves the gate may show
+// before anything is unlocked (design 01 decision 1: the cache is public
+// relay data, rewritten on every unlocked profile set/fetch, empty until
+// then - and deliberately never anything else, because this record is exactly
+// what a shoulder watcher gets to read).
+//
+// Pubkey8 is the slot's storage key - the directory name on native, the
+// record key in IndexedDB - and one of the two forms a boot selector may
+// name (the full Pubkey is the other). Eight hex chars disambiguate any
+// number of accounts a single device will ever hold; the full Pubkey is what
+// the account-exists check compares, so a prefix collision is an oddity at
+// listing time, never a second account silently refused.
+type Slot struct {
+	Pubkey8     string `json:"pubkey8"`
+	Pubkey      string `json:"pubkey"`
+	Mode        string `json:"mode"`
+	DisplayName string `json:"displayName,omitempty"`
+	AvatarURL   string `json:"avatarUrl,omitempty"`
+}
+
+// slotKey derives a slot's storage key from a full pubkey. Short inputs pass
+// through rather than panic: every selector a user can type lands here, and a
+// mistyped one deserves the picker's reason, not a crash in a string slice.
+func slotKey(pubkey string) string {
+	if len(pubkey) < 8 {
+		return pubkey
+	}
+	return pubkey[:8]
+}
+
+// keyStore is the persistence the policy needs, and nothing else. Before
+// multi-account ticket 02 it was a one-blob box; it is now the set of slots
+// the device holds, with Load/Persist answering per slot and Legacy unchanged
+// (the unsealed key a previous world left behind lives outside any slot,
+// which is exactly why it must never become one silently).
 type keyStore interface {
-	Load() (blob string, err error)
-	Persist(blob string) error
+	// Slots enumerates the accounts this device holds (empty for none). The
+	// picker reads exactly this, fully locked - every field of a Slot is
+	// public by design - and an unlock consults it to know what it may open.
+	Slots() ([]Slot, error)
+	// Load returns the named slot's sealed blob ("" when the slot keeps
+	// none).
+	Load(pubkey8 string) (blob string, err error)
+	// Persist writes a slot's envelope, creating or refreshing its record in
+	// the same act: an envelope without a record is an account the picker
+	// cannot name, and a record without an envelope is a slot nothing can
+	// unlock, so the two never get separate chances to half-happen.
+	Persist(slot Slot, blob string) error
 	Legacy() string
 }
 
@@ -115,8 +168,17 @@ type accountRequest struct {
 	// SealedKey is the browser tier's pre-loaded blob: the worker host reads
 	// IndexedDB before calling hy_init, because InitEngine is synchronous and
 	// a worker blocked inside it cannot answer its own promise. Native builds
-	// leave it empty and read their own file.
+	// leave it empty and read their own files.
 	SealedKey string
+	// TargetPubkey names the account an unlock opens - the picker's answer to
+	// "which of these is you" (multi-account ticket 02), as a full pubkey or a
+	// slot's eight-char key. Empty with exactly one stored slot means that
+	// slot, the shape every boot had before slots existed, so a host that has
+	// never heard of the selector keeps unlocking its one account. Empty with
+	// several is ReasonChooseAccount's whole existence. It is ignored on an
+	// explicit request: a create, restore or import names its account by what
+	// it arrives with, not by a selector.
+	TargetPubkey string
 }
 
 // accountAnswer is the opened account plus whatever the host still has to do
@@ -158,14 +220,15 @@ type accountAnswer struct {
 // resolveAccount is the whole policy, shared by both tiers.
 //
 // The order is the design: an explicit request (create, restore, import) is
-// handled first and never overwrites an existing account; otherwise this is an
-// unlock, which needs both a stored key and a passphrase, and a failure says
-// which one was missing. Within an explicit request, the thing the user supplied
-// to be adopted is judged before the passphrase this device now demands of them,
-// for the reason changeAccountPassphrase gives: the field that gates the
-// operation is the one worth failing on. Nothing here reads a legacy plaintext
-// key on any path — the refusal is the only thing it ever does — which is what
-// makes "we will not silently pick up the old unencrypted file" true rather than
+// handled first and never overwrites a slot for the key it arrives with;
+// otherwise this is an unlock, which needs a stored slot, one of them chosen,
+// and the passphrase that opens it - and a failure says which of the three was
+// missing. Within an explicit request, the thing the user supplied to be
+// adopted is judged before the passphrase this device now demands of them, for
+// the reason changeAccountPassphrase gives: the field that gates the operation
+// is the one worth failing on. Nothing here reads a legacy plaintext key on
+// any path - the refusal is the only thing it ever does - which is what makes
+// "we will not silently pick up the old unencrypted file" true rather than
 // merely intended.
 //
 // A refusal anywhere on an explicit request persists nothing. That is the
@@ -174,19 +237,36 @@ type accountAnswer struct {
 func resolveAccount(req accountRequest, store keyStore) (accountAnswer, error) {
 	legacy := store.Legacy()
 
-	blob, err := store.Load()
+	slots, err := store.Slots()
 	if err != nil {
-		return accountAnswer{}, accountFail(ReasonStorage, "hyfae: cannot read the stored key: %v", err)
+		return accountAnswer{}, accountFail(ReasonStorage, "hyfae: cannot read the stored accounts: %v", err)
 	}
 
 	if req.CreateAccount || req.Restore != "" || req.Ncryptsec != "" {
-		if blob != "" {
-			return accountAnswer{}, accountFail(ReasonAccountExists,
-				"hyfae: an account already exists on this device; log out and choose a different data directory to create another")
-		}
+		// Adopt first, refuse second: whose key this is cannot be known before
+		// it is generated or decrypted, and the guard below compares pubkeys,
+		// not device state - the multi-account rule is "this key is never
+		// re-seated silently", not "this device holds one account" (ticket 02).
 		sealWith, id, mnemonic, fail := adopt(req)
 		if fail != nil {
 			return accountAnswer{}, fail
+		}
+		pubkey := id.Signer.Pubkey()
+		slot := Slot{Pubkey8: slotKey(pubkey), Pubkey: pubkey, Mode: SlotModeLocal}
+		for _, existing := range slots {
+			if existing.Pubkey == pubkey {
+				return accountAnswer{}, accountFail(ReasonAccountExists,
+					"hyfae: account %s already lives on this device; unlock it, or pick it from the account list", pubkey)
+			}
+			if existing.Pubkey8 == slot.Pubkey8 {
+				// A different key with the same eight-char prefix: the slot's
+				// storage key is taken. Never hit in practice (2^32 names for a
+				// device's handful of accounts), refused honestly rather than
+				// silently merged, because merging is the one unforgivable
+				// outcome in a key store.
+				return accountAnswer{}, accountFail(ReasonStorage,
+					"hyfae: slot %s is taken by a different account; report this, it should be vanishingly rare", slot.Pubkey8)
+			}
 		}
 		if err := sealedkey.ValidatePassword(req.Password); err != nil {
 			return accountAnswer{}, accountFail(ReasonWeakPassphrase, "hyfae: %v", err)
@@ -195,22 +275,40 @@ func resolveAccount(req accountRequest, store keyStore) (accountAnswer, error) {
 		if err != nil {
 			return accountAnswer{}, accountFail(ReasonStorage, "hyfae: cannot seal the new key: %v", err)
 		}
-		if err := store.Persist(sealed); err != nil {
+		if err := store.Persist(slot, sealed); err != nil {
 			return accountAnswer{}, accountFail(ReasonStorage, "hyfae: cannot store the sealed key: %v", err)
 		}
 		return accountAnswer{Identity: id, Mnemonic: mnemonic, SealedContent: sealWith,
 			LegacyPlaintext: legacy, Blob: sealed}, nil
 	}
 
-	if blob == "" {
+	if len(slots) == 0 {
 		if legacy != "" {
 			return accountAnswer{}, accountFail(ReasonLegacyPlaintext,
 				"hyfae: %s holds an unencrypted key that this version will not read; choose restore and type the words to move it behind a passphrase, then delete the file", legacy)
 		}
 		return accountAnswer{}, accountFail(ReasonNoAccount, "hyfae: no account on this device yet")
 	}
+
+	slot, err := chooseSlot(slots, req.TargetPubkey)
+	if err != nil {
+		return accountAnswer{}, err
+	}
+
 	if req.Password == "" {
 		return accountAnswer{}, accountFail(ReasonLocked, "hyfae: the key is sealed; a passphrase is needed to open it")
+	}
+
+	blob, err := store.Load(slot.Pubkey8)
+	if err != nil {
+		return accountAnswer{}, accountFail(ReasonStorage, "hyfae: cannot read the stored key: %v", err)
+	}
+	if blob == "" {
+		// A slot the picker can name with no envelope behind it: on the file
+		// tier that is a create interrupted between directory and blob. Nothing
+		// a passphrase can fix, so it is not one of the passphrase reasons.
+		return accountAnswer{}, accountFail(ReasonStorage,
+			"hyfae: account slot %s has no sealed key; report this, the device state is inconsistent", slot.Pubkey8)
 	}
 
 	content, err := sealedkey.Open(blob, req.Password)
@@ -233,6 +331,28 @@ func resolveAccount(req accountRequest, store keyStore) (accountAnswer, error) {
 	}
 	return accountAnswer{Identity: id, Mnemonic: mnemonic, SealedContent: content,
 		LegacyPlaintext: legacy, Blob: blob}, nil
+}
+
+// chooseSlot turns the boot's selector into the one slot an unlock opens.
+// The three answers map one-to-one onto the gate's three screens: exactly one
+// candidate (unasked or named) unlocks; several candidates and no name is the
+// picker; a name nothing answers to is the picker again, freshly read, because
+// the slot went away between the listing and the tap.
+func chooseSlot(slots []Slot, target string) (Slot, error) {
+	if target == "" {
+		if len(slots) == 1 {
+			return slots[0], nil
+		}
+		return Slot{}, accountFail(ReasonChooseAccount,
+			"hyfae: %d accounts live on this device; name one", len(slots))
+	}
+	for _, slot := range slots {
+		if slot.Pubkey == target || slot.Pubkey8 == target {
+			return slot, nil
+		}
+	}
+	return Slot{}, accountFail(ReasonNoSuchAccount,
+		"hyfae: no account %s on this device", target)
 }
 
 // adopt is the generate-or-adopt choice — the three things a user can arrive with
@@ -355,7 +475,10 @@ func changeAccountPassphrase(dataDir string, acc accountAnswer, current, next st
 	if err != nil {
 		return "", accountFail(ReasonStorage, "hyfae: cannot re-seal the key: %v", err)
 	}
-	hostBlob, err = installSealedKey(dataDir, sealed)
+	// Which slot this re-seal belongs to is read off the open account rather
+	// than re-asked of storage (multi-account ticket 02): opening the envelope
+	// above already proved this identity is the one its slot holds.
+	hostBlob, err = installSealedKey(dataDir, acc.Identity.Signer.Pubkey(), sealed)
 	if err != nil {
 		return "", err
 	}

@@ -80,6 +80,18 @@ func hy_free_string(ptr *C.char) {
 	}
 }
 
+// hy_slots_json answers "which accounts does this device hold" for a
+// locked boot: the account picker reads it before any engine exists,
+// which is exactly why it is a free-standing function over a data dir
+// rather than an engine op (multi-account ticket 02). The caller frees
+// the answer with hy_free_string, like every other string this ABI
+// hands out.
+//
+//export hy_slots_json
+func hy_slots_json(dataDir *C.char) *C.char {
+	return C.CString(slotsJSON(C.GoString(dataDir)))
+}
+
 //export hy_shutdown
 func hy_shutdown() C.int {
 	log.Println("Hyfae engine shutting down")
