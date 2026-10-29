@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"nod3zer0/hyfae-v2/backend/pkg/testbench/localrelay"
+	"nod3zer0/hyfae-v2/backend/pkg/localrelay"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/follow"
 	v3post "nod3zer0/hyfae-v2/backend/pkg/v3/modules/post"

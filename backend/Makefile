@@ -75,11 +75,6 @@ wasmtest:
 		node $$(go env GOROOT)/lib/wasm/wasm_exec_node.js build/wasmtest/$$name.wasm || exit 1; \
 	done
 
-# === Testbench ===
-
-testbench:
-	go build -o testbench-cli ./cmd/testbench
-
 # === Docs ===
 
 # erd regenerates the two entity-relationship diagrams from the schemas they
@@ -108,7 +103,7 @@ resetdb:
 	@echo "Database deleted (~/Documents/hyfae_v3.db). It will be recreated on next run."
 
 clean:
-	rm -f libhyfae.so libhyfae.h testbench-cli
+	rm -f libhyfae.so libhyfae.h
 	rm -rf build/android build/wasmtest
 
 # model converts the Model2Vec checkpoint into the .hyfm artifact the

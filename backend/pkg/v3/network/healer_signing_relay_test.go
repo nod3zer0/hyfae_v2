@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"nod3zer0/hyfae-v2/backend/pkg/testbench/localrelay"
+	"nod3zer0/hyfae-v2/backend/pkg/localrelay"
 
 	"github.com/nbd-wtf/go-nostr"
 	"github.com/stretchr/testify/assert"

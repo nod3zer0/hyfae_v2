@@ -8,7 +8,7 @@ import (
 
 	"github.com/nbd-wtf/go-nostr"
 
-	"nod3zer0/hyfae-v2/backend/pkg/testbench/localrelay"
+	"nod3zer0/hyfae-v2/backend/pkg/localrelay"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 )
 

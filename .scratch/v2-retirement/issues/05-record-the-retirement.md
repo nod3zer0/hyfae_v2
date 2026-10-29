@@ -36,3 +36,20 @@ reader follows them to a path that no longer exists.
    `frontend/BACKEND_API.{json,md}` via `cmd/apidocgen`. Nothing here should
    change if the swarm module's operation set survived the port — if it did
    change, that is a frontend-visible break and belongs in the ADR.
+5. Sweep the present-tense-by-accident references the sweep after ticket 02
+   surfaced, and for each decide whether it is history (leave it) or a live
+   claim the reader will follow to nothing (fix it, in the same change):
+   `docs/product-vision.md` (sections 3's `pkg/wiki`, `pkg/network`,
+   `pkg/rendezvous/wantlist.go`, `pkg/twitter` — a vision doc naming code
+   paths is a map, and this map is wrong), `docs/topic-graph-architecture.md`
+   (same shape), `docs/adr/0019-comments-unify-discussion.md` ("unify onto
+   `pkg/comment`", a package that no longer exists),
+   `docs/adr/0027-signer-port-capability-not-keymaterial.md`
+   ("`pkg/identity.Signer` — a separate, legacy tier — is untouched", the
+   tier it calls legacy is gone), `docs/adr/0001-migration-route-v3-grows-upward.md`,
+   `docs/adr/0005-sealer-shared-encryption-boundary.md`, and
+   `docs/archive/design_notes.md` (named "archive", so history by file name,
+   but it names the root it was about). Do NOT touch
+   `docs/ERD-swarm-notes.md` in this ticket: `erddocgen` embeds its notes
+   verbatim into `ERD-swarm.mmd`, and the freshness gate byte-compares, so
+   that file belongs to ticket 04's regeneration pass instead.

@@ -1,6 +1,6 @@
 # 02: Delete the pre-v3 testbench, which is the only door left
 
-Status: open
+Status: resolved
 Blocked by: 01
 
 ## Question
@@ -66,3 +66,29 @@ from a peer, and seeder pruning on its 60 s tick, the two claims the diagram
 makes. The alternative is porting `harness_test.go` + `users` to v3 first, which
 keeps `pkg/identity` and `pkg/friendship` alive across the whole port for the
 sake of one test file.
+
+## Answer (2026-10-30)
+
+Deleted: `cmd/testbench`, all of `pkg/testbench` except `localrelay`, the
+`testbench/` docs directory (including a 20 MB compiled binary that was,
+remarkably, tracked), and the eleven legacy feature packages (`chat`,
+`comment`, `friendship`, `identity`, `messaging`, `network`, `rendezvous`,
+`router`, `twitter`, `wiki`, `wot`). `localrelay` moved to `pkg/localrelay`
+and its four importers (`pkg/hyfsim/relaynet.go`,
+`pkg/hyfsim/relaybackfill_test.go`, `pkg/v3/network/dialer_wss_test.go`,
+`pkg/v3/network/healer_signing_relay_test.go`) were repointed. The
+`testbench:` Makefile target and the `testbench-cli`/`httpapi` .gitignore
+entries went with it.
+
+The open question was resolved the blunt way: `swarm_e2e_test.go` was deleted
+with the rest, and ticket 03 owes the replacement the old file provided —
+route gossip learned from a peer, and seeder pruning on its 60 s tick —
+written against v3. `backend/pkg` now holds `blobfile chunking erddoc hyfsim
+localrelay relay rtc sealedkey store swarm v3 yggdrasil`: the port's target
+list (`store swarm relay yggdrasil`) is what puts `relay`/`store` in front of
+ticket 04.
+
+Verified: `go build ./...`, `go vet ./...`, `go test ./...` (exit 0, no
+FAIL), `go test ./pkg/v3/ -run TestArchitectureDoc` (the class-diagram gate,
+after the network-stack section landed). A present-tense sweep of the docs
+that still name these packages was logged under ticket 05, not fixed here.

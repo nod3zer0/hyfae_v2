@@ -10,7 +10,7 @@ import (
 
 	"github.com/nbd-wtf/go-nostr"
 
-	"nod3zer0/hyfae-v2/backend/pkg/testbench/localrelay"
+	"nod3zer0/hyfae-v2/backend/pkg/localrelay"
 )
 
 // relaybackfill_test.go is the scripted gate for the backfiller on the

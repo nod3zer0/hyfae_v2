@@ -2,8 +2,6 @@
 libhyfae.so
 libhyfae.h
 /hyfae_ffi
-/httpapi
-/testbench-cli
 
 # runtime database files
 *.db
