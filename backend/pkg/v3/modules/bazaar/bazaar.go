@@ -6,13 +6,11 @@
 // Its data is intentionally canned, matching the pre-v3 pkg/bazaar's own
 // scope exactly (a demo, never a real marketplace).
 //
-// The pre-v3 backend/pkg/bazaar this was ported from still exists and is
-// still live, reachable via cmd/httpapi -> pkg/engine (the OLD engine):
-// deleting it now would remove functionality from the app the Flutter
-// frontend still actually talks to, since the cutover (ticket 17's own
-// Phase B) hasn't happened yet. The two copies of the same demo catalogue
-// are an accepted, temporary duplication until Phase B removes the old
-// engine entirely — not an oversight to fix by deleting one of them early.
+// The pre-v3 backend/pkg/bazaar this was ported from used to sit beside it,
+// reachable only via cmd/httpapi -> pkg/engine, and was kept because the
+// Flutter app still talked to that engine until the cutover. The cutover
+// happened and both of those packages are gone, so this module is the only
+// bazaar left — the demo catalogue it ported is no longer duplicated.
 package bazaar
 
 import (

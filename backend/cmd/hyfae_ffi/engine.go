@@ -40,10 +40,12 @@ import (
 // shim, not the core. main.go's cgo exports call only InitEngine/
 // EnqueueRequest/ShutdownEngine below and never touch the engine package
 // directly, so this file is the only thing that changed to repoint the
-// FFI shim from the old pkg/engine to pkg/v3/engine.
+// FFI shim from the old engine to pkg/v3/engine. (The package that
+// sentence names, backend/pkg/engine, was deleted along with its HTTP
+// frontend once the cutover was done; read it as history.)
 
 // EngineRequest/EngineEvent are this shim's own wire envelope — kept
-// byte-for-byte identical to the pre-cutover pkg/engine ones (same field
+// byte-for-byte identical to the pre-cutover engine's ones (same field
 // names/JSON tags) so the transport-level contract with the Dart side is
 // unchanged even though the module/operation vocabulary carried inside
 // Payload is now pkg/v3's, not the old engine's.
