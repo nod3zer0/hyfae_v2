@@ -1,0 +1,184 @@
+// Live report 2026-10-29: the only way out of a session was menu -> Account
+// -> the bottom of a list, and even that route, once taken, left the reader
+// stranded - a real log out swaps the shell for the gate but pops nothing, so
+// the account screen (and the sheet) stayed pushed above a lock screen the
+// reader could no longer see. Pinned here: the menu's own way out, one tap
+// deep, asking first like the account screen does; and the stack unwind that
+// makes a taken log out land on the gate rather than on a leftover route.
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:frontend/l10n/generated/app_localizations.dart';
+import 'package:frontend/shared/widgets/menu_sheet.dart';
+import 'package:frontend/src/app/account_screen.dart';
+import 'package:frontend/src/app/app_control.dart';
+
+import 'localized_app_harness.dart';
+
+Future<AppLocalizations> _en() =>
+    AppLocalizations.delegate.load(const Locale('en'));
+
+Map<String, Map<String, Object?>> _identity() =>
+    <String, Map<String, Object?>>{
+      'identity.state': <String, Object?>{
+        'pubkey': 'a' * 64,
+        'npub': 'npub1diplomateexample',
+        'custody': 'local',
+        'revealable': true,
+      },
+    };
+
+class _RecordingControl implements AppControl {
+  int logOuts = 0;
+
+  @override
+  Future<void> logOut() async {
+    logOuts++;
+  }
+}
+
+/// A home stand-in with the sheet presented the way the app's one call site
+/// presents it - as a modal over a shell - because the tile's confirm closes
+/// the route it was tapped from, and pumping the sheet AS home would make
+/// that close try to pop the root.
+Future<void> _pumpShellWithMenuOpen(
+  WidgetTester tester, {
+  required AppControl control,
+}) async {
+  await pumpLocalizedApp(
+    tester,
+    Builder(
+      builder: (BuildContext context) => Scaffold(
+        body: Center(
+          child: FilledButton(
+            onPressed: () => MenuSheet.show(context),
+            child: const Text('open menu'),
+          ),
+        ),
+      ),
+    ),
+    overrides: [appControlProvider.overrideWithValue(control)],
+    appTheme: true,
+  );
+  await tester.tap(find.text('open menu'));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  late AppLocalizations l10n;
+
+  setUp(() async {
+    l10n = await _en();
+  });
+
+  testWidgets('the menu has a way out, and it asks before it stops anything', (
+    WidgetTester tester,
+  ) async {
+    final _RecordingControl control = _RecordingControl();
+    await _pumpShellWithMenuOpen(tester, control: control);
+
+    // One tap deep, which was the report: the row exists in the sheet's own
+    // list, not three screens into the app. The section is near the bottom of
+    // a capped sheet, so it may take a scroll to become hittable.
+    final Finder tile = find.text(l10n.accountLogOutRow);
+    await tester.ensureVisible(tile);
+    await tester.pumpAndSettle();
+    await tester.tap(tile);
+    await tester.pumpAndSettle();
+
+    // The same sentences the account screen asks with: one action, one
+    // confirm, however many doors lead to it - and the node is untouched
+    // until the reader answers.
+    expect(find.text(l10n.accountLogOutConfirmTitle), findsOneWidget);
+    expect(find.text(l10n.accountLogOutConfirmBody), findsOneWidget);
+    expect(control.logOuts, 0);
+
+    await tester.tap(find.text(l10n.commonCancel));
+    await tester.pumpAndSettle();
+
+    // A cancel is not a half-done log out: the sheet is still standing where
+    // the reader left it, node still running. (The 'hyfae' header, not the
+    // section label: 'settings' is both a section header and a tile, and a
+    // finder that matches two things proves nothing about either.)
+    expect(control.logOuts, 0);
+    expect(find.text('hyfae'), findsOneWidget);
+  });
+
+  testWidgets('a confirmed log out stops the node once and closes the sheet', (
+    WidgetTester tester,
+  ) async {
+    final _RecordingControl control = _RecordingControl();
+    await _pumpShellWithMenuOpen(tester, control: control);
+
+    final Finder tile = find.text(l10n.accountLogOutRow);
+    await tester.ensureVisible(tile);
+    await tester.pumpAndSettle();
+    await tester.tap(tile);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithText(FilledButton, l10n.accountLogOutRow));
+    await tester.pumpAndSettle();
+
+    expect(control.logOuts, 1);
+    // The sheet its tap came from is gone with the session: stranded above
+    // the gate it would be one more leftover route, not an answer.
+    expect(find.text('hyfae'), findsNothing);
+    expect(find.text('open menu'), findsOneWidget);
+  });
+
+  testWidgets(
+    'a log out taken from a pushed route lands on the screen underneath',
+    (WidgetTester tester,
+  ) async {
+      // The stranded-route half of the report: the close used to stop the node
+      // and leave the account sheet it was tapped from exactly where it was,
+      // on top of the gate. The unwind is the caller's job now, because only
+      // the caller knows which navigator its route is in.
+      final _RecordingControl control = _RecordingControl();
+      await pumpLocalizedApp(
+        tester,
+        Builder(
+          builder: (BuildContext context) => Scaffold(
+            body: Center(
+              child: FilledButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const AccountScreen(),
+                  ),
+                ),
+                child: const Text('open account'),
+              ),
+            ),
+          ),
+        ),
+        responses: _identity(),
+        overrides: [appControlProvider.overrideWithValue(control)],
+        appTheme: true,
+      );
+
+      await tester.tap(find.text('open account'));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.accountTitle), findsOneWidget);
+
+      final Finder logOut = find.text(l10n.accountLogOutRow);
+      await tester.dragUntilVisible(
+        logOut,
+        find.byType(ListView),
+        const Offset(0, -240),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(logOut);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.widgetWithText(FilledButton, l10n.accountLogOutRow),
+      );
+      await tester.pumpAndSettle();
+
+      expect(control.logOuts, 1);
+      // Underneath, not stranded: the route the close was taken from is
+      // popped, and what shows is the shell that carried it (the gate, in the
+      // app; this stand-in, here).
+      expect(find.text(l10n.accountTitle), findsNothing);
+      expect(find.text('open account'), findsOneWidget);
+    },
+  );
+}

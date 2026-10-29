@@ -14,6 +14,7 @@ import '../core/identity/identity_provider.dart';
 import 'account_form_copy.dart';
 import 'account_gate.dart' show kMinPassphraseLength;
 import 'app_control.dart';
+import 'logout_flow.dart';
 import 'recovery_phrase_screen.dart';
 
 /// What this device's account is, and the four things one can do about it
@@ -88,28 +89,17 @@ class _AccountBodyState extends ConsumerState<_AccountBody> {
   bool _loggingOut = false;
 
   Future<void> _confirmLogOut() async {
-    final AppLocalizations l10n = AppLocalizations.of(context);
-    final bool? confirmed = await showDialog<bool>(
-      context: context,
-      builder: (BuildContext dialogContext) => AlertDialog(
-        title: Text(l10n.accountLogOutConfirmTitle),
-        content: Text(l10n.accountLogOutConfirmBody),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(l10n.commonCancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(l10n.accountLogOutRow),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
+    // Both of these are this side of the first await on purpose: the asking
+    // and the closing live in logout_flow.dart shared with the menu, and the
+    // two lookups have to happen while this element is still mounted, because
+    // a real close swaps the shell for the gate and unmounts this very route.
+    final AppControl control = ref.appControl;
+    final NavigatorState navigator = Navigator.of(context);
+    final bool confirmed = await askLogOut(context);
+    if (!confirmed || !mounted) return;
     setState(() => _loggingOut = true);
     try {
-      await ref.appControl.logOut();
+      await closeSession(control, navigator);
     } on Object {
       // The action is app-level and can only fail before the app stops
       // (an unwired scope in a test tree). The reader stays exactly where they

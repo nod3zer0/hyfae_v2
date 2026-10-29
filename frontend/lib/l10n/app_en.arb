@@ -204,6 +204,10 @@
   "@menuSwarmSubtitle": {
     "description": "Subtitle of the swarm entry in the menu sheet."
   },
+  "menuLogOutSubtitle": "stop the node and return to the unlock screen",
+  "@menuLogOutSubtitle": {
+    "description": "Subtitle of the log-out entry in the menu sheet. States what the tap does without promising anything about data: the details (the key stays, nothing is deleted) belong to the confirm dialog, whose copy this must not pre-empt."
+  },
   "addContextTitle": "Add Context",
   "@addContextTitle": {
     "description": "Title of the Add Context sheet (attach wiki context or a note to a post)."

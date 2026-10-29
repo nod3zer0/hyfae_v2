@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../../modules/bazaar/bazaar_home_screen.dart';
@@ -11,6 +12,8 @@ import '../../modules/settings/swarm_settings_screen.dart';
 import '../../modules/wiki/wiki_home_screen.dart';
 import '../../modules/wot_history/wot_history_screen.dart';
 import '../../src/app/account_screen.dart';
+import '../../src/app/app_control.dart';
+import '../../src/app/logout_flow.dart';
 import '../theme/app_theme.dart';
 
 /// The hamburger sheet (ui-rework ticket 11, the sketch's menu): the
@@ -23,7 +26,7 @@ import '../theme/app_theme.dart';
 /// Destinations push a screen on top of the current stack; the bottom
 /// bar's own tabs are not switched from here (the sheet is a router, not
 /// a second navigation system).
-class MenuSheet extends StatelessWidget {
+class MenuSheet extends ConsumerWidget {
   const MenuSheet({super.key});
 
   static Future<void> show(BuildContext context) {
@@ -52,8 +55,27 @@ class MenuSheet extends StatelessWidget {
     );
   }
 
+  /// The one tile that ends the session rather than routing inside it.
+  ///
+  /// The asks-before-it-stops copy and the stack unwind are the account
+  /// screen's own (logout_flow.dart): one action, one set of sentences,
+  /// however many doors lead to it. The order here matters - the sheet asks
+  /// while it is still open, so a cancel leaves the reader exactly where they
+  /// tapped, and only a confirm closes the sheet on the way to the gate.
+  Future<void> _logOutFromMenu(BuildContext context, WidgetRef ref) async {
+    // Looked up before the first await: a confirm below closes both this
+    // sheet and this element's ownership of a live context, and the close
+    // itself may outlive both.
+    final AppControl control = ref.appControl;
+    final NavigatorState navigator = Navigator.of(context);
+    final bool confirmed = await askLogOut(context);
+    if (!confirmed || !context.mounted) return;
+    navigator.pop();
+    await closeSession(control, navigator);
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final AppLocalizations l10n = AppLocalizations.of(context);
     return Container(
       decoration: const BoxDecoration(
@@ -208,6 +230,19 @@ class MenuSheet extends StatelessWidget {
                       const SwarmSettingsScreen(),
                       name: 'swarm-settings',
                     ),
+                  ),
+                  // Last in the sheet, and the only tile that does not
+                  // navigate: the way out of the session was three levels
+                  // deep in the account screen (live report 2026-10-29), and
+                  // a door the reader might want quickly is not one to bury.
+                  // The label is the account screen's own - one action, one
+                  // name - and the sentence that makes it safe to press is
+                  // the confirm's body, not this subtitle.
+                  _MenuTile(
+                    icon: Icons.logout,
+                    label: l10n.accountLogOutRow,
+                    subtitle: l10n.menuLogOutSubtitle,
+                    onTap: () => _logOutFromMenu(context, ref),
                   ),
                 ],
               ),

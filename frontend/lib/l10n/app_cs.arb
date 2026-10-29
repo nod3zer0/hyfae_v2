@@ -52,6 +52,7 @@
   "menuNodeStatusSubtitle": "engine, relaye, úložiště",
   "menuSwarm": "swarm",
   "menuSwarmSubtitle": "nastavení P2P úložiště",
+  "menuLogOutSubtitle": "zastaví uzel a vrátí na obrazovku odemčení",
   "addContextTitle": "Přidat kontext",
   "addContextTabLink": "Připojit",
   "addContextTabNew": "Nový článek",
