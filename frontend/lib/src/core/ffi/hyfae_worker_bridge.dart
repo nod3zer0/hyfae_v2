@@ -16,7 +16,12 @@ extension type HyfaeWorkerBridge._(JSObject _) implements JSObject {
   /// envelope, and a legacy plaintext key if one is still sitting in
   /// IndexedDB — because the engine cannot read any of those synchronously.
   /// What comes from Dart is the account's other half: the passphrase, and
-  /// whether this boot creates a new key or adopts a typed phrase.
+  /// whether this boot creates a new key or adopts something the reader brought
+  /// (a typed phrase, or a NIP-49 backup with the password that opens it).
+  ///
+  /// Those last two travel together and mean nothing apart: an ncryptsec
+  /// without its password is a scrypt derivation spent for nothing, and the
+  /// engine refuses it before it judges the sealing passphrase at all.
   ///
   /// Resolves once hy_init returned and the worker answered; a nonzero
   /// `InitResult.status` is a refused boot, not a rejected promise (a rejected
@@ -25,6 +30,8 @@ extension type HyfaeWorkerBridge._(JSObject _) implements JSObject {
     JSString password,
     bool createAccount,
     JSString restore,
+    JSString ncryptsec,
+    JSString ncryptsecPassword,
   );
 
   /// Writes a sealed envelope as this browser's account key, replacing the one

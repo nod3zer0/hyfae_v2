@@ -556,3 +556,69 @@ func TestCustody_AnImportedAccountHasNoPhraseButChangesItsPassphrase(t *testing.
 		t.Fatalf("the old passphrase still opens the account: %v", err)
 	}
 }
+
+// TestInitEngineAdoptsABackupUnderTheNamesTheHostSends pins the wire rather than
+// the policy. Every other import test builds an accountRequest or an
+// engineConfigSpec in Go, so none of them crosses the one boundary the app
+// actually uses: json.Unmarshal of the config string, where a renamed json tag
+// does not fail. It drops the field. A boot whose Ncryptsec silently vanished is
+// an ordinary unlock, so on the far side of that boundary a person pastes a
+// backup, types its password, and is told the device is locked, with nothing
+// anywhere saying the two spellings stopped matching.
+//
+// The names below are therefore spelled as
+// frontend/lib/src/core/ffi/hyfae_engine.dart's BootRequest.toJson spells them,
+// and the second half of the test sends one near-miss spelling to record that a
+// mismatch is quiet: that is the failure mode this test exists to notice.
+func TestInitEngineAdoptsABackupUnderTheNamesTheHostSends(t *testing.T) {
+	dir := t.TempDir()
+	backup, hexKey := backupOf(t, fixtureMnemonic, exportPassword)
+
+	config, err := json.Marshal(map[string]any{
+		"dataDir":           dir,
+		"password":          testPassphrase,
+		"ncryptsec":         backup,
+		"ncryptsecPassword": exportPassword,
+	})
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	if err := InitEngine(string(config)); err != nil {
+		t.Fatalf("InitEngine with the host's spelling: %v", err)
+	}
+	t.Cleanup(ShutdownEngine)
+	if got := currentAccount.Identity.Signer.Pubkey(); got != fixturePubkey {
+		t.Fatalf("booted %s, want the key the fixture phrase derives (%s)", got, fixturePubkey)
+	}
+	if currentAccount.Mnemonic != "" {
+		t.Fatalf("the imported account reported a phrase %q; it has none", currentAccount.Mnemonic)
+	}
+	if currentAccount.SealedContent != hexKey {
+		t.Fatal("the engine booted something other than the imported key")
+	}
+	ShutdownEngine()
+
+	// The same config with the backup under a name the struct does not have, and
+	// the import is simply absent: no error about a backup nobody sent, just an
+	// empty device. Note that a case slip would NOT be caught here, and is not a
+	// hazard either - encoding/json matches a field name case-insensitively when
+	// no exact match exists, so "ncryptSec" arrives just as well. Only a renamed
+	// key vanishes, which is exactly the change this test has to notice. Pinned as
+	// no-account so a future "helpful" refusal that guesses at the intent cannot
+	// land here unnoticed either.
+	empty := t.TempDir()
+	renamed, err := json.Marshal(map[string]any{
+		"dataDir":               empty,
+		"password":              testPassphrase,
+		"encryptedBackup":       backup,
+		"encryptedBackupPasswd": exportPassword,
+	})
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	if err := InitEngine(string(renamed)); err == nil {
+		t.Fatal("a config whose backup field the struct does not know booted an account anyway")
+	} else if reason := AccountReason(err); reason != ReasonNoAccount {
+		t.Fatalf("reason = %q, want %q: a dropped field reads as a device holding nothing", reason, ReasonNoAccount)
+	}
+}

@@ -4068,6 +4068,54 @@
   "@accountGateActionCreateInstead": {
     "description": "Link back from the restore form, offered only on a device with no account, where the engine would honour it."
   },
+  "accountGateActionHaveBackup": "I have an encrypted backup instead",
+  "@accountGateActionHaveBackup": {
+    "description": "Link from the create state to the import form. The reader holds the encrypted account key this app's own save offers (a NIP-49 ncryptsec), which has no words in it, so the recovery-phrase link cannot be the only way back in."
+  },
+  "accountGateImportTitle": "Open an encrypted backup",
+  "@accountGateImportTitle": {
+    "description": "Title of the import form: a pasted encrypted key becomes this device's account. Not called 'restore', because there are no words involved and the account that arrives has no phrase."
+  },
+  "accountGateImportBody": "Paste the encrypted account key you saved, with the password you chose for it. That key becomes this device''s account, sealed under a passphrase you choose here. A backup holds the key and none of its words, so after this the device cannot show you a recovery phrase.",
+  "@accountGateImportBody": {
+    "description": "Body of the import form. The last sentence is the consequence of the format, stated at the moment it is still avoidable: a NIP-49 export carries a private key and no seed, so an account adopted this way can never reveal words (identity.reveal refuses) and cannot be rotated (ADR 0042 derives a successor from the seed). Whoever needs those restores by words instead."
+  },
+  "accountGateBackupLabel": "Encrypted account key",
+  "@accountGateBackupLabel": {
+    "description": "Label of the import form's blob field. Named for what the reader was offered at save time, not for the format: they were never shown the word ncryptsec before this field's helper text."
+  },
+  "accountGateBackupHelper": "The text you saved, from ncryptsec1 to the end. The contents of the saved file are the same text.",
+  "@accountGateBackupHelper": {
+    "description": "Helper text of the import form's blob field: the shape to paste, and the reassurance that the downloaded file holds nothing more than this."
+  },
+  "accountGateBackupPasswordLabel": "Password for the backup",
+  "@accountGateBackupPasswordLabel": {
+    "description": "Label of the import form's second field. The same phrase the save screen used for the same secret, so the reader recognises it as the thing they chose once, not as a second passphrase to invent."
+  },
+  "accountGateBackupPasswordRule": "The password chosen when the backup was made. It is not the passphrase below, which locks this device and can be changed later.",
+  "@accountGateBackupPasswordRule": {
+    "description": "Helper text under the backup password field. ADR 0040's two secrets have to stay two in the UI as well: conflating them makes every saved backup go silently stale at the next passphrase change."
+  },
+  "accountGateActionImport": "Open the backup",
+  "@accountGateActionImport": {
+    "description": "Primary action of the import form. It adopts a key and seals it here, so it names what is opened rather than what is typed."
+  },
+  "accountGateErrorBackupMissing": "Paste the encrypted key first. It starts with ncryptsec1.",
+  "@accountGateErrorBackupMissing": {
+    "description": "Shown when the import form is submitted with an empty or clearly-not-a-backup blob. Checked before the boot because an empty field would be sent as an ordinary unlock, and the screen that follows would ask for a passphrase instead of the key it was never given."
+  },
+  "accountGateErrorBackupPasswordMissing": "Type the password for the backup. Without it the key cannot be opened.",
+  "@accountGateErrorBackupPasswordMissing": {
+    "description": "Shown when the import form is submitted with no backup password. NIP-49 permits an empty password and this app does not, so the sentence says what is missing rather than reporting a wrong one, and it arrives before a scrypt derivation is spent finding the same thing out."
+  },
+  "accountGateErrorWrongExportPassword": "That password does not open the backup. Nothing was changed; try again.",
+  "@accountGateErrorWrongExportPassword": {
+    "description": "The engine's wrong-export-password refusal. Deliberately not the unlock screen's wrong-passphrase sentence: two different secrets open two different things, and a reader who is told they mistyped the device passphrase will go back to the wrong box."
+  },
+  "accountGateErrorBackupUnreadable": "That backup cannot be read. Check that the whole key is pasted, from ncryptsec1 to the end.",
+  "@accountGateErrorBackupUnreadable": {
+    "description": "The engine's corrupt-key refusal when it came from the import form: the pasted backup is malformed, not the key stored on this device. The gate's ordinary corrupt-key sentence talks about a stored key, which would send the reader looking at the wrong thing entirely."
+  },
   "accountGateUnlockTitle": "Unlock your account",
   "@accountGateUnlockTitle": {
     "description": "Title of the unlock state, shown when the key is on this device and sealed."

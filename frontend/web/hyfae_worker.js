@@ -16,8 +16,9 @@
 //
 // Message protocol (JSON with a `t` type tag), mirrored by
 // web/hyfae_bridge.js on the main thread:
-//   main -> worker: {t:"init", password, createAccount, restore, sealedKey,
-//                    identityMode, pubkey, base} | {t:"send", json, id} |
+//   main -> worker: {t:"init", password, createAccount, restore, ncryptsec,
+//                    ncryptsecPassword, sealedKey, identityMode, pubkey, base} |
+//                   {t:"send", json, id} |
 //                   {t:"readBlob", path, id} | {t:"writeModel", bytes} |
 //                   {t:"modelStatus"} | {t:"shutdown"}
 //   worker -> main: {t:"ready", status, newSealedKey, error} | {t:"sent", id, status} |
@@ -188,6 +189,14 @@ self.onmessage = async (e) => {
           password: msg.password || "",
           createAccount: !!msg.createAccount,
           restore: msg.restore || "",
+          // A NIP-49 backup the reader brought, and the password that opens it
+          // (ADR 0040). Two fields and not one string, because they are two
+          // secrets by design: this password was chosen when the backup was made
+          // and never changes, while `password` above is this browser's sealing
+          // passphrase and is re-seated by every passphrase change. This worker
+          // only carries them to hy_init and never reads either.
+          ncryptsec: msg.ncryptsec || "",
+          ncryptsecPassword: msg.ncryptsecPassword || "",
           sealedKey: msg.sealedKey || "",
           // The pre-ticket-05 plaintext key, kept in the config for one
           // purpose: a non-empty value makes the engine refuse with

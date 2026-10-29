@@ -1,8 +1,8 @@
 # 01: NIP-49 `ncryptsec` export and import in the engine
 
 Type: task
-Status: export path implemented and tested (2026-10-28); **import path not
-started** — it needs the boot state machine, see Comments
+Status: done. Export 2026-10-28, Go import 2026-10-28, **the app sends it
+2026-10-29** (the gate's import form) — see Comments
 Blocked by: —
 ADR: 0040
 
@@ -192,3 +192,96 @@ Still open: **no Dart sends these fields.** The screen that would (ticket 02's
 "open a backup" affordance) does not exist yet, so the import is reachable from Go
 tests and `hy_init` callers only. And the browser tier's scrypt cost at
 `DefaultLogN = 16` remains unmeasured.
+
+**2026-10-29 — the app sends them. The last "still open" above is closed except
+the scrypt cost.**
+
+Landed:
+
+- `BootRequest` gained `ncryptsec` / `ncryptsecPassword`, and `toJson()` emits
+  them under the spellings `engine.go:1673/1679` declares. Each field is one-shot
+  like `restoreMnemonic`: it matters for the boot that consumes it and for nothing
+  after, which is why the doc comments say so — a reader tempted to hold the
+  backup password somewhere for later is holding a secret for no reason.
+- `AccountGateMode.backup`, the gate's fifth state. The cold device now offers
+  **"I have a recovery phrase" and "I have an encrypted backup" as peers** rather
+  than a fallback chain, and the import form is reachable *only* from the create
+  path: `restore` and `ncryptsec` onto a device that already has an account are
+  refused `account-exists`, so offering it anywhere else would be a button whose
+  only outcome is an error.
+- Four fields in that form (blob, backup password, new passphrase, confirm), and
+  three local refusals before anything boots: a blob that is empty, a blob that
+  does not start `ncryptsec1`, and an empty backup password. Not impatience — an
+  empty `ncryptsec` field is *indistinguishable from a boot that is not importing*,
+  so sending one has the engine answer `locked`/`no-account` and carries the reader
+  off the form they were filling in; and NIP-49 permits an empty export password
+  while this app does not (`Encrypt` says so via `ValidatePassword`), so refusing
+  it locally is the same rule enforced on the way in rather than a surprise later.
+- `wrong-export-password` joined `AccountReasons.all`, and the reason it had been
+  held out is written into its doc comment: `all` is what a screen must be able to
+  render, so a reason enters with the field that can answer with it, not before.
+  The coverage test now asserts every non-gate reason in `all` has a sentence, so
+  the next reason the backend mints fails a test instead of shipping a blank.
+- `accountFormCopy` takes `forBackup`, and `corrupt-key` on the import form reads
+  "the backup you pasted" instead of "the key stored on this device" — the same
+  engine answer about two different objects, and the stored-key sentence sends an
+  importer to a recovery phrase they do not have. A parameter, not a fourth screen,
+  so one refusal cannot read two ways depending on which widget caught it.
+- Browser tier: the credential half of the boot crosses as five positional args
+  (`bridge.init(passphrase, createAccount, restore, ncryptsec, ncryptsecPassword)`)
+  and the worker adds the two fields to the config it hands `hy_init`. An import
+  seals a new envelope exactly as a create does, so the existing
+  `hyfaeNewSealedKey` write-back covers it — checked, not assumed:
+  `identity_js.go:65`'s `Persist` fires for any explicit request.
+- 13 l10n keys in `en` and `cs`. Czech avoids user-directed gendered participles
+  ("a heslo k němu", not "které jsi zvolil") — the engine has no way to know the
+  reader's grammatical gender and the address form should not guess.
+
+Verified, with what said so:
+
+- `flutter test` **630 passed** (619 before; +11 here). The new ones that carry
+  weight: the import boots **three separate secrets** and asserts they stay
+  separate (`ncryptsec` trimmed, `ncryptsecPassword`, `passphrase`, plus
+  `createAccount: false` and `restoreMnemonic: null`); a paste that is not a backup
+  never reaches the engine at all; `wrong-export-password` keeps the form, shows
+  its own sentence, and keeps the paste in the field; `corrupt-key` on the import
+  form names the backup **and not** the stored key, and the pre-existing unlock
+  test now asserts the backup sentence is absent from *it*.
+- A `toString()` test on `BootRequest`: the log-safe rendering says
+  `backup: set` / `backupPassword: set` and contains neither the blob nor either
+  secret. Nothing in `lib/src/core/ffi/` logs (established above), so this is the
+  only place these strings could be printed by accident.
+- **New gate on the Dart↔Go boot contract**, in Go:
+  `TestInitEngineAdoptsABackupUnderTheNamesTheHostSends` marshals a config using
+  Dart's exact spellings through `InitEngine` and then boots the *same* config with
+  the fields renamed to unknown ones and asserts it refuses `no-account`. Before
+  this, a field-name slip was silent green on both sides — Dart sends into a struct
+  that ignores it, the engine boots a different account or none. Writing the test
+  found that a *case* slip is not such a hazard at all: `encoding/json` matches
+  field names case-insensitively when there is no exact match, so `ncryptSec` still
+  lands. Only a genuinely renamed key drops, which is what the test now uses.
+- `flutter analyze` clean on the touched files; `go build ./...` and
+  `GOOS=js GOARCH=wasm go build -tags nop2p ./cmd/hyfae_ffi` ok;
+  `go test ./cmd/hyfae_ffi/ ./pkg/ncryptsec/ ./pkg/v3/modules/identity/` ok;
+  `node --check` on both JS files ok; `review_ui --skip_browser` **4/4 gates
+  passed** (`check_no_emoji`, `lint_hardcodes`, `lint_native_select`,
+  `validate_component_spec`).
+- Per-file `dart format` only, on the three files whose delta was entirely my own
+  lines; the rest left as found.
+
+Not verified, stated rather than implied:
+
+- **Render claims are UNMEASURED** — no browser on this host, so contrast,
+  overflow, focus state and target size on a four-field form are unchecked. The
+  widget tests stretch the surface to 1200×2400 to fit the form, which is the
+  honest signal that it overflows the default test window; whether it overflows a
+  real phone is not something these tests can say.
+- The JS glue's argument names are checked by `node --check` (parses) and by
+  reading, not by a web build being run. The Go worker side is compile-checked; the
+  Dart→JS positional order is the sort of thing a positional signature hides, and
+  nothing on this host exercises it.
+- An imported account has **no phrase**, and the account screen says nothing new
+  about that — `identity.reveal`'s existing refusal is the only surface. Ticket 02
+  owns the copy that should tell the user so.
+- The browser tier's scrypt cost at `DefaultLogN = 16` is still unmeasured, and
+  importing makes it a boot-time cost rather than an export-time one.

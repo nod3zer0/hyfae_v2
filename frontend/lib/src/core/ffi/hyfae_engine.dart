@@ -50,6 +50,8 @@ class BootRequest {
     this.passphrase = '',
     this.createAccount = false,
     this.restoreMnemonic,
+    this.ncryptsec,
+    this.ncryptsecPassword,
   });
 
   /// The boot the app attempts on its own initiative: open whatever this
@@ -74,6 +76,28 @@ class BootRequest {
   /// will not read that key, so the words have to come from the user.
   final String? restoreMnemonic;
 
+  /// A NIP-49 `ncryptsec…` backup, adopted as this device's account (ADR 0040).
+  /// The third thing a reader can arrive with, beside nothing and a phrase: the
+  /// artifact a password manager or a file was actually suited to hold, which is
+  /// what ticket 02 saves and this consumes.
+  ///
+  /// It carries the key and no seed, so an account adopted this way has no
+  /// recovery phrase and never gets one: [restoreMnemonic] is the other route and
+  /// it is empty here, `identity.reveal` refuses, and ADR 0042's rotation (which
+  /// derives from the seed) cannot run on it. The screen that offers this field
+  /// says so before it signs anything.
+  final String? ncryptsec;
+
+  /// The password that opens [ncryptsec]. A second secret, deliberately not
+  /// [passphrase]: the backup's password is written into a file the user keeps
+  /// forever while the sealing passphrase is re-seated by every
+  /// `identity.changePassword`, so pinning them together would make every backup
+  /// go silently stale on the first passphrase change (ADR 0040). The engine
+  /// therefore asks for the backup's password first, as the gate on the
+  /// operation, and refuses with `wrong-export-password` rather than
+  /// `wrong-passphrase` when it does not open.
+  final String? ncryptsecPassword;
+
   /// The `hy_init` config fields this contributes. Keys are omitted when they
   /// carry nothing, so a plain unlock sends an empty map and the tier's own
   /// storage fields are all the engine sees.
@@ -82,11 +106,19 @@ class BootRequest {
     if (createAccount) 'createAccount': true,
     if (restoreMnemonic != null && restoreMnemonic!.isNotEmpty)
       'restore': restoreMnemonic,
+    if (ncryptsec != null && ncryptsec!.isNotEmpty) 'ncryptsec': ncryptsec,
+    if (ncryptsecPassword != null && ncryptsecPassword!.isNotEmpty)
+      'ncryptsecPassword': ncryptsecPassword,
   };
 
+  /// Never a blob and never a password. This type is what a boot logs on its way
+  /// to `hy_init` (and what a test prints), and every field in it except
+  /// [createAccount] is secret material: the engine blanks all four in
+  /// `redactedConfigJSON` before printing a config, and a `toString` that spelled
+  /// them out would open the one door that guard does not cover.
   @override
   String toString() =>
-      'BootRequest(createAccount: $createAccount, restore: ${restoreMnemonic == null || restoreMnemonic!.isEmpty ? 'none' : 'set'}, passphrase: ${passphrase.isEmpty ? 'empty' : 'set'})';
+      'BootRequest(createAccount: $createAccount, restore: ${restoreMnemonic == null || restoreMnemonic!.isEmpty ? 'none' : 'set'}, backup: ${ncryptsec == null || ncryptsec!.isEmpty ? 'none' : 'set'}, backupPassword: ${ncryptsecPassword == null || ncryptsecPassword!.isEmpty ? 'empty' : 'set'}, passphrase: ${passphrase.isEmpty ? 'empty' : 'set'})';
 }
 
 /// The engine loaded and refused to boot.

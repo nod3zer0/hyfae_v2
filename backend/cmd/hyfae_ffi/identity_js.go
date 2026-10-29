@@ -78,8 +78,13 @@ func (s *browserKeyStore) Legacy() string { return s.legacy }
 //     main thread. No key of ours is involved, so no passphrase is asked for and
 //     the local account stays in IndexedDB, untouched, so switching back restores
 //     the same local identity.
-//   - create / restore: seal a fresh or typed phrase under the config's
-//     passphrase and hand the envelope back through sealedKeyGlobal.
+//   - create / restore / import: seal what the reader arrived with (a generated
+//     phrase, a typed phrase, or the key inside a pasted NIP-49 backup) under the
+//     config's passphrase and hand the envelope back through sealedKeyGlobal. An
+//     import is accepted here for the reason identity_other.go gives for accepting
+//     it there — a backup the user brought is not the device's own state — and it
+//     is the same write-back, because a boot that sealed something seals it the
+//     same way whatever it sealed.
 //   - unlock: open the pre-loaded envelope with the passphrase.
 //   - refused: no account, locked, wrong passphrase, or a plaintext key this
 //     build will not read — all decided by resolveAccount, the same policy the

@@ -18,8 +18,13 @@ import 'account_form_copy.dart';
 /// makes the message early, not exclusive.
 const int kMinPassphraseLength = 8;
 
-/// Which of the four account states the gate is showing.
-enum AccountGateMode { create, unlock, restore, legacy }
+/// Which of the five account states the gate is showing.
+///
+/// Spelled [backup] where the screen says "open an encrypted backup": `import` is
+/// a reserved word in Dart and cannot name an enum value, and the shorter name is
+/// also the one the reader was given when the backup was made (the save screen
+/// calls it a backup, never an import).
+enum AccountGateMode { create, unlock, restore, backup, legacy }
 
 /// The screen in front of an app whose account is not open
 /// (user-testing ticket 05).
@@ -39,9 +44,13 @@ enum AccountGateMode { create, unlock, restore, legacy }
 /// different screens, and inventing a way to tell them apart without booting
 /// would be a second answer to the same question.
 ///
-/// Four states, one widget: they are the same form with different sentences and
-/// different fields, and the affordance a reader needs (the one field to type
-/// into) must not move between them.
+/// Five states, one widget: they are the same form with different sentences and
+/// different fields, and the affordance a reader needs must not move between
+/// them. The two states where something arrives from outside this device
+/// ([AccountGateMode.restore] and [AccountGateMode.backup]) add their field
+/// *above* the passphrase instead of replacing it, because in both of them a
+/// passphrase is still being chosen for this device; the thing that arrives only
+/// has to be adopted.
 class AccountGate extends StatefulWidget {
   const AccountGate({
     super.key,
@@ -79,6 +88,13 @@ class _AccountGateState extends State<AccountGate> {
   final TextEditingController _confirm = TextEditingController();
   final TextEditingController _phrase = TextEditingController();
 
+  /// The pasted NIP-49 backup and the password that opens it. Two controllers
+  /// because they are two secrets (ADR 0040): the backup's password was chosen
+  /// once, when the backup was made, and this device's passphrase is chosen here
+  /// and changes afterwards. A single field would quietly offer the wrong one.
+  final TextEditingController _backup = TextEditingController();
+  final TextEditingController _backupPassword = TextEditingController();
+
   late AccountGateMode _mode = _modeFor(widget.failure.reason);
 
   /// The reason the last boot answered with, when the form should keep showing
@@ -98,6 +114,20 @@ class _AccountGateState extends State<AccountGate> {
   /// somebody their two fields differ when they do not is how a form loses
   /// trust.
   bool _lengthShort = false;
+
+  /// The import form's blob field is empty, or holds something that is not a
+  /// backup at all. Checked before the boot for a reason that is not impatience:
+  /// an *empty* `ncryptsec` field is indistinguishable, to `hy_init`, from a boot
+  /// that is not importing anything, so the paste that was forgotten mid-copy
+  /// would come back as `locked` or `no-account` and move the reader to a screen
+  /// that never asks for the thing they were holding.
+  bool _backupMissing = false;
+
+  /// The import form's password field is empty. NIP-49 allows an empty password
+  /// and this app does not, so the engine would refuse it too, after spending a
+  /// scrypt derivation to do so; and the sentence it answers with ("that password
+  /// does not open it") is a worse reading of an empty box than this one.
+  bool _backupPasswordMissing = false;
 
   /// The refusals that mean *a different state of this device*, as opposed to
   /// "what you typed did not work": only these move the form to another state.
@@ -139,6 +169,8 @@ class _AccountGateState extends State<AccountGate> {
     _passphrase.dispose();
     _confirm.dispose();
     _phrase.dispose();
+    _backup.dispose();
+    _backupPassword.dispose();
     super.dispose();
   }
 
@@ -148,9 +180,15 @@ class _AccountGateState extends State<AccountGate> {
     final String reason = widget.failure.reason;
     if (reason == oldWidget.failure.reason) {
       // The same refusal twice: the sentence is already on the screen, and the
-      // local mismatch check is stale by construction, since a boot is only
-      // attempted when the two fields agreed.
-      if (_confirmMismatch) setState(() => _confirmMismatch = false);
+      // local checks are stale by construction, since a boot is only attempted
+      // when every one of them passed.
+      if (_confirmMismatch || _backupMissing || _backupPasswordMissing) {
+        setState(() {
+          _confirmMismatch = false;
+          _backupMissing = false;
+          _backupPasswordMissing = false;
+        });
+      }
       return;
     }
     final AccountGateMode target = _modeFor(reason);
@@ -165,6 +203,8 @@ class _AccountGateState extends State<AccountGate> {
         _formError = null;
         _confirmMismatch = false;
         _lengthShort = false;
+        _backupMissing = false;
+        _backupPasswordMissing = false;
         _maybeReadLegacyKey();
       });
       return;
@@ -173,6 +213,11 @@ class _AccountGateState extends State<AccountGate> {
       _formError = AccountReasons.all.contains(reason) ? reason : null;
       _confirmMismatch = false;
       _lengthShort = false;
+      // The two local import checks answer a paste that never left this widget,
+      // so an answer from the engine supersedes them: the blob did leave, and
+      // whatever came back is about it.
+      _backupMissing = false;
+      _backupPasswordMissing = false;
     });
   }
 
@@ -205,23 +250,76 @@ class _AccountGateState extends State<AccountGate> {
     // that *succeeded* are wiped with the state that held them.
   }
 
-  void _submitCreate() {
+  /// Checks the two passphrase fields the way the engine will, and shows the
+  /// sentence that belongs to whichever failed. Returns true when the boot must
+  /// not happen.
+  ///
+  /// Used by the two states where a passphrase is being *chosen* (create, and
+  /// the import form sealing a pasted key), not by the ones where it is only
+  /// being typed. Checked here so a short passphrase is refused before it is paid
+  /// for in an Argon2id derivation, and so the two failures keep their own
+  /// sentences. The engine still gets the chance to refuse on the same rule (it
+  /// owns the rule); this only makes the answer arrive sooner.
+  bool _passphraseFieldsFail() {
     final String passphrase = _passphrase.text;
     final bool short = passphrase.length < kMinPassphraseLength;
     final bool differ = passphrase != _confirm.text;
     if (short || differ) {
-      // Checked here so a short passphrase is refused before it is paid for in
-      // an Argon2id derivation, and so the two failures keep their own
-      // sentences. The engine still gets the chance to refuse on the same rule
-      // (it owns the rule); this only makes the answer arrive sooner.
       setState(() {
         _lengthShort = short;
         _confirmMismatch = differ;
       });
+      return true;
+    }
+    return false;
+  }
+
+  void _submitCreate() {
+    if (_passphraseFieldsFail()) return;
+    _boot(BootRequest(passphrase: _passphrase.text, createAccount: true));
+  }
+
+  /// The import form's boot: the backup, the password that opens it, and the
+  /// passphrase this device will seal it under.
+  ///
+  /// The blob goes in trimmed and otherwise untouched. Trailing whitespace is
+  /// what a paste from a password manager or a text file brings, and bech32
+  /// refuses it; case is left exactly as pasted because bech32 is case-insensitive
+  /// by spec and silently rewriting key material to normalise it is not this
+  /// screen's business. Everything else about the blob is the engine's judgement,
+  /// which is why there is no checksum here: a shape check that passed would
+  /// still not tell the reader whether the file opens.
+  void _submitBackup() {
+    final String blob = _backup.text.trim();
+    if (blob.isEmpty || !blob.toLowerCase().startsWith(_ncryptsecPrefix)) {
+      setState(() {
+        _backupMissing = true;
+        _backupPasswordMissing = false;
+      });
       return;
     }
-    _boot(BootRequest(passphrase: passphrase, createAccount: true));
+    if (_backupPassword.text.isEmpty) {
+      setState(() {
+        _backupMissing = false;
+        _backupPasswordMissing = true;
+      });
+      return;
+    }
+    if (_passphraseFieldsFail()) return;
+    _boot(
+      BootRequest(
+        passphrase: _passphrase.text,
+        ncryptsec: blob,
+        ncryptsecPassword: _backupPassword.text,
+      ),
+    );
   }
+
+  /// The bech32 human-readable part NIP-49 reserves for this format, spelled here
+  /// rather than imported because the Dart side never parses the blob - it hands
+  /// the whole string to `hy_init` (ADR 0040 puts the key bytes behind Go). This
+  /// is a "did you paste the right thing" check and nothing more.
+  static const String _ncryptsecPrefix = 'ncryptsec1';
 
   void _submitRestore() => _boot(
     BootRequest(
@@ -266,6 +364,8 @@ class _AccountGateState extends State<AccountGate> {
     _formError = null;
     _lengthShort = false;
     _confirmMismatch = false;
+    _backupMissing = false;
+    _backupPasswordMissing = false;
   });
 
   @override
@@ -298,8 +398,14 @@ class _AccountGateState extends State<AccountGate> {
                       _phraseField(l10n),
                       const SizedBox(height: HyfaeTokens.space3),
                     ],
+                    if (_mode == AccountGateMode.backup) ...<Widget>[
+                      _backupField(l10n),
+                      const SizedBox(height: HyfaeTokens.space3),
+                      _backupPasswordField(l10n),
+                      const SizedBox(height: HyfaeTokens.space3),
+                    ],
                     _passphraseField(l10n),
-                    if (_mode == AccountGateMode.create) ...<Widget>[
+                    if (_choosingPassphrase) ...<Widget>[
                       const SizedBox(height: HyfaeTokens.space3),
                       _confirmField(l10n),
                     ],
@@ -355,6 +461,7 @@ class _AccountGateState extends State<AccountGate> {
     AccountGateMode.create => l10n.accountGateCreateTitle,
     AccountGateMode.unlock => l10n.accountGateUnlockTitle,
     AccountGateMode.restore => l10n.accountGateRestoreTitle,
+    AccountGateMode.backup => l10n.accountGateImportTitle,
     AccountGateMode.legacy => l10n.accountGateLegacyTitle,
   };
 
@@ -362,8 +469,15 @@ class _AccountGateState extends State<AccountGate> {
     AccountGateMode.create => l10n.accountGateCreateBody,
     AccountGateMode.unlock => l10n.accountGateUnlockBody,
     AccountGateMode.restore => l10n.accountGateRestoreBody,
+    AccountGateMode.backup => l10n.accountGateImportBody,
     AccountGateMode.legacy => l10n.accountGateLegacyBody,
   };
+
+  /// Whether this state is *choosing* a passphrase (create, import) rather than
+  /// typing one that already exists. It decides two things: the length rule is
+  /// the reader's problem, and the field has to be typed twice.
+  bool get _choosingPassphrase =>
+      _mode == AccountGateMode.create || _mode == AccountGateMode.backup;
 
   /// The sentence under the fields, or null for none. A gate reason renders
   /// nothing here - it already moved the state, and its explanation *is* the
@@ -373,21 +487,74 @@ class _AccountGateState extends State<AccountGate> {
       return l10n.accountGateErrorWeakPassphrase(kMinPassphraseLength);
     }
     if (_confirmMismatch) return l10n.accountGateErrorPassphrasesDiffer;
+    if (_backupMissing) return l10n.accountGateErrorBackupMissing;
+    if (_backupPasswordMissing) {
+      return l10n.accountGateErrorBackupPasswordMissing;
+    }
     final String? reason = _formError;
     // The same table the account sheet's change-passphrase form reads, so one
-    // refusal cannot read differently on the two sides of a boot.
-    return reason == null ? null : accountFormCopy(l10n, reason);
+    // refusal cannot read differently on the two sides of a boot. The import form
+    // says which of its two boxes a refusal is about, because `corrupt-key` means
+    // the pasted backup there and the stored key everywhere else.
+    return reason == null
+        ? null
+        : accountFormCopy(
+            l10n,
+            reason,
+            forBackup: _mode == AccountGateMode.backup,
+          );
   }
 
   Widget _passphraseField(AppLocalizations l10n) => _PasswordField(
     controller: _passphrase,
     label: l10n.accountGatePassphraseLabel,
-    rule: _mode == AccountGateMode.create
+    rule: _choosingPassphrase
         ? l10n.accountGatePassphraseRule(kMinPassphraseLength)
         : null,
-    onSubmitted: _mode == AccountGateMode.create
-        ? _submitCreate
-        : (_mode == AccountGateMode.restore ? _submitRestore : _submitUnlock),
+    // In the import form this is the third field down, and the reader arrives at
+    // the first one, so the focus must not be claimed from above it.
+    autofocus: _mode != AccountGateMode.backup,
+    onSubmitted: switch (_mode) {
+      AccountGateMode.create => _submitCreate,
+      AccountGateMode.backup => _submitBackup,
+      AccountGateMode.restore => _submitRestore,
+      _ => _submitUnlock,
+    },
+    enabled: !widget.busy,
+  );
+
+  /// The pasted backup. In the clear, and with every correction the platform
+  /// might offer switched off: this is ciphertext, so nothing about it is a
+  /// secret from its owner, and a single character the keyboard changed on the way
+  /// in is a backup that will not open. Multiline because the artifact is 91
+  /// bytes of bech32 (roughly 140 characters), which is a wrapped paste rather
+  /// than a word.
+  Widget _backupField(AppLocalizations l10n) => TextFormField(
+    controller: _backup,
+    enabled: !widget.busy,
+    minLines: 3,
+    maxLines: 4,
+    autocorrect: false,
+    enableSuggestions: false,
+    decoration: InputDecoration(
+      labelText: l10n.accountGateBackupLabel,
+      helperText: l10n.accountGateBackupHelper,
+      helperMaxLines: 2,
+      border: const OutlineInputBorder(),
+    ),
+    style: HyfaeText.body.copyWith(color: HyfaeTokens.textPrimary),
+  );
+
+  /// The backup's own password, kept visibly apart from the passphrase field
+  /// below it by its helper text rather than by placement alone: these are two
+  /// secrets, and the day they are treated as one is the day every saved backup
+  /// stops opening (ADR 0040).
+  Widget _backupPasswordField(AppLocalizations l10n) => _PasswordField(
+    controller: _backupPassword,
+    label: l10n.accountGateBackupPasswordLabel,
+    rule: l10n.accountGateBackupPasswordRule,
+    autofocus: false,
+    onSubmitted: _submitBackup,
     enabled: !widget.busy,
   );
 
@@ -424,6 +591,7 @@ class _AccountGateState extends State<AccountGate> {
         _submitRestore,
         l10n.accountGateActionRestore,
       ),
+      AccountGateMode.backup => (_submitBackup, l10n.accountGateActionImport),
       AccountGateMode.unlock => (_submitUnlock, l10n.accountGateActionUnlock),
       // The legacy state's action is not a boot: it walks the reader into the
       // restore form, with the browser's own words filled in when it has them.
@@ -449,11 +617,15 @@ class _AccountGateState extends State<AccountGate> {
                 : primary.$2,
           ),
         ),
-        // Only the create screen offers a phrase to type: `restore` onto a
-        // device that already has an account is refused with `account-exists`,
-        // so offering it on the unlock screen would be a button whose only
-        // outcome is an error.
-        if (_mode == AccountGateMode.create)
+        // Only the create screen offers a way in from outside: `restore` and
+        // `ncryptsec` onto a device that already has an account are both refused
+        // with `account-exists`, so offering either on the unlock screen would be
+        // a button whose only outcome is an error. A device with no account is
+        // exactly where both would work, which is why they sit here and nowhere
+        // else. The two are peers, not an order: the words and the encrypted
+        // backup recover the same account, and only the reader knows which they
+        // were given, so neither is offered as the other's fallback.
+        if (_mode == AccountGateMode.create) ...<Widget>[
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton(
@@ -463,7 +635,19 @@ class _AccountGateState extends State<AccountGate> {
               child: Text(l10n.accountGateActionHavePhrase),
             ),
           ),
-        if (_mode == AccountGateMode.restore && _isCreatePath)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              onPressed: widget.busy
+                  ? null
+                  : () => _goTo(AccountGateMode.backup),
+              child: Text(l10n.accountGateActionHaveBackup),
+            ),
+          ),
+        ],
+        if ((_mode == AccountGateMode.restore ||
+                _mode == AccountGateMode.backup) &&
+            _isCreatePath)
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton(
@@ -492,6 +676,7 @@ class _PasswordField extends StatefulWidget {
     this.rule,
     this.onSubmitted,
     this.enabled = true,
+    this.autofocus = true,
   });
 
   final TextEditingController controller;
@@ -503,6 +688,11 @@ class _PasswordField extends StatefulWidget {
   final String? rule;
   final VoidCallback? onSubmitted;
   final bool enabled;
+
+  /// False below a field the reader has to fill first. The single-field states
+  /// want focus on arrival; the import form does not, because the thing to paste
+  /// sits above this.
+  final bool autofocus;
 
   @override
   State<_PasswordField> createState() => _PasswordFieldState();
@@ -518,7 +708,7 @@ class _PasswordFieldState extends State<_PasswordField> {
       controller: widget.controller,
       obscureText: !_visible,
       enabled: widget.enabled,
-      autofocus: true,
+      autofocus: widget.autofocus,
       // Passphrases are typed, not guessed; the platform's autocorrect is a
       // source of wrong ones.
       autocorrect: false,

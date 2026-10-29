@@ -58,14 +58,13 @@ abstract final class AccountReasons {
   /// are two secrets by design (ADR 0040), so a screen that conflates them re-asks
   /// the wrong box.
   ///
-  /// Deliberately NOT in [all] yet, which is the one exception in this file and
-  /// worth the footnote: `all` is the set this app can be *handed*, and no Dart
-  /// caller sends a `ncryptsec` boot field, so nothing can answer with this one.
-  /// It joins `all` in the same change as the screen that offers a backup to
-  /// `hy_init`, which is also the change that owes it a sentence — adding it here
-  /// first would mean the gate's coverage test pumping a reason no screen can
-  /// render, and passing by falling through to a default screen that would be
-  /// wrong. That is the silent-green shape this file exists to avoid.
+  /// It entered [all] together with the gate's import form, the change that sends
+  /// a `ncryptsec` field to `hy_init` at all. Until that form existed this was the
+  /// one value in the vocabulary the app could never be handed, and it was left
+  /// out of `all` for that reason: `all` is what a screen must be able to render,
+  /// and a reason in it that no screen renders is a hole the coverage test cannot
+  /// see. The same rule applies to the next reason the backend mints — add it when
+  /// the field that can answer with it exists, not before.
   static const String wrongExportPassword = 'wrong-export-password';
 
   /// The key store itself failed (or a failure this vocabulary has no word
@@ -82,6 +81,7 @@ abstract final class AccountReasons {
     weakPassphrase,
     badMnemonic,
     corruptKey,
+    wrongExportPassword,
     storage,
   };
 
@@ -93,8 +93,11 @@ abstract final class AccountReasons {
   static bool isGateReason(String reason) => gateReasons.contains(reason);
 
   /// The reasons that mean "a boot was refused and a screen can act on it".
-  /// [weakPassphrase] and [badMnemonic] are deliberately absent: they answer a
-  /// form the user is standing in, so the form keeps showing them inline.
+  /// [weakPassphrase], [badMnemonic] and [wrongExportPassword] are deliberately
+  /// absent: each one answers a field the user is standing in front of, so the
+  /// form keeps showing it inline rather than moving them somewhere that cannot
+  /// fix it. This is also why a form refusal leaves the paste in place: the reader
+  /// is told which box was wrong, not handed a different screen.
   static const Set<String> gateReasons = <String>{
     noAccount,
     locked,

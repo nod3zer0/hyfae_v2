@@ -6,7 +6,8 @@
 // means): the engine publishes a freshly sealed key via the hyfaeNewSealedKey
 // global and this glue writes it to IndexedDB, then restores it into the next
 // init's config. What is stored is the envelope — Argon2id + AES-256-GCM over
-// the phrase (backend/pkg/sealedkey) — so a wrong passphrase reveals nothing,
+// the phrase, or over the bare key for an account adopted from a NIP-49 backup
+// (backend/pkg/sealedkey, ADR 0040) — so a wrong passphrase reveals nothing,
 // which is what replaced the older design of storing the mnemonic in the clear
 // here (the Q21 demo-tier tradeoff, now closed). The recovery phrase never
 // reaches this file: it leaves the engine only through identity.reveal, an op
@@ -231,12 +232,17 @@ function stringifyNip07(result) {
   }
 
   window.hyfaeWorkerBridge = {
-    // WasmHyfaeEngine.initialize() awaits this, with the passphrase and the
-    // two flags that say what to do with it. The key material is loaded here
-    // (IndexedDB reads), not inside the worker, so the worker stays a pure
-    // engine host with no storage policy of its own — and so the engine, whose
-    // hy_init is synchronous, never has to await anything (ADR 0037).
-    init(password, createAccount, restore) {
+    // WasmHyfaeEngine.initialize() awaits this, with the credential half of the
+    // boot: the passphrase, and what this boot should adopt (nothing, a typed
+    // phrase, an encrypted backup and the password that opens it). The key
+    // material this device already holds is loaded here (IndexedDB reads), not
+    // inside the worker, so the worker stays a pure engine host with no storage
+    // policy of its own — and so the engine, whose hy_init is synchronous, never
+    // has to await anything (ADR 0037). A pasted backup is different in kind from
+    // that read: it is something the reader brought, it travels straight through
+    // to hy_init, and it becomes this browser's account only by being sealed into
+    // the envelope this same glue writes back (ADR 0040).
+    init(password, createAccount, restore, ncryptsec, ncryptsecPassword) {
       if (initPromise !== null) return initPromise;
       initPromise = (async () => {
         // Before the first read/write: ask the browser to stop treating
@@ -321,6 +327,8 @@ function stringifyNip07(result) {
             password: password || "",
             createAccount: !!createAccount,
             restore: restore || "",
+            ncryptsec: ncryptsec || "",
+            ncryptsecPassword: ncryptsecPassword || "",
             sealedKey: sealedKey,
             legacyMnemonic: legacyMnemonic,
             identityMode: identityMode,

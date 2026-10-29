@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/app.dart';
 import 'package:frontend/l10n/generated/app_localizations.dart';
+import 'package:frontend/src/app/account_form_copy.dart';
 import 'package:frontend/src/app/account_gate.dart';
 import 'package:frontend/src/app/engine_init_failed_screen.dart';
 import 'package:frontend/src/core/contracts/account_reasons.dart';
@@ -275,6 +276,235 @@ void main() {
     expect(find.text(l10n.accountGateRestoreTitle), findsOneWidget);
   });
 
+  // ---------------------------------------------------------------------
+  // The import form: a NIP-49 backup pasted at a cold device (ticket 01's boot
+  // input, ADR 0040). What is pinned here is the shape of the boot it produces
+  // and the three things it must refuse to send.
+  // ---------------------------------------------------------------------
+
+  /// A blob of the right shape. Nothing parses it on this side: the whole string
+  /// goes to `hy_init`, which is the only place NIP-49 lives.
+  const String blob =
+      'ncryptsec1qg9z8v3c6x2k9m4t7p1r5s0y6h3j4f2d8b0n1q7w3e5r9t2y6u';
+
+  /// The gate on a cold device, walked into the import form.
+  ///
+  /// The surface is stretched first because this form carries four fields (the
+  /// backup, its password, the new passphrase, and that passphrase repeated) and
+  /// the default 800x600 test window cuts the last two below the fold. A field
+  /// that cannot be hit is a field that cannot be asserted on, and scrolling a
+  /// form into view for every test would be testing the scroll view.
+  Future<List<BootRequest>> pumpImportForm(WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1200, 2400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final List<BootRequest> booted = await pumpGate(
+      tester,
+      AccountReasons.noAccount,
+    );
+    await tester.tap(find.text(l10n.accountGateActionHaveBackup));
+    await tester.pump();
+    return booted;
+  }
+
+  testWidgets('the cold device offers the backup beside the words, not below them', (
+    WidgetTester tester,
+  ) async {
+    final List<BootRequest> booted = await pumpGate(
+      tester,
+      AccountReasons.noAccount,
+    );
+
+    // Both ways in are on the create screen. A NIP-49 backup has no words in it,
+    // so a reader holding one had no route at all while the phrase link was the
+    // only verb here.
+    expect(find.text(l10n.accountGateActionHavePhrase), findsOneWidget);
+    expect(find.text(l10n.accountGateActionHaveBackup), findsOneWidget);
+
+    await tester.tap(find.text(l10n.accountGateActionHaveBackup));
+    await tester.pump();
+
+    expect(find.text(l10n.accountGateImportTitle), findsOneWidget);
+    // Nothing is a boot: choosing how to arrive is not arriving.
+    expect(booted, isEmpty);
+    // Four fields, in this order: what is recovered first, then the two secrets
+    // that open it and lock it here, then the lock typed twice because a passphrase
+    // this device has never had cannot be recovered by anyone.
+    expect(find.byType(TextFormField), findsNWidgets(4));
+    expect(find.text(l10n.accountGateBackupLabel), findsOneWidget);
+    expect(find.text(l10n.accountGateBackupPasswordLabel), findsOneWidget);
+    expect(find.text(l10n.accountGatePassphraseConfirmLabel), findsOneWidget);
+    // The consequence of the format, stated before anything is signed: this
+    // account will never have words to show.
+    expect(find.text(l10n.accountGateImportBody), findsOneWidget);
+    // And a way back, because on a cold device "make a new account instead" is
+    // something the engine will honour.
+    expect(find.text(l10n.accountGateActionCreateInstead), findsOneWidget);
+  });
+
+  testWidgets('the import boots three separate secrets and does not create', (
+    WidgetTester tester,
+  ) async {
+    final List<BootRequest> booted = await pumpImportForm(tester);
+
+    await tester.enterText(find.byType(TextFormField).at(0), '  $blob \n');
+    await tester.enterText(find.byType(TextFormField).at(1), 'backup password');
+    await tester.enterText(find.byType(TextFormField).at(2), _longEnough);
+    await tester.enterText(find.byType(TextFormField).at(3), _longEnough);
+    await tester.tap(
+      find.widgetWithText(FilledButton, l10n.accountGateActionImport),
+    );
+    await tester.pump();
+
+    expect(booted, hasLength(1));
+    // Whitespace trimmed, case and everything else left exactly as pasted: a
+    // paste from a password manager brings a newline, and bech32 refuses it, but
+    // rewriting key material to be helpful is not this screen's call.
+    expect(booted.single.ncryptsec, blob);
+    // Two fields, two secrets, and no code anywhere that copies one into the
+    // other (ADR 0040): the backup's password outlives the sealing passphrase.
+    expect(booted.single.ncryptsecPassword, 'backup password');
+    expect(booted.single.passphrase, _longEnough);
+    // An import is not a create, so the one-time phrase screen must not follow
+    // it. It would have nothing to show: this account has no words.
+    expect(booted.single.createAccount, isFalse);
+    expect(booted.single.restoreMnemonic, isNull);
+    expect(booted.single.toJson()['ncryptsec'], blob);
+    expect(booted.single.toJson()['ncryptsecPassword'], 'backup password');
+  });
+
+  testWidgets('a forgotten paste is refused here, not turned into a lock screen', (
+    WidgetTester tester,
+  ) async {
+    final List<BootRequest> booted = await pumpImportForm(tester);
+
+    await tester.enterText(find.byType(TextFormField).at(1), 'backup password');
+    await tester.enterText(find.byType(TextFormField).at(2), _longEnough);
+    await tester.enterText(find.byType(TextFormField).at(3), _longEnough);
+    await tester.tap(
+      find.widgetWithText(FilledButton, l10n.accountGateActionImport),
+    );
+    await tester.pump();
+
+    // The boot that an empty blob would have become is an ordinary unlock: the
+    // engine reads nothing in the field, answers `no-account`, and the reader is
+    // moved to a create screen with their paste gone. So nothing leaves.
+    expect(booted, isEmpty);
+    expect(find.text(l10n.accountGateErrorBackupMissing), findsOneWidget);
+    expect(find.text(l10n.accountGateImportTitle), findsOneWidget);
+  });
+
+  testWidgets('text that is not a backup never reaches the engine', (
+    WidgetTester tester,
+  ) async {
+    final List<BootRequest> booted = await pumpImportForm(tester);
+
+    // An nsec is the right kind of secret in the wrong envelope. It is refused on
+    // shape here and by the engine on parse; what matters is that the sentence
+    // points at the field, and that the form does not move.
+    await tester.enterText(find.byType(TextFormField).at(0), 'nsec1qqqqqqqqq');
+    await tester.enterText(find.byType(TextFormField).at(1), 'backup password');
+    await tester.enterText(find.byType(TextFormField).at(2), _longEnough);
+    await tester.enterText(find.byType(TextFormField).at(3), _longEnough);
+    await tester.tap(
+      find.widgetWithText(FilledButton, l10n.accountGateActionImport),
+    );
+    await tester.pump();
+
+    expect(booted, isEmpty);
+    expect(find.text(l10n.accountGateErrorBackupMissing), findsOneWidget);
+  });
+
+  testWidgets('an empty backup password is refused before a derivation is spent', (
+    WidgetTester tester,
+  ) async {
+    final List<BootRequest> booted = await pumpImportForm(tester);
+
+    await tester.enterText(find.byType(TextFormField).at(0), blob);
+    await tester.enterText(find.byType(TextFormField).at(2), _longEnough);
+    await tester.enterText(find.byType(TextFormField).at(3), _longEnough);
+    await tester.tap(
+      find.widgetWithText(FilledButton, l10n.accountGateActionImport),
+    );
+    await tester.pump();
+
+    // NIP-49 permits an empty password; this app does not. The engine would say
+    // so, after ~100 ms of scrypt, with the sentence meant for a wrong password -
+    // which is a worse reading of an empty box than this one.
+    expect(booted, isEmpty);
+    expect(find.text(l10n.accountGateErrorBackupPasswordMissing), findsOneWidget);
+    expect(find.text(l10n.accountGateErrorWrongExportPassword), findsNothing);
+  });
+
+  testWidgets('a short passphrase is refused before an import seals anything', (
+    WidgetTester tester,
+  ) async {
+    final List<BootRequest> booted = await pumpImportForm(tester);
+
+    // The blob is fine and so is its password: what fails is the passphrase this
+    // device is about to be locked with, which is the engine's rule and checked
+    // early for the same reason the create form checks it (no Argon2id spent).
+    await tester.enterText(find.byType(TextFormField).at(0), blob);
+    await tester.enterText(find.byType(TextFormField).at(1), 'backup password');
+    await tester.enterText(find.byType(TextFormField).at(2), 'short');
+    await tester.enterText(find.byType(TextFormField).at(3), 'short');
+    await tester.tap(
+      find.widgetWithText(FilledButton, l10n.accountGateActionImport),
+    );
+    await tester.pump();
+
+    expect(booted, isEmpty);
+    expect(
+      find.text(l10n.accountGateErrorWeakPassphrase(kMinPassphraseLength)),
+      findsOneWidget,
+    );
+    expect(find.text(l10n.accountGateErrorBackupMissing), findsNothing);
+  });
+
+  testWidgets('a wrong backup password re-asks the backup box, not the device one', (
+    WidgetTester tester,
+  ) async {
+    await pumpImportForm(tester);
+    await tester.enterText(find.byType(TextFormField).at(0), blob);
+    await tester.enterText(find.byType(TextFormField).at(1), 'mistyped');
+
+    // The engine's own words for this are wrong-export-password, spelled apart
+    // from wrong-passphrase precisely so a screen does not send the reader back to
+    // the other field. Staying on this form is half of that; the sentence is the
+    // other half.
+    await pumpGate(tester, AccountReasons.wrongExportPassword);
+    await tester.pump();
+
+    expect(find.text(l10n.accountGateImportTitle), findsOneWidget);
+    expect(find.text(l10n.accountGateUnlockTitle), findsNothing);
+    expect(find.text(l10n.accountGateErrorWrongExportPassword), findsOneWidget);
+    expect(find.text(l10n.accountGateErrorWrongPassphrase), findsNothing);
+    // And the paste survived the wrong password: retyping 140 characters of
+    // ciphertext is how a recoverable account becomes an afternoon.
+    final TextEditingController kept = tester
+        .widget<TextFormField>(find.byType(TextFormField).at(0))
+        .controller!;
+    expect(kept.text, blob);
+  });
+
+  testWidgets('an unreadable backup is named as the backup, not the stored key', (
+    WidgetTester tester,
+  ) async {
+    await pumpImportForm(tester);
+
+    // corrupt-key from an import is about the bytes that were just pasted. The
+    // gate's usual sentence for it talks about the key stored on this device and
+    // offers a recovery phrase, which is advice nobody in this form can take.
+    await pumpGate(tester, AccountReasons.corruptKey);
+    await tester.pump();
+
+    expect(find.text(l10n.accountGateImportTitle), findsOneWidget);
+    expect(find.text(l10n.accountGateErrorBackupUnreadable), findsOneWidget);
+    expect(find.text(l10n.accountGateErrorCorruptKey), findsNothing);
+  });
+
   testWidgets(
     'an unrecognised reason asks for a passphrase rather than guessing',
     (WidgetTester tester) async {
@@ -283,8 +513,54 @@ void main() {
       await pumpGate(tester, AccountReasons.corruptKey);
       expect(find.text(l10n.accountGateUnlockTitle), findsOneWidget);
       expect(find.text(l10n.accountGateErrorCorruptKey), findsOneWidget);
+      // The backup wording belongs to the import form only: outside it, the
+      // unreadable thing is this device's stored key and nothing else.
+      expect(find.text(l10n.accountGateErrorBackupUnreadable), findsNothing);
     },
   );
+
+  test('a boot carries the backup fields only when it has a backup', () {
+    // The widget checks the form, and this is the layer below it: an empty
+    // ncryptsec must not be sent at all, because to `hy_init` a present-but-empty
+    // field would read as a boot that is not importing anything.
+    expect(BootRequest.unlockExisting.toJson(), isEmpty);
+    expect(
+      const BootRequest(passphrase: 'x', ncryptsec: '', ncryptsecPassword: '')
+          .toJson()
+          .keys,
+      isNot(contains('ncryptsec')),
+    );
+    const BootRequest withBackup = BootRequest(
+      passphrase: 'device passphrase',
+      ncryptsec: blob,
+      ncryptsecPassword: 'backup password',
+    );
+    expect(withBackup.toJson()['ncryptsec'], blob);
+    expect(withBackup.toJson()['ncryptsecPassword'], 'backup password');
+    expect(withBackup.toJson()['createAccount'], isNull);
+  });
+
+  test('the boot a log prints names neither the backup nor either secret', () {
+    // FfiHyfaeEngine spreads toJson() into the hy_init config, which the engine
+    // redacts before printing it; `toString` is the one path that prints a boot
+    // without that guard, so it is the one that has to hold the line itself.
+    const BootRequest req = BootRequest(
+      passphrase: 'device passphrase',
+      ncryptsec: blob,
+      ncryptsecPassword: 'backup password',
+    );
+    final String printed = req.toString();
+    expect(printed, isNot(contains(blob)));
+    expect(printed, isNot(contains('backup password')));
+    expect(printed, isNot(contains('device passphrase')));
+    expect(printed, contains('backup: set'));
+    expect(printed, contains('backupPassword: set'));
+    expect(printed, contains('passphrase: set'));
+    expect(
+      BootRequest.unlockExisting.toString(),
+      contains('backup: none'),
+    );
+  });
 
   testWidgets('a boot in flight disables the action and says so', (
     WidgetTester tester,
@@ -365,12 +641,30 @@ void main() {
         l10n.accountGateCreateTitle,
         l10n.accountGateUnlockTitle,
         l10n.accountGateRestoreTitle,
+        l10n.accountGateImportTitle,
         l10n.accountGateLegacyTitle,
       ].where((String t) => find.text(t).evaluate().isNotEmpty).length;
       expect(
         titles,
         1,
         reason: 'reason "$reason" should render exactly one state title',
+      );
+    }
+  });
+
+  test('every reason that answers a form has a sentence for that form', () {
+    // The other half of the same promise. A gate reason moves the screen and is
+    // explained by that screen's body; a form reason has nowhere to live except
+    // this table, so a reason added in pkg/v3/account without a line here reads as
+    // the generic "something went wrong" on the screen whose field is the problem.
+    // It also catches the subtler miss: a line added to the table with no ARB
+    // string behind it would not compile, which is why this is cheap to assert.
+    for (final String reason in AccountReasons.all) {
+      if (AccountReasons.gateReasons.contains(reason)) continue;
+      expect(
+        accountFormCopy(l10n, reason),
+        isNotNull,
+        reason: 'reason "$reason" reaches a form with no copy',
       );
     }
   });

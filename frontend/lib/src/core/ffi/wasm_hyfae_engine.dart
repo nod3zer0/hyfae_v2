@@ -50,14 +50,22 @@ class WasmHyfaeEngine implements HyfaeEngine {
 
     // Ticket 05's shape: the bridge pre-loads this browser's sealed envelope
     // from IndexedDB itself and writes back whatever a create returns, so what
-    // crosses here is the passphrase and the two flags — the same division as
-    // native, where DataDir is path_provider's business and the sealed file is
-    // the Go side's.
-    final result = await bridge.init(
-      account.passphrase.toJS,
-      account.createAccount,
-      (account.restoreMnemonic ?? '').toJS,
-    ).toDart;
+    // crosses here is the credential half of the boot and nothing else — the
+    // passphrase, the create flag, and whatever the reader arrived with to be
+    // adopted (a typed phrase, or since ticket 01 an encrypted backup plus its
+    // own password). The same division as native, where DataDir is
+    // path_provider's business and the sealed file is the Go side's. An import
+    // seals a new envelope like a create does, so the write-back path is not new
+    // here; only what it seals is.
+    final result = await bridge
+        .init(
+          account.passphrase.toJS,
+          account.createAccount,
+          (account.restoreMnemonic ?? '').toJS,
+          (account.ncryptsec ?? '').toJS,
+          (account.ncryptsecPassword ?? '').toJS,
+        )
+        .toDart;
     if (result.status != 0) {
       // Same contract as FfiHyfaeEngine: the status is the fact, the
       // engine's own message the reason, and both reach the UI as one typed
