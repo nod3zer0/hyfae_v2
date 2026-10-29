@@ -82,9 +82,23 @@ testbench:
 
 # === Docs ===
 
-docs:
+# erd regenerates the two entity-relationship diagrams from the schemas they
+# describe -- one per database: the v3 engine's hyfae_v3.db, and the legacy
+# swarm store's hyfae.db. TestERD_IsUpToDate (pkg/erddoc) fails the suite
+# when the committed .mmd files fall behind their schema, so run this after a
+# migration and commit the diagram in the same change.
+erd:
+	go run ./cmd/erddocgen -schema pkg/v3/repository/sql/schema.sql -notes docs/ERD-notes.md -out docs/ERD.mmd
+	go run ./cmd/erddocgen -schema pkg/store/sql/schema.sql -notes docs/ERD-swarm-notes.md -out docs/ERD-swarm.mmd
+
+# Rasterises the generated diagrams for reading outside an editor. Needs a
+# real browser behind mermaid-cli; -w is wide because a 44-table erDiagram
+# runs off a 2048px canvas.
+docs: erd
 	PUPPETEER_EXECUTABLE_PATH=$$(which google-chrome-stable || which chromium-browser || echo chrome) \
-		mmdc -i docs/schema-erd.mmd -o docs/schema-erd.png -b white -w 2048
+		mmdc -i docs/ERD.mmd -o docs/ERD.svg -b white -w 4096
+	PUPPETEER_EXECUTABLE_PATH=$$(which google-chrome-stable || which chromium-browser || echo chrome) \
+		mmdc -i docs/ERD-swarm.mmd -o docs/ERD-swarm.svg -b white -w 4096
 
 # Deletes the v3 engine's database (what FfiHyfaeEngine opens under the
 # platform documents dir -- ~/Documents on Linux desktop). The identity

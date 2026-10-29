@@ -1,0 +1,589 @@
+erDiagram
+    %% GENERATED FILE - DO NOT EDIT BY HAND.
+    %% Rendered from pkg/store/sql/schema.sql by cmd/erddocgen: every column, type,
+    %% key and foreign key below is that DDL, and each entity's prose is the
+    %% schema's own comment copied through verbatim. Regenerate (from backend/):
+    %%
+    %%   go run ./cmd/erddocgen -schema pkg/store/sql/schema.sql -notes docs/ERD-swarm-notes.md -out docs/ERD-swarm.mmd
+    %%
+    %% Gate: TestERD_IsUpToDate in pkg/erddoc/freshness_test.go fails the suite
+    %% when this file and the schema disagree, the same way pkg/v3/API.md is
+    %% gated against the module registry.
+    %%
+    %% 39 tables, 25 enforced foreign keys, 9 soft references.
+    %%
+    %% Schema: pkg/store/sql/schema.sql, opened only through
+    %% pkg/v3/modules/swarm/swarm.go, which imports pkg/store. Everything else in
+    %% the v3 engine uses the other file, hyfae_v3.db, diagrammed in ERD.mmd; the
+    %% two are separate SQLite databases with no cross-database foreign keys.
+    %% Nothing in this file is deprecated by this diagram: pkg/store is live code
+    %% behind the swarm module, and this diagram is as current as schema.sql.
+    %% What the lines mean. A solid edge is a REFERENCES clause SQLite enforces,
+    %% labelled with the column carrying it. A dashed edge is a reference the
+    %% schema declines to enforce, listed by hand in this file: rows can point at
+    %% posts, nodes or revisions this node has never received, which is what lets
+    %% the store work when events arrive in any order. So a table with no line to
+    %% Post does not mean nothing references posts; it means this file does not
+    %% claim one. Read the entity's prose, which is the schema's own comment
+    %% copied through verbatim, for the reason a reference stays soft.
+    %% Three columns arrive by ALTER TABLE in pkg/store/db.go (post.raw_event,
+    %% trust_evaluation.agreement, post_reply.root_event_id) for databases created
+    %% before they existed. All three are already in schema.sql, which is what a
+    %% fresh database gets, so this diagram needs no second input to be complete.
+    %% Two design questions the schema still carries rather than answers:
+    %% context_note vs a quote-post (a Post plus a PostRepost whose id is prefixed
+    %% "quote_"), and whether relationship should hold only User-originated edges
+    %% when it already stores arbitrary node-to-node edges from ingested kind-3
+    %% contact lists.
+
+    %% === Identity and the graph ===
+
+    User {
+        string nostr_pub PK
+        string encrypted_nostr_priv
+        string nickname
+    }
+
+    Node {
+        string nostr_pub PK
+        string nickname
+        string avatar_url
+        int last_seen
+    }
+    %% One edge from one node to another with a kind (follow, friend, blocked, know). Not
+    %% restricted to edges the local user created: an ingested kind-3 contact list between two
+    %% remote nodes lands here too, which is why the table is named for the edge rather than for a
+    %% friendship.
+
+    Relationship {
+        string from_pub PK
+        string to_pub PK
+        string kind
+        int created_at
+        int updated_at
+    }
+
+    %% === Relays ===
+
+    Relay {
+        string url PK
+        int is_custom
+        string relay_type
+    }
+    %% NIP-65 relay list metadata for all known pubkeys (local + remote)
+
+    UserRelay {
+        string pubkey PK
+        string relay_url PK
+        string role
+        int updated_at
+    }
+
+    %% === Posts and tags ===
+    %% Full original signed event JSON (nostr.Event.String()), needed to republish a
+    %% byte-identical, signature-valid event later (relay bridging / wantlist fulfillment,
+    %% pkg/rendezvous). Tags aren't otherwise preserved verbatim (they're normalized into
+    %% post_tag/post_media/etc.), so reconstructing an event from the other columns alone would
+    %% fail signature verification. Existing rows created before this column existed have '' here;
+    %% those specific posts just can't be bridged/fulfilled, which is a smaller loss than a full
+    %% data wipe to migrate them.
+
+    Post {
+        string event_id PK
+        string author_pub FK
+        string content
+        string signature
+        int created_at
+        float intent_x
+        float intent_y
+        string raw_event
+    }
+
+    PostMedia {
+        int id PK
+        string post_event_id FK
+        string url
+        string sha256_hash
+        string cid
+        string mime_type
+        int width
+        int height
+        string blurhash
+        int file_size
+        int sort_order
+    }
+    %% Track which post is a reply to which parent (for Twitter-style threads) Note:
+    %% parent_event_id has no foreign key constraint to allow tracking replies even when the parent
+    %% post isn't in our local database
+    %%
+    %% The thread's true root, memoized once at insert time so reads never need to walk
+    %% parent_event_id up recursively. Distinct from parent_event_id once a reply is itself replied
+    %% to (immediate parent != thread root).
+
+    PostReply {
+        string id PK
+        string reply_event_id FK
+        string parent_event_id "No REFERENCES constraint"
+        string root_event_id
+        int created_at
+    }
+    %% Engagement tables for post interactions
+    %%
+    %% A row whose id starts with "quote_" is a quote-post rather than a plain repost: the two
+    %% share this table and are told apart by that prefix, which is also why original_event_id is a
+    %% soft reference (a quote-post's target is the quoted post, which may be someone else's and
+    %% may never arrive).
+
+    PostRepost {
+        string id PK
+        string repost_event_id UK
+        string original_event_id "Target might not be in DB yet"
+        string reposter_pub FK
+        int created_at
+    }
+
+    PostLike {
+        string id PK
+        string reaction_event_id UK "Reaction events not stored as posts"
+        string target_event_id "Target might not be in DB yet"
+        string liker_pub FK
+        string content "'+' | '-' | emoji"
+        int created_at
+    }
+    %% Local user's own two-axis (weight/agreement) rating of a specific post. One row per post
+    %% (re-rating overwrites, same last-write-wins convention as trust_evaluation). This is the raw
+    %% signal trust_evaluation is aggregated FROM for real hashtag-scoped ratings (see
+    %% pkg/wot.RecordPostRating) — trust_evaluation becomes a recompute-and-cache of
+    %% AVG(weight)/AVG(agreement) across an author's rated posts per tag, rather than something a
+    %% single UI action sets directly. Deliberately separate from post.intent_x/intent_y: those are
+    %% parsed from the AUTHOR's own signed Nostr event tag (federated, published data, for any
+    %% author local or remote — see pkg/twitter/sync.go's storePost), while this is the local
+    %% READER's own private, unpublished opinion of someone else's post.
+    %%
+    %% The local user's own two-axis opinion of one post, unpublished and private. Not the same as
+    %% post.intent_x/intent_y, which is the AUTHOR's published tag on their own event, local or
+    %% remote.
+
+    PostRating {
+        string post_event_id PK
+        float weight
+        float agreement
+        string source
+        int created_at
+        int updated_at
+    }
+
+    ContextNote {
+        string id PK
+        string post_id FK
+        string author_pub FK
+        string note
+        float x_coord "Trust compass X coordinate"
+        float y_coord "Trust compass Y coordinate"
+        int created_at
+    }
+    %% Tag system
+    %%
+    %% Tags carry a declared parent column here. ADR 0010 dropped that idea in the v3 store, where
+    %% relatedness comes from co-occurrence instead; the legacy table keeps the column because the
+    %% swarm store still reads databases written with it.
+
+    Tag {
+        string name PK
+        string parent
+        int created_at
+    }
+
+    PostTag {
+        string post_event_id PK
+        string tag_name PK
+        string source
+        int created_at
+    }
+
+    TagRepair {
+        string id PK
+        string post_event_id
+        string author_pub FK
+        string suggested_tags
+        string reason
+        string event_id
+        int created_at
+    }
+
+    %% === Trust and friendship ===
+    %% Tag-specific trust evaluations Trust is topic-dependent: you may trust someone on science
+    %% but not politics
+    %%
+    %% Agreement is deliberately separate from weight/quality: agreeing with a claim and trusting
+    %% its author's quality are independent judgments (the LessWrong agree/quality split). Nullable
+    %% since not every evaluation carries a stance (e.g. wiki accept-version trust bumps only ever
+    %% mean quality).
+    %%
+    %% This node's own tag-scoped opinion of a node, one row per (subject, tag), written two ways:
+    %% directly (wot.Upsert), or as a recompute-and-cache aggregate over post_rating
+    %% (wot.RecordPostRating) on every rating save. No SQL triggers exist anywhere in this schema;
+    %% the aggregate is Go code, which is what keeps every trust read an indexed lookup.
+
+    TrustEvaluation {
+        string id PK
+        string subject_pub FK
+        string tag
+        float weight
+        float agreement
+        string source
+        string note
+        int created_at
+        int updated_at
+    }
+    %% A FRIEND's shared opinion, ingested over gift-wrapped DM (pkg/friendship, pkg/wot): same
+    %% shape as trust_evaluation, different owner, separate table because whose testimony a cell is
+    %% changes what it can be weighed against.
+
+    FriendTrust {
+        string friend_pub PK
+        string subject_pub PK
+        string tag PK
+        float weight
+        int updated_at
+    }
+
+    FriendRequest {
+        string counterpart_pub PK
+        string direction
+        string status
+        int created_at
+    }
+
+    %% === Wiki and comments ===
+    %% NIP-54 (kind 30818) wiki article revisions. Append-only: one row per event ever received,
+    %% keyed by the immutable event_id, so there's no overwrite/clobber risk here (unlike
+    %% wiki_article_head below). This is the source of the "multiverse" DAG - includes every
+    %% fork-of-fork an author has ever published, not just their latest.
+    %%
+    %% Full signed event JSON, needed to republish for wantlist fulfillment - see post.raw_event's
+    %% comment above for why this can't be reconstructed from the other columns alone.
+
+    WikiArticle {
+        string event_id PK
+        string d_tag
+        string author_pub FK
+        string title
+        string content
+        string fork_of_event_id
+        string fork_of_coordinate
+        string defer_of_event_id
+        string defer_of_coordinate
+        string source_post_id
+        int created_at
+        string raw_event
+    }
+    %% Latest-per-author pointer for each d_tag ("what does this author currently say this article
+    %% is"). This is the table WoT synthesis and the reader screen query. created_at-guarded on
+    %% upsert.
+
+    WikiArticleHead {
+        string d_tag PK
+        string author_pub PK
+        string event_id FK
+        int created_at
+    }
+    %% NIP-32 (kind 1985) endorse/debunk labels on a specific wiki article revision. Append-only
+    %% like wiki_article (kind 1985 isn't itself replaceable), so a labeler can publish more than
+    %% one row over time about the same target.
+
+    WikiEndorsement {
+        string event_id PK
+        string target_event_id
+        string target_coordinate
+        string labeler_pub FK
+        string label_value
+        string reason
+        int created_at
+    }
+    %% Latest verdict per (target, labeler) - same created_at-guard pattern as wiki_article_head,
+    %% so a retracted/changed endorsement doesn't get double-counted and a stale replay can't flip
+    %% a current debunk back to endorse.
+
+    WikiEndorsementHead {
+        string target_event_id PK
+        string labeler_pub PK
+        string label_value
+        int created_at
+    }
+    %% NIP-54 (kind 818) merge requests: a proposal that target_author_pub adopt proposed_event_id
+    %% (one of the proposer's own published revisions) as an update to their article, built on top
+    %% of base_event_id (the revision the proposer forked from). Append-only, mirrors
+    %% wiki_article's shape - there's no "head" here, every proposal is its own row and stays
+    %% visible even after a response.
+
+    WikiMergeRequest {
+        string event_id PK
+        string target_d_tag
+        string target_author_pub FK
+        string base_event_id
+        string proposed_event_id
+        string proposer_pub FK
+        string message
+        int created_at
+        string raw_event
+    }
+    %% Latest accept/reject verdict per (merge request, responder) - a NIP-25 kind-7 reaction on
+    %% the merge request event. created_at-guarded, same pattern as wiki_endorsement_head, so a
+    %% stale replay can't flip a current accept back to reject.
+
+    WikiMergeRequestResponse {
+        string mr_event_id PK
+        string responder_pub PK
+        string verdict
+        string event_id
+        int created_at
+    }
+    %% Local-only "keep this in my library" bookmark - distinct from authoring (that's just "d_tags
+    %% where wiki_article_head.author_pub = me") and distinct from post_wiki_context (which is
+    %% post-scoped, not a standalone library concept). Not federated - this is purely local
+    %% reading-list state, like a browser bookmark.
+
+    WikiSavedArticle {
+        string d_tag PK
+        int saved_at
+    }
+    %% Local-only note that a post's context menu attached a wiki article as supporting context.
+    %% Not federated - DB-only, distinct from context_note (which is hard-FK'd to post.event_id and
+    %% has no wiki-article concept at all).
+
+    PostWikiContext {
+        int id PK
+        string post_event_id FK
+        string d_tag
+        string wiki_event_id
+        string attached_by
+        int wot_rating
+        int created_at
+    }
+    %% NIP-22 (kind 1111) generic comments (pkg/comment) - a single reusable "discuss any event"
+    %% primitive, first used for merge-request discussion (root_kind=818) but not specific to it.
+    %% Append-only; there's no "head" concept for a comment thread, every comment is its own
+    %% permanent row.
+    %%
+    %% A NIP-22 "discuss any event" primitive, so root_event_id names an event of any kind (a post,
+    %% a merge request) rather than a Post row: an edge to Post here would claim a target kind the
+    %% table does not have.
+
+    Comment {
+        string event_id PK
+        string root_event_id
+        int root_kind
+        string root_author_pub
+        string parent_event_id
+        string parent_author_pub
+        string author_pub FK
+        string content
+        int created_at
+        string raw_event
+    }
+
+    %% === P2P swarm ===
+    %% P2P block storage metadata (actual bytes on filesystem)
+
+    P2pBlock {
+        string cid PK
+        string sha256_hash
+        string data_path
+        int size_bytes
+        int pinned
+        int created_at
+    }
+    %% Persistent libp2p peer identity (singleton)
+
+    P2pIdentity {
+        int id PK
+        string peer_id
+        blob private_key
+        blob ygg_private_key
+        int created_at
+    }
+    %% Known peers in the Hyfae swarm (discovered via Nostr)
+    %%
+    %% Peer identity here is a libp2p peer_id, only loosely correlated to a Nostr pubkey, which is
+    %% why the swarm tables key on their own identifiers instead of referencing node.
+
+    P2pPeer {
+        string peer_id PK
+        string nostr_pub
+        string multiaddr
+        string http_gateway
+        string role
+        int last_seen
+        int created_at
+    }
+    %% Which peers are seeding which CIDs (from ephemeral Nostr events)
+
+    P2pSeeder {
+        string cid PK
+        string peer_id PK
+        string http_gateway
+        int announced_at
+        int expires_at
+    }
+    %% Friend network addresses (from Nostr Kind 10094 replaceable events)
+
+    P2pPeerAddr {
+        string nostr_pub PK
+        string peer_id
+        string multiaddrs
+        string http_gateway
+        string ygg_addr
+        int updated_at
+        int expires_at
+    }
+    %% Wantlist fulfillment dedup (pkg/rendezvous's Archive Mode): tracks which wants this node has
+    %% already answered recently, so the same want seen again (e.g. a redundant rebroadcast, or
+    %% another peer's identical follow-up) doesn't get fulfilled twice. want_key is
+    %% WantQuery.Key(), stable across rebroadcasts of a logically identical request (unlike the
+    %% want event's own id, which differs every time).
+
+    WantlistCache {
+        string want_key PK
+        int fulfilled_at
+        string fulfilled_by
+    }
+    %% Local Bitswap ledger (bytes sent/received per peer)
+
+    P2pLedger {
+        string peer_id PK
+        int bytes_sent
+        int bytes_received
+        int blocks_sent
+        int blocks_received
+        int last_exchange
+    }
+    %% Peer attestations: "I (attester) received X from pubkey Y (subject)"
+
+    P2pReputation {
+        string subject_pub PK
+        string attester_pub PK
+        int bytes_received
+        int blocks_received
+        string event_id
+        int updated_at
+    }
+    %% Content routing table: who has which blocks (learned from downloads, gossip, redirects)
+
+    P2pRoute {
+        string sha256_hash PK
+        string peer_pub PK
+        string source
+        float confidence
+        int learned_at
+        int expires_at
+    }
+    %% Cooperative upload tracking (mobile → volunteer PC)
+
+    P2pUpload {
+        string id PK
+        string sha256_hash
+        int file_size
+        string mime_type
+        string status
+        string volunteer_pub
+        string volunteer_peer
+        string upload_url
+        string upload_token
+        string nip94_event_id
+        string error_message
+        int created_at
+        int updated_at
+    }
+
+    %% === Messaging and settings ===
+
+    DirectMessage {
+        string id PK
+        string sender_pub FK
+        string receiver_pub FK
+        string encrypted_content
+        int created_at
+    }
+    %% A standalone key-value store with no relationships.
+
+    Config {
+        string key PK
+        string value
+        int updated_at
+    }
+
+    %% === Foreign keys the database enforces ===
+    %% Each edge is one REFERENCES clause, labelled with the column that
+    %% carries it. No edge here means no enforced integrity, not no
+    %% relationship: see the soft references below.
+
+    Node ||--o{ Comment : "author_pub"
+
+    Node ||--o{ ContextNote : "author_pub"
+
+    Node ||--o{ DirectMessage : "receiver_pub"
+
+    Node ||--o{ DirectMessage : "sender_pub"
+
+    Node ||--o{ Post : "author_pub"
+
+    Node ||--o{ PostLike : "liker_pub"
+
+    Node ||--o{ PostRepost : "reposter_pub"
+
+    Node ||--o{ Relationship : "from_pub"
+
+    Node ||--o{ Relationship : "to_pub"
+
+    Node ||--o{ TagRepair : "author_pub"
+
+    Node ||--o{ TrustEvaluation : "subject_pub"
+
+    Node ||--o{ WikiArticle : "author_pub"
+
+    Node ||--o{ WikiArticleHead : "author_pub"
+
+    Node ||--o{ WikiEndorsement : "labeler_pub"
+
+    Node ||--o{ WikiMergeRequest : "proposer_pub"
+
+    Node ||--o{ WikiMergeRequest : "target_author_pub"
+
+    Post ||--o{ ContextNote : "post_id"
+
+    Post ||--o{ PostMedia : "post_event_id"
+
+    Post ||--o| PostRating : "post_event_id"
+
+    Post ||--o| PostReply : "reply_event_id"
+
+    Post ||--o{ PostTag : "post_event_id"
+
+    Post ||--o{ PostWikiContext : "post_event_id"
+
+    Tag ||--o{ PostTag : "tag_name"
+
+    WikiArticle ||--o{ WikiArticleHead : "event_id"
+
+    WikiMergeRequest ||--o{ WikiMergeRequestResponse : "mr_event_id"
+
+    %% === Soft references (no foreign key: deliberate, not missing) ===
+
+    Node |o..o{ FriendRequest : "counterpart"
+
+    Node |o..o{ FriendTrust : "about"
+
+    Node |o..o{ FriendTrust : "shared by"
+
+    Post |o..o{ PostLike : "reacted to (may arrive later)"
+
+    Post |o..o{ PostReply : "immediate parent (may be absent locally)"
+
+    Post |o..o{ PostReply : "thread root (memoized at insert)"
+
+    Post |o..o{ PostRepost : "reposted (may arrive later)"
+
+    Relay |o..o{ UserRelay : "advertised in a list"
+
+    WikiArticle |o..o{ WikiEndorsement : "revision labelled"
