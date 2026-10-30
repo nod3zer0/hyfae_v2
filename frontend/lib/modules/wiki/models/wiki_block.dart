@@ -23,6 +23,7 @@ class WikiBlock {
     required this.wotScore,
     this.hasForks = false,
     this.title = '',
+    this.tags = const <String>[],
     this.dTag,
     this.attacher,
     this.tier,
@@ -39,6 +40,11 @@ class WikiBlock {
   /// Improve sheet's rows name articles by it. Empty on blocks whose
   /// parse never had a revision — the sheet's reference-only case.
   final String title;
+
+  /// The pinned revision's tags (post-improve-flow ticket 03): a fork
+  /// of this row opens with the source's tags rather than silently
+  /// dropping them. Empty when the revision never reached this node.
+  final List<String> tags;
 
   /// The attached article's d-tag and the attacher's pubkey, present
   /// only on blocks parsed from post.getContext rows (fact-checks
@@ -62,6 +68,7 @@ class WikiBlock {
     double? wotScore,
     bool? hasForks,
     String? title,
+    List<String>? tags,
     String? dTag,
     String? attacher,
     String? tier,
@@ -74,6 +81,7 @@ class WikiBlock {
       wotScore: wotScore ?? this.wotScore,
       hasForks: hasForks ?? this.hasForks,
       title: title ?? this.title,
+      tags: tags ?? this.tags,
       dTag: dTag ?? this.dTag,
       attacher: attacher ?? this.attacher,
       tier: tier ?? this.tier,

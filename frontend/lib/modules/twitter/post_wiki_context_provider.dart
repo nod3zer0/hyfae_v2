@@ -39,6 +39,10 @@ final postWikiContextProvider =
       // summary rows' "unrated".
       wotScore: wotScoreFromWire(m['wotScore']) ?? 0,
       title: rev?['title']?.toString() ?? '',
+      // The fork affordance (post-improve-flow ticket 03) prefills the
+      // editor from the pinned revision, tags included.
+      tags: (rev?['tags'] as List?)?.map((t) => t.toString()).toList() ??
+          const <String>[],
       // The check-vote coordinates (fact-checks ticket 09): the
       // article's d-tag plus the attacher's pubkey, with [author] the
       // article author — the triple community.vote's attachment target

@@ -278,6 +278,79 @@
   "@addContextSubmitNote": {
     "description": "Button submitting the context note in the Add Context sheet."
   },
+  "improveSheetTitle": "Improve this post",
+  "@improveSheetTitle": {
+    "description": "Title of the Improve sheet (post-improve-flow ticket 03): the one place a post''s wiki escalation lives."
+  },
+  "improveCommunitySection": "The community''s contexts",
+  "@improveCommunitySection": {
+    "description": "Section header in the Improve sheet above the articles other people attached to this post. Note the ICU-escaped apostrophe ('' renders as one quote)."
+  },
+  "improveCommunityEmpty": "No one has attached context to this post yet.",
+  "@improveCommunityEmpty": {
+    "description": "Empty state of the community-contexts section in the Improve sheet."
+  },
+  "improveYoursSection": "Yours",
+  "@improveYoursSection": {
+    "description": "Section header in the Improve sheet above the viewer''s own attachment slot. Note the ICU-escaped apostrophe ('' renders as one quote)."
+  },
+  "improveYoursEmpty": "You have not attached an article to this post yet.",
+  "@improveYoursEmpty": {
+    "description": "Empty state of the viewer''s own slot in the Improve sheet. Note the ICU-escaped apostrophe ('' renders as one quote)."
+  },
+  "improveReplaceSentence": "This replaces the article you attached before.",
+  "@improveReplaceSentence": {
+    "description": "Plain sentence next to the attach affordance in the Improve sheet when the viewer already attached a context: one attachment per person per post, so attaching another replaces it."
+  },
+  "improveSearchMineHint": "Search your articles",
+  "@improveSearchMineHint": {
+    "description": "Input hint of the attach-mine search field in the Improve sheet (scoped to the viewer''s own articles). Note the ICU-escaped apostrophe ('' renders as one quote)."
+  },
+  "improveNoMine": "None of your articles match.",
+  "@improveNoMine": {
+    "description": "Empty state after an attach-mine search in the Improve sheet found none of the viewer''s articles. Note the ICU-escaped apostrophe ('' renders as one quote)."
+  },
+  "improveAttach": "Attach",
+  "@improveAttach": {
+    "description": "Button attaching one of the viewer''s own articles from the Improve sheet''s search results. Note the ICU-escaped apostrophe ('' renders as one quote)."
+  },
+  "improveFork": "Fork",
+  "@improveFork": {
+    "description": "Button on each context row of the Improve sheet that forks the article into the wiki editor."
+  },
+  "improveForkUnavailable": "This revision is not on your node yet, so it cannot be forked here.",
+  "@improveForkUnavailable": {
+    "description": "Sentence beside a disabled fork button in the Improve sheet when the pinned revision never reached this node (reference-only attachment)."
+  },
+  "improveNewFromPost": "Write a new article from this post",
+  "@improveNewFromPost": {
+    "description": "Button in the Improve sheet opening the wiki editor with a draft seeded from the post (wiki.seedFromPost)."
+  },
+  "improveDraftFailed": "Could not draft from this post: {error}",
+  "@improveDraftFailed": {
+    "description": "Snack-bar error when wiki.seedFromPost failed while drafting a new article from the Improve sheet.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "improveRowMeta": "article by {author}, attached by {attacher}",
+  "@improveRowMeta": {
+    "description": "Meta line of a context row in the Improve sheet. {author} is the article author''s short pubkey; {attacher} is the short pubkey of who attached it to this post. Note the ICU-escaped apostrophe ('' renders as one quote).",
+    "placeholders": {
+      "author": {
+        "type": "String"
+      },
+      "attacher": {
+        "type": "String"
+      }
+    }
+  },
+  "improveUnnamedRevision": "untitled revision",
+  "@improveUnnamedRevision": {
+    "description": "Title placeholder of a context row in the Improve sheet when the pinned revision never reached this node, so its title is unknown."
+  },
   "contextLinkedAs": "Linked \"{title}\" as context",
   "@contextLinkedAs": {
     "description": "Snack-bar confirmation after an article was linked as context. {title} is the wiki article title.",
