@@ -167,6 +167,11 @@ const List<String> _knownCsGaps = <String>[
   'notificationsWikiRevised',
   'postAttachedCheckLabel',
   'postAttachedCheckUpdated',
+  // Post-improve-flow ticket 04: the fork editor's attach-back copy,
+  // English-only until the Czech pass.
+  'wikiAttachBackFailed',
+  'wikiAttachBackToPost',
+  'wikiAttachBackToPostReplacing',
   'wikiChangedSinceRead',
   'wikiChangedSinceReadAction',
   'wikiDagHonoredBy',

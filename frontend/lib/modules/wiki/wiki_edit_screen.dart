@@ -9,9 +9,12 @@ import '../../shared/engine/engine_helper.dart';
 import '../../shared/engine_provider.dart';
 import '../../shared/models/wiki_version.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
+import '../../src/core/identity/identity_provider.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/utils/wikilink_parser.dart';
 import '../../shared/widgets/post_preview_widget.dart';
+import '../twitter/post_wiki_context_provider.dart';
+import 'models/wiki_block.dart';
 import 'wiki_article_screen.dart';
 import 'wiki_providers.dart';
 import 'widgets/wiki_wikilink_autocomplete.dart';
@@ -37,32 +40,39 @@ class WikiEditScreen extends ConsumerStatefulWidget {
   /// The article being edited, when known (an existing article or a wikilink
   /// target). Null for a brand-new article whose d-tag derives from the title.
   final WikiArticleRef? article;
+
   /// If this article was created from a post, both should be non-null.
   final String? boundPostId;
   final String? boundPostSnippet;
+
   /// If this edit is a fork of an existing revision (opened from the multiverse
   /// DAG inspector's "Fork this revision" action), the revision being forked.
   final WikiRevision? forkOfRevision;
+
   /// Pre-fills the title field — used when creating a brand-new article from
   /// the wiki home screen's "New article" action or the Add Context sheet,
   /// where the title was already entered; also used when editing an existing
   /// article or forking a specific revision, so the editor doesn't open blank
   /// and silently discard whatever was already there.
   final String? initialTitle;
+
   /// Pre-fills the markdown body — required when editing an existing article's
   /// current revision, or forking a specific DAG node, so the author starts
   /// from the real content instead of an empty editor.
   final String? initialContent;
+
   /// Pre-fills the tags field — the source revision's tags when editing an
   /// existing article or forking, so the fork path ships what the reader
   /// sees rather than silently dropping the source's tags (the backend
   /// only inherits on a nil tags key, which the UI never sends).
   final List<String> initialTags;
+
   /// A passage of the pre-filled content to select when the editor opens
   /// (the suggest-a-fix flow hands over the reader's selection so the
   /// author lands on the exact span to retype). Purely a focus
   /// convenience — no content is derived from it.
   final TextRange? initialSelection;
+
   /// True when opened from a "New article" action rather than an existing
   /// article's edit icon — only affects the submit button's label.
   final bool isNewArticle;
@@ -85,6 +95,11 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
   // Defaults on for a fork: publishing the fork and proposing it back to the original
   // author is the common case this editor exists to make cheap, not a rare extra step.
   bool _alsoPropose = true;
+  // Same default for the post-bound fork's attach-back (post-improve-flow
+  // ticket 04): from an Improve sheet the fork IS the context candidate,
+  // so publishing without attaching would strand it one verb short of the
+  // competition. Kind 30007 makes the attach replace my previous one.
+  bool _alsoAttach = true;
 
   // ── [[ autocomplete state ──────────────────────────────────────────
   // While the caret sits inside a [[...]] span, locally-held articles
@@ -112,8 +127,10 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
     if (selection != null &&
         selection.start >= 0 &&
         selection.end <= _markdownController.text.length) {
-      _markdownController.selection =
-          TextSelection(baseOffset: selection.start, extentOffset: selection.end);
+      _markdownController.selection = TextSelection(
+        baseOffset: selection.start,
+        extentOffset: selection.end,
+      );
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         _scrollSelectionIntoView();
@@ -121,7 +138,9 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
     }
     if (widget.article != null) {
       Future.microtask(
-        () => ref.read(wikiVersionsProvider.notifier).fetchVersions(widget.article!),
+        () => ref
+            .read(wikiVersionsProvider.notifier)
+            .fetchVersions(widget.article!),
       );
     }
   }
@@ -173,8 +192,10 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
       return;
     }
     final TextSelection sel = _markdownController.selection;
-    final ActiveWikilinkSpan? span =
-        activeWikilinkAt(_markdownController.text, sel.extentOffset);
+    final ActiveWikilinkSpan? span = activeWikilinkAt(
+      _markdownController.text,
+      sel.extentOffset,
+    );
     if (span == null) {
       if (_wikilinkSuggestions != null) {
         setState(() => _wikilinkSuggestions = null);
@@ -207,15 +228,20 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
       // was in flight — only apply results still relevant to the
       // current span.
       final ActiveWikilinkSpan? span = activeWikilinkAt(
-          _markdownController.text, _markdownController.selection.extentOffset);
+        _markdownController.text,
+        _markdownController.selection.extentOffset,
+      );
       if (span == null) return;
       final Object? raw = payload['revisions'];
       final List<WikilinkSuggestion> suggestions = raw is List
           ? raw
-              .whereType<Map>()
-              .map((Map item) => WikilinkSuggestion.fromRevision(
-                  WikiRevision.fromWire(item.cast<String, Object?>())))
-              .toList(growable: false)
+                .whereType<Map>()
+                .map(
+                  (Map item) => WikilinkSuggestion.fromRevision(
+                    WikiRevision.fromWire(item.cast<String, Object?>()),
+                  ),
+                )
+                .toList(growable: false)
           : const <WikilinkSuggestion>[];
       setState(() => _wikilinkSuggestions = suggestions);
     } on Exception {
@@ -232,14 +258,15 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
   /// closing brackets.
   void _applyWikilinkSuggestion(WikilinkSuggestion s) {
     final ActiveWikilinkSpan? span = activeWikilinkAt(
-        _markdownController.text, _markdownController.selection.extentOffset);
+      _markdownController.text,
+      _markdownController.selection.extentOffset,
+    );
     if (span == null) return;
     final String text = _markdownController.text;
     final String replacement = s.completion;
     final int start = span.span.start;
     final int end = span.span.end.clamp(start, text.length);
-    final String next =
-        text.replaceRange(start, end, replacement);
+    final String next = text.replaceRange(start, end, replacement);
     _markdownController.value = _markdownController.value.copyWith(
       text: next,
       selection: TextSelection.collapsed(offset: start + replacement.length),
@@ -247,7 +274,10 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
     setState(() => _wikilinkSuggestions = null);
   }
 
-  Future<void> _submit(BuildContext context, WikiEditController controller) async {
+  Future<void> _submit(
+    BuildContext context,
+    WikiEditController controller,
+  ) async {
     // Captured before the awaits: snackbars after a failure read the
     // strings from the same frame either way.
     final AppLocalizations l10n = AppLocalizations.of(context);
@@ -265,8 +295,8 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
           markdown: _markdownController.text,
           tags: _selectedTags,
         );
-        final Map<String, Object?>? rev =
-            (result['revision'] as Map?)?.cast<String, Object?>();
+        final Map<String, Object?>? rev = (result['revision'] as Map?)
+            ?.cast<String, Object?>();
         if (rev != null) {
           resolvedArticle = WikiArticleRef.fromRevision(
             WikiRevision.fromWire(rev),
@@ -288,12 +318,50 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
           // pre-filling initialTags is what preserves the source's tags.)
           tags: _selectedTags,
         );
-        final Map<String, Object?>? rev =
-            (result['revision'] as Map?)?.cast<String, Object?>();
+        final Map<String, Object?>? rev = (result['revision'] as Map?)
+            ?.cast<String, Object?>();
         if (rev != null) {
           resolvedArticle = WikiArticleRef.fromRevision(
             WikiRevision.fromWire(rev),
           );
+        }
+
+        // The post-bound fork's second optional step (post-improve-flow
+        // ticket 04): the fork published from a post's Improve sheet is a
+        // context candidate, so attach it back as the caller's own context.
+        // Named partial success on failure - the fork exists either way,
+        // submitFromPost's own attach handling, made visible.
+        if (_alsoAttach && isFork && widget.boundPostId != null) {
+          final String? newRevId = (result['revision'] as Map?)?['id']
+              ?.toString();
+          if (newRevId != null && newRevId.isNotEmpty) {
+            try {
+              await EngineHelper.sendCommand(
+                engine: ref.read(engineProvider),
+                module: BackendEndpoints.postModule,
+                operation: BackendEndpoints.postAttachWikiContext,
+                payload: <String, Object?>{
+                  'postId': widget.boundPostId,
+                  'authorPubkey':
+                      (result['revision'] as Map?)?['authorPubkey']
+                          ?.toString() ??
+                      '',
+                  'dTag': widget.forkOfRevision!.dTag,
+                  'revisionId': newRevId,
+                },
+              );
+              ref.invalidate(postWikiContextProvider(widget.boundPostId!));
+            } on Exception catch (e) {
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(l10n.wikiAttachBackFailed('$e')),
+                    backgroundColor: HyfaeColors.red,
+                  ),
+                );
+              }
+            }
+          }
         }
 
         // The fork above already published unconditionally under the caller's
@@ -301,8 +369,8 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
         // the original author to review and adopt it. Best-effort: a failed
         // proposal must not read as a failed publish (the fork exists).
         if (_alsoPropose && isFork) {
-          final String? proposedId =
-              (result['revision'] as Map?)?['id']?.toString();
+          final String? proposedId = (result['revision'] as Map?)?['id']
+              ?.toString();
           if (proposedId != null && proposedId.isNotEmpty) {
             try {
               await controller.proposeMerge(
@@ -315,9 +383,9 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
               if (context.mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
-                    content: Text(
-                        l10n.wikiProposalFailed('$e')),
-                    backgroundColor: HyfaeColors.red),
+                    content: Text(l10n.wikiProposalFailed('$e')),
+                    backgroundColor: HyfaeColors.red,
+                  ),
                 );
               }
             }
@@ -328,8 +396,9 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-            content: Text(l10n.wikiPublishFailed('$e')),
-            backgroundColor: HyfaeColors.red),
+          content: Text(l10n.wikiPublishFailed('$e')),
+          backgroundColor: HyfaeColors.red,
+        ),
       );
       return;
     }
@@ -342,7 +411,8 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
     }
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(
-          builder: (_) => WikiArticleScreen(article: resolvedArticle!)),
+        builder: (_) => WikiArticleScreen(article: resolvedArticle!),
+      ),
     );
   }
 
@@ -353,10 +423,12 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
     final String text = v.text;
 
     final String before = text.substring(0, sel.start < 0 ? 0 : sel.start);
-    final String selected =
-        sel.isValid ? text.substring(sel.start, sel.end) : '';
-    final String after =
-        sel.isValid ? text.substring(sel.end) : text.substring(sel.start < 0 ? 0 : sel.start);
+    final String selected = sel.isValid
+        ? text.substring(sel.start, sel.end)
+        : '';
+    final String after = sel.isValid
+        ? text.substring(sel.end)
+        : text.substring(sel.start < 0 ? 0 : sel.start);
 
     final String replacement = '$prefix$selected$suffix';
     final int newCursor = before.length + replacement.length;
@@ -367,11 +439,23 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
     );
   }
 
+  /// Whether the viewer's own attachment already sits on the bound post
+  /// (ticket 04's replace-aware wording): one slot per attacher, so any
+  /// new attach replaces it, and the copy says that in plain words.
+  bool get _myPriorAttachment {
+    final String? boundPostId = widget.boundPostId;
+    if (boundPostId == null) return false;
+    final String? me = ref.watch(identityProvider).value?['pubkey'] as String?;
+    if (me == null) return false;
+    return (ref.watch(postWikiContextProvider(boundPostId)).value ??
+            const <WikiBlock>[])
+        .any((b) => b.attacher == me);
+  }
+
   @override
   Widget build(BuildContext context) {
     final bool saving = ref.watch(wikiEditProvider);
-    final WikiEditController controller =
-        ref.read(wikiEditProvider.notifier);
+    final WikiEditController controller = ref.read(wikiEditProvider.notifier);
 
     final List<WikiVersion> pendingVersions = ref.watch(wikiVersionsProvider);
     final AppLocalizations l10n = AppLocalizations.of(context);
@@ -390,13 +474,17 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
                     SnackBar(
                       content: Text(
                         l10n.wikiPendingVersionsFromNetwork(
-                            pendingVersions.length),
+                          pendingVersions.length,
+                        ),
                       ),
                     ),
                   );
                 },
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
                   decoration: BoxDecoration(
                     color: HyfaeColors.amber.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(12),
@@ -405,13 +493,18 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
-                      const Icon(Icons.people_outline,
-                          size: 14, color: HyfaeColors.amber),
+                      const Icon(
+                        Icons.people_outline,
+                        size: 14,
+                        color: HyfaeColors.amber,
+                      ),
                       const SizedBox(width: 4),
                       Text(
                         l10n.wikiPendingCount(pendingVersions.length),
                         style: const TextStyle(
-                            color: HyfaeColors.amber, fontSize: 11),
+                          color: HyfaeColors.amber,
+                          fontSize: 11,
+                        ),
                       ),
                     ],
                   ),
@@ -452,13 +545,18 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
                       suffixIcon: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: <Widget>[
-                          const Icon(Icons.people_outline,
-                              size: 14, color: HyfaeColors.textDim),
+                          const Icon(
+                            Icons.people_outline,
+                            size: 14,
+                            color: HyfaeColors.textDim,
+                          ),
                           const SizedBox(width: 4),
                           Text(
                             l10n.wikiContributorsCount(pendingVersions.length),
                             style: const TextStyle(
-                                color: HyfaeColors.textDim, fontSize: 10),
+                              color: HyfaeColors.textDim,
+                              fontSize: 10,
+                            ),
                           ),
                           const SizedBox(width: 12),
                         ],
@@ -468,19 +566,26 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
                   if (widget.boundPostId != null) ...<Widget>[
                     const SizedBox(height: 8),
                     Container(
-                      padding:
-                          const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
                       decoration: BoxDecoration(
                         color: HyfaeColors.accentGlow,
                         borderRadius: BorderRadius.circular(6),
-                        border:
-                            Border.all(color: HyfaeColors.accentDim, width: 0.5),
+                        border: Border.all(
+                          color: HyfaeColors.accentDim,
+                          width: 0.5,
+                        ),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: <Widget>[
-                          const Icon(Icons.link,
-                              size: 12, color: HyfaeColors.accent),
+                          const Icon(
+                            Icons.link,
+                            size: 12,
+                            color: HyfaeColors.accent,
+                          ),
                           const SizedBox(width: 4),
                           Text(
                             l10n.wikiBoundToPost(widget.boundPostId!),
@@ -508,15 +613,40 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
               const SizedBox(height: 8),
               CheckboxListTile(
                 value: _alsoPropose,
-                onChanged: (bool? value) => setState(() => _alsoPropose = value ?? false),
+                onChanged: (bool? value) =>
+                    setState(() => _alsoPropose = value ?? false),
                 contentPadding: EdgeInsets.zero,
                 dense: true,
                 controlAffinity: ListTileControlAffinity.leading,
                 title: Text(
                   l10n.wikiAlsoProposeToAuthor,
-                  style: const TextStyle(color: HyfaeColors.textDim, fontSize: 12),
+                  style: HyfaeText.bodySmall.copyWith(
+                    color: HyfaeColors.textDim,
+                  ),
                 ),
               ),
+              // The attach-back toggle (post-improve-flow ticket 04): only a
+              // fork FROM a post has a post to attach back to. The replace
+              // wording appears exactly when the viewer attached one before
+              // - kind 30007 replaces it, so the toggle says so in plain
+              // words rather than hiding the consequence.
+              if (widget.boundPostId != null)
+                CheckboxListTile(
+                  value: _alsoAttach,
+                  onChanged: (bool? value) =>
+                      setState(() => _alsoAttach = value ?? false),
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  title: Text(
+                    _myPriorAttachment
+                        ? l10n.wikiAttachBackToPostReplacing
+                        : l10n.wikiAttachBackToPost,
+                    style: HyfaeText.bodySmall.copyWith(
+                      color: HyfaeColors.textDim,
+                    ),
+                  ),
+                ),
             ],
 
             const SizedBox(height: 8),
@@ -528,8 +658,7 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
             // normalizeTags rules) so the wire never surprises the editor.
             Row(
               children: <Widget>[
-                Icon(Icons.sell_outlined,
-                    size: 14, color: HyfaeColors.textDim),
+                Icon(Icons.sell_outlined, size: 14, color: HyfaeColors.textDim),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Wrap(
@@ -538,8 +667,10 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
                     children: <Widget>[
                       for (final String tag in _selectedTags)
                         InputChip(
-                          label: Text(tag,
-                              style: const TextStyle(fontSize: 11)),
+                          label: Text(
+                            tag,
+                            style: const TextStyle(fontSize: 11),
+                          ),
                           visualDensity: VisualDensity.compact,
                           onDeleted: () =>
                               setState(() => _selectedTags.remove(tag)),
@@ -553,7 +684,9 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
                           decoration: InputDecoration(
                             hintText: l10n.wikiTagsHint,
                             hintStyle: const TextStyle(
-                                color: HyfaeColors.textMuted, fontSize: 11),
+                              color: HyfaeColors.textMuted,
+                              fontSize: 11,
+                            ),
                             isDense: true,
                             border: InputBorder.none,
                           ),
@@ -678,7 +811,9 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
                                   ),
                                 )
                               : MarkdownBody(
-                                  data: preprocessWikilinks(_markdownController.text),
+                                  data: preprocessWikilinks(
+                                    _markdownController.text,
+                                  ),
                                   styleSheet: MarkdownStyleSheet(
                                     p: const TextStyle(
                                       color: HyfaeColors.textDim,
@@ -710,14 +845,28 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
               WikilinkAutocompleteOverlay(
                 suggestions: _wikilinkSuggestions!,
                 onSelected: _applyWikilinkSuggestion,
-                onDismissed: () =>
-                    setState(() => _wikilinkSuggestions = null),
+                onDismissed: () => setState(() => _wikilinkSuggestions = null),
               ),
 
             // ── Submit ─────────────────────────────────────────────────
             // No self-rating step here: rating your own contribution doesn't fit the
             // WoT model (trust scores come from other people's evaluations of you),
             // unlike rating someone else's post/comment elsewhere in the app.
+            // The new-from-post path attaches on publish (submitFromPost): the
+            // same replace sentence the fork toggle carries appears here in
+            // plain words too - one wording for one truth (ticket 04).
+            if (widget.isNewArticle &&
+                widget.boundPostId != null &&
+                _myPriorAttachment)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  l10n.improveReplaceSentence,
+                  style: HyfaeText.caption.copyWith(
+                    color: HyfaeTokens.textSecondary,
+                  ),
+                ),
+              ),
             Align(
               alignment: Alignment.centerRight,
               child: FilledButton.icon(
@@ -732,11 +881,11 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
                 label: Text(
                   widget.forkOfRevision != null
                       ? (_alsoPropose
-                          ? l10n.wikiPublishAndPropose
-                          : l10n.wikiPublishFork)
+                            ? l10n.wikiPublishAndPropose
+                            : l10n.wikiPublishFork)
                       : widget.isNewArticle
-                          ? l10n.wikiPublishArticle
-                          : l10n.wikiSaveEdit,
+                      ? l10n.wikiPublishArticle
+                      : l10n.wikiSaveEdit,
                 ),
               ),
             ),

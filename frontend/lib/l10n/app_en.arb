@@ -3176,6 +3176,23 @@
   "@wikiAlsoProposeToAuthor": {
     "description": "Checkbox in the fork editor: also send a merge request asking the original author to adopt the fork."
   },
+  "wikiAttachBackToPost": "Attach as my context on the post",
+  "@wikiAttachBackToPost": {
+    "description": "Checkbox in the fork editor when the fork came from a post (post-improve-flow ticket 04): attach the published fork as the viewer''s own context on that post. Note the ICU-escaped apostrophe ('' renders as one quote)."
+  },
+  "wikiAttachBackToPostReplacing": "Attach as my context on the post (replaces my previous one)",
+  "@wikiAttachBackToPostReplacing": {
+    "description": "Same checkbox as wikiAttachBackToPost, with the replace wording the one-slot rule makes true when the viewer already attached a context to this post. Note the ICU-escaped apostrophe ('' renders as one quote)."
+  },
+  "wikiAttachBackFailed": "Published, but attaching it back to the post failed: {error}",
+  "@wikiAttachBackFailed": {
+    "description": "Snack-bar after a post-bound fork published but the attach-back step failed - a named partial success, never an error implying the publish was lost (wikiProposalFailed''s shape). Note the ICU-escaped apostrophe ('' renders as one quote).",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
   "wikiEditMode": "Edit",
   "@wikiEditMode": {
     "description": "Label of the editor's Edit toggle chip."
