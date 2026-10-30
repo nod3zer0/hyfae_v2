@@ -9,7 +9,6 @@ import '../../modules/trust/rating_service.dart';
 import '../../modules/twitter/feed_tuning_provider.dart';
 import '../../modules/twitter/interest_profile_provider.dart';
 import '../../modules/twitter/twitter_post_screen.dart';
-import '../../modules/wiki/wiki_edit_screen.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../engine/engine_helper.dart';
 import '../engine_provider.dart';
@@ -18,16 +17,17 @@ import '../models/trust_compass_result.dart';
 import '../theme/app_theme.dart';
 import 'compass_grid.dart';
 import 'compass_toggle_button.dart';
+import 'improve_sheet.dart';
 
 /// A rating below this quality is treated as a clear enough signal to offer
-/// escalating the content to a wiki article — an arbitrary but reasonable default.
+/// improving the content through the wiki - an arbitrary but reasonable default.
 const double lowQualityThreshold = 0.3;
 
 /// The shared rate/escalate/repost behavior every content item (post, reply, quote)
 /// needs — previously duplicated across `TwitterPostCard` and `twitter_post_screen.dart`.
 /// A widget mixing this in provides [ratingSubject]; everything else (compass state,
-/// submitting a rating, the low-quality/disagree nudges, wiki escalation, reposting) is
-/// shared code.
+/// submitting a rating, the low-quality/disagree nudges and their Improve-sheet
+/// route, reposting) is shared code.
 mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   bool showCompass = false;
   double compassX = 0.0;
@@ -169,7 +169,16 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
             ),
             if (lowQuality)
               TextButton(
-                onPressed: openWikiEscalation,
+                // Post-improve-flow 05: the nudge routes to the same
+                // Improve sheet the card's one verb opens - the sheet
+                // itself is the linked-article routing, not a special
+                // branch here.
+                onPressed: () => ImproveSheet.show(
+                  context,
+                  postId: ratingSubject.id,
+                  targetNickname: ratingSubject.author.nickname ?? 'anon',
+                  targetContent: ratingSubject.content,
+                ),
                 child: Text(l10n.ratingNudgeImprove),
               ),
             if (disagree)
@@ -178,24 +187,6 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
                 child: Text(l10n.ratingNudgeReply),
               ),
           ],
-        ),
-      ),
-    );
-  }
-
-  void openWikiEscalation() {
-    final String content = ratingSubject.content.trim();
-    final String derivedTitle = content.length > 60
-        ? '${content.substring(0, 60)}...'
-        : content;
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => WikiEditScreen(
-          boundPostId: ratingSubject.id,
-          boundPostSnippet: content,
-          initialTitle: derivedTitle,
-          initialContent: '> $content\n\n',
-          isNewArticle: true,
         ),
       ),
     );
@@ -295,8 +286,9 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
               children: [
                 Text(
                   AppLocalizations.of(ctx).quoteDialogTitle,
-                  style: HyfaeText.heading
-                      .copyWith(fontWeight: FontWeight.w600),
+                  style: HyfaeText.heading.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
                 const SizedBox(height: HyfaeTokens.space2),
                 Container(
@@ -341,8 +333,12 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
                     y: intentY,
                     size: 160,
                     axisLabels: CompassAxisLabels(
-                      highQuality: AppLocalizations.of(ctx).compassAxisHighQuality,
-                      lowQuality: AppLocalizations.of(ctx).compassAxisLowQuality,
+                      highQuality: AppLocalizations.of(
+                        ctx,
+                      ).compassAxisHighQuality,
+                      lowQuality: AppLocalizations.of(
+                        ctx,
+                      ).compassAxisLowQuality,
                       disagree: AppLocalizations.of(ctx).compassAxisDisagree,
                       agree: AppLocalizations.of(ctx).compassAxisAgree,
                     ),

@@ -208,76 +208,6 @@
   "@menuLogOutSubtitle": {
     "description": "Subtitle of the log-out entry in the menu sheet. Since multi-account ticket 04 the gate it lands on is the account list: one motion on every device, and on a device holding several accounts that motion IS the switch - so the words say where it lands, not a count. The data facts (the key stays, nothing is deleted) belong to the confirm dialog, whose copy this must not pre-empt."
   },
-  "addContextTitle": "Add Context",
-  "@addContextTitle": {
-    "description": "Title of the Add Context sheet (attach wiki context or a note to a post)."
-  },
-  "addContextTabLink": "Link Article",
-  "@addContextTabLink": {
-    "description": "Tab label in the Add Context sheet: link an existing wiki article."
-  },
-  "addContextTabNew": "New Article",
-  "@addContextTabNew": {
-    "description": "Tab label in the Add Context sheet: create a new wiki article seeded from the post."
-  },
-  "addContextTabNote": "Write Note",
-  "@addContextTabNote": {
-    "description": "Tab label in the Add Context sheet: write a plain-text context note."
-  },
-  "addContextSearchHint": "Search wiki articles…",
-  "@addContextSearchHint": {
-    "description": "Input hint of the article search field in the Add Context sheet."
-  },
-  "addContextNoArticles": "No articles found",
-  "@addContextNoArticles": {
-    "description": "Empty state of the article search results in the Add Context sheet."
-  },
-  "addContextSelectArticle": "Select an article",
-  "@addContextSelectArticle": {
-    "description": "Disabled-state label of the attach button in the Add Context sheet when no article is selected."
-  },
-  "addContextOpenArticle": "Open \"{title}\"",
-  "@addContextOpenArticle": {
-    "description": "Label of the attach button when the selected article is already attached to this post; it opens the existing attachment instead. {title} is the wiki article title.",
-    "placeholders": {
-      "title": {
-        "type": "String"
-      }
-    }
-  },
-  "addContextAttachArticle": "Attach \"{title}\"",
-  "@addContextAttachArticle": {
-    "description": "Label of the attach button in the Add Context sheet once an article is selected. {title} is the wiki article title.",
-    "placeholders": {
-      "title": {
-        "type": "String"
-      }
-    }
-  },
-  "addContextNewArticleIntro": "Draft a new wiki article seeded from this post — you''ll write the full article next.",
-  "@addContextNewArticleIntro": {
-    "description": "Intro text of the New Article tab in the Add Context sheet. Note the ICU-escaped apostrophe ('' renders as one quote)."
-  },
-  "addContextArticleTitleHint": "Article title",
-  "@addContextArticleTitleHint": {
-    "description": "Input hint of the new article's title field in the Add Context sheet."
-  },
-  "addContextContinueToEditor": "Continue to editor",
-  "@addContextContinueToEditor": {
-    "description": "Button opening the wiki editor with the seeded article in the Add Context sheet."
-  },
-  "addContextNoteIntro": "Add a short context note directly to this post.",
-  "@addContextNoteIntro": {
-    "description": "Intro text of the Write Note tab in the Add Context sheet."
-  },
-  "addContextNoteHint": "Provide missing context, citations, or clarification…",
-  "@addContextNoteHint": {
-    "description": "Input hint of the context-note field in the Add Context sheet."
-  },
-  "addContextSubmitNote": "Submit Note",
-  "@addContextSubmitNote": {
-    "description": "Button submitting the context note in the Add Context sheet."
-  },
   "improveSheetTitle": "Improve this post",
   "@improveSheetTitle": {
     "description": "Title of the Improve sheet (post-improve-flow ticket 03): the one place a post''s wiki escalation lives."
@@ -369,10 +299,6 @@
       }
     }
   },
-  "contextNoteAdded": "Context note added",
-  "@contextNoteAdded": {
-    "description": "Snack-bar confirmation after a context note was added to a post."
-  },
   "compassAxisHighQuality": "High quality",
   "@compassAxisHighQuality": {
     "description": "Top axis label of the two-axis rating compass grid."
@@ -397,22 +323,9 @@
   "@compassToggleRate": {
     "description": "Label of the compass toggle button when no rating intent is set."
   },
-  "contextNoteFailed": "Context note not added: {error}",
-  "@contextNoteFailed": {
-    "description": "Snack-bar failure message when a context note could not be added to a post.",
-    "placeholders": {
-      "error": {
-        "type": "String"
-      }
-    }
-  },
   "rateThisContent": "Rate this content",
   "@rateThisContent": {
     "description": "Header of the two-axis compass rating sheet."
-  },
-  "attachWikiContext": "Attach Federated Wiki Context",
-  "@attachWikiContext": {
-    "description": "Button in the compass rating sheet that opens the Add Context sheet."
   },
   "submitRating": "Submit Rating",
   "@submitRating": {
@@ -657,10 +570,6 @@
   "postActionImprove": "Improve",
   "@postActionImprove": {
     "description": "Post-card action button that escalates the post into the wiki editor."
-  },
-  "postActionContext": "Context",
-  "@postActionContext": {
-    "description": "Post-card action button that opens the add-context sheet (community notes)."
   },
   "postActionTags": "Tags",
   "@postActionTags": {

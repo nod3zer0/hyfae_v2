@@ -21,7 +21,7 @@ import '../../../shared/providers/post_labels_provider.dart';
 import '../../../shared/providers/tag_counts_provider.dart';
 import '../../../shared/theme/app_theme.dart';
 import '../../../shared/widgets/action_button.dart';
-import '../../../shared/widgets/add_context_sheet.dart';
+import '../../../shared/widgets/improve_sheet.dart';
 import '../../../shared/widgets/relative_timestamp.dart';
 import 'moderation_sheet.dart';
 import 'tag_repair_sheet.dart';
@@ -948,8 +948,8 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                   top: BorderSide(color: HyfaeTokens.outline, width: 0.5),
                 ),
               ),
-              // A Wrap, not a horizontally scrolling Row. Six labeled
-              // actions never fit a phone, and a scroll viewport of
+              // A Wrap, not a horizontally scrolling Row. A strip of
+              // labeled actions never fits a phone, and a scroll viewport of
               // fixed-width children cuts WHICHEVER button straddles the
               // card edge - at rest, at every width, with no fade to
               // explain it. At 280 the screenshot showed "Imp" for
@@ -974,28 +974,24 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                     label: l10n.postActionThread(_groupReplyCount),
                     onPressed: navigateToThread,
                   ),
-                  // Improve — always visible, jumps straight into the wiki editor
+                  // Improve — always visible, opens the post's context
+                  // arena (post-improve-flow 05: the one verb; the old Add
+                  // Context sheet's motions live inside it).
                   ActionButton(
                     icon: Icons.auto_fix_high_outlined,
                     label: l10n.postActionImprove,
-                    onPressed: openWikiEscalation,
+                    onPressed: () => ImproveSheet.show(
+                      context,
+                      postId: widget.post.id,
+                      targetNickname: widget.post.author.nickname ?? 'anon',
+                      targetContent: widget.post.content,
+                    ),
                   ),
                   // Quote/Repost
                   ActionButton(
                     icon: Icons.repeat,
                     label: '$_groupRepostCount',
                     onPressed: showQuoteDialog,
-                  ),
-                  // Add Context
-                  ActionButton(
-                    icon: Icons.add_comment_outlined,
-                    label: l10n.postActionContext,
-                    onPressed: () => AddContextSheet.show(
-                      context,
-                      postId: widget.post.id,
-                      targetNickname: widget.post.author.nickname ?? 'anon',
-                      targetContent: widget.post.content,
-                    ),
                   ),
                   // Tag Repair
                   ActionButton(
