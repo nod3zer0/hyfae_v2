@@ -1617,8 +1617,70 @@ func standPump(
 					connRef.ForgetIdle(id)
 				}
 			}
+		} else if len(kinds) > 0 && dialed != nil && len(dialed()) == 0 {
+			// The stand came up with zero live subscriptions: every relay
+			// the plan named failed its dial (the browser tier's cold boot
+			// before the network is up, a VPN flap, the whole fleet down
+			// for the night). Nothing else ever retries this state — the
+			// liveness re-stand only covers legs a subscription STOOD, and
+			// the replan triggers (pins, follows, convergence gains) all
+			// need a live relay to fire — so without the timer the pump
+			// sits poll-only until the next app restart, which is how a
+			// transient boot failure becomes a session-permanent dead
+			// feed. A stand that reached at least one relay is not this
+			// case: its own legs re-stand through the liveness ladder.
+			go restandDeadPump(gen, doneRef)
 		}
 	}()
+}
+
+// pumpRestandPeriod is how long a pump that stood with zero live
+// subscriptions waits before asking for a replan. It is a plain period,
+// not a backoff ladder: each retry is a full replan whose stand arms the
+// next wait only if it dies the same way, so the ladder would live
+// across standPump invocations with no owner. Thirty seconds bounds a
+// persistently dead fleet at two dial fan-outs a minute — the same
+// cadence class as the subscription liveness ladder's ceiling and
+// replanQuietPeriod — while a pool that recovers (browser tab network
+// up a second late) is caught on the first tick. A var so tests can
+// shorten it; the debouncer's quiet seam is the same shape.
+var pumpRestandPeriod = 30 * time.Second
+
+// pumpRestandReplan is what the dead-pump retry fires; production wires
+// it to replanNetPump, and a test stands its own harness pump instead —
+// the same seam shape as pumpReplanDebouncer.replan. Assigned in init
+// rather than at the declaration: the direct form closes a compile-time
+// initialization cycle (pumpRestandReplan -> replanNetPump -> standPump
+// -> restandDeadPump -> pumpRestandReplan).
+var pumpRestandReplan func()
+
+func init() { pumpRestandReplan = replanNetPump }
+
+// restandDeadPump retries a pump stand that came up with zero live
+// subscriptions (see standPump's failure branch for why nothing else
+// would). One timer, one replan, exit: if the replanned stand dies the
+// same way, its own failure path arms the next wait, so retries chain
+// through the stands rather than loop here. The supersession check is
+// the same one standPump makes: any replan that ran while we waited —
+// a pin, a follow, a convergence gain, the previous dead stand's own
+// retry — moved pumpGen past our gen, and that stand owns its own
+// retry; firing ours anyway would tear its pump right back down.
+func restandDeadPump(gen uint64, done chan struct{}) {
+	t := time.NewTimer(pumpRestandPeriod)
+	defer t.Stop()
+	select {
+	case <-done:
+		return
+	case <-t.C:
+	}
+	pumpMu.Lock()
+	superseded := gen != pumpGen
+	pumpMu.Unlock()
+	if superseded {
+		return
+	}
+	log.Printf("ingestion pump stood with no live relays; re-planning (dead-fleet retry)")
+	pumpRestandReplan()
 }
 
 // engineConfigSpec is InitEngine's configuration wire shape. SealedKey
