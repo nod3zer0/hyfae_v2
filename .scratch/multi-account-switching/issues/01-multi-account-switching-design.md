@@ -1,7 +1,7 @@
 # 01: Switching accounts on one device - design before code
 
 Type: research
-Status: resolved 2026-10-29 - owner decisions in, burndown is 02-04
+Status: resolved 2026-10-29 - owner decisions in; burndown 02-04 all resolved 2026-10-30
 Blocked by: —
 ADR: 0037 (one identity per boot), 0040 (key storage tiers)
 
