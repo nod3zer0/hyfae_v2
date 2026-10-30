@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../engine_provider.dart';
 import '../engine/engine_helper.dart';
+import 'swarm_provider.dart';
 import '../models/post.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../../src/core/ffi/hyfae_engine.dart';
@@ -17,13 +18,26 @@ import '../../src/core/ffi/media_bytes_seam.dart';
 /// priority walk (local store, then P2P sources, then HTTP fallback), every
 /// fetched byte sha256-verified — instead of raw urls only.
 final mediaPlaneProvider = Provider<MediaPlane>((ref) {
-  return MediaPlane(ref.read(engineProvider));
+  return MediaPlane(
+    ref.read(engineProvider),
+    // A successful put lands in the local media cache the cached-media
+    // screen lists (swarm.media.cached), so the list must re-query instead
+    // of waiting for an app restart (live-app-fixes ticket 03). The backend
+    // emits no push event for cache changes, so the mutation invalidates.
+    onCachedMediaChanged: () => ref.invalidate(swarmCachedMediaProvider),
+  );
 });
 
 class MediaPlane {
-  MediaPlane(this._engine);
+  MediaPlane(this._engine, {void Function()? onCachedMediaChanged})
+      : _onCachedMediaChanged = onCachedMediaChanged;
 
   final HyfaeEngine _engine;
+
+  /// Fires after a successful [put] — wired by [mediaPlaneProvider] to
+  /// invalidate the cached-media list; null in tests that have no
+  /// ProviderContainer.
+  final void Function()? _onCachedMediaChanged;
 
   /// Bytes already read for a resolved attachment, by cid-or-sha,
   /// evicted oldest-first at [resolvedMediaCacheMaxBytes]. This is not
@@ -63,6 +77,7 @@ class MediaPlane {
     if (cid.isEmpty || sha256.isEmpty) {
       throw Exception('media.put returned no attachment identity');
     }
+    _onCachedMediaChanged?.call();
     return MediaAttachment(cid: cid, sha256: sha256, mimeType: mimeType);
   }
 
