@@ -17,36 +17,42 @@ infrastructure" gap already flagged there.
 
 ## Current state vs. vision (gap analysis)
 
-**Tag/topic is a silo, not an anchor.** Stream hashtags live in `pkg/twitter`
-against the `tag`/`post_tag` tables (`schema.sql:193-206`). Wiki articles are
-keyed by a `d`-tag slug (`pkg/wiki/events.go:180-186`, `NormalizeSlug`),
+**Tag/topic is a silo, not an anchor.** Stream hashtags live in `pkg/v3/modules/post`
+(the pre-v3 `pkg/twitter` and its `tag`/`post_tag` tables were retired —
+ADR 0040; the silo shape survived the port). Wiki articles are
+keyed by a `d`-tag slug (`pkg/v3/modules/wiki/wiki.go`, `NormalizeSlug`),
 independent of the `tag` table. Reddit "communities" are a separate hardcoded
-string set (`pkg/reddit/reddit.go`, `communitiesList` returns `["hyfae_dev"]`).
+string set (`pkg/v3/modules/community`; pre-v3 `pkg/reddit` had
+`communitiesList` returning `["hyfae_dev"]`).
 None of the three identifiers point at a shared entity today.
 
 **Wiki fork/merge is already close to the target shape — reuse it, don't
 rebuild it.** `WikiArticle.ForkOf`/`DeferOf` are built from paired `e`/`a` tags
-with `"fork"`/`"defer"` markers (`pkg/wiki/events.go:76-90`), and
+with `"fork"`/`"defer"` markers (now `pkg/v3/modules/wiki`; pre-v3
+`pkg/wiki/events.go` retired), and
 `WikiMergeRequest` carries `BaseEventID`/`ProposedEventID` as a real revision
-edge (`events.go:239-249`), resolved via NIP-25 reactions. This is exactly the
+edge, resolved via NIP-25 reactions. This is exactly the
 FORK/REVISE edge shape the graph model needs — it's isolated from the
 stream/market graph, not architecturally wrong.
 
-**Reply model exists twice, both usable.** `pkg/comment` is a generic NIP-22
-annotate-any-event primitive (root `E/K/P` + parent `e/p`, `comment.go:18-70`),
+**Reply model exists twice, both usable.** `pkg/v3/modules/comment` is a generic NIP-22
+annotate-any-event primitive (root `E/K/P` + parent `e/p`),
 reusable for both stream and wiki discussion. `pkg/v3/network.Note.ReplyTo`
 (`note.go:15-19`) is a second, network-layer-local shape. No `CITES` relation
 exists anywhere yet — needed for the refinement/debate tier.
 
-**Market/bazaar are stubs with no cross-links.** `bazaar.go` returns hardcoded
-dummy JSON; `market.go`'s `orderComplete` returns `nil, nil`. Neither
+**Market/bazaar were stubs with no cross-links** (pre-v3 `bazaar.go` returned hardcoded
+dummy JSON and `market.go`'s `orderComplete` returned `nil, nil`; both were
+retired with the pre-v3 tree — ADR 0040 — and `pkg/v3/modules/bazaar` is the
+surface this gap analysis now applies to). Neither
 references `wiki_article`, `post`, or `tag`. Already flagged in
 product-vision.md as using an "ad hoc hardcoded" trust label disconnected from
 the real WoT/wiki engine — this is the same root cause.
 
-**Storage has no unified graph substrate.** `schema.sql` has ~35
-feature-specific tables; the only generic edge-like table is `relationship`
-(node-to-node). `post_wiki_context` (`schema.sql:384-467`) already links
+**Storage has no unified graph substrate.** The v3 schema
+(`pkg/v3/repository/sql/schema.sql`) is still feature-specific tables; the
+only generic edge-like table is `follow_edges` (node-to-node — the pre-v3
+`relationship` table's v3 form). `post_wiki_context` already links
 post→wiki and is the closest existing precedent for a generalized edge table.
 
 **WoT scores nodes per-tag, not edges/content — this is the actual missing
@@ -58,8 +64,8 @@ that projects node trust onto graph edge/version selection. That projection
 layer doesn't exist yet.
 
 **Standalone vs. node-backed has a real seam, but at the wrong layer.** The
-`//go:build !nop2p` / `nop2p` split (`pkg/swarm/gateway.go` vs.
-`*_stub.go`) is a compile-time toggle producing a lighter or fuller binary —
+`//go:build !nop2p` / `nop2p` split (`pkg/v3/network/p2p/swarm/gateway.go` vs.
+`service_stub.go`) is a compile-time toggle producing a lighter or fuller binary —
 not a client↔daemon network API. `pkg/v3/network/background.go`'s
 `BackgroundService` set (Subscriber, Healer, Fulfiller, Backfill, Signaler)
 is exactly the daemon-only workload, but nothing today lets a thin mobile
@@ -134,7 +140,7 @@ refinement/debate tier's argument graph (`basis: supports|disputes`).
 
 - [product-vision.md](product-vision.md) — the "three surfaces, one content
   graph" thesis this document gives a concrete graph substrate to.
-- `pkg/wiki/events.go` — existing FORK/REVISE edge shapes to generalize, not
+- `pkg/v3/modules/wiki/wiki.go` — existing FORK/REVISE edge shapes to generalize, not
   replace.
 - `pkg/v3/wot/wot.go` — the per-tag trust engine this reuses as an edge
   filter.

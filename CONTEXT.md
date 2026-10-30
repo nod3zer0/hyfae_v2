@@ -100,10 +100,10 @@ One gift-wrapped, append-only message between exactly two identities (ADR 0025).
 _Avoid_: Chat (the old engine's server-side thread-store model — retired with the old engine); kind-4 plaintext DM conventions
 
 **Wiki**:
-The persistence surface (NIP-54, `pkg/wiki`) — the network's cumulative memory, reached via an argument path (a debate written up as an article) or a reference path (a tip clipped directly from a casual post).
+The persistence surface (NIP-54, `pkg/v3/modules/wiki`) — the network's cumulative memory, reached via an argument path (a debate written up as an article) or a reference path (a tip clipped directly from a casual post).
 
 **Comment**:
-The one relation for discussing or arguing about anything — a post, a wiki article, another comment. Freeform at write time; no stance, source, or for/against structure. One primitive (`pkg/comment`, NIP-22) for every surface, not a separate mechanism per content type.
+The one relation for discussing or arguing about anything — a post, a wiki article, another comment. Freeform at write time; no stance, source, or for/against structure. One primitive (`pkg/v3/modules/comment`, NIP-22) for every surface, not a separate mechanism per content type.
 _Avoid_: Refinement (retired — was a third surface in an earlier, superseded model; discussion is not a tier of its own)
 
 **Community note**:

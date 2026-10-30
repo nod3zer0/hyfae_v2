@@ -32,7 +32,7 @@ Same file, same location, but generated from the module registry rather than han
 
 ### FFI and HTTP both stay; testbench is the third frontend
 
-Confirmed — `cmd/httpapi` costs nothing extra to maintain (same `engine.Handle`/`Subscribe` underneath) and is genuinely useful for dev/testing without the Flutter app.
+Confirmed — `cmd/httpapi` costs nothing extra to maintain (same `engine.Handle`/`Subscribe` underneath) and is genuinely useful for dev/testing without the Flutter app. *(Superseded 2026-10-30 by ADR 0040: `cmd/httpapi` was deleted with the pre-v3 engine it fronted. The reasoning above stays visible; dev/testing without Flutter is now `cmd/hyfsim` plus the module registry's test surface.)*
 
 ### New: remote and multi-device access is a named future direction, not built now
 

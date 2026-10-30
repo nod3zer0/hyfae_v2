@@ -45,8 +45,11 @@ The client half:
 - The module contract's justification is a measurement, not a preference: ADR 0002 records
   1,497/3,454 lines (43%) of substrate duplication across four modules as its motivation.
   This is thesis material, deliberately absent from the assignment text (spec.md §3).
-- Cutover complete — `backend/cmd/hyfae_ffi/engine.go` runs only `pkg/v3`; the old
-  `pkg/engine` tree survives solely in `cmd/httpapi` and `cmd/testbench`.
+- Cutover complete — `backend/cmd/hyfae_ffi/engine.go` runs only `pkg/v3`.
+  (2026-10-30: nothing survives — the old `pkg/engine` tree, `cmd/httpapi` and
+  `cmd/testbench` were all deleted in the v2 retirement, ADR 0040. The earlier
+  wording "survives solely in `cmd/httpapi` and `cmd/testbench`" was already
+  half-wrong: `cmd/testbench` never imported `pkg/engine`.)
 - UI: `frontend/lib/` (27k lines Dart, Riverpod), FFI-only (no sockets in the app).
 
 The protocol half:

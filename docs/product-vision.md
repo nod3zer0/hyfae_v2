@@ -35,7 +35,7 @@ When a contestable claim gets contentious, someone forks it into a
 structured debate: for/against, sources, counter-evidence. This is entered
 manually — a thread doesn't auto-escalate just because it's popular.
 
-### 3. Wiki (federated, NIP-54, `pkg/wiki`)
+### 3. Wiki (federated, NIP-54, `pkg/v3/modules/wiki`)
 
 The persistence layer — the network's memory. Two distinct on-ramps, not one
 linear pipeline:
@@ -51,7 +51,7 @@ linear pipeline:
 
 ## Web of Trust's role: filter, never gate
 
-WoT scores (`pkg/network`, see WoT integration plan) exist to reduce noise
+WoT scores (`pkg/v3/wot`, see WoT integration plan) exist to reduce noise
 and surface people worth listening to within a tier — e.g. ranking replies
 from people you trust on education research higher in a debate about school
 policy. WoT does **not** decide whether content is allowed to move between
@@ -101,8 +101,10 @@ wiki, never any given relay. Relays should be disposable plumbing — fast
 where a conversation is currently happening, forgettable everywhere else.
 Two concrete goals follow:
 
-**Thread-scoped relay convergence.** `pkg/rendezvous`'s existing selector
-(`selector.go`) already does trust-agnostic convergence — a greedy set-cover
+**Thread-scoped relay convergence.** The v3 rendezvous module's existing
+coverage selection (`pkg/v3/modules/rendezvous`; the pre-v3
+`pkg/rendezvous/selector.go` it re-implements was retired — ADR 0040)
+already does trust-agnostic convergence — a greedy set-cover
 picks up to 4 relays that best cover a user's *follow list*, re-evaluated on
 a timer. That's the right primitive aimed at the wrong unit. When a specific
 thread — a refinement-tier debate especially — starts getting active, its
@@ -110,7 +112,7 @@ actual participants (not just "my follows" in general) should converge onto
 a small, shared relay set scoped to that thread, so replies land fast and
 everyone knows where the live conversation is without needing broad relay
 lists. This is a new selection mode alongside the existing per-user one, not
-a replacement — extend `pkg/relay.Manager`'s existing role system
+a replacement — extend `pkg/v3/network/p2p/relay.Manager`'s existing role system
 (`inbox|outbox|general|topic`) with a `thread` role, and adapt the greedy
 set-cover to run against "who's currently replying to event X."
 
@@ -118,8 +120,9 @@ set-cover to run against "who's currently replying to event X."
 data mid-conversation, nothing should be lost and no human should have to
 notice and manually recover. The pieces already exist for a different
 reason: clients keep their own local copy of everything they've seen, and
-`pkg/rendezvous/wantlist.go` already implements a P2P wantlist/gossip
-protocol for backfilling missing content between peers. Relay death should
+the P2P route-gossip protocol (`pkg/v3/network/p2p/swarm/routing.go`,
+`/hyfae/route/1.0.0`; the pre-v3 `wantlist.go` it subsumes was retired —
+ADR 0040) already backfills missing content between peers. Relay death should
 just be another trigger for the same two mechanisms already built —
 re-run thread-relay selection to pick a fresh set, then use wantlist gossip
 (inverted: push rather than pull) to reseed the new relays from whichever
@@ -132,9 +135,9 @@ explicit signal?) needs its own design pass before this is buildable.
 
 ## Trust-weighted flagging (spam, NSFW, moderation)
 
-The kind-1985 NIP-32 label pattern used for wiki endorse/debunk (`pkg/wiki`,
+The kind-1985 NIP-32 label pattern used for wiki endorse/debunk (`pkg/v3/modules/wiki`,
 namespace `hyfae/wiki-endorsement`) has already been independently
-reinvented once more for Twitter tag-repair (`pkg/twitter`, namespace
+reinvented once more for Twitter tag-repair (`pkg/v3/modules/post`, namespace
 `hyfae/tag-repair`) — proof the pattern generalizes, but each use hand-rolls
 its own tag construction/parsing with no shared code, and **neither one
 tallies labels by trust weight** — both are pure storage today. Actual
@@ -146,8 +149,9 @@ e.g. namespace `hyfae/flag`) reusing the proven kind-1985 pattern, extracted
 into shared code rather than hand-rolled a third time — and, critically, the
 WoT-weighted tallying logic that doesn't exist anywhere yet: flags from
 people you trust on the relevant tag/topic apply by default (consistent
-with the direct-trust, per-tag scoring `pkg/network` already does for
-`CalculateOverallWoT`), while flags from people outside your trust graph
+with the direct-trust, per-tag scoring `pkg/v3/wot` already does (the
+subjective-logic engine, ADR 0039; pre-v3 `pkg/network.CalculateOverallWoT`
+is retired), while flags from people outside your trust graph
 surface as a vote others can weigh in on rather than an automatic default.
 This is filter-not-gate applied to moderation — the same rule already
 governing WoT everywhere else in this vision, not a new principle.
@@ -218,7 +222,7 @@ the wiki write-up step" as a first-class design question going forward.
 ## Related
 
 - `features/04-Wiki-Module.md` — implementation status tracker (stale as of
-  2026-06-27; the wiki module has since shipped, see `pkg/wiki`)
+  2026-06-27; the wiki module has since shipped, see `pkg/v3/modules/wiki`)
 - `features/07-Web-of-Trust-Filtering.md` — WoT filtering implementation notes
 - `OVERVIEW.md` — architecture and tech stack
 - [topic-graph-architecture.md](topic-graph-architecture.md) — gives this
