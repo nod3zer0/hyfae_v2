@@ -29,3 +29,12 @@ philosophical question the vision left open. Each piece is a decision:
   article, and who decides the canonical one?
 
 ## Comments
+
+- 2026-10-30: the Improve-routing pieces moved. "Merge-hint when a
+  linked article exists" and "wiki.seedFromPost: wire or delete" are
+  answered inside the post-improve-flow redesign
+  (`.scratch/post-improve-flow/issues/01-improve-sheet-design.md`):
+  Improve opens the context arena (so the hint question becomes the
+  sheet itself), and seedFromPost is the attach-mine prefill - wired.
+  This ticket keeps the contestable/experiential marker and the
+  write-up-friction question.
