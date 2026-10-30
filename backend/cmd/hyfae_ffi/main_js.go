@@ -83,6 +83,27 @@ func init() {
 		}
 		return 0
 	}))
+	// hy_prepare_account (multi-account ticket 03) is the account half of an
+	// init, callable ahead of it: the OPFS database file's name carries the
+	// account's slot key, and the sync access handles the VFS needs must be
+	// opened before hy_init — but which key an unlock opens is only knowable
+	// by opening the envelope. So the worker prepares first (returns the slot
+	// identity as JSON, stashes the answer for the hy_init that follows),
+	// opens the per-account handles, and then boots. Failure is reported
+	// exactly like hy_init's: nonzero, with hy_last_error_json carrying the
+	// reason — a refused account never reaches the store stage at all.
+	global.Set("hy_prepare_account", js.FuncOf(func(_ js.Value, args []js.Value) any {
+		configStr := ""
+		if len(args) > 0 {
+			configStr = args[0].String()
+		}
+		log.Printf("Hyfae account prepare with config: %s", redactedConfigJSON(configStr))
+		out, err := prepareAccountJSON(configStr)
+		if err != nil {
+			return 1
+		}
+		return out
+	}))
 	global.Set("hy_last_error_json", js.FuncOf(func(_ js.Value, _ []js.Value) any {
 		// A JS string, not a malloc'd pointer: GC owns it, which is why
 		// hy_free_string below is a no-op on this build.

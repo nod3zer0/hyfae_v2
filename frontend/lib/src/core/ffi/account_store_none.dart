@@ -10,7 +10,7 @@
 // Returning quietly is accurate on both counts, which is what the seam's
 // doc comments promise; it is not a swallowed write.
 
-Future<void> adoptSealedKey(String hostBlob) async {
+Future<void> adoptSealedKey(String pubkey, String hostBlob) async {
   // The envelope on this tier is whatever the engine already wrote to disk.
   // Nothing to adopt — and the boot request carries no blob for exactly this
   // reason, so no caller can be waiting on a write that did not happen.
@@ -18,4 +18,4 @@ Future<void> adoptSealedKey(String hostBlob) async {
 
 Future<String?> readLegacyMnemonic() async => null;
 
-bool? lastBootKeyPersisted() => null;
+bool? lastBootKeyPersisted(String pubkey) => null;

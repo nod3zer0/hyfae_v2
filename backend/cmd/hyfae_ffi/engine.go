@@ -1673,6 +1673,14 @@ type engineConfigSpec struct {
 	// selector is choose-account, a selector naming nothing is no-such-account,
 	// and both are the gate's cue to show the list rather than a field.
 	AccountPubkey string `json:"accountPubkey"`
+	// Slots is the js tier's account list (multi-account ticket 03): the
+	// picker records the bridge keeps per pubkey in IndexedDB, public halves
+	// only - the chosen slot's envelope crosses separately, as SealedKey,
+	// because a synchronous hy_init cannot await one storage read per record.
+	// Native builds ignore it: the slot directories under DataDir are their
+	// picker, and a config that could restate that list would be a second
+	// source of truth about the same fact.
+	Slots []Slot `json:"slots"`
 	// CreateAccount asks for a brand-new key, sealed under Password. The only
 	// path that generates, and it refuses outright when this device already has
 	// an account (see resolveAccount) rather than replacing it.

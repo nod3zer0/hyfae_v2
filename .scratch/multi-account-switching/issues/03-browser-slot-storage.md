@@ -1,9 +1,56 @@
 # 03: Browser - slot storage in IndexedDB and a per-account OPFS database
 
 Type: task
-Status: open
+Status: resolved 2026-10-30
 Blocked by: 02 (the selector contract this codes against)
 ADR: 0037, 0040
+
+## Resolution
+
+- **Records keyed by pubkey** (`web/hyfae_bridge.js`). The kv store's two
+  singletons became `slot:<pubkey8>` records of the 02 shape
+  (`pubkey8/pubkey/mode/displayName/avatarUrl/envelope`), written through one
+  merge helper so a partial patch (a profile refresh, a re-seal) never blanks
+  the halves it did not bring. A marker slot is a record with no envelope and
+  mode `extension`. Listing answers the public halves only (`slots()`); the
+  envelope crosses exactly once per boot (the init preload) or per write (the
+  sealed packet).
+- **OPFS DB per account** (`web/hyfae_worker.js`): `hyfae_v3-<pubkey8>.db`
+  plus journal/wal, opened after the account is known. That ordering is the
+  ticket's one real design point: the name needs the pubkey8, a create's
+  pubkey8 is unknowable before the engine runs, and OPFS sync handles cannot
+  be opened lazily from inside Go's synchronous VFS. So the boot is now two
+  stages. A new js-only export `hy_prepare_account`
+  (`backend/cmd/hyfae_ffi/identity_js.go`, `main_js.go`) runs the account half
+  (unlock, create, adopt) and names the account; the worker then pre-opens
+  THAT account's handles, sets `dbDsn`, and calls `hy_init`, whose accountFor
+  consumes the staged answer rather than resolving again — the Argon2 open is
+  paid exactly once. A prepare refusal never opened a store, so the failed
+  boot has nothing to clean up.
+- **The model artifact stayed shared**: `static-embedding.hyfm` untouched.
+- **The Dart seam** carries the pubkey its callers already knew:
+  `BootRequest.accountPubkey` → `bridge.init`'s sixth argument;
+  `adoptSealedKey(pubkey, blob)` and `lastBootKeyPersisted(pubkey)` through
+  `account_store_seam/web/none`, with the passphrase-change form and the
+  recovery screen naming their account. The bridge's `keyPersisted` getter
+  became a per-slot map read through `keyPersistedFor` (an unknown name
+  answers null, so the recovery screen's pre-identify call degrades to
+  "question does not arise").
+- **Profile cache**: the engine's self-profile hook publishes a public
+  `{pubkey, displayName, avatarUrl}` global; the worker relays it
+  (`slotProfile` message, flushed after each send and on every pump beat) and
+  the bridge merges it into the record — the picker rows 04 renders can show
+  names without opening anything.
+- **Gap safety**: a stale bridge that sends only a blob gets one synthesized
+  anonymous slot (empty pubkey8, mode local), which the 02 policy opens
+  unasked; wasm and bridge ship from one build, so this is a courtesy, not
+  the contract. `sealedKeyGlobal` widened from the bare blob to the slot
+  packet in the same change that taught the bridge to read it.
+- Verified: `GOOS=js GOARCH=wasm go build -tags nop2p` and the native build,
+  `go test ./cmd/hyfae_ffi`, `node --check` on both web files, `flutter
+  analyze` (clean on touched files), `flutter test` (all green). Ticket 02's
+  `config.slots` field is now consumed on this tier; the native tier still
+  ignores it as documented.
 
 ## Why
 

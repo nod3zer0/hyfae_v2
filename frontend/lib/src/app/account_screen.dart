@@ -172,7 +172,8 @@ class _AccountBodyState extends ConsumerState<_AccountBody> {
         _CompromisedSection(pubkey: state.pubkey),
         const SizedBox(height: HyfaeTokens.space5),
         _ClaimMigrationSection(pubkey: state.pubkey),
-        if (!state.isExtension) const _ChangePassphraseSection(),
+        if (!state.isExtension)
+          _ChangePassphraseSection(pubkey: state.pubkey),
         if (state.legacyPlaintext.isNotEmpty) ...<Widget>[
           const SizedBox(height: HyfaeTokens.space4),
           // Named, and left in place. The engine refuses to read that key and
@@ -547,7 +548,13 @@ class _ClaimMigrationSectionState
 /// already unlocked, because the module verifies it rather than trusting an
 /// unlocked process - a phone left open should not re-key an account on one tap.
 class _ChangePassphraseSection extends ConsumerStatefulWidget {
-  const _ChangePassphraseSection();
+  const _ChangePassphraseSection({required this.pubkey});
+
+  /// Which account a successful change re-sealed. The browser tier's write is
+  /// per account record (multi-account ticket 03), so the "store it back" half
+  /// of a change needs the name, and an unlocked engine opens exactly one — the
+  /// screen cannot be wrong about whose key it changed.
+  final String pubkey;
 
   @override
   ConsumerState<_ChangePassphraseSection> createState() =>
@@ -611,9 +618,11 @@ class _ChangePassphraseSectionState
         final Object? sealed = payload['sealedKey'];
         if (sealed is String && sealed.isNotEmpty) {
           // The browser tier: this module cannot reach IndexedDB from inside a
-          // Go call, so the host that can is handed the bytes. An empty value is
-          // the native tier, which rewrote its own file and returns nothing.
-          await adoptSealedKey(sealed);
+          // Go call, so the host that can is handed the bytes — named by pubkey,
+          // because a browser holding several accounts must not guess which
+          // envelope a passphrase change replaced. An empty value is the native
+          // tier, which rewrote its own file and returns nothing.
+          await adoptSealedKey(widget.pubkey, sealed);
         }
         setState(() {
           _busy = false;

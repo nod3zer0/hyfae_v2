@@ -52,6 +52,7 @@ class BootRequest {
     this.restoreMnemonic,
     this.ncryptsec,
     this.ncryptsecPassword,
+    this.accountPubkey = '',
   });
 
   /// The boot the app attempts on its own initiative: open whatever this
@@ -98,6 +99,13 @@ class BootRequest {
   /// `wrong-passphrase` when it does not open.
   final String? ncryptsecPassword;
 
+  /// Which of this device's accounts an unlock opens — the account picker's
+  /// answer as a full pubkey or its eight-char slot key (multi-account
+  /// ticket 02, wired end-to-end by 03). Empty means "the only one there
+  /// is", the pre-picker shape the gate keeps sending until 04 lands: a
+  /// single-account device must not need to know its own pubkey to boot.
+  final String accountPubkey;
+
   /// The `hy_init` config fields this contributes. Keys are omitted when they
   /// carry nothing, so a plain unlock sends an empty map and the tier's own
   /// storage fields are all the engine sees.
@@ -109,6 +117,7 @@ class BootRequest {
     if (ncryptsec != null && ncryptsec!.isNotEmpty) 'ncryptsec': ncryptsec,
     if (ncryptsecPassword != null && ncryptsecPassword!.isNotEmpty)
       'ncryptsecPassword': ncryptsecPassword,
+    if (accountPubkey.isNotEmpty) 'accountPubkey': accountPubkey,
   };
 
   /// Never a blob and never a password. This type is what a boot logs on its way

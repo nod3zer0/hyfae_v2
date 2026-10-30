@@ -19,14 +19,20 @@ import 'account_store_none.dart'
     if (dart.library.js_interop) 'account_store_web.dart' as impl;
 
 /// Adopts [hostBlob] — the envelope the engine returned in an
-/// `identity.changePassword` response — as this device's account key, on the
-/// tier where the host owns the storage.
+/// `identity.changePassword` response — as [pubkey]'s key on this device, on
+/// the tier where the host owns the storage.
+///
+/// The pubkey names which account record took the change (multi-account
+/// ticket 03): a browser holding several must not guess which envelope a
+/// passphrase change replaced, and an unlocked engine opens exactly one
+/// account, so the caller cannot be wrong about whose key it changed.
 ///
 /// Throws if the write fails: a passphrase change that did not land must not be
 /// reported as one that did, and on this tier the response is the only copy of
 /// the new envelope. Returns immediately on the native tiers, where the change
 /// was durable before the response was built.
-Future<void> adoptSealedKey(String hostBlob) => impl.adoptSealedKey(hostBlob);
+Future<void> adoptSealedKey(String pubkey, String hostBlob) =>
+    impl.adoptSealedKey(pubkey, hostBlob);
 
 /// The pre-ticket-05 plaintext mnemonic this browser holds, or null when there
 /// is none — the legacy-key screen's input, and always null on the native tiers
@@ -37,7 +43,9 @@ Future<void> adoptSealedKey(String hostBlob) => impl.adoptSealedKey(hostBlob);
 /// adopts the words as a phrase the user typed and seals them.
 Future<String?> readLegacyMnemonic() => impl.readLegacyMnemonic();
 
-/// Whether the last boot's newly sealed key actually reached storage: false
-/// when it did not, null when the boot produced no key at all. The create
-/// screen uses false to warn that a reload will find no account.
-bool? lastBootKeyPersisted() => impl.lastBootKeyPersisted();
+/// Whether the last boot's newly sealed key for [pubkey] actually reached
+/// storage: false when it did not, null when the boot produced no key at
+/// all (or sealed a different account's). The recovery screen uses false to
+/// warn that a reload will find no account. Per account since ticket 03: a
+/// browser holding several must be able to say which one it would forget.
+bool? lastBootKeyPersisted(String pubkey) => impl.lastBootKeyPersisted(pubkey);

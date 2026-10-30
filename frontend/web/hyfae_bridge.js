@@ -2,16 +2,17 @@
 // reaches this as window.hyfaeWorkerBridge) and the engine Worker
 // (hyfae_worker.js). Loaded by index.html before Flutter boots.
 //
-// Owns the browser-tier key storage (user-testing ticket 05 rewrote what that
-// means): the engine publishes a freshly sealed key via the hyfaeNewSealedKey
-// global and this glue writes it to IndexedDB, then restores it into the next
-// init's config. What is stored is the envelope — Argon2id + AES-256-GCM over
-// the phrase, or over the bare key for an account adopted from a NIP-49 backup
-// (backend/pkg/sealedkey, ADR 0040) — so a wrong passphrase reveals nothing,
-// which is what replaced the older design of storing the mnemonic in the clear
-// here (the Q21 demo-tier tradeoff, now closed). The recovery phrase never
-// reaches this file: it leaves the engine only through identity.reveal, an op
-// the user asks for.
+// Owns the browser-tier account storage: one slot record per account in
+// IndexedDB (multi-account ticket 03, the twin of the native slot
+// directories), each holding the public picker halves and, for local
+// accounts, a sealed envelope — Argon2id + AES-256-GCM over the phrase, or
+// over the bare key for an account adopted from a NIP-49 backup
+// (backend/pkg/sealedkey, ADR 0040) — so a wrong passphrase reveals nothing.
+// New envelopes arrive via the hyfaeNewSealedKey global the engine publishes
+// and are restored into the next init's config the same way, because the
+// engine inside its Worker cannot await IndexedDB. The recovery phrase never
+// reaches this file: it leaves the engine only through identity.reveal, an
+// op the user asks for.
 "use strict";
 
 const IDENTITY_DB = "hyfae-identity";
@@ -22,45 +23,103 @@ const IDENTITY_STORE = "kv";
 // deleted by this file. Deleting the only copy of somebody's key is not a
 // side effect of booting.
 const MNEMONIC_KEY = "mnemonic";
-// The sealed envelope, ticket 05. A separate key rather than a replacement of
-// MNEMONIC_KEY so an existing plaintext entry survives the upgrade untouched.
+// The pre-slots sealed envelope, ticket 05's singleton. Superseded by the
+// slot records (ticket 03) and, like the old root envelope on native, not
+// migrated: no installs exist to carry over (design 01, "no migration"), so
+// a browser that still has one gets a console note and the restore path,
+// never a silent move of key material between stores.
 const SEALED_KEY = "sealedKey";
 // ADR 0027: "extension" selects the NIP-07 browser-extension identity
 // (window.nostr); "local" (or absent) keeps the mnemonic identity.
 // Stored beside the mnemonic so switching modes never destroys the
 // other mode's identity — switching back restores the same local key.
+// Since ticket 03 this is the SELECTION pointer only (which slot the next
+// unspecified boot means); the account records themselves live under SLOT_PREFIX.
 const IDENTITY_MODE_KEY = "identityMode";
+// The slot records (multi-account ticket 03): one per account this browser
+// holds, keyed "slot:<pubkey8>", shaped like the Go sidecar (slot.json) —
+// pubkey8, pubkey, mode ("local" | "extension"; a marker slot is a record
+// with no envelope), cached displayName/avatarUrl, and for local accounts
+// the sealed envelope. Same rows, both tiers, so the picker never has to ask
+// which platform it is reading.
+const SLOT_PREFIX = "slot:";
+const pubkey8Of = (pubkey) => (pubkey || "").slice(0, 8);
 
-function idbGet(key) {
+function idbOpen() {
   return new Promise((resolve, reject) => {
     const open = indexedDB.open(IDENTITY_DB, 1);
     open.onupgradeneeded = () => open.result.createObjectStore(IDENTITY_STORE);
     open.onerror = () => reject(open.error);
-    open.onsuccess = () => {
-      const db = open.result;
-      const tx = db.transaction(IDENTITY_STORE, "readonly");
-      const req = tx.objectStore(IDENTITY_STORE).get(key);
-      req.onerror = () => reject(req.error);
-      req.onsuccess = () => resolve(req.result);
-      tx.oncomplete = () => db.close();
-    };
+    open.onsuccess = () => resolve(open.result);
   });
 }
 
+function idbGet(key) {
+  return idbOpen().then(
+    (db) =>
+      new Promise((resolve, reject) => {
+        const tx = db.transaction(IDENTITY_STORE, "readonly");
+        const req = tx.objectStore(IDENTITY_STORE).get(key);
+        req.onerror = () => reject(req.error);
+        req.onsuccess = () => resolve(req.result);
+        tx.oncomplete = () => db.close();
+      }),
+  );
+}
+
 function idbSet(key, value) {
-  return new Promise((resolve, reject) => {
-    const open = indexedDB.open(IDENTITY_DB, 1);
-    open.onupgradeneeded = () => open.result.createObjectStore(IDENTITY_STORE);
-    open.onerror = () => reject(open.error);
-    open.onsuccess = () => {
-      const db = open.result;
-      const tx = db.transaction(IDENTITY_STORE, "readwrite");
-      const req = tx.objectStore(IDENTITY_STORE).put(value, key);
-      req.onerror = () => reject(req.error);
-      req.onsuccess = () => resolve();
-      tx.oncomplete = () => db.close();
-    };
-  });
+  return idbOpen().then(
+    (db) =>
+      new Promise((resolve, reject) => {
+        const tx = db.transaction(IDENTITY_STORE, "readwrite");
+        const req = tx.objectStore(IDENTITY_STORE).put(value, key);
+        req.onerror = () => reject(req.error);
+        req.onsuccess = () => resolve();
+        tx.oncomplete = () => db.close();
+      }),
+  );
+}
+
+// Every slot record, in key order. The listing the picker asks for (and the
+// one the engine's chooseSlot decides against): public records only are the
+// rule elsewhere, but the envelopes ride along here because the SAME read is
+// what preloads an unlock — and what slots() below strips back out.
+function idbListSlots() {
+  return idbOpen().then(
+    (db) =>
+      new Promise((resolve, reject) => {
+        const tx = db.transaction(IDENTITY_STORE, "readonly");
+        const store = tx.objectStore(IDENTITY_STORE);
+        const keysReq = store.getAllKeys();
+        const valsReq = store.getAll();
+        tx.onerror = () => reject(tx.error);
+        tx.oncomplete = () => {
+          const keys = keysReq.result || [];
+          const vals = valsReq.result || [];
+          const out = [];
+          for (let i = 0; i < keys.length; i++) {
+            if (typeof keys[i] === "string" && keys[i].startsWith(SLOT_PREFIX)) {
+              out.push(vals[i]);
+            }
+          }
+          resolve(out);
+          db.close();
+        };
+      }),
+  );
+}
+
+// The slot record write, with the Go sidecar's merge rule (mergeSlotRecord):
+// a patch's non-empty fields win, so a re-seal that knows only the identity
+// halves cannot erase the name and avatar the picker was showing — and a
+// profile refresh cannot lose the envelope.
+async function idbMergeSlot(patch) {
+  const base = (await idbGet(SLOT_PREFIX + patch.pubkey8)) || {};
+  const into = Object.assign({}, base);
+  for (const k of ["pubkey8", "pubkey", "mode", "displayName", "avatarUrl", "envelope"]) {
+    if (patch[k]) into[k] = patch[k];
+  }
+  await idbSet(SLOT_PREFIX + into.pubkey8, into);
 }
 
 // ── NIP-07 (ADR 0027): main-thread window.nostr access ──────────────
@@ -96,14 +155,30 @@ function stringifyNip07(result) {
 (function installBridge() {
   let worker = null;
   let initPromise = null;
-  // null until a boot seals a key: true once IndexedDB took it, false when the
-  // write failed and a reload will find no account. Exposed as
-  // hyfaeWorkerBridge.keyPersisted for the create screen's warning.
-  let keyPersisted = null;
+  // Per slot, since ticket 03 keyed the records by account: true once
+  // IndexedDB took that boot's new envelope, false when the write failed and
+  // a reload will find no account behind it, absent when the boot sealed
+  // nothing. Read through keyPersistedFor(pubkey) — the recovery screen's
+  // warning input, answered for the account the screen is actually showing.
+  let keyPersistedBySlot = {};
   let eventSink = null;
   let pendingEvents = [];
   let sendSeq = 0;
   let blobSeq = 0;
+
+  // The records the picker may see: the public halves only. The envelope
+  // stays in the store and in exactly one engine hand-off (the init
+  // preload's sealedKey field) — a listing that carried it would hand the
+  // locked gate a copy of every sealed key for no reason it has.
+  function publicSlots(records) {
+    return (records || []).map((r) => {
+      const out = {};
+      for (const k of ["pubkey8", "pubkey", "mode", "displayName", "avatarUrl"]) {
+        if (r && r[k]) out[k] = r[k];
+      }
+      return out;
+    });
+  }
 
   // Ceiling on the pre-sink event buffer. The window it covers is real
   // but bounded (boot to onEvent attach); the cap is the backstop for
@@ -217,6 +292,29 @@ function stringifyNip07(result) {
                   pendingEvents.push(msg.json);
                 }
                 break;
+              case "slotProfile": {
+                // The engine learned self's name or avatar (a set, or a
+                // kind-0 of self's that arrived over ingest) and published
+                // the pair for the picker's slot record — this thread owns
+                // the records, so the write happens here, merged so a
+                // refresh cannot cost the record its envelope.
+                (async () => {
+                  const refresh = JSON.parse(msg.json);
+                  const p8 = pubkey8Of(refresh.pubkey);
+                  if (!p8 || !refresh.pubkey) return;
+                  const base = (await idbGet(SLOT_PREFIX + p8)) || {};
+                  await idbMergeSlot({
+                    pubkey8: p8,
+                    pubkey: refresh.pubkey,
+                    mode: base.mode || "local",
+                    displayName: refresh.displayName,
+                    avatarUrl: refresh.avatarUrl,
+                  });
+                })().catch((err) =>
+                  console.warn("[hyfae] profile cache write failed:", err),
+                );
+                break;
+              }
               case "error":
                 console.error("[hyfae worker]", msg.message);
                 break;
@@ -242,7 +340,7 @@ function stringifyNip07(result) {
     // that read: it is something the reader brought, it travels straight through
     // to hy_init, and it becomes this browser's account only by being sealed into
     // the envelope this same glue writes back (ADR 0040).
-    init(password, createAccount, restore, ncryptsec, ncryptsecPassword) {
+    init(password, createAccount, restore, ncryptsec, ncryptsecPassword, accountPubkey) {
       if (initPromise !== null) return initPromise;
       initPromise = (async () => {
         // Before the first read/write: ask the browser to stop treating
@@ -250,16 +348,16 @@ function stringifyNip07(result) {
         // session survives browser storage pressure.
         requestPersistence();
         const w = await ensureWorker();
-        // The envelope this boot will be asked to open, and the pre-ticket-05
-        // plaintext key if one is still lying around. Two reads, one for each
-        // half of the upgrade: a device that has both is a device that was
-        // mid-migration when the engine changed, and it gets a refusal naming
-        // the plaintext key rather than a fresh account.
-        let sealedKey = "";
+        // The picker records this browser holds, and — since ticket 03 —
+        // the preload and the selector both derive from them: the chosen
+        // slot's envelope crosses to the engine, the whole list crosses for
+        // the choose-account/no-such-account answers, and neither crosses
+        // on demand (hy_init is synchronous, so reads happen here).
+        let slots = [];
         try {
-          sealedKey = (await idbGet(SEALED_KEY)) || "";
+          slots = await idbListSlots();
         } catch (err) {
-          console.warn("[hyfae] key store unreadable:", err);
+          console.warn("[hyfae] slot store unreadable:", err);
         }
         let legacyMnemonic = "";
         try {
@@ -267,30 +365,57 @@ function stringifyNip07(result) {
         } catch (err) {
           console.warn("[hyfae] identity store unreadable:", err);
         }
-        if (legacyMnemonic && !sealedKey) {
-          // Nothing here can adopt that key — the engine refuses it as a key by
-          // design — so the plaintext entry is reported, not touched.
-          console.warn(
-            "[hyfae] a pre-ticket-05 plaintext key is in IndexedDB; the engine " +
-              "will refuse it until the words are restored as a phrase",
-          );
-        }
-        // Extension-identity mode (ADR 0027): resolve the extension's
-        // pubkey BEFORE init — InitEngine is synchronous and cannot
-        // await window.nostr.getPublicKey() itself, so this is the one
-        // place the async-to-sync boundary is paid. A requested
-        // extension that cannot answer (uninstalled, denied) fails the
-        // init loudly: the app must not silently fall back to the
-        // local identity, which would sign with a different key than
-        // the user chose.
-        let identityMode = "local";
-        let extensionPubkey = "";
         try {
-          identityMode = (await idbGet(IDENTITY_MODE_KEY)) || "local";
+          if (await idbGet(SEALED_KEY)) {
+            // The pre-slots singleton. Not adopted into the records (design
+            // 01: no migration, no installs to carry) — a browser still
+            // holding one is told so, and the account comes back through the
+            // restore screen like a legacy plaintext key does.
+            console.warn(
+              "[hyfae] a pre-ticket-03 single-slot key is in IndexedDB; it is not " +
+                "one of this browser's account records — restore the account from its phrase",
+            );
+          }
         } catch (err) {
           console.warn("[hyfae] identity store unreadable:", err);
         }
-        if (identityMode === "extension") {
+        // The selector, and the slot it names. accountPubkey is the picker's
+        // tap (04 wires it); empty with exactly one local account keeps the
+        // pre-slots habit of unlocking the only one there is. An explicit
+        // verb (create/restore/import) never preloads: it is about making a
+        // record, not opening one.
+        const selector = accountPubkey || "";
+        let chosen = null;
+        if (selector) {
+          chosen =
+            slots.find((r) => r && (r.pubkey === selector || r.pubkey8 === selector)) ||
+            null;
+        } else if (!createAccount && !restore && !ncryptsec) {
+          const locals = slots.filter((r) => r && r.mode !== "extension");
+          if (locals.length === 1) chosen = locals[0];
+        }
+        // Extension-identity mode (ADR 0027): either the selector named a
+        // marker slot, or the settings toggle's pointer still says extension
+        // (the 03→04 gap keeps that switch working until the picker's add
+        // flow replaces it). Either way the extension resolves its pubkey
+        // BEFORE init — InitEngine is synchronous and cannot await
+        // window.nostr.getPublicKey() itself, so this is the one place the
+        // async-to-sync boundary is paid. A requested extension that cannot
+        // answer (uninstalled, denied) fails the init loudly: the app must
+        // not silently fall back to the local identity, which would sign
+        // with a different key than the user chose.
+        let extensionWanted = false;
+        if (chosen && chosen.mode === "extension") {
+          extensionWanted = true;
+        } else if (!selector) {
+          try {
+            extensionWanted = (await idbGet(IDENTITY_MODE_KEY)) === "extension";
+          } catch (err) {
+            console.warn("[hyfae] identity store unreadable:", err);
+          }
+        }
+        let extensionPubkey = "";
+        if (extensionWanted) {
           if (!window.nostr || !window.nostr.getPublicKey) {
             throw new Error(
               "[hyfae] extension identity selected but window.nostr is " +
@@ -310,7 +435,18 @@ function stringifyNip07(result) {
               "[hyfae] extension identity returned an empty pubkey",
             );
           }
+          if (chosen && chosen.pubkey && extensionPubkey !== chosen.pubkey) {
+            // The marker names one key and the extension holds another: sign
+            // for neither, because the picker row the person tapped is the
+            // only honest reading of which account they meant.
+            throw new Error(
+              "[hyfae] the selected extension account does not match the key " +
+                "the extension answered with — pick the account the extension holds, " +
+                "or switch the extension's key",
+            );
+          }
         }
+        const sealedKey = chosen && chosen.mode !== "extension" ? chosen.envelope || "" : "";
         const reply = new Promise((resolve, reject) => {
           const onReady = (e) => {
             if (e.data && e.data.t === "ready") {
@@ -330,32 +466,66 @@ function stringifyNip07(result) {
             ncryptsec: ncryptsec || "",
             ncryptsecPassword: ncryptsecPassword || "",
             sealedKey: sealedKey,
+            slots: publicSlots(slots),
+            accountPubkey: selector,
             legacyMnemonic: legacyMnemonic,
-            identityMode: identityMode,
+            identityMode: extensionWanted ? "extension" : "local",
             pubkey: extensionPubkey,
             base: location.href,
           });
         });
         const ready = await reply;
-        if (ready.newSealedKey && ready.status === 0) {
-          // Only a boot that succeeded gets to overwrite the account key: a
+        if (ready.status === 0 && ready.newSealedKey) {
+          // Only a boot that succeeded gets to write the account record: a
           // create that then failed its boot must leave the previous envelope
           // where it was, or a failed retry would have locked the user out of
-          // the account they already had.
+          // the account they already had. The packet the engine handed over
+          // is the record's identity halves plus the new envelope; the merge
+          // keeps whatever name and avatar the picker already knew.
           try {
-            await idbSet(SEALED_KEY, ready.newSealedKey);
-            keyPersisted = true;
+            const packet = JSON.parse(ready.newSealedKey);
+            await idbMergeSlot({
+              pubkey8: packet.pubkey8,
+              pubkey: packet.pubkey,
+              mode: packet.mode,
+              envelope: packet.sealedKey,
+            });
+            keyPersistedBySlot[packet.pubkey8] = true;
           } catch (err) {
             // Loud, and now also reported: the engine booted, so the user is
             // looking at a working node whose key this browser will forget on
-            // reload. WasmHyfaeEngine surfaces keyPersisted as a warning on the
-            // recovery-phrase screen rather than letting the reload discover it.
-            keyPersisted = false;
+            // reload. The recovery screen surfaces the false rather than
+            // letting the reload discover it.
+            let p8 = "";
+            try {
+              p8 = JSON.parse(ready.newSealedKey).pubkey8 || "";
+            } catch (_) {
+              // Both write and parse failed; the warn below names neither.
+            }
+            if (p8) keyPersistedBySlot[p8] = false;
             console.error(
               "[hyfae] key persistence failed — a reload will find no account "
                 + "on this device (write the recovery phrase down):",
               err,
             );
+          }
+        }
+        if (ready.status === 0 && extensionWanted && extensionPubkey) {
+          // The marker record: an extension account is a slot with no
+          // envelope (design 01), created here because the toggle-era boot is
+          // its only "add" path until the picker's add-account row lands.
+          // Best effort: the engine is already running under the extension's
+          // key, and the picker learning the record next boot must not be
+          // reported as the boot having failed.
+          try {
+            await idbMergeSlot({
+              pubkey8: pubkey8Of(extensionPubkey),
+              pubkey: extensionPubkey,
+              mode: "extension",
+            });
+            keyPersistedBySlot[pubkey8Of(extensionPubkey)] = null;
+          } catch (err) {
+            console.warn("[hyfae] extension account record not written:", err);
           }
         }
         if (ready.status !== 0) {
@@ -479,7 +649,7 @@ function stringifyNip07(result) {
       // success here would hand the NEXT WasmHyfaeEngine this promise and let
       // it believe it had booted against a worker it is about to terminate.
       initPromise = null;
-      keyPersisted = null;
+      keyPersistedBySlot = {};
       worker = null;
       // The sink and any pre-sink backlog die with the engine — a
       // post-shutdown flush into a stale sink would deliver events
@@ -508,19 +678,45 @@ function stringifyNip07(result) {
       );
     },
 
-    // Whether the last boot's sealed key reached IndexedDB (null when no boot
-    // produced one). The recovery-phrase screen's warning input.
-    get keyPersisted() {
-      return keyPersisted;
+    // Whether the most recent boot's new envelope for THIS account reached
+    // IndexedDB (null when the boot sealed nothing). The recovery-phrase
+    // screen's warning input, answered per account since the records are
+    // per account now: a browser holding several must be able to say which
+    // one it would forget.
+    keyPersistedFor(pubkey) {
+      const v = keyPersistedBySlot[pubkey8Of(pubkey)];
+      return v === undefined ? null : v;
     },
 
-    // Stores a new envelope as this browser's account key — the destination for
-    // the envelope an identity.changePassword response carries, since the engine
-    // cannot write its own storage from inside the synchronous Go call that
-    // re-sealed it. Rejects on a refused write so the sheet can say the change
-    // did not land rather than reporting one that did.
-    async setSealedKey(blob) {
-      await idbSet(SEALED_KEY, blob);
+    // The picker rows for the locked gate (multi-account ticket 03): every
+    // account record's public half, and nothing else. Matches the Go
+    // listing op's answer shape (hy_slots_json), so the gate reads one row
+    // shape across tiers.
+    async slots() {
+      let slots = [];
+      try {
+        slots = await idbListSlots();
+      } catch (err) {
+        console.warn("[hyfae] slot store unreadable:", err);
+      }
+      return publicSlots(slots);
+    },
+
+    // Stores a new envelope as this browser's account key for THE NAMED
+    // ACCOUNT — the destination for the envelope an identity.changePassword
+    // response carries, since the engine cannot write its own storage from
+    // inside the synchronous Go call that re-sealed it. The caller knows
+    // which account it changed (an unlocked engine opens exactly one), so the
+    // record is keyed by the caller's word rather than a boot-time guess.
+    // Rejects on a refused write so the sheet can say the change did not
+    // land rather than reporting one that did.
+    async setSealedKey(pubkey, blob) {
+      await idbMergeSlot({
+        pubkey8: pubkey8Of(pubkey),
+        pubkey: pubkey,
+        mode: "local",
+        envelope: blob,
+      });
     },
 
     // The pre-ticket-05 plaintext key, for the one screen that can act on it:

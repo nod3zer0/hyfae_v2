@@ -17,17 +17,27 @@
 // Message protocol (JSON with a `t` type tag), mirrored by
 // web/hyfae_bridge.js on the main thread:
 //   main -> worker: {t:"init", password, createAccount, restore, ncryptsec,
-//                    ncryptsecPassword, sealedKey, identityMode, pubkey, base} |
+//                    ncryptsecPassword, sealedKey, slots, accountPubkey,
+//                    identityMode, pubkey, base} |
 //                   {t:"send", json, id} |
 //                   {t:"readBlob", path, id} | {t:"writeModel", bytes} |
 //                   {t:"modelStatus"} | {t:"shutdown"}
 //   worker -> main: {t:"ready", status, newSealedKey, error} | {t:"sent", id, status} |
 //                 {t:"blobBytes", id, bytes} |
 //                 {t:"event", json} | {t:"error", message} | {t:"shutdownDone"} |
-//                 {t:"modelWritten"} | {t:"modelStatus", present}
+//                 {t:"modelWritten"} | {t:"modelStatus", present} |
+//                 {t:"slotProfile", json}
 "use strict";
 
-const DB_NAME = "hyfae_v3.db";
+// The OPFS database file is per account (multi-account ticket 03): the node
+// DB is written BY an identity (trust opinions, read state), so it is named
+// after that identity's slot key, mirroring the Go side's default DSN of
+// DataDir/<pubkey8>/hyfae_v3.db. Which file a boot opens is settled by
+// hy_prepare_account before the handles below are pre-opened, because the
+// name is only knowable once the envelope names its key.
+function dbNameFor(pubkey8) {
+  return "hyfae_v3-" + pubkey8 + ".db";
+}
 
 // The tag-suggestion model artifact's OPFS filename — mirrors the Go
 // side's artifactName (backend/cmd/hyfae_ffi/suggesthost.go). The
@@ -52,14 +62,14 @@ function resolveUrl(name, base) {
   return new URL(name, base || location.href).href;
 }
 
-async function openOpfsHandles() {
+async function openOpfsHandles(dbName) {
   const root = await navigator.storage.getDirectory();
   const handles = {};
   // The VFS resolves file names inside OPFS root, so the handles are
   // keyed by bare name (no subdirectory) — matching what SQLite asks
-  // the VFS to open for DSN "file:hyfae_v3.db?vfs=opfs".
+  // the VFS to open for DSN "file:<dbName>?vfs=opfs".
   for (const suffix of ["", "-journal", "-wal"]) {
-    const name = DB_NAME + suffix;
+    const name = dbName + suffix;
     const fh = await root.getFileHandle(name, { create: true });
     handles[name] = await fh.createSyncAccessHandle();
   }
@@ -119,9 +129,10 @@ async function replayModelIntoEngine() {
   self.hy_send_json(JSON.stringify(req));
 }
 
-async function boot(base) {
-  const handles = await openOpfsHandles();
-
+// bootWasm instantiates the module without touching OPFS: the handles wait
+// for hy_prepare_account to name the account's file (see dbNameFor), and the
+// account half of a boot reads and writes no database.
+async function bootWasm(base) {
   importScripts(resolveUrl("wasm_exec.js", base));
   const go = new Go();
   const result = await WebAssembly.instantiateStreaming(
@@ -131,11 +142,6 @@ async function boot(base) {
   // go.run returns as soon as main() blocks (the wasm build's main is
   // `select {}`); the exports stay alive for the Worker's lifetime.
   go.run(result.instance);
-
-  // Register the OPFS handles with the engine's SQLite VFS. Must run
-  // before the first query; hy_init below is the first.
-  self._opfs_init(handles);
-
   return result.instance;
 }
 
@@ -147,11 +153,33 @@ function startEventPump() {
   if (pumpTimer !== null) return;
   pumpTimer = setInterval(() => {
     const events = self.hy_poll_event_json();
-    if (!events) return;
-    for (const e of events) {
-      postMessage({ t: "event", json: e });
+    if (events) {
+      for (const e of events) {
+        postMessage({ t: "event", json: e });
+      }
     }
+    // The picker's profile cache arrives through a global, not an event
+    // (the ingest that fired the hook asked for nothing), so the pump —
+    // the one recurring beat a booted engine has — is where it is relayed.
+    flushSlotProfile();
   }, 50);
+}
+
+// The engine publishes a self-profile refresh for the picker's slot record
+// through hyfaeSlotProfile (identity_js.go's cacheSlotProfile) rather than an
+// op reply: the write that prompted it may be an ingest nobody asked about.
+// Read-and-clear, exactly like hyfaeNewSealedKey: a refresh the bridge has
+// been handed is the bridge's to persist, and two refreshes inside one beat
+// collapse into the newer, which is what a last-write-wins cache wants.
+function flushSlotProfile() {
+  if (!self.hyfaeSlotProfile) return;
+  const json = self.hyfaeSlotProfile;
+  try {
+    delete self.hyfaeSlotProfile;
+  } catch (err) {
+    console.warn("[hyfae] could not clear hyfaeSlotProfile:", err);
+  }
+  postMessage({ t: "slotProfile", json: json });
 }
 
 // NIP-07 plumbing (ADR 0027): the wasm module's extensionSigner calls
@@ -170,22 +198,23 @@ self.onmessage = async (e) => {
   try {
     switch (msg.t) {
       case "init": {
-        // First message: boot the engine and hy_init it with the OPFS DSN
-        // plus this browser's account half (user-testing ticket 05): the
-        // passphrase, what to do with it, and the sealed envelope the bridge
-        // read out of IndexedDB beforehand — the engine cannot await a storage
-        // read from inside the synchronous hy_init, so its host supplies the
-        // bytes in both directions (ADR 0037).
+        // First message: boot the engine in two stages (multi-account ticket
+        // 03). The wasm comes up with no OPFS handles at all; hy_prepare_account
+        // runs the account half (unlock, create, or the adopt paths) and names
+        // the account the passphrase opened; only then are the handles for THAT
+        // account's database pre-opened and hy_init run with the answer staged.
+        // This is why the file can be per account at all: the sync handles must
+        // exist before the store opens, and the file's name is only knowable
+        // once the envelope names its key.
         // msg.base is the document's URL, for resolving wasm_exec.js
         // and hyfae.wasm when this worker runs from a blob URL.
         // msg.identityMode/pubkey (ADR 0027): the bridge resolved
         // window.nostr.getPublicKey() on the main thread before init
         // when the extension identity is selected — the engine config
-        // carries both straight through to identityFor.
-        await boot(msg.base);
+        // carries both straight through to accountFor.
+        await bootWasm(msg.base);
         const config = {
           dataDir: "/opfs",
-          dbDsn: "file:" + DB_NAME + "?vfs=opfs",
           password: msg.password || "",
           createAccount: !!msg.createAccount,
           restore: msg.restore || "",
@@ -194,10 +223,16 @@ self.onmessage = async (e) => {
           // secrets by design: this password was chosen when the backup was made
           // and never changes, while `password` above is this browser's sealing
           // passphrase and is re-seated by every passphrase change. This worker
-          // only carries them to hy_init and never reads either.
+          // only carries them to the engine and never reads either.
           ncryptsec: msg.ncryptsec || "",
           ncryptsecPassword: msg.ncryptsecPassword || "",
           sealedKey: msg.sealedKey || "",
+          // The picker's records and the tap on one of them (ticket 03): the
+          // public halves of what IndexedDB holds, keyed by pubkey, and which
+          // of them this boot opens ("" = the only one there is, the pre-slots
+          // shape the bridge keeps for a single-account browser).
+          slots: msg.slots || [],
+          accountPubkey: msg.accountPubkey || "",
           // The pre-ticket-05 plaintext key, kept in the config for one
           // purpose: a non-empty value makes the engine refuse with
           // "legacy-plaintext" and name the browser identity store, instead of
@@ -208,10 +243,42 @@ self.onmessage = async (e) => {
           identityMode: msg.identityMode || "local",
           pubkey: msg.pubkey || "",
         };
+        // Stage one: the account, and nothing else. A refusal here (locked,
+        // wrong passphrase, a name no slot answers to) never opened a store,
+        // so neither the handles nor the engine exist to be cleaned up — the
+        // bridge's failed-boot teardown terminates the whole worker.
+        const preparedJson = self.hy_prepare_account(JSON.stringify(config));
+        let prepared = null;
+        if (typeof preparedJson === "string") {
+          try {
+            prepared = JSON.parse(preparedJson);
+          } catch (err) {
+            console.warn("[hyfae] hy_prepare_account answered unparseably:", err);
+          }
+        }
+        if (prepared === null) {
+          let prepareError = null;
+          try {
+            prepareError = self.hy_last_error_json();
+          } catch (err) {
+            console.warn("[hyfae] hy_last_error_json unavailable:", err);
+          }
+          postMessage({ t: "ready", status: 1, newSealedKey: null, error: prepareError });
+          break;
+        }
+        const dbName = dbNameFor(prepared.pubkey8);
+        const handles = await openOpfsHandles(dbName);
+        // Register the OPFS handles with the engine's SQLite VFS. Must run
+        // before the first query; hy_init below is the first.
+        self._opfs_init(handles);
+        config.dbDsn = "file:" + dbName + "?vfs=opfs";
         const status = self.hy_init(JSON.stringify(config));
-        // The envelope the engine sealed during this boot, if it sealed one
-        // (create/restore). Read-and-clear: a later init in this same worker
-        // must not find yesterday's envelope waiting under the same name.
+        // The slot packet the engine sealed during this boot, if it sealed
+        // one (create/restore): a JSON string with the record's identity
+        // halves and the new envelope (identity_js.go's Persist). Forwarded
+        // unparsed — this worker carries it, the bridge owns the store shape.
+        // Read-and-clear: a later init in this same worker must not find
+        // yesterday's packet waiting under the same name.
         const newSealedKey = self.hyfaeNewSealedKey || null;
         try {
           delete self.hyfaeNewSealedKey;
@@ -266,6 +333,10 @@ self.onmessage = async (e) => {
         // gets hy_send_json's actual return. The {t:"error"} console
         // path stays for loudness; the caller-facing value travels here.
         postMessage({ t: "sent", id: msg.id, status: status });
+        // A profile.set among the ops just answered fired the picker-cache
+        // hook; the pump would catch it in 50ms, but the reply beat is
+        // already here.
+        flushSlotProfile();
         if (status !== 0) {
           postMessage({ t: "error", message: "hy_send_json failed: " + status });
         }

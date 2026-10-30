@@ -389,8 +389,11 @@ class _RecoveryPhraseScreenState extends ConsumerState<RecoveryPhraseScreen> {
                   // Null means the question does not arise (the native tiers
                   // write the key file themselves and report nothing), so the
                   // warning is for the one tier that can answer false: a browser
-                  // that sealed a key and then refused to keep it.
-                  if (lastBootKeyPersisted() == false) ...<Widget>[
+                  // that sealed a key and then refused to keep it. Named by
+                  // pubkey since ticket 03 — a browser holding several accounts
+                  // must say which one it would forget on reload, and this
+                  // screen is always about the account it just revealed.
+                  if (lastBootKeyPersisted(_pubkey) == false) ...<Widget>[
                     const SizedBox(height: HyfaeTokens.space4),
                     _notice(
                       icon: Icons.warning_amber_rounded,

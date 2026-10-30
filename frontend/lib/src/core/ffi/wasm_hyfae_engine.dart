@@ -64,6 +64,10 @@ class WasmHyfaeEngine implements HyfaeEngine {
           (account.restoreMnemonic ?? '').toJS,
           (account.ncryptsec ?? '').toJS,
           (account.ncryptsecPassword ?? '').toJS,
+          // The picker's answer (multi-account ticket 03): which of this
+          // browser's slot records the boot opens. "" keeps the one-account
+          // habit — a single-account browser boots without knowing a pubkey.
+          account.accountPubkey.toJS,
         )
         .toDart;
     if (result.status != 0) {

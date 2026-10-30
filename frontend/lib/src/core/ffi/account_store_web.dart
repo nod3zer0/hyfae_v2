@@ -9,7 +9,7 @@ import 'dart:js_interop';
 
 import 'package:frontend/src/core/ffi/hyfae_worker_bridge.dart';
 
-Future<void> adoptSealedKey(String hostBlob) async {
+Future<void> adoptSealedKey(String pubkey, String hostBlob) async {
   final HyfaeWorkerBridge? bridge = hyfaeWorkerBridge;
   if (bridge == null) {
     // The bridge is what writes the envelope, so there is no fallback that
@@ -20,7 +20,7 @@ Future<void> adoptSealedKey(String hostBlob) async {
       'saved on this browser.',
     );
   }
-  await bridge.setSealedKey(hostBlob.toJS).toDart;
+  await bridge.setSealedKey(pubkey.toJS, hostBlob.toJS).toDart;
 }
 
 Future<String?> readLegacyMnemonic() async {
@@ -33,4 +33,5 @@ Future<String?> readLegacyMnemonic() async {
   return stored;
 }
 
-bool? lastBootKeyPersisted() => hyfaeWorkerBridge?.keyPersisted;
+bool? lastBootKeyPersisted(String pubkey) =>
+    hyfaeWorkerBridge?.keyPersistedFor(pubkey.toJS)?.toDart;

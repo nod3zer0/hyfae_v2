@@ -23,6 +23,12 @@ extension type HyfaeWorkerBridge._(JSObject _) implements JSObject {
   /// without its password is a scrypt derivation spent for nothing, and the
   /// engine refuses it before it judges the sealing passphrase at all.
   ///
+  /// Since multi-account ticket 03 the bridge also needs [accountPubkey]:
+  /// which of this browser's account records the boot opens ("" keeps the
+  /// one-account habit — the picker is 04's, and a single-account browser
+  /// must not need to know a pubkey to boot). The records themselves never
+  /// cross from Dart: this glue reads IndexedDB itself.
+  ///
   /// Resolves once hy_init returned and the worker answered; a nonzero
   /// `InitResult.status` is a refused boot, not a rejected promise (a rejected
   /// promise means the worker or the wasm module itself never got there).
@@ -32,14 +38,23 @@ extension type HyfaeWorkerBridge._(JSObject _) implements JSObject {
     JSString restore,
     JSString ncryptsec,
     JSString ncryptsecPassword,
+    JSString accountPubkey,
   );
 
-  /// Writes a sealed envelope as this browser's account key, replacing the one
-  /// it unlocks with. Used by a passphrase change, whose new envelope the engine
+  /// The account records' public halves, for the locked gate's picker
+  /// (multi-account ticket 03). The same answer shape as the native tier's
+  /// `hy_slots_json`, so the gate reads one row across tiers. The envelope
+  /// never appears here: a listing is for choosing, and choosing needs no keys.
+  external JSPromise<JSAny?> slots();
+
+  /// Writes a sealed envelope as the NAMED account's key, replacing the one it
+  /// unlocks with. Used by a passphrase change, whose new envelope the engine
   /// hands back in its response rather than through a global (identity_js.go
-  /// explains why). Rejects if IndexedDB refused — a change that did not land
-  /// must be reported, not shown as done.
-  external JSPromise<JSAny?> setSealedKey(JSString blob);
+  /// explains why). The caller names the account — an unlocked engine opens
+  /// exactly one, so it cannot be wrong about whose key it changed. Rejects if
+  /// IndexedDB refused — a change that did not land must be reported, not
+  /// shown as done.
+  external JSPromise<JSAny?> setSealedKey(JSString pubkey, JSString blob);
 
   /// The pre-ticket-05 plaintext mnemonic in IndexedDB, or null when there is
   /// none. Read-only: the engine refuses to accept that key as a key, so this
@@ -101,15 +116,13 @@ extension type HyfaeWorkerBridge._(JSObject _) implements JSObject {
   /// from Dart (WasmHyfaeEngine assigns it in initialize()).
   external set onEvent(JSFunction fn);
 
-  /// False when the most recent boot sealed a key and IndexedDB would not take
-  /// it; null when no boot produced a key to persist (the ordinary case). The
-  /// create screen's warning input, via account_store_seam.
-  ///
-  /// A property and not a field of [InitResult] because it outlives that
-  /// promise: the screen that has to say "this browser will not keep your key"
-  /// is built after init resolved, possibly after the user sat reading the
-  /// phrase for a minute.
-  external bool? get keyPersisted;
+  /// False when the most recent boot sealed a key for THIS account and
+  /// IndexedDB would not take it; null when the boot produced no key to
+  /// persist (the ordinary case) or the account was not the one sealed. The
+  /// recovery screen's warning input, via account_store_seam — per account
+  /// since ticket 03, because a browser holding several must be able to say
+  /// which one it would forget on reload.
+  external JSBoolean? keyPersistedFor(JSString pubkey);
 }
 
 @JS()

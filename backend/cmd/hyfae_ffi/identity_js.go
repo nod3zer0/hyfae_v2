@@ -40,10 +40,10 @@ const legacyIdentityLocation = `the browser identity store (IndexedDB "hyfae-ide
 // synchronous and a worker blocked inside a Go call cannot await its own
 // IndexedDB.
 type browserKeyStore struct {
-	// slots is the account list the host assembled before calling init.
-	// During the 02→03 gap the host still sends one preloaded blob and no
-	// selector, which synthesizes to one anonymous slot below; ticket 03's
-	// bridge sends the real records it keeps per pubkey in IndexedDB.
+	// slots is the account list the host assembled before calling init: the
+	// public records it keeps per pubkey in IndexedDB (ticket 03). The
+	// envelope half of any record stays host-side; only the chosen slot's
+	// blob crosses, in `sealedKey`, as `preloaded` here.
 	slots []Slot
 	// preloaded is the chosen slot's sealed blob the host read out of
 	// IndexedDB before calling init ("" when there is none).
@@ -53,22 +53,31 @@ type browserKeyStore struct {
 	legacy string
 }
 
-// newBrowserKeyStore builds the store over whatever the host sent. The
-// slot-list fidelity is deliberately thin: a host that knows only "here is a
-// blob" (every host before ticket 03) is told back exactly that - one slot,
-// named by the selector it also sent, or anonymous if it sent none. The
-// policy's chooseSlot opens that one slot unasked, which is what keeps the
-// gap-period host unlocking exactly as it always did.
-func newBrowserKeyStore(preloaded, targetPubkey, legacy string) keyStore {
-	var slots []Slot
-	if preloaded != "" {
-		slots = []Slot{{
-			Pubkey8: slotKey(targetPubkey),
-			Pubkey:  targetPubkey,
-			Mode:    SlotModeLocal,
-		}}
+// newBrowserKeyStore builds the store over whatever the host sent. The host's
+// records are the truth of the picker: each gets a slot key derived rather
+// than trusted, so a record that came in without one is still addressable the
+// way the policy addresses everything, by its first eight chars.
+//
+// One deliberate fallback remains: a host that knows only "here is a blob"
+// (the 02-gap bridge, before it learned to list its own records) gets exactly
+// that read back — one slot, named by the selector it also sent — which the
+// policy's chooseSlot opens unasked. The bridge is always rebuilt with the
+// wasm it hosts, so this is a courtesy to a stale pairing, not the contract.
+func newBrowserKeyStore(slots []Slot, preloaded, legacy string) keyStore {
+	normalized := make([]Slot, 0, len(slots))
+	for _, slot := range slots {
+		if slot.Pubkey8 == "" {
+			slot.Pubkey8 = slotKey(slot.Pubkey)
+		}
+		normalized = append(normalized, slot)
 	}
-	return &browserKeyStore{slots: slots, preloaded: preloaded, legacy: legacy}
+	if len(normalized) == 0 && preloaded != "" {
+		// Anonymous: the gap-era host sent a blob and no pubkey to name it
+		// with. An empty slot key is enough — with one slot and no selector,
+		// chooseSlot never has to name it to open it.
+		normalized = []Slot{{Mode: SlotModeLocal}}
+	}
+	return &browserKeyStore{slots: normalized, preloaded: preloaded, legacy: legacy}
 }
 
 // Load cannot fail here: the read already happened, host-side, and a failed
@@ -76,21 +85,31 @@ func newBrowserKeyStore(preloaded, targetPubkey, legacy string) keyStore {
 // side cannot tell "no account" from "storage unreadable" on this tier — and it
 // is the same trade the mnemonic path made before it, recorded here so nobody
 // mistakes "" for proof that the device has no account. The slot name is not
-// consulted: the host already chose which record to preload (ticket 03's
-// bridge keys it by pubkey; the gap host keys nothing because it holds one).
+// consulted: the host preloaded the envelope of the very slot it sent as the
+// selector, so the name and the blob cannot disagree without the host itself
+// being broken, and this tier cannot check that from inside.
 func (s *browserKeyStore) Load(string) (string, error) { return s.preloaded, nil }
 
-// Persist publishes the blob for the host to write. Returning nil is honest
+// Persist publishes the write for the host to land. Returning nil is honest
 // about what happened (the value is handed over) and dishonest about what
 // happened next (whether IndexedDB took it), which is why the account answer
 // carries the phrase separately: if the write fails, the user still has the
 // words to type on another device.
 //
-// The global stays the plain blob during the 02→03 gap: the current bridge
-// reads it as a string and this build must not hand it an object it would
-// write as the envelope. Ticket 03 widens the packet and the bridge together.
-func (s *browserKeyStore) Persist(_ Slot, blob string) error {
-	js.Global().Set(sealedKeyGlobal, js.ValueOf(blob))
+// The packet is the slot record the host should store — identity halves plus
+// the new envelope — as one JSON object. Ticket 03 widened it from the plain
+// blob string of the gap period, in the same change that taught the bridge to
+// read it: the two always ship together (the bridge is the same build's web
+// asset as this module).
+func (s *browserKeyStore) Persist(slot Slot, blob string) error {
+	raw, err := json.Marshal(map[string]string{
+		"pubkey8": slot.Pubkey8, "pubkey": slot.Pubkey,
+		"mode": slot.Mode, "sealedKey": blob,
+	})
+	if err != nil {
+		return err
+	}
+	js.Global().Set(sealedKeyGlobal, js.ValueOf(string(raw)))
 	return nil
 }
 
@@ -98,9 +117,48 @@ func (s *browserKeyStore) Slots() ([]Slot, error) { return s.slots, nil }
 
 func (s *browserKeyStore) Legacy() string { return s.legacy }
 
-// accountFor is the js twin of identity_other.go's seam. Four paths, in this
+// stagedAccount is the answer hy_prepare_account already resolved, consumed by
+// the hy_init that follows it in the same worker (multi-account ticket 03).
+// The split exists for the store, not the account: the OPFS database file's
+// name carries the account's slot key, which only the account open can learn,
+// and the work's Argon2 must be paid exactly once — so the worker prepares
+// (account resolved here), opens the right handles, and then boots (answer
+// reused here). One-shot by construction: the bridge terminates a failed-boot
+// worker, and a consumed stage is nil again.
+var stagedAccount *accountAnswer
+
+// prepareAccountJSON is the account half of an init, exported so the worker
+// can run it before its OPFS pre-open: in, the same config JSON hy_init would
+// get; out, the opened account's slot identity (what the database file is
+// named after), with the answer itself staged for accountFor to hand back to
+// the hy_init that follows. The blob a create seals is already published by
+// the keyStore the call built (sealedKeyGlobal), ready for the ready message
+// to carry, exactly as if hy_init had sealed it.
+func prepareAccountJSON(configStr string) (string, error) {
+	var config engineConfigSpec
+	_ = json.Unmarshal([]byte(configStr), &config)
+	answer, err := accountFor(config)
+	if err != nil {
+		return "", initFailed("identity", err)
+	}
+	stagedAccount = &answer
+	raw, err := json.Marshal(map[string]string{
+		"pubkey8": slotKey(answer.Identity.Signer.Pubkey()),
+		"pubkey":  answer.Identity.Signer.Pubkey(),
+	})
+	if err != nil {
+		return "", err
+	}
+	return string(raw), nil
+}
+
+// accountFor is the js twin of identity_other.go's seam. Five paths, in this
 // order:
 //
+//   - staged: the worker already ran hy_prepare_account for this boot (the
+//     OPFS file's name needs the account's key before the engine opens), so
+//     the answer it produced is the answer here — the Argon2 open, or the
+//     create's generation, is a once-per-boot cost, not per-call.
 //   - extension mode (ADR 0027): the bridge resolved window.nostr.getPublicKey()
 //     before init (the extension API is async; InitEngine is not) and the config
 //     carries the pubkey — newExtensionSigner bridges Sign/Encrypt/Decrypt to the
@@ -119,6 +177,10 @@ func (s *browserKeyStore) Legacy() string { return s.legacy }
 //     build will not read — all decided by resolveAccount, the same policy the
 //     native tiers run, so the primary tier cannot drift from them.
 func accountFor(config engineConfigSpec) (accountAnswer, error) {
+	if staged := stagedAccount; staged != nil {
+		stagedAccount = nil
+		return *staged, nil
+	}
 	if config.IdentityMode == "extension" {
 		signer, err := newExtensionSigner(config.Pubkey)
 		if err != nil {
@@ -141,7 +203,7 @@ func accountFor(config engineConfigSpec) (accountAnswer, error) {
 		NcryptsecPassword: config.NcryptsecPassword,
 		SealedKey:         config.SealedKey,
 		TargetPubkey:      config.AccountPubkey,
-	}, newBrowserKeyStore(config.SealedKey, config.AccountPubkey, legacy))
+	}, newBrowserKeyStore(config.Slots, config.SealedKey, legacy))
 }
 
 // installSealedKey is the js twin of a passphrase change's last step, and it
