@@ -58,7 +58,12 @@ func TestTrimDiscoveryRingIsIndexed(t *testing.T) {
 		if err := rows.Scan(&id, &parent, &notused, &detail); err != nil {
 			t.Fatal(err)
 		}
-		if strings.Contains(detail, "SCAN notes") {
+		// "SCAN notes USING [COVERING] INDEX ..." is an ordered walk over
+		// the index — the cheap shape the schema comment documents — while
+		// a bare "SCAN notes" is the full table scan the index exists to
+		// remove. The partial form (WHERE discovered = 1) plans the outer
+		// DELETE as the indexed scan, so the check keys on USING.
+		if strings.Contains(detail, "SCAN notes") && !strings.Contains(detail, "USING") {
 			t.Fatalf("trim plan contains a full table scan: %s", detail)
 		}
 		if strings.Contains(detail, "idx_notes_discovered_ts") {

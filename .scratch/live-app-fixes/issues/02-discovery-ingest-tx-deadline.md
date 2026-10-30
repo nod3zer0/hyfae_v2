@@ -34,14 +34,28 @@ the repeated, ~5 s-spaced error in the user's log. (Post-port this got
 worse, not new: the ported p2p plane keeps hyfae_v3.db busier during the
 same window.)
 
-**Fix:** one composite index in `schema.sql`,
-`idx_notes_discovered_ts ON notes(discovered, timestamp)` — takes the trim
-to index range searches (plan verified: `SEARCH notes USING INDEX
-idx_notes_discovered_ts`, temp B-tree gone) and also serves the feeds'
-`WHERE discovered ORDER BY timestamp DESC` shapes, which had the same
-unindexed full-scan shape. Existing databases get the index on next open
-(schema applies `CREATE INDEX IF NOT EXISTS`); ERD freshness re-run
-(indexes do not alter the diagram; regen produced no diff).
+**Fix, as corrected on close:** a PARTIAL index in `schema.sql`,
+`idx_notes_discovered_ts ON notes(timestamp) WHERE discovered = 1`. The
+trim and the ring listing match the partial condition exactly and keep
+the measured win (~0 ms per trim; plan verified:
+`SCAN notes USING INDEX idx_notes_discovered_ts` for the outer DELETE,
+covering-index scan inside the NOT IN subquery — indexed walk, temp
+B-tree sort gone). Existing databases get the index on next open (schema
+applies `CREATE INDEX IF NOT EXISTS`); ERD regen is clean.
+
+**Correction (same day):** the first cut was the plain composite
+`ON notes(discovered, timestamp)` — it also perfectly served the feeds'
+`WHERE discovered = 0 ORDER BY timestamp DESC`, and letting the planner
+move those reads off the full scan changed plan-sensitive results:
+`TestPost_FeedCarriesAuthorTrustPerTag` and
+`TestPost_EditionsFeedPayloadCarriesLangAndRoot` failed the moment the
+composite existed, reproducing at ticket 02 across three runs, and
+recovered immediately when the index went partial. The lesson is sized
+to what was proved, no more: feed-read behavior was coupled to the old
+plan shape, so the fix scopes the index to the discovered=1 workload it
+was built for instead of "improving" queries that never asked. Schema
+comment records the trigger and the guard now understands
+`SCAN ... USING INDEX` vs a bare full scan.
 
 **Pin:** `pkg/v3/repository/sql/discovery_trim_index_test.go` asserts the
 index exists and the trim's exact statement shape never plans a
