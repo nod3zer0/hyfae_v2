@@ -20,7 +20,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
-	"nod3zer0/hyfae-v2/backend/pkg/yggdrasil"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network/p2p/yggdrasil"
 )
 
 // testYggPort is the libp2p-over-Yggdrasil port every test peer's Node uses.

@@ -4,13 +4,10 @@
 //
 //	go run ./cmd/erddocgen -schema pkg/v3/repository/sql/schema.sql \
 //	    -notes docs/ERD-notes.md -out docs/ERD.mmd
-//	go run ./cmd/erddocgen -schema pkg/store/sql/schema.sql \
-//	    -notes docs/ERD-swarm-notes.md -out docs/ERD-swarm.mmd
 //
-// Two invocations because the app ships two databases: the v3 engine's
-// hyfae_v3.db and the legacy swarm store's hyfae.db, separate files with no
-// cross-database foreign keys. One diagram over both would draw edges
-// between tables that can never see each other.
+// One invocation because the app ships one database: the v3 engine's
+// hyfae_v3.db. The legacy swarm store's hyfae.db had its own diagram until
+// v2-retirement ticket 04 deleted that schema.
 //
 // The committed outputs are guarded by TestERD_IsUpToDate
 // (pkg/erddoc/freshness_test.go), the same arrangement pkg/v3/API.md has

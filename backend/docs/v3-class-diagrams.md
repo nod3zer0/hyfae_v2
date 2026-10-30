@@ -33,13 +33,13 @@ left exactly as it was: it is history, and it is the record of a design that was
 replaced rather than evolved. It is not a second view of this system. Of the
 class names it draws, most have no declaration anywhere in `backend/` any more,
 and the handful a name-search does find are unrelated types that happen to share
-the name — `pkg/v3/identity.Identity`, `pkg/v3/network.PeerManager`, and sqlc's
-`Post` model in `pkg/store/dbgen`. Draw nothing from it about the current
-system, and change nothing in it.
+the name — `pkg/v3/identity.Identity` and `pkg/v3/network.PeerManager`. Draw
+nothing from it about the current system, and change nothing in it.
 
-For the data model rather than the type model, see `ERD.mmd` (the v3 database)
-and `ERD-swarm.mmd` (the legacy one). Those two ARE generated, from
-`schema.sql`, by `cmd/erddocgen`.
+For the data model rather than the type model, see `ERD.mmd`. It IS
+generated, from `pkg/v3/repository/sql/schema.sql`, by `cmd/erddocgen` —
+the legacy swarm store's second diagram went away when v2-retirement
+ticket 04 deleted that schema.
 
 ## 1. The module contract
 

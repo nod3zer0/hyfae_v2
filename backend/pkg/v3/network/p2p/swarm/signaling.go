@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"nod3zer0/hyfae-v2/backend/pkg/relay"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network/p2p/relay"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 )

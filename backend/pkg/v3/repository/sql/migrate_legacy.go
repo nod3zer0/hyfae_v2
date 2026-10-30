@@ -38,12 +38,14 @@ import (
 // restarts at migration time; the TTL that matters (expires_at) is
 // preserved verbatim.
 //
-// The legacy database is opened READ-ONLY -- writing it is ticket 04's
-// decision (delete hyfae.db with pkg/store), not this function's. A
-// missing or unreadable legacy file is not an error: there was simply
-// nothing to carry forward. The migrator reads it via raw database/sql
-// (never pkg/store, which ticket 04 deletes) and survives absent legacy
-// tables per-table.
+// The legacy database is opened READ-ONLY and never deleted: it is the
+// user's own pre-upgrade data directory content, and ticket 04's decision
+// is that the migrator stays permanently as the back-up path -- it no-ops
+// in milliseconds when hyfae.db is absent, so there is no reason to give
+// the copy step a sunset date. A missing or unreadable legacy file is not
+// an error: there was simply nothing to carry forward. The migrator reads
+// it via raw database/sql (the pkg/store that used to own it is gone) and
+// survives absent legacy tables per-table.
 func MigrateLegacyP2P(ctx context.Context, store *SQLStore, legacyPath string) error {
 	if _, err := os.Stat(legacyPath); errors.Is(err, os.ErrNotExist) {
 		return nil

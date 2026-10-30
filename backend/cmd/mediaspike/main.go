@@ -77,14 +77,14 @@ import (
 	libp2pwebrtc "github.com/libp2p/go-libp2p/p2p/transport/webrtc"
 	pion "github.com/pion/webrtc/v4"
 
-	"nod3zer0/hyfae-v2/backend/pkg/swarm"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network/p2p/swarm"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine/enginetest"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/media"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
-	"nod3zer0/hyfae-v2/backend/pkg/yggdrasil"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network/p2p/yggdrasil"
 )
 
 var (

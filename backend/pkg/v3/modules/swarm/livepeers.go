@@ -5,7 +5,7 @@ package swarm
 import (
 	"context"
 
-	oldswarm "nod3zer0/hyfae-v2/backend/pkg/swarm"
+	p2pswarm "nod3zer0/hyfae-v2/backend/pkg/v3/network/p2p/swarm"
 )
 
 // LivePeerPubs answers "whose address do I hold that hasn't expired" —
@@ -29,7 +29,7 @@ func (s *Swarm) LivePeerPubs(ctx context.Context, limit int) []string {
 	if store == nil || limit <= 0 {
 		return nil
 	}
-	rows, err := oldswarm.FriendPeerAddrs(ctx, store)
+	rows, err := p2pswarm.FriendPeerAddrs(ctx, store)
 	if err != nil {
 		return nil
 	}

@@ -22,7 +22,7 @@ import (
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
-	"nod3zer0/hyfae-v2/backend/pkg/yggdrasil"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network/p2p/yggdrasil"
 )
 
 // SwarmHost wraps a libp2p host with Bitswap for the Hyfae P2P swarm.

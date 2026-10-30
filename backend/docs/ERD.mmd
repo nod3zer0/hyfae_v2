@@ -13,13 +13,13 @@ erDiagram
     %% 52 tables, 9 enforced foreign keys, 23 soft references.
     %%
     %% Schema: pkg/v3/repository/sql/schema.sql, opened by pkg/v3/repository/sql.
-    %% This was one of TWO databases until v2-retirement ticket 03 moved the
-    %% libp2p swarm plane in: the eight p2p_* tables below now live here, and the
-    %% legacy swarm store (hyfae.db, pkg/store/sql/schema.sql, still diagrammed
-    %% in ERD-swarm.mmd) is read exactly once more — MigrateLegacyP2P carries its
-    %% rows across on first boot — before ticket 04 deletes it. They remain
-    %% separate SQLite files with no cross-database foreign keys, so one diagram
-    %% over both would draw edges between tables that can never see each other.
+    %% This is the only database the engine has now. It was one of two until
+    %% v2-retirement tickets 03/04: ticket 03 moved the libp2p swarm plane's
+    %% eight p2p_* tables in, MigrateLegacyP2P read the legacy swarm store
+    %% (hyfae.db, the old pkg/store/sql/schema.sql) exactly once to carry its
+    %% rows across on first boot, and ticket 04 then deleted that schema along
+    %% with its own ERD-swarm diagram. The two files never shared foreign keys,
+    %% so they were never one diagram; now there is nothing left to separate.
     %% What the lines mean. A solid edge is a REFERENCES clause SQLite enforces,
     %% labelled with the column carrying it; the schema deliberately enforces few
     %% of these. A dashed edge is a reference the schema declines to enforce,

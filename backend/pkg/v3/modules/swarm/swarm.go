@@ -3,7 +3,7 @@
 // Package swarm carries the existing P2P layer (pkg/swarm: Yggdrasil
 // transport, libp2p, Bitswap content exchange) into the new module
 // contract (ticket 15). This is integration, not a rewrite: every
-// operation is forwarded verbatim to the existing *oldswarm.Service, whose
+// operation is forwarded verbatim to the existing *p2pswarm.Service, whose
 // internal behavior — Yggdrasil, libp2p, Bitswap, CID handling — is
 // untouched. What changes is only how the subsystem plugs into the host:
 // P2P start/stop now follows the module contract's own lifecycle (Worker,
@@ -17,8 +17,8 @@ import (
 	"fmt"
 	"sync"
 
-	"nod3zer0/hyfae-v2/backend/pkg/relay"
-	oldswarm "nod3zer0/hyfae-v2/backend/pkg/swarm"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network/p2p/relay"
+	p2pswarm "nod3zer0/hyfae-v2/backend/pkg/v3/network/p2p/swarm"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 )
@@ -35,10 +35,10 @@ func init() {
 type Swarm struct {
 	mu    sync.RWMutex
 	store repository.Store
-	svc   *oldswarm.Service
+	svc   *p2pswarm.Service
 	// onHostChanged holds the registered host-lifecycle hooks; see
 	// OnHostChanged. Guarded by mu.
-	onHostChanged []func(host *oldswarm.SwarmHost)
+	onHostChanged []func(host *p2pswarm.SwarmHost)
 }
 
 func (*Swarm) HyfaeModule() module.ModuleInfo {
@@ -74,20 +74,20 @@ func (s *Swarm) Provision(ctx module.Context) error {
 	}
 
 	s.store = ctx.Store
-	s.svc = oldswarm.NewService(ctx.Store, ctx.Identity, ctx.DataDir)
+	s.svc = p2pswarm.NewService(ctx.Store, ctx.Identity, ctx.DataDir)
 	// Forward the service's host transitions to this module's
 	// OnHostChanged hooks — the bridge that lets the composition root
 	// wire dependents (the media module's Bitswap source) to the live
 	// host the moment the old Service stands one up. Safe locking-wise
 	// because Handle (where start/stop run) never holds this module's mu
 	// across the call, and the forwarder below only ever RLocks it.
-	s.svc.OnHostChanged(func(h *oldswarm.SwarmHost) { s.fireHostChangedFor(h) })
+	s.svc.OnHostChanged(func(h *p2pswarm.SwarmHost) { s.fireHostChangedFor(h) })
 	return nil
 }
 
 // service returns the current Service, safe to call concurrently with
 // Provision.
-func (s *Swarm) service() *oldswarm.Service {
+func (s *Swarm) service() *p2pswarm.Service {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.svc
@@ -126,7 +126,7 @@ func (s *Swarm) SetManager(m *relay.Manager) {
 // auto-start raced ahead of the composition root's registration), fn
 // fires immediately with the live host — a registered hook never
 // misses a host that exists.
-func (s *Swarm) OnHostChanged(fn func(host *oldswarm.SwarmHost)) {
+func (s *Swarm) OnHostChanged(fn func(host *p2pswarm.SwarmHost)) {
 	s.mu.Lock()
 	s.onHostChanged = append(s.onHostChanged, fn)
 	svc := s.svc
@@ -145,9 +145,9 @@ func (s *Swarm) OnHostChanged(fn func(host *oldswarm.SwarmHost)) {
 // snapshot each hook sees is advisory, not a guarantee the host is
 // still running when the hook acts on it. Every consumer must treat a
 // non-nil host as "try it" and a nil as "clear it", never as a lease.
-func (s *Swarm) fireHostChangedFor(host *oldswarm.SwarmHost) {
+func (s *Swarm) fireHostChangedFor(host *p2pswarm.SwarmHost) {
 	s.mu.RLock()
-	hooks := append([]func(*oldswarm.SwarmHost){}, s.onHostChanged...)
+	hooks := append([]func(*p2pswarm.SwarmHost){}, s.onHostChanged...)
 	s.mu.RUnlock()
 	for _, fn := range hooks {
 		fn(host)

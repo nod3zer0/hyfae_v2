@@ -10,7 +10,7 @@ import (
 
 	"github.com/ipfs/go-cid"
 
-	oldswarm "nod3zer0/hyfae-v2/backend/pkg/swarm"
+	p2pswarm "nod3zer0/hyfae-v2/backend/pkg/v3/network/p2p/swarm"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/media"
 	v3swarm "nod3zer0/hyfae-v2/backend/pkg/v3/modules/swarm"
@@ -47,7 +47,7 @@ func wireSwarm(modules map[string]module.ModuleInfo, bitswapSource *media.Bitswa
 	// sha256-verifies the bytes before they enter the v3 store, so a
 	// peer serving wrong blocks can only fail the fetch, never poison
 	// the store.
-	swarmMod.OnHostChanged(func(host *oldswarm.SwarmHost) {
+	swarmMod.OnHostChanged(func(host *p2pswarm.SwarmHost) {
 		if host == nil {
 			bitswapSource.SetFetch(nil)
 			mediaMod.SetOnPut(nil)

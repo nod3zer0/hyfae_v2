@@ -38,7 +38,7 @@ import (
 	"github.com/libp2p/go-libp2p/core/host"
 	routinghelpers "github.com/libp2p/go-libp2p-routing-helpers"
 
-	"nod3zer0/hyfae-v2/backend/pkg/swarm"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network/p2p/swarm"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/media"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine/enginetest"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"

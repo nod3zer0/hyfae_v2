@@ -604,7 +604,7 @@ func personaName(cfg *Config, idx int) string {
 // instead of auto-starting — the live e2e suite's exact idiom
 // (preSeedSwarmDisabled there), applied per sim persona. Post-v2-retirement
 // the key lives in the v3 settings table; the legacy hyfae.db this used to
-// write is stranded and deleted with pkg/store in ticket 04.
+// write is gone -- ticket 04 deleted it with pkg/store.
 func preSeedSwarmDisabled(dataDir string) error {
 	db, err := sqlstore.NewStore(filepath.Join(dataDir, "hyfae_v3.db"))
 	if err != nil {

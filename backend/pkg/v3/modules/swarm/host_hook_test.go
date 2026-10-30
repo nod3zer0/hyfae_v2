@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	oldswarm "nod3zer0/hyfae-v2/backend/pkg/swarm"
+	p2pswarm "nod3zer0/hyfae-v2/backend/pkg/v3/network/p2p/swarm"
 )
 
 // pickFreePort reserves a socket to find a free TCP port and releases it
@@ -41,7 +41,7 @@ func TestSwarm_OnHostChangedFiresOnStartAndStop(t *testing.T) {
 	var up, down int
 	ready := make(chan struct{}, 2)
 
-	sw.OnHostChanged(func(host *oldswarm.SwarmHost) {
+	sw.OnHostChanged(func(host *p2pswarm.SwarmHost) {
 		mu.Lock()
 		defer mu.Unlock()
 		if host != nil {
@@ -101,8 +101,8 @@ func TestSwarm_OnHostChangedLateRegistrationStillSeesTheHost(t *testing.T) {
 		t.Fatalf("Handle(start): %v", err)
 	}
 
-	got := make(chan *oldswarm.SwarmHost, 1)
-	sw.OnHostChanged(func(host *oldswarm.SwarmHost) {
+	got := make(chan *p2pswarm.SwarmHost, 1)
+	sw.OnHostChanged(func(host *p2pswarm.SwarmHost) {
 		if host != nil {
 			select {
 			case got <- host:

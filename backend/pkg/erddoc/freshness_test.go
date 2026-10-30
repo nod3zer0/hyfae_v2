@@ -1,4 +1,4 @@
-// The freshness contract for the committed ERDs, the same arrangement
+// The freshness contract for the committed ERD, the same arrangement
 // pkg/v3/apidoc_freshness_test.go gives the API docs: the diagram is
 // regenerated here and compared byte for byte against the committed file,
 // so a migration that is not followed by a regeneration fails the suite
@@ -30,12 +30,6 @@ var diagrams = []diagram{
 		schema: "../../pkg/v3/repository/sql/schema.sql",
 		notes:  "../../docs/ERD-notes.md",
 		out:    "../../docs/ERD.mmd",
-	},
-	{
-		name:   "legacy swarm database (hyfae.db)",
-		schema: "../../pkg/store/sql/schema.sql",
-		notes:  "../../docs/ERD-swarm-notes.md",
-		out:    "../../docs/ERD-swarm.mmd",
 	},
 }
 

@@ -2,10 +2,12 @@
 title: Route Discovery & Gossip
 ---
 flowchart TB
-    %% Live today: the route table is filled by pkg/swarm/{routing,sync,prefetch}.go,
-    %% reached from the v3 "swarm" module's host. Column names are
-    %% pkg/store/sql/schema.sql's verbatim - see ERD-swarm.mmd, which is generated
-    %% from that file rather than kept in sync with it.
+    %% Live today: the route table is filled by
+    %% pkg/v3/network/p2p/swarm/{routing,sync,prefetch}.go, reached from the v3
+    %% "swarm" module's host. Column names are
+    %% pkg/v3/repository/sql/schema.sql's verbatim - see ERD.mmd (the P2P swarm
+    %% group), which is generated from that file rather than kept in sync with
+    %% it.
     subgraph sources["Route Sources"]
         direction TB
         gossip["Gossip on Connect<br/><i>confidence: 0.5, TTL: 4h</i>"]

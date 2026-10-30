@@ -50,9 +50,7 @@ import (
 
 	"github.com/ipfs/go-cid"
 
-	p2pstore "nod3zer0/hyfae-v2/backend/pkg/store"
-	"nod3zer0/hyfae-v2/backend/pkg/store/dbgen"
-	oldswarm "nod3zer0/hyfae-v2/backend/pkg/swarm"
+	p2pswarm "nod3zer0/hyfae-v2/backend/pkg/v3/network/p2p/swarm"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
@@ -156,35 +154,30 @@ type liveNode struct {
 	// swarm bookkeeping for flow 5: the host captured through the same
 	// OnHostChanged hook the FFI composition root wires.
 	mu        sync.Mutex
-	swarmHost *oldswarm.SwarmHost
+	swarmHost *p2pswarm.SwarmHost
 }
 
-func (n *liveNode) setSwarmHost(h *oldswarm.SwarmHost) {
+func (n *liveNode) setSwarmHost(h *p2pswarm.SwarmHost) {
 	n.mu.Lock()
 	n.swarmHost = h
 	n.mu.Unlock()
 }
 
-func (n *liveNode) swarmHostRef() *oldswarm.SwarmHost {
+func (n *liveNode) swarmHostRef() *p2pswarm.SwarmHost {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	return n.swarmHost
 }
 
-// preSeedSwarmDisabled writes swarm.enabled=false into the P2P
-// subsystem's own database before the engine exists, so the swarm
-// module's Worker blocks instead of auto-starting on the production
-// 4001/4002 pair (this suite runs in one process; flow 5 starts swarms
-// explicitly on free ports).
-func preSeedSwarmDisabled(dataDir string) error {
-	db, err := p2pstore.Open(filepath.Join(dataDir, "hyfae.db"))
-	if err != nil {
-		return fmt.Errorf("pre-seed swarm config: open db: %w", err)
-	}
-	defer db.Close()
-	if err := db.Q.SetConfig(context.Background(), dbgen.SetConfigParams{
-		Key: "swarm.enabled", Value: "false",
-	}); err != nil {
+// preSeedSwarmDisabled writes swarm.enabled=false into the node's v3
+// store before the engine exists, so the swarm module's Worker blocks
+// instead of auto-starting on the production 4001/4002 pair (this
+// suite runs in one process; flow 5 starts swarms explicitly on free
+// ports). Post-ticket-03 the module reads its flags from the host's
+// Settings repository, not from a database of its own, so the seed is
+// a setting on the same store the engine gets via WithStore.
+func preSeedSwarmDisabled(st *sqlstore.SQLStore) error {
+	if err := st.Settings().Save(context.Background(), "swarm.enabled", "false"); err != nil {
 		return fmt.Errorf("pre-seed swarm config: set: %w", err)
 	}
 	return nil
@@ -291,13 +284,13 @@ func newLiveNode(name, relayURL string, events chan []byte) (*liveNode, func(), 
 	if err != nil {
 		return nil, nil, fmt.Errorf("%s: temp dir: %w", name, err)
 	}
-	if err := preSeedSwarmDisabled(dir); err != nil {
-		return nil, nil, err
-	}
-
 	st, err := sqlstore.NewStore(filepath.Join(dir, "hyfae_v3.db"))
 	if err != nil {
 		return nil, nil, fmt.Errorf("%s: open store: %w", name, err)
+	}
+	if err := preSeedSwarmDisabled(st); err != nil {
+		st.Close()
+		return nil, nil, err
 	}
 
 	view := network.NewNetworkView()
@@ -356,7 +349,7 @@ func newLiveNode(name, relayURL string, events chan []byte) (*liveNode, func(), 
 	// through. Registered after engine.New — safe because the swarm's
 	// auto-start is pre-seeded off, so no host can exist before the
 	// explicit start flow 5 issues.
-	swarmMod.OnHostChanged(func(host *oldswarm.SwarmHost) {
+	swarmMod.OnHostChanged(func(host *p2pswarm.SwarmHost) {
 		node.setSwarmHost(host)
 		if host == nil {
 			bitswapSource.SetFetch(nil)
@@ -719,7 +712,7 @@ func pickFreeSwarmPort(t *testing.T) int {
 // (the module's Run never started it, so nothing else ever will). The
 // port stays free for a moment after the pair is picked, so a start
 // failure that smells like a bind race gets one retry before failing.
-func startLiveSwarm(t *testing.T, n *liveNode) *oldswarm.SwarmHost {
+func startLiveSwarm(t *testing.T, n *liveNode) *p2pswarm.SwarmHost {
 	t.Helper()
 	payload, err := json.Marshal(map[string]int{"port": pickFreeSwarmPort(t)})
 	if err != nil {
@@ -751,7 +744,7 @@ func startLiveSwarm(t *testing.T, n *liveNode) *oldswarm.SwarmHost {
 // Yggdrasil netstack, userspace-to-userspace, over the public overlay
 // the two nodes joined — which for a cross-machine production
 // deployment is exactly the route peers would take.
-func yggMultiaddr(host *oldswarm.SwarmHost) (string, error) {
+func yggMultiaddr(host *p2pswarm.SwarmHost) (string, error) {
 	if host.YggNode == nil {
 		return "", fmt.Errorf("host has no yggdrasil node (addrs: %v)", host.Host.Addrs())
 	}

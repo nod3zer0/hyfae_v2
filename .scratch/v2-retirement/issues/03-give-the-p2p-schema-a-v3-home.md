@@ -1,6 +1,6 @@
 # 03: Give the P2P schema a home behind `repository.Store`
 
-Status: open
+Status: resolved (2026-10-30)
 Blocked by: 02
 
 ## Question
