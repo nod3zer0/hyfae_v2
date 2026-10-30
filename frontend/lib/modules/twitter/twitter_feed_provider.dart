@@ -289,10 +289,18 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
 
   /// kind-0-profiles ticket 03: an author whose nickname came back as
   /// the npub fallback (no ingested kind-0) is worth one network ask.
-  /// Best-effort and off the critical path — the fetch is fire-and-
-  /// forget, and whatever it ingests shows up on the next feed read
-  /// (the backend's boot-time fetch covers followed authors; this
-  /// one catches the discovery ring's strangers).
+  /// Best-effort and off the critical path (the backend's boot-time
+  /// fetch covers followed authors; this one catches the discovery
+  /// ring's strangers).
+  ///
+  /// live-app-fixes ticket 05: the ask used to be fire-and-forget, so
+  /// whatever it ingested rendered only after a restart or a lucky
+  /// manual refresh. Now the feed re-reads once the fetch command
+  /// acks, and [_profileAsked] breaks the loop that would otherwise
+  /// create (re-read -> still-npub stranger -> ask again): one network
+  /// ask plus one extra feed read per missing author per session.
+  final Set<String> _profileAsked = <String>{};
+
   Future<void> _backfillProfiles(List<Post> posts) async {
     final Set<String> missing = <String>{};
     for (final Post post in posts) {
@@ -302,7 +310,8 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
       if (post.author.nickname == null ||
           post.author.nickname!.startsWith('npub1')) {
         if (post.author.pubkey.isNotEmpty &&
-            !post.author.pubkey.startsWith('hyfae:')) {
+            !post.author.pubkey.startsWith('hyfae:') &&
+            !_profileAsked.contains(post.author.pubkey)) {
           missing.add(post.author.pubkey);
         }
       }
@@ -310,10 +319,18 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
     if (missing.isEmpty) {
       return;
     }
+    _profileAsked.addAll(missing);
     await ProfileService.fetchMissing(
       engine: ref.read(engineProvider),
       pubkeys: missing.toList(growable: false),
     );
+    if (!ref.mounted) {
+      return;
+    }
+    // Re-read so whatever kind-0s the fetch ingested render now, not on
+    // the next restart. The re-read's own backfill finds the same
+    // pubkeys in _profileAsked and stops.
+    await _requestInitialFeed();
   }
 
   int _nextRequestId() => ++_requestCounter;

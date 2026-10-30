@@ -232,18 +232,28 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
   /// authors whose nickname came back as the npub fallback are worth one
   /// best-effort network ask, then a re-fetch of the thread renders the
   /// ingested kind-0s.
+  ///
+  /// live-app-fixes ticket 05: [_profileAsked] is what makes the re-fetch
+  /// terminate — without it an author whose kind-0 never arrives (a
+  /// stranger on an unreachable relay) loops ask -> re-fetch -> still
+  /// npub -> ask again, one network round trip and full thread reload
+  /// forever.
+  final Set<String> _profileAsked = <String>{};
+
   Future<void> _backfillProfiles(List<Post> posts) async {
     final Set<String> missing = <String>{};
     for (final Post post in posts) {
       if (post.author.nickname == null ||
           post.author.nickname!.startsWith('npub1')) {
         if (post.author.pubkey.isNotEmpty &&
-            !post.author.pubkey.startsWith('hyfae:')) {
+            !post.author.pubkey.startsWith('hyfae:') &&
+            !_profileAsked.contains(post.author.pubkey)) {
           missing.add(post.author.pubkey);
         }
       }
     }
     if (missing.isEmpty) return;
+    _profileAsked.addAll(missing);
     await ProfileService.fetchMissing(
       engine: ref.read(engineProvider),
       pubkeys: missing.toList(growable: false),
