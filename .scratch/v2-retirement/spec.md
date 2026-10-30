@@ -1,6 +1,6 @@
 # Spec: retire the pre-v3 tree
 
-Status: in progress
+Status: resolved (2026-10-30, all five tickets)
 Started: 2026-10-29
 
 ## Goal
