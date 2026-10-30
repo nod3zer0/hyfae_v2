@@ -14,6 +14,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/relay"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
 )
 
@@ -494,4 +495,73 @@ func TestListSurfacesPinnedButUnconnectedRelays(t *testing.T) {
 	}
 	require.NotNil(t, found, "a pinned-but-unconnected relay must list (an invisible pin is an unremovable one)")
 	assert.True(t, found.IsCustom)
+}
+
+// TestAddRepairsAndRejectsByShape (live-app-fixes ticket 01): the
+// corruption shapes real input takes are repaired to one canonical URL —
+// scheme-less, dropped slash, and the "wss://wss/host" artifact
+// nostr.NormalizeURL itself emits; genuinely unparseable URLs are rejected
+// outright, and nothing about them is pinned or persisted. Before this,
+// "wss:/nrl.ceskar.xyz" was pinned verbatim and deadline-looped a dial
+// against the bogus host "wss" every boot, taking push ingestion down.
+func TestAddRepairsAndRejectsByShape(t *testing.T) {
+	host, e, store := newSetupWithStore(t, filepath.Join(t.TempDir(), "canonical.db"))
+
+	for _, given := range []string{
+		"nrl.ceskar.xyz",
+		"wss:/nrl.ceskar.xyz",
+		"wss://wss/nrl.ceskar.xyz",
+		" wss://NRL.CESKAR.XYZ/ ",
+	} {
+		invoke(t, e, "relay", "add", map[string]any{"url": given})
+	}
+	pins, err := store.Relay().List(context.Background())
+	require.NoError(t, err)
+	require.Len(t, pins, 1, "every repairable shape of one relay must collapse to one row")
+	assert.Equal(t, "wss://nrl.ceskar.xyz", pins[0].URL)
+
+	for _, bad := range []string{"htp://nope.example", "://", "wss://", "//", "http://plain.example"} {
+		raw, herr := json.Marshal(map[string]any{"url": bad})
+		require.NoError(t, herr)
+		_, herr = e.Handle(context.Background(), "relay", "add", raw)
+		require.Error(t, herr, "unparsable url %q must be rejected", bad)
+		assert.Contains(t, herr.Error(), "not a valid relay URL")
+	}
+	assert.Len(t, host.view.PinnedRelays(), 1, "rejected adds must not pin")
+}
+
+// TestProvisionHealsMalformedStoredRow (ticket 01): a repairable row stored
+// before validation existed is rewritten under its canonical URL and
+// pinned at boot; an unrepairable one is left in the table (the user
+// removes it from settings) but is never pinned or dialed — so it can no
+// longer starve the subscription plan behind a deadline-looping dial.
+func TestProvisionHealsMalformedStoredRow(t *testing.T) {
+	dsn := filepath.Join(t.TempDir(), "heal.db")
+
+	store, err := sqlstore.NewStore(dsn)
+	require.NoError(t, err)
+	require.NoError(t, store.Relay().Upsert(context.Background(),
+		repository.RelayConfig{URL: "wss:/nrl.ceskar.xyz", RelayType: network.RelayUnknown}))
+	require.NoError(t, store.Relay().Upsert(context.Background(),
+		repository.RelayConfig{URL: "wss://sound.example", RelayType: network.RelayUnknown}))
+	require.NoError(t, store.Close())
+
+	host, _, store2 := newSetupWithStore(t, dsn)
+
+	pinned := host.view.PinnedRelays()
+	ids := make([]string, 0, len(pinned))
+	for _, p := range pinned {
+		ids = append(ids, p.ID)
+	}
+	assert.ElementsMatch(t, []string{"wss://sound.example", "wss://nrl.ceskar.xyz"}, ids,
+		"the sound row pins; the dropped-slash row is healed and pins canonical")
+
+	rows, err := store2.Relay().List(context.Background())
+	require.NoError(t, err)
+	urls := make([]string, 0, len(rows))
+	for _, row := range rows {
+		urls = append(urls, row.URL)
+	}
+	assert.ElementsMatch(t, []string{"wss://sound.example", "wss://nrl.ceskar.xyz"}, urls,
+		"the healed row is re-persisted under its canonical URL, not alongside the broken one")
 }

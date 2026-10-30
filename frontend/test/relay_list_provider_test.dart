@@ -112,6 +112,33 @@ void main() {
     );
   });
 
+  test('addRelay refreshes the list even when the engine reports an error',
+      () async {
+    // The bug this pins (live-app-fixes ticket 01): the backend persists the
+    // pin even when the dial fails, but addRelay used to throw before reaching
+    // _refresh — so a stored-but-unreachable relay was invisible until the
+    // next app start. The error must still propagate to the caller AND the
+    // list must still re-query.
+    final engine = _EngineRefusingAddButListing();
+    final container = ProviderContainer(
+      overrides: [engineProvider.overrideWithValue(engine)],
+    );
+    addTearDown(container.dispose);
+
+    // Before the add the persisted store is empty, so any row that shows up
+    // afterwards came through the refresh and not the initial build.
+    expect(await container.read(relayListProvider.future), isEmpty);
+
+    await expectLater(
+      container.read(relayListProvider.notifier).addRelay('wss://added.example'),
+      throwsA(isA<Exception>()),
+    );
+
+    expect(container.read(relayListProvider).value,
+        contains(isA<RelayModel>()
+            .having((r) => r.url, 'url', 'wss://added.example')));
+  });
+
   test('a failed relay.list leaves the error visible instead of an empty list',
       () async {
     // build() used to swallow TimeoutException into `[]`, so an unreachable or
@@ -189,6 +216,35 @@ class _EngineRefusingAdd implements HyfaeEngine {
 
   @override
   Future<void> shutdown() => _controller.close();
+}
+
+/// Stands in for the backend's durable-pin semantics: `relay.add` errors
+/// (the dial failed) but the pin is already persisted, so from that point on
+/// `relay.list` returns the row. Before any add attempt it lists nothing.
+class _EngineRefusingAddButListing extends _EngineRefusingAdd {
+  bool _addAttempted = false;
+
+  @override
+  Future<int> send(EngineRequest request) async {
+    if (request.operation == 'add') {
+      _addAttempted = true;
+      return super.send(request); // emits the error event
+    }
+    _emit(EngineEvent(
+      type: 'result',
+      module: request.module,
+      operation: request.operation,
+      requestId: request.requestId,
+      payload: _addAttempted
+          ? const {
+              'items': [
+                {'url': 'wss://added.example', 'isCustom': true, 'connected': false},
+              ],
+            }
+          : const {'items': <Object?>[]},
+    ));
+    return 0;
+  }
 }
 
 /// Answers every `relay.list` with an error, and never answers anything else.

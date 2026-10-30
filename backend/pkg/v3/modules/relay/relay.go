@@ -22,6 +22,8 @@ package relay
 import (
 	"context"
 	"fmt"
+	"log"
+	"net/url"
 	"sort"
 	"strings"
 	"sync"
@@ -145,9 +147,27 @@ func (r *Relay) Provision(ctx module.Context) error {
 			}
 		}
 		for _, pin := range pins {
+			// Heal at boot (live-app-fixes ticket 01): rows stored before
+			// handleAdd gained validation can be malformed, and dialing a
+			// malformed URL loops a context-deadline failure against a bogus
+			// host every boot, starving the push-ingestion plan behind it.
+			// A repairable row (scheme-less, dropped slash, double prefix)
+			// is canonicalized and re-persisted under its right URL; an
+			// unrepairable one stays in the table (the UI lists it so the
+			// user can remove it) but is never pinned or dialed.
+			url, ok := canonicalRelayURL(pin.URL)
+			if !ok {
+				log.Printf("relay: skipping malformed stored relay %q — remove and re-add it from settings", pin.URL)
+				continue
+			}
+			if url != pin.URL {
+				log.Printf("relay: healed stored relay URL %q -> %q", pin.URL, url)
+				_ = r.relays.Upsert(ctx, repository.RelayConfig{URL: url, RelayType: pin.RelayType, UserDisabled: pin.UserDisabled})
+				_ = r.relays.Delete(ctx, pin.URL)
+			}
 			rel := network.Relay{
-				ID:        pin.URL,
-				Addresses: []network.Address{{Transport: network.TransportWSS, Addr: pin.URL}},
+				ID:        url,
+				Addresses: []network.Address{{Transport: network.TransportWSS, Addr: url}},
 				Type:      pin.RelayType,
 			}
 			r.view.PinRelay(rel)
@@ -452,11 +472,86 @@ func (r *Relay) handleList(_ context.Context) (ListResponse, error) {
 // handleAdd pins the relay so Convergence keeps it running, and dials it
 // immediately so the relay is usable now rather than after the next
 // convergence tick.
+// canonicalRelayURL turns user input into the one form that may be pinned
+// and persisted, repairing the corruption shapes real input takes instead
+// of only validating (live-app-fixes ticket 01):
+//
+//   - scheme-less ("nrl.ceskar.xyz") gets wss:// prepended;
+//   - a dropped slash ("wss:/host") gets the slash reattached —
+//     nostr.NormalizeURL mishandles this exact shape and emits
+//     "wss://wss/host", which IsValidRelayURL then accepts because "wss" is
+//     a syntactically fine hostname;
+//   - that same double-prefix artifact ("wss://wss/host") is unwrapped back
+//     to "wss://host";
+//   - anything with no ws/wss scheme, no host, or no parse is rejected.
+//
+// The canonical form lowercases scheme and host, keeps the port, and drops
+// a trailing "/" so one logical relay rows up under one URL.
+func canonicalRelayURL(raw string) (string, bool) {
+	u := strings.TrimSpace(raw)
+	if u == "" {
+		return "", false
+	}
+	lower := strings.ToLower(u)
+	for _, scheme := range []string{"wss:/", "ws:/"} {
+		if strings.HasPrefix(lower, scheme) && !strings.HasPrefix(lower, scheme+"/") {
+			u = scheme + "/" + strings.TrimLeft(u[len(scheme):], "/")
+			lower = strings.ToLower(u)
+			break
+		}
+	}
+	if !strings.Contains(lower, "://") {
+		u = "wss://" + u
+	}
+	parsed, err := url.Parse(u)
+	if err != nil {
+		return "", false
+	}
+	if parsed.Scheme != "ws" && parsed.Scheme != "wss" {
+		return "", false
+	}
+	// Unwrap the double-prefix artifact: a bare scheme word as the host
+	// means the real address is sitting in the path.
+	for range 8 {
+		host := strings.ToLower(parsed.Hostname())
+		if (host == "ws" || host == "wss" || host == "http" || host == "https") &&
+			parsed.Path != "" && parsed.Path != "/" {
+			parsed, err = url.Parse(host + "://" + strings.TrimLeft(parsed.Path, "/"))
+			if err != nil {
+				return "", false
+			}
+			continue
+		}
+		break
+	}
+	host := strings.ToLower(parsed.Hostname())
+	if host == "" {
+		return "", false
+	}
+	canonical := parsed.Scheme + "://" + host
+	if p := parsed.Port(); p != "" {
+		canonical += ":" + p
+	}
+	if p := strings.TrimSuffix(parsed.EscapedPath(), "/"); p != "" {
+		canonical += p
+	}
+	return canonical, true
+}
+
 func (r *Relay) handleAdd(ctx context.Context, req AddRequest) (AddResponse, error) {
 	url := strings.TrimSpace(req.URL)
 	if url == "" {
 		return AddResponse{}, fmt.Errorf("relay: url is required")
 	}
+	// Canonicalize at the seam, not at dial time (live-app-fixes ticket 01):
+	// a malformed URL that slips past here gets persisted, re-dialed every
+	// boot, and takes the whole push-ingestion subscription down with its
+	// deadline loops against a bogus host.
+	canonical, ok := canonicalRelayURL(url)
+	if !ok {
+		return AddResponse{}, fmt.Errorf("relay: %q is not a valid relay URL (want wss://host[/path])", strings.TrimSpace(req.URL))
+	}
+	url = canonical
 	rt, err := parseType(req.RelayType)
 	if err != nil {
 		return AddResponse{}, err

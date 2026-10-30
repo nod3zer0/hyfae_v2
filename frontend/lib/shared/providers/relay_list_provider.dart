@@ -71,53 +71,68 @@ class RelayListNotifier extends AsyncNotifier<List<RelayModel>> {
   /// Awaits the engine's ack/error for the write before refreshing, so the
   /// re-query cannot race the mutation it is meant to reflect. Throws if the
   /// engine rejects the relay, which the caller surfaces to the user.
+  ///
+  /// The refresh is in a finally: the backend persists the pin even when the
+  /// dial itself fails (a stored-but-unreachable relay is still configuration
+  /// the user asked for), so skipping the refresh on error is what made an
+  /// added relay invisible until the next app start (live-app-fixes ticket 01).
   Future<void> addRelay(String url) async {
     final trimmed = url.trim();
     if (trimmed.isEmpty) return;
 
-    await EngineHelper.sendCommand(
-      engine: ref.read(engineProvider),
-      module: BackendEndpoints.relayModule,
-      operation: BackendEndpoints.relayAdd,
-      payload: {'url': trimmed, 'isCustom': true},
-    );
-
-    await _refresh();
+    try {
+      await EngineHelper.sendCommand(
+        engine: ref.read(engineProvider),
+        module: BackendEndpoints.relayModule,
+        operation: BackendEndpoints.relayAdd,
+        payload: {'url': trimmed, 'isCustom': true},
+      );
+    } finally {
+      await _refresh();
+    }
   }
 
   Future<void> removeRelay(String url) async {
-    await EngineHelper.sendCommand(
-      engine: ref.read(engineProvider),
-      module: BackendEndpoints.relayModule,
-      operation: BackendEndpoints.relayRemove,
-      payload: {'url': url},
-    );
-
-    await _refresh();
+    try {
+      await EngineHelper.sendCommand(
+        engine: ref.read(engineProvider),
+        module: BackendEndpoints.relayModule,
+        operation: BackendEndpoints.relayRemove,
+        payload: {'url': url},
+      );
+    } finally {
+      // Same contract as addRelay: the list re-queries even when the engine
+      // rejects the write, so the UI never shows a pre-mutation list.
+      await _refresh();
+    }
   }
 
   Future<void> setRelayType(String url, String relayType) async {
-    await EngineHelper.sendCommand(
-      engine: ref.read(engineProvider),
-      module: BackendEndpoints.relayModule,
-      operation: BackendEndpoints.relaySetType,
-      payload: {'url': url, 'relayType': relayType},
-    );
-
-    await _refresh();
+    try {
+      await EngineHelper.sendCommand(
+        engine: ref.read(engineProvider),
+        module: BackendEndpoints.relayModule,
+        operation: BackendEndpoints.relaySetType,
+        payload: {'url': url, 'relayType': relayType},
+      );
+    } finally {
+      await _refresh();
+    }
   }
 
   /// Persists the user's enable/disable verdict for a relay from any
   /// source (lvp-finishing ticket 02). Disabling applies to both
   /// directions — the pump's fallback union and every publish plan.
   Future<void> setRelayEnabled(String url, bool enabled) async {
-    await EngineHelper.sendCommand(
-      engine: ref.read(engineProvider),
-      module: BackendEndpoints.relayModule,
-      operation: BackendEndpoints.relaySetEnabled,
-      payload: {'url': url, 'enabled': enabled},
-    );
-
-    await _refresh();
+    try {
+      await EngineHelper.sendCommand(
+        engine: ref.read(engineProvider),
+        module: BackendEndpoints.relayModule,
+        operation: BackendEndpoints.relaySetEnabled,
+        payload: {'url': url, 'enabled': enabled},
+      );
+    } finally {
+      await _refresh();
+    }
   }
 }
