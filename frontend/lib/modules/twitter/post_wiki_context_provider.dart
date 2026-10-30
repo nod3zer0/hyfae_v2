@@ -38,12 +38,18 @@ final postWikiContextProvider =
       // score is a 0 (the card renders the badge's floor), not the
       // summary rows' "unrated".
       wotScore: wotScoreFromWire(m['wotScore']) ?? 0,
+      title: rev?['title']?.toString() ?? '',
       // The check-vote coordinates (fact-checks ticket 09): the
       // article's d-tag plus the attacher's pubkey, with [author] the
       // article author — the triple community.vote's attachment target
       // names.
       dTag: ctx['dTag']?.toString(),
       attacher: ctx['attacherPubkey']?.toString(),
+      // Post-improve-flow ticket 02: the row's verdict state — the
+      // tier the community's votes earned, and the viewer's own cast
+      // vote. Both omitted on the wire until voted.
+      tier: m['tier']?.toString(),
+      myVote: m['myVote'] as bool?,
     );
   }).toList(growable: false);
 });

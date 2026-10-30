@@ -22,8 +22,11 @@ class WikiBlock {
     required this.content,
     required this.wotScore,
     this.hasForks = false,
+    this.title = '',
     this.dTag,
     this.attacher,
+    this.tier,
+    this.myVote,
   });
 
   final String id;
@@ -31,6 +34,11 @@ class WikiBlock {
   final String content;
   final double wotScore;
   final bool hasForks;
+
+  /// The pinned revision's title (post-improve-flow ticket 02): the
+  /// Improve sheet's rows name articles by it. Empty on blocks whose
+  /// parse never had a revision — the sheet's reference-only case.
+  final String title;
 
   /// The attached article's d-tag and the attacher's pubkey, present
   /// only on blocks parsed from post.getContext rows (fact-checks
@@ -40,14 +48,24 @@ class WikiBlock {
   final String? dTag;
   final String? attacher;
 
+  /// This viewer's check-vote tier for the attached article, and this
+  /// viewer's own latest verdict (post-improve-flow ticket 02): true
+  /// on an agree, false on a disagree, null when the viewer never
+  /// voted. getContext omits both until the community has spoken.
+  final String? tier;
+  final bool? myVote;
+
   WikiBlock copyWith({
     String? id,
     String? author,
     String? content,
     double? wotScore,
     bool? hasForks,
+    String? title,
     String? dTag,
     String? attacher,
+    String? tier,
+    bool? myVote,
   }) {
     return WikiBlock(
       id: id ?? this.id,
@@ -55,8 +73,11 @@ class WikiBlock {
       content: content ?? this.content,
       wotScore: wotScore ?? this.wotScore,
       hasForks: hasForks ?? this.hasForks,
+      title: title ?? this.title,
       dTag: dTag ?? this.dTag,
       attacher: attacher ?? this.attacher,
+      tier: tier ?? this.tier,
+      myVote: myVote ?? this.myVote,
     );
   }
 }

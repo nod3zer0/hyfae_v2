@@ -740,6 +740,25 @@ func attachmentVerdictMaps(verdicts map[checkKey]checkTally) (map[repository.Art
 	return tallies, tiers, nil
 }
 
+// AttachmentSelfVotes serves post.getContext's per-row vote state: the
+// viewer's latest attachment verdict per article coordinates, true on an
+// agree. Storage is already latest-per-voter (UpsertCheckVote's guard), so
+// no created_at max is needed here.
+func (c *Community) AttachmentSelfVotes(ctx context.Context, postID string) (map[repository.ArticleRef]bool, error) {
+	votes, err := c.notes.ListCheckVotes(ctx, postID)
+	if err != nil {
+		return nil, err
+	}
+	out := map[repository.ArticleRef]bool{}
+	for _, v := range votes {
+		if v.Target != checkTargetAttachment || v.VoterPubkey != c.self {
+			continue
+		}
+		out[repository.ArticleRef{AuthorPubkey: v.CheckAuthor, DTag: v.DTag}] = v.Agree
+	}
+	return out, nil
+}
+
 // AttachmentVerdictsForPosts is AttachmentVerdicts over a page of posts
 // — the feed-card marker's batch read (ADR 0034): ONE trust-graph
 // rehydrate serves every post, the moderation tallyLabelsWith shape.

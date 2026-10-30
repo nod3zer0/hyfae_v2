@@ -182,6 +182,10 @@ type checkTallier interface {
 	// AttachmentVerdictsForPosts is the batched form the feed-card
 	// marker reads — one trust-graph rehydrate for the whole page.
 	AttachmentVerdictsForPosts(ctx context.Context, postIDs []string) (map[string]map[repository.ArticleRef]float64, map[string]map[repository.ArticleRef]string, error)
+	// AttachmentSelfVotes is post-improve-flow ticket 02: the viewer's
+	// own latest attachment verdicts for one post, keyed the same way,
+	// so a getContext row can render a cast vote as cast.
+	AttachmentSelfVotes(ctx context.Context, postID string) (map[repository.ArticleRef]bool, error)
 }
 
 // feedEffectsProvider is the widened moderation seam (ADR 0030): the
@@ -777,6 +781,14 @@ type ContextEntry struct {
 	// WotScore is this node's overall (empty-tag) trust in the
 	// attacher, 0 when the attacher is unrated.
 	WotScore float64 `json:"wotScore"`
+	// The viewer's check-vote verdict on this article (ADR 0034), the
+	// facts of the row: Tally is 0 when nobody this viewer trusts voted
+	// either way, Tier is omitted when unvoted, and MyVote is omitted
+	// when the viewer never voted on this attachment — their latest
+	// verdict otherwise (8823 is latest-per-voter).
+	Tally  float64 `json:"tally"`
+	Tier   string  `json:"tier,omitempty"`
+	MyVote *bool   `json:"myVote,omitempty"`
 }
 
 type GetContextResponse struct {
@@ -1303,11 +1315,16 @@ func (p *Post) handleGetContext(ctx context.Context, req GetContextRequest) (Get
 	// attached-article check. Hidden-tier attachments drop (FOR THIS
 	// VIEWER — the vote is never a global judgment), and the survivors
 	// order by the viewer's tally, most supported first; equal tallies
-	// keep the store's order. Fail-open on a seam error (the isMuted
-	// precedent): a read must not break over the verdict table.
+	// keep the store's order. The maps outlive the filter: the entries
+	// below carry each surviving row's verdict state (post-improve-flow
+	// ticket 02). Fail-open on a seam error (the isMuted precedent): a
+	// read must not break over the verdict table.
+	var tallies map[repository.ArticleRef]float64
+	var tiers map[repository.ArticleRef]string
+	var selfVotes map[repository.ArticleRef]bool
 	if p.checks != nil && len(contexts) > 0 {
-		tallies, tiers, err := p.checks.AttachmentVerdicts(ctx, req.PostID)
-		if err == nil && len(tallies) > 0 {
+		tallies, tiers, _ = p.checks.AttachmentVerdicts(ctx, req.PostID)
+		if len(tallies) > 0 {
 			kept := make([]repository.PostWikiContext, 0, len(contexts))
 			for _, c := range contexts {
 				if tiers[repository.ArticleRef{AuthorPubkey: c.AuthorPubkey, DTag: c.DTag}] != "hidden" {
@@ -1319,7 +1336,10 @@ func (p *Post) handleGetContext(ctx context.Context, req GetContextRequest) (Get
 					tallies[repository.ArticleRef{AuthorPubkey: kept[j].AuthorPubkey, DTag: kept[j].DTag}]
 			})
 			contexts = kept
+		} else {
+			tallies, tiers = nil, nil
 		}
+		selfVotes, _ = p.checks.AttachmentSelfVotes(ctx, req.PostID)
 	}
 
 	var engine *wot.WoTEngine
@@ -1337,7 +1357,14 @@ func (p *Post) handleGetContext(ctx context.Context, req GetContextRequest) (Get
 			score, _ = engine.GetScore("", c.AttacherPubkey)
 		}
 		attacherScores[c.AttacherPubkey] = score
-		out = append(out, ContextEntry{Context: c, WotScore: score})
+		ref := repository.ArticleRef{AuthorPubkey: c.AuthorPubkey, DTag: c.DTag}
+		entry := ContextEntry{Context: c, WotScore: score, Tally: tallies[ref], Tier: tiers[ref]}
+		// The verdict is per-article; the attacher is provenance only,
+		// so the dedupe below picks freely among the row's copies.
+		if agree, voted := selfVotes[ref]; voted {
+			entry.MyVote = &agree
+		}
+		out = append(out, entry)
 	}
 
 	// One card per article (ADR 0035): federation means several people

@@ -565,3 +565,86 @@ func TestCommunity_DisagreeSinksAnAttachment(t *testing.T) {
 		t.Fatal("the post left dave's feed - a check vote must never touch the post")
 	}
 }
+
+// TestCommunity_GetContextRowsCarryVerdicts pins post-improve-flow
+// ticket 02: getContext rows carry their verdict state — the viewer's
+// tally and tier AND the viewer's own vote (myVote, omitted until
+// cast) — so the Improve sheet renders a cast vote as cast instead of
+// the card row's forgetful local _voted.
+func TestCommunity_GetContextRowsCarryVerdicts(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net) // post author
+	carol := newUser(t, net) // article author
+	dave := newUser(t, net)  // the viewer
+	frank := newUser(t, net) // a trusted voter
+	gina := newUser(t, net)  // a stranger dave has no judgment of
+
+	postID := publishPost(t, alice, "a post needing context")
+
+	ctx := context.Background()
+	if err := dave.store.Wiki().SaveRevision(ctx, repository.WikiRevision{
+		ID: "rev-atlas", DTag: "atlas", Title: "Atlas",
+		Content: "the article body", AuthorPubkey: carol.pubkey(), CreatedAt: 1000,
+	}); err != nil {
+		t.Fatalf("save revision: %v", err)
+	}
+	dave.handle(t, "post", "attachContext", post.AttachContextRequest{
+		PostID: postID, AuthorPubkey: carol.pubkey(), DTag: "atlas", RevisionID: "rev-atlas",
+	}, nil)
+
+	row := func() post.ContextEntry {
+		var got post.GetContextResponse
+		dave.handle(t, "post", "getContext", post.GetContextRequest{PostID: postID}, &got)
+		if len(got.Contexts) != 1 {
+			t.Fatalf("contexts = %d, want the one attachment row", len(got.Contexts))
+		}
+		return got.Contexts[0]
+	}
+
+	// Nobody voted: the row reports only the facts that exist — tally 0,
+	// and neither tier nor myVote.
+	if got := row(); got.Tally != 0 || got.Tier != "" || got.MyVote != nil {
+		t.Fatalf("unvoted row = {tally %v tier %q myVote %v}, want {0 \"\" nil}", got.Tally, got.Tier, got.MyVote)
+	}
+
+	// dave trusts frank; frank's agree carries dave's 0.6 trust into
+	// the tally (the Def 14.6 discounting reprizes the float — assert
+	// the row's facts, not the arithmetic). Lone camp, so plain, not
+	// prominent (the ticket-10 bridge gate).
+	for _, tag := range []string{"", "fn:fact-checking"} {
+		if err := dave.store.WoT().SaveSelfRating(ctx, tag, frank.pubkey(), wot.FromLean(0.6, wot.OverrideMass), time.Now()); err != nil {
+			t.Fatalf("save trust: %v", err)
+		}
+	}
+	frank.handle(t, "community", "vote", community.VoteRequest{
+		PostID: postID, Target: "attachment", CheckAuthor: carol.pubkey(),
+		Attacher: dave.pubkey(), DTag: "atlas", Agree: true,
+	}, nil)
+	voted := row()
+	if voted.Tally <= 0 || voted.Tier != "plain" || voted.MyVote != nil {
+		t.Fatalf("voted row = {tally %v tier %q myVote %v}, want {positive \"plain\" nil}", voted.Tally, voted.Tier, voted.MyVote)
+	}
+
+	// A stranger's vote is not evidence (the trustEndorseFloor rule):
+	// gina's agree moves nothing of dave's arithmetic — the row reports
+	// the same tally and still owes dave no myVote.
+	gina.handle(t, "community", "vote", community.VoteRequest{
+		PostID: postID, Target: "attachment", CheckAuthor: carol.pubkey(),
+		Attacher: dave.pubkey(), DTag: "atlas", Agree: true,
+	}, nil)
+	if got := row(); got.Tally != voted.Tally || got.Tier != "plain" || got.MyVote != nil {
+		t.Fatalf("row after the stranger's vote = {tally %v tier %q myVote %v}, want unchanged {%v \"plain\" nil}", got.Tally, got.Tier, got.MyVote, voted.Tally)
+	}
+
+	// dave votes: the row now reports his latest verdict as myVote.
+	// (The disagree case would sink this row under his own weight-1
+	// vote — the disagree-sink test above already owns that rule.)
+	dave.handle(t, "community", "vote", community.VoteRequest{
+		PostID: postID, Target: "attachment", CheckAuthor: carol.pubkey(),
+		Attacher: dave.pubkey(), DTag: "atlas", Agree: true,
+	}, nil)
+	got := row()
+	if got.MyVote == nil || !*got.MyVote {
+		t.Fatalf("myVote after dave's agree = %v, want a present true", got.MyVote)
+	}
+}
