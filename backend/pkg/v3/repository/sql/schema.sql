@@ -41,6 +41,14 @@ CREATE TABLE IF NOT EXISTS notes (
 );
 
 CREATE INDEX IF NOT EXISTS idx_notes_root ON notes(root_id);
+-- The discovery ring's trim rides EVERY ingest on a single-connection pool,
+-- and without this index it is a full scan + sort over a table whose rows
+-- carry multi-KB raw_event blobs (live-app-fixes ticket 02: measured
+-- 100-150 ms per trim at 200k realistic rows, so a post-connect catchup
+-- burst serialized into seconds of continuous hold and every queued ingest
+-- died at "begin tx: context deadline exceeded"). The composite also serves
+-- the feeds' WHERE discovered ORDER BY timestamp DESC shapes.
+CREATE INDEX IF NOT EXISTS idx_notes_discovered_ts ON notes(discovered, timestamp);
 
 -- Flat tags (ADR 0010): a note carries any number of tags, each an
 -- independent membership — no parent/child relationship between tags, and
