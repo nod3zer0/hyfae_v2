@@ -3,8 +3,12 @@
 // provider parses the op's payload into the model, the screen renders
 // self + people + relay nodes from it, tap-through opens the profile,
 // and the own-profile tile opens the map (absent on other profiles).
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:frontend/l10n/generated/app_localizations.dart';
+import 'package:frontend/l10n/generated/app_localizations_en.dart';
 import 'package:frontend/modules/profile/network_graph_provider.dart';
 import 'package:frontend/modules/profile/network_map_screen.dart';
 import 'package:frontend/modules/profile/profile_screen.dart';
@@ -388,5 +392,22 @@ void main() {
     expect(graph.selfRelays, hasLength(1));
     expect(graph.selfRelays.single.disabled, isTrue);
     expect(graph.selfRelays.single.host, 'own.relay.example');
+  });
+
+  // live-app-fixes ticket 04: the observed wall of text was a raw
+  // TimeoutException ("Future not complete"). A timeout is a handled
+  // state with its own sentence; everything else keeps its detail for
+  // bug reports.
+  test('error copy: timeouts speak a sentence, other errors keep detail',
+      () {
+    final AppLocalizations l10n = AppLocalizationsEn();
+
+    expect(
+      networkMapErrorCopy(
+          l10n, TimeoutException('Future not completed')),
+      l10n.networkMapLoadTimedOut,
+    );
+    expect(networkMapErrorCopy(l10n, Exception('unknown module')),
+        contains('unknown module'));
   });
 }

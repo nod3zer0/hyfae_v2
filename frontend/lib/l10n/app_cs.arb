@@ -332,6 +332,7 @@
   "networkMapYou": "Vy",
   "networkMapEmpty": "Zatím nikoho, koho znáte.\nZačněte sledovat lidi nebo hodnotit jejich příspěvky a mapa poroste z toho, co tento uzel skutečně drží.",
   "networkMapLoadFailed": "Mapu sítě se nepodařilo načíst: {error}",
+  "networkMapLoadTimedOut": "Mapa sítě neodpověděla včas. Zkuste to znovu potažením dolů.",
   "networkMapPeopleCount": "{count, plural, =1{1 člověk} few{{count} lidé} many{{count} lidí} other{{count} člověka}}",
   "networkMapFilterTooltip": "Filtrovat mapu",
   "networkMapFilterTitle": "Filtr mapy",

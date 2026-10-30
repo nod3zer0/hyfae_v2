@@ -1479,6 +1479,10 @@
     },
     "description": "Error state of the network map screen."
   },
+  "networkMapLoadTimedOut": "The network map took too long to answer. Pull down to retry.",
+  "@networkMapLoadTimedOut": {
+    "description": "Error state of the network map when the engine query timed out - shown instead of the raw exception text."
+  },
   "networkMapPeopleCount": "{count, plural, =1{1 person} other{{count} people}}",
   "@networkMapPeopleCount": {
     "placeholders": {

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -31,6 +32,16 @@ import 'profile_screen.dart';
 /// self-perspective only (followed/follower flags render as node
 /// badges instead), and a hairball of third-party relationships the
 /// node cannot actually see would be theater.
+/// The copy the error branch speaks (live-app-fixes ticket 04): a
+/// TimeoutException is a handled state — "Future not completed" rendered as
+/// prose is the bug the user reported — so it gets its own sentence;
+/// anything else keeps the raw diagnostic detail, which is the only clue a
+/// bug report can carry about an error nobody anticipated.
+String networkMapErrorCopy(AppLocalizations l10n, Object error) =>
+    error is TimeoutException
+        ? l10n.networkMapLoadTimedOut
+        : l10n.networkMapLoadFailed(error.toString());
+
 class NetworkMapScreen extends ConsumerWidget {
   const NetworkMapScreen({super.key});
 
@@ -56,7 +67,7 @@ class NetworkMapScreen extends ConsumerWidget {
           const SizedBox(height: 12),
           Center(
             child: Text(
-              l10n.networkMapLoadFailed(error.toString()),
+              networkMapErrorCopy(l10n, error),
               // Red words are a defect class (the hue clears the 3:1 a
               // graphic owes, never the 4.5 a word does — the mute
               // snack-bar comment in profile_screen.dart carries the
