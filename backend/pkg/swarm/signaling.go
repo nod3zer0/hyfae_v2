@@ -11,16 +11,16 @@ import (
 	"time"
 
 	"nod3zer0/hyfae-v2/backend/pkg/relay"
-	"nod3zer0/hyfae-v2/backend/pkg/store"
-	"nod3zer0/hyfae-v2/backend/pkg/store/dbgen"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 )
 
 // StartAnnouncer runs a background loop that periodically publishes
 // a Kind 10094 peer address event so friends can discover our network addresses.
-func StartAnnouncer(ctx context.Context, db *store.DB, mgr *relay.Manager, peerID, multiaddr, httpGateway, yggAddr string) {
-	announceAddress(ctx, db, mgr, peerID, multiaddr, httpGateway, yggAddr)
+func StartAnnouncer(ctx context.Context, store repository.Store, signer identity.Signer, mgr *relay.Manager, peerID, multiaddr, httpGateway, yggAddr string) {
+	announceAddress(ctx, signer, mgr, peerID, multiaddr, httpGateway, yggAddr)
 
-	go attestationLoop(ctx, db, mgr)
+	go attestationLoop(ctx, store, signer, mgr)
 
 	ticker := time.NewTicker(PeerAddressInterval)
 	defer ticker.Stop()
@@ -30,13 +30,13 @@ func StartAnnouncer(ctx context.Context, db *store.DB, mgr *relay.Manager, peerI
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			announceAddress(ctx, db, mgr, peerID, multiaddr, httpGateway, yggAddr)
+			announceAddress(ctx, signer, mgr, peerID, multiaddr, httpGateway, yggAddr)
 		}
 	}
 }
 
 // attestationLoop publishes peer attestations every 15 minutes.
-func attestationLoop(ctx context.Context, db *store.DB, mgr *relay.Manager) {
+func attestationLoop(ctx context.Context, store repository.Store, signer identity.Signer, mgr *relay.Manager) {
 	ticker := time.NewTicker(15 * time.Minute)
 	defer ticker.Stop()
 
@@ -45,18 +45,12 @@ func attestationLoop(ctx context.Context, db *store.DB, mgr *relay.Manager) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			PublishPeerAttestations(ctx, db, mgr)
+			PublishPeerAttestations(ctx, store, signer, mgr)
 		}
 	}
 }
 
-func announceAddress(ctx context.Context, db *store.DB, mgr *relay.Manager, peerID, multiaddr, httpGateway, yggAddr string) {
-	me, err := db.Q.GetUser(ctx)
-	if err != nil {
-		log.Printf("[swarm] Cannot announce: no active user")
-		return
-	}
-
+func announceAddress(ctx context.Context, signer identity.Signer, mgr *relay.Manager, peerID, multiaddr, httpGateway, yggAddr string) {
 	var multiaddrs []string
 	if multiaddr != "" {
 		multiaddrs = append(multiaddrs, multiaddr)
@@ -69,7 +63,7 @@ func announceAddress(ctx context.Context, db *store.DB, mgr *relay.Manager, peer
 		YggAddr:     yggAddr,
 	})
 
-	if err := evt.Sign(me.EncryptedNostrPriv); err != nil {
+	if err := signer.Sign(&evt); err != nil {
 		log.Printf("[swarm] Failed to sign peer address event: %v", err)
 		return
 	}
@@ -80,14 +74,9 @@ func announceAddress(ctx context.Context, db *store.DB, mgr *relay.Manager, peer
 
 // PublishNIP94 creates and publishes a Kind 1063 file metadata event
 // for a media file that this node is seeding.
-func PublishNIP94(ctx context.Context, db *store.DB, mgr *relay.Manager, manifest NIP94Manifest) error {
-	me, err := db.Q.GetUser(ctx)
-	if err != nil {
-		return err
-	}
-
+func PublishNIP94(ctx context.Context, store repository.Store, signer identity.Signer, mgr *relay.Manager, manifest NIP94Manifest) error {
 	evt := BuildNIP94Event(manifest)
-	if err := evt.Sign(me.EncryptedNostrPriv); err != nil {
+	if err := signer.Sign(&evt); err != nil {
 		return err
 	}
 
@@ -97,14 +86,11 @@ func PublishNIP94(ctx context.Context, db *store.DB, mgr *relay.Manager, manifes
 }
 
 // PublishPeerAttestations reads the local ledger and publishes Kind 30094
-// peer attestation events for each peer we've received data from.
-func PublishPeerAttestations(ctx context.Context, db *store.DB, mgr *relay.Manager) error {
-	me, err := db.Q.GetUser(ctx)
-	if err != nil {
-		return err
-	}
-
-	ledgers, err := db.Q.ListP2PLedgers(ctx, 100)
+// peer attestation events for each peer we've received data from. The ledger
+// has no writer post-port (the Bitswap exchange never records accounting),
+// so in practice this publishes nothing until that wiring exists.
+func PublishPeerAttestations(ctx context.Context, store repository.Store, signer identity.Signer, mgr *relay.Manager) error {
+	ledgers, err := store.P2P().ListLedgers(ctx, 100)
 	if err != nil {
 		return err
 	}
@@ -115,7 +101,7 @@ func PublishPeerAttestations(ctx context.Context, db *store.DB, mgr *relay.Manag
 			continue
 		}
 
-		peer, err := db.Q.GetP2PPeer(ctx, l.PeerID)
+		peer, err := store.P2P().GetPeer(ctx, l.PeerID)
 		if err != nil || peer.NostrPub == "" {
 			continue
 		}
@@ -126,7 +112,7 @@ func PublishPeerAttestations(ctx context.Context, db *store.DB, mgr *relay.Manag
 			BlocksReceived: l.BlocksReceived,
 		})
 
-		if err := evt.Sign(me.EncryptedNostrPriv); err != nil {
+		if err := signer.Sign(&evt); err != nil {
 			log.Printf("[swarm] Failed to sign peer attestation: %v", err)
 			continue
 		}
@@ -142,19 +128,19 @@ func PublishPeerAttestations(ctx context.Context, db *store.DB, mgr *relay.Manag
 }
 
 // FindSeeders queries the local database for active seeders of a given SHA256 hash.
-func FindSeeders(ctx context.Context, db *store.DB, sha256Hex string) ([]SeederInfo, error) {
-	seeders, err := db.Q.GetSeedersForCID(ctx, sha256Hex)
+func FindSeeders(ctx context.Context, store repository.Store, sha256Hex string) ([]SeederInfo, error) {
+	seeders, err := store.P2P().GetSeedersForCID(ctx, sha256Hex)
 	if err != nil {
 		return nil, err
 	}
 
 	result := make([]SeederInfo, 0, len(seeders))
 	for _, s := range seeders {
-		peer, err := db.Q.GetP2PPeer(ctx, s.PeerID)
+		peer, err := store.P2P().GetPeer(ctx, s.PeerID)
 		if err != nil {
 			result = append(result, SeederInfo{
 				PeerID:      s.PeerID,
-				HTTPGateway: s.HttpGateway,
+				HTTPGateway: s.HTTPGateway,
 			})
 			continue
 		}
@@ -162,7 +148,7 @@ func FindSeeders(ctx context.Context, db *store.DB, sha256Hex string) ([]SeederI
 			PeerID:      s.PeerID,
 			NostrPub:    peer.NostrPub,
 			Multiaddr:   peer.Multiaddr,
-			HTTPGateway: s.HttpGateway,
+			HTTPGateway: s.HTTPGateway,
 			Role:        peer.Role,
 		})
 	}
@@ -180,7 +166,7 @@ type SeederInfo struct {
 
 // CacheAndAnnounce stores media data in the blockstore and records a
 // routing table entry so we know we have this block locally.
-func CacheAndAnnounce(ctx context.Context, db *store.DB, dataDir, sha256Hex string, data []byte) error {
+func CacheAndAnnounce(ctx context.Context, store repository.Store, signer identity.Signer, dataDir, sha256Hex string, data []byte) error {
 	hash := sha256.Sum256(data)
 	actual := hex.EncodeToString(hash[:])
 	if actual != sha256Hex {
@@ -195,25 +181,21 @@ func CacheAndAnnounce(ctx context.Context, db *store.DB, dataDir, sha256Hex stri
 		return fmt.Errorf("write block: %w", err)
 	}
 
-	if err := db.Q.UpsertP2PBlock(ctx, dbgen.UpsertP2PBlockParams{
-		Cid:        sha256Hex,
-		Sha256Hash: sha256Hex,
-		DataPath:   blockPath,
-		SizeBytes:  int64(len(data)),
-		Pinned:     0,
+	// This block sits under its sha256 hex as the CID (CacheAndAnnounce is the
+	// non-IPLD cache path), pinned=0.
+	if err := store.P2P().PutBlock(ctx, repository.P2PBlock{
+		CID:      sha256Hex,
+		SHA256:   sha256Hex,
+		DataPath: blockPath,
+		Size:     int64(len(data)),
 	}); err != nil {
 		os.Remove(blockPath)
 		return fmt.Errorf("index block: %w", err)
 	}
 
-	me, err := db.Q.GetUser(ctx)
-	if err != nil {
-		return nil
-	}
-
-	db.Q.UpsertP2PRoute(ctx, dbgen.UpsertP2PRouteParams{
-		Sha256Hash: sha256Hex,
-		PeerPub:    me.NostrPub,
+	store.P2P().SaveRoute(ctx, repository.P2PRoute{
+		SHA256:     sha256Hex,
+		PeerPub:    signer.Pubkey(),
 		Source:     "download",
 		Confidence: 1.0,
 		ExpiresAt:  time.Now().Add(24 * time.Hour).Unix(),
@@ -221,17 +203,4 @@ func CacheAndAnnounce(ctx context.Context, db *store.DB, dataDir, sha256Hex stri
 
 	log.Printf("[swarm] Cached block: sha256=%s (%d bytes)", sha256Hex[:min(8, len(sha256Hex))], len(data))
 	return nil
-}
-
-func toInt64(v any) int64 {
-	switch n := v.(type) {
-	case int64:
-		return n
-	case float64:
-		return int64(n)
-	case int:
-		return int64(n)
-	default:
-		return 0
-	}
 }

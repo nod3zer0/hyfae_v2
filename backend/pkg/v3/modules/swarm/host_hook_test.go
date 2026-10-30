@@ -11,9 +11,6 @@ import (
 	"time"
 
 	oldswarm "nod3zer0/hyfae-v2/backend/pkg/swarm"
-	"nod3zer0/hyfae-v2/backend/pkg/v3/engine"
-	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
-	v3swarm "nod3zer0/hyfae-v2/backend/pkg/v3/modules/swarm"
 )
 
 // pickFreePort reserves a socket to find a free TCP port and releases it
@@ -38,16 +35,7 @@ func pickFreePort(t *testing.T) int {
 // short deadline (start does real yggdrasil + libp2p bring-up).
 func TestSwarm_OnHostChangedFiresOnStartAndStop(t *testing.T) {
 	dir := t.TempDir()
-	sw := &v3swarm.Swarm{}
-	info := sw.HyfaeModule()
-	info.New = func() module.Module { return sw }
-	e, err := engine.New(map[string]module.ModuleInfo{
-		"swarm": info,
-	}, engine.WithDataDir(dir))
-	if err != nil {
-		t.Fatalf("engine.New: %v", err)
-	}
-	t.Cleanup(func() { e.Shutdown(context.Background()) })
+	e, sw := bootSwarm(t, dir, newSwarmStore(t))
 
 	var mu sync.Mutex
 	var up, down int
@@ -104,16 +92,7 @@ func TestSwarm_OnHostChangedFiresOnStartAndStop(t *testing.T) {
 // loses.
 func TestSwarm_OnHostChangedLateRegistrationStillSeesTheHost(t *testing.T) {
 	dir := t.TempDir()
-	sw := &v3swarm.Swarm{}
-	info := sw.HyfaeModule()
-	info.New = func() module.Module { return sw }
-	e, err := engine.New(map[string]module.ModuleInfo{
-		"swarm": info,
-	}, engine.WithDataDir(dir))
-	if err != nil {
-		t.Fatalf("engine.New: %v", err)
-	}
-	t.Cleanup(func() { e.Shutdown(context.Background()) })
+	e, sw := bootSwarm(t, dir, newSwarmStore(t))
 
 	// Ensure the host is up before registering (free port pair — see
 	// the first test's note on hermeticity).

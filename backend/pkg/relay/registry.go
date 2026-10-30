@@ -37,7 +37,8 @@ func (r *Registry) MarkRegistered(name string) bool {
 	return true
 }
 
-// Register adds a module's subscription. Must be called before StartupSync.
+// Register adds a module's subscription. Must be called before the Manager
+// connects its relays, or the new subscription misses the initial sync.
 func (r *Registry) Register(s Subscription) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

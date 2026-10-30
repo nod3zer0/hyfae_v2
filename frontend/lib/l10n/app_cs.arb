@@ -273,8 +273,6 @@
   "cachedMediaOwnUploads": "Vlastní nahrávky",
   "cachedMediaFromPeers": "Od peerů",
   "cachedMediaTotal": "Celkem",
-  "cachedMediaUnknownType": "neznámý",
-  "cachedMediaFromAuthor": "od {author}",
   "cachedMediaMineBadge": "MOJE",
   "cachedMediaBadge": "ULOŽENO",
   "commonFollow": "Sledovat",

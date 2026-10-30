@@ -20,8 +20,8 @@ import (
 
 	routinghelpers "github.com/libp2p/go-libp2p-routing-helpers"
 
-	"nod3zer0/hyfae-v2/backend/pkg/store"
-	"nod3zer0/hyfae-v2/backend/pkg/store/dbgen"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	"nod3zer0/hyfae-v2/backend/pkg/yggdrasil"
 )
 
@@ -36,8 +36,8 @@ type SwarmHost struct {
 	cancel   context.CancelFunc
 }
 
-func NewSwarmHost(ctx context.Context, db *store.DB, dataDir string, listenPort int, yggNode *yggdrasil.Node) (*SwarmHost, error) {
-	privKey, peerID, err := loadOrCreateIdentity(ctx, db)
+func NewSwarmHost(ctx context.Context, store repository.Store, signer identity.Signer, dataDir string, listenPort int, yggNode *yggdrasil.Node) (*SwarmHost, error) {
+	privKey, peerID, err := loadOrCreateIdentity(ctx, store.P2P())
 	if err != nil {
 		return nil, fmt.Errorf("identity: %w", err)
 	}
@@ -62,7 +62,7 @@ func NewSwarmHost(ctx context.Context, db *store.DB, dataDir string, listenPort 
 		return nil, fmt.Errorf("create libp2p host: %w", err)
 	}
 
-	bs, err := NewSQLiteBlockstore(db, dataDir)
+	bs, err := NewSQLiteBlockstore(store.P2P(), dataDir)
 	if err != nil {
 		h.Close()
 		return nil, fmt.Errorf("blockstore: %w", err)
@@ -73,7 +73,7 @@ func NewSwarmHost(ctx context.Context, db *store.DB, dataDir string, listenPort 
 	network := bsnet.NewFromIpfsHost(h)
 	exchange := bitswap.New(swarmCtx, network, routinghelpers.Null{}, bs)
 
-	RegisterRouteProtocol(h, db)
+	RegisterRouteProtocol(h, store, signer)
 
 	log.Printf("[swarm] Host started: PeerID=%s", peerID)
 	for _, addr := range h.Addrs() {
@@ -106,10 +106,10 @@ func (sh *SwarmHost) ConnectPeer(ctx context.Context, info peer.AddrInfo) error 
 	return sh.Host.Connect(ctx, info)
 }
 
-func loadOrCreateIdentity(ctx context.Context, db *store.DB) (crypto.PrivKey, peer.ID, error) {
-	identity, err := db.Q.GetP2PIdentity(ctx)
+func loadOrCreateIdentity(ctx context.Context, p2p repository.P2PRepository) (crypto.PrivKey, peer.ID, error) {
+	stored, err := p2p.GetIdentity(ctx)
 	if err == nil {
-		privKey, err := crypto.UnmarshalPrivateKey(identity.PrivateKey)
+		privKey, err := crypto.UnmarshalPrivateKey(stored.PrivateKey)
 		if err == nil {
 			peerID, err := peer.IDFromPrivateKey(privKey)
 			if err == nil {
@@ -134,10 +134,9 @@ func loadOrCreateIdentity(ctx context.Context, db *store.DB) (crypto.PrivKey, pe
 		return nil, "", fmt.Errorf("marshal key: %w", err)
 	}
 
-	if err := db.Q.UpsertP2PIdentity(ctx, dbgen.UpsertP2PIdentityParams{
-		PeerID:        peerID.String(),
-		PrivateKey:    keyBytes,
-		YggPrivateKey: nil,
+	if err := p2p.SaveIdentity(ctx, repository.P2PIdentity{
+		PeerID:     peerID.String(),
+		PrivateKey: keyBytes,
 	}); err != nil {
 		log.Printf("[swarm] WARNING: failed to persist identity: %v", err)
 	}

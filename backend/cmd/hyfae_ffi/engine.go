@@ -264,6 +264,14 @@ func InitEngine(configJSON string) error {
 	}
 	store = s
 
+	// Carry the pre-v3 libp2p plane (identity, peers, routes, settings)
+	// forward from the legacy hyfae.db on first boot (v2-retirement
+	// ticket 03). Best-effort: a migration failure degrades the node to
+	// a fresh swarm identity rather than a dead engine, so it only logs.
+	if err := sqlstore.MigrateLegacyP2P(context.Background(), s, filepath.Join(config.DataDir, "hyfae.db")); err != nil {
+		log.Printf("[engine] legacy p2p migration failed (continuing): %v", err)
+	}
+
 	// The in-memory note cache the backfill lands fetched notes in; built
 	// before newNetworkPublisher so startBackfill (called below, once the
 	// store it bridges is live) sees it.

@@ -45,15 +45,17 @@ class SwarmLocalStats {
   });
 }
 
+// The media.cached payload. v2-retirement ticket 03 shrank it to these
+// five fields: mimeType/url/authorPub came from the legacy post_media
+// table, which the media plane had already stopped writing before the
+// cutover, and the v3 media catalog (media_blobs) carries no per-author
+// or per-mime columns to recover them from.
 class CachedMediaItem {
   final String cid;
   final String sha256;
   final int sizeBytes;
   final bool pinned;
   final int createdAt;
-  final String mimeType;
-  final String url;
-  final String authorPub;
 
   const CachedMediaItem({
     required this.cid,
@@ -61,9 +63,6 @@ class CachedMediaItem {
     this.sizeBytes = 0,
     this.pinned = false,
     this.createdAt = 0,
-    this.mimeType = '',
-    this.url = '',
-    this.authorPub = '',
   });
 
   factory CachedMediaItem.fromJson(Map map) => CachedMediaItem(
@@ -72,9 +71,6 @@ class CachedMediaItem {
     sizeBytes: (map['sizeBytes'] as num?)?.toInt() ?? 0,
     pinned: map['pinned'] == true,
     createdAt: (map['createdAt'] as num?)?.toInt() ?? 0,
-    mimeType: map['mimeType']?.toString() ?? '',
-    url: map['url']?.toString() ?? '',
-    authorPub: map['authorPub']?.toString() ?? '',
   );
 }
 

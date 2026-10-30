@@ -20,8 +20,8 @@ import (
 	"github.com/libp2p/go-libp2p/core/peer"
 	ma "github.com/multiformats/go-multiaddr"
 
-	"nod3zer0/hyfae-v2/backend/pkg/store"
-	"nod3zer0/hyfae-v2/backend/pkg/store/dbgen"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 )
 
 const (
@@ -34,7 +34,8 @@ const (
 )
 
 type Prefetcher struct {
-	db       *store.DB
+	store    repository.Store
+	signer   identity.Signer
 	dataDir  string
 	interval time.Duration
 
@@ -45,6 +46,12 @@ type Prefetcher struct {
 
 	inflight sync.Map
 	cancel   context.CancelFunc
+
+	// pendingOverride, when non-nil, replaces pendingMedia's (currently
+	// always-empty) default source. The in-package e2e tests inject
+	// precache candidates through it; the media module's own precache
+	// design fills the same slot when it lands.
+	pendingOverride func(ctx context.Context) []*pendingItem
 }
 
 type pendingItem struct {
@@ -54,9 +61,10 @@ type pendingItem struct {
 	AuthorPub string
 }
 
-func NewPrefetcher(db *store.DB, dataDir string, host *SwarmHost) *Prefetcher {
+func NewPrefetcher(store repository.Store, signer identity.Signer, dataDir string, host *SwarmHost) *Prefetcher {
 	return &Prefetcher{
-		db:       db,
+		store:    store,
+		signer:   signer,
 		dataDir:  dataDir,
 		interval: defaultPrefetchInterval,
 		host:     host,
@@ -95,37 +103,28 @@ func (p *Prefetcher) loop(ctx context.Context) {
 // different blocks of one file from different peers concurrently), then
 // fall back to Blossom for whatever's left.
 func (p *Prefetcher) tick(ctx context.Context) {
-	rows, err := p.db.Q.GetPendingP2PMedia(ctx, maxPrefetchBatch)
-	if err != nil || len(rows) == 0 {
+	rows := p.pendingMedia(ctx)
+	if len(rows) == 0 {
 		return
 	}
-
-	me, err := p.db.Q.GetUser(ctx)
-	if err != nil {
-		return
-	}
+	myPub := p.signer.Pubkey()
 
 	var items []*pendingItem
 	for _, r := range rows {
-		if _, loaded := p.inflight.LoadOrStore(r.Sha256Hash, true); loaded {
+		if _, loaded := p.inflight.LoadOrStore(r.Sha256, true); loaded {
 			continue
 		}
-		items = append(items, &pendingItem{
-			Cid:       r.Cid,
-			Sha256:    r.Sha256Hash,
-			URL:       r.Url,
-			AuthorPub: r.AuthorPub,
-		})
+		items = append(items, r)
 	}
 	if len(items) == 0 {
 		return
 	}
 	all := items
 
-	remaining := p.tryBitswap(ctx, me.NostrPub, items)
+	remaining := p.tryBitswap(ctx, myPub, items)
 	downloaded := len(items) - len(remaining)
 
-	if len(remaining) > 0 && blossomEnabled(ctx, p.db) {
+	if len(remaining) > 0 && blossomEnabled(ctx, p.store) {
 		var withURL []*pendingItem
 		for _, item := range remaining {
 			if item.URL != "" {
@@ -142,6 +141,21 @@ func (p *Prefetcher) tick(ctx context.Context) {
 	if downloaded > 0 {
 		log.Printf("[prefetch] tick complete: %d/%d downloaded", downloaded, len(all))
 	}
+}
+
+// pendingMedia is the prefetch candidate source. The pre-v3 plane defined
+// candidates as "attachments referenced by posts whose bytes we don't hold"
+// over post_media JOIN post; the v3 retirement removed post_media without a
+// successor (media_blobs only catalogs blobs this node holds, so there is no
+// stored notion of "wanted but not held" today). Returns nothing until the
+// media module's own precache design defines that list -- everything after
+// this call (bitswap tier, Blossom fallback, route recording) is kept wired
+// in full so restoring a source is a one-spot change.
+func (p *Prefetcher) pendingMedia(ctx context.Context) []*pendingItem {
+	if p.pendingOverride != nil {
+		return p.pendingOverride(ctx)
+	}
+	return nil
 }
 
 // bitswapCandidate is a peer worth connecting to over libp2p for a Bitswap fetch.
@@ -217,18 +231,46 @@ func (p *Prefetcher) tryBitswap(ctx context.Context, myPub string, items []*pend
 // this content even if the original author is offline).
 func (p *Prefetcher) bitswapCandidates(ctx context.Context, myPub, authorPub string) []bitswapCandidate {
 	var out []bitswapCandidate
-	if addr, err := p.db.Q.GetPeerAddrIfOnline(ctx, authorPub); err == nil && addr.PeerID != "" {
+	if addr, err := p.store.P2P().GetPeerAddrIfOnline(ctx, authorPub); err == nil && addr.PeerID != "" {
 		out = append(out, bitswapCandidate{peerID: addr.PeerID, multiaddrs: addr.Multiaddrs})
 	}
-	followers, err := p.db.Q.GetCommonFollowsWithAddrs(ctx, dbgen.GetCommonFollowsWithAddrsParams{
-		FromPub:   myPub,
-		FromPub_2: authorPub,
-	})
-	if err == nil {
-		for _, f := range followers {
-			if f.PeerID != "" {
-				out = append(out, bitswapCandidate{peerID: f.PeerID, multiaddrs: f.Multiaddrs})
-			}
+
+	// Common follows: pubs we AND the author both follow, restricted to pubs
+	// with a live (non-expired, dialable) announced address. The legacy
+	// query JOINed this inline; the relationship table is gone, so the
+	// intersection runs in Go. (Its kind-'know' edge variant died with that
+	// table; v3 follow edges are kind-3 only.)
+	mine, err := p.store.Follows().List(ctx, myPub)
+	if err != nil {
+		return out
+	}
+	theirs, err := p.store.Follows().List(ctx, authorPub)
+	if err != nil {
+		return out
+	}
+	mineSet := make(map[string]struct{}, len(mine))
+	for _, pub := range mine {
+		mineSet[pub] = struct{}{}
+	}
+	theirsSet := make(map[string]struct{}, len(theirs))
+	for _, pub := range theirs {
+		if _, ok := mineSet[pub]; ok {
+			theirsSet[pub] = struct{}{}
+		}
+	}
+	if len(theirsSet) == 0 {
+		return out
+	}
+	live, err := p.store.P2P().ListPeerAddrsLive(ctx)
+	if err != nil {
+		return out
+	}
+	for _, a := range live {
+		if a.PeerID == "" {
+			continue
+		}
+		if _, ok := theirsSet[a.NostrPub]; ok {
+			out = append(out, bitswapCandidate{peerID: a.PeerID, multiaddrs: a.Multiaddrs})
 		}
 	}
 	return out
@@ -323,15 +365,13 @@ func (p *Prefetcher) fetchViaBitswap(ctx context.Context, root cid.Cid, expected
 		return err
 	}
 
-	if me, err := p.db.Q.GetUser(ctx); err == nil {
-		p.db.Q.UpsertP2PRoute(ctx, dbgen.UpsertP2PRouteParams{
-			Sha256Hash: expectedSha256,
-			PeerPub:    me.NostrPub,
-			Source:     "download",
-			Confidence: 1.0,
-			ExpiresAt:  time.Now().Add(24 * time.Hour).Unix(),
-		})
-	}
+	p.store.P2P().SaveRoute(ctx, repository.P2PRoute{
+		SHA256:     expectedSha256,
+		PeerPub:    p.signer.Pubkey(),
+		Source:     "download",
+		Confidence: 1.0,
+		ExpiresAt:  time.Now().Add(24 * time.Hour).Unix(),
+	})
 	return nil
 }
 
@@ -358,7 +398,7 @@ func (p *Prefetcher) downloadFromBlossom(ctx context.Context, items []*pendingIt
 			if err != nil {
 				return
 			}
-			if err := CacheAndAnnounce(ctx, p.db, p.dataDir, item.Sha256, data); err != nil {
+			if err := CacheAndAnnounce(ctx, p.store, p.signer, p.dataDir, item.Sha256, data); err != nil {
 				return
 			}
 

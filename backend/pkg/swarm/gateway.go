@@ -13,7 +13,7 @@ import (
 
 	"github.com/ipfs/go-cid"
 
-	"nod3zer0/hyfae-v2/backend/pkg/store"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 )
 
 const (
@@ -30,15 +30,15 @@ const (
 // since Bitswap's server answers any connected peer's request for a block
 // this node already has.
 type Gateway struct {
-	db     *store.DB
+	p2p    repository.P2PRepository
 	bs     *SQLiteBlockstore
 	server *http.Server
 	port   int
 }
 
-func NewGateway(db *store.DB, bs *SQLiteBlockstore, port int) *Gateway {
+func NewGateway(p2p repository.P2PRepository, bs *SQLiteBlockstore, port int) *Gateway {
 	return &Gateway{
-		db:   db,
+		p2p:  p2p,
 		bs:   bs,
 		port: port,
 	}
@@ -110,9 +110,9 @@ func (gw *Gateway) handleBlockServe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	block, err := gw.db.Q.GetP2PBlock(r.Context(), cidStr)
+	block, err := gw.p2p.GetBlock(r.Context(), cidStr)
 	if err != nil {
-		sha256Block, err2 := gw.db.Q.GetP2PBlockBySHA256(r.Context(), cidStr)
+		sha256Block, err2 := gw.p2p.GetBlockBySHA256(r.Context(), cidStr)
 		if err2 != nil {
 			http.Error(w, "not found", http.StatusNotFound)
 			return
@@ -120,7 +120,7 @@ func (gw *Gateway) handleBlockServe(w http.ResponseWriter, r *http.Request) {
 		block = sha256Block
 	}
 
-	root, err := cid.Decode(block.Cid)
+	root, err := cid.Decode(block.CID)
 	if err != nil {
 		http.Error(w, "corrupt block record", http.StatusInternalServerError)
 		return

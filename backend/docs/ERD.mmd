@@ -10,14 +10,16 @@ erDiagram
     %% when this file and the schema disagree, the same way pkg/v3/API.md is
     %% gated against the module registry.
     %%
-    %% 44 tables, 9 enforced foreign keys, 18 soft references.
+    %% 52 tables, 9 enforced foreign keys, 23 soft references.
     %%
     %% Schema: pkg/v3/repository/sql/schema.sql, opened by pkg/v3/repository/sql.
-    %% This is one of TWO databases the app carries: the legacy swarm store keeps
-    %% its own file (hyfae.db, pkg/store/sql/schema.sql) and is diagrammed
-    %% separately in ERD-swarm.mmd. They are separate SQLite files with no
-    %% cross-database foreign keys, so one diagram over both would draw edges
-    %% between tables that can never see each other.
+    %% This was one of TWO databases until v2-retirement ticket 03 moved the
+    %% libp2p swarm plane in: the eight p2p_* tables below now live here, and the
+    %% legacy swarm store (hyfae.db, pkg/store/sql/schema.sql, still diagrammed
+    %% in ERD-swarm.mmd) is read exactly once more — MigrateLegacyP2P carries its
+    %% rows across on first boot — before ticket 04 deletes it. They remain
+    %% separate SQLite files with no cross-database foreign keys, so one diagram
+    %% over both would draw edges between tables that can never see each other.
     %% What the lines mean. A solid edge is a REFERENCES clause SQLite enforces,
     %% labelled with the column carrying it; the schema deliberately enforces few
     %% of these. A dashed edge is a reference the schema declines to enforce,
@@ -615,6 +617,103 @@ erDiagram
         int last_access
     }
 
+    %% === P2P swarm ===
+    %% Persistent libp2p peer identity (singleton)
+    %%
+    %% The row the whole migration exists for (repository.P2PRepository): the libp2p and Yggdrasil
+    %% private keys, one singleton row. Rotating them on upgrade would re-address the node out of
+    %% the swarm, so MigrateLegacyP2P adopts the legacy row only into an empty slot and never
+    %% overwrites it.
+
+    P2pIdentity {
+        int id PK
+        string peer_id
+        blob private_key
+        blob ygg_private_key
+        int created_at
+    }
+    %% Per-block by design where media_blobs is per-file: PutFileChunked's DAG leaves are each a
+    %% row here, and unifying the two granularities is its own ticket.
+
+    P2pBlock {
+        string cid PK
+        string sha256_hash
+        string data_path
+        int size_bytes
+        int pinned
+        int created_at
+    }
+    %% Known peers in the Hyfae swarm (discovered via Nostr)
+
+    P2pPeer {
+        string peer_id PK
+        string nostr_pub
+        string multiaddr
+        string http_gateway
+        string role
+        int last_seen
+        int created_at
+    }
+    %% Friend network addresses (from Nostr Kind 10094 replaceable events)
+
+    P2pPeerAddr {
+        string nostr_pub PK
+        string peer_id
+        string multiaddrs
+        string http_gateway
+        string ygg_addr
+        int updated_at
+        int expires_at
+    }
+    %% Content routing table: who has which blocks (learned from downloads, gossip, redirects)
+
+    P2pRoute {
+        string sha256_hash PK
+        string peer_pub PK
+        string source
+        float confidence
+        int learned_at
+        int expires_at
+    }
+    %% Which peers are seeding which CIDs (from ephemeral Nostr events)
+
+    P2pSeeder {
+        string cid PK
+        string peer_id PK
+        string http_gateway
+        int announced_at
+        int expires_at
+    }
+    %% Peer attestations: "I (attester) received X from pubkey Y (subject)"
+
+    P2pReputation {
+        string subject_pub PK
+        string attester_pub PK
+        int bytes_received
+        int blocks_received
+        string event_id
+        int updated_at
+    }
+    %% Local Bitswap ledger (bytes sent/received per peer). A read-only zombie post-port: Bitswap
+    %% accounting was never wired into the exchange in v2 either (v2-retirement ticket 03's
+    %% census), so the writes do not exist and every row read here is a legacy one. The table is
+    %% kept so old databases open cleanly, but MigrateLegacyP2P deliberately carries no rows
+    %% across: there is nothing truthful to carry. Dropping the table is a product call, not a
+    %% retirement call - ticket 05's ADR owns build-ledger-accounting-or-delete.
+    %%
+    %% A read-only zombie kept so old databases open cleanly: Bitswap accounting was never wired
+    %% into the exchange in v2 either (ticket 03's census found no writer), MigrateLegacyP2P
+    %% carries no rows across, and build-accounting-or-delete is ticket 05's ADR call.
+
+    P2pLedger {
+        string peer_id PK
+        int bytes_sent
+        int bytes_received
+        int blocks_sent
+        int blocks_received
+        int last_exchange
+    }
+
     %% === Messaging and local settings ===
     %% Direct messages (ticket 31 phase 2, ADR 0025): every decrypted DM rumor this node has seen
     %% -- its own sends and ingested gift wraps alike -- one row per message, append-only. The
@@ -684,6 +783,16 @@ erDiagram
     WikiRevisions ||--o{ WikiRevisionTags : "revision_id"
 
     %% === Soft references (no foreign key: deliberate, not missing) ===
+
+    Nodes |o..o{ P2pPeer : "announced libp2p peer"
+
+    Nodes |o..o{ P2pPeerAddr : "announced reachability"
+
+    Nodes |o..o{ P2pReputation : "attested as server"
+
+    Nodes |o..o{ P2pReputation : "attests"
+
+    Nodes |o..o{ P2pRoute : "serves these blocks"
 
     Nodes |o..o{ PersonLabels : "labelled"
 

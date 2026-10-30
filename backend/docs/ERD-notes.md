@@ -1,11 +1,13 @@
 # ERD: the v3 engine's database (hyfae_v3.db)
 
 Schema: pkg/v3/repository/sql/schema.sql, opened by pkg/v3/repository/sql.
-This is one of TWO databases the app carries: the legacy swarm store keeps
-its own file (hyfae.db, pkg/store/sql/schema.sql) and is diagrammed
-separately in ERD-swarm.mmd. They are separate SQLite files with no
-cross-database foreign keys, so one diagram over both would draw edges
-between tables that can never see each other.
+This was one of TWO databases until v2-retirement ticket 03 moved the
+libp2p swarm plane in: the eight p2p_* tables below now live here, and the
+legacy swarm store (hyfae.db, pkg/store/sql/schema.sql, still diagrammed
+in ERD-swarm.mmd) is read exactly once more — MigrateLegacyP2P carries its
+rows across on first boot — before ticket 04 deletes it. They remain
+separate SQLite files with no cross-database foreign keys, so one diagram
+over both would draw edges between tables that can never see each other.
 
 What the lines mean. A solid edge is a REFERENCES clause SQLite enforces,
 labelled with the column carrying it; the schema deliberately enforces few
@@ -81,6 +83,19 @@ comment copied through verbatim, for the reason a reference stays soft.
 @table node_relay_list_versions
 @table media_blobs
 
+@group P2P swarm
+@table p2p_identity
+@note p2p_identity The row the whole migration exists for (repository.P2PRepository): the libp2p and Yggdrasil private keys, one singleton row. Rotating them on upgrade would re-address the node out of the swarm, so MigrateLegacyP2P adopts the legacy row only into an empty slot and never overwrites it.
+@table p2p_block
+@note p2p_block Per-block by design where media_blobs is per-file: PutFileChunked's DAG leaves are each a row here, and unifying the two granularities is its own ticket.
+@table p2p_peer
+@table p2p_peer_addr
+@table p2p_route
+@table p2p_seeder
+@table p2p_reputation
+@table p2p_ledger
+@note p2p_ledger A read-only zombie kept so old databases open cleanly: Bitswap accounting was never wired into the exchange in v2 either (ticket 03's census found no writer), MigrateLegacyP2P carries no rows across, and build-accounting-or-delete is ticket 05's ADR call.
+
 @group Messaging and local settings
 @table dm_messages
 @table notifications
@@ -104,3 +119,8 @@ comment copied through verbatim, for the reason a reference stays soft.
 @softref wiki_reads.revision_id wiki_revisions last read
 @softref post_wiki_context.revision_id wiki_revisions attached as context
 @softref wiki_merge_responses.merge_request_id wiki_merge_requests answered
+@softref p2p_peer.nostr_pub nodes announced libp2p peer
+@softref p2p_peer_addr.nostr_pub nodes announced reachability
+@softref p2p_route.peer_pub nodes serves these blocks
+@softref p2p_reputation.subject_pub nodes attested as server
+@softref p2p_reputation.attester_pub nodes attests

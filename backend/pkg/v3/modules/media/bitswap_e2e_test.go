@@ -38,10 +38,10 @@ import (
 	"github.com/libp2p/go-libp2p/core/host"
 	routinghelpers "github.com/libp2p/go-libp2p-routing-helpers"
 
-	"nod3zer0/hyfae-v2/backend/pkg/store"
 	"nod3zer0/hyfae-v2/backend/pkg/swarm"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/media"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine/enginetest"
+	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
 )
 
 // bitswapPeer is a mocknet host with the exact blockstore+bitswap
@@ -59,12 +59,12 @@ func newBitswapPeer(t *testing.T, mn mocknet.Mocknet, name string) *bitswapPeer 
 	if err != nil {
 		t.Fatalf("gen peer %s: %v", name, err)
 	}
-	db, err := store.Open(":memory:")
+	db, err := sqlstore.NewStore(":memory:")
 	if err != nil {
-		t.Fatalf("open db: %v", err)
+		t.Fatalf("open store: %v", err)
 	}
 	t.Cleanup(func() { db.Close() })
-	bs, err := swarm.NewSQLiteBlockstore(db, t.TempDir())
+	bs, err := swarm.NewSQLiteBlockstore(db.P2P(), t.TempDir())
 	if err != nil {
 		t.Fatalf("blockstore %s: %v", name, err)
 	}

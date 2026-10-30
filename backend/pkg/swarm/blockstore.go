@@ -17,23 +17,22 @@ import (
 	ipld "github.com/ipfs/go-ipld-format"
 
 	"nod3zer0/hyfae-v2/backend/pkg/chunking"
-	"nod3zer0/hyfae-v2/backend/pkg/store"
-	"nod3zer0/hyfae-v2/backend/pkg/store/dbgen"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 )
 
 // SQLiteBlockstore implements a blockstore backed by filesystem files
 // with a SQLite metadata index for lookups.
 type SQLiteBlockstore struct {
-	db       *store.DB
+	p2p      repository.P2PRepository
 	blockDir string
 }
 
-func NewSQLiteBlockstore(db *store.DB, dataDir string) (*SQLiteBlockstore, error) {
+func NewSQLiteBlockstore(p2p repository.P2PRepository, dataDir string) (*SQLiteBlockstore, error) {
 	blockDir := filepath.Join(dataDir, "blocks")
 	if err := os.MkdirAll(blockDir, 0o755); err != nil {
 		return nil, fmt.Errorf("create block dir: %w", err)
 	}
-	return &SQLiteBlockstore{db: db, blockDir: blockDir}, nil
+	return &SQLiteBlockstore{p2p: p2p, blockDir: blockDir}, nil
 }
 
 func (bs *SQLiteBlockstore) blockPath(c cid.Cid) string {
@@ -41,7 +40,7 @@ func (bs *SQLiteBlockstore) blockPath(c cid.Cid) string {
 }
 
 func (bs *SQLiteBlockstore) Has(ctx context.Context, c cid.Cid) (bool, error) {
-	_, err := bs.db.Q.GetP2PBlock(ctx, c.String())
+	_, err := bs.p2p.GetBlock(ctx, c.String())
 	if err != nil {
 		return false, nil
 	}
@@ -49,7 +48,7 @@ func (bs *SQLiteBlockstore) Has(ctx context.Context, c cid.Cid) (bool, error) {
 }
 
 func (bs *SQLiteBlockstore) Get(ctx context.Context, c cid.Cid) (blocks.Block, error) {
-	rec, err := bs.db.Q.GetP2PBlock(ctx, c.String())
+	rec, err := bs.p2p.GetBlock(ctx, c.String())
 	if err != nil {
 		// Must be ipld.ErrNotFound specifically (not just any error) —
 		// that's the sentinel boxo's blockservice/merkledag/Bitswap check
@@ -67,11 +66,11 @@ func (bs *SQLiteBlockstore) Get(ctx context.Context, c cid.Cid) (blocks.Block, e
 }
 
 func (bs *SQLiteBlockstore) GetSize(ctx context.Context, c cid.Cid) (int, error) {
-	rec, err := bs.db.Q.GetP2PBlock(ctx, c.String())
+	rec, err := bs.p2p.GetBlock(ctx, c.String())
 	if err != nil {
 		return 0, fmt.Errorf("block not found: %s", c.String())
 	}
-	return int(rec.SizeBytes), nil
+	return int(rec.Size), nil
 }
 
 func (bs *SQLiteBlockstore) Put(ctx context.Context, b blocks.Block) error {
@@ -87,12 +86,12 @@ func (bs *SQLiteBlockstore) Put(ctx context.Context, b blocks.Block) error {
 		sha256Hex = ""
 	}
 
-	return bs.db.Q.UpsertP2PBlock(ctx, dbgen.UpsertP2PBlockParams{
-		Cid:        c.String(),
-		Sha256Hash: sha256Hex,
-		DataPath:   path,
-		SizeBytes:  int64(len(b.RawData())),
-		Pinned:     0,
+	return bs.p2p.PutBlock(ctx, repository.P2PBlock{
+		CID:      c.String(),
+		SHA256:   sha256Hex,
+		DataPath: path,
+		Size:     int64(len(b.RawData())),
+		Pinned:   false,
 	})
 }
 
@@ -106,12 +105,12 @@ func (bs *SQLiteBlockstore) PutMany(ctx context.Context, blks []blocks.Block) er
 }
 
 func (bs *SQLiteBlockstore) DeleteBlock(ctx context.Context, c cid.Cid) error {
-	rec, err := bs.db.Q.GetP2PBlock(ctx, c.String())
+	rec, err := bs.p2p.GetBlock(ctx, c.String())
 	if err != nil {
 		return nil
 	}
 	os.Remove(rec.DataPath)
-	return bs.db.Q.DeleteP2PBlock(ctx, c.String())
+	return bs.p2p.DeleteBlock(ctx, c.String())
 }
 
 // allKeysChanPageSize is how many rows AllKeysChan reads per page. Chunking
@@ -125,15 +124,12 @@ func (bs *SQLiteBlockstore) AllKeysChan(ctx context.Context) (<-chan cid.Cid, er
 	go func() {
 		defer close(ch)
 		for offset := int64(0); ; offset += allKeysChanPageSize {
-			recs, err := bs.db.Q.ListP2PBlocksPage(ctx, dbgen.ListP2PBlocksPageParams{
-				Limit:  allKeysChanPageSize,
-				Offset: offset,
-			})
+			recs, err := bs.p2p.ListBlocksPage(ctx, allKeysChanPageSize, offset)
 			if err != nil || len(recs) == 0 {
 				return
 			}
 			for _, rec := range recs {
-				c, err := cid.Decode(rec.Cid)
+				c, err := cid.Decode(rec.CID)
 				if err != nil {
 					continue
 				}
@@ -172,12 +168,12 @@ func (bs *SQLiteBlockstore) PutFile(ctx context.Context, filePath, sha256Hex str
 		return cid.Undef, fmt.Errorf("write block file: %w", err)
 	}
 
-	if err := bs.db.Q.UpsertP2PBlock(ctx, dbgen.UpsertP2PBlockParams{
-		Cid:        c.String(),
-		Sha256Hash: sha256Hex,
-		DataPath:   destPath,
-		SizeBytes:  int64(len(data)),
-		Pinned:     1,
+	if err := bs.p2p.PutBlock(ctx, repository.P2PBlock{
+		CID:      c.String(),
+		SHA256:   sha256Hex,
+		DataPath: destPath,
+		Size:     int64(len(data)),
+		Pinned:   true,
 	}); err != nil {
 		return cid.Undef, fmt.Errorf("index block: %w", err)
 	}
@@ -236,12 +232,12 @@ func (bs *SQLiteBlockstore) PutFileChunked(ctx context.Context, filePath string)
 // construction/reception derives sha256_hash from the block's own raw bytes
 // — correct for a raw leaf, wrong for a multi-block dag-pb root.
 func (bs *SQLiteBlockstore) SetFileMetadata(ctx context.Context, root cid.Cid, sha256Hex string, size int64) error {
-	if err := bs.db.Q.UpsertP2PBlock(ctx, dbgen.UpsertP2PBlockParams{
-		Cid:        root.String(),
-		Sha256Hash: sha256Hex,
-		DataPath:   bs.blockPath(root),
-		SizeBytes:  size,
-		Pinned:     1,
+	if err := bs.p2p.PutBlock(ctx, repository.P2PBlock{
+		CID:      root.String(),
+		SHA256:   sha256Hex,
+		DataPath: bs.blockPath(root),
+		Size:     size,
+		Pinned:   true,
 	}); err != nil {
 		return fmt.Errorf("index root block: %w", err)
 	}

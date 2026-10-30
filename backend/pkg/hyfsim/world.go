@@ -23,8 +23,6 @@ import (
 	"sync"
 	"time"
 
-	p2pstore "nod3zer0/hyfae-v2/backend/pkg/store"
-	"nod3zer0/hyfae-v2/backend/pkg/store/dbgen"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine/enginetest"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
@@ -601,19 +599,19 @@ func personaName(cfg *Config, idx int) string {
 	return fmt.Sprintf("persona-%d", idx)
 }
 
-// preSeedSwarmDisabled writes swarm.enabled=false into the P2P
-// subsystem's own database before the engine exists, so the swarm
-// module's Worker blocks instead of auto-starting — the live e2e suite's
-// exact idiom (preSeedSwarmDisabled there), applied per sim persona.
+// preSeedSwarmDisabled writes swarm.enabled=false into the persona's v3
+// store before the engine exists, so the swarm module's Worker blocks
+// instead of auto-starting — the live e2e suite's exact idiom
+// (preSeedSwarmDisabled there), applied per sim persona. Post-v2-retirement
+// the key lives in the v3 settings table; the legacy hyfae.db this used to
+// write is stranded and deleted with pkg/store in ticket 04.
 func preSeedSwarmDisabled(dataDir string) error {
-	db, err := p2pstore.Open(filepath.Join(dataDir, "hyfae.db"))
+	db, err := sqlstore.NewStore(filepath.Join(dataDir, "hyfae_v3.db"))
 	if err != nil {
 		return fmt.Errorf("pre-seed swarm config: open db: %w", err)
 	}
 	defer db.Close()
-	if err := db.Q.SetConfig(context.Background(), dbgen.SetConfigParams{
-		Key: "swarm.enabled", Value: "false",
-	}); err != nil {
+	if err := db.Settings().Save(context.Background(), "swarm.enabled", "false"); err != nil {
 		return fmt.Errorf("pre-seed swarm config: set: %w", err)
 	}
 	return nil

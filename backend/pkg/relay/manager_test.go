@@ -15,7 +15,7 @@ import (
 // ConnectRelay instead of the real subscribed set, silently preventing those relays
 // from ever dispatching events to any handler.
 func TestSubscribedFilters_MergesAllHandlers(t *testing.T) {
-	mgr := relay.NewManager(context.Background(), nil, nil)
+	mgr := relay.NewManager(context.Background(), nil)
 
 	mgr.SetHandlers([]relay.Subscription{
 		{Name: "a", Filters: nostr.Filters{{Kinds: []int{1}}}},
@@ -27,6 +27,6 @@ func TestSubscribedFilters_MergesAllHandlers(t *testing.T) {
 }
 
 func TestSubscribedFilters_EmptyWhenNoHandlers(t *testing.T) {
-	mgr := relay.NewManager(context.Background(), nil, nil)
+	mgr := relay.NewManager(context.Background(), nil)
 	assert.Empty(t, mgr.SubscribedFilters())
 }

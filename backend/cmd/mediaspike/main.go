@@ -77,8 +77,6 @@ import (
 	libp2pwebrtc "github.com/libp2p/go-libp2p/p2p/transport/webrtc"
 	pion "github.com/pion/webrtc/v4"
 
-	"nod3zer0/hyfae-v2/backend/pkg/store"
-	"nod3zer0/hyfae-v2/backend/pkg/store/dbgen"
 	"nod3zer0/hyfae-v2/backend/pkg/swarm"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine/enginetest"
@@ -450,7 +448,7 @@ func runHTTP(b *blob) (*tierResult, error) {
 // spikeYggPeer is one swarm participant on the private two-node test mesh
 // (pkg/swarm/harness_test.go's construction, minus testing.T).
 type spikeYggPeer struct {
-	db      *store.DB
+	db      *sqlstore.SQLStore
 	dataDir string
 	host    *swarm.SwarmHost
 }
@@ -460,23 +458,16 @@ func newSpikeYggPeer(ctx context.Context, name string, yggPeers []string, yggNod
 	if err != nil {
 		return nil, err
 	}
-	db, err := store.Open(":memory:")
+	db, err := sqlstore.NewStore(":memory:")
 	if err != nil {
 		return nil, err
 	}
-	if err := db.Q.UpsertUser(ctx, dbgen.UpsertUserParams{
-		NostrPub:           name,
-		EncryptedNostrPriv: "spike-priv-" + name,
-		Nickname:           name,
-	}); err != nil {
+	id, err := identity.Generate()
+	if err != nil {
 		db.Close()
 		return nil, err
 	}
-	if err := db.Q.InsertNode(ctx, name); err != nil {
-		db.Close()
-		return nil, err
-	}
-	h, err := swarm.NewSwarmHost(ctx, db, dataDir, 0, yggNode)
+	h, err := swarm.NewSwarmHost(ctx, db, id.Signer, dataDir, 0, yggNode)
 	if err != nil {
 		db.Close()
 		return nil, err
@@ -666,7 +657,7 @@ type spikeLibp2pHost struct {
 	bs     *swarm.SQLiteBlockstore
 	ex     *bitswap.Bitswap
 	dir    string
-	db     *store.DB
+	db     *sqlstore.SQLStore
 	cancel context.CancelFunc
 }
 
@@ -691,12 +682,12 @@ func newSpikeWdHost(ctx context.Context) (*spikeLibp2pHost, error) {
 		h.Close()
 		return nil, err
 	}
-	db, err := store.Open(":memory:")
+	db, err := sqlstore.NewStore(":memory:")
 	if err != nil {
 		h.Close()
 		return nil, err
 	}
-	bs, err := swarm.NewSQLiteBlockstore(db, dir)
+	bs, err := swarm.NewSQLiteBlockstore(db.P2P(), dir)
 	if err != nil {
 		h.Close()
 		db.Close()

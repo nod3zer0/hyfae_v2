@@ -753,3 +753,119 @@ CREATE TABLE IF NOT EXISTS post_reads (
     note_id TEXT PRIMARY KEY,
     read_at INTEGER NOT NULL DEFAULT (unixepoch())
 );
+
+-- -----------------------------------------------------------------------------
+-- The libp2p swarm plane (v2-retirement ticket 03). Ported verbatim from
+-- pkg/store's schema so a node's blocks, routes, peers and - most
+-- importantly - its swarm identity survive the database swap: p2p_identity
+-- holds the libp2p and Yggdrasil private keys, and rotating them on
+-- upgrade would re-address the node out of the swarm. Two deliberate
+-- non-merges with neighbours above: p2p_block is per-block (PutFileChunked's
+-- DAG leaves are each a row), media_blobs is per-file - unification is its
+-- own ticket; p2p_ledger/p2p_reputation are Bitswap byte accounting on the
+-- swarm plane, contribution_ledger is note-fetch serving on the relay
+-- plane - same honour-the-tally instinct, different wires.
+-- Two legacy tables are deliberately not here, having no live reader
+-- anywhere (census in the ticket): p2p_upload (cooperative upload, flow
+-- deleted with the legacy engine) and wantlist_cache (sole reader was
+-- pkg/rendezvous, deleted in ticket 02).
+-- -----------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS p2p_block (
+    cid         TEXT PRIMARY KEY,
+    sha256_hash TEXT NOT NULL,
+    data_path   TEXT NOT NULL,
+    size_bytes  INTEGER NOT NULL DEFAULT 0,
+    pinned      INTEGER NOT NULL DEFAULT 0,
+    created_at  INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
+CREATE INDEX IF NOT EXISTS idx_p2p_block_sha256 ON p2p_block(sha256_hash);
+
+-- Persistent libp2p peer identity (singleton)
+CREATE TABLE IF NOT EXISTS p2p_identity (
+    id              INTEGER PRIMARY KEY CHECK (id = 1),
+    peer_id         TEXT NOT NULL,
+    private_key     BLOB NOT NULL,
+    ygg_private_key BLOB,
+    created_at      INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
+-- Known peers in the Hyfae swarm (discovered via Nostr)
+CREATE TABLE IF NOT EXISTS p2p_peer (
+    peer_id      TEXT PRIMARY KEY,
+    nostr_pub    TEXT NOT NULL,
+    multiaddr    TEXT NOT NULL DEFAULT '',
+    http_gateway TEXT NOT NULL DEFAULT '',
+    role         TEXT NOT NULL DEFAULT 'desktop',
+    last_seen    INTEGER NOT NULL DEFAULT 0,
+    created_at   INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
+CREATE INDEX IF NOT EXISTS idx_p2p_peer_nostr ON p2p_peer(nostr_pub);
+
+-- Which peers are seeding which CIDs (from ephemeral Nostr events)
+CREATE TABLE IF NOT EXISTS p2p_seeder (
+    cid          TEXT NOT NULL,
+    peer_id      TEXT NOT NULL,
+    http_gateway TEXT NOT NULL DEFAULT '',
+    announced_at INTEGER NOT NULL DEFAULT 0,
+    expires_at   INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (cid, peer_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_p2p_seeder_cid ON p2p_seeder(cid);
+
+-- Local Bitswap ledger (bytes sent/received per peer). A read-only
+-- zombie post-port: Bitswap accounting was never wired into the
+-- exchange in v2 either (v2-retirement ticket 03's census), so the
+-- writes do not exist and every row read here is a legacy one. The
+-- table is kept so old databases open cleanly, but MigrateLegacyP2P
+-- deliberately carries no rows across: there is nothing truthful to
+-- carry. Dropping the table is a product call, not a retirement call -
+-- ticket 05's ADR owns build-ledger-accounting-or-delete.
+CREATE TABLE IF NOT EXISTS p2p_ledger (
+    peer_id         TEXT PRIMARY KEY,
+    bytes_sent      INTEGER NOT NULL DEFAULT 0,
+    bytes_received  INTEGER NOT NULL DEFAULT 0,
+    blocks_sent     INTEGER NOT NULL DEFAULT 0,
+    blocks_received INTEGER NOT NULL DEFAULT 0,
+    last_exchange   INTEGER NOT NULL DEFAULT 0
+);
+
+-- Peer attestations: "I (attester) received X from pubkey Y (subject)"
+CREATE TABLE IF NOT EXISTS p2p_reputation (
+    subject_pub     TEXT NOT NULL,
+    attester_pub    TEXT NOT NULL,
+    bytes_received  INTEGER NOT NULL DEFAULT 0,
+    blocks_received INTEGER NOT NULL DEFAULT 0,
+    event_id        TEXT NOT NULL DEFAULT '',
+    updated_at      INTEGER NOT NULL DEFAULT (unixepoch()),
+    PRIMARY KEY (subject_pub, attester_pub)
+);
+
+-- Content routing table: who has which blocks (learned from downloads, gossip, redirects)
+CREATE TABLE IF NOT EXISTS p2p_route (
+    sha256_hash  TEXT    NOT NULL,
+    peer_pub     TEXT    NOT NULL,
+    source       TEXT    NOT NULL DEFAULT 'download'
+                 CHECK(source IN ('download', 'gossip', 'redirect')),
+    confidence   REAL    NOT NULL DEFAULT 1.0,
+    learned_at   INTEGER NOT NULL DEFAULT (unixepoch()),
+    expires_at   INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (sha256_hash, peer_pub)
+);
+
+CREATE INDEX IF NOT EXISTS idx_p2p_route_sha256 ON p2p_route(sha256_hash);
+CREATE INDEX IF NOT EXISTS idx_p2p_route_expires ON p2p_route(expires_at);
+
+-- Friend network addresses (from Nostr Kind 10094 replaceable events)
+CREATE TABLE IF NOT EXISTS p2p_peer_addr (
+    nostr_pub    TEXT    PRIMARY KEY,
+    peer_id      TEXT    NOT NULL DEFAULT '',
+    multiaddrs   TEXT    NOT NULL DEFAULT '',
+    http_gateway TEXT    NOT NULL DEFAULT '',
+    ygg_addr     TEXT    NOT NULL DEFAULT '',
+    updated_at   INTEGER NOT NULL DEFAULT (unixepoch()),
+    expires_at   INTEGER NOT NULL DEFAULT 0
+);

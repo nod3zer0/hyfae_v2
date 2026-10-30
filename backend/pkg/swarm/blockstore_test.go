@@ -17,18 +17,18 @@ import (
 	"github.com/ipfs/go-cid"
 
 	"nod3zer0/hyfae-v2/backend/pkg/chunking"
-	"nod3zer0/hyfae-v2/backend/pkg/store"
+	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
 )
 
 func newBlockstoreTest(t *testing.T) *SQLiteBlockstore {
 	t.Helper()
-	db, err := store.Open(":memory:")
+	db, err := sqlstore.NewStore(":memory:")
 	if err != nil {
-		t.Fatalf("open db: %v", err)
+		t.Fatalf("open store: %v", err)
 	}
 	t.Cleanup(func() { db.Close() })
 
-	bs, err := NewSQLiteBlockstore(db, t.TempDir())
+	bs, err := NewSQLiteBlockstore(db.P2P(), t.TempDir())
 	if err != nil {
 		t.Fatalf("new blockstore: %v", err)
 	}
@@ -126,12 +126,12 @@ func TestPutFileChunked_MultiBlockRootIndexedByFileSHA256(t *testing.T) {
 		t.Fatalf("expected a multi-block (non-raw) root for a >256KiB file")
 	}
 
-	rec, err := bs.db.Q.GetP2PBlockBySHA256(ctx, wantSha256)
+	rec, err := bs.p2p.GetBlockBySHA256(ctx, wantSha256)
 	if err != nil {
-		t.Fatalf("GetP2PBlockBySHA256(%s): %v (root block never became findable by the file's real sha256)", wantSha256, err)
+		t.Fatalf("GetBlockBySHA256(%s): %v (root block never became findable by the file's real sha256)", wantSha256, err)
 	}
-	if rec.Cid != root.String() {
-		t.Fatalf("GetP2PBlockBySHA256 returned cid %s, want root %s", rec.Cid, root.String())
+	if rec.CID != root.String() {
+		t.Fatalf("GetBlockBySHA256 returned cid %s, want root %s", rec.CID, root.String())
 	}
 }
 

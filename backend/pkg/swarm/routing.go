@@ -15,8 +15,8 @@ import (
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/protocol"
 
-	"nod3zer0/hyfae-v2/backend/pkg/store"
-	"nod3zer0/hyfae-v2/backend/pkg/store/dbgen"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 )
 
 const (
@@ -44,18 +44,18 @@ type GossipRoute struct {
 }
 
 // RegisterRouteProtocol installs the /hyfae/route/1.0.0 stream handler and gossip-on-connect hook.
-func RegisterRouteProtocol(h host.Host, db *store.DB) {
+func RegisterRouteProtocol(h host.Host, store repository.Store, signer identity.Signer) {
 	h.SetStreamHandler(RouteProtocol, func(s network.Stream) {
 		defer s.Close()
 		s.SetDeadline(time.Now().Add(streamTimeout))
-		handleRouteStream(s, db)
+		handleRouteStream(s, store)
 	})
 
 	h.Network().Notify(&network.NotifyBundle{
 		ConnectedF: func(n network.Network, conn network.Conn) {
 			go func() {
 				time.Sleep(gossipConnDelay)
-				exchangeRoutesOnConnect(context.Background(), db, h, conn.RemotePeer())
+				exchangeRoutesOnConnect(context.Background(), store, signer, h, conn.RemotePeer())
 			}()
 		},
 	})
@@ -63,7 +63,7 @@ func RegisterRouteProtocol(h host.Host, db *store.DB) {
 	log.Printf("[swarm] Registered routing protocol %s", RouteProtocol)
 }
 
-func handleRouteStream(s network.Stream, db *store.DB) {
+func handleRouteStream(s network.Stream, store repository.Store) {
 	ctx := context.Background()
 	scanner := bufio.NewScanner(s)
 	scanner.Buffer(make([]byte, maxMessageSize), maxMessageSize)
@@ -79,31 +79,31 @@ func handleRouteStream(s network.Stream, db *store.DB) {
 
 	switch msg.Type {
 	case "want":
-		handleWant(ctx, s, db, msg.SHA256)
+		handleWant(ctx, s, store, msg.SHA256)
 	case "gossip":
-		handleGossip(ctx, db, s.Conn().RemotePeer(), msg.Routes)
+		handleGossip(ctx, store, s.Conn().RemotePeer(), msg.Routes)
 	}
 }
 
-func handleWant(ctx context.Context, s network.Stream, db *store.DB, sha256 string) {
+func handleWant(ctx context.Context, s network.Stream, store repository.Store, sha256 string) {
 	if sha256 == "" {
 		writeRouteMsg(s, RouteMessage{Type: "nope"})
 		return
 	}
 
-	if _, err := db.Q.GetP2PBlockBySHA256(ctx, sha256); err == nil {
+	if _, err := store.P2P().GetBlockBySHA256(ctx, sha256); err == nil {
 		writeRouteMsg(s, RouteMessage{Type: "have", SHA256: sha256})
 		return
 	}
 
-	routes, err := db.Q.GetRoutesForBlock(ctx, sha256)
+	routes, err := store.P2P().GetRoutesForBlock(ctx, sha256)
 	if err == nil && len(routes) > 0 {
 		best := routes[0]
 		writeRouteMsg(s, RouteMessage{
 			Type:        "redirect",
 			SHA256:      sha256,
 			RedirectPub: best.PeerPub,
-			RedirectGW:  best.AddrHttpGateway,
+			RedirectGW:  best.AddrHTTPGateway,
 		})
 		return
 	}
@@ -111,18 +111,22 @@ func handleWant(ctx context.Context, s network.Stream, db *store.DB, sha256 stri
 	writeRouteMsg(s, RouteMessage{Type: "nope", SHA256: sha256})
 }
 
-func handleGossip(ctx context.Context, db *store.DB, remotePeer peer.ID, routes []GossipRoute) {
+func handleGossip(ctx context.Context, store repository.Store, remotePeer peer.ID, routes []GossipRoute) {
 	stored := 0
 	for _, r := range routes {
 		if r.SHA256 == "" || r.PeerPub == "" {
 			continue
 		}
-		if _, err := db.Q.GetNodeByPub(ctx, r.PeerPub); err != nil {
+		// The trust edge for gossip: only record routes for pubs the social
+		// plane already knows (a node row exists). Nothing else about the
+		// node is consulted, so any Get error -- not just ErrNotFound --
+		// skips the route.
+		if _, err := store.Nodes().Get(ctx, r.PeerPub); err != nil {
 			continue
 		}
 
-		db.Q.UpsertP2PRoute(ctx, dbgen.UpsertP2PRouteParams{
-			Sha256Hash: r.SHA256,
+		store.P2P().SaveRoute(ctx, repository.P2PRoute{
+			SHA256:     r.SHA256,
 			PeerPub:    r.PeerPub,
 			Source:     "gossip",
 			Confidence: 0.5,
@@ -135,23 +139,17 @@ func handleGossip(ctx context.Context, db *store.DB, remotePeer peer.ID, routes 
 	}
 }
 
-func exchangeRoutesOnConnect(ctx context.Context, db *store.DB, h host.Host, p peer.ID) {
-	me, err := db.Q.GetUser(ctx)
-	if err != nil {
-		return
-	}
+func exchangeRoutesOnConnect(ctx context.Context, store repository.Store, signer identity.Signer, h host.Host, p peer.ID) {
+	myPub := signer.Pubkey()
 
-	localRoutes, err := db.Q.ListLocalRoutes(ctx, dbgen.ListLocalRoutesParams{
-		PeerPub: me.NostrPub,
-		Limit:   int64(maxGossipRoutes),
-	})
+	localRoutes, err := store.P2P().ListLocalRoutes(ctx, myPub, int64(maxGossipRoutes))
 	if err != nil || len(localRoutes) == 0 {
 		return
 	}
 
 	gossip := make([]GossipRoute, 0, len(localRoutes))
 	for _, sha := range localRoutes {
-		gossip = append(gossip, GossipRoute{SHA256: sha, PeerPub: me.NostrPub})
+		gossip = append(gossip, GossipRoute{SHA256: sha, PeerPub: myPub})
 	}
 
 	s, err := h.NewStream(ctx, p, RouteProtocol)

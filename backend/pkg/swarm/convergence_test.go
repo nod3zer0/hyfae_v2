@@ -100,7 +100,7 @@ func TestConvergence_TenPeersRandomGraph(t *testing.T) {
 			if i == post.idx {
 				continue
 			}
-			_, err := p.db.Q.GetP2PBlockBySHA256(ctx, post.pf.sha256Hex)
+			_, err := p.store.P2P().GetBlockBySHA256(ctx, post.pf.sha256Hex)
 			if follows[i][post.idx] {
 				if err != nil {
 					t.Errorf("peer %d (follows poster %d) never fetched block %s: %v",

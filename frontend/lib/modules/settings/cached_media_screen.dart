@@ -36,13 +36,6 @@ class CachedMediaScreen extends ConsumerWidget {
     );
   }
 
-  IconData _iconFor(String mimeType) {
-    if (mimeType.startsWith('image/')) return Icons.image_outlined;
-    if (mimeType.startsWith('video/')) return Icons.videocam_outlined;
-    if (mimeType.startsWith('audio/')) return Icons.audiotrack_outlined;
-    return Icons.insert_drive_file_outlined;
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final mediaAsync = ref.watch(swarmCachedMediaProvider);
@@ -125,7 +118,6 @@ class CachedMediaScreen extends ConsumerWidget {
                       if (i > 0) const Divider(height: 1),
                       _MediaRow(
                         item: items[i],
-                        icon: _iconFor(items[i].mimeType),
                         formatBytes: _formatBytes,
                         formatAge: (int seconds) => _formatAge(
                           seconds,
@@ -183,31 +175,26 @@ class _SummaryStat extends StatelessWidget {
 class _MediaRow extends StatelessWidget {
   const _MediaRow({
     required this.item,
-    required this.icon,
     required this.formatBytes,
     required this.formatAge,
   });
 
   final CachedMediaItem item;
-  final IconData icon;
   final String Function(int) formatBytes;
   final String Function(int) formatAge;
 
   @override
   Widget build(BuildContext context) {
-    final AppLocalizations l10n = AppLocalizations.of(context);
     final shaShort = item.sha256.length > 8
         ? item.sha256.substring(0, 8)
         : item.sha256;
-    final authorShort = item.authorPub.length > 8
-        ? item.authorPub.substring(0, 8)
-        : item.authorPub;
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       child: Row(
         children: [
-          Icon(icon, color: HyfaeColors.accent, size: 20),
+          const Icon(Icons.insert_drive_file_outlined,
+              color: HyfaeColors.accent, size: 20),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -222,9 +209,10 @@ class _MediaRow extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  '${item.mimeType.isEmpty ? l10n.cachedMediaUnknownType : item.mimeType}  |  '
-                  '${formatBytes(item.sizeBytes)}  |  ${l10n.cachedMediaFromAuthor(authorShort)}'
-                  '${item.createdAt > 0 ? '  |  ${formatAge(item.createdAt)}' : ''}',
+                  formatBytes(item.sizeBytes) +
+                      (item.createdAt > 0
+                          ? '  |  ${formatAge(item.createdAt)}'
+                          : ''),
                   style: const TextStyle(
                     color: HyfaeColors.textMuted,
                     fontSize: 10,

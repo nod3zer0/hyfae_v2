@@ -1321,19 +1321,6 @@
   "@cachedMediaTotal": {
     "description": "Summary stat label for the total cached size (a pre-formatted byte string is the value above the label)."
   },
-  "cachedMediaUnknownType": "unknown",
-  "@cachedMediaUnknownType": {
-    "description": "Stand-in MIME type shown in a media row when the type is not known. Lowercase in English because it sits in a MIME-type slot."
-  },
-  "cachedMediaFromAuthor": "from {author}",
-  "@cachedMediaFromAuthor": {
-    "description": "Tail of a media row's metadata line: which peer the content came from. The author is a truncated pubkey, data, not translated.",
-    "placeholders": {
-      "author": {
-        "type": "String"
-      }
-    }
-  },
   "cachedMediaMineBadge": "MINE",
   "@cachedMediaMineBadge": {
     "description": "Badge on a cached-media row for content this node itself uploaded. All caps in English; keep it visually compact, it is a badge."

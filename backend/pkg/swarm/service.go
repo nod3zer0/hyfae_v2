@@ -15,13 +15,14 @@ import (
 	ma "github.com/multiformats/go-multiaddr"
 
 	"nod3zer0/hyfae-v2/backend/pkg/relay"
-	"nod3zer0/hyfae-v2/backend/pkg/store"
-	"nod3zer0/hyfae-v2/backend/pkg/store/dbgen"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	"nod3zer0/hyfae-v2/backend/pkg/yggdrasil"
 )
 
 type Service struct {
-	db         *store.DB
+	store      repository.Store
+	signer     identity.Signer
 	dataDir    string
 	mu         sync.RWMutex
 	host       *SwarmHost
@@ -80,8 +81,14 @@ func (s *Service) SetManager(m *relay.Manager) {
 	s.mgr = m
 }
 
-func NewService(db *store.DB, dataDir string) *Service {
-	return &Service{db: db, dataDir: dataDir}
+func NewService(store repository.Store, signer identity.Signer, dataDir string) *Service {
+	return &Service{store: store, signer: signer, dataDir: dataDir}
+}
+
+// saveConfig is the Settings-backed SetConfig: values that used to live in
+// the legacy config table now live in the v3 settings kv store.
+func (s *Service) saveConfig(ctx context.Context, key, value string) {
+	s.store.Settings().Save(ctx, key, value)
 }
 
 func (s *Service) Handle(operation string, payload json.RawMessage) (json.RawMessage, error) {
@@ -167,7 +174,7 @@ func (s *Service) start(payload json.RawMessage) (json.RawMessage, error) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 
-	seedHex, err := s.db.Q.GetConfig(ctx, "ygg.ed25519_seed")
+	seedHex, err := s.store.Settings().Get(ctx, "ygg.ed25519_seed")
 	if err != nil || seedHex == "" {
 		seedBytes := make([]byte, 32)
 		if _, err := cryptorand.Read(seedBytes); err != nil {
@@ -175,7 +182,7 @@ func (s *Service) start(payload json.RawMessage) (json.RawMessage, error) {
 			return nil, fmt.Errorf("generate yggdrasil seed: %w", err)
 		}
 		seedHex = hex.EncodeToString(seedBytes)
-		if err := s.db.Q.SetConfig(ctx, dbgen.SetConfigParams{Key: "ygg.ed25519_seed", Value: seedHex}); err != nil {
+		if err := s.store.Settings().Save(ctx, "ygg.ed25519_seed", seedHex); err != nil {
 			cancel()
 			return nil, fmt.Errorf("persist yggdrasil seed: %w", err)
 		}
@@ -194,7 +201,7 @@ func (s *Service) start(payload json.RawMessage) (json.RawMessage, error) {
 	yggAddr := yggNode.Address.String()
 	log.Printf("[swarm] Yggdrasil started: addr=%s", yggAddr)
 
-	host, err := NewSwarmHost(ctx, s.db, s.dataDir, req.Port, yggNode)
+	host, err := NewSwarmHost(ctx, s.store, s.signer, s.dataDir, req.Port, yggNode)
 	if err != nil {
 		yggNode.Close()
 		cancel()
@@ -219,7 +226,7 @@ func (s *Service) start(payload json.RawMessage) (json.RawMessage, error) {
 	multiaddr := yggNode.DialMultiaddr() + "/p2p/" + peerID
 
 	gatewayPort := req.Port + 1
-	gw := NewGateway(s.db, host.BS, gatewayPort)
+	gw := NewGateway(s.store.P2P(), host.BS, gatewayPort)
 	if err := gw.Start(ctx); err != nil {
 		yggNode.Close()
 		host.Close()
@@ -231,17 +238,17 @@ func (s *Service) start(payload json.RawMessage) (json.RawMessage, error) {
 	}
 	s.gateway = gw
 
-	s.db.Q.SetConfig(ctx, dbgen.SetConfigParams{Key: "swarm.peer_id", Value: peerID})
-	s.db.Q.SetConfig(ctx, dbgen.SetConfigParams{Key: "swarm.multiaddr", Value: multiaddr})
-	s.db.Q.SetConfig(ctx, dbgen.SetConfigParams{Key: "swarm.data_dir", Value: s.dataDir})
+	s.saveConfig(ctx, "swarm.peer_id", peerID)
+	s.saveConfig(ctx, "swarm.multiaddr", multiaddr)
+	s.saveConfig(ctx, "swarm.data_dir", s.dataDir)
 
-	s.db.Q.SetConfig(ctx, dbgen.SetConfigParams{Key: "swarm.gateway_url", Value: s.gateway.LocalAddr()})
+	s.saveConfig(ctx, "swarm.gateway_url", s.gateway.LocalAddr())
 
 	// Cross-peer transfer is Bitswap-only now (see pkg/swarm/prefetch.go) —
 	// there's no HTTP gateway address to announce to other peers anymore.
-	go StartAnnouncer(ctx, s.db, s.mgr, peerID, multiaddr, "", yggAddr)
+	go StartAnnouncer(ctx, s.store, s.signer, s.mgr, peerID, multiaddr, "", yggAddr)
 
-	s.prefetcher = NewPrefetcher(s.db, s.dataDir, host)
+	s.prefetcher = NewPrefetcher(s.store, s.signer, s.dataDir, host)
 	s.prefetcher.Start()
 
 	log.Printf("[swarm] Service started on port %d (gateway on %d)", req.Port, gatewayPort)
@@ -280,9 +287,9 @@ func (s *Service) stop() (json.RawMessage, error) {
 		s.gateway = nil
 	}
 	stopCtx := context.Background()
-	s.db.Q.SetConfig(stopCtx, dbgen.SetConfigParams{Key: "swarm.gateway_url", Value: ""})
-	s.db.Q.SetConfig(stopCtx, dbgen.SetConfigParams{Key: "swarm.peer_id", Value: ""})
-	s.db.Q.SetConfig(stopCtx, dbgen.SetConfigParams{Key: "swarm.multiaddr", Value: ""})
+	s.saveConfig(stopCtx, "swarm.gateway_url", "")
+	s.saveConfig(stopCtx, "swarm.peer_id", "")
+	s.saveConfig(stopCtx, "swarm.multiaddr", "")
 
 	if s.host.YggNode != nil {
 		s.host.YggNode.Close()
@@ -303,7 +310,7 @@ func (s *Service) stop() (json.RawMessage, error) {
 
 func (s *Service) peersList() (json.RawMessage, error) {
 	ctx := context.Background()
-	peers, err := s.db.Q.ListP2PPeers(ctx, 100)
+	peers, err := s.store.P2P().ListPeers(ctx, 100)
 	if err != nil {
 		return json.Marshal([]any{})
 	}
@@ -314,7 +321,7 @@ func (s *Service) peersList() (json.RawMessage, error) {
 			"peerId":      p.PeerID,
 			"nostrPub":    p.NostrPub,
 			"multiaddr":   p.Multiaddr,
-			"httpGateway": p.HttpGateway,
+			"httpGateway": p.HTTPGateway,
 			"role":        p.Role,
 			"lastSeen":    p.LastSeen,
 		})
@@ -367,15 +374,15 @@ func (s *Service) peersConnect(payload json.RawMessage) (json.RawMessage, error)
 func (s *Service) configGet() (json.RawMessage, error) {
 	ctx := context.Background()
 	port := "4001"
-	if val, err := s.db.Q.GetConfig(ctx, "swarm.port"); err == nil && val != "" {
+	if val, err := s.store.Settings().Get(ctx, "swarm.port"); err == nil && val != "" {
 		port = val
 	}
 	role := "desktop"
-	if val, err := s.db.Q.GetConfig(ctx, "swarm.role"); err == nil && val != "" {
+	if val, err := s.store.Settings().Get(ctx, "swarm.role"); err == nil && val != "" {
 		role = val
 	}
 	enabled := "true"
-	if val, err := s.db.Q.GetConfig(ctx, "swarm.enabled"); err == nil && val != "" {
+	if val, err := s.store.Settings().Get(ctx, "swarm.enabled"); err == nil && val != "" {
 		enabled = val
 	}
 
@@ -395,8 +402,7 @@ func (s *Service) configSet(payload json.RawMessage) (json.RawMessage, error) {
 
 	ctx := context.Background()
 	for k, v := range req {
-		key := "swarm." + k
-		s.db.Q.SetConfig(ctx, dbgen.SetConfigParams{Key: key, Value: v})
+		s.saveConfig(ctx, "swarm."+k, v)
 	}
 
 	return json.Marshal(map[string]any{"success": true})
@@ -414,7 +420,7 @@ func (s *Service) seedersFind(payload json.RawMessage) (json.RawMessage, error) 
 	}
 
 	ctx := context.Background()
-	seeders, err := FindSeeders(ctx, s.db, req.SHA256)
+	seeders, err := FindSeeders(ctx, s.store, req.SHA256)
 	if err != nil {
 		return json.Marshal([]any{})
 	}
@@ -423,7 +429,7 @@ func (s *Service) seedersFind(payload json.RawMessage) (json.RawMessage, error) 
 
 func (s *Service) statsLocal() (json.RawMessage, error) {
 	ctx := context.Background()
-	summary, err := s.db.Q.GetP2PLedgerSummary(ctx)
+	summary, err := s.store.P2P().GetLedgerSummary(ctx)
 	if err != nil {
 		return json.Marshal(map[string]any{
 			"bytesSent": 0, "bytesReceived": 0,
@@ -432,16 +438,13 @@ func (s *Service) statsLocal() (json.RawMessage, error) {
 		})
 	}
 
-	blockCount := int64(0)
-	if blocks, err := s.db.Q.ListP2PBlocks(ctx, 10000); err == nil {
-		blockCount = int64(len(blocks))
-	}
+	blockCount, _ := s.store.P2P().CountBlocks(ctx)
 
 	return json.Marshal(map[string]any{
-		"bytesSent":      toInt64(summary.TotalBytesSent),
-		"bytesReceived":  toInt64(summary.TotalBytesReceived),
-		"blocksSent":     toInt64(summary.TotalBlocksSent),
-		"blocksReceived": toInt64(summary.TotalBlocksReceived),
+		"bytesSent":      summary.TotalBytesSent,
+		"bytesReceived":  summary.TotalBytesReceived,
+		"blocksSent":     summary.TotalBlocksSent,
+		"blocksReceived": summary.TotalBlocksReceived,
 		"peerCount":      summary.PeerCount,
 		"localBlocks":    blockCount,
 	})
@@ -449,7 +452,7 @@ func (s *Service) statsLocal() (json.RawMessage, error) {
 
 func (s *Service) statsCommunity() (json.RawMessage, error) {
 	ctx := context.Background()
-	reps, err := s.db.Q.ListP2PReputation(ctx, 50)
+	reps, err := s.store.P2P().ListReputation(ctx, 50)
 	if err != nil {
 		return json.Marshal([]any{})
 	}
@@ -458,8 +461,8 @@ func (s *Service) statsCommunity() (json.RawMessage, error) {
 	for _, r := range reps {
 		result = append(result, map[string]any{
 			"nostrPub":     r.NostrPub,
-			"bytesServed":  toInt64(r.BytesServed),
-			"blocksServed": toInt64(r.BlocksServed),
+			"bytesServed":  r.BytesServed,
+			"blocksServed": r.BlocksServed,
 			"attesters":    r.Attesters,
 		})
 	}
@@ -471,6 +474,14 @@ func (s *Service) statsCommunity() (json.RawMessage, error) {
 // from a peer via Bitswap (see pkg/swarm/prefetch.go's tryBitswap) — so the
 // P2P Swarm screen can show what's actually being cached/served, not just
 // aggregate byte counters.
+//
+// The retired ListCachedMedia query JOINed p2p_block against post_media for
+// the file-level filter and its mime/url/author columns. Post-cutover,
+// post_media is gone: the file-level half comes from a Go join against the
+// media catalog (a block whose SHA256 is a held media blob is a file, not
+// a chunk leaf), and the mime/url/authorPub payload fields die with the
+// table that carried them — the media plane stopped writing post_media
+// long before the cutover, so they had been empty in practice.
 func (s *Service) mediaCached(payload json.RawMessage) (json.RawMessage, error) {
 	var req struct {
 		Limit int64 `json:"limit"`
@@ -483,22 +494,22 @@ func (s *Service) mediaCached(payload json.RawMessage) (json.RawMessage, error) 
 	}
 
 	ctx := context.Background()
-	rows, err := s.db.Q.ListCachedMedia(ctx, req.Limit)
+	rows, err := s.store.P2P().ListCachedBlocks(ctx, req.Limit)
 	if err != nil {
 		return json.Marshal([]any{})
 	}
 
 	result := make([]map[string]any, 0, len(rows))
-	for _, r := range rows {
+	for _, b := range rows {
+		if _, err := s.store.Media().GetBySHA256(ctx, b.SHA256); err != nil {
+			continue
+		}
 		result = append(result, map[string]any{
-			"cid":       r.Cid,
-			"sha256":    r.Sha256Hash,
-			"sizeBytes": r.SizeBytes,
-			"pinned":    r.Pinned != 0,
-			"createdAt": r.CreatedAt,
-			"mimeType":  r.MimeType,
-			"url":       r.Url,
-			"authorPub": r.AuthorPub,
+			"cid":       b.CID,
+			"sha256":    b.SHA256,
+			"sizeBytes": b.Size,
+			"pinned":    b.Pinned,
+			"createdAt": b.CreatedAt,
 		})
 	}
 	return json.Marshal(result)
@@ -515,25 +526,25 @@ func (s *Service) routesList(payload json.RawMessage) (json.RawMessage, error) {
 	ctx := context.Background()
 
 	if req.SHA256 != "" {
-		routes, err := s.db.Q.GetRoutesForBlock(ctx, req.SHA256)
+		routes, err := s.store.P2P().GetRoutesForBlock(ctx, req.SHA256)
 		if err != nil {
 			return json.Marshal([]any{})
 		}
 		result := make([]map[string]any, 0, len(routes))
 		for _, r := range routes {
 			result = append(result, map[string]any{
-				"sha256":      r.Sha256Hash,
+				"sha256":      r.SHA256,
 				"peerPub":     r.PeerPub,
 				"source":      r.Source,
 				"confidence":  r.Confidence,
-				"httpGateway": r.AddrHttpGateway,
+				"httpGateway": r.AddrHTTPGateway,
 				"yggAddr":     r.AddrYggAddr,
 			})
 		}
 		return json.Marshal(result)
 	}
 
-	count, err := s.db.Q.CountRoutes(ctx)
+	count, err := s.store.P2P().CountRoutes(ctx)
 	if err != nil {
 		count = 0
 	}
@@ -542,8 +553,8 @@ func (s *Service) routesList(payload json.RawMessage) (json.RawMessage, error) {
 
 func (s *Service) routesStats() (json.RawMessage, error) {
 	ctx := context.Background()
-	count, _ := s.db.Q.CountRoutes(ctx)
-	addrs, _ := s.db.Q.GetFriendAddrs(ctx)
+	count, _ := s.store.P2P().CountRoutes(ctx)
+	addrs, _ := FriendPeerAddrs(ctx, s.store)
 	return json.Marshal(map[string]any{
 		"totalRoutes":     count,
 		"friendsWithAddr": len(addrs),
@@ -552,7 +563,7 @@ func (s *Service) routesStats() (json.RawMessage, error) {
 
 func (s *Service) peersAddrs() (json.RawMessage, error) {
 	ctx := context.Background()
-	addrs, err := s.db.Q.GetFriendAddrs(ctx)
+	addrs, err := FriendPeerAddrs(ctx, s.store)
 	if err != nil {
 		return json.Marshal([]any{})
 	}
@@ -563,12 +574,41 @@ func (s *Service) peersAddrs() (json.RawMessage, error) {
 			"nostrPub":    a.NostrPub,
 			"peerId":      a.PeerID,
 			"multiaddrs":  a.Multiaddrs,
-			"httpGateway": a.HttpGateway,
+			"httpGateway": a.HTTPGateway,
 			"yggAddr":     a.YggAddr,
 			"updatedAt":   a.UpdatedAt,
 		})
 	}
 	return json.Marshal(result)
+}
+
+// FriendPeerAddrs returns the live (non-expired) announced addresses of
+// accepted friends — the Go half of the retired GetFriendAddrs query, whose
+// friend_request JOIN died with that table; the v3 friendship plane is the
+// same trust edge.
+func FriendPeerAddrs(ctx context.Context, store repository.Store) ([]repository.P2PPeerAddr, error) {
+	friends, err := store.Friendship().ListByStatus(ctx, repository.FriendshipAccepted)
+	if err != nil {
+		return nil, err
+	}
+	if len(friends) == 0 {
+		return nil, nil
+	}
+	friendSet := make(map[string]struct{}, len(friends))
+	for _, f := range friends {
+		friendSet[f.PeerPubkey] = struct{}{}
+	}
+	live, err := store.P2P().ListPeerAddrsLive(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]repository.P2PPeerAddr, 0, len(live))
+	for _, a := range live {
+		if _, ok := friendSet[a.NostrPub]; ok {
+			out = append(out, a)
+		}
+	}
+	return out, nil
 }
 
 func (s *Service) yggStatus() (json.RawMessage, error) {

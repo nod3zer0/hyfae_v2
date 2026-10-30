@@ -15,38 +15,27 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"path/filepath"
 	"sync"
 
 	"nod3zer0/hyfae-v2/backend/pkg/relay"
-	"nod3zer0/hyfae-v2/backend/pkg/store"
 	oldswarm "nod3zer0/hyfae-v2/backend/pkg/swarm"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 )
 
 func init() {
 	module.Register(&Swarm{})
 }
 
-// Swarm is the module. It owns a dedicated *store.DB — the existing P2P
-// schema (peers, blocks, routes, reputation, config) has no equivalent in
-// the new repository.Store yet, and carrying it over unchanged is exactly
-// this ticket's point, not a schema migration to fold in.
-//
-// dbPath is deliberately "DataDir/hyfae.db" — the exact path the pre-v3
-// engine already uses, so an existing installation's P2P data (peers,
-// reputation, routes) keeps working unmodified after moving to this
-// module. This is a real, currently-inert collision risk: if a future
-// ticket ever points a repository.Store's SQLite DSN at the same
-// "DataDir/hyfae.db" file, pkg/store.Open's own schema-version check would
-// see a mismatch and silently reset whichever file it opens second. Not
-// fixable by renaming this file without breaking that same migration
-// continuity, so: whoever wires that up next must pick a different path
-// for repository.Store, not rename this one.
+// Swarm is the module. Post-v2-retirement it owns no database of its own:
+// the whole P2P schema (peers, blocks, routes, reputation) lives behind the
+// host's repository.Store like every other plane, and a one-time migrator
+// copies the legacy hyfae.db rows across on first boot (v2-retirement
+// ticket 03).
 type Swarm struct {
-	mu  sync.RWMutex
-	db  *store.DB
-	svc *oldswarm.Service
+	mu    sync.RWMutex
+	store repository.Store
+	svc   *oldswarm.Service
 	// onHostChanged holds the registered host-lifecycle hooks; see
 	// OnHostChanged. Guarded by mu.
 	onHostChanged []func(host *oldswarm.SwarmHost)
@@ -66,19 +55,17 @@ var (
 	_ module.CleanerUpper = (*Swarm)(nil)
 )
 
-// Provision opens the P2P subsystem's own database and constructs the
-// existing Service around it, the first time it's called. No P2P
-// connection is made here — that's Run's job, so a bad Provision can still
-// abort boot cleanly (per the Provisioner contract) before anything is
-// listening.
+// Provision constructs the existing Service around the host's shared
+// store and identity, the first time it's called. No P2P connection is
+// made here — that's Run's job, so a bad Provision can still abort boot
+// cleanly (per the Provisioner contract) before anything is listening.
 //
 // A later re-Provision (Restart, e.g. after an identity change) is a
-// no-op: DataDir is fixed at boot the same way Store is, so there is
-// nothing to redo, and Restart never touches Workers — the original Run
-// goroutine keeps running against this same *Swarm regardless. Opening a
-// second database and replacing the running Service here would instead
-// orphan the original P2P host (its sockets and goroutines) and leak the
-// original DB handle, since nothing would ever stop or close them again.
+// no-op: DataDir and Store are fixed at boot, so there is nothing to
+// redo, and Restart never touches Workers — the original Run goroutine
+// keeps running against this same *Swarm regardless. Replacing the running
+// Service here would instead orphan the original P2P host (its sockets and
+// goroutines), since nothing would ever stop or close it again.
 func (s *Swarm) Provision(ctx module.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -86,17 +73,8 @@ func (s *Swarm) Provision(ctx module.Context) error {
 		return nil
 	}
 
-	dbPath := "local.db"
-	if ctx.DataDir != "" {
-		dbPath = filepath.Join(ctx.DataDir, "hyfae.db")
-	}
-	db, err := store.Open(dbPath)
-	if err != nil {
-		return fmt.Errorf("swarm: open database: %w", err)
-	}
-
-	s.db = db
-	s.svc = oldswarm.NewService(db, ctx.DataDir)
+	s.store = ctx.Store
+	s.svc = oldswarm.NewService(ctx.Store, ctx.Identity, ctx.DataDir)
 	// Forward the service's host transitions to this module's
 	// OnHostChanged hooks — the bridge that lets the composition root
 	// wire dependents (the media module's Bitswap source) to the live
@@ -205,10 +183,10 @@ func (s *Swarm) Operations() []module.Operation {
 // `not_running`) make that safe either way.
 func (s *Swarm) Run(ctx context.Context) error {
 	s.mu.RLock()
-	svc, db := s.svc, s.db
+	svc, store := s.svc, s.store
 	s.mu.RUnlock()
 
-	if enabled, err := db.Q.GetConfig(ctx, "swarm.enabled"); err == nil && enabled == "false" {
+	if enabled, err := store.Settings().Get(ctx, "swarm.enabled"); err == nil && enabled == "false" {
 		<-ctx.Done()
 		return nil
 	}
@@ -223,16 +201,11 @@ func (s *Swarm) Run(ctx context.Context) error {
 	return nil
 }
 
-// Cleanup closes the P2P subsystem's own database. Run has already
-// stopped the host by the time Cleanup runs (Run blocks until stop
-// completes before returning, and the host guarantees Cleanup only runs
-// after every Worker has returned).
+// Cleanup is a no-op post-port: the module owns no resources of its own
+// (the store's lifecycle is the host's), and Run has already stopped the
+// host by the time Cleanup runs (Run blocks until stop completes before
+// returning, and the host guarantees Cleanup only runs after every Worker
+// has returned).
 func (s *Swarm) Cleanup() error {
-	s.mu.RLock()
-	db := s.db
-	s.mu.RUnlock()
-	if db == nil {
-		return nil
-	}
-	return db.Close()
+	return nil
 }

@@ -12,8 +12,8 @@ import (
 	"github.com/nbd-wtf/go-nostr"
 
 	"nod3zer0/hyfae-v2/backend/pkg/relay"
-	"nod3zer0/hyfae-v2/backend/pkg/store"
-	"nod3zer0/hyfae-v2/backend/pkg/store/dbgen"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
 )
 
 type EmitFunc func(typ, mod, op string, payload []byte)
@@ -48,15 +48,18 @@ func (rl *rateLimiter) allow(pubkey string) bool {
 }
 
 // RegisterSync registers Nostr subscriptions for P2P peer discovery events.
-// Must be called before relay.StartupSync.
-func RegisterSync(ctx context.Context, db *store.DB, registry *relay.Registry, onUiEvent EmitFunc) {
+//
+// Nothing calls this today (the relay ingestion it fed is a dead entry point
+// post-v3); keep it wired to the new store so a future re-enable is a
+// call-site change, not a rewrite.
+func RegisterSync(ctx context.Context, store repository.Store, registry *relay.Registry, onUiEvent EmitFunc) {
 	rl := newRateLimiter()
 
 	registry.Register(relay.Subscription{
 		Name:    "swarm/nip94",
 		Filters: nostr.Filters{{Kinds: []int{KindNIP94FileMetadata}}},
 		Handler: func(ctx context.Context, ev *nostr.Event) {
-			storeNIP94Manifest(ctx, db, ev)
+			storeNIP94Manifest(ctx, store, ev)
 		},
 	})
 
@@ -68,7 +71,7 @@ func RegisterSync(ctx context.Context, db *store.DB, registry *relay.Registry, o
 				log.Printf("[swarm] Rate-limited seeder announcement from %s", ev.PubKey[:8])
 				return
 			}
-			storeSeederAnnouncement(ctx, db, ev)
+			storeSeederAnnouncement(ctx, store, ev)
 		},
 	})
 
@@ -76,7 +79,7 @@ func RegisterSync(ctx context.Context, db *store.DB, registry *relay.Registry, o
 		Name:    "swarm/attestation",
 		Filters: nostr.Filters{{Kinds: []int{KindSeedingReport}}},
 		Handler: func(ctx context.Context, ev *nostr.Event) {
-			storePeerAttestation(ctx, db, ev)
+			storePeerAttestation(ctx, store, ev)
 		},
 	})
 
@@ -84,24 +87,26 @@ func RegisterSync(ctx context.Context, db *store.DB, registry *relay.Registry, o
 		Name:    "swarm/peer-addr",
 		Filters: nostr.Filters{{Kinds: []int{KindPeerAddress}}},
 		Handler: func(ctx context.Context, ev *nostr.Event) {
-			storePeerAddress(ctx, db, ev)
+			storePeerAddress(ctx, store, ev)
 		},
 	})
 
-	go seederPruneLoop(ctx, db)
-	go routePruneLoop(ctx, db)
+	go seederPruneLoop(ctx, store)
+	go routePruneLoop(ctx, store)
 
 	log.Println("[swarm] Registered P2P subscriptions (Kind 1063/10094/20094/30094).")
 }
 
-func storeNIP94Manifest(ctx context.Context, db *store.DB, ev *nostr.Event) {
+func storeNIP94Manifest(ctx context.Context, store repository.Store, ev *nostr.Event) {
 	m, err := ParseNIP94Event(ev)
 	if err != nil {
 		log.Printf("[swarm] Failed to parse NIP-94 event: %v", err)
 		return
 	}
 
-	if err := db.Q.InsertNode(ctx, ev.PubKey); err != nil {
+	// Ensure a node row exists for the author (the zero-UpdatedAt upsert is
+	// the old INSERT OR IGNORE: creates if absent, never clobbers).
+	if err := store.Nodes().Save(ctx, social.Node{Pubkey: ev.PubKey}); err != nil {
 		log.Printf("[swarm] Failed to insert NIP-94 author node: %v", err)
 	}
 
@@ -112,9 +117,9 @@ func storeNIP94Manifest(ctx context.Context, db *store.DB, ev *nostr.Event) {
 	log.Printf("[swarm] Stored NIP-94 manifest: sha256=%s url=%s from=%s", sha256Short, m.URL, ev.PubKey[:8])
 }
 
-func storeSeederAnnouncement(ctx context.Context, db *store.DB, ev *nostr.Event) {
+func storeSeederAnnouncement(ctx context.Context, store repository.Store, ev *nostr.Event) {
 	// Only trust announcements from nodes in our social graph
-	if _, err := db.Q.GetNodeByPub(ctx, ev.PubKey); err != nil {
+	if _, err := store.Nodes().Get(ctx, ev.PubKey); err != nil {
 		return
 	}
 
@@ -134,11 +139,11 @@ func storeSeederAnnouncement(ctx context.Context, db *store.DB, ev *nostr.Event)
 	}
 
 	if a.PeerID != "" {
-		db.Q.UpsertP2PPeer(ctx, dbgen.UpsertP2PPeerParams{
+		store.P2P().SavePeer(ctx, repository.P2PPeer{
 			PeerID:      a.PeerID,
 			NostrPub:    ev.PubKey,
 			Multiaddr:   a.Multiaddr,
-			HttpGateway: a.HTTPGateway,
+			HTTPGateway: a.HTTPGateway,
 			Role:        "desktop",
 		})
 	}
@@ -148,16 +153,16 @@ func storeSeederAnnouncement(ctx context.Context, db *store.DB, ev *nostr.Event)
 		cidStr = a.SHA256
 	}
 
-	db.Q.UpsertP2PSeeder(ctx, dbgen.UpsertP2PSeederParams{
-		Cid:         cidStr,
+	store.P2P().SaveSeeder(ctx, repository.P2PSeeder{
+		CID:         cidStr,
 		PeerID:      a.PeerID,
-		HttpGateway: a.HTTPGateway,
+		HTTPGateway: a.HTTPGateway,
 		AnnouncedAt: int64(ev.CreatedAt),
 		ExpiresAt:   expiresAt,
 	})
 
-	db.Q.UpsertP2PRoute(ctx, dbgen.UpsertP2PRouteParams{
-		Sha256Hash: a.SHA256,
+	store.P2P().SaveRoute(ctx, repository.P2PRoute{
+		SHA256:     a.SHA256,
 		PeerPub:    ev.PubKey,
 		Source:     "gossip",
 		Confidence: 0.5,
@@ -168,21 +173,21 @@ func storeSeederAnnouncement(ctx context.Context, db *store.DB, ev *nostr.Event)
 		a.PeerID[:min(8, len(a.PeerID))], cidStr[:min(8, len(cidStr))], a.HTTPGateway, expiresAt)
 }
 
-func storePeerAttestation(ctx context.Context, db *store.DB, ev *nostr.Event) {
+func storePeerAttestation(ctx context.Context, store repository.Store, ev *nostr.Event) {
 	a, err := ParsePeerAttestation(ev)
 	if err != nil {
 		log.Printf("[swarm] Failed to parse peer attestation: %v", err)
 		return
 	}
 
-	if err := db.Q.InsertNode(ctx, ev.PubKey); err != nil {
+	if err := store.Nodes().Save(ctx, social.Node{Pubkey: ev.PubKey}); err != nil {
 		log.Printf("[swarm] Failed to insert attester node: %v", err)
 	}
-	if err := db.Q.InsertNode(ctx, a.SubjectPub); err != nil {
+	if err := store.Nodes().Save(ctx, social.Node{Pubkey: a.SubjectPub}); err != nil {
 		log.Printf("[swarm] Failed to insert subject node: %v", err)
 	}
 
-	db.Q.UpsertP2PReputation(ctx, dbgen.UpsertP2PReputationParams{
+	store.P2P().SaveAttestation(ctx, repository.P2PAttestation{
 		SubjectPub:     a.SubjectPub,
 		AttesterPub:    ev.PubKey,
 		BytesReceived:  a.BytesReceived,
@@ -204,11 +209,19 @@ func storePeerAttestation(ctx context.Context, db *store.DB, ev *nostr.Event) {
 // announcement (storePeerAddress). Stops being consulted at all once any
 // address, from either source, exists — that address's own periodic
 // re-announcement/TTL then takes over.
-func UpsertPeerAddrFromPost(ctx context.Context, db *store.DB, nostrPub, multiaddr string) {
+// UpsertPeerAddrFromPost fills in a peer's dialable libp2p multiaddr from
+// one of their posts (see the "p2p" imeta field parsed at ingest time), but
+// only as a fallback when we don't already know a PeerID for them — a post
+// can be backfilled/historical, so its embedded info may be stale by the
+// time it's ingested, and must never clobber a fresher live Kind 10094
+// announcement (storePeerAddress). Stops being consulted at all once any
+// address, from either source, exists — that address's own periodic
+// re-announcement/TTL then takes over.
+func UpsertPeerAddrFromPost(ctx context.Context, store repository.Store, nostrPub, multiaddr string) {
 	if multiaddr == "" {
 		return
 	}
-	if existing, err := db.Q.GetPeerAddr(ctx, nostrPub); err == nil && existing.PeerID != "" {
+	if existing, err := store.P2P().GetPeerAddr(ctx, nostrPub); err == nil && existing.PeerID != "" {
 		return
 	}
 
@@ -229,7 +242,7 @@ func UpsertPeerAddrFromPost(ctx context.Context, db *store.DB, nostrPub, multiad
 		return
 	}
 
-	db.Q.UpsertPeerAddr(ctx, dbgen.UpsertPeerAddrParams{
+	store.P2P().SavePeerAddr(ctx, repository.P2PPeerAddr{
 		NostrPub:   nostrPub,
 		PeerID:     info.ID.String(),
 		Multiaddrs: string(multiaddrsJSON),
@@ -237,8 +250,8 @@ func UpsertPeerAddrFromPost(ctx context.Context, db *store.DB, nostrPub, multiad
 	})
 }
 
-func storePeerAddress(ctx context.Context, db *store.DB, ev *nostr.Event) {
-	if _, err := db.Q.GetNodeByPub(ctx, ev.PubKey); err != nil {
+func storePeerAddress(ctx context.Context, store repository.Store, ev *nostr.Event) {
+	if _, err := store.Nodes().Get(ctx, ev.PubKey); err != nil {
 		return
 	}
 
@@ -259,11 +272,11 @@ func storePeerAddress(ctx context.Context, db *store.DB, ev *nostr.Event) {
 
 	multiaddrsJSON, _ := json.Marshal(p.Multiaddrs)
 
-	db.Q.UpsertPeerAddr(ctx, dbgen.UpsertPeerAddrParams{
+	store.P2P().SavePeerAddr(ctx, repository.P2PPeerAddr{
 		NostrPub:    ev.PubKey,
 		PeerID:      p.PeerID,
 		Multiaddrs:  string(multiaddrsJSON),
-		HttpGateway: p.HTTPGateway,
+		HTTPGateway: p.HTTPGateway,
 		YggAddr:     p.YggAddr,
 		ExpiresAt:   expiresAt,
 	})
@@ -272,7 +285,7 @@ func storePeerAddress(ctx context.Context, db *store.DB, ev *nostr.Event) {
 		ev.PubKey[:min(8, len(ev.PubKey))], p.PeerID[:min(8, len(p.PeerID))], len(p.Multiaddrs))
 }
 
-func routePruneLoop(ctx context.Context, db *store.DB) {
+func routePruneLoop(ctx context.Context, store repository.Store) {
 	ticker := time.NewTicker(5 * time.Minute)
 	defer ticker.Stop()
 
@@ -281,10 +294,10 @@ func routePruneLoop(ctx context.Context, db *store.DB) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if err := db.Q.DeleteExpiredRoutes(ctx); err != nil {
+			if err := store.P2P().DeleteExpiredRoutes(ctx); err != nil {
 				log.Printf("[swarm] Failed to prune expired routes: %v", err)
 			}
-			if err := db.Q.DeleteExpiredPeerAddrs(ctx); err != nil {
+			if err := store.P2P().DeleteExpiredPeerAddrs(ctx); err != nil {
 				log.Printf("[swarm] Failed to prune expired peer addrs: %v", err)
 			}
 		}
@@ -292,7 +305,7 @@ func routePruneLoop(ctx context.Context, db *store.DB) {
 }
 
 // seederPruneLoop periodically removes expired seeder records.
-func seederPruneLoop(ctx context.Context, db *store.DB) {
+func seederPruneLoop(ctx context.Context, store repository.Store) {
 	ticker := time.NewTicker(60 * time.Second)
 	defer ticker.Stop()
 
@@ -301,7 +314,7 @@ func seederPruneLoop(ctx context.Context, db *store.DB) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if err := db.Q.DeleteExpiredSeeders(ctx); err != nil {
+			if err := store.P2P().DeleteExpiredSeeders(ctx); err != nil {
 				log.Printf("[swarm] Failed to prune expired seeders: %v", err)
 			}
 		}

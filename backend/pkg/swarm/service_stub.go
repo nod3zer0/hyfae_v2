@@ -8,15 +8,25 @@ import (
 	"fmt"
 
 	"nod3zer0/hyfae-v2/backend/pkg/relay"
-	"nod3zer0/hyfae-v2/backend/pkg/store"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 )
 
+// Service is the nop2p twin of the real Service: same constructor
+// signature (a js/wasm caller must not need to know which build it is),
+// but no host, no gateway, no goroutines — only the read-only store ops
+// still answer from the shared repository, and everything that would
+// need a P2P stack replies with the same unavailable shapes the v3
+// module's own nop2p stub announces. Nothing in the nop2p build of
+// cmd/hyfae_ffi reaches this type (the module twin imports nothing
+// from pkg/swarm); it exists so a whole-tree nop2p build stays green
+// and the twin contract stays in lockstep with the real Service.
 type Service struct {
-	db *store.DB
+	store repository.Store
 }
 
-func NewService(db *store.DB, dataDir string) *Service {
-	return &Service{db: db}
+func NewService(store repository.Store, _ identity.Signer, _ string) *Service {
+	return &Service{store: store}
 }
 
 // SetManager is a no-op on this platform: there is no P2P host, so no relay
@@ -79,7 +89,7 @@ func (s *Service) seedersFind(payload json.RawMessage) (json.RawMessage, error) 
 	}
 
 	ctx := context.Background()
-	seeders, err := FindSeeders(ctx, s.db, req.SHA256)
+	seeders, err := FindSeeders(ctx, s.store, req.SHA256)
 	if err != nil {
 		return json.Marshal([]any{})
 	}
@@ -96,32 +106,35 @@ func (s *Service) routesList(payload json.RawMessage) (json.RawMessage, error) {
 
 	ctx := context.Background()
 	if req.SHA256 != "" {
-		routes, err := s.db.Q.GetRoutesForBlock(ctx, req.SHA256)
+		routes, err := s.store.P2P().GetRoutesForBlock(ctx, req.SHA256)
 		if err != nil {
 			return json.Marshal([]any{})
 		}
 		result := make([]map[string]any, 0, len(routes))
 		for _, r := range routes {
 			result = append(result, map[string]any{
-				"sha256":      r.Sha256Hash,
+				"sha256":      r.SHA256,
 				"peerPub":     r.PeerPub,
 				"source":      r.Source,
 				"confidence":  r.Confidence,
-				"httpGateway": r.AddrHttpGateway,
+				"httpGateway": r.AddrHTTPGateway,
 				"yggAddr":     r.AddrYggAddr,
 			})
 		}
 		return json.Marshal(result)
 	}
 
-	count, _ := s.db.Q.CountRoutes(ctx)
+	count, err := s.store.P2P().CountRoutes(ctx)
+	if err != nil {
+		count = 0
+	}
 	return json.Marshal(map[string]any{"totalRoutes": count})
 }
 
 func (s *Service) routesStats() (json.RawMessage, error) {
 	ctx := context.Background()
-	count, _ := s.db.Q.CountRoutes(ctx)
-	addrs, _ := s.db.Q.GetFriendAddrs(ctx)
+	count, _ := s.store.P2P().CountRoutes(ctx)
+	addrs, _ := s.friendPeerAddrs(ctx)
 	return json.Marshal(map[string]any{
 		"totalRoutes":     count,
 		"friendsWithAddr": len(addrs),
@@ -130,7 +143,7 @@ func (s *Service) routesStats() (json.RawMessage, error) {
 
 func (s *Service) peersAddrs() (json.RawMessage, error) {
 	ctx := context.Background()
-	addrs, err := s.db.Q.GetFriendAddrs(ctx)
+	addrs, err := s.friendPeerAddrs(ctx)
 	if err != nil {
 		return json.Marshal([]any{})
 	}
@@ -141,7 +154,7 @@ func (s *Service) peersAddrs() (json.RawMessage, error) {
 			"nostrPub":    a.NostrPub,
 			"peerId":      a.PeerID,
 			"multiaddrs":  a.Multiaddrs,
-			"httpGateway": a.HttpGateway,
+			"httpGateway": a.HTTPGateway,
 			"yggAddr":     a.YggAddr,
 			"updatedAt":   a.UpdatedAt,
 		})
@@ -149,9 +162,35 @@ func (s *Service) peersAddrs() (json.RawMessage, error) {
 	return json.Marshal(result)
 }
 
+// friendPeerAddrs is this twin's own copy of the Friendship ∩
+// ListPeerAddrsLive join — FriendPeerAddrs itself lives in service.go,
+// which the nop2p build tag excludes, and duplicating the two-list
+// intersection here beats moving one helper just for a stub.
+func (s *Service) friendPeerAddrs(ctx context.Context) ([]repository.P2PPeerAddr, error) {
+	friends, err := s.store.Friendship().ListByStatus(ctx, repository.FriendshipAccepted)
+	if err != nil || len(friends) == 0 {
+		return nil, err
+	}
+	friendSet := make(map[string]struct{}, len(friends))
+	for _, f := range friends {
+		friendSet[f.PeerPubkey] = struct{}{}
+	}
+	live, err := s.store.P2P().ListPeerAddrsLive(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]repository.P2PPeerAddr, 0, len(live))
+	for _, a := range live {
+		if _, ok := friendSet[a.NostrPub]; ok {
+			out = append(out, a)
+		}
+	}
+	return out, nil
+}
+
 func (s *Service) statsCommunity() (json.RawMessage, error) {
 	ctx := context.Background()
-	reps, err := s.db.Q.ListP2PReputation(ctx, 50)
+	reps, err := s.store.P2P().ListReputation(ctx, 50)
 	if err != nil {
 		return json.Marshal([]any{})
 	}

@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/nbd-wtf/go-nostr"
-	"nod3zer0/hyfae-v2/backend/pkg/store"
 )
 
 type RelayRole string
@@ -30,16 +29,14 @@ type Manager struct {
 	mu       sync.RWMutex
 	pool     *nostr.SimplePool
 	relays   map[string]*ManagedRelay
-	db       *store.DB
 	ctx      context.Context
 	handlers []Subscription
 }
 
-func NewManager(ctx context.Context, pool *nostr.SimplePool, db *store.DB) *Manager {
+func NewManager(ctx context.Context, pool *nostr.SimplePool) *Manager {
 	return &Manager{
 		pool:   pool,
 		relays: make(map[string]*ManagedRelay),
-		db:     db,
 		ctx:    ctx,
 	}
 }
@@ -54,11 +51,10 @@ func (m *Manager) SetHandlers(handlers []Subscription) {
 	m.handlers = handlers
 }
 
-// SubscribedFilters returns the merged filter set of every registered handler — the
-// same set StartupSync uses when connecting relays initially (see pool.go's
-// StartupSync). Callers that connect a relay dynamically after startup (e.g.
-// rendezvous's IncrementalReselect) must pass this instead of nil, or the new relay
-// never gets wired to dispatch events to any handler — see ConnectRelay's
+// SubscribedFilters returns the merged filter set of every registered handler.
+// Callers that connect a relay dynamically after startup (e.g. rendezvous's
+// IncrementalReselect) must pass this instead of nil, or the new relay never
+// gets wired to dispatch events to any handler — see ConnectRelay's
 // `len(filters) > 0 && len(m.handlers) > 0` guard below.
 func (m *Manager) SubscribedFilters() nostr.Filters {
 	m.mu.RLock()
@@ -257,17 +253,4 @@ func (m *Manager) PublishToAll(ctx context.Context, evt nostr.Event) {
 			}
 		}
 	}()
-}
-
-func roleFromString(s string) RelayRole {
-	switch s {
-	case "inbox":
-		return RoleInbox
-	case "outbox":
-		return RoleOutbox
-	case "topic":
-		return RoleTopic
-	default:
-		return RoleGeneral
-	}
 }

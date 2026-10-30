@@ -1623,6 +1623,222 @@ type ContributionRepository interface {
 	PruneContributions(ctx context.Context, olderThan int64) error
 }
 
+// P2PBlock is one row of the swarm blockstore's index (v2-retirement
+// ticket 03): every block this node holds, file roots and UnixFS chunk
+// leaves alike — unlike MediaBlob, which is one row per file.
+type P2PBlock struct {
+	CID       string
+	SHA256    string
+	DataPath  string
+	Size      int64
+	Pinned    bool
+	CreatedAt int64
+}
+
+// P2PIdentity is the node's libp2p key pair, a singleton row. Losing it
+// silently re-addresses the node out of the swarm, so the v2→v3
+// migration copies the row rather than re-keying.
+type P2PIdentity struct {
+	PeerID     string
+	PrivateKey []byte
+	// YggPrivateKey is vestigial (no live writer ever set it; the live
+	// Yggdrasil seed is the settings key ygg.ed25519_seed). Kept so the
+	// migration copies legacy rows verbatim. Nil is preserved on save.
+	YggPrivateKey []byte
+}
+
+// P2PPeer is a known swarm peer discovered via Nostr.
+type P2PPeer struct {
+	PeerID      string
+	NostrPub    string
+	Multiaddr   string
+	HTTPGateway string
+	Role        string
+	LastSeen    int64
+	CreatedAt   int64
+}
+
+// P2PSeeder is one peer announcing it seeds one CID.
+type P2PSeeder struct {
+	CID         string
+	PeerID      string
+	HTTPGateway string
+	AnnouncedAt int64
+	ExpiresAt   int64
+}
+
+// P2PLedger is Bitswap byte accounting per peer. Read-only post-port:
+// the exchange never had accounting wired in v2 either, so rows can
+// only be legacy data (ticket 03's census, T1).
+type P2PLedger struct {
+	PeerID         string
+	BytesSent      int64
+	BytesReceived  int64
+	BlocksSent     int64
+	BlocksReceived int64
+	LastExchange   int64
+}
+
+// P2PLedgerSummary is the swarm-wide fold of the ledger.
+type P2PLedgerSummary struct {
+	TotalBytesSent      int64
+	TotalBytesReceived  int64
+	TotalBlocksSent     int64
+	TotalBlocksReceived int64
+	PeerCount           int64
+}
+
+// P2PAttestation is one peer-attested serving record ("I received X
+// from subject"). UpdatedAt is the attestation event's own created_at,
+// so a replayed older attestation cannot clobber a newer one.
+type P2PAttestation struct {
+	SubjectPub     string
+	AttesterPub    string
+	BytesReceived  int64
+	BlocksReceived int64
+	EventID        string
+	UpdatedAt      int64
+}
+
+// P2PReputation is the published serving fold per subject.
+type P2PReputation struct {
+	NostrPub     string
+	BytesServed  int64
+	BlocksServed int64
+	Attesters    int64
+}
+
+// P2PRoute is one content-routing fact: sha256 is (probably) available
+// from peer. ExpiresAt zero never expires; DeleteExpiredRoutes prunes
+// the rest.
+type P2PRoute struct {
+	SHA256     string
+	PeerPub    string
+	Source     string // download | gossip | redirect
+	Confidence float64
+	ExpiresAt  int64
+}
+
+// P2PRouteHit is a route row enriched with the serving peer's last
+// announced addresses, when it announced any (the legacy
+// GetRoutesForBlock join shape), Addr* fields empty otherwise.
+type P2PRouteHit struct {
+	SHA256          string
+	PeerPub         string
+	Source          string
+	Confidence      float64
+	AddrPeerID      string
+	AddrMultiaddrs  string // JSON array
+	AddrHTTPGateway string
+	AddrYggAddr     string
+}
+
+// P2PPeerAddr is a peer's last announced network addresses (Nostr
+// kind-10094 replaceable events), with the row's TTL.
+type P2PPeerAddr struct {
+	NostrPub    string
+	PeerID      string
+	Multiaddrs  string // JSON array
+	HTTPGateway string
+	YggAddr     string
+	UpdatedAt   int64
+	ExpiresAt   int64
+}
+
+// P2PRepository is the libp2p swarm plane's storage (v2-retirement
+// ticket 03), ported from the legacy pkg/store p2p_* queries. Two notes
+// carried over from that census: the ledger reads are a zombie (no
+// writer is wired; see P2PLedger), and the trust-edge filtering the
+// legacy GetFriendAddrs/GetCommonFollowsWithAddrs did in SQL against
+// the old friend/follow tables is now the call sites' job over
+// ListPeerAddrsLive plus the friendship/follow edges.
+type P2PRepository interface {
+	// PutBlock records a block (upsert by CID, all identity columns
+	// refreshed — the chunked-file fix-up relies on overwriting the
+	// root row's sha/size/data_path after the leaves were put).
+	PutBlock(ctx context.Context, block P2PBlock) error
+	// GetBlock returns a block by CID; ErrNotFound on a miss.
+	GetBlock(ctx context.Context, cid string) (P2PBlock, error)
+	// GetBlockBySHA256 returns the block for a sha256 digest;
+	// ErrNotFound on a miss.
+	GetBlockBySHA256(ctx context.Context, sha256 string) (P2PBlock, error)
+	// DeleteBlock removes the block's row. No-ops if absent.
+	DeleteBlock(ctx context.Context, cid string) error
+	// CountBlocks is the blockstore's held count (the stats op used to
+	// list-and-len up to 10k rows for this).
+	CountBlocks(ctx context.Context) (int64, error)
+	// ListBlocksPage pages the whole index in CID order — the
+	// AllKeysChan walk behind Bitswap's want-matching.
+	ListBlocksPage(ctx context.Context, limit, offset int64) ([]P2PBlock, error)
+	// ListCachedBlocks returns file-indexable blocks (SHA256 non-empty),
+	// newest first — the "media.cached" op's half of the retired
+	// ListCachedMedia query; the file-level filter is the caller's Go join
+	// against the media catalog (post_media died with the legacy engine).
+	ListCachedBlocks(ctx context.Context, limit int64) ([]P2PBlock, error)
+
+	// GetIdentity returns the singleton identity; ErrNotFound before
+	// first key generation.
+	GetIdentity(ctx context.Context) (P2PIdentity, error)
+	// SaveIdentity upserts the singleton; a nil YggPrivateKey never
+	// clobbers a stored one.
+	SaveIdentity(ctx context.Context, identity P2PIdentity) error
+
+	// SavePeer upserts a peer and stamps last_seen.
+	SavePeer(ctx context.Context, peer P2PPeer) error
+	// GetPeer returns a peer by libp2p ID; ErrNotFound on a miss.
+	GetPeer(ctx context.Context, peerID string) (P2PPeer, error)
+	// ListPeers returns peers, most recently seen first.
+	ListPeers(ctx context.Context, limit int64) ([]P2PPeer, error)
+
+	// SaveSeeder records or refreshes one seeding announcement.
+	SaveSeeder(ctx context.Context, seeder P2PSeeder) error
+	// GetSeedersForCID returns the live seeders of one CID, newest first.
+	GetSeedersForCID(ctx context.Context, cid string) ([]P2PSeeder, error)
+	// DeleteExpiredSeeders prunes announcements past their TTL.
+	DeleteExpiredSeeders(ctx context.Context) error
+
+	// ListLedgers returns ledger rows, most received-from first.
+	ListLedgers(ctx context.Context, limit int64) ([]P2PLedger, error)
+	// GetLedgerSummary folds the whole ledger into one row.
+	GetLedgerSummary(ctx context.Context) (P2PLedgerSummary, error)
+
+	// SaveAttestation records a peer attestation; replays of events
+	// older than the stored one are dropped by the timestamp guard.
+	SaveAttestation(ctx context.Context, att P2PAttestation) error
+	// ListReputation folds attestations per subject, most served first.
+	ListReputation(ctx context.Context, limit int64) ([]P2PReputation, error)
+
+	// SaveRoute records a routing fact; a fresher or more confident
+	// fact for the same (sha256, peer) wins, never the older one.
+	SaveRoute(ctx context.Context, route P2PRoute) error
+	// GetRoutesForBlock returns live routes for one digest, most
+	// confident first, enriched with the peer's announced addresses.
+	GetRoutesForBlock(ctx context.Context, sha256 string) ([]P2PRouteHit, error)
+	// DeleteExpiredRoutes prunes rows past their TTL.
+	DeleteExpiredRoutes(ctx context.Context) error
+	// CountRoutes counts live routes (the stats op's denominator).
+	CountRoutes(ctx context.Context) (int64, error)
+	// ListLocalRoutes returns digests this node holds download-routes
+	// for — the payload of the on-connect route gossip.
+	ListLocalRoutes(ctx context.Context, peerPub string, limit int64) ([]string, error)
+
+	// SavePeerAddr upserts a peer's announced addresses (upsert is a
+	// wholesale replace, kind-10094 replaceable-event shaped).
+	SavePeerAddr(ctx context.Context, addr P2PPeerAddr) error
+	// GetPeerAddr returns a peer's announcement; ErrNotFound on a miss.
+	GetPeerAddr(ctx context.Context, nostrPub string) (P2PPeerAddr, error)
+	// GetPeerAddrIfOnline is GetPeerAddr restricted to live, reachable
+	// announcements: non-expired and with at least one dialable way in
+	// (gateway, yggdrasil address, or libp2p ID).
+	GetPeerAddrIfOnline(ctx context.Context, nostrPub string) (P2PPeerAddr, error)
+	// ListPeerAddrsLive returns every non-expired announcement — the
+	// set the swarm module intersects with its friend/follow edges
+	// (replacing the legacy SQL joins against those dead tables).
+	ListPeerAddrsLive(ctx context.Context) ([]P2PPeerAddr, error)
+	// DeleteExpiredPeerAddrs prunes announcements past their TTL.
+	DeleteExpiredPeerAddrs(ctx context.Context) error
+}
+
 // Store is the top-level storage abstraction.
 // Obtain one from a concrete constructor (e.g. sql.NewStore).
 type Store interface {
@@ -1656,6 +1872,9 @@ type Store interface {
 	// Contributions returns the contribution ledger (the
 	// fn:contribution axis's writers, wayfinder ticket 05).
 	Contributions() ContributionRepository
+	// P2P returns the libp2p swarm plane's storage (v2-retirement
+	// ticket 03).
+	P2P() P2PRepository
 
 	// WithTx runs fn inside a single atomic transaction.
 	// The Store passed to fn shares the same transaction scope.
