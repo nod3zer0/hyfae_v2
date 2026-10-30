@@ -15,8 +15,11 @@
 // carry methods whose only honest body on two of three tiers is "not
 // applicable here". Two files that differ because their storage differs is the
 // same shape ADR 0037 gives the Go side (keyStore, installSealedKey).
+import 'account_slot.dart';
 import 'account_store_none.dart'
     if (dart.library.js_interop) 'account_store_web.dart' as impl;
+
+export 'account_slot.dart' show AccountSlot;
 
 /// Adopts [hostBlob] — the envelope the engine returned in an
 /// `identity.changePassword` response — as [pubkey]'s key on this device, on
@@ -49,3 +52,14 @@ Future<String?> readLegacyMnemonic() => impl.readLegacyMnemonic();
 /// warn that a reload will find no account. Per account since ticket 03: a
 /// browser holding several must be able to say which one it would forget.
 bool? lastBootKeyPersisted(String pubkey) => impl.lastBootKeyPersisted(pubkey);
+
+/// The accounts this device holds, readable while fully locked - the account
+/// picker's input (multi-account ticket 04). Both tiers answer the same
+/// public-half records (see [AccountSlot]); the native tier asks the engine
+/// itself (`hy_slots_json` needs no boot, which is precisely the state the
+/// question matters in), the browser tier asks its IndexedDB glue.
+///
+/// A store that will not read answers an empty list, not an error: the picker
+/// degrades to the bare passphrase gate rather than crashing on the one
+/// question it cannot re-ask while locked.
+Future<List<AccountSlot>> listAccountSlots() => impl.listAccountSlots();

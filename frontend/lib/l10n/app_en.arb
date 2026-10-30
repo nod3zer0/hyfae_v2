@@ -204,9 +204,9 @@
   "@menuSwarmSubtitle": {
     "description": "Subtitle of the swarm entry in the menu sheet."
   },
-  "menuLogOutSubtitle": "stop the node and return to the unlock screen",
+  "menuLogOutSubtitle": "stop the node and return to this device''s accounts",
   "@menuLogOutSubtitle": {
-    "description": "Subtitle of the log-out entry in the menu sheet. States what the tap does without promising anything about data: the details (the key stays, nothing is deleted) belong to the confirm dialog, whose copy this must not pre-empt."
+    "description": "Subtitle of the log-out entry in the menu sheet. Since multi-account ticket 04 the gate it lands on is the account list: one motion on every device, and on a device holding several accounts that motion IS the switch - so the words say where it lands, not a count. The data facts (the key stays, nothing is deleted) belong to the confirm dialog, whose copy this must not pre-empt."
   },
   "addContextTitle": "Add Context",
   "@addContextTitle": {
@@ -4212,6 +4212,38 @@
   "accountGateHidePassphrase": "Hide passphrase",
   "@accountGateHidePassphrase": {
     "description": "Tooltip on the field's visibility toggle while the text is shown."
+  },
+  "accountGatePickerTitle": "This device''s accounts",
+  "@accountGatePickerTitle": {
+    "description": "Title of the account picker''s list, which the locked gate opens on when the device holds at least one account (multi-account ticket 04)."
+  },
+  "accountGatePickerBody": "Every account this device holds is listed here. Tap one to open it; the rest stay sealed.",
+  "@accountGatePickerBody": {
+    "description": "Body of the picker list. True with one row and with many: the choice is always which one opens, and the unchosen ones are always still sealed."
+  },
+  "accountGatePickerExtensionNote": "Signed by your browser extension; this device holds no key.",
+  "@accountGatePickerExtensionNote": {
+    "description": "The custody sentence under a marker slot's picker row (NIP-07). A list titled this device's accounts must never silently claim a key the device does not hold (multi-account ticket 01, decision 4)."
+  },
+  "accountGateAddAccount": "Add an account",
+  "@accountGateAddAccount": {
+    "description": "The picker list's last row, which opens the create/restore/import forms. The everyday verb is opening an account the device already holds; adding is behind this row (multi-account ticket 01, decision 3)."
+  },
+  "accountGateAddAccountHint": "a new key, a recovery phrase, or an encrypted backup",
+  "@accountGateAddAccountHint": {
+    "description": "The add-account row's subtitle: the three ways an account can arrive, so the row promises nothing the forms behind it cannot do."
+  },
+  "accountGateBackToAccounts": "All accounts",
+  "@accountGateBackToAccounts": {
+    "description": "Back link from a slot's passphrase form (and from the add flows) to the account list, when the device holds accounts to choose between."
+  },
+  "accountGateCreateAnotherTitle": "Add another account",
+  "@accountGateCreateAnotherTitle": {
+    "description": "Title of the create form when reached from the account picker, where the device already holds at least one account. The plain create title claims a cold device, which would be a lie here."
+  },
+  "accountGateCreateAnotherBody": "This account gets its own key, sealed under the passphrase below. The other accounts on this device stay exactly as they are.",
+  "@accountGateCreateAnotherBody": {
+    "description": "Body of the create form in the picker context: the addition changes nothing for the accounts the device already holds, which is the sentence somebody pausing to check actually needs."
   },
   "recoveryTitle": "Your recovery phrase",
   "@recoveryTitle": {

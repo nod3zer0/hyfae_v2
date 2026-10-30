@@ -26,6 +26,10 @@ typedef _HyPollEventJsonDart = Pointer<Utf8> Function();
 typedef _HyLastErrorJsonNative = Pointer<Utf8> Function();
 typedef _HyLastErrorJsonDart = Pointer<Utf8> Function();
 
+// ── locked account listing (multi-account ticket 04) ──────────────────────────
+typedef _HySlotsJsonNative = Pointer<Utf8> Function(Pointer<Utf8>);
+typedef _HySlotsJsonDart = Pointer<Utf8> Function(Pointer<Utf8>);
+
 // ── free ──────────────────────────────────────────────────────────────────────
 typedef _HyFreeStringNative = Void Function(Pointer<Utf8>);
 typedef _HyFreeStringDart = void Function(Pointer<Utf8>);
@@ -55,7 +59,8 @@ class HyfaeBindings {
       _hyShutdown = library.lookupFunction<_HyShutdownNative, _HyShutdownDart>(
         'hy_shutdown',
       ),
-      _hyLastErrorJson = _lookupLastErrorJson(library);
+      _hyLastErrorJson = _lookupLastErrorJson(library),
+      _hySlotsJson = _lookupSlotsJson(library);
 
   final _HyInitDart _hyInit;
   final _HySendJsonDart _hySendJson;
@@ -80,6 +85,23 @@ class HyfaeBindings {
           .lookupFunction<_HyLastErrorJsonNative, _HyLastErrorJsonDart>(
             'hy_last_error_json',
           );
+    } on Object {
+      return null;
+    }
+  }
+
+  /// Null when the loaded library predates the slot listing (a build from
+  /// before multi-account ticket 02). Same defensive lookup as
+  /// [_hyLastErrorJson], and absent means the same answer the picker gives a
+  /// store it cannot read: no list, so the gate falls back to the plain pass-
+  /// phrase form instead of crashing on a symbol an older .so never had.
+  final _HySlotsJsonDart? _hySlotsJson;
+
+  static _HySlotsJsonDart? _lookupSlotsJson(DynamicLibrary library) {
+    try {
+      return library.lookupFunction<_HySlotsJsonNative, _HySlotsJsonDart>(
+        'hy_slots_json',
+      );
     } on Object {
       return null;
     }
@@ -130,6 +152,28 @@ class HyfaeBindings {
       return ptr.toDartString();
     } finally {
       _hyFreeString(ptr);
+    }
+  }
+
+  /// The accounts this device holds, fully locked, as the picker's wire JSON
+  /// (`{"slots": [...]}`), or null when this library predates the symbol. A
+  /// free-standing call because a locked device has no engine to ask - which
+  /// is precisely the state the picker lists in. Copies to a Dart String and
+  /// releases the C string here.
+  String? slotsJson(String dataDir) {
+    final _HySlotsJsonDart? fn = _hySlotsJson;
+    if (fn == null) return null;
+    final Pointer<Utf8> arg = dataDir.toNativeUtf8();
+    try {
+      final Pointer<Utf8> ptr = fn(arg);
+      if (ptr == nullptr) return null;
+      try {
+        return ptr.toDartString();
+      } finally {
+        _hyFreeString(ptr);
+      }
+    } finally {
+      malloc.free(arg);
     }
   }
 

@@ -106,6 +106,15 @@ class BootRequest {
   /// single-account device must not need to know its own pubkey to boot.
   final String accountPubkey;
 
+  /// The slot key [accountPubkey] names: its first eight characters, the same
+  /// rule the Go side's `slotKey` applies on both tiers. Empty when no account
+  /// was selected (a create, a restore, or the single-account boot) - the
+  /// engine then learns the key from the account itself and no host can
+  /// prename it.
+  String get accountPubkey8 => accountPubkey.length >= 8
+      ? accountPubkey.substring(0, 8)
+      : accountPubkey;
+
   /// The `hy_init` config fields this contributes. Keys are omitted when they
   /// carry nothing, so a plain unlock sends an empty map and the tier's own
   /// storage fields are all the engine sees.

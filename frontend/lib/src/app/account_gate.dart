@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../../shared/theme/app_theme.dart';
+import '../../shared/utils/npub.dart';
+import '../../shared/widgets/avatar_widget.dart';
 import '../core/contracts/account_reasons.dart';
 import '../core/ffi/account_store_seam.dart';
 import '../core/ffi/hyfae_engine.dart';
 import 'account_form_copy.dart';
+import 'account_slots_provider.dart';
 
 /// The shortest sealing passphrase, mirroring
 /// `backend/pkg/sealedkey`'s `MinPasswordLength`.
@@ -18,13 +22,19 @@ import 'account_form_copy.dart';
 /// makes the message early, not exclusive.
 const int kMinPassphraseLength = 8;
 
-/// Which of the five account states the gate is showing.
+/// Which of the account states the gate is showing.
 ///
 /// Spelled [backup] where the screen says "open an encrypted backup": `import` is
 /// a reserved word in Dart and cannot name an enum value, and the shorter name is
 /// also the one the reader was given when the backup was made (the save screen
 /// calls it a backup, never an import).
-enum AccountGateMode { create, unlock, restore, backup, legacy }
+///
+/// [picker] is the device's account list (multi-account ticket 04): the state
+/// the gate opens on whenever the listing answers at least one account, and
+/// nothing else. It carries a narrowing - tapping a local slot turns the state
+/// into that slot's passphrase form without leaving the mode, so a refused
+/// passphrase keeps the reader exactly where they typed it.
+enum AccountGateMode { create, unlock, restore, backup, legacy, picker }
 
 /// The screen in front of an app whose account is not open
 /// (user-testing ticket 05).
@@ -51,7 +61,7 @@ enum AccountGateMode { create, unlock, restore, backup, legacy }
 /// *above* the passphrase instead of replacing it, because in both of them a
 /// passphrase is still being chosen for this device; the thing that arrives only
 /// has to be adopted.
-class AccountGate extends StatefulWidget {
+class AccountGate extends ConsumerStatefulWidget {
   const AccountGate({
     super.key,
     required this.failure,
@@ -80,10 +90,10 @@ class AccountGate extends StatefulWidget {
   final bool busy;
 
   @override
-  State<AccountGate> createState() => _AccountGateState();
+  ConsumerState<AccountGate> createState() => _AccountGateState();
 }
 
-class _AccountGateState extends State<AccountGate> {
+class _AccountGateState extends ConsumerState<AccountGate> {
   final TextEditingController _passphrase = TextEditingController();
   final TextEditingController _confirm = TextEditingController();
   final TextEditingController _phrase = TextEditingController();
@@ -95,7 +105,26 @@ class _AccountGateState extends State<AccountGate> {
   final TextEditingController _backup = TextEditingController();
   final TextEditingController _backupPassword = TextEditingController();
 
-  late AccountGateMode _mode = _modeFor(widget.failure.reason);
+  late AccountGateMode _mode;
+
+  /// The device's account records, once [accountSlotsProvider] has answered.
+  /// The state that depends on the listing (the picker, and every reason whose
+  /// screen changes with the account count) waits for this instead of flashing
+  /// a bare passphrase form underneath it.
+  List<AccountSlot> _slots = const <AccountSlot>[];
+  bool _listingLoaded = false;
+
+  /// Whether [_mode] has been decided. The `no-account` and legacy refusals
+  /// decide from the reason alone (their screens do not change with the count);
+  /// `locked` and its kin wait for the listing, because one account is a
+  /// passphrase form and several is a picker (multi-account ticket 04).
+  bool _modeReady = false;
+
+  /// The picker row the reader tapped, narrowing the picker state to that
+  /// slot's passphrase form. Null in the list itself, and after a marker slot
+  /// (an extension account has no passphrase to ask for - its tap boots
+  /// straight into the handshake).
+  AccountSlot? _picked;
 
   /// The reason the last boot answered with, when the form should keep showing
   /// it: `weak-passphrase` and `bad-mnemonic` belong to the field the reader is
@@ -135,10 +164,16 @@ class _AccountGateState extends State<AccountGate> {
   /// reader is at a gate and not at a bug screen - and `wrong-passphrase` or
   /// `account-exists` are answers to the form in front of them, so acting on
   /// them as state changes would throw away the sentence they carry.
+  ///
+  /// `choose-account` and `no-such-account` belong here: both are the engine
+  /// saying "ask the list", which is a state (the picker), not a field's
+  /// sentence.
   static const Set<String> _stateReasons = <String>{
     AccountReasons.noAccount,
     AccountReasons.locked,
     AccountReasons.legacyPlaintext,
+    AccountReasons.chooseAccount,
+    AccountReasons.noSuchAccount,
   };
 
   /// Whether this browser still holds a pre-ticket-05 plaintext key. Read once
@@ -151,12 +186,20 @@ class _AccountGateState extends State<AccountGate> {
   @override
   void initState() {
     super.initState();
+    final String reason = widget.failure.reason;
+    // The two refusals whose screen is independent of the account count decide
+    // immediately. Everything else (`locked`, the picker's own reasons) waits
+    // for the listing in build() rather than guessing.
+    if (reason == AccountReasons.noAccount ||
+        reason == AccountReasons.legacyPlaintext) {
+      _mode = _modeFor(reason);
+      _modeReady = true;
+    }
     // The refusal that put this screen here is already an answer, when it is one
     // about the form rather than about the device. `corrupt-key` arrives as the
     // FIRST failure (a sealed envelope that does not parse, so there was no
     // earlier form), and its advice has nowhere to appear if the first frame
     // waits for a didUpdateWidget that will never come.
-    final String reason = widget.failure.reason;
     if (!_stateReasons.contains(reason) &&
         AccountReasons.all.contains(reason)) {
       _formError = reason;
@@ -191,22 +234,42 @@ class _AccountGateState extends State<AccountGate> {
       }
       return;
     }
-    final AccountGateMode target = _modeFor(reason);
     // A different state of the device: move to that state's sentences and let
     // it explain itself. A refusal about what was typed: stay exactly where the
     // reader is, keep what they typed, and put the sentence under the field.
     // Throwing away a mistyped passphrase because it was mistyped is the trick
     // this screen must not play.
-    if (target != _mode && _stateReasons.contains(reason)) {
+    if (_stateReasons.contains(reason)) {
+      // The reasons that ask for the list also RE-ASK it: `no-such-account`
+      // means the name the boot carried names nothing any more, so the records
+      // this state was built from are stale by construction.
+      final bool relist =
+          reason == AccountReasons.chooseAccount ||
+          reason == AccountReasons.noSuchAccount;
       setState(() {
-        _mode = target;
+        _picked = null;
+        if (relist) _listingLoaded = false;
+        final AccountGateMode? known = _listingKnownModeFor(reason);
+        if (known != null) {
+          _mode = known;
+          _modeReady = true;
+        } else if (_listingLoaded) {
+          _mode = _modeFor(reason);
+          _modeReady = true;
+        } else {
+          // The reason needs the account count and the listing has not landed
+          // (or was just invalidated): leave the mode undecided and let
+          // build() settle it when the records arrive.
+          _modeReady = false;
+        }
         _formError = null;
         _confirmMismatch = false;
         _lengthShort = false;
         _backupMissing = false;
         _backupPasswordMissing = false;
-        _maybeReadLegacyKey();
       });
+      _maybeReadLegacyKey();
+      if (relist) ref.invalidate(accountSlotsProvider);
       return;
     }
     setState(() {
@@ -225,22 +288,35 @@ class _AccountGateState extends State<AccountGate> {
   /// once, and only where the answer is used. The native tiers answer null
   /// without asking anything (account_store_seam's none-tier file).
   void _maybeReadLegacyKey() {
-    if (_mode != AccountGateMode.legacy || _storedLegacyKey != null) return;
+    if (_modeReady && _mode != AccountGateMode.legacy) return;
+    if (!_modeReady || _storedLegacyKey != null) return;
     readLegacyMnemonic().then((String? stored) {
       if (mounted) setState(() => _storedLegacyKey = stored != null);
     });
   }
 
-  static AccountGateMode _modeFor(String reason) => switch (reason) {
+  /// The mode a reason picks where the listing cannot change the answer, or
+  /// null where it can (`locked` with one account is the passphrase form, with
+  /// several the picker - so those wait for the records).
+  AccountGateMode? _listingKnownModeFor(String reason) => switch (reason) {
     AccountReasons.noAccount => AccountGateMode.create,
-    AccountReasons.accountExists => AccountGateMode.unlock,
     AccountReasons.legacyPlaintext => AccountGateMode.legacy,
-    // `locked` and `wrong-passphrase` (the latter is the same screen with
-    // the field re-asked), and anything unrecognised: a passphrase is the
-    // one thing that can be typed at a sealed key, so the fallback asks for
-    // it rather than guessing at a state the engine did not report.
-    _ => AccountGateMode.unlock,
+    AccountReasons.chooseAccount ||
+    AccountReasons.noSuchAccount => AccountGateMode.picker,
+    _ => null,
   };
+
+  AccountGateMode _modeFor(String reason) {
+    final AccountGateMode? known = _listingKnownModeFor(reason);
+    if (known != null) return known;
+    // `locked` and `wrong-passphrase` (the latter is the same screen with
+    // the field re-asked), `account-exists`, and anything unrecognised: with
+    // accounts listed, the list is the screen; without them (an unreadable
+    // store degrades to none), a passphrase is the one thing that can be
+    // typed at a sealed key, so the fallback asks for it rather than guessing
+    // at a state the engine did not report.
+    return _slots.isEmpty ? AccountGateMode.unlock : AccountGateMode.picker;
+  }
 
   Future<void> _boot(BootRequest account) async {
     await widget.onBoot(account);
@@ -328,7 +404,49 @@ class _AccountGateState extends State<AccountGate> {
     ),
   );
 
-  void _submitUnlock() => _boot(BootRequest(passphrase: _passphrase.text));
+  void _submitUnlock() => _boot(
+    // A narrowed boot names its account (multi-account ticket 02/04): the
+    // passphrase opens exactly the slot the reader tapped, and the engine
+    // answers `no-such-account` rather than opening nothing if the record
+    // went away under them.
+    BootRequest(
+      passphrase: _passphrase.text,
+      accountPubkey: _picked?.pubkey ?? '',
+    ),
+  );
+
+  /// The picker's tap. A local slot narrows the list to its passphrase form
+  /// (a passphrase belongs to one key, so another row's text never follows
+  /// the tap); a marker slot has no passphrase to ask, so the tap IS the
+  /// boot - the bridge re-runs the extension handshake and the engine opens
+  /// with no secret typed at all (multi-account ticket 01, decision 4).
+  void _pick(AccountSlot slot) {
+    if (widget.busy) return;
+    if (slot.isExtension) {
+      _boot(BootRequest(accountPubkey: slot.pubkey));
+      return;
+    }
+    setState(() {
+      _picked = slot;
+      _passphrase.clear();
+      _formError = null;
+      _lengthShort = false;
+      _confirmMismatch = false;
+    });
+  }
+
+  /// Back to the list from a narrowed form, or from the add flows the reader
+  /// opened by mistake. What was typed stays typed (the passphrase belongs to
+  /// the person), same rule [_goTo] keeps between the add forms.
+  void _backToList() => setState(() {
+    _picked = null;
+    _mode = AccountGateMode.picker;
+    _formError = null;
+    _lengthShort = false;
+    _confirmMismatch = false;
+    _backupMissing = false;
+    _backupPasswordMissing = false;
+  });
 
   /// Leaves the legacy state for the restore form, with the words this browser
   /// is holding already filled in when it holds any.
@@ -371,6 +489,45 @@ class _AccountGateState extends State<AccountGate> {
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
+    // Settle the listing once it lands. This writes fields without setState
+    // on purpose: the provider's rebuild IS this frame's recompute, and a
+    // setState here would only schedule a second, identical build. The
+    // isRefreshing guard matters on a re-list: an invalidated provider keeps
+    // vending its OLD data while it refetches, and settling on that value
+    // would pin the stale list the re-listing exists to replace.
+    final AsyncValue<List<AccountSlot>> slotsAsync = ref.watch(
+      accountSlotsProvider,
+    );
+    if (!slotsAsync.isRefreshing) {
+      if (slotsAsync is AsyncData<List<AccountSlot>>) {
+        _slots = slotsAsync.value;
+        _listingLoaded = true;
+      } else if (slotsAsync is AsyncError) {
+        // The seam itself swallows storage failures into an empty list, so an
+        // error here is a test's override or a bug: treat it like the empty
+        // answer either way, never like a reason to hang the gate.
+        _slots = const <AccountSlot>[];
+        _listingLoaded = true;
+      }
+    }
+    if (_listingLoaded && !_modeReady) {
+      _mode = _modeFor(widget.failure.reason);
+      _modeReady = true;
+    }
+    if (!_modeReady) {
+      // The listing's answer picks between a passphrase form and the picker,
+      // so the frame that does not know yet shows nothing it would have to
+      // take back. One word and no spinner: a settled pump in a test must not
+      // hang on this gate.
+      return Scaffold(
+        backgroundColor: HyfaeTokens.bg,
+        body: SafeArea(
+          child: Center(
+            child: Text(l10n.accountGateWorking, style: HyfaeText.body),
+          ),
+        ),
+      );
+    }
     return Scaffold(
       backgroundColor: HyfaeTokens.bg,
       body: SafeArea(
@@ -404,10 +561,26 @@ class _AccountGateState extends State<AccountGate> {
                       _backupPasswordField(l10n),
                       const SizedBox(height: HyfaeTokens.space3),
                     ],
-                    _passphraseField(l10n),
-                    if (_choosingPassphrase) ...<Widget>[
-                      const SizedBox(height: HyfaeTokens.space3),
-                      _confirmField(l10n),
+                    // The picker list stands where a form stands: it is the
+                    // question this state asks, and the narrowed form below it
+                    // is the same state one tap deeper.
+                    if (_mode == AccountGateMode.picker &&
+                        _picked == null) ...<Widget>[
+                      _accountList(l10n),
+                    ] else ...<Widget>[
+                      // A narrowed form names its account in full sight of the
+                      // field: "unlock your account" with an unnamed one of
+                      // several is a passphrase typed into the wrong key
+                      // waiting to happen.
+                      if (_mode == AccountGateMode.picker) ...<Widget>[
+                        _PickedAccountLine(slot: _picked!),
+                        const SizedBox(height: HyfaeTokens.space3),
+                      ],
+                      _passphraseField(l10n),
+                      if (_choosingPassphrase) ...<Widget>[
+                        const SizedBox(height: HyfaeTokens.space3),
+                        _confirmField(l10n),
+                      ],
                     ],
                   ],
                   if (_errorText(l10n) != null) ...<Widget>[
@@ -440,11 +613,13 @@ class _AccountGateState extends State<AccountGate> {
                   ],
                   const SizedBox(height: HyfaeTokens.space5),
                   _actions(l10n),
-                  // Only the unlock state needs "nobody can reset this": on the
+                  // Only the unlock states need "nobody can reset this": on the
                   // create state the sentence belongs where the choice is being
                   // made, not under the button, and the two other states *are*
                   // the recovery path, so it would read as an accusation.
-                  if (_mode == AccountGateMode.unlock) ...<Widget>[
+                  if (_mode == AccountGateMode.unlock ||
+                      (_mode == AccountGateMode.picker &&
+                          _picked != null)) ...<Widget>[
                     const SizedBox(height: HyfaeTokens.space4),
                     Text(l10n.accountGateNoRecovery, style: HyfaeText.caption),
                   ],
@@ -457,17 +632,39 @@ class _AccountGateState extends State<AccountGate> {
     );
   }
 
+  /// Whether the create form is adding to a device that already lists
+  /// accounts. The distinction picks the title and body: the cold-device copy
+  /// ("this device has no account yet") would be a lie in the add flow the
+  /// picker opens (multi-account ticket 04).
+  bool get _addingToList => _slots.isNotEmpty;
+
   String _title(AppLocalizations l10n) => switch (_mode) {
-    AccountGateMode.create => l10n.accountGateCreateTitle,
+    AccountGateMode.create =>
+      _addingToList
+          ? l10n.accountGateCreateAnotherTitle
+          : l10n.accountGateCreateTitle,
     AccountGateMode.unlock => l10n.accountGateUnlockTitle,
+    // A narrowed picker is its slot's unlock form: one account's passphrase,
+    // which is what the unlock title already says.
+    AccountGateMode.picker =>
+      _picked == null
+          ? l10n.accountGatePickerTitle
+          : l10n.accountGateUnlockTitle,
     AccountGateMode.restore => l10n.accountGateRestoreTitle,
     AccountGateMode.backup => l10n.accountGateImportTitle,
     AccountGateMode.legacy => l10n.accountGateLegacyTitle,
   };
 
   String _body(AppLocalizations l10n) => switch (_mode) {
-    AccountGateMode.create => l10n.accountGateCreateBody,
+    AccountGateMode.create =>
+      _addingToList
+          ? l10n.accountGateCreateAnotherBody
+          : l10n.accountGateCreateBody,
     AccountGateMode.unlock => l10n.accountGateUnlockBody,
+    AccountGateMode.picker =>
+      _picked == null
+          ? l10n.accountGatePickerBody
+          : l10n.accountGateUnlockBody,
     AccountGateMode.restore => l10n.accountGateRestoreBody,
     AccountGateMode.backup => l10n.accountGateImportBody,
     AccountGateMode.legacy => l10n.accountGateLegacyBody,
@@ -583,6 +780,33 @@ class _AccountGateState extends State<AccountGate> {
   );
 
   Widget _actions(AppLocalizations l10n) {
+    // The picker's list has no action row: the rows ARE the affordances, and
+    // a button beneath them would offer to act on a selection that does not
+    // exist. The narrowed form keeps the unlock primary, with the way back
+    // to the list beside it.
+    if (_mode == AccountGateMode.picker) {
+      if (_picked == null) return const SizedBox.shrink();
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          FilledButton(
+            onPressed: widget.busy ? null : _submitUnlock,
+            child: Text(
+              widget.busy
+                  ? l10n.accountGateWorking
+                  : l10n.accountGateActionUnlock,
+            ),
+          ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              onPressed: widget.busy ? null : _backToList,
+              child: Text(l10n.accountGateBackToAccounts),
+            ),
+          ),
+        ],
+      );
+    }
     // One primary action per state, disabled while a boot runs rather than
     // hidden: the reader should be able to see the thing they pressed.
     final (VoidCallback, String) primary = switch (_mode) {
@@ -593,6 +817,10 @@ class _AccountGateState extends State<AccountGate> {
       ),
       AccountGateMode.backup => (_submitBackup, l10n.accountGateActionImport),
       AccountGateMode.unlock => (_submitUnlock, l10n.accountGateActionUnlock),
+      AccountGateMode.picker => (
+        _submitUnlock,
+        l10n.accountGateActionUnlock,
+      ), // unreachable: narrowed handled above; the switch must be total
       // The legacy state's action is not a boot: it walks the reader into the
       // restore form, with the browser's own words filled in when it has them.
       // Until the storage read answers, neither label would be true, so the
@@ -617,14 +845,16 @@ class _AccountGateState extends State<AccountGate> {
                 : primary.$2,
           ),
         ),
-        // Only the create screen offers a way in from outside: `restore` and
-        // `ncryptsec` onto a device that already has an account are both refused
-        // with `account-exists`, so offering either on the unlock screen would be
-        // a button whose only outcome is an error. A device with no account is
-        // exactly where both would work, which is why they sit here and nowhere
-        // else. The two are peers, not an order: the words and the encrypted
-        // backup recover the same account, and only the reader knows which they
-        // were given, so neither is offered as the other's fallback.
+        // Only the create form offers the other two ways in. Until ticket 04
+        // this was also the ONLY screen that could reach them: a restore onto
+        // a device that already had an account was refused with
+        // account-exists, so the button would have been a promise the engine
+        // breaks. Multi-account removed that refusal for a NEW phrase (the
+        // account joins the device rather than replacing one), so the links
+        // stay what they always were and are now simply reachable from the
+        // picker's add row as well. The two are peers, not an order: the words
+        // and the encrypted backup recover the same account, and only the
+        // reader knows which they were given.
         if (_mode == AccountGateMode.create) ...<Widget>[
           Align(
             alignment: Alignment.centerLeft,
@@ -647,7 +877,7 @@ class _AccountGateState extends State<AccountGate> {
         ],
         if ((_mode == AccountGateMode.restore ||
                 _mode == AccountGateMode.backup) &&
-            _isCreatePath)
+            _canSwapAddFlows)
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton(
@@ -657,14 +887,52 @@ class _AccountGateState extends State<AccountGate> {
               child: Text(l10n.accountGateActionCreateInstead),
             ),
           ),
+        // The add flows opened from the picker close back to it. A cold
+        // device (no-account, empty list) has no list to go back to, so the
+        // link names its destination only when one exists.
+        if ((_mode == AccountGateMode.create ||
+                _mode == AccountGateMode.restore ||
+                _mode == AccountGateMode.backup) &&
+            _slots.isNotEmpty)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              onPressed: widget.busy ? null : _backToList,
+              child: Text(l10n.accountGateBackToAccounts),
+            ),
+          ),
       ],
     );
   }
 
-  /// The restore form came from the create screen (a cold device), not from the
-  /// legacy screen - which is the only case where going back to "make a new
-  /// account instead" is something the engine will do.
-  bool get _isCreatePath => widget.failure.reason == AccountReasons.noAccount;
+  /// Restore and backup may offer "create a new account instead" whenever
+  /// creating is something the engine will actually do: on a cold device (the
+  /// classic path), or on a listed device, where a new account joins instead
+  /// of replacing (multi-account ticket 02). The legacy state's restore keeps
+  /// its single forward road.
+  bool get _canSwapAddFlows =>
+      widget.failure.reason == AccountReasons.noAccount || _slots.isNotEmpty;
+
+  /// The picker's list: one row per account the device holds, then the add
+  /// row the gate's three entry forms live behind (multi-account ticket 01,
+  /// decision 3 - unlocking is the everyday act, so the everyday act is the
+  /// screen).
+  Widget _accountList(AppLocalizations l10n) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: <Widget>[
+      for (final AccountSlot slot in _slots) ...<Widget>[
+        _AccountRow(slot: slot, onTap: () => _pick(slot)),
+        const SizedBox(height: HyfaeTokens.space2),
+      ],
+      _AddAccountRow(onTap: () => _goTo(AccountGateMode.create)),
+      if (widget.busy) ...<Widget>[
+        // A marker slot's tap boots without a form to disable, so the working
+        // state belongs to the list as a whole.
+        const SizedBox(height: HyfaeTokens.space3),
+        Text(l10n.accountGateWorking, style: HyfaeText.caption),
+      ],
+    ],
+  );
 }
 
 /// One passphrase field with its own visibility toggle: a passphrase nobody can
@@ -734,6 +1002,159 @@ class _PasswordFieldState extends State<_PasswordField> {
       ),
       style: HyfaeText.body.copyWith(color: HyfaeTokens.textPrimary),
       onFieldSubmitted: (_) => widget.onSubmitted?.call(),
+    );
+  }
+}
+
+/// The picker's visual idiom, shared by the account and add rows: the menu
+/// tile's recipe (surfaceHigh fill, outline hairline, accent heading),
+/// because "a thing you tap that opens a screen" already has one look in
+/// this app and the gate is not a second design language.
+class _PickerRowFrame extends StatelessWidget {
+  const _PickerRowFrame({
+    required this.leading,
+    required this.title,
+    this.note,
+    this.onTap,
+  });
+
+  final Widget leading;
+  final String title;
+
+  /// The second line, when the row must say more than a name: the custody
+  /// sentence on a marker slot, the ways-in on the add row. Primary text tier,
+  /// not a dimmed one: it is copy the reader needs, and surfaceHigh's own
+  /// subtitle rule (menu_sheet.dart) settled which tier holds there.
+  final String? note;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(HyfaeTokens.radiusSm),
+      child: Container(
+        padding: const EdgeInsets.all(HyfaeTokens.space3),
+        decoration: BoxDecoration(
+          color: HyfaeTokens.surfaceHigh,
+          borderRadius: BorderRadius.circular(HyfaeTokens.radiusSm),
+          border: Border.all(color: HyfaeTokens.outline),
+        ),
+        child: Row(
+          children: <Widget>[
+            leading,
+            const SizedBox(width: HyfaeTokens.space3),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    title,
+                    style: HyfaeText.heading.copyWith(
+                      color: HyfaeTokens.accent,
+                    ),
+                  ),
+                  if (note != null)
+                    Text(
+                      note!,
+                      style: HyfaeText.caption.copyWith(
+                        color: HyfaeTokens.textPrimary,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const Icon(
+              Icons.chevron_right,
+              size: 16,
+              color: HyfaeTokens.textTertiary,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One account in the picker's list. The face is the app's one avatar
+/// component fed the cached (public) halves only - the ticket-01 decision
+/// pins what a row may know while locked, and a marker slot's custody
+/// sentence is the row saying which half it does NOT hold.
+class _AccountRow extends StatelessWidget {
+  const _AccountRow({required this.slot, required this.onTap});
+
+  final AccountSlot slot;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final String? name = slot.displayName;
+    return _PickerRowFrame(
+      onTap: onTap,
+      leading: AvatarWidget(url: slot.avatarUrl, name: name, radius: 20),
+      // The name when the account ever published one; the truncated npub
+      // otherwise - a key fragment is honest identification, a letter carved
+      // out of it pretending to be an initial is not (avatar_widget's rule).
+      title: name ?? shortPubkey(slot.pubkey),
+      note: slot.isExtension ? l10n.accountGatePickerExtensionNote : null,
+    );
+  }
+}
+
+/// The narrowed form's identity line: the row the reader tapped, repeated
+/// above the field as a label rather than a link. Style mirrors [_AccountRow]
+/// minus the tappable cues (no fill, no chevron), because this is who the
+/// form is ABOUT, not a second way to pick.
+class _PickedAccountLine extends StatelessWidget {
+  const _PickedAccountLine({required this.slot});
+
+  final AccountSlot slot;
+
+  @override
+  Widget build(BuildContext context) {
+    final String? name = slot.displayName;
+    return Row(
+      children: <Widget>[
+        AvatarWidget(url: slot.avatarUrl, name: name, radius: 14),
+        const SizedBox(width: HyfaeTokens.space2),
+        Expanded(
+          child: Text(
+            name ?? shortPubkey(slot.pubkey),
+            style: HyfaeText.heading.copyWith(color: HyfaeTokens.textPrimary),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The list's last row: where a new account enters the device. It reveals the
+/// gate's existing create/restore/import forms, unchanged inside (the ticket's
+/// words), so the row's note is the list of ways in - the one summary those
+/// forms' own sentences do not give until reached.
+class _AddAccountRow extends StatelessWidget {
+  const _AddAccountRow({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    return _PickerRowFrame(
+      onTap: onTap,
+      leading: Container(
+        width: 40,
+        height: 40,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: HyfaeColors.spore,
+          border: Border.all(color: HyfaeColors.borderActive),
+        ),
+        child: const Icon(Icons.add, size: 20, color: HyfaeColors.accent),
+      ),
+      title: l10n.accountGateAddAccount,
+      note: l10n.accountGateAddAccountHint,
     );
   }
 }

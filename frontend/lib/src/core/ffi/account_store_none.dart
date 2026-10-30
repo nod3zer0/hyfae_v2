@@ -10,6 +10,12 @@
 // Returning quietly is accurate on both counts, which is what the seam's
 // doc comments promise; it is not a swallowed write.
 
+import 'package:path_provider/path_provider.dart';
+
+import 'package:frontend/src/core/ffi/account_slot.dart';
+import 'package:frontend/src/core/ffi/hyfae_bindings.dart';
+import 'package:frontend/src/core/ffi/hyfae_loader.dart';
+
 Future<void> adoptSealedKey(String pubkey, String hostBlob) async {
   // The envelope on this tier is whatever the engine already wrote to disk.
   // Nothing to adopt — and the boot request carries no blob for exactly this
@@ -19,3 +25,31 @@ Future<void> adoptSealedKey(String pubkey, String hostBlob) async {
 Future<String?> readLegacyMnemonic() async => null;
 
 bool? lastBootKeyPersisted(String pubkey) => null;
+
+/// The native tier's listing... is the app asking the engine library directly:
+/// `hy_slots_json` answers without a boot, which is exactly the state the
+/// picker runs in (multi-account ticket 04). So unlike its neighbors in this
+/// file this one is not a no-op - it only LOOKS like this file's theme:
+/// "the host cannot help here" is still true, because the engine is the host.
+Future<List<AccountSlot>> listAccountSlots() async {
+  try {
+    // The directory first, because under flutter test this is the ONLY call
+    // that knows there is nothing to list: the test binding never answers an
+    // unmocked platform channel, so without a mock the listing hangs here
+    // instead of erroring, and keeping the hang at this line keeps every
+    // defer-to-the-listing test's fix in one place (a path_provider mock or
+    // an accountSlotsProvider override), never at the FFI below.
+    final dir = await getApplicationDocumentsDirectory();
+    final HyfaeBindings bindings = HyfaeBindings(
+      const HyfaeLibraryLoader().load(),
+    );
+    final String? json = bindings.slotsJson(dir.path);
+    if (json == null) return const <AccountSlot>[];
+    return accountSlotsFromJson(json);
+  } on Object {
+    // The seam's contract: an unreadable store (or a library that predates
+    // the listing) is "no list", and the gate falls back to today's bare
+    // passphrase form instead of inheriting a storage problem.
+    return const <AccountSlot>[];
+  }
+}

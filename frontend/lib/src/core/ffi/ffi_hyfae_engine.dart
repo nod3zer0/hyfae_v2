@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
 import 'package:frontend/shared/utils/model_artifact.dart';
@@ -38,7 +39,22 @@ class FfiHyfaeEngine implements HyfaeEngine {
     // in DataDir before hy_init, so the engine's suggestHost finds it
     // at registration (tag-suggestion ticket 02's desktop delivery).
     await ensureModelArtifact(dir.path);
-    final config = jsonEncode({'dataDir': dir.path, ...account.toJson()});
+    // The node DB is per account (multi-account tickets 01-04): once the
+    // picker named an account, the DSN is named too, spelled here rather than
+    // left to the engine's default so the plan lives on the tier that made
+    // the choice. The default in engine.go computes the same path after the
+    // account opens and remains the answer for a create or a restore, where
+    // no host can know the key beforehand.
+    final String? dbDsn =
+        account.accountPubkey8.isEmpty
+            ? null
+            : '${dir.path}${Platform.pathSeparator}${account.accountPubkey8}'
+                '${Platform.pathSeparator}hyfae_v3.db';
+    final config = jsonEncode(<String, Object?>{
+      'dataDir': dir.path,
+      if (dbDsn != null) 'dbDsn': dbDsn,
+      ...account.toJson(),
+    });
     final int status = _bindings.init(config);
     if (status != 0) {
       // The status says a boot failed; the engine's own message says why.

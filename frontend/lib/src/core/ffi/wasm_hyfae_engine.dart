@@ -57,19 +57,36 @@ class WasmHyfaeEngine implements HyfaeEngine {
     // path_provider's business and the sealed file is the Go side's. An import
     // seals a new envelope like a create does, so the write-back path is not new
     // here; only what it seals is.
-    final result = await bridge
-        .init(
-          account.passphrase.toJS,
-          account.createAccount,
-          (account.restoreMnemonic ?? '').toJS,
-          (account.ncryptsec ?? '').toJS,
-          (account.ncryptsecPassword ?? '').toJS,
-          // The picker's answer (multi-account ticket 03): which of this
-          // browser's slot records the boot opens. "" keeps the one-account
-          // habit — a single-account browser boots without knowing a pubkey.
-          account.accountPubkey.toJS,
-        )
-        .toDart;
+    // Bridge-side refusals arrive as a rejected promise, not a ready status:
+    // the async-only half of the handshake (the NIP-07 extension's pubkey,
+    // resolved on the main thread before hy_init) fails up there when the
+    // extension is absent, or answers a different key than the marker slot the
+    // picker named. Those refusals carry an actionable message and are boot
+    // failures, so they surface as EngineInitException - the alternative,
+    // letting the rejection fall through to bootstrap's generic catch, shows
+    // the "mock engine" banner over a library that loaded fine. The bridge
+    // prefixes its own refusals with "[hyfae]"; a rejection without that mark
+    // (the worker script itself missing) keeps its old meaning - a load
+    // failure - and is rethrown.
+    final InitResult result;
+    try {
+      result = await bridge
+          .init(
+            account.passphrase.toJS,
+            account.createAccount,
+            (account.restoreMnemonic ?? '').toJS,
+            (account.ncryptsec ?? '').toJS,
+            (account.ncryptsecPassword ?? '').toJS,
+            // The picker's answer (multi-account ticket 03): which of this
+            // browser's slot records the boot opens. "" keeps the one-account
+            // habit — a single-account browser boots without knowing a pubkey.
+            account.accountPubkey.toJS,
+          )
+          .toDart;
+    } on Object catch (err) {
+      if (!'$err'.contains('[hyfae]')) rethrow;
+      throw EngineInitException(stage: 'identity', message: '$err');
+    }
     if (result.status != 0) {
       // Same contract as FfiHyfaeEngine: the status is the fact, the
       // engine's own message the reason, and both reach the UI as one typed

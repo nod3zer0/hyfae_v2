@@ -74,6 +74,31 @@ class AvatarWidget extends StatelessWidget {
   /// header's own ring: 2px, full accent.
   bool get _isHero => radius >= 28;
 
+  /// The face where there is no picture: the name's first character, or the
+  /// person glyph when there is no name either. This is also what an
+  /// UNREACHABLE url settles on (multi-account ticket 04: the locked account
+  /// picker renders cached avatar URLs over plain HTTP, and "the image did
+  /// not load" must read as a person without a picture, not as a blank
+  /// circle or a retry storm).
+  Widget _fallback(String? mark) => Center(
+    child: mark == null
+        ? Icon(
+            Icons.person,
+            // The profile header's own ratio: a 72px mark carried a
+            // 36px glyph.
+            size: radius,
+            color: HyfaeColors.accent,
+          )
+        : Text(
+            mark,
+            style: TextStyle(
+              color: HyfaeColors.accent,
+              fontSize: math.max(radius * 0.7, HyfaeText.label.fontSize!),
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final String trimmed = (name ?? '').trim();
@@ -94,36 +119,22 @@ class AvatarWidget extends StatelessWidget {
           color: _isHero ? HyfaeColors.accent : HyfaeColors.borderActive,
           width: _isHero ? 2 : 1,
         ),
-        image: url != null
-            ? DecorationImage(
-                image: NetworkImage(url!),
-                fit: BoxFit.cover,
-              )
-            : null,
       ),
       child: url == null
-          ? Center(
-              child: mark == null
-                  ? Icon(
-                      Icons.person,
-                      // The profile header's own ratio: a 72px mark carried a
-                      // 36px glyph.
-                      size: radius,
-                      color: HyfaeColors.accent,
-                    )
-                  : Text(
-                      mark,
-                      style: TextStyle(
-                        color: HyfaeColors.accent,
-                        fontSize: math.max(
-                          radius * 0.7,
-                          HyfaeText.label.fontSize!,
-                        ),
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-            )
-          : null,
+          ? _fallback(mark)
+          : ClipOval(
+              // The picture is a child, not a DecorationImage, because the
+              // decoration variant has no error hook: an unreachable URL
+              // would paint nothing where a person stands. errorBuilder draws
+              // the same fallback the unset case does.
+              child: Image.network(
+                url!,
+                width: radius * 2,
+                height: radius * 2,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => _fallback(mark),
+              ),
+            ),
     );
   }
 }

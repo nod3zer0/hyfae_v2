@@ -6,6 +6,7 @@
 // and the two things a passphrase screen must never do - throw away what was
 // typed, or offer an action the engine is known to refuse.
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/app.dart';
 import 'package:frontend/l10n/generated/app_localizations.dart';
@@ -28,6 +29,25 @@ void main() {
 
   setUp(() async {
     l10n = await _en();
+    // The gate's slot listing reads the data directory through path_provider,
+    // and the test binding never answers an unmocked platform channel - the
+    // future hangs rather than erroring. These tests mean "a device with no
+    // listed accounts" (the picker's twin file, account_picker_gate_test.dart,
+    // owns every non-empty listing through a provider override), so an empty
+    // reply IS the device under test; without it every count-dependent reason
+    // would stall on the waiting scaffold forever.
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('plugins.flutter.io/path_provider'),
+          (MethodCall call) async => '',
+        );
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+            const MethodChannel('plugins.flutter.io/path_provider'),
+            null,
+          );
+    });
   });
 
   /// The gate plus the record of what it asked the app to boot with. The app
@@ -56,6 +76,15 @@ void main() {
     // One bounded pump, not pumpAndSettle: the legacy state's storage read is a
     // completed Future, and a settled pump would hang on any spinner the tree
     // never resolves (the ledger this suite already pays for).
+    await tester.pump();
+    // Since multi-account ticket 04 the gate reads the slot listing before it
+    // settles states like `locked` (one account is a form, several is the
+    // picker), so a gate whose reason depends on the count settles on the
+    // SECOND pump: the first resolves the listing's future, this one builds
+    // the state it picked. The listing reads the native seam over the mocked
+    // path_provider channel from setUp, which answers empty - every reason in
+    // this file therefore behaves as a zero-account device, exactly what these
+    // tests predate the picker for.
     await tester.pump();
     return booted;
   }
@@ -643,6 +672,7 @@ void main() {
         l10n.accountGateRestoreTitle,
         l10n.accountGateImportTitle,
         l10n.accountGateLegacyTitle,
+        l10n.accountGatePickerTitle,
       ].where((String t) => find.text(t).evaluate().isNotEmpty).length;
       expect(
         titles,

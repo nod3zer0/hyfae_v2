@@ -39,6 +39,16 @@ abstract final class AccountReasons {
   /// honest answer is to unlock instead of to retry.
   static const String accountExists = 'account-exists';
 
+  /// The boot named no account and this device holds more than one: the
+  /// picker's cue to open on the list (multi-account ticket 02). Distinct from
+  /// [locked], which is the same question when there is exactly one answer.
+  static const String chooseAccount = 'choose-account';
+
+  /// The boot named an account this device does not hold. Also the picker's
+  /// cue: the name came from a stale record or a second process's change, and
+  /// the list is what the reader can actually act on.
+  static const String noSuchAccount = 'no-such-account';
+
   /// The passphrase the form collected is below the engine's rule. The form's
   /// problem, not a screen of its own.
   static const String weakPassphrase = 'weak-passphrase';
@@ -78,6 +88,8 @@ abstract final class AccountReasons {
     wrongPassphrase,
     legacyPlaintext,
     accountExists,
+    chooseAccount,
+    noSuchAccount,
     weakPassphrase,
     badMnemonic,
     corruptKey,
@@ -104,5 +116,7 @@ abstract final class AccountReasons {
     wrongPassphrase,
     legacyPlaintext,
     accountExists,
+    chooseAccount,
+    noSuchAccount,
   };
 }

@@ -7,7 +7,45 @@
 // (ADR 0037). This file only forwards.
 import 'dart:js_interop';
 
+import 'package:frontend/src/core/ffi/account_slot.dart';
 import 'package:frontend/src/core/ffi/hyfae_worker_bridge.dart';
+
+/// The bridge's public-half slot record, crossed without JSON: the bridge
+/// answers live objects, and the envelope is never on them (hyfae_bridge.js's
+/// `publicSlots` is the projection).
+extension type _SlotRecord._(JSObject _) implements JSObject {
+  external JSString? get pubkey;
+  external JSString? get pubkey8;
+  external JSString? get mode;
+  external JSString? get displayName;
+  external JSString? get avatarUrl;
+}
+
+Future<List<AccountSlot>> listAccountSlots() async {
+  final HyfaeWorkerBridge? bridge = hyfaeWorkerBridge;
+  if (bridge == null) return const <AccountSlot>[];
+  try {
+    final JSAny? raw = await bridge.slots().toDart;
+    if (raw == null || !raw.isA<JSArray>()) return const <AccountSlot>[];
+    final List<AccountSlot> slots = <AccountSlot>[];
+    for (final JSAny? entry in (raw as JSArray).toDart) {
+      if (entry == null || !entry.isA<JSObject>()) continue;
+      final _SlotRecord r = entry as _SlotRecord;
+      final AccountSlot slot = AccountSlot.fromWire(<String, Object?>{
+        'pubkey': r.pubkey?.toDart,
+        'pubkey8': r.pubkey8?.toDart,
+        'mode': r.mode?.toDart,
+        'displayName': r.displayName?.toDart,
+        'avatarUrl': r.avatarUrl?.toDart,
+      });
+      if (slot.pubkey.isNotEmpty) slots.add(slot);
+    }
+    return slots;
+  } on Object {
+    // See the seam's contract: an unreadable store is "no list", not a crash.
+    return const <AccountSlot>[];
+  }
+}
 
 Future<void> adoptSealedKey(String pubkey, String hostBlob) async {
   final HyfaeWorkerBridge? bridge = hyfaeWorkerBridge;
