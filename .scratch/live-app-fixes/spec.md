@@ -1,7 +1,8 @@
 # Spec: fix the live-app regressions and staleness found post-retirement
 
-Status: in progress
+Status: done
 Started: 2026-10-30
+Closed: 2026-10-30
 
 ## Goal
 
