@@ -35,8 +35,15 @@ Composition-root change (cmd/hyfae_ffi):
 - `pkg/v3/modules/rendezvous/rendezvous.go` — ingest/reference shape of
   a valid list (`ingestRelayList`, KindRelayList at :907); add the
   builder near it so the two can never drift.
-- `cmd/hyfae_ffi/engine.go` — wiring point: relay module ops and
-  pump/stand events know when the effective set changes.
+- `cmd/hyfae_ffi/wire_coordination.go` (new composition-root file, per
+  the spec's Code shape section) — the wiring; engine.go's body stays out
+  of it. Relay module ops and pump/stand events know when the effective
+  set changes.
+- `pkg/v3/network/budgets.go` — `PublishRelayListDebounce` (the window
+  below) and the boot staleness floor, as named constants.
+- `pkg/v3/network/netstate.go` — expose our own published list's content
+  and age in the snapshot (ticket 08's "Indexing" panel), so "is this
+  node even findable?" is one screen read.
 - `pkg/v3/network/relay.go:176` — close the documented corner.
 
 ## Acceptance

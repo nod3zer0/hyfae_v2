@@ -1,8 +1,13 @@
 # 06: Make nop2p the default build; overlay stays tagged
 
-Status: open
-Blocked by: tickets 04 (direct event path replaces the ygg one) and the
-fallback-metrics gate below
+Status: **deferred by decision** (2026-10-31 grilling, spec decision 5) —
+do not start until ticket 04 has shipped and ticket 08's media-rung
+tallies have run in staging. Flipping the desktop default *before* the
+replacement rungs exist in production makes the change untestable in
+place; once 04 is live the flip itself is a one-commit build-flag change
+plus the soak gate below.
+Blocked by: ticket 04 (direct event path replaces the ygg one), ticket
+08 (it is the measurement source for the gate below), and the gate itself
 
 ## Problem
 
