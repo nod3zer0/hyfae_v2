@@ -9,6 +9,15 @@ import (
 	"testing"
 )
 
+// This file is UNTAGGED on purpose: it is the contract the release sink and
+// the hyfdebug sink share, so it compiles into both and runs twice — once per
+// build. That is a stronger release-posture claim than a tagged file could
+// make: with the verbose switch off, the tagged build passes the release
+// build's own tests, including "an Info record never reaches the buffer" and
+// "attrs other than error are dropped". The verbose build's extra behaviour is
+// log_sink_debug_test.go's business; the ignored-and-reported request of a
+// release build is log_sink_release_test.go's.
+
 // captureLogEvents installs a recording eventSink for the span of one test,
 // the pattern push_test.go established for "notification" events. It returns
 // a pointer because the sink's append lands after this function returns —
@@ -19,6 +28,16 @@ func captureLogEvents(t *testing.T) *[][]byte {
 	eventSink = func(b []byte) { *captured = append(*captured, b) }
 	t.Cleanup(func() { eventSink = nil })
 	return captured
+}
+
+// verboseOff pins the switch to off for one test. In the release build the call
+// compiles to a check that always answers "cannot"; in the tagged build it
+// guarantees the shared-contract tests see the behaviour they name, whatever a
+// sibling test left switched on.
+func verboseOff(t *testing.T) {
+	t.Helper()
+	applyVerboseLoggingConfig(false)
+	t.Cleanup(func() { applyVerboseLoggingConfig(false) })
 }
 
 type logEventPayload struct {
@@ -57,6 +76,7 @@ func TestLogSinkForwardsWarnAndError(t *testing.T) {
 		{"error", func(l *slog.Logger) { l.Error("store write failed") }, "error"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			verboseOff(t)
 			captured := captureLogEvents(t)
 			log := discardSinkLogger().With("module", "relay")
 			tc.log(log)
@@ -82,6 +102,7 @@ func TestLogSinkForwardsWarnAndError(t *testing.T) {
 }
 
 func TestLogSinkCarriesTheErrorAttrOnly(t *testing.T) {
+	verboseOff(t)
 	captured := captureLogEvents(t)
 	// "body" stands in for the unvetted attr a future call site will add;
 	// the veto on attrs is what keeps a log line from becoming a content leak.

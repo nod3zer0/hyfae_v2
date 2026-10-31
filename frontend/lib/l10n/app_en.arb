@@ -4614,6 +4614,17 @@
   "@diagnosticsKindBootError": {
     "description": "Diagnostics entry kind label: the engine never came up; the entry's operation names the failed stage (identity, store, network)."
   },
+  "diagnosticsVerboseWarning": "Verbose logging is on. The lines below can contain private content, so do not share this screen. The copied report does not include them.",
+  "@diagnosticsVerboseWarning": {
+    "description": "Standing warning shown on the diagnostics screen while a hyfdebug build has verboseLogging on (relays-as-trackers ticket 08). It has to say three things in order: that the switch is on, that the reason is private content rather than volume, and that the copy button does not carry these lines - because the reader's next act after reading a warning is usually reaching for copy."
+  },
+  "diagnosticsVerboseTitle": "Verbose engine lines (newest {count})",
+  "@diagnosticsVerboseTitle": {
+    "placeholders": {
+      "count": { "type": "int" }
+    },
+    "description": "Section header above the verbose engine lines on the diagnostics screen, separating them from the failure list the rest of the screen is about. It names how many lines are rendered rather than saying nothing, because the screen deliberately draws only the newest slice of a buffer that can hold many more - a header that promised the list and showed a window would be the screen lying about what it holds."
+  },
   "errorRenderTitle": "This screen failed to draw",
   "@errorRenderTitle": {
     "description": "Title of the app's ErrorWidget replacement (user-testing ticket 07). Shown where a widget threw so the reader sees an honest state instead of the release build's blank area."

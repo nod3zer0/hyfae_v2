@@ -995,6 +995,8 @@
   "diagnosticsKindEngineLog": "Varování enginu",
   "diagnosticsKindRenderError": "Obrazovku se nepodařilo vykreslit",
   "diagnosticsKindBootError": "Spuštění selhalo",
+  "diagnosticsVerboseWarning": "Podrobné logování je zapnuté. Řádky níž můžou obsahovat soukromý obsah, tuhle obrazovku proto nesdílejte. Zkopírované hlášení je neobsahuje.",
+  "diagnosticsVerboseTitle": "Podrobné řádky enginu (posledních {count})",
   "errorRenderTitle": "Tuhle obrazovku se nepodařilo vykreslit",
   "errorRenderBody": "Zbytek aplikace běží dál. Chyba je zapsaná v Nastavení - Diagnostika.",
   "diagnosticsShareTitle": "Sdílet diagnostiku s vývojáři",

@@ -8,6 +8,16 @@ import 'package:frontend/src/core/ffi/hyfae_bindings.dart';
 import 'package:frontend/src/core/ffi/hyfae_engine.dart';
 import 'package:frontend/src/core/ffi/hyfae_event_bridge.dart';
 
+/// Whether this build asks the engine for verbose log forwarding.
+///
+/// A compile-time define, not a runtime setting, so that "off at boot" is the
+/// build's property rather than a value that could arrive from storage:
+/// `flutter run --dart-define=HYF_VERBOSE=true` is how a developer turns it on
+/// for one session, and every other binary - including a debug build - sends
+/// nothing. The engine side is a second gate: the field is only honoured by an
+/// engine compiled with `-tags hyfdebug`.
+const bool _verboseLoggingRequested = bool.fromEnvironment('HYF_VERBOSE');
+
 /// The native tier's HyfaeEngine implementation: the cgo library loaded
 /// through dart:ffi (HyfaeLibraryLoader picks the file per platform)
 /// and driven with the seven hy_* symbols. Web builds never see this
@@ -53,6 +63,14 @@ class FfiHyfaeEngine implements HyfaeEngine {
     final config = jsonEncode(<String, Object?>{
       'dataDir': dir.path,
       if (dbDsn != null) 'dbDsn': dbDsn,
+      // The verbose switch (relays-as-trackers ticket 08): sent only when this
+      // build was compiled with --dart-define=HYF_VERBOSE=true, so a normal
+      // run - `flutter run` included - sends no field at all and the engine
+      // boots with the narrow sink. Even with the define the field is a
+      // request: only an engine built with `-tags hyfdebug` can honour it, and
+      // the one that cannot says so on the Diagnostics screen instead of
+      // leaving the developer reading an empty buffer as an empty log.
+      if (_verboseLoggingRequested) 'verboseLogging': true,
       ...account.toJson(),
     });
     final int status = _bindings.init(config);

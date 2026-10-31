@@ -146,10 +146,10 @@ Landed so far (2026-10-31): design item 1 and the `net.state` sink —
 module's `state` op (`cmd/hyfae_ffi/netstate_host.go`, wired by
 `wireCoordinationTelemetry` in `wire_coordination.go`).
 
-Still open on this ticket, deliberately left as separate units of work:
-`log_sink_debug.go` with the `verboseLogging` switch and the
-containment/release-posture tests, and the Flutter Network panel (which the
-ticket already defers to after ticket 03).
+Still open on this ticket, deliberately left as a separate unit of work: the
+Flutter Network panel (which the ticket already defers to after ticket 03).
+The verbose sink that used to sit in this sentence landed the next day and is
+described below.
 
 **The sim export landed next** (same day): `pkg/hyfsim/netstate.go` appends
 `<runDir>/netstate.jsonl`, one line per persona per snapshot —
@@ -215,6 +215,90 @@ unwired readability, `Backfill.Pending` ordering and read-only-ness, and the
 composition-root read (`TestNetState_OpReportsWhatTheNodeDid`: pin → the op
 says the list is published, names the relay, counts one emit, and the pin is
 listed whether connected or not).
+
+## The verbose switch (landed 2026-11-01)
+
+Five files under `cmd/hyfae_ffi/`, split so that the *release* posture is a
+fact about which file the compiler picked rather than about a default value
+someone might flip:
+
+| File | Tag | Holds |
+| --- | --- | --- |
+| `log_sink_emit.go` | none | the shared half: `emitSinkLog`, `sinkModule`, `firstErrorAttr`, `capLogText`, `logEventTextCap` |
+| `log_sink.go` | `!hyfdebug` | the vetted sink as it shipped before this ticket, plus `applyVerboseLoggingConfig` (report-and-ignore) |
+| `log_sink_debug.go` | `hyfdebug` | the widened sink: `verboseLogging atomic.Bool`, the forwarding handler, `emitVerbose`, `verboseLogPayload`, the announcement |
+| `log_sink_test.go` | none | the contract both builds owe — runs twice, once per tag |
+| `log_sink_release_test.go` / `log_sink_debug_test.go` | each tag | the half only that build can answer |
+
+The decision worth keeping:
+
+1. **Build tag first, runtime switch second.** The tag answers the acceptance
+   bullet "with `hyfdebug` absent, no code path can raise record verbosity" —
+   in the untagged build the switch's implementation never touches a level, it
+   only emits a report. The runtime bool exists *inside* the tagged build only,
+   because a developer has to be able to turn tracing on mid-session, on a
+   binary they already have loaded, in the middle of the repro they are chasing.
+2. **Subtractive, not additive.** While verbose is on, the sink emits exactly
+   one `verboseLog` event per record and *no* vetted `log` event. An additive
+   rule would put two buffer entries behind every warning and leave the
+   telemetry mirror running, which is precisely the thing the containment test
+   has to survive; the subtractive rule makes "verbose on ⇒ the log path to
+   telemetry is off" an invariant a test can read off the event channel rather
+   than a filter it has to trust.
+3. **A distinct event TYPE, not a payload marker.** A client build that
+   predates this path drops an unknown type; a `log` event wearing a
+   `verbose: true` field would be routed into the mirrored buffer by every
+   client that forgot to update. The marker still rides every entry for whoever
+   reads one out of band, but nothing keys on it. Same argument the store makes
+   on the Dart side.
+4. **The release build answers out loud.** An untagged init config carrying
+   `verboseLogging: true` produces one warn `log` entry naming the field and
+   saying it was ignored. The ticket asked for "rejected or ignored *and*
+   reported" and the reason is real: the alternative is a developer reading an
+   empty verbose section as an empty log, which is the kind of no-op that costs
+   an afternoon.
+5. **The switch is applied on every boot, unconditionally**, at the top of
+   `InitEngine` before anything can log: the config's zero value is off, so a
+   boot that did not ask is a boot that turns it back off after one that did.
+   On the Dart side the request is compile-time too
+   (`bool.fromEnvironment('HYF_VERBOSE')`, so a plain `flutter run` sends no
+   field at all) — off is the binary's property, not a value that could arrive
+   from storage.
+6. **The Dart wall is structural.** `VerboseLogEntry` has no serializer method
+   at all, so `exportText` cannot include one and `recordDiag` is never handed
+   one; `_addVerbose` is `_add` minus the mirror line. The screen renders the
+   ring, the copy button cannot reach it. The one `log` event a verbose session
+   emits is the announcement itself, deliberately: its text is fixed, and it is
+   what lets the *copied* report say "verbose was on during this session"
+   without carrying a single verbose line.
+
+Load-bearing detail: the forwarding handler overrides `Enabled`, not just
+`Handle`. `slog.Logger.log` consults the *wrapper's* `Enabled` and then calls
+`Handle` directly, which is what lets a Debug record reach us while the inner
+handler stays at Info; a `TestSinkReachesDebugBelowTheInnerHandlersLevel` pins
+it, because a reader who assumes the inner handler's level decides this would
+write it the other way.
+
+Deviations: the **web tier is not wired for the define** — the browser engine
+has no log sink to widen, so the request would be a field nothing reads.
+`verboseCapacity` is 512 (a trace, not a failure list; 256 Info lines cover
+seconds) and the screen renders the newest 50 of them, since an unbounded
+`ListView` of `Text` widgets is exactly how a dev screen becomes unscrollable
+on the day it is needed. Attrs are capped at 32 keys and 400 runes per value at
+the *producer*, with `attrsMore` naming what was dropped.
+
+Tests, all four guard cases mutation-verified (each broken on purpose, seen
+red, restored): the release build reports-and-ignores a verbose request and
+still drops a `body` attr; the debug build forwards an Info record with its
+attrs, *replaces* rather than joins the vetted entry on a warning, reaches
+Debug below the inner handler's level, stops on switch-off while the error path
+survives, bounds attr count and attr length; the Dart store routes a
+`verboseLog` event to the verbose ring only, rings independently, and cannot put
+one in `exportText`; and `test/verbose_log_containment_test.dart` asserts the
+absence against the **actual encoded POST body** through the shipping
+`client` seam, with a positive control that a vetted `log` line *does* reach the
+collector — without which every absence in the file would also be explained by a
+flush that never sends.
 
 ### Residual risks, not fixed here
 

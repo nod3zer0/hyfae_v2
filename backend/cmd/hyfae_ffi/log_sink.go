@@ -1,10 +1,10 @@
+//go:build !hyfdebug
+
 package main
 
 import (
 	"context"
-	"encoding/json"
 	"log/slog"
-	"unicode/utf8"
 )
 
 // The engine-side half of user-testing ticket 07 ("nothing fails invisibly").
@@ -36,11 +36,14 @@ import (
 // this codebase reviews; attrs are where a future call site would put the
 // unreviewed thing (a post id is public, a note body is not), so attrs do
 // not get a pass. log_sink_test.go walks that line.
-
-// The ceiling a message or error text reaches the app under. Comfortably
-// longer than any real log line, short enough that a leaked fragment cannot
-// become a content channel.
-const logEventTextCap = 400
+//
+// This file is the RELEASE sink, and the ceiling above is its whole subject:
+// there is no verbosity flag in it, no branch that could widen what it
+// forwards, and no code in it that a shipped build has to audit. The widened
+// behaviour lives in log_sink_debug.go behind `//go:build hyfdebug`, which
+// replaces this file wholesale in a tagged build — so "shipped builds cannot
+// be verbose" is a fact about which file the compiler picked, not about a
+// default value someone might flip. relays-as-trackers ticket 08, decision 11.
 
 type logSinkHandler struct {
 	inner slog.Handler
@@ -84,47 +87,31 @@ func (h logSinkHandler) emitLogEvent(r slog.Record) {
 	if errText := firstErrorAttr(r); errText != "" {
 		payload["error"] = capLogText(errText)
 	}
-	payloadJSON, err := json.Marshal(payload)
-	if err != nil {
-		return
-	}
-	module := ""
-	for _, a := range h.attrs {
-		if a.Key == "module" {
-			module = a.Value.String()
-		}
-	}
-	evt := EngineEvent{
-		Type:      "log",
-		Module:    module,
-		Operation: "log",
-		Payload:   json.RawMessage(payloadJSON),
-	}
-	evtBytes, err := json.Marshal(evt)
-	if err != nil {
-		return
-	}
-	sinkEvent(evtBytes)
+	emitSinkLog(sinkModule(h.attrs), payload)
 }
 
-// firstErrorAttr takes the text of the first record-level attr named
-// "error". The attrs convention across the modules is "error" for the Go
-// error; anything else is unvetted and stays on stderr only.
-func firstErrorAttr(r slog.Record) string {
-	found := ""
-	r.Attrs(func(a slog.Attr) bool {
-		if found == "" && a.Key == "error" {
-			found = a.Value.String()
-		}
-		return found == ""
+// applyVerboseLoggingConfig is the release build's answer to a host that asked
+// for verbose logging: it cannot comply, and it says so on the reader's screen
+// rather than booting quietly.
+//
+// "Reported and ignored" is the required posture (ticket 08's release-posture
+// test): a config field that silently did nothing would later be read as
+// "verbose was on during that run", and every absent line in the buffer would
+// be evidence for a claim this build never made. The warning rides the same
+// channel it is describing, so a reader who has no idea how the switch works
+// still sees it in Settings → Diagnostics.
+//
+// There is nothing else here — no switch to flip, no verbosity to hold — and
+// that is the point: with hyfdebug absent no code path in this package can
+// raise a record's verbosity, because no code in this package reads the
+// request.
+func applyVerboseLoggingConfig(requested bool) {
+	if !requested {
+		return
+	}
+	emitSinkLog("engine", map[string]string{
+		"level": "warn",
+		"message": "verboseLogging requested but this build cannot verbose — it ships the vetted log sink only; " +
+			"the switch was ignored and nothing extra is being recorded",
 	})
-	return found
-}
-
-func capLogText(s string) string {
-	if utf8.RuneCountInString(s) <= logEventTextCap {
-		return s
-	}
-	runes := []rune(s)
-	return string(runes[:logEventTextCap])
 }

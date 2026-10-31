@@ -96,6 +96,48 @@ class DiagnosticsEntry {
   };
 }
 
+/// One verbose engine line (relays-as-trackers ticket 08, decision 11): a log
+/// record the engine forwarded with its attrs intact, which is exactly why it
+/// gets its own type instead of a [DiagnosticsEntry] with a flag on it.
+///
+/// The point is what this class cannot do. It has NO `toJson`, so
+/// [DiagnosticsStore.exportText] cannot include one, and it is not the type
+/// [TelemetryService.recordDiag] is ever handed, so no encoded telemetry body
+/// can contain one. Two walls, both structural: "verbose never leaves the
+/// device" holds because there is no serializer to hold it, not because a
+/// filter remembers to drop it. The entry may contain a note body, a search
+/// term, or a recipient - that is the whole reason the switch is a hyfdebug
+/// build's and off by default.
+class VerboseLogEntry {
+  const VerboseLogEntry({
+    required this.at,
+    required this.level,
+    required this.message,
+    this.module,
+    this.error,
+    this.attrs,
+  });
+
+  final DateTime at;
+
+  /// The record's own level word (`debug`, `info`, `warn`, `error`) - wider
+  /// than [DiagnosticsKind], because verbose carries the trace, not the
+  /// failure taxonomy.
+  final String level;
+  final String message;
+
+  /// The engine module the record was tagged with, when it carried one.
+  final String? module;
+
+  /// The record's `error` attr, kept apart from the attrs map the way the
+  /// vetted entry keeps it: it is the one attr this codebase has a convention
+  /// for.
+  final String? error;
+
+  /// Everything else the record and its logger carried, as text.
+  final Map<String, String>? attrs;
+}
+
 class DiagnosticsStore extends ChangeNotifier {
   DiagnosticsStore._();
 
@@ -111,11 +153,36 @@ class DiagnosticsStore extends ChangeNotifier {
   /// fragment cannot become a content channel.
   static const int textCap = 400;
 
+  /// How many verbose lines the second ring holds. Larger than [capacity]
+  /// because verbose is a trace and not a failure list: one engine op emits
+  /// several Info lines, so 256 of them cover seconds rather than a session.
+  /// The ceiling still matters - each entry's texts are capped and its attr
+  /// count is bounded at the producer - and a dev build is not the build that
+  /// ships, which is where the extra standing memory is affordable.
+  static const int verboseCapacity = 512;
+
   final List<DiagnosticsEntry> _entries = <DiagnosticsEntry>[];
+
+  /// The verbose half of the buffer: same origin, different type, no mirror.
+  /// Kept in its own list rather than mixed into [_entries] so the failure
+  /// list stays the failure list - a session with verbose on produces
+  /// hundreds of Info lines, and a tester's "what broke" must not have to
+  /// scroll through a trace to find out.
+  final List<VerboseLogEntry> _verbose = <VerboseLogEntry>[];
   StreamSubscription<EngineEvent>? _engineSub;
 
   List<DiagnosticsEntry> get entries =>
       List<DiagnosticsEntry>.unmodifiable(_entries);
+
+  List<VerboseLogEntry> get verboseEntries =>
+      List<VerboseLogEntry>.unmodifiable(_verbose);
+
+  /// Whether this session has seen a single verbose line. Sticky in practice
+  /// without a flag of its own: the ring only ever drops from the front, so
+  /// once verbose has arrived the list is never empty again - and the warning
+  /// the screen reads from this has to stay up as long as the entries it
+  /// warns about are on screen.
+  bool get verboseSeen => _verbose.isNotEmpty;
 
   int get length => _entries.length;
 
@@ -194,6 +261,16 @@ class DiagnosticsStore extends ChangeNotifier {
   }
 
   void _onEngineEvent(EngineEvent event) {
+    // The verbose channel is a DIFFERENT EVENT TYPE, not a flag on the log
+    // event, and that is the fail-safe half of the wall: a client build that
+    // predates this path (or one that forgets to update) drops the entry
+    // instead of routing it into the mirrored buffer below. Payload markers
+    // travel along for whoever reads an entry out of band, but nothing keys on
+    // them.
+    if (event.type == 'verboseLog') {
+      _addVerbose(event);
+      return;
+    }
     if (event.type != 'log') return;
     final Object? level = event.payload['level'];
     final Object? message = event.payload['message'];
@@ -209,9 +286,60 @@ class DiagnosticsStore extends ChangeNotifier {
     );
   }
 
+  /// The verbose half of the engine's log stream: buffer and screen only.
+  ///
+  /// Read the shape of this method rather than its length — it is [_add]
+  /// without the `TelemetryService.instance.recordDiag(...)` line, and that
+  /// omission is the containment. Nothing here hands the entry to anything
+  /// that could encode it: no mirror, no prefs, no file, no `toJson` on the
+  /// type. The engine side guarantees the same thing from the other end by
+  /// emitting no vetted `log` event at all while verbose is on.
+  void _addVerbose(EngineEvent event) {
+    try {
+      final Object? level = event.payload['level'];
+      final Object? message = event.payload['message'];
+      if (level is! String || message is! String) return;
+      final Object? error = event.payload['error'];
+      final Object? rawAttrs = event.payload['attrs'];
+      Map<String, String>? attrs;
+      if (rawAttrs is Map) {
+        attrs = <String, String>{
+          for (final MapEntry<Object?, Object?> e in rawAttrs.entries)
+            if (e.key is String && e.value != null)
+              e.key! as String: _cap('${e.value}'),
+        };
+        if (attrs.isEmpty) attrs = null;
+      }
+      _verbose.add(
+        VerboseLogEntry(
+          at: DateTime.now().toUtc(),
+          level: level,
+          message: _cap(message),
+          module: event.module.isEmpty ? null : event.module,
+          error: error is String && error.isNotEmpty ? _cap(error) : null,
+          attrs: attrs,
+        ),
+      );
+      final int overflow = _verbose.length - verboseCapacity;
+      if (overflow > 0) _verbose.removeRange(0, overflow);
+      notifyListeners();
+    } catch (_) {
+      // Same reasoning as _add: the thing that records failures must not
+      // become a failure. A malformed verbose entry is dropped silently
+      // rather than thrown into the stream handler that fed it.
+    }
+  }
+
   /// The copy-report bundle, JSON: one document with a timestamp plus the
   /// newest-first entry list. Pretty-printed — its destination is an email
   /// or issue body, and JSON this size is free.
+  ///
+  /// Verbose entries are NOT in it, and cannot be: [_verbose] holds
+  /// [VerboseLogEntry], which has no `toJson`, while this method maps
+  /// [DiagnosticsEntry.toJson] over [_entries]. The copy button is the one
+  /// affordance on this screen that leads off the device (clipboard, then an
+  /// email), so the half of the buffer that may hold private text has no path
+  /// into it. The Diagnostics screen says so where the verbose lines render.
   String exportText() {
     // Newest first: a tester reports what just happened, not what happened
     // an hour ago.
@@ -284,6 +412,10 @@ class DiagnosticsStore extends ChangeNotifier {
     final StreamSubscription<EngineEvent>? sub = _engineSub;
     _engineSub = null;
     _entries.clear();
+    // Both rings, or a test that turned verbose on would leave the standing
+    // warning rendered on the next test's clean screen - and the warning's
+    // absence is the case that assertion exists to pin.
+    _verbose.clear();
     notifyListeners();
     await sub?.cancel();
   }

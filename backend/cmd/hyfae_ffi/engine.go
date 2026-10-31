@@ -94,7 +94,7 @@ var (
 	// the rendezvous module report into it, and net.state reads it. Nil
 	// before the network publisher is built and after shutdown, which the
 	// op answers as an empty snapshot rather than an error.
-	netState *network.NetState
+	netState    *network.NetState
 	reqQueue    chan string
 	done        chan struct{}
 	netPumpDone chan struct{}
@@ -228,6 +228,13 @@ func InitEngine(configJSON string) error {
 
 	var config engineConfigSpec
 	_ = json.Unmarshal([]byte(configJSON), &config)
+
+	// The verbose switch is applied here, unconditionally, on every boot: the
+	// config's zero value is off, so a boot that did not ask is a boot that
+	// turns it back off after one that did. Which build answers is decided by
+	// the file the compiler picked (log_sink.go versus log_sink_debug.go), not
+	// by a value in here.
+	applyVerboseLoggingConfig(config.VerboseLogging)
 
 	account, err := accountFor(config)
 	if err != nil {
@@ -1725,6 +1732,22 @@ type engineConfigSpec struct {
 	// standing pump stands, so a hermetic test engine dials nothing.
 	// Production never sets it.
 	DisableBootstrapRelays bool `json:"disableBootstrapRelays"`
+	// VerboseLogging asks for the widened log sink: every record, including
+	// Info and Debug, forwarded with all its attrs, into the on-screen
+	// diagnostics buffer and the console — and into nothing that leaves the
+	// device (relays-as-trackers ticket 08, decision 11).
+	//
+	// hyfdebug builds only. A release build has no code that reads this field's
+	// value — log_sink.go's applyVerboseLoggingConfig reports the request and
+	// ignores it — so the field cannot widen a shipped build's output, and a
+	// tester's config that asked for it is told it was not honoured rather than
+	// quietly doing nothing.
+	//
+	// Off at boot in every build, this one included: InitEngine applies the
+	// config on every boot and the zero value is off, so verbose is always a
+	// deliberate, per-session choice rather than something a dev build drifted
+	// into.
+	VerboseLogging bool `json:"verboseLogging"`
 	// MediaWebrtc configures ADR 0038's direct-peer media tier.
 	// An absent section or an absent enabled flag both mean the default:
 	// ON (the cohort ship posture — the runtime off-switch is this field,
