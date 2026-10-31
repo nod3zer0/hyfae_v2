@@ -135,3 +135,80 @@ ticket adds the **state** path beside it.
   "no field a payload could live in" argument).
 - **Screen**: widget test that the Network panel renders a fixture
   snapshot, including the verbose warning line's presence/absence.
+
+## Implementation notes
+
+Landed so far (2026-10-31): design item 1 and the `net.state` sink —
+`pkg/v3/network/netstate.go` (`CoordSnapshot`, the three panels,
+`CoordRecorder`, `NetState`), the increment sites in `fulfiller.go`,
+`backfill.go`, `rendezvous.go` and ticket 01's publisher,
+`NetworkView.KnownRelayIDs`, `Backfill.Pending`, and the read as the `net`
+module's `state` op (`cmd/hyfae_ffi/netstate_host.go`, wired by
+`wireCoordinationTelemetry` in `wire_coordination.go`).
+
+Still open on this ticket, deliberately left as separate units of work: the
+hyfsim per-turn JSONL export, `log_sink_debug.go` with the `verboseLogging`
+switch and the containment/release-posture tests, and the Flutter Network
+panel (which the ticket already defers to after ticket 03).
+
+Four departures, each with the reason.
+
+1. **`net.state` is an operation, not `hy_net_state()`.** The C ABI is a
+   fixed seven symbols (`cmd/hyfae_ffi/main.go:24-83`); reads ride the
+   `hy_send_json` module/operation envelope. A new export per panel would mean
+   re-shipping the Dart bindings for every read, and the screen calls the
+   envelope anyway.
+2. **It is its own host module (`net`), not an op on `relay` or
+   `rendezvous`.** The figures span rendezvous, the relay module, and two
+   components that are not modules at all. `suggesthost`/`relayhost` are the
+   in-tree precedent for a composition-root host; a module claiming another's
+   counters is how a figure comes to disagree with itself.
+   Consequence: the op is outside the generated API docs, which enumerate the
+   library module registry only (verified — `suggesthost` is absent from
+   `frontend/BACKEND_API.md` too), so `go run ./cmd/apidocgen` is a no-op for
+   this change.
+3. **Two Indexing fields are unanswered, not approximated.**
+   `NewestListAgeSeconds` is `-1` (unknown) because the newest edition's stamp
+   lives in `node_relay_list_versions`, which `NodeRelayListRepository` does
+   not expose; `HeldAuthors` stays `0` because "authors with ≥1 held item" is a
+   distinct-author count over the note table that no read provides. Both need a
+   query in the generated layer — a change of its own, and the `-1` sentinel
+   exists so an absent figure cannot be read as a fresh one (the test asserts
+   it).
+4. **The relay-list emit is counted at the enqueue, not at the socket.**
+   `DeliveryQueue` owns delivery (10 retries inside 24 h) and exposes no send
+   callback, so the field means "editions this node produced" — never more
+   than what went out, which is the direction an amplification budget must not
+   be wrong in. `CountersPanel.Emitted` is therefore a *production* counter;
+   ticket 07 should read it as such, and a wire-side figure remains the sim's
+   `events.jsonl` job.
+
+`CoordRecorder` is an interface with `*NetState` as its default zero
+(`(*NetState)(nil)`, nil-receiver-safe methods) rather than a nil interface:
+the increment sites are unconditional one-liners and an unwired component
+counts nothing instead of panicking. `Rendezvous` cannot default the field in a
+constructor — the engine builds it through its `New` hook — so it goes through
+`recorder()`, which applies the same zero in one place.
+
+Tests written: the payload-field walk (mutation-verified: a `Content string`
+added to `IndexingPanel` fails it), counter equality against the recorder, the
+fulfiller drift guard (refusal *reasons* distinguished — `trust-gate` vs
+`no-name-index`, and an unwired recorder answering the same verdicts), nil and
+unwired readability, `Backfill.Pending` ordering and read-only-ness, and the
+composition-root read (`TestNetState_OpReportsWhatTheNodeDid`: pin → the op
+says the list is published, names the relay, counts one emit, and the pin is
+listed whether connected or not).
+
+### Residual risks, not fixed here
+
+- `NetState` records declines in a `map[string]int` with no bound on distinct
+  reasons. Today the keys are all literals in this tree; when ticket 05's
+  `Decision.Reason` strings arrive they must stay an enumerated set, or this
+  becomes the one unbounded structure on the diagnostics path.
+- The recorder is per init cycle: `netState = nil` at logout, so counters
+  restart there rather than at process start. A "since install" figure does not
+  exist.
+- The snapshot's relay list is `liveness ∪ pinned`. A relay known only from
+  someone else's kind-10002 is deliberately absent (issue 09 keeps it
+  undialable anyway), so the panel is a connection story, not the directory —
+  the directory's own numbers are the Indexing panel's job.

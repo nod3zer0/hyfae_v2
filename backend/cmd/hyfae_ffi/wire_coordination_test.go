@@ -11,6 +11,7 @@ package main
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -22,17 +23,79 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 )
 
-// publishedRelayLists returns every recorded publication of the relay-list
-// kind, so the assertion reads our own traffic and not the engine's other
-// legs (watermark, profile), which share the same recording sink.
-func publishedRelayLists() []network.Note {
-	var out []network.Note
-	for _, note := range publishedNotes() {
-		if note.Kind == rendezvous.KindRelayList {
-			out = append(out, note)
+// latestRelayListFor returns the newest recorded publication of the
+// relay-list kind that advertises a given relay URL.
+//
+// The URL is part of the lookup rather than an assertion afterwards because
+// the recording sink is a package global shared by every test in this file
+// (engine.go's publisher appends to one slice, and setupTestEngine swaps the
+// event sink but not the recording): "the newest 10002" is whichever test
+// published last, which is a different test's fact. Keying on the relay each
+// test pins makes each one read its own traffic.
+func latestRelayListFor(url string) (network.Note, bool) {
+	notes := publishedNotes()
+	for i := len(notes) - 1; i >= 0; i-- {
+		if notes[i].Kind != rendezvous.KindRelayList {
+			continue
+		}
+		if strings.Contains(string(notes[i].Raw), url) {
+			return notes[i], true
 		}
 	}
-	return out
+	return network.Note{}, false
+}
+
+// TestNetState_OpReportsWhatTheNodeDid is the ticket-08 acceptance read on a
+// running node: after a pin, net.state says the relay is pinned, says we
+// published a list naming it, and counts that publication. The same figures
+// the simulation asserts on, from the same object.
+func TestNetState_OpReportsWhatTheNodeDid(t *testing.T) {
+	restore := rendezvous.RelayListPublishDebounce
+	rendezvous.RelayListPublishDebounce = 20 * time.Millisecond
+	t.Cleanup(func() { rendezvous.RelayListPublishDebounce = restore })
+
+	ch, _ := setupTestEngine(t)
+	defer ShutdownEngine()
+
+	// A node with no pins advertises nothing (ticket 01), so the state this
+	// read reports has to be produced first: pin, wait for the edition, read.
+	pin := EngineRequest{RequestID: 4713, Module: "relay", Operation: "add", Type: "command",
+		Payload: json.RawMessage(`{"url":"wss://state-read.example"}`)}
+	pinRaw, err := json.Marshal(pin)
+	require.NoError(t, err)
+	EnqueueRequest(string(pinRaw))
+	waitForRequest(t, ch, 4713, 5*time.Second)
+	require.Eventually(t, func() bool {
+		_, ok := latestRelayListFor("wss://state-read.example")
+		return ok
+	}, 5*time.Second, 20*time.Millisecond, "the pin must have reached our advertised list before the snapshot is read")
+
+	req := EngineRequest{RequestID: 4712, Module: "net", Operation: "state", Type: "query",
+		Payload: json.RawMessage(`{}`)}
+	raw, err := json.Marshal(req)
+	require.NoError(t, err)
+	EnqueueRequest(string(raw))
+	evt := waitForRequest(t, ch, 4712, 5*time.Second)
+
+	var snap network.CoordSnapshot
+	require.NoError(t, json.Unmarshal(evt.Payload, &snap), "the op answers the same struct the sim exports")
+
+	assert.True(t, snap.Indexing.OwnList.Published, "our own 10002 is part of what we know")
+	assert.Contains(t, snap.Indexing.OwnList.Relays, "wss://state-read.example")
+	assert.False(t, snap.Indexing.OwnList.PublishedAt.IsZero(), "the screen needs an age, not just a yes")
+
+	var pinned []string
+	for _, relay := range snap.Reading.Relays {
+		if relay.Pinned {
+			pinned = append(pinned, relay.ID)
+		}
+	}
+	assert.Contains(t, pinned, "wss://state-read.example",
+		"the relay the user pinned is listed, connected or not — the failing row is the interesting one")
+	assert.Equal(t, 1, snap.Counters.Emitted.RelayLists,
+		"one edition for the pin (a node with no pins publishes nothing at boot), counted once")
+	assert.Zero(t, snap.Indexing.NewestListAgeSeconds+1,
+		"staleness the store cannot answer yet reads as -1 (unknown), never as zero (fresh)")
 }
 
 // TestWireOwnRelayList_PinReachesTheWire is the wiring proof: relay.add
@@ -60,13 +123,12 @@ func TestWireOwnRelayList_PinReachesTheWire(t *testing.T) {
 	// removes the race in which the debounce leg fires before the row exists.
 	waitForRequest(t, ch, 4711, 5*time.Second)
 
-	var lists []network.Note
+	var note network.Note
 	require.Eventually(t, func() bool {
-		lists = publishedRelayLists()
-		return len(lists) > 0
+		var ok bool
+		note, ok = latestRelayListFor("wss://pin-wiring.example")
+		return ok
 	}, 5*time.Second, 20*time.Millisecond, "pinning a relay must publish our NIP-65 list")
-
-	note := lists[len(lists)-1]
 	var evt nostr.Event
 	require.NoError(t, json.Unmarshal(note.Raw, &evt), "the publish path refuses a note without its wire bytes (ADR 0002)")
 	ok, err := evt.CheckSignature()

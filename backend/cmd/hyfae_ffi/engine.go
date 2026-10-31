@@ -89,6 +89,12 @@ var (
 	netFul      *network.Fulfiller
 	netHealer   *network.Healer
 	convergence *network.Convergence
+	// netState is this init cycle's coordination recorder and snapshot
+	// source (relays-as-trackers ticket 08): the fulfiller, the backfill and
+	// the rendezvous module report into it, and net.state reads it. Nil
+	// before the network publisher is built and after shutdown, which the
+	// op answers as an empty snapshot rather than an error.
+	netState *network.NetState
 	reqQueue    chan string
 	done        chan struct{}
 	netPumpDone chan struct{}
@@ -307,6 +313,9 @@ func InitEngine(configJSON string) error {
 	// itself (its "/opfs" DataDir is nominal). The ID literal is the
 	// post module's suggestHostID — documented there.
 	modules["suggesthost"] = newSuggestHost(config.DataDir).HyfaeModule()
+	// The coordination snapshot's read side (ticket 08): a host module
+	// because the figures it reports belong to three owners, not one.
+	modules["net"] = netStateHost{}.HyfaeModule()
 
 	// The identity module gets a custody handle (user-testing ticket 05): a
 	// pre-made instance so this root can attach the opened account's key half
@@ -526,6 +535,7 @@ func InitEngine(configJSON string) error {
 	// debounce, the dedupe and the revocation rule all live in the module
 	// (rendezvous/relaylist_publish.go); this is the one listener.
 	wireOwnRelayList(relayMod, rendezvousMod)
+	wireCoordinationTelemetry(rendezvousMod, netState, store)
 	// The pump's follow hook: the posts sub's authors set is read at
 	// subscribe time, so a follow change has to re-plan it — the same
 	// replan, the same reasons (a listener body that only ever fires
@@ -1849,6 +1859,11 @@ func newNetworkPublisher(self string) network.EnginePublisher {
 	netView = view
 	netConn = conn
 	netFollows = follows
+	// The recorder exists before any component that reports to it, so an
+	// increment during boot lands somewhere instead of being lost — and
+	// before netStateHost's op can be reached, which is the same instant the
+	// engine map is built.
+	netState = network.NewNetState(view, conn)
 
 	// The single outbound publish path with retry (DeliveryQueue's own
 	// contract) that the rendezvous module's wantlist.broadcast sends
@@ -1939,6 +1954,10 @@ func startBackfill(self social.Contact, store repository.Store, signer network.S
 		}
 	}
 	b.SetServedRecorder(recordContribution)
+	// The same reason the ledger gets a recorder: this component's emissions
+	// and answers are the "reading" panel of net.state, and nobody else sees
+	// them (ticket 08).
+	b.SetCoordRecorder(netState)
 
 	ful := network.NewFulfiller(netConn, source, self, nil, 0)
 	// Answers (Have, FulfillmentMarker, FetchReject) are nostr events too —
@@ -1984,6 +2003,12 @@ func startBackfill(self social.Contact, store repository.Store, signer network.S
 	ful.SetServeRecorder(func(requester string, ids []string) {
 		recordContribution(self.Node.Pubkey, ids)
 	})
+	// The serving panel of net.state: wants received, answers sent, and the
+	// reason for every refusal (ticket 08).
+	ful.SetCoordRecorder(netState)
+	// The snapshot reads the backfill's outstanding work through this
+	// pointer; the recorder above is the write half of the same object.
+	netState.SetBackfill(b)
 
 	sub := network.NewSubscriber(netConn)
 	sub.SetFulfiller(ful)
@@ -2242,6 +2267,9 @@ func shutdownLocked() {
 	netView = nil
 	netFollows = nil
 	netNotes = nil
+	// The recorder goes with the network it recorded: after logout, net.state
+	// answers the empty snapshot rather than a previous identity's counters.
+	netState = nil
 	selfPubkey = ""
 	// Logging out is this line, not a flag: the engine is gone above, every
 	// module's cached pubkey with it, and now the opened key is unreachable too

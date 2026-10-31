@@ -85,6 +85,11 @@ type Rendezvous struct {
 	// relay halves (network-map-v2 ticket 01).
 	nodeRepo  repository.NodeRepository
 	relayRepo repository.RelayRepository
+	// coord is the node's diagnostics recorder (relays-as-trackers ticket
+	// 08): our own published relay list and every peer list we ingest report
+	// there. Nil until the composition root installs one — use recorder(),
+	// which answers the nil-receiver-safe zero, rather than the field.
+	coord network.CoordRecorder
 	// conn queries relays for history the live pump cannot see. The
 	// pump's since-cutoff discipline means a kind-10002 published
 	// before this session started never arrives on the wire leg —
@@ -292,6 +297,24 @@ func (r *Rendezvous) syncOwnRelayListView(ctx context.Context) {
 		return // a store read failure leaves the last known truth in place
 	}
 	r.seedOwnRelayList(relays)
+}
+
+// SetCoordRecorder installs the node's diagnostics recorder
+// (relays-as-trackers ticket 08): what we advertise and what we learn about
+// who advertises what both land in the coordination snapshot. Pass nil to
+// count nothing.
+func (r *Rendezvous) SetCoordRecorder(rec network.CoordRecorder) { r.coord = rec }
+
+// recorder answers the installed recorder, or the nil-receiver-safe zero when
+// the host never installed one. The module is built by the engine's New hook,
+// so it cannot default the field in a constructor the way Fulfiller and
+// Backfill do — this is that default, in the one place every call goes
+// through, so no call site has to nil-check.
+func (r *Rendezvous) recorder() network.CoordRecorder {
+	if r.coord == nil {
+		return (*network.NetState)(nil)
+	}
+	return r.coord
 }
 
 // Validate rejects an engine whose FFI root forgot the host handles.
@@ -1077,6 +1100,10 @@ func (r *Rendezvous) ingestRelayList(ctx context.Context, evt *nostr.Event) erro
 		if err := r.nodeRelays.ReplaceAll(ctx, evt.PubKey, relays, evt.CreatedAt.Time().Unix()); err != nil {
 			return fmt.Errorf("rendezvous: store relay list of %s: %w", evt.PubKey, err)
 		}
+		// Counted once per ingested edition that reached the store, so the
+		// snapshot's "how many 10002s did we learn" is the same event the
+		// directory grew by.
+		r.recorder().RecordReceived("relayList")
 	}
 	// View write-through even without a store: the persisted table is
 	// the durability half, the view is the live half, and a store-less

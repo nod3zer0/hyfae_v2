@@ -300,6 +300,29 @@ func (v *NetworkView) relaysOfType(pubkey string, t RelayType) []Relay {
 
 // ─── Liveness ─────────────────────────────────────────────────────────────────
 
+// KnownRelayIDs returns every relay this node has a liveness record for,
+// plus every pinned one, sorted. The pinned half matters: a relay the user
+// pinned but we have never reached has no health entry, and it is exactly the
+// row a "why is my post not going anywhere" reader is looking for. The
+// registry is deliberately NOT included — it also holds every relay ID we
+// merely heard about in someone else's kind-10002, which is a directory, not
+// a connection story.
+func (v *NetworkView) KnownRelayIDs() []string {
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	ids := make([]string, 0, len(v.liveness)+len(v.pinned))
+	for id := range v.liveness {
+		ids = append(ids, id)
+	}
+	for id := range v.pinned {
+		if _, ok := v.liveness[id]; !ok {
+			ids = append(ids, id)
+		}
+	}
+	sort.Strings(ids)
+	return ids
+}
+
 // RecordDial folds a dial outcome into a relay's health. Called by
 // ConnectionManager after every connection attempt so Rendezvous can prefer live
 // relays on the next plan.

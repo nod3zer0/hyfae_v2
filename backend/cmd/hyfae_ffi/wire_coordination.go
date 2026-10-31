@@ -17,7 +17,25 @@ package main
 import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/relay"
 	v3rendezvous "nod3zer0/hyfae-v2/backend/pkg/v3/modules/rendezvous"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 )
+
+// wireCoordinationTelemetry points the rendezvous module's coordination
+// events at this node's snapshot recorder, and gives the snapshot its
+// store-backed half (relays-as-trackers ticket 08).
+//
+// The recorder is installed rather than constructed here because it is one
+// object shared by three owners — the fulfiller and the backfill take it in
+// startBackfill, this module takes it here — and two recorders would mean two
+// snapshots, which is the drift the single-source rule exists to prevent.
+func wireCoordinationTelemetry(rendezvousMod *v3rendezvous.Rendezvous, state *network.NetState, store repository.Store) {
+	if state == nil {
+		return // a boot that never built the network layer has nothing to report
+	}
+	rendezvousMod.SetCoordRecorder(state)
+	state.SetIndexReader(storeIndexReader{store: store})
+}
 
 // wireOwnRelayList connects the one signal the relay module offers for
 // "our relay set changed" (OnPinsChanged, fired on a successful add or

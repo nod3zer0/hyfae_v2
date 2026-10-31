@@ -6,6 +6,7 @@ import (
 	"log"
 	"maps"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -137,6 +138,12 @@ type Backfill struct {
 	// attribution, like Fulfiller's own recordServing.
 	recordServedBy func(peer string, ids []string)
 
+	// coord is the diagnostics recorder (ticket 08): every request this node
+	// emits and every answer it folds in reports there. Defaults to
+	// (*NetState)(nil), the nil-receiver-safe zero, so the calls below are
+	// unconditional.
+	coord CoordRecorder
+
 	// MaxPages caps how many older pages Layer 1 fetches per author gap.
 	MaxPages int
 	// SweepInterval is the Loop's tick period. Zero (the default, and what
@@ -224,7 +231,21 @@ func NewBackfill(conn *ConnectionManager, store ContentSource, sink NoteSink, se
 		PendingTTL:      10 * time.Minute,
 		now:             time.Now,
 		done:            make(chan struct{}),
+		// The counting zero, not a nil interface: see CoordRecorder.
+		coord: (*NetState)(nil),
 	}
+}
+
+// SetCoordRecorder installs the node's diagnostics recorder (ticket 08):
+// want-lists and fetch requests this node emits, and the Have / marker /
+// reject answers it folds back in, all report there. Pass nil to count
+// nothing.
+func (b *Backfill) SetCoordRecorder(rec CoordRecorder) {
+	if rec == nil {
+		b.coord = (*NetState)(nil)
+		return
+	}
+	b.coord = rec
 }
 
 // randomHandle returns a fresh random correlation handle for a request, used
@@ -361,6 +382,7 @@ func (b *Backfill) issueFetch(ids []string, transports []Transport, sent map[Tra
 
 	fr := FetchRequest{Handle: handle, IDs: ids, Transports: transports}
 	if signed, ok := b.signEmit(fr.ToNote(b.self)); ok {
+		b.coord.RecordEmitted("fetch")
 		b.queue.Enqueue(signed)
 	}
 }
@@ -372,6 +394,7 @@ func (b *Backfill) RecordHave(note Note) {
 	if !ok {
 		return
 	}
+	b.coord.RecordReceived("have")
 	added := 0
 	b.mu.Lock()
 	for _, id := range h.IDs {
@@ -428,6 +451,7 @@ func (b *Backfill) RecordReject(note Note) {
 	if !ok {
 		return
 	}
+	b.coord.RecordReceived("reject")
 	b.mu.Lock()
 	st, tracked := b.fetches[r.Request]
 	if tracked {
@@ -545,6 +569,7 @@ func (b *Backfill) RequestReplies(parent Note) {
 		RefEvents: []string{parent.ID},
 	}
 	if signed, ok := b.signEmit(w.ToNote(b.self)); ok {
+		b.coord.RecordEmitted("discovery")
 		b.queue.Enqueue(signed)
 	}
 }
@@ -611,6 +636,7 @@ func (b *Backfill) RecordMarker(note Note) {
 	if !ok {
 		return
 	}
+	b.coord.RecordReceived("marker")
 	b.mu.Lock()
 	st, tracked := b.fetches[m.Request]
 	if tracked {
@@ -682,6 +708,41 @@ func (b *Backfill) IsPending(id string) bool {
 		return false
 	}
 	return true
+}
+
+// Pending reports the backfill's outstanding work for the diagnostics
+// snapshot (ticket 08). Read-only by design: unlike IsPending it clears
+// nothing, because a screen being polled must not change what the next sweep
+// decides to chase. Entries past PendingTTL may still appear here — prune
+// runs with the sweep, and "still listed but stale" is what the age field is
+// for a reader to notice.
+func (b *Backfill) Pending() PendingReadout {
+	if b == nil {
+		return PendingReadout{}
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	out := PendingReadout{
+		WantedIDs:       len(b.wanted),
+		InFlightFetches: len(b.fetches),
+	}
+	for id, at := range b.pendingIDs {
+		out.OnDemandIDs = append(out.OnDemandIDs, RequestReadout{ID: id, RequestedAt: at})
+	}
+	for pubkey, at := range b.pendingProfiles {
+		out.OnDemandProfiles = append(out.OnDemandProfiles, RequestReadout{ID: pubkey, RequestedAt: at})
+	}
+	// Deterministic order, oldest first: the export is diffed and asserted
+	// on, and a map iteration order would make every such assertion flaky.
+	byAge := func(a, c RequestReadout) int {
+		if !a.RequestedAt.Equal(c.RequestedAt) {
+			return a.RequestedAt.Compare(c.RequestedAt)
+		}
+		return strings.Compare(a.ID, c.ID)
+	}
+	slices.SortFunc(out.OnDemandIDs, byAge)
+	slices.SortFunc(out.OnDemandProfiles, byAge)
+	return out
 }
 
 // RequestProfile immediately backfills pubkey's history older than until —

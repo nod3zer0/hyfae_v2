@@ -365,6 +365,18 @@ func (r *Rendezvous) stageRelayList(ctx context.Context) ([]repository.Advertise
 	if !r.markRelayListQueued(relayListBody(relays)) {
 		return relays, network.Note{}, false, nil
 	}
+	// The snapshot records the edition we just took ownership of: which
+	// relays we advertise and when. Counted at the enqueue rather than at the
+	// socket, because the queue owns the delivery (10 retries inside 24 h)
+	// and this module has no send callback to count — so this figure is
+	// "editions this node produced", which is what an amplification budget
+	// for *this* node spends, and never more than what went out.
+	urls := make([]string, 0, len(relays))
+	for _, advertised := range relays {
+		urls = append(urls, advertised.RelayID)
+	}
+	r.recorder().SetOwnRelayList(urls, time.Now())
+	r.recorder().RecordEmitted("relayList")
 	return relays, note, true, nil
 }
 

@@ -73,6 +73,12 @@ type Fulfiller struct {
 	// means d-tag wants are not answered by this peer.
 	searchDTag func(dTag string, kind int) []string
 
+	// coord is the diagnostics recorder (ticket 08): every serve, decline
+	// and answer below reports to it. Defaults to (*NetState)(nil) — the
+	// nil-receiver-safe zero — so the increments are unconditional calls
+	// rather than a guard at each point.
+	coord CoordRecorder
+
 	// recordServing is the contribution ledger's responder-side
 	// writer (main-functions ticket 05): fired once per fetch this
 	// node actually delivers, with the requester's pubkey and the
@@ -156,7 +162,20 @@ func NewFulfiller(conn *ConnectionManager, store ContentSource, self social.Cont
 		states:        make(map[string]*handleState),
 		answered:      make(map[string]time.Time),
 		done:          make(chan struct{}),
+		// The counting zero, not a nil interface: see CoordRecorder.
+		coord: (*NetState)(nil),
 	}
+}
+
+// SetCoordRecorder installs the node's diagnostics recorder (ticket 08).
+// Everything the fulfiller decides — answered, declined and why — is reported
+// there; pass nil (or leave it unset) to count nothing.
+func (f *Fulfiller) SetCoordRecorder(rec CoordRecorder) {
+	if rec == nil {
+		f.coord = (*NetState)(nil)
+		return
+	}
+	f.coord = rec
 }
 
 // SetNameSearcher wires the name-search hook OnDiscovery resolves a
@@ -243,8 +262,14 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 	if !ok {
 		return false
 	}
+	f.coord.RecordReceived("discovery")
 	handle := handleOf(request, w.Handle)
-	if handle == "" || !f.serves(w.From) {
+	if handle == "" {
+		f.coord.RecordDeclined("discovery-missing-handle")
+		return false
+	}
+	if !f.serves(w.From) {
+		f.coord.RecordDeclined("trust-gate")
 		return false
 	}
 
@@ -268,33 +293,48 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 	switch {
 	case w.Query != "":
 		if f.searchNames == nil {
+			f.coord.RecordDeclined("no-name-index")
 			return false
 		}
 		limit := w.Limit
 		if limit <= 0 {
 			limit = 20 // the soft cap the discovery answer set's own size discipline uses
 		}
-		ids = f.undiscovered(handle, f.searchNames(w.Query, limit))
+		found := f.searchNames(w.Query, limit)
+		// The hit/miss split is the diagnostic: a name-search want that
+		// always misses means the index behind the hook is empty or stale,
+		// which looks identical to "nobody asked" from the wire.
+		f.coord.RecordSearch("name", len(found))
+		ids = f.undiscovered(handle, found)
 	case w.DTag != "":
 		if f.searchDTag == nil {
+			f.coord.RecordDeclined("no-dtag-index")
 			return false
 		}
 		kind := 0
 		if len(w.Kinds) == 1 {
 			kind = w.Kinds[0]
 		}
-		ids = f.undiscovered(handle, f.searchDTag(w.DTag, kind))
+		found := f.searchDTag(w.DTag, kind)
+		f.coord.RecordSearch("dtag", len(found))
+		ids = f.undiscovered(handle, found)
 	default:
 		ids = f.undiscovered(handle, w.matchingIDs(f.store.Snapshot()))
 	}
 	if len(ids) == 0 {
-		return false // nothing to add
+		// Nothing to add: either this node holds nothing matching, or every
+		// match was already announced for this handle. The two are not
+		// distinguishable here (the delta does not say which), and the
+		// answer to the user's question is the same either way.
+		f.coord.RecordDeclined("nothing-new")
+		return false
 	}
 
 	// Jitter, then re-check the delta: peers announcing during our wait shrink it.
 	f.sleep(f.jitter())
 	ids = f.undiscovered(handle, ids)
 	if len(ids) == 0 {
+		f.coord.RecordDeclined("nothing-new")
 		return false
 	}
 
@@ -306,6 +346,11 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 	f.recordHave(handle, ids)
 	have := Have{Request: handle, IDs: ids}.ToNote(f.self)
 	if signed, ok := f.signEmit(have); ok {
+		// Inside the ok: an answer we could not sign never left the process,
+		// and counting it would inflate the very amplification figure the
+		// snapshot exists to bound.
+		f.coord.RecordEmitted("have")
+		f.coord.RecordAnswered("have")
 		_ = f.conn.Fulfill([]Note{signed}, request.SeenOn)
 	}
 	return true
@@ -321,16 +366,24 @@ func (f *Fulfiller) OnFetch(request Note) bool {
 	if !ok {
 		return false
 	}
+	f.coord.RecordReceived("fetch")
 	handle := handleOf(request, fr.Handle)
-	if handle == "" || !f.serves(fr.From) {
+	if handle == "" {
+		f.coord.RecordDeclined("fetch-missing-handle")
+		return false
+	}
+	if !f.serves(fr.From) {
+		f.coord.RecordDeclined("trust-gate")
 		return false
 	}
 
 	held := f.heldNotes(fr.IDs)
 	if len(held) == 0 {
+		f.coord.RecordDeclined("nothing-held")
 		return false // nothing we can offer
 	}
 	if !f.claim(handle) {
+		f.coord.RecordDeclined("handle-already-claimed")
 		return false // already answered this handle
 	}
 	if !f.claimFetch(fetchKey(fr)) {
@@ -339,6 +392,7 @@ func (f *Fulfiller) OnFetch(request Note) bool {
 		// handle and a new event id each time, which the claim above
 		// cannot see. Already served; the publish stays one. (Ticket 03,
 		// finding RL-S 7.)
+		f.coord.RecordDeclined("already-served")
 		return false
 	}
 
@@ -349,6 +403,7 @@ func (f *Fulfiller) OnFetch(request Note) bool {
 	prefer, servable := f.serveTransport(fr.Transports, targets)
 	if !servable {
 		// We hold the content but cannot carry any requested transport: negotiate.
+		f.coord.RecordDeclined("transport-unsupported")
 		f.rejectFetch(handle, request.SeenOn)
 		return false
 	}
@@ -356,6 +411,7 @@ func (f *Fulfiller) OnFetch(request Note) bool {
 	// Jitter, then re-check the cap: peers that claimed during our wait back us off.
 	f.sleep(f.jitter())
 	if f.markerCount(handle) >= f.MaxFulfillers {
+		f.coord.RecordDeclined("fulfiller-cap")
 		return false
 	}
 
@@ -363,6 +419,8 @@ func (f *Fulfiller) OnFetch(request Note) bool {
 	// it, then deliver the originals verbatim over the chosen transport.
 	marker := FulfillmentMarker{Request: handle}.ToNote(f.self)
 	if signed, ok := f.signEmit(marker); ok {
+		f.coord.RecordEmitted("marker")
+		f.coord.RecordAnswered("marker")
 		_ = f.conn.Fulfill([]Note{signed}, request.SeenOn)
 	}
 	if err := f.conn.FulfillOn(held, targets, prefer); err != nil {
@@ -373,8 +431,10 @@ func (f *Fulfiller) OnFetch(request Note) bool {
 		// sent: this fulfiller tried and failed, and the requester's
 		// own cap/timeout machinery owns the recovery, same as a
 		// crash mid-delivery would.
+		f.coord.RecordDeclined("delivery-failed")
 		return false
 	}
+	f.coord.RecordServed(fr.From, len(held))
 	// The ledger row (ticket 05): one record per delivered fetch, naming
 	// the served ids. The delivery is matched to a want by construction
 	// — OnFetch only runs on requests peers published — so this is the
@@ -396,6 +456,7 @@ func (f *Fulfiller) RecordMarker(note Note) {
 	if !ok {
 		return
 	}
+	f.coord.RecordReceived("marker")
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	st := f.mkStateLocked(m.Request)
@@ -412,6 +473,7 @@ func (f *Fulfiller) RecordHave(note Note) {
 	if !ok {
 		return
 	}
+	f.coord.RecordReceived("have")
 	f.recordHave(h.Request, h.IDs)
 }
 
@@ -422,6 +484,7 @@ func (f *Fulfiller) RecordReject(note Note) {
 	if !ok {
 		return
 	}
+	f.coord.RecordReceived("reject")
 	f.mu.Lock()
 	f.mkStateLocked(r.Request).rejected = true
 	f.mu.Unlock()
@@ -475,6 +538,8 @@ func (f *Fulfiller) rejectFetch(handle string, seenOn []string) {
 	}
 	reject := FetchReject{Request: handle, Supported: f.usableTransports()}.ToNote(f.self)
 	if signed, ok := f.signEmit(reject); ok {
+		f.coord.RecordEmitted("reject")
+		f.coord.RecordAnswered("reject")
 		_ = f.conn.Fulfill([]Note{signed}, seenOn)
 	}
 }

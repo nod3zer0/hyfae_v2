@@ -1,0 +1,94 @@
+package main
+
+// netstate_host.go — the read side of the coordination snapshot
+// (relays-as-trackers ticket 08): `net.state`, answered from the one
+// NetState this init cycle built.
+//
+// The ticket named this read `hy_net_state()`. That is not how this ABI
+// works: the C surface is a fixed seven symbols (main.go:24-83) and every
+// read rides the `hy_send_json` module/operation envelope — adding an export
+// per read would mean re-shipping the Dart FFI bindings for each new panel.
+// So the read is an operation, which is what the diagnostics screen calls
+// anyway, and the deviation is recorded on the ticket.
+//
+// Registered as its own host module in the suggesthost/relayhost idiom
+// because the snapshot spans three modules (rendezvous, the relay module, and
+// the network layer's fulfiller/backfill, which are not modules at all): no
+// existing module may claim the others' figures, and the spec's Code-shape
+// rule says this counting lives in one place.
+//
+// On demand only. There is deliberately no ticker here and no re-emission on
+// change: a periodic dump of the same struct is log spam in a simulation and
+// flake bait in a test, and the screen polls when it is open.
+
+import (
+	"context"
+	"time"
+
+	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
+)
+
+// netStateHost is the module carrying the net.state op.
+type netStateHost struct{}
+
+func (netStateHost) HyfaeModule() module.ModuleInfo {
+	return module.ModuleInfo{ID: "net", New: func() module.Module { return netStateHost{} }}
+}
+
+func (netStateHost) Operations() []module.Operation {
+	return []module.Operation{
+		module.Op("state", handleNetState),
+	}
+}
+
+// handleNetState answers with the live snapshot. A node booted without the
+// network layer (a build where the publisher never ran) answers the empty
+// snapshot rather than an error: the screen renders an empty panel, which is
+// a true statement, instead of an error banner over a working app.
+func handleNetState(ctx context.Context, _ struct{}) (network.CoordSnapshot, error) {
+	return netState.Snapshot(ctx), nil
+}
+
+// storeIndexReader is the durability half of the Indexing panel: what the
+// store, rather than the live view, knows. It exists here rather than in
+// pkg/v3/network because that package sits below the store in every
+// production build, and a diagnostics read is no reason to invert that.
+type storeIndexReader struct {
+	store repository.Store
+}
+
+// ReadIndexing counts the NIP-65 directory. One read of every row, which is
+// acceptable because the op is on-demand (see the header): a screen that is
+// open polls, a simulation exports per turn, and nothing ticks.
+//
+// Two fields the ticket asked for stay unanswered, each for the same reason —
+// the read does not exist yet and an invented number is worse than an absent
+// one:
+//
+//   - NewestListAgeSeconds stays -1 (unknown). The newest edition's stamp
+//     lives in node_relay_list_versions, which NodeRelayListRepository does
+//     not expose; answering it needs a query, and a query in the generated
+//     layer is its own change.
+//   - HeldAuthors stays 0. The ticket's definition is "authors with ≥1 held
+//     item" (SeenOn coverage), which is a distinct-author count over the note
+//     table — also not a read today.
+//
+// Both are recorded on the ticket as follow-ups rather than approximated from
+// the live view, which knows only about relays we are currently touching.
+func (r storeIndexReader) ReadIndexing(ctx context.Context, now time.Time) (network.IndexingPanel, error) {
+	rows, err := r.store.NodeRelayLists().ListAll(ctx)
+	if err != nil {
+		return network.IndexingPanel{}, err
+	}
+	holders := make(map[string]struct{}, len(rows))
+	for _, row := range rows {
+		holders[row.Pubkey] = struct{}{}
+	}
+	return network.IndexingPanel{
+		NodeRelayRows:        len(rows),
+		NodeRelayHolders:     len(holders),
+		NewestListAgeSeconds: -1,
+	}, nil
+}
