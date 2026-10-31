@@ -146,10 +146,27 @@ Landed so far (2026-10-31): design item 1 and the `net.state` sink —
 module's `state` op (`cmd/hyfae_ffi/netstate_host.go`, wired by
 `wireCoordinationTelemetry` in `wire_coordination.go`).
 
-Still open on this ticket, deliberately left as separate units of work: the
-hyfsim per-turn JSONL export, `log_sink_debug.go` with the `verboseLogging`
-switch and the containment/release-posture tests, and the Flutter Network
-panel (which the ticket already defers to after ticket 03).
+Still open on this ticket, deliberately left as separate units of work:
+`log_sink_debug.go` with the `verboseLogging` switch and the
+containment/release-posture tests, and the Flutter Network panel (which the
+ticket already defers to after ticket 03).
+
+**The sim export landed next** (same day): `pkg/hyfsim/netstate.go` appends
+`<runDir>/netstate.jsonl`, one line per persona per snapshot —
+`{turn, persona, pubkey, state}` where `state` is the same
+`network.CoordSnapshot`. Each relay-mode persona gets its own
+`network.NetState` in `standSimCatchup` (installed on that persona's Backfill
+and Fulfiller, which is where the two reporting components stand), and
+`writeSnapshot` drives the append, so the file shares the snapshot cadence.
+
+Deviation, with the arithmetic: the ticket said *per turn*. The counters are
+cumulative, so a window's spend is a subtraction between two rows and the
+coarser grid loses nothing, while 5 342 turns × 25 personas would put ~130k
+copies of this struct (tens of MB) in the run dir for no extra information.
+`--snapshot-every` is the knob for a run that needs finer resolution. A run
+whose personas never stood the catchup legs (fake wire, `--no-backfill`)
+writes **no file at all** — absence must stay distinguishable from "stood and
+counted nothing".
 
 Four departures, each with the reason.
 

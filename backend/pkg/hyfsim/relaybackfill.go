@@ -164,6 +164,9 @@ type simCatchup struct {
 	backfill  *network.Backfill
 	fulfiller *network.Fulfiller
 	sub       *network.Subscriber
+	// netState is the per-persona coordination snapshot (ticket 08), built
+	// here because this is where the two components that report to it stand.
+	netState *network.NetState
 }
 
 // standSimCatchup mirrors startBackfill's composition for one relay-mode
@@ -224,7 +227,17 @@ func standSimCatchup(ingest *simIngest, stack *relayStack, store repository.Stor
 		_ = b.Stop()
 		return nil, fmt.Errorf("hyfsim: persona %s: start wantlist subscriber: %w", self[:8], err)
 	}
-	return &simCatchup{backfill: b, fulfiller: ful, sub: sub}, nil
+	// The snapshot this persona exports (ticket 08). Built over the same
+	// view/conn the two legs use, and pointed at the backfill, so one read
+	// answers "what is this node reading, serving and waiting for" — the
+	// figures the run asserts on are these fields, not a recount of
+	// events.jsonl.
+	state := network.NewNetState(stack.view, stack.conn)
+	b.SetCoordRecorder(state)
+	ful.SetCoordRecorder(state)
+	state.SetBackfill(b)
+
+	return &simCatchup{backfill: b, fulfiller: ful, sub: sub, netState: state}, nil
 }
 
 // stop tears the machinery down in start-reverse order: no new requests

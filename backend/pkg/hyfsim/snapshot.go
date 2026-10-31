@@ -33,8 +33,8 @@ func (d *Driver) writeSnapshot(ctx context.Context) error {
 		// over (ADR 0033); absent means the default recency feed — the
 		// persona had no tag history yet. FeedTopIds across personas
 		// with the same ComposedTag are the byte-identical check.
-		ComposedTag string `json:"composedTag,omitempty"`
-		TrustTop       map[string]float64 `json:"trustTop,omitempty"`
+		ComposedTag string             `json:"composedTag,omitempty"`
+		TrustTop    map[string]float64 `json:"trustTop,omitempty"`
 		// PeerTrust is the accepted trust-share material (ADR 0028):
 		// what the persona's network rates whom. Nonzero senders and
 		// targets is the observable that follow-edge propagation is
@@ -112,6 +112,12 @@ func (d *Driver) writeSnapshot(ctx context.Context) error {
 	}
 	if err := os.Rename(tmp, path); err != nil {
 		return fmt.Errorf("hyfsim: commit snapshot: %w", err)
+	}
+	// The coordination panels ride the same cadence (ticket 08): the morning
+	// report and ticket 07's budget assertions read netstate.jsonl beside the
+	// per-snapshot JSON files rather than inventing their own counting.
+	if err := d.appendNetState(snap.Turn); err != nil {
+		return err
 	}
 	_ = d.log.Append(Event{Kind: EventSnapshot, Turn: snap.Turn, Detail: mustJSON(path)})
 	return nil

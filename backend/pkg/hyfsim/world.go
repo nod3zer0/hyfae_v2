@@ -320,6 +320,7 @@ func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork
 	// stack's conn/queue, so they stand after the pump and stop before
 	// it — no sweep mid-query when the subscriptions go away.
 	var stopNet func()
+	var netState *network.NetState
 	if stack != nil {
 		ingest, pumpStop := startSimPump(eng, stack, followMod, id.Signer.Pubkey())
 		var catchup *simCatchup
@@ -332,6 +333,9 @@ func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork
 				store.Close()
 				return nil, err
 			}
+		}
+		if catchup != nil {
+			netState = catchup.netState
 		}
 		stopNet = func() {
 			if catchup != nil {
@@ -354,6 +358,7 @@ func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork
 		stack:     stack,
 		home:      home,
 		stopNet:   stopNet,
+		netState:  netState,
 	}, nil
 }
 

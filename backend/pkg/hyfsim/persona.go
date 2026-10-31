@@ -44,6 +44,13 @@ type Persona struct {
 	home    network.Relay
 	stopNet func()
 
+	// netState is this persona's coordination recorder and snapshot source
+	// (relays-as-trackers ticket 08): the same object the sim's Backfill and
+	// Fulfiller report into, exported per snapshot to netstate.jsonl so a
+	// budget assertion reads a field instead of re-counting the wire. Nil on
+	// the fake wire and for --no-backfill, where the legs never stood.
+	netState *network.NetState
+
 	// card is the persona's system-prompt material (traits, stances),
 	// fixed at config load.
 	card string
