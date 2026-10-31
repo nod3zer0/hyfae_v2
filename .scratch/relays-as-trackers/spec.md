@@ -50,6 +50,7 @@ Each was a real fork; the owner picked. Tickets carry the detail.
 | 10 | Observability | **New ticket 08**: one `CoordSnapshot` struct as the single source of truth, exported to slog, to hyfsim per turn (so ticket 07's counters and the human view cannot drift), read over FFI, and rendered under `Settings → Diagnostics → Network`. |
 | 11 | Verbose diagnostics | **Attrs may ride — but only in a build that can't ship.** `hyfdebug` build tag compiles the passthrough plus a runtime `verboseLogging` switch (off at boot, always, including in dev builds); release builds contain no passthrough code at all. Hard walls in ticket 08 §Verbose. |
 | 12 | Code shape | Adopted as a binding spec section (below). |
+| 13 | Publishing the user's relay URLs | **Intended from the beginning; the silence was the bug** (owner, 2026-10-31, while ticket 01 was being built). A kind-10002 is public by construction — that is what makes a node findable — so no opt-in gate and no confirmation dialog was added. What the user should be able to see is *what is being advertised and how old it is*, which is ticket 08's Indexing panel, not a new prompt. |
 
 ## Code shape (binding; deviation needs a comment saying why)
 

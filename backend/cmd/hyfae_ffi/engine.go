@@ -519,6 +519,13 @@ func InitEngine(configJSON string) error {
 	// Events observed between the old subscription's cancel and the new
 	// one's dial are simply missed, the same gap a relay outage leaves.
 	relayMod.OnPinsChanged(func() { replanNetPump() })
+	// ... and the same pin set is what this node advertises (relays-as-
+	// trackers ticket 01): until now the kind-10002 flow was one-way —
+	// every peer's list was ingested into nodeRelays and ours never
+	// existed, so no peer could learn where our own notes live. The
+	// debounce, the dedupe and the revocation rule all live in the module
+	// (rendezvous/relaylist_publish.go); this is the one listener.
+	wireOwnRelayList(relayMod, rendezvousMod)
 	// The pump's follow hook: the posts sub's authors set is read at
 	// subscribe time, so a follow change has to re-plan it — the same
 	// replan, the same reasons (a listener body that only ever fires
@@ -2068,7 +2075,7 @@ func fireProfileFetch(e *v3engine.Engine, errFormat string) {
 
 // backfill reads, and its state hook rebuilds the current state
 // events from the live module instances (follow list, profile,
-// watermark) rather than any stored raw: those kinds are
+// watermark, own relay list) rather than any stored raw: those kinds are
 // replaceable, and the builder path signs the *current* edition, so a
 // re-push always carries freshest-or-equal content to whatever the
 // wiped relay lost. Best-effort and logged throughout, per the
@@ -2090,6 +2097,13 @@ func startRelayRobustness(self string, store repository.Store,
 			revisions = append(revisions, network.NoteFromEvent(evt))
 		}
 		if note, err := rendezvousMod.CurrentWatermark(context.Background()); err == nil {
+			revisions = append(revisions, note)
+		}
+		// Our own relay list too (relays-as-trackers ticket 01): a wiped
+		// relay loses the directory entry that says where to find us, and
+		// the builder signs the current edition fresh, so the re-push
+		// cannot resurrect a set the user has since changed.
+		if note, ok := rendezvousMod.CurrentRelayList(context.Background()); ok {
 			revisions = append(revisions, note)
 		}
 		return revisions

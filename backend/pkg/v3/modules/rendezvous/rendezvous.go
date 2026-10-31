@@ -32,6 +32,7 @@ import (
 	"math"
 	"sort"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/nbd-wtf/go-nostr"
@@ -93,6 +94,19 @@ type Rendezvous struct {
 	// signer signs the author-side watermark event; nil disables
 	// publication (the op errors).
 	signer network.SignerOfEvents
+
+	// Own relay-list publication state (relays-as-trackers ticket 01).
+	// relayListQueued is the canonical body of the last kind-10002 handed
+	// to the delivery queue this session — the dedupe record, so relay-set
+	// churn that lands back on the same set publishes nothing — and
+	// relayListQueuedAt when that happened (zero ⇒ never, which is also
+	// what tells a revocation from silence). relayListTrigger is Run's
+	// one-slot debounce signal. relayListMu guards the two records: the
+	// publish op and Run's leg both write them.
+	relayListMu       sync.Mutex
+	relayListQueued   string
+	relayListQueuedAt time.Time
+	relayListTrigger  chan struct{}
 }
 
 func init() {
@@ -180,7 +194,77 @@ func (r *Rendezvous) Provision(ctx module.Context) error {
 			}
 		}
 	}
+	// Self's half of that seeding is NOT done here, though the local relay
+	// config is its only legitimate writer (relays-as-trackers ticket 01):
+	// Provision runs in module order, and the relay module's own Provision
+	// is what canonicalises the stored URLs and pins them, so a read here
+	// would race that repair and could advertise a row the relay module is
+	// about to heal or reject. Run — where the seed happens — is the phase
+	// the engine guarantees every module has finished booting in.
+	//
+	// The reason the seed exists at all: ingestRelayList skips self's
+	// echoes precisely because this entry has one local writer, and that
+	// writer never wrote, so OutboxRelays(self) was empty in every
+	// production boot (only the simulation ever set it) and the map could
+	// describe everyone's archive home but our own.
+	//
+	// The relay-list leg of Run's debounce machinery, created here rather
+	// than in the module's constructor because the FFI root builds the
+	// module struct literally (module.Register's New does too), so a
+	// field-only default would be nil in production. RelayListChanged
+	// tolerates the nil window before this point: its send is
+	// non-blocking, so an early pin change is simply folded into the boot
+	// publish Run fires on its first pass.
+	if r.relayListTrigger == nil {
+		r.relayListTrigger = make(chan struct{}, 1)
+	}
 	return nil
+}
+
+// seedOwnRelayList writes self's effective relay set into the view as the
+// relay list it advertises, so the planner's "always: the author's own
+// outbox" leg has something to add and GetHistoricalRelays can name our
+// own archive's home. Same role mapping the wire uses, so the view and the
+// published 10002 can never disagree.
+//
+// The address matters as much as the ID: rankEndpoints hands each candidate
+// to bestEndpoint, which accepts a relay only if it carries an address on a
+// usable transport, and it marks the ID seen *before* that check — so an
+// address-less entry does not merely fail to plan, it also shadows the
+// pinned copy of the same relay that appears later in the candidate list
+// (measured: the outbox leg returns an empty plan). A self list built from
+// bare IDs would therefore have removed the user's own relay from every
+// publish plan, which is the opposite of what ticket 01 is for. The address
+// is spelled the way the relay module spells its own pins.
+//
+// An empty set is written as an empty list rather than skipped: after the
+// user's last pin goes away, the view saying "self publishes nowhere" is
+// the same true statement the wire now carries as a revocation.
+func (r *Rendezvous) seedOwnRelayList(relays []repository.AdvertisedRelay) {
+	if r.view == nil || r.self == "" {
+		return
+	}
+	viewRelays := make([]network.Relay, len(relays))
+	for i, relay := range relays {
+		viewRelays[i] = network.Relay{
+			ID:        relay.RelayID,
+			Addresses: []network.Address{{Transport: network.TransportWSS, Addr: relay.RelayID}},
+			Type:      relayListRoleToRelayType(relay.Role),
+		}
+	}
+	r.view.SetRelayList(r.self, viewRelays)
+}
+
+// syncOwnRelayListView re-reads the effective set and mirrors it into the
+// view. The single line both Run (at boot) and a publish (on a change)
+// share, so "what the planner thinks we own" and "what we advertise" are
+// the same read of the same table, never two sources that can drift.
+func (r *Rendezvous) syncOwnRelayListView(ctx context.Context) {
+	relays, err := r.ownAdvertisedRelays(ctx)
+	if err != nil {
+		return // a store read failure leaves the last known truth in place
+	}
+	r.seedOwnRelayList(relays)
 }
 
 // Validate rejects an engine whose FFI root forgot the host handles.
@@ -625,6 +709,7 @@ func (r *Rendezvous) Operations() []module.Operation {
 			return r.handleGraph(ctx)
 		}),
 		module.Op("relayList.fetch", r.handleRelayListFetch),
+		module.Op("relayList.publish", r.handleRelayListPublish),
 	}
 }
 
@@ -795,13 +880,34 @@ var WatermarkCadence = 24 * time.Hour
 // best-effort throughout: a failure (an offline week, a store error)
 // logs through the return value the engine reports and retries the
 // next cadence, never blocks anything.
+//
+// Two legs share the loop: the watermark cadence above, and the own
+// relay-list debounce (relays-as-trackers ticket 01 — a module has one
+// worker, so a second background goroutine would need its own lifetime
+// story for no gain). Run's first pass arms the relay-list deadline with
+// no window at all: a node advertises itself as its first act, and from
+// then on every relay-set change coalesces into at most one kind-10002 per
+// RelayListPublishDebounce.
 func (r *Rendezvous) Run(ctx context.Context) error {
 	cadence := WatermarkCadence
-	t := time.NewTimer(0) // fire once at boot
+	debounce := RelayListPublishDebounce // read once, Rating's race-free rule
+	t := time.NewTimer(0)                // fire once at boot
 	defer t.Stop()
+	// Self's relay list, mirrored into the view before anything can plan
+	// against it. Here and not in Provision because Run is the phase the
+	// engine guarantees every other module — the relay module included,
+	// which is the one that canonicalises and pins these URLs — has fully
+	// booted (see Provision's note on this seed).
+	r.syncOwnRelayListView(ctx)
+	relayListsDone := make(chan struct{})
+	go func() {
+		defer close(relayListsDone)
+		r.runRelayListLeg(ctx, debounce)
+	}()
 	for {
 		select {
 		case <-ctx.Done():
+			<-relayListsDone
 			return nil
 		case <-t.C:
 			// A failure (a quiet week's zero counts, a store error)
@@ -935,27 +1041,11 @@ func (r *Rendezvous) ingestRelayList(ctx context.Context, evt *nostr.Event) erro
 	if evt.PubKey == r.self {
 		return nil
 	}
-	relays := make([]repository.AdvertisedRelay, 0, len(evt.Tags))
-	for _, tag := range evt.Tags {
-		if len(tag) < 2 || tag[0] != "r" {
-			continue
-		}
-		url := tag[1]
-		if !nostr.IsValidRelayURL(url) {
-			continue
-		}
-		url = nostr.NormalizeURL(url)
-		role := repository.RelayListRoleBoth
-		if len(tag) >= 3 {
-			switch tag[2] {
-			case "read":
-				role = repository.RelayListRoleInbox
-			case "write":
-				role = repository.RelayListRoleOutbox
-			}
-		}
-		relays = append(relays, repository.AdvertisedRelay{RelayID: url, Role: role})
-	}
+	// parseRelayListTags is the same walk our own publisher builds its
+	// tags with (relays-as-trackers ticket 01 keeps the pair together for
+	// exactly that reason: builder and parser round-trip, so a published
+	// list can never be a shape this node would refuse to ingest).
+	relays := parseRelayListTags(evt.Tags)
 	if r.nodeRelays != nil {
 		if err := r.nodeRelays.ReplaceAll(ctx, evt.PubKey, relays, evt.CreatedAt.Time().Unix()); err != nil {
 			return fmt.Errorf("rendezvous: store relay list of %s: %w", evt.PubKey, err)

@@ -1,0 +1,512 @@
+package rendezvous
+
+// Own NIP-65 relay-list publication (relays-as-trackers ticket 01).
+//
+// The module has always been the read half of kind-10002: ingestRelayList
+// parses every peer's list into nodeRelays and the view, coverage.get reads
+// it, convergence plans against it. Nothing ever published our own, so the
+// directory was one-way free-riding — our posts reach relays (Publish's
+// plan, pins and bootstrap seeds both), while no peer can learn that they
+// live there. Two consequences the spec names: a fulfiller answering "where
+// is X" (ticket 02) has nothing to refer to for us, and network-map-v2's
+// cold corner (relay.go's GetPublishRelays comment) stays cold for a fresh
+// identity because our own OutboxRelays(self) is empty — the view's self
+// entry has exactly one writer, the local relay config, and until this file
+// that writer never wrote.
+//
+// What we advertise is the pin set, and only the pin set. A pin is the
+// user saying "this relay is mine" (CONTEXT.md's "Pinned relay", and
+// GetPublishRelays' own words), which is what NIP-65 asks for; the
+// bootstrap seeds are RelayTemp — "opportunistic / discovery only", other
+// operators' boxes that convergence may drop — and advertising them as
+// ours would sell a retention promise we do not make. A node with no pins
+// therefore publishes nothing, which is the honest answer to "which relays
+// are yours", and ticket 02 refers from SeenOn provenance instead.
+//
+// The wire shape stays NIP-65-plain on purpose: empty content, relays in
+// r tags, every tag carrying a read or write marker (relayListRoleForType
+// explains why an unclassified pin claims the write role rather than the
+// NIP-65 unmarked "both"). Our coordination kinds carry JSON in content; this one
+// does not, because any standard client must be able to read it — and
+// because ingestRelayList reads tags only, builder and parser are the same
+// shape by construction (parseRelayListTags is shared, and
+// relaylist_publish_test.go round-trips through it).
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/nbd-wtf/go-nostr"
+
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
+)
+
+// RelayListPublishDebounce is how long a burst of relay-set changes is
+// coalesced before one kind-10002 goes out. The relay module fires
+// OnPinsChanged on every successful add and remove, and a user tidying
+// five relays is five signals for one list — without coalescing, editing
+// relay settings is a publish storm (doctrine 3 of the spec). Like
+// WatermarkCadence and Rating's TrustShareDebounce this is a package-level
+// var, never mutated in production, so a test can shrink it before the
+// engine is constructed and Run's single read stays race-free.
+var RelayListPublishDebounce = 5 * time.Minute
+
+// RelayListReconcileCadence is how often the leg re-reads the effective
+// set and compares it against what is already queued, publishing only on
+// a difference. It exists because relay.OnPinsChanged — the only signal
+// this module is offered — fires on add and remove, while two other ops
+// change what we advertise: relay.set_type flips a relay's read/write
+// role, and relay.set_enabled removes it from the list entirely. Watching
+// the one signal the host gives would leave the published list a
+// generation behind on both. The reconcile pass costs one store read and
+// one string compare per cadence, and emits nothing when nothing changed,
+// so it adds no traffic to satisfy a correctness rule. Same
+// test-shrinkable-var rule as the debounce.
+var RelayListReconcileCadence = 15 * time.Minute
+
+// RelayListPublishResponse reports one publish attempt.
+type RelayListPublishResponse struct {
+	// Published is true when a signed edition entered the delivery queue.
+	// A false here is not a failure: it means the effective set matches
+	// what is already queued (the dedupe), and the op answers "nothing to
+	// do" rather than pretending to publish.
+	Published bool `json:"published"`
+	// Relays are the URLs the current edition advertises, URL-ordered —
+	// empty when nothing is advertised.
+	Relays []string `json:"relays"`
+}
+
+// ownAdvertisedRelays reads the effective set this node advertises: every
+// persisted pin, minus every relay the user switched off (either store
+// verdict — the row's own flag, or the view's, since a disable for a relay
+// pinned in this session has not necessarily been written back to the row
+// we just read), minus anything that fails the same URL validity test our
+// own ingest applies. Role comes from the user's classification, with the
+// one deviation relayListRoleForType documents: a relay they never
+// classified advertises as write rather than as NIP-65's unmarked "both".
+//
+// The read is the persisted table rather than the view's pinned set on
+// purpose: Provision canonicalises and heals stored URLs before pinning,
+// so the table is the one copy that is both durable and already repaired,
+// and a relay pinned in the view whose row failed validation must not be
+// advertised from a URL the dialer will refuse.
+func (r *Rendezvous) ownAdvertisedRelays(ctx context.Context) ([]repository.AdvertisedRelay, error) {
+	if r.relayRepo == nil {
+		return nil, nil // a store-less host owns no relay rows to advertise
+	}
+	rows, err := r.relayRepo.List(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("rendezvous: read own relay set: %w", err)
+	}
+	advertised := make([]repository.AdvertisedRelay, 0, len(rows))
+	for _, row := range rows {
+		if row.UserDisabled {
+			continue
+		}
+		if r.view != nil && r.view.IsUserDisabled(row.URL) {
+			continue
+		}
+		if !nostr.IsValidRelayURL(row.URL) {
+			continue // same rule ingestRelayList applies to a peer's tag
+		}
+		advertised = append(advertised, repository.AdvertisedRelay{
+			RelayID: nostr.NormalizeURL(row.URL),
+			Role:    relayListRoleForType(row.RelayType),
+		})
+	}
+	sort.Slice(advertised, func(i, j int) bool { return advertised[i].RelayID < advertised[j].RelayID })
+	return advertised, nil
+}
+
+// relayListRoleForType maps the user's own classification onto the NIP-65
+// role we advertise. inbox and outbox are the user's words, passed through.
+// An unclassified ("general") pin advertises as OUTBOX, not as unmarked,
+// for two reasons that point the same way:
+//
+//   - it is what this node actually does with the relay. GetPublishRelays
+//     adds every pin to every note's write plan, so "I write here" is a
+//     true statement about a pin whatever its classification says, while
+//     "I only read here" is not; and
+//   - the network layer has no "both" bucket — relayListRoleToRelayType
+//     degrades an unmarked entry to RelayUnknown, so emitting no marker
+//     would leave a peer's OutboxRelays(us) empty and their historical
+//     planner unable to name the relay our archive lives on. The NIP-65
+//     no-marker default and this tree's own type model disagree, and the
+//     marker is where the disagreement gets resolved in our client's
+//     favour.
+//
+// The user who did classify a relay as inbox is not overridden: that is a
+// deliberate "read here, don't send me someone else's content".
+//
+// What the default branch covers, checked rather than assumed: relay.add's
+// parseType accepts general|inbox|outbox and maps general (and an omitted
+// type) to RelayUnknown, so an unclassified pin is the ordinary case a
+// default branch exists for; a RelayTemp row cannot be created by anything
+// in this tree — parseType rejects "temp", and the temp relays that do exist
+// are the in-memory bootstrap seeds, never rows in the relay table — but a
+// hand-set row would land here, and outbox is the right answer for it too,
+// because the view entry's type decides whether OutboxRelays(us) names the
+// relay at all: relayListRoleToRelayType fixes that type, and both
+// GetHistoricalRelays (which drops RelayTemp entries outright) and
+// GetOptimalRelays' GraphScoped leg build "where my own archive lives" from
+// an outbox-typed list.
+func relayListRoleForType(t network.RelayType) repository.RelayListRole {
+	switch t {
+	case network.RelayInbox:
+		return repository.RelayListRoleInbox
+	default: // RelayOutbox, RelayUnknown, and any type added later
+		return repository.RelayListRoleOutbox
+	}
+}
+
+// relayListRTags renders the set as NIP-65 r tags: one per relay, the
+// read/write marker only where the role says less than "both" (an
+// unmarked r tag IS "both" on the wire, so emitting one would be a second
+// spelling of the same fact).
+//
+// The unmarked branch is not reachable from today's builder —
+// relayListRoleForType maps every RelayType onto inbox or outbox — but it
+// is spelled out rather than left to a missing case, because the failure
+// mode of a switch that forgets a role is a silently dropped tag, i.e. a
+// relay we own and do not advertise.
+func relayListRTags(relays []repository.AdvertisedRelay) nostr.Tags {
+	tags := make(nostr.Tags, 0, len(relays))
+	for _, relay := range relays {
+		switch relay.Role {
+		case repository.RelayListRoleInbox:
+			tags = append(tags, nostr.Tag{"r", relay.RelayID, "read"})
+		case repository.RelayListRoleOutbox:
+			tags = append(tags, nostr.Tag{"r", relay.RelayID, "write"})
+		default:
+			tags = append(tags, nostr.Tag{"r", relay.RelayID})
+		}
+	}
+	return tags
+}
+
+// parseRelayListTags is ingestRelayList's tag walk, extracted so the
+// builder above and the parser below cannot drift: the ticket's
+// conformance check is builder → this function → the input set, which only
+// means something if production ingest runs the same code.
+func parseRelayListTags(tags nostr.Tags) []repository.AdvertisedRelay {
+	relays := make([]repository.AdvertisedRelay, 0, len(tags))
+	for _, tag := range tags {
+		if len(tag) < 2 || tag[0] != "r" {
+			continue
+		}
+		url := tag[1]
+		if !nostr.IsValidRelayURL(url) {
+			continue
+		}
+		url = nostr.NormalizeURL(url)
+		role := repository.RelayListRoleBoth
+		if len(tag) >= 3 {
+			switch tag[2] {
+			case "read":
+				role = repository.RelayListRoleInbox
+			case "write":
+				role = repository.RelayListRoleOutbox
+			}
+		}
+		relays = append(relays, repository.AdvertisedRelay{RelayID: url, Role: role})
+	}
+	return relays
+}
+
+// relayListBody is the canonical string of a set — what the dedupe
+// compares. Role travels with the URL because a set whose only change is
+// "this relay is now write-only" IS a change the network must learn.
+func relayListBody(relays []repository.AdvertisedRelay) string {
+	parts := make([]string, 0, len(relays))
+	for _, relay := range relays {
+		parts = append(parts, string(relay.Role)+"|"+relay.RelayID)
+	}
+	return strings.Join(parts, ";")
+}
+
+// buildOwnRelayList reads the effective set and signs the current edition
+// — the shared body of the publish op, Run's debounce leg, and the
+// redelivery state hook (which re-pushes it beside the profile, follow
+// list and watermark, the same replaceable-state reasoning: the builder
+// signs the *current* edition, so a re-push always carries
+// freshest-or-equal content to whatever a wiped relay lost).
+//
+// An empty set signs nothing unless a non-empty edition was already
+// queued, in which case the empty edition is that list's revocation:
+// peers' ingest applies our list as a guarded whole replacement, so the
+// only way to stop them referring a departed relay is to say so. A first
+// generation with no pins stays silent instead — silence and revocation
+// look the same on the wire and mean different things.
+func (r *Rendezvous) buildOwnRelayList(ctx context.Context) ([]repository.AdvertisedRelay, network.Note, error) {
+	if r.self == "" {
+		return nil, network.Note{}, fmt.Errorf("rendezvous: no identity configured")
+	}
+	if r.signer == nil {
+		return nil, network.Note{}, fmt.Errorf("rendezvous: no signer configured")
+	}
+	relays, err := r.ownAdvertisedRelays(ctx)
+	if err != nil {
+		return nil, network.Note{}, err
+	}
+	queued := r.queuedRelayListBody()
+	if len(relays) == 0 && queued == "" {
+		return relays, network.Note{}, fmt.Errorf("rendezvous: no pinned relays to advertise")
+	}
+
+	at := time.Now()
+	evt := nostr.Event{
+		PubKey:    r.self,
+		Kind:      KindRelayList,
+		Content:   "", // NIP-65: the relays are the r tags, not the content
+		CreatedAt: nostr.Timestamp(at.Unix()),
+		Tags:      relayListRTags(relays),
+	}
+	if err := r.signer.Sign(&evt); err != nil {
+		return relays, network.Note{}, fmt.Errorf("rendezvous: sign relay list: %w", err)
+	}
+	// Signed events are re-marshaled into Raw rather than copied from the
+	// wire: a nostr event's signature is over its structured fields, so
+	// re-marshaled bytes verify identically (network.Watermark's own
+	// SignedNote rule, which wssConn.Publish depends on — it refuses a
+	// Raw-less note and would otherwise drop this event silently).
+	raw, err := json.Marshal(evt)
+	if err != nil {
+		return relays, network.Note{}, fmt.Errorf("rendezvous: marshal relay list: %w", err)
+	}
+	note := network.Note{
+		ID:        evt.ID,
+		Author:    social.Contact{Node: social.NewNode(r.self, "")},
+		Kind:      KindRelayList,
+		Timestamp: at,
+		Raw:       raw,
+	}
+	return relays, note, nil
+}
+
+// CurrentRelayList is the redelivery hook's shape (CurrentWatermark's
+// convention, including the bool instead of an error: a node with nothing
+// to advertise has no list to re-push, which is not an error worth a log
+// line every time a relay gets wiped).
+func (r *Rendezvous) CurrentRelayList(ctx context.Context) (network.Note, bool) {
+	_, note, err := r.buildOwnRelayList(ctx)
+	if err != nil {
+		return network.Note{}, false
+	}
+	return note, true
+}
+
+// handleRelayListPublish answers relayList.publish: the local decision on
+// this goroutine, the socket work on another. The split is the one every
+// publishing op here gives — the delivery queue's immediate attempt runs on
+// its caller's goroutine, and a relay-restricted host would blow the request
+// timeout after the local decision was already made — and it is why the
+// staging half below returns a note instead of sending one.
+func (r *Rendezvous) handleRelayListPublish(ctx context.Context, _ struct{}) (RelayListPublishResponse, error) {
+	relays, note, queued, err := r.stageRelayList(ctx)
+	if err != nil {
+		return RelayListPublishResponse{}, err
+	}
+	if queued {
+		go r.queue.Enqueue(note)
+	}
+	return RelayListPublishResponse{Published: queued, Relays: relayListURLs(relays)}, nil
+}
+
+// stageRelayList is the whole local decision the op and Run's leg share —
+// build, dedupe against the edition already queued, record, mirror the set
+// into the view — and it touches no socket, which is what lets the two
+// callers enqueue where each can afford to. The false-with-no-error return
+// is the dedupe firing, which the op reports as Published: false.
+//
+// Dedupe is deliberately on *queued* content, not delivered: the delivery
+// queue retries a failed publish on its own until MaxRetries/MaxAge, so a
+// set the queue is still trying to deliver is a set already in flight, and
+// re-signing it would only add an edition with a newer timestamp. A failure
+// before anything was recorded (no pins, no signer, a store error) needs no
+// rollback of its own — nothing was recorded.
+func (r *Rendezvous) stageRelayList(ctx context.Context) ([]repository.AdvertisedRelay, network.Note, bool, error) {
+	relays, note, err := r.buildOwnRelayList(ctx)
+	if err != nil {
+		return nil, network.Note{}, false, err
+	}
+	if !r.markRelayListQueued(relayListBody(relays)) {
+		return relays, network.Note{}, false, nil
+	}
+	if r.queue == nil { // Validate rejects this engine shape; the record must still not stick
+		r.rollbackRelayListQueue()
+		return relays, network.Note{}, false, fmt.Errorf("rendezvous: no delivery queue configured")
+	}
+	// The view follows the wire, on changes only: what the planner believes
+	// about our own relays and what peers are told are then one read of one
+	// table, applied at the same instant.
+	r.seedOwnRelayList(relays)
+	return relays, note, true, nil
+}
+
+// markRelayListQueued records body as in flight, reporting whether it was
+// a change (false ⇒ identical to what is already queued, publish nothing).
+func (r *Rendezvous) markRelayListQueued(body string) bool {
+	r.relayListMu.Lock()
+	defer r.relayListMu.Unlock()
+	if body == r.relayListQueued {
+		return false
+	}
+	r.relayListQueued = body
+	r.relayListQueuedAt = time.Now()
+	return true
+}
+
+// queuedRelayListBody reads the dedupe state (empty ⇒ nothing queued this
+// session, which is what distinguishes a revocation from silence).
+func (r *Rendezvous) queuedRelayListBody() string {
+	r.relayListMu.Lock()
+	defer r.relayListMu.Unlock()
+	return r.relayListQueued
+}
+
+// relayListChangedSinceQueue compares the effective set against the
+// edition already queued, including the one case a plain string compare
+// would miss: nothing queued and nothing to advertise is NOT a change
+// (silence must not look like a revocation waiting to fire every
+// cadence), while something queued and nothing to advertise is.
+func (r *Rendezvous) relayListChangedSinceQueue(ctx context.Context) bool {
+	relays, err := r.ownAdvertisedRelays(ctx)
+	if err != nil {
+		return false // a store read failure is not evidence of a change
+	}
+	queued := r.queuedRelayListBody()
+	if len(relays) == 0 {
+		return queued != ""
+	}
+	return relayListBody(relays) != queued
+}
+
+// RelayListChanged signals Run that this node's effective relay set
+// changed. The composition root registers it on relay.OnPinsChanged
+// (wire_coordination.go); a non-blocking send means a burst coalesces into
+// the debounce deadline Run already armed, exactly as Rating's
+// scheduleBroadcast does for trust shares. Safe before Run starts.
+func (r *Rendezvous) RelayListChanged() {
+	r.scheduleRelayListPublish()
+}
+
+// scheduleRelayListPublish is RelayListChanged's and Run's boot leg: one
+// buffered slot, dropped when one is already pending.
+func (r *Rendezvous) scheduleRelayListPublish() {
+	select {
+	case r.relayListTrigger <- struct{}{}:
+	default:
+	}
+}
+
+// runRelayListLeg is Run's half of the mechanism: a signal arms the debounce
+// deadline if none is armed (so a burst's later signals do not push the
+// deadline back and starve the publish), and the deadline's fire publishes.
+//
+// The deadline starts armed with no delay at all, so a node advertises itself
+// as its first act rather than one debounce window in — and, more load-bearing
+// than the ordering, so that the select's first pass always has somewhere to
+// go. Arm-on-first-signal in this same select would work too because the
+// trigger channel is buffered and created in Provision, but it would depend on
+// two facts three files away (the buffer size, and that no earlier send
+// occupies the slot) rather than on the zero timer visible here.
+//
+// Publish failures are best-effort in the module's own idiom — the watermark
+// leg skips and retries — and a skipped round is not a lost change: a failure
+// before the dedupe record is written (no pins, no signer, a store error)
+// leaves the effective set still differing from the record, which the next
+// signal or the next reconcile tick re-arms; a failure after the note reached
+// the queue is the queue's own retry business (10 attempts within 24h).
+func (r *Rendezvous) runRelayListLeg(ctx context.Context, debounce time.Duration) {
+	var timer *time.Timer
+	// One deferred cleanup for the leg's lifetime, not one per burst —
+	// Rating's Run documents the leak this avoids.
+	defer func() {
+		if timer != nil {
+			timer.Stop()
+		}
+	}()
+	armed := true
+	deadline := time.After(0) // the boot publish waits for no window
+	// A cadence of zero (or less) means "do not reconcile at all" rather
+	// than the panic time.NewTicker would raise: a test that wants only
+	// the debounce leg gets exactly that.
+	var reconcileC <-chan time.Time
+	if cadence := RelayListReconcileCadence; cadence > 0 {
+		reconcile := time.NewTicker(cadence)
+		defer reconcile.Stop()
+		reconcileC = reconcile.C
+	}
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-reconcileC:
+			// The signal the host does not offer, caught by comparison
+			// instead (see RelayListReconcileCadence).
+			if r.relayListChangedSinceQueue(ctx) {
+				r.scheduleRelayListPublish()
+			}
+		case <-r.relayListTrigger:
+			// Only an unarmed leg re-arms: a burst's later signals join the
+			// deadline already running instead of pushing it back.
+			if !armed {
+				armed = true
+				timer = time.NewTimer(debounce)
+				deadline = timer.C
+			}
+		case <-deadline:
+			armed = false
+			deadline = nil
+			timer = nil // already fired; nothing left to Stop
+			// This goroutine is off every request path, so it is the one
+			// that may block on the queue's immediate delivery attempt —
+			// the whole reason staging and enqueueing are separate calls.
+			// A failed build (no pins, no signer, a store error) skips this
+			// round and the next signal or cadence tick retries it, exactly
+			// as the watermark leg skips a failed round.
+			if _, note, queued, err := r.stageRelayList(ctx); err == nil && queued {
+				r.queue.Enqueue(note)
+			}
+		}
+	}
+}
+
+// rollbackRelayListQueue clears the dedupe record after a decision that
+// could not be honoured, so the next signal (or the next cadence tick)
+// retries it rather than treating the set as already in flight.
+func (r *Rendezvous) rollbackRelayListQueue() {
+	r.relayListMu.Lock()
+	defer r.relayListMu.Unlock()
+	r.relayListQueued = ""
+}
+
+// OwnRelayListState is the read side the diagnostics snapshot needs
+// (ticket 08): the set this node would advertise right now, and when the
+// current edition last entered the delivery queue (zero time ⇒ never this
+// session). Errors degrade to empty, matching the panel's rule that a
+// number it cannot read shows as unknown rather than zero.
+func (r *Rendezvous) OwnRelayListState(ctx context.Context) ([]repository.AdvertisedRelay, time.Time) {
+	relays, err := r.ownAdvertisedRelays(ctx)
+	if err != nil {
+		return nil, time.Time{}
+	}
+	r.relayListMu.Lock()
+	defer r.relayListMu.Unlock()
+	return relays, r.relayListQueuedAt
+}
+
+// relayListURLs projects a set onto its URLs for the op response.
+func relayListURLs(relays []repository.AdvertisedRelay) []string {
+	urls := make([]string, 0, len(relays))
+	for _, relay := range relays {
+		urls = append(urls, relay.RelayID)
+	}
+	return urls
+}

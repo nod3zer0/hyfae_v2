@@ -1412,6 +1412,19 @@ _None._
 |---|---|
 | `fetched` | `int` |
 
+### rendezvous.relayList.publish
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `published` | `bool` |
+| `relays` | `[]string` |
+
 ### rendezvous.wantlist.broadcast
 
 **Request**

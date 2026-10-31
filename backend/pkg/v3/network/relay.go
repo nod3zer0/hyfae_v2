@@ -165,7 +165,14 @@ func (r *Rendezvous) GetHistoricalRelays(filter Filter) []Endpoint {
 
 // GetPublishRelays returns the write-side endpoints a note must reach:
 //
-//   - the author's own outbox so followers discover it — always, post or reply;
+//   - the author's own outbox so followers discover it — always, post or
+//     reply. For self that list is no longer empty at day zero: the
+//     rendezvous module seeds it from the local relay config at boot and
+//     publishes it as our kind:10002 (relays-as-trackers ticket 01), which
+//     is the closure of the cold corner the pin bullet below describes. A
+//     node with no pins is still the corner case — it owns no relay to
+//     advertise, so its first post reaches the bootstrap fallback and
+//     nothing else.
 //   - the inbox relays of everyone the note addresses (note.Recipients) so those
 //     parties actually receive it;
 //   - any RelayHints on the referenced note so a reply lands where the thread
