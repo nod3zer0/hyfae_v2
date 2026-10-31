@@ -46,26 +46,49 @@ type relayListEnv struct {
 	store repository.Store
 }
 
-// relayListSetup stands one engine over an in-memory store pre-seeded
-// with the given relay rows, with the module's publish timing already
-// tuned for a test (debounce short, reconcile off unless a test asks).
+// The production timing, snapshotted before any test can touch the
+// package-level vars, so cleanup restores what the binary would have used
+// rather than whatever the previous test left behind. (Capturing inside
+// setup is too late: a test that sets the timing before calling setup would
+// have its override recorded as the "default" and re-installed for every
+// later test in the package.)
+var (
+	relayListDefaultDebounce  = rendezvous.RelayListPublishDebounce
+	relayListDefaultReconcile = rendezvous.RelayListReconcileCadence
+)
+
+// relayListTiming is the leg's two clocks, passed in rather than set on the
+// package first: Run reads both once when the leg starts, so a test that
+// wants a particular window has to have it installed before engine.New, and a
+// setup helper that overwrote whatever the caller configured would silently
+// run the test on a different clock than it claims.
+type relayListTiming struct {
+	debounce  time.Duration
+	reconcile time.Duration // zero means "do not reconcile"
+}
+
+// relayListSetup is the common case: a short debounce a test can wait on,
+// no reconcile tick.
+func relayListSetup(t *testing.T, pins []repository.RelayConfig) *relayListEnv {
+	t.Helper()
+	return relayListSetupTiming(t, pins, relayListTiming{debounce: 20 * time.Millisecond})
+}
+
+// relayListSetupTiming stands one engine over an in-memory store pre-seeded
+// with the given relay rows, on the given publish timing.
 //
 // The relay module is deliberately NOT registered: the rows are the
 // durable truth the publisher reads, and standing the relay module too
 // would add a dial race and a provisioning-order dependency (engine.New
 // walks its module map in map order) to a test about what we advertise.
-func relayListSetup(t *testing.T, pins []repository.RelayConfig) *relayListEnv {
+func relayListSetupTiming(t *testing.T, pins []repository.RelayConfig, timing relayListTiming) *relayListEnv {
 	t.Helper()
-	oldDebounce, oldReconcile := rendezvous.RelayListPublishDebounce, rendezvous.RelayListReconcileCadence
 	t.Cleanup(func() {
-		rendezvous.RelayListPublishDebounce = oldDebounce
-		rendezvous.RelayListReconcileCadence = oldReconcile
+		rendezvous.RelayListPublishDebounce = relayListDefaultDebounce
+		rendezvous.RelayListReconcileCadence = relayListDefaultReconcile
 	})
-	// The debounce shrinks so a test can wait on a fire; the reconcile
-	// cadence stays at its production value unless a test lowers it BEFORE
-	// calling setup (Run reads both once, when the leg starts), and it is
-	// captured above so a test's override cannot leak into the next one.
-	rendezvous.RelayListPublishDebounce = 20 * time.Millisecond
+	rendezvous.RelayListPublishDebounce = timing.debounce
+	rendezvous.RelayListReconcileCadence = timing.reconcile
 
 	id, err := identity.Generate()
 	require.NoError(t, err)
@@ -114,7 +137,13 @@ func relayListSetup(t *testing.T, pins []repository.RelayConfig) *relayListEnv {
 // relay rather than the Go value that produced them.
 func relayListNote(t *testing.T, env *relayListEnv, atLeast int) (network.Note, nostr.Event) {
 	t.Helper()
-	assert.Eventually(t, func() bool { return env.pub.count() >= atLeast }, 2*time.Second, 5*time.Millisecond)
+	// The wait is on the kind we are about to read, not on total
+	// publications: the engine's other legs (watermark, profile) record
+	// notes too, and a watermark tick that lands first would let a
+	// count-based wait return before our own event exists.
+	assert.Eventually(t, func() bool {
+		return countOfKind(env.pub, rendezvous.KindRelayList) >= atLeast
+	}, 2*time.Second, 5*time.Millisecond, "expected at least %d kind-10002 publish(es)", atLeast)
 	note, ok := latestOfKind(env.pub, rendezvous.KindRelayList)
 	require.True(t, ok, "no kind-10002 was published")
 	var evt nostr.Event
@@ -257,16 +286,48 @@ func TestRelayListPublish_DedupesUnchangedSet(t *testing.T) {
 	assert.Equal(t, 1, countOfKind(env.pub, rendezvous.KindRelayList))
 }
 
+// TestRelayListPublish_OpPublishesARealChange is the other half of the op's
+// contract: after a change the node has not advertised yet, an explicit
+// publish says it published and moves the set onto the wire — and only that
+// one extra event, since the debounce leg that follows reads the same set and
+// the dedupe swallows it.
+func TestRelayListPublish_OpPublishesARealChange(t *testing.T) {
+	env := relayListSetup(t, []repository.RelayConfig{
+		{URL: "wss://first.example", RelayType: network.RelayOutbox},
+	})
+	relayListNote(t, env, 1)
+
+	require.NoError(t, env.store.Relay().Upsert(context.Background(), repository.RelayConfig{
+		URL: "wss://second.example", RelayType: network.RelayOutbox,
+	}))
+
+	resp := struct {
+		Published bool     `json:"published"`
+		Relays    []string `json:"relays"`
+	}{}
+	require.NoError(t, json.Unmarshal(invoke(t, env.e, "relayList.publish", struct{}{}), &resp))
+	assert.True(t, resp.Published, "an unadvertised change is exactly what the op is for")
+	assert.Equal(t, []string{"wss://first.example", "wss://second.example"}, resp.Relays)
+
+	_, wire := relayListNote(t, env, 2)
+	assert.Equal(t, []string{"wss://first.example|write", "wss://second.example|write"}, advertisedTags(wire))
+	assert.Never(t, func() bool {
+		return countOfKind(env.pub, rendezvous.KindRelayList) > 2
+	}, 5*rendezvous.RelayListPublishDebounce+50*time.Millisecond, 5*time.Millisecond,
+		"the leg's own pass over the set the op just published is a no-op")
+}
+
 // TestRelayListPublish_BurstCollapsesToOnePublish is the doctrine-3
 // assertion the ticket names: M relay toggles inside the debounce window
 // produce at most two publishes (the boot one and the coalesced one).
 func TestRelayListPublish_BurstCollapsesToOnePublish(t *testing.T) {
-	// A window long enough that the loop below cannot outrun it, with the
+	// A window long enough that the loop below cannot outrun it, handed to
+	// the fixture rather than set on the package before it, and with the
 	// assertion on the counter, not on timing luck.
-	rendezvous.RelayListPublishDebounce = 250 * time.Millisecond
-	env := relayListSetup(t, []repository.RelayConfig{
+	const window = 250 * time.Millisecond
+	env := relayListSetupTiming(t, []repository.RelayConfig{
 		{URL: "wss://first.example", RelayType: network.RelayOutbox},
-	})
+	}, relayListTiming{debounce: window})
 	relayListNote(t, env, 1)
 
 	// A real set change behind the signals — without one the dedupe
@@ -286,9 +347,14 @@ func TestRelayListPublish_BurstCollapsesToOnePublish(t *testing.T) {
 		2*time.Second, 10*time.Millisecond,
 		"twenty signals for one set change is one publish (plus the boot one)")
 	// And it stays two after the window has closed twice over: the burst's
-	// surplus signals coalesced, they did not queue up behind it.
-	time.Sleep(2*250*time.Millisecond + 50*time.Millisecond)
-	assert.Equal(t, 2, countOfKind(env.pub, rendezvous.KindRelayList))
+	// surplus signals coalesced, they did not queue up behind it. Polling
+	// for "a third appeared" rather than sleeping and then comparing — same
+	// evidence, and it names the surplus publish the moment it lands
+	// instead of after the whole window.
+	assert.Never(t, func() bool {
+		return countOfKind(env.pub, rendezvous.KindRelayList) > 2
+	}, 2*window+50*time.Millisecond, 10*time.Millisecond,
+		"the burst's surplus signals must coalesce into the one publish, not queue behind it")
 
 	_, wire := relayListNote(t, env, 2)
 	assert.Equal(t, []string{"wss://first.example|write", "wss://second.example|write"}, advertisedTags(wire))
@@ -304,8 +370,13 @@ func TestRelayListPublish_NoPinsPublishesNothing(t *testing.T) {
 	_, err := env.e.Handle(context.Background(), "rendezvous", "relayList.publish", []byte(`{}`))
 	require.Error(t, err, "the op says so rather than publishing an empty promise")
 
-	time.Sleep(100 * time.Millisecond)
-	assert.Zero(t, countOfKind(env.pub, rendezvous.KindRelayList))
+	// Several debounce windows' worth of "nothing appears", polled on the
+	// counter so a late publish is reported rather than missed by a
+	// sleep-then-check that read too early.
+	assert.Never(t, func() bool {
+		return countOfKind(env.pub, rendezvous.KindRelayList) > 0
+	}, 5*rendezvous.RelayListPublishDebounce+50*time.Millisecond, 5*time.Millisecond,
+		"a node with no pins advertises nothing")
 	assert.Empty(t, env.h.view.OutboxRelays(env.self))
 }
 
@@ -335,8 +406,10 @@ func TestRelayListPublish_EmptySetRevokesOnce(t *testing.T) {
 	require.Error(t, err, "the revocation is not repeated every time someone asks")
 	// A wait past the debounce window, so this counts "no further edition"
 	// rather than "no edition yet".
-	time.Sleep(4 * rendezvous.RelayListPublishDebounce)
-	assert.Equal(t, 2, countOfKind(env.pub, rendezvous.KindRelayList))
+	assert.Never(t, func() bool {
+		return countOfKind(env.pub, rendezvous.KindRelayList) > 2
+	}, 5*rendezvous.RelayListPublishDebounce+50*time.Millisecond, 5*time.Millisecond,
+		"the revocation is published once; asking twice must not produce a third edition")
 }
 
 // TestRelayListPublish_SkipsViewDisabledRelay covers the second of the two
@@ -385,15 +458,47 @@ func TestRelayListPublish_SeededOutboxIsDialable(t *testing.T) {
 		"a day-zero post must still be planned onto the user's own relay")
 }
 
-// TestRelayListPublish_ReconcileCatchesWhatTheHookMisses is why the leg
-// re-reads the set at all: relay.set_type and relay.set_enabled change
-// what we advertise and fire no OnPinsChanged, so a node wired only to
-// the signal the host offers would publish a list that is quietly wrong.
-func TestRelayListPublish_ReconcileCatchesWhatTheHookMisses(t *testing.T) {
-	rendezvous.RelayListReconcileCadence = 20 * time.Millisecond
+// TestRelayListPublish_InboxPinIsStillOurOwnArchive covers the one place the
+// view and the wire part company: a RelayType has no "both" bucket, so a
+// single inbox-classified pin entered as Inbox alone left
+// GetHistoricalRelays' author leg — which reads OutboxRelays(author) — unable
+// to name our own archive. The seed therefore holds both buckets locally and
+// keeps the user's `read` marker on the wire, and the registry keeps the
+// user's classification rather than the copy we added for recall.
+func TestRelayListPublish_InboxPinIsStillOurOwnArchive(t *testing.T) {
 	env := relayListSetup(t, []repository.RelayConfig{
-		{URL: "wss://write.example", RelayType: network.RelayOutbox},
+		{URL: "wss://in.example", RelayType: network.RelayInbox},
 	})
+	_, wire := relayListNote(t, env, 1)
+
+	assert.Equal(t, []string{"wss://in.example|read"}, advertisedTags(wire),
+		"the user said read; advertising write would be a claim about them, not about us")
+
+	// Both buckets locally …
+	assert.Equal(t, []string{"wss://in.example"}, relayIDs(env.h.view.InboxRelays(env.self)))
+	assert.Equal(t, []string{"wss://in.example"}, relayIDs(env.h.view.OutboxRelays(env.self)),
+		"the read-only classification must not blind our own archive lookup")
+	// … with the user's verdict still the one the registry reports.
+	known, ok := env.h.view.RelayByID("wss://in.example")
+	require.True(t, ok)
+	assert.Equal(t, network.RelayInbox, known.Type,
+		"the extra write-side copy is for our own recall, not a reclassification")
+
+	planner := network.NewRendezvous(env.h.view, env.self, nil)
+	assert.Equal(t, []string{"wss://in.example"},
+		planIDs(planner.GetHistoricalRelays(network.Filter{Authors: []string{env.self}})),
+		"asking where our own posts live must name the relay the user pinned")
+}
+
+// TestRelayListPublish_ReconcileCatchesWhatTheHookMisses is why the leg
+// re-reads the set at all: the hook covers add, remove and set_enabled, but
+// not a relay.set_type role flip (no fire) nor an add whose dial failed
+// (handleAdd returns before it), so a node wired only to the signal the host
+// offers would publish a list that is quietly wrong until the next pin.
+func TestRelayListPublish_ReconcileCatchesWhatTheHookMisses(t *testing.T) {
+	env := relayListSetupTiming(t, []repository.RelayConfig{
+		{URL: "wss://write.example", RelayType: network.RelayOutbox},
+	}, relayListTiming{debounce: 20 * time.Millisecond, reconcile: 20 * time.Millisecond})
 	relayListNote(t, env, 1)
 
 	// A role flip through the store — the shape relay.set_type persists —

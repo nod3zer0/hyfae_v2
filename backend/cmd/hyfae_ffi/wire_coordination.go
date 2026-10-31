@@ -28,9 +28,11 @@ import (
 // and dials, the rendezvous module owns NIP-65, and the module contract
 // has them both resolve the host, not each other. The module coalesces
 // the burst itself (RelayListPublishDebounce) and re-reads the set on its
-// own cadence to catch the two changes OnPinsChanged does not report —
-// set_type and set_enabled — so this adapter is deliberately a bare
-// listener registration with no logic of its own.
+// own cadence for the two changes this signal cannot report — a
+// relay.set_type role flip, which never fires it, and a relay.add whose
+// dial failed, which returns before the fire (relay.go:586 vs :594) — so
+// this adapter is deliberately a bare listener registration with no logic
+// of its own.
 //
 // It returns the unregister func rather than dropping it: a caller that
 // later wants the pin hook torn down with the rest of an Init cycle has it

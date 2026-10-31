@@ -83,7 +83,7 @@ Code-shape section assigns it: `wireOwnRelayList` in
 `startRelayRobustness`'s state-event closure (engine.go:2064) so a wiped relay
 gets the directory entry back with the profile, follow list and watermark.
 
-Six departures from the ticket's letter, each with the rule or the
+Eight departures from the ticket's letter, each with the rule or the
 measurement behind it.
 
 1. **No "after the first healthy relay stands" gate.** `DeliveryQueue`
@@ -101,11 +101,14 @@ measurement behind it.
    dropped the list.
 3. **A reconcile cadence the ticket did not ask for**
    (`RelayListReconcileCadence`, 15 min). `relay.OnPinsChanged` — the only
-   signal the host offers — fires on add and remove, while `relay.set_type`
-   and `relay.set_enabled` also change what is advertised. Watching the one
-   signal the host gives would leave the published list a generation behind
-   on both; `ReconcileCatchesWhatTheHookMisses` proves the case the hook
-   cannot see (a role flip with no listener call at all).
+   signal the host offers — covers three of the five ways the set changes
+   (add, remove, `set_enabled`: `relay.go:682` fires there too). Two it
+   cannot report: a **`relay.set_type`** role flip, which never fires, and an
+   **add whose dial failed**, because `handleAdd` returns at `relay.go:586`
+   before its fire at `:594`. Watching only the signal the host gives leaves
+   the published list quietly wrong until the next pin;
+   `ReconcileCatchesWhatTheHookMisses` proves the case the hook cannot see
+   (a role flip with no listener call at all).
 4. **An unclassified pin advertises `write`, not NIP-65's unmarked
    "both".** `relayListRoleForType` carries the argument; the short form is
    that this node writes to every pin (`GetPublishRelays` appends
@@ -133,6 +136,36 @@ measurement behind it.
 6. **The revocation clears self's view too.** The last pin leaving must stop
    the planner naming it, not merely tell peers we publish nowhere;
    `EmptySetRevokesOnce` asserts both halves.
+7. **Self's view syncs on *every* change, not only on a publish.**
+   `RelayListChanged` re-reads and seeds the view immediately, then signals
+   the debounced leg. Deferring the view to the debounce would leave a window
+   in which the network is told one set and our own planner plans from
+   another — the same disagreement in the other direction as the revocation
+   case above, and cheaper to close at the signal than to reason about.
+   Two small things fell out of the same review pass: `ownAdvertisedRelays`
+   now dedupes by `nostr.NormalizeURL`, so two rows spelling one relay cannot
+   sign one list with the same URL twice, and the leg's trigger channel is
+   created on first use under `relayListMu` rather than in `Provision`, so a
+   signal that arrives before `Run` has somewhere to go without the boot path
+   having to know about it. Deliberately **not** done, from the same round:
+   flushing a publish on `ctx.Done()`. Shutdown intent is not observable here
+   (`Run`'s context is the engine's, cancelled in teardown alongside every
+   other leg), the write would race the connection manager's own shutdown, and
+   the boot republish of note 2 already covers the only case it would save.
+8. **An inbox-classified pin is two entries in self's view and one `read` tag
+   on the wire.** `network.RelayType` has no "both" bucket, so naming the
+   entry `RelayInbox` left `GetHistoricalRelays`' author leg — which reads
+   `OutboxRelays(author)` — unable to name our own archive for a user whose
+   only relay they classified as read. Locally we may hold both buckets for
+   one relay; broadcasting "I publish here" when the user said we do not is a
+   claim about them, so the wire keeps `read`. The write→read direction gets
+   no copy (nothing reads self's inbox list — `GetPublishRelays` reads each
+   *recipient's*), and the extra entry is emitted before the faithful one
+   because `SetRelayList` writes every entry into the dial registry with
+   last-write-wins (`netview.go:253-255`): ending on the inbox copy keeps
+   `RelayByID(id).Type` the user's verdict. `InboxPinIsStillOurOwnArchive`
+   pins all three properties; the ordering claim was verified by swapping the
+   passes and watching the registry assertion fail.
 
 ### Adversarial-review outcomes worth keeping
 
@@ -160,6 +193,34 @@ Real, and fixed: the address-less seed above; the empty-set case leaving
 self's view stale; the burst test's `≤2` bound passing vacuously (now
 `== 2`, re-asserted after the window closes); the view-side off-verdict
 having no test of its own.
+
+**Second round** (aimed at the tests rather than the mechanism) found four
+things worth keeping and one claim to refuse:
+
+- The fixture overwrote a debounce the caller had set *before* calling it, and
+  restored what it found rather than what the binary ships — so a test's clock
+  could leak into whichever test ran next. The window is now a parameter
+  (`relayListSetupTiming`) and cleanup restores a snapshot of the production
+  values taken at package init, before any test can reach them.
+- `relayListNote` waited on the publisher's *total* count, which the engine's
+  watermark and profile legs also bump; it now waits on `countOfKind`.
+- Three wall-clock `time.Sleep`s stood in for assertions. Replaced with
+  `assert.Never` on the kind counter — same evidence, and it names the surplus
+  publish the moment it appears instead of after the window.
+- **Nothing tested the wiring.** The module's suite stands a fake host and
+  calls the hook itself, so a `cmd/hyfae_ffi` that never registered it would
+  have shipped green. `TestWireOwnRelayList_PinReachesTheWire`
+  (`cmd/hyfae_ffi/wire_coordination_test.go`) boots the real engine, sends
+  `relay.add` through the request path and waits for a signed 10002; emptying
+  the adapter's body makes it fail (verified by mutation).
+  `TestRelayListPublish_OpPublishesARealChange` covers the op's other branch —
+  `Published: true` on a set the node has not advertised yet, and the
+  following leg pass costing nothing.
+- Refused: *"persist our own advertised list so the dedupe survives a restart"*.
+  Same reasoning as note 2, restated because it came back: a persisted record
+  suppresses the boot republish that re-asserts our list to relays which
+  dropped it, and buys back only a cross-restart revocation, which matters to
+  exactly the user who has no pins left to advertise.
 
 ### Residual risks, not fixed here
 

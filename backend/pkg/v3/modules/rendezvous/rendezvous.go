@@ -208,16 +208,11 @@ func (r *Rendezvous) Provision(ctx module.Context) error {
 	// production boot (only the simulation ever set it) and the map could
 	// describe everyone's archive home but our own.
 	//
-	// The relay-list leg of Run's debounce machinery, created here rather
-	// than in the module's constructor because the FFI root builds the
-	// module struct literally (module.Register's New does too), so a
-	// field-only default would be nil in production. RelayListChanged
-	// tolerates the nil window before this point: its send is
-	// non-blocking, so an early pin change is simply folded into the boot
-	// publish Run fires on its first pass.
-	if r.relayListTrigger == nil {
-		r.relayListTrigger = make(chan struct{}, 1)
-	}
+	// Nothing else to set up for the relay-list leg: its signal channel is
+	// created on first use under relayListMu (relayListTriggerChan), because
+	// RelayListChanged arrives on the relay module's listener goroutines and
+	// a boot-time field write they race is not something a comment can
+	// prevent.
 	return nil
 }
 
@@ -237,6 +232,17 @@ func (r *Rendezvous) Provision(ctx module.Context) error {
 // publish plan, which is the opposite of what ticket 01 is for. The address
 // is spelled the way the relay module spells its own pins.
 //
+// An inbox-classified pin is entered twice, which is the one place the view
+// and the wire deliberately disagree. A RelayType has no "both" bucket, so
+// naming the entry Inbox would leave GetHistoricalRelays' author leg — which
+// reads OutboxRelays(author) — unable to name our own archive for a user who
+// classified their only relay as read. Locally we can hold both buckets for
+// one relay; the wire keeps the user's single `read` marker, because
+// broadcasting "I publish here" when they said we do not is a claim about the
+// user, not about us. The write→read direction gets no copy: no leg reads
+// self's inbox list (GetPublishRelays reads each *recipient's* inbox), so a
+// second entry there would be a bucket with no reader.
+//
 // An empty set is written as an empty list rather than skipped: after the
 // user's last pin goes away, the view saying "self publishes nowhere" is
 // the same true statement the wire now carries as a revocation.
@@ -244,15 +250,36 @@ func (r *Rendezvous) seedOwnRelayList(relays []repository.AdvertisedRelay) {
 	if r.view == nil || r.self == "" {
 		return
 	}
-	viewRelays := make([]network.Relay, len(relays))
-	for i, relay := range relays {
-		viewRelays[i] = network.Relay{
-			ID:        relay.RelayID,
-			Addresses: []network.Address{{Transport: network.TransportWSS, Addr: relay.RelayID}},
-			Type:      relayListRoleToRelayType(relay.Role),
+	// Two passes, write bucket first, and the order is load-bearing:
+	// SetRelayList writes every entry into the dial registry and the last
+	// write for an ID wins (netview.go:253-255), so ending on the inbox copy
+	// leaves RelayByID(id).Type the user's own verdict.
+	viewRelays := make([]network.Relay, 0, len(relays)+1)
+	for _, pass := range []network.RelayType{network.RelayOutbox, network.RelayInbox} {
+		for _, relay := range relays {
+			own := relayListRoleToRelayType(relay.Role)
+			if own == network.RelayInbox && pass == network.RelayOutbox {
+				// The write-side copy of a read-classified pin (above).
+				viewRelays = append(viewRelays, ownRelayView(relay, network.RelayOutbox))
+			}
+			if own != pass {
+				continue
+			}
+			viewRelays = append(viewRelays, ownRelayView(relay, own))
 		}
 	}
 	r.view.SetRelayList(r.self, viewRelays)
+}
+
+// ownRelayView spells one self-list entry the way the relay module spells its
+// own pins: a WSS address derived from the URL, which is what makes the entry
+// dialable rather than merely known (see the address note above).
+func ownRelayView(relay repository.AdvertisedRelay, relayType network.RelayType) network.Relay {
+	return network.Relay{
+		ID:        relay.RelayID,
+		Addresses: []network.Address{{Transport: network.TransportWSS, Addr: relay.RelayID}},
+		Type:      relayType,
+	}
 }
 
 // syncOwnRelayListView re-reads the effective set and mirrors it into the

@@ -57,14 +57,17 @@ import (
 // engine is constructed and Run's single read stays race-free.
 var RelayListPublishDebounce = 5 * time.Minute
 
-// RelayListReconcileCadence is how often the leg re-reads the effective
-// set and compares it against what is already queued, publishing only on
-// a difference. It exists because relay.OnPinsChanged — the only signal
-// this module is offered — fires on add and remove, while two other ops
-// change what we advertise: relay.set_type flips a relay's read/write
-// role, and relay.set_enabled removes it from the list entirely. Watching
-// the one signal the host gives would leave the published list a
-// generation behind on both. The reconcile pass costs one store read and
+// RelayListReconcileCadence is how often the leg re-reads the effective set
+// and compares it against what is already queued, publishing only on a
+// difference. It exists because relay.OnPinsChanged — the only signal this
+// module is offered — misses two of the three ways the set changes. It does
+// fire on add, remove and set_enabled (relay.go:682 fires there too); what it
+// cannot report is **relay.set_type**, which flips a relay's read/write role
+// with no fire at all, and **an add whose dial failed**, because handleAdd
+// returns at relay.go:586 before its fire at :594 — so a relay added while
+// the user is offline is persisted, pinned, and never announced. Watching the
+// one signal the host gives would leave the published list a generation
+// behind on both. The reconcile pass costs one store read and
 // one string compare per cadence, and emits nothing when nothing changed,
 // so it adds no traffic to satisfy a correctness rule. Same
 // test-shrinkable-var rule as the debounce.
@@ -104,7 +107,13 @@ func (r *Rendezvous) ownAdvertisedRelays(ctx context.Context) ([]repository.Adve
 	if err != nil {
 		return nil, fmt.Errorf("rendezvous: read own relay set: %w", err)
 	}
+	// One entry per normalised URL, whatever the table holds. NIP-65 wants
+	// one r tag per relay, and two rows differing only by a trailing slash
+	// or a query normalise to the same relay — the dedupe is on the key we
+	// actually emit, so a first-wins collapse cannot leave two spellings of
+	// one relay in one edition.
 	advertised := make([]repository.AdvertisedRelay, 0, len(rows))
+	seen := make(map[string]struct{}, len(rows))
 	for _, row := range rows {
 		if row.UserDisabled {
 			continue
@@ -115,8 +124,13 @@ func (r *Rendezvous) ownAdvertisedRelays(ctx context.Context) ([]repository.Adve
 		if !nostr.IsValidRelayURL(row.URL) {
 			continue // same rule ingestRelayList applies to a peer's tag
 		}
+		id := nostr.NormalizeURL(row.URL)
+		if _, dup := seen[id]; dup {
+			continue
+		}
+		seen[id] = struct{}{}
 		advertised = append(advertised, repository.AdvertisedRelay{
-			RelayID: nostr.NormalizeURL(row.URL),
+			RelayID: id,
 			Role:    relayListRoleForType(row.RelayType),
 		})
 	}
@@ -319,18 +333,31 @@ func (r *Rendezvous) handleRelayListPublish(ctx context.Context, _ struct{}) (Re
 }
 
 // stageRelayList is the whole local decision the op and Run's leg share —
-// build, dedupe against the edition already queued, record, mirror the set
-// into the view — and it touches no socket, which is what lets the two
-// callers enqueue where each can afford to. The false-with-no-error return
-// is the dedupe firing, which the op reports as Published: false.
+// build, dedupe against the edition already queued, record, persist our own
+// list — and it touches no socket, which is what lets the two callers enqueue
+// where each can afford to. The false-with-no-error return is the dedupe
+// firing, which the op reports as Published: false.
 //
 // Dedupe is deliberately on *queued* content, not delivered: the delivery
 // queue retries a failed publish on its own until MaxRetries/MaxAge, so a
 // set the queue is still trying to deliver is a set already in flight, and
-// re-signing it would only add an edition with a newer timestamp. A failure
-// before anything was recorded (no pins, no signer, a store error) needs no
-// rollback of its own — nothing was recorded.
+// re-signing it would only add an edition with a newer timestamp.
+//
+// The record is process memory, deliberately: the alternative — persisting
+// what we last advertised and seeding the dedupe from it at boot — would
+// trade a self-healing property for a marginal one. An in-memory record makes
+// every boot republish a non-empty set, which is what quietly repairs a
+// deleted edition on a relay that forgot us (the healer's re-push covers the
+// wiped-relay case; this covers everything else) and what makes a
+// staged-but-never-delivered edition retry itself at the next start. A
+// persisted record would suppress all three, and its only gain is that a
+// revocation could cross a restart — which matters only for a user with zero
+// pins, whose stale peer entry costs a reader one failed query and is
+// replaced wholesale by the next list they ever publish.
 func (r *Rendezvous) stageRelayList(ctx context.Context) ([]repository.AdvertisedRelay, network.Note, bool, error) {
+	if r.queue == nil { // Validate rejects this engine shape; check before recording anything
+		return nil, network.Note{}, false, fmt.Errorf("rendezvous: no delivery queue configured")
+	}
 	relays, note, err := r.buildOwnRelayList(ctx)
 	if err != nil {
 		return nil, network.Note{}, false, err
@@ -338,14 +365,6 @@ func (r *Rendezvous) stageRelayList(ctx context.Context) ([]repository.Advertise
 	if !r.markRelayListQueued(relayListBody(relays)) {
 		return relays, network.Note{}, false, nil
 	}
-	if r.queue == nil { // Validate rejects this engine shape; the record must still not stick
-		r.rollbackRelayListQueue()
-		return relays, network.Note{}, false, fmt.Errorf("rendezvous: no delivery queue configured")
-	}
-	// The view follows the wire, on changes only: what the planner believes
-	// about our own relays and what peers are told are then one read of one
-	// table, applied at the same instant.
-	r.seedOwnRelayList(relays)
 	return relays, note, true, nil
 }
 
@@ -362,8 +381,10 @@ func (r *Rendezvous) markRelayListQueued(body string) bool {
 	return true
 }
 
-// queuedRelayListBody reads the dedupe state (empty ⇒ nothing queued this
-// session, which is what distinguishes a revocation from silence).
+// queuedRelayListBody reads the dedupe state. Empty means "nothing has been
+// advertised this session yet", which is also what tells a revocation (a
+// change away from a set we did advertise) from silence (a node that owns no
+// relay and has never said anything).
 func (r *Rendezvous) queuedRelayListBody() string {
 	r.relayListMu.Lock()
 	defer r.relayListMu.Unlock()
@@ -387,22 +408,52 @@ func (r *Rendezvous) relayListChangedSinceQueue(ctx context.Context) bool {
 	return relayListBody(relays) != queued
 }
 
-// RelayListChanged signals Run that this node's effective relay set
-// changed. The composition root registers it on relay.OnPinsChanged
-// (wire_coordination.go); a non-blocking send means a burst coalesces into
-// the debounce deadline Run already armed, exactly as Rating's
-// scheduleBroadcast does for trust shares. Safe before Run starts.
+// RelayListChanged is the relay module's signal that our effective set
+// changed; the composition root registers it on relay.OnPinsChanged
+// (wire_coordination.go).
+//
+// It does two things, on two different clocks. The local belief updates
+// now: the pin leg of GetPublishRelays dropped the relay the moment the user
+// removed it, and self's seeded list would otherwise put it back into every
+// write plan for a full debounce window — re-dialling, and posting, a relay
+// handleRemove has already disconnected. Only the wire edition is debounced:
+// a non-blocking send coalesces a burst into the deadline Run already armed,
+// exactly as Rating's scheduleBroadcast does for trust shares.
+//
+// Safe before Run starts (the send is dropped when the trigger channel does
+// not exist yet; Run's boot pass re-reads the set either way).
 func (r *Rendezvous) RelayListChanged() {
+	r.syncOwnRelayListView(context.Background())
 	r.scheduleRelayListPublish()
 }
 
-// scheduleRelayListPublish is RelayListChanged's and Run's boot leg: one
-// buffered slot, dropped when one is already pending.
+// scheduleRelayListPublish is RelayListChanged's and the leg's own signal:
+// one buffered slot, dropped when one is already pending.
+//
+// The channel is created here, on first use, under relayListChanged's lock
+// rather than in Provision: RelayListChanged runs on the relay module's
+// listener goroutines, and a field written during boot and read from three
+// other files' goroutines is exactly the ordering that a race detector finds
+// and a comment cannot prevent. The send is non-blocking, so the lock is held
+// for an attempt and never for a wait.
 func (r *Rendezvous) scheduleRelayListPublish() {
 	select {
-	case r.relayListTrigger <- struct{}{}:
+	case r.relayListTriggerChan() <- struct{}{}:
 	default:
 	}
+}
+
+// relayListTriggerChan returns the leg's one-slot signal, creating it on
+// first use. The field is only ever written here, once, and every reader
+// takes it through this call, so no goroutine ever reads a field another is
+// assigning.
+func (r *Rendezvous) relayListTriggerChan() chan struct{} {
+	r.relayListMu.Lock()
+	defer r.relayListMu.Unlock()
+	if r.relayListTrigger == nil {
+		r.relayListTrigger = make(chan struct{}, 1)
+	}
+	return r.relayListTrigger
 }
 
 // runRelayListLeg is Run's half of the mechanism: a signal arms the debounce
@@ -434,6 +485,10 @@ func (r *Rendezvous) runRelayListLeg(ctx context.Context, debounce time.Duration
 	}()
 	armed := true
 	deadline := time.After(0) // the boot publish waits for no window
+	// Taken once, through the accessor: a select re-evaluates its channel
+	// operands every pass, and reading the field directly here would be an
+	// unsynchronised read of something another goroutine may be creating.
+	trigger := r.relayListTriggerChan()
 	// A cadence of zero (or less) means "do not reconcile at all" rather
 	// than the panic time.NewTicker would raise: a test that wants only
 	// the debounce leg gets exactly that.
@@ -446,6 +501,11 @@ func (r *Rendezvous) runRelayListLeg(ctx context.Context, debounce time.Duration
 	for {
 		select {
 		case <-ctx.Done():
+			// No shutdown-intent flush, which the ticket sketched: a change
+			// still inside its window when the app closes is republished by
+			// the next boot's pass (the dedupe record is process memory, so
+			// a non-empty set always publishes at boot), and a publish
+			// started during teardown races the transport it needs.
 			return
 		case <-reconcileC:
 			// The signal the host does not offer, caught by comparison
@@ -453,7 +513,7 @@ func (r *Rendezvous) runRelayListLeg(ctx context.Context, debounce time.Duration
 			if r.relayListChangedSinceQueue(ctx) {
 				r.scheduleRelayListPublish()
 			}
-		case <-r.relayListTrigger:
+		case <-trigger:
 			// Only an unarmed leg re-arms: a burst's later signals join the
 			// deadline already running instead of pushing it back.
 			if !armed {
@@ -476,15 +536,6 @@ func (r *Rendezvous) runRelayListLeg(ctx context.Context, debounce time.Duration
 			}
 		}
 	}
-}
-
-// rollbackRelayListQueue clears the dedupe record after a decision that
-// could not be honoured, so the next signal (or the next cadence tick)
-// retries it rather than treating the set as already in flight.
-func (r *Rendezvous) rollbackRelayListQueue() {
-	r.relayListMu.Lock()
-	defer r.relayListMu.Unlock()
-	r.relayListQueued = ""
 }
 
 // OwnRelayListState is the read side the diagnostics snapshot needs
