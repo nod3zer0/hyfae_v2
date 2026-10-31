@@ -125,6 +125,126 @@ func TestUnpinRelay_RemovesFromPinnedSet(t *testing.T) {
 	assert.Empty(t, view.PinnedRelays())
 }
 
+// ─── relay-list ingest vs. the registry (issue 09) ─────────────────────────────
+//
+// A kind-10002 names relay IDs and roles; it carries no address, and an address
+// is the only thing that makes a relay dialable. These tests pin the two rules
+// that keep one from erasing the other: the ingest folds into the registry
+// instead of overwriting it, and the role reads resolve back through it. They sit
+// here rather than in a file of their own because they are about the same relay
+// set the pin and coverage tests above already exercise — from the other writer's
+// side.
+
+func TestSetRelayList_KeepsTheAddressTheRegistryKnows(t *testing.T) {
+	view := NewNetworkView()
+	view.PinRelay(relayA("r-pin", RelayOutbox))
+
+	// The shape the wire actually hands us: an ID and a role, nothing else
+	// (rendezvous.ingestRelayList builds exactly this).
+	view.SetRelayList("lena", []Relay{{ID: "r-pin", Type: RelayOutbox}})
+
+	known, ok := view.RelayByID("r-pin")
+	require.True(t, ok)
+	require.NotEmpty(t, known.Addresses,
+		"a peer's bare claim must not delete the address our own pin recorded")
+	assert.Equal(t, "wss://r-pin", known.Addresses[0].Addr)
+
+	// The peer's list has to resolve too — that list is what feeds the planner.
+	out := view.OutboxRelays("lena")
+	require.Len(t, out, 1)
+	assert.NotEmpty(t, out[0].Addresses,
+		"a relay OutboxRelays hands the planner with no address is a relay it will drop")
+}
+
+// The measured failure of issue 09, kept as a regression: a pinned relay that a
+// peer's list also names used to vanish from the author leg of the read plan.
+func TestGetOptimalRelays_AuthorLegSurvivesABarePeerList(t *testing.T) {
+	view := NewNetworkView()
+	view.PinRelay(relayA("r-pin", RelayOutbox))
+	view.SetRelayList("lena", []Relay{{ID: "r-pin", Type: RelayOutbox}})
+
+	r := NewRendezvous(view, "self", nil)
+	ids := endpointIDs(r.GetOptimalRelays(Filter{Authors: []string{"lena"}}))
+
+	assert.Equal(t, []string{"r-pin"}, ids)
+}
+
+func TestRankEndpoints_BareCopyDoesNotShadowTheDialableOne(t *testing.T) {
+	view := NewNetworkView()
+	r := NewRendezvous(view, "self", nil)
+
+	// The same ID twice, the unresolvable copy first — the shape ticket 01's
+	// self-seed produced. Deduping must happen between relays that made it into
+	// the plan, not at the first mention of an ID.
+	eps := r.rankEndpoints([]Relay{
+		{ID: "r-x", Type: RelayOutbox},
+		relayA("r-x", RelayOutbox),
+	})
+	assert.Equal(t, []string{"r-x"}, endpointIDs(eps), "the endpoint survives, once")
+}
+
+func TestSetRelayList_PinnedTypeOutranksAPeersClaim(t *testing.T) {
+	view := NewNetworkView()
+	view.PinRelay(relayA("r-pin", RelayOutbox))
+
+	// The peer advertises the relay as a read relay. Their list says what THEY do
+	// there, and that half is preserved below; what it cannot do is reclassify
+	// into our own registry a relay the user has already classified.
+	view.SetRelayList("lena", []Relay{{ID: "r-pin", Type: RelayInbox}})
+
+	known, ok := view.RelayByID("r-pin")
+	require.True(t, ok)
+	assert.Equal(t, RelayOutbox, known.Type)
+	assert.Equal(t, RelayOutbox, view.PinnedRelays()[0].Type)
+
+	// The peer's own role survives in the peer's list: one relay can be one
+	// author's outbox and another's inbox, which is why the role is stored
+	// per-pubkey and not only in the registry.
+	assert.Equal(t, []string{"r-pin"}, endpointIDsFromRelays(view.InboxRelays("lena")))
+	assert.Empty(t, view.OutboxRelays("lena"))
+}
+
+func TestSetRelayList_UnknownRoleKeepsOurOwnClassification(t *testing.T) {
+	view := NewNetworkView()
+	view.SetRelayList("owner", []Relay{relayA("r-home", RelayOutbox)})
+
+	// An advertised "both" degrades to RelayUnknown on the way in (the network
+	// layer has no both bucket). No role is the absence of a claim, not a claim of
+	// "unknown": folding must not roll our own classification back to zero.
+	view.SetRelayList("lena", []Relay{{ID: "r-home"}})
+
+	known, ok := view.RelayByID("r-home")
+	require.True(t, ok)
+	assert.Equal(t, RelayOutbox, known.Type)
+	assert.NotEmpty(t, known.Addresses)
+}
+
+func TestSetRelayList_NoAddressIsInventedAndALaterOneIsUsed(t *testing.T) {
+	view := NewNetworkView()
+	// Known only from a 10002: never pinned, never dialled.
+	view.SetRelayList("lena", []Relay{{ID: "r-heard", Type: RelayOutbox}})
+
+	out := view.OutboxRelays("lena")
+	require.Len(t, out, 1)
+	assert.Empty(t, out[0].Addresses, "no transport is synthesised from an ID")
+
+	r := NewRendezvous(view, "self", nil)
+	assert.Empty(t, r.GetOptimalRelays(Filter{Authors: []string{"lena"}}),
+		"an unresolvable relay is not a plan — it is a relay to dial once we can")
+
+	// The address arriving AFTER the list is the case a write-time merge would
+	// miss: the user adds the relay in settings some time after learning that a
+	// friend publishes there, and the list we stored never changes again.
+	view.PinRelay(Relay{
+		ID:        "r-heard",
+		Addresses: []Address{{Transport: TransportWSS, Addr: "wss://r-heard"}},
+		Type:      RelayOutbox,
+	})
+	assert.Equal(t, []string{"r-heard"},
+		endpointIDs(r.GetOptimalRelays(Filter{Authors: []string{"lena"}})),
+		"the same stored list becomes usable the moment the registry learns the address")
+}
+
 // ─── GetPublishRelays composition ──────────────────────────────────────────────
 
 func TestGetPublishRelays_PostComposition(t *testing.T) {

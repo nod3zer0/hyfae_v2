@@ -244,15 +244,58 @@ func (v *NetworkView) PinnedRelays() []Relay {
 // ─── Relay lists (NIP-65) ─────────────────────────────────────────────────────
 
 // SetRelayList records the relays a pubkey advertises, replacing any prior list.
-// Each relay is also added to the registry so it can be dialed even when later
+// Each relay is also folded into the registry so it can be dialed even when later
 // surfaced only by ID (via tag activity or coverage selection).
+//
+// Folded, not written over. What a kind-10002 hands us is an ID and a role; the
+// registry's entry for that ID may also hold the address a pin or a dial left
+// there, and overwriting it with the bare claim deleted that address — which took
+// every relay we learned about from someone else's list out of every plan the
+// planner produces, because bestEndpoint drops a relay with no address (issue 09,
+// measured: a pinned relay's author-outbox leg came back empty once a peer's list
+// named it). The stored list stays the peer's claim: addresses belong to the
+// registry, and the read side resolves them there.
 func (v *NetworkView) SetRelayList(pubkey string, relays []Relay) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	v.relayLists[pubkey] = relays
 	for _, r := range relays {
-		v.registry[r.ID] = r
+		v.registry[r.ID] = v.foldedLocked(r)
 	}
+}
+
+// foldedLocked returns what to remember about claim's ID, given what this node
+// already knows about it. Callers hold the write lock.
+//
+// One rule, applied to three fields: what a wire source did not say is not
+// evidence that it is not so.
+//
+//   - No addresses: the registry is the thing that knows addresses (a Relay is an
+//     identity, not a URL), so a claim naming only an ID keeps the address a pin
+//     or a dial recorded. The alternative — synthesising one from the ID — works
+//     for today's WSS-only relays and silently launders any future non-WSS relay
+//     into the wrong transport.
+//   - Unknown type: the role is the advertiser's claim about their own use of the
+//     relay, and "both" degrades to RelayUnknown on the way in; our own
+//     classification stands where theirs is silent.
+//   - A pinned relay: the user's verdict outranks a third party's claim, always.
+//
+// What a claim does override: an address it carries (fresher than a stale one),
+// and the role of a relay the user has not classified.
+func (v *NetworkView) foldedLocked(claim Relay) Relay {
+	folded := claim
+	if had, known := v.registry[claim.ID]; known {
+		if len(folded.Addresses) == 0 {
+			folded.Addresses = had.Addresses
+		}
+		if folded.Type == RelayUnknown {
+			folded.Type = had.Type
+		}
+	}
+	if pin, pinned := v.pinned[claim.ID]; pinned {
+		folded.Type = pin.Type
+	}
+	return folded
 }
 
 // relayByID returns the registered Relay for id, or a bare Relay{ID: id} if its
@@ -286,16 +329,44 @@ func (v *NetworkView) OutboxRelays(pubkey string) []Relay {
 	return v.relaysOfType(pubkey, RelayOutbox)
 }
 
+// relaysOfType is the shared core of InboxRelays/OutboxRelays.
+//
+// The stored entry decides the ROLE and nothing else. A role is per (peer,
+// relay) — the same relay can be one author's outbox and another's inbox — so it
+// lives in this pubkey's list and nowhere else. The ADDRESS is the other way
+// round: it belongs to the registry, which is where a pin or a dial leaves one,
+// so each entry is resolved through it before being handed to the planner. The
+// coverage selector below has done exactly this since it was written
+// (selectByCoverageLocked ends in relayByID); the two role reads were the last
+// callers still returning the bare claim, and a bare claim is a relay nothing
+// can dial (issue 09).
+//
+// Resolution happens here rather than at write time because the address can
+// arrive after the list did — the peer republishes, we pin the relay in between —
+// and a list folded once at ingest would still name a relay we cannot reach.
 func (v *NetworkView) relaysOfType(pubkey string, t RelayType) []Relay {
 	v.mu.RLock()
 	defer v.mu.RUnlock()
 	var out []Relay
 	for _, r := range v.relayLists[pubkey] {
 		if r.Type == t {
-			out = append(out, r)
+			out = append(out, v.withKnownAddresses(r))
 		}
 	}
 	return out
+}
+
+// withKnownAddresses returns claim with the addresses the registry holds for its
+// ID, when the claim carries none of its own. A relay nobody has ever dialled or
+// pinned comes back unchanged and address-less: unresolvable, and honest about
+// being so, rather than given an invented transport. Callers hold at least the
+// read lock.
+func (v *NetworkView) withKnownAddresses(claim Relay) Relay {
+	if len(claim.Addresses) > 0 {
+		return claim
+	}
+	claim.Addresses = v.relayByID(claim.ID).Addresses
+	return claim
 }
 
 // ─── Liveness ─────────────────────────────────────────────────────────────────
@@ -731,13 +802,19 @@ func (v *NetworkView) SetDiscoveredRelays(tag string, relays []Relay) {
 		delete(v.discovered, tag)
 		return
 	}
+	// Folded like SetRelayList, for the same reason: a kind-30002 signal names
+	// relay IDs, and writing the bare claim over the registry used to forget the
+	// address a pin or a dial had recorded for one. Folding here also gives the
+	// adopted entry its address on the read side, which DiscoveredRelaysByTag
+	// hands straight to the planner.
 	out := make([]Relay, 0, len(relays))
 	for _, r := range relays {
 		if r.ID == "" {
 			continue
 		}
-		out = append(out, r)
-		v.registry[r.ID] = r
+		folded := v.foldedLocked(r)
+		out = append(out, folded)
+		v.registry[r.ID] = folded
 	}
 	v.discovered[tag] = out
 }

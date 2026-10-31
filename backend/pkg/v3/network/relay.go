@@ -276,10 +276,18 @@ func (r *Rendezvous) rankEndpoints(relays []Relay) []Endpoint {
 		if r.view.IsUserDisabled(relay.ID) {
 			continue
 		}
-		seen[relay.ID] = struct{}{}
-		if ep, ok := r.bestEndpoint(relay); ok {
-			out = append(out, ep)
+		ep, ok := r.bestEndpoint(relay)
+		if !ok {
+			// Deliberately NOT marked seen. An address-less copy of a relay is not
+			// the relay's only chance to be considered: a later copy in this same
+			// list may carry the address (the pin after the peer's claim, say), and
+			// marking it here shadowed that copy — the leg came back empty for a
+			// relay the node can actually dial (issue 09). A relay nothing in this
+			// list can resolve still contributes nothing, as before.
+			continue
 		}
+		seen[relay.ID] = struct{}{}
+		out = append(out, ep)
 	}
 	// Stable sort by score desc so equal-score relays keep their append order
 	// (outbox, coverage, tags, recipients, hints).
