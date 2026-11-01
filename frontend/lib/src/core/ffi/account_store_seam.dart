@@ -30,12 +30,40 @@ export 'account_slot.dart' show AccountSlot;
 /// passphrase change replaced, and an unlocked engine opens exactly one
 /// account, so the caller cannot be wrong about whose key it changed.
 ///
+/// [passphrase] is the new passphrase, so that the same write can renew this
+/// account's saved sign-in (ADR 0044): a wrap left holding the old one is not a
+/// resume, it is a refusal waiting for the next reload. Passing it renews an
+/// enrolment that already exists and never creates one — the ask lives on the
+/// gate, not in a settings sheet (ADR 0040's rule). Omit it and only the
+/// envelope changes, which is what the native tiers do anyway.
+///
 /// Throws if the write fails: a passphrase change that did not land must not be
 /// reported as one that did, and on this tier the response is the only copy of
 /// the new envelope. Returns immediately on the native tiers, where the change
 /// was durable before the response was built.
-Future<void> adoptSealedKey(String pubkey, String hostBlob) =>
-    impl.adoptSealedKey(pubkey, hostBlob);
+Future<void> adoptSealedKey(
+  String pubkey,
+  String hostBlob, {
+  String? passphrase,
+}) => impl.adoptSealedKey(pubkey, hostBlob, passphrase: passphrase);
+
+/// Whether this browser could keep a passphrase for the reader (ADR 0044):
+/// WebCrypto, and a place to put it. The account gate's input for whether to
+/// offer "keep me signed in on this browser" at all — false and the row is
+/// absent, not greyed out, the rule the extension's row settled one ticket
+/// earlier. False on every native tier, where the honest answer to "stay signed
+/// in" is that the key already lives on the machine its owner is sitting at.
+bool canKeepSignedIn() => impl.canKeepSignedIn();
+
+/// Whether this browser just threw away a saved sign-in it could not open
+/// (ADR 0044), and — because the sentence is about one event on one load — the
+/// only time it will say so. The gate reads it once when it builds.
+///
+/// A variable holding the function rather than a function of its own, for the
+/// reason `holdSession` in `identity_mode_seam.dart` gives: the call site is the
+/// thing a test has to be able to see, and the body below answers false on the
+/// tier every widget test runs on.
+bool Function() takeResumeNote = impl.takeResumeNote;
 
 /// The pre-ticket-05 plaintext mnemonic this browser holds, or null when there
 /// is none — the legacy-key screen's input, and always null on the native tiers

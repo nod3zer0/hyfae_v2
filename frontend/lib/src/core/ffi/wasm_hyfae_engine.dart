@@ -87,6 +87,11 @@ class WasmHyfaeEngine implements HyfaeEngine {
             // rejection rather than as a status, and why the sentence about it
             // belongs to the gate rather than to this call.
             account.extensionAccount,
+            // And the ask beside the passphrase (ADR 0044): this browser may
+            // keep it, wrapped, so the next load does not ask. The glue decides
+            // what that can mean here and acts on it only after the boot
+            // succeeds; the reader agreed to it at an unticked box on the gate.
+            account.keepSignedIn,
           )
           .toDart;
     } on Object catch (err) {

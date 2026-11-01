@@ -574,20 +574,40 @@ void main() {
     expect(withBackup.toJson()['createAccount'], isNull);
   });
 
-  test('the extension ask never reaches a Go engine', () {
-    // NIP-07 is `window.nostr`, so the native tier has no code path that could
-    // honour the flag and no refusal to answer with: the field stays on the Dart
-    // side, where WasmHyfaeEngine hands it to its own browser glue as an
-    // argument of init (auth-login ticket 03). Sending it would be describing a
-    // capability to an engine that cannot keep the promise.
+  test('the browser-only asks never reach a Go engine', () {
+    // NIP-07 is `window.nostr` and a wrap key is IndexedDB, so the native tier
+    // has no code path that could honour either flag and no refusal to answer
+    // with: both stay on the Dart side, where WasmHyfaeEngine hands them to its
+    // own browser glue as arguments of init (auth-login tickets 03 and 02).
+    // Sending them would be describing a capability to an engine that cannot
+    // keep the promise - and a Go engine that got `keepSignedIn` would have
+    // nothing to answer with except a refusal the reader never asked for.
     //
-    // The `toString` half is the same field's other duty: it is not secret, and
+    // The `toString` half is the same fields' other duty: neither is secret, and
     // a log line that cannot say which boot was asked for cannot say which one
     // failed.
     const BootRequest ext = BootRequest(extensionAccount: true);
     expect(ext.toJson(), isEmpty);
     expect(ext.toString(), contains('extension: true'));
     expect(BootRequest.unlockExisting.toString(), contains('extension: false'));
+
+    const BootRequest kept = BootRequest(
+      passphrase: 'long-enough-phrase',
+      keepSignedIn: true,
+    );
+    // The one thing this must not do is put the ask in the config the engine
+    // redacts: the flag is not secret, but it is also not the engine's business,
+    // and the passphrase beside it is exactly the pairing that would make a
+    // future reader think the Go side was being asked to remember something.
+    expect(
+      kept.toJson(),
+      equals(<String, Object?>{'password': kept.passphrase}),
+    );
+    expect(kept.toString(), contains('keepSignedIn: true'));
+    expect(
+      BootRequest.unlockExisting.toString(),
+      contains('keepSignedIn: false'),
+    );
   });
 
   test('the boot a log prints names neither the backup nor either secret', () {

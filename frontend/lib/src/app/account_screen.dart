@@ -622,7 +622,14 @@ class _ChangePassphraseSectionState
           // because a browser holding several accounts must not guess which
           // envelope a passphrase change replaced. An empty value is the native
           // tier, which rewrote its own file and returns nothing.
-          await adoptSealedKey(widget.pubkey, sealed);
+          //
+          // The new passphrase goes with them so that the same write can renew
+          // this account's saved sign-in (ADR 0044): a wrap left holding the old
+          // passphrase would fail on the next reload, which is a worse reading of
+          // "keep me signed in" than never having offered it. This is the one
+          // place both halves are in hand at once, which is why the renewal hangs
+          // off this call rather than living in a second one that could disagree.
+          await adoptSealedKey(widget.pubkey, sealed, passphrase: _next.text);
         }
         setState(() {
           _busy = false;

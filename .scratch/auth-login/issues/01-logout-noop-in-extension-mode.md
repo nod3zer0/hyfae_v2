@@ -97,4 +97,8 @@ Two notes for the next tickets:
   toggle and never completed a boot has no row to tap, and a held boot there
   reads `no-account` and opens the create form.
 - 02's resume must read this same flag and refuse to resume while it is held,
-  or it undoes this by another route.
+  or it undoes this by another route. **Done 2026-11-02:** ticket 02 reads the
+  hold before it looks for a saved sign-in, and its own half of the same
+  promise is that `holdSession` - this ticket's method - now deletes the
+  saved sign-ins too, so a log out both holds the gate and leaves nothing to
+  resume through. ADR 0044 states the pair.

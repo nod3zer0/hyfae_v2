@@ -4240,6 +4240,18 @@
   "@accountGateErrorExtensionRefused": {
     "description": "Shown where a form error would show, when the extension's key was asked for and the boot opened nothing. Both true shapes fit in it: the reader refused the extension's own connect prompt, or the provider is present but silent. It never claims the extension is absent (the row is not offered then) and never blames the reader, and it is the only sentence this failure can produce - the refusal arrives before the engine exists, so the Go side has no reason for it and no state of the device changed. Without it the tap is invisible, which is the complaint this app already had about log out."
   },
+  "accountGateKeepSignedIn": "Keep me signed in on this browser",
+  "@accountGateKeepSignedIn": {
+    "description": "The consent row under a passphrase field (ADR 0044). Unticked always, on every state and every load - ADR 0040's rule that a consent this wide is never pre-ticked and never automatic, in the form the web tier needs. First person like the passphrase fields it belongs to, because the reader is deciding what this browser may do with their secret. Offered only where the tier can keep anything, so it never appears on the native tiers."
+  },
+  "accountGateKeepSignedInNote": "Anyone using this browser could then open this account without asking you. Logging out ends that.",
+  "@accountGateKeepSignedInNote": {
+    "description": "The cost of the box above it, said in the same breath (ADR 0044). The wrapped passphrase and the key that opens it live in the same browser, so the property bought is convenience against a stranger at this machine, not security - the ADR refuses to call it secure, and a label that only said stay signed in would imply the stronger thing in the one sentence anybody reads. The second sentence is the way back, which is what makes ticking it safe to try: log out revokes the saved sign-ins, so the next load asks."
+  },
+  "accountGateErrorResumeFailed": "This browser could not open the sign-in it had saved, so it needs the passphrase again. Nothing about your account has changed.",
+  "@accountGateErrorResumeFailed": {
+    "description": "The one-shot sentence when this load discarded a saved sign-in it could not unwrap (ADR 0044): storage restored from another browser, an eviction that took the key and left the ciphertext, a passphrase the account no longer opens. It is a gate-side sentence rather than a boot reason for the reason auth-login ticket 03 gave for the extension one - no state of the device changed, and AccountReasons mirrors backend/pkg/v3/account. Worded as needing the passphrase rather than asking for it in this box, because the sentence can appear above the account list as well as above a field. The second sentence is the point of the whole message: a passphrase demanded of somebody who never typed one, with no explanation, reads as an account that is gone."
+  },
   "recoveryTitle": "Your recovery phrase",
   "@recoveryTitle": {
     "description": "Title of the screen that shows the account's recovery phrase, both for the one-time visit after a create and for the account sheet's row."

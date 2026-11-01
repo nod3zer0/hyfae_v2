@@ -54,6 +54,7 @@ class BootRequest {
     this.ncryptsecPassword,
     this.accountPubkey = '',
     this.extensionAccount = false,
+    this.keepSignedIn = false,
   });
 
   /// The boot the app attempts on its own initiative: open whatever this
@@ -125,6 +126,23 @@ class BootRequest {
   /// every native tier and every widget test that does not override the probe.
   final bool extensionAccount;
 
+  /// This boot also asks the browser to remember [passphrase], so the next load
+  /// opens the account without asking again (ADR 0044).
+  ///
+  /// An ask, not an arrangement: what it means is carried by the tier that can
+  /// keep anything, and the arrangement is that the passphrase is stored wrapped
+  /// under a key this browser cannot export. The reader agreed to it at the box
+  /// beside the passphrase, unticked by default (ADR 0040's rule), and log out
+  /// takes it back.
+  ///
+  /// Web tier only, like [extensionAccount], and for the same reason: a wrapped
+  /// passphrase is a browser's IndexedDB arrangement, so this is absent from
+  /// [toJson] rather than sent to a Go engine that would have to explain why it
+  /// ignored it. Off the browser the passphrase lives wherever its owner's
+  /// machine does already, which is the honest answer to "stay signed in" and not
+  /// one this field could improve on.
+  final bool keepSignedIn;
+
   /// The slot key [accountPubkey] names: its first eight characters, the same
   /// rule the Go side's `slotKey` applies on both tiers. Empty when no account
   /// was selected (a create, a restore, or the single-account boot) - the
@@ -138,10 +156,11 @@ class BootRequest {
   /// carry nothing, so a plain unlock sends an empty map and the tier's own
   /// storage fields are all the engine sees.
   ///
-  /// [extensionAccount] is missing from this map rather than sent as false:
-  /// NIP-07 is `window.nostr`, so the native engine has no code path that could
-  /// honour it and no refusal to answer with. The wasm tier passes it to its own
-  /// glue as an argument of `init`, which is the only place a browser is asked.
+  /// [extensionAccount] and [keepSignedIn] are missing from this map rather than
+  /// sent as false: NIP-07 is `window.nostr` and a wrap key is IndexedDB, so the
+  /// native engine has no code path that could honour either and no refusal to
+  /// answer with. The wasm tier passes them to its own glue as arguments of
+  /// `init`, which is the only place a browser is asked.
   Map<String, Object?> toJson() => <String, Object?>{
     if (passphrase.isNotEmpty) 'password': passphrase,
     if (createAccount) 'createAccount': true,
@@ -155,14 +174,16 @@ class BootRequest {
 
   /// Never a blob and never a password. This type is what a boot logs on its way
   /// to `hy_init` (and what a test prints), and every field in it except
-  /// [createAccount] and [extensionAccount] is secret material: the engine blanks
-  /// all four in `redactedConfigJSON` before printing a config, and a `toString`
-  /// that spelled them out would open the one door that guard does not cover.
-  /// The two flags are named because a log line that cannot say which boot was
-  /// asked for cannot say which one failed.
+  /// [createAccount], [extensionAccount] and [keepSignedIn] is secret material:
+  /// the engine blanks all four in `redactedConfigJSON` before printing a config,
+  /// and a `toString` that spelled them out would open the one door that guard
+  /// does not cover. The three flags are named because a log line that cannot say
+  /// which boot was asked for cannot say which one failed - and of these three,
+  /// [keepSignedIn] is the one worth reading in a report: a reload that asked
+  /// again, or asked when it should not have, is decided by it.
   @override
   String toString() =>
-      'BootRequest(createAccount: $createAccount, extension: $extensionAccount, restore: ${restoreMnemonic == null || restoreMnemonic!.isEmpty ? 'none' : 'set'}, backup: ${ncryptsec == null || ncryptsec!.isEmpty ? 'none' : 'set'}, backupPassword: ${ncryptsecPassword == null || ncryptsecPassword!.isEmpty ? 'empty' : 'set'}, passphrase: ${passphrase.isEmpty ? 'empty' : 'set'})';
+      'BootRequest(createAccount: $createAccount, extension: $extensionAccount, keepSignedIn: $keepSignedIn, restore: ${restoreMnemonic == null || restoreMnemonic!.isEmpty ? 'none' : 'set'}, backup: ${ncryptsec == null || ncryptsec!.isEmpty ? 'none' : 'set'}, backupPassword: ${ncryptsecPassword == null || ncryptsecPassword!.isEmpty ? 'empty' : 'set'}, passphrase: ${passphrase.isEmpty ? 'empty' : 'set'})';
 }
 
 /// The engine loaded and refused to boot.

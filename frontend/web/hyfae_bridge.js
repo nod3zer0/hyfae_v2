@@ -44,7 +44,10 @@ const SEALED_KEY = "sealedKey";
 //
 // Still a pointer rather than a per-account setting because a credential-less
 // boot has no account to ask about: it is the device asking what it is. Ticket
-// 02's non-extractable resume is what replaces this habit for good.
+// 02's resume (RESUME_PREFIX below) narrows what this decides: an account whose
+// passphrase this browser was asked to keep is chosen by its own record, so what
+// is left for the pointer is the key it cannot cover — the extension's, which
+// has no passphrase to wrap because it was never this browser's to hold.
 const IDENTITY_MODE_KEY = "identityMode";
 // auth-login ticket 01: the reader's own "close this session", remembered
 // across the Worker that heard it. The mode key above says which identity this
@@ -66,7 +69,97 @@ const SESSION_HELD_KEY = "sessionHeld";
 // the sealed envelope. Same rows, both tiers, so the picker never has to ask
 // which platform it is reading.
 const SLOT_PREFIX = "slot:";
+// ADR 0044: "keep me signed in on this browser", one record per account, keyed
+// "resume:<pubkey8>" beside the slot records it belongs to. The record is
+// `{key, iv, data}`: a non-extractable AES-GCM key, and the boot-time
+// passphrase of ADR 0037 wrapped under it.
+//
+// The passphrase rather than the envelope, which is what this ticket's own
+// wording first said: the envelope is sealed UNDER that passphrase, so handing
+// it back unchanged still needs the passphrase and buys nothing. Wrapping the
+// passphrase means a resume hands `hy_init` exactly what a typing hands it, on
+// the one path ADR 0037 already gates - so no new code path anywhere holds
+// unsealed key material, and a passphrase change re-wraps one string.
+//
+// What it costs, because the record and the key that opens it are in the same
+// origin: whoever can read this origin's storage, or run code inside it, can
+// open the account without asking. The non-extractable flag stops the key's
+// BYTES from leaving; it does nothing about using them in place. ADR 0044 says
+// this out loud rather than selling it as security, and the checkbox copy says
+// it too. Log out deletes these records (holdSession below), which is what
+// keeps "signed out" meaning "the next load asks".
+const RESUME_PREFIX = "resume:";
 const pubkey8Of = (pubkey) => (pubkey || "").slice(0, 8);
+
+// Whether this browser can hold a wrap key at all: WebCrypto's subtle API, and
+// a place to keep the key. `crypto.subtle` is absent in an insecure context by
+// design, which is the right answer here rather than an obstacle — a passphrase
+// wrapped over a plain HTTP connection would be wrapped for nobody.
+const canWrapPassphrase = () =>
+  !!(globalThis.crypto && globalThis.crypto.subtle && globalThis.indexedDB);
+
+// The one use of the wrap key: turn the passphrase into `{key, iv, data}`.
+// `extractable: false` is the whole of the design and is the third argument
+// below; a key created extractable could be exported, posted to a server and
+// kept forever, which is the copy ADR 0037 refuses to write.
+async function wrapPassphrase(passphrase) {
+  const key = await crypto.subtle.generateKey(
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt", "decrypt"],
+  );
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const data = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv: iv },
+    key,
+    new TextEncoder().encode(passphrase),
+  );
+  return { key: key, iv: iv, data: data };
+}
+
+// The other use, and the only one the browser offers: hand the ciphertext back
+// to the same key. There is no third use, which is the point of the flag.
+async function unwrapPassphrase(record) {
+  const plain = await crypto.subtle.decrypt(
+    { name: "AES-GCM", iv: record.iv },
+    record.key,
+    record.data,
+  );
+  return new TextDecoder().decode(plain);
+}
+
+// The saved sign-ins that belong to accounts this browser could actually open,
+// as {slot, rec} pairs: the slot records are the list, the resume rows hang off
+// them by pubkey8, so an account that was deleted takes its sign-in with it
+// without anything having to notice. One read per local account, which is the
+// cost of keeping the records independent — a slot record does not know whether
+// it is remembered, and a resume record does not pretend to be a second copy of
+// the account.
+async function rememberedSignIns(slots) {
+  const found = [];
+  for (const r of slots || []) {
+    // An extension account has no passphrase to have wrapped — its key was
+    // never this browser's to hold — and a slot with no envelope cannot open at
+    // all, so neither is a candidate however its row reads.
+    if (!r || !r.pubkey8 || r.mode === "extension" || !r.envelope) continue;
+    const rec = await idbGet(RESUME_PREFIX + r.pubkey8);
+    if (rec && rec.key && rec.iv && rec.data) found.push({ slot: r, rec: rec });
+  }
+  return found;
+}
+
+// Enrolment: wrap the passphrase that just worked, for the account it opened.
+// Answers false — and writes nothing — when there is no envelope on that record
+// to go with it: a wrapped passphrase beside no sealed key is a promise this
+// browser cannot keep on the next load, and a half-written sign-in is worse than
+// none, because the reader was told they would not be asked again.
+async function enrollResume(pubkey8, passphrase) {
+  if (!pubkey8 || !passphrase || !canWrapPassphrase()) return false;
+  const slot = await idbGet(SLOT_PREFIX + pubkey8);
+  if (!slot || !slot.envelope) return false;
+  await idbSet(RESUME_PREFIX + pubkey8, await wrapPassphrase(passphrase));
+  return true;
+}
 
 function idbOpen() {
   return new Promise((resolve, reject) => {
@@ -116,6 +209,30 @@ function idbDelete(key) {
         const req = tx.objectStore(IDENTITY_STORE).delete(key);
         req.onerror = () => reject(req.error);
         req.onsuccess = () => resolve();
+        tx.oncomplete = () => db.close();
+      }),
+  );
+}
+
+// Every key under one prefix, for the one thing that needs the whole family at
+// once: a log out destroying this browser's saved sign-ins, which are per
+// account and therefore not knowable one at a time from the caller (log out
+// names no account — see holdSession). What it returns gets deleted, not
+// blanked: a resume row holding nothing is not "not enrolled", it is a row that
+// lies about being one (the reason idbDelete exists at all).
+function idbKeysWithPrefix(prefix) {
+  return idbOpen().then(
+    (db) =>
+      new Promise((resolve, reject) => {
+        const tx = db.transaction(IDENTITY_STORE, "readonly");
+        const req = tx.objectStore(IDENTITY_STORE).getAllKeys();
+        req.onerror = () => reject(req.error);
+        req.onsuccess = () =>
+          resolve(
+            (req.result || []).filter(
+              (k) => typeof k === "string" && k.startsWith(prefix),
+            ),
+          );
         tx.oncomplete = () => db.close();
       }),
   );
@@ -196,6 +313,13 @@ function stringifyNip07(result) {
 (function installBridge() {
   let worker = null;
   let initPromise = null;
+  // ADR 0044: whether THIS page load threw away a saved sign-in it could not
+  // open. State rather than an event because of when it is discovered and when
+  // anybody is around to hear it — during the app's own first boot, before the
+  // gate exists — and read once by the gate through takeResumeNote. Page
+  // lifetime is the right span: the fact is about this load, and a reload
+  // re-derives it (or, by then, the record is gone and cannot repeat itself).
+  let resumeNote = false;
   // Per slot, since ticket 03 keyed the records by account: true once
   // IndexedDB took that boot's new envelope, false when the write failed and
   // a reload will find no account behind it, absent when the boot sealed
@@ -383,6 +507,13 @@ function stringifyNip07(result) {
     // that read: it is something the reader brought, it travels straight through
     // to hy_init, and it becomes this browser's account only by being sealed into
     // the envelope this same glue writes back (ADR 0040).
+    //
+    // [keepSignedIn] is the reader's own ask beside that passphrase (ADR 0044):
+    // this browser may keep the passphrase so the next load does not ask. It
+    // arrives as an argument of the boot that earned it rather than as a setting,
+    // for the reason the mode pointer stopped being a setting — a stored yes
+    // applied to whichever boot came next, whatever that boot had been asked for.
+    // Nothing here acts on it until the boot has succeeded.
     init(
       password,
       createAccount,
@@ -391,6 +522,7 @@ function stringifyNip07(result) {
       ncryptsecPassword,
       accountPubkey,
       useExtension,
+      keepSignedIn,
     ) {
       if (initPromise !== null) return initPromise;
       initPromise = (async () => {
@@ -562,6 +694,64 @@ function stringifyNip07(result) {
             );
           }
         }
+        // ADR 0044: the sign-in this browser was asked to keep, read by the one
+        // boot that cannot have asked for it — a credential-less one. A boot with
+        // a passphrase typed, a create, an import, a picker's tap or the
+        // extension's row already carries its own answer, and taking a saved
+        // passphrase in front of any of those would be this file repeating the
+        // mistake the mode pointer used to make: a stored yes outvoting what the
+        // reader actually asked for on this screen.
+        //
+        // Unwrapping is the whole of it: what comes out is the string the gate
+        // would have handed hy_init, so the engine cannot tell a resume from a
+        // typing and nothing new holds a key. The hold outranks it for the
+        // obvious reason — an unanswered log out asked not to be opened, and this
+        // path is exactly how it would have been undone.
+        let bootPassword = password || "";
+        let resumedFor = "";
+        if (!sessionHeld && !extensionWanted && !explicit) {
+          let remembered = [];
+          try {
+            remembered = await rememberedSignIns(slots);
+          } catch (err) {
+            console.warn("[hyfae] saved sign-in store unreadable:", err);
+          }
+          // Which account this browser keeps signed in. The preload above already
+          // settled on the only local account there is, when there was one; with
+          // several accounts on the device, one remembered sign-in is still
+          // unambiguous and two are not, so the browser asks a person which they
+          // mean rather than choosing their account for them.
+          const target = chosen
+            ? remembered.find((m) => m.slot.pubkey8 === chosen.pubkey8)
+            : remembered.length === 1
+              ? remembered[0]
+              : null;
+          if (target) {
+            try {
+              bootPassword = await unwrapPassphrase(target.rec);
+              chosen = target.slot;
+              resumedFor = target.slot.pubkey8;
+            } catch (err) {
+              // The record cannot be opened: storage restored from another
+              // browser, an eviction that took the key and left the ciphertext,
+              // a row written by a version that wrapped something else. Either
+              // way it is not a sign-in any more, so it goes, the gate is told
+              // through takeResumeNote below, and the boot continues as the
+              // credential-less boot it is — which lands on the passphrase form,
+              // the screen that can still open the account.
+              try {
+                await idbDelete(RESUME_PREFIX + target.slot.pubkey8);
+              } catch (err2) {
+                console.warn("[hyfae] unreadable sign-in record not removed:", err2);
+              }
+              resumeNote = true;
+              console.warn(
+                "[hyfae] the saved sign-in could not be opened, asking instead:",
+                err,
+              );
+            }
+          }
+        }
         // A boot that opens the extension's key carries no envelope, whatever
         // slot the preload above happened to settle on: an extension account has
         // no envelope to open (design 01), and handing hy_init both a local
@@ -586,7 +776,10 @@ function stringifyNip07(result) {
           // opaque blob: URL).
           w.postMessage({
             t: "init",
-            password: password || "",
+            // bootPassword, not password: the same string when the reader typed
+            // it, the unwrapped one when this boot was resumed (ADR 0044). The
+            // engine's argument cannot tell which, and is not meant to.
+            password: bootPassword,
             createAccount: !!createAccount,
             restore: restore || "",
             ncryptsec: ncryptsec || "",
@@ -625,6 +818,7 @@ function stringifyNip07(result) {
             console.warn("[hyfae] identity pointer not written:", err);
           }
         }
+        let sealedPubkey8 = "";
         if (ready.status === 0 && ready.newSealedKey) {
           // Only a boot that succeeded gets to write the account record: a
           // create that then failed its boot must leave the previous envelope
@@ -641,6 +835,7 @@ function stringifyNip07(result) {
               envelope: packet.sealedKey,
             });
             keyPersistedBySlot[packet.pubkey8] = true;
+            sealedPubkey8 = packet.pubkey8 || "";
           } catch (err) {
             // Loud, and now also reported: the engine booted, so the user is
             // looking at a working node whose key this browser will forget on
@@ -680,6 +875,53 @@ function stringifyNip07(result) {
             keyPersistedBySlot[pubkey8Of(extensionPubkey)] = null;
           } catch (err) {
             console.warn("[hyfae] extension account record not written:", err);
+          }
+        }
+        if (resumedFor && ready.status !== 0) {
+          // The saved passphrase opened nothing. Deleting the record is the
+          // self-healing half of ADR 0044: a row that produces a refusal on
+          // every reload has no other way out, because the reader typing the
+          // right passphrase does not touch it (only a re-wrap or a log out
+          // does), so the refusal would repeat on each load until somebody
+          // cleared the browser's data. What it costs is one more typing, and
+          // the note says which thing stopped working.
+          //
+          // It cannot tell "this passphrase is stale" from "the engine refused
+          // for a reason that has nothing to do with the key" — a store that
+          // failed answers the same way — and losing a sign-in to that is the
+          // cheaper mistake, since the reader finds out by being asked once.
+          try {
+            await idbDelete(RESUME_PREFIX + resumedFor);
+            resumeNote = true;
+            console.warn(
+              "[hyfae] the saved sign-in did not open the account; it is " +
+                "removed and the passphrase will be asked for",
+            );
+          } catch (err) {
+            console.warn("[hyfae] stale sign-in record not removed:", err);
+          }
+        }
+        if (ready.status === 0 && keepSignedIn && !extensionWanted) {
+          // The ask, honoured one boot late: the passphrase that just opened
+          // this account gets wrapped for it (ADR 0044). After the success and
+          // after the envelope write, for the reason those two share with this
+          // file's oldest rule — a boot that failed opened nothing, and a boot
+          // whose envelope did not land would resume into an empty device.
+          //
+          // A refusal here is not fatal and is not reported to the reader: the
+          // session they asked for is running, and what they lose is the
+          // convenience, discovered as one more passphrase on the next reload
+          // rather than as a promise that was quietly not kept.
+          const p8 = sealedPubkey8 || pubkey8Of(chosen ? chosen.pubkey : "");
+          try {
+            if (!(await enrollResume(p8, bootPassword))) {
+              console.warn(
+                "[hyfae] this browser cannot keep the sign-in (no sealed key " +
+                  "for this account, or no WebCrypto) — it will ask again",
+              );
+            }
+          } catch (err) {
+            console.warn("[hyfae] sign-in not saved:", err);
           }
         }
         if (ready.status !== 0) {
@@ -790,6 +1032,30 @@ function stringifyNip07(result) {
       return !!(window.nostr && window.nostr.getPublicKey);
     },
 
+    // ADR 0044: whether this browser could hold a saved sign-in at all, which is
+    // the account gate's input for offering the "keep me signed in" ask. Absent
+    // rather than greyed out, the rule the extension's row settled: no WebCrypto
+    // (an insecure context), no IndexedDB, and every native tier — where there is
+    // no browser to keep anything, and the checkbox would be a question with
+    // nobody behind it.
+    //
+    // Deliberately not "is there already one": the row is the way a first one
+    // gets made, so asking this before enrolment could never answer yes.
+    get canKeepSignedIn() {
+      return canWrapPassphrase();
+    },
+
+    // ADR 0044: read-once answer to "did this load throw away a saved sign-in it
+    // could not open?". One-shot because the sentence is about one event on this
+    // load: the gate shows it above the passphrase it is now asking for, and a
+    // later gate in the same session — one the reader reached by logging out, say
+    // — would be reading it as news long after it stopped being true.
+    takeResumeNote() {
+      const note = resumeNote;
+      resumeNote = false;
+      return note;
+    },
+
     // auth-login ticket 01: log out asks this browser to keep the gate shut
     // behind it, so the next load (or this one's own credential-less re-boot)
     // reads the ask instead of the stored identity. Called BEFORE the shutdown
@@ -801,8 +1067,27 @@ function stringifyNip07(result) {
     //
     // It names no account on purpose. A log out closes this browser's session;
     // which account opens next is the gate's to be asked about.
+    //
+    // Since ADR 0044 it also destroys every saved sign-in, for that same reason:
+    // "signed out" is the one property a reader is entitled to assume without
+    // reading about the design, and a resume that survived a log out would undo
+    // the ticket that wrote this method. Both halves are asked BEFORE the node
+    // stops, so a close interrupted in between fails toward the lock screen —
+    // held, and with nothing left to resume through.
+    //
+    // The deletes are best effort after the hold is written: an ask that landed
+    // with a stale record behind it still keeps the reader at the gate, which is
+    // the outcome that had to be safe, while the reverse (records gone, gate not
+    // held) would let a credential-less boot walk back in.
     async holdSession() {
       await idbSet(SESSION_HELD_KEY, "1");
+      try {
+        for (const key of await idbKeysWithPrefix(RESUME_PREFIX)) {
+          await idbDelete(key);
+        }
+      } catch (err) {
+        console.warn("[hyfae] saved sign-ins not revoked on log out:", err);
+      }
     },
 
     // Tear the engine down — which since ticket 05 is what "log out" means:
@@ -879,13 +1164,32 @@ function stringifyNip07(result) {
     // record is keyed by the caller's word rather than a boot-time guess.
     // Rejects on a refused write so the sheet can say the change did not
     // land rather than reporting one that did.
-    async setSealedKey(pubkey, blob) {
+    //
+    // [passphrase] is the new one, and it is here for ADR 0044's second rule: a
+    // saved sign-in that still holds the OLD passphrase is not a resume, it is a
+    // refusal with extra steps — so the one write that knows both halves of the
+    // change re-wraps, and the two can never disagree. It renews an enrolment
+    // that exists and never makes one: a passphrase change is not consent to be
+    // remembered, and the ask lives on the gate (ADR 0040's rule in its new form).
+    async setSealedKey(pubkey, blob, passphrase) {
       await idbMergeSlot({
         pubkey8: pubkey8Of(pubkey),
         pubkey: pubkey,
         mode: "local",
         envelope: blob,
       });
+      const p8 = pubkey8Of(pubkey);
+      if (!passphrase) return;
+      try {
+        if (await idbGet(RESUME_PREFIX + p8)) {
+          await idbSet(RESUME_PREFIX + p8, await wrapPassphrase(passphrase));
+        }
+      } catch (err) {
+        // The change itself landed, which is what the caller is waiting to hear.
+        // What this costs is the next reload asking for the passphrase — the
+        // ordinary case, not a fault to report as one.
+        console.warn("[hyfae] saved sign-in not re-wrapped after a change:", err);
+      }
     },
 
     // The pre-ticket-05 plaintext key, for the one screen that can act on it:

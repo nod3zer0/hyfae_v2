@@ -37,6 +37,15 @@ extension type HyfaeWorkerBridge._(JSObject _) implements JSObject {
   /// opened: a device-wide mode is what made an extension session outvote a
   /// passphrase typed at the gate.
   ///
+  /// [keepSignedIn] is ADR 0044's ask, made beside the passphrase: this browser
+  /// may keep that passphrase — wrapped under a key it cannot export — so the
+  /// next load opens the account without asking. It travels with the boot that
+  /// earned it rather than as a setting, and the glue acts on it only after the
+  /// boot succeeds. The same glue also *reads* what an earlier yes left behind,
+  /// for a boot that carries no credentials at all; nothing on the Dart side has
+  /// to tell it when, because the boot that has nothing to say is the one the
+  /// reader never typed at.
+  ///
   /// Resolves once hy_init returned and the worker answered; a nonzero
   /// `InitResult.status` is a refused boot, not a rejected promise. A rejection
   /// means the boot never reached hy_init: the worker or the wasm module never
@@ -51,6 +60,7 @@ extension type HyfaeWorkerBridge._(JSObject _) implements JSObject {
     JSString ncryptsecPassword,
     JSString accountPubkey,
     bool useExtension,
+    bool keepSignedIn,
   );
 
   /// The account records' public halves, for the locked gate's picker
@@ -66,7 +76,18 @@ extension type HyfaeWorkerBridge._(JSObject _) implements JSObject {
   /// exactly one, so it cannot be wrong about whose key it changed. Rejects if
   /// IndexedDB refused — a change that did not land must be reported, not
   /// shown as done.
-  external JSPromise<JSAny?> setSealedKey(JSString pubkey, JSString blob);
+  ///
+  /// [passphrase] is the new passphrase, so the same write can renew that
+  /// account's saved sign-in (ADR 0044): a wrap holding the old one would fail
+  /// on the next reload, and a reload that fails is one that asks again. Renewal
+  /// only — the glue will not enrol an account this write did not already have a
+  /// saved sign-in for, because a passphrase change is not the place somebody
+  /// agrees to be remembered.
+  external JSPromise<JSAny?> setSealedKey(
+    JSString pubkey,
+    JSString blob,
+    JSString passphrase,
+  );
 
   /// The pre-ticket-05 plaintext mnemonic in IndexedDB, or null when there is
   /// none. Read-only: the engine refuses to accept that key as a key, so this
@@ -127,7 +148,27 @@ extension type HyfaeWorkerBridge._(JSObject _) implements JSObject {
   /// the bridge itself on the next boot that carries an answer - which is why
   /// there is no matching `clearSessionHold`: an answered hold is not a thing
   /// Dart has to remember to do.
+  ///
+  /// Since ADR 0044 it also destroys this browser's saved sign-ins, so that
+  /// "signed out" keeps meaning "the next load asks". Both halves in one call
+  /// because they are one promise to the reader, and a log out that revoked the
+  /// wrap but did not hold the gate (or the reverse) is the bug that promise
+  /// exists to prevent.
   external JSPromise<JSAny?> holdSession();
+
+  /// ADR 0044: whether this browser could hold a saved sign-in, which is the
+  /// gate's input for offering the "keep me signed in" ask at all. Absent rather
+  /// than disabled where false, the rule the extension's row set one ticket
+  /// earlier. Not the same question as "does it already hold one" — this row is
+  /// how the first one gets made.
+  external bool get canKeepSignedIn;
+
+  /// ADR 0044: read-once yes when this page load discarded a saved sign-in it
+  /// could not open, so the gate can say that above the passphrase it is now
+  /// asking for. Without the sentence a reader is told, in their own app, that
+  /// the passphrase they did not type is needed again — which reads as the
+  /// account being gone, when what stopped working is the browser's memory.
+  external bool takeResumeNote();
 
   /// The event sink: called with one JSON string per event. Assignable
   /// from Dart (WasmHyfaeEngine assigns it in initialize()).

@@ -16,11 +16,30 @@ import 'package:frontend/src/core/ffi/account_slot.dart';
 import 'package:frontend/src/core/ffi/hyfae_bindings.dart';
 import 'package:frontend/src/core/ffi/hyfae_loader.dart';
 
-Future<void> adoptSealedKey(String pubkey, String hostBlob) async {
+Future<void> adoptSealedKey(
+  String pubkey,
+  String hostBlob, {
+  String? passphrase,
+}) async {
   // The envelope on this tier is whatever the engine already wrote to disk.
   // Nothing to adopt — and the boot request carries no blob for exactly this
-  // reason, so no caller can be waiting on a write that did not happen.
+  // reason, so no caller can be waiting on a write that did not happen. The
+  // passphrase argument goes with the browser's saved sign-in, which is the
+  // next two members' subject.
 }
+
+/// ADR 0044: nothing to keep it in, because the tier has no browser. The sealing
+/// passphrase here lives where its owner's key already lives — a file on the
+/// machine, guarded by whatever that machine is guarded by — so "stay signed in
+/// on this device" describes today, not a change this tier could make. The gate
+/// therefore offers no box, which is the absent-rather-than-disabled rule and not
+/// a feature left unimplemented.
+bool canKeepSignedIn() => false;
+
+/// Nothing was ever saved, so nothing was thrown away (ADR 0044). Also the body
+/// every widget test gets unless it assigns over the seam's variable — which is
+/// why the gate's resume sentence never appears in a test by accident.
+bool takeResumeNote() => false;
 
 Future<String?> readLegacyMnemonic() async => null;
 

@@ -11,6 +11,7 @@ import '../core/ffi/account_store_seam.dart';
 import '../core/ffi/hyfae_engine.dart';
 import 'account_form_copy.dart';
 import 'account_slots_provider.dart';
+import 'keep_signed_in_provider.dart';
 import 'nip07_provider.dart';
 
 /// The shortest sealing passphrase, mirroring
@@ -148,6 +149,32 @@ class _AccountGateState extends ConsumerState<AccountGate> {
   /// reader makes, so the sentence never outlives the tap it describes.
   bool _extensionRefused = false;
 
+  /// Whether the reader asked this browser to keep them signed in (ADR 0044).
+  ///
+  /// False until they tick it, in every state, on every load: ADR 0040's rule
+  /// that a consent this wide is never pre-ticked and never automatic, in the
+  /// form the web tier needs. It is asked beside the passphrase because that is
+  /// the secret being kept, and it is kept across the moves between the add
+  /// forms for the reason the typed passphrase is kept - it is the reader's
+  /// answer about this browser, not an answer about which form they are on.
+  ///
+  /// One ask per boot, carried by [BootRequest.keepSignedIn], and never sent on
+  /// a boot that has no passphrase to keep: the extension's key is not this
+  /// browser's to remember, which is why [_askExtension] builds its request
+  /// without this field.
+  bool _keepSignedIn = false;
+
+  /// Set when this browser threw away a saved sign-in it could not open, read
+  /// once from the web glue as this state builds (ADR 0044).
+  ///
+  /// Read in [initState] rather than watched, because the answer is a one-shot:
+  /// the glue forgets it the moment it is given, since the sentence is about the
+  /// load that just happened. A gate the reader reaches later in the same
+  /// session - after a log out, say - must not be told the news a second time,
+  /// by which point it would be a lie: a log out revokes the saved sign-ins on
+  /// purpose, and nothing was thrown away there.
+  bool _resumeNoted = false;
+
   /// The reason the last boot answered with, when the form should keep showing
   /// it: `weak-passphrase` and `bad-mnemonic` belong to the field the reader is
   /// standing in, so the state stays put and the sentence appears under it.
@@ -226,6 +253,12 @@ class _AccountGateState extends ConsumerState<AccountGate> {
         AccountReasons.all.contains(reason)) {
       _formError = reason;
     }
+    // The one-shot from the glue, taken here rather than in build because build
+    // runs again on every frame this state lives through, and a read-once answer
+    // spent on a repaint is a sentence that vanishes for no reason the reader
+    // could follow. On the native tiers, and in every widget test that does not
+    // assign over the seam, this is simply false.
+    _resumeNoted = takeResumeNote();
     _maybeReadLegacyKey();
   }
 
@@ -375,7 +408,13 @@ class _AccountGateState extends ConsumerState<AccountGate> {
 
   void _submitCreate() {
     if (_passphraseFieldsFail()) return;
-    _boot(BootRequest(passphrase: _passphrase.text, createAccount: true));
+    _boot(
+      BootRequest(
+        passphrase: _passphrase.text,
+        createAccount: true,
+        keepSignedIn: _keepSignedIn,
+      ),
+    );
   }
 
   /// The import form's boot: the backup, the password that opens it, and the
@@ -410,6 +449,7 @@ class _AccountGateState extends ConsumerState<AccountGate> {
         passphrase: _passphrase.text,
         ncryptsec: blob,
         ncryptsecPassword: _backupPassword.text,
+        keepSignedIn: _keepSignedIn,
       ),
     );
   }
@@ -424,6 +464,7 @@ class _AccountGateState extends ConsumerState<AccountGate> {
     BootRequest(
       passphrase: _passphrase.text,
       restoreMnemonic: _phrase.text.trim(),
+      keepSignedIn: _keepSignedIn,
     ),
   );
 
@@ -435,6 +476,7 @@ class _AccountGateState extends ConsumerState<AccountGate> {
     BootRequest(
       passphrase: _passphrase.text,
       accountPubkey: _picked?.pubkey ?? '',
+      keepSignedIn: _keepSignedIn,
     ),
   );
 
@@ -562,6 +604,11 @@ class _AccountGateState extends ConsumerState<AccountGate> {
     // it reads false, which is the same face a native tier shows.
     final bool extensionOffered =
         ref.watch(nip07AvailableProvider).value ?? false;
+    // Whether this browser could keep a passphrase if the reader asked it to
+    // (ADR 0044). Same rule one ticket over: where it cannot, the row is absent
+    // rather than greyed out, because a checkbox that changes nothing on every
+    // native tier is a question with nobody behind it.
+    final bool keepOffered = ref.watch(keepSignedInProvider);
     if (!slotsAsync.isRefreshing) {
       if (slotsAsync is AsyncData<List<AccountSlot>>) {
         _slots = slotsAsync.value;
@@ -654,6 +701,21 @@ class _AccountGateState extends ConsumerState<AccountGate> {
                       if (_choosingPassphrase) ...<Widget>[
                         const SizedBox(height: HyfaeTokens.space3),
                         _confirmField(l10n),
+                      ],
+                      // The ask belongs under the secret it is about, in every
+                      // state that asks for one - create, unlock, restore,
+                      // import. Offering it in only some of them would mean a
+                      // reader who ticked it once and then restored their
+                      // account got a different arrangement than the box said,
+                      // which is the shape of complaint this batch started with.
+                      if (keepOffered) ...<Widget>[
+                        const SizedBox(height: HyfaeTokens.space2),
+                        _KeepSignedInRow(
+                          checked: _keepSignedIn,
+                          enabled: !widget.busy,
+                          onChanged: (bool value) =>
+                              setState(() => _keepSignedIn = value),
+                        ),
                       ],
                     ],
                   ],
@@ -774,12 +836,14 @@ class _AccountGateState extends ConsumerState<AccountGate> {
         forBackup: _mode == AccountGateMode.backup,
       );
     }
-    // Last, and deliberately behind everything above: each of those sentences is
-    // about the box the reader is standing at, and a sentence about a key that
-    // lives in another program must not outvote a rule their own typing broke.
-    // Nothing above it can fire on the same tap - an extension boot types
-    // nothing - so this is about which of two taps a reader took last, which is
-    // exactly what the sentence should follow.
+    // The two sentences neither of which is about a box: the browser's own
+    // memory, then a key that lives in another program. Both sit behind
+    // everything above on purpose - each of those sentences is about a mistake
+    // the reader can fix in a field in front of them, and nothing that happened
+    // before they arrived should outvote that. Between themselves the order is
+    // the reader's own: a refusal to answer a tap they just took outranks a
+    // sign-in that stopped working before the screen existed.
+    if (_resumeNoted) return l10n.accountGateErrorResumeFailed;
     if (_extensionRefused) return l10n.accountGateErrorExtensionRefused;
     return null;
   }
@@ -1115,6 +1179,60 @@ class _PasswordFieldState extends State<_PasswordField> {
       ),
       style: HyfaeText.body.copyWith(color: HyfaeTokens.textPrimary),
       onFieldSubmitted: (_) => widget.onSubmitted?.call(),
+    );
+  }
+}
+
+/// The consent row beside a passphrase: keep this browser signed in (ADR 0044).
+///
+/// A checkbox rather than a switch, and unticked, in the app's existing checkbox
+/// idiom (`wiki_edit_screen.dart`): a switch reads as a setting that is already
+/// working, and this one starts out not working until the reader says it may.
+///
+/// The second line is the cost, said plainly rather than the reassuring half
+/// alone. What the box buys is that this browser stops asking; what it gives is
+/// that this browser can be opened by whoever has it. ADR 0044 refuses to call
+/// that security, and a row that only said "stay signed in" would be implying the
+/// stronger property in the one sentence anybody reads. Both lines are
+/// textPrimary rather than the dimmed tier: this is copy the reader has to weigh,
+/// the same rule the picker rows' notes follow.
+class _KeepSignedInRow extends StatelessWidget {
+  const _KeepSignedInRow({
+    required this.checked,
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  final bool checked;
+
+  /// False while a boot runs: the answer is an input to that boot, so a tick
+  /// landing after it left would be a change to a request already sent.
+  final bool enabled;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    return CheckboxListTile(
+      value: checked,
+      // null while busy rather than a callback that ignores the tap: the
+      // doctrine's rule is that a disabled control says so by having no handler,
+      // which is also what stops the box flipping under a boot already sent.
+      onChanged: enabled ? (bool? value) => onChanged(value ?? false) : null,
+      contentPadding: EdgeInsets.zero,
+      dense: true,
+      controlAffinity: ListTileControlAffinity.leading,
+      title: Text(
+        l10n.accountGateKeepSignedIn,
+        style: HyfaeText.body.copyWith(color: HyfaeTokens.textPrimary),
+      ),
+      // The cost, in the tile's own subtitle slot rather than a paragraph under
+      // it: Material aligns a subtitle with its label, which is the alignment
+      // this wants and a hand-set indent would only approximate.
+      subtitle: Text(
+        l10n.accountGateKeepSignedInNote,
+        style: HyfaeText.caption.copyWith(color: HyfaeTokens.textPrimary),
+      ),
     );
   }
 }

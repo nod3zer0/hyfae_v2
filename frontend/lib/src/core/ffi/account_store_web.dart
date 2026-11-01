@@ -47,7 +47,11 @@ Future<List<AccountSlot>> listAccountSlots() async {
   }
 }
 
-Future<void> adoptSealedKey(String pubkey, String hostBlob) async {
+Future<void> adoptSealedKey(
+  String pubkey,
+  String hostBlob, {
+  String? passphrase,
+}) async {
   final HyfaeWorkerBridge? bridge = hyfaeWorkerBridge;
   if (bridge == null) {
     // The bridge is what writes the envelope, so there is no fallback that
@@ -58,8 +62,20 @@ Future<void> adoptSealedKey(String pubkey, String hostBlob) async {
       'saved on this browser.',
     );
   }
-  await bridge.setSealedKey(pubkey.toJS, hostBlob.toJS).toDart;
+  // The new passphrase travels with the envelope it goes with, so the glue can
+  // renew this account's saved sign-in in the same breath (ADR 0044). Empty
+  // rather than null on the way over: the glue tests for a string it can wrap.
+  await bridge
+      .setSealedKey(pubkey.toJS, hostBlob.toJS, (passphrase ?? '').toJS)
+      .toDart;
 }
+
+bool canKeepSignedIn() => hyfaeWorkerBridge?.canKeepSignedIn ?? false;
+
+/// The glue's one-shot note, forwarded verbatim — including the one-shot part,
+/// which is why this is a plain read rather than a provider: a cached answer is
+/// the opposite of what the caller asked for.
+bool takeResumeNote() => hyfaeWorkerBridge?.takeResumeNote() ?? false;
 
 Future<String?> readLegacyMnemonic() async {
   final HyfaeWorkerBridge? bridge = hyfaeWorkerBridge;

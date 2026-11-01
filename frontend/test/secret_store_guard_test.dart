@@ -142,7 +142,13 @@ const List<String> _knownCsGaps = <String>[
   // Auth-login ticket 03 again: these two sort in among the picker's strings,
   // which is where a sorted list puts a row and a refusal of the same verb.
   'accountGateErrorExtensionRefused',
+  // Auth-login ticket 02: the ask beside a passphrase, the cost under it, and
+  // the sentence for a saved sign-in that could not be opened. Same three-way
+  // sort as above: these land between the extension's row and the picker's copy.
+  'accountGateErrorResumeFailed',
   'accountGateExtensionRow',
+  'accountGateKeepSignedIn',
+  'accountGateKeepSignedInNote',
   'accountGatePickerBody',
   'accountGatePickerExtensionNote',
   'accountGatePickerTitle',

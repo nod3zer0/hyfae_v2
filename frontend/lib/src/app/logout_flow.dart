@@ -75,6 +75,11 @@ Future<void> closeSession(AppControl control, NavigatorState navigator) async {
   // body is empty, because there the key store already refuses a
   // credential-less boot, which is why log out has always landed on the gate
   // off the browser and why this must not change how that reads.
+  // Since ADR 0044 the same call also destroys the passphrases this browser was
+  // allowed to keep, which is what stops a saved sign-in opening the account the
+  // reader just asked to leave. Nothing here says so twice on purpose: log out
+  // has one door, and a second revoke in this file would be a second place for
+  // "signed out" to mean something different.
   await holdSession();
   await control.logOut();
   if (navigator.mounted) {
