@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart'
+    show Uint8List, kIsWeb, visibleForTesting;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
@@ -22,7 +24,26 @@ import 'twitter_feed_provider.dart';
 import 'widgets/tag_alias_sheet.dart';
 
 class TwitterComposeScreen extends ConsumerStatefulWidget {
-  const TwitterComposeScreen({super.key, this.translateOf, this.editOf});
+  const TwitterComposeScreen({
+    super.key,
+    this.translateOf,
+    this.editOf,
+    @visibleForTesting this.pickerOverride,
+  });
+
+  /// The media tier split (picked bytes on the web, a path everywhere
+  /// else), injectable for the same reason MediaPlane.readMedia is:
+  /// kIsWeb compiles to false on the VM flutter_test runs on, so the
+  /// web arm of the picker flow would otherwise have no automated
+  /// coverage at all (live-app-fixes ticket 08).
+  @visibleForTesting
+  static bool composeOnWeb = kIsWeb;
+
+  /// Replaces the image_picker instance in tests — the picker's
+  /// platform channel has no widget-test driver, so the pick flow is
+  /// steered by a fake answering fixed XFiles.
+  @visibleForTesting
+  final ImagePicker? pickerOverride;
 
   /// The post being translated (i18n ticket 06, scope 6): set when the
   /// composer was opened through "Translate this post" on one of the
@@ -79,7 +100,12 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
   bool _showMention = false;
 
   final List<XFile> _selectedMedia = [];
-  final ImagePicker _picker = ImagePicker();
+  late final ImagePicker _picker = widget.pickerOverride ?? ImagePicker();
+
+  /// The picked bytes on the browser tier, keyed by each picker's
+  /// blob: URL — see [_addMedia]. Populated only under kIsWeb; the
+  /// upload's web arm reads through this map.
+  final Map<String, Uint8List> _pickedBytes = {};
 
   /// The shared text field for the original tab — the composer's
   /// original single controller, kept as an alias so the prefill in
@@ -375,7 +401,7 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
       imageQuality: 85,
     );
     if (images.isNotEmpty) {
-      setState(() => _selectedMedia.addAll(images));
+      await _addMedia(images);
     }
   }
 
@@ -387,15 +413,32 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
       imageQuality: 85,
     );
     if (photo != null) {
-      setState(() => _selectedMedia.add(photo));
+      await _addMedia([photo]);
     }
   }
 
   Future<void> _pickVideo() async {
     final video = await _picker.pickVideo(source: ImageSource.gallery);
     if (video != null) {
-      setState(() => _selectedMedia.add(video));
+      await _addMedia([video]);
     }
+  }
+
+  /// Adds picked files to the strip. On the browser tier the picker's
+  /// path is a blob: URL, which neither Image.file nor the engine's
+  /// blobfile js twin can open (live-app-fixes ticket 08) — the bytes
+  /// come out of the browser's blob store once, through readAsBytes,
+  /// and the upload and the preview both consume this cache so the
+  /// crossing happens exactly once per file. On tiers with a
+  /// filesystem nothing is cached: the path keeps naming the bytes.
+  Future<void> _addMedia(Iterable<XFile> files) async {
+    for (final XFile file in files) {
+      if (TwitterComposeScreen.composeOnWeb) {
+        _pickedBytes[file.path] = await file.readAsBytes();
+      }
+      _selectedMedia.add(file);
+    }
+    setState(() {});
   }
 
   static const _videoExtensions = <String>{
@@ -413,7 +456,10 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
   }
 
   void _removeMedia(int index) {
-    setState(() => _selectedMedia.removeAt(index));
+    setState(() {
+      _pickedBytes.remove(_selectedMedia[index].path);
+      _selectedMedia.removeAt(index);
+    });
   }
 
   /// Stores each attached file through the media plane (media.put: the
@@ -427,10 +473,16 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
     final plane = ref.read(mediaPlaneProvider);
     final List<MediaAttachment> attachments = <MediaAttachment>[];
     for (final XFile file in _selectedMedia) {
-      final MediaAttachment attachment = await plane.put(
-        file.path,
-        mimeType: file.mimeType,
-      );
+      // The tier split from _addMedia, inverted: bytes on the web (the
+      // only door out of the blob store), a path everywhere else. The
+      // map entry is the pick-time read; it exists for every web pick
+      // by _addMedia's construction.
+      final MediaAttachment attachment = TwitterComposeScreen.composeOnWeb
+          ? await plane.putBytes(
+              _pickedBytes[file.path]!,
+              mimeType: file.mimeType,
+            )
+          : await plane.put(file.path, mimeType: file.mimeType);
       attachments.add(attachment);
     }
     return attachments;
@@ -774,6 +826,17 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                                     Icons.videocam_outlined,
                                     color: HyfaeColors.textMuted,
                                   ),
+                                )
+                              // The web arm renders the same bytes the
+                              // upload will send — Image.file asserts on
+                              // a platform with no files (the blob: URL
+                              // names a blob in the browser, not a path).
+                              : TwitterComposeScreen.composeOnWeb
+                              ? Image.memory(
+                                  _pickedBytes[_selectedMedia[i].path]!,
+                                  width: 80,
+                                  height: 80,
+                                  fit: BoxFit.cover,
                                 )
                               : Image.file(
                                   File(_selectedMedia[i].path),

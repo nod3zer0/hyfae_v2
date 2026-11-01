@@ -1,4 +1,5 @@
 import 'dart:collection';
+import 'dart:convert' show base64Encode;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -30,7 +31,7 @@ final mediaPlaneProvider = Provider<MediaPlane>((ref) {
 
 class MediaPlane {
   MediaPlane(this._engine, {void Function()? onCachedMediaChanged})
-      : _onCachedMediaChanged = onCachedMediaChanged;
+    : _onCachedMediaChanged = onCachedMediaChanged;
 
   final HyfaeEngine _engine;
 
@@ -65,13 +66,39 @@ class MediaPlane {
   /// the op, and a premature timeout would abort an upload the backend
   /// may still finish.
   Future<MediaAttachment> put(String filePath, {String? mimeType}) async {
-    final Map<String, Object?> payload = await EngineHelper.sendQuery(
+    return _attachmentFrom(
+      await _put(<String, Object?>{'filePath': filePath}),
+      mimeType,
+    );
+  }
+
+  /// [put] for the tiers where a picked file has no path the engine can
+  /// open — on the web, image_picker answers blob: URLs whose bytes live
+  /// only in the browser's blob store (live-app-fixes ticket 08). The
+  /// bytes cross the wire base64 instead, and the backend stages them
+  /// into the same hash-then-store flow, so the returned identity is
+  /// byte-derived exactly as the path door's.
+  Future<MediaAttachment> putBytes(Uint8List bytes, {String? mimeType}) async {
+    return _attachmentFrom(
+      await _put(<String, Object?>{'dataBase64': base64Encode(bytes)}),
+      mimeType,
+    );
+  }
+
+  Future<Map<String, Object?>> _put(Map<String, Object?> payload) {
+    return EngineHelper.sendQuery(
       engine: _engine,
       module: BackendEndpoints.mediaModule,
       operation: BackendEndpoints.mediaPut,
-      payload: <String, Object?>{'filePath': filePath},
+      payload: payload,
       timeout: const Duration(seconds: 60),
     );
+  }
+
+  MediaAttachment _attachmentFrom(
+    Map<String, Object?> payload,
+    String? mimeType,
+  ) {
     final String cid = payload['cid']?.toString() ?? '';
     final String sha256 = payload['sha256']?.toString() ?? '';
     if (cid.isEmpty || sha256.isEmpty) {

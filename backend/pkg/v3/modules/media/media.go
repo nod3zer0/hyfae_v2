@@ -27,6 +27,7 @@ package media
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -309,10 +310,20 @@ func (m *Media) SetCacheBudget(bytes int64) {
 	m.cacheBudget = bytes
 }
 
-// PutRequest stores one file the user attached. The module decides
-// fan-out per policy; this op itself only guarantees the local store.
+// PutRequest stores one attached blob. Exactly one of the two inputs
+// names the bytes; both-set and both-empty are caller errors (live-app
+// fixes issue 08):
+//
+//   - FilePath on tiers with a filesystem: the store copy is a streaming
+//     pass over the file, no materialization.
+//   - DataBase64 on the browser tier, where a picked file has no path the
+//     engine can open (image_picker answers blob: URLs, and the blobfile
+//     js twin only knows keys the engine wrote itself): the bytes cross
+//     base64 in the op payload, stage into a temp blob, and the store
+//     copy reads that — identity stays byte-derived either way.
 type PutRequest struct {
-	FilePath string `json:"filePath"`
+	FilePath   string `json:"filePath"`
+	DataBase64 string `json:"dataBase64"`
 }
 
 // PutResponse is the attachment identity the caller folds into a post's
@@ -388,10 +399,32 @@ func (m *Media) Operations() []module.Operation {
 //     each a streaming pass over the file, so a screen recording costs a
 //     chunk-sized buffer rather than its own size in RAM.
 func (m *Media) handlePut(ctx context.Context, req PutRequest) (PutResponse, error) {
-	if req.FilePath == "" {
-		return PutResponse{}, fmt.Errorf("media: filePath is required")
+	if (req.FilePath == "") == (req.DataBase64 == "") {
+		return PutResponse{}, fmt.Errorf("media: exactly one of filePath and dataBase64 is required")
 	}
-	src, err := blobfile.Open(req.FilePath)
+	source := req.FilePath
+	if req.DataBase64 != "" {
+		data, err := base64.StdEncoding.DecodeString(req.DataBase64)
+		if err != nil {
+			return PutResponse{}, fmt.Errorf("media: dataBase64 is not valid base64: %w", err)
+		}
+		// Stage the wire bytes into the twin so the rest of the op reads
+		// a seekable source exactly as it would a disk file — identity,
+		// verify and store see no difference between the two inputs.
+		staged, err := blobfile.CreateTemp("", "put-*")
+		if err != nil {
+			return PutResponse{}, fmt.Errorf("media: stage upload: %w", err)
+		}
+		if _, err := staged.Write(data); err != nil {
+			return PutResponse{}, fmt.Errorf("media: stage upload: %w", err)
+		}
+		if err := staged.Close(); err != nil {
+			return PutResponse{}, fmt.Errorf("media: stage upload: %w", err)
+		}
+		source = staged.Name()
+		defer blobfile.Remove(source)
+	}
+	src, err := blobfile.Open(source)
 	if err != nil {
 		return PutResponse{}, fmt.Errorf("media: read file: %w", err)
 	}
