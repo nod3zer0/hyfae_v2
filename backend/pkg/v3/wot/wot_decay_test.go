@@ -112,6 +112,28 @@ func TestWoT_ForgettingPrunesAtTheMassThreshold(t *testing.T) {
 	assert.False(t, ok)
 }
 
+// TestWoT_DecayedAwayReadsAbsentEverywhere is the serving gate's stake in
+// ticket 08's forgetting: a reputation that expired must return to "no
+// evidence", not to "bad". OverallOpinion follows the prune, while Known —
+// which asks whether the name appears in the graph at all — keeps answering
+// true, so a consumer that reached for Known as its found flag would file an
+// expired reputation as a bad one and go silent on a former friend.
+func TestWoT_DecayedAwayReadsAbsentEverywhere(t *testing.T) {
+	e, clk := clockedEngine(DefaultConfig())
+	e.SetSelf("rust", "bob", Evidence{R: 1, W: 0})
+	e.RecalculateScores()
+
+	score, found := e.OverallOpinion("bob")
+	require.True(t, found)
+	assert.InDelta(t, 2.0/3.0, score, 1e-12, "one positive rating: P = (1+1)/3")
+
+	*clk = days(598) // the crossing the prune test above pins
+	score, found = e.OverallOpinion("bob")
+	assert.False(t, found, "pruned is absent, on the overall read as on the per-tag one")
+	assert.Zero(t, score)
+	assert.True(t, e.Known("bob"), "and Known still says otherwise, which is why the gate does not use it")
+}
+
 // TestWoT_ManualOverrideRelaxesTowardBaseRate is the human story of the
 // same arithmetic: a stated 0.8-trust override (mass 4 = four ratings
 // of pseudo-evidence) does not freeze authority — one half-life on it

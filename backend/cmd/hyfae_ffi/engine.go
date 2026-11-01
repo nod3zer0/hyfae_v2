@@ -298,6 +298,7 @@ func InitEngine(configJSON string) error {
 		social.Contact{Node: social.NewNode(id.Signer.Pubkey(), "")},
 		store,
 		id.Signer,
+		config,
 	)
 
 	if config.DisableBootstrapRelays {
@@ -1758,6 +1759,22 @@ type engineConfigSpec struct {
 	// writing). A -tags nowebrtc build excludes the tier outright and says
 	// so once in the boot log rather than obeying the flag.
 	MediaWebrtc *mediaWebrtcSpec `json:"mediaWebrtc"`
+	// TrustGating is relays-as-trackers ticket 05's serving gate: whether this
+	// node answers a peer it has no evidence about at all, and how many bytes it
+	// hands a stranger inside a welcome window.
+	//
+	// An absent section or an absent enabled flag both mean the default: GATED.
+	// That direction is the point — serving strangers is the thing that needs a
+	// reason, so the gate ships on and this field is the way back, not the way in
+	// (the shape webrtcTierEnabled established for the same reason).
+	//
+	// "enabled": false restores the pre-ticket node exactly: no policy installed,
+	// every peer served, and the legacy "trust-gate" decline string on any refusal
+	// rather than the new reasons — which is also how a snapshot tells an
+	// un-migrated host from one that turned this flag off. It does not disable
+	// relay subscriptions or ordinary sync, which the gate was never part of: a
+	// fresh client still bootstraps from relays either way.
+	TrustGating *trustGatingSpec `json:"trustGating"`
 	// Mnemonic is the browser tier's LEGACY plaintext key, and this build
 	// refuses it. It used to carry the identity into the engine — the worker
 	// pre-loaded it from IndexedDB because InitEngine is synchronous and cannot
@@ -1838,6 +1855,15 @@ type engineConfigSpec struct {
 type mediaWebrtcSpec struct {
 	Enabled  *bool    `json:"enabled"`
 	StunUrls []string `json:"stunUrls"`
+}
+
+// trustGatingSpec is the TrustGating config section: three-state on/off, nil
+// meaning the default (on), and nothing else — the budget constants the gate
+// spends live in pkg/v3/network/budgets.go and are not host-tunable, because a
+// per-node budget is a protocol parameter the moment another node's behaviour
+// depends on it. Field docs live on the config struct entry above.
+type trustGatingSpec struct {
+	Enabled *bool `json:"enabled"`
 }
 
 // accountFor (called below, at the one place boot needs an identity) is the
@@ -1939,7 +1965,7 @@ func newNetworkPublisher(self string) network.EnginePublisher {
 // the local pubkey), and the Backfill's requester-side hook attributes
 // markers on our fetch handles to the serving peer. Both append to the
 // store's contribution_ledger, the fn:contribution axis's raw material.
-func startBackfill(self social.Contact, store repository.Store, signer network.SignerOfEvents) *network.Backfill {
+func startBackfill(self social.Contact, store repository.Store, signer network.SignerOfEvents, config engineConfigSpec) *network.Backfill {
 	source := network.NewMultiSource(repobridge.New(store), netNotes)
 	// The engine is built after this function runs, so the delivery leg
 	// reads the global at dispatch time, not capture time — a fetched
@@ -2034,6 +2060,13 @@ func startBackfill(self social.Contact, store repository.Store, signer network.S
 	// node holds nothing for. The adapter is in wire_coordination.go with the
 	// rest of the seam.
 	wireRelayReferrer(ful, store)
+	// The serving gate (relays-as-trackers ticket 05): who this node answers at
+	// all, and how much of each. Same reason the referral directory's adapter
+	// lives over there — the inputs are the follow graph, the contribution
+	// ledger and the trust store, and none of them belong to pkg/v3/network.
+	// "trustGating": {"enabled": false} installs nothing and leaves the node
+	// serving every peer that asks, as it did before the ticket.
+	wireServePolicy(ful, netState, netFollows, peerRank, store.WoT(), self.Node.Pubkey, config)
 	// The responder-side ledger row: this node served a peer's fetch, so
 	// the row carries the local identity's own pubkey — the "own serving"
 	// the visible contribution summary counts.

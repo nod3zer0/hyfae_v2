@@ -540,6 +540,60 @@ func TestGetScore_BeforeRecalculateReadsSelfLive(t *testing.T) {
 	assert.InDelta(t, 0.8, score, 1e-9)
 }
 
+// ─── OverallOpinion ───────────────────────────────────────────────────────────
+//
+// The serving gate (relays-as-trackers ticket 05) is the consumer that made this
+// read necessary: it acts differently on "nobody has told me anything" and on
+// "somebody has, and it was negative", and OverallScore's bare zero cannot tell
+// those apart. These are the two rows the gate's bands are built on.
+
+func TestOverallOpinion_TakesTheStrongestTag(t *testing.T) {
+	e := NewWoTEngine(cfg(0, 0))
+	e.SetSelf("go", "bob", leanEv(0.4))
+	e.SetSelf("rust", "bob", leanEv(0.9))
+	e.RecalculateScores()
+
+	score, ok := e.OverallOpinion("bob")
+	assert.True(t, ok)
+	assert.InDelta(t, 0.9, score, eps, "any-of semantics, as OverallScore's: the strongest context is the answer")
+}
+
+func TestOverallOpinion_AbsentNodeIsAbsentsNotZero(t *testing.T) {
+	e := NewWoTEngine(cfg(0, 0))
+	e.SetSelf("go", "bob", leanEv(0.8))
+	e.RecalculateScores()
+
+	score, ok := e.OverallOpinion("carol")
+	assert.False(t, ok, "the distinction OverallScore cannot make: carol is absent, not distrusted")
+	assert.Zero(t, score, "the value that comes with found=false is meaningless and stays zero")
+}
+
+func TestOverallOpinion_BalancedHistoryIsKnownAndAtTheBaseRate(t *testing.T) {
+	// One positive and one negative rating: mass 2, lean nowhere. This is the
+	// row a numeric threshold misread as evidence — the gate keeps it exactly
+	// above its distrust line, so a neutral history buys the welcome window and
+	// not silence.
+	e := NewWoTEngine(cfg(0, 0))
+	e.SetSelf("go", "bob", Evidence{R: 1, W: 1})
+	e.RecalculateScores()
+
+	score, ok := e.OverallOpinion("bob")
+	require.True(t, ok, "a balanced history is a position, unlike an empty one")
+	assert.InDelta(t, 0.5, score, eps, "P = (1+1)/(2+2): the base rate, which GetOpinion documents as shared with the void")
+}
+
+func TestOverallOpinion_PeerTestimonyAloneIsAPosition(t *testing.T) {
+	e := NewWoTEngine(cfg(0, 0))
+	e.SetSelf("go", "bob", leanEv(0.8))
+	e.RecalculateScores()
+	require.True(t, e.IngestBulk("bob", map[string]BulkUpdate{"go": {"dave": leanEv(0.7)}}))
+	e.RecalculateScores()
+
+	score, ok := e.OverallOpinion("dave")
+	require.True(t, ok, "a peer-carried position, with nothing of ours behind it, is still a position")
+	assert.InDelta(t, 0.42+0.44/2, score, eps, "the same discounted projection GetFeedScores reports")
+}
+
 // ─── ScoreFeedItems ───────────────────────────────────────────────────────────
 
 func TestScoreFeedItems_SortedDescending(t *testing.T) {

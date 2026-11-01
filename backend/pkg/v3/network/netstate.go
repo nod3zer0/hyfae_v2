@@ -125,6 +125,20 @@ type ProvidingPanel struct {
 	ServedItems int            `json:"servedItems"`
 	ServedPeers int            `json:"servedPeers"`
 	ServedTo    map[string]int `json:"servedTo,omitempty"`
+	// Welcome is the welcome windows this node currently has open for
+	// requesters it has no evidence about (relays-as-trackers ticket 05): what
+	// each has already been given, and when their window rolls over. It is the
+	// row that separates a gate that is working from a gate that is stuck —
+	// "this peer gets 32 items an hour and has used 32" is a different finding
+	// from "this peer gets nothing", and only the first is rate limiting.
+	//
+	// No omitempty, because the empty case is one of the answers: a meter
+	// installed and unused marshals as [] and says "the gate is on and no
+	// stranger has asked yet", while a node running with no policy at all — the
+	// pre-ticket node, or one whose host turned the gate off — reports no field
+	// to read. Omitting the empty slice would collapse those two into the same
+	// absent key, which is the one distinction this row exists to keep.
+	Welcome []WelcomeReadout `json:"welcome"`
 	// Searches counts name/d-tag want resolutions and how many found
 	// anything: a search want that always misses means the index behind it
 	// is empty or stale, which no other panel would show.
@@ -254,6 +268,11 @@ type NetState struct {
 	// Read, never written, here: the panel reports the same numbers the
 	// selection used, which is the only way a screenshot can explain a choice.
 	rank *RelayRanker
+	// welcome is the same meter the installed ServePolicy spends from
+	// (relays-as-trackers ticket 05), read rather than written for the same
+	// reason rank is. Two copies of "who has been given what" — one the gate
+	// spends and one the screen shows — is how a panel starts lying.
+	welcome *WelcomeAllowance
 
 	mu sync.Mutex
 	// Emission counters, the received/answered/declined tallies and the
@@ -298,6 +317,14 @@ func (s *NetState) SetIndexReader(r IndexReader) { s.index = r }
 // screenshot can explain the choice the selection actually made rather than a
 // second measurement of the same question.
 func (s *NetState) SetRelayRanker(rank *RelayRanker) { s.rank = rank }
+
+// SetWelcomeMeter points the providing panel at the welcome allowance the
+// serving policy spends from (relays-as-trackers ticket 05). The composition
+// root passes the meter the same gate hands the fulfiller, so the window a
+// screen reports as spent is the one that produced the decline next to it.
+// nil — a node running with the gate off — reports no rows rather than rows of
+// zeros, because a stranger's window that was never installed is not a finding.
+func (s *NetState) SetWelcomeMeter(w *WelcomeAllowance) { s.welcome = w }
 
 // The recorder side. Methods are nil-receiver safe so an unwired component
 // (a unit test standing one Fulfiller) increments nothing and crashes
@@ -444,6 +471,10 @@ func (s *NetState) Snapshot(ctx context.Context) CoordSnapshot {
 
 	snap.Reading.Relays = s.relayReadouts()
 	snap.Reading.Pending = s.backfill.Pending()
+	// The welcome rows come off the meter's own lock rather than s.mu, after the
+	// unlock above: it is another object's state, and reading it must not prune,
+	// expire or otherwise spend a window (WelcomeAllowance.Readout's rule).
+	snap.Providing.Welcome = s.welcome.Readout()
 
 	snap.Indexing = IndexingPanel{OwnList: own, NewestListAgeSeconds: -1}
 	if s.index != nil {

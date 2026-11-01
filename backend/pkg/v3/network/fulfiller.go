@@ -51,8 +51,25 @@ type Fulfiller struct {
 	// trust gates whom we serve, protecting our own upload: a requester below
 	// minTrust is ignored. nil ⇒ serve everyone (correctness never needs trust —
 	// delivered notes are verbatim and self-verifying).
+	//
+	// This is the legacy half of the gate. A host that installs a ServePolicy
+	// below never reaches it: the numeric seam cannot tell "never heard of you"
+	// from "you behave badly", because both arrive as a float (ticket 05's
+	// problem statement), and it has no room for the welcome allowance.
 	trust    TrustOracle
 	minTrust float64
+
+	// serve is the serving policy (relays-as-trackers ticket 05): the one author
+	// of "what may I say to this pubkey", asked once per request at each of the
+	// two rungs — locations at OnDiscovery, bytes at OnFetch. nil keeps the
+	// posture above, which is what makes the config flag's off setting today's
+	// behaviour rather than a new path shaped like it.
+	serve ServePolicy
+	// meter is the welcome window's bookkeeping, when the installed policy has
+	// one. Judgement and spending are separate interfaces on purpose (see
+	// ContentMeter): asking a question must cost the requester nothing, so the
+	// only call that spends runs at the last moment before bytes go out.
+	meter ContentMeter
 
 	// searchNames resolves a name-search want's query to event ids
 	// (user-search ticket 01): the ids of the kind-0 events this node
@@ -160,7 +177,9 @@ type handleState struct {
 
 // NewFulfiller creates a responder that serves matching notes from store over
 // conn, authoring its coordination events and deliveries as self. trust/minTrust
-// gate whom it will serve (pass a nil oracle to serve everyone).
+// gate whom it will serve (pass a nil oracle to serve everyone) — the legacy
+// form of the gate; a host that wants the three-verdict form calls SetServing
+// with a ServePolicy instead, and that policy then owns the answer entirely.
 func NewFulfiller(conn *ConnectionManager, store ContentSource, self social.Contact, trust TrustOracle, minTrust float64) *Fulfiller {
 	return &Fulfiller{
 		conn:          conn,
@@ -181,6 +200,27 @@ func NewFulfiller(conn *ConnectionManager, store ContentSource, self social.Cont
 		// The counting zero, not a nil interface: see CoordRecorder.
 		coord: (*NetState)(nil),
 	}
+}
+
+// SetServing installs the serving policy (relays-as-trackers ticket 05) and the
+// welcome window it spends from. Both belong to one call for one reason: the
+// policy is the thing that decides an unevidenced requester may have 32 items,
+// and the meter is the thing that knows 30 of them are already gone. Installing
+// one without the other, or with a meter from a different policy, gives a node a
+// budget no screen can account for — so there is no way to ask for that
+// combination one field at a time.
+//
+// meter may legitimately be nil with a non-nil policy: a policy that grants no
+// welcome allowance has nothing to meter, and the fulfiller then serves content
+// exactly as far as Decision.Content says and no further. policy nil is the
+// legacy posture — the numeric threshold above, byte-identical to every build
+// before this ticket — which is what the config flag's off setting installs.
+//
+// Call before Start: like the other hooks here it is unsynchronized, because it
+// belongs to the composition root and not to the request path.
+func (f *Fulfiller) SetServing(policy ServePolicy, meter ContentMeter) {
+	f.serve = policy
+	f.meter = meter
 }
 
 // SetCoordRecorder installs the node's diagnostics recorder (ticket 08).
@@ -296,9 +336,27 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 		f.coord.RecordDeclined("discovery-missing-handle")
 		return false
 	}
-	if !f.serves(w.From) {
-		f.coord.RecordDeclined("trust-gate")
+	// The location rung of the gate (ticket 05). Three postures, not two: a peer
+	// with evidence gets our Have announcements, an unevidenced one gets only a
+	// referral — an answer about authors it named itself, bounded by
+	// BudgetReferralsPerWant, rather than an inventory of what this node holds —
+	// and silence is reserved for the cases that earned it: a distrusted
+	// requester, and one whose welcome window is spent. The last of those is why
+	// the capability comes from the policy rather than being read off the verdict
+	// here: a spent window is a rate limit on someone we hold no grudge against,
+	// and a rate limit you step around by asking for the cheaper emission is not
+	// one.
+	//
+	// The referral path below needs no second consult: it runs only when this
+	// call did not decline, so the policy has already answered for this request.
+	dec := f.ask(w.From, AskLocation)
+	if !dec.Locations {
+		f.coord.RecordDeclined(dec.Reason)
 		return false
+	}
+	refuse := ""
+	if dec.Verdict != VerdictTrusted {
+		refuse = dec.Reason
 	}
 
 	// A name-search want (user-search ticket 01) never touches the
@@ -320,12 +378,20 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 	//
 	// held is what the note matcher found before delta-suppression, and only
 	// the default branch fills it: it is nil for the two hook-resolved wants,
-	// which the referral path below does not answer. It exists so the miss can
-	// tell "this node holds nothing for these authors" from "the match was
-	// already announced for this handle" — only the first is a referral's cue,
-	// and the decline reason used to conflate them and say so in a comment.
+	// which the referral path below does not answer, and nil for a requester the
+	// gate will not give an inventory to, which is answered that way on purpose.
+	// It exists so the miss can tell "this node holds nothing for these authors"
+	// from "the match was already announced for this handle" — only the first is
+	// a referral's cue, and the decline reason used to conflate them and say so
+	// in a comment.
 	var ids, held []string
 	switch {
+	case refuse != "":
+		// Both stay nil on purpose. The matcher is not consulted, so this reads
+		// to the block below exactly as a genuine miss does — which is the point:
+		// a referral is the one answer this requester is still owed. What is not
+		// conflated is the reason, which is why `refuse` survives to the decline
+		// instead of being reported as "nothing-new".
 	case w.Query != "":
 		if f.searchNames == nil {
 			f.coord.RecordDeclined("no-name-index")
@@ -366,10 +432,19 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 		// decline is recorded per request: two keys for one miss would break
 		// the answered/received ratio the providing panel exists to show.
 		decline := "nothing-new"
+		if refuse != "" {
+			// "We hold it and will not tell you" is a different finding from
+			// "we hold nothing", and the actionable one is the gate's. A
+			// referral's own sub-reasons stay on the panel for the case where
+			// they are the whole story — an accepted requester we could not
+			// place — rather than overwriting a verdict that already decided
+			// this one.
+			decline = refuse
+		}
 		if len(held) == 0 && f.refer != nil && w.referrable() {
 			if why := f.offerReferral(request, handle, w); why == "" {
 				return true
-			} else {
+			} else if refuse == "" {
 				decline = why
 			}
 		}
@@ -513,8 +588,12 @@ func (f *Fulfiller) OnFetch(request Note) bool {
 		f.coord.RecordDeclined("fetch-missing-handle")
 		return false
 	}
-	if !f.serves(fr.From) {
-		f.coord.RecordDeclined("trust-gate")
+	// The byte rung of the gate. Silence here is the loudest part of the design:
+	// a distrusted requester gets no FetchReject either, because a rejection is
+	// still an emission and doctrine 3 counts emissions (acceptance 3).
+	dec := f.ask(fr.From, AskContent)
+	if dec.Verdict == VerdictDistrusted {
+		f.coord.RecordDeclined(dec.Reason)
 		return false
 	}
 
@@ -556,6 +635,21 @@ func (f *Fulfiller) OnFetch(request Note) bool {
 		return false
 	}
 
+	// Metered delivery (ticket 05): the last moment before anything is spent. An
+	// unevidenced requester's ask is truncated to what its welcome window still
+	// holds rather than refused whole — a partial answer is how a fresh identity
+	// pulls the graph it needs without anyone donating an archive — and a
+	// requester with nothing left in the window gets silence here too.
+	//
+	// The "nothing-held" test ran above, before any of this, which is what keeps
+	// the two declines apart on the panel: reaching this line with a non-empty
+	// `held` means an empty answer from here down came from the budget.
+	send, booked := f.charge(fr.From, dec, held)
+	if len(send) == 0 {
+		f.coord.RecordDeclined(dec.Reason)
+		return false
+	}
+
 	// Publish our marker to the request's home relays so still-waiting peers count
 	// it, then deliver the originals verbatim over the chosen transport.
 	marker := FulfillmentMarker{Request: handle}.ToNote(f.self)
@@ -564,25 +658,30 @@ func (f *Fulfiller) OnFetch(request Note) bool {
 		f.coord.RecordAnswered("marker")
 		_ = f.conn.Fulfill([]Note{signed}, request.SeenOn)
 	}
-	if err := f.conn.FulfillOn(held, targets, prefer); err != nil {
+	if err := f.conn.FulfillOn(send, targets, prefer); err != nil {
 		// Every endpoint's send failed (FulfillOn errors only when
 		// sent == 0; a partial success is a delivered fetch): nothing
 		// was served, so no ledger row — a failed delivery is not
-		// contribution. The handle stays claimed and no reject is
-		// sent: this fulfiller tried and failed, and the requester's
-		// own cap/timeout machinery owns the recovery, same as a
-		// crash mid-delivery would.
+		// contribution — and no charge either, since the requester's
+		// window should not remember bytes it never received. The
+		// handle stays claimed and no reject is sent: this fulfiller
+		// tried and failed, and the requester's own cap/timeout
+		// machinery owns the recovery, same as a crash mid-delivery
+		// would.
+		f.refund(fr.From, booked)
 		f.coord.RecordDeclined("delivery-failed")
 		return false
 	}
-	f.coord.RecordServed(fr.From, len(held))
+	f.coord.RecordServed(fr.From, len(send))
 	// The ledger row (ticket 05): one record per delivered fetch, naming
 	// the served ids. The delivery is matched to a want by construction
 	// — OnFetch only runs on requests peers published — so this is the
-	// verifiable serving the contribution axis counts.
+	// verifiable serving the contribution axis counts. A truncated
+	// delivery names only what went out: a welcome fetch that got 5 of
+	// 40 ids must not read in the ledger as 40 served.
 	if f.recordServing != nil {
-		served := make([]string, len(held))
-		for i, n := range held {
+		served := make([]string, len(send))
+		for i, n := range send {
 			served[i] = n.ID
 		}
 		f.recordServing(fr.From, served)
@@ -631,12 +730,87 @@ func (f *Fulfiller) RecordReject(note Note) {
 	f.mu.Unlock()
 }
 
-// serves reports whether the requester clears the trust gate.
+// serves reports whether the requester clears the legacy trust gate. Only ask
+// calls it: the policy, when one is installed, has already answered.
 func (f *Fulfiller) serves(requester string) bool {
 	if f.trust == nil {
 		return true
 	}
 	return f.trust.Trust(requester) >= f.minTrust
+}
+
+// ask is the serving question for one request, at one rung.
+//
+// With a policy installed it is the policy's answer, unchanged — including its
+// Reason, which is what reaches the snapshot, so the panel says what the gate
+// decided rather than a label this file invented for it.
+//
+// With none installed the legacy numeric threshold answers, dressed as a
+// Decision so that both postures travel one path: a yes becomes trusted with an
+// uncapped content allowance and locations open, because the pre-ticket node had
+// no byte cap for anybody and never gated a hint — turning its yes into a capped,
+// silent yes would be a behaviour change hidden inside a refactor. A no becomes
+// distrusted — the honest reading of
+// "below the line this node draws", and the rung that emits nothing. Both keep
+// ReasonTrustGate, which is the string this seam has emitted since before
+// serve_policy.go existed: a node that has not migrated is then visible as the
+// reason, and a node that has stops emitting it.
+func (f *Fulfiller) ask(requester string, what RequestClass) Decision {
+	if f.serve != nil {
+		return f.serve.Decide(requester, what)
+	}
+	if !f.serves(requester) {
+		return Decision{Verdict: VerdictDistrusted, Reason: ReasonTrustGate}
+	}
+	d := Decision{Verdict: VerdictTrusted, Reason: ReasonTrustGate, Locations: true}
+	if what == AskContent {
+		d.Content = NoLimit
+	}
+	return d
+}
+
+// charge books this fetch against the requester's welcome window and returns the
+// notes that fit, plus the part of the booking still spent when the call returns
+// — which is what a failed delivery hands back through refund.
+//
+// Nothing else in OnFetch spends. That is the whole reason Reserve is a separate
+// call on a separate interface rather than a side effect of Decide: a request
+// declined for transport reasons, or beaten to the handle by a faster peer, or
+// backed off by the fulfiller cap, must leave its requester's window untouched,
+// and this call site is after every one of those reasons.
+//
+// A trusted requester — or any policy that capped nothing — takes the first
+// branch and touches no bookkeeping at all; Fit still runs on it, so there is one
+// delivery path rather than two that could drift.
+func (f *Fulfiller) charge(requester string, dec Decision, held []Note) ([]Note, Allowance) {
+	if f.meter == nil || dec.Content.Uncapped() {
+		return dec.Content.Fit(held), Allowance{}
+	}
+	granted := f.meter.Reserve(requester, len(held), notesBytes(held))
+	send := granted.Fit(held)
+	if granted.Uncapped() {
+		// A meter that grants no limit booked nothing, so there is nothing to
+		// hand back either — reporting the grant as a booking would have a
+		// failed delivery refund bytes that were never spent.
+		return send, Allowance{}
+	}
+	// The grant is bounded by the window, not by the ask, so it can be larger
+	// than what goes out: 32 items left in the window, 3 ids asked. Those bytes
+	// were never going anywhere and return immediately, which leaves the booking
+	// below equal to exactly this delivery.
+	used := Allowance{Items: len(send), Bytes: notesBytes(send)}
+	f.meter.Release(requester, granted.Items-used.Items, granted.Bytes-used.Bytes)
+	return send, used
+}
+
+// refund returns a booking whose bytes never went out. A delivery where every
+// endpoint's send failed is the case: the requester's window should record the
+// transfer this node actually made, and it made none.
+func (f *Fulfiller) refund(requester string, booked Allowance) {
+	if f.meter == nil || booked.IsZero() {
+		return
+	}
+	f.meter.Release(requester, booked.Items, booked.Bytes)
 }
 
 // heldNotes returns the stored notes for the requested ids that we actually hold.

@@ -888,6 +888,38 @@ func (e *WoTEngine) OverallScore(nodeID string) float64 {
 	return best
 }
 
+// OverallOpinion is OverallScore's found-preserving twin: the same highest
+// projection across every tag, plus whether any tag holds a live position on
+// this node at all.
+//
+// The extra bool is the whole reason it exists next to a method that already
+// answers the value. OverallScore's zero is two different facts wearing one
+// number — a node nobody ever rated, and a node whose only evidence decayed
+// under the prune threshold (tagScoresLocked's "honest absence") — which a
+// ranker can live with, since both sink to the bottom, and a gate cannot,
+// since one is "no evidence either way" and the other is a judgement. A
+// consumer that has to keep those apart reads this one; GetOpinion's own
+// contract ("only u distinguishes a balanced history from an empty one") is
+// why found here means a live position exists rather than the name appearing
+// somewhere in the graph, which is Known's question.
+func (e *WoTEngine) OverallOpinion(nodeID string) (float64, bool) {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+
+	now := e.now()
+	best, found := 0.0, false
+	for tag := range e.allTagsLocked() {
+		so, ok := e.tagScoresLocked(tag, now)[nodeID]
+		if !ok {
+			continue
+		}
+		if !found || so.P > best {
+			best, found = so.P, true
+		}
+	}
+	return best, found
+}
+
 // WoTStore is the persistence half wot.Rehydrate reads: the two halves
 // the rating module already persists (repository.WoTRepository satisfies
 // it). Declared here rather than importing repository so wot stays

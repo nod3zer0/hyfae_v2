@@ -6,15 +6,15 @@ package main
 // and the wiring that joins them to this binary lives here, beside
 // wire_swarm.go and wire_webrtc.go, rather than in engine.go's body).
 //
-// Four adapters so far: making this node's own relay set public, answering a
+// Five adapters so far: making this node's own relay set public, answering a
 // peer's referral question from this node's stored relay lists, pointing the
-// coordination components at one snapshot recorder, and installing the
-// measured-usefulness ranking over the network view and the ledger. More arrive
-// with the following tickets — the ServePolicy adapter over WoT and the ledger,
-// the WebRTC PeerDialer's registration — and each gets a named function here
-// for the reason engine.go's own sprawl is the cautionary tale: a
-// reviewer of the protocol should be able to read the seam, not
-// reconstruct it from a 2,400-line boot path.
+// coordination components at one snapshot recorder, installing the
+// measured-usefulness ranking over the network view and the ledger, and
+// installing the serving gate over the follow graph, that same ranking and the
+// trust store. One more arrives with a later ticket — the WebRTC PeerDialer's
+// registration — and each gets a named function here for the reason engine.go's
+// own sprawl is the cautionary tale: a reviewer of the protocol should be able to
+// read the seam, not reconstruct it from a 2,400-line boot path.
 
 import (
 	"context"
@@ -27,6 +27,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 )
 
 // wireCoordinationTelemetry points the rendezvous module's coordination
@@ -197,6 +198,106 @@ func seedPeerRank(ledger repository.ContributionRepository, rank *network.PeerRa
 		}
 		rank.Seed(network.PeerID(e.Peer), len(servedIDs(e)), time.Unix(e.ServedAt, 0))
 	}
+}
+
+// servingGateEnabled resolves the trust-gating config's three-state answer: an
+// absent section or an absent enabled flag both mean the default — gated. The
+// asymmetry is deliberate and copies webrtcTierEnabled's shape: the gate is the
+// shipped behaviour, and this field is the escape hatch a tester or a lab run
+// reaches for, not an opt-in a fresh node has to find.
+func servingGateEnabled(config engineConfigSpec) bool {
+	if config.TrustGating == nil || config.TrustGating.Enabled == nil {
+		return true
+	}
+	return *config.TrustGating.Enabled
+}
+
+// servingInputs maps this binary's state onto the gate's four questions.
+//
+// It is a function of its arguments and nothing else — no install, no log line,
+// no clock started — because the mapping is where the quiet errors live. A peer
+// that follows us and a peer we follow are the same call with two arguments
+// swapped, and both earn VerdictTrusted, so a swap changes no emission: the only
+// thing it changes is the reason a screen names, which is the whole value of
+// having reasons. A mapping that can be called without a Fulfiller is a mapping
+// that can be tested on the reason it produces.
+//
+// The four, in the order the gate weighs them:
+//
+//   - follows-me and i-follow, both from the live follow graph. Both go through
+//     IsFollowing rather than the Followers/Following accessors because those
+//     return a fresh slice per call: this runs on an inbound-request path, where
+//     copying our whole follower set to answer one question is a cost the
+//     requester chooses.
+//   - served-us, which is ticket 03's *PeerRanker.Credit — the same tally the
+//     peer ranking already ranks fetch candidates by, deliberately not a second
+//     opinion about who has helped us.
+//   - the WoT projection, behind servingTrust's cache (see that file for why this
+//     leg cannot be a plain read).
+//
+// A missing host facility stays a nil input rather than becoming a closure that
+// says "no" or says "unknown": the gate's documented posture for a nil input is
+// "this host cannot tell me", which falls through to the next signal, while a
+// closure returning zero means "this host looked and found nothing" — a different
+// sentence on the Diagnostics panel and, for the WoT leg, a different verdict.
+func servingInputs(follows *social.FollowGraph, rank *network.PeerRanker, wotStore wot.WoTStore, self string) (network.ServingInputs, *servingTrust) {
+	in := network.ServingInputs{}
+	if follows != nil && self != "" {
+		in.FollowsMe = func(pk string) bool { return follows.IsFollowing(pk, self) }
+		in.IFollow = func(pk string) bool { return follows.IsFollowing(self, pk) }
+	}
+	if rank != nil {
+		in.ServedUs = func(pk string) float64 { return rank.Credit(network.PeerID(pk)) }
+	}
+	var reader *servingTrust
+	if wotStore != nil {
+		// A host with no trust storage leaves the input nil rather than installing
+		// a reader that always says unknown: "this binary has no trust graph" and
+		// "this graph holds nothing on you" are different answers, and the gate
+		// reports them under different reasons.
+		reader = newServingTrust(wotStore, nil)
+		reader.warm()
+		in.Trust = reader.Trust
+	}
+	return in, reader
+}
+
+// wireServePolicy installs this node's serving gate: which peers it answers at
+// all, and how much of each (relays-as-trackers ticket 05). Nothing in
+// pkg/v3/network decides this on its own — the inputs live in the follow graph,
+// the contribution ledger and the trust store, none of which the network package
+// is allowed to know about — so the mapping is over there and the install is here.
+//
+// One object goes three places: the gate onto the fulfiller as its policy, the
+// gate's own welcome allowance onto the fulfiller as its content meter, and that
+// same allowance onto the snapshot recorder. The last hop is why this function
+// takes the recorder at all — a gate whose spending no panel can see is a gate
+// nobody can explain, and two ledgers of who was given what is the drift this
+// whole seam exists to prevent.
+//
+// It returns the reader for the tests and for nothing else: nothing reads it back
+// at runtime. A disabled gate installs nothing at all and returns nil, which is
+// the pre-ticket posture — NewFulfiller's nil trust, nil oracle — byte for byte,
+// decline string included.
+func wireServePolicy(ful *network.Fulfiller, state *network.NetState, follows *social.FollowGraph, rank *network.PeerRanker, wotStore wot.WoTStore, self string, config engineConfigSpec) *servingTrust {
+	if ful == nil {
+		return nil // a boot that never built the fulfiller has nothing to gate
+	}
+	if !servingGateEnabled(config) {
+		// Loud once, because the posture is a network-wide fact about this node
+		// and a silent config typo would otherwise read as "the gate does not
+		// work" in every log after it.
+		log.Printf("Serving gate off: this node answers every peer that asks\n")
+		return nil
+	}
+
+	in, reader := servingInputs(follows, rank, wotStore, self)
+	gate := network.NewTrustGated(in)
+	ful.SetServing(gate, gate.Welcome())
+	if state != nil {
+		state.SetWelcomeMeter(gate.Welcome())
+	}
+	return reader
 }
 
 // servedIDs is how many wants one ledger row attributes. The count lives inside

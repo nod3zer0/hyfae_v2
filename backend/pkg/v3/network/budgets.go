@@ -77,4 +77,42 @@ const (
 	// history can reorder candidates *within* a tier and never across one.
 	PeerTierServed  = 20.0
 	PeerTierFollows = 10.0
+
+	// The welcome allowance is what an unevidenced requester gets from us:
+	// referrals always, content bytes only inside these three numbers
+	// (relays-as-trackers ticket 05, spec decision 3).
+	//
+	// Both caps exist because they bind on different shapes of request. The
+	// item count bounds a flood of ordinary notes; the byte cap bounds the
+	// handful of large ones — a wiki revision, a long document — that would
+	// sail under any count. Dropping either one lets the corresponding
+	// request shape through unbounded.
+	BudgetWelcomeItems  = 32
+	BudgetWelcomeBytes  = 4 << 20 // 4 MiB, ~128 KiB per item at the count above
+	BudgetWelcomeWindow = time.Hour
+
+	// ServingTrustLine is the WoT projection at which a requester we have no
+	// relationship with stops being a stranger.
+	//
+	// The number is arithmetic rather than taste, and the arithmetic belongs to
+	// the WoT engine, which this package may not import — so it is spelled out
+	// here and asserted in serve_policy_test.go against the engine's own
+	// constants. wot.Evidence projects P = (R + BaseRate·PriorWeight) /
+	// (Mass + PriorWeight) with BaseRate = ½ and PriorWeight = 2, so a vacuous
+	// or balanced history is exactly 0.5, one positive data point is 0.667 and
+	// one negative is 0.333. 0.6 therefore means "at least one positive
+	// projection, with nothing negative dragging it back", and it sits far
+	// enough above the vacuous opinion that decay arithmetic landing near 0.5
+	// cannot tip a stranger into being served.
+	ServingTrustLine = 0.6
+
+	// ServingDistrustLine is below the engine's base rate: any negative mass at
+	// all pulls a projection under 0.5, so a requester here has been observed
+	// behaving badly rather than merely being unknown.
+	//
+	// Strictly below, on purpose. A history that is empty and a history that is
+	// balanced both project to exactly 0.5 (wot.GetOpinion documents it: only
+	// uncertainty tells them apart), and the gate's whole purpose is to treat
+	// those as "no evidence" rather than as a bad report.
+	ServingDistrustLine = 0.5
 )

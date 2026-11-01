@@ -192,6 +192,25 @@ func (r *PeerRanker) Score(peer PeerID) float64 {
 	return r.Tier(peer).base() + r.credit(peer)
 }
 
+// Credit is the decayed serving tally by itself, without the tier base Score
+// adds: how much this peer has delivered for us lately, saying nothing about
+// whether we follow it.
+//
+// The separation is why this exists beside Score rather than being derived from
+// it. Ticket 05's serving gate asks "has this peer ever served us", and a
+// follow is our own intention rather than evidence about the peer — a policy
+// that read Score would answer its own question with the very thing it is
+// weighing. Score orders candidates for a fetch; Credit reports the evidence.
+//
+// Nil is 0: a host with no ranker installed reports no ledger evidence, which
+// is the honest answer and lets the gate fall through to its other inputs.
+func (r *PeerRanker) Credit(peer PeerID) float64 {
+	if r == nil {
+		return 0
+	}
+	return r.credit(peer)
+}
+
 // credit is the decayed serving tally, 0 once the evidence has aged out (and the
 // entry is dropped at that point, the same way RelayRanker retires one).
 func (r *PeerRanker) credit(peer PeerID) float64 {
