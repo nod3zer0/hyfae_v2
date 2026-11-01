@@ -2020,6 +2020,11 @@ func startBackfill(self social.Contact, store repository.Store, signer network.S
 		}
 		return ids
 	})
+	// The referral directory (relays-as-trackers ticket 02): the stored
+	// kind-10002 table answers "where does this author publish" for a want this
+	// node holds nothing for. The adapter is in wire_coordination.go with the
+	// rest of the seam.
+	wireRelayReferrer(ful, store)
 	// The responder-side ledger row: this node served a peer's fetch, so
 	// the row carries the local identity's own pubkey — the "own serving"
 	// the visible contribution summary counts.

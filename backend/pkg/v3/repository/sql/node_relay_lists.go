@@ -95,6 +95,20 @@ func (r *sqlNodeRelayListRepo) ListAll(ctx context.Context) ([]struct {
 	return out, nil
 }
 
+// ListVersion reads the version anchor rather than MAX(updated_at) over
+// the rows: the anchor outlives an emptied list, so "this author told us
+// on Tuesday that they publish nowhere" keeps its date instead of
+// degrading to "never heard of them". sqlc types the COALESCE result as
+// interface{} (no column to infer from), hence the same toInt64 the
+// stale-edition guard in ReplaceAll uses.
+func (r *sqlNodeRelayListRepo) ListVersion(ctx context.Context, pubkey string) (int64, error) {
+	stored, err := r.q.GetRelayListVersion(ctx, pubkey)
+	if err != nil {
+		return 0, err
+	}
+	return toInt64(stored), nil
+}
+
 func (r *sqlNodeRelayListRepo) Holders(ctx context.Context, relayID string) ([]repository.RelayListHoldersRow, error) {
 	rows, err := r.q.RelayListHolders(ctx, relayID)
 	if err != nil {

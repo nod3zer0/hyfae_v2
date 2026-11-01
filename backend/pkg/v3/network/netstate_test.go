@@ -168,11 +168,19 @@ func TestBackfill_PendingIsOrderedAndReadOnly(t *testing.T) {
 		fetches:         map[string]*fetchState{"h1": {ids: []string{"x"}}},
 		pendingIDs:      map[string]time.Time{"new": newer, "old": older},
 		pendingProfiles: map[string]time.Time{"peer": newer},
+		now:             time.Now,
+		authorHints: map[string]relayHint{
+			// One live lead and one the reader must not count: the panel
+			// says what the hint path is doing NOW (ticket 02).
+			"alice": {relays: []string{"wss://home.example"}, expiresAt: time.Now().Add(time.Hour)},
+			"bob":   {relays: []string{"wss://gone.example"}, expiresAt: time.Now().Add(-time.Hour)},
+		},
 	}
 
 	first := b.Pending()
 	assert.Equal(t, 2, first.WantedIDs)
 	assert.Equal(t, 1, first.InFlightFetches)
+	assert.Equal(t, 1, first.ReferralHints, "only the unexpired lead is the directory's size")
 	require.Len(t, first.OnDemandIDs, 2)
 	assert.Equal(t, "old", first.OnDemandIDs[0].ID, "oldest first, so the export reads as a queue")
 	assert.Equal(t, []RequestReadout{{ID: "peer", RequestedAt: newer}}, first.OnDemandProfiles)

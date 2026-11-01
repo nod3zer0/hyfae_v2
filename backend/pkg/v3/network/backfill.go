@@ -164,6 +164,12 @@ type Backfill struct {
 	// wanted are ids peers have announced (via Have) that we do not yet hold; the
 	// next sweep issues a fetch for them.
 	wanted map[string]struct{}
+	// authorHints are the relays peers referred us to (kind 21007) for authors
+	// whose content we lack, keyed by author. Memory and not storage on
+	// purpose: a referral is a lead about where to LOOK, and a lead that
+	// outlives its own trust window is worse than no lead — it sends a query
+	// to a relay on the strength of gossip months old. See RecordReferral.
+	authorHints map[string]relayHint
 	// fetches tracks in-flight fetches by handle, so a FetchReject can re-issue the
 	// same ids over the next compatible transport without retrying an exhausted one.
 	fetches map[string]*fetchState
@@ -208,6 +214,23 @@ type fetchState struct {
 	sent map[Transport]struct{}
 }
 
+// relayHint is one author's referred relays and the instant the referral that
+// named them stops being worth a query: SeenAt plus the referrer's TTL, clipped
+// to ReferralFreshnessFloor when the hint was taken. Storing the deadline rather
+// than the stamp keeps the one question the read path asks — "is this still a
+// lead" — a comparison against the node's own clock.
+type relayHint struct {
+	relays    []string
+	expiresAt time.Time
+}
+
+// alive reports whether the hint is still a lead as of now. The comparison is
+// deliberately the one Referral.trustableAt makes — inclusive at the deadline —
+// because the alternative is a hint the intake accepts and the read path then
+// refuses at the same instant, which reads as a hint that never arrived. Two
+// spellings of "is this still alive" is how that bug survives review.
+func (h relayHint) alive(now time.Time) bool { return !now.After(h.expiresAt) }
+
 // NewBackfill creates a backfiller that fills store's gaps over conn,
 // landing relay-fetched notes in sink, publishing requests through queue
 // as self. store and sink are ordinarily the same *NoteStore (which
@@ -225,6 +248,7 @@ func NewBackfill(conn *ConnectionManager, store ContentSource, sink NoteSink, se
 		MaxPages:        4,
 		newHandle:       randomHandle,
 		wanted:          make(map[string]struct{}),
+		authorHints:     make(map[string]relayHint),
 		fetches:         make(map[string]*fetchState),
 		pendingIDs:      make(map[string]time.Time),
 		pendingProfiles: make(map[string]time.Time),
@@ -418,6 +442,135 @@ func (b *Backfill) RecordHave(note Note) {
 	}
 }
 
+// RecordReferral folds a peer's "this author publishes here" hint (kind 21007,
+// relays-as-trackers ticket 02) into the targeting of our own author-shaped
+// reads. Implements Requester.
+//
+// The hint is a lead, not knowledge, and it is treated as one: it goes into
+// memory and never into the store, it is never re-published (the Subscriber
+// returns before the mirror sees a referral, so a hint dies with the node that
+// heard it — the reason this plane needs no hop counter, unlike DirectFetcher's
+// suggestion walk, which acts by asking the next peer), and acting on it costs
+// one historical query whose results still have to verify.
+//
+// The exposure is real and bounded rather than absent: a hint's relay strings
+// reach Filter.RelayHints, and GetHistoricalRelays dials a hint it cannot
+// resolve as a WSS address (relay.go). So a hostile peer can spend our
+// bandwidth on a relay of its choosing. That is the same exposure the note
+// payload already carries — ReplyTo.RelayHints, seeded from a stranger's own
+// NIP-10 field, lands in the same field today — and the answers to it are the
+// same two: the count is capped (BudgetReferralsPerWant per hint, one accepted
+// hint per author per window) and the value is nil, because nothing a relay
+// returns is believed without its signature.
+func (b *Backfill) RecordReferral(note Note) {
+	ref, ok := ParseReferral(note)
+	if !ok {
+		return
+	}
+	b.coord.RecordReceived("referral")
+	if ref.From == b.self.Node.Pubkey {
+		// Our own hint, echoed back by a relay we published it on. Not
+		// knowledge about ourselves we did not have, and counting it as an
+		// accepted hint would make the panel read "peers refer us to our own
+		// relays" on every round trip.
+		b.coord.RecordDeclined("referral-from-self")
+		return
+	}
+	if !ref.trustableAt(b.now()) {
+		b.coord.RecordDeclined("referral-expired")
+		return
+	}
+
+	hint := relayHint{
+		relays:    slices.Clip(ref.Relays),
+		expiresAt: ref.SeenAt.Add(referralTTL(ref.TTLSeconds)),
+	}
+	if len(hint.relays) > BudgetReferralsPerWant {
+		// Parse accepts what the wire can carry; the budget is what we keep.
+		hint.relays = hint.relays[:BudgetReferralsPerWant]
+	}
+	accepted := false
+	b.mu.Lock()
+	if prev, have := b.authorHints[ref.Author]; !have || prev.expiresAt.Before(hint.expiresAt) {
+		// The hint that stays trustable longer is the newer knowledge, since
+		// both halves age from the author's own edition stamp. A peer with a
+		// stale copy of the list therefore cannot overwrite a fresh one, and
+		// two honest peers referring the same edition agree either way.
+		if !have && len(b.authorHints) >= maxAnswered {
+			b.evictStalestHintLocked()
+		}
+		b.authorHints[ref.Author] = hint
+		accepted = true
+	}
+	b.mu.Unlock()
+
+	if accepted {
+		// The lead is worth acting on now, not on the next tick: an author gap
+		// we could not reach is reachable as of this message, which is the
+		// same "user-visible work, don't wait two minutes" reasoning a Have
+		// answer gets. inFlight collapses a burst of peer hints into one sweep.
+		b.sweepNow()
+		return
+	}
+	// Every non-acceptance is labelled, so "hints we were told" minus
+	// "hints we refused" is exactly the directory's growth: a tally that
+	// silently swallowed a case could not be reconciled against the panel.
+	b.coord.RecordDeclined("referral-not-newer")
+}
+
+// hintsFor is the relay hints our reads should prefer for these authors: what
+// peers referred, minus what has aged out. Sorted and deduped so two sweeps of
+// the same gap plan the same query, and empty for an author nobody referred —
+// the pre-ticket-02 shape, which every existing test relies on.
+func (b *Backfill) hintsFor(authors []string) []string {
+	if len(authors) == 0 {
+		return nil
+	}
+	now := b.now()
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	seen := make(map[string]struct{}, BudgetReferralsPerWant)
+	var out []string
+	for _, author := range authors {
+		hint, ok := b.authorHints[author]
+		if !ok {
+			continue
+		}
+		if !hint.alive(now) {
+			// Dead as a lead: drop it rather than keep steering reads at a
+			// relay a peer vouched for last month.
+			delete(b.authorHints, author)
+			continue
+		}
+		for _, id := range hint.relays {
+			if _, dup := seen[id]; dup {
+				continue
+			}
+			seen[id] = struct{}{}
+			out = append(out, id)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// evictStalestHintLocked frees room in the hint memory by dropping the hint
+// that stops being trustable first — the one worth the least — rather than the
+// newest arrival. Called with b.mu held, and only at the ceiling, so normal
+// operation never pays for the scan.
+func (b *Backfill) evictStalestHintLocked() {
+	var stalest string
+	var expiry time.Time
+	for author, hint := range b.authorHints {
+		if stalest == "" || hint.expiresAt.Before(expiry) {
+			stalest, expiry = author, hint.expiresAt
+		}
+	}
+	if stalest != "" {
+		delete(b.authorHints, stalest)
+	}
+}
+
 // sweepNow runs one sweep on a fresh goroutine, skipping when another
 // early sweep is still running. Not the Loop's tick path: Loop owns the
 // periodic cadence, this owns the Have-triggered fast path, and the
@@ -515,13 +668,19 @@ func (b *Backfill) fetch(filter Filter) int {
 // each page, until a page adds nothing or the page budget is hit.
 func (b *Backfill) paginate(gap Gap) {
 	until := gap.Until
+	// Where peers said this author publishes (kind 21007, relays-as-trackers
+	// ticket 02) joins the author's own known outboxes for the read. The case a
+	// hint exists for is exactly the one where the outboxes we knew about did
+	// not answer. Read once rather than per page: a hint arriving mid-walk must
+	// not change the targets under a cursor that was set against the old ones.
+	hints := b.hintsFor(gap.Authors)
 	for page := 0; page < b.MaxPages; page++ {
 		select {
 		case <-b.done:
 			return // Stop was called; don't start another page's network call
 		default:
 		}
-		filter := Filter{Authors: gap.Authors, Until: until, Mode: QueryHistorical}
+		filter := Filter{Authors: gap.Authors, Until: until, Mode: QueryHistorical, RelayHints: hints}
 		notes, err := b.conn.Query(filter)
 		if err != nil || len(notes) == 0 {
 			return
@@ -725,6 +884,20 @@ func (b *Backfill) Pending() PendingReadout {
 	out := PendingReadout{
 		WantedIDs:       len(b.wanted),
 		InFlightFetches: len(b.fetches),
+	}
+	// The live referral directory, counted rather than listed: the screen's
+	// question is "is the hint path doing anything at all", and a relay URL is
+	// not something to print to a log export. Expired leads are not counted —
+	// they are still in the map only until the next read drops them. The clock
+	// is read only when there is a directory to age, so a backfill scaffolded
+	// without one (a test's struct literal) still reports its other panels.
+	if len(b.authorHints) > 0 {
+		now := b.now()
+		for _, hint := range b.authorHints {
+			if hint.alive(now) {
+				out.ReferralHints++
+			}
+		}
 	}
 	for id, at := range b.pendingIDs {
 		out.OnDemandIDs = append(out.OnDemandIDs, RequestReadout{ID: id, RequestedAt: at})

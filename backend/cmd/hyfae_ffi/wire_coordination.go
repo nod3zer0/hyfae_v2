@@ -6,15 +6,19 @@ package main
 // and the wiring that joins them to this binary lives here, beside
 // wire_swarm.go and wire_webrtc.go, rather than in engine.go's body).
 //
-// Today that is one adapter: making this node's own relay set public.
-// More arrive with the following tickets — the referral answers'
-// nodeRelays read, the ServePolicy adapter over WoT and the ledger, the
+// Two adapters so far: making this node's own relay set public, and answering a
+// peer's referral question from this node's stored relay lists. More arrive with
+// the following tickets — the ServePolicy adapter over WoT and the ledger, the
 // WebRTC PeerDialer's registration — and each gets a named function here
 // for the reason engine.go's own sprawl is the cautionary tale: a
 // reviewer of the protocol should be able to read the seam, not
 // reconstruct it from a 2,400-line boot path.
 
 import (
+	"context"
+	"log"
+	"time"
+
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/relay"
 	v3rendezvous "nod3zer0/hyfae-v2/backend/pkg/v3/modules/rendezvous"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
@@ -58,4 +62,58 @@ func wireCoordinationTelemetry(rendezvousMod *v3rendezvous.Rendezvous, state *ne
 // which is what the pump's own pin hook does.
 func wireOwnRelayList(relayMod *relay.Relay, rendezvousMod *v3rendezvous.Rendezvous) func() {
 	return relayMod.OnPinsChanged(rendezvousMod.RelayListChanged)
+}
+
+// wireRelayReferrer gives the fulfiller its referral directory: the answer to
+// "where does this author publish", read out of the stored kind-10002 table
+// (relays-as-trackers ticket 02).
+//
+// Three decisions live here rather than in the network layer, because all three
+// are about what this binary's storage means:
+//
+//   - only outbox and "both" rows are referred. A referral answers where an
+//     author's POSTS are, and an inbox relay is where they read: the bytes are
+//     not there. A list of pure inboxes therefore refers nothing, which is the
+//     honest silence rather than a hint to a dead end.
+//   - the age comes from ListVersion, the version anchor, and not from the
+//     clock. The freshness floor is a claim about how old the AUTHOR's edition
+//     is, so a list this node synced from a backup yesterday is exactly as stale
+//     as the day it was stamped. ListVersion's 0 — nothing ever stored — is
+//     reported as unknown rather than as an edition at the epoch, which would
+//     read as ancient-but-referable.
+//   - any error reads as "unknown author". A directory that failed to answer
+//     must not become a referral to nowhere; the caller's own decline tally
+//     already separates "never heard of them" from "too old to say".
+func wireRelayReferrer(ful *network.Fulfiller, store repository.Store) {
+	ful.SetRelayReferrer(func(author string) (relays []string, seenAt time.Time, ok bool) {
+		if author == "" || store == nil {
+			return nil, time.Time{}, false
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		lists := store.NodeRelayLists()
+		advertised, err := lists.List(ctx, author)
+		if err != nil {
+			log.Printf("Referral directory: %v\n", err)
+			return nil, time.Time{}, false
+		}
+		stamp, err := lists.ListVersion(ctx, author)
+		if err != nil {
+			log.Printf("Referral directory age: %v\n", err)
+			return nil, time.Time{}, false
+		}
+		if stamp == 0 {
+			return nil, time.Time{}, false
+		}
+		for _, r := range advertised {
+			if r.Role == repository.RelayListRoleInbox || r.RelayID == "" {
+				continue
+			}
+			relays = append(relays, r.RelayID)
+		}
+		if len(relays) == 0 {
+			return nil, time.Time{}, false
+		}
+		return relays, time.Unix(stamp, 0), true
+	})
 }

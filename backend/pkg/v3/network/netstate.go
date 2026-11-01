@@ -80,6 +80,12 @@ type PendingReadout struct {
 	WantedIDs int `json:"wantedIds"`
 	// InFlightFetches counts fetch handles awaiting an answer.
 	InFlightFetches int `json:"inFlightFetches"`
+	// ReferralHints counts authors we currently hold a live peer referral for
+	// (kind 21007, relays-as-trackers ticket 02) — the authors our next
+	// historical read will aim at a relay because a peer said so. Zero with a
+	// non-zero declined["referral-*"] is the difference between "nobody refers
+	// us" and "peers refer us and we refuse it".
+	ReferralHints int `json:"referralHints"`
 	// OnDemandIDs and OnDemandProfiles are the "still loading" state the
 	// app shows when a client opens something cold. RequestedAt plus the
 	// snapshot's TakenAt is the age.
@@ -130,6 +136,15 @@ type RequestCounts struct {
 	Marker     int `json:"marker"`
 	Reject     int `json:"reject"`
 	RelayLists int `json:"relayLists"`
+	// Referrals counts kind-21007 hints: in the emitted/answered tallies the
+	// ones this node gave, in the received tally the ones it saw — which
+	// includes its own echo coming back off the relay it published to, so a
+	// consumer that wants accepted-only reads declined["referral-from-self"]
+	// off the same snapshot. Its own row rather than a bump of Have because a
+	// referral is a different answer — "where to look", not "I have it" — and
+	// the amplification question differs too: a Have is bounded by the delta,
+	// a hint only by the ledger.
+	Referrals int `json:"referrals"`
 }
 
 // IndexingPanel is "what do we actually have, and how stale is it". The
@@ -192,7 +207,10 @@ type IndexReader interface {
 // its other recorder (SetServeRecorder and friends).
 type CoordRecorder interface {
 	// RecordEmitted counts a coordination event this node sent: "discovery",
-	// "fetch", "have", "marker", "reject", "relayList".
+	// "fetch", "have", "marker", "reject", "relayList", "referral". A kind
+	// the recorder does not know is dropped, so a new kind reaches the
+	// screen by adding a row to RequestCounts — never by silently
+	// disappearing into a default case.
 	RecordEmitted(kind string)
 	// RecordReceived counts a coordination event of that kind this node saw,
 	// including ones it will not answer.
@@ -371,6 +389,8 @@ func addRequestCount(c *RequestCounts, kind string) {
 		c.Reject++
 	case "relayList":
 		c.RelayLists++
+	case "referral":
+		c.Referrals++
 	}
 }
 

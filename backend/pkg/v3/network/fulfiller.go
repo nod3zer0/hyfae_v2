@@ -73,6 +73,22 @@ type Fulfiller struct {
 	// means d-tag wants are not answered by this peer.
 	searchDTag func(dTag string, kind int) []string
 
+	// refer answers "where does this author publish, as far as this node
+	// knows" (relays-as-trackers ticket 02): the referral path consults it
+	// for an author-shaped want this node holds nothing for. A func hook
+	// rather than an interface for the reason searchNames above has: the
+	// directory it reads is the stored kind-10002 table, which lives on the
+	// module side of the storage split, so the composition root closes the
+	// repository over it. nil (unwired) means this node refers nobody
+	// anywhere — the degrade is today's silence, not a failed protocol.
+	refer func(author string) (relays []string, seenAt time.Time, ok bool)
+
+	// referred is the responder's memory of the hints it has given, so a
+	// peer sweeping an unfilled gap every two minutes is referred once per
+	// AnswerTTL and not once per sweep. Under f.mu like the rest of the
+	// coordination memory; see referralLedger for the key it damps on.
+	referred referralLedger
+
 	// coord is the diagnostics recorder (ticket 08): every serve, decline
 	// and answer below reports to it. Defaults to (*NetState)(nil) — the
 	// nil-receiver-safe zero — so the increments are unconditional calls
@@ -194,6 +210,18 @@ func (f *Fulfiller) SetDTagSearcher(search func(dTag string, kind int) []string)
 	f.searchDTag = search
 }
 
+// SetRelayReferrer wires the referral hook (relays-as-trackers ticket 02)
+// the miss path of OnDiscovery consults. lookup returns the relay URLs this
+// node last saw author publishing on, together with the edition stamp of the
+// kind-10002 that said so, and ok=false when this node has never stored a
+// list for them. The hook reads the stored directory rather than the
+// in-memory view on purpose: the boot seed carries no timestamps, so the
+// view cannot answer "how old is this knowledge", which is the one thing a
+// hint must be able to say about itself. Pass nil to stop referring.
+func (f *Fulfiller) SetRelayReferrer(lookup func(author string) (relays []string, seenAt time.Time, ok bool)) {
+	f.refer = lookup
+}
+
 // SetServeRecorder wires the contribution ledger's responder-side
 // writer (main-functions ticket 05): fired once per fetch this node
 // delivers, with the requester's pubkey and the served ids — the
@@ -289,7 +317,14 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 	// hook resolves the wanted d-tag against the wiki store instead.
 	// The fetch path itself needs no hook — heldNotes goes through
 	// ContentSource.Get, which already bridges wiki revisions.
-	var ids []string
+	//
+	// held is what the note matcher found before delta-suppression, and only
+	// the default branch fills it: it is nil for the two hook-resolved wants,
+	// which the referral path below does not answer. It exists so the miss can
+	// tell "this node holds nothing for these authors" from "the match was
+	// already announced for this handle" — only the first is a referral's cue,
+	// and the decline reason used to conflate them and say so in a comment.
+	var ids, held []string
 	switch {
 	case w.Query != "":
 		if f.searchNames == nil {
@@ -319,14 +354,26 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 		f.coord.RecordSearch("dtag", len(found))
 		ids = f.undiscovered(handle, found)
 	default:
-		ids = f.undiscovered(handle, w.matchingIDs(f.store.Snapshot()))
+		held = w.matchingIDs(f.store.Snapshot())
+		ids = f.undiscovered(handle, held)
 	}
 	if len(ids) == 0 {
-		// Nothing to add: either this node holds nothing matching, or every
-		// match was already announced for this handle. The two are not
-		// distinguishable here (the delta does not say which), and the
-		// answer to the user's question is the same either way.
-		f.coord.RecordDeclined("nothing-new")
+		// Nothing to announce. Two cases reach here and get the same decline,
+		// except for one of them: a want naming authors whose content this node
+		// does not hold is the one miss that can still be answered — not with
+		// bytes, with a location. offerReferral returns "" when it said
+		// something and otherwise the reason it could not, so exactly one
+		// decline is recorded per request: two keys for one miss would break
+		// the answered/received ratio the providing panel exists to show.
+		decline := "nothing-new"
+		if len(held) == 0 && f.refer != nil && w.referrable() {
+			if why := f.offerReferral(request, handle, w); why == "" {
+				return true
+			} else {
+				decline = why
+			}
+		}
+		f.coord.RecordDeclined(decline)
 		return false
 	}
 
@@ -354,6 +401,100 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 		_ = f.conn.Fulfill([]Note{signed}, request.SeenOn)
 	}
 	return true
+}
+
+// offerReferral answers an author-shaped want this node holds nothing for with
+// where the named authors were last seen publishing (relays-as-trackers
+// ticket 02): the want-list's silence becoming the directory's answer.
+//
+// It returns "" when it emitted at least one hint, and otherwise the reason the
+// request is still declined — "nothing-new" when the directory simply never
+// heard of the authors named, which is the reason this path would not have been
+// taken at all, or the specific one (stale list, window already spent, no
+// signature) when it knew and could not say. An author nobody can place is thus
+// the same silence the miss always was, and never reads as an answer.
+//
+// The budget, spelled out because this is the emission the ticket's "cannot
+// overwhelm the network" test exists for: at most BudgetReferralsPerWant hints
+// per want per responder, each naming at most BudgetReferralsPerWant relays
+// (newReferral enforces the second half), each sent only to the relay the
+// request was seen on, and only once per (requester, author) per AnswerTTL
+// however many handles the same gap is re-asked under. A neighbourhood of N
+// peers that all hold the author's list therefore yields at most N hints per
+// AnswerTTL for one unfilled author while that peer sweeps every two minutes:
+// the ledger, not the requester's patience, is what bounds the traffic.
+//
+// The per-author key buys a second property for free. A want naming four
+// authors is served three of them on the first pass — the cap above — and the
+// fourth on the next sweep, once the first three are under suppression, so a
+// wide want is answered completely in two rounds instead of truncated forever.
+//
+// Answers go to SeenOn and never to a destination the payload names, the same
+// reflection rule the Have path follows above.
+func (f *Fulfiller) offerReferral(request Note, handle string, w WantList) string {
+	now := time.Now()
+	decline := "nothing-new"
+	// The first specific reason wins, and the loop keeps going in case another
+	// author is referable: a want naming three stale authors is one stale-list
+	// decline, not three, because the counter answers "which request failed and
+	// why", not "how many attempts were made".
+	refuse := func(reason string) {
+		if decline == "nothing-new" {
+			decline = reason
+		}
+	}
+	sent := 0
+	for _, author := range w.Authors {
+		if sent >= BudgetReferralsPerWant {
+			break
+		}
+		relays, seenAt, known := f.refer(author)
+		if !known {
+			continue
+		}
+		ref, ok := newReferral(handle, author, relays, seenAt, now)
+		if !ok {
+			// A list exists and is simply too old to speak for. Reported apart
+			// from the plain "never heard of them" silence because the two want
+			// different fixes: this one wants a sync, that one wants time.
+			refuse("referral-stale")
+			continue
+		}
+		// Signed before the ledger is written, so a node that cannot sign —
+		// the test posture, or a rotated identity — does not spend a window on
+		// a hint that never existed.
+		note, ok := f.signEmit(ref.ToNote(f.self))
+		if !ok {
+			refuse("referral-unsigned")
+			continue
+		}
+		if !f.claimReferral(w.From, author, now) {
+			refuse("referral-repeat")
+			continue
+		}
+		// Inside the claim: an answer the ledger refused never went out, and
+		// counting it would inflate the figure the snapshot exists to bound.
+		f.coord.RecordEmitted("referral")
+		f.coord.RecordAnswered("referral")
+		_ = f.conn.Fulfill([]Note{note}, request.SeenOn)
+		sent++
+	}
+	if sent > 0 {
+		return ""
+	}
+	return decline
+}
+
+// claimReferral records that we are referring (asker, author) now, reporting
+// false when that pair was referred less than AnswerTTL ago. The key is the
+// requester, not the handle: Backfill re-asks an unfilled gap under a fresh
+// handle every sweep, so the per-handle memory cannot see a re-ask at all. Like
+// claimFetch, a claim survives a failed send — this node tried, and the
+// requester's sweep owns the recovery, at worst after AnswerTTL.
+func (f *Fulfiller) claimReferral(requester, author string, now time.Time) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.referred.claim(requester, author, now, f.AnswerTTL)
 }
 
 // OnFetch answers a fetch request: it delivers the requested originals verbatim if
@@ -741,7 +882,7 @@ func (f *Fulfiller) Loop() {
 // The served-request memory (answered) ages on its own AnswerTTL — it must
 // outlive a sweep period, not a coordination round — and the FIFO queue is
 // compacted against the map so it cannot accumulate entries whose keys have
-// already aged out.
+// already aged out. The referral ledger ages here too, on that same AnswerTTL.
 func (f *Fulfiller) prune(now time.Time) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -762,6 +903,9 @@ func (f *Fulfiller) prune(now time.Time) {
 		}
 	}
 	f.answerOrder = keep
+	// The referral ledger ages on the same AnswerTTL it suppresses on, so
+	// "one hint per window" and "forget the window" cannot drift apart.
+	f.referred.prune(now, f.AnswerTTL)
 }
 
 // Stop signals Loop to exit.

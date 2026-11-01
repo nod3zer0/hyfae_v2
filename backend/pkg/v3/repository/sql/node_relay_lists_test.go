@@ -115,6 +115,44 @@ func TestNodeRelayListRepo_ListAllAndHolders(t *testing.T) {
 	}, holders)
 }
 
+// TestNodeRelayListRepo_ListVersion is the age half of what a referral
+// has to prove: List says which relays an author advertised, this says
+// how long ago they said it. The case worth a test is the emptied list —
+// reading MAX(updated_at) over the rows would report "never" for an
+// author who most recently said "nowhere", and the anchor is what keeps
+// the date without the rows.
+func TestNodeRelayListRepo_ListVersion(t *testing.T) {
+	r := newFollowStore(t).NodeRelayLists()
+	ctx := context.Background()
+
+	fresh, err := r.ListVersion(ctx, "alice")
+	require.NoError(t, err)
+	assert.Equal(t, int64(0), fresh, "nothing ever stored is not the same fact as stored at the epoch")
+
+	require.NoError(t, r.ReplaceAll(ctx, "alice",
+		[]repository.AdvertisedRelay{relayOutbox("wss://a.example")}, 200))
+	stored, err := r.ListVersion(ctx, "alice")
+	require.NoError(t, err)
+	assert.Equal(t, int64(200), stored)
+
+	// A rejected stale replay moves nothing: the guard in ReplaceAll and
+	// this read agree about which edition is current.
+	require.NoError(t, r.ReplaceAll(ctx, "alice",
+		[]repository.AdvertisedRelay{relayOutbox("wss://old.example")}, 100))
+	stored, err = r.ListVersion(ctx, "alice")
+	require.NoError(t, err)
+	assert.Equal(t, int64(200), stored)
+
+	require.NoError(t, r.ReplaceAll(ctx, "alice", nil, 300))
+	emptied, err := r.ListVersion(ctx, "alice")
+	require.NoError(t, err)
+	rows, err := r.List(ctx, "alice")
+	require.NoError(t, err)
+	assert.Empty(t, rows)
+	assert.Equal(t, int64(300), emptied,
+		"an emptied list keeps the date it was emptied, so its age is still knowable")
+}
+
 // TestRatingRepo_AvgAgreementByAuthor pins the network map's agreement
 // axis: self's own compass ratings averaged per author, derived rows
 // excluded (a repost's agreement is the wire's lean, not a stated

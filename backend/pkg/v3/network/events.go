@@ -46,6 +46,17 @@ const (
 	// over any requested transport: it names the transports the responder does
 	// support, so the requester can re-issue over a compatible route. Ephemeral.
 	KindFetchReject = 21005
+	// KindReferral answers a want the responder cannot fill with where the
+	// named author was last seen publishing: relays, plus the stamp of the
+	// kind-10002 that said so. Ephemeral.
+	//
+	// It is its own kind rather than a Have variant because it grants no
+	// bytes: a Have means "I hold these", and overloading it with "I don't,
+	// but someone does" is the exact ambiguity Bitswap had to split back
+	// into HAVE/DONT_HAVE. A separate kind also gives the hint its own
+	// dampening budget and its own conformance parser, and lets a peer that
+	// predates it ignore it cleanly instead of mis-reading it as a claim.
+	KindReferral = 21007
 	// KindRelayMigration announces that the author moved one of its own
 	// outbox/inbox relays. Replaceable range (10000-19999). 11002 is used rather
 	// than 10063 to avoid the Blossom BUD-03 server-list overlap.
@@ -60,7 +71,7 @@ const (
 func IsCoordinationKind(kind int) bool {
 	switch kind {
 	case KindWantList, KindFulfillmentMarker, KindRelayCongestion, KindHave,
-		KindFetchRequest, KindFetchReject, KindRelayMigration:
+		KindFetchRequest, KindFetchReject, KindReferral, KindRelayMigration:
 		return true
 	default:
 		return false
@@ -74,7 +85,7 @@ func IsCoordinationKind(kind int) bool {
 func CoordinationKinds() []int {
 	return []int{
 		KindWantList, KindFulfillmentMarker, KindRelayCongestion, KindHave,
-		KindFetchRequest, KindFetchReject, KindRelayMigration,
+		KindFetchRequest, KindFetchReject, KindReferral, KindRelayMigration,
 	}
 }
 

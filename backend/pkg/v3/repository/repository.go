@@ -725,6 +725,13 @@ type NodeRelayListRepository interface {
 	// Holders returns every pubkey advertising relayID, with the role
 	// each gave it — the network map's relay-node membership.
 	Holders(ctx context.Context, relayID string) ([]RelayListHoldersRow, error)
+	// ListVersion returns the edition stamp, in unix seconds, of the
+	// newest list ever stored for pubkey — the version anchor, so an
+	// emptied list reports when it was emptied rather than 0. It is how
+	// a caller measures the AGE of what it knows: List says which relays,
+	// this says how long ago we were told. 0 means nothing was ever
+	// stored, which is a different answer from "stored at the epoch".
+	ListVersion(ctx context.Context, pubkey string) (int64, error)
 }
 
 // DM is one stored direct message (ticket 31 phase 2, ADR 0025):

@@ -25,6 +25,7 @@ type fakeConn struct {
 	queryErr   error     // error returned by Query
 	subCh      chan Note // stream returned by Subscribe (created on demand)
 	subErr     error     // error returned by Subscribe
+	queries    []Filter  // every filter Query served, in order
 }
 
 func (c *fakeConn) Endpoint() Endpoint { return c.ep }
@@ -55,8 +56,24 @@ func (c *fakeConn) publishedSnapshot() []Note {
 	return append([]Note(nil), c.published...)
 }
 
-func (c *fakeConn) Query(_ Filter) ([]Note, error) {
+// queries records the filter of every Query this conn served, so a test can
+// assert where a read was AIMED and not only what came back — the difference
+// between "the hint was stored" and "the hint changed the query"
+// (relays-as-trackers ticket 02). Recorded under mu: Query runs concurrently
+// across a plan's endpoints (fanOutEndpoints), like Subscribe.
+func (c *fakeConn) Query(f Filter) ([]Note, error) {
+	c.mu.Lock()
+	c.queries = append(c.queries, f)
+	c.mu.Unlock()
 	return c.queryNotes, c.queryErr
+}
+
+// queriesSnapshot is queries taken under mu, for an assertion that may run
+// while a background sweep is still querying.
+func (c *fakeConn) queriesSnapshot() []Filter {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return append([]Filter(nil), c.queries...)
 }
 
 // Subscribe's lazy channel is created under mu: one fakeConn stands in for the
