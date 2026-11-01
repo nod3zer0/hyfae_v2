@@ -1,6 +1,7 @@
 # 04: WebRTC PeerDialer — direct event fetch on every tier
 
-Status: open
+Status: open — stage 04a landed 2026-11-01 (the session layer); 04b/04c/04d,
+the wire type and the wiring, are what stands the feature up
 Blocked by: ticket 03 recommended (so the PeerManager has a real
 ranking); tickets 01/02 recommended (so sessions are cheap to find)
 
@@ -136,7 +137,132 @@ at once; `pkg/rtc` itself stays pion-and-stdlib, and `pkg/v3/network` keeps
 never importing it.
 
 Unmeasurable here, stated up front: acceptance 3's *live browser* leg (no
-browser in this environment — only the build and the shim-level test), and
-any sim figure, because `pkg/hyfsim` stands no rtc tier at all (`grep rtc.
-pkg/hyfsim` is empty). Doctrine 3's fan-out bound therefore gets a Go test
-with a counting signaler, not an after-run number.
+browser in this environment — only the build and the shim-level test), and any
+after-run figure from `hyfsim run`, because no non-test hyfsim code stands an
+rtc tier (`grep -rl "pkg/rtc" pkg/hyfsim` names only `webrtc_test.go`).
+
+That last grep correction matters in the other direction too, and it is the
+correction of an earlier sentence in this file, which claimed the grep was
+empty: **`pkg/hyfsim/webrtc_test.go` is ADR 0038's fabric proof** — two
+personas on different hubs, the shipped `relayleg.Stand`, real signaling
+through real hubs, bytes on a pion channel, `get` naming `webrtc` as the
+source, plus the p-scoping negative from a stranger hub. So stages 04c and 04d
+are *not* confined to in-process fakes: the doctrine-1 and doctrine-3 legs of
+this ticket have a real harness to ride, and extending it (a peer-plane fetch
+between two personas, and the stranger hub watching 21008 the same way it
+watches 21006) is the right shape for their acceptance tests. What stays
+unmeasured is the browser and the simulation run, not the fabric.
+
+### 04a — landed 2026-11-01
+
+| File | What it now holds |
+| --- | --- |
+| `pkg/rtc/peer.go` (new) | `PeerService` (dial, accept, one session per peer, `Close`) and `PeerSession` (ask, pump, teardown); `peerChannelLabel`, `maxAskBytes`, `pendingFrames`, `maxPeerServe`, `ErrRefusedPeer`, `ErrPeerCapFull` |
+| `pkg/rtc/peer_test.go` (new) | 13 tests: loopback dial+ask, no-rehandshake, miss-is-an-answer, bidirectional ask, serves-nothing-still-dials, ceiling refusal, a 7-row lying-server table, one-session-per-peer, serve cap, stranger's end, late candidates, unknown frame, teardown. One row of the table needs a dishonest peer, so the file writes one |
+| `pkg/rtc/signal.go` | `PeerAsk` (names the *requester* — ticket 05's decision depends on who asked) and the `emitter` both planes now share |
+| `pkg/rtc/manager.go` | `Manager` embeds that `emitter` (its private `emit` and its `self`/`out` fields are gone); the answer half of the wire promise extracted as `streamAnswered`, which both serve paths call; the blob plane's doc names the peer plane next to it |
+| `pkg/rtc/config.go` | package doc now describes two planes over one codec. No behaviour change — no constant moved |
+
+Decisions the plan did not settle:
+
+1. **A session carries asks in both directions.** The plan implied one
+   direction per session. It would have been simpler, and it would have
+   thrown away half the value: a peer that dialled *us* handed over a working
+   association, and 04c is going to register those inbound sessions with
+   `PeerManager` — a `PeerConn` that can serve but never fetch would make
+   every inbound dial a cost with no benefit, and the fetcher would fall back
+   to the want path against a peer it is already connected to. So the pump is
+   one dispatch loop: `OPEN` is an ask to answer, `OK/DATA/END` belong to the
+   one ask we have out.
+2. **An `ERR` frame ends an attempt, not a session** — and that had a wire-level
+   consequence the first run of the tests caught. `frameSource.next` turns any
+   `FrameErr` into a terminal error, which is right for a one-shot blob
+   transfer and wrong for a session: routing a peer's "not held" through it
+   retired the session, so three tests went red (`io: read/write on closed
+   pipe` on the ask that followed a miss). An `ERR` now goes straight to the
+   asker's channel, and the session stays up — which is what makes doctrine 2
+   hold for a *miss* and not only for a hit. `fs.fail` still injects `FrameErr`
+   into the pump's own channel, so a decode failure stays distinguishable from
+   a refusal; that distinction is the reason the two channels exist.
+3. **`register` is the single author of both accept-side bounds.** The first
+   draft also pre-checked "already have this peer" inside `accept`; a mutation
+   run (delete that clause, keep the suite green) proved the copy
+   undetectable — `register` already refuses a taken peer slot — so the clause
+   is gone rather than tested. `Config.MaxSessions` is deliberately *not*
+   consulted on this plane: it caps two sessions per requesting peer, which
+   would be looser than the one-per-peer invariant the map key enforces, and
+   silently ignoring a config field deserves the sentence it now has.
+   `maxPeerServe = 4` is stated next to the reason it is half the blob plane's
+   8.
+4. **`ServeTTL` is the idle bound in both directions.** An earlier draft let a
+   session we dialled live until its transport died; that left a dialled
+   session's lifetime bounded by nothing, which is the same mistake as a
+   stranger holding a pion engine open on us, only self-inflicted. After an
+   idle window the session retires and the next fetch re-pays one handshake —
+   the blob plane's per-transfer cost, which this plane improves on rather than
+   escapes, and symmetric bounds are the kind a simulation can predict.
+5. **`Ask` returns unverified bytes, on purpose.** The blob plane hashes what
+   it receives because a sha256 says nothing about what the bytes mean; here
+   the receiver verifies the event's id and signature
+   (`network.parseAndVerifyEvent`), which is strictly stronger. A second hash
+   pass would be a second acceptance gate, and two gates disagree about
+   nothing only while nobody edits either one.
+6. **The ceiling is enforced against the promise *and* the wire:** a source
+   claiming more than `maxAskBytes` is refused before a byte is queued, and
+   `io.LimitReader` refuses to be bounded by that claim at all. Same reason the
+   receiver checks `DATA` against the promised size before appending.
+7. **A dead session answers with the reason it died** (`deadErr`), not with
+   pion's closed-pipe text, and an ask drops whatever a peer queued while
+   nobody was asking before sending its own `OPEN` — an honest fetch must not
+   inherit somebody else's refusal.
+8. **`PeerService.Close` exists** because `relayleg.Leg.Stop`'s
+   drain-don't-kill reasoning does not transfer: every blob session is bounded
+   by `ServeTTL` or `FetchCap`, and a pooled peer session is bounded by idle
+   only, so teardown has to be stated.
+9. **The candidate drainer takes no context.** The first draft started it with
+   the dial's `FetchCap` context, which expires the instant `Dial` returns —
+   silently un-applying every candidate that arrives after the answer, and
+   candidates after the answer are the late-s gathered srflx ones, which is
+   what decides whether a NAT'd pair connects. It is ticket 01's one-shot-drain
+   bug re-created one file over, and no test caught it: the loopback pairs
+   connect on host candidates alone, so the sessions worked and the bug was
+   invisible. Found by reading my own dial path, not by a red test — which is
+   why `drainCandidates` now stops on the session's own end channel and
+   `TestPeerKeepsApplyingLateCandidates` exists to pin that somebody is still
+   reading after the handshake. A test asserting the *mechanism* (the buffer
+   drains) is all that is available without a NAT to point at; the connectivity
+   consequence stays unmeasured here, and is the kind of thing only the
+   ProbeLab pair counts of acceptance 3 would show.
+
+Mutation-checked (each mutant applied, the named test run, the file restored):
+`ERR` no longer routed to the asker → `TestPeerAskMissIsAnswered` fails; `DATA`
+past the promised size unchecked → the lying-server row fails; `holder`'s
+sender check dropped → `TestPeerIgnoresAStrangersEnd` fails; the serve cap
+off-by-one, and the cap removed entirely → `TestPeerServeCapRefuses` fails;
+`END` naming another ask accepted → its row fails; the one-session-per-peer
+guard removed → `TestPeerOneSessionPerPeer` fails; the requester identity not
+passed to the serving hook → `TestPeerAskLoopback` fails; the candidate drainer
+made to stop reading → `TestPeerKeepsApplyingLateCandidates` fails. Nine
+mutants, nine killed — and one earlier mutant survived (a duplicate
+"already have this peer" pre-check next to `register`'s own refusal), which is
+listed as decision 3 as the reason the duplicate was deleted rather than
+tested: surviving meant the code held a copy of a rule instead of a rule.
+
+Suite status: `go test ./...` exit 0, no `FAIL` line in the log; `go build
+./pkg/rtc/...` clean under `GOOS=js GOARCH=wasm`; `gofmt -l pkg/rtc/` silent —
+the one file it flagged mid-work was `manager.go` misaligned by this change's
+own `emitter` embedding, a single hunk, and no pre-existing file was
+reformatted to get there. Eleven of the thirteen tests need real pion sessions
+and skip under js/wasm for the reason `manager_test.go` already carries; the
+two that bound sessions without a transport (one-per-peer, serve cap) do not
+skip, so wasm still exercises the accept-side arithmetic. Unmeasured, still:
+any relay in these tests (the bus stands in), any browser, and any `hyfsim
+run` figure.
+
+For the next stages, from the shape of this one: an outbound peer offer carries
+**no `SeenOn`** (nothing was seen), so 04c must fan it to its own subscription
+relays exactly as a who-has is fanned; sessions retire on their own, so a
+`PeerConn` must re-check for a live session rather than assume the one it
+cached; and the serve hook hands its installer a `(requester, id)` pair, which
+is where 04d bolts ticket 05's `ServePolicy` + `ContentMeter`.
+

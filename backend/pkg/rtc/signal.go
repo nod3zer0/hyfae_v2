@@ -3,6 +3,7 @@ package rtc
 import (
 	"context"
 	"io"
+	"log"
 )
 
 // The ops of the kind-21006 handshake (docs/nips/webrtc-signaling.md).
@@ -69,3 +70,38 @@ type Signal struct {
 // twice per served session: once on who-has (should I claim?) and once
 // at OPEN (re-verify across the eviction window).
 type BlobOpener func(ctx context.Context, sha256 string) (io.ReadCloser, int64, error)
+
+// PeerAsk is the same posture one plane over: answer the peer's ask for one
+// event by id, or error (not held, refused, store down). It names the
+// *requester* alongside the id because the answer depends on both — the same
+// bytes are full service to a peer we follow and a stranger's welcome
+// allowance (relays-as-trackers ticket 05), and the layer that owns that
+// decision is the one installing this closure.
+//
+// Called once per OPEN frame, never speculatively: the accept path has
+// already paid for the session by the time an ask arrives, so refusal is
+// stated as an ERR frame and not as a silent drop (doctrine 2: a client that
+// asked correctly gets an answer, and "no" is an answer).
+type PeerAsk func(ctx context.Context, requester, id string) (io.ReadCloser, int64, error)
+
+// emitter is the only writer of a service's outbound signal channel, shared
+// by the blob Manager and the peer PeerService. Two rules make it a type
+// rather than two copies of a channel send: every signal leaves stamped with
+// the local identity (From is never taken from a caller's idea of who is
+// sending — the same NIP-HR identity rule the inbound path enforces against
+// payload lies), and sending never blocks a session — a full channel means
+// the host's wire layer is stalled, and ephemeral fan-out already tolerates
+// loss far better than a stalled SDP exchange does.
+type emitter struct {
+	self func() string
+	out  chan<- Signal
+}
+
+func (e emitter) emit(s Signal) {
+	s.From = e.self()
+	select {
+	case e.out <- s:
+	default:
+		log.Printf("rtc: dropping %s signal for handle %s: outbound buffer full", s.Op, s.Handle)
+	}
+}

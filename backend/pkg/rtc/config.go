@@ -1,6 +1,8 @@
-// Package rtc is the relay-signaled WebRTC session layer for media blobs:
-// a pion session manager plus the hyfae-media/1 frame codec, per ADR 0038
-// and docs/nips/webrtc-signaling.md.
+// Package rtc is the relay-signaled WebRTC session layer: a pion session
+// manager plus the hyfae-media/1 frame codec, per ADR 0038 and
+// docs/nips/webrtc-signaling.md. It runs two planes over that one codec —
+// Manager for media blobs (one session per blob) and PeerService for event
+// asks (one session per peer, relays-as-trackers ticket 04).
 //
 // Deliberate constraints that shape the package:
 //
@@ -12,11 +14,12 @@
 //     the two lives in engine_native.go / engine_js.go (pion's js shim
 //     drives the browser's own RTCPeerConnection; ICE belongs to the
 //     browser there, and there is no UDP listener to tune).
-//   - The Manager knows nothing about relays: it consumes Signal values
-//     its host already p-scoped and SeenOn-scoped, and emits signals back
-//     on a channel for the host to sign and publish. The sha256 gate
+//   - Neither service knows anything about relays: both consume Signal
+//     values their host already p-scoped and SeenOn-scoped, and emit signals
+//     back on a channel for the host to sign and publish. The sha256 gate
 //     inside Fetch is transport-internal belt two; the ladder's
-//     handleGet.verifyPath stays the only acceptance gate that matters.
+//     handleGet.verifyPath stays the only acceptance gate that matters on the
+//     blob plane, and network.parseAndVerifyEvent on the peer one.
 package rtc
 
 import (

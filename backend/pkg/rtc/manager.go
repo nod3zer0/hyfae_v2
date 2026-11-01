@@ -36,13 +36,16 @@ const maxTotalServe = 8
 // inbound ones only after the relay layer's p-scoping (the Manager has no
 // way to second-guess which signals its host should have shown it).
 //
+// This is the BLOB plane — one session per blob, opened by a who-has
+// ladder. peer.go's PeerService is the peer plane (one session per peer,
+// opened on demand) and shares this file's codec, bounds and answer pump.
+//
 // A Manager is safe for concurrent Ingest; Fetch may run concurrently
 // with itself and with serving.
 type Manager struct {
-	cfg    Config
-	self   func() string // local pubkey, stamped onto every emitted Signal
-	opener BlobOpener    // nil ⇒ this node never serves (announce-only posture)
-	out    chan<- Signal
+	cfg     Config
+	emitter            // local pubkey + the host's out channel; see emitter's two rules
+	opener  BlobOpener // nil ⇒ this node never serves (announce-only posture)
 
 	mu         sync.Mutex
 	fetches    map[string]*fetchSession        // ours, by handle
@@ -59,9 +62,8 @@ type Manager struct {
 func New(cfg Config, self func() string, opener BlobOpener, out chan<- Signal) *Manager {
 	return &Manager{
 		cfg:        cfg.withDefaults(),
-		self:       self,
+		emitter:    emitter{self: self, out: out},
 		opener:     opener,
-		out:        out,
 		fetches:    map[string]*fetchSession{},
 		claims:     map[string]*serveClaim{},
 		sessions:   map[string]*serveSession{},
@@ -69,25 +71,16 @@ func New(cfg Config, self func() string, opener BlobOpener, out chan<- Signal) *
 	}
 }
 
-// emit publishes one signal onto the host channel. From and SeenOn
-// discipline is enforced here, not at call sites: From is always the
-// local identity, and the Manager only ever emits responses toward the
-// SeenOn set of the request being answered (there is no API to name a
-// destination relays at all — the reflection hole stays structurally
-// shut, as in NIP-HR).
-func (m *Manager) emit(s Signal) {
-	s.From = m.self()
-	select {
-	case m.out <- s:
-	default:
-		log.Printf("rtc: dropping %s signal for handle %s: outbound buffer full", s.Op, s.Handle)
-	}
-}
+// emit is emitter's, promoted. SeenOn discipline stays this file's
+// business rather than the emitter's: From is always the local identity,
+// and the Manager only ever emits responses toward the SeenOn set of the
+// request being answered — there is no API to name a destination relays at
+// all, so the reflection hole stays structurally shut, as in NIP-HR.
 
 // Ingest feeds one verified inbound signal. It never blocks on session
 // work: every branch hands off to a buffered channel or a goroutine.
 func (m *Manager) Ingest(s Signal) {
-	if s.From != "" && s.From == m.self() {
+	if s.From != "" && s.From == m.emitter.self() {
 		return // our own fan-out echoed back; khatru does this to subscribers who publish
 	}
 	now := time.Now()
@@ -277,7 +270,7 @@ func (m *Manager) considerClaim(sig Signal) {
 	if m.claimsSeen[sig.Handle] == nil {
 		m.claimsSeen[sig.Handle] = map[string]time.Time{}
 	}
-	m.claimsSeen[sig.Handle][m.self()] = now
+	m.claimsSeen[sig.Handle][m.emitter.self()] = now
 	m.claims[sig.Handle] = &serveClaim{
 		handle:  sig.Handle,
 		fetcher: sig.From,
@@ -443,9 +436,53 @@ func (m *Manager) serveTransfer(ss *serveSession) {
 	}
 }
 
-// streamBlob is the post-OPEN server body: re-verify possession, OK,
-// stream DATA under backpressure, END. Any error ends the attempt with
-// ERR; the fetcher's hash gate is the peer's own defence if we lie.
+// streamAnswered is the answer half of the wire promise, written once
+// because it is a promise and not a step: OK names a size, then no byte
+// more than that size goes out, then END names what was answered. Both
+// serve paths call it — the blob one after a who-has claim, the peer one
+// after an ask the serving policy allowed (relays-as-trackers ticket 04) —
+// and both rely on the receiver's own verification as the last word, which
+// is why a lying size here costs a failed transfer rather than trust.
+//
+// cancel is the requester's end channel: a peer that hangs up
+// mid-transfer stops the pump instead of writing into a dead association.
+func streamAnswered(ctx context.Context, dc *webrtc.DataChannel, chunkSize int, want string, size int64, rc io.Reader, cancel <-chan Signal) error {
+	if !sendFrame(dc, EncodeOK(size)) {
+		return errChannelClosed
+	}
+	buf := make([]byte, chunkSize)
+	for {
+		n, rerr := rc.Read(buf)
+		if n > 0 {
+			for buffered(dc) > backpressureHighWater {
+				select {
+				case <-ctx.Done():
+					return ctx.Err()
+				case s := <-cancel:
+					return errEnded(s.Reason)
+				case <-time.After(20 * time.Millisecond):
+				}
+			}
+			if !sendFrame(dc, EncodeData(buf[:n])) {
+				return errChannelClosed
+			}
+		}
+		if rerr == io.EOF {
+			break
+		}
+		if rerr != nil {
+			return rerr
+		}
+	}
+	if !sendFrame(dc, EncodeEnd(want)) {
+		return errChannelClosed
+	}
+	return nil
+}
+
+// streamBlob is the post-OPEN server body: re-verify possession, then
+// stream the answer. Any error ends the attempt with ERR; the fetcher's
+// hash gate is the peer's own defence if we lie.
 func (m *Manager) streamBlob(ctx context.Context, ss *serveSession, dc *webrtc.DataChannel, fs *frameSource) error {
 	var open Frame
 	if err := fs.next(ctx, &open, 5*time.Second); err != nil {
@@ -464,35 +501,8 @@ func (m *Manager) streamBlob(ctx context.Context, ss *serveSession, dc *webrtc.D
 	}
 	defer rc.Close()
 
-	if !sendFrame(dc, EncodeOK(size)) {
-		return errChannelClosed
-	}
-	buf := make([]byte, m.cfg.ChunkSize)
-	for {
-		n, rerr := rc.Read(buf)
-		if n > 0 {
-			for buffered(dc) > backpressureHighWater {
-				select {
-				case <-ctx.Done():
-					return ctx.Err()
-				case s := <-ss.end:
-					return errEnded(s.Reason)
-				case <-time.After(20 * time.Millisecond):
-				}
-			}
-			if !sendFrame(dc, EncodeData(buf[:n])) {
-				return errChannelClosed
-			}
-		}
-		if rerr == io.EOF {
-			break
-		}
-		if rerr != nil {
-			return rerr
-		}
-	}
-	if !sendFrame(dc, EncodeEnd(ss.claim.sha256)) {
-		return errChannelClosed
+	if err := streamAnswered(ctx, dc, m.cfg.ChunkSize, ss.claim.sha256, size, rc, ss.end); err != nil {
+		return err
 	}
 	// Stay until the fetcher closes it out (end done) or ServeTTL wins —
 	// closing the pc right after END would race the last DATA flush.
