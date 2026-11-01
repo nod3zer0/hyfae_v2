@@ -521,8 +521,11 @@ func (r *Rendezvous) runRelayListLeg(ctx context.Context, debounce time.Duration
 			return
 		case <-reconcileC:
 			// The signal the host does not offer, caught by comparison
-			// instead (see RelayListReconcileCadence).
-			if r.relayListChangedSinceQueue(ctx) {
+			// instead (see RelayListReconcileCadence). The capability
+			// announcement shares the pass: its listen set moves when the
+			// coverage pick moves, which is a graph change no host signal
+			// reports either (ticket 04d).
+			if r.relayListChangedSinceQueue(ctx) || r.peerCapabilityChangedSinceQueue() {
 				r.scheduleRelayListPublish()
 			}
 		case <-trigger:
@@ -544,6 +547,18 @@ func (r *Rendezvous) runRelayListLeg(ctx context.Context, debounce time.Duration
 			// round and the next signal or cadence tick retries it, exactly
 			// as the watermark leg skips a failed round.
 			if _, note, queued, err := r.stageRelayList(ctx); err == nil && queued {
+				r.queue.Enqueue(note)
+			}
+			// The two kinds are staged independently rather than as one
+			// decision: a node with no pins publishes no relay list and must
+			// still announce that it answers direct asks (its peer plane reads
+			// on the bootstrap fallback), and a node whose peer plane is off
+			// publishes no announcement and must still advertise its relays.
+			// Coupling them would make one honest silence the other's — measured,
+			// not asserted: nesting the capability stage inside the relay list's
+			// queued branch loses
+			// TestPeerCapabilityPublish_NoPinsStillAnnounces.
+			if note, queued, err := r.stagePeerCapability(); err == nil && queued {
 				r.queue.Enqueue(note)
 			}
 		}

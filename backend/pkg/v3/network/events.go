@@ -61,6 +61,14 @@ const (
 	// outbox/inbox relays. Replaceable range (10000-19999). 11002 is used rather
 	// than 10063 to avoid the Blossom BUD-03 server-list overlap.
 	KindRelayMigration = 11002
+	// KindPeerCapability announces that its author runs hyfae and answers direct
+	// asks for events, naming the relays to reach it on for kind 21008
+	// (relays-as-trackers ticket 04d). Replaceable like its neighbour 11002 —
+	// one event per author, which is what makes peer discovery a read of a
+	// stored row rather than a probe of every peer: the peer set is unknown and
+	// potentially the whole nostr network, and a discovery mechanism whose cost
+	// grows with the network is one that gets turned off.
+	KindPeerCapability = 11003
 )
 
 // IsCoordinationKind reports whether a kind is a relay-coordination event (the
@@ -71,7 +79,8 @@ const (
 func IsCoordinationKind(kind int) bool {
 	switch kind {
 	case KindWantList, KindFulfillmentMarker, KindRelayCongestion, KindHave,
-		KindFetchRequest, KindFetchReject, KindReferral, KindRelayMigration:
+		KindFetchRequest, KindFetchReject, KindReferral, KindRelayMigration,
+		KindPeerCapability:
 		return true
 	default:
 		return false
@@ -82,10 +91,20 @@ func IsCoordinationKind(kind int) bool {
 // wire subscription that must see them all (the composition root's
 // responder leg: peers' want-lists and the answers to this node's own
 // requests both arrive over it).
+//
+// Kind 11003 rides this list rather than standing a subscription of its own,
+// and the consequence is the reason: this filter names no Authors and no
+// GraphScoped directive, so the planner returns nothing for it and Subscribe
+// falls back to the pinned relays plus DefaultBootstrapRelays — the one place
+// this node reads where a peer it has no graph relationship with can still be
+// found. A kind added here therefore arrives over bootstrap on a connection
+// that already exists, which is what makes discovering a rare peer cost an
+// integer in a REQ that is already being sent rather than a new set of dials.
 func CoordinationKinds() []int {
 	return []int{
 		KindWantList, KindFulfillmentMarker, KindRelayCongestion, KindHave,
 		KindFetchRequest, KindFetchReject, KindReferral, KindRelayMigration,
+		KindPeerCapability,
 	}
 }
 

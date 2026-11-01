@@ -54,6 +54,21 @@ type NetworkView struct {
 	// against it. Entries carry an expiry and are pruned lazily on read.
 	peerCongestion map[string][]congestionEntry
 
+	// peerCaps maps a pubkey to the kind-11003 announcement it most recently
+	// made about answering direct fetches, with the stamp that announcement
+	// carried (relays-as-trackers ticket 04d). It is the peer plane's address
+	// book: SourceSelector.Dialables is served from it, so "who could I ask for
+	// this event directly" is answered by a claim the peer signed about itself
+	// rather than by a guess about which of our contacts runs hyfae.
+	//
+	// Ungated, unlike peerCongestion and the migration path above. Trust-gating
+	// this would mean refusing to discover anyone we do not already trust, which
+	// inverts what a discovery surface is for — and the claim it stores is about
+	// the author's own behaviour, the one thing only the author can attest. The
+	// gate belongs on the other side of the same relationship: who we ANSWER is
+	// ticket 05's serve policy's decision, and this map never influences it.
+	peerCaps map[string]peerCapEntry
+
 	// trust gates who may influence our relay choices. nil ⇒ no gating (all
 	// notices accepted); otherwise a notice is applied only if the sender's trust
 	// is at least minTrust.
@@ -103,6 +118,18 @@ type congestionEntry struct {
 	expiresAt time.Time
 }
 
+// peerCapEntry is one stored kind-11003 announcement and the event's own stamp.
+// The stamp is kept beside the claim rather than taken from it because both of
+// this map's time rules are about the announcement rather than about this
+// node's clock: the freshness floor asks how old the claim is, and the
+// monotonic write below asks which of two announcements is newer. Neither is
+// answered by when the note arrived, and storing the arrival time as well would
+// put a third timestamp in the map that no decision reads.
+type peerCapEntry struct {
+	claim PeerCapability
+	stamp time.Time
+}
+
 // TrustOracle scores how much a pubkey's relay-coordination signals should be
 // believed. It is injected so the network layer never imports the WoT engine
 // directly; the app adapts wot.WoTEngine.GetScore to this interface.
@@ -148,6 +175,7 @@ func NewNetworkView() *NetworkView {
 		tagActivity:    make(map[string]map[string]int),
 		discovered:     make(map[string][]Relay),
 		peerCongestion: make(map[string][]congestionEntry),
+		peerCaps:       make(map[string]peerCapEntry),
 		pinned:         make(map[string]Relay),
 		userDisabled:   make(map[string]bool),
 		publishTargets: make(map[string]publishTarget),
@@ -304,6 +332,94 @@ func (v *NetworkView) foldedLocked(claim Relay) Relay {
 		folded.Type = pin.Type
 	}
 	return folded
+}
+
+// ─── Peer capability (kind 11003) ─────────────────────────────────────────────
+
+// SetPeerCapability records a pubkey's announcement that it runs hyfae and
+// answers direct event asks, replacing that pubkey's previous one.
+//
+// Monotonic on the event's own stamp, which is the node-relay-list and
+// follow-list version anchor applied in memory: a relay may replay an old
+// replaceable event at any time and a second relay may hold an older edition of
+// the same author's announcement, so "applied last" is not the same as "newest"
+// and honouring the order they arrived in would let stale gossip resurrect a
+// listen set its author replaced. Equal stamps replace, because the later
+// writer is the one with the note in hand.
+//
+// The relays it names are folded into the registry exactly as SetRelayList
+// folds a kind-10002's, for the same reason and with the same rule — a relay
+// this node may have to dial in order to deliver a peer offer is useless without
+// the address a pin or a dial recorded for it (issue 09), and the fold is what
+// keeps that address instead of overwriting it with the bare claim.
+func (v *NetworkView) SetPeerCapability(cap PeerCapability, stamp time.Time) {
+	if cap.From == "" {
+		return // no key to store under; parseEvent always stamps From, so this guards a hand-built claim
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if had, known := v.peerCaps[cap.From]; known && had.stamp.After(stamp) {
+		return
+	}
+	v.peerCaps[cap.From] = peerCapEntry{claim: cap, stamp: stamp}
+	for _, id := range cap.Listen {
+		v.registry[id] = v.foldedLocked(Relay{ID: id})
+	}
+}
+
+// PeerCapabilityOf returns what a pubkey announced about answering direct
+// fetches, and false when it announced nothing or its announcement is past
+// ReferralFreshnessFloor.
+//
+// The floor is that symbol rather than a new one because it means exactly the
+// thing this read needs to know — "how old is published knowledge about where
+// someone is" — and a package holding two numbers that both mean "a week of
+// someone moving house without telling us" is two numbers that will eventually
+// disagree. The cost of using it is stated: a peer that runs hyfae and never
+// republishes becomes undiallable after a week, which is why the announcement is
+// republished on a reconcile cadence instead of once at boot.
+func (v *NetworkView) PeerCapabilityOf(pubkey string) (PeerCapability, bool) {
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	e, known := v.peerCaps[pubkey]
+	if !known || time.Since(e.stamp) > ReferralFreshnessFloor {
+		return PeerCapability{}, false
+	}
+	return e.claim, true
+}
+
+// HyfaePeers lists every pubkey this node has a fresh capability announcement
+// for, sorted for a stable caller-side order. It is the peer plane's address
+// book (SourceSelector.Dialables is served from it), and it is deliberately not
+// intersected with the follow graph: the point of the announcement is that a
+// hyfae node is rare in the wider network, so a filter that kept only followed
+// peers would discard the minority it exists to find. Social proximity belongs
+// where it already is — PeerRanker's tiers, which decide who is ASKED FIRST
+// inside the hop budget, not who is eligible to be asked at all.
+//
+// The list includes this node's own key when our own announcement came back
+// over the wire, which it will: the subscription that carries the kind is
+// kinds-only, so a relay hands us what we published. The view cannot exclude it,
+// having no notion of who is reading it — the table is shared by every caller —
+// so the exclusion belongs to the one caller that knows both ends of a dial, and
+// relayleg's peer dialer refuses its own pubkey rather than letting a fetch pay a
+// hop to reach itself.
+//
+// Stale entries are skipped rather than deleted: the map's size is bounded by
+// the announcements sitting on the relays this node reads, not by the peer set
+// at large, so a sweep would be work done to reclaim a thing that does not grow.
+func (v *NetworkView) HyfaePeers() []PeerID {
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	out := make([]PeerID, 0, len(v.peerCaps))
+	for pubkey, e := range v.peerCaps {
+		if time.Since(e.stamp) > ReferralFreshnessFloor {
+			continue
+		}
+		out = append(out, PeerID(pubkey))
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
+	return out
 }
 
 // relayByID returns the registered Relay for id, or a bare Relay{ID: id} if its

@@ -223,11 +223,11 @@ func (l *Leg) dialPeer(ctx context.Context, peer string) (*rtc.PeerSession, erro
 
 func (l *Leg) stand() {
 	defer close(l.doneCh)
-	sub, err := l.deps.Conn.Subscribe(network.Filter{
-		Kinds:       l.subscriptionKinds(),
-		TagValues:   map[string][]string{"p": {l.deps.SelfPubkey}},
-		GraphScoped: true,
-	})
+	// The filter is network.SignalFilter's because the kind-11003 announcement
+	// says "I read signaling on the relays this filter plans" — the publisher
+	// asks StandRelays about the same value this call passes, so the
+	// announcement cannot outlive a change to the subscription it describes.
+	sub, err := l.deps.Conn.Subscribe(network.SignalFilter(l.deps.SelfPubkey, l.subscriptionKinds()...))
 	l.mu.Lock()
 	if l.stopped {
 		l.mu.Unlock()

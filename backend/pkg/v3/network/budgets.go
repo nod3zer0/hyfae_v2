@@ -32,6 +32,19 @@ const (
 	// protocol to be wrong, and therefore the place to keep the least traffic.
 	BudgetReferralsPerWant = 3
 
+	// BudgetCapabilityRelays caps the relays one kind-11003 announcement may
+	// name, in both directions by construction: NormalizeListen applies it to
+	// what we publish about ourselves and to what we keep about anyone else
+	// (relays-as-trackers ticket 04d).
+	//
+	// The same arithmetic as BudgetReferralsPerWant, and the same reason to keep
+	// it small: these are relays a dialler might connect to in order to deliver
+	// one offer, so the number is the ceiling on how many stranger relays one
+	// peer's announcement can make this node dial per dialled peer. Three is
+	// also the point where the announcement stops being information and starts
+	// being a routing instruction written by someone else.
+	BudgetCapabilityRelays = 3
+
 	// ReferralFreshnessFloor is how old the kind-10002 behind a referral may
 	// be. Measured against the edition's own stamp (the relay list's version
 	// anchor), never against when this node happened to store it: a list

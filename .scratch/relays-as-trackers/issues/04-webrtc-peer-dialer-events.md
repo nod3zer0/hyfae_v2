@@ -1,8 +1,9 @@
 # 04: WebRTC PeerDialer — direct event fetch on every tier
 
 Status: open — stages 04a (the session layer) and 04b (the wire type, the
-direct serve gate, demand dialling) landed 2026-11-01; 04c/04d, the leg and the
-composition, are what stands the feature up
+direct serve gate, demand dialling) landed 2026-11-01, as did the leg (04c) and
+the discovery announcement, which moved out to ticket 10; 04d, the composition,
+is what stands the feature up
 Blocked by: ticket 03 recommended (so the PeerManager has a real
 ranking); tickets 01/02 recommended (so sessions are cheap to find)
 
@@ -881,3 +882,26 @@ above. `go test ./pkg/hyfsim/` in full also passed (75.0 s) with the new control
 is this follow-up's only whole-package figure, and it is still not a whole-*tree* one: the
 concurrent session editing `pkg/hyfsim` and `cmd/hyfae_ffi` is live, so a `./...` result
 belongs to neither change.
+
+### The discovery half landed as its own ticket (2026-11-01)
+
+The item 04c stage named as missing — "where is she listening, and does she answer
+21008 at all" — is now a published claim rather than a guess: kind **11003**, its
+parser, its address book in the view, and our own publication inside the rendezvous
+module. It landed as **ticket 10** (`10-peer-capability-announcement.md`) because it
+has its own disclosure question and its own line in ticket 07's ratchet, and because
+it is testable end to end without any of the composition this ticket still needs.
+
+What 04d now gets for free, and what it still owes:
+
+- `view.HyfaePeers()` / `view.PeerCapabilityOf(peer)` are the address book
+  `Dialables` should read, and `PeerCapability.DialAddrs()` writes the transport
+  explicitly — the zero-`Transport` trap in the list above is handled at the source,
+  with a test that fails if the explicitness is removed.
+- `SourceSelector`'s composition is already asserted once (announcement → one
+  `Dialables` entry → not again after `Register`), so 04d's remaining assertion at
+  that seam is `peers.CanDial(network.TransportWebRTC)` after registration.
+- The announcement is **not yet published by any node**: no composition root installs
+  `rendezvous.SetPeerPlaneEnabled`. Ticket 10's open question 1 is the same flag 04d
+  introduces (`config.mediaWebrtc.peerPlane`), so it should be one edit in
+  `wire_webrtc.go`/`engine.go` standing the plane and installing the switch, not two.

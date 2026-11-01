@@ -2201,6 +2201,14 @@ func startRelayRobustness(self string, store repository.Store,
 		if note, ok := rendezvousMod.CurrentRelayList(context.Background()); ok {
 			revisions = append(revisions, note)
 		}
+		// And our own capability announcement (relays-as-trackers ticket 04d):
+		// a wiped relay loses the row that says this node can be asked
+		// directly, so peers that learned it fall back to guessing — the one
+		// failure mode ADR 0041 exists to prevent. Answers false, and pushes
+		// nothing, when the peer plane is not stood.
+		if note, ok := rendezvousMod.CurrentPeerCapability(); ok {
+			revisions = append(revisions, note)
+		}
 		return revisions
 	})
 

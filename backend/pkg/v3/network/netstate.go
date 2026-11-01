@@ -167,6 +167,15 @@ type RequestCounts struct {
 	// the amplification question differs too: a Have is bounded by the delta,
 	// a hint only by the ledger.
 	Referrals int `json:"referrals"`
+	// PeerCapabilities counts kind-11003 editions this node produced — one per
+	// author per reconcile cadence at most, which is the amplification figure
+	// ticket 07 measures. Deliberately emitted-only: the announcements this
+	// node *saw* are counted where they are read (the Subscriber has no
+	// recorder, and giving it one for this number would be a seam built for a
+	// statistic), and the surviving figure a dialler actually wants is
+	// HyfaePeers in the indexing panel. A zero received tally here is the
+	// designed reading, not a path that failed to run.
+	PeerCapabilities int `json:"peerCapabilities"`
 }
 
 // IndexingPanel is "what do we actually have, and how stale is it". The
@@ -189,6 +198,14 @@ type IndexingPanel struct {
 	// HeldAuthors counts authors we hold at least one item for (SeenOn
 	// coverage) — the denominator every "did the fetch work?" question needs.
 	HeldAuthors int `json:"heldAuthors"`
+	// HyfaePeers is the size of the direct-fetch address book: pubkeys with a
+	// kind-11003 announcement still inside the freshness floor, this node's own
+	// included (the dial path refuses it; the count does not hide it, because a
+	// panel that quietly subtracted one would also be able to quietly
+	// subtract more). Zero with a nonzero PeerCapabilities tally above is the
+	// reading that matters — we have seen announcements and every one of them
+	// has aged out.
+	HyfaePeers int `json:"hyfaePeers"`
 }
 
 // OwnListReadout is our own kind-10002's state: whether it is out there,
@@ -229,7 +246,8 @@ type IndexReader interface {
 // its other recorder (SetServeRecorder and friends).
 type CoordRecorder interface {
 	// RecordEmitted counts a coordination event this node sent: "discovery",
-	// "fetch", "have", "marker", "reject", "relayList", "referral". A kind
+	// "fetch", "have", "marker", "reject", "relayList", "referral",
+	// "peerCapability". A kind
 	// the recorder does not know is dropped, so a new kind reaches the
 	// screen by adding a row to RequestCounts — never by silently
 	// disappearing into a default case.
@@ -438,6 +456,8 @@ func addRequestCount(c *RequestCounts, kind string) {
 		c.RelayLists++
 	case "referral":
 		c.Referrals++
+	case "peerCapability":
+		c.PeerCapabilities++
 	}
 }
 
@@ -482,6 +502,17 @@ func (s *NetState) Snapshot(ctx context.Context) CoordSnapshot {
 			got.OwnList = own
 			snap.Indexing = got
 		}
+	}
+	// Read off the view rather than the store, and after whichever panel won
+	// above: the address book is in-memory by design (a stranger's announcement
+	// is knowledge, not content — nothing in the store holds it), and a number
+	// that came from the store reader would be zero on every host that has no
+	// IndexReader rather than telling the truth. Read AFTER the merge on purpose:
+	// a working IndexReader replaces the entire panel, so a count written before
+	// it is overwritten by the store's zero (measured — moving the line above the
+	// merge fails TestNetState_HyfaePeersIsReadOffTheView).
+	if s.view != nil {
+		snap.Indexing.HyfaePeers = len(s.view.HyfaePeers())
 	}
 	return snap
 }

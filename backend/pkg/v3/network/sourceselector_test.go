@@ -3,6 +3,7 @@ package network_test
 import (
 	"reflect"
 	"testing"
+	"time"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 )
@@ -116,5 +117,51 @@ func TestSourceSelector_CandidatesIgnoresDialables(t *testing.T) {
 
 	if got, want := sel.Candidates(), []network.PeerID{"bob"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("Candidates = %v, want %v — a peer we cannot ask yet does not belong in the connected view", got, want)
+	}
+}
+
+// TestSourceSelector_AnAnnouncementIsADialableCandidate is where the two halves of
+// discovery meet: kind 11003 arrives over the wire, the view stores it, and this
+// is the one place that decides whether that knowledge becomes a dial. It composes
+// the real pieces rather than a hand-written PeerAddr, because every step across
+// that seam fails silently — an address with a zero Transport, or a PeerID spelled
+// differently from the one a session registers under, is filtered by CanDial with
+// no hop, no error and no log, which looks exactly like a network with no hyfae
+// peers in it (relays-as-trackers ticket 04d).
+func TestSourceSelector_AnAnnouncementIsADialableCandidate(t *testing.T) {
+	view := network.NewNetworkView()
+	view.SetPeerCapability(network.PeerCapability{
+		From: "lena", Version: 1, Listen: []string{"wss://hub.example"},
+	}, time.Now().UTC())
+
+	peers := network.NewPeerManager()
+	peers.RegisterDialer(newTablePeerDialer(network.TransportWebRTC))
+
+	sel := network.NewSourceSelector(peers)
+	// The adapter the direct-fetch leg will install: read the address book, hand
+	// the selector the addresses the announcements named.
+	sel.Dialables = func() []network.PeerAddr {
+		var out []network.PeerAddr
+		for _, peer := range view.HyfaePeers() {
+			claim, ok := view.PeerCapabilityOf(string(peer))
+			if !ok {
+				continue
+			}
+			out = append(out, claim.DialAddrs()...)
+		}
+		return out
+	}
+
+	if got, want := sel.Known(), []network.PeerID{"lena"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("Known = %v, want %v — a peer who announced she answers dials must be reachable", got, want)
+	}
+
+	// The same person from both sides arrives as one candidate. Two spellings of
+	// one pubkey would show her twice: once because she dialled us and once
+	// because she announced herself, spending a hop budget slot on a peer we are
+	// already sitting on.
+	peers.Register(&scriptedPeerConn{peer: "lena"})
+	if got, want := sel.Known(), []network.PeerID{"lena"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("Known after she dialled us = %v, want %v — session and announcement are one peer", got, want)
 	}
 }

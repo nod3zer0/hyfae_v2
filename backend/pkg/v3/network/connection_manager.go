@@ -419,7 +419,11 @@ func (c *ConnectionManager) Query(filter Filter) ([]Note, error) {
 // which for ticket 32's kinds-only ingestion pump would mean silently
 // receiving no events at all. The fallback only ever applies to a plan that
 // would be empty, so every already-selectable filter keeps exactly its
-// previous result.
+// previous result. The choice is readPlan's, not this method's, and StandRelays
+// answers from the same function: a node advertising where it reads (kind 11003)
+// is asked the same question this method answers by dialling, and two copies of
+// that answer are two chances for an announcement to name a relay it does not
+// actually listen on.
 //
 // Dial-and-subscribe fans out concurrently, which is what this method's share
 // of boot cost consisted of: the ingestion pump stands three subscriptions,
@@ -431,20 +435,7 @@ func (c *ConnectionManager) Query(filter Filter) ([]Note, error) {
 // blocks on its unbuffered send until this method's mux goroutine starts
 // reading it.
 func (c *ConnectionManager) Subscribe(filter Filter) (*Subscription, error) {
-	endpoints := c.rendezvous.GetOptimalRelays(filter)
-	if len(endpoints) == 0 {
-		// A pinned relay is the user saying "I want this one in my
-		// plan" — the kinds-only pump's plan is otherwise empty, and
-		// without the union here a manually pinned relay would never
-		// carry a standing subscription no matter how many restarts
-		// (see ticket 35: a relay added by the user that the pump
-		// never subscribes to).
-		pinned := c.view.PinnedRelays()
-		fallback := make([]Relay, 0, len(pinned)+len(DefaultBootstrapRelays))
-		fallback = append(fallback, pinned...)
-		fallback = append(fallback, DefaultBootstrapRelays...)
-		endpoints = c.rendezvous.rankEndpoints(fallback)
-	}
+	endpoints := c.readPlan(filter)
 
 	type subAttempt struct {
 		conn   Conn

@@ -37,6 +37,13 @@ One indexed answer to "which event kinds are Hyfae's own?" The reuse-NIP-by-defa
 | 21007 | `pkg/v3/network` | `KindReferral`          | "I do not hold this; its author was last seen publishing on these relays" (relays-as-trackers 02). Grants no bytes, which is why it is not a `Have` variant. |
 | 21008 | `pkg/v3/network` | `KindPeerSignal`        | One WebRTC signaling message for one *peer* session — offer/answer/ice/end, `p`-tagged to exactly one recipient (relays-as-trackers 04). |
 
+**Public, regular replaceable** — NIP-01's 10000-19999 space, where one current event per (kind, author) *is* the wanted semantics: a statement about the author's own infrastructure, superseded rather than accumulated. Numbers are taken above the NIP-assigned 10002-10006 block and clear of Blossom BUD-03's 10063 server list; both rows below were missing until 2026-11-01, when reserving 11003 is what put 11002 next to the constants.
+
+| Kind  | Package          | Constant             | What one event is                                                |
+| ----- | ---------------- | -------------------- | ---------------------------------------------------------------- |
+| 11002 | `pkg/v3/network` | `KindRelayMigration` | The author retired one of its own relays in favour of another, naming the replacement's addresses — the healer's relay-rotation signal, signed. |
+| 11003 | `pkg/v3/network` | `KindPeerCapability` | The author runs hyfae and answers direct event asks, naming the relays it reads 21008 on (relays-as-trackers 04d, ADR 0041). Content is `{v, listen}`; `listen` is capped at `network.BudgetCapabilityRelays` in both directions. |
+
 Reused-but-loaded kinds that belong on the same map even though a NIP owns them: `kind:1` (posts), `kind:6` (reposts), `kind:1111` (comments), `kind:30002` (ticket 10's topic→relay signaling, per ADR 0013), and `kind:1985` (ticket 14's three-namespace flag scheme per ADR 0022 as amended — NIP-32 labels on `ugc`/`annotation`/`appreciation`).
 
 **Public, parameterized replaceable** — NIP-33 kinds whose (kind, pubkey, d-tag) address *is* the one-per-person-replaceable semantics, so the module registers the kind rather than reusing a comment kind:
@@ -48,6 +55,8 @@ Reused-but-loaded kinds that belong on the same map even though a NIP owns them:
 | 30007 | `pkg/v3/post` | `KindContextAttach` | One user's current wiki attachment on one post (ADR 0035); the d-tag is the post id. |
 
 Renumbering note: `KindMergeResponse` shipped as 8821 without a row here and silently collided with `dm.Kind` until 2026-10-22, when it moved to 8824 (the row above). That is what "add a row here, don't write a new ADR per module" is for — the collision was invisible precisely because the table was the only place either module's kind was written down. The same invisibility, minus the collision, was how 21003/21004/21005 sat unlisted since ADR 0015/0017 while the code shipped them; their rows landed 2026-10-25 alongside 21006, found only because reserving the new number meant reading the table against the constants. Reading the table against the constants found it again on 2026-11-01, one ticket later than the last time: `KindReferral` (21007) shipped with relays-as-trackers ticket 02 and reached this ADR only when ticket 04 went looking for a free number. Third time is the argument for the rule being mechanical rather than careful.
+
+The same read, the same day, found a fourth: `KindRelayMigration` (11002) had been in `pkg/v3/network/events.go` since the healer shipped with no row anywhere, and would still be there had 11003 not needed a neighbour. No collision came of it — the replaceable range has room and nothing else in this tree takes a number in it — which is exactly why the omission survived: the table's absence costs nothing until the day someone reserves the number next to it.
 
 Still unlisted, and recorded rather than fixed: the seeder module's own kinds — `pkg/v3/network/p2p/swarm/events.go` ships `KindSeederAnnouncement` (20094), `KindPeerAddress` (10094) and `KindSeedingReport` (30094), none of which appear above. They are excluded from this change because nothing here reads that subsystem, and which class each belongs in (the three span the regular-replaceable, parameterized-replaceable and announcement ranges) is a decision this ticket is not competent to make.
 

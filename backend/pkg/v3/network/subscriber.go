@@ -210,6 +210,27 @@ func (s *Subscriber) ingest(n Note) {
 			s.view.RecordMigration(m)
 		}
 		return
+	case KindPeerCapability:
+		// A peer announcing it runs hyfae and answers direct event asks
+		// (relays-as-trackers ticket 04d). Stored rather than handed to a
+		// component: this is the address book the direct fetcher dials from, and
+		// unlike a referral it is not a lead about one request — it outlives the
+		// note that carried it, because "she can be asked directly" stays true
+		// after this fetch is over.
+		//
+		// Not gated on trust, unlike the two cases above, and not because a gate
+		// was forgotten: the claim is about the author's own behaviour, the one
+		// fact in this switch that only its author can attest, and gating
+		// discovery on already-trusting someone would remove exactly the peers
+		// this kind exists to find. Whether to ANSWER such a peer is a different
+		// component's decision (the serve policy, ticket 05), and this path never
+		// reaches it. Our own announcement arrives here too — a kinds-only REQ
+		// echoes what we publish — and is stored under our own key, which the
+		// dial path refuses to act on rather than paying a hop to reach itself.
+		if pc, ok := ParsePeerCapability(n); ok {
+			s.view.SetPeerCapability(pc, n.Timestamp)
+		}
+		return
 	case KindWantList:
 		// A peer is asking who holds content (phase A); let the Fulfiller answer
 		// with the ids it holds.
