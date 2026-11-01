@@ -7,8 +7,10 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../../shared/diagnostics/diagnostics_store.dart';
+import '../../shared/providers/net_state_provider.dart';
 import '../../shared/telemetry/telemetry_service.dart';
 import '../../shared/theme/app_theme.dart';
+import '../../shared/utils/npub.dart' as npub;
 
 /// How many verbose engine lines the diagnostics screen draws, newest first.
 ///
@@ -55,6 +57,9 @@ class DiagnosticsScreen extends ConsumerWidget {
           final List<VerboseLogEntry> verbose = store.verboseEntries.reversed
               .take(_verboseRenderLimit)
               .toList(growable: false);
+          final AsyncValue<NetStateSnapshot> netStateAsync = ref.watch(
+            netStateProvider,
+          );
           return ListView(
             padding: const EdgeInsets.all(HyfaeTokens.space4),
             children: <Widget>[
@@ -100,6 +105,21 @@ class DiagnosticsScreen extends ConsumerWidget {
                     label: Text(l10n.diagnosticsReportAction),
                     onPressed: () => _report(context, l10n),
                   ),
+                  // Ticket 08's snapshot copy, beside the two bundle actions
+                  // it is the shareable sibling of: disabled until a reading
+                  // exists, honest rather than silently empty (non-negotiable
+                  // 3 - a no-op button would copy stale or nothing).
+                  TextButton.icon(
+                    icon: const Icon(Icons.sensors_outlined, size: 16),
+                    label: Text(l10n.diagnosticsNetworkCopyAction),
+                    onPressed: netStateAsync.value == null
+                        ? null
+                        : () => _copyNetworkState(
+                            context,
+                            netStateAsync.value!,
+                            l10n,
+                          ),
+                  ),
                 ],
               ),
               const SizedBox(height: HyfaeTokens.space4),
@@ -127,6 +147,13 @@ class DiagnosticsScreen extends ConsumerWidget {
               else
                 for (final DiagnosticsEntry entry in entries)
                   _DiagnosticsEntryTile(entry: entry, l10n: l10n),
+              // Ticket 08's Network section, UNDER the failure ring the
+              // screen is about and above the verbose tail: a reader asking
+              // "what is wrong" meets the failures first, a reader asking
+              // "what is my node doing" scrolls once - and the fold order
+              // is itself the focal-point decision, kept in the tests.
+              const SizedBox(height: HyfaeTokens.space4),
+              _NetworkSection(stateAsync: netStateAsync),
               if (verbose.isNotEmpty) ...<Widget>[
                 const SizedBox(height: HyfaeTokens.space4),
                 Padding(
@@ -157,6 +184,22 @@ class DiagnosticsScreen extends ConsumerWidget {
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(SnackBar(content: Text(l10n.diagnosticsCopiedReport)));
+  }
+
+  /// The "copy snapshot" affordance ticket 08's Network section carries:
+  /// the payload exactly as `net.state` answered it (the provider keeps the
+  /// raw JSON for this), so the paste is the wire truth rather than a
+  /// re-serialisation of the rows the screen happens to render.
+  Future<void> _copyNetworkState(
+    BuildContext context,
+    NetStateSnapshot snapshot,
+    AppLocalizations l10n,
+  ) async {
+    await Clipboard.setData(ClipboardData(text: snapshot.rawJson));
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(l10n.diagnosticsNetworkCopied)));
   }
 
   /// The ticket 07 affordance: copy first (the clipboard is the payload),
@@ -472,6 +515,242 @@ class _ShareSection extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// Ticket 08's Network section: the shareable state reading beside the
+/// failure ring - what this node reads, serves and holds, as the one
+/// NetState counts it. The empty reading is a true statement rather than a
+/// complaint ("no relays known yet" is a finding), and the load error keeps
+/// its words on the text tier with a way back, the same contract every
+/// state card on this screen signs.
+class _NetworkSection extends ConsumerWidget {
+  const _NetworkSection({required this.stateAsync});
+
+  final AsyncValue<NetStateSnapshot> stateAsync;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final TextStyle line = HyfaeText.caption.copyWith(
+      color: HyfaeTokens.textSecondary,
+    );
+    final TextStyle sub = HyfaeText.bodySmall.copyWith(
+      color: HyfaeTokens.textPrimary,
+    );
+    return Container(
+      padding: const EdgeInsets.all(HyfaeTokens.space3),
+      decoration: BoxDecoration(
+        color: HyfaeTokens.surfaceHigh,
+        borderRadius: BorderRadius.circular(HyfaeTokens.radiusMd),
+        border: Border.all(color: HyfaeTokens.outline, width: 0.5),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            l10n.diagnosticsNetworkTitle,
+            style: HyfaeText.heading.copyWith(color: HyfaeTokens.textPrimary),
+          ),
+          const SizedBox(height: HyfaeTokens.space1),
+          Text(
+            l10n.diagnosticsNetworkIntro,
+            style: HyfaeText.caption.copyWith(color: HyfaeTokens.textSecondary),
+          ),
+          const SizedBox(height: HyfaeTokens.space3),
+          stateAsync.when(
+            data: (NetStateSnapshot snap) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(l10n.diagnosticsNetworkReading, style: sub),
+                const SizedBox(height: HyfaeTokens.space1),
+                if (snap.relays.isEmpty)
+                  Text(l10n.diagnosticsNetworkNoRelays, style: line)
+                else
+                  for (final NetStateRelay relay in snap.relays)
+                    _NetworkRelayRow(relay: relay),
+                const SizedBox(height: HyfaeTokens.space1),
+                Text(
+                  l10n.diagnosticsNetworkPending(
+                    snap.wantedIds,
+                    snap.inFlightFetches,
+                    snap.referralHints,
+                  ),
+                  style: line,
+                ),
+                const SizedBox(height: HyfaeTokens.space3),
+                Text(l10n.diagnosticsNetworkServing, style: sub),
+                const SizedBox(height: HyfaeTokens.space1),
+                Text(
+                  l10n.diagnosticsNetworkCounts(
+                    snap.receivedTotal,
+                    snap.answeredTotal,
+                    snap.servedItems,
+                  ),
+                  style: line,
+                ),
+                if (snap.declined.isNotEmpty) ...<Widget>[
+                  Text(l10n.diagnosticsNetworkDeclinedHeader, style: line),
+                  for (final MapEntry<String, int> entry
+                      in snap.declined.entries)
+                    Text(
+                      l10n.diagnosticsNetworkDeclinedLine(
+                        entry.key,
+                        entry.value,
+                      ),
+                      style: line,
+                    ),
+                ],
+                for (final NetStateWelcome w in snap.welcome)
+                  Text(
+                    l10n.diagnosticsNetworkWelcomeLine(
+                      w.itemsUsed,
+                      npub.shortPubkey(w.pubkey),
+                      w.windowEndsAt == null ? '' : _stampOf(w.windowEndsAt!),
+                    ),
+                    style: line,
+                  ),
+                Text(
+                  l10n.diagnosticsNetworkSearches(
+                    snap.nameSearchHits,
+                    snap.nameSearches,
+                    snap.dTagSearchHits,
+                    snap.dTagSearches,
+                  ),
+                  style: line,
+                ),
+                const SizedBox(height: HyfaeTokens.space3),
+                Text(l10n.diagnosticsNetworkIndex, style: sub),
+                const SizedBox(height: HyfaeTokens.space1),
+                Text(
+                  l10n.diagnosticsNetworkDirectory(
+                    snap.nodeRelayRows,
+                    snap.nodeRelayHolders,
+                  ),
+                  style: line,
+                ),
+                Text(
+                  snap.ownListPublished
+                      ? l10n.diagnosticsNetworkOwnList(
+                          snap.ownListRelays.length,
+                          snap.ownListPublishedAt == null
+                              ? ''
+                              : _stampOf(snap.ownListPublishedAt!),
+                        )
+                      : l10n.diagnosticsNetworkOwnListNone,
+                  style: line,
+                ),
+                Text(
+                  l10n.diagnosticsNetworkHeld(
+                    snap.heldAuthors,
+                    snap.hyfaePeers,
+                  ),
+                  style: line,
+                ),
+              ],
+            ),
+            loading: () => const Center(
+              child: CircularProgressIndicator(color: HyfaeColors.accent),
+            ),
+            error: (Object err, StackTrace? st) => Row(
+              children: <Widget>[
+                const Icon(
+                  Icons.error_outline,
+                  color: HyfaeTokens.red,
+                  size: 16,
+                ),
+                const SizedBox(width: HyfaeTokens.space2),
+                Expanded(
+                  child: Text(
+                    l10n.diagnosticsNetworkError('$err'),
+                    style: line,
+                  ),
+                ),
+                TextButton(
+                  // The next read is a fresh ask, not a retry of a dead
+                  // stream: invalidating re-runs the provider.
+                  onPressed: () => ref.invalidate(netStateProvider),
+                  child: Text(l10n.nodeStatusRetry),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One relay row in the Network section: the identity as the view reports
+/// it, then the state words. Status rides on icon plus text, never the hue
+/// alone; a failing relay's error is content (the reason the reader came),
+/// so it takes the text tier rather than the red the icon earns.
+class _NetworkRelayRow extends StatelessWidget {
+  const _NetworkRelayRow({required this.relay});
+
+  final NetStateRelay relay;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final TextStyle line = HyfaeText.caption.copyWith(
+      color: HyfaeTokens.textSecondary,
+    );
+    final bool ok = relay.connected && relay.alive;
+    final String statusWord = relay.userDisabled
+        ? l10n.diagnosticsNetworkStatusDisabled
+        : ok
+        ? l10n.diagnosticsNetworkStatusConnected
+        : l10n.diagnosticsNetworkStatusOffline;
+    final List<String> parts = <String>[
+      statusWord,
+      l10n.diagnosticsNetworkSubs(relay.subscriptions),
+      'usefulness ${relay.usefulness.toStringAsFixed(1)}',
+      if (relay.connected) '${relay.latencyMs} ms',
+      if (relay.wipedForMe) l10n.diagnosticsNetworkStatusWiped,
+    ];
+    return Padding(
+      padding: const EdgeInsets.only(bottom: HyfaeTokens.space1),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Icon(
+            ok ? Icons.cloud_done_outlined : Icons.cloud_off_outlined,
+            size: 16,
+            // Red belongs to a relay that promised and failed. A relay the
+            // reader switched off themselves is quiet by definition - the
+            // status word says whose act it was, the icon must not shout.
+            color: ok
+                ? HyfaeTokens.accent
+                : !relay.userDisabled && (relay.lastError != null || relay.wipedForMe)
+                ? HyfaeTokens.red
+                : HyfaeTokens.textSecondary,
+          ),
+          const SizedBox(width: HyfaeTokens.space2),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  relay.id,
+                  style: HyfaeText.bodySmall.copyWith(
+                    color: HyfaeTokens.textPrimary,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                Text(parts.join(' · '), style: line),
+                if (relay.lastError != null)
+                  Text(
+                    l10n.diagnosticsNetworkRelayError(relay.lastError!),
+                    style: line,
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

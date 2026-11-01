@@ -1,6 +1,7 @@
 # 08: Observability — one snapshot of indexing, providing and reading
 
-Status: open
+Status: landed 2026-11-01 (snapshot + sink + sim export + verbose switch +
+Flutter Network panel — all units closed; see the landed sections)
 Blocked by: none (lands early — it is the instrument tickets 02-07
 measure with). The app-facing panel lands last, once ticket 03's
 per-relay rows exist to render.
@@ -147,9 +148,9 @@ module's `state` op (`cmd/hyfae_ffi/netstate_host.go`, wired by
 `wireCoordinationTelemetry` in `wire_coordination.go`).
 
 Still open on this ticket, deliberately left as a separate unit of work: the
-Flutter Network panel (which the ticket already defers to after ticket 03).
-The verbose sink that used to sit in this sentence landed the next day and is
-described below.
+Flutter Network panel (which the ticket already defers to after ticket 03) —
+**landed 2026-11-01** (section below). The verbose sink that used to sit in
+this sentence landed the next day and is described below.
 
 **The sim export landed next** (same day): `pkg/hyfsim/netstate.go` appends
 `<runDir>/netstate.jsonl`, one line per persona per snapshot —
@@ -299,6 +300,58 @@ absence against the **actual encoded POST body** through the shipping
 `client` seam, with a positive control that a vetted `log` line *does* reach the
 collector — without which every absence in the file would also be explained by a
 flush that never sends.
+
+### The Flutter Network panel (landed 2026-11-01)
+
+Design item 2d, the deferred half of this ticket: the three panels + the
+per-relay usefulness readout live on Settings → Diagnostics now, as one card
+under the failure ring. `net_state_provider.dart` reads the `net.state` op
+through a 45 s `Timer(ref.invalidateSelf)` (never a periodic ticker, gated on
+the screen existing), keeps the payload as `rawJson` and parses defensively —
+a missing field reads as zero, never as a throw the reader has to debug.
+
+The screen work's three calls, all doctrine-driven rather than taste:
+
+- **Fold order is the focal-point decision.** The section was wired above
+  the failure ring first and immediately broke two existing tests — the
+  second entry tile fell under the 800x600 fold. The call: the failure ring
+  keeps the top fold (it is what a reader opening THIS screen came for), the
+  Network section goes under it, above the verbose tail. The old tests now
+  scroll before asserting, the same lazy-ListView idiom the verbose lines
+  already used. Baseline-measured, not argued: the two tests were re-run
+  green on the pre-change files before the scroll fix.
+- **A disabled relay never wears red.** The red icon is reserved for a relay
+  that promised and failed; a relay the reader switched off gets the quiet
+  icon plus the words "disabled by you" — assigning the act to whoever did it
+  is the sentence copy always owed the reader.
+- **The copy button pastes the wire truth.** `snapshot.rawJson` is the op's
+  answer re-encoded, so wire fields the screen does not draw (the counter
+  tallies) still reach the support case; the button is `onPressed: null`
+  until a snapshot exists — ticket non-negotiable 3, pinned by a test that
+  finds the disabled button and only then taps it.
+
+Instrumentation finding (worth remembering beyond this ticket): the mock
+engine's `ack` for an unstubbed op is recorded by the diagnostics store as a
+*no-data op entry*, and an empty `{}` result payload counts as no-data too.
+The diagnostics screen had never sent an engine query on open before, so the
+moment this panel added one, every older test's buffer grew a phantom entry.
+All buffer-asserting tests now stub `net.state` with a truthy payload.
+
+Screen copy: 25 keys × (en + cs), plurals driven for every count ("No
+relays known yet", "{rows} relays from {holders} lists", hit rates named
+"answered: 2 of 3 names" — the proportion keeps BOTH sides, a lone hit count
+would hide whether the index is tried at all).
+
+Suite status: `test/diagnostics_network_panel_test.dart` (5 tests — populated
+snapshot reads off the wire numbers, empty reading as true statement, error
+keeps words readable + Retry re-asks, copy carries the exact JSON, disabled
+until loaded) plus the four gate/en cs neighbor suites and the **full
+frontend suite: 599/599 green**. `design_doctrine_guard_test` and
+`theme_contrast_test` included; the token-only rules (HyfaeText styles,
+0.5 full outline, no fontSize literal, no raw color) checked by the guard,
+not by claim. Render gates remain UNMEASURED on this checkout (no browser;
+the preflight says so), so every layout claim above is widget-tree
+measured, not painted-pixel measured.
 
 ### Residual risks, not fixed here
 

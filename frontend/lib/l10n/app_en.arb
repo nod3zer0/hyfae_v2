@@ -4843,5 +4843,151 @@
   "profileVouchSent": "Signed. Only the people who trust you will count it, and they will see it as your signature.",
   "@profileVouchSent": {
     "description": "Success report for an attestation. Names both the scope and the attribution, so the reader is not surprised later that their contacts can tell the vouch came from them."
+  },
+  "diagnosticsNetworkTitle": "Network",
+  "@diagnosticsNetworkTitle": {
+    "description": "Title of the network section on the diagnostics screen (relays-as-trackers ticket 08): reading, serving and index relays as one card."
+  },
+  "diagnosticsNetworkIntro": "What this node reads, serves and holds right now. Not a health score - a state reading you can copy to a friend.",
+  "@diagnosticsNetworkIntro": {
+    "description": "The intro paragraph under the network title, in user words. It must carry the ticket's two explanations: what the section is (a state reading) and what it is not (a health score) - the last clause names the why (copy it to a friend is the user's task), not the code's why."
+  },
+  "diagnosticsNetworkCopyAction": "Copy network state",
+  "@diagnosticsNetworkCopyAction": {
+    "description": "Third copy button on the diagnostics screen, beside the share-state and failure-ring copies. The verb stays 'copy' across the three because the ticket asks for them as one row: single-action buttons, each producing a JSON block for support."
+  },
+  "diagnosticsNetworkCopied": "Network state copied to the clipboard.",
+  "@diagnosticsNetworkCopied": {
+    "description": "Snack message after the network copy succeeds."
+  },
+  "diagnosticsNetworkReading": "Reading",
+  "@diagnosticsNetworkReading": {
+    "description": "Sub-panel header inside the network section: the relays this node reads from, plus what is still pending."
+  },
+  "diagnosticsNetworkNoRelays": "No relays known yet.",
+  "@diagnosticsNetworkNoRelays": {
+    "description": "The empty reading, said as a true statement rather than an error - a fresh node honestly knows no relays, and the section that reads 'nothing here' would be the screen complaining about the user doing nothing wrong."
+  },
+  "diagnosticsNetworkPending": "Pending: {wanted, plural, =1{1 wanted event} other{{wanted} wanted events}}, {fetching, plural, =1{1 fetch} other{{fetching} fetches}} in flight, {hints, plural, =1{1 referral hint} other{{hints} referral hints}}.",
+  "@diagnosticsNetworkPending": {
+    "description": "The three pending counters under the relay rows: wanted events waiting for a reply, fetches running now, referral hints held. All three counts show on one line because the reader's question is 'is anything stuck', and the three are one answer.",
+    "placeholders": {
+      "wanted": {"type": "int"},
+      "fetching": {"type": "int"},
+      "hints": {"type": "int"}
+    }
+  },
+  "diagnosticsNetworkServing": "Serving",
+  "@diagnosticsNetworkServing": {
+    "description": "Sub-panel header inside the network section: what other nodes got from this one (answered wants, declined wants, welcome windows)."
+  },
+  "diagnosticsNetworkCounts": "{received, plural, =0{No wants received} =1{1 want received} other{{received} wants received}}, {answered, plural, =0{nothing answered} =1{1 answered} other{{answered} answered}}, {served, plural, =0{nothing served} =1{1 item served} other{{served} items served}}.",
+  "@diagnosticsNetworkCounts": {
+    "description": "The tall serving line under the header. The counts are totals across kinds, and all three earn their plural forms on one line because this is the one sentence that answers 'is anyone asking me for anything'.",
+    "placeholders": {
+      "received": {"type": "int"},
+      "answered": {"type": "int"},
+      "served": {"type": "int"}
+    }
+  },
+  "diagnosticsNetworkDeclinedHeader": "Declined:",
+  "@diagnosticsNetworkDeclinedHeader": {
+    "description": "Header above the per-reason declined counts. It only shows when at least one reason is non-zero - a declined plan is news, and the screen does not keep a permanent empty row for it."
+  },
+  "diagnosticsNetworkDeclinedLine": "{reason}: {count}",
+  "@diagnosticsNetworkDeclinedLine": {
+    "description": "One declined-reason row. The reason is the backend's decline reason verbatim (answer budget, window exhausted), because that is the field that turns 'it just didn't load' into a sentence - it must not be paraphrased.",
+    "placeholders": {
+      "reason": {"type": "String"},
+      "count": {"type": "int"}
+    }
+  },
+  "diagnosticsNetworkWelcomeLine": "{items, plural, =1{1 item} other{{items} items}} to {pk}, window ends {end}",
+  "@diagnosticsNetworkWelcomeLine": {
+    "description": "One open welcome window: how much this node has already served to one stranger inside the window, and when a fresh window starts. The pubkey is shown shortened on screen; the copy button carries the full key, so the support case loses nothing.",
+    "placeholders": {
+      "items": {"type": "int"},
+      "pk": {"type": "String"},
+      "end": {"type": "String"}
+    }
+  },
+  "diagnosticsNetworkSearches": "Searches answered: {nameHits} of {nameSearches} names, {dTagHits} of {dTagSearches} tags.",
+  "@diagnosticsNetworkSearches": {
+    "description": "The name-search and tag-search hit rates this node answered for others. Both sides of each proportion show, because a lone hit count hides whether the index is being tried at all.",
+    "placeholders": {
+      "nameHits": {"type": "int"},
+      "nameSearches": {"type": "int"},
+      "dTagHits": {"type": "int"},
+      "dTagSearches": {"type": "int"}
+    }
+  },
+  "diagnosticsNetworkIndex": "Index",
+  "@diagnosticsNetworkIndex": {
+    "description": "Sub-panel header inside the network section: the relay directory this node holds, what it publishes about itself, and how many authors it holds for the peer plane."
+  },
+  "diagnosticsNetworkDirectory": "{rows, plural, =1{1 relay} other{{rows} relays}} in the directory from {holders, plural, =0{no lists} =1{1 list} other{{holders} lists}}.",
+  "@diagnosticsNetworkDirectory": {
+    "description": "The directory extent in relay rows and furnished lists - the same pair the engine reports, because a directory with zero rows and plenty of holders is a different finding from one with neither.",
+    "placeholders": {
+      "rows": {"type": "int"},
+      "holders": {"type": "int"}
+    }
+  },
+  "diagnosticsNetworkOwnList": "Own list: {relays, plural, =1{1 relay} other{{relays} relays}}, published {when}.",
+  "@diagnosticsNetworkOwnList": {
+    "description": "The node's own relay list as currently advertised: how many relays it names and when that edition was published. The 'when' stays the local clock time, matching the rest of the screen's stamps.",
+    "placeholders": {
+      "relays": {"type": "int"},
+      "when": {"type": "String"}
+    }
+  },
+  "diagnosticsNetworkOwnListNone": "Own list: not published yet.",
+  "@diagnosticsNetworkOwnListNone": {
+    "description": "The own-list line before any list has been published - a true statement, the way no-relays-known is one."
+  },
+  "diagnosticsNetworkHeld": "{authors, plural, =0{No authors held} =1{1 author held} other{{authors} authors held}}; {peers, plural, =0{no peers} =1{1 peer} other{{peers} peers}} on the peer plane.",
+  "@diagnosticsNetworkHeld": {
+    "description": "The held-side pair the ticketing defines: authors whose content this node holds and the peer-plane count. Both show because they answer different questions (am I holding anything for anyone / am I on the plane at all).",
+    "placeholders": {
+      "authors": {"type": "int"},
+      "peers": {"type": "int"}
+    }
+  },
+  "diagnosticsNetworkError": "Network state unavailable: {err}",
+  "@diagnosticsNetworkError": {
+    "description": "The error line when the coordination snapshot fails to load. The error is named, not hidden, and the retry button beside it re-asks - the same contract every state card on this screen signs.",
+    "placeholders": {
+      "err": {"type": "String"}
+    }
+  },
+  "diagnosticsNetworkStatusConnected": "connected",
+  "@diagnosticsNetworkStatusConnected": {
+    "description": "Status word on a relay row: the relay is connected and the pump reports it alive. Praise stays quiet - no checkmark-word like 'good', the ticket's rule is state words, not grades."
+  },
+  "diagnosticsNetworkStatusOffline": "offline",
+  "@diagnosticsNetworkStatusOffline": {
+    "description": "Status word on a relay row: the connection is down or the pump has not confirmed it. The broken icon beside it carries the severity; the word carries the state."
+  },
+  "diagnosticsNetworkStatusDisabled": "disabled by you",
+  "@diagnosticsNetworkStatusDisabled": {
+    "description": "Status word on a relay row the user switched off in settings. It names who did it because a relay the reader forgot switching off reads as a fault otherwise."
+  },
+  "diagnosticsNetworkStatusWiped": "relay forgot you",
+  "@diagnosticsNetworkStatusWiped": {
+    "description": "Status word on a relay row where the remote relay has wiped this node's data (ticket 06's forget-me). The phrasing assigns the act to the relay, not the reader, because that is who did it."
+  },
+  "diagnosticsNetworkSubs": "{count, plural, =0{no subscriptions} =1{1 subscription} other{{count} subscriptions}}",
+  "@diagnosticsNetworkSubs": {
+    "description": "The live-subscription count on a relay row. The engine counts open subscriptions, so the word is 'subscriptions' across every count, never a bare number.",
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "diagnosticsNetworkRelayError": "last error: {err}",
+  "@diagnosticsNetworkRelayError": {
+    "description": "The last pamy or pump error on a relay row, verbatim from the engine. Content, not panic - the icon at the row's start already carries the red.",
+    "placeholders": {
+      "err": {"type": "String"}
+    }
   }
 }

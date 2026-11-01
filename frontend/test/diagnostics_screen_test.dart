@@ -34,7 +34,16 @@ void main() {
   testWidgets('an empty buffer reads as good news', (
     WidgetTester tester,
   ) async {
-    await pumpLocalizedApp(tester, const DiagnosticsScreen());
+    // Since ticket 08's Network panel, the screen asks net.state on open; an
+    // unstubbed op acks with no data and the buffer would record that as an
+    // entry, so every test about the buffer now answers the op first.
+    await pumpLocalizedApp(
+      tester,
+      const DiagnosticsScreen(),
+      responses: <String, Map<String, Object?>>{
+        'net.state': <String, Object?>{'reading': <String, Object?>{}},
+      },
+    );
     await tester.pump();
 
     expect(find.text('Diagnostics'), findsOneWidget);
@@ -59,7 +68,24 @@ void main() {
       message: 'relay unreachable',
       latencyMs: 412,
     );
-    await pumpLocalizedApp(tester, const DiagnosticsScreen());
+    await pumpLocalizedApp(
+      tester,
+      const DiagnosticsScreen(),
+      responses: <String, Map<String, Object?>>{
+        'net.state': <String, Object?>{'reading': <String, Object?>{}},
+      },
+    );
+    await tester.pump();
+
+    // Since ticket 08's network copy button the actions row wraps twice on
+    // this 800x600 surface, so the older tile sits under the fold: the
+    // ListView is lazy, and the scroll IS the assertion's premise (once
+    // built, keep-alive children stay findable for the y compare below).
+    await tester.dragUntilVisible(
+      find.text('Startup failed'),
+      find.byType(ListView).first,
+      const Offset(0, -250),
+    );
     await tester.pump();
 
     // Kind labels from l10n, the op pair, the message, the round trip.
@@ -356,17 +382,34 @@ void main() {
         payload: <String, Object?>{'level': 'info', 'message': 'přijato'},
       ),
     );
-    await pumpLocalizedApp(tester, const DiagnosticsScreen());
+    await pumpLocalizedApp(
+      tester,
+      const DiagnosticsScreen(),
+      responses: <String, Map<String, Object?>>{
+        'net.state': <String, Object?>{'reading': <String, Object?>{}},
+      },
+    );
     await tester.pump();
 
     expect(find.text('Diagnostika'), findsOneWidget);
-    expect(find.text('Spuštění selhalo'), findsOneWidget);
+    // Assert the chrome before scrolling: the ListView is lazy without
+    // keep-alive, so once the entry tile is dragged into existence the top
+    // buttons are gone from the tree again.
     expect(find.text('Zkopírovat diagnostiku'), findsOneWidget);
     // Ticket 08's additions are localized too - the switch must not be the
     // English island on a Czech screen.
     expect(find.text('Sdílet diagnostiku s vývojáři'), findsOneWidget);
     expect(find.text('Co sdílení obsahuje'), findsOneWidget);
     expect(find.textContaining('Podrobné logování je zapnuté'), findsOneWidget);
+    // The boot entry sits under the fold since the network copy button got
+    // added to the actions row, so scroll it into existence before reading.
+    await tester.dragUntilVisible(
+      find.text('Spuštění selhalo'),
+      find.byType(ListView).first,
+      const Offset(0, -250),
+    );
+    await tester.pump();
+    expect(find.text('Spuštění selhalo'), findsOneWidget);
     await tester.dragUntilVisible(
       find.text('Podrobné řádky enginu (posledních 1)'),
       find.byType(ListView).first,

@@ -414,6 +414,12 @@ abstract final class BackendEndpoints {
   static const String netModule = 'net';
   static const String netPeers = 'peers';
 
+  /// state answers the coordination snapshot (relays-as-trackers ticket
+  /// 08): counters, reasons and liveness over reading/serving/index, no
+  /// payload - the diagnostics screen's Network section polls it while it
+  /// is open, and its copy button pastes the wire truth.
+  static const String netState = 'state';
+
   // ── the canonical pairing ──────────────────────────────────────────────
 
   /// Every (module, operation) pair the app can send, derived from the
