@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
+import '../../shared/l10n/language_choice_row.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/utils/npub.dart';
 import '../../shared/widgets/avatar_widget.dart';
@@ -543,6 +544,16 @@ class _AccountGateState extends ConsumerState<AccountGate> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
+                  // The language choice, in every state and above every form:
+                  // the gate is the app's first screen, and for a reader who
+                  // cannot read this screen it is also the only one that can
+                  // offer the switch - Settings sits behind the account this
+                  // screen is still asking for (auth-login ticket 04).
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: const LanguageChoiceRow(),
+                  ),
+                  const SizedBox(height: HyfaeTokens.space3),
                   Text(_title(l10n), style: HyfaeText.display),
                   const SizedBox(height: HyfaeTokens.space3),
                   Text(_body(l10n), style: HyfaeText.body),

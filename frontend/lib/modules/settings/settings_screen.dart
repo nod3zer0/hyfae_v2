@@ -6,6 +6,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../../shared/app_stamp.dart';
 import '../../shared/engine/engine_helper.dart';
 import '../../shared/engine_provider.dart';
+import '../../shared/l10n/language_choice_row.dart';
 import '../../shared/l10n/locale_provider.dart';
 import '../../shared/l10n/locale_resolver.dart';
 import '../../shared/theme/app_theme.dart';
@@ -308,10 +309,9 @@ class _DiagnosticsTile extends StatelessWidget {
 /// follow the system, or force one of the shipped languages — written through
 /// [localePreferenceProvider], which persists the choice itself.
 ///
-/// The section titles are the option *names in their own language* ("English",
-/// "Čeština") rather than translated labels: a user who cannot read the current
-/// UI language still has to be able to find their own. "Follow system" is the
-/// one label that must be translated, because it names no language.
+/// The option names come from [appLanguageLabels] — the names in their own
+/// language, plus the one translated label — which the account gate's chip row
+/// reads too; why they are worded that way is said there, once.
 ///
 /// Switching takes effect on the next frame — [AppLocalizations] is looked up
 /// per build from the widget's [Locale], so no restart and no live preview is
@@ -325,12 +325,9 @@ class _LanguagePickerTile extends ConsumerWidget {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final AppLocalePreference selected = ref.watch(localePreferenceProvider);
 
-    final Map<AppLocalePreference, String> labels =
-        <AppLocalePreference, String>{
-      AppLocalePreference.system: l10n.settingsLanguageSystem,
-      AppLocalePreference.en: l10n.settingsLanguageEnglish,
-      AppLocalePreference.cs: l10n.settingsLanguageCzech,
-    };
+    // The wording comes from the same function the account gate's chip row
+    // reads (auth-login ticket 04): three options, one set of names.
+    final Map<AppLocalePreference, String> labels = appLanguageLabels(l10n);
 
     return RadioGroup<AppLocalePreference>(
       groupValue: selected,
