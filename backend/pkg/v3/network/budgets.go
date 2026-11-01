@@ -45,6 +45,27 @@ const (
 	// being a routing instruction written by someone else.
 	BudgetCapabilityRelays = 3
 
+	// BudgetSignalingOffersPerFetch is the peer plane's amplification bound
+	// per fetch, and it has one name because the two things it caps are one
+	// thing: every attempt the direct fetcher makes at a peer costs exactly
+	// one signaling offer (the who-has handshake of ticket 04's leg —
+	// connected sessions cost no offer, but their ask rides the same attempt
+	// counter), so the attempt ceiling and the offer ceiling move together or
+	// one of them is lying.
+	//
+	// It is DirectFetcher.MaxHops's production default. The field stays
+	// settable — tests shrink it to make small scenarios legible — but no
+	// constructor literal may disagree with this symbol; budgets_test.go is
+	// the ratchet that reads it.
+	//
+	// Three is BudgetCapabilityRelays's arithmetic meeting a dearer
+	// operation: an offer is a relay round trip plus ICE before one byte of
+	// content can move, the answer may still be "not held", and the address
+	// book behind a fetch is every announcement this node has ever kept. A
+	// miss here is the most a hint can cost in this protocol, which is
+	// exactly where the smallest budget belongs.
+	BudgetSignalingOffersPerFetch = 3
+
 	// ReferralFreshnessFloor is how old the kind-10002 behind a referral may
 	// be. Measured against the edition's own stamp (the relay list's version
 	// anchor), never against when this node happened to store it: a list

@@ -158,13 +158,16 @@ func TestDirectFetcher_NeverDialsWhenAStandingSessionCanAnswer(t *testing.T) {
 }
 
 // TestDirectFetcher_DemandDiallingIsBoundedByTheHopBudget is the doctrine 3
-// assertion for this leg: five dialable candidates, a budget of three, and a
-// content nobody holds. The address book must not become a fan-out.
+// assertion for this leg, and it reads the ratchet: more dialable candidates
+// than BudgetSignalingOffersPerFetch (the default constructor budget), a
+// content nobody holds, and the dial count must stop at the symbol, whatever
+// the symbol is edited to. The address book must not become a fan-out.
 func TestDirectFetcher_DemandDiallingIsBoundedByTheHopBudget(t *testing.T) {
 	peers := network.NewPeerManager()
 	dialer := newTablePeerDialer(network.TransportWebRTC)
 	var addrs []network.PeerAddr
-	for _, p := range []network.PeerID{"a", "b", "c", "d", "e"} {
+	for i := 0; i < network.BudgetSignalingOffersPerFetch+2; i++ {
+		p := network.PeerID(fmt.Sprintf("peer-%02d", i))
 		dialer.conns[p] = &scriptedPeerConn{peer: p, err: &network.NotHeldError{}}
 		addrs = append(addrs, network.PeerAddr{Peer: p, Transport: network.TransportWebRTC})
 	}
@@ -172,13 +175,17 @@ func TestDirectFetcher_DemandDiallingIsBoundedByTheHopBudget(t *testing.T) {
 
 	sel := network.NewSourceSelector(peers)
 	sel.Dialables = func() []network.PeerAddr { return addrs }
-	d := network.NewDirectFetcher(peers, sel) // MaxHops defaults to 3
+	// No MaxHops override: the production default is the behaviour under
+	// test here, and the binding of that default to the budget symbol is
+	// asserted in budgets_test.go.
+	d := network.NewDirectFetcher(peers, sel)
 
 	if _, err := d.Fetch("absent"); !errors.Is(err, network.ErrNoDirectSource) {
 		t.Fatalf("Fetch = %v, want ErrNoDirectSource", err)
 	}
-	if got := dialer.total(); got != 3 {
-		t.Fatalf("%d dial(s) attempted, want exactly MaxHops=3 — the bound has to cover dialling, not just asking", got)
+	if got := dialer.total(); got != network.BudgetSignalingOffersPerFetch {
+		t.Fatalf("%d dial(s) attempted, want exactly the budget %d — the bound has to cover dialling, not just asking",
+			got, network.BudgetSignalingOffersPerFetch)
 	}
 }
 

@@ -36,7 +36,10 @@ type DirectFetcher struct {
 // sessions peers already holds and, when selector.Dialables is set, the
 // addresses in it too.
 func NewDirectFetcher(peers *PeerManager, selector *SourceSelector) *DirectFetcher {
-	return &DirectFetcher{peers: peers, selector: selector, MaxHops: 3}
+	// The default is the ratchet's BudgetSignalingOffersPerFetch, never a
+	// constructor literal: a protocol change moving this rate must edit
+	// budgets.go and the tests reading the symbol, not call sites.
+	return &DirectFetcher{peers: peers, selector: selector, MaxHops: BudgetSignalingOffersPerFetch}
 }
 
 // Fetch asks peers, most-preferred first (per SourceSelector), for id,

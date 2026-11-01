@@ -1,6 +1,8 @@
 # 07: Amplification budgets + sim-scale network proof
 
-Status: open
+Status: open — ratchet stage for ticket 10's traffic landed 2026-11-01
+(see below); the sim-run milestone, the failure-mode suite, and the
+remaining component-local rates are still open
 Blocked by: none directly; lands incrementally alongside tickets 01-05
 and owns the proof that the protocol cannot flood the network
 
@@ -54,6 +56,54 @@ the fabric stays bounded — asserted in test, measured at sim scale.
 - `pkg/v3/network/fulfiller.go` — existing dampening to assert and
   extend (delta-suppression, jitter + marker cap, AnswerTTL).
 - `pkg/hyfsim/` — world harness for the scale runs.
+
+## Ratchet stage: ticket 10's traffic (2026-11-01)
+
+The four figures the peer-capability traffic adds to the ratchet, and where
+each one is pinned **in the normal suite** (doctrine 3; the sim-scale numbers
+they feed are the milestone below, not a precondition of these):
+
+| Figure | Where it is pinned |
+| --- | --- |
+| ≤ 3 stranger relays per peer | `BudgetCapabilityRelays`; `NormalizeListen` reads it both directions, and `peer_capability_test.go` feeds the symbol + 7 through and reads the cut back off the symbol (landed with ticket 10) |
+| one 11003 per author per cadence | the cadence is the relay-list leg's deadline, not a constant; the rendezvous publish tests pin a six-signal burst staging one edition and the reconcile tick catching an unsignalled plan change (landed with ticket 10) |
+| ≤ 3 dials/asks per fetch | **`BudgetSignalingOffersPerFetch`, new this change** — the `DirectFetcher.MaxHops` default was a constructor literal (`MaxHops: 3`), exactly the call-site rate the ratchet exists to catch; `NewDirectFetcher` now reads the symbol, `budgets_test.go` (new — the binding-ratchet file) pins default == symbol, and `TestDirectFetcher_DemandDiallingIsBoundedByTheHopBudget` re-derived: budget+2 dialable candidates, dial count asserted against the symbol, whatever it is edited to |
+| "one extra REQ" | **corrected on measurement: zero new REQs, one new integer in an existing REQ.** The 11003 rides `CoordinationKinds` over the bootstrap subscription that already exists (the design claim is the comment at the symbol), and `relayleg.TestSubscriptionKindsIsolatesThePeerPlane` pins both signaling kinds on ONE subscription. The carried plan's phrasing predates that verification |
+
+Mutation runs (line mutated, then restored, package re-verified):
+
+| Mutation | Failed |
+| --- | --- |
+| constructor default drifted to `BudgetSignalingOffersPerFetch + 1` | both of them — `…_MaxHopsReadsTheSignalingBudget` (the binding) and `…_DemandDiallingIsBoundedByTheHopBudget` (the mechanism), which is exactly the pair the ratchet wants |
+| the hop guard `< MaxHops` weakened to `<=` | `…_DemandDiallingIsBoundedByTheHopBudget`, `…_AFailedDialCostsAHop` |
+
+Suite status this stage: `go test ./pkg/v3/network/ ./pkg/rtc/relayleg/
+./pkg/v3/modules/rendezvous/` ok (4.31 s / 0.03 s / 3.59 s), the hyfsim
+fabric peer tests (`TestPeerPlane*`, `TestPeerCapability*`) ok (1.80 s),
+`go vet` clean on the same three packages, `gofmt -l` clean on every file
+this change touched (the pre-existing unformatted files elsewhere in the
+package stay untouched, per the formatting rule).
+
+**Still open, and why:**
+
+- *The sim-run milestone.* Thresholds asserted post-run from
+  `CoordSnapshot` JSONL (emitted `PeerCapabilities` per author per cadence
+  window; answers per want ≤ budget; zero referral re-gossip) need a world
+  run, and this session has no `E_INFRA_API_TOKEN` exported (checked the
+  shell and the profiles) — an all-idle run would counterfeit as a code
+  failure, per standing memory. When the token is available: relay-mode
+  discipline applies (rebuild first, hub listeners + established loopback
+  conns verified by sockets, one token = one run at a time), 25 personas / 2
+  shared hubs / 500+ turns, with a scenario opting personas into
+  `PersonaConfig.PeerPlane` so the 11003 figures have traffic to count.
+- *The failure-mode suite* (lie-about-having, fresh-handle storms, referral
+  loops) — terminates-inside-budgets proofs, by counters not wall-clock.
+- *The remaining component-local rates* (`JitterMax`, `AnswerTTL`, the
+  per-relay have-answer cap, `BudgetDirectDeliveriesPerFetch`,
+  `RelayListPublishDebounce`): each moves into `budgets.go` WITH the
+  assertion that reads it, per the ratchet file's own header — the
+  `MaxHops` literal above is the shape of what is being removed, one
+  measured move at a time, never as a rename nothing checks.
 
 ## Acceptance
 
