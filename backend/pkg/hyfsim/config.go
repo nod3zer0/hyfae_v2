@@ -185,6 +185,17 @@ type PersonaConfig struct {
 	// scheduled turn, before the persona falls back to idle. LLM
 	// personas (ticket 02) leave it empty.
 	Script []ScriptedAction `yaml:"script,omitempty" json:"script,omitempty"`
+
+	// PeerPlane installs the app root's default-on switch
+	// (rendezvous.SetPeerPlaneEnabled) on this persona's rendezvous
+	// module before boot, so the persona publishes its own kind-11003
+	// announcement on its relay plan (relays-as-trackers ticket 04d's
+	// fabric discovery proof). Per-persona opt-in rather than the
+	// world-wide default because every scenario's wire budget changes
+	// the moment a persona announces — which persona starts doing it is
+	// a run-shape decision (ticket 07's ratchet), not a harness default.
+	// No effect on the fake wire (no real relay to announce on).
+	PeerPlane bool `yaml:"peerPlane,omitempty" json:"peerPlane,omitempty"`
 }
 
 // ScriptedAction is one deterministic turn: an op call, exactly the

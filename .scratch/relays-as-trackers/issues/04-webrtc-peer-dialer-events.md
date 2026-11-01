@@ -1,9 +1,8 @@
 # 04: WebRTC PeerDialer — direct event fetch on every tier
 
-Status: open — stages 04a (the session layer) and 04b (the wire type, the
-direct serve gate, demand dialling) landed 2026-11-01, as did the leg (04c) and
-the discovery announcement, which moved out to ticket 10; 04d, the composition,
-is what stands the feature up
+Status: 04d landed 2026-11-01 — the composition, the switch, and both fabric
+proofs are in; what remains of this ticket is the run-side evidence (ticket 07
+owns the figures) and the decisions recorded at the end of the 04d section
 Blocked by: ticket 03 recommended (so the PeerManager has a real
 ranking); tickets 01/02 recommended (so sessions are cheap to find)
 
@@ -905,3 +904,100 @@ What 04d now gets for free, and what it still owes:
   `rendezvous.SetPeerPlaneEnabled`. Ticket 10's open question 1 is the same flag 04d
   introduces (`config.mediaWebrtc.peerPlane`), so it should be one edit in
   `wire_webrtc.go`/`engine.go` standing the plane and installing the switch, not two.
+
+## Stage 04d — the composition (landed 2026-11-01)
+
+The shape pinned above is what landed, with the root's two files last as planned.
+
+**The composition, one function, both roots.** `relayleg.StandPeerPlane(args
+PeerPlaneDeps)` (`pkg/rtc/relayleg/peerplane.go`) performs the ordering that two of
+the known traps live in: fill `Deps.Peers` from the caller's `Pool` and `Serving`,
+`Stand` the leg, register `leg.PeerDialer()` **after** checking it for nil
+(`RegisterDialer(nil)` panics on `d.Transport()` — the nil check is load-bearing,
+not stylistic), then hand the fetch side to `network.StandPeerFetch`
+(`pkg/v3/network/peerplane.go` — selector with the ticket-03 score and
+`Dialables = AnnouncedPeers(view, self)`, `SetDirectFetcher` when a Backfill is
+given). `Pool == nil` is the off switch and returns a plain media leg, so a root
+that does not want the plane makes no new decisions. The fetch half needs no rtc
+import and sits below the adapter; the dial half knows both vocabularies and sits
+in it — the stage's own rule applied to itself.
+
+**The root wiring** (`cmd/hyfae_ffi/engine.go`, `wire_webrtc.go`,
+`wire_coordination.go`, `wire_webrtc_stub.go`): `peerPlaneSpec{enabled, serving,
+view, rank, backfill}` flows into `startWebrtcTier`; the pool is a tier-local
+(`network.NewPeerManager()` inside the composition call — nothing outside the tier
+holds it); `netServe` carries the Fulfiller's own gate objects so the peer plane's
+DirectServer spends the same welcome window the relay plane spends (one window, or
+the limit is a suggestion); `peerPlaneEnabled(config)` is the switch —
+`config.mediaWebrtc.peerPlane`, default on, and forced off when the tier itself is
+off, because a node that stops standing the leg must also stop publishing the
+11003 that invites dials. That relation is pinned in both tagged test files.
+`netPeerRank` is nilled on engine shutdown; the typed-nil guard on `pp.rank` is
+documented where it would otherwise read as superstition.
+
+**Proof.**
+
+- `TestPeerPlaneFabricFetch` (hyfsim, relay fabric): mira holds a post; ivo —
+  no follow, no shared pump path, store provably empty of it — asks through
+  `Backfill.RequestByID`, and the note lands. The attribution is written into
+  the test because it leans on it: `DirectFetcher.Fetch` is answered only by a
+  session that served the bytes, and the wantlist fallback is never built when
+  the direct rung answers. Stranger scoping asserted on the wire: nothing
+  p-tagged to the stranger, nothing on the stranger's hub, handshake present on
+  the planned one. A mutation run (the capability seed deleted) fails the test
+  in 0.6 s — the announcement is load-bearing at fabric level, measured rather
+  than asserted.
+- `TestPeerCapabilityFabricDiscovery`: two personas opted into
+  `PersonaConfig.PeerPlane` on a shared bootstrap hub learn each other's 11003
+  from the wire in both directions, and the view's answer is the dialable
+  address the fetch side reads (the fetch test's seed, produced for real).
+- The seam assertion from the list above — `pool.CanDial(network.TransportWebRTC)`
+  after registration — stands at the harness composition (`standPeerPlane`), so
+  a wiring regression fails before any fetch is attempted.
+- The reservation-refund ordering named in the 04d list now has its test:
+  `TestPeerRefusalReleasesTheReservation` (pkg/rtc) counts the served body's
+  Close on the over-ceiling refusal; moving `defer rc.Close()` below the check
+  in `answerAsk` fails it. The ordering was two lines from charging a refused
+  stranger a full event of window.
+
+**What the fabric measured about the design, recorded where the next reader
+expects it.** A peer-plane offer is a conversation starter, and starters fan out
+over the *dialler's own subscription relays* (`peerFallbackRelays`: replies ride
+`SeenOn`; an opener has none). Cross-hub stranger dials therefore need plan
+overlap, and plan overlap comes from the follow graph's outboxes — the 11003
+listen set names where the author *reads*, never where a stranger may publish
+uninvited. The fetch test's shared-hub topology is that rule, not a workaround.
+
+**The shutdown hazard the default-on switch exposed, and its fix,** are recorded
+in ticket 10 (its announcement is what made a pre-existing boot-publish hazard
+reachable every boot): `deliverAsync` in the rendezvous module, all three
+publish callers converted, `TestPublishDelivery_ShutdownDoesNotWaitForAHungRelay`
+pinning that a dead relay is not the user's logout latency (mutation caught at
+5.04 s), pump test 5.2 s → 0.23 s.
+
+**Decisions carried out of the 04d list, stated once more here:** the accept
+hook (item 3) is installed by `StandPeerPlane`; `PeerServe`'s snapshot is
+asserted at the composition; the zero-`Transport` trap is closed at the source
+(`DialAddrs` writes transports) *and* asserted at the seam; the deadline-death
+session costs one wasted hop, by design, one line of it now written here too;
+the dial-side self-refusal needs no code — the only `Dialables` source is
+`AnnouncedPeers`, which skips self, and any *second* source that ever appears
+(ticket 03's hint directory is the candidate) must bring its own skip or answer
+for sessions with ourselves. The `GraphScoped` initiation question is answered
+by ticket 10's posture: dial any fresh announcer, let the hop be the cost,
+WoT/follow as ranking under load, never as eligibility.
+
+**Left to ticket 07:** the figures — one 11003 per author per cadence, one
+extra REQ integer per signalling node, ≤3 stranger relays per announcement,
+≤ MaxHops dial attempts per fetch — measured on a run that opts personas into
+`PersonaConfig.PeerPlane`, which is that ticket's call to make.
+
+### 04d suite status
+
+`go test ./pkg/rtc/ ./pkg/rtc/relayleg/ ./pkg/v3/network/
+./pkg/v3/modules/rendezvous/` all ok (8.19 s / 0.03 s / 4.21 s / 3.23 s);
+`go test ./pkg/hyfsim/` full ok (78 s, both new fabric tests in);
+`go test ./cmd/hyfae_ffi/` in both tag sets passes except the pre-existing
+`TestRelayModuleFfiRoundTrip` flake (fails in every full run, passes standalone
+in both tag sets, untouched by this stage — real bootstrap-relay dials);
+`go vet` and `gofmt -l` clean on every file this stage touched.

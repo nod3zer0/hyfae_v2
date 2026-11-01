@@ -54,6 +54,12 @@ type peerEnd struct {
 	// rather than assumed away.
 	refuseWith error
 
+	// trackClose, when set, makes the hook return a closer that counts its own
+	// Close — the reservation-refund invariant (answerAsk's defer sits above the
+	// ceiling check on purpose) is observable only if the test can see the close
+	// the refusal path is supposed to guarantee.
+	trackClose *atomic.Int64
+
 	mu   sync.Mutex
 	asks []asked
 }
@@ -183,10 +189,29 @@ func (e *peerEnd) hook(serves bool) PeerAsk {
 			return nil, 0, fmt.Errorf("network: event %s not held", shortHash(id))
 		}
 		if n := e.claimSize.Load(); n > 0 {
-			return io.NopCloser(bytes.NewReader(body)), n, nil
+			return e.closer(bytes.NewReader(body)), n, nil
 		}
-		return io.NopCloser(bytes.NewReader(body)), int64(len(body)), nil
+		return e.closer(bytes.NewReader(body)), int64(len(body)), nil
 	}
+}
+
+// closer wraps the served body so the Close the serving side owes the
+// reservation is countable when the test asked for it.
+func (e *peerEnd) closer(r io.Reader) io.ReadCloser {
+	if e.trackClose == nil {
+		return io.NopCloser(r)
+	}
+	return &countingCloser{Reader: r, closes: e.trackClose}
+}
+
+type countingCloser struct {
+	io.Reader
+	closes *atomic.Int64
+}
+
+func (c *countingCloser) Close() error {
+	c.closes.Add(1)
+	return nil
 }
 
 // TestPeerAskLoopback is the plane's whole promise in one assertion: a dial
@@ -540,6 +565,36 @@ func TestPeerRefusesASizePastTheCeiling(t *testing.T) {
 		t.Fatal("an over-ceiling size claim was streamed anyway")
 	} else if !strings.Contains(err.Error(), "ceiling") {
 		t.Fatalf("refusal must name the ceiling, got %v", err)
+	}
+}
+
+// TestPeerRefusalReleasesTheReservation pins an ordering two lines from a
+// metering bug: in answerAsk the defer that closes the served body is
+// registered BEFORE the ceiling check, so a too-big refusal still runs the
+// close. The close is not tidiness — the composition root's serve hook makes
+// it the refund for what the ask reserved against the requester's welcome
+// window (network.ServeFetch hands back a reservation-tracking reader), so a
+// refusal that skipped it would charge the requester a full event for being
+// told no. Moving the defer below the check must fail this test.
+func TestPeerRefusalReleasesTheReservation(t *testing.T) {
+	p := newPeerPair(t, false, true, nil)
+	body := eventBody(1 << 10)
+	id := p.b.serve(body)
+	p.b.claimSize.Store(maxAskBytes + 1)
+	closes := &atomic.Int64{}
+	p.b.trackClose = closes
+
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	sess, err := p.a.svc.Dial(ctx, peerPub)
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	if _, err := sess.Ask(ctx, id); err == nil {
+		t.Fatal("an over-ceiling size claim was streamed anyway")
+	}
+	if n := closes.Load(); n != 1 {
+		t.Fatalf("the refused serve was closed %d times, want 1 — a refusal must refund what the ask reserved", n)
 	}
 }
 

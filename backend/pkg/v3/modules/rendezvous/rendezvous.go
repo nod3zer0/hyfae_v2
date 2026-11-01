@@ -1009,7 +1009,10 @@ func (r *Rendezvous) Run(ctx context.Context) error {
 			// skips this round and retries next cadence — the same
 			// best-effort rule the module's own fetch paths follow.
 			if _, _, note, err := r.buildCurrentWatermark(ctx); err == nil && r.queue != nil {
-				r.queue.Enqueue(note)
+				// This tick runs on Run's own goroutine, whose select
+				// also owns ctx.Done: a hanging publish would hide the
+				// shutdown signal itself, so delivery is handed off.
+				r.deliverAsync(ctx, note)
 			}
 			t.Reset(cadence)
 		}

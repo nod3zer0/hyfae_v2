@@ -30,6 +30,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/follow"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/media"
 	v3relay "nod3zer0/hyfae-v2/backend/pkg/v3/modules/relay"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/rendezvous"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
@@ -265,6 +266,19 @@ func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork
 		fInfo := modules["follow"]
 		fInfo.New = func() module.Module { return followMod }
 		modules["follow"] = fInfo
+
+		// A persona flagged PeerPlane announces itself before anything
+		// else can: the prebuild-and-override pattern, same as follow,
+		// so the module's boot relay-list leg runs with the switch
+		// already installed — the same call the FFI root makes on its
+		// own instance at engine.go's startWebrtcTier call site.
+		if cfg.Personas[idx].PeerPlane {
+			rendezvousMod := &rendezvous.Rendezvous{}
+			rendezvousMod.SetPeerPlaneEnabled(func() bool { return true })
+			rInfo := modules["rendezvous"]
+			rInfo.New = func() module.Module { return rendezvousMod }
+			modules["rendezvous"] = rInfo
+		}
 	}
 
 	mediaMod := &media.Media{}
@@ -321,9 +335,9 @@ func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork
 	// it — no sweep mid-query when the subscriptions go away.
 	var stopNet func()
 	var netState *network.NetState
+	var catchup *simCatchup
 	if stack != nil {
 		ingest, pumpStop := startSimPump(eng, stack, followMod, id.Signer.Pubkey())
-		var catchup *simCatchup
 		if !cfg.NoBackfill {
 			catchup, err = standSimCatchup(ingest, stack, store, id.Signer.Pubkey(), id.Signer, cfg)
 			if err != nil {
@@ -359,6 +373,7 @@ func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork
 		home:      home,
 		stopNet:   stopNet,
 		netState:  netState,
+		catchup:   catchup,
 	}, nil
 }
 

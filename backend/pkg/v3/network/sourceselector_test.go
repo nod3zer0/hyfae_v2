@@ -138,19 +138,10 @@ func TestSourceSelector_AnAnnouncementIsADialableCandidate(t *testing.T) {
 	peers.RegisterDialer(newTablePeerDialer(network.TransportWebRTC))
 
 	sel := network.NewSourceSelector(peers)
-	// The adapter the direct-fetch leg will install: read the address book, hand
-	// the selector the addresses the announcements named.
-	sel.Dialables = func() []network.PeerAddr {
-		var out []network.PeerAddr
-		for _, peer := range view.HyfaePeers() {
-			claim, ok := view.PeerCapabilityOf(string(peer))
-			if !ok {
-				continue
-			}
-			out = append(out, claim.DialAddrs()...)
-		}
-		return out
-	}
+	// The production adapter, called rather than restated: the moment this file
+	// carried its own copy of the loop, a change to the real one would leave this
+	// test green and the node broken.
+	sel.Dialables = network.AnnouncedPeers(view, "self")
 
 	if got, want := sel.Known(), []network.PeerID{"lena"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("Known = %v, want %v — a peer who announced she answers dials must be reachable", got, want)

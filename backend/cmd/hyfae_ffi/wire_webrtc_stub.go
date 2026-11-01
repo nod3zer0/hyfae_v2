@@ -29,9 +29,25 @@ func webrtcTierEnabled(config engineConfigSpec) bool {
 	return false
 }
 
+// peerPlaneEnabled answers false whatever the config asks, for the same reason
+// its twin above answers false for the tier: the peer plane rides the leg this
+// build does not have. An explicit request is recorded once rather than dropped,
+// and it is the announcement that matters here — a user who set peerPlane true
+// and is running a nowebrtc build should be able to find out from the log why no
+// kind-11003 is going out.
+func peerPlaneEnabled(config engineConfigSpec) bool {
+	if config.MediaWebrtc != nil && config.MediaWebrtc.PeerPlane != nil && *config.MediaWebrtc.PeerPlane {
+		log.Printf("peers: direct event fetch requested but this build excludes WebRTC (-tags nowebrtc) — this node announces nothing and dials nobody\n")
+	}
+	return false
+}
+
 // startWebrtcTier keeps the composition root build-neutral; unreachable
-// while webrtcTierEnabled answers false, and inert if ever called.
-func startWebrtcTier(_ network.SignerOfEvents, _ string, _ *media.Media, _ *media.WebRTCSource, _ func(context.Context, string) []string, _ engineConfigSpec) {
+// while webrtcTierEnabled answers false, and inert if ever called. The
+// peer-plane spec is accepted and ignored for the same reason: the honest
+// answer to "stand the peer plane" in a binary with no pion is no, not a
+// call site that has to know which twin it is talking to.
+func startWebrtcTier(_ network.SignerOfEvents, _ string, _ *media.Media, _ *media.WebRTCSource, _ func(context.Context, string) []string, _ engineConfigSpec, _ peerPlaneSpec) {
 }
 
 func stopWebrtcTier() {}

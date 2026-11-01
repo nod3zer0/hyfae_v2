@@ -468,6 +468,35 @@ func (r *Rendezvous) relayListTriggerChan() chan struct{} {
 	return r.relayListTrigger
 }
 
+// deliverAsync hands one staged note to the delivery queue WITHOUT waiting for
+// the publish it attempts.
+//
+// The queue's contract is explicit that the immediate attempt runs on the
+// caller's goroutine and that "an Enqueue whose publish hangs on an unreachable
+// relay is the caller's latency budget, not the queue's" — and this module's
+// callers cannot pay that price, because their goroutines are on Shutdown's path:
+// Run waits for runRelayListLeg to return (relayListsDone below), and
+// engine.Shutdown waits for Run. A state-event publication that blocks on a dead
+// relay therefore does not merely delay a broadcast, it delays logging out by as
+// long as that dial takes — the same latency the ingestion pump's handoff exists to
+// avoid, in the one place a user notices it.
+//
+// What the handoff gives up is stated rather than glossed: a publication can now
+// still be in flight when Shutdown returns. It could not be prevented by waiting
+// here anyway — waiting only means the user watches a spinner while it happens —
+// and the note's fate is identical either way, since a publish that never returns
+// strands its note in both designs. The cost is one goroutine per publication,
+// which the debounce window and the reconcile cadence bound at a handful a day,
+// and a publication whose cycle has already gone is not started at all, which is
+// the "no shutdown-intent flush" rule the leg's ctx branch already applies, moved
+// to in front of the write instead of behind it.
+func (r *Rendezvous) deliverAsync(ctx context.Context, note network.Note) {
+	if r.queue == nil || ctx.Err() != nil {
+		return
+	}
+	go r.queue.Enqueue(note)
+}
+
 // runRelayListLeg is Run's half of the mechanism: a signal arms the debounce
 // deadline if none is armed (so a burst's later signals do not push the
 // deadline back and starve the publish), and the deadline's fire publishes.
@@ -540,14 +569,16 @@ func (r *Rendezvous) runRelayListLeg(ctx context.Context, debounce time.Duration
 			armed = false
 			deadline = nil
 			timer = nil // already fired; nothing left to Stop
-			// This goroutine is off every request path, so it is the one
-			// that may block on the queue's immediate delivery attempt —
-			// the whole reason staging and enqueueing are separate calls.
-			// A failed build (no pins, no signer, a store error) skips this
-			// round and the next signal or cadence tick retries it, exactly
-			// as the watermark leg skips a failed round.
+			// Staging and delivery are separate calls so that this goroutine
+			// owns the decision (what changed, is it new, does it count) and
+			// hands the write over without waiting for it — see deliverAsync
+			// for why waiting here would be a logout latency rather than a
+			// correctness property. A failed build (no pins, no signer, a
+			// store error) skips this round and the next signal or cadence
+			// tick retries it, exactly as the watermark leg skips a failed
+			// round.
 			if _, note, queued, err := r.stageRelayList(ctx); err == nil && queued {
-				r.queue.Enqueue(note)
+				r.deliverAsync(ctx, note)
 			}
 			// The two kinds are staged independently rather than as one
 			// decision: a node with no pins publishes no relay list and must
@@ -559,7 +590,7 @@ func (r *Rendezvous) runRelayListLeg(ctx context.Context, debounce time.Duration
 			// queued branch loses
 			// TestPeerCapabilityPublish_NoPinsStillAnnounces.
 			if note, queued, err := r.stagePeerCapability(); err == nil && queued {
-				r.queue.Enqueue(note)
+				r.deliverAsync(ctx, note)
 			}
 		}
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
@@ -50,6 +51,14 @@ type Persona struct {
 	// budget assertion reads a field instead of re-counting the wire. Nil on
 	// the fake wire and for --no-backfill, where the legs never stood.
 	netState *network.NetState
+
+	// catchup is the persona's Backfill/Fulfiller pair (relay fabric only,
+	// absent under --no-backfill). Exposed because the peer plane's fetch
+	// side must wire its DirectFetcher into THIS Backfill instance
+	// (network.StandPeerFetch's `b`) — a second Backfill would fetch into a
+	// sink no module reads, and the fabric proof would be testing the
+	// harness's own plumbing.
+	catchup *simCatchup
 
 	// card is the persona's system-prompt material (traits, stances),
 	// fixed at config load.
@@ -174,6 +183,32 @@ func (p *Persona) close() {
 //
 // Callers seed before the follow.add op so the OnFollowsChanged pump
 // replan the op fires plans with the fact already in the view.
+// seedPeerCapability records on this persona's view the fact a real node
+// could only hold after reading target's kind-11003 announcement off the
+// wire: that target runs hyfae and listens for kind 21008 on its home hub.
+// It is the fetch side's equivalent of seedOutbox, with the same excuse
+// and the same shape: production discovery rides the author's announcement
+// arriving on this node's SUBSCRIPTION plan, and nothing in the sim plans a
+// REQ for a stranger's coordination kinds on the stranger's hub (the
+// catchup subscriber plans the pinned home only; the engine's module REQs
+// widen on follows, and a discovery mechanism whose premise is "dial
+// someone you do not follow" must not need one). The facts themselves —
+// target's pubkey, target's home hub — are ones the harness knows because
+// it built the topology. The wire proof that the announcement itself
+// publishes and ingests end to end is the discovery test's, not this
+// seed's (peerfetch_test.go keeps them apart on purpose). No-op on the
+// fake wire.
+func (p *Persona) seedPeerCapability(target *Persona) {
+	if p.stack == nil || target.home.ID == "" {
+		return
+	}
+	p.stack.view.SetPeerCapability(network.PeerCapability{
+		From:    target.Pubkey(),
+		Version: network.PeerCapabilityVersion,
+		Listen:  []string{target.home.ID},
+	}, time.Now())
+}
+
 func (p *Persona) seedOutbox(target *Persona) {
 	if p.stack == nil || target.home.ID == "" {
 		return

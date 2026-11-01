@@ -294,6 +294,14 @@ func wireServePolicy(ful *network.Fulfiller, state *network.NetState, follows *s
 	in, reader := servingInputs(follows, rank, wotStore, self)
 	gate := network.NewTrustGated(in)
 	ful.SetServing(gate, gate.Welcome())
+	// The same two objects, recorded for the peer plane's DirectServer
+	// (relayleg.PeerServe). This is the line that makes the welcome window one
+	// window: a peer who asks over the relay plane and then over a data channel
+	// spends the same allowance rather than two, which is the failure
+	// PeerDeps.Serve names explicitly. A gate that was never installed leaves
+	// both nil, and both rungs serve everyone — the same posture, not a
+	// disagreement.
+	netServe.policy, netServe.meter = gate, gate.Welcome()
 	if state != nil {
 		state.SetWelcomeMeter(gate.Welcome())
 	}

@@ -85,6 +85,9 @@ Every run below is the line it guards mutated, then restored.
 | `CurrentPeerCapability` memoised (replays the first edition) | `…_CurrentEditionIsTheCurrentPlan` |
 | `case "peerCapability"` deleted from `addRequestCount` | `TestNetState_CountersAreTheSingleSource` |
 | `HyfaePeers` read before the store panel merges | `TestNetState_HyfaePeersIsReadOffTheView` |
+| publication handoff run synchronously (the `go` deleted from `deliverAsync`) | `TestPublishDelivery_ShutdownDoesNotWaitForAHungRelay`, 5.04 s — the dead-relay logout latency, reproduced |
+
+**Two runs that did not fail, which is the part worth keeping.**
 
 **Two runs that did not fail, which is the part worth keeping.**
 
@@ -98,7 +101,31 @@ Every run below is the line it guards mutated, then restored.
    panel — so read order was unobservable. The test gained the succeeding-reader
    case (`NodeRelayRows: 9` arrives *and* `HyfaePeers` survives the merge), after
    which the mutation fails as it should. A passing mutation run is a statement
-   about the fixture, not the code.
+   about the fixture, not the code. A later near-miss sharpened the same point:
+   the first `deliverAsync` mutation silently edited the *op* path's handoff
+   (the same line shape on a different goroutine) and the shutdown test passed
+   against it — verify the mutated line is the one the test exercises before
+   reading the verdict off the exit code.
+
+**The hazard the default-on announcement exposed (fixed in ticket 04's 04d
+stage, 2026-11-01).** Making the announcement default-on made a pre-existing
+hazard reachable on every boot: a pin-less node's 11003 still publishes (the
+boot-fallback listen), `DeliveryQueue.Enqueue` runs the immediate attempt on
+its *caller's* goroutine by contract, and every one of this module's callers is
+on Shutdown's path — Run waits for the relay-list leg (`<-relayListsDone`),
+engine.Shutdown waits for Run. An unreachable relay at boot turned logging out
+into a dial timeout (`TestInitDoesNotBlockOnPumpDials`: 5.2 s standstill,
+reproduced deterministically). The fix is `deliverAsync` in
+`relaylist_publish.go`: delivery is handed off per publication, what the
+handoff gives up stated in the doc (a publication may be in flight when
+Shutdown returns — unfixable by waiting, since the wait *is* the latency),
+nothing started once the cycle is gone. All three callers converted: both leg
+handoffs and Run's watermark tick, each conversion commented with which
+goroutine it rescues. Pump test: 5.2 s → 0.23 s. One caveat kept honest: the
+nowebrtc *full-suite* run hit the pump test's 5 s bound once in three runs
+(passes standalone in both tag sets and in the plain build's full suite) —
+read as suite-load timing against a wall-clock bound, not chased as a code
+path.
 
 Two doc comments written earlier in this change were also wrong and are corrected in
 place: `PeerAddr`'s zero `Transport` **is** `TransportWSS` (so a transport-less
@@ -108,17 +135,24 @@ compares stamps, not a `known` flag.
 
 ## Open questions, left where they can be answered
 
-1. **The switch is not wired.** `SetPeerPlaneEnabled` has no caller outside its own
-   tests (`grep -rn "SetPeerPlaneEnabled" --include="*.go" pkg cmd`), so every real
-   node is in the silent branch. Ticket 04d owns the flag
-   (`config.mediaWebrtc.peerPlane`, default on, with the `nowebrtc` twin) and
-   `rendezvousMod.SetPeerPlaneEnabled(...)` next to `startWebrtcTier`. Until then the
-   ADR's claim is prospective and ADR 0041 says so.
-2. **The same fact keeps `pkg/hyfsim` untouched** — nothing in that package
-   references the kind, and no persona installs the switch, so the byte-identical
-   fabric requirement is intact. The moment item 1 lands, every sim persona publishes
-   one 11003 per cadence: that is the figure ticket 07 must start carrying, and the
-   reason the ratchet is named here before it is needed.
+1. **Answered (2026-11-01, ticket 04d).** The switch is wired:
+   `config.mediaWebrtc.peerPlane` (own sub-flag, **default on**), forced off
+   when the WebRTC tier itself is off — the disclosure relation, so a node
+   that disables WebRTC also stops inviting dials — pinned in
+   `wire_webrtc_test.go` (both meaning-bearing rows) and `wire_webrtc_stub.go`
+   for the `nowebrtc` build. `rendezvousMod.SetPeerPlaneEnabled` is installed
+   as a closure, not a captured bool, because the module's Run goroutine reads
+   it. ADR 0041's claim is no longer prospective.
+2. **Answered (2026-11-01, ticket 04d), with one deliberate difference.** The
+   sim now touches the kind — `PersonaConfig.PeerPlane` opts a persona into the
+   same `SetPeerPlaneEnabled` call the root makes, and
+   `TestPeerCapabilityFabricDiscovery` proves the wire path end to end (two
+   personas on a shared bootstrap hub learn each other from the wire, both
+   directions). The ratchet premise is *narrower* than this question stated it:
+   the switch is per-persona **opt-in in the sim**, not a world-wide default —
+   existing runs announce nothing, so the "every persona publishes one 11003
+   per cadence" figure ticket 07 must carry arrives only with the first
+   scenario that opts personas in, which is ticket 07's own decision to make.
 3. **`Indexing.HyfaePeers` counts our own announcement.** The view includes self by
    design (`HyfaePeers_IncludesOurOwnAnnouncement` pins it, because self-exclusion is
    the dialer's job) and the panel reports the view's length, so a node with three
@@ -139,8 +173,12 @@ compares stamps, not a `known` flag.
 
 ## Suite status
 
-`go test ./pkg/v3/network/ ./pkg/v3/modules/rendezvous/ ./pkg/rtc/relayleg/`
-all ok (4.35 s / 3.53 s / 0.03 s); `go vet` clean on those three plus
-`cmd/hyfae_ffi`; `gofmt -l` empty on every file this change touched. Not a
-whole-tree figure: the concurrent session editing `cmd/hyfae_ffi` and `pkg/hyfsim` is
-live in this working copy.
+`go test ./pkg/v3/network/ ./pkg/v3/modules/rendezvous/ ./pkg/rtc/
+./pkg/rtc/relayleg/` all ok (4.21 s / 3.23 s / 8.19 s / 0.03 s);
+`go test ./pkg/hyfsim/` full ok (78 s, including the two new fabric tests);
+`go vet` clean on those plus `cmd/hyfae_ffi`; `gofmt -l` empty on every file
+this change touched. The `cmd/hyfae_ffi` full suites pass in both tag sets
+except `TestRelayModuleFfiRoundTrip`, which fails in every full run and passes
+standalone in both — a pre-existing, real-network-dependent flake this change
+does not touch. Updated at 04d close (2026-11-01); earlier figures are in the
+section history above.
