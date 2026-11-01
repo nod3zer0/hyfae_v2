@@ -4466,9 +4466,9 @@
   "@accountLogOutConfirmTitle": {
     "description": "Title of the log-out confirm. A question, because the dialog's answer is the reader's decision, not a status."
   },
-  "accountLogOutConfirmBody": "The node stops and the app goes back to the unlock screen. Your key stays on this device, sealed. Nothing is deleted, and the same passphrase opens it again.",
+  "accountLogOutConfirmBody": "The node stops and the app goes back to the unlock screen. Your key stays on this device, sealed. Nothing is deleted, and you unlock it again the same way you do now.",
   "@accountLogOutConfirmBody": {
-    "description": "The log-out confirm. Its centre of gravity is what log out does NOT do: a reader weighing a log out against a device they may not get back is weighing whether this deletes the account, and it does not."
+    "description": "The log-out confirm. Its centre of gravity is what log out does NOT do: a reader weighing a log out against a device they may not get back is weighing whether this deletes the account, and it does not. The closing clause names no passphrase on purpose (auth-login ticket 01): an account held by the browser extension has none, and it reaches this dialog through the same row as one that does."
   },
   "accountLoggingOut": "Closing the node",
   "@accountLoggingOut": {

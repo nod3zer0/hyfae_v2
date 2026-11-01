@@ -23,3 +23,14 @@ Future<void> writeIdentityMode(String mode) async {
   if (bridge == null) return;
   await bridge.setIdentityMode(mode.toJS).toDart;
 }
+
+/// auth-login ticket 01: hands the "close this session, and stay closed" ask
+/// to the glue that owns IndexedDB. Missing glue returns quietly rather than
+/// throwing: a log out whose hold cannot be written still shuts the node down,
+/// and the reader is told where they stand by what appears next (the gate)
+/// rather than by an exception on their way out.
+Future<void> holdSession() async {
+  final bridge = hyfaeWorkerBridge;
+  if (bridge == null) return;
+  await bridge.holdSession().toDart;
+}

@@ -24,6 +24,7 @@ library;
 import 'package:flutter/material.dart';
 
 import '../../l10n/generated/app_localizations.dart';
+import '../core/ffi/identity_mode_seam.dart';
 import 'app_control.dart';
 
 /// The asking half, in the confirm's own words. Returns the reader's answer,
@@ -65,6 +66,16 @@ Future<bool> askLogOut(BuildContext context) async {
 /// tree) propagates before anything is popped: where the reader stood is
 /// exactly where a failed close leaves them.
 Future<void> closeSession(AppControl control, NavigatorState navigator) async {
+  // The ask goes down BEFORE the node stops (auth-login ticket 01). A close
+  // interrupted between the two - the tab closed mid-way, a shutdown that
+  // throws, a reload that wins the race - then fails toward the lock screen
+  // rather than toward a session the reader already asked to leave. The
+  // web glue keeps that note in its own IndexedDB and consults it on the next
+  // boot instead of reaching for the identity stored there; the native tier's
+  // body is empty, because there the key store already refuses a
+  // credential-less boot, which is why log out has always landed on the gate
+  // off the browser and why this must not change how that reads.
+  await holdSession();
   await control.logOut();
   if (navigator.mounted) {
     navigator.popUntil((Route<dynamic> route) => route.isFirst);

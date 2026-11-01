@@ -966,7 +966,7 @@
   "accountChangeFailed": "Heslovou frázi se nepodařilo změnit.",
   "accountLogOutRow": "Odhlásit se",
   "accountLogOutConfirmTitle": "Odhlásit se z tohohle účtu?",
-  "accountLogOutConfirmBody": "Uzel se zastaví a aplikace se vrátí na obrazovku odemčení. Klíč zůstane na tomhle zařízení zamčený, nic se nemaže a tá heslová fráze ho otevře znovu.",
+  "accountLogOutConfirmBody": "Uzel se zastaví a aplikace se vrátí na obrazovku odemčení. Klíč zůstane na tomhle zařízení zamčený, nic se nemaže a odemkneš ho stejně jako teď.",
   "accountLoggingOut": "Zavírám uzel",
   "accountLegacyRow": "Prohlížeč pořád drží nezamčený klíč",
   "accountLegacyRowBody": "Klíč v {store} je starší než zamčené účty a pořád tam leží jako prostý text. Tahle verze za něj podepisovat nebude a nemaže ho: až budeš mít záchrannou frázi uloženou, smažeš ho jen ty.",

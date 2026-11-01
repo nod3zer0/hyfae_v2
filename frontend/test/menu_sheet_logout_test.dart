@@ -5,12 +5,20 @@
 // reader could no longer see. Pinned here: the menu's own way out, one tap
 // deep, asking first like the account screen does; and the stack unwind that
 // makes a taken log out land on the gate rather than on a leftover route.
+//
+// Auth-login ticket 01 adds a third thing pinned here, on the same two paths:
+// a taken log out asks the browser to STAY closed before it stops anything, and
+// a cancelled one asks for nothing. The consult lives in web/hyfae_bridge.js
+// and has no JS harness to run in (this repo's standard for that file is
+// `node --check` plus the Dart seams - multi-account ticket 03 set it); what a
+// Dart test can hold the line on is the call site, which is these two tests.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/l10n/generated/app_localizations.dart';
 import 'package:frontend/shared/widgets/menu_sheet.dart';
 import 'package:frontend/src/app/account_screen.dart';
 import 'package:frontend/src/app/app_control.dart';
+import 'package:frontend/src/core/ffi/identity_mode_seam.dart';
 
 import 'localized_app_harness.dart';
 
@@ -27,12 +35,18 @@ Map<String, Map<String, Object?>> _identity() =>
       },
     };
 
+/// What a close did, in the order it did it. Ticket 01's claim is about the
+/// order (the browser is told to stay closed BEFORE the node stops), which is
+/// why the two halves record into one list rather than counting themselves.
+final List<String> acts = <String>[];
+
 class _RecordingControl implements AppControl {
   int logOuts = 0;
 
   @override
   Future<void> logOut() async {
     logOuts++;
+    acts.add('log out');
   }
 }
 
@@ -65,9 +79,21 @@ Future<void> _pumpShellWithMenuOpen(
 
 void main() {
   late AppLocalizations l10n;
+  late Future<void> Function() realHoldSession;
 
   setUp(() async {
     l10n = await _en();
+    acts.clear();
+    // The seam is a variable holding the function precisely so a test can see
+    // the ask (the `platformLanguageCode` pattern in locale_provider.dart), and
+    // restored afterwards for the same reason: leaving a recorder installed
+    // hands the next file a log out that writes into a list nothing reads.
+    realHoldSession = holdSession;
+    holdSession = () async => acts.add('hold the gate');
+  });
+
+  tearDown(() {
+    holdSession = realHoldSession;
   });
 
   testWidgets('the menu has a way out, and it asks before it stops anything', (
@@ -101,6 +127,10 @@ void main() {
     // finder that matches two things proves nothing about either.)
     expect(control.logOuts, 0);
     expect(find.text('hyfae'), findsOneWidget);
+    // Ticket 01's other half: nothing was written to the browser either. A
+    // confirm turned down must not leave the next load meeting a lock screen
+    // nobody agreed to.
+    expect(acts, isEmpty);
   });
 
   testWidgets('a confirmed log out stops the node once and closes the sheet', (
@@ -119,6 +149,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(control.logOuts, 1);
+    // Asked to stay closed, and asked FIRST. The order is the ticket: an ask
+    // that lands after the shutdown is one a reload between the two can lose,
+    // and the direction it then loses in is the reader back inside the session
+    // they just left.
+    expect(acts, <String>['hold the gate', 'log out']);
     // The sheet its tap came from is gone with the session: stranded above
     // the gate it would be one more leftover route, not an answer.
     expect(find.text('hyfae'), findsNothing);
@@ -174,6 +209,9 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(control.logOuts, 1);
+      // The second door asks the same way: `closeSession` is the one closing
+      // half, so no surface can log out without the browser being told.
+      expect(acts, <String>['hold the gate', 'log out']);
       // Underneath, not stranded: the route the close was taken from is
       // popped, and what shows is the shell that carried it (the gate, in the
       // app; this stand-in, here).

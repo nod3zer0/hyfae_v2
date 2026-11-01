@@ -112,6 +112,14 @@ extension type HyfaeWorkerBridge._(JSObject _) implements JSObject {
   /// engine — identity is boot-time state.
   external JSPromise<JSAny?> setIdentityMode(JSString mode);
 
+  /// auth-login ticket 01: log out asks this browser to hold the gate shut
+  /// until an explicit answer, so a credential-less boot (this one's re-boot,
+  /// or a later page load) does not reach for the stored identity. Cleared by
+  /// the bridge itself on the next boot that carries an answer - which is why
+  /// there is no matching `clearSessionHold`: an answered hold is not a thing
+  /// Dart has to remember to do.
+  external JSPromise<JSAny?> holdSession();
+
   /// The event sink: called with one JSON string per event. Assignable
   /// from Dart (WasmHyfaeEngine assigns it in initialize()).
   external set onEvent(JSFunction fn);

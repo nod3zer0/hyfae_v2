@@ -36,6 +36,19 @@ const SEALED_KEY = "sealedKey";
 // Since ticket 03 this is the SELECTION pointer only (which slot the next
 // unspecified boot means); the account records themselves live under SLOT_PREFIX.
 const IDENTITY_MODE_KEY = "identityMode";
+// auth-login ticket 01: the reader's own "close this session", remembered
+// across the Worker that heard it. The mode key above says which identity this
+// browser reaches for; this one says the person asked not to be reached for
+// until they say otherwise. Log out sets it (holdSession below), a boot that
+// carries an answer clears it, and nothing else writes it.
+//
+// Without it, log out is undone by its own re-boot: app.dart shuts the node
+// down and boots credential-less, and a credential-less boot that finds
+// mode=extension used to answer for itself through window.nostr — the reader
+// back in the feed they just asked to leave, and a page reload doing the same
+// again. The owner's decision is the other way round: log out lands on the
+// gate and STAYS there until an explicit act, reloads included.
+const SESSION_HELD_KEY = "sessionHeld";
 // The slot records (multi-account ticket 03): one per account this browser
 // holds, keyed "slot:<pubkey8>", shaped like the Go sidecar (slot.json) —
 // pubkey8, pubkey, mode ("local" | "extension"; a marker slot is a record
@@ -73,6 +86,24 @@ function idbSet(key, value) {
       new Promise((resolve, reject) => {
         const tx = db.transaction(IDENTITY_STORE, "readwrite");
         const req = tx.objectStore(IDENTITY_STORE).put(value, key);
+        req.onerror = () => reject(req.error);
+        req.onsuccess = () => resolve();
+        tx.oncomplete = () => db.close();
+      }),
+  );
+}
+
+// Removes a key outright rather than overwriting it with "". The difference
+// matters for one thing only: whether a later read can tell "never asked" from
+// "asked, then answered". The session hold is the only user today, and it is
+// the answer half of a question the reader asked, so leaving an empty row
+// behind would be a fact with no meaning.
+function idbDelete(key) {
+  return idbOpen().then(
+    (db) =>
+      new Promise((resolve, reject) => {
+        const tx = db.transaction(IDENTITY_STORE, "readwrite");
+        const req = tx.objectStore(IDENTITY_STORE).delete(key);
         req.onerror = () => reject(req.error);
         req.onsuccess = () => resolve();
         tx.oncomplete = () => db.close();
@@ -394,6 +425,46 @@ function stringifyNip07(result) {
           const locals = slots.filter((r) => r && r.mode !== "extension");
           if (locals.length === 1) chosen = locals[0];
         }
+        // auth-login ticket 01: has the reader asked to be left closed, and has
+        // that ask been answered yet? Read next to the mode rather than instead
+        // of it, because the two say different things: the mode is what this
+        // browser reaches for, the hold is what this person asked for.
+        let sessionHeld = false;
+        try {
+          sessionHeld = (await idbGet(SESSION_HELD_KEY)) === "1";
+        } catch (err) {
+          // Unreadable is read as not held. The reader then meets today's
+          // failure - straight back into the session they asked to leave, with
+          // the Log out row visibly there to try again - which is worse than
+          // the alternative but recoverable, where a lock-out nobody can
+          // explain is not. Said here because the choice is a judgement, not a
+          // default.
+          console.warn("[hyfae] session state unreadable:", err);
+        }
+        // What answers the hold: a passphrase typed, an account made or
+        // adopted, or the picker naming the account to open. Anything else -
+        // the app's own credential-less boot after a shutdown, a reload, a
+        // "Try again" on the same error - is the device asking what it is, not
+        // the reader saying who they are.
+        const explicit =
+          !!password ||
+          !!createAccount ||
+          !!restore ||
+          !!ncryptsec ||
+          !!accountPubkey;
+        if (sessionHeld && explicit) {
+          try {
+            await idbDelete(SESSION_HELD_KEY);
+          } catch (err) {
+            console.warn("[hyfae] could not clear the session hold:", err);
+          }
+          sessionHeld = false;
+        } else if (sessionHeld) {
+          console.info(
+            "[hyfae] held after a log out: booting credential-less rather than " +
+              "reaching for the stored identity — the gate stays until an answer",
+          );
+        }
         // Extension-identity mode (ADR 0027): either the selector named a
         // marker slot, or the settings toggle's pointer still says extension
         // (the 03→04 gap keeps that switch working until the picker's add
@@ -404,14 +475,21 @@ function stringifyNip07(result) {
         // answer (uninstalled, denied) fails the init loudly: the app must
         // not silently fall back to the local identity, which would sign
         // with a different key than the user chose.
+        // The hold outranks the mode: an unanswered log out is asked not to
+        // open anything, and a boot that asks window.nostr for a key has
+        // opened something. Left local and credential-less, the engine reads
+        // its own slot records and answers `locked` or `choose-account`, which
+        // is the sentence the gate knows how to show.
         let extensionWanted = false;
-        if (chosen && chosen.mode === "extension") {
-          extensionWanted = true;
-        } else if (!selector) {
-          try {
-            extensionWanted = (await idbGet(IDENTITY_MODE_KEY)) === "extension";
-          } catch (err) {
-            console.warn("[hyfae] identity store unreadable:", err);
+        if (!sessionHeld) {
+          if (chosen && chosen.mode === "extension") {
+            extensionWanted = true;
+          } else if (!selector) {
+            try {
+              extensionWanted = (await idbGet(IDENTITY_MODE_KEY)) === "extension";
+            } catch (err) {
+              console.warn("[hyfae] identity store unreadable:", err);
+            }
           }
         }
         let extensionPubkey = "";
@@ -634,6 +712,21 @@ function stringifyNip07(result) {
       } catch (_) {
         return "local";
       }
+    },
+
+    // auth-login ticket 01: log out asks this browser to keep the gate shut
+    // behind it, so the next load (or this one's own credential-less re-boot)
+    // reads the ask instead of the stored identity. Called BEFORE the shutdown
+    // rather than after it: a close that is interrupted - tab closed mid-way, a
+    // shutdown that throws, a reload that beats the write - must fail toward
+    // the lock screen, because "left, but had to come back in" is recoverable
+    // and "still in, though I asked to be out" is the thing the reader cannot
+    // see or undo.
+    //
+    // It names no account on purpose. A log out closes this browser's session;
+    // which account opens next is the gate's to be asked about.
+    async holdSession() {
+      await idbSet(SESSION_HELD_KEY, "1");
     },
 
     // Tear the engine down — which since ticket 05 is what "log out" means:
