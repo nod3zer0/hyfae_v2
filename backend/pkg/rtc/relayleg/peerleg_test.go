@@ -83,7 +83,9 @@ func dialPair(t *testing.T, served []byte) (dialer, server *Leg) {
 		}
 		return io.NopCloser(bytes.NewReader(served)), int64(len(served)), nil
 	}
-	dialer, server = standLegAs(legSelf, nil, true), standLegAs(legOther, ask, true)
+	// Both sides serve, because the direction worth testing is the one the accept
+	// hook creates: the node that ACCEPTED the dial asking the peer that dialled it.
+	dialer, server = standLegAs(legSelf, ask, true), standLegAs(legOther, ask, true)
 	t.Cleanup(func() {
 		dialer.Stop()
 		server.Stop()
@@ -165,6 +167,57 @@ func TestLegStopEndsADialerOpenedSession(t *testing.T) {
 		Transport: network.TransportWebRTC,
 	}); err == nil {
 		t.Fatal("a dial attempted after Stop stood a session on a leg that has stopped")
+	}
+}
+
+// TestAcceptedSessionReachesThePool is the asymmetry the plane ships with, closed: a
+// dialled session is returned to whoever dialled it, so the fetcher's pool learns about
+// it, while an accepted session is returned to nobody at all — only a goroutine that
+// reads it forever. Without the accept hook that peer is connected, healthy and holding
+// the event, and sits in neither candidate queue, so nothing fails and no fetch ever
+// asks them. Hence the second half of this test, which is the point: the fetch runs in
+// the direction that did not exist before the hook — the node that ACCEPTED the dial
+// asking the node that made it.
+func TestAcceptedSessionReachesThePool(t *testing.T) {
+	const id = "6666666666666666666666666666666666666666666666666666666666666666"
+	body := []byte(`{"id":"` + id + `","content":"asked for in the accepted direction"}`)
+	dialer, server := dialPair(t, body)
+
+	// The same call production makes from Deps.Peers.Pool, rather than a test's own
+	// copy of the wrapper: a fixture that reimplements the line it is testing proves
+	// the fixture.
+	pool := network.NewPeerManager()
+	installAcceptHook(server.peers, pool)
+
+	d := peerDialer{l: dialer}
+	if _, err := d.Dial(network.PeerAddr{
+		Peer:      legOther,
+		Transport: network.TransportWebRTC,
+	}); err != nil {
+		t.Fatalf("the pair did not dial: %v", err)
+	}
+
+	// The hook fires when the accepted side's channel opens, which is the same event
+	// the dial returns on but not the same goroutine, so this waits rather than
+	// assuming the two are ordered.
+	deadline := time.Now().Add(5 * time.Second)
+	conn, ok := pool.Connected(network.PeerID(legSelf))
+	for !ok && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+		conn, ok = pool.Connected(network.PeerID(legSelf))
+	}
+	if !ok {
+		t.Fatal("the peer who dialled us never reached the pool, so our own fetches would never think to ask them")
+	}
+
+	rc, err := conn.Fetch(id)
+	if err != nil {
+		t.Fatalf("the registered session could not be fetched over: %v", err)
+	}
+	got, rerr := io.ReadAll(rc)
+	rc.Close()
+	if rerr != nil || !bytes.Equal(got, body) {
+		t.Fatalf("got %q (%v), want the dialler's bytes verbatim", got, rerr)
 	}
 }
 

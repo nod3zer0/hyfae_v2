@@ -47,6 +47,37 @@ type PeerDeps struct {
 	// one requester's welcome window is one window, spent over both rungs
 	// together, or the limit is a suggestion.
 	Serve rtc.PeerAsk
+
+	// Pool is the host's session pool — the same *network.PeerManager the fetcher
+	// consults. Accepted sessions are handed to it; dialled ones reach it through
+	// the fetcher's own Connect and need nothing here.
+	//
+	// nil means this node forgets every session a peer dials into it, which is
+	// exactly the asymmetry it looks like from the fetch side: the peer is
+	// connected, healthy, holding the event, and never appears in a candidate
+	// queue, so no fetch ever thinks to ask them for anything. Nothing errors.
+	// Wiring it is one line at the root, and it is the line relays-as-trackers
+	// ticket 04 stage 04d adds.
+	Pool *network.PeerManager
+}
+
+// installAcceptHook is the one translation that makes a peer who dialled US visible
+// to our own fetches. rtc hands a dialled session back to whoever dialled it and an
+// accepted session to nobody at all — only a goroutine that reads it forever — so
+// the pool that ranks fetch candidates never learns the second kind exists.
+//
+// The wrapper is here rather than in rtc for the standing reason: rtc does not know
+// what a network.PeerManager is, and this package is the one allowed to know both.
+// It is a named function rather than a line inside Stand so that a test can install
+// the same hook production installs, instead of standing a subscription to reach the
+// one call site.
+func installAcceptHook(peers *rtc.PeerService, pool *network.PeerManager) {
+	if peers == nil || pool == nil {
+		return
+	}
+	peers.OnAccept(func(s *rtc.PeerSession) {
+		pool.Register(&peerConn{sess: s})
+	})
 }
 
 // peerSignalFrom turns a parsed, signature-verified 21008 event into the

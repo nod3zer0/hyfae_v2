@@ -156,6 +156,19 @@ type PeerService struct {
 	emitter
 	ask PeerAsk // nil ⇒ this node answers no asks; it may still dial and fetch
 
+	// onAccept, when set, is called once per INBOUND session — after its data
+	// channel has opened and before its pump starts reading — with the session
+	// this node did not dial. It exists because a session we accepted is
+	// otherwise invisible to whoever pools sessions: Dial hands its result back
+	// to a caller, and an accepted session has no caller, only a goroutine that
+	// will spend its life reading it. So a node that dials nobody can hold a
+	// working association with a peer and never think to ask that peer anything.
+	//
+	// Inbound only, deliberately: a dialled session already reached its caller,
+	// and reporting it twice would have the pool registering the same session
+	// from two directions.
+	onAccept func(*PeerSession)
+
 	mu       sync.Mutex
 	live     map[string]*PeerSession // by peer pubkey — one per peer, by construction
 	byHandle map[string]*PeerSession // by signaling handle, either direction
@@ -173,6 +186,19 @@ func NewPeerService(cfg Config, self func() string, ask PeerAsk, out chan<- Sign
 		live:     map[string]*PeerSession{},
 		byHandle: map[string]*PeerSession{},
 	}
+}
+
+// OnAccept installs the inbound-session hook. A setter rather than a fifth
+// constructor argument because the package that owns the hook — relayleg, the one
+// place allowed to know both vocabularies — is not the package that constructs
+// this service, and taking a pool here would put that knowledge in rtc.
+//
+// Call it before the first Ingest: a session established while no hook is set is
+// not reported later. Nothing in the plane retroactively remembers sessions.
+func (p *PeerService) OnAccept(fn func(*PeerSession)) {
+	p.mu.Lock()
+	p.onAccept = fn
+	p.mu.Unlock()
 }
 
 // PeerSession is one live session with one peer. The same type serves both
@@ -684,6 +710,15 @@ func (p *PeerService) serveIncoming(s *PeerSession, sig Signal) {
 		return
 	case <-ctx.Done():
 		return
+	}
+	// The session is standing here and about to spend its life inside pump, with
+	// no caller anywhere to hand it to. This is the only moment an accepted
+	// session can reach the host's session pool.
+	p.mu.Lock()
+	hook := p.onAccept
+	p.mu.Unlock()
+	if hook != nil {
+		hook(s)
 	}
 	p.pump(s, ctx, s.dc.Load())
 }

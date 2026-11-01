@@ -769,6 +769,78 @@ Mutation: addressing the offer to the stranger instead of the addressee fails at
 guard — `unfiltered on the stranger's hub=5, #p=ivo on the dialer's hub=0` — after five
 re-authored publishes, so the zeros below it would never have been read.
 
+### The 04d shape, pinned before writing it
+
+Worked out while the collision risk was being assessed, so the next pass starts from a
+decision rather than a survey.
+
+**The composition lives in `relayleg`, as one function both roots call.** `relayleg` is
+already the only package allowed to know both vocabularies, and the stage's own argument
+against a harness copy ("a harness that assembled its own copy would be testing the
+harness") applies equally to a copy inside `cmd/hyfae_ffi`: the app root and `hyfsim` must
+run the *same* lines, so the lines go where both can reach. Order it needs, because two of
+the traps below are ordering:
+
+1. root builds `*network.PeerManager` **first**, then
+   `relayleg.PeerServe(src, policy, meter, pm)` → `Deps.Peers = &relayleg.PeerDeps{Serve: …}`
+   → `relayleg.Stand(deps)`. (`PeerServe` snapshots its four arguments.)
+2. after `Stand`: `if d := leg.PeerDialer(); d != nil { pm.RegisterDialer(d) }`. The nil
+   check is load-bearing — `RegisterDialer` calls `d.Transport()` on the map key.
+3. **the accept hook is one optional callback in `pkg/rtc`, not a field.** `rtc` must not
+   learn that `network.PeerManager` exists, so `PeerService` grows something like
+   `OnAccept func(*PeerSession)`, fired in the answering path immediately after
+   `<-s.opened` (`peer.go:688`, before that side's `p.pump` starts — the session is
+   standing there and about to be useful). `relayleg` installs the one wrapper that knows
+   both: `peers.Register(&peerConn{sess: s})`. This is the item that makes the plane
+   bidirectional from the fetcher's side; today `Register` is called by no production code
+   at all.
+4. selector wiring: `network.NewSourceSelector(pm)`, `Score` from ticket 03's ranker, and
+   `Dialables` returning `PeerAddr{Peer: …, Transport: network.TransportWebRTC}` **with the
+   transport written explicitly** — the zero transport is filtered out by `CanDial` in both
+   `Known` and `addressOf`, which reads as a direct tier that never engages. Then
+   `network.NewDirectFetcher(pm, sel)` and `backfill.SetDirectFetcher(f)`.
+5. **no second eviction path.** An inbound session that dies stays pooled until some fetch
+   gets `ErrSessionGone` from it and `visit` calls `Disconnect` — one wasted hop, which is
+   the design that already exists and is already tested. Resist adding a death callback.
+
+**Proof, when it lands:** a persona-to-persona fetch in the fabric (mira holds an event,
+ivo dials over 21008, `Backfill`'s direct rung returns it) rather than another unit-level
+assertion; `peers.CanDial(network.TransportWebRTC)` true at the seam after registration;
+and the `nowebrtc` twin asserting the plane is absent there, which `wire_webrtc_stub.go`
+already makes easy since its `webrtcTierEnabled` answers false whatever the config says.
+
+**File collision, recorded because it is the reason this is a note and not a change:** the
+two files 04d must edit — `cmd/hyfae_ffi/wire_webrtc.go` and `cmd/hyfae_ffi/engine.go`
+(`webrtcOn := webrtcTierEnabled(config)` at engine.go:403) — are in the set a second live
+session is editing in this working copy. `pkg/rtc`, `pkg/rtc/relayleg` and the hyfsim
+fabric test are not, so 04d starts at item 3 (the hook) and item 1 (the function), and
+touches the root last.
+
+#### Item 3 landed the same day (2026-11-01); the root has not picked it up
+
+The accept hook exists and is tested, on the collision-free side of that line:
+
+- `rtc.PeerService` gained `onAccept func(*PeerSession)` + `OnAccept(...)`, fired in the
+  answering path immediately after `<-s.opened` and before that side's `p.pump`. Inbound
+  only, by construction: a dialled session already reached the caller that pools it.
+- `relayleg.PeerDeps` gained `Pool *network.PeerManager`, and `installAcceptHook` is the
+  one wrapper (`peers.Register(&peerConn{sess: s})`) — named rather than inlined into
+  `Stand` so a test installs the production line instead of a copy of it.
+- `TestAcceptedSessionReachesThePool` dials, then fetches **in the accepted direction**:
+  the node that accepted the dial asks the peer that dialled it, over the conn the pool
+  handed back. Mutation — the `hook(s)` call silenced — fails it with *"the peer who
+  dialled us never reached the pool"* after the full 5 s wait. `dialPair` now serves on
+  both legs, which is what makes that direction testable at all.
+
+**Still inert in production**, and stated so nobody reads this as done: no root passes
+`Pool` yet, so `installAcceptHook` returns at its nil check on every real node until
+`wire_webrtc.go` fills in `PeerDeps{Serve: relayleg.PeerServe(...), Pool: peers}` — which
+is item 1, and item 1 needs `cmd/hyfae_ffi`. `peerConn.Peer`'s doc now describes both
+halves honestly (the hook exists; a leg stood without a Pool still forgets inbound
+sessions). Remaining for 04d, in order: the composition function itself (items 1, 2, 4),
+the root's two files, the persona-to-persona fabric proof, the `nowebrtc` twin, and the
+`GraphScoped` dial-initiation question left open in the 04c stage above.
+
 ### Added to the 04d list
 
 - **The accept hook.** Nothing hands an inbound peer session to `PeerManager.Register`,

@@ -177,6 +177,11 @@ func Stand(deps Deps) *Leg {
 	if deps.Peers != nil {
 		l.peerOut = make(chan rtc.Signal, signalBuffer)
 		l.peers = rtc.NewPeerService(deps.Config, func() string { return deps.SelfPubkey }, deps.Peers.Serve, l.peerOut)
+		// Installed at construction rather than at stand(): the hook fires when a
+		// peer's data channel opens, which can be as soon as the subscription
+		// exists, and a pool wired a moment later would miss the first session of
+		// the session.
+		installAcceptHook(l.peers, deps.Peers.Pool)
 	}
 
 	// The ladder slot: candidates capped for the wire, and one

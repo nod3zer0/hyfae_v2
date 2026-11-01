@@ -116,15 +116,14 @@ type peerConn struct{ sess *rtc.PeerSession }
 
 // Peer reports whose session this is — the key PeerManager pools it under.
 //
-// Read the tense carefully: a session accepted from an inbound offer becomes
-// findable by a later Connected(peer) only ONCE the composition root has handed it
-// to PeerManager.Register, and nothing in this tree calls that yet (not even for the
-// relay plane — Register has no non-test caller anywhere). Until it does, a peer who
-// dialled US is absent from both of the selector's queues, so our own fetches never
-// think to ask them; re-dialling them at least costs no second handshake, because
-// PeerService.Dial hands back the session that already exists. The accept hook that
-// closes that gap is on the composition list in the ticket, not a capability of this
-// method.
+// Read the tense carefully: a session accepted from an inbound offer reaches the pool
+// through the accept hook (installAcceptHook, fed by Deps.Peers.Pool), and nothing more
+// — this method registers nothing, and a leg stood without a Pool still forgets every
+// session dialled into it. That omission is not an error anywhere in the tree: it shows
+// up as a peer who is connected, healthy and holding the event, sitting in neither of
+// the selector's queues so no fetch ever thinks to ask (ErrNoDirectSource at the end
+// of a fetch that had a candidate all along). The only mercy is that a re-dial costs no
+// second handshake, because PeerService.Dial hands back the session that already exists.
 func (c *peerConn) Peer() network.PeerID { return network.PeerID(c.sess.Peer()) }
 
 // Fetch pulls the event named by id and hands back its bytes.
