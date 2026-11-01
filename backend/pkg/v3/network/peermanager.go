@@ -1,7 +1,6 @@
 package network
 
 import (
-	"bytes"
 	"fmt"
 	"io"
 	"sync"
@@ -96,6 +95,19 @@ func (m *PeerManager) Connected(peer PeerID) (PeerConn, bool) {
 	return conn, ok
 }
 
+// CanDial reports whether some registered dialer would act on an address
+// over tr — i.e. whether Connect to such an address would attempt anything at
+// all. It exists so callers can tell "I have an address" from "I can use it":
+// an address over a path nobody registered a dialer for is not a way to reach
+// anyone, and a fetcher that tried it would pay a hop (DirectFetcher's budget)
+// for a map lookup.
+func (m *PeerManager) CanDial(tr Transport) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	_, ok := m.dialers[tr]
+	return ok
+}
+
 // ConnectedPeers lists every peer with a live session, in no particular
 // (and not necessarily stable) order — callers that need a ranking use
 // SourceSelector.Candidates instead.
@@ -135,14 +147,33 @@ func (e *NotHeldError) Error() string {
 // If not held, AnswerFetch optionally suggests another currently-
 // connected peer (never the requester itself) who might have it, per
 // ticket 16's decline-with-suggestion criterion.
+//
+// It is now a two-line shim over DirectServer rather than a second
+// implementation, and that is the whole point of the shape: an uncapped
+// DirectServer answers exactly as this function always did, so a transport
+// that has not been given a gate keeps the behaviour it shipped with, while
+// a host that wants one passes the same Policy and Meter to both entry
+// points and gets one window per requester instead of one per plane. The
+// byte count DirectServer returns is dropped here because PeerConn.Fetch's
+// contract is a bare ReadCloser — a framing transport that needs a size up
+// front (rtc's peer plane) calls ServeFetch instead.
 func AnswerFetch(source ContentSource, peers *PeerManager, requester PeerID, hash string) (io.ReadCloser, error) {
-	if note, ok := source.Get(hash); ok && len(note.Raw) > 0 {
-		return io.NopCloser(bytes.NewReader(note.Raw)), nil
-	}
-	for _, candidate := range peers.ConnectedPeers() {
-		if candidate != requester {
-			return nil, &NotHeldError{Suggest: candidate}
+	rc, _, err := (&DirectServer{Source: source, Peers: peers}).ServeFetch(requester, hash)
+	return rc, err
+}
+
+// declineFetch is the decline both direct serve paths answer with when we do
+// not hold the id: a NotHeldError naming another connected peer (never the
+// requester) when there is one to name. One author because the rule is a
+// rule, not a detail — a peer that gets a suggestion from one entry point and
+// none from the other would rank one of them better for no reason.
+func declineFetch(peers *PeerManager, requester PeerID) *NotHeldError {
+	if peers != nil {
+		for _, candidate := range peers.ConnectedPeers() {
+			if candidate != requester {
+				return &NotHeldError{Suggest: candidate}
+			}
 		}
 	}
-	return nil, &NotHeldError{}
+	return &NotHeldError{}
 }

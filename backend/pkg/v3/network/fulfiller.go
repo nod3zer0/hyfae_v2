@@ -747,9 +747,11 @@ func (f *Fulfiller) serves(requester string) bool {
 //
 // With none installed the legacy numeric threshold answers, dressed as a
 // Decision so that both postures travel one path: a yes becomes trusted with an
-// uncapped content allowance and locations open, because the pre-ticket node had
-// no byte cap for anybody and never gated a hint — turning its yes into a capped,
-// silent yes would be a behaviour change hidden inside a refactor. A no becomes
+// uncapped content allowance and locations open (legacyServing, shared with
+// DirectServer so the two serve paths cannot spell "no gate" differently),
+// because the pre-ticket node had no byte cap for anybody and never gated a
+// hint — turning its yes into a capped, silent yes would be a behaviour change
+// hidden inside a refactor. A no becomes
 // distrusted — the honest reading of
 // "below the line this node draws", and the rung that emits nothing. Both keep
 // ReasonTrustGate, which is the string this seam has emitted since before
@@ -762,11 +764,7 @@ func (f *Fulfiller) ask(requester string, what RequestClass) Decision {
 	if !f.serves(requester) {
 		return Decision{Verdict: VerdictDistrusted, Reason: ReasonTrustGate}
 	}
-	d := Decision{Verdict: VerdictTrusted, Reason: ReasonTrustGate, Locations: true}
-	if what == AskContent {
-		d.Content = NoLimit
-	}
-	return d
+	return legacyServing(what)
 }
 
 // charge books this fetch against the requester's welcome window and returns the

@@ -1,7 +1,8 @@
 # 04: WebRTC PeerDialer — direct event fetch on every tier
 
-Status: open — stage 04a landed 2026-11-01 (the session layer); 04b/04c/04d,
-the wire type and the wiring, are what stands the feature up
+Status: open — stages 04a (the session layer) and 04b (the wire type, the
+direct serve gate, demand dialling) landed 2026-11-01; 04c/04d, the leg and the
+composition, are what stands the feature up
 Blocked by: ticket 03 recommended (so the PeerManager has a real
 ranking); tickets 01/02 recommended (so sessions are cheap to find)
 
@@ -265,4 +266,185 @@ relays exactly as a who-has is fanned; sessions retire on their own, so a
 `PeerConn` must re-check for a live session rather than assume the one it
 cached; and the serve hook hands its installer a `(requester, id)` pair, which
 is where 04d bolts ticket 05's `ServePolicy` + `ContentMeter`.
+
+### 04b — landed 2026-11-01
+
+| File | What it now holds |
+| --- | --- |
+| `pkg/v3/network/peer_signal.go` (new) | `KindPeerSignal` (21008), `PeerSignal`/`ParsePeerSignal` over the ops `{offer, answer, ice, end}`, one p tag always, `h` + the inherited `SignalExpirationTTL`, no `x` |
+| `pkg/v3/network/peer_signal_test.go` (new) | 6 tests: the relay-visible tag census, a round trip through all four ops, "exactly one recipient on every op", the two closed vocabularies rejecting each other's kind in both directions, the From-lie, and a test pinning that 21006/21008 are *not* coordination kinds |
+| `pkg/v3/network/directserve.go` (new) | `DirectServer` (policy + meter + source + peer pool), `ServeFetch` returning `(io.ReadCloser, size, error)`, `ServeDeclined{Reason, Verdict}`, and `meteredBody` — the reservation as a `ReadCloser` |
+| `pkg/v3/network/directserve_test.go` (new) | 9 tests (one a 5-row table): verbatim serve and byte count, the no-gate posture, the policy never consulted for absent content, the gate's own answer, windowed bytes-metered-at-`Close` (mid-read, unread, twice-closed), uncapped-serves-touch-nothing, a spent window, a nil source |
+| `pkg/v3/network/directfetch.go` | `Fetch` is now two legs over a `fetchAttempt` (one hop budget, one tried set, one verification path); `visit` dials on demand and evicts on a stated death; `addressOf`; `tryPeer` is gone, folded into `visit` where the three failure classes get separate answers |
+| `pkg/v3/network/directfetch_dial_test.go` (new) | 8 tests: dial-a-peer-with-no-session (plus pooling and no re-dial), never-dial-when-a-session-answers, dials-bounded-by-MaxHops (5 candidates, 3 dialled), a-failed-dial-costs-a-hop (both budgets), an-unaddressable-peer-costs-none, evict-when-told-gone, keep-when-refused, keep-when-bytes-are-bad, follow-a-suggestion-into-a-dial |
+| `pkg/v3/network/sourceselector.go` | `Dialables` (the host's address book, nil = yesterday), `Known()` (sessions ∪ dialable, ranked once), `rank` as the single sort author; `Candidates` unchanged in meaning |
+| `pkg/v3/network/sourceselector_test.go` (new) | 5 tests: union and de-dupe, undialable addresses dropped, addresses ranked *against* sessions by the ranker, nil-Dialables equals `Candidates`, and `Candidates` never leaking a dialable |
+| `pkg/v3/network/peermanager.go` | `AnswerFetch` is a two-line shim over an uncapped `DirectServer`; `declineFetch` extracted as the one author of the decline-with-suggestion rule; `CanDial` |
+| `pkg/v3/network/peer.go` | `ErrSessionGone`; `PeerAddr.Addr` documented as legitimately empty for `TransportWebRTC`; the stub-era header and `PeerConn`'s blob-only `Fetch`/`Deliver` docs brought up to date |
+| `pkg/v3/network/serve_policy.go`, `fulfiller.go` | `legacyServing` — the pre-gate posture spelled once, called by `fulfiller.ask` and by `DirectServer` instead of being written twice |
+| `docs/adr/0023-custom-kinds-registry.md` | rows for 21007 and 21008, plus the second finding below |
+
+Decisions the plan did not settle:
+
+1. **The receiver does not re-check the sender's recipient rule.** `SignedNote`
+   refuses a peer signal that does not name exactly one recipient;
+   `ParsePeerSignal` deliberately does not test it. A node that dropped a
+   correctly-signed offer because a relay had mangled its tags would lose a
+   session over metadata no safety claim rests on — and by the time the event is
+   in hand, "p-tagged to me" is what *made* it arrive. `MediaSignal` applies the
+   same asymmetry, which is the evidence that it is a rule rather than an
+   oversight here.
+2. **21008 is not in `IsCoordinationKind`/`CoordinationKinds`, on purpose**, and
+   `TestPeerSignalIsNotACoordinationKind` pins the absence rather than trusting
+   a comment. Those lists stand up the responder leg's subscription and the
+   Mirror's no-re-broadcast rule; the rtc leg subscribes 21006 and 21008 itself,
+   so listing either would hand the same events to two consumers. 21006 was
+   already absent — the precedent existed before the need did, which is worth
+   knowing because the obvious "fix" (add the new kind to the list, it looks
+   like an oversight) is the bug. The cost of getting that wrong is worse than
+   double-delivery, and this is where it is recorded: `Subscriber.ingest`'s kind
+   switch has no `default` guard, so a kind it does not name falls through to
+   `store.Put`, `mirror.Offer`, *and* the caller's delivery queue — one
+   subscription listing 21008 would turn ephemeral ICE candidates into stored,
+   re-gossiped notes in the feed. What protects the plane is that nothing stands
+   such a subscription: the production subscriptions are
+   `Filter{Kinds: CoordinationKinds()}` (`engine.go:2062`) and the per-module
+   kind lists from `Engine.SubscriptionFilters`, REQ filters AND their fields per
+   NIP-01 so a `#p`-scoped kind-4 DM sub cannot match 21008 either, and the rtc
+   leg rides its own `Filter{Kinds: []int{KindMediaSignal}}`
+   (`pkg/rtc/relayleg/leg.go:152`) — the shape 04c copies for 21008.
+3. **`AnswerFetch` became a call to `DirectServer` rather than a second
+   implementation.** That removes the "second, parallel serving mechanism" its
+   own doc comment warned about, and it decided the nil-`Policy` posture: an
+   uncapped `DirectServer` answers exactly as `AnswerFetch` did, so the plane's
+   shipped behaviour is preserved and a host opts into the gate by passing the
+   policy it already gave its fulfiller. The three `TestAnswerFetch_*` tests
+   passed unedited across the rewrite, which is what made that claim checkable
+   rather than asserted.
+4. **Bytes are metered at `Close`, not at the promise.** The relay path can
+   refund synchronously — `fulfiller.charge` knows the moment a send failed. On
+   this plane the puller is rtc and it may stop early or be refused by its own
+   size ceiling, so `meteredBody` counts what was read and hands the rest back
+   when it is closed; the *item* comes back only if nothing was read, since an
+   event of which any byte left has been served. The ceiling case is the common
+   one: a trusted peer (uncapped by policy, so unbooked) versus a `maxAskBytes`
+   the rtc layer enforces alone.
+5. **A hop is spent on work, not on knowledge.** A peer with neither a session
+   nor an address costs nothing (that is the bare-`PeerID` suggestion case the
+   old code already guarded); a dial that fails costs a hop, because the
+   signalling it sent was real. The consequence, asserted with five dialable
+   candidates and a budget of three: **the amplification bound covers dialling,
+   not just asking** — otherwise the address book is a fan-out with a bound on
+   the wrong thing.
+6. **`ErrSessionGone` instead of "evict on any error".** The naive rule
+   (`conn.Fetch` failed → drop the session) is wrong on this plane in a way only
+   ticket 05 makes visible: a serving gate with a window in it refuses an ask on
+   a perfectly healthy session, twice an hour, forever. So the implementation
+   says which it was — and the mid-stream read failure, which cannot be a policy
+   answer, evicts on its own. Unverified until 04c: the real adapter must
+   actually wrap its dead-session errors with this sentinel, or the eviction
+   never fires in production and no test in *this* package can tell.
+7. **`Known` ranks addresses *against* sessions; `Candidates` stays blind to
+   them.** One Score over one list lets ticket 03's ranker say "dial her before
+   you knock on the neighbour you have had open since boot", which is the
+   honest ordering; keeping `Candidates` connected-only is what lets the fetcher
+   try the cheap rung first, and `TestSourceSelector_CandidatesIgnoresDialables`
+   is the test that keeps that boundary from being "tidied up" later.
+8. **An address nobody can act on is not an address** (`CanDial`), filtered in
+   `Known` and re-checked in `addressOf`, because otherwise the answer to
+   "could we reach her" depends on which question was asked first.
+9. **The address book hangs off the selector, not the fetcher** — the stage
+   table's `DirectFetcher.Dial` landed as `SourceSelector.Dialables`. Not
+   tidiness: `Known` has to rank dialables *against* sessions by `Score`, and if
+   the book lived on the fetcher that ranking would have to be rebuilt there,
+   giving the package two sorters that can disagree about who is first — the
+   exact failure `rank` was extracted to prevent. The fetcher asks one question
+   (`addressOf`, which consults the same `Dialables` under the same `CanDial`
+   rule) and dials through `PeerManager.Connect`, which is where the pooling and
+   the dialer lookup already live — so a `Dial` closure on the fetcher would have
+   bought a second route to the same call, plus an address book in a type that
+   does not rank anything.
+10. **The stage table's fifth item — "`Score = PeerRanker.Score` handoff
+    (ticket 03)" — needed no code in this stage, and adding any would have been
+    wrong.** The seam already shipped with ticket 03 and is tested there
+    (`peerrank_select_test.go` assigns `s.Score = rank.Score`, twice, with an
+    absent ranker as a third case); `SourceSelector.Score` was built as a swap-in
+    field back in ticket 16. The *production* assignment is not this package's
+    business either — it happens where both objects are constructed, which is
+    `cmd/hyfae_ffi` in 04d, next to the `ServePolicy` that same stage must hand
+    to `DirectServer`. Recorded so 04d does not read the row as unfinished work
+    and build a third way to connect two values that are already connected in
+    every place that owns them.
+
+Two findings outside the code:
+
+- **21007 was never in the kinds registry.** `KindReferral` shipped with ticket
+  02 and reached ADR 0023 only when this stage went looking for a free number —
+  the same invisibility the ADR's own renote describes for 21003/21004/21005,
+  one ticket after that note was written. Both rows are in now.
+- **The seeder module's kinds (20094, 10094, 30094) are also unlisted**, in a
+  subsystem nothing here reads. Recorded in the ADR, not fixed: classifying
+  three kinds written by another module is a decision this ticket is not
+  competent to make, and quietly filing them under a guess would make the
+  registry less trustworthy than an admitted gap.
+
+Mutation-checked (each mutant applied by script, the named test run, the file
+restored): 20 mutants, 20 killed — the recipient rule, the closed vocabulary,
+the From stamp, the two p tags, listing 21008 as a coordination kind, the policy
+check ignored, the meter charged for an uncapped answer, `Close` made
+non-idempotent, the promise metered instead of the bytes, the item refunded
+regardless of delivery, a spent window serving anyway, a failed dial free, an
+unaddressable peer charged, a dead session kept, a refusal killing a session,
+the dial leg removed, the two legs merged, the hop budget ignored, an undialable
+address listed, and dialables leaked into `Candidates`.
+
+**One mutant survived the first pass**, and it is the most useful thing in this
+section: merging the two legs (dial-first) left
+`TestDirectFetcher_NeverDialsWhenAStandingSessionCanAnswer` green, because its
+fixture had one session and one address, no Score, and `bob` sorts before
+`carol` — the test passed on alphabetical luck and asserted nothing about
+ordering. The fix was in the test, not the code: the address-booked peer now
+carries measured serving history (so she is genuinely first in `Known()`, which
+the test asserts about the *fixture* before it asserts anything about the
+fetcher), and the two peers hold two different events so the answer identifies
+its author. The same test then also checks the flip side — the content bob does
+not hold costs exactly one dial — because a version of it that never dialled
+anyone would have passed the first half.
+
+Suite status, reported in both runs rather than the convenient one:
+`go test ./pkg/v3/network/` clean, `go vet` clean,
+`GOOS=js GOARCH=wasm go build ./pkg/v3/network/` clean; `gofmt -l` silent on
+every file this stage touched (the one file it flagged was
+`sourceselector_test.go`, new in this change and fixed; the ~10 pre-existing
+dirty files in the package were left alone). The first full `go test ./...` had
+**one** failure — `TestInitDoesNotBlockOnPumpDials`
+(`cmd/hyfae_ffi/engine_test.go:1524`, "ShutdownEngine blocked behind an
+in-flight pump start — the mid-dial shutdown handshake broke", 5.24 s). The
+second full run, taken after every edit in this change was in place, had no
+`FAIL` line anywhere and passed that same package in 19.2 s; the failing test
+also passed twice solo (`-run TestInitDoesNotBlockOnPumpDials -count=2`) on this
+change. Nothing 04b touched is on its path: `cmd/hyfae_ffi` builds no production
+`PeerDialer` and no `DirectServer` (both arrive in 04d), and the only behaviour
+it could observe is `fulfiller.ask` delegating its yes-branch to `legacyServing`
+— which is the deleted five lines moved verbatim, field for field. So this reads
+as a timing-sensitive shutdown test that lost a race once, not as this stage's
+breakage; recorded here anyway, because "the suite is green" written over a run
+that was not green is how a flake becomes invisible until it is a regression.
+Unmeasured, still: any wire — there
+is no relay and no pion session in these tests, so what 21008 looks like
+crossing a hub is 04c's fabric proof; the p-scoping of the new kind against a
+stranger hub, likewise; and anything a `hyfsim run` figure would say, since the
+plane has no production dialer until 04d.
+
+Open question for 04c, recorded rather than resolved: **a decline-with-
+suggestion cannot cross the peer wire today.** `AnswerFetch` produces
+`NotHeldError{Suggest}`, `DirectFetcher` acts on it, and `rtc`'s `ERR` frame
+carries a free-text reason and nothing else — so a peer that dials us learns
+*that* we declined, not *who to ask next*. Two honest shapes, and the choice
+belongs to whoever is writing the adapter, not to this stage: give the ERR frame
+a machine-readable `suggest` field and let `pkg/rtc` define its own refusal type
+that the adapter maps to `network.NotHeldError` (a wire change, one field,
+currently demanded by no other rung), or accept that suggestion-hopping is an
+in-process capability and say so in ADR 0017's own text. What would be worst is
+smuggling it through the reason string.
 

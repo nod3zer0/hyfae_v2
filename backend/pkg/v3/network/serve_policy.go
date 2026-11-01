@@ -308,6 +308,29 @@ type ServePolicy interface {
 	Decide(requester string, what RequestClass) Decision
 }
 
+// legacyServing spells the pre-gate posture as a Decision: serve everything,
+// cap nothing, refer freely, and name the reason this seam has emitted since
+// before this file existed (ReasonTrustGate — so a host that has not migrated
+// stays visible as that reason rather than as a claim in a changelog).
+//
+// It lives here rather than inside fulfiller.go's ask because both serve paths
+// need the same spelling: the fulfiller's when its host installed no policy,
+// and DirectServer's for the same reason. Two files inventing their own
+// "no gate installed" answer is how one plane ends up uncapped while the
+// other refuses, with nothing in either file saying so.
+//
+// The caller supplies the verdict for the *negative* half: this function only
+// answers yes, because what a no looks like is host-specific (the fulfiller
+// refuses on a numeric trust threshold; DirectServer has no such number and
+// simply asks its policy).
+func legacyServing(what RequestClass) Decision {
+	d := Decision{Verdict: VerdictTrusted, Reason: ReasonTrustGate, Locations: true}
+	if what == AskContent {
+		d.Content = NoLimit
+	}
+	return d
+}
+
 // ContentMeter is the second half of a welcome allowance: the bookkeeping, as
 // distinct from the judgement. Decide is a pure read so that a request declined
 // for any other reason costs its requester nothing — which is only true if
