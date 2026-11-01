@@ -64,9 +64,22 @@ func PeerServe(src network.ContentSource, policy network.ServePolicy, meter netw
 // that wording is load-bearing — ticket 03 measures usefulness from delivery
 // outcomes, not from a peer's guess).
 //
-// The declined case carries the policy's own Reason verbatim rather than the error's
-// Error(): the verdict word would arrive again as the code, and ticket 08 renders
-// these reasons as they were written.
+// The two reason strings are chosen against the same rule the frame layer states for
+// Refusal.Error: nothing crosses twice.
+//
+//   - not_held states no pubkey. network.NotHeldError.Error() ends with "suggests
+//     <hex>", which would put the same key on the wire as the field that exists to
+//     carry it AND as prose a screen would have to parse to recover — and the only
+//     consumer reads the field and drops the prose (fetchError rebuilds a
+//     NotHeldError from Suggest alone), so the duplicate is not even read.
+//   - declined states the verdict, because the code cannot. `declined` covers both a
+//     trust verdict that will never change and a window that will refill, and those
+//     call for opposite moves by the asker; the frame has no verdict field, so the
+//     word travels as this string's first word. That is a deliberate departure from
+//     DirectServer's verbatim rule (directserve.go keeps Reason exactly as the policy
+//     wrote it for ticket 08) and it has a cost: the asker gets the verdict as prose
+//     it cannot switch on, filed under our own VerdictUnknown. If anything ever has to
+//     branch on the peer's verdict, the fix is a field on the frame, not more prose.
 //
 // Anything else arrives with no code on purpose. ServeFetch's vocabulary is these
 // two refusals plus nothing, so a third shape is a bug or a future change; either way
@@ -75,8 +88,9 @@ func refusalOf(err error) error {
 	var notHeld *network.NotHeldError
 	if errors.As(err, &notHeld) {
 		return &rtc.Refusal{
-			Code:   rtc.RefusalNotHeld,
-			Reason: notHeld.Error(),
+			Code: rtc.RefusalNotHeld,
+			// Not notHeld.Error(), which appends the suggested pubkey — see the rule above.
+			Reason: "this node does not hold this event",
 			// The suggestion is a pubkey hex on this side and a string on that one;
 			// rtc's frame layer shape-checks it again on the way IN, which is where a
 			// stranger's bytes need checking. Outbound it is ours, so it is copied

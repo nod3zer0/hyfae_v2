@@ -102,6 +102,11 @@ func TestPeerSignalFabricPScoping(t *testing.T) {
 	forIvo := watchKinds(t, ctx, hubs[2].URL, peerKinds, nostr.TagMap{"p": {ivo.Pubkey()}})
 	forNils := watchKinds(t, ctx, hubs[2].URL, peerKinds, nostr.TagMap{"p": {nils.Pubkey()}})
 	atHome := watchKinds(t, ctx, hubs[0].URL, peerKinds, nostr.TagMap{"p": {nils.Pubkey()}})
+	// The same-hub control for the hub ABOVE, not just for hubs[2]: atHome reads a zero on
+	// hubs[0], and hubs[0] is merely a publish target, so without a watcher there that must
+	// fire, atHome == 0 would mean nothing more than "hubs[0] got nothing yet" — the exact
+	// vacuous zero this test exists to avoid, relocated to the third assertion.
+	ivoAtMira := watchKinds(t, ctx, hubs[0].URL, peerKinds, nostr.TagMap{"p": {ivo.Pubkey()}})
 
 	// One offer, addressed to exactly one peer. Every hub is a publish target,
 	// including the stranger's own home, so the negative below cannot be explained by
@@ -124,7 +129,10 @@ func TestPeerSignalFabricPScoping(t *testing.T) {
 	// pass re-authors: a duplicate event id would be deduplicated rather than
 	// redelivered, and a silent no-op loop is exactly how a watcher bug reads as a
 	// pass.
-	seen := func() bool { return carry.n.Load() > 0 }
+	// Both controls have to fire before any zero is read, because the two zeros live on
+	// different hubs: this loop keeps publishing until the unfiltered watcher on hubs[2]
+	// AND the addressee-scoped watcher on hubs[0] have each seen an offer.
+	seen := func() bool { return carry.n.Load() > 0 && ivoAtMira.n.Load() > 0 }
 	for attempt := 1; attempt <= 5 && !seen(); attempt++ {
 		if err := mira.stack.conn.Fulfill([]network.Note{author()}, urls); err != nil {
 			t.Fatalf("publish the offer (attempt %d): %v", attempt, err)
@@ -135,7 +143,8 @@ func TestPeerSignalFabricPScoping(t *testing.T) {
 		}
 	}
 	if !seen() {
-		t.Fatal("no 21008 ever reached the stranger's hub through a plain REQ — the positive control failed, so every zero below would mean nothing")
+		t.Fatalf("the positive controls did not both fire (unfiltered on the stranger's hub=%d, #p=ivo on the dialer's hub=%d) — a zero below would then mean only that nothing arrived",
+			carry.n.Load(), ivoAtMira.n.Load())
 	}
 
 	// A settle window before reading the zeros: the three watchers share one hub
@@ -156,7 +165,11 @@ func TestPeerSignalFabricPScoping(t *testing.T) {
 		t.Fatalf("a 21008 addressed to somebody else reached a #p=%s subscription %d time(s) — the peer plane is not addressee-scoped", short8(nils.Pubkey()), n)
 	}
 	// 3. Same verdict at the dialer's own hub, which is where the bulk of any
-	// conversation's traffic would be.
+	// conversation's traffic would be — and read only against its own control, since a
+	// hub that carried nothing would produce this zero too.
+	if n := ivoAtMira.n.Load(); n == 0 {
+		t.Fatal("the addressee's filter saw nothing on the dialer's hub, so the zero beside it means nothing")
+	}
 	if n := atHome.n.Load(); n != 0 {
 		t.Fatalf("a 21008 reached the stranger at the dialer's hub %d time(s)", n)
 	}
@@ -165,4 +178,6 @@ func TestPeerSignalFabricPScoping(t *testing.T) {
 	// same hub carried the note to nobody, and carried it at all.
 	t.Logf("21008 on the stranger's hub: unfiltered=%d #p=ivo=%d #p=nils=%d",
 		carry.n.Load(), forIvo.n.Load(), forNils.n.Load())
+	t.Logf("21008 on the dialer's hub: #p=ivo=%d #p=nils=%d",
+		ivoAtMira.n.Load(), atHome.n.Load())
 }

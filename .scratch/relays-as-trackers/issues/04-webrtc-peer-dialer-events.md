@@ -631,7 +631,8 @@ Also untested by this change, so nobody has to rediscover the list:
 - the adapter's **success path**: `peerConn.Fetch` returning bytes, and
   `PeerDialer.Dial` succeeding, need a live session, and a live session through a stood
   leg needs the 04d composition. Its error table is tested case by case, which is the
-  half that was easy to get silently wrong.
+  half that was easy to get silently wrong. *(Superseded the same day: the claim was
+  wrong about what a live session needs — see the follow-up below.)*
 - `Leg` exposes no read side, so "the addressee's leg received it" has no observation
   point from `pkg/hyfsim` — `dispatch`, `peers` and `peerOut` are unexported and
   reachable only from in-package tests. The honest place to add one is ticket 08's
@@ -653,3 +654,158 @@ live session is editing `pkg/hyfsim`, `pkg/pinstore`, `pkg/localrelay` and
 result could not be attributed to either change (one unrelated package failed mid-session
 and passed later with no edit from here). The green claim above is scoped to the three
 packages this stage touched plus the fabric test it adds.
+
+## Stage 04c review follow-up (landed 2026-11-01)
+
+A read-only audit of the stage above turned up six findings. Five were real; all five are
+fixed here. The sixth was a code suggestion, and it is rejected below with its reasoning,
+because the reasoning is the kind that gets adopted on authority rather than on a grep.
+
+The pattern in the five is worth naming before the list: **the code was mostly right and
+the prose was wrong.** Four comments described a teardown mechanism that `pkg/rtc` does
+not implement, one described a capability nothing in the tree delivers, and one test was
+named for a guarantee it could not fail to hold. That is the same failure as the
+`directfetch.go` comment this stage rewrote — prose asserting a machine property the
+machine does not have — arriving a second time in the same change, which is the argument
+for grepping a claim out of the file it lives in rather than trusting how it was arrived
+at.
+
+1. **The leg context ends no sessions.** `leg.go` (the `ctx` field, and `Stop`'s closing
+   line), `peerconn.go` (`PeerDialer`'s doc) and `TestPeerLegCancelsItsContext`'s
+   rationale all said sessions the dialer opened are children of the leg's context, and
+   that the context is "the only thing that can end one". It is not: `PeerService.Dial`
+   wraps the passed ctx in a `FetchCap` timeout it cancels itself and starts its pump on
+   `context.Background()`, so the ctx is never stored on a session. What ends them is
+   `PeerService.Close()`, which closes everything in `p.live` — and a dialer-opened
+   session *is* in `p.live`, because `Dial` registers before the handshake completes, so
+   in-flight dials are covered too (their `<-s.done` arm returns). The context's real jobs
+   are narrower: abort a handshake in flight, and make a dial attempted after `Stop` fail
+   at once. Kept, and now stated as such. This mattered forward rather than
+   cosmetically: 04d's likeliest refactor gives `PeerService` a lifetime of its own, at
+   which point a per-leg `Close` stops existing and the four comments would have pointed
+   the next reader at a safety net that was never there.
+
+2. **The teardown claim is now tested where it can fail.**
+   `TestLegStopEndsADialerOpenedSession` dials for real, stops the leg, and asks the
+   adapter — through `Fetch`, the path the fetcher uses — whether the session is dead.
+   Mutation: replacing `peers.Close()` with `if false` fails it with *"a session that
+   outlived its leg answered `<nil>`"*, which is the truth and the whole reason the
+   assertion exists. The test it replaces asserted only that a context it had installed
+   itself was cancelled, and stayed green while every pion engine leaked.
+
+3. **The success path is tested, and the claim about a live session was wrong.** A leg
+   pair (`dialPair`) stands in-process with each leg's `peerOut` fed to the other's
+   `Ingest` — the same ferry `pkg/rtc/peer_test.go` uses, wrapped in legs because the
+   dialer and the adapter do not exist inside `pkg/rtc`. `TestPeerDialerStandsAUsableSession`
+   dials with a **decoy address** in the addr, fetches, and compares bytes; the assertion
+   says what it proves (the address was not *needed*) and what it cannot (that it is never
+   opened — a dialer trying both would pass). The pair runs in ~10 ms, so the earlier
+   "needs the 04d composition" was wrong: it needed two legs and a ferry, not the
+   composition. Skips on `js`, as `pkg/rtc` does.
+
+4. **`peerConn.Peer()` asserted a capability the tree does not have.** A session accepted
+   from an inbound offer becomes findable by `Connected(peer)` only once something calls
+   `PeerManager.Register`, and `Register` has **no non-test caller anywhere in `pkg` or
+   `cmd`** — same for `PeerManager.RegisterDialer`, `relayleg.PeerServe` and
+   `Leg.PeerDialer`. So today a peer who dialled *us* appears in neither of the
+   selector's queues and our own fetches never think to ask them: not an error, just
+   `ErrNoDirectSource`. The doc states the tense and names the missing bridge instead of
+   describing it as present.
+
+5. **The suggested pubkey crossed the wire twice, and the duplicate was unread.**
+   `refusalOf` set `Reason: notHeld.Error()`, whose text ends `"suggests <hex>"`, beside
+   `Suggest: <hex>` — the same key as a field and as prose, which is the reasoning
+   `Refusal.Error()` already applies to that key one file over. Worse, the only consumer
+   drops it (`fetchError` rebuilds a `*network.NotHeldError` from `Suggest` alone), so the
+   duplicate was not even read. Now the reason states the fact without the key, and the
+   table gained an inverse assertion: `wantNoReason` pins that the hex does **not** appear
+   in the reason. Mutation: restoring `notHeld.Error()` fails
+   `TestRefusalOfIsTheWholeMapping/a_decline_that_names_someone`. The adjacent
+   overstatement — "the policy's own Reason verbatim", beside code that prepends
+   `Verdict.String()` — is corrected in the comment rather than the code, and the comment
+   now states why this plane departs from `DirectServer`'s verbatim rule (the frame has no
+   verdict field and `declined` covers both wait and give-up) and what that costs (the
+   asker gets the peer's verdict as prose it cannot switch on).
+
+6. **A test renamed to what it proves.** `TestPeerDialerNeverConsultsTheAddr` was built on
+   `&Leg{}`, so `dialPeer` returned `ErrNoPeerPlane` *before reading any field of the
+   addr* — an implementation dialling `addr.Addr` would have failed there identically, and
+   the empty-peer assertion could not fail either (rtc refuses an empty pubkey too). It is
+   now `TestPeerDialerReportsAMissingPlane`, keeping only the assertions that hold, with
+   the weaker reason for the empty-peer case written down; the address question moved to
+   test 3, where a real dial can answer it.
+
+**Rejected: the `suggested == PeerID(ReasonExhausted)` guard in the fetcher's
+queue-jump.** Offered as a fix for a third producer of `*NotHeldError` that parses a
+reason string into `Suggest`. That producer is not in this tree — `grep -rn "fetchFrom"
+--include="*.go" pkg cmd` and `grep -rn "ErrTooBig" --include="*.go" pkg cmd` both return
+nothing — and the three that do exist are `declineFetch` (suggests a value read out of
+`ConnectedPeers()`), its own bare `&NotHeldError{}`, and `relayleg.fetchError` (a frame
+field already gated to 64 lowercase hex). So the guard would compare a 64-hex id against
+the 19-character literal `"allowance-exhausted"`, unfalsifiably, while teaching the next
+reader that a reason token is legal inside a `PeerID` — a worse contract than the one it
+protects, for a log signal whose behavioural cost the reviewer itself conceded is nil (a
+junk suggestion costs no hop and is skipped). If a prose-parsing producer is ever added,
+the fix belongs on its side of the line. Recorded because this is the **second** invented
+anchor from that source in this ticket's lifetime — the first was `fetchFrom`/
+`fetchFromAny`/`store.accept`, also grepped, also absent — and a "verified, one line"
+finding from a reviewer is exactly as unverifiable as one from a subagent.
+
+### The fabric test's third assertion was a vacuous zero
+
+`TestPeerSignalFabricPScoping` reads `#p=nils` on the *dialer's* hub and expects zero, but
+its only positive control — an unfiltered watcher — sat on the other hub, and the
+re-publish loop keyed on that one alone. So `atHome == 0` could have meant "that hub got
+nothing yet", which is the exact shape this test exists to avoid, relocated rather than
+fixed. Now there is a `#p=ivo` watcher on both hubs, the publish loop waits for **both**
+controls, and the guard prints both counts. Measured, after:
+
+```
+21008 on the stranger's hub: unfiltered=1 #p=ivo=1 #p=nils=0
+21008 on the dialer's hub:   #p=ivo=1     #p=nils=0
+```
+
+Mutation: addressing the offer to the stranger instead of the addressee fails at the new
+guard — `unfiltered on the stranger's hub=5, #p=ivo on the dialer's hub=0` — after five
+re-authored publishes, so the zeros below it would never have been read.
+
+### Added to the 04d list
+
+- **The accept hook.** Nothing hands an inbound peer session to `PeerManager.Register`,
+  so the plane is dial-out only from the fetcher's point of view. One hook, one test that
+  a peer who dialled us is fetchable.
+- **`PeerServe` snapshots its four arguments** into one `DirectServer` at construction, so
+  a root that builds the `PeerManager` *after* calling `PeerServe` gets `Peers == nil`
+  forever and every not-held answer silently carries no suggestion. Ordering bug, one
+  line, invisible on the wire — assert `Dialables`-shaped output at the seam instead.
+- **`RegisterDialer(nil)` panics** on `d.Transport()`, which is why `Leg.PeerDialer()`
+  returns a nil interface rather than a failing dialer; the nil check at the call site is
+  load-bearing, not stylistic.
+- **A `Dialables()` entry with the zero `Transport` is unreachable with no hop, no error
+  and no log** (`CanDial` pre-filters it in both the fetcher and `Known`), which looks
+  like a direct tier that never engaged. 04d's wiring assertion should be
+  `peers.CanDial(network.TransportWebRTC)` after registration.
+- **1 MiB transport ceiling vs the ticket-05 window**: `maxAskBytes = 1 << 20`, so an event
+  between 1 MiB and the policy's cap is servable by policy and refused by transport with
+  `unavailable` — bounded by `MaxHops`, not a bug, but the reason a large event may never
+  arrive direct.
+- **A session whose death surfaces as a deadline is never evicted**: `Ask`'s timeout arm
+  returns `context.Cause(ctx)`, `fetchError` passes it through, and `visit` returns
+  without `Disconnect` — so an ICE blackhole after connect costs one hop per fetch forever
+  rather than once. Judgement unchanged; the cost is now written down.
+- The reservation-refund ordering inside `answerAsk` (`defer rc.Close()` sits *above* the
+  `size > maxAskBytes` check, so the too-big refusal refunds what `ServeFetch` reserved —
+  an ordering dependency two lines from a bug that would charge a stranger a full event
+  for refusing them). Worth a test in 04d; it is rtc-internal and nothing covers it today.
+
+### Follow-up suite status
+
+`go test ./pkg/rtc/ ./pkg/rtc/relayleg/ ./pkg/v3/network/` all ok (4.21 s / 0.02 s / 4.27
+s), 19 top-level tests in `relayleg` (two new, one renamed); `go vet ./pkg/rtc/relayleg/
+./pkg/hyfsim/` clean; `gofmt -l` empty on every file this follow-up touched. The fabric
+test passes with its new controls, and three mutation runs (peer-plane `Close` removed,
+suggestion restored into the reason, offer re-addressed) each failed on the assertion named
+above. `go test ./pkg/hyfsim/` in full also passed (75.0 s) with the new controls in — that
+is this follow-up's only whole-package figure, and it is still not a whole-*tree* one: the
+concurrent session editing `pkg/hyfsim` and `cmd/hyfae_ffi` is live, so a `./...` result
+belongs to neither change.

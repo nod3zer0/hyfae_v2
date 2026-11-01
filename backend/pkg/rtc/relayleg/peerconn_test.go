@@ -1,6 +1,7 @@
 package relayleg
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -106,16 +107,14 @@ func TestPeerDialerIsAbsentRatherThanFailing(t *testing.T) {
 	}
 }
 
-// TestPeerDialerNeverConsultsTheAddr is the half of the empty-Addr rule that needs no
-// live session: a leg with no peer plane must report the missing plane even when the
-// addr carries a plausible dial target, because an implementation that reached for
-// addr.Addr would have a string to try here and would try it.
-//
-// The positive half — a dial that SUCCEEDS with a stale Addr present, and one that
-// succeeds with the documented empty Addr — needs a session, so it belongs to the
-// fabric proof where two legs stand. Naming it here rather than leaving it out: this
-// change ships the adapter with its error table tested and its success path untested.
-func TestPeerDialerNeverConsultsTheAddr(t *testing.T) {
+// TestPeerDialerReportsAMissingPlane states what this fixture can prove, which is less
+// than it used to claim. The comment here once argued that a dialer reaching for
+// addr.Addr "would have a string to try here and would try it" — it would not: dialPeer
+// returns ErrNoPeerPlane before any field of the addr is read, so an implementation
+// dialling the address fails here for the wrong reason and this test still passes. The
+// proof that the pubkey is the rendezvous is TestPeerDialerStandsAUsableSession, which
+// dials a real peer with a decoy address in the same addr.
+func TestPeerDialerReportsAMissingPlane(t *testing.T) {
 	d := peerDialer{l: &Leg{}}
 	_, err := d.Dial(network.PeerAddr{
 		Peer:      "aabbcc",
@@ -126,14 +125,65 @@ func TestPeerDialerNeverConsultsTheAddr(t *testing.T) {
 		t.Fatalf("want ErrNoPeerPlane, got %v", err)
 	}
 
-	// An empty peer is a caller bug with nothing upstream catching it —
-	// PeerManager hands the addr over verbatim and CanDial checks only the transport —
-	// so it has to be refused here rather than dialled as "".
+	// An empty peer is a caller bug with nothing upstream catching it — PeerManager hands
+	// the addr over verbatim and CanDial checks only the transport — so it is refused here
+	// rather than dialled as "". Stated plainly, because the assertion is weaker than it
+	// looks: rtc.PeerService.Dial refuses an empty pubkey too, so deleting this check would
+	// move the refusal one layer down rather than making this line fail. What is pinned is
+	// the outcome, not which layer produced it.
 	if _, err := d.Dial(network.PeerAddr{Transport: network.TransportWebRTC}); err == nil {
 		t.Fatal("a dial naming no peer was accepted")
 	}
 
 	if got := d.Transport(); got != network.TransportWebRTC {
 		t.Fatalf("transport = %v, want the relay-signaled peer path", got)
+	}
+}
+
+// TestPeerDialerStandsAUsableSession is the success path the adapter shipped without: the
+// dial, the fetch over the session it opened, and the answer this plane owes a caller
+// that asks it to push a note.
+//
+// The address in the addr is a decoy on purpose. This transport's rendezvous is the
+// pubkey — a WebRTC peer is reached by publishing signaling addressed to a key, not by
+// dialling a host — and a stale address carried in from another transport's bookkeeping
+// is a real thing that arrives at a dialer, so reaching the peer with that string present
+// proves Dial did not need it. What it cannot prove is that the address is never opened:
+// a dialer that tried the address AND the pubkey would pass this as well. That would show
+// up in the shape of the dial, not in its outcome, which is why the sentence here says so
+// instead of claiming the stronger thing.
+func TestPeerDialerStandsAUsableSession(t *testing.T) {
+	const id = "5555555555555555555555555555555555555555555555555555555555555555"
+	body := []byte(`{"id":"` + id + `","content":"served over a data channel"}`)
+	dialer, _ := dialPair(t, body)
+
+	conn, err := peerDialer{l: dialer}.Dial(network.PeerAddr{
+		Peer:      legOther,
+		Transport: network.TransportWebRTC,
+		Addr:      "/ip4/203.0.113.9/tcp/4001", // somebody else's bookkeeping
+	})
+	if err != nil {
+		t.Fatalf("a dial naming a reachable peer failed: %v", err)
+	}
+	if conn.Peer() != network.PeerID(legOther) {
+		t.Fatalf("Peer() = %q, want the key the pool files this session under", conn.Peer())
+	}
+
+	rc, err := conn.Fetch(id)
+	if err != nil {
+		t.Fatalf("fetch over the session the dialer opened: %v", err)
+	}
+	got, rerr := io.ReadAll(rc)
+	rc.Close()
+	if rerr != nil || !bytes.Equal(got, body) {
+		t.Fatalf("got %q (%v), want the peer's bytes verbatim", got, rerr)
+	}
+
+	// The leg this plane does not have, asserted rather than left to a doc comment: a
+	// caller that believed a note had been handed over is worse off than one told the
+	// rung is missing, and the fetcher's rules about what to retry turn on that
+	// difference.
+	if err := conn.Deliver([]network.Note{{ID: id}}); !errors.Is(err, ErrNoDirectDelivery) {
+		t.Fatalf("Deliver = %v, want the stated absence", err)
 	}
 }

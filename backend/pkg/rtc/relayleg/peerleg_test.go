@@ -1,9 +1,11 @@
 package relayleg
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -26,47 +28,144 @@ const (
 // them before it subscribes — and the subscription is simply absent. What is under test
 // here is which service a note is handed to, which happens after that choice.
 func standLeg(withPeerPlane bool) *Leg {
+	return standLegAs(legSelf, nil, withPeerPlane)
+}
+
+// standLegAs is standLeg with the two things a two-leg test has to vary: the pubkey this
+// leg answers to, and what its peer plane serves. The pubkeys have to differ, and not
+// for tidiness — PeerService.Ingest discards a signal whose From is its own identity, so
+// a pair sharing one would each read the other's offer as an echo of itself.
+//
+// The context is a real cancellable one rather than the background one standLeg used to
+// hand out: Leg.cancel is what bounds a handshake in flight and refuses a dial attempted
+// after Stop, and a helper that stubbed it to a no-op would leave both of those paths
+// looking tested while nothing could fail them.
+func standLegAs(self string, ask rtc.PeerAsk, withPeerPlane bool) *Leg {
 	cfg := rtc.Config{LoopbackOnlyICE: true}
+	ctx, cancel := context.WithCancel(context.Background())
 	l := &Leg{
 		out: make(chan rtc.Signal, signalBuffer),
 		// The pumps' stop signal, because Stop closes it. A leg built without one
 		// panics there — which is the same reason Stand makes it before anything can
 		// call Stop.
 		stopCh: make(chan struct{}),
-		ctx:    context.Background(),
-		cancel: func() {},
+		ctx:    ctx,
+		cancel: cancel,
 	}
-	l.mgr = rtc.New(cfg, func() string { return legSelf },
+	l.mgr = rtc.New(cfg, func() string { return self },
 		func(context.Context, string) (io.ReadCloser, int64, error) {
 			return nil, 0, errors.New("test leg serves no blobs")
 		}, l.out)
 	if withPeerPlane {
 		l.peerOut = make(chan rtc.Signal, signalBuffer)
-		l.peers = rtc.NewPeerService(cfg, func() string { return legSelf }, nil, l.peerOut)
+		l.peers = rtc.NewPeerService(cfg, func() string { return self }, ask, l.peerOut)
 	}
 	return l
 }
 
-// TestPeerLegCancelsItsContext is the shutdown asymmetry in one assertion. A blob
-// session ends inside ServeTTL or FetchCap, so Stop can leave in-flight transfers to
-// their own deadlines; a peer session we dialled has no deadline at all, because
-// outliving its first ask is its whole purpose. So the leg owns a context whose death
-// is the only thing that ends those sessions, and Stop must kill it — a leg that
-// stopped quietly would keep pion engines and their UDP sockets alive in a node that no
-// longer has ears to answer them.
+// dialPair stands two legs whose peer planes speak to each other directly, each leg's
+// outbound channel fed into the other's Ingest. That is all the wire between them needs
+// to be, and dropping the relay is what makes the pair a unit test: pkg/rtc/peer_test.go
+// ferries two services exactly this way, and what this package wraps around them is the
+// leg — the dialer, the adapter and the teardown — none of which exists inside pkg/rtc.
+//
+// The served bytes are what the second leg answers an ask with; nil makes it refuse with
+// the code a miss carries, which is the fetch-and-never-serve posture.
+func dialPair(t *testing.T, served []byte) (dialer, server *Leg) {
+	t.Helper()
+	if runtime.GOOS == "js" {
+		t.Skip("pion's js shim drives the browser's RTCPeerConnection and Node has none; " +
+			"wasmtest runs this package's logic minus real sessions on purpose")
+	}
+	ask := func(context.Context, string, string) (io.ReadCloser, int64, error) {
+		if served == nil {
+			return nil, 0, &rtc.Refusal{Code: rtc.RefusalNotHeld, Reason: "not held here"}
+		}
+		return io.NopCloser(bytes.NewReader(served)), int64(len(served)), nil
+	}
+	dialer, server = standLegAs(legSelf, nil, true), standLegAs(legOther, ask, true)
+	t.Cleanup(func() {
+		dialer.Stop()
+		server.Stop()
+	})
+	go ferry(dialer, server)
+	go ferry(server, dialer)
+	return dialer, server
+}
+
+// ferry is one direction of the pair's wire: emitted signals in, Ingest on the far side.
+// It leaves on the leg's own stop signal, which is the signal the real pump leaves on, so
+// a leg that stops takes its wire down with it instead of stranding a goroutine.
+func ferry(from, to *Leg) {
+	for {
+		select {
+		case s := <-from.peerOut:
+			to.peers.Ingest(s)
+		case <-from.stopCh:
+			return
+		}
+	}
+}
+
+// TestPeerLegCancelsItsContext says what the leg's context is for, which is narrower
+// than it first looks. A blob session ends inside ServeTTL or FetchCap, so Stop can
+// leave in-flight transfers to their own deadlines; a peer session has no such bound, and
+// the thing that ends one that already connected is PeerService.Close — asserted on a live
+// session in TestLegStopEndsADialerOpenedSession, not here. What the context carries is
+// the half a pool close cannot reach: a handshake still in flight when Stop runs dies with
+// the leg, and a dial attempted afterwards fails at once instead of standing a session on
+// a node that has stopped listening. Stop must kill it, and must do so once.
 func TestPeerLegCancelsItsContext(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
 	l := standLeg(true)
-	l.ctx, l.cancel = ctx, cancel
+	ctx := l.ctx
 
 	l.Stop()
 	select {
 	case <-ctx.Done():
 	case <-time.After(time.Second):
-		t.Fatal("Stop did not cancel the leg context, so sessions outlive the leg")
+		t.Fatal("Stop did not cancel the leg context, so a handshake in flight outlives the leg")
 	}
 	l.Stop() // idempotent: a second cancel would panic, a second close would too
+}
+
+// TestLegStopEndsADialerOpenedSession is the teardown claim made where it can fail. It
+// failed to be testable for a while, and the reason is worth keeping: a leg built by the
+// plain helper holds no session, and an assertion about a context being cancelled stays
+// green while every pion engine in the node leaks. So this one dials for real, stops the
+// leg, and asks the session — through the adapter the fetcher would use — whether it is
+// dead. Delete the PeerService.Close call from Stop and this is the test that goes red;
+// the leg's context would still cancel, and would still end nothing, because Dial
+// registers a session in the plane before its handshake completes and Close retires
+// everything registered there.
+func TestLegStopEndsADialerOpenedSession(t *testing.T) {
+	const id = "4444444444444444444444444444444444444444444444444444444444444444"
+	body := []byte(`{"id":"` + id + `"}`)
+	dialer, _ := dialPair(t, body)
+
+	conn, err := peerDialer{l: dialer}.Dial(network.PeerAddr{
+		Peer:      legOther,
+		Transport: network.TransportWebRTC,
+	})
+	if err != nil {
+		t.Fatalf("the pair did not dial: %v", err)
+	}
+
+	dialer.Stop()
+	if _, err := conn.Fetch(id); !errors.Is(err, network.ErrSessionGone) {
+		t.Fatalf("a session that outlived its leg answered %v — Stop must end it through the "+
+			"peer plane, or a stopped node keeps pion engines and their UDP sockets alive", err)
+	}
+
+	// The context's own job, stated as the failure it prevents: a dial attempted after
+	// Stop would otherwise complete a handshake into a node that has cancelled its own
+	// leg and has nothing left to answer with.
+	stopped := peerDialer{l: dialer}
+	if _, err := stopped.Dial(network.PeerAddr{
+		Peer:      legOther,
+		Transport: network.TransportWebRTC,
+	}); err == nil {
+		t.Fatal("a dial attempted after Stop stood a session on a leg that has stopped")
+	}
 }
 
 func TestSubscriptionKindsIsolatesThePeerPlane(t *testing.T) {

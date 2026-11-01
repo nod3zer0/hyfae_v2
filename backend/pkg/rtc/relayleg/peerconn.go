@@ -6,7 +6,8 @@ package relayleg
 // knowing that the candidates it is dialling speak hyfae-media/1 frames over a
 // relay-signaled data channel.
 //
-// This is the only file in the tree allowed to know both vocabularies at once, and
+// This file and peerserve.go are the two places in the tree allowed to know both
+// vocabularies at once — one per direction — and
 // its whole job is translation in two directions: an rtc session's refusal becomes
 // the network error whose TYPE the fetcher branches on, and a network session death
 // becomes the one sentinel the pool is allowed to evict on. Everything else passes
@@ -60,11 +61,15 @@ type peerDialer struct{ l *Leg }
 // simply does not dial peers. The check and the flag that turned the plane on are
 // the same condition, seen from two ends.
 //
-// The returned dialer lives as long as the leg: sessions it opens are children of
-// the leg's context, so Leg.Stop tears them down. That is not a courtesy — a peer
-// session we dialled has no ServeTTL or FetchCap of its own (outliving its first
-// ask is its purpose), so without a parent to cancel, a stopped leg would keep
-// pion engines and their UDP sockets alive in a node that no longer has ears.
+// The returned dialer lives as long as the leg, and so do the sessions it opens:
+// Leg.Stop closes the peer plane, which closes everything it holds — dialer-opened
+// sessions included, because Dial registers a session before its handshake finishes.
+// That close is not a courtesy. A peer session we dialled has no ServeTTL or
+// FetchCap of its own (outliving its first ask is its purpose), so with no explicit
+// teardown a stopped leg would keep pion engines and their UDP sockets alive in a
+// node that no longer has ears. The leg's own context covers what the pool close
+// cannot reach: a handshake still in flight when Stop runs, and any dial attempted
+// afterwards (see Leg.ctx).
 func (l *Leg) PeerDialer() network.PeerDialer {
 	l.mu.Lock()
 	peers := l.peers
@@ -109,9 +114,17 @@ func (d peerDialer) Dial(addr network.PeerAddr) (network.PeerConn, error) {
 // peerConn is one rtc session as the pool sees it.
 type peerConn struct{ sess *rtc.PeerSession }
 
-// Peer reports whose session this is — the key PeerManager pools it under, which
-// is what makes a session accepted from an inbound offer findable by a later
-// Connected(peer) instead of being dialled a second time.
+// Peer reports whose session this is — the key PeerManager pools it under.
+//
+// Read the tense carefully: a session accepted from an inbound offer becomes
+// findable by a later Connected(peer) only ONCE the composition root has handed it
+// to PeerManager.Register, and nothing in this tree calls that yet (not even for the
+// relay plane — Register has no non-test caller anywhere). Until it does, a peer who
+// dialled US is absent from both of the selector's queues, so our own fetches never
+// think to ask them; re-dialling them at least costs no second handshake, because
+// PeerService.Dial hands back the session that already exists. The accept hook that
+// closes that gap is on the composition list in the ticket, not a capability of this
+// method.
 func (c *peerConn) Peer() network.PeerID { return network.PeerID(c.sess.Peer()) }
 
 // Fetch pulls the event named by id and hands back its bytes.

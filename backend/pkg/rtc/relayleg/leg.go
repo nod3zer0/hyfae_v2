@@ -108,11 +108,13 @@ type Leg struct {
 	peers   *rtc.PeerService
 	peerOut chan rtc.Signal
 
-	// ctx is the leg's own, cancelled by Stop. Peer sessions need it because
-	// network.PeerDialer.Dial takes no context and a peer session has no deadline
-	// of its own, so this is the only thing that can end one on the node's behalf
-	// (see peerDialer). Blob sessions do not use it: each is bounded by
-	// FetchCap/ServeTTL already.
+	// ctx is the leg's own, cancelled by Stop, and its job is the handshake rather
+	// than the session: network.PeerDialer.Dial takes no context, so this is what
+	// bounds a dial in flight and makes one attempted after Stop fail at once
+	// instead of standing up a session on a leg that has stopped listening. It is
+	// NOT what ends a session that already connected — those are the peer plane's
+	// to retire, and Stop closes them through PeerService.Close (see Stop). Blob
+	// sessions do not use it: each is bounded by FetchCap/ServeTTL already.
 	ctx    context.Context
 	cancel context.CancelFunc
 
@@ -407,8 +409,14 @@ func (l *Leg) Stop() {
 	if peers != nil {
 		_ = peers.Close()
 	}
-	// Sessions the dialer opened are not the peer plane's to retire on their own, so
-	// the leg's context is what ends them (see Leg.ctx).
+	// The cancel above is not what ended those sessions. Close is, and it ends the
+	// dialer's sessions too: PeerService.Dial registers a session before its
+	// handshake completes, so a session is in that pool from the moment it is
+	// dialled — including one whose answer never arrives, whose <-done arm returns
+	// the same way. What the context still does is narrower and worth its bytes: a
+	// handshake in flight at this instant dies with the leg rather than completing
+	// into a node that has stopped listening, and a dial attempted from now on
+	// fails immediately instead of earning a session nothing will ever signal.
 	l.cancel()
 }
 

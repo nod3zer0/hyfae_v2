@@ -18,25 +18,36 @@ func TestRefusalOfIsTheWholeMapping(t *testing.T) {
 	const peer = "b0b1c2d3e4f5061728394a5b6c7d8e9f0123456789abcdef0123456789abcdef"
 
 	cases := []struct {
-		name        string
-		in          error
-		wantCode    string
-		wantSuggest string
-		wantReason  string
+		name string
+		in   error
+		// wantNoReason is the inverse assertion: a string that must NOT appear. It
+		// exists for the not-held cases, where the suggested pubkey has exactly one
+		// place to travel (the field) and printing it in the reason as well would ship
+		// it twice — the reasoning Refusal.Error() already applies to the same key.
+		wantNoReason string
+		wantCode     string
+		wantSuggest  string
+		wantReason   string
 	}{
 		{
 			name:     "a decline with nobody to name",
 			in:       &network.NotHeldError{},
 			wantCode: rtc.RefusalNotHeld,
-			// The peer's own sentence, so a screen shows a reason and not a code alone.
-			wantReason: "does not hold",
+			// A sentence, not the error's own text: what this plane states is the fact,
+			// and the key that names a peer has a field of its own.
+			wantReason:   "does not hold",
+			wantNoReason: peer,
 		},
 		{
 			name:        "a decline that names someone",
 			in:          &network.NotHeldError{Suggest: network.PeerID(peer)},
 			wantCode:    rtc.RefusalNotHeld,
 			wantSuggest: peer,
-			wantReason:  "suggests",
+			// The name travels in the field and nowhere else: notHeld.Error() ends with
+			// "suggests <hex>", and the fetcher on the other end reads Suggest and drops
+			// the reason, so prose there is a duplicate nobody parses.
+			wantReason:   "does not hold",
+			wantNoReason: peer,
 		},
 		{
 			name:     "a policy refusal carries its verdict and its cause",
@@ -67,6 +78,10 @@ func TestRefusalOfIsTheWholeMapping(t *testing.T) {
 			}
 			if !strings.Contains(refusal.Reason, tc.wantReason) {
 				t.Fatalf("reason = %q, want it to carry %q", refusal.Reason, tc.wantReason)
+			}
+			if tc.wantNoReason != "" && strings.Contains(refusal.Reason, tc.wantNoReason) {
+				t.Fatalf("reason = %q names the suggested peer as prose as well as in the field: %q",
+					refusal.Reason, tc.wantNoReason)
 			}
 		})
 	}
