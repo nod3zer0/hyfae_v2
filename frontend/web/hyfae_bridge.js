@@ -290,6 +290,15 @@ function postNip07Reply(w, id, ok, value) {
   w.postMessage({ t: "nip07res", id: id, ok: ok, value: value });
 }
 
+// The one failure nip07Call cannot produce itself: window.nostr was
+// gone when the ask arrived. Answers like any failed op — the parked
+// goroutine settles with the reason instead of hanging until the op
+// timeout (live-app-fixes ticket 09: an undefined helper threw inside
+// the handler and the settle never happened).
+function postNip07Error(w, id, message) {
+  postNip07Reply(w, id, false, message);
+}
+
 async function nip07Call(op, params) {
   switch (op) {
     case "signEvent":

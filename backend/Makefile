@@ -66,6 +66,10 @@ wasm:
 # binary on the host and dies with "exec format error" on this
 # toolchain.
 WASMTEST_PKGS = ./pkg/blobfile ./pkg/rtc ./pkg/v3/modules/media
+# cmd/hyfae_ffi mixes native-only engine tests with js-only bridge
+# tests, so it joins with a -run filter instead of the whole package
+# (the store's sqlite refuses every fs op under wasm; the signer tests
+# touch no store).
 wasmtest:
 	@mkdir -p build/wasmtest
 	@for pkg in $(WASMTEST_PKGS); do \
@@ -74,6 +78,9 @@ wasmtest:
 		GOOS=js GOARCH=wasm go test -tags nop2p -c -o build/wasmtest/$$name.wasm $$pkg || exit 1; \
 		node $$(go env GOROOT)/lib/wasm/wasm_exec_node.js build/wasmtest/$$name.wasm || exit 1; \
 	done
+	@echo "== js test ./cmd/hyfae_ffi (extension signer only)"
+	@GOOS=js GOARCH=wasm go test -tags nop2p -c -o build/wasmtest/_cmd_hyfae_ffi.wasm ./cmd/hyfae_ffi || exit 1
+	@node $$(go env GOROOT)/lib/wasm/wasm_exec_node.js build/wasmtest/_cmd_hyfae_ffi.wasm -test.run '^TestExtensionSigner' || exit 1
 
 # === Docs ===
 

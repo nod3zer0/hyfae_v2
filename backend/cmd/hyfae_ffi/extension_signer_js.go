@@ -7,16 +7,20 @@
 // The bridge protocol the worker and main thread speak (see
 // web/hyfae_worker.js and web/hyfae_bridge.js):
 //
-//	main -> worker: {t:"nip07req", id, op, event|pub|text|peer}
-//	worker -> main: resolved through the global this file installs
+//	main -> worker: {t:"nip07res", id, ok, value}
+//
+// and the one rule this side owns (live-app-fixes ticket 09): a
+// Promise resolver keeps ONLY its first argument, so the [ok, value]
+// pair crosses as one array built here in settleRequest — the worker
+// hands three values to the bridge, never the Promise directly.
 //
 // This file owns the Go half: a global JS object (hyfaeNip07Bridge)
-// with two functions the worker calls — request(op, params), returning
-// a Promise, and the worker's own reply plumbing that resolves it. The
-// blocking conversion (Promise -> Go return) is the standard
-// syscall/js pattern: a goroutine parks on a channel while the JS event
-// loop — free, because engine requests run on their own goroutines —
-// drives the round trip to the main thread.
+// with two functions the external world calls — request(op, params),
+// returning a Promise, and settleRequest(id, ok, value), which
+// resolves it with the pair. The blocking conversion (Promise -> Go
+// return) is the standard syscall/js pattern: a goroutine parks on a
+// channel while the JS event loop — free, because engine requests run
+// on their own goroutines — drives the round trip to the main thread.
 package main
 
 import (
@@ -67,14 +71,42 @@ func nip07Request(op string, params map[string]string) (string, error) {
 	promise := bridge.Call("request", js.ValueOf(op), js.ValueOf(string(raw)))
 
 	resultCh := make(chan js.Value, 1)
-	var settle js.Func
-	settle = js.FuncOf(func(_ js.Value, args []js.Value) any {
-		// resolve and reject settle the same way: a [ok, value] pair.
-		resultCh <- js.Global().Get("Array").New(js.ValueOf(len(args) == 1), js.ValueOf(argString(args)))
-		settle.Release()
+	var settled bool
+	var onResolve, onReject js.Func
+	settleOnce := func(v js.Value) {
+		// One ask, one answer: the worker resolves each id exactly
+		// once, but a stray double-settle must not write a closed
+		// channel or leak a second reader onto the parked goroutine.
+		if settled {
+			return
+		}
+		settled = true
+		onResolve.Release()
+		onReject.Release()
+		resultCh <- v
+	}
+	onResolve = js.FuncOf(func(_ js.Value, args []js.Value) any {
+		if len(args) == 0 {
+			settleOnce(errorPair("empty settle reply"))
+			return nil
+		}
+		// resolve(pair): the Promise's first argument IS the
+		// settlement (the pair rule in the package header).
+		settleOnce(args[0])
 		return nil
 	})
-	promise.Call("then", settle, settle)
+	onReject = js.FuncOf(func(_ js.Value, args []js.Value) any {
+		// The bridge itself never rejects, so this fires only when a
+		// promise rejection reached us from elsewhere — still the
+		// ask's answer, failed loudly with what the rejection said.
+		msg := ""
+		if len(args) > 0 {
+			msg = args[0].String()
+		}
+		settleOnce(errorPair("rejected: " + msg))
+		return nil
+	})
+	promise.Call("then", onResolve, onReject)
 
 	result := <-resultCh
 	if !result.Index(0).Bool() {
@@ -83,13 +115,11 @@ func nip07Request(op string, params map[string]string) (string, error) {
 	return result.Index(1).String(), nil
 }
 
-func argString(args []js.Value) string {
-	if len(args) == 0 {
-		return ""
-	}
-	// The value can be an Error (reject) or a plain string (resolve);
-	// String() renders both honestly.
-	return args[0].String()
+// errorPair builds the [ok, value] settlement a failed ask reports
+// through, so every unhappy path answers the parked caller instead of
+// silently hanging it.
+func errorPair(msg string) js.Value {
+	return js.Global().Get("Array").New(js.ValueOf(false), js.ValueOf(msg))
 }
 
 func (s *extensionSigner) Sign(evt *nostr.Event) error {
@@ -105,10 +135,24 @@ func (s *extensionSigner) Sign(evt *nostr.Event) error {
 	}
 	var fresh nostr.Event
 	if err := json.Unmarshal([]byte(signed), &fresh); err != nil {
-		return fmt.Errorf("extension identity: unmarshal signed event: %w", err)
+		// Name what actually crossed: "invalid character '<'" alone
+		// left the 2026-11-01 report un-diagnosable (live-app-fixes
+		// ticket 09). A bounded prefix is an operator diagnostic, not
+		// a secret — a signed event carries no secret material.
+		return fmt.Errorf("extension identity: unmarshal signed event: %w: %q", err, payloadPreview(signed))
 	}
 	*evt = fresh
 	return nil
+}
+
+// payloadPreview bounds a received payload for an error string —
+// enough characters to name what crossed, never the whole wire blob.
+func payloadPreview(s string) string {
+	const max = 120
+	if len(s) > max {
+		return s[:max] + "..."
+	}
+	return s
 }
 
 func (s *extensionSigner) Encrypt(otherPub, plaintext string) (string, error) {
@@ -120,11 +164,10 @@ func (s *extensionSigner) Decrypt(otherPub, ciphertext string) (string, error) {
 }
 
 // installNip07Bridge installs the global the worker talks to: request()
-// returns a Promise the worker resolves after the window.nostr round
-// trip. The worker passes a reply function (the global's setResolver is
-// how the worker registers its per-request resolver) — the shape is kept
-// minimal: one pending map, one resolver the worker replaces per
-// request id.
+// returns a Promise the bridge resolves after the window.nostr round
+// trip, and settleRequest() is where the reply lands. The shape is kept
+// minimal: one pending map holding each request's Promise resolver,
+// which settleRequest invokes once per request id.
 //
 // The mutex/atomic dance is deliberately simple: extension-identity
 // sessions have at most one engine, but signing can be concurrent
@@ -143,7 +186,8 @@ func installNip07Bridge() {
 		id := nextID.Add(1)
 
 		handler := js.FuncOf(func(_ js.Value, hArgs []js.Value) any {
-			// resolve(ok: bool, value: string): the Promise's executor.
+			// The Promise's executor captures resolve: the worker's
+			// settleRequest(id, ok, value) funnels through it.
 			resolveFn := hArgs[0]
 			resolversMu.Lock()
 			resolvers[id] = resolveFn
@@ -160,13 +204,34 @@ func installNip07Bridge() {
 		return promise
 	}))
 	bridge.Set("settleRequest", js.FuncOf(func(_ js.Value, args []js.Value) any {
+		if len(args) == 0 {
+			return nil
+		}
+		// The pair rule from the package header: the Promise resolver
+		// keeps only its first argument, so ok and value cross as ONE
+		// array. Before ticket 09 this invoked resolve(ok, value),
+		// quietly dropping the extension's answer and handing every
+		// signEvent the string "true" — a malformed settle must fail
+		// the ask loudly, never hang the parked goroutine.
+		if len(args) < 3 {
+			id := int64(args[0].Float())
+			resolversMu.Lock()
+			resolveFn, ok := resolvers[id]
+			delete(resolvers, id)
+			resolversMu.Unlock()
+			if ok {
+				resolveFn.Invoke(errorPair(fmt.Sprintf("settle reply carried %d arg(s), want id, ok, value", len(args))))
+			}
+			return nil
+		}
 		id := int64(args[0].Float())
 		resolversMu.Lock()
 		resolveFn, ok := resolvers[id]
 		delete(resolvers, id)
 		resolversMu.Unlock()
 		if ok {
-			resolveFn.Invoke(args[1], args[2])
+			pair := js.Global().Get("Array").New(args[1], args[2])
+			resolveFn.Invoke(pair)
 		}
 		return nil
 	}))

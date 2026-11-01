@@ -1,6 +1,6 @@
 # 09: NIP-07 extension signing broken end-to-end (post create + rating)
 
-Status: open
+Status: landed 2026-11-02 (closeout below)
 Blocked by: none
 Reported: 2026-11-01 live wasm session:
 `rating: sign: extension identity: unmarshal signed event: invalid
@@ -70,6 +70,48 @@ Three defects in the worker<->Go settle protocol, all in
   argument (array of two) — covered where bridge JS has any coverage;
   at minimum a shape assertion in the ticket's test file for the reply
   construction.
+
+## Closeout (landed 2026-11-02)
+
+All three defects fixed, plus the open test-bed question answered:
+
+- **settleRequest** (`extension_signer_js.go`) now assembles the
+  `[ok, value]` array in JS before invoking the Promise resolver (the
+  multi-arg Invoke silently dropped the value — a Promise resolver
+  keeps its first argument, always). A settle arriving short (id but
+  no ok/value) fails its own ask loudly with the arity in the message,
+  so the worker's half of the contract breaks into an error string,
+  never back into a hang.
+- **nip07Request** got a real onResolve/onReject pair: resolve passes
+  the pair through, reject fails the ask with the rejection's text
+  (`errorPair` helper; a stray double-settle is a no-op, defensive).
+  `argString` is gone.
+- **postNip07Error** (`hyfae_bridge.js`) is defined as the missing-
+  window.nostr branch's named reply, `{ok:false, value}` — that
+  handler threw on an undefined identifier before, parking every ask.
+- **The error names its payload**: unmarshal failure now carries a
+  120-byte prefix of what actually crossed. The next "invalid
+  character" report explains itself.
+- **Comments de-duplicated**: the pair rule is stated once per side —
+  the Go file header owns the Promise-resolver semantics, the worker's
+  comment states its own message shape and defers the rest.
+- **The test bed DID exist after all**: `make wasmtest` (node +
+  wasm_exec_node.js, the blobfile/rtc/media enrollment). `./cmd/
+  hyfae_ffi` is enrolled with a `-run '^TestExtensionSigner'` filter
+  because the rest of that main package's tests are native-only
+  (sqlite refuses fs ops under wasm — recorded in the Makefile, not
+  discovered per run). Five tests in `extension_signer_js_test.go`:
+  round trip through the REAL bridge's settleRequest proving the value
+  crosses, reject naming the reason, malformed value naming its
+  prefix, malformed arity failing loudly, Encrypt round trip. All
+  green; `node --check` on both JS files green; the native package
+  suite green.
+- **Honest residue**: the observed `invalid character '<'` is still
+  not fully explained by the dropped-value reading (that one pins the
+  string to "true", whose first byte is 't'). The pair-protocol bug is
+  fixed-proof; whatever produced '<' will now self-report via the
+  payload-prefix error on the next repro. That gap stands recorded
+  here rather than smoothed over.
 
 ## Out of scope
 

@@ -187,8 +187,10 @@ function flushSlotProfile() {
 // at startup — which parks the calling goroutine on a Promise and hands
 // the request here. window.nostr lives on the main thread, not in a
 // Worker, so the request crosses realms by postMessage and the reply
-// comes back through the bridge's settleRequest, resolving the parked
-// goroutine. Ids are Go-side; this side routes only.
+// comes back as {t:"nip07res", id, ok, value}, fed verbatim into the
+// bridge's settleRequest — the bridge owns the Promise pairing (a
+// resolver keeps only its first argument; live-app-fixes ticket 09).
+// Ids are Go-side; this side routes only.
 self.hyfaeNip07Out = (id, op, params) => {
   postMessage({ t: "nip07req", id: id, op: op, params: params });
 };
