@@ -89,8 +89,6 @@ Every run below is the line it guards mutated, then restored.
 
 **Two runs that did not fail, which is the part worth keeping.**
 
-**Two runs that did not fail, which is the part worth keeping.**
-
 1. Deleting `ownPeerCapability`'s own `NormalizeListen` call changes nothing:
    `ToNote` normalizes on the way to the payload, so the published length is capped
    either way. The cap therefore has one owner (`NormalizeListen`) and the
@@ -133,6 +131,72 @@ address is not "filtered out as unknown", it is silently treated as a WSS addres
 that no peer dialer has registered), and `SetPeerCapability`'s monotonic check
 compares stamps, not a `known` flag.
 
+## The user-facing half (2026-11-01)
+
+The announcement now reaches the person holding the phone. A post card whose
+author announced running hyfae wears a 13px hub glyph beside the nickname —
+**positive-only**: absence of the glyph claims nothing, there is no negative
+form, and the meaning is repeated in words on the glyph's tooltip and
+semantics label (the doctrine's rule that meaning never rides on a small dot
+alone). Node Status gains a **Peer Plane** section listing the same book, one
+row per peer with the announced relays *in the peer's own published order*
+(relay 0 is the peer's top pick; re-sorting would silently replace somebody
+else's ranking), the kind-0 name as enrichment (failure collapses to the npub
+short form, never a spinner), and empty/error states whose sentences sit on
+the content tier — the empty state names announcement as the only door, which
+is the honesty the doctrine asks of an empty statement.
+
+The seam is one new read: **`net.peers`**, a composition-root sibling on
+`netstate_host.go` (the same manifest exemption `storeModel` carries — the
+conformance gate cannot see composition-root siblings, but every call site
+still needs the constant, so `BackendEndpoints.netModule`/`netPeers` exist
+outside the moduleOps map). It answers `NetState.PeerBook`, which is the
+**dialer's own read** through `AnnouncedPeers` — deliberately a method answer,
+not a `Snapshot` field, so neither panel nor card row forces a store read, and
+the count and the list can disagree only by design (the list skips self, the
+count does not — open question 3 below).
+
+| File | The one concern |
+| --- | --- |
+| `pkg/v3/network/netstate.go` | `NetState.PeerBook(self)` — `AnnouncedPeers(view, self)()`, nil-safe |
+| `cmd/hyfae_ffi/netstate_host.go` | the `peers` op; `peerBookRow` spells the transport as its string over the ABI, never the Go enum, and the initialized literal pins `"peers":[]` against a `null` |
+| `frontend/lib/shared/providers/peer_book_provider.dart` | `peerBookProvider` (45 s self-invalidation with a test-visible seam; rows grouped per peer, publisher relay order kept, entries sorted), `runsHyfaeProvider` (**positive-only** — loading, error, and absence all read false), `peerProfileNameProvider` (enrichment; a failed ask is null, not an error row) |
+| `frontend/lib/modules/twitter/widgets/twitter_post_card.dart` | the mark: `Row` beside the nickname, Tooltip + Semantics carry the words, the glyph only repeats them |
+| `frontend/lib/modules/settings/node_status_screen.dart` | the Peer Plane section: lead line saying what membership means, per-row announces-on text, Refresh/Retry affordances |
+| `frontend/lib/l10n/app_{en,cs}.arb` | seven keys, both languages; the en copy carries the placeholder metadata |
+
+Tests: `netstate_peerbook_test.go` (the dialer's answer verbatim — order, bare
+claim as empty addr, self absent while the count keeps it, nil receiver);
+`netstate_peers_test.go` (dispatch-level: seeded view crosses the FFI as one
+row per announced relay; empty book marshals a present empty list; nil state
+answers the empty book rather than an error — the payload key is always
+present because `EngineHelper` reads ack-with-no-payload as an error);
+`peer_book_provider_test.dart` (grouping keeps publisher order; the
+positive-only rule both loading and after an error); `post_card_peer_mark_test.dart`
+(mark + tooltip copy present; absent and never-answered both render no mark
+and the same bare nickname); `node_status_peer_plane_test.dart` (lead line,
+relay list, bare-claim wording, npub fallback, empty copy, error with Retry).
+
+Mutation runs (this stage; line mutated, then restored, neighbors re-verified):
+
+| Mutation | Failed |
+| --- | --- |
+| the self-skip dropped from the `PeerBook` read | `TestNetState_PeerBookAnswersTheDialersRead`, `TestNetPeers_OpAnswersTheAddressBook` |
+| `rows := []peerBookRow{}` changed to `var rows` | `TestNetPeers_NilStateIsTheEmptyBook` (the `NotNil` pins `[]`-marshal) |
+
+One heightened-awareness note carried from the earlier stage: the first
+mutation's neighbors stayed green **by design** — the empty-book dispatch test
+cannot see a membership change, which is a partition property, and is only
+worth trusting because the two that can see it failed.
+
+**Open question 3 answered, at its first consumer.** The snapshot's
+`HyfaePeers` count keeps self (the view's own invariant — "zero with
+announcements emitted" needs it, per the `PeerBook` doc comment) and the peer
+list excludes self by `AnnouncedPeers`'s own rule, because a who-can-I-ask
+list never wants the asker. Two ops, two questions, one comment each — the
+"quiet divergence" failure mode the question warned about is unreachable: the
+only new thing either side can say is documented where it is computed.
+
 ## Open questions, left where they can be answered
 
 1. **Answered (2026-11-01, ticket 04d).** The switch is wired:
@@ -153,13 +217,15 @@ compares stamps, not a `known` flag.
    existing runs announce nothing, so the "every persona publishes one 11003
    per cadence" figure ticket 07 must carry arrives only with the first
    scenario that opts personas in, which is ticket 07's own decision to make.
-3. **`Indexing.HyfaePeers` counts our own announcement.** The view includes self by
-   design (`HyfaePeers_IncludesOurOwnAnnouncement` pins it, because self-exclusion is
-   the dialer's job) and the panel reports the view's length, so a node with three
-   peers and its own announcement reads four. Either the panel subtracts self or it is
-   renamed "hyfae nodes"; a panel that quietly means something else is the failure
-   mode this suite exists to catch, so this wants the one-line decision, not a
-   comment.
+3. **Answered (2026-11-01, the UI stage) — the count keeps self, the list
+   does not.** The snapshot's `HyfaePeers` reports the view's length including
+   self, because the "zero with announcements emitted" reading is the alarm
+   the count exists to be; `net.peers` answers a different question (who can I
+   ask) through `AnnouncedPeers`, which excludes self by its own rule. The
+   decision lives in the `NetState.PeerBook` doc comment and the snapshot's
+   field comment rather than in a rename or a subtraction, and the divergence
+   is pinned by `TestNetState_PeerBookAnswersTheDialersRead` asserting both
+   numbers in one test.
 4. **Ingest is ungated on purpose** — any hyfae coordination traffic is treated as
    evidence a peer runs the client, and a stranger's announcement is accepted without
    a graph relationship. The order for later is recorded in ADR 0041: accept every
@@ -170,6 +236,18 @@ compares stamps, not a `known` flag.
    relay it does not read on; the requester's own failed hop is the whole punishment,
    and `PeerRanker` (ticket 03) is where a measured penalty would go if runs show it
    matters.
+6. **Plane-off is indistinguishable from quiet, shown as quiet.** When this
+   node's own peer plane is switched off, the Peer Plane section's empty book
+   and every unmarked post card read exactly like "nobody announced" — which is
+   the right shape for the card (a card cannot ask why, and the mark's
+   positive-only rule forbids the negative), and is currently answered by copy
+   in the section (the empty state names announcement as the only door, so an
+   operator who turned the plane off has the sentence that explains the
+   silence) rather than by a new wire field. If runs show operators actually
+   want the distinction surfaced, the honest door is a row derived from
+   `net.state`'s own panel (which already knows the switch), not an added
+   field on `net.peers` — this stage deliberately shipped no speculative wire
+   shape for it.
 
 ## Suite status
 
@@ -182,3 +260,17 @@ except `TestRelayModuleFfiRoundTrip`, which fails in every full run and passes
 standalone in both — a pre-existing, real-network-dependent flake this change
 does not touch. Updated at 04d close (2026-11-01); earlier figures are in the
 section history above.
+
+UI stage (2026-11-01): `go test ./pkg/v3/network/` ok (4.36 s); the full
+`flutter test` run green (593 tests, including the nine new ones and the
+doctrine/contrast/conformance/l10n guards); the measured contrast pair the new
+test prints is **accent glyph on `surfaceHigh`: 5.72:1**, against the 3.0
+graphics floor. The one full-run Go failure this stage observed is
+`TestPinnedRelayJoinsPumpWithoutRestart` dying on `bind: 127.0.0.1:4002`
+already in use — port free immediately after the run, the test green
+standalone (0.27 s), environmental and untouched by this change; the
+`TestRelayModuleFfiRoundTrip` flake did not fire in this run. Render, target
+size, overflow, and responsive claims for the two surfaces are **unmeasured**:
+the browser gates (Playwright/axe) do not apply to this canvas-rendered app,
+so what is asserted is what the widget tests and the contrast ratios prove,
+nothing more.

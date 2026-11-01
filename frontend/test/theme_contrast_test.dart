@@ -495,6 +495,28 @@ void main() {
         greaterThanOrEqualTo(4.5),
       );
     });
+
+    // THE PEER-PLANE MARK (relays-as-trackers ticket 10): the 13px hub
+    // glyph a post card wears when its author announced running hyfae. It
+    // is meaning-carrying graphics (the tooltip repeats the meaning in
+    // words; the glyph is the at-a-glance signal), so its floor is WCAG's
+    // 3:1 for non-text content, not the 4.5:1 of the words around it - and
+    // it sits on the card fill, which is `surfaceHigh`.
+    test('the peer-plane mark glyph on the post-card fill', () {
+      final double r = _ratio(HyfaeTokens.accent, HyfaeTokens.surfaceHigh);
+      // ignore: avoid_print
+      print(
+        'peer-plane mark glyph on surfaceHigh: '
+        '${r.toStringAsFixed(2)}:1 (floor 3.0 - graphics, not text)',
+      );
+      expect(
+        r,
+        greaterThanOrEqualTo(3.0),
+        reason:
+            'a mark that cannot be seen carries no meaning, and this mark '
+            'is the only at-a-glance form of the claim',
+      );
+    });
   });
 
   group('recorded deviations (measured, printed, never silently passed)', () {

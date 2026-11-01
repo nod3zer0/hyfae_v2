@@ -399,6 +399,21 @@ abstract final class BackendEndpoints {
   // ticket 29: tags are flat and global with no server-side registry, and
   // settings like pinned tags live in device-local storage instead.)
 
+  // ── net (the peer-capability book, relays-as-trackers ticket 10) ─────────
+
+  /// Composition-root sibling, same exemption as the storeModel note on
+  /// postSuggestTags: the net module is registered by the FFI root
+  /// (cmd/hyfae_ffi/netstate_host.go), so the generated manifest cannot see
+  /// the pair and moduleOps deliberately must not list it — but every call
+  /// site still needs the constant, because the freehand-literal rule does
+  /// not exempt siblings.
+  ///
+  /// peers answers the peer plane's address book as the dialer reads it
+  /// (AnnouncedPeers over the view net.state counts): pubkeys whose 11003
+  /// announces "hyfae here, fetch me directly", self and stale excluded.
+  static const String netModule = 'net';
+  static const String netPeers = 'peers';
+
   // ── the canonical pairing ──────────────────────────────────────────────
 
   /// Every (module, operation) pair the app can send, derived from the

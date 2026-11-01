@@ -13,6 +13,7 @@ import '../../../shared/models/profile.dart';
 import '../../../shared/providers/post_editions_provider.dart';
 import '../../../shared/utils/npub.dart' as npub;
 import '../../../shared/providers/media_provider.dart';
+import '../../../shared/providers/peer_book_provider.dart';
 import '../../../src/core/ffi/media_bytes_seam.dart';
 import '../../../shared/engine_provider.dart';
 import '../../../shared/providers/blocked_tags_provider.dart';
@@ -462,6 +463,14 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
     final AsyncValue<PostLabelsView> labels = ref.watch(
       postLabelsProvider(widget.post.id),
     );
+    // The peer-plane mark (relays-as-trackers ticket 10): only ever a
+    // positive claim, taken from the book the peer fetcher and the node
+    // status panel read too — loading, an engine error and a real absence
+    // all render exactly nothing, and nothing here gets a negative form
+    // ("no mark" never means "does not run hyfae").
+    final bool peerMarked = ref.watch(
+      runsHyfaeProvider(widget.post.author.pubkey),
+    );
     final AppliedLabelView? spamHidden = _spamHidden(labels);
     final bool nsfwBlurred = _nsfwBlurred(labels);
 
@@ -523,10 +532,31 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        Text(
-                          widget.post.author.nickname ?? 'anon',
-                          style: HyfaeText.heading.copyWith(height: 1.2),
-                        ),
+                        // Unmarked authors keep the name's old shape exactly
+                        // (a bare wrapping Text); the marked row is the
+                        // conditional, so a feed with no book yet lays out
+                        // pixel-for-pixel as before this change.
+                        if (!peerMarked)
+                          Text(
+                            widget.post.author.nickname ?? 'anon',
+                            style: HyfaeText.heading.copyWith(height: 1.2),
+                          )
+                        else
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              Flexible(
+                                child: Text(
+                                  widget.post.author.nickname ?? 'anon',
+                                  style: HyfaeText.heading.copyWith(height: 1.2),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              const _HyfaePeerMark(),
+                            ],
+                          ),
                         // The shared, localized timestamp seam - not
                         // `DateTimeUtils.timeAgo`, which hardcoded
                         // `290d ago` in English whatever the UI language
@@ -1962,6 +1992,37 @@ class _EditionChip extends StatelessWidget {
                 : HyfaeColors.textMuted,
             fontWeight: active ? FontWeight.w600 : FontWeight.w400,
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The peer-plane mark (relays-as-trackers ticket 10's UI): this author
+/// announced running hyfae, so their posts can be fetched from them directly
+/// instead of only through a relay. Small and quiet by design — the same
+/// claim, repeated on every card of a feed of hyfae authors, is a property
+/// of the network, not a per-card event.
+///
+/// Meaning rides on the words, not the glyph or its color (the doctrine's
+/// subscriptions-dot rule): the Tooltip and the Semantics label say what
+/// the mark is, the accent hub only repeats it. The glyph's own visible bar
+/// is the graphics floor, measured in theme_contrast_test.dart against the
+/// card fill it lands on.
+class _HyfaePeerMark extends StatelessWidget {
+  const _HyfaePeerMark();
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    return Tooltip(
+      message: l10n.postCardPeerMark,
+      child: Semantics(
+        label: l10n.postCardPeerMark,
+        child: const Icon(
+          Icons.hub_outlined,
+          size: 13,
+          color: HyfaeTokens.accent,
         ),
       ),
     );

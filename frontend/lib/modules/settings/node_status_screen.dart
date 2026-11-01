@@ -4,6 +4,9 @@ import '../../l10n/generated/app_localizations.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/providers/relay_list_provider.dart';
 import '../../shared/providers/coverage_provider.dart';
+import '../../shared/providers/peer_book_provider.dart';
+import '../../shared/utils/npub.dart' as npub;
+import '../../shared/widgets/avatar_widget.dart';
 
 class NodeStatusScreen extends ConsumerWidget {
   const NodeStatusScreen({super.key});
@@ -39,6 +42,17 @@ class NodeStatusScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 12),
           _CoverageSection(),
+          const SizedBox(height: 24),
+          Text(
+            l10n.nodeStatusPeerPlane,
+            style: HyfaeText.caption.copyWith(
+              color: HyfaeTokens.textSecondary,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.5,
+            ),
+          ),
+          const SizedBox(height: 12),
+          const _PeerPlaneSection(),
           const SizedBox(height: 24),
         ],
       ),
@@ -363,6 +377,129 @@ class _RelayTypeBadge extends StatelessWidget {
         border: Border.all(color: color.withValues(alpha: 0.4), width: 0.5),
       ),
       child: Text(label, style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.bold)),
+    );
+  }
+}
+
+/// The peer-plane section (relays-as-trackers ticket 10's UI half): the
+/// peers whose kind-11003 announcements this node still believes — the same
+/// address book the peer fetcher dials from and the post cards mark by —
+/// rendered so a user can check the answer to "is anyone directly fetchable
+/// from me" without reading the source. Membership is announcement plus
+/// freshness, nothing else; the section's lead line says so, because the
+/// list must not read as a contact list (ui-ux-principles #2).
+///
+/// The empty and failure shapes follow the same rules as the coverage
+/// section above: empty is a true statement in the content tier (never the
+/// decoration tier — the empty-state sentence is the copy the state exists
+/// to say), and a load error keeps the words on the text tier with the hue
+/// only on the icon (the map pass's rule: a red word is unreadable; a red
+/// glyph is enough).
+class _PeerPlaneSection extends ConsumerWidget {
+  const _PeerPlaneSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final bookAsync = ref.watch(peerBookProvider);
+    final AppLocalizations l10n = AppLocalizations.of(context);
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: HyfaeColors.card,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: HyfaeColors.border, width: 0.5),
+      ),
+      child: bookAsync.when(
+        data: (peers) {
+          if (peers.isEmpty) {
+            return Text(
+              l10n.nodeStatusPeerPlaneEmpty,
+              style: HyfaeText.caption.copyWith(
+                color: HyfaeTokens.textSecondary,
+              ),
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      l10n.nodeStatusPeerPlaneLead,
+                      style: HyfaeText.caption.copyWith(
+                        color: HyfaeTokens.textSecondary,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => ref.invalidate(peerBookProvider),
+                    child: Text(l10n.nodeStatusRefresh),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              ...peers.map((p) => _PeerBookRow(entry: p)),
+            ],
+          );
+        },
+        loading: () => const Center(
+          child: CircularProgressIndicator(color: HyfaeColors.accent),
+        ),
+        error: (err, st) => Row(
+          children: <Widget>[
+            const Icon(Icons.error_outline, color: HyfaeTokens.red, size: 16),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                l10n.nodeStatusPeerPlaneError('$err'),
+                style: HyfaeText.caption.copyWith(
+                  color: HyfaeTokens.textSecondary,
+                ),
+              ),
+            ),
+            TextButton(
+              onPressed: () => ref.invalidate(peerBookProvider),
+              child: Text(l10n.nodeStatusRetry),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One peer row: avatar + name or the honest npub fallback (the kind-0 is an
+/// enrichment, resolved per row and swallowed when absent) and the relays the
+/// announcement names, in the peer's own published order.
+class _PeerBookRow extends ConsumerWidget {
+  const _PeerBookRow({required this.entry});
+
+  final PeerBookEntry entry;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final name = ref.watch(peerProfileNameProvider(entry.pubkey)).value;
+    return ListTile(
+      dense: true,
+      contentPadding: EdgeInsets.zero,
+      leading: AvatarWidget(name: name, radius: 14),
+      title: Text(
+        name ?? npub.shortPubkey(entry.pubkey),
+        style: HyfaeText.heading.copyWith(color: HyfaeTokens.textPrimary),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      subtitle: Text(
+        entry.relays.isEmpty
+            ? l10n.nodeStatusPeerAnnouncesNone
+            : l10n.nodeStatusPeerAnnouncesOn(entry.relays.join(', ')),
+        style: HyfaeText.caption.copyWith(color: HyfaeTokens.textSecondary),
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+      ),
     );
   }
 }

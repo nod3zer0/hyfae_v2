@@ -562,6 +562,33 @@ func (s *NetState) relayReadouts() []RelayReadout {
 	return out
 }
 
+// PeerBook answers the peer plane's address book exactly as the dialer reads
+// it — through AnnouncedPeers, the same call SourceSelector.Dialables is
+// served from (peerplane.go) — over the view this snapshot's HyfaePeers count
+// also reads. One object behind both reads, so a panel that shows the count
+// next to the list cannot disagree with it by anything but a stamp boundary.
+//
+// Self is absent by AnnouncedPeers's own rule (peerplane.go states it: the
+// question this read answers is "who could I ask", and asking yourself is
+// always true and never useful). That is ticket 10's self-count decision
+// landing at its first consumer: the snapshot's HyfaePeers count keeps
+// including self because the view does and the "zero with announcements
+// emitted" reading needs the invariant; a who-can-I-ask list never wants it.
+// The two disagree by one whenever our own announcement is live, which is why
+// the count's comment names the inclusion rather than rounding it away.
+//
+// Deliberately a method answer, not a Snapshot field: the snapshot's contract
+// is counters over a window, and its no-payload walk is sized for counts, not
+// address lists. nil receiver or nil view answers nil: a node that never
+// stood the network layer has no book, which is the same answer as an empty
+// one and must not panic the diagnostics path that asks.
+func (s *NetState) PeerBook(self PeerID) []PeerAddr {
+	if s == nil || s.view == nil {
+		return nil
+	}
+	return AnnouncedPeers(s.view, self)()
+}
+
 func cloneCounts(in map[string]int) map[string]int {
 	out := make(map[string]int, len(in))
 	for k, v := range in {
