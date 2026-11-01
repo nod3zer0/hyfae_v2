@@ -106,6 +106,14 @@ type Fulfiller struct {
 	// coordination memory; see referralLedger for the key it damps on.
 	referred referralLedger
 
+	// haves is the discovery answer's own budget ledger (ticket 07's
+	// BudgetHaveAnswersPerWantPerRelay): how many Haves one want — by
+	// content identity, not handle — has drawn from this node per relay in
+	// the current AnswerTTL window. The referral ledger damps one hint per
+	// gap; this one caps the inventory answers the same gap keeps earning
+	// across fresh-handle sweeps. Under f.mu like the rest.
+	haves haveLedger
+
 	// coord is the diagnostics recorder (ticket 08): every serve, decline
 	// and answer below reports to it. Defaults to (*NetState)(nil) — the
 	// nil-receiver-safe zero — so the increments are unconditional calls
@@ -462,11 +470,28 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 		return false
 	}
 
+	// The answer budget is claimed per relay the answer would go to, before
+	// anything more is spent on it: a want whose window of Haves is already
+	// spent on every relay it was seen on is declined here, and one spent on
+	// part of its audience is answered only where it still has answers left.
+	// The claim rides the "tried counts" rule of claimFetch — a Have we then
+	// could not sign still spent the budget, because the storm's cost is
+	// deciding to answer, and a free retry path would route around the cap.
+	// An empty SeenOn publishes nowhere either way, so it skips the ledger
+	// rather than earning a decline for a silence that changed nothing.
+	audience := request.SeenOn
+	if len(audience) > 0 {
+		audience = f.claimHaves(wantKey(w), audience, time.Now())
+		if len(audience) == 0 {
+			f.coord.RecordDeclined("answer-budget")
+			return false
+		}
+	}
 	// Record our own announcement so a repeat request sees it, then announce it. The
-	// answer goes only to the relay(s) we saw the request on (SeenOn) — never a
-	// destination named in the payload (that is the reflection hole). That is both
-	// where the requester reads and where peers still choosing their own delta see
-	// what we already claimed.
+	// answer goes only to the relay(s) we saw the request on (SeenOn), narrowed by
+	// the budget claim — never a destination named in the payload (that is the
+	// reflection hole). That is both where the requester reads and where peers
+	// still choosing their own delta see what we already claimed.
 	f.recordHave(handle, ids)
 	have := Have{Request: handle, IDs: ids}.ToNote(f.self)
 	if signed, ok := f.signEmit(have); ok {
@@ -475,7 +500,7 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 		// snapshot exists to bound.
 		f.coord.RecordEmitted("have")
 		f.coord.RecordAnswered("have")
-		_ = f.conn.Fulfill([]Note{signed}, request.SeenOn)
+		_ = f.conn.Fulfill([]Note{signed}, audience)
 	}
 	return true
 }
@@ -998,6 +1023,117 @@ func (f *Fulfiller) claimFetch(key string) bool {
 	return true
 }
 
+// wantKey is a discovery want's content identity for the answer budget: the
+// requester plus every filter field that changes the answer set, each list
+// sorted so the same gap in another order is the same want. The handle and
+// the event id are deliberately OUT — a sweep mints a fresh pair per re-ask
+// by design, and keying on them would split one gap into a new want per
+// sweep, which is exactly the amplification this key exists to see through.
+// Pagination (Since/Until/Limit) is out for the same reason a second time:
+// re-asking the same gap with a moved cursor is the same gap, and a budget
+// you widen by paginating is not one.
+func wantKey(w WantList) string {
+	field := func(ss []string) string {
+		out := append([]string(nil), ss...)
+		slices.Sort(out)
+		return strings.Join(out, ",")
+	}
+	kinds := make([]string, len(w.Kinds))
+	for i, k := range w.Kinds {
+		kinds[i] = strconv.Itoa(k)
+	}
+	return w.From + "\x00" + field(w.IDs) + "\x00" + field(w.Authors) + "\x00" +
+		field(kinds) + "\x00" + field(w.Tags) + "\x00" + field(w.RefEvents) + "\x00" +
+		field(w.RefPubkeys) + "\x00" + w.DTag + "\x00" + w.Query
+}
+
+// haveLedger is the discovery phase's per-want answer budget
+// (BudgetHaveAnswersPerWantPerRelay, ticket 07): how many Haves one want has
+// drawn from this node on one relay inside the current AnswerTTL window. It
+// mirrors the referral ledger's shape on purpose — "one bounded answer per
+// window" must mean the same window and the same bound in every phase, or
+// the memories drift into three different networks.
+type haveLedger struct {
+	spent map[haveKey]*haveSpend
+	// order is the FIFO eviction order, bounded by the same maxAnswered the
+	// fetch and referral memories share: one number for how much
+	// coordination history this node keeps.
+	order []haveKey
+}
+
+// haveKey is one (want identity, relay) pair: the audience one Have costs.
+// The relay is in the key because the emission the budget binds happens per
+// destination — a want heard on two relays is two answers on the wire, and
+// silencing the second relay's first ask would read as a saving only on
+// paper.
+type haveKey struct {
+	want  string
+	relay string
+}
+
+// haveSpend is the window's tally: answers given, and when the window
+// started. The fetch-phase rule holds — a hit never refreshes; only expiry
+// (or the prune pass) reopens the window.
+type haveSpend struct {
+	count int
+	at    time.Time
+}
+
+// claimHaves spends one Have per relay in seenOn that still has budget for
+// this want, returning the audience the answer may go to. A want whose
+// window is spent on every relay it was seen on gets an empty audience and
+// is declined by the caller; budget is per key, so a relay hearing the want
+// for the first time is answered however stormed the others are.
+func (l *haveLedger) claimHaves(want string, seenOn []string, now time.Time, ttl time.Duration, budget int) []string {
+	if l.spent == nil {
+		l.spent = make(map[haveKey]*haveSpend)
+	}
+	var out []string
+	for _, relay := range seenOn {
+		key := haveKey{want: want, relay: relay}
+		sp, ok := l.spent[key]
+		if ok && now.Sub(sp.at) >= ttl {
+			delete(l.spent, key)
+			ok = false
+		}
+		if !ok {
+			sp = &haveSpend{at: now}
+			l.spent[key] = sp
+			l.order = append(l.order, key)
+			for len(l.order) > maxAnswered {
+				drop := l.order[0]
+				l.order = l.order[1:]
+				delete(l.spent, drop) // already aged out of the map: a no-op
+			}
+		}
+		if sp.count >= budget {
+			continue
+		}
+		sp.count++
+		out = append(out, relay)
+	}
+	return out
+}
+
+// prune drops windows old enough that a re-ask would be answered again, run
+// from the fulfiller's one aging pass so "one bounded answer per window" and
+// "forget the window" cannot drift apart.
+func (l *haveLedger) prune(now time.Time, ttl time.Duration) {
+	for key, sp := range l.spent {
+		if now.Sub(sp.at) >= ttl {
+			delete(l.spent, key)
+		}
+	}
+}
+
+// claimHaves takes the fulfiller lock around the ledger: the budget is
+// coordination memory like the rest.
+func (f *Fulfiller) claimHaves(want string, seenOn []string, now time.Time) []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.haves.claimHaves(want, seenOn, now, f.AnswerTTL, BudgetHaveAnswersPerWantPerRelay)
+}
+
 // claimReject records that we are rejecting a fetch handle, returning false if a
 // rejection for it was already seen or sent.
 func (f *Fulfiller) claimReject(handle string) bool {
@@ -1080,6 +1216,10 @@ func (f *Fulfiller) prune(now time.Time) {
 	// The referral ledger ages on the same AnswerTTL it suppresses on, so
 	// "one hint per window" and "forget the window" cannot drift apart.
 	f.referred.prune(now, f.AnswerTTL)
+	// The have budget ages on the one AnswerTTL for the same reason, same
+	// sentence: a capped answer per window means this node also forgets the
+	// window, or the cap becomes a ban.
+	f.haves.prune(now, f.AnswerTTL)
 }
 
 // Stop signals Loop to exit.

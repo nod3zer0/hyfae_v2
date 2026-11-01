@@ -1,8 +1,9 @@
 # 07: Amplification budgets + sim-scale network proof
 
-Status: open — ratchet stage for ticket 10's traffic and the failure-mode
-suite landed 2026-11-01 (see below); the sim-run milestone and the remaining
-component-local rates are still open
+Status: open — the ratchet stage for ticket 10's traffic, the failure-mode
+suite, the delivery-cap move, and the have-answer cap all landed 2026-11-01
+(see below); the sim-run milestone (blocked this session: no exported
+E_INFRA_API_TOKEN) and the two consciously parked rates are still open
 Blocked by: none directly; lands incrementally alongside tickets 01-05
 and owns the proof that the protocol cannot flood the network
 
@@ -76,7 +77,7 @@ that terminates it inside budgets (counters, never wall-clock):
 | Failure mode | Pin |
 | --- | --- |
 | lie-about-having (canary analogue) | `canary_test.go` (a relay that claims and misses is wiped and sinks in rank), plus the fetch-side half: bad bytes are rejected at verification and the session is kept rather than amplified (`…_KeepsASessionThatServedBadBytes`) |
-| storm of fresh-handle wants for the same gap | `TestFulfiller_ReferralSuppressesTheReAskUnderAFreshHandle` — one hint per window however many handles ask, with the declined tally asserted against the received count |
+| storm of fresh-handle wants for the same gap | referrals: `TestFulfiller_ReferralSuppressesTheReAskUnderAFreshHandle` — one hint per window however many handles ask; inventory answers: the `fulfiller_havebudget_test.go` suite — `BudgetHaveAnswersPerWantPerRelay` per (want identity, relay) per window, keyed where the fresh-handle trick cannot split it |
 | referral loops | both layers: a heard referral is never re-broadcast (`TestSubscriber_ReferralIsNeitherStoredNorAmplified`), and **`TestDirectFetcher_ASuggestionLoopTerminatesInsideTheBudget` (new this change)** — bob names carol, carol names bob, and per-peer visit counters pin the tried-set as the terminator (each peer asked exactly once), with the hop budget as the asserted backstop |
 
 The first **move of an older rate**, same change family (this is the work the
@@ -95,6 +96,27 @@ two-caps-disagree failure the file exists to prevent), and **JitterMax moves
 with the milestone run**, because its honest assertion is the sim-scale
 spread of answers over the window, which the suite cannot measure.
 
+The **have-answer cap**, the table's last unbounded row
+(`BudgetHaveAnswersPerWantPerRelay = 8`, "unbounded today,
+delta-suppressed"), landed as a real mechanism, not a rename: a
+`haveLedger` on the Fulfiller keyed by **want content identity** (requester
+plus the filter fields, sorted — the handle is deliberately out, since a
+sweep mints a fresh one per re-ask and the per-handle delta-suppression
+cannot see across it) **per relay** (the emission the budget binds happens
+per destination). The claim is spent per relay in `SeenOn` at answer time —
+a gated want or an empty delta spends nothing, a storm burns its own window
+and pays with its own missing answers (the anti-troll plan's cost side), and
+the audience is the claim's output rather than `SeenOn` read twice. It ages
+on the shared `AnswerTTL` prune pass with a hit-never-refreshes rule
+(`claimFetch`'s), shares `maxAnswered` as the one coordination-memory bound,
+and rides the "tried counts" parity of the fetch phase (a Have that fails
+signing still spent). Suite: four tests in `fulfiller_havebudget_test.go`,
+all asserting counters — publish tallies per relay and the `answer-budget`
+decline, never elapsed time. Eight because a two-minute sweep earns about
+two honest re-answers inside a five-minute window, so patient traffic has
+headroom and only a storm-shaped want meets the cap (rationale at the
+symbol).
+
 Mutation runs (line mutated, then restored, package re-verified):
 
 | Mutation | Failed |
@@ -103,6 +125,9 @@ Mutation runs (line mutated, then restored, package re-verified):
 | the hop guard `< MaxHops` weakened to `<=` | `…_DemandDiallingIsBoundedByTheHopBudget`, `…_AFailedDialCostsAHop` |
 | the tried-set write dropped from the fetch attempt | `…_ASuggestionLoopTerminatesInsideTheBudget` (bob asked twice — the exact failure the counter exists to make visible), plus `…_AnAddressNoDialerSpeaksCostsNoHop`, which shares the guard |
 | the marker-cap default drifted to `BudgetDirectDeliveriesPerFetch + 1` | `…_MaxFulfillersReadsTheDeliveryBudget` (the binding) **and** `TestFulfiller_FetchAbortsWhenCapReached` — a pre-existing test that had hardcoded the two, now an independent second catch; the field-reading mechanism test correctly stayed green |
+| the have budget's read site drifted to `… + 1` | all four `…_HaveBudget…`/`…_AWantsHaves…` tests |
+| the have cap guard weakened `>= budget` to `>` | `…_AWantsHavesAreBudgetedPerWindow` (the R-over ask answered — exactly one publish too many) |
+| the claim keyed by the HANDLE instead of the want identity (the precise split the key's comment forbids) | all four — the budget stops binding the fresh-handle storm at all, which is the failure mode this cap exists for |
 
 Suite status this stage: `go test ./pkg/v3/network/ ./pkg/rtc/relayleg/
 ./pkg/v3/modules/rendezvous/` ok (4.31 s / 0.03 s / 3.59 s), the hyfsim
@@ -129,11 +154,12 @@ package stay untouched, per the formatting rule).
 - *The remaining component-local rates*: `JitterMax` (honest measurement is
   the milestone run's answer spread — header decision recorded), `AnswerTTL`
   (stays a field by deliberate decision — header recorded),
-  `maxCoverageRelays`, the per-relay have-answer cap (still "unbounded
-  today, delta-suppressed", so its move is a NEW cap plus its measurement,
-  not a rename), and `RelayListPublishDebounce` (a rendezvous var; its
+  `maxCoverageRelays`, and `RelayListPublishDebounce` (a rendezvous var; its
   cadence figure is the sim assertion). `BudgetDirectDeliveriesPerFetch`
-  moved with its binding test this stage.
+  moved with its binding test, and the have-answer cap landed as a real
+  mechanism (`BudgetHaveAnswersPerWantPerRelay` above) — the design table's
+  budget rows are now all either landed or consciously parked on a
+  measurement.
 
 ## Acceptance
 

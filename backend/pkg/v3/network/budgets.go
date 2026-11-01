@@ -69,6 +69,29 @@ const (
 	// further one is the same bytes bought at another peer's expense.
 	BudgetDirectDeliveriesPerFetch = 2
 
+	// BudgetHaveAnswersPerWantPerRelay caps the Haves one want may draw from
+	// this node on one relay inside one AnswerTTL window, counted by the
+	// want's content identity (requester plus the filter fields), never its
+	// handle — a sweep re-asks under a fresh handle by design, so the handle
+	// is the one key this cap must not read. Until it landed the count was
+	// unbounded: the per-handle delta-suppression stops repeats within one
+	// handle and says nothing across sweeps, and this is the "8" the design
+	// table set aside for exactly that ("unbounded today, delta-suppressed").
+	//
+	// Eight because honest traffic sits far under it: a two-minute sweep
+	// re-asks a five-minute window's gap about twice, so a patient requester
+	// whose re-asks genuinely earned new content still has headroom, while a
+	// script re-asking every turn is done after eight answers — and pays
+	// with its own missing answers, which is where the anti-troll plan wants
+	// the cost (the asker's side, nobody else's bytes).
+	//
+	// The claim is spent per relay in SeenOn at answer time (a want that was
+	// gated or had nothing new spends nothing), ages on the same AnswerTTL
+	// the fetch and referral memory ages on, and shares maxAnswered as the
+	// one ledger bound so "how much coordination history this node keeps"
+	// cannot become three numbers that disagree.
+	BudgetHaveAnswersPerWantPerRelay = 8
+
 	// BudgetSignalingOffersPerFetch is the peer plane's amplification bound
 	// per fetch, and it has one name because the two things it caps are one
 	// thing: every attempt the direct fetcher makes at a peer costs exactly
