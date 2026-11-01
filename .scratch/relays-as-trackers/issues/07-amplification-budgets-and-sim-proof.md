@@ -1,8 +1,8 @@
 # 07: Amplification budgets + sim-scale network proof
 
-Status: open — ratchet stage for ticket 10's traffic landed 2026-11-01
-(see below); the sim-run milestone, the failure-mode suite, and the
-remaining component-local rates are still open
+Status: open — ratchet stage for ticket 10's traffic and the failure-mode
+suite landed 2026-11-01 (see below); the sim-run milestone and the remaining
+component-local rates are still open
 Blocked by: none directly; lands incrementally alongside tickets 01-05
 and owns the proof that the protocol cannot flood the network
 
@@ -70,12 +70,22 @@ they feed are the milestone below, not a precondition of these):
 | ≤ 3 dials/asks per fetch | **`BudgetSignalingOffersPerFetch`, new this change** — the `DirectFetcher.MaxHops` default was a constructor literal (`MaxHops: 3`), exactly the call-site rate the ratchet exists to catch; `NewDirectFetcher` now reads the symbol, `budgets_test.go` (new — the binding-ratchet file) pins default == symbol, and `TestDirectFetcher_DemandDiallingIsBoundedByTheHopBudget` re-derived: budget+2 dialable candidates, dial count asserted against the symbol, whatever it is edited to |
 | "one extra REQ" | **corrected on measurement: zero new REQs, one new integer in an existing REQ.** The 11003 rides `CoordinationKinds` over the bootstrap subscription that already exists (the design claim is the comment at the symbol), and `relayleg.TestSubscriptionKindsIsolatesThePeerPlane` pins both signaling kinds on ONE subscription. The carried plan's phrasing predates that verification |
 
+The **failure-mode suite** the design section lists, each mode and the pin
+that terminates it inside budgets (counters, never wall-clock):
+
+| Failure mode | Pin |
+| --- | --- |
+| lie-about-having (canary analogue) | `canary_test.go` (a relay that claims and misses is wiped and sinks in rank), plus the fetch-side half: bad bytes are rejected at verification and the session is kept rather than amplified (`…_KeepsASessionThatServedBadBytes`) |
+| storm of fresh-handle wants for the same gap | `TestFulfiller_ReferralSuppressesTheReAskUnderAFreshHandle` — one hint per window however many handles ask, with the declined tally asserted against the received count |
+| referral loops | both layers: a heard referral is never re-broadcast (`TestSubscriber_ReferralIsNeitherStoredNorAmplified`), and **`TestDirectFetcher_ASuggestionLoopTerminatesInsideTheBudget` (new this change)** — bob names carol, carol names bob, and per-peer visit counters pin the tried-set as the terminator (each peer asked exactly once), with the hop budget as the asserted backstop |
+
 Mutation runs (line mutated, then restored, package re-verified):
 
 | Mutation | Failed |
 | --- | --- |
 | constructor default drifted to `BudgetSignalingOffersPerFetch + 1` | both of them — `…_MaxHopsReadsTheSignalingBudget` (the binding) and `…_DemandDiallingIsBoundedByTheHopBudget` (the mechanism), which is exactly the pair the ratchet wants |
 | the hop guard `< MaxHops` weakened to `<=` | `…_DemandDiallingIsBoundedByTheHopBudget`, `…_AFailedDialCostsAHop` |
+| the tried-set write dropped from the fetch attempt | `…_ASuggestionLoopTerminatesInsideTheBudget` (bob asked twice — the exact failure the counter exists to make visible), plus `…_AnAddressNoDialerSpeaksCostsNoHop`, which shares the guard |
 
 Suite status this stage: `go test ./pkg/v3/network/ ./pkg/rtc/relayleg/
 ./pkg/v3/modules/rendezvous/` ok (4.31 s / 0.03 s / 3.59 s), the hyfsim
@@ -96,8 +106,9 @@ package stay untouched, per the formatting rule).
   conns verified by sockets, one token = one run at a time), 25 personas / 2
   shared hubs / 500+ turns, with a scenario opting personas into
   `PersonaConfig.PeerPlane` so the 11003 figures have traffic to count.
-- *The failure-mode suite* (lie-about-having, fresh-handle storms, referral
-  loops) — terminates-inside-budgets proofs, by counters not wall-clock.
+- *The failure-mode suite* — **landed with this stage** (the table above);
+  what remains of it is only the sim-scale echo of the same three modes,
+  which folds into the milestone run rather than being its own work item.
 - *The remaining component-local rates* (`JitterMax`, `AnswerTTL`, the
   per-relay have-answer cap, `BudgetDirectDeliveriesPerFetch`,
   `RelayListPublishDebounce`): each moves into `budgets.go` WITH the

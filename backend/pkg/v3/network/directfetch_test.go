@@ -213,3 +213,49 @@ func TestDirectFetcher_RespectsMaxHops(t *testing.T) {
 		t.Fatalf("Fetch error = %v, want ErrNoDirectSource once MaxHops is exhausted", err)
 	}
 }
+
+// loopingPeerConn declines every fetch by naming another peer, counting how
+// often it was asked — so a suggestion loop that revisits a peer is a number
+// the test can assert, not a hang the suite eventually dies on.
+type loopingPeerConn struct {
+	peer    network.PeerID
+	suggest network.PeerID
+	visits  map[network.PeerID]int
+}
+
+func (c *loopingPeerConn) Peer() network.PeerID { return c.peer }
+func (c *loopingPeerConn) Fetch(string) (io.ReadCloser, error) {
+	c.visits[c.peer]++
+	return nil, &network.NotHeldError{Suggest: c.suggest}
+}
+func (c *loopingPeerConn) Deliver([]network.Note) error { return nil }
+func (c *loopingPeerConn) Close() error                 { return nil }
+
+// TestDirectFetcher_ASuggestionLoopTerminatesInsideTheBudget is ticket 07's
+// referral-loop failure mode at the peer layer: bob says ask carol, carol
+// says ask bob, and two honest decliners could keep a fetcher paying for the
+// same two non-answers forever. The loop ends by construction — TWO
+// mechanisms, and the counters below pin them separately because they buy
+// different things: the tried-set is why each peer is VISITED once (the
+// budget alone would also end the fetch, but only after paying for the same
+// pair again), and the budget is the backstop that returns ErrNoDirectSource
+// rather than letting anything about who suggested whom decide how long the
+// fetch lives.
+func TestDirectFetcher_ASuggestionLoopTerminatesInsideTheBudget(t *testing.T) {
+	peers := network.NewPeerManager()
+	visits := map[network.PeerID]int{}
+	peers.Register(&loopingPeerConn{peer: "bob", suggest: "carol", visits: visits})
+	peers.Register(&loopingPeerConn{peer: "carol", suggest: "bob", visits: visits})
+	d := network.NewDirectFetcher(peers, network.NewSourceSelector(peers))
+
+	if _, err := d.Fetch("held-by-no-one"); !errors.Is(err, network.ErrNoDirectSource) {
+		t.Fatalf("Fetch = %v, want ErrNoDirectSource once the loop has been walked once", err)
+	}
+	for _, p := range []network.PeerID{"bob", "carol"} {
+		if visits[p] != 1 {
+			t.Fatalf("%s was asked %d times, want exactly 1 — "+
+				"the tried-set, not the budget backstop, is what ends a suggestion loop",
+				p, visits[p])
+		}
+	}
+}
