@@ -47,6 +47,13 @@ type peerEnd struct {
 	// source whose own claim breaks the ceiling.
 	claimSize atomic.Int64
 
+	// refuseWith, when non-nil, is what the hook returns for content this node
+	// does not hold. It exists so a test can state a KIND of no (the refusal
+	// codes) instead of only the fact of one, and so the wrapping a composition
+	// root would do — fmt.Errorf("serve: %w", …) — is on the path being tested
+	// rather than assumed away.
+	refuseWith error
+
 	mu   sync.Mutex
 	asks []asked
 }
@@ -170,6 +177,9 @@ func (e *peerEnd) hook(serves bool) PeerAsk {
 		e.mu.Unlock()
 		body, ok := e.store[id]
 		if !ok {
+			if e.refuseWith != nil {
+				return nil, 0, e.refuseWith
+			}
 			return nil, 0, fmt.Errorf("network: event %s not held", shortHash(id))
 		}
 		if n := e.claimSize.Load(); n > 0 {
@@ -285,6 +295,153 @@ func TestPeerAskMissIsAnswered(t *testing.T) {
 	}
 	if !bytes.Equal(got, body) {
 		t.Fatal("the answer after a miss was not the bytes on offer")
+	}
+}
+
+// suggestedPeer is a pubkey-shaped string that a serving hook can name as worth
+// asking instead. Deliberately not peerPub: a suggestion naming the peer we are
+// already talking to would pass a test that cannot tell "carried" from "echoed".
+const suggestedPeer = "d5f8a3b1c7e0426918ab3dc4ef5067129b8cda7e3f014526c9be8d70a4f31e62"
+
+// TestPeerRefusalNamesItsKind is the ERR frame's machine-readable half crossing
+// a real session: the kind the serving hook chose is the kind the asker reads,
+// through the wrapping a composition root does, and a hook that named no kind
+// still arrives with its words and no invented kind.
+//
+// The framing is deliberate — the codes are produced here and *consumed* two
+// packages away (relayleg turns them into network.NotHeldError /
+// network.ServeDeclined, and the fetcher's next move differs between them), so
+// what this test owns is that the distinction survives the wire. Which code a
+// policy picks is those packages' test.
+func TestPeerRefusalNamesItsKind(t *testing.T) {
+	cases := []struct {
+		name        string
+		serves      bool
+		refuse      error
+		wantCode    string
+		wantText    string
+		wantSuggest string
+	}{
+		{
+			name:     "declared kind, wrapped as a host would wrap it",
+			serves:   true,
+			refuse:   fmt.Errorf("serve: %w", &Refusal{Code: RefusalNotHeld, Reason: "event not held", Suggest: suggestedPeer}),
+			wantCode: RefusalNotHeld,
+			wantText: "not held",
+			// The one case on this plane where a suggestion is worth its bytes: a
+			// miss plus a name changes which peer the fetcher knocks on next.
+			wantSuggest: suggestedPeer,
+		},
+		{
+			name:     "a window refusal says so",
+			serves:   true,
+			refuse:   fmt.Errorf("serve: %w", &Refusal{Code: RefusalDeclined, Reason: "exhausted"}),
+			wantCode: RefusalDeclined,
+			wantText: "exhausted",
+		},
+		{
+			name:     "an undeclared no keeps its words and gains no kind",
+			serves:   true,
+			refuse:   errors.New("held but corrupt"),
+			wantCode: "",
+			wantText: "held but corrupt",
+		},
+		{
+			// The nil-hook path is not a policy answer at all, so it gets the one
+			// code this package may state about itself.
+			name:     "a node that serves nothing",
+			serves:   false,
+			wantCode: RefusalUnavailable,
+			wantText: "serves no peer asks",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			p := newPeerPair(t, false, tc.serves, nil)
+			p.b.refuseWith = tc.refuse
+			absent := strings.Repeat("c", 64)
+
+			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			defer cancel()
+			sess, err := p.a.svc.Dial(ctx, peerPub)
+			if err != nil {
+				t.Fatalf("dial: %v", err)
+			}
+			_, err = sess.Ask(ctx, absent)
+			if err == nil {
+				t.Fatal("a refusing peer returned bytes")
+			}
+			var refusal *Refusal
+			if !errors.As(err, &refusal) {
+				t.Fatalf("a stated refusal must arrive as one, got %T (%v)", err, err)
+			}
+			if refusal.Code != tc.wantCode {
+				t.Fatalf("refusal code = %q, want %q — the asker branches on this", refusal.Code, tc.wantCode)
+			}
+			if !strings.Contains(refusal.Reason, tc.wantText) {
+				t.Fatalf("refusal reason = %q, want it to carry %q verbatim", refusal.Reason, tc.wantText)
+			}
+			// Every path that names nobody must arrive naming nobody: a refusal that
+			// invented a suggestion would send a fetcher dialling a peer nobody
+			// mentioned, which is worse than no suggestion at all.
+			if refusal.Suggest != tc.wantSuggest {
+				t.Fatalf("suggestion = %q, want %q", refusal.Suggest, tc.wantSuggest)
+			}
+			if strings.Contains(err.Error(), tc.wantSuggest) && tc.wantSuggest != "" {
+				t.Fatalf("the suggestion crossed twice, once as a field and once in the reason: %v", err)
+			}
+			if !strings.Contains(err.Error(), tc.wantText) {
+				t.Fatalf("the wrapped error reads %q, which loses the refuser's words", err)
+			}
+			// The other half of the rule this plane lives by: a refusal is an
+			// answer, and an answer does not retire an association.
+			if _, ok := p.a.svc.Session(peerPub); !ok {
+				t.Fatal("the refusal closed the session")
+			}
+		})
+	}
+}
+
+// TestPeerAskOnAClosedSessionStatesItsDeath is the (nil, nil) bug, pinned. Close
+// carries no sticky error — it runs on the healthy path too, when the peer hangs up
+// or the host shuts the plane down — so before deadErr named the case an ask on a
+// closed session returned no bytes AND no error. The caller then verifies empty
+// bytes, blames the content rather than the association, and keeps a corpse pooled.
+//
+// This is the case 04c's adapter keys off: wrapping ErrSessionClosed is how rtc
+// says "drop this session" as opposed to "she said no", and the network side turns
+// it into network.ErrSessionGone.
+func TestPeerAskOnAClosedSessionStatesItsDeath(t *testing.T) {
+	p := newPeerPair(t, false, true, nil)
+	body := eventBody(1 << 10)
+	id := p.b.serve(body)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	sess, err := p.a.svc.Dial(ctx, peerPub)
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	if got, err := sess.Ask(ctx, id); err != nil || !bytes.Equal(got, body) {
+		t.Fatalf("ask before close: %d bytes, %v", len(got), err)
+	}
+	if err := sess.Close(); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+
+	got, err := sess.Ask(ctx, id)
+	if err == nil {
+		t.Fatalf("an ask on a closed session returned %d bytes and no error — the caller cannot tell that from an empty answer", len(got))
+	}
+	if got != nil {
+		t.Fatalf("a dead session returned %d bytes", len(got))
+	}
+	if !errors.Is(err, ErrSessionClosed) {
+		t.Fatalf("ask after close = %v, want it to wrap ErrSessionClosed", err)
+	}
+	var refusal *Refusal
+	if errors.As(err, &refusal) {
+		t.Fatalf("a dead session was reported as a refusal (%v) — the pool would keep it", err)
 	}
 }
 

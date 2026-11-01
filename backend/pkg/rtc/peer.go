@@ -89,7 +89,59 @@ var (
 	// because the caller's next move differs: theirs names a peer to back off
 	// from, ours is a reason to stop dialling until a session retires.
 	ErrPeerCapFull = errors.New("rtc: peer-session capacity reached")
+
+	// ErrSessionClosed marks an ask that failed because this session can no
+	// longer carry one — the association died, the peer hung up, or our own host
+	// shut the plane down. Every ask failure that means that wraps this one, and
+	// nothing else does.
+	//
+	// The sentinel exists for the host to branch on, because the two kinds of ask
+	// failure demand opposite moves: a refused ask is an ordinary answer that
+	// leaves a good association standing, while a dead one has to be dropped from
+	// the pool or every later fetch pays a hop to rediscover what already
+	// happened. A host cannot tell them apart from prose. (On the network side the
+	// same fact is network.ErrSessionGone, and the adapter that maps one to the
+	// other lives in pkg/rtc/relayleg, which is where both vocabularies are
+	// allowed to meet.)
+	ErrSessionClosed = errors.New("rtc: peer session is closed")
 )
+
+// Refusal is a "no" to one ask, in both directions: the serve hook returns it to
+// say which kind of no it is, and Ask returns it when the peer's ERR frame says
+// so. Reason is the refuser's own words, carried verbatim in the frame — ticket
+// 05's vocabulary for the serve side, whatever the peer typed on the receive
+// side — and Code is one of the frame's Refusal* constants, "" when nobody named
+// a kind.
+//
+// Suggest names one peer the refuser thinks is worth asking instead, as a pubkey,
+// and it is a hint about who is reachable rather than a claim about who holds what:
+// the code that fills it on the serve side (declineFetch, pkg/v3/network) picks the
+// first connected peer that is not the asker, in the unstable order a map range
+// gives, and consults no holdings index at all. It is worth carrying because the marginal candidate on the peer
+// plane is not free — reaching a peer nobody is connected to costs an offer, an
+// answer and a trickle exchange through a hub, so being put at the front of that
+// queue is the difference between one hop and several. A suggestion is never
+// evidence, and the fetcher treats it as an order, not an answer.
+//
+// Deliberately not a richer result type: the ask either produced bytes or it did
+// not, and the only judgements worth carrying across the frame boundary are which of
+// the three kinds of no this was and who else to knock on.
+type Refusal struct {
+	Code    string
+	Reason  string
+	Suggest string
+}
+
+// Error states the kind and the refuser's words, and deliberately not Suggest.
+// This string is the frame's reason field on the serve side, so a suggestion
+// printed here would cross the wire twice — once as the machine-readable field it
+// exists to be, once as prose a screen would have to parse to recover it.
+func (r *Refusal) Error() string {
+	if r.Code == "" {
+		return "rtc: ask refused: " + r.Reason
+	}
+	return "rtc: ask refused (" + r.Code + "): " + r.Reason
+}
 
 // PeerService dials peers and accepts their dials, one live session per peer,
 // and answers an inbound ask only through the PeerAsk it was given. Like
@@ -546,9 +598,15 @@ func (s *PeerSession) Ask(ctx context.Context, id string) ([]byte, error) {
 		}
 		switch f.Type {
 		case FrameErr:
-			// The peer's own words, and the session stays open: one refused
-			// ask is not a reason to lose the association.
-			return nil, fmt.Errorf("rtc: the peer refused this ask: %s", f.Reason)
+			// The peer's own words and their own kind, and the session stays
+			// open: one refused ask is not a reason to lose the association.
+			// Typed rather than formatted because the caller's move depends on the
+			// kind — a miss is a reason to ask elsewhere, a spent window is a
+			// reason to stop asking this peer at all — and that caller is a
+			// different package, so the branch cannot read prose. The suggestion
+			// rides along already shape-checked by DecodeFrame, so the caller can
+			// dial it without re-validating a stranger's bytes.
+			return nil, &Refusal{Code: f.Code, Reason: f.Reason, Suggest: f.Suggest}
 		case FrameOK:
 			if want >= 0 {
 				return nil, errors.New("rtc: second OK on one ask")
@@ -694,21 +752,36 @@ func (p *PeerService) answerAsk(ctx context.Context, s *PeerSession, dc *webrtc.
 		// Bidirectional sessions make this reachable: we dialled a peer who
 		// serves nothing, so the offer we would have refused arrives here
 		// instead. The session stays up — we can still fetch from them.
-		if !sendFrame(dc, EncodeErr("rtc: this node serves no peer asks")) {
+		// No suggestion here, and not for lack of a candidate: a node that runs no
+		// serve hook has decided nothing about who holds what, so the honest payload
+		// is the kind alone.
+		if !sendFrame(dc, EncodeRefusal(RefusalUnavailable, "", "rtc: this node serves no peer asks")) {
 			return errChannelClosed
 		}
 		return nil
 	}
 	rc, size, err := p.ask(actx, s.peer, id)
 	if err != nil {
-		if !sendFrame(dc, EncodeErr(err.Error())) {
+		// The hook's own kind when it named one, and no kind when it did not:
+		// Reason travels either way, so a hook that has not been taught the codes
+		// still answers in its own words rather than silently claiming a kind it
+		// never chose. errors.As rather than a type assert because a composition
+		// root wraps (fmt.Errorf("serve: %w", &Refusal{…}) is a normal thing to
+		// write, and losing the code in its wrapper would put the distinction
+		// back where it started — unreadable).
+		var code, suggest string
+		var refusal *Refusal
+		if errors.As(err, &refusal) {
+			code, suggest = refusal.Code, refusal.Suggest
+		}
+		if !sendFrame(dc, EncodeRefusal(code, suggest, err.Error())) {
 			return errChannelClosed
 		}
 		return nil
 	}
 	defer rc.Close()
 	if size > maxAskBytes {
-		if !sendFrame(dc, EncodeErr("rtc: content past the event ceiling")) {
+		if !sendFrame(dc, EncodeRefusal(RefusalUnavailable, "", "rtc: content past the event ceiling")) {
 			return errChannelClosed
 		}
 		return nil
@@ -767,8 +840,21 @@ func (s *PeerSession) failWith(err error) {
 	close(s.pending)
 }
 
+// deadErr is the answer to "why can I not carry an ask". It wraps
+// ErrSessionClosed always, and the pump's reason when there is one.
+//
+// The always is the fix, and it was a live bug rather than a nicety: Close sets no
+// sticky error (it is called on the healthy path too — the peer's end signal, the
+// host shutting the plane down, a dial that failed after registering), so a session
+// closed that way answered Ask with the pump's nil sticky — (nil, nil), no bytes and
+// no reason. A caller reading that sees an empty answer to a successful ask, which
+// is the worst possible way to learn a session is gone: the caller verifies empty
+// bytes, blames the content, and keeps a dead association in its pool.
 func (s *PeerSession) deadErr() error {
 	s.errMu.Lock()
 	defer s.errMu.Unlock()
-	return s.sticky
+	if s.sticky == nil {
+		return ErrSessionClosed
+	}
+	return fmt.Errorf("%w: %w", ErrSessionClosed, s.sticky)
 }

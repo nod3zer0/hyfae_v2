@@ -96,11 +96,11 @@ func (a *fetchAttempt) run(queue []PeerID) (Note, bool) {
 			return note, true
 		}
 		if suggested != "" && !a.tried[suggested] {
-			// A suggestion jumps the queue rather than joining the back of
-			// it: the declining peer has specific, current knowledge ("I
-			// recall carol has this") that outranks this fetcher's own
-			// generic Score-based ordering, so it is worth trying next even
-			// ahead of an already-queued, unscored candidate.
+			// A suggestion jumps the queue rather than joining the back of it, and
+			// what it outranks is staleness rather than knowledge: the ranking beside
+			// it is historical and global, while this names a peer the responding node
+			// has a live session with right now — which is also why following it costs
+			// no handshake.
 			//
 			// AnswerFetch (the usual source of a suggestion) has no way to
 			// know whether its own suggestion actually holds the content

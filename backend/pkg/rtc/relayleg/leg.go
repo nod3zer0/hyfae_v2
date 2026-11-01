@@ -28,6 +28,18 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
 )
 
+// signalBuffer is how many unsigned emissions one plane's pump may hold before
+// drops start. It is the same number for both planes because it measures the same
+// thing on both — a host whose wire layer is keeping up drains a few dozen signals
+// in a burst — and one name because a peer-plane burst (offer plus every gathered
+// candidate) arriving during a media transfer is exactly the interleaving a
+// shared, untuned buffer would get wrong.
+//
+// Overflow drops a signal rather than blocking a session: a stalled SDP exchange
+// costs a session, while the ephemeral fan-out this plane speaks already tolerates
+// loss (rtc's emitter documents the same rule one layer in).
+const signalBuffer = 64
+
 // DefaultCandidateLimit bounds the who-has's p-tag set. The candidate
 // list is already friend-scoped upstream (LivePeerPubs); this cap
 // bounds the privacy surface per ask — relays learn "this node might
@@ -65,17 +77,44 @@ type Deps struct {
 	// pins loopback ICE this way without a production config knob that
 	// could ever ship flipped.
 	ManagerFactory func(cfg rtc.Config, self func() string, opener rtc.BlobOpener, out chan<- rtc.Signal) *rtc.Manager
+
+	// Peers, when non-nil, stands the PEER plane (kind 21008, one session per
+	// peer) on this leg's own subscription — see PeerDeps. nil is this node
+	// running no peer plane at all, which is what every host stood before
+	// relays-as-trackers ticket 04 and still stands when the config flag is off.
+	Peers *PeerDeps
 }
 
-// Leg is one node's standing media-signaling half: the subscription,
-// the manager, and the two pump goroutines between them. Stand returns
-// immediately — the plan dials asynchronously, on purpose (see Stand).
+// Leg is one node's standing signaling half: the subscription, the
+// services behind it (the blob plane's Manager, and the peer plane's
+// PeerService when the host asked for one), and the pump goroutines
+// between them — one inbound router and one outbound pump per plane
+// standing. Stand returns immediately — the plan dials asynchronously,
+// on purpose (see Stand).
 type Leg struct {
 	deps  Deps
 	mgr   *rtc.Manager
 	out   chan rtc.Signal
 	self  social.Contact
 	limit int
+
+	// peers is nil when Deps.Peers was nil, and this node then speaks 21006 and
+	// nothing else. peerOut is its independent back channel: the two planes
+	// transfer at different rates (a media pull is one bulk stream; a peer
+	// session's signals are a handshake burst then near-silence for its whole
+	// life) and a full channel drops a signal rather than blocking a session, so
+	// a shared channel would let a media burst strand a stranger's ICE candidates
+	// — the one loss that cannot be re-sent, since trickle has no retransmit.
+	peers   *rtc.PeerService
+	peerOut chan rtc.Signal
+
+	// ctx is the leg's own, cancelled by Stop. Peer sessions need it because
+	// network.PeerDialer.Dial takes no context and a peer session has no deadline
+	// of its own, so this is the only thing that can end one on the node's behalf
+	// (see peerDialer). Blob sessions do not use it: each is bounded by
+	// FetchCap/ServeTTL already.
+	ctx    context.Context
+	cancel context.CancelFunc
 
 	mu      sync.Mutex
 	sub     *network.Subscription
@@ -99,11 +138,14 @@ type Leg struct {
 // is who-has riding the fallback fleet exactly as the wantlist
 // broadcast does.
 func Stand(deps Deps) *Leg {
+	ctx, cancel := context.WithCancel(context.Background())
 	l := &Leg{
-		deps:  deps,
-		out:   make(chan rtc.Signal, 64),
-		self:  social.Contact{Node: social.NewNode(deps.SelfPubkey, "")},
-		limit: deps.CandidateLimit,
+		deps:   deps,
+		out:    make(chan rtc.Signal, signalBuffer),
+		self:   social.Contact{Node: social.NewNode(deps.SelfPubkey, "")},
+		limit:  deps.CandidateLimit,
+		ctx:    ctx,
+		cancel: cancel,
 	}
 	if l.limit <= 0 {
 		l.limit = DefaultCandidateLimit
@@ -121,6 +163,19 @@ func Stand(deps Deps) *Leg {
 		deps.Config = cfg
 	}
 	l.mgr = factory(deps.Config, func() string { return deps.SelfPubkey }, deps.Media.OpenServe, l.out)
+
+	// The peer plane rides the same rtc.Config on purpose: ICE posture, chunk
+	// size and the two deadlines are properties of this node's network, not of
+	// which payload a session happens to carry, and a second knob set would
+	// mostly create the option of a node with a loopback media tier and an
+	// ordinary peer one.
+	//
+	// It is stood up before the subscription exists, like the Manager: the
+	// service knows nothing about relays and needs nothing from the plan.
+	if deps.Peers != nil {
+		l.peerOut = make(chan rtc.Signal, signalBuffer)
+		l.peers = rtc.NewPeerService(deps.Config, func() string { return deps.SelfPubkey }, deps.Peers.Serve, l.peerOut)
+	}
 
 	// The ladder slot: candidates capped for the wire, and one
 	// diagnostics entry per failed attempt — ADR 0038's promise that
@@ -146,10 +201,23 @@ func Stand(deps Deps) *Leg {
 	return l
 }
 
+// dialPeer stands (or returns the live) peer session with peer, for the dialer in
+// peerconn.go. It states ErrNoPeerPlane rather than returning nil, because the one
+// way to reach it with no peer plane is a wiring bug and a wiring bug should say so.
+func (l *Leg) dialPeer(ctx context.Context, peer string) (*rtc.PeerSession, error) {
+	l.mu.Lock()
+	peers := l.peers
+	l.mu.Unlock()
+	if peers == nil {
+		return nil, ErrNoPeerPlane
+	}
+	return peers.Dial(ctx, peer)
+}
+
 func (l *Leg) stand() {
 	defer close(l.doneCh)
 	sub, err := l.deps.Conn.Subscribe(network.Filter{
-		Kinds:       []int{network.KindMediaSignal},
+		Kinds:       l.subscriptionKinds(),
 		TagValues:   map[string][]string{"p": {l.deps.SelfPubkey}},
 		GraphScoped: true,
 	})
@@ -172,57 +240,135 @@ func (l *Leg) stand() {
 	stop := l.stopCh
 	l.mu.Unlock()
 
-	// Inbound: 21006 notes → parse (From from the author, always) →
-	// the manager. Parse failures are not logged per note: a
-	// non-parsing 21006 is somebody else's junk, and the relay already
-	// refused what it could not verify upstream of here.
-	go func() {
-		for {
-			select {
-			case note, ok := <-sub.Notes:
-				if !ok {
-					return
-				}
-				ms, valid := network.ParseMediaSignal(note)
-				if !valid {
-					continue
-				}
-				l.mgr.Ingest(signalFrom(ms, note.SeenOn))
-			case <-stop:
-				return
-			}
-		}
-	}()
+	// Inbound: notes → parse (From from the author, always) → whichever service
+	// speaks this note's kind. Parse failures are not logged per note: a
+	// non-parsing coordination event is somebody else's junk, and the relay
+	// already refused what it could not verify upstream of here.
+	go l.routeInbound(sub, stop)
 
-	// Outbound: signals → signed ephemeral events. A reply rides the
-	// relays its request arrived on (the NIP-HR anti-reflection rule
-	// the manager already carries in Signal.SeenOn); a who-has — which
-	// saw nothing yet — fans to this leg's own subscription relays, the
-	// relays where an answer could possibly reach us. No relays at all
-	// means no session, said per signal because a dropped who-has is a
-	// declined fetch, not a mystery.
-	go func() {
-		for {
-			select {
-			case sig := <-l.out:
-				relays := fallbackRelays(sig, sub.Relays)
-				if len(relays) == 0 {
-					log.Printf("Media signal %s dropped: no relays to publish on (replies ride the request's provenance)\n", sig.Op)
-					continue
-				}
-				note, err := signalTo(sig).SignedNote(l.deps.Signer, l.self, time.Now())
-				if err != nil {
-					log.Printf("Media signal %s unsigned, dropped: %v\n", sig.Op, err)
-					continue
-				}
-				if err := l.deps.Conn.Fulfill([]network.Note{note}, relays); err != nil {
-					log.Printf("Media signal %s not delivered: %v\n", sig.Op, err)
-				}
-			case <-stop:
+	// Outbound: signals → signed ephemeral events, one pump per plane over one
+	// implementation. A reply rides the relays its request arrived on (the NIP-HR
+	// anti-reflection rule the services already carry in Signal.SeenOn); a
+	// conversation starter, which saw nothing yet, fans to this leg's own
+	// subscription relays — the relays where an answer could possibly come back
+	// from. No relays at all means no session, said per signal because a dropped
+	// opener is a declined fetch, not a mystery.
+	//
+	// Two pumps, one loop body, because the planes' channels are separate on
+	// purpose (see Leg.peerOut) and their fan-out rules genuinely differ (see
+	// peerFallbackRelays for the argument). What is deliberately NOT duplicated is
+	// the sign-and-publish sequence and its three log lines: a second copy of
+	// those is where a fix to "unsigned emissions must not be retried" would land
+	// on one plane and not the other.
+	go l.pumpPlane(plane{
+		name:  "Media signal",
+		ch:    l.out,
+		where: fallbackRelays,
+		sign: func(s rtc.Signal) (network.Note, error) {
+			return signalTo(s).SignedNote(l.deps.Signer, l.self, time.Now())
+		},
+	}, sub, stop)
+	if l.peers != nil {
+		go l.pumpPlane(plane{
+			name:  "Peer signal",
+			ch:    l.peerOut,
+			where: peerFallbackRelays,
+			sign: func(s rtc.Signal) (network.Note, error) {
+				return peerSignalTo(s).SignedNote(l.deps.Signer, l.self, time.Now())
+			},
+		}, sub, stop)
+	}
+}
+
+// subscriptionKinds is the leg's kind list: 21006 always, and 21008 only for a
+// host that asked for the peer plane. A host that did not is not merely
+// uninterested in these events — it is not listening for them, which is what
+// makes a peer-plane offer unable to summon anything on it.
+func (l *Leg) subscriptionKinds() []int {
+	if l.peers == nil {
+		return []int{network.KindMediaSignal}
+	}
+	return []int{network.KindMediaSignal, network.KindPeerSignal}
+}
+
+// routeInbound drains the subscription until the leg stops or the subscription
+// closes. One router for both kinds rather than two subscriptions: see peerleg.go
+// for the cost that decision is paying for.
+func (l *Leg) routeInbound(sub *network.Subscription, stop <-chan struct{}) {
+	for {
+		select {
+		case note, ok := <-sub.Notes:
+			if !ok {
 				return
 			}
+			l.dispatch(note)
+		case <-stop:
+			return
 		}
-	}()
+	}
+}
+
+// dispatch hands one note to the service that speaks its kind. The kind is the
+// only thing on the wire that says which vocabulary the payload uses, and the two
+// vocabularies are closed and disjoint (media_signal.go and peer_signal.go each
+// refuse the other's ops), so routing on it is total: no payload can be valid
+// under both parsers, and a note of a kind this leg never asked for is dropped
+// rather than guessed at.
+func (l *Leg) dispatch(note network.Note) {
+	switch note.Kind {
+	case network.KindMediaSignal:
+		ms, valid := network.ParseMediaSignal(note)
+		if !valid {
+			return
+		}
+		l.mgr.Ingest(signalFrom(ms, note.SeenOn))
+	case network.KindPeerSignal:
+		if l.peers == nil {
+			return
+		}
+		ps, valid := network.ParsePeerSignal(note)
+		if !valid {
+			return
+		}
+		l.peers.Ingest(peerSignalFrom(ps, note.SeenOn))
+	}
+}
+
+// plane is one plane's outbound direction: the channel to drain, how a signal on
+// it becomes a signed note, where an emission may be published, and the word a
+// dropped emission is logged under.
+type plane struct {
+	name  string
+	ch    <-chan rtc.Signal
+	where func(sig rtc.Signal, subRelays []string) []string
+	sign  func(rtc.Signal) (network.Note, error)
+}
+
+// pumpPlane is that direction for both planes. sub is read per emission and not
+// captured once: Subscription.Relays changes over the leg's life as the plan
+// changes, and a fan-out set snapshotted at stand time would keep publishing
+// openers to relays this node stopped listening on.
+func (l *Leg) pumpPlane(p plane, sub *network.Subscription, stop <-chan struct{}) {
+	for {
+		select {
+		case sig := <-p.ch:
+			relays := p.where(sig, sub.Relays)
+			if len(relays) == 0 {
+				log.Printf("%s %s dropped: no relays to publish on (replies ride the request's provenance)\n", p.name, sig.Op)
+				continue
+			}
+			note, err := p.sign(sig)
+			if err != nil {
+				log.Printf("%s %s unsigned, dropped: %v\n", p.name, sig.Op, err)
+				continue
+			}
+			if err := l.deps.Conn.Fulfill([]network.Note{note}, relays); err != nil {
+				log.Printf("%s %s not delivered: %v\n", p.name, sig.Op, err)
+			}
+		case <-stop:
+			return
+		}
+	}
 }
 
 // Stop tears the leg down: pumps out, subscription cancelled, ladder
@@ -246,10 +392,24 @@ func (l *Leg) Stop() {
 	l.stopped = true
 	close(l.stopCh)
 	sub := l.sub
+	peers := l.peers
 	l.mu.Unlock()
 	if sub != nil {
 		sub.Cancel()
 	}
+	// The peer plane needs an explicit Close where the blob plane does not, and
+	// the difference is in what a session IS there: every Manager session ends
+	// inside ServeTTL or FetchCap, which is why this function can leave in-flight
+	// transfers to their own deadlines — but a peer session we dialled has no
+	// deadline at all, because outliving its first ask is its whole purpose. A
+	// leg that stopped without saying so would leave pion engines and their UDP
+	// sockets held by a node that no longer has ears to answer them.
+	if peers != nil {
+		_ = peers.Close()
+	}
+	// Sessions the dialer opened are not the peer plane's to retire on their own, so
+	// the leg's context is what ends them (see Leg.ctx).
+	l.cancel()
 }
 
 // fallbackRelays decides where one outbound signal may be published.
@@ -310,14 +470,36 @@ func signalFrom(ms network.MediaSignal, seenOn []string) rtc.Signal {
 		Reason: ms.Reason,
 		SeenOn: append([]string(nil), seenOn...),
 	}
-	if ms.Candidate != nil {
-		s.Ice = &rtc.IceCandidate{
-			Candidate:     ms.Candidate.Candidate,
-			SDPMid:        ms.Candidate.SDPMid,
-			SDPMLineIndex: ms.Candidate.SDPMLineIndex,
-		}
-	}
+	s.Ice = candidateFrom(ms.Candidate)
 	return s
+}
+
+// candidateFrom and candidateTo map one trickle candidate between the wire shape
+// and the transport shape. Both planes carry candidates, so they share these two:
+// an ICE field added to one and not the other would not be a compile error or a
+// failed test in either package, just a candidate that arrives with its sdpMid
+// missing and a pair that silently never connects.
+func candidateFrom(c *network.SignalCandidate) *rtc.IceCandidate {
+	if c == nil {
+		return nil
+	}
+	return &rtc.IceCandidate{
+		Candidate:     c.Candidate,
+		SDPMid:        c.SDPMid,
+		SDPMLineIndex: c.SDPMLineIndex,
+	}
+}
+
+// candidateTo is candidateFrom's other direction.
+func candidateTo(c *rtc.IceCandidate) *network.SignalCandidate {
+	if c == nil {
+		return nil
+	}
+	return &network.SignalCandidate{
+		Candidate:     c.Candidate,
+		SDPMid:        c.SDPMid,
+		SDPMLineIndex: c.SDPMLineIndex,
+	}
 }
 
 // signalTo is the outbound direction: an rtc.Signal becomes the event

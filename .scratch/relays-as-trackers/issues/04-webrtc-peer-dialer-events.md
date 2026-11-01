@@ -436,7 +436,9 @@ crossing a hub is 04c's fabric proof; the p-scoping of the new kind against a
 stranger hub, likewise; and anything a `hyfsim run` figure would say, since the
 plane has no production dialer until 04d.
 
-Open question for 04c, recorded rather than resolved: **a decline-with-
+Open question for 04c, recorded rather than resolved **(resolved in 04c below,
+shape one — with the reasoning reversed once in review, recorded there because the
+first answer was written down and argued for)**: **a decline-with-
 suggestion cannot cross the peer wire today.** `AnswerFetch` produces
 `NotHeldError{Suggest}`, `DirectFetcher` acts on it, and `rtc`'s `ERR` frame
 carries a free-text reason and nothing else — so a peer that dials us learns
@@ -448,3 +450,206 @@ currently demanded by no other rung), or accept that suggestion-hopping is an
 in-process capability and say so in ADR 0017's own text. What would be worst is
 smuggling it through the reason string.
 
+
+---
+
+## Stage 04c — the leg carries both planes (landed 2026-11-01)
+
+What the stage had to make true: a node that dials peers and a node that answers a
+dial speak 21008 over the same subscription, signer and pumps that already carry
+21006, and a refusal arrives on the fetch side as a *type* the fetcher can branch on
+rather than a sentence it would have to read.
+
+### Decisions this stage had to make
+
+1. **The `ERR` frame grew two fields, and the first draft of this ticket argued
+   against both.** The reversal is worth recording because the wrong argument was a
+   good-looking one: a suggestion seemed pointless because "the fetcher's candidate
+   list already contains every peer it has an address for". That is true and
+   irrelevant — the marginal candidate on this plane is not free, it is the peer nobody
+   is connected to yet, and reaching it costs an offer, an answer and a trickle
+   exchange through a hub. A name that moves that peer from sixth to first is the
+   difference between a hop and five. The correction was made in review of this stage;
+   no name goes with it, because the reviewer did not make the argument I was wrong
+   about.
+
+   What did *not* change is what the field may claim. `declineFetch` picks the first
+   connected peer that is not the asker, in the order a map range happens to give, and
+   reads no holdings index of any kind, so a suggestion means "I can reach this one" —
+   ADR 0017's *might* — and never "this one has it". `directfetch.go`'s queue-jump
+   comment used to say the peer had "specific, current knowledge"; it now says what is
+   actually true, because a comment that asserts knowledge the machine does not have
+   is how the next stage comes to depend on it.
+
+2. **`Refusal` stays three fields: `Code`, `Reason`, `Suggest`.** Three codes, each
+   with a producer in this tree — `not_held` (we do not have it), `declined` (we do,
+   and will not hand it to you on this ask), `unavailable` (this node serves nothing,
+   or the event is past the ceiling) — and no fourth. A vocabulary with a code nobody
+   emits is a claim about a state the machine cannot reach, which is the same objection
+   this ticket raised against speculative wire fields in the plan.
+
+3. **The suggestion is shape-checked at the frame boundary, in both directions.**
+   64 lowercase hex or nobody was named. Lowercase-only rather than the network
+   package's hex64 is deliberate: a suggestion is consumed by comparing it byte for
+   byte against peer ids this node holds, every one of which is lowercase, so an
+   uppercase one would be accepted at the wire and then match nothing forever — the
+   worst possible outcome, since it looks like a miss. `EncodeRefusal` drops a
+   malformed suggestion and `DecodeFrame` drops it again; the decode gate is the one
+   that matters (a stranger's bytes), the encode gate is the one that stops *this* node
+   emitting a suggestion its own table could never match.
+
+4. **One subscription, two kinds, one router.** A second subscription would be a
+   second REQ per relay per node answered with the same events, and a second place to
+   get the anti-reflection rule right. The isolation that matters is the kind list, not
+   the connection: a node that runs no peer plane never subscribes 21008, so an offer
+   cannot reach it, summon anything on it, or cost it a byte. `dispatch` routes on
+   `note.Kind` and nothing else, which is total because the two op vocabularies are
+   closed and disjoint — no payload parses under both.
+
+5. **Two pumps over one `pumpPlane`.** The planes' channels stay separate because a
+   peer-plane burst (an offer plus every gathered candidate) arriving during a media
+   transfer is exactly the interleaving a shared buffer gets wrong, and the one signal
+   that cannot be re-sent is an ICE candidate — trickle has no retransmit. What is
+   deliberately not duplicated is the sign-and-publish sequence and its three log
+   lines, because a second copy of those is where a fix lands on one plane and not the
+   other.
+
+6. **The peer plane's empty-provenance rule is the opposite of the blob plane's, and
+   the difference is the p tag.** On the blob plane an un-sourced non-who-has is a bug
+   and gets dropped, because those signals fan to a candidate set and publishing one
+   somewhere speculative hands a stranger's SDP to a crowd. On the peer plane every
+   signal carries exactly one addressee before it leaves the package, and a dialer's
+   own offer *and* its trickle candidates legitimately carry no provenance — nothing
+   was seen yet. Dropping them would not refuse a fetch; it would silently prevent the
+   session from ever connecting.
+
+7. **`Leg.Stop` cancels a leg context, and only the peer plane needs one.**
+   `PeerDialer.Dial(addr)` takes no context, and a peer session we dialled has no
+   `ServeTTL` or `FetchCap` of its own — outliving its first ask is its purpose. So the
+   leg owns the only thing that can end those sessions, and `Stop` kills it. Blob
+   sessions do not ride on it; each already ends inside its own deadline, which is why
+   `Stop` has always been able to leave transfers in flight.
+
+8. **The adapter produces `network`'s types, and that is the whole file.**
+   `relayleg.PeerServe` maps `*network.NotHeldError` → `not_held` (carrying the
+   suggestion) and `*network.ServeDeclined` → `declined` with the verdict word beside
+   the policy's own reason; `fetchError` maps `rtc.ErrSessionClosed` → a wrap of
+   `network.ErrSessionGone` (both wrappings kept, so the pool matches on one and a log
+   line reads the other), a refusal → `*network.NotHeldError` / `*network.ServeDeclined`
+   with `VerdictUnknown`, and anything else → unchanged. Without the first half, a host
+   wiring this plane ships a peer plane whose refusals all arrive codeless: the
+   fetcher's `errors.As` never fires, and a spent welcome window looks exactly like a
+   peer who never heard of the event. Nothing on the wire would show it.
+
+9. **`Deliver` states that there is no unsolicited-note leg, and returns no nil.**
+   `network.PeerConn` demands an error rather than a silent success for exactly this
+   case. Inventing the leg would need its own op vocabulary, its own flood bounds and
+   its own privacy argument, and nothing in this tree asks for it yet.
+
+10. **`PeerDialer()` returns nil rather than a dialer that always fails.**
+    `PeerManager.Register` keys by transport, so a nil there is a panic in the pool —
+    and the check is the same condition as the flag that stood the plane, seen from the
+    other end. A dialer that always errored would instead look like a node that tries
+    and fails.
+
+### A reach limit found while writing this, deferred deliberately
+
+The leg's subscription is `GraphScoped`, which is a *planning* directive: it adds the
+outbox relays of the pinned set and the authors this node follows. So **a dial can only
+ever be initiated toward a peer that shares at least one hub with our plan** — a
+referral-named stranger we do not follow is not listening anywhere we publish, in
+either direction.
+
+It is the initiation and not the conversation that is limited: every reply rides the
+relays its request arrived on, which are by construction a subset of the relays our own
+ears are already on. The gap is total for a graph-disjoint peer only because
+`PeerAddr.Addr` is legitimately empty on this transport, so the relay plane is the only
+rendezvous there is.
+
+Two candidate fixes were weighed and neither is taken here: `FallbackToBootstrap` on
+the shared filter (it silently widens the **media** plane's REQ set as a side effect of
+a peer-plane flag, which is an amplification change smuggled into a config flip), or a
+second, differently-planned 21008 subscription (correct scoping, at the cost of the
+one-subscription decision above). The referral — kind 21007, the thing that would say
+*where* to listen — is the data that should decide this, and 04d is the first stage that
+holds one.
+
+### What is tested, and what it was shown to be able to fail
+
+`pkg/rtc`: 32 top-level tests, 4.29 s. New since 04b: the ERR frame's code and suggestion in both
+directions (`TestRefusalCodeRoundTrips`, `TestRefusalSuggestIsShapedBeforeAnyoneDialsIt`,
+including a pre-code frame decoding as "" rather than as a kind), a refusal crossing a
+live pion session with its kind intact through the wrapping a composition root writes
+(`TestPeerRefusalNamesItsKind`, 4 cases), and an ask on a closed session stating its
+death instead of returning `(nil, nil)` (`TestPeerAskOnAClosedSessionStatesItsDeath`) —
+that last one was a real bug found while writing the adapter's eviction rule, not a test
+written around behaviour.
+
+`pkg/rtc/relayleg`: 17 tests, of which 14 are new. `TestFetchErrorSeparatesADeathFromADecline`
+is the one that pays for the file: a healthy session that was refused must not match
+`ErrSessionGone`, or every refused fetch costs the pool a handshake to rediscover a peer
+that was perfectly reachable. `TestDispatchRoutesByKindOnly` proves the router hands a
+21008 offer to the `PeerService` (a session appears) and that a media payload cannot
+reach it. `TestSubscriptionKindsIsolatesThePeerPlane` is the externally visible half of
+the isolation claim: the REQ a media-only node sends does not name 21008.
+
+`pkg/hyfsim/pescoping_test.go` — `TestPeerSignalFabricPScoping`, 1.6 s, against three
+real khatru hubs:
+
+```
+21008 on the stranger's hub: unfiltered=1 #p=ivo=1 #p=nils=0
+```
+
+The shape is the point. mira signs one offer to ivo and publishes it to **all three**
+hubs, including nils's home, and the three watchers all sit on that one hub. Two of them
+are `#p`-scoped, differing only in the pubkey inside the filter. So the zero is not "the
+note never arrived" — the unfiltered watcher on the same hub counted it, and the
+addressee's filter on the same hub matched it. An earlier draft of this test would have
+homed the stranger on a hub nobody published to, which produces the same zero for a
+reason that has nothing to do with the p tag: a hub that receives nothing fails every
+filter equally. That trap was found while arguing about the `GraphScoped` limit above,
+which is the one useful thing to say about an ordering mistake.
+
+Mutation runs (each reverted): deleting the decode-side shape gate makes
+`TestRefusalSuggestIsShapedBeforeAnyoneDialsIt` fail on the uppercase case; dropping the
+suggestion in `fetchError` makes `TestFetchErrorCarriesASuggestionAsItsOwnType` fail;
+re-addressing the fabric test's offer to the stranger fails the addressee control while
+the unfiltered watcher keeps counting.
+
+### Cut, named and dated
+
+**04c ships a wire kind whose scoping is proven and whose consumption is not.** The
+persona-to-persona fetch — mira holds an event, ivo dials her over 21008 and takes it
+through `Backfill`'s direct rung — is not in this change, because standing it needs the
+composition (`PeerManager` + the ranked `SourceSelector` + `DirectFetcher` +
+`SetDirectFetcher` + the gate-checked serve hook) and that composition must be the one
+the app root runs. A harness that assembled its own copy would be testing the harness,
+which is the reason `relayleg` exists as a package at all. It is 04d's deliverable.
+
+Also untested by this change, so nobody has to rediscover the list:
+
+- the adapter's **success path**: `peerConn.Fetch` returning bytes, and
+  `PeerDialer.Dial` succeeding, need a live session, and a live session through a stood
+  leg needs the 04d composition. Its error table is tested case by case, which is the
+  half that was easy to get silently wrong.
+- `Leg` exposes no read side, so "the addressee's leg received it" has no observation
+  point from `pkg/hyfsim` — `dispatch`, `peers` and `peerOut` are unexported and
+  reachable only from in-package tests. The honest place to add one is ticket 08's
+  diagnostics surface, where a read side of the leg is product rather than a test hook.
+- the `suggest` path end to end: nothing in this change has a live `PeerManager` pool to
+  suggest from, so the field ships produced-by-one-call-site and consumed-by-one-call-
+  site with no run in between.
+- any `hyfsim run` figure: the plane still has no production dialer.
+
+### Suite status
+
+`go test ./pkg/rtc/ ./pkg/rtc/relayleg/ ./pkg/v3/network/` — all ok (4.29 s / 0.01 s /
+4.39 s), and `go vet ./pkg/hyfsim/` clean with the new test present. `gofmt -l` empty on
+every file this stage touched.
+
+A full `go test ./...` was deliberately **not** run as this stage's evidence: a second
+live session is editing `pkg/hyfsim`, `pkg/pinstore`, `pkg/localrelay` and
+`cmd/hyfae_ffi` in this same working copy while 04c was being written, so a whole-tree
+result could not be attributed to either change (one unrelated package failed mid-session
+and passed later with no edit from here). The green claim above is scoped to the three
+packages this stage touched plus the fabric test it adds.
