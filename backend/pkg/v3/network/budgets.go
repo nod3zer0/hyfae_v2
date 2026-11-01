@@ -15,11 +15,21 @@ import "time"
 // literal at the call site (relays-as-trackers spec, code shape rule 3).
 //
 // Only the constants this plane's new traffic needs are gathered so far.
-// The older rates (JitterMax, MaxFulfillers, AnswerTTL, maxCoverageRelays
-// and the rest) still sit on the components that use them; ticket 07's
-// ratchet pulls them in here alongside the post-run assertions that read
-// them, so the move happens in one change with its measurements rather
-// than in a rename that nothing checks.
+// The older rates (JitterMax, AnswerTTL, maxCoverageRelays and the rest)
+// still sit on the components that use them; ticket 07's ratchet pulls them
+// in here alongside the assertions that read them, so the move happens in
+// one change with its measurements rather than in a rename that nothing
+// checks. Two deliberate exceptions to the pull:
+//
+//   - AnswerTTL STAYS a Fulfiller field, by the table's own "reused, not
+//     duplicated" rule: it is the one answer-repeat window, the referral
+//     ledger shares the field rather than naming a second window, and the
+//     audit answer to "where is the repeat window" is that one symbol in
+//     fulfiller.go — duplicating the number here would recreate the
+//     two-components-disagree failure this file exists to prevent.
+//   - JitterMax's assertion is the sim-scale spread of answers over the
+//     decorrelation window, which is a measurement the suite cannot take;
+//     it moves with the milestone run that measures it, not before.
 const (
 	// BudgetReferralsPerWant caps a referral in both directions, and the
 	// two halves are one number on purpose: a responder never names more
@@ -44,6 +54,20 @@ const (
 	// also the point where the announcement stops being information and starts
 	// being a routing instruction written by someone else.
 	BudgetCapabilityRelays = 3
+
+	// BudgetDirectDeliveriesPerFetch caps how many peers this node may be
+	// while they all deliver for one fetch: the marker cap a fulfiller
+	// checks after its jitter wait, so the third peer to notice the same
+	// want backs off instead of making the answer a crowd (the "a couple"
+	// of the jitter-plus-marker discipline this plane has always had, now
+	// named). It is NewFulfiller's MaxFulfillers default — the field stays
+	// settable for tests, the literal may not come back, and
+	// budgets_test.go is the binding.
+	//
+	// Two, and the two-ness is the load math: one deliverer is the answer,
+	// the second is the redundancy that survives a flaky peer, and every
+	// further one is the same bytes bought at another peer's expense.
+	BudgetDirectDeliveriesPerFetch = 2
 
 	// BudgetSignalingOffersPerFetch is the peer plane's amplification bound
 	// per fetch, and it has one name because the two things it caps are one

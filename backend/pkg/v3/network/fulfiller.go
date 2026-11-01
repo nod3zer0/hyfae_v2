@@ -122,7 +122,9 @@ type Fulfiller struct {
 
 	// JitterMax is the responder decorrelation window; the actual wait is
 	// random(0, JitterMax). MaxFulfillers is the soft cap on peers delivering one
-	// fetch. MaxHandlers bounds concurrently-running request handlers. ServeTTL is
+	// fetch, defaulted from the ratchet's BudgetDirectDeliveriesPerFetch (the
+	// field stays settable for tests; the literal may not come back). MaxHandlers
+	// bounds concurrently-running request handlers. ServeTTL is
 	// how long coordination memory is retained.
 	JitterMax     time.Duration
 	MaxFulfillers int
@@ -188,7 +190,7 @@ func NewFulfiller(conn *ConnectionManager, store ContentSource, self social.Cont
 		trust:         trust,
 		minTrust:      minTrust,
 		JitterMax:     5 * time.Second,
-		MaxFulfillers: 2,
+		MaxFulfillers: BudgetDirectDeliveriesPerFetch,
 		MaxHandlers:   64,
 		ServeTTL:      30 * time.Second,
 		AnswerTTL:     5 * time.Minute,

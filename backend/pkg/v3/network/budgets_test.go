@@ -21,6 +21,10 @@ package network_test
 //     TestSubscriptionKindsIsolatesThePeerPlane pins both signaling kinds on
 //     one subscription — an integer in a REQ already being sent, never a
 //     second REQ.
+//   - the marker cap's MECHANISM (the third deliverer backs off):
+//     TestFulfiller_ServeRecorderSilentWhenCapped in fulfiller_test.go,
+//     which reads the field rather than any constant, as a mechanism test
+//     should.
 //
 // What none of these can prove is the number at scale: that is the sim-run
 // half of ticket 07, which asserts the counters CoordSnapshot exports rather
@@ -30,6 +34,7 @@ import (
 	"testing"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
 )
 
 // TestDirectFetcher_MaxHopsReadsTheSignalingBudget pins the production
@@ -45,5 +50,21 @@ func TestDirectFetcher_MaxHopsReadsTheSignalingBudget(t *testing.T) {
 		t.Fatalf("NewDirectFetcher MaxHops = %d, want the budget %d — "+
 			"the default is the ratchet's number, never a constructor literal",
 			d.MaxHops, network.BudgetSignalingOffersPerFetch)
+	}
+}
+
+// TestFulfiller_MaxFulfillersReadsTheDeliveryBudget pins the marker cap's
+// production default the same way, at the constructor itself: the suite's
+// Fulfiller fixtures are white-box (package network), and borrowing one
+// would move the binding an indirection away from the literal it guards.
+func TestFulfiller_MaxFulfillersReadsTheDeliveryBudget(t *testing.T) {
+	view := network.NewNetworkView()
+	mgr := network.NewConnectionManager(network.NewRendezvous(view, "self", nil), view)
+	f := network.NewFulfiller(mgr, network.NewNoteStore(1),
+		social.Contact{Node: social.NewNode("self", "")}, nil, 0)
+	if f.MaxFulfillers != network.BudgetDirectDeliveriesPerFetch {
+		t.Fatalf("NewFulfiller MaxFulfillers = %d, want the budget %d — "+
+			"the delivery cap is the ratchet's number, never a constructor literal",
+			f.MaxFulfillers, network.BudgetDirectDeliveriesPerFetch)
 	}
 }

@@ -494,9 +494,11 @@ func TestFulfiller_ServeRecorderSilentWhenCapped(t *testing.T) {
 	f.SetServeRecorder(func(string, []string) { fired = true })
 
 	// Pre-spend the cap: two DISTINCT foreign markers on this fetch's
-	// handle (MaxFulfillers defaults to 2 in NewFulfiller; the count is
-	// per-peer, so two markers from one peer count once) — OnFetch's
-	// jitter re-check then finds the cap already hit and backs off.
+	// handle (the field keeps NewFulfiller's default — the ratchet's
+	// BudgetDirectDeliveriesPerFetch, whose constructor binding
+	// budgets_test.go pins; the count is per-peer, so two markers from one
+	// peer count once) — OnFetch's jitter re-check then finds the cap
+	// already hit and backs off.
 	for i := 0; i < f.MaxFulfillers; i++ {
 		f.RecordMarker(FulfillmentMarker{Request: handleOf(fetchRequest(nil), "R")}.ToNote(contact(fmt.Sprintf("peer-%d", i))))
 	}

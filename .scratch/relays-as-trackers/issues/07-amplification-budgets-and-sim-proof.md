@@ -79,6 +79,22 @@ that terminates it inside budgets (counters, never wall-clock):
 | storm of fresh-handle wants for the same gap | `TestFulfiller_ReferralSuppressesTheReAskUnderAFreshHandle` — one hint per window however many handles ask, with the declined tally asserted against the received count |
 | referral loops | both layers: a heard referral is never re-broadcast (`TestSubscriber_ReferralIsNeitherStoredNorAmplified`), and **`TestDirectFetcher_ASuggestionLoopTerminatesInsideTheBudget` (new this change)** — bob names carol, carol names bob, and per-peer visit counters pin the tried-set as the terminator (each peer asked exactly once), with the hop budget as the asserted backstop |
 
+The first **move of an older rate**, same change family (this is the work the
+ratchet file's header promised — a pull that lands with its assertions, not a
+rename): `MaxFulfillers: 2` was the one constructor literal the design table
+already has a row for (`BudgetDirectDeliveriesPerFetch`, "existing
+jitter+marker discipline, a couple"). It now reads
+**`BudgetDirectDeliveriesPerFetch = 2`**; the binding test is black-box at the
+constructor itself (the suite's Fulfiller fixtures are white-box — borrowing
+one would indirection the binding away from the literal it guards); the
+mechanism test keeps reading the field, as a mechanism test should. The same
+pass wrote the file's two deliberate non-moves into the header: **AnswerTTL
+stays a Fulfiller field** (the table's "reused, not duplicated" — the referral
+ledger shares the one window, and duplicating the number would recreate the
+two-caps-disagree failure the file exists to prevent), and **JitterMax moves
+with the milestone run**, because its honest assertion is the sim-scale
+spread of answers over the window, which the suite cannot measure.
+
 Mutation runs (line mutated, then restored, package re-verified):
 
 | Mutation | Failed |
@@ -86,6 +102,7 @@ Mutation runs (line mutated, then restored, package re-verified):
 | constructor default drifted to `BudgetSignalingOffersPerFetch + 1` | both of them — `…_MaxHopsReadsTheSignalingBudget` (the binding) and `…_DemandDiallingIsBoundedByTheHopBudget` (the mechanism), which is exactly the pair the ratchet wants |
 | the hop guard `< MaxHops` weakened to `<=` | `…_DemandDiallingIsBoundedByTheHopBudget`, `…_AFailedDialCostsAHop` |
 | the tried-set write dropped from the fetch attempt | `…_ASuggestionLoopTerminatesInsideTheBudget` (bob asked twice — the exact failure the counter exists to make visible), plus `…_AnAddressNoDialerSpeaksCostsNoHop`, which shares the guard |
+| the marker-cap default drifted to `BudgetDirectDeliveriesPerFetch + 1` | `…_MaxFulfillersReadsTheDeliveryBudget` (the binding) **and** `TestFulfiller_FetchAbortsWhenCapReached` — a pre-existing test that had hardcoded the two, now an independent second catch; the field-reading mechanism test correctly stayed green |
 
 Suite status this stage: `go test ./pkg/v3/network/ ./pkg/rtc/relayleg/
 ./pkg/v3/modules/rendezvous/` ok (4.31 s / 0.03 s / 3.59 s), the hyfsim
@@ -109,12 +126,14 @@ package stay untouched, per the formatting rule).
 - *The failure-mode suite* — **landed with this stage** (the table above);
   what remains of it is only the sim-scale echo of the same three modes,
   which folds into the milestone run rather than being its own work item.
-- *The remaining component-local rates* (`JitterMax`, `AnswerTTL`, the
-  per-relay have-answer cap, `BudgetDirectDeliveriesPerFetch`,
-  `RelayListPublishDebounce`): each moves into `budgets.go` WITH the
-  assertion that reads it, per the ratchet file's own header — the
-  `MaxHops` literal above is the shape of what is being removed, one
-  measured move at a time, never as a rename nothing checks.
+- *The remaining component-local rates*: `JitterMax` (honest measurement is
+  the milestone run's answer spread — header decision recorded), `AnswerTTL`
+  (stays a field by deliberate decision — header recorded),
+  `maxCoverageRelays`, the per-relay have-answer cap (still "unbounded
+  today, delta-suppressed", so its move is a NEW cap plus its measurement,
+  not a rename), and `RelayListPublishDebounce` (a rendezvous var; its
+  cadence figure is the sim assertion). `BudgetDirectDeliveriesPerFetch`
+  moved with its binding test this stage.
 
 ## Acceptance
 
