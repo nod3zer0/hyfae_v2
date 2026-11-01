@@ -81,8 +81,14 @@ void main() {
           reason: reason,
           message: 'engine prose for a bug report',
         ),
+        // Answers "an account opened" since auth-login ticket 03 made that the
+        // boot's return value: these tests read the request the gate built, and
+        // a stub reporting a refusal would paint a refusal sentence none of
+        // them is about. `_askExtension` is the only reader of the answer, and
+        // gate_extension_test.dart is where a refused boot is modelled.
         onBoot: (BootRequest account) async {
           booted.add(account);
+          return true;
         },
         busy: busy,
       ),

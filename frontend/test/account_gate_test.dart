@@ -66,8 +66,13 @@ void main() {
           reason: reason,
           message: 'engine prose for a bug report',
         ),
+        // The stub answers "an account opened" (auth-login ticket 03 made the
+        // answer a bool): what is under test here is the request the gate
+        // builds, and a stub that claimed a refusal would be modelling a
+        // sentence none of these tests is about.
         onBoot: (BootRequest account) async {
           booted.add(account);
+          return true;
         },
         busy: busy,
       ),
@@ -567,6 +572,22 @@ void main() {
     expect(withBackup.toJson()['ncryptsec'], blob);
     expect(withBackup.toJson()['ncryptsecPassword'], 'backup password');
     expect(withBackup.toJson()['createAccount'], isNull);
+  });
+
+  test('the extension ask never reaches a Go engine', () {
+    // NIP-07 is `window.nostr`, so the native tier has no code path that could
+    // honour the flag and no refusal to answer with: the field stays on the Dart
+    // side, where WasmHyfaeEngine hands it to its own browser glue as an
+    // argument of init (auth-login ticket 03). Sending it would be describing a
+    // capability to an engine that cannot keep the promise.
+    //
+    // The `toString` half is the same field's other duty: it is not secret, and
+    // a log line that cannot say which boot was asked for cannot say which one
+    // failed.
+    const BootRequest ext = BootRequest(extensionAccount: true);
+    expect(ext.toJson(), isEmpty);
+    expect(ext.toString(), contains('extension: true'));
+    expect(BootRequest.unlockExisting.toString(), contains('extension: false'));
   });
 
   test('the boot a log prints names neither the backup nor either secret', () {

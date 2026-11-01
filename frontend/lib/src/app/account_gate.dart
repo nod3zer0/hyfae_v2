@@ -11,6 +11,7 @@ import '../core/ffi/account_store_seam.dart';
 import '../core/ffi/hyfae_engine.dart';
 import 'account_form_copy.dart';
 import 'account_slots_provider.dart';
+import 'nip07_provider.dart';
 
 /// The shortest sealing passphrase, mirroring
 /// `backend/pkg/sealedkey`'s `MinPasswordLength`.
@@ -75,15 +76,23 @@ class AccountGate extends ConsumerStatefulWidget {
   /// engine's prose for a bug report, not a sentence to read.
   final EngineInitException failure;
 
-  /// Boots the engine with these credentials.
+  /// Boots the engine with these credentials, and answers whether an account
+  /// opened.
   ///
   /// The caller owns the engine object and swaps it for whatever the boot
   /// returns (the same reason the retry lives in `HyfaeApp`: a fresh boot is a
   /// fresh object, and the ProviderScope is rebuilt around it), so this widget
-  /// never holds one and never sees the result. What it does wait for is the
-  /// `busy` flag coming back: the failure that follows a refused passphrase
-  /// arrives as a new [failure], through didUpdateWidget.
-  final Future<void> Function(BootRequest account) onBoot;
+  /// never holds one. What it sees is the answer plus the `busy` flag coming
+  /// back: a refusal about the device or about a field arrives as a new
+  /// [failure] through didUpdateWidget and moves or annotates the form.
+  ///
+  /// The bool exists for the one refusal that is neither - a browser extension
+  /// that stayed quiet, or that the reader refused at its own prompt. It changes
+  /// no state of the device, so it names no reason, so there is no new [failure]
+  /// sentence to show; and the gate is the only party that knows which verb was
+  /// tapped. `_askExtension` is the one caller that reads it (auth-login
+  /// ticket 03).
+  final Future<bool> Function(BootRequest account) onBoot;
 
   /// True while a boot is in flight. A boot now includes an Argon2id
   /// derivation (137-169 ms, measured), so the primary action is briefly
@@ -126,6 +135,18 @@ class _AccountGateState extends ConsumerState<AccountGate> {
   /// (an extension account has no passphrase to ask for - its tap boots
   /// straight into the handshake).
   AccountSlot? _picked;
+
+  /// Set when the reader asked for their browser extension's key and the boot
+  /// that followed opened nothing (auth-login ticket 03).
+  ///
+  /// A flag of this widget rather than a reason on the failure, because the
+  /// failure carries nothing to sort by: a NIP-07 provider that is absent, or
+  /// that the reader just refused at its own prompt, rejects before the engine
+  /// exists, so there is no account-state refusal to name and no state to move
+  /// to. The gate knows what it asked for, which is the whole of what is known.
+  /// Set only after a boot of the extension's key, cleared by any other move the
+  /// reader makes, so the sentence never outlives the tap it describes.
+  bool _extensionRefused = false;
 
   /// The reason the last boot answered with, when the form should keep showing
   /// it: `weak-passphrase` and `bad-mnemonic` belong to the field the reader is
@@ -264,6 +285,7 @@ class _AccountGateState extends ConsumerState<AccountGate> {
           _modeReady = false;
         }
         _formError = null;
+        _extensionRefused = false;
         _confirmMismatch = false;
         _lengthShort = false;
         _backupMissing = false;
@@ -431,9 +453,39 @@ class _AccountGateState extends ConsumerState<AccountGate> {
       _picked = slot;
       _passphrase.clear();
       _formError = null;
+      _extensionRefused = false;
       _lengthShort = false;
       _confirmMismatch = false;
     });
+  }
+
+  /// The browser extension's key, asked for by name (auth-login ticket 03).
+  ///
+  /// One tap, no form, and the same shape on both surfaces: a row in the picker
+  /// and the link beside the other ways in. There is nothing to type because
+  /// there is nothing this device holds - the key lives behind `window.nostr`,
+  /// and what the extension signs with is the account (which is the owner's
+  /// report this closes: the extension was never a second login layered on
+  /// "the" account, it is one more account among the ones listed).
+  ///
+  /// On a refusal the gate stays exactly where it is and says so under the
+  /// fields. That is not the usual path here: every other refusal arrives as a
+  /// new [AccountGate.failure] whose reason moves the form, because a wrong
+  /// passphrase really is a different state of the device. An extension that
+  /// never answers really is not - the device is the same, only the key still
+  /// absent - so the sentence has to come from the side that remembers what was
+  /// asked. See [AccountGate.onBoot] for why the answer travels as a bool.
+  Future<void> _askExtension() async {
+    if (widget.busy) return;
+    setState(() => _extensionRefused = false);
+    final bool opened = await widget.onBoot(
+      const BootRequest(extensionAccount: true),
+    );
+    // A boot that opened something unmounts this widget with the engine it
+    // replaced, so a mounted state here means no account opened. Said out loud
+    // because `mounted` is doing real work in this method rather than the
+    // usual defensive round.
+    if (!opened && mounted) setState(() => _extensionRefused = true);
   }
 
   /// Back to the list from a narrowed form, or from the add flows the reader
@@ -443,6 +495,7 @@ class _AccountGateState extends ConsumerState<AccountGate> {
     _picked = null;
     _mode = AccountGateMode.picker;
     _formError = null;
+    _extensionRefused = false;
     _lengthShort = false;
     _confirmMismatch = false;
     _backupMissing = false;
@@ -481,6 +534,7 @@ class _AccountGateState extends ConsumerState<AccountGate> {
   void _goTo(AccountGateMode mode) => setState(() {
     _mode = mode;
     _formError = null;
+    _extensionRefused = false;
     _lengthShort = false;
     _confirmMismatch = false;
     _backupMissing = false;
@@ -499,6 +553,15 @@ class _AccountGateState extends ConsumerState<AccountGate> {
     final AsyncValue<List<AccountSlot>> slotsAsync = ref.watch(
       accountSlotsProvider,
     );
+    // Whether this browser can reach a NIP-07 key at all, which decides whether
+    // the extension's key is offered as a way in anywhere on this screen
+    // (auth-login ticket 03). Absent rather than disabled: with no provider
+    // there is nothing for the row to do, and the reader who needs it is the one
+    // who installed an extension, so a row explaining that none is present
+    // explains something they already know. While the probe is still answering
+    // it reads false, which is the same face a native tier shows.
+    final bool extensionOffered =
+        ref.watch(nip07AvailableProvider).value ?? false;
     if (!slotsAsync.isRefreshing) {
       if (slotsAsync is AsyncData<List<AccountSlot>>) {
         _slots = slotsAsync.value;
@@ -577,7 +640,7 @@ class _AccountGateState extends ConsumerState<AccountGate> {
                     // is the same state one tap deeper.
                     if (_mode == AccountGateMode.picker &&
                         _picked == null) ...<Widget>[
-                      _accountList(l10n),
+                      _accountList(l10n, extensionOffered: extensionOffered),
                     ] else ...<Widget>[
                       // A narrowed form names its account in full sight of the
                       // field: "unlock your account" with an unnamed one of
@@ -623,7 +686,7 @@ class _AccountGateState extends ConsumerState<AccountGate> {
                     ),
                   ],
                   const SizedBox(height: HyfaeTokens.space5),
-                  _actions(l10n),
+                  _actions(l10n, extensionOffered: extensionOffered),
                   // Only the unlock states need "nobody can reset this": on the
                   // create state the sentence belongs where the choice is being
                   // made, not under the button, and the two other states *are*
@@ -704,13 +767,21 @@ class _AccountGateState extends ConsumerState<AccountGate> {
     // refusal cannot read differently on the two sides of a boot. The import form
     // says which of its two boxes a refusal is about, because `corrupt-key` means
     // the pasted backup there and the stored key everywhere else.
-    return reason == null
-        ? null
-        : accountFormCopy(
-            l10n,
-            reason,
-            forBackup: _mode == AccountGateMode.backup,
-          );
+    if (reason != null) {
+      return accountFormCopy(
+        l10n,
+        reason,
+        forBackup: _mode == AccountGateMode.backup,
+      );
+    }
+    // Last, and deliberately behind everything above: each of those sentences is
+    // about the box the reader is standing at, and a sentence about a key that
+    // lives in another program must not outvote a rule their own typing broke.
+    // Nothing above it can fire on the same tap - an extension boot types
+    // nothing - so this is about which of two taps a reader took last, which is
+    // exactly what the sentence should follow.
+    if (_extensionRefused) return l10n.accountGateErrorExtensionRefused;
+    return null;
   }
 
   Widget _passphraseField(AppLocalizations l10n) => _PasswordField(
@@ -790,7 +861,7 @@ class _AccountGateState extends ConsumerState<AccountGate> {
     style: HyfaeText.body.copyWith(color: HyfaeTokens.textPrimary),
   );
 
-  Widget _actions(AppLocalizations l10n) {
+  Widget _actions(AppLocalizations l10n, {required bool extensionOffered}) {
     // The picker's list has no action row: the rows ARE the affordances, and
     // a button beneath them would offer to act on a selection that does not
     // exist. The narrowed form keeps the unlock primary, with the way back
@@ -885,6 +956,21 @@ class _AccountGateState extends ConsumerState<AccountGate> {
               child: Text(l10n.accountGateActionHaveBackup),
             ),
           ),
+          // The fourth way in, and the only one of the four that is a boot
+          // rather than another form: the extension's key needs nothing typed,
+          // because nothing here holds it (auth-login ticket 03, the owner's
+          // "the key saved there IS the account"). Offered here as well as in
+          // the picker because this is the screen a cold device opens on, and a
+          // reader who came to install an extension arrived wanting exactly
+          // this.
+          if (extensionOffered)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: widget.busy ? null : _askExtension,
+                child: Text(l10n.accountGateActionSignWithExtension),
+              ),
+            ),
         ],
         if ((_mode == AccountGateMode.restore ||
                 _mode == AccountGateMode.backup) &&
@@ -928,22 +1014,38 @@ class _AccountGateState extends ConsumerState<AccountGate> {
   /// row the gate's three entry forms live behind (multi-account ticket 01,
   /// decision 3 - unlocking is the everyday act, so the everyday act is the
   /// screen).
-  Widget _accountList(AppLocalizations l10n) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: <Widget>[
-      for (final AccountSlot slot in _slots) ...<Widget>[
-        _AccountRow(slot: slot, onTap: () => _pick(slot)),
-        const SizedBox(height: HyfaeTokens.space2),
+  Widget _accountList(AppLocalizations l10n, {required bool extensionOffered}) {
+    // Once the extension's account is a row above, it is one account among the
+    // rows and its own row opens it; offering to add the same key a second time
+    // on the same screen is the habit the Settings toggle had, and the reason
+    // this ticket retires it. The row therefore appears exactly in the gap: this
+    // browser can reach an extension key, and no record names it yet.
+    final bool extensionListed = _slots.any(
+      (AccountSlot slot) => slot.isExtension,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        for (final AccountSlot slot in _slots) ...<Widget>[
+          _AccountRow(slot: slot, onTap: () => _pick(slot)),
+          const SizedBox(height: HyfaeTokens.space2),
+        ],
+        if (extensionOffered && !extensionListed) ...<Widget>[
+          _ExtensionAccountRow(onTap: _askExtension),
+          const SizedBox(height: HyfaeTokens.space2),
+        ],
+        // The list's last row stays last: adding is the rare act, and a row
+        // that opens an account belongs with the accounts.
+        _AddAccountRow(onTap: () => _goTo(AccountGateMode.create)),
+        if (widget.busy) ...<Widget>[
+          // A marker slot's tap boots without a form to disable, so the working
+          // state belongs to the list as a whole.
+          const SizedBox(height: HyfaeTokens.space3),
+          Text(l10n.accountGateWorking, style: HyfaeText.caption),
+        ],
       ],
-      _AddAccountRow(onTap: () => _goTo(AccountGateMode.create)),
-      if (widget.busy) ...<Widget>[
-        // A marker slot's tap boots without a form to disable, so the working
-        // state belongs to the list as a whole.
-        const SizedBox(height: HyfaeTokens.space3),
-        Text(l10n.accountGateWorking, style: HyfaeText.caption),
-      ],
-    ],
-  );
+    );
+  }
 }
 
 /// One passphrase field with its own visibility toggle: a passphrase nobody can
@@ -1136,6 +1238,47 @@ class _PickedAccountLine extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// The picker's row for the account this browser does not hold: the key a
+/// NIP-07 extension signs with (auth-login ticket 03). Shaped like the account
+/// rows because it IS one - the owner's report this closes is that the extension
+/// was treated as a second login layered over "the" account when the key it
+/// holds is simply an account, and a list of accounts is where it belongs. The
+/// note is the custody sentence a marker slot's row already uses, so the same
+/// fact is stated once in the app's one wording for it.
+///
+/// Absent, not disabled, when no provider is present, and absent once a marker
+/// slot is listed (`_accountList`'s rule) so the same verb never appears twice
+/// on one screen.
+class _ExtensionAccountRow extends StatelessWidget {
+  const _ExtensionAccountRow({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    return _PickerRowFrame(
+      onTap: onTap,
+      leading: Container(
+        width: 40,
+        height: 40,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: HyfaeTokens.spore,
+          border: Border.all(color: HyfaeTokens.outlineActive),
+        ),
+        child: const Icon(
+          Icons.extension_outlined,
+          size: 20,
+          color: HyfaeTokens.accent,
+        ),
+      ),
+      title: l10n.accountGateExtensionRow,
+      note: l10n.accountGatePickerExtensionNote,
     );
   }
 }

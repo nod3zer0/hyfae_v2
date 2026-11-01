@@ -29,9 +29,20 @@ extension type HyfaeWorkerBridge._(JSObject _) implements JSObject {
   /// must not need to know a pubkey to boot). The records themselves never
   /// cross from Dart: this glue reads IndexedDB itself.
   ///
+  /// [useExtension] is auth-login ticket 03's fourth way in: this boot opens the
+  /// key the browser extension holds rather than a key this browser stores, so
+  /// the glue resolves `window.nostr.getPublicKey()` before hy_init (which is
+  /// synchronous and cannot). It travels as a boot input rather than as a change
+  /// to the stored mode because the identity belongs to the account being
+  /// opened: a device-wide mode is what made an extension session outvote a
+  /// passphrase typed at the gate.
+  ///
   /// Resolves once hy_init returned and the worker answered; a nonzero
-  /// `InitResult.status` is a refused boot, not a rejected promise (a rejected
-  /// promise means the worker or the wasm module itself never got there).
+  /// `InitResult.status` is a refused boot, not a rejected promise. A rejection
+  /// means the boot never reached hy_init: the worker or the wasm module never
+  /// got there, or the NIP-07 handshake this glue has to await first was absent
+  /// or refused (WasmHyfaeEngine turns that case into an EngineInitException,
+  /// which is what the gate's refusal sentence is built from).
   external JSPromise<InitResult> init(
     JSString password,
     bool createAccount,
@@ -39,6 +50,7 @@ extension type HyfaeWorkerBridge._(JSObject _) implements JSObject {
     JSString ncryptsec,
     JSString ncryptsecPassword,
     JSString accountPubkey,
+    bool useExtension,
   );
 
   /// The account records' public halves, for the locked gate's picker
@@ -100,17 +112,14 @@ extension type HyfaeWorkerBridge._(JSObject _) implements JSObject {
   external JSPromise<JSBoolean> modelStatus();
 
   /// ADR 0027: whether a NIP-07 provider (nos2x et al.) is present on
-  /// this page. The settings toggle's enable input; read-only probe.
+  /// this page. Since auth-login ticket 03 the account gate's input for
+  /// whether to offer the extension's key as a way in; read-only probe.
+  ///
+  /// There is no getter or setter for the stored mode any more: the glue
+  /// writes it after a boot that succeeded, and reads it for a boot that asks
+  /// for nothing. Which key opens this browser stopped being a setting a person
+  /// flips once the gate could choose an account by name.
   external bool get nip07Available;
-
-  /// ADR 0027: the persisted identity mode ("local" or "extension") —
-  /// the settings toggle's current-state read.
-  external JSPromise<JSString> identityMode();
-
-  /// ADR 0027: selects the identity mode for the NEXT engine init.
-  /// Persists beside (never over) the mnemonic. No effect on a running
-  /// engine — identity is boot-time state.
-  external JSPromise<JSAny?> setIdentityMode(JSString mode);
 
   /// auth-login ticket 01: log out asks this browser to hold the gate shut
   /// until an explicit answer, so a credential-less boot (this one's re-boot,

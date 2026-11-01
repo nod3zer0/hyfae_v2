@@ -1,16 +1,11 @@
-// The identity-mode seam's native/test body (ADR 0027): window.nostr
-// does not exist off the browser, so the extension identity is never
-// available and the mode is always local. Writes are swallowed —
-// nothing on this tier reads the mode back.
+// The NIP-07 seam's native/test body (ADR 0027): window.nostr does not exist
+// off the browser, so the extension's key is never offered and there is never a
+// browser to ask to stay closed. This is also the tier every widget test runs
+// on, which is why the gate's extension row is absent by default there and a
+// test that wants it has to override the provider that reads this.
 library;
 
-import 'package:frontend/src/core/ffi/identity_mode_types.dart';
-
 Future<bool> nip07Available() async => false;
-
-Future<String> readIdentityMode() async => identityModeLocal;
-
-Future<void> writeIdentityMode(String mode) async {}
 
 // Nothing to hold (auth-login ticket 01): there is no browser behind this
 // tier's engine, and the log out that already works here works because the

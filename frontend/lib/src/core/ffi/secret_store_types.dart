@@ -1,8 +1,8 @@
 // Shared shape of the secret-store seam's implementations
 // (secret_store_seam.dart's conditional import selects between them). The types
-// are here rather than in the seam for the identity_mode_types.dart reason: the
-// implementations would otherwise import the selector back to name what they
-// return.
+// are here rather than in the seam because putting them in the seam would make
+// every implementation import the selector back, just to name what it returns -
+// the conditional import would stop being one-directional.
 library;
 
 /// Which of the two secrets a vault operation is about.

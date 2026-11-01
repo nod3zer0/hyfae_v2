@@ -81,6 +81,12 @@ class WasmHyfaeEngine implements HyfaeEngine {
             // browser's slot records the boot opens. "" keeps the one-account
             // habit — a single-account browser boots without knowing a pubkey.
             account.accountPubkey.toJS,
+            // And the fourth way in (auth-login ticket 03): open the key the
+            // browser extension holds. The glue resolves the pubkey before
+            // hy_init, which is why a refusal to answer arrives here as a
+            // rejection rather than as a status, and why the sentence about it
+            // belongs to the gate rather than to this call.
+            account.extensionAccount,
           )
           .toDart;
     } on Object catch (err) {

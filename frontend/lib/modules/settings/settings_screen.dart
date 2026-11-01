@@ -12,7 +12,6 @@ import '../../shared/l10n/locale_resolver.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../src/app/first_run_tour.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
-import '../../src/core/ffi/identity_mode_seam.dart';
 import '../profile/profile_editor_screen.dart';
 import '../twitter/understood_languages_provider.dart';
 import '../twitter/widgets/language_picker_section.dart';
@@ -132,11 +131,14 @@ class SettingsScreen extends StatelessWidget {
           _SettingsSection(
             title: l10n.settingsSectionIdentity,
             children: <Widget>[
-              // ADR 0027: the NIP-07 extension identity toggle. A
-              // no-op row everywhere but the browser tier (the seam
-              // reports unavailable there, and the row hides entirely
-              // when neither extension nor mode seam exists).
-              const _IdentityModeTile(),
+              // The NIP-07 extension toggle that used to open this section is
+              // gone (ADR 0027, auth-login ticket 03): which key signs is a
+              // fact about the account being opened, so it is chosen on the
+              // account gate with the account, and the account sheet already
+              // states which custody the open one has. A device-wide switch
+              // here offered the same choice with different words a second
+              // time, and applied it to whichever launch came next - including
+              // one where somebody had typed a passphrase instead.
               ListTile(
                 leading: const Icon(Icons.vpn_key_outlined, color: HyfaeColors.accent),
                 title: Text(l10n.settingsKeysSecurityTitle),
@@ -523,64 +525,3 @@ class _ModerationEffectsTileState extends ConsumerState<_ModerationEffectsTile> 
   }
 }
 
-/// The NIP-07 extension identity toggle (ADR 0027). Web-only in effect:
-/// the seam reports unavailable on native/test tiers and the row
-/// renders disabled with the unavailable subtitle there. Toggling
-/// persists the mode for the NEXT engine init — identity is boot-time
-/// state, so the snackbar says restart rather than pretending the
-/// change applied live.
-class _IdentityModeTile extends ConsumerStatefulWidget {
-  const _IdentityModeTile();
-
-  @override
-  ConsumerState<_IdentityModeTile> createState() => _IdentityModeTileState();
-}
-
-class _IdentityModeTileState extends ConsumerState<_IdentityModeTile> {
-  bool? _available;
-  bool? _extensionMode;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    final bool available = await nip07Available();
-    final String mode = await readIdentityMode();
-    if (mounted) {
-      setState(() {
-        _available = available;
-        _extensionMode = mode == identityModeExtension;
-      });
-    }
-  }
-
-  Future<void> _write(bool value) async {
-    await writeIdentityMode(
-        value ? identityModeExtension : identityModeLocal);
-    if (mounted) setState(() => _extensionMode = value);
-    if (!mounted) return;
-    final AppLocalizations l10n = AppLocalizations.of(context);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(l10n.settingsIdentityModeRestart)),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final AppLocalizations l10n = AppLocalizations.of(context);
-    final bool available = _available ?? false;
-    return SwitchListTile(
-      secondary: const Icon(Icons.extension_outlined,
-          color: HyfaeColors.accent),
-      title: Text(l10n.settingsIdentityModeTitle),
-      subtitle: Text(available
-          ? l10n.settingsIdentityModeSubtitle
-          : l10n.settingsIdentityModeUnavailable),
-      value: _extensionMode ?? false,
-      onChanged: available ? _write : null,
-    );
-  }
-}

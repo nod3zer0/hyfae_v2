@@ -128,6 +128,10 @@ const List<String> _noLogPaths = <String>[
 /// This list is the debt, named. A new English-only string fails the test below and
 /// the fix is the translation, not a line added here.
 const List<String> _knownCsGaps = <String>[
+  // Auth-login ticket 03: the gate's fourth way in and the sentence it answers
+  // with when the extension stays quiet, English-only until the Czech pass it
+  // shares with lib/l10n/untranslated.json.
+  'accountGateActionSignWithExtension',
   // Multi-account ticket 04: the picker's copy, English-only until the Czech
   // pass it shares with lib/l10n/untranslated.json.
   'accountGateAddAccount',
@@ -135,6 +139,10 @@ const List<String> _knownCsGaps = <String>[
   'accountGateBackToAccounts',
   'accountGateCreateAnotherBody',
   'accountGateCreateAnotherTitle',
+  // Auth-login ticket 03 again: these two sort in among the picker's strings,
+  // which is where a sorted list puts a row and a refusal of the same verb.
+  'accountGateErrorExtensionRefused',
+  'accountGateExtensionRow',
   'accountGatePickerBody',
   'accountGatePickerExtensionNote',
   'accountGatePickerTitle',

@@ -29,12 +29,22 @@ const MNEMONIC_KEY = "mnemonic";
 // a browser that still has one gets a console note and the restore path,
 // never a silent move of key material between stores.
 const SEALED_KEY = "sealedKey";
-// ADR 0027: "extension" selects the NIP-07 browser-extension identity
-// (window.nostr); "local" (or absent) keeps the mnemonic identity.
-// Stored beside the mnemonic so switching modes never destroys the
-// other mode's identity — switching back restores the same local key.
-// Since ticket 03 this is the SELECTION pointer only (which slot the next
-// unspecified boot means); the account records themselves live under SLOT_PREFIX.
+// ADR 0027: "extension" is the NIP-07 browser-extension identity
+// (window.nostr); "local" (or absent) is the mnemonic identity. Stored beside
+// the mnemonic so switching never destroys the other mode's identity —
+// switching back restores the same local key.
+//
+// Since auth-login ticket 03 this is a RECORD, not a control: the bridge
+// writes it itself after a boot that succeeded, to name the identity that
+// actually opened, and it is consulted by one kind of boot alone — the one that
+// carries no credentials and no verb at all (a reload, the app's own probe).
+// A boot that carries an answer is answered by that answer. The Settings
+// toggle used to be the thing that wrote this, which let a stale pointer
+// outvote a passphrase typed at the gate and, once, outvote a create.
+//
+// Still a pointer rather than a per-account setting because a credential-less
+// boot has no account to ask about: it is the device asking what it is. Ticket
+// 02's non-extractable resume is what replaces this habit for good.
 const IDENTITY_MODE_KEY = "identityMode";
 // auth-login ticket 01: the reader's own "close this session", remembered
 // across the Worker that heard it. The mode key above says which identity this
@@ -362,8 +372,10 @@ function stringifyNip07(result) {
 
   window.hyfaeWorkerBridge = {
     // WasmHyfaeEngine.initialize() awaits this, with the credential half of the
-    // boot: the passphrase, and what this boot should adopt (nothing, a typed
-    // phrase, an encrypted backup and the password that opens it). The key
+    // boot: the passphrase, what this boot should adopt (nothing, a typed
+    // phrase, an encrypted backup and the password that opens it), and — since
+    // auth-login ticket 03 — whether the reader asked for the key their browser
+    // extension holds (useExtension, the gate's fourth way in). The key
     // material this device already holds is loaded here (IndexedDB reads), not
     // inside the worker, so the worker stays a pure engine host with no storage
     // policy of its own — and so the engine, whose hy_init is synchronous, never
@@ -371,7 +383,15 @@ function stringifyNip07(result) {
     // that read: it is something the reader brought, it travels straight through
     // to hy_init, and it becomes this browser's account only by being sealed into
     // the envelope this same glue writes back (ADR 0040).
-    init(password, createAccount, restore, ncryptsec, ncryptsecPassword, accountPubkey) {
+    init(
+      password,
+      createAccount,
+      restore,
+      ncryptsec,
+      ncryptsecPassword,
+      accountPubkey,
+      useExtension,
+    ) {
       if (initPromise !== null) return initPromise;
       initPromise = (async () => {
         // Before the first read/write: ask the browser to stop treating
@@ -442,7 +462,11 @@ function stringifyNip07(result) {
           console.warn("[hyfae] session state unreadable:", err);
         }
         // What answers the hold: a passphrase typed, an account made or
-        // adopted, or the picker naming the account to open. Anything else -
+        // adopted, the picker naming the account to open, or the extension
+        // asked for by name (ticket 03 - that one matters, because a held
+        // browser is exactly the state a reader who logged out of an extension
+        // account arrives in, and the row that gets them back in must count as
+        // an answer or the gate would be a door with no handle). Anything else -
         // the app's own credential-less boot after a shutdown, a reload, a
         // "Try again" on the same error - is the device asking what it is, not
         // the reader saying who they are.
@@ -451,7 +475,8 @@ function stringifyNip07(result) {
           !!createAccount ||
           !!restore ||
           !!ncryptsec ||
-          !!accountPubkey;
+          !!accountPubkey ||
+          !!useExtension;
         if (sessionHeld && explicit) {
           try {
             await idbDelete(SESSION_HELD_KEY);
@@ -465,10 +490,23 @@ function stringifyNip07(result) {
               "reaching for the stored identity — the gate stays until an answer",
           );
         }
-        // Extension-identity mode (ADR 0027): either the selector named a
-        // marker slot, or the settings toggle's pointer still says extension
-        // (the 03→04 gap keeps that switch working until the picker's add
-        // flow replaces it). Either way the extension resolves its pubkey
+        // Extension-identity mode (ADR 0027), asked three ways and answering
+        // one. The gate's own row (useExtension, auth-login ticket 03) names the
+        // key this browser does not hold; the picker's tap names it through the
+        // marker slot it tapped; and a boot that carries nothing at all — a
+        // reload, the app's own probe — is answered by the pointer below, which
+        // is the record of what this browser last actually opened. Nothing here
+        // reads like a device-wide switch any more, because the identity is not
+        // a device-wide setting: it belongs to the account being opened, and
+        // since 03 the gate is where accounts get chosen.
+        //
+        // The pointer therefore no longer outvotes an answer. A passphrase
+        // typed at the gate opens the local key it names even on a browser whose
+        // last session ran under an extension, and a create creates. That was
+        // the toggle's standing trap: the stale pointer applied to whichever boot
+        // came next, whatever that boot had been asked for.
+        //
+        // Either way the extension resolves its pubkey
         // BEFORE init — InitEngine is synchronous and cannot await
         // window.nostr.getPublicKey() itself, so this is the one place the
         // async-to-sync boundary is paid. A requested extension that cannot
@@ -482,9 +520,9 @@ function stringifyNip07(result) {
         // is the sentence the gate knows how to show.
         let extensionWanted = false;
         if (!sessionHeld) {
-          if (chosen && chosen.mode === "extension") {
+          if (useExtension || (chosen && chosen.mode === "extension")) {
             extensionWanted = true;
-          } else if (!selector) {
+          } else if (!explicit) {
             try {
               extensionWanted = (await idbGet(IDENTITY_MODE_KEY)) === "extension";
             } catch (err) {
@@ -524,7 +562,17 @@ function stringifyNip07(result) {
             );
           }
         }
-        const sealedKey = chosen && chosen.mode !== "extension" ? chosen.envelope || "" : "";
+        // A boot that opens the extension's key carries no envelope, whatever
+        // slot the preload above happened to settle on: an extension account has
+        // no envelope to open (design 01), and handing hy_init both a local
+        // envelope and an extension pubkey would let it open the key the reader
+        // did not pick. Single-account browsers hit this exactly once — the
+        // "the only local one there is" habit preloading a slot for a boot that
+        // then asked for the extension's key instead (auth-login ticket 03).
+        const sealedKey =
+          !extensionWanted && chosen && chosen.mode !== "extension"
+            ? chosen.envelope || ""
+            : "";
         const reply = new Promise((resolve, reject) => {
           const onReady = (e) => {
             if (e.data && e.data.t === "ready") {
@@ -553,6 +601,30 @@ function stringifyNip07(result) {
           });
         });
         const ready = await reply;
+        if (ready.status === 0) {
+          // The pointer says which identity this browser last ACTUALLY opened —
+          // a record, not a request, and written here rather than by a settings
+          // row so it cannot disagree with the session the reader is in
+          // (auth-login ticket 03). It is what a reload reads to resume the same
+          // account, so a browser whose last session ran under an extension
+          // reloads into that extension and one that created a local key reloads
+          // into that key — and a stale value from the old toggle starts
+          // correcting itself on the first boot that succeeds.
+          //
+          // Only a success writes. A boot that refused opened nothing, so the
+          // last thing the reader actually used is still the truest answer to
+          // "which account is this browser's".
+          try {
+            await idbSet(
+              IDENTITY_MODE_KEY,
+              extensionWanted ? "extension" : "local",
+            );
+          } catch (err) {
+            // Best effort: the engine is running, and the pointer only decides
+            // what an unanswered reload reaches for.
+            console.warn("[hyfae] identity pointer not written:", err);
+          }
+        }
         if (ready.status === 0 && ready.newSealedKey) {
           // Only a boot that succeeded gets to write the account record: a
           // create that then failed its boot must leave the previous envelope
@@ -590,8 +662,12 @@ function stringifyNip07(result) {
         }
         if (ready.status === 0 && extensionWanted && extensionPubkey) {
           // The marker record: an extension account is a slot with no
-          // envelope (design 01), created here because the toggle-era boot is
-          // its only "add" path until the picker's add-account row lands.
+          // envelope (design 01), and this is the moment it comes into
+          // existence — the key itself was never this browser's to store, so
+          // there is nothing else that could have written the row the picker
+          // lists it by. Written for either way in, the gate's row and the
+          // picker's own re-tap; auth-login ticket 03 moved the choice here,
+          // where the add path used to be a Settings toggle and a restart.
           // Best effort: the engine is already running under the extension's
           // key, and the picker learning the record next boot must not be
           // reported as the boot having failed.
@@ -640,6 +716,18 @@ function stringifyNip07(result) {
           error: ready.error,
         };
       })();
+      // The other half of not memoizing a failure. A boot that REJECTED never
+      // reached hy_init at all — the async-only part of the handshake is the
+      // only thing that rejects here, an extension that is absent or that the
+      // reader just refused — so there is no wasm engine to tear down, only the
+      // cached refusal to drop. Without this the second tap on the gate's
+      // extension row returns the first refusal from the cache, and "the
+      // extension denied it, ask again" becomes a screen that can never be
+      // escaped (the reason this promise is not memoized blindly in the first
+      // place, spelled out where a refused boot is dropped after hy_init).
+      initPromise.catch(() => {
+        initPromise = null;
+      });
       return initPromise;
     },
 
@@ -688,30 +776,18 @@ function stringifyNip07(result) {
       });
     },
 
-    // ADR 0027: whether a NIP-07 provider is present on this page —
-    // the settings toggle's enable/disable input. Read-only probe; no
-    // permission prompts (getPublicKey is only called at init).
+    // ADR 0027: whether a NIP-07 provider is present on this page — since
+    // auth-login ticket 03 the gate's input for whether to offer the extension
+    // row at all (a row that would be refused is not offered; the reader gets
+    // the other three ways in instead). Read-only probe; no permission prompts
+    // (getPublicKey is only called at init, by the boot that row starts).
+    //
+    // The mode itself has no setter any more. It used to be chosen here, by a
+    // Settings switch, for whichever boot came next; it is now written below,
+    // after a boot that succeeded, because which key opens this browser is a
+    // fact about the account the reader chose rather than a device setting.
     get nip07Available() {
       return !!(window.nostr && window.nostr.getPublicKey);
-    },
-
-    // ADR 0027: select the identity mode for the NEXT init. "extension"
-    // runs the engine under window.nostr; "local" restores the mnemonic
-    // identity. Persisted beside the mnemonic (never over it): the
-    // local key survives a mode switch intact. No effect on a running
-    // engine — identity is boot-time state; toggling mid-session would
-    // leave events signed by two different keys.
-    async setIdentityMode(mode) {
-      await idbSet(IDENTITY_MODE_KEY, mode);
-    },
-
-    // The persisted mode, for rendering the toggle's current state.
-    async identityMode() {
-      try {
-        return (await idbGet(IDENTITY_MODE_KEY)) || "local";
-      } catch (_) {
-        return "local";
-      }
     },
 
     // auth-login ticket 01: log out asks this browser to keep the gate shut

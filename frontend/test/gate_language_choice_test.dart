@@ -73,7 +73,9 @@ void main() {
           reason: reason,
           message: 'engine prose for a bug report',
         ),
-        onBoot: (BootRequest account) async {},
+        // "An account opened" - the bool is the boot's answer since auth-login
+        // ticket 03, and nothing in this file is about a refused boot.
+        onBoot: (BootRequest account) async => true,
       ),
       appTheme: true,
       overrides: <Override>[

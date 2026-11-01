@@ -61,9 +61,12 @@ and NIP-07).
    "restart the app to apply" snackbar (the identity is boot-time
    state; hot-swapping a signer mid-session would leave events signed
    by two identities).
+   **Superseded 2026-11-02 by auth-login ticket 03 — see Comments.**
 8. The settings toggle shows the extension's presence
    (`window.nostr` defined) — when absent, disabled with an
    explanatory subtitle.
+   **Superseded: the account gate now asks, and offers nothing when
+    `window.nostr` is absent.**
 
 ## Open questions (defaults chosen)
 
@@ -95,3 +98,26 @@ acceptance pass. The bridge's init failure when the mode is extension
 but window.nostr is absent is loud by design (no silent local-key
 fallback: the user chose the extension key, signing with a different
 one would be worse than an error).
+
+2026-11-02, auth-login ticket 03: items 7 and 8 are gone, and the open
+question they answered is answered the other way round. The extension is
+now chosen on the account gate, beside create/restore/import, as the
+owner's report asked ("the key saved there IS the account - its not
+additional login to some other account"): the gate sends
+`BootRequest.extensionAccount`, the bridge's `init` takes it as
+`useExtension` and resolves `getPublicKey()` before hy_init exactly as
+item 5 always did. Two consequences worth stating because they are the
+reason for the move rather than side effects of it. (a) The stored
+`identityMode` key stopped being a control and became a record: it used
+to be applied to whichever boot came next, so a stale pointer outvoted a
+passphrase typed at the gate, and a browser whose extension was later
+uninstalled could not boot at all. It is now written after a boot that
+succeeded, naming the identity that actually opened, and read only by a
+boot that carries nothing (a reload, the app's own probe). (b) The
+restart snackbar went with the toggle, because the choice is no longer
+something applied to a running engine - it is the boot.
+
+Unchanged from this issue and still load bearing: the loud init refusal
+(no silent fallback to the local key), the worker-side signer bridge,
+and the marker-slot storage shape from multi-account 01. Still unverified
+by the same route as before - a live nos2x round trip in a real browser.

@@ -129,8 +129,14 @@ class _HyfaeAppState extends ConsumerState<HyfaeApp> {
   /// the browser glue tears a failed Worker down (hyfae_bridge.js) so the next
   /// boot is a clean one, and a reused handle would re-display one error
   /// forever.
-  Future<void> _boot({BootRequest account = BootRequest.unlockExisting}) async {
-    if (_retrying) return;
+  /// Answers whether an account opened, which is the one fact a boot's caller
+  /// cannot reconstruct for itself: a refusal arrives three frames away as a new
+  /// [EngineInitException], and a refusal whose reason is empty - the browser
+  /// extension that stayed quiet, or that the reader just refused - looks, from
+  /// the gate, exactly like the success that unmounted it. Everything else a
+  /// caller could want is already on the screen (auth-login ticket 03).
+  Future<bool> _boot({BootRequest account = BootRequest.unlockExisting}) async {
+    if (_retrying) return false;
     setState(() => _retrying = true);
     final AppBootstrap next;
     try {
@@ -141,9 +147,9 @@ class _HyfaeAppState extends ConsumerState<HyfaeApp> {
       // failure already on screen, not a button stuck on "trying".
       debugPrint('hyfae: engine re-boot threw unexpectedly: $err');
       if (mounted) setState(() => _retrying = false);
-      return;
+      return false;
     }
-    if (!mounted) return;
+    if (!mounted) return false;
     setState(() {
       // A boot that failed AGAIN keeps the inert placeholder already installed
       // rather than installing a new one. The ProviderScope below is keyed by
@@ -164,6 +170,7 @@ class _HyfaeAppState extends ConsumerState<HyfaeApp> {
       next.initFailure == null ? next.engine : _engine,
       next.initFailure,
     );
+    return next.initFailure == null;
   }
 
   /// Closes the account and puts the app back in front of the gate.
@@ -277,7 +284,14 @@ class _HyfaeMaterialApp extends ConsumerWidget {
   /// The account gate's way out: boot with what the reader typed. Distinct from
   /// [onRetry] because a gate answer carries credentials, and calling the plain
   /// probe again would answer the question nobody asked.
-  final Future<void> Function(BootRequest account) onBoot;
+  ///
+  /// Resolves to whether an account opened. Every refusal but one moves the gate
+  /// to a state that explains itself, through [initFailure]'s reason; the
+  /// exception is a browser extension that stayed quiet or was refused, which is
+  /// no new state of the device and so names no reason - and a gate that offers a
+  /// verb whose failure shows nothing has shipped the complaint "I tapped it and
+  /// nothing happened" (auth-login ticket 01's own report, in a new place).
+  final Future<bool> Function(BootRequest account) onBoot;
 
   /// Ends the one-time recovery-phrase screen. Called by its "I have it saved"
   /// action and by nothing else: the phrase is shown unprompted exactly once,

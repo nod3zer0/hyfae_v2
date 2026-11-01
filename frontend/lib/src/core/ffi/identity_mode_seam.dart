@@ -1,25 +1,27 @@
-// The identity-mode seam (ADR 0027): the platform-agnostic selector.
-// The real bodies live in identity_mode_web.dart (the js_interop calls
-// into hyfaeWorkerBridge) and identity_mode_none.dart (native/test
-// tier: never available, mode always local, writes swallowed). Do not
-// import the implementations directly — this file is the conditional
-// import, the engine_factory pattern.
+// The NIP-07 seam (ADR 0027): what this browser can reach for, and the ask
+// that keeps it from reaching for it uninvited. The real bodies live in
+// identity_mode_web.dart (the js_interop calls into hyfaeWorkerBridge) and
+// identity_mode_none.dart (native/test tier: never available, nothing to
+// hold). Do not import the implementations directly — this file is the
+// conditional import, the engine_factory pattern.
+//
+// What used to live here, `readIdentityMode`/`writeIdentityMode`, is gone:
+// auth-login ticket 03 moved the choice of which key opens a browser onto the
+// account gate, where it is one boot input among the others (BootRequest's
+// extensionAccount), and the persisted mode became a record the web glue writes
+// after a boot that succeeded rather than a setting somebody flips for whichever
+// launch comes next. There is nothing left for the app to read or write.
 import 'identity_mode_none.dart'
     if (dart.library.js_interop) 'identity_mode_web.dart' as impl;
 
-export 'package:frontend/src/core/ffi/identity_mode_types.dart';
-
 /// Whether a NIP-07 provider (nos2x et al.) is present on this page.
-/// The settings toggle's enable input.
+///
+/// The gate's input for whether to offer the extension's key as a way in at all
+/// (auth-login ticket 03): false means the row is absent, not greyed out — a
+/// disabled row can be explained, an enabled verb that cannot be honoured is a
+/// lie. The gate reads it through `nip07AvailableProvider` rather than calling
+/// this directly, so a widget test can hold either answer.
 Future<bool> nip07Available() => impl.nip07Available();
-
-/// The persisted identity mode ("local" or "extension") — the toggle's
-/// current-state read.
-Future<String> readIdentityMode() => impl.readIdentityMode();
-
-/// Selects the mode for the NEXT engine init. No effect on a running
-/// engine — identity is boot-time state.
-Future<void> writeIdentityMode(String mode) => impl.writeIdentityMode(mode);
 
 /// Log out asks this browser to keep the gate shut until somebody answers it
 /// (auth-login ticket 01). Nothing on the native tier needs asking — a

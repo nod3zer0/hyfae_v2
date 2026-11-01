@@ -940,22 +940,6 @@
   "@settingsKeysComingSoon": {
     "description": "Snack-bar shown when the Keys & Security row is tapped: the sub-screen does not exist yet."
   },
-  "settingsIdentityModeTitle": "Browser extension identity (NIP-07)",
-  "@settingsIdentityModeTitle": {
-    "description": "Settings row (web tier only): select the browser extension as the signing identity."
-  },
-  "settingsIdentityModeSubtitle": "Sign and encrypt through your Nostr extension (e.g. nos2x) instead of the locally generated key",
-  "@settingsIdentityModeSubtitle": {
-    "description": "Subtitle of the extension identity row, explaining what it does."
-  },
-  "settingsIdentityModeUnavailable": "No NIP-07 extension detected in this browser",
-  "@settingsIdentityModeUnavailable": {
-    "description": "Subtitle shown when window.nostr is absent: the row is disabled."
-  },
-  "settingsIdentityModeRestart": "Identity mode saved — restart the app to apply it",
-  "@settingsIdentityModeRestart": {
-    "description": "Snack-bar after toggling the identity mode: the mode takes effect at the next engine init."
-  },
   "settingsProfileDetailsTitle": "Profile Details",
   "@settingsProfileDetailsTitle": {
     "description": "Title of the Settings row that opens the profile editor."
@@ -4243,6 +4227,18 @@
   "accountGateCreateAnotherBody": "This account gets its own key, sealed under the passphrase below. The other accounts on this device stay exactly as they are.",
   "@accountGateCreateAnotherBody": {
     "description": "Body of the create form in the picker context: the addition changes nothing for the accounts the device already holds, which is the sentence somebody pausing to check actually needs."
+  },
+  "accountGateActionSignWithExtension": "I sign with my browser extension instead",
+  "@accountGateActionSignWithExtension": {
+    "description": "Fourth way in, on the create form beside the recovery-phrase and backup links (auth-login ticket 03). First person like its two neighbours, and it is the only one of the three that boots rather than opens another form: the key is behind window.nostr, so nothing is typed. Offered only when the browser reports a NIP-07 provider. This is the sentence the owner's report asked for - the extension holds an account, it is not a second login layered over one."
+  },
+  "accountGateExtensionRow": "Add the account in your browser extension",
+  "@accountGateExtensionRow": {
+    "description": "The picker's row for the extension-held account, worded as a peer of \"Add an account\" because it is one account among the rows (auth-login ticket 01's decision 3 keeps adding at the end of the list). Shown only when a provider is present and no marker slot names that account yet; the note under it is accountGatePickerExtensionNote, the app's one custody sentence for this."
+  },
+  "accountGateErrorExtensionRefused": "Your browser extension did not answer, so nothing opened. Allow the connection in the extension and try again.",
+  "@accountGateErrorExtensionRefused": {
+    "description": "Shown where a form error would show, when the extension's key was asked for and the boot opened nothing. Both true shapes fit in it: the reader refused the extension's own connect prompt, or the provider is present but silent. It never claims the extension is absent (the row is not offered then) and never blames the reader, and it is the only sentence this failure can produce - the refusal arrives before the engine exists, so the Go side has no reason for it and no state of the device changed. Without it the tap is invisible, which is the complaint this app already had about log out."
   },
   "recoveryTitle": "Your recovery phrase",
   "@recoveryTitle": {

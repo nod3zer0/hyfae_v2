@@ -53,6 +53,7 @@ class BootRequest {
     this.ncryptsec,
     this.ncryptsecPassword,
     this.accountPubkey = '',
+    this.extensionAccount = false,
   });
 
   /// The boot the app attempts on its own initiative: open whatever this
@@ -106,6 +107,24 @@ class BootRequest {
   /// single-account device must not need to know its own pubkey to boot.
   final String accountPubkey;
 
+  /// This boot opens the account whose key lives in the browser's NIP-07
+  /// extension rather than a key this device holds (ADR 0027, and auth-login
+  /// ticket 03's move of that choice onto the gate).
+  ///
+  /// A boot input, deliberately, rather than a device setting. The mode used to
+  /// be stored once per browser and applied to whichever boot came next, which
+  /// made it outvote whatever the reader had actually asked for — a stored
+  /// "extension" turned a typed passphrase, and even a create, into an extension
+  /// session. The key the extension holds IS an account (the owner's report put
+  /// it that way), so it belongs to one boot choosing one account, beside the
+  /// passphrase and the phrase and the backup.
+  ///
+  /// Web tier only: `window.nostr` exists in a browser and nowhere else, so this
+  /// is absent from [toJson] rather than sent to a Go engine that has no word for
+  /// it. The gate cannot offer it where the seam reports no provider, which is
+  /// every native tier and every widget test that does not override the probe.
+  final bool extensionAccount;
+
   /// The slot key [accountPubkey] names: its first eight characters, the same
   /// rule the Go side's `slotKey` applies on both tiers. Empty when no account
   /// was selected (a create, a restore, or the single-account boot) - the
@@ -118,6 +137,11 @@ class BootRequest {
   /// The `hy_init` config fields this contributes. Keys are omitted when they
   /// carry nothing, so a plain unlock sends an empty map and the tier's own
   /// storage fields are all the engine sees.
+  ///
+  /// [extensionAccount] is missing from this map rather than sent as false:
+  /// NIP-07 is `window.nostr`, so the native engine has no code path that could
+  /// honour it and no refusal to answer with. The wasm tier passes it to its own
+  /// glue as an argument of `init`, which is the only place a browser is asked.
   Map<String, Object?> toJson() => <String, Object?>{
     if (passphrase.isNotEmpty) 'password': passphrase,
     if (createAccount) 'createAccount': true,
@@ -131,12 +155,14 @@ class BootRequest {
 
   /// Never a blob and never a password. This type is what a boot logs on its way
   /// to `hy_init` (and what a test prints), and every field in it except
-  /// [createAccount] is secret material: the engine blanks all four in
-  /// `redactedConfigJSON` before printing a config, and a `toString` that spelled
-  /// them out would open the one door that guard does not cover.
+  /// [createAccount] and [extensionAccount] is secret material: the engine blanks
+  /// all four in `redactedConfigJSON` before printing a config, and a `toString`
+  /// that spelled them out would open the one door that guard does not cover.
+  /// The two flags are named because a log line that cannot say which boot was
+  /// asked for cannot say which one failed.
   @override
   String toString() =>
-      'BootRequest(createAccount: $createAccount, restore: ${restoreMnemonic == null || restoreMnemonic!.isEmpty ? 'none' : 'set'}, backup: ${ncryptsec == null || ncryptsec!.isEmpty ? 'none' : 'set'}, backupPassword: ${ncryptsecPassword == null || ncryptsecPassword!.isEmpty ? 'empty' : 'set'}, passphrase: ${passphrase.isEmpty ? 'empty' : 'set'})';
+      'BootRequest(createAccount: $createAccount, extension: $extensionAccount, restore: ${restoreMnemonic == null || restoreMnemonic!.isEmpty ? 'none' : 'set'}, backup: ${ncryptsec == null || ncryptsec!.isEmpty ? 'none' : 'set'}, backupPassword: ${ncryptsecPassword == null || ncryptsecPassword!.isEmpty ? 'empty' : 'set'}, passphrase: ${passphrase.isEmpty ? 'empty' : 'set'})';
 }
 
 /// The engine loaded and refused to boot.
