@@ -6,15 +6,13 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
 )
 
-// Relay-selection caps: how many relays to add from each coverage dimension.
-// Kept small so a note fans out to a handful of well-chosen relays, not everywhere.
-const (
-	// The follower-coverage cap moved to budgets.go's BudgetCoverageRelays
-	// (ticket 07's ratchet) — this block keeps only the cap no assertion
-	// reads yet, which moves with the test that reads it, per the ratchet's
-	// rule.
-	maxTagRelays = 2 // relays picked per topic tag
-)
+// Relay-selection caps — how many relays to add from each coverage
+// dimension, so a note fans out to a handful of well-chosen relays, not
+// everywhere — are both ratchet symbols now (ticket 07):
+// BudgetCoverageRelays for the follower cover, BudgetTagRelays per topic
+// tag. They used to be a const block here; the call sites below read the
+// symbols, and their measurements moved with them to graphscope_test.go
+// and coverage_test.go.
 
 // RelayType classifies why we hold a connection to a relay, following the
 // NIP-65 inbox/outbox model.
@@ -90,10 +88,10 @@ func (r *Rendezvous) GetOptimalRelays(filter Filter) []Endpoint {
 	}
 	// Topical reads go to the relays where the tag actually lives…
 	for _, tag := range filter.Tags {
-		relays = append(relays, r.view.RelaysByTagActivity(tag, maxTagRelays)...)
+		relays = append(relays, r.view.RelaysByTagActivity(tag, BudgetTagRelays)...)
 		// …plus the ones trusted peers have signalled about (ticket 10's
 		// discovered surface), consulted alongside local observation.
-		relays = append(relays, r.view.DiscoveredRelaysByTag(tag, maxTagRelays)...)
+		relays = append(relays, r.view.DiscoveredRelaysByTag(tag, BudgetTagRelays)...)
 	}
 	if filter.GraphScoped {
 		// Graph reads go where the followed authors publish. self is in
@@ -152,7 +150,7 @@ func (r *Rendezvous) GetHistoricalRelays(filter Filter) []Endpoint {
 	}
 	// Topic archives.
 	for _, tag := range filter.Tags {
-		relays = append(relays, r.view.RelaysByTagActivity(tag, maxTagRelays)...)
+		relays = append(relays, r.view.RelaysByTagActivity(tag, BudgetTagRelays)...)
 	}
 
 	// Drop temp relays: they serve discovery, not retention.
@@ -208,7 +206,7 @@ func (r *Rendezvous) GetPublishRelays(note Note) []Endpoint {
 
 	// Plus: for each topic tag, the relays where that tag is most active.
 	for _, tag := range note.Tags {
-		relays = append(relays, r.view.RelaysByTagActivity(tag, maxTagRelays)...)
+		relays = append(relays, r.view.RelaysByTagActivity(tag, BudgetTagRelays)...)
 	}
 
 	// Plus: the inbox of everyone the note addresses.
@@ -242,7 +240,7 @@ func (r *Rendezvous) GetMirrorRelays(note Note) []Endpoint {
 		relays = append(relays, r.view.SelectByCoverage(r.follows.Followers(r.self), BudgetCoverageRelays, r.weight)...)
 	}
 	for _, tag := range note.Tags {
-		relays = append(relays, r.view.RelaysByTagActivity(tag, maxTagRelays)...)
+		relays = append(relays, r.view.RelaysByTagActivity(tag, BudgetTagRelays)...)
 	}
 	relays = append(relays, r.view.OutboxRelays(r.self)...)
 

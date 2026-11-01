@@ -55,11 +55,10 @@ const KindRepost = 6
 // while an attachment names an article elsewhere.
 const KindContextAttach = 30007
 
-// maxConsultedRelays caps how many discovered relays ticket 20's
-// thin-feed routing reports as consulted per tag — the same budget the
-// Rendezvous planner uses per tag when selecting them (maxTagRelays),
-// so the reported set and the set actually dialed can never disagree.
-const maxConsultedRelays = 2
+// Ticket 20's thin-feed routing reports tag-activity relays capped at
+// BudgetTagRelays — read at the call site, never re-literalised here, so
+// the reported set and the set the planner actually dials cannot disagree
+// (the ratchet's two-names-for-one-number failure, now fused).
 
 // Post is the module. All state is captured once, at Provision, from
 // module.Context — nothing here is constructed or resolved on its own.
@@ -2614,7 +2613,7 @@ func (p *Post) widenThinTagFeed(ctx context.Context, tag string, local []network
 		// because the plan itself never consults the seeds in this
 		// case, and reporting relays the query did not ask would make
 		// the routing observable say something the routing didn't do.
-		for _, r := range p.view.RelaysByTagActivity(tag, maxConsultedRelays) {
+		for _, r := range p.view.RelaysByTagActivity(tag, network.BudgetTagRelays) {
 			consulted = append(consulted, r.ID)
 		}
 	}
@@ -2794,7 +2793,7 @@ func (p *Post) consultedRelayIDs(tag string) []string {
 	if p.view == nil {
 		return out
 	}
-	for _, r := range p.view.DiscoveredRelaysByTag(tag, maxConsultedRelays) {
+	for _, r := range p.view.DiscoveredRelaysByTag(tag, network.BudgetTagRelays) {
 		out = append(out, r.ID)
 	}
 	return out

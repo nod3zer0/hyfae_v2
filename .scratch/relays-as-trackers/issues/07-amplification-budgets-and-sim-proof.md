@@ -1,10 +1,11 @@
 # 07: Amplification budgets + sim-scale network proof
 
 Status: open — the ratchet stage for ticket 10's traffic, the failure-mode
-suite, the delivery-cap move, the have-answer cap, and the coverage-cap
-move all landed 2026-11-01 (see below); the sim-run milestone (blocked
-this session: no exported E_INFRA_API_TOKEN) and the consciously parked
-rates (JitterMax, RelayListPublishDebounce, maxTagRelays) are still open
+suite, the delivery-cap move, the have-answer cap, the coverage-cap move,
+and the tag-cap move all landed 2026-11-01 (see below); the sim-run
+milestone (blocked this session: no exported E_INFRA_API_TOKEN) and the
+consciously parked rates (JitterMax, RelayListPublishDebounce) are still
+open
 Blocked by: none directly; lands incrementally alongside tickets 01-05
 and owns the proof that the protocol cannot flood the network
 
@@ -133,10 +134,35 @@ costs" is now one number) plus a black-box binding test
 comment stays honest: four was the plane's figure before the ratchet
 existed (the greedy cover's ceiling, not a target); the milestone run's
 connection-count assertion is its first measurement at scale. Its sibling
-`maxTagRelays = 2` did **not** move: nothing reads the symbol today (the
-tag-activity tests call `RelaysByTagActivity` with their own literals), so
-moving it would be exactly the rename-the-ratchet-forbids; it parks with
-the next test that pins tag fan-out against a symbol.
+`maxTagRelays = 2` was deliberately not moved **in that change**: nothing
+read the symbol, so moving it would have been exactly the
+rename-the-ratchet-forbids.
+
+The third **move of an older rate** closed that same evening, the honest
+way: the reader came first. relay.go's `maxTagRelays = 2` became
+**`BudgetTagRelays`** after `TestGetPublishRelays_CapsTagFanOutAtTheBudget`
+landed in coverage_test.go — five hubs carrying one tag with strictly
+descending activity, a publish plan cut at exactly the symbol (ties would
+have laundered a drift; the fixture leaves none to hide behind). All four
+call sites now read the symbol (read, historical, publish, mirror — "how
+many hubs one tag may add to one plan" is one number), relay.go's const
+block is gone entirely, and there is no constructor to bind, so the
+budgets_test.go survey records the fan-out test as this symbol's single
+reader and guard. The number's comment stays honest: two was the plane's
+figure from before the ratchet — the topic's best hub and its runner-up —
+and the milestone run's plan-breadth assertion is its first measurement at
+scale. The move also exposed two stale references the rename discipline
+exists to catch: post.go carried `maxConsultedRelays = 2` with a comment
+claiming it was *the same* budget (the exact two-literals-disagree failure
+the ratchet forbids — fused into the `network.BudgetTagRelays` call
+sites), and topic.go's `maxAdoptedRelays` mentioned the old name in
+passing (kept as its own const: it bounds what the signal STORE holds per
+tag — a cousin by intent rather than the same number, and the comment now
+says so). Suite: `go vet` + `go test` clean on pkg/v3/network (4.35 s),
+pkg/v3/modules/post (6.64 s) and pkg/v3/modules/topic (0.42 s); gofmt
+clean on every file this unit touched except post.go's two pre-existing
+hunks at lines 345/593 (22 diff lines before and after this change,
+untouched per the formatting rule).
 
 Full backend verification, 2026-11-01 (`go test ./...`, whole-log read):
 49 packages ok, one failure — `TestPeerAskRejectsALyingServer` in pkg/rtc
@@ -162,6 +188,7 @@ Mutation runs (line mutated, then restored, package re-verified):
 | the claim keyed by the HANDLE instead of the want identity (the precise split the key's comment forbids) | all four — the budget stops binding the fresh-handle storm at all, which is the failure mode this cap exists for |
 | the coverage-cap constructor default drifted to `BudgetCoverageRelays + 1` | only `…_MaxRelaysReadsTheCoverageBudget` (the binding) — the relayrank mechanism tests override the field and correctly stayed green, the designed partition |
 | the graph-plan call site drifted to `SelectByCoverageOutbox(audience, BudgetCoverageRelays + 1, …)` | `TestGraphScopedPlanCapsAtMaxCoverageRelays` (the six-hub fixture puts the plan at six relays, one over the symbol-plus-pin bound — the +1 slack does not launder a +1 drift); the binding correctly stayed green |
+| the publish-path tag call site drifted to `RelaysByTagActivity(tag, BudgetTagRelays + 1)` | only `…_CapsTagFanOutAtTheBudget` — the descending-activity fixture means +1 changes WHAT is picked, not just how many ties resolve; the other tag tests correctly stayed green |
 
 Suite status this stage: `go test ./pkg/v3/network/ ./pkg/rtc/relayleg/
 ./pkg/v3/modules/rendezvous/` ok (4.31 s / 0.03 s / 3.59 s), the hyfsim
@@ -187,12 +214,11 @@ package stay untouched, per the formatting rule).
   which folds into the milestone run rather than being its own work item.
 - *The remaining component-local rates*: `JitterMax` (honest measurement is
   the milestone run's answer spread — header decision recorded), `AnswerTTL`
-  (stays a field by deliberate decision — header recorded),
+  (stays a field by deliberate decision — header recorded), and
   `RelayListPublishDebounce` (a rendezvous var; its cadence figure is the
-  sim assertion), and `maxTagRelays` (no assertion reads the symbol today,
-  so pulling it now would be the rename the ratchet forbids — it moves with
-  the first test that pins tag fan-out against it). `maxCoverageRelays`
-  moved as `BudgetCoverageRelays` with its binding test (above);
+  sim assertion). `maxCoverageRelays` moved as `BudgetCoverageRelays` with
+  its binding test, and `maxTagRelays` moved as `BudgetTagRelays` after its
+  fan-out reader landed first (both above);
   `BudgetDirectDeliveriesPerFetch` moved with its binding test, and the
   have-answer cap landed as a real mechanism
   (`BudgetHaveAnswersPerWantPerRelay` above) — the design table's budget

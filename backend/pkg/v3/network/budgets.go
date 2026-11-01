@@ -73,6 +73,18 @@ const (
 	// this symbol like every other row.
 	BudgetCoverageRelays = 4
 
+	// BudgetTagRelays caps how many topic-active relays one tag may add to
+	// one plan, on every path that consults tag activity: the graph read
+	// (GetOptimalRelays), the publish plan and the mirror plan. A tag is a
+	// hint about where a topic lives, and the plan already carries the
+	// follower's coverage plus the outbox, so what the tag may add is the
+	// handful beyond that — two, the topic's best hub and its runner-up,
+	// the plane's number from before the ratchet named it (relay.go's
+	// maxTagRelays until ticket 07 moved it here, with the reader that
+	// made the move honest: coverage_test.go asserts a publish plan's tag
+	// fan-out is cut at exactly this symbol however wide the tag's reach).
+	BudgetTagRelays = 2
+
 	// BudgetDirectDeliveriesPerFetch caps how many peers this node may be
 	// while they all deliver for one fetch: the marker cap a fulfiller
 	// checks after its jitter wait, so the third peer to notice the same

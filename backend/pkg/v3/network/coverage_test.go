@@ -268,6 +268,30 @@ func TestGetPublishRelays_PostComposition(t *testing.T) {
 	assert.Contains(t, ids, "r-tag", "tag-active relay included")
 }
 
+// Ticket 07's ratchet: one tag earns the budget of hubs per plan, however
+// wide the tag's reach — the binding exists because relay.go used to carry
+// this number as maxTagRelays, a const nothing read, and the symbol move
+// (BudgetTagRelays) is honest only while a test cuts at it. Five hubs with
+// strictly descending activity means the cut is at the symbol, not at a
+// tie-break that could launder a +1 drift.
+func TestGetPublishRelays_CapsTagFanOutAtTheBudget(t *testing.T) {
+	view := NewNetworkView()
+	for i, id := range []string{"r-t0", "r-t1", "r-t2", "r-t3", "r-t4"} {
+		view.SetRelayList("owner"+string(rune('0'+i)), []Relay{relayA(id, RelayOutbox)})
+		for n := i; n < 5; n++ { // r-t0: 5 sightings … r-t4: 1
+			view.RecordTagActivity("go", id)
+		}
+	}
+
+	r := NewRendezvous(view, "self", nil)
+	ids := endpointIDs(r.GetPublishRelays(Note{Tags: []string{"go"}}))
+
+	assert.Len(t, ids, BudgetTagRelays,
+		"a tag-active-on-five-hubs note fans out to the budget, not the reach")
+	assert.Equal(t, []string{"r-t0", "r-t1"}, ids,
+		"activity ranks the cut: the two most-seen hubs win the budget")
+}
+
 // Ticket 35: day-zero — no outbox list, no followers, no tag history — a
 // post's publish plan would be empty and the note stored-but-never-sent.
 // A manually pinned relay fills that gap: pins join the publish plan.

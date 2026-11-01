@@ -29,6 +29,10 @@ package network_test
 //     the cap plus the pin): graphscope_test.go, which reads
 //     BudgetCoverageRelays for its bound, so the cap moving moves the
 //     expectation with it.
+//   - the tag cap (BudgetTagRelays) has no constructor to bind — every path
+//     reads the symbol inline — so its single reader IS the mechanism:
+//     TestGetPublishRelays_CapsTagFanOutAtTheBudget in coverage_test.go cuts
+//     a five-hub tag at exactly the symbol.
 //
 // What none of these can prove is the number at scale: that is the sim-run
 // half of ticket 07, which asserts the counters CoordSnapshot exports rather

@@ -70,8 +70,12 @@ import (
 const KindSignal = 30002
 
 // maxAdoptedRelays caps how many signal-endorsed relays are adopted per
-// tag, matching the network layer's own maxTagRelays intent: a handful
-// of well-chosen relays per topic, not everyone's suggestion.
+// tag, matching the network layer's BudgetTagRelays intent: a handful
+// of well-chosen relays per topic, not everyone's suggestion. It stays a
+// topic-layer const on purpose: this bounds what the signal STORE will
+// hold per tag (ticket 20), while the network symbol bounds what one plan
+// may fan out to — the two are cousins by intent, not one number, and the
+// ratchet only moves numbers that share a reader.
 const maxAdoptedRelays = 2
 
 // HostID names the sibling pseudo-module the topic module resolves at
