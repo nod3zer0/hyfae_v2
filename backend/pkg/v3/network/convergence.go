@@ -72,7 +72,7 @@ func NewConvergence(conn *ConnectionManager, view *NetworkView, self string, fol
 		view:      view,
 		follows:   follows,
 		self:      self,
-		MaxRelays: maxCoverageRelays,
+		MaxRelays: BudgetCoverageRelays, // the ratchet's symbol, never a constructor literal
 		kick:      make(chan struct{}, 1),
 		done:      make(chan struct{}),
 		loopDone:  make(chan struct{}),

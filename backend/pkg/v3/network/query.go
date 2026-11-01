@@ -65,7 +65,7 @@ type Filter struct {
 	// GraphScoped plans the read from the social graph on top of what the
 	// fields above match: the endpoint set gains the relays the followed
 	// authors publish to — NetworkView.SelectByCoverageOutbox's greedy
-	// set-cover, capped at maxCoverageRelays, exactly the set Convergence
+	// set-cover, capped at BudgetCoverageRelays, exactly the set Convergence
 	// keeps connected — plus the pinned relays, which keep their ears
 	// whatever coverage selects. It is a PLANNING directive, not a match
 	// directive: the REQ a relay receives stays whatever Authors/Kinds/

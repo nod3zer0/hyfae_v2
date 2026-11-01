@@ -25,6 +25,10 @@ package network_test
 //     TestFulfiller_ServeRecorderSilentWhenCapped in fulfiller_test.go,
 //     which reads the field rather than any constant, as a mechanism test
 //     should.
+//   - the coverage cap's MECHANISM (a graph-scoped plan fans out to at most
+//     the cap plus the pin): graphscope_test.go, which reads
+//     BudgetCoverageRelays for its bound, so the cap moving moves the
+//     expectation with it.
 //
 // What none of these can prove is the number at scale: that is the sim-run
 // half of ticket 07, which asserts the counters CoordSnapshot exports rather
@@ -66,5 +70,23 @@ func TestFulfiller_MaxFulfillersReadsTheDeliveryBudget(t *testing.T) {
 		t.Fatalf("NewFulfiller MaxFulfillers = %d, want the budget %d — "+
 			"the delivery cap is the ratchet's number, never a constructor literal",
 			f.MaxFulfillers, network.BudgetDirectDeliveriesPerFetch)
+	}
+}
+
+// TestConvergence_MaxRelaysReadsTheCoverageBudget pins the bounded
+// connection set's default: MaxRelays is how many relays convergence keeps
+// open to hold an audience covered, and if the constructor re-acquired a
+// literal, relay.go's three planning call sites could follow it and the
+// symbol in budgets.go would say one number while the plane ran another.
+// The mechanism half (the planned read fans out to at most the cap plus the
+// pin) lives in graphscope_test.go and reads the same symbol.
+func TestConvergence_MaxRelaysReadsTheCoverageBudget(t *testing.T) {
+	view := network.NewNetworkView()
+	mgr := network.NewConnectionManager(network.NewRendezvous(view, "self", nil), view)
+	c := network.NewConvergence(mgr, view, "self", nil)
+	if c.MaxRelays != network.BudgetCoverageRelays {
+		t.Fatalf("NewConvergence MaxRelays = %d, want the budget %d — "+
+			"the coverage cap is the ratchet's number, never a constructor literal",
+			c.MaxRelays, network.BudgetCoverageRelays)
 	}
 }

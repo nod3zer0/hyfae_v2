@@ -9,8 +9,11 @@ import (
 // Relay-selection caps: how many relays to add from each coverage dimension.
 // Kept small so a note fans out to a handful of well-chosen relays, not everywhere.
 const (
-	maxCoverageRelays = 4 // relays picked to cover followers
-	maxTagRelays      = 2 // relays picked per topic tag
+	// The follower-coverage cap moved to budgets.go's BudgetCoverageRelays
+	// (ticket 07's ratchet) — this block keeps only the cap no assertion
+	// reads yet, which moves with the test that reads it, per the ratchet's
+	// rule.
+	maxTagRelays = 2 // relays picked per topic tag
 )
 
 // RelayType classifies why we hold a connection to a relay, following the
@@ -97,7 +100,7 @@ func (r *Rendezvous) GetOptimalRelays(filter Filter) []Endpoint {
 		// the audience so the node's own outbox is in the plan too —
 		// annotations on its own posts live there.
 		audience := append([]string{r.self}, r.followed()...)
-		relays = append(relays, r.view.SelectByCoverageOutbox(audience, maxCoverageRelays, r.weight)...)
+		relays = append(relays, r.view.SelectByCoverageOutbox(audience, BudgetCoverageRelays, r.weight)...)
 		// The pin is not a coverage survivor: whatever the set-cover
 		// picks, the user's own relay keeps carrying the subscription.
 		// (An empty graph plan still reaches Subscribe's day-zero
@@ -200,7 +203,7 @@ func (r *Rendezvous) GetPublishRelays(note Note) []Endpoint {
 	// with the fewest connections.
 	if r.follows != nil {
 		audience := r.follows.Followers(r.self)
-		relays = append(relays, r.view.SelectByCoverage(audience, maxCoverageRelays, r.weight)...)
+		relays = append(relays, r.view.SelectByCoverage(audience, BudgetCoverageRelays, r.weight)...)
 	}
 
 	// Plus: for each topic tag, the relays where that tag is most active.
@@ -236,7 +239,7 @@ func (r *Rendezvous) GetMirrorRelays(note Note) []Endpoint {
 	var relays []Relay
 
 	if r.follows != nil {
-		relays = append(relays, r.view.SelectByCoverage(r.follows.Followers(r.self), maxCoverageRelays, r.weight)...)
+		relays = append(relays, r.view.SelectByCoverage(r.follows.Followers(r.self), BudgetCoverageRelays, r.weight)...)
 	}
 	for _, tag := range note.Tags {
 		relays = append(relays, r.view.RelaysByTagActivity(tag, maxTagRelays)...)

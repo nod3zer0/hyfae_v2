@@ -15,11 +15,11 @@ import "time"
 // literal at the call site (relays-as-trackers spec, code shape rule 3).
 //
 // Only the constants this plane's new traffic needs are gathered so far.
-// The older rates (JitterMax, AnswerTTL, maxCoverageRelays and the rest)
-// still sit on the components that use them; ticket 07's ratchet pulls them
-// in here alongside the assertions that read them, so the move happens in
-// one change with its measurements rather than in a rename that nothing
-// checks. Two deliberate exceptions to the pull:
+// The older rates (JitterMax, AnswerTTL and the rest) still sit on the
+// components that use them; ticket 07's ratchet pulls them in here alongside
+// the assertions that read them, so the move happens in one change with its
+// measurements rather than in a rename that nothing checks. Two deliberate
+// exceptions to the pull:
 //
 //   - AnswerTTL STAYS a Fulfiller field, by the table's own "reused, not
 //     duplicated" rule: it is the one answer-repeat window, the referral
@@ -54,6 +54,24 @@ const (
 	// also the point where the announcement stops being information and starts
 	// being a routing instruction written by someone else.
 	BudgetCapabilityRelays = 3
+
+	// BudgetCoverageRelays caps how many relays the greedy set-cover may
+	// pick to carry one audience: the graph-read plan, the publish plan,
+	// the mirror plan and Convergence's MaxRelays default all read it, so
+	// "how many relays a follower's worth of coverage costs this node" is
+	// one number, not four. It was relay.go's maxCoverageRelays until
+	// ticket 07's ratchet pulled it here alongside its readers —
+	// graphscope_test.go asserts the fanned-out read stays inside the
+	// symbol plus the pin, and budgets_test.go pins the Convergence
+	// default to it.
+	//
+	// Four was the plane's number before the ratchet named it (relays
+	// picked to cover followers: the greedy cover stops adding relays once
+	// the marginal one covers nobody new, so four is the ceiling on a
+	// well-chosen handful, not a target), and its honest measurement at
+	// scale is the milestone run's connection-count assertion, which reads
+	// this symbol like every other row.
+	BudgetCoverageRelays = 4
 
 	// BudgetDirectDeliveriesPerFetch caps how many peers this node may be
 	// while they all deliver for one fetch: the marker cap a fulfiller

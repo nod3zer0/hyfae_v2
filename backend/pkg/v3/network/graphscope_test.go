@@ -73,7 +73,7 @@ func TestGraphScopedPlanCapsAtMaxCoverageRelays(t *testing.T) {
 	r := NewRendezvous(view, "self", follows)
 	ids := endpointIDs(r.GetOptimalRelays(Filter{Kinds: []int{30007}, GraphScoped: true}))
 
-	assert.LessOrEqual(t, len(ids), maxCoverageRelays+1,
+	assert.LessOrEqual(t, len(ids), BudgetCoverageRelays+1,
 		"at most the coverage cap plus the pin: the control sub sits on relays this node already keeps open")
 	assert.GreaterOrEqual(t, len(ids), 2)
 }

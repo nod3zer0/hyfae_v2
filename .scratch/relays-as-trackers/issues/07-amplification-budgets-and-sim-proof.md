@@ -1,9 +1,10 @@
 # 07: Amplification budgets + sim-scale network proof
 
 Status: open — the ratchet stage for ticket 10's traffic, the failure-mode
-suite, the delivery-cap move, and the have-answer cap all landed 2026-11-01
-(see below); the sim-run milestone (blocked this session: no exported
-E_INFRA_API_TOKEN) and the two consciously parked rates are still open
+suite, the delivery-cap move, the have-answer cap, and the coverage-cap
+move all landed 2026-11-01 (see below); the sim-run milestone (blocked
+this session: no exported E_INFRA_API_TOKEN) and the consciously parked
+rates (JitterMax, RelayListPublishDebounce, maxTagRelays) are still open
 Blocked by: none directly; lands incrementally alongside tickets 01-05
 and owns the proof that the protocol cannot flood the network
 
@@ -117,6 +118,37 @@ two honest re-answers inside a five-minute window, so patient traffic has
 headroom and only a storm-shaped want meets the cap (rationale at the
 symbol).
 
+The second **move of an older rate**, 2026-11-01, same change family:
+relay.go's `maxCoverageRelays = 4` became **`BudgetCoverageRelays`**. It
+qualified because its readers already exist: graphscope_test.go asserted
+against the package const (a graph-scoped plan fans out to at most the cap
+plus the pin, and six self-covering hubs means the six-hub fixture exceeds
+the +1 slack, so the assertion is a real guard, not a tautology), and
+`NewConvergence`'s `MaxRelays` default was the same constructor-literal
+smell the delivery cap had. The move was the symbol plus its four readers
+(GetOptimalRelays' graph branch, GetPublishRelays, GetMirrorRelays, the
+Convergence default — "how many relays a follower's worth of coverage
+costs" is now one number) plus a black-box binding test
+(`TestConvergence_MaxRelaysReadsTheCoverageBudget`). The number's own
+comment stays honest: four was the plane's figure before the ratchet
+existed (the greedy cover's ceiling, not a target); the milestone run's
+connection-count assertion is its first measurement at scale. Its sibling
+`maxTagRelays = 2` did **not** move: nothing reads the symbol today (the
+tag-activity tests call `RelaysByTagActivity` with their own literals), so
+moving it would be exactly the rename-the-ratchet-forbids; it parks with
+the next test that pins tag fan-out against a symbol.
+
+Full backend verification, 2026-11-01 (`go test ./...`, whole-log read):
+49 packages ok, one failure — `TestPeerAskRejectsALyingServer` in pkg/rtc
+(subtests `more_data_than_promised`, `end_after_a_short_transfer` got
+"rtc: DATA before OK" where the guard's lie-specific message was
+expected: the frame-ordering race, 1.01 s in, well inside the test's
+10 s waits). It is classified environmental-flake, not regression: pkg/rtc
+is untouched by this session's changes, and the test is 3/3 green
+standalone at 0.129 s. Distinct from the earlier session's port-4002 bind
+flake in `TestPinnedRelayJoinsPumpWithoutRestart` (also environmental);
+neither is in the ratchet's own guard set, which is green.
+
 Mutation runs (line mutated, then restored, package re-verified):
 
 | Mutation | Failed |
@@ -128,6 +160,8 @@ Mutation runs (line mutated, then restored, package re-verified):
 | the have budget's read site drifted to `… + 1` | all four `…_HaveBudget…`/`…_AWantsHaves…` tests |
 | the have cap guard weakened `>= budget` to `>` | `…_AWantsHavesAreBudgetedPerWindow` (the R-over ask answered — exactly one publish too many) |
 | the claim keyed by the HANDLE instead of the want identity (the precise split the key's comment forbids) | all four — the budget stops binding the fresh-handle storm at all, which is the failure mode this cap exists for |
+| the coverage-cap constructor default drifted to `BudgetCoverageRelays + 1` | only `…_MaxRelaysReadsTheCoverageBudget` (the binding) — the relayrank mechanism tests override the field and correctly stayed green, the designed partition |
+| the graph-plan call site drifted to `SelectByCoverageOutbox(audience, BudgetCoverageRelays + 1, …)` | `TestGraphScopedPlanCapsAtMaxCoverageRelays` (the six-hub fixture puts the plan at six relays, one over the symbol-plus-pin bound — the +1 slack does not launder a +1 drift); the binding correctly stayed green |
 
 Suite status this stage: `go test ./pkg/v3/network/ ./pkg/rtc/relayleg/
 ./pkg/v3/modules/rendezvous/` ok (4.31 s / 0.03 s / 3.59 s), the hyfsim
@@ -154,12 +188,15 @@ package stay untouched, per the formatting rule).
 - *The remaining component-local rates*: `JitterMax` (honest measurement is
   the milestone run's answer spread — header decision recorded), `AnswerTTL`
   (stays a field by deliberate decision — header recorded),
-  `maxCoverageRelays`, and `RelayListPublishDebounce` (a rendezvous var; its
-  cadence figure is the sim assertion). `BudgetDirectDeliveriesPerFetch`
-  moved with its binding test, and the have-answer cap landed as a real
-  mechanism (`BudgetHaveAnswersPerWantPerRelay` above) — the design table's
-  budget rows are now all either landed or consciously parked on a
-  measurement.
+  `RelayListPublishDebounce` (a rendezvous var; its cadence figure is the
+  sim assertion), and `maxTagRelays` (no assertion reads the symbol today,
+  so pulling it now would be the rename the ratchet forbids — it moves with
+  the first test that pins tag fan-out against it). `maxCoverageRelays`
+  moved as `BudgetCoverageRelays` with its binding test (above);
+  `BudgetDirectDeliveriesPerFetch` moved with its binding test, and the
+  have-answer cap landed as a real mechanism
+  (`BudgetHaveAnswersPerWantPerRelay` above) — the design table's budget
+  rows are now all either landed or consciously parked on a measurement.
 
 ## Acceptance
 

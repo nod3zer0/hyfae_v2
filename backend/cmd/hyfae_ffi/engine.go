@@ -1058,7 +1058,7 @@ func runRetentionPass(e *v3engine.Engine, tags []string) {
 //
 // The control REQ plans from that same graph WITHOUT filtering on it
 // (Filter.GraphScoped, ADR 0036): the endpoint set gains the relays
-// covering the followed authors' outboxes — the ≤ maxCoverageRelays set
+// covering the followed authors' outboxes — the ≤ BudgetCoverageRelays set
 // Convergence already keeps connected — plus the pins, while the REQ a
 // relay receives stays kinds-only, because the annotations worth having
 // are authored by strangers. Keeping the two roles apart is the design:
