@@ -71,6 +71,14 @@ type RelayReadout struct {
 	WipedForMe    bool      `json:"wipedForMe"`
 	WipedAt       time.Time `json:"wipedAt,omitempty"`
 	LastError     string    `json:"lastError,omitempty"`
+	// Usefulness is what this node's own filled wants say about the relay, on
+	// the UsefulnessCredit scale (RelayRanker, relays-as-trackers ticket 03) —
+	// the number that broke the tie when two relays covered the same people.
+	// Zero means no evidence rather than a bad report: the ranker credits notes
+	// this node went and dug for and did not already hold, so a relay we never
+	// asked anything and one that never answered both read zero here, and the
+	// liveness fields above are what tells those two apart.
+	Usefulness float64 `json:"usefulness"`
 }
 
 // PendingReadout is Backfill's outstanding-work view.
@@ -241,6 +249,11 @@ type NetState struct {
 	conn     *ConnectionManager
 	backfill *Backfill
 	index    IndexReader
+	// rank is the relay-usefulness measurement (relays-as-trackers ticket 03),
+	// installed by the composition root beside the preference it also feeds.
+	// Read, never written, here: the panel reports the same numbers the
+	// selection used, which is the only way a screenshot can explain a choice.
+	rank *RelayRanker
 
 	mu sync.Mutex
 	// Emission counters, the received/answered/declined tallies and the
@@ -278,6 +291,13 @@ func (s *NetState) SetBackfill(b *Backfill) { s.backfill = b }
 // SetIndexReader installs the durability half. Called by the composition
 // root after the store exists; nil leaves those fields zero.
 func (s *NetState) SetIndexReader(r IndexReader) { s.index = r }
+
+// SetRelayRanker points the relay rows at this node's measured usefulness
+// (relays-as-trackers ticket 03). The composition root installs it in the same
+// call that installs the ranker's other consumer, NetworkView's tie-break, so a
+// screenshot can explain the choice the selection actually made rather than a
+// second measurement of the same question.
+func (s *NetState) SetRelayRanker(rank *RelayRanker) { s.rank = rank }
 
 // The recorder side. Methods are nil-receiver safe so an unwired component
 // (a unit test standing one Fulfiller) increments nothing and crashes
@@ -451,6 +471,14 @@ func (s *NetState) relayReadouts() []RelayReadout {
 	for _, r := range s.view.PinnedRelays() {
 		pinned[r.ID] = struct{}{}
 	}
+	// Credit is keyed by relay ID here rather than listed alongside: a relay the
+	// ranker has an opinion about but the view has never heard of is not a relay
+	// the user has, and a relay the view knows and the ranker does not is the
+	// ordinary case of a fresh connection.
+	credit := map[string]float64{}
+	for _, row := range s.rank.Readout() {
+		credit[row.RelayID] = row.Credit
+	}
 	out := make([]RelayReadout, 0, len(s.view.KnownRelayIDs()))
 	for _, id := range s.view.KnownRelayIDs() {
 		h := s.view.Health(id)
@@ -466,6 +494,7 @@ func (s *NetState) relayReadouts() []RelayReadout {
 			WipedForMe:    h.WipedForMe,
 			WipedAt:       h.WipedAt,
 			LastError:     h.LastErr,
+			Usefulness:    credit[id],
 		})
 	}
 	return out

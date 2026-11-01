@@ -6,16 +6,19 @@ package main
 // and the wiring that joins them to this binary lives here, beside
 // wire_swarm.go and wire_webrtc.go, rather than in engine.go's body).
 //
-// Two adapters so far: making this node's own relay set public, and answering a
-// peer's referral question from this node's stored relay lists. More arrive with
-// the following tickets — the ServePolicy adapter over WoT and the ledger, the
-// WebRTC PeerDialer's registration — and each gets a named function here
+// Four adapters so far: making this node's own relay set public, answering a
+// peer's referral question from this node's stored relay lists, pointing the
+// coordination components at one snapshot recorder, and installing the
+// measured-usefulness ranking over the network view and the ledger. More arrive
+// with the following tickets — the ServePolicy adapter over WoT and the ledger,
+// the WebRTC PeerDialer's registration — and each gets a named function here
 // for the reason engine.go's own sprawl is the cautionary tale: a
 // reviewer of the protocol should be able to read the seam, not
 // reconstruct it from a 2,400-line boot path.
 
 import (
 	"context"
+	"encoding/json"
 	"log"
 	"time"
 
@@ -23,6 +26,7 @@ import (
 	v3rendezvous "nod3zer0/hyfae-v2/backend/pkg/v3/modules/rendezvous"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
 )
 
 // wireCoordinationTelemetry points the rendezvous module's coordination
@@ -116,4 +120,95 @@ func wireRelayReferrer(ful *network.Fulfiller, store repository.Store) {
 		}
 		return relays, time.Unix(stamp, 0), true
 	})
+}
+
+// wireUsefulness installs this node's measured-usefulness ranking: which relays
+// and which peers actually deliver for us, measured from the fetches this node
+// ran (relays-as-trackers ticket 03).
+//
+// Four legs of one measurement, so that no component has its own private
+// opinion about who serves us:
+//
+//   - the backfill writes relay credit — a note it went and dug for, that it did
+//     not already hold, credits the relay its own query asked;
+//   - the view reads that credit as the tie-break between relays covering the
+//     same people. Installed once, here, because Convergence and the rendezvous'
+//     read and publish targets all consult the same field;
+//   - the snapshot recorder reads the same ranker, so each relay's row in
+//     net.state carries the credit the selection was comparing;
+//   - the peer ranker is returned for the caller to feed from the contribution
+//     ledger's requester hook, and is seeded here from the rows an earlier
+//     session wrote.
+//
+// The peer ranker is deliberately not installed on anything yet: its consumer is
+// SourceSelector, which nothing in this binary constructs until ticket 04's
+// direct-fetch work. Measuring before anything asks a peer directly is what lets
+// that ticket inherit an ordering instead of inventing one. Until then no code
+// reads the ranker, so this leg records without deciding anything.
+func wireUsefulness(view *network.NetworkView, b *network.Backfill, state *network.NetState, ledger repository.ContributionRepository, follows *social.FollowGraph, self string) *network.PeerRanker {
+	if view == nil || b == nil {
+		return nil // a boot that never built the network layer has nothing to rank
+	}
+	relayRank := network.NewRelayRanker()
+	b.SetRelayRanker(relayRank)
+	view.SetRelayPreference(relayRank.Preference())
+	if state != nil {
+		// The same numbers, on the screen: reading the panel and reading the
+		// selector's inputs has to be one act.
+		state.SetRelayRanker(relayRank)
+	}
+
+	peerRank := network.NewPeerRanker(func(p network.PeerID) bool {
+		return follows != nil && self != "" && follows.IsFollowing(self, string(p))
+	})
+	seedPeerRank(ledger, peerRank, self)
+	return peerRank
+}
+
+// seedPeerRank folds this node's own contribution ledger into the peer ranker at
+// boot, so a restart does not flatten a ranking the last session earned: the
+// ledger is the only durable copy of "this peer answered my fetches".
+//
+// Two things it does not do. It does not skip old rows — the ranker's own
+// horizon (a day, not the ledger's week) ages them out, which is why a month of
+// silence reads as no evidence here while the same rows still count as
+// reputation on the WoT axis. And it does not record our own serving: the
+// responder-side writer files those rows under our own pubkey, and our own
+// serving is the one entry in the table that is not evidence about a peer we
+// might ask.
+//
+// A failed read leaves the ranker empty, which is the pre-ticket posture and not
+// a fetch-path failure: ranking is the first thing in this boot path that is
+// allowed to be missing.
+func seedPeerRank(ledger repository.ContributionRepository, rank *network.PeerRanker, self string) {
+	if ledger == nil || rank == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	entries, err := ledger.ListContributions(ctx)
+	if err != nil {
+		log.Printf("Peer-rank seed: %v\n", err)
+		return
+	}
+	for _, e := range entries {
+		if e.Peer == "" || e.Peer == self {
+			continue
+		}
+		rank.Seed(network.PeerID(e.Peer), len(servedIDs(e)), time.Unix(e.ServedAt, 0))
+	}
+}
+
+// servedIDs is how many wants one ledger row attributes. The count lives inside
+// the row's note_ids blob — the ledger has no count column — and the non-JSON
+// fallback is rendezvous.go's decay's, kept identical on purpose: a hand-seeded
+// row counts as one served id in both readers. Counting rows in one reader and
+// ids in the other would give the same ledger rows two different weights, and
+// the two scores built from them would stop being comparable.
+func servedIDs(e repository.ContributionEntry) []string {
+	var ids []string
+	if err := json.Unmarshal([]byte(e.NoteIDs), &ids); err != nil {
+		return []string{e.NoteIDs}
+	}
+	return ids
 }

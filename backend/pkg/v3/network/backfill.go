@@ -138,6 +138,14 @@ type Backfill struct {
 	// attribution, like Fulfiller's own recordServing.
 	recordServedBy func(peer string, ids []string)
 
+	// relayRank is the relay-usefulness sink (relays-as-trackers ticket 03):
+	// when this node had to go and dig for a note, the relays that actually
+	// handed it over get credited, so the next coverage plan prefers them.
+	// Wired from the composition root (see SetRelayRanker); a nil *RelayRanker
+	// is nil-receiver-safe, which is every test and every host that is not
+	// measuring — today's ranking, unchanged.
+	relayRank *RelayRanker
+
 	// coord is the diagnostics recorder (ticket 08): every request this node
 	// emits and every answer it folds in reports there. Defaults to
 	// (*NetState)(nil), the nil-receiver-safe zero, so the calls below are
@@ -659,6 +667,7 @@ func (b *Backfill) fetch(filter Filter) int {
 			continue
 		}
 		b.sink.Put(n)
+		b.recordRelayServing(n)
 		stored++
 	}
 	return stored
@@ -701,6 +710,7 @@ func (b *Backfill) paginate(gap Gap) {
 			// unbounded profile pull with no boundary, unchanged.)
 			if !b.store.Has(n.ID) && (gap.Until.IsZero() || n.Timestamp.Before(gap.Until)) {
 				b.sink.Put(n)
+				b.recordRelayServing(n)
 			}
 			if until.IsZero() || n.Timestamp.Before(until) {
 				until = n.Timestamp
@@ -710,6 +720,35 @@ func (b *Backfill) paginate(gap Gap) {
 		if !advanced {
 			return // no older notes than the cursor: history exhausted
 		}
+	}
+}
+
+// recordRelayServing credits every relay that handed over a note this node did
+// not hold — the measurement behind relay ranking (relays-as-trackers ticket
+// 03), and the reason both call sites sit one line after a sink.Put rather than
+// after a Query:
+//
+//   - Only notes we went and dug for count. A note that arrived on a live
+//     subscription was not a want this node had to satisfy, and crediting
+//     traffic as service would rank the loudest relay highest.
+//   - Only notes we did not already hold count. A relay re-showing us a thing
+//     we know proved reachability, which liveness already measures;
+//     usefulness is "I asked, and it was there".
+//   - SeenOn is this node's own record of which of its endpoints answered:
+//     ConnectionManager.Query stamps it with the endpoint that returned the
+//     note, so the keys are relays we dialed, never relays a peer named for us.
+//     That is what makes it safe to let a note's own field drive accounting.
+//
+// The ranker is nil-safe, so an uninstrumented node measures nothing. The read
+// takes b.mu because SetRelayRanker writes under it; no caller of fetch/paginate
+// holds that lock (fill releases it, and the profile path unlocks before its
+// page walk), so this cannot re-enter.
+func (b *Backfill) recordRelayServing(n Note) {
+	b.mu.Lock()
+	rank := b.relayRank
+	b.mu.Unlock()
+	for _, relayID := range n.SeenOn {
+		rank.RecordServed(relayID)
 	}
 }
 
@@ -780,6 +819,17 @@ func (b *Backfill) directFetcher() *DirectFetcher {
 func (b *Backfill) SetServedRecorder(record func(peer string, ids []string)) {
 	b.mu.Lock()
 	b.recordServedBy = record
+	b.mu.Unlock()
+}
+
+// SetRelayRanker installs the sink that turns this node's filled wants into
+// relay-usefulness credit (see recordRelayServing). It is the write half of the
+// ranking seam the composition root installs once; the read half is
+// NetworkView.SetRelayPreference, fed by the same *RelayRanker. Nil restores the
+// unmeasured posture: no credit recorded, so every relay stays equal.
+func (b *Backfill) SetRelayRanker(rank *RelayRanker) {
+	b.mu.Lock()
+	b.relayRank = rank
 	b.mu.Unlock()
 }
 

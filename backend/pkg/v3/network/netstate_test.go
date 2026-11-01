@@ -240,3 +240,37 @@ type indexReaderFunc func(ctx context.Context, now time.Time) (IndexingPanel, er
 func (f indexReaderFunc) ReadIndexing(ctx context.Context, now time.Time) (IndexingPanel, error) {
 	return f(ctx, now)
 }
+
+// The relay rows carry the credit the coverage selection compares, so a
+// screenshot of net.state can show what this node measured about each relay
+// (relays-as-trackers ticket 03). One row per relay the view knows, credit from
+// the ranker the composition root installed on both consumers.
+func TestNetState_RelayRowsCarryMeasuredUsefulness(t *testing.T) {
+	view := NewNetworkView()
+	// Liveness records, which is what the panel lists: a relay this node has
+	// dialed at least once.
+	for _, id := range []string{"r-good", "r-idle"} {
+		view.RecordDial(Endpoint{Relay: relayA(id, RelayOutbox)}, nil)
+	}
+	state := NewNetState(view, nil)
+
+	rank := NewRelayRanker()
+	rank.now = func() time.Time { return refNow }
+	rank.RecordServed("r-good")
+	state.SetRelayRanker(rank)
+
+	rows := map[string]RelayReadout{}
+	for _, r := range state.Snapshot(context.Background()).Reading.Relays {
+		rows[r.ID] = r
+	}
+	require.Len(t, rows, 2, "one row per relay the view knows, whatever the ranker thinks")
+	assert.Positive(t, rows["r-good"].Usefulness)
+	assert.Zero(t, rows["r-idle"].Usefulness, "unevidenced is not the same as disfavoured, and the panel must not imply it is")
+
+	// Unwired: the column exists and reads zero, rather than the rows going
+	// missing on a host that is not measuring.
+	plain := NewNetState(view, nil)
+	for _, r := range plain.Snapshot(context.Background()).Reading.Relays {
+		assert.Zero(t, r.Usefulness)
+	}
+}

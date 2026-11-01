@@ -60,6 +60,14 @@ type NetworkView struct {
 	trust    TrustOracle
 	minTrust float64
 
+	// relayPref ranks relays that cover exactly the same people against each
+	// other (relays-as-trackers ticket 03): the higher-scoring one is chosen.
+	// nil — the default, and what a node that never installed a RelayRanker
+	// keeps — breaks the tie by relay ID exactly as it did before this seam
+	// existed, so installing one is the only thing that can change a
+	// selection here. Read under mu like every other field.
+	relayPref func(relayID string) float64
+
 	// pinned holds relays the user added manually. They are never dropped by
 	// automatic convergence, so manual and automatic selection coexist:
 	// Convergence always keeps every pinned relay connected regardless of
@@ -555,6 +563,31 @@ func (v *NetworkView) RelaysByTagActivity(tag string, max int) []Relay {
 
 // ─── Follower coverage ────────────────────────────────────────────────────────
 
+// SetRelayPreference installs the tie-break the coverage plans below use when
+// two relays reach exactly the same people: higher preference wins, and a nil
+// func (the default) restores the old lexicographic-relay-ID break.
+//
+// It lives on the view rather than on Convergence or Rendezvous because the
+// measurement is one thing — "which relays have actually delivered for this
+// node" (RelayRanker) — while four call sites consume it: convergence's
+// connection pool and the rendezvous' read and publish targets. Two installers
+// writing this field would be two opinions about the same measurement, so the
+// composition root installs it once (wire_coordination.go).
+//
+// The preference cannot reduce coverage. It is consulted only where the gain is
+// already equal, which is the whole reason a measured-usefulness signal is safe
+// to put in front of a set-cover: a relay that demonstrably delivers but reaches
+// nobody we follow still loses to one that reaches everybody.
+//
+// The func runs under the view's read lock, so it must not re-enter the view.
+// RelayRanker.Score does not; a hand-written preference that queries relay
+// health would deadlock.
+func (v *NetworkView) SetRelayPreference(pref func(relayID string) float64) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.relayPref = pref
+}
+
 // SelectByCoverage greedily picks up to max relays that together cover the most
 // of audience, where a relay covers a member if that member reads from it (its
 // inbox relays). weight scores each member's importance; nil weights every
@@ -585,10 +618,23 @@ func (v *NetworkView) selectByCoverageLocked(audience []string, max int, weight 
 	}
 
 	// coverage[relayID] = set of audience members reachable through it.
+	//
+	// A relay the canary convicted of losing our content is not a candidate at
+	// all, however much it covers (relays-as-trackers ticket 03: "a canary-wiped
+	// relay is dropped from scoring regardless of coverage"). The verdict is a
+	// statement that bytes we put there disappeared, so the bigger the set-cover
+	// bought from it, the bigger the bet on the same failure. Two things sit
+	// outside this on purpose: a pin is the user's fiat and is added before any
+	// coverage plan runs (Convergence.targetRelaysFor), and the verdict is not
+	// permanent — the canary clears it on its next hit, so a relay that had one
+	// bad week comes back with nobody editing a setting.
 	coverage := make(map[string]map[string]struct{})
 	for _, member := range audience {
 		for _, r := range v.relayLists[member] {
 			if r.Type != relayType {
+				continue
+			}
+			if v.liveness[r.ID].WipedForMe {
 				continue
 			}
 			set := coverage[r.ID]
@@ -610,6 +656,28 @@ func (v *NetworkView) selectByCoverageLocked(audience []string, max int, weight 
 		return weight(pubkey)
 	}
 
+	// isBetter is the whole selection rule, in the order the project wants
+	// it: reach first, then which relay has actually delivered for us
+	// (RelayRanker, ticket 03), then relay ID so that a Go map iteration
+	// order can never decide which relay a user connects to. The last clause
+	// is the one that has always been there, and between relays covering the
+	// same people it was the only one — the idle relay won if its ID sorted
+	// first.
+	isBetter := func(id string, gain float64, bestID string, bestGain float64) bool {
+		if gain != bestGain {
+			return gain > bestGain
+		}
+		if gain <= 0 || bestID == "" {
+			return false
+		}
+		if v.relayPref != nil {
+			if p, best := v.relayPref(id), v.relayPref(bestID); p != best {
+				return p > best
+			}
+		}
+		return id < bestID
+	}
+
 	covered := make(map[string]struct{})
 	var chosen []Relay
 	for len(chosen) < max || max < 0 {
@@ -623,8 +691,7 @@ func (v *NetworkView) selectByCoverageLocked(audience []string, max int, weight 
 				}
 				gain += weightOf(m)
 			}
-			// Deterministic tie-break: prefer the lexically smaller relay ID.
-			if gain > bestGain || (gain == bestGain && gain > 0 && (bestID == "" || id < bestID)) {
+			if isBetter(id, gain, bestID, bestGain) {
 				bestGain = gain
 				bestID = id
 			}

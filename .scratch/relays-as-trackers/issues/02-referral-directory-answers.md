@@ -255,7 +255,11 @@ invocations failing at `-count=2` both on this change and on `omsqotny`
 (issue 09), the ghost always carrying `source:"discovered", isCustom:false` and
 bimodal timing (passes in 0.17 s, fails at the full 5 s poll). Not this
 ticket's; it is not load-dependent either, since `-count=2` reproduces it with
-one package running. Worth its own ticket: the lingering row keeps the
-`relayType` the test set while losing its `isCustom` flag, which reads less
-like scheduling jitter than like the discovered-relay path re-adding a URL the
-removal just deleted.
+one package running. Worth its own ticket — now filed as
+`relay-robustness/issues/07-superseded-pump-ghost-relay.md`, with a frequency
+table and the three candidate code paths: the lingering row keeps the `relayType`
+the test set while losing its `isCustom` flag, which is what the read path does
+when the pin is gone but the *pool* still holds the wire
+(`relay.list` is built from `ConnectedRelayIDs`, `relay.go:338`) — not the
+discovered-relay path re-adding a URL, which was this note's first guess and is
+wrong.

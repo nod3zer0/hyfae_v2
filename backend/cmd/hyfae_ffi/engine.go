@@ -1976,7 +1976,16 @@ func startBackfill(self social.Contact, store repository.Store, signer network.S
 			log.Printf("Contribution ledger write: %v\n", err)
 		}
 	}
-	b.SetServedRecorder(recordContribution)
+	// Measured usefulness (relays-as-trackers ticket 03): the relay credit that
+	// breaks ties in coverage selection, and the peer credit ticket 04's direct
+	// fetcher will rank candidates by. The peer leg hangs off the requester hook
+	// alone — the responder side below files our own serving under our own
+	// pubkey, which says nothing about a peer we might ask.
+	peerRank := wireUsefulness(netView, b, netState, store.Contributions(), netFollows, self.Node.Pubkey)
+	b.SetServedRecorder(func(peer string, ids []string) {
+		recordContribution(peer, ids)
+		peerRank.RecordServed(network.PeerID(peer), ids)
+	})
 	// The same reason the ledger gets a recorder: this component's emissions
 	// and answers are the "reading" panel of net.state, and nobody else sees
 	// them (ticket 08).

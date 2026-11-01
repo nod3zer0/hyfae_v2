@@ -2,7 +2,8 @@ package network
 
 import "time"
 
-// Budgets are the coordination plane's emission and consumption limits.
+// Budgets are the coordination plane's emission and consumption limits, and
+// since ticket 03 the numbers its ranking decisions are made of.
 //
 // They live here, exported, because every one of them is a claim about
 // amplification that someone has to be able to find, quote and measure.
@@ -43,4 +44,37 @@ const (
 	// gossip. Past the floor the answer is silence, which is what the
 	// want-list already gets from a peer that simply does not know.
 	ReferralFreshnessFloor = 7 * 24 * time.Hour
+
+	// UsefulnessHalfLife is how long a served want keeps voting: a relay or
+	// peer that delivered for us today counts half as much tomorrow.
+	//
+	// The horizon is a day because the question it answers — "does this one
+	// actually deliver" — is worth re-answering daily (relays get congested,
+	// peers go mobile) while still outlasting a night with the laptop shut.
+	// Paired with UsefulnessFloor it gives ~six days of memory, which is the
+	// same "a week" the referral floor uses for location knowledge: two
+	// numbers in this file that mean "recently", not two that disagree.
+	UsefulnessHalfLife = 24 * time.Hour
+
+	// UsefulnessFloor is where a decayed tally is dropped rather than kept:
+	// one sixty-fourth of a single serve, i.e. six half-lives back. Below
+	// that the tally cannot change a comparison at the precision ranking
+	// works in, so keeping it would only make "served us in 2019" and "never
+	// served us" look like different answers.
+	UsefulnessFloor = 1.0 / 64
+
+	// UsefulnessCredit is the tally at which "this one serves me" is fully
+	// believed. Past it the question is answered and further evidence is
+	// noise: a chatty peer that served us twice a minute for an hour must not
+	// out-score one that served us once an hour for a day, and an unbounded
+	// tally would let measured history outrank the tiers below.
+	UsefulnessCredit = 8.0
+
+	// PeerTierServed and PeerTierFollows are the decades a direct-fetch
+	// candidate starts in: a peer that has served us outranks a peer we
+	// merely follow, which outranks a stranger (relays-as-trackers ticket
+	// 03). The decade is ten wide and UsefulnessCredit is eight, so measured
+	// history can reorder candidates *within* a tier and never across one.
+	PeerTierServed  = 20.0
+	PeerTierFollows = 10.0
 )
