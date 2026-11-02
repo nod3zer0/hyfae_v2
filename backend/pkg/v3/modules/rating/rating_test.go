@@ -1041,6 +1041,116 @@ func TestRating_TrustForPersonBatchesPerTagTrust(t *testing.T) {
 	}
 }
 
+// TestRating_TrustBreakdownDecomposesTheFusedScore (trust-breakdown
+// feature): the "why this number" op answers with the live engine's
+// ExplainScore split — the fused total must equal the number
+// trustForPerson reports on the same instant, and every peer row must
+// carry the pipeline's own intermediate values (trust weight, reported
+// evidence, discounted body), recomputed here through the same wot
+// primitives rather than hand-derived constants.
+func TestRating_TrustBreakdownDecomposesTheFusedScore(t *testing.T) {
+	withShortDebounce(t)
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+	carol := newUser(t, net)
+	befriend(t, alice, bob)
+
+	var created post.CreateResponse
+	carol.handle(t, "post", "create", post.CreateRequest{Content: "hi", Tags: []string{"golang"}}, &created)
+	// The propagation precondition: bob voices trust in alice's golang
+	// judgment before her opinions can propagate to him at all.
+	bob.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "golang", Person: alice.pubkey(), Score: 0.8}, nil)
+	// alice rates carol's post; her trust-share broadcast carries the
+	// cell to bob's peer matrix.
+	alice.handle(t, "rating", "rate", rating.RateRequest{PostID: created.Note.ID, Quality: 0.9}, nil)
+	time.Sleep(5 * rating.TrustShareDebounce)
+
+	var resp rating.TrustBreakdownResponse
+	bob.handle(t, "rating", "trustBreakdown", rating.TrustBreakdownRequest{
+		Person: carol.pubkey(), Tags: []string{"golang"},
+	}, &resp)
+	tag, explained := resp.Tags["golang"]
+	if !explained || !tag.Explained || len(tag.Peers) != 1 {
+		t.Fatalf("trustBreakdown(golang) = %+v, want explained with exactly one peer row", tag)
+	}
+
+	// The row's arithmetic, independently: bob's lean-0.8 trust in alice
+	// (setTrust's pseudo-evidence shape), alice's single 0.9 quality
+	// rating landed as {R: 0.9, W: 0.1} (no decay — same instant), and
+	// the discount the engine folded between them.
+	row := tag.Peers[0]
+	if row.Pubkey != alice.pubkey() || !row.Friend {
+		t.Fatalf("peer row = %+v, want alice's pubkey marked friend", row)
+	}
+	trustEv := wot.FromLean(0.8, wot.OverrideMass)
+	_, _, trustU := trustEv.Opinion()
+	if math.Abs(row.TrustP-trustEv.P()) > 1e-9 || math.Abs(row.TrustU-trustU) > 1e-9 {
+		t.Fatalf("peer trust weight = P %v, u %v, want %v / %v", row.TrustP, row.TrustU, trustEv.P(), trustU)
+	}
+	reported := wot.Evidence{R: 0.9, W: 0.1}
+	if math.Abs(row.ReportedR-reported.R) > 1e-9 || math.Abs(row.ReportedW-reported.W) > 1e-9 {
+		t.Fatalf("row reported = {%v, %v}, want %v", row.ReportedR, row.ReportedW, reported)
+	}
+	disc := wot.Discount(trustEv, reported)
+	if math.Abs(row.DiscountedR-disc.R) > 1e-9 || math.Abs(row.DiscountedW-disc.W) > 1e-9 {
+		t.Fatalf("row discounted = {%v, %v}, want %v", row.DiscountedR, row.DiscountedW, disc)
+	}
+
+	// The split's pot: no own evidence about carol, so the fused total is
+	// the one discounted row — and its projection is the number the post
+	// card already shows.
+	if tag.OwnR != 0 || tag.OwnW != 0 {
+		t.Fatalf("own cell = {%v, %v}, want mass 0 (bob never rated carol)", tag.OwnR, tag.OwnW)
+	}
+	if math.Abs(tag.FusedR-disc.R) > 1e-9 || math.Abs(tag.FusedW-disc.W) > 1e-9 {
+		t.Fatalf("fused = {%v, %v}, want the single discounted row %v", tag.FusedR, tag.FusedW, disc)
+	}
+	var depth rating.TrustForPersonResponse
+	bob.handle(t, "rating", "trustForPerson", rating.TrustForPersonRequest{
+		Person: carol.pubkey(), Tags: []string{"golang"},
+	}, &depth)
+	if math.Abs(tag.FusedP-depth.Trust["golang"]) > 1e-12 {
+		t.Fatalf("breakdown fusedP %v != trustForPerson %v on the same instant", tag.FusedP, depth.Trust["golang"])
+	}
+}
+
+// TestRating_TrustBreakdownOwnOnlyAndAbsent (trust-breakdown feature):
+// the sheet's two honest states. Bob rates carol's post himself, with no
+// friends and no peer traffic: the own cell is the whole pot, zero peer
+// rows. And a tag nothing speaks under comes back Explained=false with
+// an empty (non-null) peers array — the absent state is a flag and a
+// sentence for the UI, never an error or a zero badge.
+func TestRating_TrustBreakdownOwnOnlyAndAbsent(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	bob := newUser(t, net)
+	carol := newUser(t, net)
+
+	var created post.CreateResponse
+	carol.handle(t, "post", "create", post.CreateRequest{Content: "hi", Tags: []string{"golang"}}, &created)
+	bob.handle(t, "rating", "rate", rating.RateRequest{PostID: created.Note.ID, Quality: 1.0}, nil)
+
+	var resp rating.TrustBreakdownResponse
+	bob.handle(t, "rating", "trustBreakdown", rating.TrustBreakdownRequest{
+		Person: carol.pubkey(), Tags: []string{"golang", "rust"},
+	}, &resp)
+
+	own := resp.Tags["golang"]
+	if !own.Explained || own.OwnR != 1.0 || own.OwnW != 0 || len(own.Peers) != 0 {
+		t.Fatalf("golang = %+v, want explained with own {1, 0} and no peers", own)
+	}
+	// One quality-1.0 rating → P = (1+1)/(1+0+2) = 2/3, the same number
+	// trustForPerson reports.
+	if math.Abs(own.FusedP-2.0/3) > 1e-9 {
+		t.Fatalf("fusedP = %v, want 2/3 for a single quality-1.0 rating", own.FusedP)
+	}
+
+	absent, present := resp.Tags["rust"]
+	if !present || absent.Explained || absent.Peers == nil || len(absent.Peers) != 0 {
+		t.Fatalf("rust = %+v (present %v), want Explained=false with an empty, non-null peers array", absent, present)
+	}
+}
+
 // TestRating_FriendTrustOfAggregatesPeerReports (trust-surfacing ticket
 // 01): the own-profile radar's read. Two friends' trust shares each
 // carry self under a tag; the op averages their reports and derives

@@ -463,6 +463,56 @@ type TrustForPersonResponse struct {
 	Trust map[string]float64 `json:"trust"`
 }
 
+// TrustBreakdownRequest asks for the fan-in rows behind the fused trust
+// score of one person, per tag — the "why this number" read under the
+// trust-breakdown sheet. Person stays a raw pubkey; naming is the
+// frontend's profile store's job (the friendAgreements precedent).
+type TrustBreakdownRequest struct {
+	Person string   `json:"person"`
+	Tags   []string `json:"tags"`
+}
+
+// TrustBreakdownPeer is one reporting peer's row: the owner's decayed
+// trust in the peer (the discount weight and its uncertainty), the
+// evidence the peer reported, and the discounted body that reached the
+// fused pot. Rows reach the wire in the engine's deterministic order
+// (discounted mass descending). A row whose discounted mass is zero
+// is real news and is included: the peer spoke, and the owner's trust
+// muted them out of the pot.
+type TrustBreakdownPeer struct {
+	Pubkey      string  `json:"pubkey"`
+	Friend      bool    `json:"friend"`
+	TrustP      float64 `json:"trustP"`
+	TrustU      float64 `json:"trustU"`
+	ReportedR   float64 `json:"reportedR"`
+	ReportedW   float64 `json:"reportedW"`
+	DiscountedR float64 `json:"discountedR"`
+	DiscountedW float64 `json:"discountedW"`
+}
+
+// TrustBreakdownTag is one tag's decomposed position. ownR/ownW are the
+// owner's own cell decayed to read-now; mass 0 is honest absence (only
+// peers speak) — expose no own opinion to the UI in that case, per the
+// absent-means-absent rule. fused* is the total the post card's
+// trustForPerson number is a projection of (same fold, same day; the op
+// recalcs before reading, per the wot package's rollover rule).
+// Explained=false when there is nothing to decompose at all.
+type TrustBreakdownTag struct {
+	Explained bool                 `json:"explained"`
+	OwnR      float64              `json:"ownR"`
+	OwnW      float64              `json:"ownW"`
+	Peers     []TrustBreakdownPeer `json:"peers"`
+	FusedR    float64              `json:"fusedR"`
+	FusedW    float64              `json:"fusedW"`
+	FusedP    float64              `json:"fusedP"`
+	FusedU    float64              `json:"fusedU"`
+}
+
+// TrustBreakdownResponse is one entry per requested tag.
+type TrustBreakdownResponse struct {
+	Tags map[string]TrustBreakdownTag `json:"tags"`
+}
+
 // FriendTrustOfResponse is how the ingested peers — accepted friends
 // whose trust shares IngestBulk's gatekeeping already honored — report
 // trusting self, per tag. Tags is derived from the data (PeerTagsFor):
@@ -603,6 +653,7 @@ func (r *Rating) Operations() []module.Operation {
 		module.Op("history", r.handleHistory),
 		module.Op("get", r.handleGet),
 		module.Op("trustForPerson", r.handleTrustForPerson),
+		module.Op("trustBreakdown", r.handleTrustBreakdown),
 		module.Op("friendTrustOf", r.handleFriendTrustOf),
 	}
 }
@@ -917,6 +968,63 @@ func (r *Rating) handleTrustForPerson(_ context.Context, req TrustForPersonReque
 		}
 	}
 	return TrustForPersonResponse{Trust: trust}, nil
+}
+
+// handleTrustBreakdown answers "why this number": the ExplainScore
+// split off the LIVE engine, so the sheet's rows add up to exactly the
+// fused score the feed and radar already show. One RecalculateScores
+// first re-seals the materialised cache at the decay instant the split
+// counts in — the wot package's day-rollover rule — making the sheet's
+// total bit-identical to trustForPerson's answer on the same instant.
+// A tag with nothing to decompose is Explained=false in the response,
+// not an error and not a zero (the absent-means-absent rule).
+func (r *Rating) handleTrustBreakdown(ctx context.Context, req TrustBreakdownRequest) (TrustBreakdownResponse, error) {
+	if req.Person == "" {
+		return TrustBreakdownResponse{}, fmt.Errorf("rating: person is required")
+	}
+	st := r.snapshot()
+	st.engine.RecalculateScores()
+	out := make(map[string]TrustBreakdownTag, len(req.Tags))
+	for _, tag := range req.Tags {
+		ex, explained := st.engine.ExplainScore(tag, req.Person)
+		if !explained {
+			out[tag] = TrustBreakdownTag{Peers: []TrustBreakdownPeer{}}
+			continue
+		}
+		peers := make([]TrustBreakdownPeer, 0, len(ex.Peers))
+		for _, p := range ex.Peers {
+			// Railway annotation: friend flag decorates the row, never
+			// gates it — follows-only senders stay visible (the
+			// trustedShareSender precedent), and naming stays frontend.
+			friend := false
+			if st.friendship != nil {
+				if f, err := st.friendship.Get(ctx, p.SenderID); err == nil {
+					friend = f.Status == repository.FriendshipAccepted
+				}
+			}
+			peers = append(peers, TrustBreakdownPeer{
+				Pubkey:      p.SenderID,
+				Friend:      friend,
+				TrustP:      p.TrustP,
+				TrustU:      p.TrustU,
+				ReportedR:   p.Reported.R,
+				ReportedW:   p.Reported.W,
+				DiscountedR: p.Discounted.R,
+				DiscountedW: p.Discounted.W,
+			})
+		}
+		out[tag] = TrustBreakdownTag{
+			Explained: true,
+			OwnR:      ex.Own.R,
+			OwnW:      ex.Own.W,
+			Peers:     peers,
+			FusedR:    ex.Fused.R,
+			FusedW:    ex.Fused.W,
+			FusedP:    ex.FusedP,
+			FusedU:    ex.FusedU,
+		}
+	}
+	return TrustBreakdownResponse{Tags: out}, nil
 }
 
 // handleFriendTrustOf is the own-profile radar's read: how the peers

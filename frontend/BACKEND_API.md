@@ -384,6 +384,7 @@ _None._
 | Field | Type |
 |---|---|
 | `filePath` | `string` |
+| `dataBase64` | `string` |
 
 **Response**
 
@@ -1264,6 +1265,21 @@ _None._
 |---|---|
 | `score` | `float64` |
 | `found` | `bool` |
+
+### rating.trustBreakdown
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `person` | `string` |
+| `tags` | `[]string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `tags` | `map[string]rating.TrustBreakdownTag` |
 
 ### rating.trustForPerson
 

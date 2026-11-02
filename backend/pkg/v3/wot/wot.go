@@ -640,6 +640,116 @@ func (e *WoTEngine) GetOpinion(tag, nodeID string) (p, u float64, found bool) {
 	return so.P, so.U, found
 }
 
+// ─── Explain read (the trust-breakdown sheet's backend) ──────────────────────
+//
+// Everything above this section reads LOSSY-ON-PURPOSE caches: peerParts
+// collapsed every reporting sender into one summed cell when
+// RecalculateScores last ran. A sheet that wants to say "these people said
+// that, at these weights" needs the per-sender rows, so this read re-walks
+// the matrix. The walk is exact on the same whole day: fusion is count
+// addition, the discount weights come from the same decayedSelfLocked gate
+// computeTag uses (wot.go computeTag), and decay is whole-day-floored, so
+// own + Σ discounted rows == the fused total GetScore reports. Across a day
+// rollover the split and the materialised cache drift apart until the next
+// RecalculateScores — the cache froze yesterday's decay while this read
+// uses today's. That drift is a property of the cache, not of the split;
+// the split never recomputes the cache.
+
+// ExplainRow is one reporting peer's path into a fused position.
+type ExplainRow struct {
+	// SenderID is the raw peer identity; naming belongs to the caller
+	// (the rating module returns pubkeys through, per the
+	// friendAgreements precedent).
+	SenderID string `json:"senderId"`
+	// TrustP/TrustU are the OWNERS decayed trust opinion of the sender —
+	// the discount weight the reported evidence was multiplied by.
+	TrustP float64 `json:"trustP"`
+	TrustU float64 `json:"trustU"`
+	// Reported is the sender's own testimony as ingested (pre-decayed by
+	// the sender at broadcast time, per the peerMatrix doc).
+	Reported Evidence `json:"reported"`
+	// Discounted is the body that actually reached the fused pot:
+	// Discount(trust, reported). Zero mass is a real row — the sender
+	// spoke, and the owner's trust in them muted it to nothing, which is
+	// information the sheet owes the reader either way.
+	Discounted Evidence `json:"discounted"`
+}
+
+// Explain is the full decomposition of one fused position.
+type Explain struct {
+	// Own is the owner's evidence decayed to the read moment; Mass 0
+	// means the position is carried by peers alone.
+	Own Evidence `json:"own"`
+	// Peers is every gated sender row, ordered deterministically: by
+	// discounted mass descending, ties by SenderID.
+	Peers []ExplainRow `json:"peers"`
+	// Fused is Own + Σ Discounted — the read-time fused total, plus its
+	// projections (the same fold GetScore feeds, so the sheet's badge and
+	// the feed's badge are one number).
+	Fused  Evidence `json:"fused"`
+	FusedP float64  `json:"fusedP"`
+	FusedU float64  `json:"fusedU"`
+}
+
+// ExplainScore decomposes the fused position of one (tag, nodeID). A
+// caller whose badge must compare equal to GetScore across a day rollover
+// RecalculateScores first (the materialised cache freezes the weights of
+// its own day; the rating module's explain op recalcs before reading).
+// The second return value is false when neither the owner nor any gated
+// peer has anything to say — absent means absent, never a lying zero
+// opinion (the GetOpinion rule, applied to the whole sheet's purpose).
+func (e *WoTEngine) ExplainScore(tag, nodeID string) (Explain, bool) {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+
+	now := e.now()
+	own, hasSelf := e.decayedSelfLocked(tag, nodeID, now)
+	fused := own
+
+	peers := make([]ExplainRow, 0, len(e.peerMatrix[tag]))
+	for senderID, row := range e.peerMatrix[tag] {
+		reported, ok := row[nodeID]
+		if !ok {
+			continue
+		}
+		// computeTag's gate, read-side: a sender the owner holds no
+		// above-threshold trust cell for — under this tag — contributes
+		// nothing, whatever their gossip says.
+		trust, ok := e.decayedSelfLocked(tag, senderID, now)
+		if !ok {
+			continue
+		}
+		discounted := Discount(trust, reported)
+		_, _, trustU := trust.Opinion()
+		peers = append(peers, ExplainRow{
+			SenderID:   senderID,
+			TrustP:     trust.P(),
+			TrustU:     trustU,
+			Reported:   reported,
+			Discounted: discounted,
+		})
+		fused = fused.Add(discounted)
+	}
+	if !hasSelf && len(peers) == 0 {
+		return Explain{}, false
+	}
+	sort.Slice(peers, func(i, j int) bool {
+		if peers[i].Discounted.Mass() != peers[j].Discounted.Mass() {
+			return peers[i].Discounted.Mass() > peers[j].Discounted.Mass()
+		}
+		return peers[i].SenderID < peers[j].SenderID
+	})
+
+	_, _, u := fused.Opinion()
+	return Explain{
+		Own:    own,
+		Peers:  peers,
+		Fused:  fused,
+		FusedP: fused.P(),
+		FusedU: u,
+	}, true
+}
+
 // FeedItem represents a single item in a feed: who posted it and under which tag.
 type FeedItem struct {
 	NodeID string
