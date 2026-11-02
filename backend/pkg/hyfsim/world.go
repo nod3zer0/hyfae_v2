@@ -232,6 +232,25 @@ func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork
 			store.Close()
 			return nil, fmt.Errorf("hyfsim: persona %s: relay stack: %w", name, err)
 		}
+		// The pinned home enters the store's relay table — the row a
+		// production session persists when a relay is added (relay.add
+		// -> Upsert). The sim has no relay module to issue the op, and
+		// the rendezvous relay-list leg advertises exactly this table:
+		// with it empty the boot leg builds no list, and everything
+		// downstream stays silent — the NIP-65 directory the outbox
+		// pours into, and the referral traffic that stands on it — which
+		// is what ticket 07's 2026-11-02 milestone run measured: zero
+		// kind-10002s over 615 turns of full peer traffic. The one-row
+		// seed is the state the op produces, not a fixture; every leg
+		// from here is the module's own session logic.
+		if err := store.Relay().Upsert(context.Background(), repository.RelayConfig{
+			URL:       home.Addresses[0].Addr,
+			RelayType: network.RelayOutbox,
+		}); err != nil {
+			stack.stop()
+			store.Close()
+			return nil, fmt.Errorf("hyfsim: persona %s: seed pinned relay row: %w", name, err)
+		}
 		view, conn, queue, follows = stack.view, stack.conn, stack.queue, stack.follows
 	} else {
 		view = network.NewNetworkView()

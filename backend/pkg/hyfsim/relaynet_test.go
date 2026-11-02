@@ -8,6 +8,10 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/nbd-wtf/go-nostr"
+
+	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/rendezvous"
 )
 
 // TestRelayFabric_CrossRelayDelivery is ticket 01's smoke: two personas
@@ -80,6 +84,53 @@ func TestRelayFabric_CrossRelayDelivery(t *testing.T) {
 		}
 		if time.Now().After(deadline) {
 			t.Fatalf("bob's post %s never reached alice's store over the relay fabric", created.Note.ID)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+// TestRelayFabric_OwnRelayListReachesTheHub pins ticket 01's leg in the
+// fabric world: a relay-mode persona's boot must publish her advertised
+// relay set (kind 10002) onto her pinned hub, not merely stand the
+// machinery. Ticket 07's 2026-11-02 milestone run measured 615 turns of
+// zero 10002s because the sim seeded no store relay row for the leg to
+// advertise — peers' views were live while the NIP-65 directory stayed
+// empty, and with it the referral traffic the directory feeds. Both
+// reads the ticket 07 analyzer makes are pinned here: the stage (the
+// emitted counter) and the delivery (stored on the hub).
+func TestRelayFabric_OwnRelayListReachesTheHub(t *testing.T) {
+	cfg := &Config{
+		Net:      "relay",
+		Relays:   1,
+		Personas: []PersonaConfig{{Name: "mira"}},
+	}
+	w, err := NewWorld(cfg, t.TempDir())
+	if err != nil {
+		t.Fatalf("NewWorld: %v", err)
+	}
+	defer w.Shutdown()
+	mira := w.Persona("mira")
+	if mira.netState == nil {
+		t.Fatal("mira stands no recorder — the catchup install regressed")
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	hub := w.fabric.live[0]
+	for {
+		staged := mira.netState.Snapshot(context.Background()).Counters.Emitted.RelayLists
+		stored, err := hub.Count(ctx, nostr.Filter{
+			Kinds:   []int{rendezvous.KindRelayList},
+			Authors: []string{mira.Pubkey()},
+		})
+		if err != nil {
+			t.Fatalf("hub count: %v", err)
+		}
+		if staged > 0 && stored > 0 {
+			break
+		}
+		if ctx.Err() != nil {
+			t.Fatalf("mira's relay list never published: staged=%d stored=%d (the store-row seed regressed)", staged, stored)
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
