@@ -2084,6 +2084,12 @@ void main() {
       (Widget w) =>
           w is Text && w.data == 'settings' && (w.style?.fontSize ?? 0) > 12,
     );
+    // And the row starts BELOW the sheet's fold: the redesign's
+    // destinations list grew past the 80%-of-height sheet in this 800x600
+    // viewport, so a bare tap here warned-and-missed (warnIfMissed) and
+    // the route never opened. Shown first, then tapped — the sheet's own
+    // scroll does the work, which is also how a reader reaches the row.
+    await _showAndExpectOnScreen(tester, settingsRow);
     await tester.tap(settingsRow);
     await _settle(tester);
     expect(find.byType(SettingsScreen), findsOneWidget);
