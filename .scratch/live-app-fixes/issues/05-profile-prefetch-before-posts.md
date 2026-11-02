@@ -1,6 +1,6 @@
 # 05: Fetch author profile (picture + name) before rendering their posts
 
-Status: open
+Status: resolved 2026-10-30 (closeout below)
 Blocked by: none
 
 ## Question

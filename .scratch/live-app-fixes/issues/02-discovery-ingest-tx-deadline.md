@@ -1,6 +1,6 @@
 # 02: Discovery ring ingest: begin tx: context deadline exceeded
 
-Status: open
+Status: resolved 2026-10-30 (closeout below)
 Blocked by: none
 
 ## Question

@@ -1,6 +1,6 @@
 # 04: Network map "Future not complete" + relay intel 0 reachable
 
-Status: open
+Status: resolved 2026-10-30 (closeout below)
 Blocked by: none
 
 ## Question

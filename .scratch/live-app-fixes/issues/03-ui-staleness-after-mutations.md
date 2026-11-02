@@ -1,6 +1,6 @@
 # 03: UI state that only refreshes on app restart
 
-Status: open
+Status: resolved 2026-10-30 (closeout below)
 Blocked by: none
 
 ## Question

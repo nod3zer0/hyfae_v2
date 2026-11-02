@@ -1,6 +1,6 @@
 # 01: Normalize and validate relay URLs on add (and on load)
 
-Status: in progress
+Status: resolved 2026-10-30 (closeout below)
 Blocked by: none
 
 ## Question
