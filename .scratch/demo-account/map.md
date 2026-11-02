@@ -26,3 +26,8 @@ One-tap seeded showcase account. Spec: `spec.md`.
 
 01 runner · 02 scenario (b. 01) · 03 FFI ABI (b. 01) · 04 picker row
 (b. 03) · 05 hardening (b. 02-04).
+
+- 2026-11-03: ticket 01 resolved — pkg/v3/demoseed standing, gate
+  TestSeededStoreReopensWithTrustFanIn first-run green (0.27s). Fan-in
+  chain (follow/friend edges → dissenting ratings → setTrust gating →
+  8803 drain → fresh-boot read) all proven by one test.

@@ -1,0 +1,218 @@
+// Package demoseed builds the demo account's store deterministically:
+// it boots the demo engine plus a small scripted cast on one
+// FakeNetwork, replays a fixed scenario of real op calls (the same
+// engine.Handle dispatch the frontend uses), ages the trust graph on a
+// stepped module clock, and leaves exactly one surviving artifact — the
+// demo persona's store, byte-shaped like any real account's
+// hyfae_v3.db. Spec: .scratch/demo-account/spec.md.
+//
+// The package is a consumer of the engine, never a dependency of it —
+// the same rule hyfsim's package doc states for itself
+// (pkg/hyfsim/world.go:1-12). It deliberately does NOT import hyfsim:
+// a production feature must not gain an import edge into the overnight
+// harness, so the three small pieces it needs from there are copied
+// here with citations (storeNotifier, host wiring, the swarm pre-seed).
+package demoseed
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"time"
+
+	"nod3zer0/hyfae-v2/backend/pkg/v3/engine"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/engine/enginetest"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/media"
+	v3relay "nod3zer0/hyfae-v2/backend/pkg/v3/modules/relay"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
+	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
+
+	// The full production manifest — the same module set the FFI root
+	// runs, blank-imported the same way hyfsim and cmd/hyfae_ffi do, so
+	// the scenario drives the production ops, not a subset.
+	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/standard"
+)
+
+// unreachableRelayID is the single pinned relay in every seeded
+// persona's view: never dialed (the FakeNetwork publisher is the wire),
+// but present so any plan the ConnectionManager computes is non-empty
+// and deterministic. Copied from pkg/hyfsim/world.go:107.
+const unreachableRelayID = "wss://demoseed.invalid/relay"
+
+// persona is one booted cast member: a full engine with its own
+// identity and SQLite store, wired to the world's FakeNetwork.
+type persona struct {
+	name  string
+	id    *identity.Identity
+	eng   *engine.Engine
+	store *sqlstore.SQLStore
+}
+
+func (p *persona) pubkey() string { return p.id.Signer.Pubkey() }
+
+// host is the relayhost sibling the relay, rendezvous, topic, follow,
+// and post modules resolve at Provision — the same pseudo-module the
+// FFI root registers, over a NetworkView/ConnectionManager pair whose
+// only relay is the pinned unreachable one. Copied from
+// pkg/hyfsim/world.go:87-101 (simRelayHost): the sim never dials it,
+// every module's actual wire traffic rides the FakeNetwork publisher,
+// and the ConnectionManager exists only to satisfy the host interfaces
+// whose nil would abort Validate.
+type host struct {
+	view    *network.NetworkView
+	conn    *network.ConnectionManager
+	follows *social.FollowGraph
+	queue   *network.DeliveryQueue
+}
+
+func (h host) HyfaeModule() module.ModuleInfo {
+	return module.ModuleInfo{ID: v3relay.HostID, New: func() module.Module { return h }}
+}
+
+func (h host) View() *network.NetworkView       { return h.view }
+func (h host) Conn() *network.ConnectionManager { return h.conn }
+func (h host) Follows() *social.FollowGraph     { return h.follows }
+func (h host) Queue() *network.DeliveryQueue    { return h.queue }
+
+// storeNotifier persists module notifications into the persona's own
+// store — copied from pkg/hyfsim/world.go:432-475, which is itself the
+// FFI root's sinkNotifier minus the live-app forward. Without it the
+// engine's default MemoryNotifier swallows every notification the
+// ingest paths emit, and a seeded account's notification center is
+// permanently empty. The For check keeps someone else's alert out of
+// this store; the content-derived row id keeps re-ingested events
+// single-row; persistence failures are dropped, never returned (the
+// sinkNotifier contract).
+type storeNotifier struct {
+	pubkey string
+	nots   repository.NotificationRepository
+}
+
+func (s storeNotifier) Notify(ctx context.Context, n module.Notification) error {
+	if n.For != s.pubkey {
+		return nil
+	}
+	inner, err := json.Marshal(n.Payload)
+	if err != nil {
+		return err
+	}
+	digest := sha256.Sum256([]byte(n.Module + "\x00" + n.Type + "\x00" + string(inner)))
+	_, err = s.nots.Save(ctx, repository.StoredNotification{
+		ID:        hex.EncodeToString(digest[:]),
+		Module:    n.Module,
+		Type:      n.Type,
+		ForPubkey: n.For,
+		Payload:   string(inner),
+		CreatedAt: time.Now().Unix(),
+	})
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "demoseed: persist notification %s.%s: %v\n", n.Module, n.Type, err)
+	}
+	return nil
+}
+
+// preSeedSwarmDisabled writes swarm.enabled=false into the persona's v3
+// store before the engine exists, so the swarm module's Worker blocks
+// instead of auto-starting — copied from pkg/hyfsim/world.go:679
+// (itself the live e2e suite's idiom for running many engines in one
+// process).
+func preSeedSwarmDisabled(dataDir string) error {
+	db, err := sqlstore.NewStore(filepath.Join(dataDir, "hyfae_v3.db"))
+	if err != nil {
+		return fmt.Errorf("pre-seed swarm config: open db: %w", err)
+	}
+	defer db.Close()
+	if err := db.Settings().Save(context.Background(), "swarm.enabled", "false"); err != nil {
+		return fmt.Errorf("pre-seed swarm config: set: %w", err)
+	}
+	return nil
+}
+
+// bootPersona boots one cast member, copying the FakeNetwork branch of
+// hyfsim's newPersona (pkg/hyfsim/world.go:189-366) minus the relay
+// fabric: a fake-view relayhost sibling, the production media source
+// ladder, the store-backed notifier, and the engine itself built from
+// module.Registered() — the production module set on the production
+// boot path.
+func bootPersona(name, mnemonic, dir string, net *enginetest.FakeNetwork) (*persona, error) {
+	var id *identity.Identity
+	var err error
+	if mnemonic != "" {
+		id, err = identity.RestoreMnemonic(mnemonic)
+		if err != nil {
+			return nil, fmt.Errorf("demoseed: persona %s: restore identity: %w", name, err)
+		}
+	} else {
+		id, err = identity.Generate()
+		if err != nil {
+			return nil, fmt.Errorf("demoseed: persona %s: generate identity: %w", name, err)
+		}
+	}
+
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return nil, fmt.Errorf("demoseed: persona %s: data dir: %w", name, err)
+	}
+	if err := preSeedSwarmDisabled(dir); err != nil {
+		return nil, fmt.Errorf("demoseed: persona %s: %w", name, err)
+	}
+
+	store, err := sqlstore.NewStore(filepath.Join(dir, "hyfae_v3.db"),
+		sqlstore.WithLocalPubkey(id.Signer.Pubkey()))
+	if err != nil {
+		return nil, fmt.Errorf("demoseed: persona %s: open store: %w", name, err)
+	}
+
+	follows := social.NewFollowGraph()
+	view := network.NewNetworkView()
+	view.SetTransportUsable(network.TransportWSS, false)
+	view.PinRelay(network.Relay{
+		ID:        unreachableRelayID,
+		Addresses: []network.Address{{Transport: network.TransportWSS, Addr: unreachableRelayID}},
+	})
+	conn := network.NewConnectionManager(network.NewRendezvous(view, id.Signer.Pubkey(), follows), view)
+	// The DeliveryQueue rendezvous.Validate demands. Unstarted on
+	// purpose (world.go's own words): a Start would arm the retry Loop,
+	// and with WSS unusable nothing this queue enqueues can leave the
+	// process anyway — the FakeNetwork publisher is the actual wire.
+	queue := network.NewDeliveryQueue(conn)
+
+	modules := module.Registered()
+	modules[v3relay.HostID] = host{view: view, conn: conn, follows: follows, queue: queue}.HyfaeModule()
+
+	mediaMod := &media.Media{}
+	mediaMod.AddSource(media.HTTPSource{})
+	mediaInfo := mediaMod.HyfaeModule()
+	mediaInfo.New = func() module.Module { return mediaMod }
+	modules["media"] = mediaInfo
+
+	eng, err := engine.New(modules,
+		engine.WithSigner(id.Signer),
+		engine.WithPublisher(net),
+		engine.WithStore(store),
+		engine.WithDataDir(dir),
+		engine.WithNotifier(storeNotifier{
+			pubkey: id.Signer.Pubkey(),
+			nots:   store.Notifications(),
+		}),
+	)
+	if err != nil {
+		store.Close()
+		return nil, fmt.Errorf("demoseed: persona %s: boot engine: %w", name, err)
+	}
+	return &persona{name: name, id: id, eng: eng, store: store}, nil
+}
+
+// close tears the persona down: engine first (Shutdown drains workers
+// and in-flight calls), then the store.
+func (p *persona) close(ctx context.Context) {
+	_ = p.eng.Shutdown(ctx)
+	p.store.Close()
+}

@@ -1,7 +1,7 @@
 # 01 — demoseed package: the deterministic runner
 
 Type: task
-Status: open
+Status: resolved (2026-11-03)
 
 ## Body
 
@@ -35,3 +35,19 @@ Build `backend/pkg/v3/demoseed` with:
 Blocking: none — everything stands on this.
 
 ## Comments
+
+## Answer
+
+Done 2026-11-03. Package `backend/pkg/v3/demoseed` (world.go composition
+with citations to the hyfsim originals, acts.go runner with @pk:/@by:
+refs, demoseed.go Seed API with clock discipline and the counter drain,
+scenario.go with the ticket-01 trust-chain story over a pinned-mnemonic
+cast of demo/art/dee/fay). Gate: TestSeededStoreReopensWithTrustFanIn —
+seeds, then reboots the slot as a fresh engine (the app's boot path in
+miniature) and reads rating.trustBreakdown: own evidence present, both
+peer legs (friend dee, follow-only fay) reported with non-zero
+discounted mass. 0.27s, first-run pass. Cast mnemonics are pinned
+constants (art = c8b2c072..., demo = 691146de...); ticket 02 extends the
+cast, not the machinery. One observed nuance: boot-time libp2p swarm
+noise appears in test logs even with the pre-seeded swarm.enabled=false —
+same as any hyfsim persona, harmless, engines stop cleanly.
