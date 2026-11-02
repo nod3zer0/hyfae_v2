@@ -1,0 +1,28 @@
+# demo-account — map
+
+One-tap seeded showcase account. Spec: `spec.md`.
+
+## Decisions so far
+
+- 2026-11-02: picker demo row + auto-boot; deterministic in-repo script;
+  seed through real engines on FakeNetwork. Public constant passphrase
+  (threat-model note in spec). Design verified by exploration + plan
+  agent pass (see ~/.claude/plans/curious-tinkering-toast.md).
+- Seed result contract: trust-ordered feed, attached-check card,
+  community notes, labels both tiers, reposts, trustBreakdown peers
+  split friend/followee, Corrections row, wiki revisions ×2 + revised
+  notification, notifications ≥5 across ≥4 types, DM thread ×2,
+  non-empty map/history/diagnostics. Only the rating clock fakes ages;
+  event timestamps read "today".
+
+## Fog
+
+- Exact `hy_demo_seed` ABI details until 03 lands (idempotency on
+  mode:"demo" slots; force-delete guard).
+- Whether seed latency stays in seconds once all 8 engines boot
+  (watched in 05).
+
+## Tickets
+
+01 runner · 02 scenario (b. 01) · 03 FFI ABI (b. 01) · 04 picker row
+(b. 03) · 05 hardening (b. 02-04).
