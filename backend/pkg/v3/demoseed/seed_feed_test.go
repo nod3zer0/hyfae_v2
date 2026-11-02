@@ -1,0 +1,86 @@
+package demoseed
+
+// The feed surface: engagement numbers, the trust chip, feed ordering,
+// and the attached check card — everything a feed card renders, read
+// back through the same ops the app uses.
+
+import (
+	"context"
+	"encoding/json"
+	"testing"
+)
+
+func TestSeededFeedShowsEngagementTrustAndCheck(t *testing.T) {
+	demo, _ := seedAndBoot(t)
+	rows := feedOf(t, demo)
+	if len(rows) < 7 {
+		t.Fatalf("feed rows = %d, want at least the 7 scripted posts", len(rows))
+	}
+
+	// The showcase post: two reposts, one comment, a trust entry per
+	// tag it carries — the card's chips all have data behind them.
+	art := postBy(t, rows, "art")
+	if art.RepostCount != 2 {
+		t.Fatalf("art reposts = %d, want 2 (dee, fay)", art.RepostCount)
+	}
+	if art.CommentCount != 1 {
+		t.Fatalf("art comments = %d, want cay's comment", art.CommentCount)
+	}
+	for _, tag := range art.Tags {
+		if art.Trust[tag] <= 0 {
+			t.Fatalf("art trust under %q = %v, want a rendered chip's positive mass; got %v", tag, art.Trust[tag], art.Trust)
+		}
+	}
+
+	// demo's own post carries dee's comment (post.commented's surface).
+	if got := postBy(t, rows, demoName).CommentCount; got != 1 {
+		t.Fatalf("demo post comments = %d, want dee's question", got)
+	}
+
+	// The self-repost: demo resurfaced dee's find, so its card shows
+	// the reposted-by-self state.
+	if !postBy(t, rows, "dee").RepostedBySelf {
+		t.Fatal("dee's post not marked repostedBySelf - demo's day -6 repost is missing")
+	}
+
+	// Trust ordering: the well-rated author sits above the
+	// negatively-rated one in the feed (orderFeed's trust axis).
+	if indexOf(t, rows, "art") > indexOf(t, rows, "cay") {
+		t.Fatalf("feed order puts cay above art: trust ranking did not surface the showcase post (art at %d, cay at %d)",
+			indexOf(t, rows, "art"), indexOf(t, rows, "cay"))
+	}
+
+	// The check card: art's post carries demo's attachment of bee's
+	// article, joined to the pinned revision's content.
+	payload, err := json.Marshal(map[string]any{"postId": art.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := demo.eng.Handle(context.Background(), "post", "getContext", payload)
+	if err != nil {
+		t.Fatalf("post.getContext: %v", err)
+	}
+	var gc struct {
+		Contexts []struct {
+			Context struct {
+				AuthorPubkey string `json:"authorPubkey"`
+				DTag         string `json:"dTag"`
+				Revision     *struct {
+					Title string `json:"title"`
+				} `json:"revision"`
+			} `json:"context"`
+		} `json:"contexts"`
+	}
+	if err := json.Unmarshal(out, &gc); err != nil {
+		t.Fatalf("read getContext: %v", err)
+	}
+	if len(gc.Contexts) != 1 {
+		t.Fatalf("contexts on art's post = %d, want the one attached article: %s", len(gc.Contexts), out)
+	}
+	if gc.Contexts[0].Context.DTag != pasteDTag || gc.Contexts[0].Context.AuthorPubkey != castPubkey(t, "bee") {
+		t.Fatalf("attached article = (%s, %s), want bee's %q", gc.Contexts[0].Context.AuthorPubkey, gc.Contexts[0].Context.DTag, pasteDTag)
+	}
+	if gc.Contexts[0].Context.Revision == nil || gc.Contexts[0].Context.Revision.Title != "Substrate pasteurization" {
+		t.Fatalf("attached revision not joined to its content: %+v", gc.Contexts[0].Context.Revision)
+	}
+}

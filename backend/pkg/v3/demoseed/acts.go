@@ -50,9 +50,13 @@ func setClockDay(base time.Time, off int) {
 // posts records created post ids per author name — the @by:name[#N]
 // ref target (hyfsim's World.notePost/resolvePostRef pattern,
 // forcing.go:411/455): a script cannot know a post id ahead of time,
-// it names posts by author and ordinal in creation order.
+// it names posts by author and ordinal in creation order. wikis does
+// the same for wiki.publish revision ids (@wiki:name[#N]) — the
+// attachContext act needs the revision id of the article it hangs a
+// check off.
 type registry struct {
 	posts map[string][]string
+	wikis map[string][]string
 }
 
 func (r *registry) notePost(author, id string) {
@@ -66,6 +70,17 @@ func (r *registry) postRef(author string, index int) (string, error) {
 	}
 	if index < 0 || index >= len(ids) {
 		return "", fmt.Errorf("demoseed: no post #%d by %q (%d recorded)", index, author, len(ids))
+	}
+	return ids[index], nil
+}
+
+func (r *registry) wikiRef(author string, index int) (string, error) {
+	ids := r.wikis[strings.ToLower(author)]
+	if index < 0 {
+		index = len(ids) - 1
+	}
+	if index < 0 || index >= len(ids) {
+		return "", fmt.Errorf("demoseed: no wiki revision #%d by %q (%d recorded)", index, author, len(ids))
 	}
 	return ids[index], nil
 }
@@ -90,6 +105,17 @@ func (r *registry) resolveString(cast map[string]*persona, s string) (string, er
 			name, index = name[:i], n
 		}
 		return r.postRef(name, index)
+	case strings.HasPrefix(s, "@wiki:"):
+		name := strings.TrimPrefix(s, "@wiki:")
+		index := -1
+		if i := strings.LastIndex(name, "#"); i >= 0 {
+			n, err := strconv.Atoi(name[i+1:])
+			if err != nil {
+				return "", fmt.Errorf("demoseed: bad wiki ref %q: %w", s, err)
+			}
+			name, index = name[:i], n
+		}
+		return r.wikiRef(name, index)
 	default:
 		return s, nil
 	}
@@ -128,11 +154,18 @@ func (r *registry) resolveRefs(cast map[string]*persona, v any) (any, error) {
 
 // createResponse mirrors post.CreateResponse just far enough to fish
 // the created note's id out of an op response (network.Note serializes
-// with Go field names — there are no json tags on it).
+// with Go field names — there are no json tags on it). publishResponse
+// does the same for wiki.publish's revision id.
 type createResponse struct {
 	Note struct {
 		ID string
 	} `json:"note"`
+}
+
+type publishResponse struct {
+	Revision struct {
+		ID string `json:"id"`
+	} `json:"revision"`
 }
 
 // runBatch executes one batch's acts against the live cast, resolving
@@ -167,6 +200,16 @@ func runBatch(ctx context.Context, cast map[string]*persona, reg *registry, b Ba
 				return fmt.Errorf("demoseed: act %d (day %+d): post.create returned no note id", i, b.DayOffset)
 			}
 			reg.notePost(p.name, resp.Note.ID)
+		}
+		if a.Module == "wiki" && a.Op == "publish" && len(out) > 0 {
+			var resp publishResponse
+			if err := json.Unmarshal(out, &resp); err != nil {
+				return fmt.Errorf("demoseed: act %d (day %+d): read publish response: %w", i, b.DayOffset, err)
+			}
+			if resp.Revision.ID == "" {
+				return fmt.Errorf("demoseed: act %d (day %+d): wiki.publish returned no revision id", i, b.DayOffset)
+			}
+			reg.wikis[strings.ToLower(p.name)] = append(reg.wikis[strings.ToLower(p.name)], resp.Revision.ID)
 		}
 	}
 	return nil

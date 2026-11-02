@@ -2,6 +2,7 @@ package demoseed
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -109,7 +110,7 @@ func Seed(ctx context.Context, opts Options) (Result, error) {
 	}()
 	net.ReleaseBoot()
 
-	reg := &registry{posts: map[string][]string{}}
+	reg := &registry{posts: map[string][]string{}, wikis: map[string][]string{}}
 	for _, b := range batches {
 		setClockDay(anchor, b.DayOffset)
 		if err := runBatch(ctx, cast, reg, b); err != nil {
@@ -194,10 +195,178 @@ func collectCounters(ctx context.Context, cast map[string]*persona, demo *person
 		return nil, fmt.Errorf("demoseed: counters: list notifications: %w", err)
 	}
 
+	// Read-op counters go through the demo engine's own Handle — the
+	// exact dispatch the app's reads will take after boot, so a counter
+	// here means the surface renders, not just that rows exist.
+	feedRows, err := readFeed(ctx, demo)
+	if err != nil {
+		return nil, err
+	}
+	reposts, repostedBySelf := 0, 0
+	for _, row := range feedRows {
+		if row.RepostCount > 0 {
+			reposts++
+		}
+		if row.RepostedBySelf {
+			repostedBySelf++
+		}
+	}
+
+	postIDs := make([]string, 0, len(feedRows))
+	for _, row := range feedRows {
+		postIDs = append(postIDs, row.ID)
+	}
+	labeled, err := countLabeledPosts(ctx, demo, postIDs)
+	if err != nil {
+		return nil, err
+	}
+
+	attachedChecks := 0
+	for _, id := range postIDs {
+		n, err := countAttachedChecks(ctx, demo, id)
+		if err != nil {
+			return nil, err
+		}
+		attachedChecks += n
+	}
+
+	var dmConversations int
+	if out, err := demo.eng.Handle(ctx, "dm", "conversations", []byte("{}")); err != nil {
+		return nil, fmt.Errorf("demoseed: counters: dm.conversations: %w", err)
+	} else {
+		var resp struct {
+			Conversations []json.RawMessage `json:"conversations"`
+		}
+		if err := json.Unmarshal(out, &resp); err != nil {
+			return nil, fmt.Errorf("demoseed: counters: read dm.conversations: %w", err)
+		}
+		dmConversations = len(resp.Conversations)
+	}
+
+	var wikiRevisions int
+	bee := cast["bee"]
+	if bee == nil {
+		return nil, fmt.Errorf("demoseed: counters: cast has no bee for wiki revision count")
+	}
+	{
+		payload, err := json.Marshal(map[string]any{"authorPubkey": bee.pubkey(), "dTag": pasteDTag})
+		if err != nil {
+			return nil, fmt.Errorf("demoseed: counters: marshal listRevisions: %w", err)
+		}
+		out, err := demo.eng.Handle(ctx, "wiki", "listRevisions", payload)
+		if err != nil {
+			return nil, fmt.Errorf("demoseed: counters: wiki.listRevisions: %w", err)
+		}
+		var resp struct {
+			Revisions []json.RawMessage `json:"revisions"`
+		}
+		if err := json.Unmarshal(out, &resp); err != nil {
+			return nil, fmt.Errorf("demoseed: counters: read wiki.listRevisions: %w", err)
+		}
+		wikiRevisions = len(resp.Revisions)
+	}
+
 	return map[string]int{
 		"peerShareSenders": len(senders),
 		"notifications":    len(nots),
+		"feedRows":         len(feedRows),
+		"reposts":          reposts,
+		"repostedBySelf":   repostedBySelf,
+		"labeledPosts":     labeled,
+		"dmConversations":  dmConversations,
+		"wikiRevisions":    wikiRevisions,
+		"attachedChecks":   attachedChecks,
 	}, nil
+}
+
+// feedRow mirrors PostWithEngagement's engagement fields just far
+// enough for the counters (post.go:632).
+type feedRow struct {
+	ID             string `json:"-"`
+	RepostCount    int    `json:"repostCount"`
+	RepostedBySelf bool   `json:"repostedBySelf"`
+}
+
+// readFeed runs the demo's own feed read — trust-ranked, all held
+// notes — and returns its rows.
+func readFeed(ctx context.Context, demo *persona) ([]feedRow, error) {
+	payload, err := json.Marshal(map[string]any{"limit": 200})
+	if err != nil {
+		return nil, fmt.Errorf("demoseed: counters: marshal feed request: %w", err)
+	}
+	out, err := demo.eng.Handle(ctx, "post", "feed", payload)
+	if err != nil {
+		return nil, fmt.Errorf("demoseed: counters: post.feed: %w", err)
+	}
+	var resp struct {
+		Posts []struct {
+			Note struct {
+				ID string
+			}
+			RepostCount    int  `json:"repostCount"`
+			RepostedBySelf bool `json:"repostedBySelf"`
+		} `json:"posts"`
+	}
+	if err := json.Unmarshal(out, &resp); err != nil {
+		return nil, fmt.Errorf("demoseed: counters: read post.feed: %w", err)
+	}
+	rows := make([]feedRow, 0, len(resp.Posts))
+	for _, p := range resp.Posts {
+		rows = append(rows, feedRow{ID: p.Note.ID, RepostCount: p.RepostCount, RepostedBySelf: p.RepostedBySelf})
+	}
+	return rows, nil
+}
+
+// countLabeledPosts runs the report sweep over the feed's post ids and
+// counts posts the moderation verdict gives any tier to.
+func countLabeledPosts(ctx context.Context, demo *persona, postIDs []string) (int, error) {
+	if len(postIDs) == 0 {
+		return 0, nil
+	}
+	payload, err := json.Marshal(map[string]any{"postIds": postIDs})
+	if err != nil {
+		return 0, fmt.Errorf("demoseed: counters: marshal postLabelsBatch: %w", err)
+	}
+	out, err := demo.eng.Handle(ctx, "moderation", "postLabelsBatch", payload)
+	if err != nil {
+		return 0, fmt.Errorf("demoseed: counters: moderation.postLabelsBatch: %w", err)
+	}
+	var resp struct {
+		Posts []struct {
+			Applied []json.RawMessage `json:"applied"`
+			Prompt  []json.RawMessage `json:"prompt"`
+		} `json:"posts"`
+	}
+	if err := json.Unmarshal(out, &resp); err != nil {
+		return 0, fmt.Errorf("demoseed: counters: read postLabelsBatch: %w", err)
+	}
+	n := 0
+	for _, p := range resp.Posts {
+		if len(p.Applied)+len(p.Prompt) > 0 {
+			n++
+		}
+	}
+	return n, nil
+}
+
+// countAttachedChecks reads one post's attached articles — the check
+// cards' data path (post.getContext, post.go:1278).
+func countAttachedChecks(ctx context.Context, demo *persona, postID string) (int, error) {
+	payload, err := json.Marshal(map[string]any{"postId": postID})
+	if err != nil {
+		return 0, fmt.Errorf("demoseed: counters: marshal getContext: %w", err)
+	}
+	out, err := demo.eng.Handle(ctx, "post", "getContext", payload)
+	if err != nil {
+		return 0, fmt.Errorf("demoseed: counters: post.getContext: %w", err)
+	}
+	var resp struct {
+		Contexts []json.RawMessage `json:"contexts"`
+	}
+	if err := json.Unmarshal(out, &resp); err != nil {
+		return 0, fmt.Errorf("demoseed: counters: read getContext: %w", err)
+	}
+	return len(resp.Contexts), nil
 }
 
 // workdirEmpty is used by tests to assert Seed leaves no state outside

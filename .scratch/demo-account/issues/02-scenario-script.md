@@ -1,7 +1,7 @@
 # 02 — scenario script: cast, acts, counter table
 
 Type: task
-Status: open
+Status: resolved (2026-11-03)
 Blocked by: 01
 
 ## Body
@@ -30,3 +30,37 @@ reposts, labels per tier, notifications per type, trustBreakdown peers,
 wiki revisions, DM messages, ingested share senders ≥3).
 
 ## Comments
+
+## Answer
+
+Done 2026-11-03. scenario.go now carries the full 8-persona cast and
+the five-batch script (days -14/-10/-6/-2/0); acts.go gained the
+@wiki:<name> ref and revision-id recording; demoseed.go's
+collectCounters reads every surface through the demo engine's own
+Handle dispatch (post.feed, moderation.postLabelsBatch, post.getContext,
+dm.conversations, wiki.listRevisions). Counter table, pinned exactly in
+seed_counters_test.go: peerShareSenders 3, notifications 7, feedRows 7,
+reposts 2, repostedBySelf 1, labeledPosts 2, dmConversations 1,
+wikiRevisions 2, attachedChecks 1.
+
+Two findings changed the script as planned:
+- The plan's art check-vote on the attachment would have HIDDEN the
+  check card: checkWeight gives art zero (demo holds no
+  fn:fact-checking judgment of art), so a single vote leaves the tally
+  at 0 = tier hidden, and getContext drops hidden-tier attachments. No
+  vote leaves the card visible with no verdict state — so no vote.
+- One untrusted flagger never clears the 0.55 prompt floor, so cay's
+  post was originally unlabeled. The demo now flags it itself: a
+  self-label is the one carrier a reader always trusts, and it pushes
+  the misinformation tally over the apply cut — cay's post reads
+  applied tier, gus's (two outside flaggers) reads prompt tier. Both
+  label tiers and the person badge come out of the box.
+
+Tests, one concern per file, each re-running Seed (~0.4s each):
+seed_counters (the exact table), seed_feed (engagement numbers, trust
+chips per tag, art-above-cay trust ordering, the joined check card),
+seed_labels (applied misinformation on cay, prompt spam on gus, gus's
+person flag), seed_notifications (>=5 rows, >=4 types, the four named),
+seed_wiki (2 revisions, rewrite content, saved-article library row).
+Trust fan-in stays pinned by ticket 01's
+TestSeededStoreReopensWithTrustFanIn — untouched and green.

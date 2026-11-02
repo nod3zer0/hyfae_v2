@@ -31,3 +31,8 @@ One-tap seeded showcase account. Spec: `spec.md`.
   TestSeededStoreReopensWithTrustFanIn first-run green (0.27s). Fan-in
   chain (follow/friend edges → dissenting ratings → setTrust gating →
   8803 drain → fresh-boot read) all proven by one test.
+- 2026-11-03: ticket 02 resolved — full 8-persona script, counter
+  table pinned exactly (seed_counters_test). Two script corrections
+  vs plan: no attachment check-vote (a zero-weight vote sinks the card
+  to hidden tier), demo self-labels cay's post (one untrusted flagger
+  never clears the prompt floor; a self-label reaches applied tier).
