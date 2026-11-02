@@ -1,11 +1,15 @@
 # 07: Amplification budgets + sim-scale network proof
 
-Status: open — the ratchet stage for ticket 10's traffic, the failure-mode
+Status: closed — the ratchet stage for ticket 10's traffic, the failure-mode
 suite, the delivery-cap move, the have-answer cap, the coverage-cap move,
-and the tag-cap move all landed 2026-11-01 (see below); the sim-run
-milestone (blocked this session: no exported E_INFRA_API_TOKEN) and the
-consciously parked rates (JitterMax, RelayListPublishDebounce) are still
-open
+and the tag-cap move all landed 2026-11-01, and the sim-run milestone
+landed 2026-11-02 (measured table + run record below): 605 turns over
+25 personas on 2 shared hubs, every budget gate green, both parked rates
+(JitterMax, RelayListPublishDebounce) measured rather than assumed. The
+only honest vacuities: zero inventory wants (no have-budget traffic to
+cap) and zero referral traffic (a 2-hub full-coverage topology leaves
+nothing to re-route) — their caps stay suite-pinned under the
+failure-mode fixtures
 Blocked by: none directly; lands incrementally alongside tickets 01-05
 and owns the proof that the protocol cannot flood the network
 
@@ -199,32 +203,112 @@ package stay untouched, per the formatting rule).
 
 **Still open, and why:**
 
-- *The sim-run milestone.* Thresholds asserted post-run from
-  `CoordSnapshot` JSONL (emitted `PeerCapabilities` per author per cadence
-  window; answers per want ≤ budget; zero referral re-gossip) need a world
-  run, and this session has no `E_INFRA_API_TOKEN` exported (checked the
-  shell and the profiles) — an all-idle run would counterfeit as a code
-  failure, per standing memory. When the token is available: relay-mode
-  discipline applies (rebuild first, hub listeners + established loopback
-  conns verified by sockets, one token = one run at a time), 25 personas / 2
-  shared hubs / 500+ turns, with a scenario opting personas into
-  `PersonaConfig.PeerPlane` so the 11003 figures have traffic to count.
-- *The failure-mode suite* — **landed with this stage** (the table above);
-  what remains of it is only the sim-scale echo of the same three modes,
-  which folds into the milestone run rather than being its own work item.
-- *The remaining component-local rates*: `JitterMax` (honest measurement is
-  the milestone run's answer spread — header decision recorded), `AnswerTTL`
-  (stays a field by deliberate decision — header recorded), and
-  `RelayListPublishDebounce` (a rendezvous var; its cadence figure is the
-  sim assertion). `maxCoverageRelays` moved as `BudgetCoverageRelays` with
-  its binding test, and `maxTagRelays` moved as `BudgetTagRelays` after its
-  fan-out reader landed first (both above);
-  `BudgetDirectDeliveriesPerFetch` moved with its binding test, and the
-  have-answer cap landed as a real mechanism
-  (`BudgetHaveAnswersPerWantPerRelay` above) — the design table's budget
-  rows are now all either landed or consciously parked on a measurement.
+- *The sim-run milestone* — **landed 2026-11-02** (the section below):
+  25 personas / 2 shared hubs / 605 turns, thresholds asserted post-run
+  from the `CoordSnapshot` JSONL by `runs/analyze_budgets.py` (landed
+  with the run, verdict rows quoted there).
+- *The failure-mode suite* — **landed with the ratchet stage** (the
+  table above); its sim-scale echo is what the milestone run's declined
+  census showed organically: 810 `nothing-held` and 383 `fulfiller-cap`
+  declines, with the caps, not the requesters, spending their windows.
+- *The remaining component-local rates*: `AnswerTTL` stays a field
+  (deliberate non-move — header decision recorded); `JitterMax` and
+  `RelayListPublishDebounce` were consciously parked on a measurement,
+  and the milestone run supplied both figures (answer-spread per window
+  and the debounce leg's churn-only publication, both below) — no move
+  forced, values stand.
 
-## Acceptance
+## Sim milestone: the 25-persona × 2-hub run (2026-11-02)
+
+**Run.** `./hyfsim run cmd/hyfsim/budgets.yaml --rundir runs/budgets`
+(config landed with the tooling change): the fanout cast's 25 personas,
+hub0 with 13 and hub1 with 12 per the measured 2-hub topology, all
+personas opted into `PersonaConfig.PeerPlane`, 605 turns over ~89 min
+(04:30–05:59; netstate snapshot span 83 min, 425 rows). LLM traffic
+rides `ANTHROPIC_AUTH_TOKEN` through the new `cmd/llmbridge` sidecar
+(127.0.0.1:8788 → the gateway's `/v1/messages`; the chat-completions
+surface 401s that token — probed 2026-11-02, documented in commit:
+llmbridge is the working credential path). Relay-mode discipline
+followed: fresh `-o` rebuilds, 2 hub listeners + 94 established
+loopback conns checked by sockets at boot, one token = one run. Run
+health: 1,342 fetch wants, 0 act errors, 0 llm error events; workload
+of 150 posts / 292 comments / 298 ratings / 28 context attaches /
+31 votes / 8 wiki saves.
+
+**Two sim-composition findings the run surfaced** — neither visible
+from the suite, both fixed before the milestone numbers were taken:
+
+1. *The sim never installed the rendezvous recorder.* The FFI wires
+   `SetCoordRecorder` at `wire_coordination.go:45`; the sim's relay
+   branch built no NetState at all, so a 615-turn measurement run
+   could have sailed past an all-zero counters panel unnoticed.
+   Additionally the rendezvous boot edition publishes inside
+   `engine.New` — a post-boot recorder install counts nothing of the
+   boot burst, so the fix prebuilds `network.NewNetState` per persona,
+   hands it to every installing module, and shares it with the catchup
+   (one recorder, not two). Landed in `mnroxxpn` (milestone tooling +
+   this fix), pinned by `TestPeerCapabilityFabricDiscoveryWasCounted`.
+2. *The sim's relay-list leg advertised an empty STORE relay table.*
+   The relay-list leg advertises the rows relay.add upserts in
+   production; the sim pins homes only in the network view, has no
+   relay module, and so no `relay.add` → `Upsert` path ever ran —
+   measured as zero kind-10002s over 615 turns, an empty NIP-65
+   directory, and structurally zero referral traffic. The fix: persona
+   construction seeds the pinned home into `store.Relay().Upsert`
+   before `engine.New`. Landed in `ruoxzwut`, pinned by
+   `TestRelayFabric_OwnRelayListReachesTheHub` (stage counter AND hub
+   storage read both asserted).
+
+One measurement-vocabulary lesson, recorded for future leg checks:
+localrelay only logs `StoreEvent`; kind 10002/11003 are NIP-16
+replaceable and ride `ReplaceEvent` silently, so a
+`grep 'storing event kind=10002'` run-log count is a **permanent zero,
+not a leg verdict**. Legs verify via `hub.Count` (what the pin test
+does) or the personas' emitted counters.
+
+**The measured table** — `python3 runs/analyze_budgets.py runs/budgets`
+(netstate.jsonl is cumulative counters, gates are per-window deltas;
+verdict: ALL GATES PASS, every REPORT row a figure not a gate):
+
+| Threshold (ticket) | Figure measured | Verdict |
+| --- | --- | --- |
+| average answers per want ≤ `BudgetDirectDeliveriesPerFetch` (2) | 0.151 marker-answers per fetch-want (203 markers / 1,342 wants); per-window ratio p100 = 1.00 (the claim discipline's per-node ≤ 1 holds at every window); largest per-persona window burst 7 | PASS |
+| zero unbounded cascades | heaviest single persona-window: 7 total emissions across all kinds (flood line 200) — zero windows over it | PASS |
+| ordering fairness (`JitterMax`'s honest measurement): spread of delivery answers per window | min 1, median 1, max 7 over 99 non-empty 25-turn windows | figure recorded; no move |
+| referral cap ≤ `BudgetReferralsPerWant` (3); zero re-gossip | emitted 0, answered 0, received 0 — see the vacuity note | PASS (unexercised) |
+| have cap ≤ `BudgetHaveAnswersPerWantPerRelay` (8) | 0 haves / 0 inventory wants (every want was a fetch this run) | PASS (unexercised) |
+| `PeerCapabilities` ≤ 1 per author per cadence (15 min) + boot slack | 46 editions over 25 authors in 83 min (boot 25 + 21 reconcile); 0 authors over bound, 0 silent | PASS |
+| 10002 leg: every author advertised; `RelayListPublishDebounce` cadence | exactly 1.0 editions per author over 83 min — boot-only, zero re-publications of an unchanged set (the debounce only fires on change) | PASS; rate stands |
+| 11003s reached the address book | per-persona `hyfaePeers` at final snapshot: min 12, median 13, max 13 | PASS |
+| connected relays ≤ `BudgetCoverageRelays` (4) + pin | median 2, max 2 per snapshot (two hubs exist; the bound is never approached) | PASS |
+| plan breadth (referral hints ≤ `BudgetReferralsPerWant`) | max pending hints 0 at every snapshot | PASS |
+| declined-reason census (the caps being spent) | `nothing-held` 810, `fulfiller-cap` 383 — honest "don't have it" dominates, the delivery cap, not the requester, spends the window | figure |
+
+Fabric section of the run's own report (hub ledgers are stores, not
+client views): hub0 1,503 stored (100 kind:1, 9 kind:30007), hub1 781
+(98 / 14); coverage 62/62 follows addressable; control-plan breadth
+min 1 / median 2 / max 2 hubs per node; 145 cross-hub post sightings
+against 2,026 never-sighted pairs (174 crossing posts — strangers'
+posts do not cross, as they shouldn't: only follows fan out, and the
+cast made 62); 237 foreign context attachments, 113 of them cross-hub
+over real sockets (the number FakeNetwork used to hand out for free).
+
+**Honest vacuities, on the record.** Referral traffic never arose: a
+2-hub topology with median-2 control plans means a requester's plan
+already reads every hub a holder could be on, so no fulfiller ever had
+a directory tip worth a referral. The referral caps and re-gossip
+prohibitions therefore rest on the failure-mode suite
+(`TestSubscriber_ReferralIsNeitherStoredNorAmplified`, the loop-terminator,
+the fresh-handle suppression), not on this run — a referral-heavy
+topology (sparse hubs, disjoint coverage) is the next dataset if the
+bound ever needs sim-scale volume. Same for the have-family: personas
+asked only for content (fetches), never for inventories.
+
+**Verdict.** The budget ratchet's constants (2 deliveries/fetch, 8
+haves/want/relay, 3 referrals/want, 4 coverage relays + pin, 2 tag
+relays, one 11003 per cadence, debounced 10002) all hold at sim scale
+under real hub overlap: no cascade, no burst, no over-cadence author,
+no silent leg. Milestone closed with the measured table above.
 
 - Every ticket in this spec carries the doctrine-3 counter assertions
   and they are in the normal test suite, not a special job.

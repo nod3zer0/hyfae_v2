@@ -1,0 +1,2 @@
+2026/11/02 02:20:16 llmbridge: listening on 127.0.0.1:8788, upstream http://127.0.0.1:8787/v1/messages, forcing model "agentic" (callers' aliases are replaced)
+2026/11/02 02:20:17 llmbridge: caller asked for "mini"; forwarding as "agentic" (forced, see startup log)

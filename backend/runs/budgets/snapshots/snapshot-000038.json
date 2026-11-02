@@ -1,0 +1,351 @@
+{
+  "turn": 38,
+  "time": "2026-11-02T04:35:53.087925214+01:00",
+  "personas": [
+    {
+      "name": "dan",
+      "feedTopIds": [
+        "885550ff5be1aee96d125a2630c6efe2eec0f147a88b0599f393e9cd45f27f77",
+        "4d0220c2af4667c3dcc266c068ca0beedd8e45a22c222b316822f5e2f706166e",
+        "32878dad150c6d096ac80afb19739b35b37a1abf4fafc3b3c32718837f840fa5",
+        "4dcc39e7471be1c2151857cd3a4e03d370f2638440ec110818faea45955cdfa1",
+        "885550ff5be1aee96d125a2630c6efe2eec0f147a88b0599f393e9cd45f27f77",
+        "4d0220c2af4667c3dcc266c068ca0beedd8e45a22c222b316822f5e2f706166e",
+        "16e26e5099cf04f718d815b59fbc424c8c994d8765d64eef4a15d1c5cccad8e0"
+      ],
+      "composedTag": "gaming",
+      "trustTop": {
+        "3ce2053050c4dfcfdd0091f2af9ef5b278a96d5bce82383dbb46e4adbfdcfc99": 0.5333333333333333,
+        "d5737116d3c489e4cfb101ae8ebec3770641fa90418a5af5bd03a26bf442307d": 0.6375,
+        "fc9c10ecb3325647135a530dcf32bc9d963be2b15929049d31862a9309ac0de7": 0.6
+      },
+      "notificationBacklog": 9,
+      "lastAction": "comment.create"
+    },
+    {
+      "name": "elon",
+      "feedTopIds": [
+        "4d0220c2af4667c3dcc266c068ca0beedd8e45a22c222b316822f5e2f706166e",
+        "32878dad150c6d096ac80afb19739b35b37a1abf4fafc3b3c32718837f840fa5",
+        "4d0220c2af4667c3dcc266c068ca0beedd8e45a22c222b316822f5e2f706166e",
+        "32878dad150c6d096ac80afb19739b35b37a1abf4fafc3b3c32718837f840fa5"
+      ],
+      "composedTag": "gaming",
+      "trustTop": {
+        "30be601873c7b2743a02aba69b46a0d26d91fd6542e4de365fafb74923842a38": 0.595,
+        "fc9c10ecb3325647135a530dcf32bc9d963be2b15929049d31862a9309ac0de7": 0.6
+      },
+      "notificationBacklog": 0,
+      "lastAction": "comment.create"
+    },
+    {
+      "name": "don",
+      "feedTopIds": [
+        "5289382d6376c8fbe6a5a0fea7cd44881a35164b4c33476186fa9ae5554fcc2b",
+        "ddf46195354ac6b0408f700ae146067cf0622efb9db07aeb41cf74f104c2be29",
+        "5289382d6376c8fbe6a5a0fea7cd44881a35164b4c33476186fa9ae5554fcc2b"
+      ],
+      "composedTag": "anti-establishment",
+      "trustTop": {
+        "48c00a1e19e9221c9559e9e2cb668aec8199ea73c4b954dd2e148500ab11d926": 0.6
+      },
+      "notificationBacklog": 0,
+      "lastAction": "comment.create"
+    },
+    {
+      "name": "filip",
+      "feedTopIds": [
+        "5289382d6376c8fbe6a5a0fea7cd44881a35164b4c33476186fa9ae5554fcc2b",
+        "ddf46195354ac6b0408f700ae146067cf0622efb9db07aeb41cf74f104c2be29"
+      ],
+      "composedTag": "anti-establishment",
+      "notificationBacklog": 2,
+      "lastAction": "post.create"
+    },
+    {
+      "name": "macink",
+      "feedTopIds": [
+        "9689ea62f60f6217b41b64dd5d23540e7483191f85e5ac62b07b0e8423b37f4b",
+        "5289382d6376c8fbe6a5a0fea7cd44881a35164b4c33476186fa9ae5554fcc2b",
+        "b59b68e0f01f3f3a8e42e8623c71daf0658537357a71a48bbc0a9ed16f6bfc1b",
+        "0a0970a32266474b802d14d83cdbfbaf6b5df1a8ab7aac781c9cedc4d8f9cdf3",
+        "4d0220c2af4667c3dcc266c068ca0beedd8e45a22c222b316822f5e2f706166e",
+        "c8be5134dbdbe6d55c40c757db892d7767c561743c751dcca02f3e62452d6fcd",
+        "4d0220c2af4667c3dcc266c068ca0beedd8e45a22c222b316822f5e2f706166e",
+        "32878dad150c6d096ac80afb19739b35b37a1abf4fafc3b3c32718837f840fa5",
+        "c8be5134dbdbe6d55c40c757db892d7767c561743c751dcca02f3e62452d6fcd"
+      ],
+      "notificationBacklog": 0,
+      "lastAction": "post.get"
+    },
+    {
+      "name": "hana",
+      "feedTopIds": [
+        "c8be5134dbdbe6d55c40c757db892d7767c561743c751dcca02f3e62452d6fcd",
+        "c8be5134dbdbe6d55c40c757db892d7767c561743c751dcca02f3e62452d6fcd"
+      ],
+      "composedTag": "health",
+      "notificationBacklog": 4,
+      "lastAction": "post.get"
+    },
+    {
+      "name": "lucie",
+      "feedTopIds": [
+        "4d0220c2af4667c3dcc266c068ca0beedd8e45a22c222b316822f5e2f706166e",
+        "32878dad150c6d096ac80afb19739b35b37a1abf4fafc3b3c32718837f840fa5",
+        "4d0220c2af4667c3dcc266c068ca0beedd8e45a22c222b316822f5e2f706166e"
+      ],
+      "composedTag": "gaming",
+      "trustTop": {
+        "fc9c10ecb3325647135a530dcf32bc9d963be2b15929049d31862a9309ac0de7": 0.625
+      },
+      "notificationBacklog": 10,
+      "lastAction": "comment.create"
+    },
+    {
+      "name": "petr",
+      "feedTopIds": [
+        "c8be5134dbdbe6d55c40c757db892d7767c561743c751dcca02f3e62452d6fcd",
+        "9689ea62f60f6217b41b64dd5d23540e7483191f85e5ac62b07b0e8423b37f4b",
+        "c8be5134dbdbe6d55c40c757db892d7767c561743c751dcca02f3e62452d6fcd"
+      ],
+      "composedTag": "health",
+      "trustTop": {
+        "076fd4044f1c6b21d205e7cad4c8b8aca52c69bcc51873b6d8e4c449c8d0af99": 0.6666666666666666,
+        "2624b02240fc5ebc9dd9ec6cb1c0b0ba79ac23dfdd2c7ac7522e22b085cd6b33": 0.5111111111111111
+      },
+      "notificationBacklog": 0,
+      "lastAction": "comment.create"
+    },
+    {
+      "name": "zuzka",
+      "feedTopIds": [
+        "4d0220c2af4667c3dcc266c068ca0beedd8e45a22c222b316822f5e2f706166e",
+        "32878dad150c6d096ac80afb19739b35b37a1abf4fafc3b3c32718837f840fa5",
+        "4d0220c2af4667c3dcc266c068ca0beedd8e45a22c222b316822f5e2f706166e",
+        "32878dad150c6d096ac80afb19739b35b37a1abf4fafc3b3c32718837f840fa5"
+      ],
+      "composedTag": "gaming",
+      "trustTop": {
+        "30be601873c7b2743a02aba69b46a0d26d91fd6542e4de365fafb74923842a38": 0.575,
+        "fc9c10ecb3325647135a530dcf32bc9d963be2b15929049d31862a9309ac0de7": 0.6333333333333333
+      },
+      "notificationBacklog": 0,
+      "lastAction": "comment.create"
+    },
+    {
+      "name": "vera",
+      "feedTopIds": [
+        "c8be5134dbdbe6d55c40c757db892d7767c561743c751dcca02f3e62452d6fcd",
+        "9689ea62f60f6217b41b64dd5d23540e7483191f85e5ac62b07b0e8423b37f4b",
+        "c8be5134dbdbe6d55c40c757db892d7767c561743c751dcca02f3e62452d6fcd"
+      ],
+      "composedTag": "health",
+      "trustTop": {
+        "2624b02240fc5ebc9dd9ec6cb1c0b0ba79ac23dfdd2c7ac7522e22b085cd6b33": 0.5111111111111111
+      },
+      "notificationBacklog": 0,
+      "lastAction": "post.create"
+    },
+    {
+      "name": "martina",
+      "feedTopIds": [
+        "885550ff5be1aee96d125a2630c6efe2eec0f147a88b0599f393e9cd45f27f77",
+        "4d0220c2af4667c3dcc266c068ca0beedd8e45a22c222b316822f5e2f706166e",
+        "4dcc39e7471be1c2151857cd3a4e03d370f2638440ec110818faea45955cdfa1",
+        "32878dad150c6d096ac80afb19739b35b37a1abf4fafc3b3c32718837f840fa5",
+        "16e26e5099cf04f718d815b59fbc424c8c994d8765d64eef4a15d1c5cccad8e0",
+        "4d0220c2af4667c3dcc266c068ca0beedd8e45a22c222b316822f5e2f706166e",
+        "32878dad150c6d096ac80afb19739b35b37a1abf4fafc3b3c32718837f840fa5"
+      ],
+      "composedTag": "gaming",
+      "trustTop": {
+        "30be601873c7b2743a02aba69b46a0d26d91fd6542e4de365fafb74923842a38": 0.65,
+        "d5737116d3c489e4cfb101ae8ebec3770641fa90418a5af5bd03a26bf442307d": 0.5333333333333333
+      },
+      "notificationBacklog": 0,
+      "lastAction": "comment.create"
+    },
+    {
+      "name": "barbara",
+      "feedTopIds": [
+        "4d0220c2af4667c3dcc266c068ca0beedd8e45a22c222b316822f5e2f706166e",
+        "885550ff5be1aee96d125a2630c6efe2eec0f147a88b0599f393e9cd45f27f77",
+        "4dcc39e7471be1c2151857cd3a4e03d370f2638440ec110818faea45955cdfa1",
+        "32878dad150c6d096ac80afb19739b35b37a1abf4fafc3b3c32718837f840fa5",
+        "4d0220c2af4667c3dcc266c068ca0beedd8e45a22c222b316822f5e2f706166e",
+        "16e26e5099cf04f718d815b59fbc424c8c994d8765d64eef4a15d1c5cccad8e0",
+        "32878dad150c6d096ac80afb19739b35b37a1abf4fafc3b3c32718837f840fa5"
+      ],
+      "composedTag": "gaming",
+      "trustTop": {
+        "30be601873c7b2743a02aba69b46a0d26d91fd6542e4de365fafb74923842a38": 0.6125,
+        "6c85c04650ba811b086cf271c738c86d8da39a0194c1b674eb5c281b985e212e": 0.5333333333333333,
+        "fc9c10ecb3325647135a530dcf32bc9d963be2b15929049d31862a9309ac0de7": 0.65
+      },
+      "notificationBacklog": 2,
+      "lastAction": "rating.rate"
+    },
+    {
+      "name": "tomas",
+      "feedTopIds": [
+        "32878dad150c6d096ac80afb19739b35b37a1abf4fafc3b3c32718837f840fa5",
+        "4d0220c2af4667c3dcc266c068ca0beedd8e45a22c222b316822f5e2f706166e",
+        "4dcc39e7471be1c2151857cd3a4e03d370f2638440ec110818faea45955cdfa1",
+        "4d5463ac418e7302adef434627bc986933ddb8642d4136df48c5b88872696942",
+        "32878dad150c6d096ac80afb19739b35b37a1abf4fafc3b3c32718837f840fa5",
+        "16e26e5099cf04f718d815b59fbc424c8c994d8765d64eef4a15d1c5cccad8e0"
+      ],
+      "composedTag": "gaming",
+      "trustTop": {
+        "30be601873c7b2743a02aba69b46a0d26d91fd6542e4de365fafb74923842a38": 0.6166666666666667,
+        "6c85c04650ba811b086cf271c738c86d8da39a0194c1b674eb5c281b985e212e": 0.5333333333333333
+      },
+      "notificationBacklog": 0,
+      "lastAction": "comment.create"
+    },
+    {
+      "name": "eva",
+      "feedTopIds": [
+        "4d0220c2af4667c3dcc266c068ca0beedd8e45a22c222b316822f5e2f706166e",
+        "32878dad150c6d096ac80afb19739b35b37a1abf4fafc3b3c32718837f840fa5",
+        "4d0220c2af4667c3dcc266c068ca0beedd8e45a22c222b316822f5e2f706166e"
+      ],
+      "composedTag": "gaming",
+      "trustTop": {
+        "fc9c10ecb3325647135a530dcf32bc9d963be2b15929049d31862a9309ac0de7": 0.6375
+      },
+      "notificationBacklog": 0,
+      "lastAction": "comment.create"
+    },
+    {
+      "name": "sarka",
+      "feedTopIds": [
+        "c8be5134dbdbe6d55c40c757db892d7767c561743c751dcca02f3e62452d6fcd",
+        "326352534c2e90404bede01237259a99b1ffc72bb1c86da97662860014274073",
+        "c8be5134dbdbe6d55c40c757db892d7767c561743c751dcca02f3e62452d6fcd"
+      ],
+      "composedTag": "health",
+      "trustTop": {
+        "076fd4044f1c6b21d205e7cad4c8b8aca52c69bcc51873b6d8e4c449c8d0af99": 0.65
+      },
+      "notificationBacklog": 0,
+      "lastAction": "comment.create"
+    },
+    {
+      "name": "oldrich",
+      "feedTopIds": [
+        "ddf46195354ac6b0408f700ae146067cf0622efb9db07aeb41cf74f104c2be29",
+        "5289382d6376c8fbe6a5a0fea7cd44881a35164b4c33476186fa9ae5554fcc2b",
+        "4d0220c2af4667c3dcc266c068ca0beedd8e45a22c222b316822f5e2f706166e",
+        "b59b68e0f01f3f3a8e42e8623c71daf0658537357a71a48bbc0a9ed16f6bfc1b",
+        "0a0970a32266474b802d14d83cdbfbaf6b5df1a8ab7aac781c9cedc4d8f9cdf3",
+        "32878dad150c6d096ac80afb19739b35b37a1abf4fafc3b3c32718837f840fa5",
+        "c0cb637066b946971396e9cd52693f4e6ba5a1032203ccf3ebabff17c84e2b75",
+        "c8be5134dbdbe6d55c40c757db892d7767c561743c751dcca02f3e62452d6fcd"
+      ],
+      "notificationBacklog": 0,
+      "lastAction": ""
+    },
+    {
+      "name": "berta",
+      "feedTopIds": [
+        "c8be5134dbdbe6d55c40c757db892d7767c561743c751dcca02f3e62452d6fcd",
+        "9689ea62f60f6217b41b64dd5d23540e7483191f85e5ac62b07b0e8423b37f4b",
+        "c8be5134dbdbe6d55c40c757db892d7767c561743c751dcca02f3e62452d6fcd"
+      ],
+      "composedTag": "health",
+      "trustTop": {
+        "076fd4044f1c6b21d205e7cad4c8b8aca52c69bcc51873b6d8e4c449c8d0af99": 0.6333333333333333,
+        "2624b02240fc5ebc9dd9ec6cb1c0b0ba79ac23dfdd2c7ac7522e22b085cd6b33": 0.5111111111111111
+      },
+      "notificationBacklog": 0,
+      "lastAction": "comment.create"
+    },
+    {
+      "name": "kveta",
+      "feedTopIds": [
+        "b59b68e0f01f3f3a8e42e8623c71daf0658537357a71a48bbc0a9ed16f6bfc1b"
+      ],
+      "composedTag": "garden",
+      "notificationBacklog": 2,
+      "lastAction": "post.create"
+    },
+    {
+      "name": "martin",
+      "feedTopIds": [
+        "4927f3d1c13fbbba0e0a9c4951f10e6dcdc5a5bcc4b45f4f367ca9cdd77717a9"
+      ],
+      "composedTag": "cycling",
+      "notificationBacklog": 0,
+      "lastAction": "post.create"
+    },
+    {
+      "name": "honza",
+      "feedTopIds": [
+        "52a57d26c3bc4c5762dfc3708c4598a3055324ab74dd50484f6082c643c33390",
+        "0ce27dc3a39bd5cc9edc96dfa45aaae5a653bc67e103fc560021429fb31521dd"
+      ],
+      "composedTag": "night-shift",
+      "notificationBacklog": 0,
+      "lastAction": "post.create"
+    },
+    {
+      "name": "franta",
+      "feedTopIds": [
+        "c0cb637066b946971396e9cd52693f4e6ba5a1032203ccf3ebabff17c84e2b75"
+      ],
+      "composedTag": "conspiracy-theory",
+      "notificationBacklog": 0,
+      "lastAction": "post.create"
+    },
+    {
+      "name": "nikola",
+      "feedTopIds": [
+        "b99eaee7689a7aa859d64aa51ffc68c50271d14568eb9267f516ede404e70cbb",
+        "3c61c706f510dccf7670ca141db9ba733113df5f3ad01aed96919709cbd1e126"
+      ],
+      "composedTag": "medical",
+      "notificationBacklog": 0,
+      "lastAction": "post.create"
+    },
+    {
+      "name": "ilona",
+      "feedTopIds": [
+        "b59b68e0f01f3f3a8e42e8623c71daf0658537357a71a48bbc0a9ed16f6bfc1b",
+        "b59b68e0f01f3f3a8e42e8623c71daf0658537357a71a48bbc0a9ed16f6bfc1b"
+      ],
+      "composedTag": "garden",
+      "trustTop": {
+        "7180bd49ce38d7e4997cd9671a302668bb870601f8076e7f62f96b21f3c1355f": 0.6333333333333333
+      },
+      "notificationBacklog": 0,
+      "lastAction": "comment.create"
+    },
+    {
+      "name": "lucas",
+      "feedTopIds": [
+        "0a0970a32266474b802d14d83cdbfbaf6b5df1a8ab7aac781c9cedc4d8f9cdf3",
+        "0a0970a32266474b802d14d83cdbfbaf6b5df1a8ab7aac781c9cedc4d8f9cdf3"
+      ],
+      "composedTag": "finance",
+      "trustTop": {
+        "a43bb2ea14e726abbbcd50e4e59370bb93a834a80462483848221e91cd219eee": 0.6125
+      },
+      "notificationBacklog": 0,
+      "lastAction": "comment.create"
+    },
+    {
+      "name": "josef",
+      "feedTopIds": [
+        "5289382d6376c8fbe6a5a0fea7cd44881a35164b4c33476186fa9ae5554fcc2b",
+        "b59b68e0f01f3f3a8e42e8623c71daf0658537357a71a48bbc0a9ed16f6bfc1b",
+        "32878dad150c6d096ac80afb19739b35b37a1abf4fafc3b3c32718837f840fa5",
+        "c8be5134dbdbe6d55c40c757db892d7767c561743c751dcca02f3e62452d6fcd",
+        "4d0220c2af4667c3dcc266c068ca0beedd8e45a22c222b316822f5e2f706166e"
+      ],
+      "notificationBacklog": 0,
+      "lastAction": ""
+    }
+  ]
+}

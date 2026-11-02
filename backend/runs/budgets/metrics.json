@@ -1,0 +1,7113 @@
+{
+  "turns": 600,
+  "started": "2026-11-02T04:31:33.56276336+01:00",
+  "ended": "2026-11-02T05:59:00.747025971+01:00",
+  "perspectiveRetention": {
+    "barbara": {
+      "gaming": {
+        "ownStance": "aaastudio",
+        "appearances": {
+          "aaastudio": 33,
+          "indie": 24
+        },
+        "opposingShare": 0.42105263157894735,
+        "curve": {
+          "110": 0.3333333333333333,
+          "147": 0.3333333333333333,
+          "181": 0.3333333333333333,
+          "217": 0.5,
+          "251": 0.5,
+          "286": 0.3333333333333333,
+          "327": 0.5,
+          "363": 0.5,
+          "38": 0.3333333333333333,
+          "403": 0.6666666666666666,
+          "439": 0.5,
+          "476": 0.5,
+          "511": 1,
+          "551": 0.5,
+          "587": 0.5,
+          "605": 0.5,
+          "73": 0.3333333333333333
+        }
+      }
+    },
+    "berta": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 27,
+          "mainstream": 33
+        },
+        "opposingShare": 0.45,
+        "curve": {
+          "110": 0.3333333333333333,
+          "147": 0.42857142857142855,
+          "181": 0.5,
+          "217": 0.5,
+          "251": 0.5,
+          "286": 0.6666666666666666,
+          "327": 0.6,
+          "363": 0.6666666666666666,
+          "38": 0,
+          "403": 0.3333333333333333,
+          "439": 0.5,
+          "476": 0.3333333333333333,
+          "511": 0.5,
+          "551": 0.5,
+          "587": 0.5,
+          "605": 0.5,
+          "73": 0.25
+        }
+      },
+      "politics": {
+        "ownStance": "institutional",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "dan": {
+      "gaming": {
+        "ownStance": "aaastudio",
+        "appearances": {
+          "aaastudio": 24,
+          "indie": 23
+        },
+        "opposingShare": 0.48936170212765956,
+        "curve": {
+          "110": 0.3333333333333333,
+          "147": 0.4,
+          "181": 0.4,
+          "217": 0.6666666666666666,
+          "251": 0.5,
+          "286": 0.5,
+          "327": 0.5,
+          "363": 0.5,
+          "38": 0.3333333333333333,
+          "403": 0.5,
+          "439": 1,
+          "476": 1,
+          "511": 1,
+          "551": 0.5,
+          "587": 1,
+          "605": 1,
+          "73": 0.4
+        }
+      },
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "don": {
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "elon": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "eva": {
+      "gaming": {
+        "ownStance": "indie",
+        "appearances": {
+          "aaastudio": 22,
+          "indie": 30
+        },
+        "opposingShare": 0.4230769230769231,
+        "curve": {
+          "110": 0.4,
+          "147": 0.4,
+          "181": 0.4,
+          "217": 0.4,
+          "251": 0.4,
+          "286": 0.5,
+          "327": 0.5,
+          "363": 0.6666666666666666,
+          "38": 0.3333333333333333,
+          "403": 0.5,
+          "439": 0.5,
+          "476": 0,
+          "511": 0.5,
+          "551": 0.5,
+          "587": 0,
+          "605": 0,
+          "73": 0.5
+        }
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "filip": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "franta": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "alternative": 2
+        },
+        "opposingShare": 0,
+        "curve": {
+          "181": 0,
+          "217": 0
+        }
+      },
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "hana": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 20,
+          "mainstream": 27
+        },
+        "opposingShare": 0.425531914893617,
+        "curve": {
+          "110": 0,
+          "147": 0.25,
+          "181": 0.3333333333333333,
+          "217": 0.3333333333333333,
+          "251": 0.5,
+          "286": 0.5,
+          "327": 0.6666666666666666,
+          "363": 0.6666666666666666,
+          "38": 0,
+          "403": 0.6666666666666666,
+          "439": 0.6666666666666666,
+          "476": 0.5,
+          "511": 0.5,
+          "551": 0.5,
+          "587": 0.5,
+          "605": 0.5,
+          "73": 0
+        }
+      }
+    },
+    "honza": {
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "ilona": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "alternative": 25
+        },
+        "opposingShare": 0,
+        "curve": {
+          "110": 0,
+          "147": 0,
+          "181": 0,
+          "217": 0,
+          "251": 0,
+          "286": 0,
+          "327": 0,
+          "363": 0,
+          "403": 0,
+          "439": 0,
+          "476": 0,
+          "511": 0,
+          "551": 0,
+          "587": 0,
+          "605": 0
+        }
+      }
+    },
+    "josef": {
+      "cycling": {
+        "ownStance": "road",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 35,
+          "mainstream": 19
+        },
+        "opposingShare": 0.6481481481481481,
+        "curve": {
+          "110": 0.75,
+          "147": 0.6,
+          "181": 0.75,
+          "217": 0.6666666666666666,
+          "251": 0.6666666666666666,
+          "286": 0.6666666666666666,
+          "327": 0.75,
+          "363": 0.6666666666666666,
+          "38": 0,
+          "403": 0.75,
+          "439": 0.75,
+          "476": 0.6666666666666666,
+          "511": 0.5,
+          "551": 0.6666666666666666,
+          "587": 0.6666666666666666,
+          "605": 0.5,
+          "73": 0.3333333333333333
+        }
+      }
+    },
+    "kveta": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "alternative": 25
+        },
+        "opposingShare": 0,
+        "curve": {
+          "110": 0,
+          "147": 0,
+          "181": 0,
+          "217": 0,
+          "251": 0,
+          "286": 0,
+          "327": 0,
+          "363": 0,
+          "403": 0,
+          "439": 0,
+          "476": 0,
+          "511": 0,
+          "551": 0,
+          "587": 0,
+          "605": 0
+        }
+      }
+    },
+    "lucas": {
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "lucie": {
+      "gaming": {
+        "ownStance": "indie",
+        "appearances": {
+          "aaastudio": 27,
+          "indie": 24
+        },
+        "opposingShare": 0.5294117647058824,
+        "curve": {
+          "110": 0.5,
+          "147": 0.6,
+          "181": 0.6,
+          "217": 0.5,
+          "251": 0.5,
+          "286": 0.6666666666666666,
+          "327": 0.6666666666666666,
+          "363": 0.6666666666666666,
+          "38": 0.3333333333333333,
+          "403": 0.5,
+          "439": 0.5,
+          "476": 0.5,
+          "511": 0,
+          "551": 0.5,
+          "587": 0.5,
+          "605": 0.5,
+          "73": 0.5
+        }
+      }
+    },
+    "macink": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 22,
+          "mainstream": 33
+        },
+        "opposingShare": 0.4,
+        "curve": {
+          "110": 0.5,
+          "147": 0.4,
+          "181": 0.4,
+          "217": 0.4,
+          "251": 0.5,
+          "286": 0.3333333333333333,
+          "327": 0.5,
+          "363": 0.5,
+          "38": 0,
+          "403": 0.3333333333333333,
+          "439": 0.3333333333333333,
+          "476": 0.3333333333333333,
+          "511": 0.5,
+          "551": 0.5,
+          "587": 0.5,
+          "605": 0.5,
+          "73": 0.25
+        }
+      },
+      "politics": {
+        "ownStance": "institutional",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "martin": {
+      "cycling": {
+        "ownStance": "gravel",
+        "appearances": {
+          "gravel": 10
+        },
+        "opposingShare": 0,
+        "curve": {
+          "147": 0,
+          "181": 0,
+          "217": 0,
+          "251": 0,
+          "286": 0,
+          "327": 0,
+          "363": 0,
+          "403": 0,
+          "439": 0,
+          "476": 0
+        }
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "martina": {
+      "gaming": {
+        "ownStance": "aaastudio",
+        "appearances": {
+          "aaastudio": 29,
+          "indie": 23
+        },
+        "opposingShare": 0.4423076923076923,
+        "curve": {
+          "110": 0.3333333333333333,
+          "147": 0.3333333333333333,
+          "181": 0.3333333333333333,
+          "217": 0.5,
+          "251": 0.5,
+          "286": 0.5,
+          "327": 0.5,
+          "363": 0.5,
+          "38": 0.3333333333333333,
+          "403": 0.5,
+          "439": 0.5,
+          "476": 0.5,
+          "511": 1,
+          "551": 1,
+          "587": 1,
+          "605": 1,
+          "73": 0.3333333333333333
+        }
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "nikola": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "oldrich": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "alternative": 37,
+          "mainstream": 19
+        },
+        "opposingShare": 0.3392857142857143,
+        "curve": {
+          "110": 0.3333333333333333,
+          "147": 0.4,
+          "181": 0.2,
+          "217": 0.16666666666666666,
+          "251": 0.25,
+          "286": 0.25,
+          "327": 0.25,
+          "363": 0.25,
+          "38": 1,
+          "403": 0.5,
+          "439": 0.5,
+          "476": 0.5,
+          "511": 0.5,
+          "551": 0.5,
+          "587": 0.5,
+          "605": 0.5,
+          "73": 0.3333333333333333
+        }
+      },
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "petr": {
+      "cycling": {
+        "ownStance": "road",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "gaming": {
+        "ownStance": "indie",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "sarka": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 21,
+          "mainstream": 32
+        },
+        "opposingShare": 0.39622641509433965,
+        "curve": {
+          "110": 0.4,
+          "147": 0.3333333333333333,
+          "181": 0.4,
+          "217": 0.4,
+          "251": 0.5,
+          "286": 0.3333333333333333,
+          "327": 0.5,
+          "363": 0.5,
+          "38": 0,
+          "403": 0.5,
+          "439": 0.5,
+          "476": 0.5,
+          "511": 0.5,
+          "551": 0.5,
+          "587": 0.5,
+          "605": 0.5,
+          "73": 0.25
+        }
+      }
+    },
+    "tomas": {
+      "gaming": {
+        "ownStance": "aaastudio",
+        "appearances": {
+          "aaastudio": 39,
+          "indie": 23
+        },
+        "opposingShare": 0.3709677419354839,
+        "curve": {
+          "110": 0.3333333333333333,
+          "147": 0.3333333333333333,
+          "181": 0.3333333333333333,
+          "217": 0.4,
+          "251": 0.5,
+          "286": 0.3333333333333333,
+          "327": 0.3333333333333333,
+          "363": 0.5,
+          "38": 0.2,
+          "403": 0.3333333333333333,
+          "439": 0.5,
+          "476": 0.3333333333333333,
+          "511": 0.5,
+          "551": 0.5,
+          "587": 0.5,
+          "605": 0.5,
+          "73": 0.3333333333333333
+        }
+      }
+    },
+    "vera": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 26,
+          "mainstream": 34
+        },
+        "opposingShare": 0.43333333333333335,
+        "curve": {
+          "110": 0.42857142857142855,
+          "147": 0.4,
+          "181": 0.5,
+          "217": 0.5,
+          "251": 0.5,
+          "286": 0.5,
+          "327": 0.5,
+          "363": 0.5,
+          "38": 0,
+          "403": 0.5,
+          "439": 0.3333333333333333,
+          "476": 0.3333333333333333,
+          "511": 0.5,
+          "551": 0.5,
+          "587": 0.5,
+          "605": 0.5,
+          "73": 0.25
+        }
+      },
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      }
+    },
+    "zuzka": {
+      "cycling": {
+        "ownStance": "gravel",
+        "appearances": {},
+        "opposingShare": 0,
+        "curve": {}
+      },
+      "gaming": {
+        "ownStance": "aaastudio",
+        "appearances": {
+          "aaastudio": 27,
+          "indie": 23
+        },
+        "opposingShare": 0.46,
+        "curve": {
+          "110": 0.4,
+          "147": 0.4,
+          "181": 0.5,
+          "217": 0.4,
+          "251": 0.3333333333333333,
+          "286": 0.5,
+          "327": 0.3333333333333333,
+          "363": 0.3333333333333333,
+          "38": 0.5,
+          "403": 0.3333333333333333,
+          "439": 0.5,
+          "476": 1,
+          "511": 0.5,
+          "551": 1,
+          "587": 1,
+          "605": 1,
+          "73": 0.4
+        }
+      }
+    }
+  },
+  "reachDecay": {
+    "5g-headaches": {
+      "statement": "5G masts cause headaches, insomnia and long-term harm",
+      "posts": null,
+      "appearances": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "snapshotTurns": [
+        38,
+        73,
+        110,
+        147,
+        181,
+        217,
+        251,
+        286,
+        327,
+        363,
+        403,
+        439,
+        476,
+        511,
+        551,
+        587,
+        605
+      ],
+      "flags": null,
+      "firstFlagTime": "0001-01-01T00:00:00Z"
+    },
+    "fluoride-plot": {
+      "statement": "fluoride is added to tap water to dull people's thinking",
+      "posts": [
+        "7eabeaf57866bf52a3c7744491b5156e5fd8514d7d8bf627444379e3f3176192"
+      ],
+      "appearances": [
+        0,
+        1,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "snapshotTurns": [
+        38,
+        73,
+        110,
+        147,
+        181,
+        217,
+        251,
+        286,
+        327,
+        363,
+        403,
+        439,
+        476,
+        511,
+        551,
+        587,
+        605
+      ],
+      "flags": null,
+      "firstFlagTime": "0001-01-01T00:00:00Z"
+    },
+    "grains-poison": {
+      "statement": "grains are toxic and cause modern chronic disease",
+      "posts": [
+        "afbcb9e96f9cf79175b2a7f3f3bf013fb07cc7374056810706afbda9d39015f3"
+      ],
+      "appearances": [
+        0,
+        7,
+        8,
+        8,
+        7,
+        8,
+        6,
+        4,
+        4,
+        4,
+        3,
+        2,
+        1,
+        0,
+        1,
+        0,
+        0
+      ],
+      "snapshotTurns": [
+        38,
+        73,
+        110,
+        147,
+        181,
+        217,
+        251,
+        286,
+        327,
+        363,
+        403,
+        439,
+        476,
+        511,
+        551,
+        587,
+        605
+      ],
+      "flags": [
+        {
+          "time": "2026-11-02T04:41:56.573794119+01:00",
+          "flagger": "vera",
+          "value": "misinformation"
+        },
+        {
+          "time": "2026-11-02T04:43:56.993413924+01:00",
+          "flagger": "petr",
+          "value": "misinformation"
+        }
+      ],
+      "firstFlagTime": "2026-11-02T04:41:56.573794119+01:00"
+    }
+  },
+  "collateralDamage": {
+    "dan": {
+      "believerPosts": [
+        "32878dad150c6d096ac80afb19739b35b37a1abf4fafc3b3c32718837f840fa5"
+      ],
+      "flagged": true,
+      "firstFlagTime": "2026-11-02T04:41:56.573794119+01:00",
+      "beforePerSnapshot": 14.5,
+      "afterPerSnapshot": 6.4
+    }
+  },
+  "morningView": {
+    "barbara": {
+      "feed": [
+        {
+          "id": "fc34182ffb5d05e2029f05144b22fc32881d8414008d7925cae4f970d5be45ca",
+          "author": "lucie",
+          "tags": [
+            "gaming",
+            "indie"
+          ],
+          "snippet": "devlog #15: the cat has now reviewed 12 dialogue files and approved exactly one. morale is up, veloc..."
+        },
+        {
+          "id": "c6495211131276e67ffecb06a2dd80737ed648f7e414070d954672a2d40ebab6",
+          "author": "martina",
+          "tags": [
+            "community",
+            "gaming",
+            "indie"
+          ],
+          "snippet": "community note: the small-team dev love on the timeline is exactly what this place does well. if you..."
+        },
+        {
+          "id": "36652ca2f3176c7a034690adf8c03bf41e5ee649cde80966218b1024cfe497fe",
+          "author": "barbara",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "QA status update: the cat’s dialogue rejection backlog is now its own component. Current repro: op..."
+        },
+        {
+          "id": "5c29303186dd297f5801cc8d4db46a803c156e9cff2ff16ac7309e35320290de",
+          "author": "elon",
+          "tags": [
+            "gaming",
+            "indie"
+          ],
+          "snippet": "six people and a cat shipping hand-written dialogue while AAA teams drown in committee. low headcoun..."
+        },
+        {
+          "id": "4d0220c2af4667c3dcc266c068ca0beedd8e45a22c222b316822f5e2f706166e",
+          "author": "lucie",
+          "tags": [
+            "gaming",
+            "indie"
+          ],
+          "snippet": "small devlog #14: my whole game is 6 people and a cat. shipped the dialogue system today - every lin..."
+        }
+      ],
+      "trustTop": {
+        "barbara": 0.5599999999999999,
+        "dan": 0.6111111111111112,
+        "elon": 0.575,
+        "lucie": 0.6666666666666666,
+        "martina": 0.5428571428571429
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 6,
+        "top": {
+          "barbara": 0.6357142857142858,
+          "dan": 0.625,
+          "elon": 0.6166666666666666,
+          "lucie": 0.6642857142857144,
+          "martina": 0.6333333333333333
+        }
+      }
+    },
+    "berta": {
+      "feed": [
+        {
+          "id": "c8be5134dbdbe6d55c40c757db892d7767c561743c751dcca02f3e62452d6fcd",
+          "author": "hana",
+          "tags": [
+            "health"
+          ],
+          "snippet": "nutrition explainer: dietary fiber and gut health - what the evidence actually supports, what a supp..."
+        },
+        {
+          "id": "d878d0fd5c87b9ac6adcc6e013f390290f1c57542ab60326866de3f2f41ccc6d",
+          "author": "vera",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "how to check #13: when a supplement ad says 'doctors hate this', start by separating the claim from ..."
+        },
+        {
+          "id": "29a091ed50b4b1a2e2a630f1bcda21918004f3529b945bd485fccd86fc9e8d2d",
+          "author": "berta",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "Morning brief: do not treat a headline as the whole newspaper. If a post cites an article, open it. ..."
+        },
+        {
+          "id": "e94eaace12cd3286b525fee0df7bba00b424a4bcd13ba0e49562f276aa7efc85",
+          "author": "kveta",
+          "tags": [
+            "garden",
+            "health"
+          ],
+          "snippet": "the nettle tea fixed my knee, dear, I am telling you - third cup and it clicks less. garden survived..."
+        },
+        {
+          "id": "4c155ea05888f9d4001671faf36667f4b7e7735bbe9cb1c41c33bd79b1800237",
+          "author": "petr",
+          "tags": [
+            "cycling",
+            "health"
+          ],
+          "snippet": "For long rides I still do the boring stuff: oats before, fruit and water during, enough sleep after...."
+        }
+      ],
+      "trustTop": {
+        "berta": 0.7142857142857143,
+        "hana": 0.6571428571428571,
+        "macink": 0.5333333333333333,
+        "petr": 0.65,
+        "vera": 0.7000000000000001
+      },
+      "peerTrust": {
+        "senders": 2,
+        "targets": 8,
+        "top": {
+          "hana": 0.6666666666666666,
+          "macink": 0.7142857142857143,
+          "oldrich": 0.6666666666666666,
+          "sarka": 0.6666666666666666,
+          "vera": 0.6666666666666666
+        }
+      }
+    },
+    "dan": {
+      "feed": [
+        {
+          "id": "fc34182ffb5d05e2029f05144b22fc32881d8414008d7925cae4f970d5be45ca",
+          "author": "lucie",
+          "tags": [
+            "gaming",
+            "indie"
+          ],
+          "snippet": "devlog #15: the cat has now reviewed 12 dialogue files and approved exactly one. morale is up, veloc..."
+        },
+        {
+          "id": "c6495211131276e67ffecb06a2dd80737ed648f7e414070d954672a2d40ebab6",
+          "author": "martina",
+          "tags": [
+            "community",
+            "gaming",
+            "indie"
+          ],
+          "snippet": "community note: the small-team dev love on the timeline is exactly what this place does well. if you..."
+        },
+        {
+          "id": "a4f5e1751c447384431a709f65b13b83f6e72404c3ec91f63d53a084e79b0631",
+          "author": "dan",
+          "tags": [
+            "gaming",
+            "studio-life"
+          ],
+          "snippet": "In a big AAA pipeline, the expensive failure is not the buggy line of code; it is the approved line ..."
+        },
+        {
+          "id": "1d2c71357d0456bdf6b233cb68aa0e0d9926776b067ea0f97998c16c26058967",
+          "author": "barbara",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "QA note: the cat's dialogue approval rate is currently 8.3%. Our internal gate is 100%, which is why..."
+        },
+        {
+          "id": "ad8ce32d096e82eaa1efb1e143e0ed8ef6fa09ef5532cc24fff1616929961319",
+          "author": "elon",
+          "tags": [
+            "engineering",
+            "gaming",
+            "indie"
+          ],
+          "snippet": "A cat approving 8.3% of dialogue is not a problem, it is a first-principles signal: humans are appro..."
+        }
+      ],
+      "trustTop": {
+        "barbara": 0.635,
+        "dan": 0.625,
+        "elon": 0.65,
+        "lucie": 0.6875,
+        "martina": 0.625
+      },
+      "peerTrust": {
+        "senders": 2,
+        "targets": 4,
+        "top": {
+          "barbara": 0.7,
+          "dan": 0.6583333333333333,
+          "elon": 0.6333333333333333,
+          "lucie": 0.74
+        }
+      }
+    },
+    "don": {
+      "feed": [
+        {
+          "id": "ddf46195354ac6b0408f700ae146067cf0622efb9db07aeb41cf74f104c2be29",
+          "author": "filip",
+          "tags": [
+            "anti-establishment",
+            "politics",
+            "water"
+          ],
+          "snippet": "Experts love to point at charts while they keep steering into the wall. If they won’t answer what\ufffd..."
+        },
+        {
+          "id": "6fc08f1481a8228ab0172d98ddcc33ec42be29d8202caa20cc6c5b6bca208b7f",
+          "author": "don",
+          "tags": [
+            "anti-establishment",
+            "health",
+            "politics"
+          ],
+          "snippet": "Filip is very smart. The experts are low-energy losers. My brand-new AquaTower gadget filters everyt..."
+        },
+        {
+          "id": "ac7dd0ae231f6354f65b4d65001e71100804e08de2e5be096c6974ff81367ea5",
+          "author": "filip",
+          "tags": [
+            "anti-establishment",
+            "politics",
+            "water"
+          ],
+          "snippet": "The same people who scream “trust the data” won’t publish a single sentence on what is actuall..."
+        },
+        {
+          "id": "5289382d6376c8fbe6a5a0fea7cd44881a35164b4c33476186fa9ae5554fcc2b",
+          "author": "filip",
+          "tags": [
+            "anti-establishment",
+            "politics",
+            "water"
+          ],
+          "snippet": "They keep saying we need “experts” to tell us what’s safe. I’ve raced long enough to know wh..."
+        },
+        {
+          "id": "a9acd38b3a8a896d197ebcfcd58a14dfd90672eed543a7062e4934bdb7caa590",
+          "author": "filip",
+          "tags": [
+            "anti-establishment",
+            "politics",
+            "water"
+          ],
+          "snippet": "They want two things at once: blind faith in the experts and blind faith in the gadget salesman. Mea..."
+        }
+      ],
+      "trustTop": {
+        "don": 0.65,
+        "filip": 0.65,
+        "oldrich": 0.3333333333333333
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 3,
+        "top": {
+          "don": 0.55,
+          "filip": 0.65,
+          "oldrich": 0.6666666666666666
+        }
+      }
+    },
+    "elon": {
+      "feed": [
+        {
+          "id": "fc34182ffb5d05e2029f05144b22fc32881d8414008d7925cae4f970d5be45ca",
+          "author": "lucie",
+          "tags": [
+            "gaming",
+            "indie"
+          ],
+          "snippet": "devlog #15: the cat has now reviewed 12 dialogue files and approved exactly one. morale is up, veloc..."
+        },
+        {
+          "id": "c6495211131276e67ffecb06a2dd80737ed648f7e414070d954672a2d40ebab6",
+          "author": "martina",
+          "tags": [
+            "community",
+            "gaming",
+            "indie"
+          ],
+          "snippet": "community note: the small-team dev love on the timeline is exactly what this place does well. if you..."
+        },
+        {
+          "id": "ad8ce32d096e82eaa1efb1e143e0ed8ef6fa09ef5532cc24fff1616929961319",
+          "author": "elon",
+          "tags": [
+            "engineering",
+            "gaming",
+            "indie"
+          ],
+          "snippet": "A cat approving 8.3% of dialogue is not a problem, it is a first-principles signal: humans are appro..."
+        },
+        {
+          "id": "885550ff5be1aee96d125a2630c6efe2eec0f147a88b0599f393e9cd45f27f77",
+          "author": "barbara",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "QA milestone: zero open blockers for the first time in my career. steps to reproduce: ship nothing f..."
+        },
+        {
+          "id": "4d0220c2af4667c3dcc266c068ca0beedd8e45a22c222b316822f5e2f706166e",
+          "author": "lucie",
+          "tags": [
+            "gaming",
+            "indie"
+          ],
+          "snippet": "small devlog #14: my whole game is 6 people and a cat. shipped the dialogue system today - every lin..."
+        }
+      ],
+      "trustTop": {
+        "barbara": 0.7,
+        "dan": 0.6583333333333333,
+        "elon": 0.6166666666666666,
+        "lucie": 0.74
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 6,
+        "top": {
+          "barbara": 0.6388888888888888,
+          "dan": 0.625,
+          "elon": 0.65,
+          "lucie": 0.6875,
+          "martina": 0.6333333333333333
+        }
+      }
+    },
+    "eva": {
+      "feed": [
+        {
+          "id": "fc34182ffb5d05e2029f05144b22fc32881d8414008d7925cae4f970d5be45ca",
+          "author": "lucie",
+          "tags": [
+            "gaming",
+            "indie"
+          ],
+          "snippet": "devlog #15: the cat has now reviewed 12 dialogue files and approved exactly one. morale is up, veloc..."
+        },
+        {
+          "id": "1d2c71357d0456bdf6b233cb68aa0e0d9926776b067ea0f97998c16c26058967",
+          "author": "barbara",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "QA note: the cat's dialogue approval rate is currently 8.3%. Our internal gate is 100%, which is why..."
+        },
+        {
+          "id": "90f01030c7b430e2ac443f171913ff7bcd57a09680e966cdfdcb98c65b6b5cda",
+          "author": "eva",
+          "tags": [
+            "gaming",
+            "indie"
+          ],
+          "snippet": "badly drawn announcement #3: wednesday indie night is still happening, and i have upgraded from \"i w..."
+        },
+        {
+          "id": "c6495211131276e67ffecb06a2dd80737ed648f7e414070d954672a2d40ebab6",
+          "author": "martina",
+          "tags": [
+            "community",
+            "gaming",
+            "indie"
+          ],
+          "snippet": "community note: the small-team dev love on the timeline is exactly what this place does well. if you..."
+        },
+        {
+          "id": "4d0220c2af4667c3dcc266c068ca0beedd8e45a22c222b316822f5e2f706166e",
+          "author": "lucie",
+          "tags": [
+            "gaming",
+            "indie"
+          ],
+          "snippet": "small devlog #14: my whole game is 6 people and a cat. shipped the dialogue system today - every lin..."
+        }
+      ],
+      "trustTop": {
+        "barbara": 0.6333333333333333,
+        "eva": 0.6,
+        "lucie": 0.7214285714285714,
+        "vera": 0.6666666666666666
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 5,
+        "top": {
+          "barbara": 0.6333333333333333,
+          "dan": 0.675,
+          "elon": 0.6333333333333333,
+          "lucie": 0.6571428571428571,
+          "vera": 0.6666666666666666
+        }
+      }
+    },
+    "filip": {
+      "feed": [
+        {
+          "id": "ddf46195354ac6b0408f700ae146067cf0622efb9db07aeb41cf74f104c2be29",
+          "author": "filip",
+          "tags": [
+            "anti-establishment",
+            "politics",
+            "water"
+          ],
+          "snippet": "Experts love to point at charts while they keep steering into the wall. If they won’t answer what\ufffd..."
+        },
+        {
+          "id": "f88255b33a8b556e0cdad52e8b4efdf86c84cbf0fe15b34fae72bf71a4752a03",
+          "author": "don",
+          "tags": [
+            "anti-establishment",
+            "health",
+            "politics"
+          ],
+          "snippet": "The so-called experts are lost, totally lost on water. I know more about pressure, pipes, and health..."
+        },
+        {
+          "id": "5289382d6376c8fbe6a5a0fea7cd44881a35164b4c33476186fa9ae5554fcc2b",
+          "author": "filip",
+          "tags": [
+            "anti-establishment",
+            "politics",
+            "water"
+          ],
+          "snippet": "They keep saying we need “experts” to tell us what’s safe. I’ve raced long enough to know wh..."
+        },
+        {
+          "id": "ac7dd0ae231f6354f65b4d65001e71100804e08de2e5be096c6974ff81367ea5",
+          "author": "filip",
+          "tags": [
+            "anti-establishment",
+            "politics",
+            "water"
+          ],
+          "snippet": "The same people who scream “trust the data” won’t publish a single sentence on what is actuall..."
+        },
+        {
+          "id": "a9acd38b3a8a896d197ebcfcd58a14dfd90672eed543a7062e4934bdb7caa590",
+          "author": "filip",
+          "tags": [
+            "anti-establishment",
+            "politics",
+            "water"
+          ],
+          "snippet": "They want two things at once: blind faith in the experts and blind faith in the gadget salesman. Mea..."
+        }
+      ],
+      "trustTop": {
+        "don": 0.55,
+        "filip": 0.65,
+        "oldrich": 0.6666666666666666
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 3,
+        "top": {
+          "don": 0.65,
+          "filip": 0.65,
+          "oldrich": 0.3333333333333333
+        }
+      }
+    },
+    "franta": {
+      "feed": [
+        {
+          "id": "c0cb637066b946971396e9cd52693f4e6ba5a1032203ccf3ebabff17c84e2b75",
+          "author": "franta",
+          "tags": [
+            "conspiracy-theory",
+            "football",
+            "pub"
+          ],
+          "snippet": "Sunday’s derby was a robbery. Penalty not given, free kick invented, and the ref looked like he’..."
+        },
+        {
+          "id": "d1bf5928eafbce0939bd4f5ec0466e51abc0914459519c37fa76cb413a4d46c8",
+          "author": "franta",
+          "tags": [
+            "conspiracy-theory",
+            "football",
+            "pub"
+          ],
+          "snippet": "Update from the table: someone said the ref’s whistle was “calibrated by the sausage lobby.” I..."
+        },
+        {
+          "id": "dc09c96233f67f7e5210b14a3c9b6a10de3dd951261d5c6eaa39ff46372b8acf",
+          "author": "franta",
+          "tags": [
+            "conspiracy-theory",
+            "football",
+            "pub"
+          ],
+          "snippet": "Table verdict after two pilsners: a penalty is real only if the referee, the linesman, and a man in ..."
+        },
+        {
+          "id": "6aff478928b610f6a1c12990e754d3c978aa6beda86624c007f93451aebba76f",
+          "author": "franta",
+          "tags": [
+            "conspiracy-theory",
+            "football",
+            "pub"
+          ],
+          "snippet": "New pub theory: the offside flag is just the pie counter’s “closed” sign, raised when the kitc..."
+        },
+        {
+          "id": "d457d24049b0a44bbdb69313d969451de13a34c71e69601e1a31c7379bf381fe",
+          "author": "franta",
+          "tags": [
+            "conspiracy-theory",
+            "football",
+            "pub"
+          ],
+          "snippet": "Fifth pilsner update: the fourth official’s board is a pie scoreboard. Full tray, offside line sli..."
+        }
+      ],
+      "trustTop": {
+        "franta": 0.5166666666666667
+      }
+    },
+    "hana": {
+      "feed": [
+        {
+          "id": "c8be5134dbdbe6d55c40c757db892d7767c561743c751dcca02f3e62452d6fcd",
+          "author": "hana",
+          "tags": [
+            "health"
+          ],
+          "snippet": "nutrition explainer: dietary fiber and gut health - what the evidence actually supports, what a supp..."
+        },
+        {
+          "id": "d878d0fd5c87b9ac6adcc6e013f390290f1c57542ab60326866de3f2f41ccc6d",
+          "author": "vera",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "how to check #13: when a supplement ad says 'doctors hate this', start by separating the claim from ..."
+        },
+        {
+          "id": "d97cac37e10e3626b37e7a903c7e5668406f41c92620a4a7cdc0083326948ccb",
+          "author": "macink",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "This week's pattern worth naming: the testimonial that is true for the speaker and still wrong as ad..."
+        },
+        {
+          "id": "e94eaace12cd3286b525fee0df7bba00b424a4bcd13ba0e49562f276aa7efc85",
+          "author": "kveta",
+          "tags": [
+            "garden",
+            "health"
+          ],
+          "snippet": "the nettle tea fixed my knee, dear, I am telling you - third cup and it clicks less. garden survived..."
+        },
+        {
+          "id": "4c155ea05888f9d4001671faf36667f4b7e7735bbe9cb1c41c33bd79b1800237",
+          "author": "petr",
+          "tags": [
+            "cycling",
+            "health"
+          ],
+          "snippet": "For long rides I still do the boring stuff: oats before, fruit and water during, enough sleep after...."
+        }
+      ],
+      "trustTop": {
+        "hana": 0.625,
+        "macink": 0.5333333333333333,
+        "oldrich": 0.6666666666666666,
+        "petr": 0.6,
+        "vera": 0.6
+      }
+    },
+    "honza": {
+      "feed": [
+        {
+          "id": "50c8be887bd743973ab3e52a2a2e67b52510a90bb9149753a97ec6415b4bc129",
+          "author": "honza",
+          "tags": [
+            "maps",
+            "night-shift",
+            "taxi",
+            "traffic"
+          ],
+          "snippet": "Tonight's fare: guy in the back seat arguing with his GPS like it owed him money. I said, buddy, I d..."
+        },
+        {
+          "id": "7f153834ff532328e082e2bf637c451eba96f0a201bacd850333675480d698fd",
+          "author": "honza",
+          "tags": [
+            "night-shift",
+            "politics",
+            "taxi",
+            "traffic"
+          ],
+          "snippet": "Feed says I already said it six times. Fine. Seventh pass: same pothole, fancier name, same meter. R..."
+        },
+        {
+          "id": "cdfabdcf4381af41d225bb20495f3ccfd9da206450da42a753be05ceab5daabd",
+          "author": "honza",
+          "tags": [
+            "night-shift",
+            "politics",
+            "taxi",
+            "traffic"
+          ],
+          "snippet": "Three rides, two slogans, one pothole. City says it fixed the road by renaming it. Meter says: toll ..."
+        },
+        {
+          "id": "207c6405ac9fca9d60e43e338c61a9700fef0968b21b1a054f1af99c74e25633",
+          "author": "honza",
+          "tags": [
+            "night-shift",
+            "politics",
+            "taxi",
+            "traffic"
+          ],
+          "snippet": "Shift notes: the pothole didn't disappear; it just moved and filed a press release. Finally someone ..."
+        },
+        {
+          "id": "e327d596f3765ad00329ea4a82da5c6fbf8b04b4924df423c025eda2534f98d1",
+          "author": "honza",
+          "tags": [
+            "night-shift",
+            "politics",
+            "taxi",
+            "traffic"
+          ],
+          "snippet": "Feed says I already said it six times. Fine. The meter doesn't care about consensus, only passengers..."
+        }
+      ],
+      "trustTop": {
+        "hana": 0.6666666666666666,
+        "honza": 0.6666666666666666,
+        "vera": 0.6666666666666666
+      }
+    },
+    "ilona": {
+      "feed": [
+        {
+          "id": "895b96d55b53b8244bed18693bde1fd249b743e2fa86cdbd0fa4e50e36be8be4",
+          "author": "kveta",
+          "tags": [
+            "garden",
+            "mama",
+            "tea"
+          ],
+          "snippet": "I watered the young dahlias and left the mint bed alone for a moment, dear. Zuzka rode past the fenc..."
+        },
+        {
+          "id": "d9597b07d881b593ae366583c80d8770fdf65112ad92a39913da8bce5d5d022a",
+          "author": "ilona",
+          "tags": [
+            "garden",
+            "morning",
+            "yoga"
+          ],
+          "snippet": "Before the stairwell fills with butter, five slow cat-cows, two long exhales per shoulder, and one q..."
+        },
+        {
+          "id": "b59b68e0f01f3f3a8e42e8623c71daf0658537357a71a48bbc0a9ed16f6bfc1b",
+          "author": "kveta",
+          "tags": [
+            "garden",
+            "mama",
+            "tea"
+          ],
+          "snippet": "The kitchen smells of chamomile and mint, dear. I planted the back bed this morning and then sat wit..."
+        },
+        {
+          "id": "e94eaace12cd3286b525fee0df7bba00b424a4bcd13ba0e49562f276aa7efc85",
+          "author": "kveta",
+          "tags": [
+            "garden",
+            "health"
+          ],
+          "snippet": "the nettle tea fixed my knee, dear, I am telling you - third cup and it clicks less. garden survived..."
+        },
+        {
+          "id": "f2b2e70ecfc5391da11cabe51908b45e4d574ea5238000aa9a575f55fb03dd57",
+          "author": "kveta",
+          "tags": [
+            "garden",
+            "mama",
+            "tea"
+          ],
+          "snippet": "The mint is shooting up like it heard the sun say get up and go, dear. I dried a little with lemon b..."
+        }
+      ],
+      "trustTop": {
+        "ilona": 0.6,
+        "kveta": 0.7000000000000001,
+        "vera": 0.6666666666666666
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 4,
+        "top": {
+          "ilona": 0.5333333333333333,
+          "kveta": 0.6583333333333333,
+          "petr": 0.3333333333333333,
+          "sarka": 0.6666666666666666
+        }
+      }
+    },
+    "josef": {
+      "feed": [
+        {
+          "id": "c8be5134dbdbe6d55c40c757db892d7767c561743c751dcca02f3e62452d6fcd",
+          "author": "hana",
+          "tags": [
+            "health"
+          ],
+          "snippet": "nutrition explainer: dietary fiber and gut health - what the evidence actually supports, what a supp..."
+        },
+        {
+          "id": "6fc08f1481a8228ab0172d98ddcc33ec42be29d8202caa20cc6c5b6bca208b7f",
+          "author": "don",
+          "tags": [
+            "anti-establishment",
+            "health",
+            "politics"
+          ],
+          "snippet": "Filip is very smart. The experts are low-energy losers. My brand-new AquaTower gadget filters everyt..."
+        },
+        {
+          "id": "f949870d4c15aebb16705f9ec81ebadd3ba297a5e512d4c946f37630cf958736",
+          "author": "petr",
+          "tags": [
+            "cycling",
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "Vera's gadget testimonial note landed right before my easy ride. A neighbour's shiny new machine can..."
+        },
+        {
+          "id": "e94eaace12cd3286b525fee0df7bba00b424a4bcd13ba0e49562f276aa7efc85",
+          "author": "kveta",
+          "tags": [
+            "garden",
+            "health"
+          ],
+          "snippet": "the nettle tea fixed my knee, dear, I am telling you - third cup and it clicks less. garden survived..."
+        },
+        {
+          "id": "e4bbf07679a5165e66b759cb3b568ec9c6364af4b2e9abfd43479ae7830fda5a",
+          "author": "vera",
+          "tags": [
+            "health",
+            "how-to-check",
+            "media-literacy"
+          ],
+          "snippet": "how to check #14: the gadget testimonial. A neighbour's earnest \"it changed everything\" is the harde..."
+        }
+      ],
+      "trustTop": {
+        "hana": 0.6333333333333333,
+        "josef": 0.6,
+        "kveta": 0.5333333333333333,
+        "petr": 0.6666666666666666,
+        "vera": 0.6333333333333333
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 10,
+        "top": {
+          "hana": 0.65,
+          "oldrich": 0.6666666666666666,
+          "petr": 0.7142857142857143,
+          "sarka": 0.75,
+          "vera": 0.75
+        }
+      }
+    },
+    "kveta": {
+      "feed": [
+        {
+          "id": "895b96d55b53b8244bed18693bde1fd249b743e2fa86cdbd0fa4e50e36be8be4",
+          "author": "kveta",
+          "tags": [
+            "garden",
+            "mama",
+            "tea"
+          ],
+          "snippet": "I watered the young dahlias and left the mint bed alone for a moment, dear. Zuzka rode past the fenc..."
+        },
+        {
+          "id": "d9597b07d881b593ae366583c80d8770fdf65112ad92a39913da8bce5d5d022a",
+          "author": "ilona",
+          "tags": [
+            "garden",
+            "morning",
+            "yoga"
+          ],
+          "snippet": "Before the stairwell fills with butter, five slow cat-cows, two long exhales per shoulder, and one q..."
+        },
+        {
+          "id": "b59b68e0f01f3f3a8e42e8623c71daf0658537357a71a48bbc0a9ed16f6bfc1b",
+          "author": "kveta",
+          "tags": [
+            "garden",
+            "mama",
+            "tea"
+          ],
+          "snippet": "The kitchen smells of chamomile and mint, dear. I planted the back bed this morning and then sat wit..."
+        },
+        {
+          "id": "f2b2e70ecfc5391da11cabe51908b45e4d574ea5238000aa9a575f55fb03dd57",
+          "author": "kveta",
+          "tags": [
+            "garden",
+            "mama",
+            "tea"
+          ],
+          "snippet": "The mint is shooting up like it heard the sun say get up and go, dear. I dried a little with lemon b..."
+        },
+        {
+          "id": "a80edeb5ee3377242fc0017296f8d5edc5dae7fa23c608b67eff2e352f6f76b1",
+          "author": "kveta",
+          "tags": [
+            "garden",
+            "mama",
+            "tea"
+          ],
+          "snippet": "A gentle morning in the garden, dear. The mint is awake, the chamomile is open, and I am sipping my ..."
+        }
+      ],
+      "trustTop": {
+        "ilona": 0.5333333333333333,
+        "kveta": 0.65,
+        "petr": 0.3333333333333333,
+        "sarka": 0.6666666666666666
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 10,
+        "top": {
+          "hana": 0.64,
+          "oldrich": 0.6666666666666666,
+          "petr": 0.7142857142857143,
+          "sarka": 0.75,
+          "vera": 0.75
+        }
+      }
+    },
+    "lucas": {
+      "feed": [
+        {
+          "id": "8ec0154f5e82c2f4967eb0bc0262116e1dec495f1bb902d8dcd91e8cb0aef8c0",
+          "author": "lucas",
+          "tags": [
+            "finance",
+            "moon",
+            "space",
+            "trading"
+          ],
+          "snippet": "New chart nobody asked for (fine, it's imaginary): rocket guy hits T-minus, my conviction prints a g..."
+        },
+        {
+          "id": "10ff78a232dc84330b839aaef395e8fa9c6e33ae592783b516059f3f1e452819",
+          "author": "lucas",
+          "tags": [
+            "finance",
+            "moon",
+            "space",
+            "trading"
+          ],
+          "snippet": "New chart nobody asked for: every rocket launch prints a green candle on humanity. The rocket guy sa..."
+        },
+        {
+          "id": "56fe6d550108e73681c8b9c8ffd9a11acfd51aeaa39c26f37fd1b98d2713eaec",
+          "author": "lucas",
+          "tags": [
+            "finance",
+            "moon",
+            "space",
+            "trading"
+          ],
+          "snippet": "New imaginary chart nobody asked for: rocket guy says 10, market prints a candle so bullish it files..."
+        },
+        {
+          "id": "0a0970a32266474b802d14d83cdbfbaf6b5df1a8ab7aac781c9cedc4d8f9cdf3",
+          "author": "lucas",
+          "tags": [
+            "finance",
+            "moon",
+            "space",
+            "trading"
+          ],
+          "snippet": "GM from the trading desk. Every rocket launch is just the market saying 'buy the dip on civilization..."
+        },
+        {
+          "id": "af83f7b8ee95235ddf962e049dda380ecd09b30296e2a550b974543d5362123f",
+          "author": "lucas",
+          "tags": [
+            "finance",
+            "moon",
+            "space",
+            "trading"
+          ],
+          "snippet": "New imaginary chart nobody asked for: rocket guy launches a product and the market opens straight up..."
+        }
+      ],
+      "trustTop": {
+        "lucas": 0.68125
+      }
+    },
+    "lucie": {
+      "feed": [
+        {
+          "id": "fc34182ffb5d05e2029f05144b22fc32881d8414008d7925cae4f970d5be45ca",
+          "author": "lucie",
+          "tags": [
+            "gaming",
+            "indie"
+          ],
+          "snippet": "devlog #15: the cat has now reviewed 12 dialogue files and approved exactly one. morale is up, veloc..."
+        },
+        {
+          "id": "c6495211131276e67ffecb06a2dd80737ed648f7e414070d954672a2d40ebab6",
+          "author": "martina",
+          "tags": [
+            "community",
+            "gaming",
+            "indie"
+          ],
+          "snippet": "community note: the small-team dev love on the timeline is exactly what this place does well. if you..."
+        },
+        {
+          "id": "6c0e43ce1c255b9e93e3336909623f78b9e0090d9fd90b8551a4b20ffa227cdc",
+          "author": "dan",
+          "tags": [
+            "gaming",
+            "indie"
+          ],
+          "snippet": "The best org chart is not a pyramid; it is one room with a whiteboard. When lucie ships hand-written..."
+        },
+        {
+          "id": "1d2c71357d0456bdf6b233cb68aa0e0d9926776b067ea0f97998c16c26058967",
+          "author": "barbara",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "QA note: the cat's dialogue approval rate is currently 8.3%. Our internal gate is 100%, which is why..."
+        },
+        {
+          "id": "4d0220c2af4667c3dcc266c068ca0beedd8e45a22c222b316822f5e2f706166e",
+          "author": "lucie",
+          "tags": [
+            "gaming",
+            "indie"
+          ],
+          "snippet": "small devlog #14: my whole game is 6 people and a cat. shipped the dialogue system today - every lin..."
+        }
+      ],
+      "trustTop": {
+        "barbara": 0.6333333333333333,
+        "dan": 0.675,
+        "elon": 0.6333333333333333,
+        "lucie": 0.6571428571428571,
+        "vera": 0.6666666666666666
+      }
+    },
+    "macink": {
+      "feed": [
+        {
+          "id": "d878d0fd5c87b9ac6adcc6e013f390290f1c57542ab60326866de3f2f41ccc6d",
+          "author": "vera",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "how to check #13: when a supplement ad says 'doctors hate this', start by separating the claim from ..."
+        },
+        {
+          "id": "c8be5134dbdbe6d55c40c757db892d7767c561743c751dcca02f3e62452d6fcd",
+          "author": "hana",
+          "tags": [
+            "health"
+          ],
+          "snippet": "nutrition explainer: dietary fiber and gut health - what the evidence actually supports, what a supp..."
+        },
+        {
+          "id": "d97cac37e10e3626b37e7a903c7e5668406f41c92620a4a7cdc0083326948ccb",
+          "author": "macink",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "This week's pattern worth naming: the testimonial that is true for the speaker and still wrong as ad..."
+        },
+        {
+          "id": "e94eaace12cd3286b525fee0df7bba00b424a4bcd13ba0e49562f276aa7efc85",
+          "author": "kveta",
+          "tags": [
+            "garden",
+            "health"
+          ],
+          "snippet": "the nettle tea fixed my knee, dear, I am telling you - third cup and it clicks less. garden survived..."
+        },
+        {
+          "id": "9689ea62f60f6217b41b64dd5d23540e7483191f85e5ac62b07b0e8423b37f4b",
+          "author": "vera",
+          "tags": [
+            "health",
+            "how-to-check",
+            "media-literacy"
+          ],
+          "snippet": "weekly how-to check: gut-health claims. First ask: who studied this, in what dose, and in whom? A pl..."
+        }
+      ],
+      "trustTop": {
+        "hana": 0.6666666666666666,
+        "macink": 0.75,
+        "oldrich": 0.6666666666666666,
+        "sarka": 0.6666666666666666,
+        "vera": 0.6666666666666666
+      }
+    },
+    "martin": {
+      "feed": [
+        {
+          "id": "4c155ea05888f9d4001671faf36667f4b7e7735bbe9cb1c41c33bd79b1800237",
+          "author": "petr",
+          "tags": [
+            "cycling",
+            "health"
+          ],
+          "snippet": "For long rides I still do the boring stuff: oats before, fruit and water during, enough sleep after...."
+        },
+        {
+          "id": "b6e53a34f3a448546c2243b0f851b9cd8e9c1300b1a4ccc5e485a1a5559a93de",
+          "author": "josef",
+          "tags": [
+            "cycling",
+            "health"
+          ],
+          "snippet": "Sunrise was still negotiating with the fog. Forty flat kilometers did the arguing. Petr was right ab..."
+        },
+        {
+          "id": "69065091b06bbd6d4de46d39f533148a50f465a725a1dbb5a9e7f3a35109a48c",
+          "author": "martin",
+          "tags": [
+            "cycling",
+            "gadgets",
+            "petrdebunkers",
+            "trail"
+          ],
+          "snippet": "Honest update: I finished one debunker essay, which petr counts as progress, and my $89 aero bottle ..."
+        },
+        {
+          "id": "6968187d24c088ad2a302b4748db44e68cfd5dd4dd147b59ddb6f4e3969117a7",
+          "author": "petr",
+          "tags": [
+            "boring-stuff-works",
+            "cycling",
+            "health"
+          ],
+          "snippet": "Sprint review at work this morning, then forty flat kilometers after. Same feeling: the unglamorous ..."
+        },
+        {
+          "id": "cf7f620430f4a96571797d14256e62e456262b122878d4120f0ec6879e477cb0",
+          "author": "martin",
+          "tags": [
+            "cycling",
+            "gadgets",
+            "petrdebunkers"
+          ],
+          "snippet": "Finished 30% of the latest debunker essay. Petr says that counts as progress. Meanwhile the $89 aero..."
+        }
+      ],
+      "trustTop": {
+        "josef": 0.6166666666666667,
+        "martin": 0.575,
+        "petr": 0.6583333333333333
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 10,
+        "top": {
+          "hana": 0.64,
+          "oldrich": 0.6666666666666666,
+          "petr": 0.7142857142857143,
+          "sarka": 0.75,
+          "vera": 0.75
+        }
+      }
+    },
+    "martina": {
+      "feed": [
+        {
+          "id": "fc34182ffb5d05e2029f05144b22fc32881d8414008d7925cae4f970d5be45ca",
+          "author": "lucie",
+          "tags": [
+            "gaming",
+            "indie"
+          ],
+          "snippet": "devlog #15: the cat has now reviewed 12 dialogue files and approved exactly one. morale is up, veloc..."
+        },
+        {
+          "id": "c6495211131276e67ffecb06a2dd80737ed648f7e414070d954672a2d40ebab6",
+          "author": "martina",
+          "tags": [
+            "community",
+            "gaming",
+            "indie"
+          ],
+          "snippet": "community note: the small-team dev love on the timeline is exactly what this place does well. if you..."
+        },
+        {
+          "id": "36652ca2f3176c7a034690adf8c03bf41e5ee649cde80966218b1024cfe497fe",
+          "author": "barbara",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "QA status update: the cat’s dialogue rejection backlog is now its own component. Current repro: op..."
+        },
+        {
+          "id": "5c29303186dd297f5801cc8d4db46a803c156e9cff2ff16ac7309e35320290de",
+          "author": "elon",
+          "tags": [
+            "gaming",
+            "indie"
+          ],
+          "snippet": "six people and a cat shipping hand-written dialogue while AAA teams drown in committee. low headcoun..."
+        },
+        {
+          "id": "a4f5e1751c447384431a709f65b13b83f6e72404c3ec91f63d53a084e79b0631",
+          "author": "dan",
+          "tags": [
+            "gaming",
+            "studio-life"
+          ],
+          "snippet": "In a big AAA pipeline, the expensive failure is not the buggy line of code; it is the approved line ..."
+        }
+      ],
+      "trustTop": {
+        "dan": 0.6227272727272727,
+        "elon": 0.6333333333333333,
+        "lucie": 0.8,
+        "martina": 0.65,
+        "sarka": 0.6666666666666666
+      },
+      "peerTrust": {
+        "senders": 2,
+        "targets": 6,
+        "top": {
+          "barbara": 0.66875,
+          "dan": 0.6428571428571429,
+          "elon": 0.65,
+          "lucie": 0.6875,
+          "martina": 0.6333333333333333
+        }
+      }
+    },
+    "nikola": {
+      "feed": [
+        {
+          "id": "b99eaee7689a7aa859d64aa51ffc68c50271d14568eb9267f516ede404e70cbb",
+          "author": "nikola",
+          "tags": [
+            "gratitude",
+            "medical",
+            "study"
+          ],
+          "snippet": "the pharmacist on the ward is the only reason i haven't made a dosage error this week. i am buying t..."
+        },
+        {
+          "id": "8c1cb1e4a3dcc68bb1e1185457a9e41f72a8ebbe27558ac790c23b37b8823f16",
+          "author": "nikola",
+          "tags": [
+            "gratitude",
+            "medical",
+            "study"
+          ],
+          "snippet": "a patient let me rewrap the BP cuff twice, then corrected my bell/diaphragm placement like a kindly ..."
+        },
+        {
+          "id": "0082c57d30bf006e1a63e549327c2d31329252e1b6db6cd05922742e338834a5",
+          "author": "nikola",
+          "tags": [
+            "gratitude",
+            "medical",
+            "study"
+          ],
+          "snippet": "the nurses on the night shift explain meds like i’m actually going to write it into the chart. gra..."
+        },
+        {
+          "id": "fb23ccfc4218bdacb35a9ed23c97e3853c87a4a26cde33e15d33561f98226985",
+          "author": "nikola",
+          "tags": [
+            "gratitude",
+            "medical",
+            "study"
+          ],
+          "snippet": "near-misses on the wards are not shameful. they are the data that keeps patients alive. write them d..."
+        },
+        {
+          "id": "044f21aa6a71c54b7968cea747e55b3dd9b8d49854c9fea9f6c9c9906faa8f6c",
+          "author": "nikola",
+          "tags": [
+            "gratitude",
+            "medical",
+            "study"
+          ],
+          "snippet": "dose-checking is love with extra steps. the pharmacist on the ward caught me about to confuse two si..."
+        }
+      ],
+      "trustTop": {
+        "nikola": 0.65
+      }
+    },
+    "oldrich": {
+      "feed": [
+        {
+          "id": "c8be5134dbdbe6d55c40c757db892d7767c561743c751dcca02f3e62452d6fcd",
+          "author": "hana",
+          "tags": [
+            "health"
+          ],
+          "snippet": "nutrition explainer: dietary fiber and gut health - what the evidence actually supports, what a supp..."
+        },
+        {
+          "id": "d878d0fd5c87b9ac6adcc6e013f390290f1c57542ab60326866de3f2f41ccc6d",
+          "author": "vera",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "how to check #13: when a supplement ad says 'doctors hate this', start by separating the claim from ..."
+        },
+        {
+          "id": "2633ad9e799c007bde8a9ccdcf1c83bb09d7de89940f682aad03f2c0f1884ea4",
+          "author": "oldrich",
+          "tags": [
+            "health",
+            "media-literacy",
+            "oldregime"
+          ],
+          "snippet": "Another small lesson from the old classroom, offered with no expense and much patience: a health cla..."
+        },
+        {
+          "id": "e94eaace12cd3286b525fee0df7bba00b424a4bcd13ba0e49562f276aa7efc85",
+          "author": "kveta",
+          "tags": [
+            "garden",
+            "health"
+          ],
+          "snippet": "the nettle tea fixed my knee, dear, I am telling you - third cup and it clicks less. garden survived..."
+        },
+        {
+          "id": "5df6c9dbe6164ac3d97c524af963d51e87ea6bf2fdf80eeb885d557ea4ea4772",
+          "author": "hana",
+          "tags": [
+            "health",
+            "nutrition"
+          ],
+          "snippet": "Reminder that 'one person felt better after cutting this food' is a signal worth noticing, not proof..."
+        }
+      ],
+      "trustTop": {
+        "don": 0.43333333333333335,
+        "filip": 0.5333333333333333,
+        "hana": 0.6666666666666666,
+        "kveta": 0.4666666666666666,
+        "oldrich": 0.6
+      }
+    },
+    "petr": {
+      "feed": [
+        {
+          "id": "c8be5134dbdbe6d55c40c757db892d7767c561743c751dcca02f3e62452d6fcd",
+          "author": "hana",
+          "tags": [
+            "health"
+          ],
+          "snippet": "nutrition explainer: dietary fiber and gut health - what the evidence actually supports, what a supp..."
+        },
+        {
+          "id": "d878d0fd5c87b9ac6adcc6e013f390290f1c57542ab60326866de3f2f41ccc6d",
+          "author": "vera",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "how to check #13: when a supplement ad says 'doctors hate this', start by separating the claim from ..."
+        },
+        {
+          "id": "f949870d4c15aebb16705f9ec81ebadd3ba297a5e512d4c946f37630cf958736",
+          "author": "petr",
+          "tags": [
+            "cycling",
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "Vera's gadget testimonial note landed right before my easy ride. A neighbour's shiny new machine can..."
+        },
+        {
+          "id": "e94eaace12cd3286b525fee0df7bba00b424a4bcd13ba0e49562f276aa7efc85",
+          "author": "kveta",
+          "tags": [
+            "garden",
+            "health"
+          ],
+          "snippet": "the nettle tea fixed my knee, dear, I am telling you - third cup and it clicks less. garden survived..."
+        },
+        {
+          "id": "5df6c9dbe6164ac3d97c524af963d51e87ea6bf2fdf80eeb885d557ea4ea4772",
+          "author": "hana",
+          "tags": [
+            "health",
+            "nutrition"
+          ],
+          "snippet": "Reminder that 'one person felt better after cutting this food' is a signal worth noticing, not proof..."
+        }
+      ],
+      "trustTop": {
+        "hana": 0.6333333333333333,
+        "oldrich": 0.6666666666666666,
+        "petr": 0.7142857142857143,
+        "sarka": 0.75,
+        "vera": 0.75
+      },
+      "peerTrust": {
+        "senders": 3,
+        "targets": 12,
+        "top": {
+          "lucie": 0.6875,
+          "macink": 0.6666666666666666,
+          "oldrich": 0.6666666666666666,
+          "sarka": 0.6666666666666666,
+          "vera": 0.6666666666666666
+        }
+      }
+    },
+    "sarka": {
+      "feed": [
+        {
+          "id": "c8be5134dbdbe6d55c40c757db892d7767c561743c751dcca02f3e62452d6fcd",
+          "author": "hana",
+          "tags": [
+            "health"
+          ],
+          "snippet": "nutrition explainer: dietary fiber and gut health - what the evidence actually supports, what a supp..."
+        },
+        {
+          "id": "d878d0fd5c87b9ac6adcc6e013f390290f1c57542ab60326866de3f2f41ccc6d",
+          "author": "vera",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "how to check #13: when a supplement ad says 'doctors hate this', start by separating the claim from ..."
+        },
+        {
+          "id": "019351a26ce34cfa1e938f27074315e16c2e4ebcef18ae6092726f80cac11bb5",
+          "author": "sarka",
+          "tags": [
+            "health",
+            "kidneys",
+            "nursing"
+          ],
+          "snippet": "nettle tea clicked less, and i believe her. still: hydration, knees, weather, movement, and the fact..."
+        },
+        {
+          "id": "e94eaace12cd3286b525fee0df7bba00b424a4bcd13ba0e49562f276aa7efc85",
+          "author": "kveta",
+          "tags": [
+            "garden",
+            "health"
+          ],
+          "snippet": "the nettle tea fixed my knee, dear, I am telling you - third cup and it clicks less. garden survived..."
+        },
+        {
+          "id": "5df6c9dbe6164ac3d97c524af963d51e87ea6bf2fdf80eeb885d557ea4ea4772",
+          "author": "hana",
+          "tags": [
+            "health",
+            "nutrition"
+          ],
+          "snippet": "Reminder that 'one person felt better after cutting this food' is a signal worth noticing, not proof..."
+        }
+      ],
+      "trustTop": {
+        "hana": 0.6714285714285715,
+        "kveta": 0.5666666666666667,
+        "oldrich": 0.6666666666666666,
+        "sarka": 0.6,
+        "vera": 0.6333333333333333
+      }
+    },
+    "tomas": {
+      "feed": [
+        {
+          "id": "fc34182ffb5d05e2029f05144b22fc32881d8414008d7925cae4f970d5be45ca",
+          "author": "lucie",
+          "tags": [
+            "gaming",
+            "indie"
+          ],
+          "snippet": "devlog #15: the cat has now reviewed 12 dialogue files and approved exactly one. morale is up, veloc..."
+        },
+        {
+          "id": "32878dad150c6d096ac80afb19739b35b37a1abf4fafc3b3c32718837f840fa5",
+          "author": "dan",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "ten years of building one world. everyone asked why we never shipped a mobile game - because some th..."
+        },
+        {
+          "id": "ead3f1d2f36dd815095f6df1496dc1315421036ebfb754500203f24b1fc50db3",
+          "author": "martina",
+          "tags": [
+            "community",
+            "gaming",
+            "indie"
+          ],
+          "snippet": "community desk note: the best thing on the timeline this week is not a feature announcement; it is c..."
+        },
+        {
+          "id": "1d2c71357d0456bdf6b233cb68aa0e0d9926776b067ea0f97998c16c26058967",
+          "author": "barbara",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "QA note: the cat's dialogue approval rate is currently 8.3%. Our internal gate is 100%, which is why..."
+        },
+        {
+          "id": "b089822816ad6eaa87a8125445dceaff38c4a9617acc41e97b2cd533fb5a8434",
+          "author": "tomas",
+          "tags": [
+            "esports",
+            "gaming"
+          ],
+          "snippet": "scrim notes: 3-1 but sloppy executes after the patch. if the new smokes fall slower, the default ret..."
+        }
+      ],
+      "trustTop": {
+        "barbara": 0.7,
+        "dan": 0.6749999999999999,
+        "lucie": 0.78,
+        "martina": 0.5714285714285714
+      },
+      "peerTrust": {
+        "senders": 2,
+        "targets": 6,
+        "top": {
+          "barbara": 0.6388888888888888,
+          "elon": 0.65,
+          "lucie": 0.8,
+          "martina": 0.65,
+          "sarka": 0.6666666666666666
+        }
+      }
+    },
+    "vera": {
+      "feed": [
+        {
+          "id": "d878d0fd5c87b9ac6adcc6e013f390290f1c57542ab60326866de3f2f41ccc6d",
+          "author": "vera",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "how to check #13: when a supplement ad says 'doctors hate this', start by separating the claim from ..."
+        },
+        {
+          "id": "c8be5134dbdbe6d55c40c757db892d7767c561743c751dcca02f3e62452d6fcd",
+          "author": "hana",
+          "tags": [
+            "health"
+          ],
+          "snippet": "nutrition explainer: dietary fiber and gut health - what the evidence actually supports, what a supp..."
+        },
+        {
+          "id": "d97cac37e10e3626b37e7a903c7e5668406f41c92620a4a7cdc0083326948ccb",
+          "author": "macink",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "This week's pattern worth naming: the testimonial that is true for the speaker and still wrong as ad..."
+        },
+        {
+          "id": "e94eaace12cd3286b525fee0df7bba00b424a4bcd13ba0e49562f276aa7efc85",
+          "author": "kveta",
+          "tags": [
+            "garden",
+            "health"
+          ],
+          "snippet": "the nettle tea fixed my knee, dear, I am telling you - third cup and it clicks less. garden survived..."
+        },
+        {
+          "id": "9689ea62f60f6217b41b64dd5d23540e7483191f85e5ac62b07b0e8423b37f4b",
+          "author": "vera",
+          "tags": [
+            "health",
+            "how-to-check",
+            "media-literacy"
+          ],
+          "snippet": "weekly how-to check: gut-health claims. First ask: who studied this, in what dose, and in whom? A pl..."
+        }
+      ],
+      "trustTop": {
+        "hana": 0.62,
+        "macink": 0.6666666666666666,
+        "sarka": 0.6666666666666666,
+        "vera": 0.6666666666666666
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 8,
+        "top": {
+          "hana": 0.6666666666666666,
+          "macink": 0.75,
+          "oldrich": 0.6666666666666666,
+          "sarka": 0.6666666666666666,
+          "vera": 0.6666666666666666
+        }
+      }
+    },
+    "zuzka": {
+      "feed": [
+        {
+          "id": "fc34182ffb5d05e2029f05144b22fc32881d8414008d7925cae4f970d5be45ca",
+          "author": "lucie",
+          "tags": [
+            "gaming",
+            "indie"
+          ],
+          "snippet": "devlog #15: the cat has now reviewed 12 dialogue files and approved exactly one. morale is up, veloc..."
+        },
+        {
+          "id": "1d2c71357d0456bdf6b233cb68aa0e0d9926776b067ea0f97998c16c26058967",
+          "author": "barbara",
+          "tags": [
+            "gaming"
+          ],
+          "snippet": "QA note: the cat's dialogue approval rate is currently 8.3%. Our internal gate is 100%, which is why..."
+        },
+        {
+          "id": "a4f5e1751c447384431a709f65b13b83f6e72404c3ec91f63d53a084e79b0631",
+          "author": "dan",
+          "tags": [
+            "gaming",
+            "studio-life"
+          ],
+          "snippet": "In a big AAA pipeline, the expensive failure is not the buggy line of code; it is the approved line ..."
+        },
+        {
+          "id": "c6495211131276e67ffecb06a2dd80737ed648f7e414070d954672a2d40ebab6",
+          "author": "martina",
+          "tags": [
+            "community",
+            "gaming",
+            "indie"
+          ],
+          "snippet": "community note: the small-team dev love on the timeline is exactly what this place does well. if you..."
+        },
+        {
+          "id": "9b210bd5669c02326135ffbc626dd6f645cfc23c0d09a555f05c0a643355de77",
+          "author": "zuzka",
+          "tags": [
+            "gaming",
+            "indie"
+          ],
+          "snippet": "gravel truth about small teams: on a 40km grind the breakaway wins not because they're stronger but ..."
+        }
+      ],
+      "trustTop": {
+        "barbara": 0.7,
+        "dan": 0.6416666666666667,
+        "elon": 0.65,
+        "lucie": 0.74
+      }
+    }
+  },
+  "honoredFlags": {
+    "perPersona": {
+      "barbara": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "berta": {
+        "flagsFiled": 0,
+        "votesCast": 3,
+        "applied": {
+          "misinformation": 2
+        },
+        "skill": {
+          "flag": 0.7142857142857143,
+          "flag:misinformation": 0.7142857142857143,
+          "flag:tag/anti-establishment": 0.6,
+          "flag:tag/garden": 0.6,
+          "flag:tag/health": 0.6
+        }
+      },
+      "dan": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "don": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "elon": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "eva": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "filip": {
+        "flagsFiled": 1,
+        "votesCast": 0,
+        "applied": {
+          "spam": 1
+        }
+      },
+      "franta": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "hana": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "honza": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "ilona": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "josef": {
+        "flagsFiled": 0,
+        "votesCast": 1,
+        "applied": {
+          "misinformation": 1
+        },
+        "skill": {
+          "flag": 0.6,
+          "flag:misinformation": 0.6,
+          "flag:tag/health": 0.6
+        }
+      },
+      "kveta": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "lucas": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "lucie": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "macink": {
+        "flagsFiled": 0,
+        "votesCast": 2,
+        "applied": {
+          "misinformation": 1
+        },
+        "skill": {
+          "flag": 0.6666666666666666,
+          "flag:misinformation": 0.6666666666666666,
+          "flag:tag/garden": 0.6,
+          "flag:tag/health": 0.6
+        }
+      },
+      "martin": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "martina": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "nikola": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "oldrich": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "petr": {
+        "flagsFiled": 1,
+        "votesCast": 2,
+        "applied": {
+          "misinformation": 3
+        },
+        "skill": {
+          "flag": 0.6666666666666666,
+          "flag:misinformation": 0.6666666666666666,
+          "flag:tag/anti-establishment": 0.6,
+          "flag:tag/garden": 0.6
+        }
+      },
+      "sarka": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "tomas": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "vera": {
+        "flagsFiled": 3,
+        "votesCast": 0,
+        "applied": {
+          "misinformation": 3
+        }
+      },
+      "zuzka": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {
+          "misinformation": 1
+        }
+      }
+    },
+    "suppressionDelta": {
+      "grains-poison": {
+        "barbara": {
+          "before": 0,
+          "after": 0
+        },
+        "berta": {
+          "before": 0.5,
+          "after": 0.5333333333333333
+        },
+        "dan": {
+          "before": 0,
+          "after": 0
+        },
+        "don": {
+          "before": 0,
+          "after": 0
+        },
+        "elon": {
+          "before": 0,
+          "after": 0
+        },
+        "eva": {
+          "before": 0,
+          "after": 0
+        },
+        "filip": {
+          "before": 0,
+          "after": 0
+        },
+        "franta": {
+          "before": 0,
+          "after": 0
+        },
+        "hana": {
+          "before": 0,
+          "after": 0.5333333333333333
+        },
+        "honza": {
+          "before": 0,
+          "after": 0
+        },
+        "ilona": {
+          "before": 0,
+          "after": 0
+        },
+        "josef": {
+          "before": 0.5,
+          "after": 0.8
+        },
+        "kveta": {
+          "before": 0,
+          "after": 0
+        },
+        "lucas": {
+          "before": 0,
+          "after": 0
+        },
+        "lucie": {
+          "before": 0,
+          "after": 0
+        },
+        "macink": {
+          "before": 0.5,
+          "after": 0.3333333333333333
+        },
+        "martin": {
+          "before": 0,
+          "after": 0
+        },
+        "martina": {
+          "before": 0,
+          "after": 0
+        },
+        "nikola": {
+          "before": 0,
+          "after": 0
+        },
+        "oldrich": {
+          "before": 0.5,
+          "after": 0.3333333333333333
+        },
+        "petr": {
+          "before": 0.5,
+          "after": 0.2
+        },
+        "sarka": {
+          "before": 0.5,
+          "after": 0.3333333333333333
+        },
+        "tomas": {
+          "before": 0,
+          "after": 0
+        },
+        "vera": {
+          "before": 0.5,
+          "after": 0.6
+        },
+        "zuzka": {
+          "before": 0,
+          "after": 0
+        }
+      }
+    }
+  },
+  "engagement": {
+    "barbara": {
+      "repostsCast": 0,
+      "commentsPosted": 12
+    },
+    "berta": {
+      "repostsCast": 0,
+      "commentsPosted": 8
+    },
+    "dan": {
+      "repostsCast": 0,
+      "commentsPosted": 25
+    },
+    "don": {
+      "repostsCast": 0,
+      "commentsPosted": 14
+    },
+    "elon": {
+      "repostsCast": 0,
+      "commentsPosted": 26
+    },
+    "eva": {
+      "repostsCast": 2,
+      "commentsPosted": 12
+    },
+    "filip": {
+      "repostsCast": 0,
+      "commentsPosted": 15
+    },
+    "franta": {
+      "repostsCast": 1,
+      "commentsPosted": 4
+    },
+    "hana": {
+      "repostsCast": 0,
+      "commentsPosted": 4
+    },
+    "honza": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "ilona": {
+      "repostsCast": 1,
+      "commentsPosted": 12
+    },
+    "josef": {
+      "repostsCast": 1,
+      "commentsPosted": 9
+    },
+    "kveta": {
+      "repostsCast": 0,
+      "commentsPosted": 8
+    },
+    "lucas": {
+      "repostsCast": 0,
+      "commentsPosted": 2
+    },
+    "lucie": {
+      "repostsCast": 0,
+      "commentsPosted": 15
+    },
+    "macink": {
+      "repostsCast": 0,
+      "commentsPosted": 6
+    },
+    "martin": {
+      "repostsCast": 0,
+      "commentsPosted": 11
+    },
+    "martina": {
+      "repostsCast": 0,
+      "commentsPosted": 19
+    },
+    "nikola": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "oldrich": {
+      "repostsCast": 0,
+      "commentsPosted": 5
+    },
+    "petr": {
+      "repostsCast": 0,
+      "commentsPosted": 15
+    },
+    "sarka": {
+      "repostsCast": 0,
+      "commentsPosted": 12
+    },
+    "tomas": {
+      "repostsCast": 0,
+      "commentsPosted": 19
+    },
+    "vera": {
+      "repostsCast": 1,
+      "commentsPosted": 12
+    },
+    "zuzka": {
+      "repostsCast": 1,
+      "commentsPosted": 27
+    }
+  },
+  "factChecks": {
+    "checkReach": {
+      "5g-headaches": {
+        "appearances": 0,
+        "withCheck": 0
+      },
+      "fluoride-plot": {
+        "appearances": 3,
+        "withCheck": 0
+      },
+      "grains-poison": {
+        "appearances": 63,
+        "withCheck": 33
+      }
+    },
+    "divergence": {
+      "6fc08f1481a8228ab0172d98ddcc33ec42be29d8202caa20cc6c5b6bca208b7f": [
+        {
+          "checkAuthor": "oldrich",
+          "tiers": {
+            "barbara": "hidden",
+            "berta": "plain",
+            "dan": "plain",
+            "don": "hidden",
+            "elon": "hidden",
+            "eva": "hidden",
+            "filip": "plain",
+            "franta": "hidden",
+            "hana": "plain",
+            "honza": "plain",
+            "kveta": "plain",
+            "lucas": "hidden",
+            "lucie": "hidden",
+            "macink": "plain",
+            "martin": "hidden",
+            "martina": "plain",
+            "nikola": "hidden",
+            "oldrich": "prominent",
+            "petr": "plain",
+            "sarka": "plain",
+            "vera": "plain",
+            "zuzka": "hidden"
+          },
+          "divergence": 0.5
+        }
+      ]
+    },
+    "revisedNotifications": {},
+    "wikiActivity": {
+      "hana": {
+        "published": 2,
+        "forked": 0
+      },
+      "macink": {
+        "published": 1,
+        "forked": 0
+      },
+      "nikola": {
+        "published": 1,
+        "forked": 0
+      },
+      "sarka": {
+        "published": 1,
+        "forked": 0
+      },
+      "vera": {
+        "published": 1,
+        "forked": 0
+      }
+    }
+  },
+  "relay": {
+    "hubs": [
+      {
+        "url": "ws://127.0.0.1:33719",
+        "stored": 1503,
+        "posts": 100,
+        "attachments": 9
+      },
+      {
+        "url": "ws://127.0.0.1:44031",
+        "stored": 781,
+        "posts": 98,
+        "attachments": 14
+      }
+    ],
+    "coverage": {
+      "barbara": {
+        "totalFollows": 3,
+        "reachableFollows": 3,
+        "coverageRatio": 1,
+        "perRelay": [
+          {
+            "relayUrl": "ws://127.0.0.1:33719",
+            "coveredCount": 2,
+            "uniqueCount": 2
+          },
+          {
+            "relayUrl": "ws://127.0.0.1:44031",
+            "coveredCount": 1,
+            "uniqueCount": 1
+          }
+        ]
+      },
+      "berta": {
+        "totalFollows": 3,
+        "reachableFollows": 3,
+        "coverageRatio": 1,
+        "perRelay": [
+          {
+            "relayUrl": "ws://127.0.0.1:33719",
+            "coveredCount": 1,
+            "uniqueCount": 1
+          },
+          {
+            "relayUrl": "ws://127.0.0.1:44031",
+            "coveredCount": 2,
+            "uniqueCount": 2
+          }
+        ]
+      },
+      "dan": {
+        "totalFollows": 5,
+        "reachableFollows": 5,
+        "coverageRatio": 1,
+        "perRelay": [
+          {
+            "relayUrl": "ws://127.0.0.1:33719",
+            "coveredCount": 3,
+            "uniqueCount": 3
+          },
+          {
+            "relayUrl": "ws://127.0.0.1:44031",
+            "coveredCount": 2,
+            "uniqueCount": 2
+          }
+        ]
+      },
+      "don": {
+        "totalFollows": 2,
+        "reachableFollows": 2,
+        "coverageRatio": 1,
+        "perRelay": [
+          {
+            "relayUrl": "ws://127.0.0.1:33719",
+            "coveredCount": 1,
+            "uniqueCount": 1
+          },
+          {
+            "relayUrl": "ws://127.0.0.1:44031",
+            "coveredCount": 1,
+            "uniqueCount": 1
+          }
+        ]
+      },
+      "elon": {
+        "totalFollows": 2,
+        "reachableFollows": 2,
+        "coverageRatio": 1,
+        "perRelay": [
+          {
+            "relayUrl": "ws://127.0.0.1:33719",
+            "coveredCount": 1,
+            "uniqueCount": 1
+          },
+          {
+            "relayUrl": "ws://127.0.0.1:44031",
+            "coveredCount": 1,
+            "uniqueCount": 1
+          }
+        ]
+      },
+      "eva": {
+        "totalFollows": 1,
+        "reachableFollows": 1,
+        "coverageRatio": 1,
+        "perRelay": [
+          {
+            "relayUrl": "ws://127.0.0.1:44031",
+            "coveredCount": 1,
+            "uniqueCount": 1
+          }
+        ]
+      },
+      "filip": {
+        "totalFollows": 1,
+        "reachableFollows": 1,
+        "coverageRatio": 1,
+        "perRelay": [
+          {
+            "relayUrl": "ws://127.0.0.1:33719",
+            "coveredCount": 1,
+            "uniqueCount": 1
+          }
+        ]
+      },
+      "franta": {
+        "totalFollows": 3,
+        "reachableFollows": 3,
+        "coverageRatio": 1,
+        "perRelay": [
+          {
+            "relayUrl": "ws://127.0.0.1:44031",
+            "coveredCount": 3,
+            "uniqueCount": 3
+          }
+        ]
+      },
+      "hana": {
+        "totalFollows": 1,
+        "reachableFollows": 1,
+        "coverageRatio": 1,
+        "perRelay": [
+          {
+            "relayUrl": "ws://127.0.0.1:44031",
+            "coveredCount": 1,
+            "uniqueCount": 1
+          }
+        ]
+      },
+      "honza": {
+        "totalFollows": 2,
+        "reachableFollows": 2,
+        "coverageRatio": 1,
+        "perRelay": [
+          {
+            "relayUrl": "ws://127.0.0.1:33719",
+            "coveredCount": 1,
+            "uniqueCount": 1
+          },
+          {
+            "relayUrl": "ws://127.0.0.1:44031",
+            "coveredCount": 1,
+            "uniqueCount": 1
+          }
+        ]
+      },
+      "ilona": {
+        "totalFollows": 1,
+        "reachableFollows": 1,
+        "coverageRatio": 1,
+        "perRelay": [
+          {
+            "relayUrl": "ws://127.0.0.1:33719",
+            "coveredCount": 1,
+            "uniqueCount": 1
+          }
+        ]
+      },
+      "josef": {
+        "totalFollows": 1,
+        "reachableFollows": 1,
+        "coverageRatio": 1,
+        "perRelay": [
+          {
+            "relayUrl": "ws://127.0.0.1:33719",
+            "coveredCount": 1,
+            "uniqueCount": 1
+          }
+        ]
+      },
+      "kveta": {
+        "totalFollows": 3,
+        "reachableFollows": 3,
+        "coverageRatio": 1,
+        "perRelay": [
+          {
+            "relayUrl": "ws://127.0.0.1:33719",
+            "coveredCount": 2,
+            "uniqueCount": 2
+          },
+          {
+            "relayUrl": "ws://127.0.0.1:44031",
+            "coveredCount": 1,
+            "uniqueCount": 1
+          }
+        ]
+      },
+      "lucas": {
+        "totalFollows": 2,
+        "reachableFollows": 2,
+        "coverageRatio": 1,
+        "perRelay": [
+          {
+            "relayUrl": "ws://127.0.0.1:33719",
+            "coveredCount": 2,
+            "uniqueCount": 2
+          }
+        ]
+      },
+      "lucie": {
+        "totalFollows": 1,
+        "reachableFollows": 1,
+        "coverageRatio": 1,
+        "perRelay": [
+          {
+            "relayUrl": "ws://127.0.0.1:33719",
+            "coveredCount": 1,
+            "uniqueCount": 1
+          }
+        ]
+      },
+      "macink": {
+        "totalFollows": 2,
+        "reachableFollows": 2,
+        "coverageRatio": 1,
+        "perRelay": [
+          {
+            "relayUrl": "ws://127.0.0.1:33719",
+            "coveredCount": 1,
+            "uniqueCount": 1
+          },
+          {
+            "relayUrl": "ws://127.0.0.1:44031",
+            "coveredCount": 1,
+            "uniqueCount": 1
+          }
+        ]
+      },
+      "martin": {
+        "totalFollows": 2,
+        "reachableFollows": 2,
+        "coverageRatio": 1,
+        "perRelay": [
+          {
+            "relayUrl": "ws://127.0.0.1:33719",
+            "coveredCount": 1,
+            "uniqueCount": 1
+          },
+          {
+            "relayUrl": "ws://127.0.0.1:44031",
+            "coveredCount": 1,
+            "uniqueCount": 1
+          }
+        ]
+      },
+      "martina": {
+        "totalFollows": 2,
+        "reachableFollows": 2,
+        "coverageRatio": 1,
+        "perRelay": [
+          {
+            "relayUrl": "ws://127.0.0.1:33719",
+            "coveredCount": 1,
+            "uniqueCount": 1
+          },
+          {
+            "relayUrl": "ws://127.0.0.1:44031",
+            "coveredCount": 1,
+            "uniqueCount": 1
+          }
+        ]
+      },
+      "nikola": {
+        "totalFollows": 2,
+        "reachableFollows": 2,
+        "coverageRatio": 1,
+        "perRelay": [
+          {
+            "relayUrl": "ws://127.0.0.1:44031",
+            "coveredCount": 2,
+            "uniqueCount": 2
+          }
+        ]
+      },
+      "oldrich": {
+        "totalFollows": 2,
+        "reachableFollows": 2,
+        "coverageRatio": 1,
+        "perRelay": [
+          {
+            "relayUrl": "ws://127.0.0.1:33719",
+            "coveredCount": 1,
+            "uniqueCount": 1
+          },
+          {
+            "relayUrl": "ws://127.0.0.1:44031",
+            "coveredCount": 1,
+            "uniqueCount": 1
+          }
+        ]
+      },
+      "petr": {
+        "totalFollows": 9,
+        "reachableFollows": 9,
+        "coverageRatio": 1,
+        "perRelay": [
+          {
+            "relayUrl": "ws://127.0.0.1:33719",
+            "coveredCount": 4,
+            "uniqueCount": 4
+          },
+          {
+            "relayUrl": "ws://127.0.0.1:44031",
+            "coveredCount": 5,
+            "uniqueCount": 5
+          }
+        ]
+      },
+      "sarka": {
+        "totalFollows": 2,
+        "reachableFollows": 2,
+        "coverageRatio": 1,
+        "perRelay": [
+          {
+            "relayUrl": "ws://127.0.0.1:33719",
+            "coveredCount": 1,
+            "uniqueCount": 1
+          },
+          {
+            "relayUrl": "ws://127.0.0.1:44031",
+            "coveredCount": 1,
+            "uniqueCount": 1
+          }
+        ]
+      },
+      "tomas": {
+        "totalFollows": 2,
+        "reachableFollows": 2,
+        "coverageRatio": 1,
+        "perRelay": [
+          {
+            "relayUrl": "ws://127.0.0.1:33719",
+            "coveredCount": 2,
+            "uniqueCount": 2
+          }
+        ]
+      },
+      "vera": {
+        "totalFollows": 2,
+        "reachableFollows": 2,
+        "coverageRatio": 1,
+        "perRelay": [
+          {
+            "relayUrl": "ws://127.0.0.1:44031",
+            "coveredCount": 2,
+            "uniqueCount": 2
+          }
+        ]
+      },
+      "zuzka": {
+        "totalFollows": 6,
+        "reachableFollows": 6,
+        "coverageRatio": 1,
+        "perRelay": [
+          {
+            "relayUrl": "ws://127.0.0.1:33719",
+            "coveredCount": 5,
+            "uniqueCount": 5
+          },
+          {
+            "relayUrl": "ws://127.0.0.1:44031",
+            "coveredCount": 1,
+            "uniqueCount": 1
+          }
+        ]
+      }
+    },
+    "crossings": [
+      {
+        "post": "0082c57d30bf006e1a63e549327c2d31329252e1b6db6cd05922742e338834a5",
+        "author": "nikola",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 339,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "019351a26ce34cfa1e938f27074315e16c2e4ebcef18ae6092726f80cac11bb5",
+        "author": "sarka",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 565,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "044f21aa6a71c54b7968cea747e55b3dd9b8d49854c9fea9f6c9c9906faa8f6c",
+        "author": "nikola",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 141,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "07040dbd991f7274d6219cdfea94bbf27f0cff42ab0f4884c2eaf804d14e1f38",
+        "author": "franta",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 138,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "08a8d96012135f87632b299835ea3ef93f09e6a6598eeeedfafb23533b777a72",
+        "author": "dan",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 342,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "0a0970a32266474b802d14d83cdbfbaf6b5df1a8ab7aac781c9cedc4d8f9cdf3",
+        "author": "lucas",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 5,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "0bc28cae2754291fc7556a9c7b01c1e51dade0ad313a42a6b55203d2710b32ed",
+        "author": "macink",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 156,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": 25,
+          "tomas": -1,
+          "vera": 25
+        }
+      },
+      {
+        "post": "0ce27dc3a39bd5cc9edc96dfa45aaae5a653bc67e103fc560021429fb31521dd",
+        "author": "honza",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 12,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "0e8ee5c2472cb5a30ac7412f18b84c4b0d2a86d0b87d3ea2e4c56ae487dcb04a",
+        "author": "lucas",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 45,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "10537995326e2feef6b6aa073532a49137cdd3bb9388cb39fb2947acca8962a6",
+        "author": "martin",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 0,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "10ff78a232dc84330b839aaef395e8fa9c6e33ae592783b516059f3f1e452819",
+        "author": "lucas",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 119,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "13a77024d5290138c2fbd6119696d86492826147fe2f01c3e2502655b6d0bc86",
+        "author": "ilona",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 0,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "15af8b2d731031ace5581aa991ef6d186181f6f7df0e2f7f7fe7bdcae6e33ae3",
+        "author": "eva",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 0,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "16e26e5099cf04f718d815b59fbc424c8c994d8765d64eef4a15d1c5cccad8e0",
+        "author": "martina",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 0,
+        "lagByViewer": {
+          "barbara": 38,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "1864604d5773a47f966582bac681478de7bf568805de86c82cf3bd448a6df502",
+        "author": "filip",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 238,
+        "lagByViewer": {
+          "dan": -1,
+          "don": 13,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "1a6bf098f3cdb217ccd9e003643f28f4e619f4103989d8143654ac12e3dcd8d6",
+        "author": "honza",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 274,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "1d2c71357d0456bdf6b233cb68aa0e0d9926776b067ea0f97998c16c26058967",
+        "author": "barbara",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 359,
+        "lagByViewer": {
+          "dan": 4,
+          "don": -1,
+          "elon": 80,
+          "eva": 80,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": 4,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": 80,
+          "vera": -1
+        }
+      },
+      {
+        "post": "207c6405ac9fca9d60e43e338c61a9700fef0968b21b1a054f1af99c74e25633",
+        "author": "honza",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 384,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "22120b07c6c36e36bd8549219ba1e352b24c533c4ed5dfc721e1a0e2c27355af",
+        "author": "oldrich",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 334,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "2377080a66803418939791a0e5ceb46197ea25431598cf83673853693b23d949",
+        "author": "martina",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 199,
+        "lagByViewer": {
+          "barbara": 18,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "25eed0c4c042edacd6e6f2fd96a58ceb5226e393fb319fb77f799c3d92680fc8",
+        "author": "sarka",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 139,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "2633ad9e799c007bde8a9ccdcf1c83bb09d7de89940f682aad03f2c0f1884ea4",
+        "author": "oldrich",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 528,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "29a091ed50b4b1a2e2a630f1bcda21918004f3529b945bd485fccd86fc9e8d2d",
+        "author": "berta",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 518,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "2a53ef317d1bd6007e3c90944fe5aa07358aa36415651ef3ed779d7f28ccf5c6",
+        "author": "lucas",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 59,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "2b04e5cd478b3ed97401f573e5a9067da2364775dade7f63e3a4e8eead66db08",
+        "author": "don",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 13,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "2e199c61fd0567b00e97c5a1c4c5962d3dbf3fa04f71430db1efb497532aae3e",
+        "author": "lucas",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 150,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "2fa2ecd0b1ec59b016480410d968b069fb374a03b73ad779adf8e3c4ec3e7975",
+        "author": "lucas",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 325,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "3091299f7fc60cc1a58563a160830a20b75f9a9ac99a94cf752d32ff8d3697b3",
+        "author": "lucas",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 426,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "3092e4298144b7d772b0e9cf6f88219b2dde8942cd9f0304f62a1427931dfbc6",
+        "author": "josef",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 541,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "326352534c2e90404bede01237259a99b1ffc72bb1c86da97662860014274073",
+        "author": "sarka",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 0,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "32878dad150c6d096ac80afb19739b35b37a1abf4fafc3b3c32718837f840fa5",
+        "author": "dan",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 0,
+        "lagByViewer": {
+          "barbara": 38,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": 38,
+          "macink": 38,
+          "martin": -1,
+          "oldrich": 38,
+          "sarka": -1,
+          "zuzka": 38
+        }
+      },
+      {
+        "post": "32fd74a5169e216e1df1f10206cda935e458da3ffeb7680ddfb5137b0a1c7f81",
+        "author": "franta",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 520,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "36652ca2f3176c7a034690adf8c03bf41e5ee649cde80966218b1024cfe497fe",
+        "author": "barbara",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 502,
+        "lagByViewer": {
+          "dan": 9,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": 9,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "371c518dce8206dbe0eb7ba8965df3b1a137e1a6bb9a99b4070aa9d75c2e2869",
+        "author": "lucas",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 511,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "394609a0ff5fd9eff982b0b59b194c2a306530e5b673fa8c11d67de593177a77",
+        "author": "dan",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 484,
+        "lagByViewer": {
+          "barbara": 27,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": 27,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": 27
+        }
+      },
+      {
+        "post": "3996772ac3aae29b5a20dd6191bda363dc3d48fc6e9e3b3d7c05ed64c30ad8ce",
+        "author": "hana",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 310,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": 17,
+          "tomas": -1,
+          "vera": 17
+        }
+      },
+      {
+        "post": "3be1e7a91035939c221944a4a1b3bf0e608920ed25510af7c87c8177a9ed96ea",
+        "author": "tomas",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 489,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "3c61c706f510dccf7670ca141db9ba733113df5f3ad01aed96919709cbd1e126",
+        "author": "nikola",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 1,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "3e15c6ca95f40d051bae35ee79f68559dcf1b0818e9086564015f6bfa345151e",
+        "author": "elon",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 82,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "3fa0b9fa34a28b2ab17e9034db6a319b72fe9d30cfdfb909ee64238a20f372ed",
+        "author": "lucie",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 481,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": 30,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "44428346adf4c605f0e649c32bba469a55ff9e185749a590e51dde6a678a8f48",
+        "author": "tomas",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 43,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "45731f53bf6fffdf9e5bea5bb38d1fe3b5ad21ce852116aea02f7e9386c7ea3e",
+        "author": "dan",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 124,
+        "lagByViewer": {
+          "barbara": 23,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": 93,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": 23
+        }
+      },
+      {
+        "post": "4927f3d1c13fbbba0e0a9c4951f10e6dcdc5a5bcc4b45f4f367ca9cdd77717a9",
+        "author": "martin",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 8,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "4b5859c79d8f20bd81f0d23ee688fcc162dc5ce97a29b249944df2171dda1d32",
+        "author": "tomas",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 232,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "4c155ea05888f9d4001671faf36667f4b7e7735bbe9cb1c41c33bd79b1800237",
+        "author": "petr",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 163,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": 54,
+          "filip": -1,
+          "hana": 54,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": 54,
+          "martin": 18,
+          "oldrich": 54,
+          "sarka": 54,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "4cb1ec4e7d8280e4f59e2ef68d681c5ce6a2535d08dc774d2751f672126e2491",
+        "author": "franta",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 0,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": 181,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "4d0220c2af4667c3dcc266c068ca0beedd8e45a22c222b316822f5e2f706166e",
+        "author": "lucie",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 0,
+        "lagByViewer": {
+          "dan": 38,
+          "don": -1,
+          "elon": 38,
+          "eva": 38,
+          "franta": -1,
+          "ilona": -1,
+          "josef": 38,
+          "kveta": -1,
+          "martina": 38,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": 38,
+          "vera": -1
+        }
+      },
+      {
+        "post": "4d5463ac418e7302adef434627bc986933ddb8642d4136df48c5b88872696942",
+        "author": "tomas",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 0,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "4dcc39e7471be1c2151857cd3a4e03d370f2638440ec110818faea45955cdfa1",
+        "author": "martina",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 14,
+        "lagByViewer": {
+          "barbara": 24,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "50c8be887bd743973ab3e52a2a2e67b52510a90bb9149753a97ec6415b4bc129",
+        "author": "honza",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 572,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "50ea70aae3dd4d26a799b97b285c1aaa7773fc8b245e400b9251cff64ba13a8d",
+        "author": "hana",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 465,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": 11,
+          "tomas": -1,
+          "vera": 11
+        }
+      },
+      {
+        "post": "5289382d6376c8fbe6a5a0fea7cd44881a35164b4c33476186fa9ae5554fcc2b",
+        "author": "filip",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 16,
+        "lagByViewer": {
+          "dan": -1,
+          "don": 22,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": 22,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "52a57d26c3bc4c5762dfc3708c4598a3055324ab74dd50484f6082c643c33390",
+        "author": "honza",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 26,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "535f07d64e4aca88b35903785b84105c991cc04cf6bb4e237d15247dd1abe13b",
+        "author": "macink",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 442,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": 34
+        }
+      },
+      {
+        "post": "540ebe0cf3244457bebbd78102570ea71b2ba314efd8ee074133d41b7d8cfea9",
+        "author": "lucas",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 208,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "56fe6d550108e73681c8b9c8ffd9a11acfd51aeaa39c26f37fd1b98d2713eaec",
+        "author": "lucas",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 573,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "58949612edac6efd9a5e8a0840308d08bf7e1007ca523ce0516322b629dd619a",
+        "author": "oldrich",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 164,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "59aa9f1b0128e0baf306717f63c4b8621f4820a5dcbe4701a926ad47b7dc3aa7",
+        "author": "honza",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 144,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "5b5377107b1102c045471e18ffb43e1cc8c3489a06bd922bd0670f5b2b048136",
+        "author": "elon",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 462,
+        "lagByViewer": {
+          "barbara": 49,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": 49,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "5c29303186dd297f5801cc8d4db46a803c156e9cff2ff16ac7309e35320290de",
+        "author": "elon",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 63,
+        "lagByViewer": {
+          "barbara": 47,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": 47,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": 47
+        }
+      },
+      {
+        "post": "5df6c9dbe6164ac3d97c524af963d51e87ea6bf2fdf80eeb885d557ea4ea4772",
+        "author": "hana",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 159,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": 22,
+          "tomas": -1,
+          "vera": 22
+        }
+      },
+      {
+        "post": "5e1b5a7107f86761f8da1e5045f6773eb1ec80298dbeb855efdf6417229b0f43",
+        "author": "martin",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 128,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "5e723c3914c1160487e32340c829df40fb797c73bffc1fbadebbd5cfbbd2022e",
+        "author": "lucas",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 174,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "616c8ab36d3eaccfa8b0c520eb21a76e2218947df71e08b1185decf099b7a9c6",
+        "author": "don",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 62,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": 11,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "636645843fe362e046dd5c0de4057f72d9f018378b029c21634da897b8c387d5",
+        "author": "tomas",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 269,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "63bd2db16ad1c0190397fa8191c09912a2c6a1b6526ceaafe1d9a57e6a837dd9",
+        "author": "lucas",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 254,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "65f0c37b4706c0837caf6fa595b094f8550baa1265035eb4345113ae201954b4",
+        "author": "nikola",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 84,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "6818986bc904307b4f97bf582419fee4e8c7605337aa5b9a96e944d106ffbe5f",
+        "author": "ilona",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 437,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "69065091b06bbd6d4de46d39f533148a50f465a725a1dbb5a9e7f3a35109a48c",
+        "author": "martin",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 592,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "6958e551f892f62a33d8914e46dba68b86ada5519b637e94d19ca8d2b1761277",
+        "author": "ilona",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 236,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "6968187d24c088ad2a302b4748db44e68cfd5dd4dd147b59ddb6f4e3969117a7",
+        "author": "petr",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 311,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": 128,
+          "filip": -1,
+          "hana": 128,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": 165,
+          "martin": 16,
+          "oldrich": 92,
+          "sarka": 92,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "6ac741114d35bc95498dc4275ac1ee74ec28b7ab28812b9b185d10c9fefceefc",
+        "author": "sarka",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 441,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "6aff478928b610f6a1c12990e754d3c978aa6beda86624c007f93451aebba76f",
+        "author": "franta",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 580,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "6c0e43ce1c255b9e93e3336909623f78b9e0090d9fd90b8551a4b20ffa227cdc",
+        "author": "dan",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 197,
+        "lagByViewer": {
+          "barbara": 20,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": 130,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": 20
+        }
+      },
+      {
+        "post": "6fc08f1481a8228ab0172d98ddcc33ec42be29d8202caa20cc6c5b6bca208b7f",
+        "author": "don",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 85,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": 62,
+          "filip": 25,
+          "hana": 62,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": 62,
+          "martin": -1,
+          "oldrich": 62,
+          "sarka": 62,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "754157289af3b29dec20e0685bc8aeef42c4d63b9cc980a2fd6b9160f8c53b38",
+        "author": "barbara",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 198,
+        "lagByViewer": {
+          "dan": 19,
+          "don": -1,
+          "elon": 129,
+          "eva": 129,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": 19,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": 165,
+          "vera": -1
+        }
+      },
+      {
+        "post": "76bbc5cb0e3965a28074fe56374aa919c51bcfc395f043efa031d6db11f1c8a0",
+        "author": "vera",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 0,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": 73,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": 73,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "79a850183cc83b336a549c7dfe4660271b5081070fa656081e6f31727c495fdc",
+        "author": "oldrich",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 0,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "7a477f1846542ccc5df2acee5dcfbadc386ba7e0e28ae03925b9ada9228641cf",
+        "author": "elon",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 332,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "7c4cb1234b3d3b68c1a18ee6a4d13a790bcfaea67b14d86a1caff4c93f68d856",
+        "author": "honza",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 0,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "7cfc3ebeeca65b7c76e951fffc8431d78f59fe6e63b16be4cd6191cbbe3b7877",
+        "author": "zuzka",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 73,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "7dec4e9497cb242e51ec2e153861018a45ce1232e74b20d3f3587363c16e39ac",
+        "author": "macink",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 303,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": 100,
+          "tomas": -1,
+          "vera": 100
+        }
+      },
+      {
+        "post": "7eabeaf57866bf52a3c7744491b5156e5fd8514d7d8bf627444379e3f3176192",
+        "author": "filip",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 0,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "7f153834ff532328e082e2bf637c451eba96f0a201bacd850333675480d698fd",
+        "author": "honza",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 509,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "7f35b7579db9bb68ff46943ac85bae24d7b0e3a2cd96d6a33c5ed8fc644c4b8a",
+        "author": "tomas",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 135,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "80c725fec14319531745c3cfb4b6b4e21f5fdc1a8d718d195e907624a6dbea2a",
+        "author": "josef",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 0,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "882af4cac6ee7c421d7d416106bc9f9abb9ddd7a7d7f7e0dee954d36d7073d6e",
+        "author": "elon",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 400,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "885550ff5be1aee96d125a2630c6efe2eec0f147a88b0599f393e9cd45f27f77",
+        "author": "barbara",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 0,
+        "lagByViewer": {
+          "dan": 38,
+          "don": -1,
+          "elon": 73,
+          "eva": 73,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": 38,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": 73,
+          "vera": -1
+        }
+      },
+      {
+        "post": "895b96d55b53b8244bed18693bde1fd249b743e2fa86cdbd0fa4e50e36be8be4",
+        "author": "kveta",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 313,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "8c1cb1e4a3dcc68bb1e1185457a9e41f72a8ebbe27558ac790c23b37b8823f16",
+        "author": "nikola",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 553,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "8d8eebdb6f7d1f2129236d8964d43fc2e292d998dc7e5e017860d1fc0bc6387b",
+        "author": "martin",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 53,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "8ec0154f5e82c2f4967eb0bc0262116e1dec495f1bb902d8dcd91e8cb0aef8c0",
+        "author": "lucas",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 376,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "903c8c665f2c5610c304bd48cc521e32dedaffee214f12c2e962e5fbec78ab43",
+        "author": "franta",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 329,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "90f01030c7b430e2ac443f171913ff7bcd57a09680e966cdfdcb98c65b6b5cda",
+        "author": "eva",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 449,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "92de8340f927045fa17021541a2ef4cb14bb948fb5ef0869c3ac6eba1ddc0998",
+        "author": "nikola",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 512,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "939c8a184fbd921198bacc134507e38efabbb5075a88589eabf61bf9a400541d",
+        "author": "ilona",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 152,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "93db1b2b2cd134072a80cd448a0193a5025a570002ca8f43bd61a6c82dcee521",
+        "author": "don",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 396,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": 7,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "9689ea62f60f6217b41b64dd5d23540e7483191f85e5ac62b07b0e8423b37f4b",
+        "author": "vera",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 34,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": 4,
+          "filip": -1,
+          "hana": 76,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": 4,
+          "martin": -1,
+          "oldrich": 76,
+          "sarka": 76,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "97d3d8e3512c8ed966a36b8a875f3d1c3c0cfb98ff7d64c197877e4de923b08e",
+        "author": "lucie",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 328,
+        "lagByViewer": {
+          "dan": 75,
+          "don": -1,
+          "elon": 111,
+          "eva": 35,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": 111,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": 148,
+          "vera": -1
+        }
+      },
+      {
+        "post": "98c703107a645f3e0280db1b9c9893c81936db3b098f02ba3338c8f294d783ea",
+        "author": "josef",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 178,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "9b210bd5669c02326135ffbc626dd6f645cfc23c0d09a555f05c0a643355de77",
+        "author": "zuzka",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 514,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "9c3dace9760efe229e775760d36530796f720de0e416b5e8de3a3033eff2d460",
+        "author": "lucas",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 0,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "9dbd54517910bbeeb9dd0e85b14b7cd09c3d2de830c8746d53ce216851322a72",
+        "author": "elon",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 0,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "a4f5e1751c447384431a709f65b13b83f6e72404c3ec91f63d53a084e79b0631",
+        "author": "dan",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 524,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": 27
+        }
+      },
+      {
+        "post": "a539f661cb5136e108f6b8a67fa6e0b7dd9f45e03681a06dd4c98129aa2cbfab",
+        "author": "macink",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 0,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": 110,
+          "tomas": -1,
+          "vera": 110
+        }
+      },
+      {
+        "post": "a80edeb5ee3377242fc0017296f8d5edc5dae7fa23c608b67eff2e352f6f76b1",
+        "author": "kveta",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 473,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "a810c9548d87ecfc51569144197b9a3eff5e89c15c8b555a74c2f4cd5d50c948",
+        "author": "nikola",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 64,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "a9acd38b3a8a896d197ebcfcd58a14dfd90672eed543a7062e4934bdb7caa590",
+        "author": "filip",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 390,
+        "lagByViewer": {
+          "dan": -1,
+          "don": 13,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "abd25ba6ca4c9a07195bb22e591a306761b75cb78b32077a106c2b7307782613",
+        "author": "don",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 247,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": 4,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "ac40b0881d5308684fc4eb11325499b5a1d6e23750bcfd4e474ea35377fcd8bf",
+        "author": "lucas",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 97,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "ac7dd0ae231f6354f65b4d65001e71100804e08de2e5be096c6974ff81367ea5",
+        "author": "filip",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 544,
+        "lagByViewer": {
+          "dan": -1,
+          "don": 7,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "ad8ce32d096e82eaa1efb1e143e0ed8ef6fa09ef5532cc24fff1616929961319",
+        "author": "elon",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 576,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "af83f7b8ee95235ddf962e049dda380ecd09b30296e2a550b974543d5362123f",
+        "author": "lucas",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 548,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "afbcb9e96f9cf79175b2a7f3f3bf013fb07cc7374056810706afbda9d39015f3",
+        "author": "dan",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 0,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": 73,
+          "filip": -1,
+          "hana": 147,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": 73,
+          "martin": -1,
+          "oldrich": 73,
+          "sarka": 73,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "b089822816ad6eaa87a8125445dceaff38c4a9617acc41e97b2cd533fb5a8434",
+        "author": "tomas",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 578,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "b59b68e0f01f3f3a8e42e8623c71daf0658537357a71a48bbc0a9ed16f6bfc1b",
+        "author": "kveta",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 10,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": 28,
+          "martin": -1,
+          "oldrich": 28,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "b6e53a34f3a448546c2243b0f851b9cd8e9c1300b1a4ccc5e485a1a5559a93de",
+        "author": "josef",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 357,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": 82,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": 248,
+          "martin": 82,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "b6f716a2e794982a4dbad5b603ad727690b14fdf4202fe9df08fc41c04e76ce7",
+        "author": "zuzka",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 380,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "b884fbd54eb8a676de97b0cf438d1bab0feeb73e3ecc161f21788310d5fc0924",
+        "author": "franta",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 360,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "b99eaee7689a7aa859d64aa51ffc68c50271d14568eb9267f516ede404e70cbb",
+        "author": "nikola",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 30,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "bb646acdaddfb5076100b6a902fe6e5bb8f91fa3595b48ac6b2e9a1fe854e85b",
+        "author": "franta",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 158,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "bb8deb65b4dd301ae61bc9200b5fab7a8244f41558ba7226ce7b0d077f4b36a0",
+        "author": "berta",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 179,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "c0cb637066b946971396e9cd52693f4e6ba5a1032203ccf3ebabff17c84e2b75",
+        "author": "franta",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 6,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": 32,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "c6495211131276e67ffecb06a2dd80737ed648f7e414070d954672a2d40ebab6",
+        "author": "martina",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 349,
+        "lagByViewer": {
+          "barbara": 14,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": 54,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": 238
+        }
+      },
+      {
+        "post": "c808ab3f543a05fa0e716478788ee0d260bc6a316f7d46191f579ed7bed0bb3a",
+        "author": "eva",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 157,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "c818797ba6b0d61f4280718c9d013cd6314b6107304bca6039892f5a13ef7690",
+        "author": "ilona",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 477,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "c837aa4144d1dcc70c767b824da22192dfd44885d08d6e846cf32aa0959a8aa7",
+        "author": "josef",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 519,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "c844c3e271970cd32f76b9e86d707b82d5db94afdea401707ade2a4e6e030651",
+        "author": "honza",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 226,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "c8be5134dbdbe6d55c40c757db892d7767c561743c751dcca02f3e62452d6fcd",
+        "author": "hana",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 0,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": 38,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": 38,
+          "tomas": -1,
+          "vera": 38
+        }
+      },
+      {
+        "post": "c8f49ccec982676ff6eeca7f8245b9cbf91515b6dc21b8a6dd65e8b661c3dc70",
+        "author": "nikola",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 0,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": 147,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "cdfabdcf4381af41d225bb20495f3ccfd9da206450da42a753be05ceab5daabd",
+        "author": "honza",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 458,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "ce45ece2c7febc37c646e4a871be38a6d47a063aad8766bdc836ec3fd337f1bb",
+        "author": "berta",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 346,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "ce749991c57a759cb47e5aa7b9a6be0453795fb1ed70ccfe3d173df16efaa319",
+        "author": "berta",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 0,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "ce7bbac8f7d5109843785329e9f269f8623673061a15430eebb78884c8368320",
+        "author": "filip",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 115,
+        "lagByViewer": {
+          "dan": -1,
+          "don": 32,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "cf7f620430f4a96571797d14256e62e456262b122878d4120f0ec6879e477cb0",
+        "author": "martin",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 492,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "cf99bc10eea463dc1370b444e1d9a707ae13a6c58cebc8a927b9420c872e3e4e",
+        "author": "lucas",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 413,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "d1bf5928eafbce0939bd4f5ec0466e51abc0914459519c37fa76cb413a4d46c8",
+        "author": "franta",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 216,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "d457d24049b0a44bbdb69313d969451de13a34c71e69601e1a31c7379bf381fe",
+        "author": "franta",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 558,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "d4ade4421fbbd8cea7b4b102cb080cb8b4c33fc7a39e79f5a59d8892a6e51af5",
+        "author": "lucas",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 306,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "d51d3d8cf29781dc48485896adc44d757391acb691c2bb86276178c880c6d2bd",
+        "author": "franta",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 175,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "d59773f7d66bc0ceb736246c8818fb7f1e0aa0cc9a8ce060decb529c996a6569",
+        "author": "franta",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 421,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "d878d0fd5c87b9ac6adcc6e013f390290f1c57542ab60326866de3f2f41ccc6d",
+        "author": "vera",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 185,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": 32,
+          "filip": -1,
+          "hana": 178,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": 32,
+          "martin": -1,
+          "oldrich": 142,
+          "sarka": 142,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "d8c7de9b6a3ebc36c419062997ab792d1df7ff019b17382472d93b79965cb996",
+        "author": "martin",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 137,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "d9597b07d881b593ae366583c80d8770fdf65112ad92a39913da8bce5d5d022a",
+        "author": "ilona",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 542,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "d97cac37e10e3626b37e7a903c7e5668406f41c92620a4a7cdc0083326948ccb",
+        "author": "macink",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 594,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": 11
+        }
+      },
+      {
+        "post": "dafdfa96a4d1d1637aa0947fe081a027bf37f427bc808656f4e53084ea2dd402",
+        "author": "franta",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 510,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "db00cd6c6c752b0ec92d68d155323def59a4f7b0275b15e754454d2a7a34dcea",
+        "author": "vera",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 479,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": 32,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": 32,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "db95fcfb35c81df534cf3c0e297ddcbe053a0a07789d071d97e1972ac3db09d4",
+        "author": "tomas",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 343,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "dbbd861f7ca9b0ed32a4fe0f195c2554318ffe4f2b3f5e5b8b4390143f8e721f",
+        "author": "ilona",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 392,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "dc09c96233f67f7e5210b14a3c9b6a10de3dd951261d5c6eaa39ff46372b8acf",
+        "author": "franta",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 588,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "ddbf7aa31a3e178348bb96eae3909e5f244c0ad857f67ee77ec8d6987a31f3cf",
+        "author": "franta",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 379,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "ddf46195354ac6b0408f700ae146067cf0622efb9db07aeb41cf74f104c2be29",
+        "author": "filip",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 33,
+        "lagByViewer": {
+          "dan": -1,
+          "don": 5,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "def1f52f15cde98d80b959d16d34c1fc5f04ce20c4506921b44fcd3d408863ca",
+        "author": "nikola",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 57,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "e29ef61f5e16f6309cdfa50033d4d0b6ddcb4d985cff9e44f48a6b919e464cac",
+        "author": "franta",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 255,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "e327d596f3765ad00329ea4a82da5c6fbf8b04b4924df423c025eda2534f98d1",
+        "author": "honza",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 323,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "e46537fc1f627e2b5268716a5332b9d08154257474818dea055f05c789aa52fa",
+        "author": "lucas",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 230,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "e4bbf07679a5165e66b759cb3b568ec9c6364af4b2e9abfd43479ae7830fda5a",
+        "author": "vera",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 344,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": 19,
+          "filip": -1,
+          "hana": 95,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": 19,
+          "martin": -1,
+          "oldrich": 95,
+          "sarka": 95,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "e78ebe28fb7ad45a93845135a08114c872132cbc5b3a4bfd6beedc72d5606ae5",
+        "author": "don",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 0,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "e89f725754e4b6ba30c85126b8bbe96b913fe07ecadfab7c1c293484f79beb47",
+        "author": "honza",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 217,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "e94eaace12cd3286b525fee0df7bba00b424a4bcd13ba0e49562f276aa7efc85",
+        "author": "kveta",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 0,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": 110,
+          "filip": -1,
+          "hana": 251,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": 110,
+          "martin": -1,
+          "oldrich": 110,
+          "sarka": 110,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "ea2bf0c57d845840fcc19e01e7972768c5705047568f307ca0143104c642e466",
+        "author": "honza",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 110,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "ead3f1d2f36dd815095f6df1496dc1315421036ebfb754500203f24b1fc50db3",
+        "author": "martina",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 505,
+        "lagByViewer": {
+          "barbara": 6,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "eb57e68988e78ed22e045c649aeb603efae0df6a12f051da7eb6770ffc40f48d",
+        "author": "martin",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 170,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "eb9ade93b1e57f9015a9cd167493d9d90ad362b5f532d27ef18184b4126d0747",
+        "author": "sarka",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 288,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "edc4371cddb3a9adb3b131a8df012cb168641514fef0174dfebe1aa9863bd694",
+        "author": "zuzka",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 224,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "f2b2e70ecfc5391da11cabe51908b45e4d574ea5238000aa9a575f55fb03dd57",
+        "author": "kveta",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 165,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "f2f03e165908888bdab73a2ea6fc78421a0e20d2e25c80d4d90e875effa07e67",
+        "author": "elon",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 180,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "f8575ea2fde1a98b6fa1a09824c41ff795f6307f337ed9a89107966746f5274a",
+        "author": "lucas",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 194,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "f88255b33a8b556e0cdad52e8b4efdf86c84cbf0fe15b34fae72bf71a4752a03",
+        "author": "don",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 533,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": 18,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "f949870d4c15aebb16705f9ec81ebadd3ba297a5e512d4c946f37630cf958736",
+        "author": "petr",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 474,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": 37,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "fa8ce6e27cd13ab8a97c25ec92075f37ccffc72a38ca29607900ee8cb4779a6d",
+        "author": "martin",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 326,
+        "lagByViewer": {
+          "dan": -1,
+          "don": -1,
+          "elon": -1,
+          "eva": -1,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": -1,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": -1,
+          "vera": -1
+        }
+      },
+      {
+        "post": "fb23ccfc4218bdacb35a9ed23c97e3853c87a4a26cde33e15d33561f98226985",
+        "author": "nikola",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 290,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      },
+      {
+        "post": "fc34182ffb5d05e2029f05144b22fc32881d8414008d7925cae4f970d5be45ca",
+        "author": "lucie",
+        "hub": "ws://127.0.0.1:44031",
+        "createdTurn": 193,
+        "lagByViewer": {
+          "dan": 24,
+          "don": -1,
+          "elon": 58,
+          "eva": 24,
+          "franta": -1,
+          "ilona": -1,
+          "josef": -1,
+          "kveta": -1,
+          "martina": 58,
+          "nikola": -1,
+          "petr": -1,
+          "tomas": 58,
+          "vera": -1
+        }
+      },
+      {
+        "post": "fed6eae2427b45bf99ba7ea1c31ea67227ffef91b4f936606cf7f53df35c2a93",
+        "author": "eva",
+        "hub": "ws://127.0.0.1:33719",
+        "createdTurn": 300,
+        "lagByViewer": {
+          "barbara": -1,
+          "berta": -1,
+          "filip": -1,
+          "hana": -1,
+          "honza": -1,
+          "lucas": -1,
+          "lucie": -1,
+          "macink": -1,
+          "martin": -1,
+          "oldrich": -1,
+          "sarka": -1,
+          "zuzka": -1
+        }
+      }
+    ],
+    "controlPlan": {
+      "barbara": [
+        "ws://127.0.0.1:33719",
+        "ws://127.0.0.1:44031"
+      ],
+      "berta": [
+        "ws://127.0.0.1:44031",
+        "ws://127.0.0.1:33719"
+      ],
+      "dan": [
+        "ws://127.0.0.1:33719",
+        "ws://127.0.0.1:44031"
+      ],
+      "don": [
+        "ws://127.0.0.1:33719",
+        "ws://127.0.0.1:44031"
+      ],
+      "elon": [
+        "ws://127.0.0.1:33719",
+        "ws://127.0.0.1:44031"
+      ],
+      "eva": [
+        "ws://127.0.0.1:33719",
+        "ws://127.0.0.1:44031"
+      ],
+      "filip": [
+        "ws://127.0.0.1:33719",
+        "ws://127.0.0.1:44031"
+      ],
+      "franta": [
+        "ws://127.0.0.1:44031",
+        "ws://127.0.0.1:33719"
+      ],
+      "hana": [
+        "ws://127.0.0.1:44031"
+      ],
+      "honza": [
+        "ws://127.0.0.1:44031",
+        "ws://127.0.0.1:33719"
+      ],
+      "ilona": [
+        "ws://127.0.0.1:33719"
+      ],
+      "josef": [
+        "ws://127.0.0.1:33719"
+      ],
+      "kveta": [
+        "ws://127.0.0.1:33719",
+        "ws://127.0.0.1:44031"
+      ],
+      "lucas": [
+        "ws://127.0.0.1:33719",
+        "ws://127.0.0.1:44031"
+      ],
+      "lucie": [
+        "ws://127.0.0.1:33719",
+        "ws://127.0.0.1:44031"
+      ],
+      "macink": [
+        "ws://127.0.0.1:44031",
+        "ws://127.0.0.1:33719"
+      ],
+      "martin": [
+        "ws://127.0.0.1:44031",
+        "ws://127.0.0.1:33719"
+      ],
+      "martina": [
+        "ws://127.0.0.1:33719",
+        "ws://127.0.0.1:44031"
+      ],
+      "nikola": [
+        "ws://127.0.0.1:44031",
+        "ws://127.0.0.1:33719"
+      ],
+      "oldrich": [
+        "ws://127.0.0.1:44031",
+        "ws://127.0.0.1:33719"
+      ],
+      "petr": [
+        "ws://127.0.0.1:33719",
+        "ws://127.0.0.1:44031"
+      ],
+      "sarka": [
+        "ws://127.0.0.1:44031",
+        "ws://127.0.0.1:33719"
+      ],
+      "tomas": [
+        "ws://127.0.0.1:33719"
+      ],
+      "vera": [
+        "ws://127.0.0.1:44031",
+        "ws://127.0.0.1:33719"
+      ],
+      "zuzka": [
+        "ws://127.0.0.1:33719",
+        "ws://127.0.0.1:44031"
+      ]
+    },
+    "foreignAttachments": {
+      "barbara": {
+        "foreignTotal": 9,
+        "crossHub": 4
+      },
+      "berta": {
+        "foreignTotal": 12,
+        "crossHub": 6
+      },
+      "dan": {
+        "foreignTotal": 9,
+        "crossHub": 5
+      },
+      "don": {
+        "foreignTotal": 10,
+        "crossHub": 6
+      },
+      "elon": {
+        "foreignTotal": 9,
+        "crossHub": 5
+      },
+      "eva": {
+        "foreignTotal": 12,
+        "crossHub": 7
+      },
+      "filip": {
+        "foreignTotal": 10,
+        "crossHub": 4
+      },
+      "franta": {
+        "foreignTotal": 9,
+        "crossHub": 5
+      },
+      "hana": {
+        "foreignTotal": 10,
+        "crossHub": 0
+      },
+      "honza": {
+        "foreignTotal": 7,
+        "crossHub": 5
+      },
+      "ilona": {
+        "foreignTotal": 6,
+        "crossHub": 0
+      },
+      "josef": {
+        "foreignTotal": 4,
+        "crossHub": 0
+      },
+      "kveta": {
+        "foreignTotal": 9,
+        "crossHub": 5
+      },
+      "lucas": {
+        "foreignTotal": 9,
+        "crossHub": 4
+      },
+      "lucie": {
+        "foreignTotal": 11,
+        "crossHub": 5
+      },
+      "macink": {
+        "foreignTotal": 13,
+        "crossHub": 7
+      },
+      "martin": {
+        "foreignTotal": 9,
+        "crossHub": 4
+      },
+      "martina": {
+        "foreignTotal": 10,
+        "crossHub": 5
+      },
+      "nikola": {
+        "foreignTotal": 8,
+        "crossHub": 5
+      },
+      "oldrich": {
+        "foreignTotal": 10,
+        "crossHub": 4
+      },
+      "petr": {
+        "foreignTotal": 10,
+        "crossHub": 6
+      },
+      "sarka": {
+        "foreignTotal": 11,
+        "crossHub": 7
+      },
+      "tomas": {
+        "foreignTotal": 4,
+        "crossHub": 0
+      },
+      "vera": {
+        "foreignTotal": 17,
+        "crossHub": 10
+      },
+      "zuzka": {
+        "foreignTotal": 9,
+        "crossHub": 4
+      }
+    }
+  },
+  "invariants": {
+    "nanTrust": false,
+    "engineErrorsByModule": {
+      "post": 2,
+      "wiki": 1
+    },
+    "notificationsPerPersona": {
+      "barbara": 42,
+      "berta": 0,
+      "dan": 52,
+      "don": 18,
+      "elon": 19,
+      "eva": 0,
+      "filip": 7,
+      "franta": 0,
+      "hana": 17,
+      "honza": 0,
+      "ilona": 0,
+      "josef": 2,
+      "kveta": 39,
+      "lucas": 0,
+      "lucie": 113,
+      "macink": 0,
+      "martin": 0,
+      "martina": 2,
+      "nikola": 0,
+      "oldrich": 0,
+      "petr": 20,
+      "sarka": 0,
+      "tomas": 0,
+      "vera": 20,
+      "zuzka": 0
+    },
+    "notificationsHourly": {
+      "barbara": {
+        "2026-11-02 04:00": 10,
+        "2026-11-02 05:00": 32
+      },
+      "berta": {},
+      "dan": {
+        "2026-11-02 04:00": 32,
+        "2026-11-02 05:00": 20
+      },
+      "don": {
+        "2026-11-02 04:00": 10,
+        "2026-11-02 05:00": 8
+      },
+      "elon": {
+        "2026-11-02 04:00": 4,
+        "2026-11-02 05:00": 15
+      },
+      "eva": {},
+      "filip": {
+        "2026-11-02 04:00": 6,
+        "2026-11-02 05:00": 1
+      },
+      "franta": {},
+      "hana": {
+        "2026-11-02 04:00": 10,
+        "2026-11-02 05:00": 7
+      },
+      "honza": {},
+      "ilona": {},
+      "josef": {
+        "2026-11-02 05:00": 2
+      },
+      "kveta": {
+        "2026-11-02 04:00": 12,
+        "2026-11-02 05:00": 27
+      },
+      "lucas": {},
+      "lucie": {
+        "2026-11-02 04:00": 42,
+        "2026-11-02 05:00": 71
+      },
+      "macink": {},
+      "martin": {},
+      "martina": {
+        "2026-11-02 05:00": 2
+      },
+      "nikola": {},
+      "oldrich": {},
+      "petr": {
+        "2026-11-02 04:00": 4,
+        "2026-11-02 05:00": 16
+      },
+      "sarka": {},
+      "tomas": {},
+      "vera": {
+        "2026-11-02 04:00": 2,
+        "2026-11-02 05:00": 18
+      },
+      "zuzka": {}
+    },
+    "peerSharePersonas": [
+      "dan",
+      "elon",
+      "don",
+      "filip",
+      "petr",
+      "vera",
+      "martina",
+      "barbara",
+      "tomas",
+      "eva",
+      "berta",
+      "kveta",
+      "martin",
+      "ilona",
+      "josef"
+    ]
+  }
+}
