@@ -161,6 +161,12 @@ abstract final class BackendEndpoints {
   static const String ratingTrustForPerson = 'trustForPerson';
   static const String ratingFriendTrustOf = 'friendTrustOf';
 
+  // The trust-breakdown sheet's read (rating.trustBreakdown): the
+  // per-sender fan-in rows behind the fused score trustForPerson
+  // reports - own cell, per-peer trust weight and discounted
+  // contribution, fused total - for the "why this number" map.
+  static const String ratingTrustBreakdown = 'trustBreakdown';
+
   // shelf-mentions: trust-weighted tag-alias declarations (story 9-11). The
   // related op consumes these server-side for the candidate pool; the UI uses
   // aliasesFor to render the "spelling group" tooltip under a filter.
@@ -487,6 +493,7 @@ abstract final class BackendEndpoints {
       ratingAliasesFor,
       ratingTrustForPerson,
       ratingFriendTrustOf,
+      ratingTrustBreakdown,
     ],
     friendshipModule: [friendshipList, friendshipRequest, friendshipRespond],
     followModule: [followList, followAdd, followRemove],

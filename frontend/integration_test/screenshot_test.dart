@@ -35,6 +35,7 @@ import 'package:frontend/modules/settings/diagnostics_screen.dart';
 import 'package:frontend/modules/settings/settings_screen.dart';
 import 'package:frontend/modules/twitter/twitter_compose_screen.dart';
 import 'package:frontend/modules/twitter/twitter_feed_screen.dart';
+import 'package:frontend/modules/twitter/twitter_post_screen.dart';
 import 'package:frontend/modules/twitter/widgets/interest_picker_sheet.dart';
 import 'package:frontend/modules/twitter/widgets/twitter_post_card.dart';
 import 'package:frontend/shared/diagnostics/diagnostics_store.dart';
@@ -798,6 +799,101 @@ Object _withTag(Object row, String tag) {
   return copy;
 }
 
+/// The trust-breakdown sheet's fixture ("Why this score"): the exact
+/// fan-in split behind the card's 0.67 on #cultivation.
+///
+/// Every state of the map is chosen, not defaulted: the viewer's own
+/// direct ratings (so the direct you-author edge draws), one FRIEND
+/// with a loud supportive voice (the thick green support edge) and one
+/// thin-trust reporter whose negative report arrives nearly muted (the
+/// red edge at floor width) - the three edge stories the legend has to
+/// explain, in one frame. An unexplained fixture would photograph the
+/// sentence states instead of the map, the same lie as an empty-state
+/// profile shot.
+Map<String, Object?> _trustBreakdownFixture() {
+  return <String, Object?>{
+    'tags': <String, Object?>{
+      'cultivation': <String, Object?>{
+        'explained': true,
+        'ownR': 0.6,
+        'ownW': 0.2,
+        'peers': <Object?>[
+          <String, Object?>{
+            'pubkey':
+                '22c8b3a6f42e5d0a9b7c3e1f5d8a204c6e9b7a3f1d5c8e0b2a4f6d8c0e1a3b57',
+            'friend': true,
+            'trustP': 0.8,
+            'trustU': 0.12,
+            'reportedR': 3.0,
+            'reportedW': 0.4,
+            'discountedR': 2.2,
+            'discountedW': 0.3,
+          },
+          <String, Object?>{
+            'pubkey': _namelessPubkey,
+            'friend': false,
+            'trustP': 0.3,
+            'trustU': 0.5,
+            'reportedR': 1.0,
+            'reportedW': 2.0,
+            'discountedR': 0.05,
+            'discountedW': 0.4,
+          },
+        ],
+        // own + the two discounted rows - the map's total must be the
+        // sum it claims to decompose (the fused-for-person number the
+        // card shows cannot disagree with the fan-in one layer down).
+        'fusedR': 2.85,
+        'fusedW': 0.9,
+        'fusedP': 0.67,
+        'fusedU': 0.35,
+      },
+    },
+  };
+}
+
+/// A post row with the card-side trust overlay attached: `authorTrust`
+/// rides the flat engagement siblings on the feed row, the trust axis
+/// that wakes the card's "Why this score" entry (post_serializer.dart).
+Map<String, Object?> _withAuthorTrust(Object row, Map<String, Object?> trust) {
+  final Map<String, Object?> copy = Map<String, Object?>.of(
+    row as Map<String, Object?>,
+  );
+  copy['authorTrust'] = trust;
+  return copy;
+}
+
+/// Response overrides any trust-breakdown shot needs.
+///
+/// The two sides of the feature live on two wires: the card reads
+/// `authorTrust` off the post row itself (so the first card carries
+/// one), and the map reads the breakdown op. `profile.get` is ANSWERED
+/// but nameless: one op answers every pubkey, so a canned name would
+/// hang the same person twice on the fan - the 8-hex fallback is what
+/// the network map already photographs as the honest unresolved state.
+Map<String, Map<String, Object?>> _trustBreakdownResponses() {
+  final List<Object> rows = _feedPosts();
+  final Map<String, Object?> first = _withAuthorTrust(
+    rows.first,
+    <String, Object?>{'cultivation': 0.8},
+  );
+  return <String, Map<String, Object?>>{
+    'profile.get': <String, Object?>{'success': true, 'name': ''},
+    'rating.trustBreakdown': _trustBreakdownFixture(),
+    'post.feed': <String, Object?>{
+      'posts': <Object>[first, ...rows.skip(1)],
+    },
+    // The post SCREEN the shot opens through: three reads on mount
+    // (twitter_post_screen.dart's fetch). Uncanned is not an option -
+    // the mock's bare ack throws in sendQuery, the provider layer then
+    // retries for 40s, and the leaked zone error lands on an unrelated
+    // test (this harness's own preamble records that exact trap).
+    'post.get': <String, Object?>{'post': first},
+    'comment.list': <String, Object?>{'comments': <Object>[]},
+    'rating.disputesFor': <String, Object?>{'disputes': <Object>[]},
+  };
+}
+
 Future<void> _pumpFeed(
   WidgetTester tester, {
   Map<String, Object> prefs = const <String, Object>{},
@@ -808,24 +904,29 @@ Future<void> _pumpFeed(
   List<String> follows = const <String>[],
   String profileName = _authorName,
   List<Object>? shelf,
+  Map<String, Map<String, Object?>>? responseOverrides,
 }) async {
   SharedPreferences.setMockInitialValues(<String, Object>{
     // Deterministic shots: English copy regardless of the machine's
-    // system locale.
+    // system locale (Czech shots override through [prefs]).
     'app_locale_preference': 'en',
     ...prefs,
   });
   await tester.binding.setSurfaceSize(const Size(390, 844));
+  final Map<String, Map<String, Object?>> responses = _responses(
+    posts: empty ? <Object>[] : (posts ?? _feedPosts()),
+    notifications: notifications,
+    follows: follows,
+    profileName: profileName,
+    shelf: shelf,
+  );
+  responseOverrides?.forEach((String op, Map<String, Object?> payload) {
+    responses[op] = payload;
+  });
   await pumpLocalizedApp(
     tester,
     const TwitterFeedScreen(),
-    responses: _responses(
-      posts: empty ? <Object>[] : (posts ?? _feedPosts()),
-      notifications: notifications,
-      follows: follows,
-      profileName: profileName,
-      shelf: shelf,
-    ),
+    responses: responses,
     appTheme: true,
     onSend: (EngineRequest request) =>
         sentOps?.add('${request.module}.${request.operation}'),
@@ -2221,6 +2322,143 @@ void main() {
     );
     await _capture(tester, 'diagnostics_cs_320');
     await DiagnosticsStore.instance.reset();
+  });
+
+  testWidgets('trust breakdown sheet: the fan-in behind a post', (
+    tester,
+  ) async {
+    await _pumpFeed(
+      tester,
+      follows: <String>[_authorPubkey],
+      responseOverrides: _trustBreakdownResponses(),
+    );
+
+    // The reader's own route in, three links deep: open the post itself
+    // off the feed, then the author line on the detail screen's card,
+    // then the entry inside the author-trust sheet. The FEED's author
+    // name belongs to the profile route (twitter_feed_screen passes
+    // onTapAuthor; this test's first run learned that by tapping it and
+    // finding no sheet), so the card's own trust sheet - and thereby
+    // this entry - lives on the post detail, the "click on post" of the
+    // feature request.
+    // Tap the post body itself: that is where a reader taps, and it is
+    // the gesture that caught a real bug here (the prose's SelectionArea
+    // used to claim it; post_card_open_tap_test.dart pins the fix).
+    await tester.tap(
+      find.descendant(
+        of: find.byType(TwitterPostCard).first,
+        matching: find.textContaining('First oyster pins'),
+      ),
+    );
+    await _settle(tester);
+    expect(
+      find.byType(TwitterPostScreen),
+      findsOneWidget,
+      reason: 'the feed card must have opened its post screen',
+    );
+    await tester.tap(
+      find
+          .descendant(
+            of: find.byType(TwitterPostCard).first,
+            matching: find.text(_authorName),
+          )
+          .first,
+    );
+    await _settle(tester);
+    expect(
+      find.text('Why this score'),
+      findsOneWidget,
+      reason: 'the card-side author sheet must offer the breakdown entry',
+    );
+    await tester.tap(find.text('Why this score'));
+    await _settle(tester);
+
+    // Assert the map arrived before spending a capture on it, down to
+    // the SENTENCE: title + fused number + the both-voices sentence
+    // separate "sheet open" from "sheet open but still loading" - the
+    // spinner and the map both carry the title.
+    expect(
+      find.text('Why this trust score'),
+      findsOneWidget,
+      reason: 'the breakdown sheet must be open',
+    );
+    expect(
+      find.textContaining(
+        'your own ratings and reported voices together give 0.67',
+      ),
+      findsOneWidget,
+      reason: 'the map must be data, not the loading spinner',
+    );
+    expect(
+      tester.takeException(),
+      isNull,
+      reason: 'the fan-in map must lay out at phone width',
+    );
+    await _capture(tester, 'trust_breakdown_sheet');
+
+    // The narrowest checked width: the tag chips, the node column widths
+    // and the sentence all earn review at 280, where no English word
+    // wraps the way it did at 390.
+    await tester.binding.setSurfaceSize(const Size(280, 600));
+    await _settle(tester);
+    expect(
+      tester.takeException(),
+      isNull,
+      reason: 'the fan-in map must lay out at the narrowest width',
+    );
+    await _capture(tester, 'trust_breakdown_sheet_280');
+  });
+
+  testWidgets('trust breakdown sheet in Czech', (tester) async {
+    // Own mount, same rule as every locale shot here (see 'profile in
+    // Czech'): the borrowed identity above and the boot-locale re-pump do
+    // not mix inside one binding.
+    await _pumpFeed(
+      tester,
+      prefs: <String, Object>{'app_locale_preference': 'cs'},
+      follows: <String>[_authorPubkey],
+      responseOverrides: _trustBreakdownResponses(),
+    );
+    // Same honest body tap as the English route above.
+    await tester.tap(
+      find.descendant(
+        of: find.byType(TwitterPostCard).first,
+        matching: find.textContaining('First oyster pins'),
+      ),
+    );
+    await _settle(tester);
+    expect(find.byType(TwitterPostScreen), findsOneWidget);
+    await tester.tap(
+      find
+          .descendant(
+            of: find.byType(TwitterPostCard).first,
+            matching: find.text(_authorName),
+          )
+          .first,
+    );
+    await _settle(tester);
+    await tester.tap(find.text('Proč tohle skóre'));
+    await _settle(tester);
+    expect(
+      find.text('Proč tohle skóre důvěry'),
+      findsOneWidget,
+      reason:
+          'the Czech sheet must be open - an English finder here would '
+          'match nothing and photograph the author sheet instead',
+    );
+    expect(
+      find.textContaining('dohromady 0.67'),
+      findsOneWidget,
+      reason: 'the Czech map must be data, not the loading spinner',
+    );
+    expect(
+      tester.takeException(),
+      isNull,
+      reason:
+          'the Czech sentence and the Czech "nejisté" word must not '
+          'overflow the map chrome at 390',
+    );
+    await _capture(tester, 'trust_breakdown_sheet_cs');
   });
 
   testWidgets('render-error surface: the state a thrown widget leaves', (

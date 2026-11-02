@@ -26,3 +26,9 @@ other profiles), and the feed filter's trust axis ranks nothing.
   Reputation-tab cards (other: viewer trust; own: friends' trust in
   me), TagChip expertise numbers, feed filter trust axis live,
   expertiseProvider invalidation after rating.
+- [02-trust-breakdown-map](issues/02-trust-breakdown-map.md) — done
+  2026-11-02: "Why this trust score" - wot.ExplainScore +
+  rating.trustBreakdown (exact fan-in split), TrustBreakdownSheet with
+  the you→peers→author map off the post card's author sheet; fixed the
+  graphview relayout-wipe trap, the SelectionArea eats-the-open-tap
+  card bug, and the fit-on-open stale-transform clip along the way.

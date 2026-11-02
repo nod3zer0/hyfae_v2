@@ -666,6 +666,118 @@
   "@authorTrustViewProfile": {
     "description": "Button in the author trust sheet that opens the author's profile screen."
   },
+  "trustBreakdownWhyEntry": "Why this score",
+  "@trustBreakdownWhyEntry": {
+    "description": "Button in the author trust sheet that opens the trust-breakdown fan-in map."
+  },
+  "trustBreakdownTitle": "Why this trust score",
+  "@trustBreakdownTitle": {
+    "description": "Title of the trust-breakdown sheet."
+  },
+  "trustBreakdownNoEvidence": "Nothing to explain under #{tag} yet - you have not rated {author}, and nobody you trust has reported about them.",
+  "@trustBreakdownNoEvidence": {
+    "description": "Honest absent state of the trust-breakdown sheet when neither the viewer nor any trusted peer speaks under the tag.",
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      },
+      "author": {
+        "type": "String"
+      }
+    }
+  },
+  "trustBreakdownOwnOnly": "Under #{tag}, this score is your own ratings of {author}, nothing else.",
+  "@trustBreakdownOwnOnly": {
+    "description": "Sentence above the trust-breakdown map when only the viewer's own ratings carry the score.",
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      },
+      "author": {
+        "type": "String"
+      }
+    }
+  },
+  "trustBreakdownPeersOnly": "Under #{tag}, this score is built only from people you trust - you have not rated {author} directly.",
+  "@trustBreakdownPeersOnly": {
+    "description": "Sentence above the trust-breakdown map when only discounted peer reports carry the score.",
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      },
+      "author": {
+        "type": "String"
+      }
+    }
+  },
+  "trustBreakdownBothCertain": "Under #{tag}, your own ratings and reported voices together give {score}.",
+  "@trustBreakdownBothCertain": {
+    "description": "Sentence above the trust-breakdown map when both sides speak and the pot is thick enough to read as settled.",
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      },
+      "score": {
+        "type": "String"
+      }
+    }
+  },
+  "trustBreakdownBothUncertain": "Under #{tag}, your own ratings and reported voices together give {score} - still uncertain, the pot is thin.",
+  "@trustBreakdownBothUncertain": {
+    "description": "Sentence above the trust-breakdown map when both sides speak but the fused uncertainty is still high.",
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      },
+      "score": {
+        "type": "String"
+      }
+    }
+  },
+  "trustBreakdownHowItWorks": "Your trust in a person decides how much of their view reaches the score. Edge width is weight - a voice you barely trust arrives thin.",
+  "@trustBreakdownHowItWorks": {
+    "description": "Explainer caption under the trust-breakdown map: what decides a voice's weight and how to read edge width."
+  },
+  "trustBreakdownError": "The breakdown could not be loaded.",
+  "@trustBreakdownError": {
+    "description": "Load error inside the trust-breakdown sheet, shown with a retry affordance."
+  },
+  "trustBreakdownUncertain": "uncertain",
+  "@trustBreakdownUncertain": {
+    "description": "Word carried next to the score badge on the trust-breakdown map when the fused uncertainty is still high - text, never color alone."
+  },
+  "trustBreakdownLegendTooltip": "How to read the map",
+  "@trustBreakdownLegendTooltip": {
+    "description": "Tooltip of the trust-breakdown sheet's legend button."
+  },
+  "trustBreakdownLegendTitle": "Reading the map",
+  "@trustBreakdownLegendTitle": {
+    "description": "Title of the trust-breakdown map's legend sheet."
+  },
+  "trustBreakdownLegendYouRow": "you - your trust starts here and flows right",
+  "@trustBreakdownLegendYouRow": {
+    "description": "Legend row explaining the viewer node of the trust-breakdown map."
+  },
+  "trustBreakdownLegendTrustEdgeRow": "the weight you give this person - wider means you trust them more",
+  "@trustBreakdownLegendTrustEdgeRow": {
+    "description": "Legend row explaining the amber you-to-person edge width."
+  },
+  "trustBreakdownLegendSupportRow": "their supportive report, arriving at the weight you gave it",
+  "@trustBreakdownLegendSupportRow": {
+    "description": "Legend row explaining the positive person-to-author edge."
+  },
+  "trustBreakdownLegendDistrustRow": "their negative report, arriving at the weight you gave it",
+  "@trustBreakdownLegendDistrustRow": {
+    "description": "Legend row explaining the negative person-to-author edge."
+  },
+  "trustBreakdownLegendMutedRow": "a voice your trust nearly muted - it reached you, at almost no weight",
+  "@trustBreakdownLegendMutedRow": {
+    "description": "Legend row explaining the hairline gray person-to-author edge (near-zero discounted mass)."
+  },
+  "trustBreakdownLegendOwnRow": "your own ratings, reaching the score directly",
+  "@trustBreakdownLegendOwnRow": {
+    "description": "Legend row explaining the direct you-to-author edge."
+  },
   "moderationReportPerson": "Report person",
   "@moderationReportPerson": {
     "description": "Title of the person-variant report sheet (block-and-report ticket 02)."

@@ -26,6 +26,7 @@ import '../../../shared/widgets/improve_sheet.dart';
 import '../../../shared/widgets/relative_timestamp.dart';
 import 'moderation_sheet.dart';
 import 'tag_repair_sheet.dart';
+import '../../trust/trust_breakdown_sheet.dart';
 import '../../../shared/widgets/avatar_widget.dart';
 import '../../../shared/widgets/compass_grid.dart';
 import '../../../shared/widgets/content_rating_mixin.dart';
@@ -548,7 +549,9 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                               Flexible(
                                 child: Text(
                                   widget.post.author.nickname ?? 'anon',
-                                  style: HyfaeText.heading.copyWith(height: 1.2),
+                                  style: HyfaeText.heading.copyWith(
+                                    height: 1.2,
+                                  ),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                 ),
@@ -694,12 +697,19 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
             ],
 
             // Post text — selectable so a span can be anchored a
-            // community note to (sketch-gaps ticket 01); the tap-to-
-            // open gesture stays on the card's InkWell, the
-            // SelectionArea only owns the selection toolbar. Hidden
-            // behind a reveal when an applied spam label carries the
-            // hide effect (wayfinder ticket 02), never removed — the
-            // reveal is one tap away. Blurred for nsfw until tapped.
+            // community note to (sketch-gaps ticket 01). Hidden behind a
+            // reveal when an applied spam label carries the hide effect
+            // (wayfinder ticket 02), never removed — the reveal is one
+            // tap away. Blurred for nsfw until tapped.
+            //
+            // But the SelectionArea claims single taps that land ON the
+            // glyphs, so a reader tapping the post body got nothing —
+            // the card's InkWell never saw it (probed in both bindings:
+            // prose tap opened=0, margin tap opened=1). The open gesture
+            // therefore wraps the prose explicitly, innermost in the
+            // arena; long-press and drag selection stay with the
+            // SelectableRegion, which a bare onTap detector never
+            // contests.
             if (spamHidden != null)
               _HiddenPostReveal(
                 flagCount: spamHidden.flagCount,
@@ -749,7 +759,14 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                           child: Text(display.content, style: HyfaeText.body),
                         ),
                       )
-                    : _buildProse(),
+                    : GestureDetector(
+                        // Explicit, innermost-in-arena open tap — see the
+                        // comment above. Null onOpen leaves no recognizer,
+                        // so embedded quote cards keep their old tap life.
+                        behavior: HitTestBehavior.opaque,
+                        onTap: widget.onOpen,
+                        child: _buildProse(),
+                      ),
               ),
 
             // Community notes on this post (sketch-gaps ticket 01):
@@ -1394,7 +1411,15 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      builder: (context) => _AuthorTrustSheet(author: widget.post.author),
+      builder: (context) => _AuthorTrustSheet(
+        author: widget.post.author,
+        // The axes the wire already carries per tag (Post.authorTrustPerTag)
+        // - the breakdown sheet reruns the explain for whichever the
+        // reader picks. Empty means the entry hides: there is no number
+        // anywhere to explain, and a button that opens "nothing to
+        // explain" on every axis would be an affordance that lies.
+        trustTags: widget.post.authorTrustPerTag.keys.toList()..sort(),
+      ),
     );
   }
 }
@@ -1746,9 +1771,14 @@ class _PlaneResolvedMediaState extends ConsumerState<_PlaneResolvedMedia> {
 }
 
 class _AuthorTrustSheet extends StatelessWidget {
-  const _AuthorTrustSheet({required this.author});
+  const _AuthorTrustSheet({required this.author, required this.trustTags});
 
   final Profile author;
+
+  /// The per-tag axes the post's engagement payload carried, sorted -
+  /// the "Why this score" entry opens the fan-in map for these, and
+  /// stays hidden when there is no axis to explain.
+  final List<String> trustTags;
 
   @override
   Widget build(BuildContext context) {
@@ -1833,6 +1863,23 @@ class _AuthorTrustSheet extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 16),
+            if (trustTags.isNotEmpty)
+              OutlinedButton.icon(
+                onPressed: () {
+                  Navigator.pop(context);
+                  // Same navigator as the profile tap below uses: the
+                  // sheet's own route is popped, but the context reaches
+                  // the root navigator the new modal mounts onto.
+                  showTrustBreakdownSheet(
+                    context,
+                    author: author,
+                    tags: trustTags,
+                  );
+                },
+                icon: const Icon(Icons.account_tree_outlined, size: 18),
+                label: Text(l10n.trustBreakdownWhyEntry),
+              ),
+            if (trustTags.isNotEmpty) const SizedBox(height: 8),
             FilledButton.icon(
               onPressed: () {
                 Navigator.pop(context);

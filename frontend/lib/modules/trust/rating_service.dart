@@ -55,10 +55,7 @@ class RatingHistoryItem {
 /// attributed agreements list stays the primary surface, and this
 /// badge explains itself against it.
 class FriendSplit {
-  const FriendSplit({
-    required this.state,
-    required this.dissentersApproving,
-  });
+  const FriendSplit({required this.state, required this.dissentersApproving});
 
   factory FriendSplit.fromJson(Map<String, Object?> json) {
     return FriendSplit(
@@ -85,6 +82,109 @@ class FriendSplit {
   /// weight. Named here means the copy may count them, not that the
   /// widget should resolve their profiles.
   final List<String> dissentersApproving;
+}
+
+/// One reporting peer's row of the trust-breakdown fan-in
+/// (rating.trustBreakdown): `trustP` with `trustU` is the viewer's
+/// decayed trust IN the peer under this tag (the discount weight and
+/// its uncertainty, the same numbers the map's "how loudly do you hear
+/// them" edge is drawn from), the reported pair is the evidence the
+/// peer's trust share actually carried, and the discounted pair is the
+/// part that reached the fused total. Rows arrive pre-ordered by
+/// discounted mass, per the engine. A row with a zero discounted mass
+/// is real news the map must show rather than hide: the peer spoke,
+/// and thin trust muted them out of the pot.
+class TrustBreakdownPeer {
+  const TrustBreakdownPeer({
+    required this.pubkey,
+    required this.friend,
+    required this.trustP,
+    required this.trustU,
+    required this.reportedR,
+    required this.reportedW,
+    required this.discountedR,
+    required this.discountedW,
+  });
+
+  factory TrustBreakdownPeer.fromJson(Map<String, Object?> json) {
+    return TrustBreakdownPeer(
+      pubkey: json['pubkey']?.toString() ?? '',
+      friend: json['friend'] == true,
+      trustP: (json['trustP'] as num?)?.toDouble() ?? 0,
+      trustU: (json['trustU'] as num?)?.toDouble() ?? 0,
+      reportedR: (json['reportedR'] as num?)?.toDouble() ?? 0,
+      reportedW: (json['reportedW'] as num?)?.toDouble() ?? 0,
+      discountedR: (json['discountedR'] as num?)?.toDouble() ?? 0,
+      discountedW: (json['discountedW'] as num?)?.toDouble() ?? 0,
+    );
+  }
+
+  final String pubkey;
+  final bool friend;
+  final double trustP;
+  final double trustU;
+  final double reportedR;
+  final double reportedW;
+  final double discountedR;
+  final double discountedW;
+
+  /// The mass this row placed into the pot - the width its
+  /// contribution edge is drawn at. Zero is honest (see the class
+  /// doc), and projection sign tells support from distrust.
+  double get discountedMass => discountedR + discountedW;
+}
+
+/// One tag's fully decomposed position at the author (the map the
+/// sheet draws). `explained == false` is honest absence - neither
+/// side speaks under this tag - and the UI renders a sentence, never
+/// a zero badge. ownR/ownW at mass 0 is the same absence one level
+/// down: only peers speak, or (peers empty) only self does. `fusedP`
+/// is the pair trustForPerson reports for the same (person, tag),
+/// because the op recalculates before answering - the sheet's total
+/// and the post card's number cannot drift one day apart.
+class TrustBreakdownTag {
+  const TrustBreakdownTag({
+    required this.explained,
+    required this.ownR,
+    required this.ownW,
+    required this.peers,
+    required this.fusedR,
+    required this.fusedW,
+    required this.fusedP,
+    required this.fusedU,
+  });
+
+  factory TrustBreakdownTag.fromJson(Map<String, Object?> json) {
+    final Object? rawPeers = json['peers'];
+    return TrustBreakdownTag(
+      explained: json['explained'] == true,
+      ownR: (json['ownR'] as num?)?.toDouble() ?? 0,
+      ownW: (json['ownW'] as num?)?.toDouble() ?? 0,
+      peers: rawPeers is List
+          ? rawPeers
+                .whereType<Map>()
+                .map(
+                  (m) => TrustBreakdownPeer.fromJson(m.cast<String, Object?>()),
+                )
+                .toList(growable: false)
+          : const <TrustBreakdownPeer>[],
+      fusedR: (json['fusedR'] as num?)?.toDouble() ?? 0,
+      fusedW: (json['fusedW'] as num?)?.toDouble() ?? 0,
+      fusedP: (json['fusedP'] as num?)?.toDouble() ?? 0,
+      fusedU: (json['fusedU'] as num?)?.toDouble() ?? 0,
+    );
+  }
+
+  final bool explained;
+  final double ownR;
+  final double ownW;
+  final List<TrustBreakdownPeer> peers;
+  final double fusedR;
+  final double fusedW;
+  final double fusedP;
+  final double fusedU;
+
+  double get ownMass => ownR + ownW;
 }
 
 /// Service for the v3 rating module's post-centric operations.
@@ -228,5 +328,36 @@ class RatingService {
           );
         })
         .toList(growable: false);
+  }
+
+  /// The fan-in behind one person's fused trust, per tag
+  /// (rating.trustBreakdown): the map the trust-breakdown sheet draws.
+  /// Tags with nothing to explain come back with `explained == false`
+  /// (an honest absent, never an error) - and a tag absent from the
+  /// map at all is the same state, flattened by the caller into one
+  /// "nothing under this tag" sentence.
+  static Future<Map<String, TrustBreakdownTag>> trustBreakdown({
+    required HyfaeEngine engine,
+    required String person,
+    required List<String> tags,
+  }) async {
+    if (tags.isEmpty) return const <String, TrustBreakdownTag>{};
+    final Map<String, Object?> payload = await EngineHelper.sendQuery(
+      engine: engine,
+      module: BackendEndpoints.ratingModule,
+      operation: BackendEndpoints.ratingTrustBreakdown,
+      payload: <String, Object?>{'person': person, 'tags': tags},
+    );
+    final Object? raw = payload['tags'];
+    if (raw is! Map) return const <String, TrustBreakdownTag>{};
+    final Map<String, TrustBreakdownTag> out = <String, TrustBreakdownTag>{};
+    raw.forEach((key, value) {
+      if (value is Map) {
+        out[key.toString()] = TrustBreakdownTag.fromJson(
+          value.cast<String, Object?>(),
+        );
+      }
+    });
+    return out;
   }
 }
