@@ -2,6 +2,7 @@
 libhyfae.so
 libhyfae.h
 /hyfae_ffi
+/llmbridge
 
 # runtime database files
 *.db
