@@ -187,7 +187,13 @@ type simCatchup struct {
 // events, and the WSS publish path refuses unsigned ones — without a
 // signer this node's fetches never leave the process and its answers
 // never reach a requester.
-func standSimCatchup(ingest *simIngest, stack *relayStack, store repository.Store, self string, signer network.SignerOfEvents, cfg *Config) (*simCatchup, error) {
+// state is the persona's coordination recorder, built by the caller
+// BEFORE the engine boots (the rendezvous module's boot legs publish
+// inside engine.New and must count too — ticket 07's milestone finding):
+// the fulfiller and backfill count into the same accounting, and it is
+// the struct appendNetState exports, so a run reads one number set for
+// the whole persona.
+func standSimCatchup(ingest *simIngest, stack *relayStack, store repository.Store, self string, signer network.SignerOfEvents, cfg *Config, state *network.NetState) (*simCatchup, error) {
 	source := network.NewMultiSource(repobridge.New(store), ingest.cache)
 	selfContact := social.Contact{Node: social.NewNode(self, "")}
 
@@ -227,12 +233,11 @@ func standSimCatchup(ingest *simIngest, stack *relayStack, store repository.Stor
 		_ = b.Stop()
 		return nil, fmt.Errorf("hyfsim: persona %s: start wantlist subscriber: %w", self[:8], err)
 	}
-	// The snapshot this persona exports (ticket 08). Built over the same
-	// view/conn the two legs use, and pointed at the backfill, so one read
+	// The recorder arrived pre-built (see the signature's doc): point
+	// the two legs at it and point it at the backfill, so one read
 	// answers "what is this node reading, serving and waiting for" — the
 	// figures the run asserts on are these fields, not a recount of
 	// events.jsonl.
-	state := network.NewNetState(stack.view, stack.conn)
 	b.SetCoordRecorder(state)
 	ful.SetCoordRecorder(state)
 	state.SetBackfill(b)

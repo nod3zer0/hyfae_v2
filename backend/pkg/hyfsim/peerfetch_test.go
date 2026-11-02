@@ -282,3 +282,55 @@ func TestPeerCapabilityFabricDiscovery(t *testing.T) {
 		t.Fatal("AnnouncedPeers finds no mira in ivo's view — the fetch side does not read the discovery the view recorded")
 	}
 }
+
+// TestPeerCapabilityFabricDiscoveryWasCounted is the recorder half of
+// the discovery above (relays-as-trackers ticket 07, milestone-run
+// finding 2026-11-02): the wire proves emission, this read proves the
+// emission was COUNTED into the persona's own exported snapshot. The
+// first run of ticket 07's milestone world read peers in every address
+// book while counters.emitted.peerCapabilities sat at zero for every
+// persona — the sim's composition root never installed the recorder
+// the FFI root's wire_coordination.go installs, so rendezvous legs
+// counted into the nil-safe zero. An assertion that recounts hub
+// traffic instead of reading the counter would pin the traffic, not
+// the instrument; the milestone reads netstate.jsonl, so this pins
+// netstate.jsonl.
+func TestPeerCapabilityFabricDiscoveryWasCounted(t *testing.T) {
+	cfg := &Config{
+		Net:    "relay",
+		Relays: 1,
+		Personas: []PersonaConfig{
+			{Name: "mira", Card: "announcing node", PeerPlane: true},
+			{Name: "ivo", Card: "announcing node", PeerPlane: true},
+		},
+	}
+	w, err := NewWorld(cfg, t.TempDir())
+	if err != nil {
+		t.Fatalf("NewWorld: %v", err)
+	}
+	defer w.Shutdown()
+
+	mira, ivo := w.Persona("mira"), w.Persona("ivo")
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		_, miraKnown := ivo.stack.view.PeerCapabilityOf(mira.Pubkey())
+		_, ivoKnown := mira.stack.view.PeerCapabilityOf(ivo.Pubkey())
+		if (miraKnown && ivoKnown) || time.Now().After(deadline) {
+			if !miraKnown || !ivoKnown {
+				t.Fatalf("discovery incomplete after deadline: ivo-knows-mira=%v mira-knows-ivo=%v", miraKnown, ivoKnown)
+			}
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+
+	for _, p := range []*Persona{mira, ivo} {
+		if p.netState == nil {
+			t.Fatalf("%s stands no recorder — the catchup install regressed before the module's did", p.Name)
+		}
+		snap := p.netState.Snapshot(context.Background())
+		if snap.Counters.Emitted.PeerCapabilities == 0 {
+			t.Fatalf("%s was discovered by her peer but her own snapshot counts zero capability editions — the recorder install ticket 07 added regressed", p.Name)
+		}
+	}
+}

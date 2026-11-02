@@ -261,24 +261,50 @@ func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork
 	// (prebuild, hand the registry entry's New the same pointer).
 	// Fake mode keeps the stock registry instance: nothing hooks it.
 	var followMod *follow.Follow
+	// The rendezvous instance is prebuilt for every relay-fabric persona
+	// (the same override pattern follow uses), not only for peerPlane
+	// ones: its relay-list publish leg counts through a recorder the
+	// catchup installs below, which is the FFI root's
+	// wire_coordination.go SetCoordRecorder parity. The first milestone
+	// world run (relays-as-trackers ticket 07, 2026-11-02) read
+	// indexing.hyfaePeers live for every persona while
+	// counters.emitted.peerCapabilities sat at zero — ingestion the view
+	// could see, emission the recorder never saw, exactly the
+	// two-accountings drift the shared snapshot exists to forbid. The
+	// sim's composition root owes the module the same install the app
+	// root performs. The recorder itself is built below, ahead of
+	// engine.New, so the module's boot editions count too.
+	var rendezvousMod *rendezvous.Rendezvous
+	var netState *network.NetState
 	if stack != nil {
 		followMod = &follow.Follow{}
 		fInfo := modules["follow"]
 		fInfo.New = func() module.Module { return followMod }
 		modules["follow"] = fInfo
 
+		rendezvousMod = &rendezvous.Rendezvous{}
 		// A persona flagged PeerPlane announces itself before anything
-		// else can: the prebuild-and-override pattern, same as follow,
-		// so the module's boot relay-list leg runs with the switch
-		// already installed — the same call the FFI root makes on its
-		// own instance at engine.go's startWebrtcTier call site.
+		// else can: the prebuild hands the registry entry's New the same
+		// pointer, so the module's boot relay-list leg runs with the
+		// switch already installed — the same call the FFI root makes on
+		// its own instance at engine.go's startWebrtcTier call site.
 		if cfg.Personas[idx].PeerPlane {
-			rendezvousMod := &rendezvous.Rendezvous{}
 			rendezvousMod.SetPeerPlaneEnabled(func() bool { return true })
-			rInfo := modules["rendezvous"]
-			rInfo.New = func() module.Module { return rendezvousMod }
-			modules["rendezvous"] = rInfo
 		}
+		rInfo := modules["rendezvous"]
+		rInfo.New = func() module.Module { return rendezvousMod }
+		modules["rendezvous"] = rInfo
+
+		// The coordination recorder must exist BEFORE engine.New: the
+		// rendezvous boot legs publish inside module start, so a
+		// post-boot install counts nothing of the boot edition — which
+		// is exactly how the first milestone run (ticket 07, 2026-11-02)
+		// read live address books next to zero capability emissions.
+		// The catchup adopts this same state below (its fulfiller and
+		// backfill count into it too), so the whole persona reads one
+		// accounting, the FFI root's wire_coordination.go parity.
+		netState = network.NewNetState(stack.view, stack.conn)
+		rendezvousMod.SetCoordRecorder(netState)
 	}
 
 	mediaMod := &media.Media{}
@@ -334,12 +360,11 @@ func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork
 	// stack's conn/queue, so they stand after the pump and stop before
 	// it — no sweep mid-query when the subscriptions go away.
 	var stopNet func()
-	var netState *network.NetState
 	var catchup *simCatchup
 	if stack != nil {
 		ingest, pumpStop := startSimPump(eng, stack, followMod, id.Signer.Pubkey())
 		if !cfg.NoBackfill {
-			catchup, err = standSimCatchup(ingest, stack, store, id.Signer.Pubkey(), id.Signer, cfg)
+			catchup, err = standSimCatchup(ingest, stack, store, id.Signer.Pubkey(), id.Signer, cfg, netState)
 			if err != nil {
 				pumpStop()
 				stack.stop()
@@ -349,7 +374,14 @@ func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork
 			}
 		}
 		if catchup != nil {
+			// The catchup adopts the pre-engine state, so the exported
+			// counters and the rendezvous legs' are one accounting.
 			netState = catchup.netState
+		} else {
+			// No catchup legs stood (--no-backfill): keep the ticket-08
+			// contract that such a persona exports nothing rather than a
+			// partial, rendezvous-only snapshot.
+			netState = nil
 		}
 		stopNet = func() {
 			if catchup != nil {

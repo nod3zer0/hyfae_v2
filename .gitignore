@@ -32,5 +32,8 @@ backend/runs/**/events.jsonl
 # trips jj's snapshot size cap on every status.
 backend/hyfsim
 
+# llmbridge build artifact (go build -o llmbridge ./cmd/llmbridge) - regenerable
+backend/llmbridge
+
 # make testbuild output (ticket 09): stamped artifacts, regenerated per tree.
 /dist/
