@@ -89,3 +89,18 @@ Future<String?> readLegacyMnemonic() async {
 
 bool? lastBootKeyPersisted(String pubkey) =>
     hyfaeWorkerBridge?.keyPersistedFor(pubkey.toJS)?.toDart;
+
+/// The web tier's answer to the one-tap demo: not offered. The wasm engine
+/// the bridge loads is the same Go code, but the seed seam is native-only for
+/// now (demo-account ticket 04's scope: the row a browser shows would have
+/// to route through the worker, and a scripted showcase is the one account
+/// a browser that already has accounts does not need). Absent rather than
+/// disabled, the rule the extension's row and the keep-signed-in box follow:
+/// a row that cannot run is a promise, not an affordance.
+Future<bool> demoAccountAvailable() async => false;
+
+/// Never called - [demoAccountAvailable] already said the row is absent on
+/// this tier, so there is no tap that could reach here. Null rather than a
+/// failure outcome, so the shape it shares with the native tier stays "no
+/// seam" rather than "a seam that refuses".
+Future<DemoSeedOutcome?> seedDemoAccount({bool force = false}) async => null;

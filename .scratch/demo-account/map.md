@@ -43,3 +43,12 @@ One-tap seeded showcase account. Spec: `spec.md`.
   silently unfollow, fixed by monotonic commit stamps (own change in
   the stack, regression test mutation-checked). demoseed 25×-loop
   green after the fix.
+- 2026-11-03: ticket 04 resolved — the picker's demo row end-to-end:
+  defensive hy_demo_seed lookup, seam variables (native asks the
+  library, web not offered), AccountSlot.isDemo on the mode literal,
+  seed-then-boot with the public passphrase, listed-demo tap boots
+  directly (marker-slot shape), long-press reset behind a red confirm,
+  failure sentence without a boot. Five widget tests, neighbors and
+  both doctrine guards green; one unrelated keyring flake in the full
+  suite (green in isolation). Manual flutter-run click-through still
+  owed — needs a device with a real .so.

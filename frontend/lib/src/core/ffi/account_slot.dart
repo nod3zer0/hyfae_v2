@@ -1,5 +1,23 @@
 import 'dart:convert';
 
+/// What a demo seed run answered: the account it created, or the sentence
+/// for why it did not. The pubkey is the boot selector on success; the error
+/// is the engine's own prose (a developer's string, logged rather than
+/// shown - the reader gets the gate's localized sentence). Lives beside
+/// [AccountSlot] because both tiers' seam bodies parse the same wire answer
+/// into it, and neither may import the seam that selects them.
+class DemoSeedOutcome {
+  const DemoSeedOutcome.ok({required this.pubkey}) : error = null;
+
+  const DemoSeedOutcome.failed(this.error) : pubkey = null;
+
+  /// The demo account's full hex pubkey, on success.
+  final String? pubkey;
+
+  /// The engine's error prose, on failure.
+  final String? error;
+}
+
 /// One account this device holds, as the locked account picker may know it
 /// (multi-account tickets 02-04).
 ///
@@ -22,9 +40,11 @@ class AccountSlot {
   /// tapped, and the one fact a record must never be wrong about.
   final String pubkey;
 
-  /// `"local"` (this device holds the sealed key) or `"extension"` (a marker
-  /// slot: a browser extension signs, and this device holds nothing). Anything
-  /// else is treated as local, the custody the envelope check can enforce.
+  /// `"local"` (this device holds the sealed key), `"demo"` (the one-tap
+  /// seeded showcase account: local custody under a public passphrase), or
+  /// `"extension"` (a marker slot: a browser extension signs, and this device
+  /// holds nothing). Anything else is treated as local, the custody the
+  /// envelope check can enforce.
   final String mode;
 
   /// The record's eight-char slot key, when the tier supplied one (both do).
@@ -43,6 +63,12 @@ class AccountSlot {
   final String? avatarUrl;
 
   bool get isExtension => mode == 'extension';
+
+  /// The seeded demo account. Detected on the mode literal the engine wrote,
+  /// never on the display name: a display name is a published profile field
+  /// any account can claim, and "reset the demo" offered on a stranger's
+  /// row because they called themselves Demo would delete the wrong slot.
+  bool get isDemo => mode == 'demo';
 
   String get pubkey8OrDerived =>
       pubkey8.isNotEmpty ? pubkey8 : pubkey.substring(0, 8);

@@ -10,6 +10,8 @@
 // Returning quietly is accurate on both counts, which is what the seam's
 // doc comments promise; it is not a swallowed write.
 
+import 'dart:convert';
+
 import 'package:path_provider/path_provider.dart';
 
 import 'package:frontend/src/core/ffi/account_slot.dart';
@@ -70,5 +72,55 @@ Future<List<AccountSlot>> listAccountSlots() async {
     // the listing) is "no list", and the gate falls back to today's bare
     // passphrase form instead of inheriting a storage problem.
     return const <AccountSlot>[];
+  }
+}
+
+/// The native tier's demo availability is the library's own answer: does
+/// the loaded `.so` export `hy_demo_seed`? False under `flutter test` (no
+/// library to open), which is the row simply not appearing there - the
+/// widget tests that stage it assign over the seam variable instead.
+Future<bool> demoAccountAvailable() async {
+  try {
+    final HyfaeBindings bindings = HyfaeBindings(
+      const HyfaeLibraryLoader().load(),
+    );
+    return bindings.demoSeedOffered;
+  } on Object {
+    return false;
+  }
+}
+
+/// The native tier's seed: the engine library itself, over the same
+/// documents directory the listing reads. The directory resolves first for
+/// the same reason it does in [listAccountSlots] - under `flutter test` the
+/// platform channel never answers, so a test that forgets to override this
+/// seam variable hangs here rather than somewhere the FFI gets blamed for.
+Future<DemoSeedOutcome?> seedDemoAccount({bool force = false}) async {
+  try {
+    final dir = await getApplicationDocumentsDirectory();
+    final HyfaeBindings bindings = HyfaeBindings(
+      const HyfaeLibraryLoader().load(),
+    );
+    final String? json = bindings.demoSeed(
+      jsonEncode(<String, Object?>{'dataDir': dir.path, 'force': force}),
+    );
+    // A library from before the symbol: the availability check already
+    // hides the row, so this is unreachable rather than a refusal - but a
+    // null here is still the honest "this tier cannot", never a failure
+    // sentence the reader could act on.
+    if (json == null) return null;
+    final Object? decoded = jsonDecode(json);
+    if (decoded is! Map) {
+      return const DemoSeedOutcome.failed('unreadable seed answer');
+    }
+    final Map<String, Object?> answer = decoded.cast<String, Object?>();
+    if (answer['ok'] == true) {
+      return DemoSeedOutcome.ok(pubkey: (answer['pubkey'] as String?) ?? '');
+    }
+    return DemoSeedOutcome.failed(
+      (answer['error'] as String?) ?? 'seed refused without a reason',
+    );
+  } on Object {
+    return const DemoSeedOutcome.failed('the seed call itself failed');
   }
 }

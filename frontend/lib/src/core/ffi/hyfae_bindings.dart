@@ -30,6 +30,10 @@ typedef _HyLastErrorJsonDart = Pointer<Utf8> Function();
 typedef _HySlotsJsonNative = Pointer<Utf8> Function(Pointer<Utf8>);
 typedef _HySlotsJsonDart = Pointer<Utf8> Function(Pointer<Utf8>);
 
+// ── one-tap demo account (demo-account ticket 03) ─────────────────────────────
+typedef _HyDemoSeedNative = Pointer<Utf8> Function(Pointer<Utf8>);
+typedef _HyDemoSeedDart = Pointer<Utf8> Function(Pointer<Utf8>);
+
 // ── free ──────────────────────────────────────────────────────────────────────
 typedef _HyFreeStringNative = Void Function(Pointer<Utf8>);
 typedef _HyFreeStringDart = void Function(Pointer<Utf8>);
@@ -60,7 +64,8 @@ class HyfaeBindings {
         'hy_shutdown',
       ),
       _hyLastErrorJson = _lookupLastErrorJson(library),
-      _hySlotsJson = _lookupSlotsJson(library);
+      _hySlotsJson = _lookupSlotsJson(library),
+      _hyDemoSeed = _lookupDemoSeed(library);
 
   final _HyInitDart _hyInit;
   final _HySendJsonDart _hySendJson;
@@ -101,6 +106,22 @@ class HyfaeBindings {
     try {
       return library.lookupFunction<_HySlotsJsonNative, _HySlotsJsonDart>(
         'hy_slots_json',
+      );
+    } on Object {
+      return null;
+    }
+  }
+
+  /// Null when the loaded library predates the demo seed (a build from before
+  /// demo-account ticket 03). Same defensive lookup as [_hyLastErrorJson]:
+  /// the row the seam offers is hidden rather than the engine load failing,
+  /// so an older `.so` keeps every account surface it already had.
+  final _HyDemoSeedDart? _hyDemoSeed;
+
+  static _HyDemoSeedDart? _lookupDemoSeed(DynamicLibrary library) {
+    try {
+      return library.lookupFunction<_HyDemoSeedNative, _HyDemoSeedDart>(
+        'hy_demo_seed',
       );
     } on Object {
       return null;
@@ -164,6 +185,34 @@ class HyfaeBindings {
     final _HySlotsJsonDart? fn = _hySlotsJson;
     if (fn == null) return null;
     final Pointer<Utf8> arg = dataDir.toNativeUtf8();
+    try {
+      final Pointer<Utf8> ptr = fn(arg);
+      if (ptr == nullptr) return null;
+      try {
+        return ptr.toDartString();
+      } finally {
+        _hyFreeString(ptr);
+      }
+    } finally {
+      malloc.free(arg);
+    }
+  }
+
+  /// Whether this library can seed the one-tap demo account at all: false
+  /// on a build from before the symbol, which is the picker's cue to hide
+  /// the demo row rather than offer a verb this library cannot perform.
+  bool get demoSeedOffered => _hyDemoSeed != null;
+
+  /// Seeds (or, with force, re-seeds) the scripted demo account, as the
+  /// engine's own JSON (`{"ok": true, "pubkey": …}` or `{"error": "…"}`), or
+  /// null when this library predates the symbol. Free-standing like
+  /// [slotsJson]: the seed runs while the device is locked, so there is no
+  /// engine to send this through. Copies to a Dart String and releases the C
+  /// string here, so callers cannot leak the one allocation.
+  String? demoSeed(String requestJson) {
+    final _HyDemoSeedDart? fn = _hyDemoSeed;
+    if (fn == null) return null;
+    final Pointer<Utf8> arg = requestJson.toNativeUtf8();
     try {
       final Pointer<Utf8> ptr = fn(arg);
       if (ptr == nullptr) return null;

@@ -149,6 +149,26 @@ class _AccountGateState extends ConsumerState<AccountGate> {
   /// reader makes, so the sentence never outlives the tap it describes.
   bool _extensionRefused = false;
 
+  /// Whether this tier offers the one-tap demo account (demo-account
+  /// ticket 04). Null until the seam answers: the row is a promise that a
+  /// seed can run, so it waits for the answer rather than flashing in and
+  /// out on a slow lookup.
+  bool? _demoOffered;
+
+  /// True while the demo seed (or reseed) runs. The gate's own flag rather
+  /// than [AccountGate.busy], because that one belongs to a boot - the seed
+  /// happens before any boot exists, on the tap that is about to ask for
+  /// one, and the row's disabled state plus its seeding note are the whole
+  /// of what the reader should see meanwhile.
+  bool _demoSeeding = false;
+
+  /// Set when a demo seed was asked for and answered with a failure. Same
+  /// shape as [_extensionRefused] for the same reason: nothing about the
+  /// device's accounts changed, so there is no reason to name and no state
+  /// to move to - just the sentence under the row that says the tap did not
+  /// work, cleared by the reader's next move.
+  bool _demoFailed = false;
+
   /// Whether the reader asked this browser to keep them signed in (ADR 0044).
   ///
   /// False until they tick it, in every state, on every load: ADR 0040's rule
@@ -260,6 +280,18 @@ class _AccountGateState extends ConsumerState<AccountGate> {
     // assign over the seam, this is simply false.
     _resumeNoted = takeResumeNote();
     _maybeReadLegacyKey();
+    _resolveDemoOffered();
+  }
+
+  /// Asks the seam, once, whether the demo row belongs on this picker. The
+  /// answer is a tier fact (native library exports the symbol, or not), so
+  /// it cannot change while this gate lives - and a reader who never scrolls
+  /// to the row still pays nothing for the question being asked.
+  void _resolveDemoOffered() {
+    () async {
+      final bool offered = await demoAccountAvailable();
+      if (mounted) setState(() => _demoOffered = offered);
+    }();
   }
 
   @override
@@ -486,7 +518,17 @@ class _AccountGateState extends ConsumerState<AccountGate> {
   /// boot - the bridge re-runs the extension handshake and the engine opens
   /// with no secret typed at all (multi-account ticket 01, decision 4).
   void _pick(AccountSlot slot) {
-    if (widget.busy) return;
+    if (widget.busy || _demoSeeding) return;
+    // The demo slot boots on the tap alone, like the extension's marker: its
+    // passphrase is a published constant (spec.md's threat-model note), so a
+    // form asking for it would be theater - the one account whose secret is
+    // not a secret has no secret to ask for.
+    if (slot.isDemo) {
+      _boot(
+        BootRequest(passphrase: kDemoPassphrase, accountPubkey: slot.pubkey),
+      );
+      return;
+    }
     if (slot.isExtension) {
       _boot(BootRequest(accountPubkey: slot.pubkey));
       return;
@@ -496,9 +538,91 @@ class _AccountGateState extends ConsumerState<AccountGate> {
       _passphrase.clear();
       _formError = null;
       _extensionRefused = false;
+      _demoFailed = false;
       _lengthShort = false;
       _confirmMismatch = false;
     });
+  }
+
+  /// Seeds the demo account, then boots it with the one passphrase it is
+  /// allowed to open with. The seed runs on the row's own tap (nothing about
+  /// the device's other accounts changes, so nothing else needs guarding),
+  /// and a failure is a sentence under the row rather than a new gate state:
+  /// no boot was sent, so there is no refusal to name.
+  ///
+  /// [force] is the reset path (the seeded slot already exists and the
+  /// reader asked for a fresh scripted copy): the engine deletes only the
+  /// proven demo slot and re-seeds, so a confirmation is all the ceremony
+  /// the destructive half needs - and it happens in [_confirmDemoReset],
+  /// before this runs.
+  Future<void> _seedDemo({required bool force}) async {
+    if (widget.busy || _demoSeeding) return;
+    setState(() {
+      _demoSeeding = true;
+      _demoFailed = false;
+    });
+    final DemoSeedOutcome? outcome = await seedDemoAccount(force: force);
+    // A success that boots unmounts this widget with the old engine, so a
+    // mounted state past the boot means the boot itself did not open - which
+    // the gate already knows how to say through its own failure paths.
+    if (outcome != null && outcome.pubkey != null) {
+      await _boot(
+        BootRequest(
+          passphrase: kDemoPassphrase,
+          accountPubkey: outcome.pubkey!,
+          createAccount: false,
+        ),
+      );
+      if (mounted) setState(() => _demoSeeding = false);
+      return;
+    }
+    // Loud, not silent: the engine's prose is what a developer reads in the
+    // logs; the sentence the reader gets is the localized one, below.
+    if (outcome != null) {
+      debugPrint('hyfae: demo seed failed: ${outcome.error}');
+    }
+    if (mounted) {
+      setState(() {
+        _demoSeeding = false;
+        _demoFailed = true;
+      });
+    }
+  }
+
+  /// The reset ask: long-press on the demo slot's row, then a plain confirm
+  /// before the one destructive act the demo row can perform. The confirm
+  /// button wears red at both sites (the doctrine's rule for destructive
+  /// verbs), and the sentence names what is deleted - the demo's data, and
+  /// only the demo's.
+  Future<void> _confirmDemoReset(AccountSlot slot) async {
+    if (widget.busy || _demoSeeding) return;
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        final AppLocalizations l10n = AppLocalizations.of(dialogContext);
+        return AlertDialog(
+          title: Text(l10n.accountGateDemoResetTitle),
+          content: Text(l10n.accountGateDemoResetBody),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: Text(l10n.commonCancel),
+            ),
+            FilledButton(
+              // The theme's own onError pairing (text on red): the one
+              // red the palette ledger sanctions for words.
+              style: FilledButton.styleFrom(
+                backgroundColor: HyfaeTokens.red,
+                foregroundColor: HyfaeTokens.textPrimary,
+              ),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: Text(l10n.accountGateDemoResetAction),
+            ),
+          ],
+        );
+      },
+    );
+    if (confirmed ?? false) await _seedDemo(force: true);
   }
 
   /// The browser extension's key, asked for by name (auth-login ticket 03).
@@ -538,6 +662,7 @@ class _AccountGateState extends ConsumerState<AccountGate> {
     _mode = AccountGateMode.picker;
     _formError = null;
     _extensionRefused = false;
+    _demoFailed = false;
     _lengthShort = false;
     _confirmMismatch = false;
     _backupMissing = false;
@@ -577,6 +702,7 @@ class _AccountGateState extends ConsumerState<AccountGate> {
     _mode = mode;
     _formError = null;
     _extensionRefused = false;
+    _demoFailed = false;
     _lengthShort = false;
     _confirmMismatch = false;
     _backupMissing = false;
@@ -798,9 +924,7 @@ class _AccountGateState extends ConsumerState<AccountGate> {
           : l10n.accountGateCreateBody,
     AccountGateMode.unlock => l10n.accountGateUnlockBody,
     AccountGateMode.picker =>
-      _picked == null
-          ? l10n.accountGatePickerBody
-          : l10n.accountGateUnlockBody,
+      _picked == null ? l10n.accountGatePickerBody : l10n.accountGateUnlockBody,
     AccountGateMode.restore => l10n.accountGateRestoreBody,
     AccountGateMode.backup => l10n.accountGateImportBody,
     AccountGateMode.legacy => l10n.accountGateLegacyBody,
@@ -845,6 +969,7 @@ class _AccountGateState extends ConsumerState<AccountGate> {
     // sign-in that stopped working before the screen existed.
     if (_resumeNoted) return l10n.accountGateErrorResumeFailed;
     if (_extensionRefused) return l10n.accountGateErrorExtensionRefused;
+    if (_demoFailed) return l10n.accountGateDemoFailed;
     return null;
   }
 
@@ -1087,15 +1212,33 @@ class _AccountGateState extends ConsumerState<AccountGate> {
     final bool extensionListed = _slots.any(
       (AccountSlot slot) => slot.isExtension,
     );
+    // The demo row's own gap rule: once the seeded slot is listed, the row
+    // that creates it is gone (the same habit the extension's row retired),
+    // and the slot's own row is where the demo lives - tap to open,
+    // long-press to reset.
+    final bool demoListed = _slots.any((AccountSlot slot) => slot.isDemo);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         for (final AccountSlot slot in _slots) ...<Widget>[
-          _AccountRow(slot: slot, onTap: () => _pick(slot)),
+          _AccountRow(
+            slot: slot,
+            onTap: () => _pick(slot),
+            onLongPress: slot.isDemo ? () => _confirmDemoReset(slot) : null,
+          ),
           const SizedBox(height: HyfaeTokens.space2),
         ],
         if (extensionOffered && !extensionListed) ...<Widget>[
           _ExtensionAccountRow(onTap: _askExtension),
+          const SizedBox(height: HyfaeTokens.space2),
+        ],
+        if (_demoOffered == true && !demoListed) ...<Widget>[
+          _DemoAccountRow(
+            onTap: _demoSeeding || widget.busy
+                ? null
+                : () => _seedDemo(force: false),
+            seeding: _demoSeeding,
+          ),
           const SizedBox(height: HyfaeTokens.space2),
         ],
         // The list's last row stays last: adding is the rare act, and a row
@@ -1247,6 +1390,7 @@ class _PickerRowFrame extends StatelessWidget {
     required this.title,
     this.note,
     this.onTap,
+    this.onLongPress,
   });
 
   final Widget leading;
@@ -1259,10 +1403,16 @@ class _PickerRowFrame extends StatelessWidget {
   final String? note;
   final VoidCallback? onTap;
 
+  /// The row's second gesture, for the one row that has one: the demo
+  /// slot's reset. Null everywhere else, so a long-press on an ordinary
+  /// account row does nothing rather than discovering a hidden verb.
+  final VoidCallback? onLongPress;
+
   @override
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
+      onLongPress: onLongPress,
       borderRadius: BorderRadius.circular(HyfaeTokens.radiusSm),
       child: Container(
         padding: const EdgeInsets.all(HyfaeTokens.space3),
@@ -1312,10 +1462,17 @@ class _PickerRowFrame extends StatelessWidget {
 /// pins what a row may know while locked, and a marker slot's custody
 /// sentence is the row saying which half it does NOT hold.
 class _AccountRow extends StatelessWidget {
-  const _AccountRow({required this.slot, required this.onTap});
+  const _AccountRow({
+    required this.slot,
+    required this.onTap,
+    this.onLongPress,
+  });
 
   final AccountSlot slot;
   final VoidCallback onTap;
+
+  /// Carried only for the demo slot, whose long-press is the reset ask.
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -1323,6 +1480,7 @@ class _AccountRow extends StatelessWidget {
     final String? name = slot.displayName;
     return _PickerRowFrame(
       onTap: onTap,
+      onLongPress: onLongPress,
       leading: AvatarWidget(url: slot.avatarUrl, name: name, radius: 20),
       // The name when the account ever published one; the truncated npub
       // otherwise - a key fragment is honest identification, a letter carved
@@ -1427,6 +1585,51 @@ class _AddAccountRow extends StatelessWidget {
       ),
       title: l10n.accountGateAddAccount,
       note: l10n.accountGateAddAccountHint,
+    );
+  }
+}
+
+/// The one-tap demo account's invitation row, shown when no demo slot exists
+/// yet (demo-account ticket 04). One tap seeds the scripted account and boots
+/// it - no form, because the passphrase it opens with is a published constant
+/// and the row says so in its note: the demo is a tour of the app, not a
+/// second login, and a reader deciding whether to take it needs to know both
+/// halves of that (what it is, and that it touches nothing of theirs).
+///
+/// The note line is replaced, not appended, while the seed runs: the row is
+/// the one thing happening, so its own second line is the honest busy state -
+/// the working sentence the list shows under itself when a boot runs, said in
+/// the row's own voice. The tap goes null then (the disabled rule), so the
+/// verb a reader cannot take right now is not one they can press.
+class _DemoAccountRow extends StatelessWidget {
+  const _DemoAccountRow({required this.onTap, required this.seeding});
+
+  final VoidCallback? onTap;
+  final bool seeding;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    return _PickerRowFrame(
+      onTap: onTap,
+      leading: Container(
+        width: 40,
+        height: 40,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: HyfaeTokens.spore,
+          border: Border.all(color: HyfaeTokens.outlineActive),
+        ),
+        child: const Icon(
+          Icons.explore_outlined,
+          size: 20,
+          color: HyfaeTokens.accent,
+        ),
+      ),
+      title: l10n.accountGateDemoRow,
+      note: seeding
+          ? l10n.accountGateDemoSeeding
+          : l10n.accountGateDemoOpenNote,
     );
   }
 }

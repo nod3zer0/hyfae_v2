@@ -17,9 +17,35 @@
 // same shape ADR 0037 gives the Go side (keyStore, installSealedKey).
 import 'account_slot.dart';
 import 'account_store_none.dart'
-    if (dart.library.js_interop) 'account_store_web.dart' as impl;
+    if (dart.library.js_interop) 'account_store_web.dart'
+    as impl;
 
-export 'account_slot.dart' show AccountSlot;
+export 'account_slot.dart' show AccountSlot, DemoSeedOutcome;
+
+/// The passphrase the demo account's sealed envelope uses — public by
+/// design, and the same constant the Go side seals with (demo-account
+/// ticket 03's threat-model note: the demo signs nothing of value and its
+/// content is 100% scripted, so a known phrase costs nothing and buys
+/// zero-friction re-login on every device).
+const String kDemoPassphrase = 'demo-mushroom-grove';
+
+/// Whether this tier can offer the one-tap demo account at all: the native
+/// library exports `hy_demo_seed`, and the web tier's engine has no such
+/// seam. A variable rather than a function of its own, for the reason
+/// [takeResumeNote] gives - the call site is the thing a widget test has to
+/// be able to see, and the body below answers false on the tier every widget
+/// test runs on (no `.so` under `flutter test`, so the honest native answer
+/// is false there too).
+Future<bool> Function() demoAccountAvailable = impl.demoAccountAvailable;
+
+/// Seeds (or, with [force], re-seeds) the scripted demo account into this
+/// device's documents directory, the way `hy_demo_seed` does: real engines
+/// over a fake wire, a real slot, a public passphrase. The gate owns the
+/// busy and failure faces; this answers the outcome or null when the tier
+/// has no seam (which [demoAccountAvailable] already said, so null is the
+/// never-tapped path rather than a silent refusal).
+Future<DemoSeedOutcome?> Function({bool force}) seedDemoAccount =
+    impl.seedDemoAccount;
 
 /// Adopts [hostBlob] — the envelope the engine returned in an
 /// `identity.changePassword` response — as [pubkey]'s key on this device, on

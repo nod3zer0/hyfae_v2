@@ -4381,6 +4381,34 @@
   "@accountGateErrorExtensionRefused": {
     "description": "Shown where a form error would show, when the extension's key was asked for and the boot opened nothing. Both true shapes fit in it: the reader refused the extension's own connect prompt, or the provider is present but silent. It never claims the extension is absent (the row is not offered then) and never blames the reader, and it is the only sentence this failure can produce - the refusal arrives before the engine exists, so the Go side has no reason for it and no state of the device changed. Without it the tap is invisible, which is the complaint this app already had about log out."
   },
+  "accountGateDemoRow": "Try the demo",
+  "@accountGateDemoRow": {
+    "description": "The picker's row that seeds and opens the one-tap demo account (demo-account ticket 04). Shown only when this tier can seed (the native library exports the symbol) and no demo slot exists yet; once seeded, the demo appears as its own account row and this row is gone. Worded as an offer, not an account name, because that is what it is: an invitation to look around."
+  },
+  "accountGateDemoOpenNote": "A scripted account for looking around: posts with checks, labels, reposts, and a trust-ordered feed. Nothing of yours is touched.",
+  "@accountGateDemoOpenNote": {
+    "description": "The demo row's subtitle: what the demo account contains, and the boundary sentence that says it is separate from the reader's own accounts. Both halves matter - the first says what the tap buys, the second is what somebody pausing to check actually wants to know before pressing a verb called demo next to their real accounts."
+  },
+  "accountGateDemoSeeding": "Preparing the demo account. This can take a moment.",
+  "@accountGateDemoSeeding": {
+    "description": "The demo row's note line while the seed runs, replacing the subtitle for the duration: the seed boots real engines over a scripted cast, which is genuinely seconds of work, and the row is the one thing happening."
+  },
+  "accountGateDemoFailed": "The demo account could not be prepared. None of your accounts were touched; try again in a moment.",
+  "@accountGateDemoFailed": {
+    "description": "Shown where a form error would show, when the seed was asked for and answered with a failure. The second sentence is the boundary from accountGateDemoOpenNote, repeated here because a failed tap next to the reader's own accounts is exactly when the question is asked."
+  },
+  "accountGateDemoResetTitle": "Reset the demo account?",
+  "@accountGateDemoResetTitle": {
+    "description": "Title of the confirm dialog opened by long-pressing the demo slot's row in the picker. The reset deletes the demo's data on this device and seeds a fresh scripted copy."
+  },
+  "accountGateDemoResetBody": "This deletes the demo account''s data on this device and prepares a fresh scripted copy. Your own accounts are not touched.",
+  "@accountGateDemoResetBody": {
+    "description": "The confirm dialog's body: names what is deleted (only the demo's data) and repeats the boundary sentence, because a confirm that says reset without saying of what is how the wrong thing gets deleted."
+  },
+  "accountGateDemoResetAction": "Reset",
+  "@accountGateDemoResetAction": {
+    "description": "The confirm dialog's destructive button. Red like every destructive confirm in the app (the doctrine's rule that the trigger and the confirm both wear the harm color)."
+  },
   "accountGateKeepSignedIn": "Keep me signed in on this browser",
   "@accountGateKeepSignedIn": {
     "description": "The consent row under a passphrase field (ADR 0044). Unticked always, on every state and every load - ADR 0040's rule that a consent this wide is never pre-ticked and never automatic, in the form the web tier needs. First person like the passphrase fields it belongs to, because the reader is deciding what this browser may do with their secret. Offered only where the tier can keep anything, so it never appears on the native tiers."
