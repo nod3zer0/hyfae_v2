@@ -23,7 +23,7 @@ One-tap seeded showcase account. Spec: `spec.md`.
 ## Tickets
 
 01 runner · 02 scenario (b. 01) · 03 FFI ABI (b. 01) · 04 picker row
-(b. 03) · 05 hardening (b. 02-04).
+(b. 03) · 05 hardening (b. 02-04) · 06 web seed seam (b. 04).
 
 - 2026-11-03: ticket 01 resolved — pkg/v3/demoseed standing, gate
   TestSeededStoreReopensWithTrustFanIn first-run green (0.27s). Fan-in
@@ -65,3 +65,16 @@ One-tap seeded showcase account. Spec: `spec.md`.
   fay's two posts — pick by tag. Diagnostics is a manual note
   (net.state reads live NetState, not the store). Screenshot harness
   and the device click-through remain owed together.
+- 2026-11-03: ticket 06 implemented — the web tier's demo row now
+  exists. Two-stage js seam (hy_demo_seed_prepare/run, staged like
+  hy_prepare_account/hy_init), dedicated one-shot seed worker
+  (_opfs_init closes once per runtime; the resident engine worker
+  must never host a seed), demoseed's os coupling behind
+  StoreSeams/RestoreStoreSeams (personas seed into private in-memory
+  stores, only the demo DSN is OPFS), bridge writes the slot record
+  and terminates the seed worker. Both build tiers green, native and
+  widget suites green, wasm rebuilt. Owed: the manual browser
+  click-through — the hidden-error probe the ticket was opened for.
+  Known edge, recorded: bridge shutdown orphans the booted worker, so
+  an in-page logout-then-reset can hit OPFS handle exclusivity
+  (ordinary seed failure; a reload clears it).

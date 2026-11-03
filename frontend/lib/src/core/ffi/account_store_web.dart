@@ -90,17 +90,51 @@ Future<String?> readLegacyMnemonic() async {
 bool? lastBootKeyPersisted(String pubkey) =>
     hyfaeWorkerBridge?.keyPersistedFor(pubkey.toJS)?.toDart;
 
-/// The web tier's answer to the one-tap demo: not offered. The wasm engine
-/// the bridge loads is the same Go code, but the seed seam is native-only for
-/// now (demo-account ticket 04's scope: the row a browser shows would have
-/// to route through the worker, and a scripted showcase is the one account
-/// a browser that already has accounts does not need). Absent rather than
-/// disabled, the rule the extension's row and the keep-signed-in box follow:
-/// a row that cannot run is a promise, not an affordance.
-Future<bool> demoAccountAvailable() async => false;
+/// The bridge's demo wire outcome, crossed without JSON: the JS side
+/// answers plain objects (`{ok, pubkey, pubkey8}` or `{ok: false,
+/// unavailable, error}`), and the parsing this file owes the seam is the
+/// same two-answer shape the native tier reads out of a string.
+extension type _DemoSeedWire._(JSObject _) implements JSObject {
+  external JSBoolean get ok;
+  external JSString? get pubkey;
+  external JSString? get error;
+  external JSBoolean? get unavailable;
+}
 
-/// Never called - [demoAccountAvailable] already said the row is absent on
-/// this tier, so there is no tap that could reach here. Null rather than a
-/// failure outcome, so the shape it shares with the native tier stays "no
-/// seam" rather than "a seam that refuses".
-Future<DemoSeedOutcome?> seedDemoAccount({bool force = false}) async => null;
+/// The web tier's answer to the one-tap demo (demo-account ticket 06):
+/// the glue's own advertisement. hyfae_bridge.js and hyfae.wasm are one
+/// build, so the glue knowing the seam is the honest probe - the web
+/// twin of the native library's defensive `hy_demo_seed` lookup. False
+/// only where the bridge itself is absent (every `flutter test` tier),
+/// which is the row simply not appearing there.
+Future<bool> demoAccountAvailable() async =>
+    hyfaeWorkerBridge?.demoSeedAvailable ?? false;
+
+/// The web tier's seed: the bridge spawns a dedicated one-shot worker,
+/// runs the wasm seeder's two stages around the OPFS pre-open, persists
+/// the slot record its Go half cannot write, and answers. A stale
+/// pairing (this glue newer than the wasm it loaded) answers
+/// `unavailable`, which maps to null - the shape the seam shares with
+/// the native tier, "this tier cannot", never a failure sentence the
+/// reader could act on: the availability probe already hid the row, so
+/// this is the never-tapped path rather than a refusal.
+Future<DemoSeedOutcome?> seedDemoAccount({bool force = false}) async {
+  final HyfaeWorkerBridge? bridge = hyfaeWorkerBridge;
+  if (bridge == null || !bridge.demoSeedAvailable) return null;
+  try {
+    final JSAny? raw = await bridge.demoSeed(force).toDart;
+    if (raw == null || !raw.isA<JSObject>()) {
+      return const DemoSeedOutcome.failed('unreadable seed answer');
+    }
+    final _DemoSeedWire wire = raw as _DemoSeedWire;
+    if (wire.unavailable?.toDart ?? false) return null;
+    if (wire.ok.toDart) {
+      return DemoSeedOutcome.ok(pubkey: wire.pubkey?.toDart ?? '');
+    }
+    return DemoSeedOutcome.failed(
+      wire.error?.toDart ?? 'the seed was refused without a reason',
+    );
+  } on Object {
+    return const DemoSeedOutcome.failed('the seed call itself failed');
+  }
+}

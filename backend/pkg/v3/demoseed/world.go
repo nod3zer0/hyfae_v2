@@ -119,21 +119,37 @@ func (s storeNotifier) Notify(ctx context.Context, n module.Notification) error 
 	return nil
 }
 
-// preSeedSwarmDisabled writes swarm.enabled=false into the persona's v3
-// store before the engine exists, so the swarm module's Worker blocks
-// instead of auto-starting — copied from pkg/hyfsim/world.go:679
-// (itself the live e2e suite's idiom for running many engines in one
-// process).
-func preSeedSwarmDisabled(dataDir string) error {
-	db, err := sqlstore.NewStore(filepath.Join(dataDir, "hyfae_v3.db"))
-	if err != nil {
-		return fmt.Errorf("pre-seed swarm config: open db: %w", err)
+// The js seam (demo-account ticket 06): the web tier's wasm build has no
+// filesystem, so these two package vars stand between the seeder and the
+// OS. The native defaults keep the ticket-01 shape verbatim; the js twin
+// (cmd/hyfae_ffi/demo_seed_js.go) reassigns both before calling Seed —
+// the demo persona's DSN names the OPFS file the boot will open, the
+// scripted personas get private in-memory databases (seed-scratch either
+// way; only the demo store survives), and the mkdir is a no-op.
+var (
+	defaultStoreDSN = func(dir string) string {
+		return filepath.Join(dir, "hyfae_v3.db")
 	}
-	defer db.Close()
-	if err := db.Settings().Save(context.Background(), "swarm.enabled", "false"); err != nil {
-		return fmt.Errorf("pre-seed swarm config: set: %w", err)
-	}
-	return nil
+	defaultMkdir = func(dir string) error { return os.MkdirAll(dir, 0o755) }
+	storeDSNFor  = defaultStoreDSN
+	mkdirDataDir = defaultMkdir
+)
+
+// StoreSeams installs the js tier's store wiring for one Seed run —
+// exported because the assignment lives in cmd/hyfae_ffi (the one binary
+// the web tier ships), while the seeder must not know about DSN schemes.
+// RestoreStoreSeams puts the native defaults back; both are the js
+// twin's own dance, and a native build never calls either.
+func StoreSeams(dsn func(string) string, mkdir func(string) error) {
+	storeDSNFor = dsn
+	mkdirDataDir = mkdir
+}
+
+// RestoreStoreSeams undoes StoreSeams, so a second Seed in the same
+// process (a test suite runs many) meets the same state as the first.
+func RestoreStoreSeams() {
+	storeDSNFor = defaultStoreDSN
+	mkdirDataDir = defaultMkdir
 }
 
 // bootPersona boots one cast member, copying the FakeNetwork branch of
@@ -157,17 +173,25 @@ func bootPersona(name, mnemonic, dir string, net *enginetest.FakeNetwork) (*pers
 		}
 	}
 
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := mkdirDataDir(dir); err != nil {
 		return nil, fmt.Errorf("demoseed: persona %s: data dir: %w", name, err)
 	}
-	if err := preSeedSwarmDisabled(dir); err != nil {
-		return nil, fmt.Errorf("demoseed: persona %s: %w", name, err)
-	}
 
-	store, err := sqlstore.NewStore(filepath.Join(dir, "hyfae_v3.db"),
+	store, err := sqlstore.NewStore(storeDSNFor(dir),
 		sqlstore.WithLocalPubkey(id.Signer.Pubkey()))
 	if err != nil {
 		return nil, fmt.Errorf("demoseed: persona %s: open store: %w", name, err)
+	}
+	// swarm.enabled=false lands on the persona's OWN store before the
+	// engine exists, so the swarm module's Worker blocks instead of
+	// auto-starting. hyfsim seeds the flag through a separate open
+	// (pkg/hyfsim/world.go:679's preSeedSwarmDisabled); under js the
+	// store lives in memory and a separate open would be a separate,
+	// already-forgotten database, so this package writes to the store it
+	// hands the engine instead — one open, same flag before boot.
+	if err := store.Settings().Save(context.Background(), "swarm.enabled", "false"); err != nil {
+		store.Close()
+		return nil, fmt.Errorf("demoseed: persona %s: pre-seed swarm config: %w", name, err)
 	}
 
 	follows := social.NewFollowGraph()

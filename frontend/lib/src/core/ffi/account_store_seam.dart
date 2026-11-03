@@ -30,19 +30,22 @@ export 'account_slot.dart' show AccountSlot, DemoSeedOutcome;
 const String kDemoPassphrase = 'demo-mushroom-grove';
 
 /// Whether this tier can offer the one-tap demo account at all: the native
-/// library exports `hy_demo_seed`, and the web tier's engine has no such
-/// seam. A variable rather than a function of its own, for the reason
+/// library exports `hy_demo_seed`, and the web tier's glue answers its own
+/// advertisement (demo-account ticket 06: hyfae_bridge.js and hyfae.wasm
+/// are one build, so the glue knowing the seam is the honest probe).
+/// A variable rather than a function of its own, for the reason
 /// [takeResumeNote] gives - the call site is the thing a widget test has to
 /// be able to see, and the body below answers false on the tier every widget
 /// test runs on (no `.so` under `flutter test`, so the honest native answer
 /// is false there too).
 Future<bool> Function() demoAccountAvailable = impl.demoAccountAvailable;
 
-/// Seeds (or, with [force], re-seeds) the scripted demo account into this
-/// device's documents directory, the way `hy_demo_seed` does: real engines
-/// over a fake wire, a real slot, a public passphrase. The gate owns the
-/// busy and failure faces; this answers the outcome or null when the tier
-/// has no seam (which [demoAccountAvailable] already said, so null is the
+/// Seeds (or, with [force], re-seeds) the scripted demo account: real
+/// engines over a fake wire, a real slot, a public passphrase - into this
+/// device's documents directory on native (`hy_demo_seed`), into OPFS via
+/// a dedicated one-shot worker on the web. The gate owns the busy and
+/// failure faces; this answers the outcome or null when the tier has no
+/// seam (which [demoAccountAvailable] already said, so null is the
 /// never-tapped path rather than a silent refusal).
 Future<DemoSeedOutcome?> Function({bool force}) seedDemoAccount =
     impl.seedDemoAccount;

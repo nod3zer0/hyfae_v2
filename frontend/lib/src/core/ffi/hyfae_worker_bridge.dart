@@ -69,6 +69,24 @@ extension type HyfaeWorkerBridge._(JSObject _) implements JSObject {
   /// never appears here: a listing is for choosing, and choosing needs no keys.
   external JSPromise<JSAny?> slots();
 
+  /// Whether this build's web assets know the demo seed seam
+  /// (demo-account ticket 06). Constant-true in the glue because
+  /// hyfae_bridge.js and hyfae.wasm are one build — the web twin of
+  /// `hy_demo_seed`'s defensive symbol lookup on native. The account
+  /// gate's visibility probe.
+  external bool get demoSeedAvailable;
+
+  /// The web tier's demo seed: a dedicated one-shot worker runs the
+  /// wasm seeder (two stages around the OPFS pre-open, mirroring
+  /// hy_prepare_account/hy_init) and is terminated on the answer, so a
+  /// boot spawned after this resolves opens its own handles. Resolves
+  /// to the glue's wire outcome — `{ok, pubkey, pubkey8}` on success,
+  /// `{ok: false, unavailable, error}` otherwise, where `unavailable`
+  /// marks the mismatched-build case (this glue is newer than the wasm
+  /// it loaded). Never the resident engine worker's business: no boot
+  /// is running when the picker offers the row.
+  external JSPromise<JSAny?> demoSeed(bool force);
+
   /// Writes a sealed envelope as the NAMED account's key, replacing the one it
   /// unlocks with. Used by a passphrase change, whose new envelope the engine
   /// hands back in its response rather than through a global (identity_js.go

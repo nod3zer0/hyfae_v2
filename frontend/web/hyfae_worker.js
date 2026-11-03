@@ -19,6 +19,7 @@
 //   main -> worker: {t:"init", password, createAccount, restore, ncryptsec,
 //                    ncryptsecPassword, sealedKey, slots, accountPubkey,
 //                    identityMode, pubkey, base} |
+//                   {t:"demoSeed", force, slots, base} |
 //                   {t:"send", json, id} |
 //                   {t:"readBlob", path, id} | {t:"writeModel", bytes} |
 //                   {t:"modelStatus"} | {t:"shutdown"}
@@ -26,7 +27,8 @@
 //                 {t:"blobBytes", id, bytes} |
 //                 {t:"event", json} | {t:"error", message} | {t:"shutdownDone"} |
 //                 {t:"modelWritten"} | {t:"modelStatus", present} |
-//                 {t:"slotProfile", json}
+//                 {t:"slotProfile", json} |
+//                 {t:"demoSeeded", ok, pubkey, pubkey8, packet, reseeded, error}
 "use strict";
 
 // The OPFS database file is per account (multi-account ticket 03): the node
@@ -312,6 +314,105 @@ self.onmessage = async (e) => {
           // re-ingested every boot (the Go side cannot read OPFS).
           await replayModelIntoEngine();
         }
+        break;
+      }
+      case "demoSeed": {
+        // The one-tap demo seed (demo-account ticket 06), run in this
+        // worker and only ever this way: the bridge spawns a DEDICATED
+        // worker for the seed and terminates it when the reply lands.
+        // That is what makes the staging below safe to repeat across a
+        // page's lifetime — _opfs_init closes its channel exactly once
+        // per Go runtime, so a runtime that seeded once can never seed
+        // (or boot) again with another set of OPFS handles.
+        const seedFail = (error) =>
+          postMessage({ t: "demoSeeded", ok: false, error: error });
+        await bootWasm(msg.base);
+        if (
+          typeof self.hy_demo_seed_prepare !== "function" ||
+          typeof self.hy_demo_seed_run !== "function"
+        ) {
+          // A stale hyfae.wasm predates the seam. Answered rather than
+          // thrown: the bridge's resolver correlates on demoSeeded, and
+          // an uncaught throw here would hang it forever (the readBlob
+          // case's always-reply rule).
+          postMessage({
+            t: "demoSeeded",
+            ok: false,
+            unavailable: true,
+            error: "this hyfae.wasm predates the demo seed seam",
+          });
+          break;
+        }
+        const preparedJson = self.hy_demo_seed_prepare(
+          JSON.stringify({ force: !!msg.force, slots: msg.slots || [] }),
+        );
+        let prepared = null;
+        try {
+          prepared = JSON.parse(preparedJson);
+        } catch (err) {
+          seedFail("the seed prepare answered unparseably: " + err);
+          break;
+        }
+        if (!prepared.ok) {
+          seedFail(prepared.error || "the seed was refused without a reason");
+          break;
+        }
+        if (!prepared.packet) {
+          // Idempotent: this browser already holds the seeded demo slot.
+          // No packet, no run — a repeated tap on the row is a boot.
+          postMessage({
+            t: "demoSeeded",
+            ok: true,
+            pubkey: prepared.pubkey,
+            pubkey8: prepared.pubkey8,
+            reseeded: false,
+          });
+          break;
+        }
+        const dbName = dbNameFor(prepared.pubkey8);
+        if (prepared.reseeded) {
+          // The reset path: the old database files go BEFORE the fresh
+          // handles open. No handle for them exists in this one-shot
+          // runtime yet, so removeEntry does not have to close anything.
+          const rootForDelete = await navigator.storage.getDirectory();
+          for (const suffix of ["", "-journal", "-wal"]) {
+            try {
+              await rootForDelete.removeEntry(dbName + suffix);
+            } catch (_) {
+              // A sibling that never existed is exactly the shape "gone"
+              // takes here.
+            }
+          }
+        }
+        const handles = await openOpfsHandles(dbName);
+        // Before hy_demo_seed_run, never after: the VFS blocks its Open
+        // on the initReady channel, and while Go parks on it the worker
+        // thread waits for this call to return — run-then-init would
+        // deadlock the single thread.
+        self._opfs_init(handles);
+        const runJson = self.hy_demo_seed_run(
+          JSON.stringify({ pubkey8: prepared.pubkey8 }),
+        );
+        let run = null;
+        try {
+          run = JSON.parse(runJson);
+        } catch (err) {
+          seedFail("the seed run answered unparseably: " + err);
+          break;
+        }
+        if (!run.ok) {
+          seedFail(run.error || "the seed failed without a reason");
+          break;
+        }
+        postMessage({
+          t: "demoSeeded",
+          ok: true,
+          pubkey: run.pubkey,
+          pubkey8: run.pubkey8,
+          reseeded: !!prepared.reseeded,
+          packet: prepared.packet,
+          counters: run.counters || null,
+        });
         break;
       }
       case "writeModel": {

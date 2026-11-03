@@ -401,23 +401,33 @@ function stringifyNip07(result) {
     }
   }
 
+  // The raw worker spawn, factored out of ensureWorker for the demo
+  // seed (demo-account ticket 06): the seed runs in a DEDICATED one-shot
+  // worker, because _opfs_init's handle registration is once per Go
+  // runtime and a runtime that seeded the demo's file must never be the
+  // one a later boot opens handles in. The persistent engine worker this
+  // one is kept apart from keeps the once-per-page shape it always had.
+  function spawnEngineWorker() {
+    // Blob-wrapped worker URL: under cross-origin isolation (Flutter's
+    // --wasm dev server sends COOP/COEP) Chrome blocks Worker scripts
+    // served without their own COEP header, which we can't add to a
+    // server we don't control. Blob URLs are exempt — same technique
+    // Flutter's skwasm worker uses. The worker keeps working from
+    // real file URLs regardless (its internal fetches are absolute
+    // against the document base, not the blob).
+    return fetch("hyfae_worker.js")
+      .then((r) => r.text())
+      .then(
+        (src) =>
+          new Worker(
+            URL.createObjectURL(new Blob([src], { type: "text/javascript" })),
+          ),
+      );
+  }
+
   function ensureWorker() {
     if (worker === null) {
-      // Blob-wrapped worker URL: under cross-origin isolation (Flutter's
-      // --wasm dev server sends COOP/COEP) Chrome blocks Worker scripts
-      // served without their own COEP header, which we can't add to a
-      // server we don't control. Blob URLs are exempt — same technique
-      // Flutter's skwasm worker uses. The worker keeps working from
-      // real file URLs regardless (its internal fetches are absolute
-      // against the document base, not the blob).
-      worker = fetch("hyfae_worker.js")
-        .then((r) => r.text())
-        .then(
-          (src) =>
-            new Worker(
-              URL.createObjectURL(new Blob([src], { type: "text/javascript" })),
-            ),
-        )
+      worker = spawnEngineWorker()
         .then((w) => {
           w.onmessage = (e) => {
             const msg = e.data;
@@ -1163,6 +1173,98 @@ function stringifyNip07(result) {
         console.warn("[hyfae] slot store unreadable:", err);
       }
       return publicSlots(slots);
+    },
+
+    // The web tier's demo answer (demo-account ticket 06): constant true,
+    // because this file and hyfae.wasm are one build — the glue knowing
+    // the seam is the honest probe, the web twin of hy_demo_seed's
+    // defensive symbol lookup on native. A mismatched pair (a cached
+    // wasm older than this bridge) surfaces at demoSeed instead, which
+    // answers unavailable rather than hanging.
+    get demoSeedAvailable() {
+      return true;
+    },
+
+    // Seeds (or, with force, re-seeds) the scripted demo account in a
+    // DEDICATED one-shot worker: the seed registers that runtime's only
+    // _opfs_init against the demo's OPFS file, and the worker is
+    // terminated when the answer lands, so the boot that follows spawns
+    // its own runtime with handles to spare. Always resolves — the
+    // worker answers demoSeeded on every path including a stale wasm —
+    // with {ok, pubkey, pubkey8} or {ok:false, unavailable, error}.
+    async demoSeed(force) {
+      requestPersistence();
+      let slots = [];
+      try {
+        slots = await idbListSlots();
+      } catch (err) {
+        console.warn("[hyfae] slot store unreadable:", err);
+      }
+      const w = await spawnEngineWorker();
+      try {
+        const outcome = await new Promise((resolve, reject) => {
+          w.onmessage = (e) => {
+            const msg = e.data;
+            if (!msg) return;
+            // The seed worker boots nothing, so no event, slotProfile,
+            // or nip07req can arrive here — only the answer, or the
+            // uncorrelated error the worker's catch-all posts.
+            if (msg.t === "demoSeeded") resolve(msg);
+            else if (msg.t === "error") reject(new Error(msg.message));
+          };
+          w.onerror = (e) =>
+            reject(new Error(e.message || "the demo seed worker failed"));
+          w.postMessage({
+            t: "demoSeed",
+            force: !!force,
+            slots: publicSlots(slots),
+            base: location.href,
+          });
+        });
+        if (!outcome.ok) {
+          return {
+            ok: false,
+            unavailable: !!outcome.unavailable,
+            error: outcome.error || "the demo seed was refused",
+          };
+        }
+        if (outcome.packet) {
+          // The record the engine cannot write itself — this thread is
+          // the storage owner. A failed write answers failed, not done:
+          // the boot the row just promised would open an empty account,
+          // and the picker listing it is the bug this guard exists to
+          // refuse.
+          let packet;
+          try {
+            packet = JSON.parse(outcome.packet);
+          } catch (err) {
+            return {
+              ok: false,
+              error: "the seeded slot record could not be read: " + err,
+            };
+          }
+          try {
+            await idbMergeSlot({
+              pubkey8: packet.pubkey8,
+              pubkey: packet.pubkey,
+              mode: packet.mode,
+              displayName: packet.displayName,
+              envelope: packet.sealedKey,
+            });
+          } catch (err) {
+            return {
+              ok: false,
+              error: "the demo account did not reach storage: " + err,
+            };
+          }
+        }
+        return { ok: true, pubkey: outcome.pubkey, pubkey8: outcome.pubkey8 };
+      } finally {
+        // One-shot by design (see spawnEngineWorker's comment): dead
+        // workers hold no OPFS handles and no _opfs_init, and the boot
+        // this seed exists to precede spawns its own.
+        w.terminate();
+      }
     },
 
     // Stores a new envelope as this browser's account key for THE NAMED
