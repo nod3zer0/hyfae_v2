@@ -55,6 +55,7 @@ class BootRequest {
     this.accountPubkey = '',
     this.extensionAccount = false,
     this.keepSignedIn = false,
+    this.disableBootstrapRelays = false,
   });
 
   /// The boot the app attempts on its own initiative: open whatever this
@@ -126,6 +127,16 @@ class BootRequest {
   /// every native tier and every widget test that does not override the probe.
   final bool extensionAccount;
 
+  /// Tells the engine the world this boot joins has no bootstrap relays: the
+  /// composition root pre-seeds an off-verdict for every seed relay so the
+  /// planner and the fetch fallbacks skip them outright. The demo account is
+  /// the reader of this (demo-account ticket 07): its entire world was seeded
+  /// into the local store from a fake wire, so every relay dial is a dead one
+  /// — 3-10 s of futile connect waiting per boot fetch leg and a dead-relay
+  /// reconnect churn that can absorb the result-event queue ahead of a query's
+  /// answer. Sent to both tiers.
+  final bool disableBootstrapRelays;
+
   /// This boot also asks the browser to remember [passphrase], so the next load
   /// opens the account without asking again (ADR 0044).
   ///
@@ -170,6 +181,7 @@ class BootRequest {
     if (ncryptsecPassword != null && ncryptsecPassword!.isNotEmpty)
       'ncryptsecPassword': ncryptsecPassword,
     if (accountPubkey.isNotEmpty) 'accountPubkey': accountPubkey,
+    if (disableBootstrapRelays) 'disableBootstrapRelays': true,
   };
 
   /// Never a blob and never a password. This type is what a boot logs on its way

@@ -202,6 +202,9 @@ final postLabelsProvider = FutureProvider.autoDispose
     module: BackendEndpoints.moderationModule,
     operation: BackendEndpoints.moderationPostLabels,
     payload: <String, Object?>{'postId': postId},
+    // Ticket 07: this read is purely store-local on the engine, so a
+    // timeout is a dropped/congested answer, not a slow fetch — ask again.
+    retries: 2,
   );
   return PostLabelsView.fromJson(payload);
 });

@@ -92,6 +92,10 @@ class WasmHyfaeEngine implements HyfaeEngine {
             // what that can mean here and acts on it only after the boot
             // succeeds; the reader agreed to it at an unticked box on the gate.
             account.keepSignedIn,
+            // A boot that joins a relay-less world (demo-account ticket 07):
+            // the engine pre-seeds off-verdicts instead of rediscovering that
+            // every seed relay is dead, per the demo demoSeeding the store.
+            account.disableBootstrapRelays,
           )
           .toDart;
     } on Object catch (err) {

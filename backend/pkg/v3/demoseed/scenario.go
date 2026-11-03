@@ -9,6 +9,17 @@ const demoName = "demo"
 // bee revises it on day -2.
 const pasteDTag = "substrate-pasteurization"
 
+// The three articles ticket 07 (web-run Finding B) adds: one per empty
+// wiki surface the first browser pass showed. demo's fill My Articles
+// (the library's authored section is empty while the demo authors
+// zero); fay's and dee's widen Discover and the post-tag feeds past
+// the single bee card.
+const (
+	coffeeDTag  = "coffee-ground-oysters"
+	brineDTag   = "brined-oysters"
+	chickenDTag = "chicken-of-the-woods-id"
+)
+
 // castEntries is the scenario's dramatis personae. Mnemonics are
 // pinned constants — deterministic pubkeys on every device, which the
 // FFI layer's slot identity and any reproducible screenshot fixture
@@ -46,11 +57,16 @@ func DemoMnemonic() string {
 // scenario is the full showcase story, one batch per story-day. The
 // trust chain from ticket 01 is preserved verbatim (edges first,
 // dissent from the friend, setTrust sender gating, a third share
-// sender on day -2); every later batch only adds surfaces the demo
+// sender on day -2); every other batch only adds surfaces the demo
 // account will show: the attached check card and community notes on
 // the showcase post, the disputed skeptic post with an untrusted-side
 // label, a flagged spam persona, reposts, a DM thread, the wiki
-// revision the demo staked on, comments, and a shelf-mention.
+// revision the demo staked on, comments, and a shelf-mention. Ticket
+// 07's web-run findings appended their deltas at the END of the
+// existing batches (day -14: three more wiki articles; day -2 and
+// day 0: the radar-splitting posts and ratings for Findings B and C)
+// because bare @by:/@wiki: refs resolve to the author's newest entry
+// - inserting before an existing ref would silently retarget it.
 func scenario() []Batch {
 	return []Batch{
 		{
@@ -101,6 +117,33 @@ func scenario() []Batch {
 					"title":   "Substrate pasteurization",
 					"content": "Hold hydrated straw at 60-80 C for ninety minutes and let it drain hot. Never boil: the surviving thermophiles are the ones that keep mold out while mycelium takes the jar.",
 					"tags":    []any{"cultivation", "substrate"},
+				}},
+
+				// Ticket 07 Finding B: the wiki home's three surfaces
+				// were one-card affairs. demo authors one article (My
+				// Articles is the library's authored section - empty
+				// while the demo authors zero), fay and dee author one
+				// apiece under their own tag themes so Discover and the
+				// tag feeds show more than bee's. Appended after bee's
+				// act: nothing here names a ref, and later bare
+				// @wiki:bee refs are untouched.
+				{Who: demoName, Module: "wiki", Op: "publish", Request: map[string]any{
+					"dTag":    coffeeDTag,
+					"title":   "Oysters on spent coffee grounds",
+					"content": "Spent espresso grounds arrive pre-pasteurized and hungry for supplement. Fold them into sawdust at no more than one part grounds to two - a pure-ground block compacts and goes anaerobic at the core before the mycelium wins.",
+					"tags":    []any{"cultivation"},
+				}},
+				{Who: "fay", Module: "wiki", Op: "publish", Request: map[string]any{
+					"dTag":    brineDTag,
+					"title":   "Brining king oysters",
+					"content": "Trim the mushrooms and submerge in a 2.5 percent brine with summer savory and black pepper under a weight, lid loose. Two weeks at cellar temperature; the snap improves with cold.",
+					"tags":    []any{"fermentation"},
+				}},
+				{Who: "dee", Module: "wiki", Op: "publish", Request: map[string]any{
+					"dTag":    chickenDTag,
+					"title":   "Identifying chicken of the woods",
+					"content": "Bright orange shelves on living oak, sulphur-yellow pores beneath, never gills. Take at most a third of a shelf and leave the rest to spore - the log keeps fruiting for years.",
+					"tags":    []any{"foraging"},
 				}},
 			},
 		},
@@ -262,6 +305,35 @@ func scenario() []Batch {
 				// so the drained matrix proves the follower leg and
 				// the friendship leg in the same run.
 				{Who: "art", Module: "rating", Op: "rate", Request: map[string]any{"postId": "@by:dee", "quality": 0.8, "agreement": 0.6}},
+
+				// Ticket 07 Finding C: the friends-tab radars were
+				// flat because a rating stamps identical evidence under
+				// every tag of the rated post (rating.go's per-tag
+				// applyTrust loop). These three posts exist ONLY to give
+				// the day-0 demo ratings distinct tag taxonomies - dee
+				// needs rated posts under BOTH foraging and
+				// fermentation, and art needs a substrate-only post so
+				// a cheaper rating re-computes substrate without
+				// touching cultivation. The new foraging post has to be
+				// a SECOND one: demo's stated rating of the original
+				// chicken post would shadow the repost-derived history
+				// row it carries (one history row per post, stated
+				// beats derived), losing the provenance surface the
+				// WoT history pins. Appended after the day's last bare
+				// @by:dee / @by:art refs, so no earlier ref retargets
+				// onto these.
+				{Who: "dee", Module: "post", Op: "create", Request: map[string]any{
+					"content": "Back to the old oak behind the mill - a second, smaller shelf this time. Left this one entirely to spore; the log has earned a rest.",
+					"tags":    []any{"foraging"},
+				}},
+				{Who: "dee", Module: "post", Op: "create", Request: map[string]any{
+					"content": "Chanterelles in a three percent brine with juniper, day six: the fizz is right and the color held. Starting a second jar for the stragglers.",
+					"tags":    []any{"fermentation"},
+				}},
+				{Who: "art", Module: "post", Op: "create", Request: map[string]any{
+					"content": "Ran the straw through the chipper instead of the knife this week - colonization is lagging at the edges of every bag. The fines compacted; easy to overdo.",
+					"tags":    []any{"substrate"},
+				}},
 			},
 		},
 		{
@@ -271,6 +343,36 @@ func scenario() []Batch {
 				// fresh row and a second fay share, fired when the
 				// clock is already back at read-now.
 				{Who: "fay", Module: "rating", Op: "rate", Request: map[string]any{"postId": "@by:demo", "quality": 0.7, "agreement": 0.5}},
+
+				// Ticket 07 Finding C: split the radars. UI axes derive
+				// from the tags of posts the demo rated, so each person
+				// gets opposite-lean axes on their own pair of tags -
+				// dee foraging 0.55 vs fermentation 0.9 (the ORIGINAL
+				// chicken find #0 stays unrated: a stated rating there
+				// would shadow the repost-derived history row it
+				// carries), fay fermentation 0.95 vs cultivation 0.3,
+				// art cultivation (the day -10 0.9, left alone) vs
+				// substrate (0.9's evidence plus a fresh 0.45
+				// recompute). Every ref is indexed: a bare @by:
+				// retargets to the author's newest post, which is
+				// exactly the post these must NOT hit.
+				{Who: demoName, Module: "rating", Op: "rate", Request: map[string]any{"postId": "@by:dee#1", "quality": 0.55, "agreement": 0.4}},
+				{Who: demoName, Module: "rating", Op: "rate", Request: map[string]any{"postId": "@by:dee#2", "quality": 0.9, "agreement": 0.8}},
+				{Who: demoName, Module: "rating", Op: "rate", Request: map[string]any{"postId": "@by:fay#0", "quality": 0.95, "agreement": 0.9}},
+				{Who: demoName, Module: "rating", Op: "rate", Request: map[string]any{"postId": "@by:fay#1", "quality": 0.3, "agreement": 0.2}},
+				{Who: demoName, Module: "rating", Op: "rate", Request: map[string]any{"postId": "@by:art#1", "quality": 0.45, "agreement": 0.3}},
+
+				// The demo's own second post-tag axis (Finding C's
+				// "second own-profile axis"): dee rates a fresh demo
+				// foraging post so the demo's profile reads received
+				// trust under foraging next to cultivation. Must sit
+				// after fay's rate above - the last bare @by:demo ref
+				// in the story - or that rating would retarget here.
+				{Who: demoName, Module: "post", Op: "create", Request: map[string]any{
+					"content": "Chanterelle flush behind the spruce line today - two baskets before noon, all slope-grown. Frost is close; this may be the last pass.",
+					"tags":    []any{"foraging"},
+				}},
+				{Who: "dee", Module: "rating", Op: "rate", Request: map[string]any{"postId": "@by:demo#1", "quality": 0.7, "agreement": 0.6}},
 			},
 		},
 	}

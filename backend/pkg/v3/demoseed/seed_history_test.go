@@ -4,7 +4,7 @@ package demoseed
 // history screen renders every row, and the own profile's Corrections
 // tab filters to stated disagreement (agreement < 0,
 // profile_screen.dart's _CorrectionsTab). The seeded store must feed
-// both: the two scripted ratings in full, and exactly the cay row under
+// both: the scripted ratings in full, and exactly the cay row under
 // the Corrections filter.
 
 import (
@@ -16,12 +16,13 @@ func TestSeededHistoryFeedsWoTAndCorrections(t *testing.T) {
 	demo, _ := seedAndBoot(t)
 	hist := historyOf(t, demo)
 
-	// Three rows: the two stated ratings (art's post endorsed, cay's
-	// post dissented) and the implicit-endorsement row the demo's
-	// repost of dee's find derived — the provenance the Corrections
-	// tab and the history screen both render.
-	if len(hist) != 3 {
-		t.Fatalf("history rows = %d, want two stated ratings plus the repost-derived one: %+v", len(hist), hist)
+	// Eight rows: the seven stated ratings (day -10's art endorsement
+	// and cay dissent, plus ticket 07's five day-0 radar ratings: dee
+	// x2, fay x2, art's substrate post) and the implicit-endorsement
+	// row the demo's repost of dee's find derived — the provenance the
+	// Corrections tab and the history screen both render.
+	if len(hist) != 8 {
+		t.Fatalf("history rows = %d, want seven stated ratings plus the repost-derived one: %+v", len(hist), hist)
 	}
 	derived := 0
 	for _, h := range hist {

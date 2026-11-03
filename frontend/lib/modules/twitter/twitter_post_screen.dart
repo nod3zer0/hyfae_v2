@@ -100,24 +100,29 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
     try {
       final engine = ref.read(engineProvider);
 
+      // All three are store-local reads (ticket 07), so a timeout can
+      // only be a dropped/congested answer — the retry asks again.
       final results = await Future.wait<dynamic>([
         EngineHelper.sendQuery(
           engine: engine,
           module: BackendEndpoints.postModule,
           operation: BackendEndpoints.twitterPostGet,
           payload: {'postId': widget.postId},
+          retries: 2,
         ),
         EngineHelper.sendQuery(
           engine: engine,
           module: BackendEndpoints.commentModule,
           operation: BackendEndpoints.commentList,
           payload: {'rootId': widget.postId},
+          retries: 2,
         ),
         EngineHelper.sendQuery(
           engine: engine,
           module: BackendEndpoints.ratingModule,
           operation: BackendEndpoints.ratingDisputesFor,
           payload: {'postId': widget.postId},
+          retries: 2,
         ),
       ]);
 

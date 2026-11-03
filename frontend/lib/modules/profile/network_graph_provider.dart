@@ -153,6 +153,9 @@ class NetworkGraphController extends Notifier<AsyncValue<NetworkGraph>> {
         engine: ref.read(engineProvider),
         module: BackendEndpoints.rendezvousModule,
         operation: BackendEndpoints.rendezvousGraph,
+        // Ticket 07: store-local read — a timeout is a dropped/congested
+        // answer, so the retry asks again instead of just waiting longer.
+        retries: 2,
       );
       state = AsyncValue<NetworkGraph>.data(_parse(payload));
     } catch (e, st) {

@@ -12,15 +12,15 @@ import (
 func TestSeededCountersMatchScript(t *testing.T) {
 	_, res := seedAndBoot(t)
 	want := map[string]int{
-		"peerShareSenders": 3, // art, dee, fay
-		"notifications":    7, // dm, friendship, commented, mentioned, rated x2, wiki.revised
-		"feedRows":         7, // the seven scripted posts
-		"reposts":          2, // dee + fay resurfaced the showcase post
-		"repostedBySelf":   1, // demo resurfaced dee's find
-		"labeledPosts":     2, // cay's misinformation (applied), gus's spam (prompt)
-		"dmConversations":  1, // the fay thread
-		"wikiRevisions":    2, // bee's original + rewrite
-		"attachedChecks":   1, // the article hanging off the showcase post
+		"peerShareSenders": 3,  // art, dee, fay
+		"notifications":    8,  // dm, friendship, commented, mentioned, rated x3, wiki.revised
+		"feedRows":         11, // the original seven posts plus ticket 07's four radar posts
+		"reposts":          2,  // dee + fay resurfaced the showcase post
+		"repostedBySelf":   1,  // demo resurfaced dee's find
+		"labeledPosts":     2,  // cay's misinformation (applied), gus's spam (prompt)
+		"dmConversations":  1,  // the fay thread
+		"wikiRevisions":    2,  // bee's original + rewrite (the counter is that one article's history)
+		"attachedChecks":   1,  // the article hanging off the showcase post
 	}
 	for k, v := range want {
 		if got := res.Counters[k]; got != v {

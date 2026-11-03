@@ -16,6 +16,9 @@ final postWikiContextProvider =
     module: BackendEndpoints.postModule,
     operation: BackendEndpoints.postGetWikiContext,
     payload: <String, Object?>{'postId': postId},
+    // Ticket 07: store-local read — a timeout is a dropped/congested
+    // answer, so the retry asks again instead of just waiting longer.
+    retries: 2,
   );
   final Object? items = payload['contexts'];
   if (items is! List) return const <WikiBlock>[];

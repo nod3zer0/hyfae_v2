@@ -216,15 +216,35 @@ class EngineHelper {
     required String operation,
     Map<String, Object?>? payload,
     Duration timeout = const Duration(seconds: 4),
+    /// Re-issues the request on a bare timeout, up to [retries] times. The
+    /// wait itself is one-shot on purpose: a longer window cannot rescue a
+    /// response that was DROPPED on the way (the worker's bounded event
+    /// queue shedding a result under churn), and a fresh request answers
+    /// both that and a boot-window congestion burst — which is why the
+    /// callers are read queries, whose re-issue is idempotent either way
+    /// (demo-account ticket 07). A real engine answer (error event, a
+    /// refused send) is never retried: the engine spoke, repeating asks
+    /// the same question twice.
+    int retries = 0,
   }) async {
-    final event = await sendRequest(
-      engine: engine,
-      module: module,
-      operation: operation,
-      type: EngineOperationType.query,
-      payload: payload,
-      timeout: timeout,
-    );
+    EngineEvent event;
+    var attempt = 0;
+    while (true) {
+      try {
+        event = await sendRequest(
+          engine: engine,
+          module: module,
+          operation: operation,
+          type: EngineOperationType.query,
+          payload: payload,
+          timeout: timeout,
+        );
+        break;
+      } on TimeoutException {
+        if (attempt >= retries) rethrow;
+        attempt++;
+      }
+    }
 
     if (event.type == 'error') {
       throw Exception(event.payload['message'] ?? 'Query failed');

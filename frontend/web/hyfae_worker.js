@@ -246,6 +246,10 @@ self.onmessage = async (e) => {
           mnemonic: msg.legacyMnemonic || "",
           identityMode: msg.identityMode || "local",
           pubkey: msg.pubkey || "",
+          // Relay-less boot (demo-account ticket 07): the store's off-verdicts
+          // for the seed relays come with the boot instead of being
+          // rediscovered the slow way, per the engine config field.
+          disableBootstrapRelays: !!msg.disableBootstrapRelays || false,
         };
         // Stage one: the account, and nothing else. A refusal here (locked,
         // wrong passphrase, a name no slot answers to) never opened a store,

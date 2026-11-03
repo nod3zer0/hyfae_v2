@@ -61,6 +61,10 @@ extension type HyfaeWorkerBridge._(JSObject _) implements JSObject {
     JSString accountPubkey,
     bool useExtension,
     bool keepSignedIn,
+    // Relay-less boot (demo-account ticket 07): pre-seed off-verdicts for the
+    // bootstrap relays so the planner and fetch fallbacks never redial a
+    // world that has none.
+    bool disableBootstrapRelays,
   );
 
   /// The account records' public halves, for the locked gate's picker

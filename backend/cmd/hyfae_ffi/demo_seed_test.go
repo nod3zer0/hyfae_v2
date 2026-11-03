@@ -56,8 +56,8 @@ func TestDemoSeedCreatesBootableIdempotentSlot(t *testing.T) {
 	if resp.Pubkey != demoPubkey(t) {
 		t.Fatalf("seeded pubkey %s != the pinned demo identity %s", resp.Pubkey, demoPubkey(t))
 	}
-	if resp.Counters["feedRows"] != 7 {
-		t.Fatalf("counters.feedRows = %d, want the scripted 7 posts: %v", resp.Counters["feedRows"], resp.Counters)
+	if resp.Counters["feedRows"] != 11 {
+		t.Fatalf("counters.feedRows = %d, want the scripted 11 posts: %v", resp.Counters["feedRows"], resp.Counters)
 	}
 
 	// The picker lists exactly the demo slot, in demo mode.
@@ -124,8 +124,8 @@ func TestDemoSeedCreatesBootableIdempotentSlot(t *testing.T) {
 	if err := json.Unmarshal(waitForRequest(t, ch, 1, 10e9).Payload, &feed); err != nil {
 		t.Fatalf("parse feed response: %v", err)
 	}
-	if len(feed.Posts) != 7 {
-		t.Fatalf("booted feed rows = %d, want the seeded 7", len(feed.Posts))
+	if len(feed.Posts) != 11 {
+		t.Fatalf("booted feed rows = %d, want the seeded 11", len(feed.Posts))
 	}
 	ShutdownEngine()
 
@@ -150,8 +150,8 @@ func TestDemoSeedCreatesBootableIdempotentSlot(t *testing.T) {
 	if !forced.Reseeded {
 		t.Fatal("forced re-seed does not report reseeded")
 	}
-	if forced.Counters["feedRows"] != 7 {
-		t.Fatalf("forced re-seed counters.feedRows = %d, want 7: %v", forced.Counters["feedRows"], forced.Counters)
+	if forced.Counters["feedRows"] != 11 {
+		t.Fatalf("forced re-seed counters.feedRows = %d, want 11: %v", forced.Counters["feedRows"], forced.Counters)
 	}
 }
 

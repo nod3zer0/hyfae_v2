@@ -542,6 +542,7 @@ function stringifyNip07(result) {
       accountPubkey,
       useExtension,
       keepSignedIn,
+      disableBootstrapRelays,
     ) {
       if (initPromise !== null) return initPromise;
       initPromise = (async () => {
@@ -809,6 +810,7 @@ function stringifyNip07(result) {
             legacyMnemonic: legacyMnemonic,
             identityMode: extensionWanted ? "extension" : "local",
             pubkey: extensionPubkey,
+            disableBootstrapRelays: !!disableBootstrapRelays,
             base: location.href,
           });
         });

@@ -61,30 +61,32 @@ func TestSeededClockAgesRowsAndRestoresItself(t *testing.T) {
 
 	// The fresh row: the same compass position the scenario gave the
 	// day -10 rating of art's post (quality 0.9, agreement 0.8), cast
-	// now on fay's brine post — same lean, same mass units, age zero.
-	// The brine post is picked by its tag, not author order: fay also
-	// authored the day -2 shelf-mention post, and the trust-ordered
-	// feed swaps the two around depending on where the seed's anchor
-	// fell — the first fay row in feed order is not a stable choice.
+	// now on gus's spam post — same lean, same mass units, age zero.
+	// gus is the one cast member the scenario has the demo never rate
+	// (the flag story ignores compass cells), so its history stays
+	// pure for the exact-lean comparison below; every other author
+	// carries scenario ratings whose mass would blend in. The post is
+	// picked by its tag, not author order: the trust-ordered feed
+	// promises nothing about an author's card order.
 	rows := feedOf(t, demo)
-	fayPub := castPubkey(t, "fay")
-	fresh := historyOf(t, demo) // before the rate: art's row is the newest
-	brinePost := ""
+	gusPub := castPubkey(t, "gus")
+	fresh := historyOf(t, demo) // before the test's own rate
+	spamPost := ""
 	for _, r := range rows {
-		if r.Author != fayPub {
+		if r.Author != gusPub {
 			continue
 		}
 		for _, tag := range r.Tags {
-			if tag == "fermentation" {
-				brinePost = r.ID
+			if tag == "foraging" {
+				spamPost = r.ID
 			}
 		}
 	}
-	if brinePost == "" {
-		t.Fatal("feed has no fermentation post by fay")
+	if spamPost == "" {
+		t.Fatal("feed has no foraging post by gus")
 	}
 	ratePayload, err := json.Marshal(map[string]any{
-		"postId": brinePost, "quality": 0.9, "agreement": 0.8,
+		"postId": spamPost, "quality": 0.9, "agreement": 0.8,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -95,14 +97,15 @@ func TestSeededClockAgesRowsAndRestoresItself(t *testing.T) {
 
 	// The stamps, read back through the same history the Corrections
 	// tab and WoT history screen render: the old rows sit ten story
-	// days back, the fresh one just now.
+	// days back, the fresh one just now. The old row is the showcase
+	// rating — tag-scoped because ticket 07 gave art a second post.
 	after := historyOf(t, demo)
 	var oldRow, freshRow historyItem
 	for _, h := range after {
-		if h.PostID == postBy(t, rows, "art").ID {
+		if h.PostID == postByTag(t, rows, "art", "cultivation").ID {
 			oldRow = h
 		}
-		if h.PostID == brinePost {
+		if h.PostID == spamPost {
 			freshRow = h
 		}
 	}
@@ -110,7 +113,7 @@ func TestSeededClockAgesRowsAndRestoresItself(t *testing.T) {
 		t.Fatalf("history is missing the rows under comparison: %+v", after)
 	}
 	if len(fresh) < 2 {
-		t.Fatalf("history held %d rows before the fresh rating, want the two scripted ones", len(fresh))
+		t.Fatalf("history held %d rows before the fresh rating, want the scripted ones", len(fresh))
 	}
 	oldAge := time.Since(time.Unix(oldRow.CreatedAt, 0))
 	freshAge := time.Since(time.Unix(freshRow.CreatedAt, 0))
@@ -124,9 +127,9 @@ func TestSeededClockAgesRowsAndRestoresItself(t *testing.T) {
 	// The masses, under the one read clock the booted engine carries:
 	// same lean, lighter mass for the older row.
 	oldCell := breakdownTag(t, demo, castPubkey(t, "art"), "cultivation")
-	newCell := breakdownTag(t, demo, castPubkey(t, "fay"), "fermentation")
+	newCell := breakdownTag(t, demo, gusPub, "foraging")
 	if oldCell["explained"] != true || newCell["explained"] != true {
-		t.Fatalf("a cell under comparison is unexplained: art/cultivation=%v fay/fermentation=%v",
+		t.Fatalf("a cell under comparison is unexplained: art/cultivation=%v gus/foraging=%v",
 			oldCell["explained"], newCell["explained"])
 	}
 	oldR, oldW := oldCell["ownR"].(float64), oldCell["ownW"].(float64)

@@ -525,7 +525,14 @@ class _AccountGateState extends ConsumerState<AccountGate> {
     // not a secret has no secret to ask for.
     if (slot.isDemo) {
       _boot(
-        BootRequest(passphrase: kDemoPassphrase, accountPubkey: slot.pubkey),
+        // No live relays exist anywhere in the scripted world the demo is
+        // seeded from (ticket 07): the boot says so upfront, or every feed
+        // widen and boot fetch leg pays a futile dead-relay dial.
+        BootRequest(
+          passphrase: kDemoPassphrase,
+          accountPubkey: slot.pubkey,
+          disableBootstrapRelays: true,
+        ),
       );
       return;
     }
@@ -571,6 +578,9 @@ class _AccountGateState extends ConsumerState<AccountGate> {
           passphrase: kDemoPassphrase,
           accountPubkey: outcome.pubkey!,
           createAccount: false,
+          // Same as the listed-demo boot above: the seeded world has no
+          // relays, so the boot must not rediscover that by dialing.
+          disableBootstrapRelays: true,
         ),
       );
       if (mounted) setState(() => _demoSeeding = false);

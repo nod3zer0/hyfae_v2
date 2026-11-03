@@ -123,6 +123,9 @@ class CommunityNotesController extends Notifier<CommunityNotesState> {
         module: BackendEndpoints.communityModule,
         operation: BackendEndpoints.communityList,
         payload: <String, Object?>{'postId': postId},
+        // Ticket 07: store-local read — a timeout is a dropped/congested
+        // answer, so the retry asks again instead of just waiting longer.
+        retries: 2,
       );
       if (!ref.mounted || generation != _refreshGeneration) return;
       final List<CommunityNoteView> notes =

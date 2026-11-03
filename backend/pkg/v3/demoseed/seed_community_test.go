@@ -35,7 +35,11 @@ func TestSeededCommunityNotesCarryVerdicts(t *testing.T) {
 	rows := feedOf(t, demo)
 	bee := castPubkey(t, "bee")
 
-	showcase := listNotes(t, demo, postBy(t, rows, "art").ID)
+	// Tag/excerpt-scoped lookups: ticket 07 gave art a second post and
+	// dee two more, so author-order lookups hit whichever card the
+	// trust-ordered feed sorts first; dee's find keys by prose because
+	// both new foraging cards share the (author, tag) pair.
+	showcase := listNotes(t, demo, postByTag(t, rows, "art", "cultivation").ID)
 	if len(showcase) != 1 {
 		t.Fatalf("notes on the showcase post = %d, want bee's one: %+v", len(showcase), showcase)
 	}
@@ -59,7 +63,7 @@ func TestSeededCommunityNotesCarryVerdicts(t *testing.T) {
 
 	// The single-vote twin: same author, plainer post, fay's one
 	// ballot — visible too, and lighter than the showcase note.
-	find := listNotes(t, demo, postBy(t, rows, "dee").ID)
+	find := listNotes(t, demo, postByExcerpt(t, rows, "dee", "Chicken of the woods on the old oak").ID)
 	if len(find) != 1 {
 		t.Fatalf("notes on dee's post = %d, want bee's one: %+v", len(find), find)
 	}

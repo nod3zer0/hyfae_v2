@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
@@ -61,7 +62,10 @@ type feedPost struct {
 	Tags  []string
 	Trust map[string]float64
 	// Author is the row author's pubkey.
-	Author         string
+	Author string
+	// Excerpt is the note's prose — postByExcerpt's key (network.Note
+	// serializes Content under its Go field name, like ID).
+	Excerpt        string
 	RepostCount    int
 	RepostedBySelf bool
 	CommentCount   int
@@ -78,9 +82,10 @@ func feedOf(t *testing.T, demo *persona) []feedPost {
 	var resp struct {
 		Posts []struct {
 			Note struct {
-				ID     string
-				Tags   []string
-				Author struct {
+				ID      string
+				Content string
+				Tags    []string
+				Author  struct {
 					Node struct {
 						Pubkey string
 					}
@@ -101,6 +106,7 @@ func feedOf(t *testing.T, demo *persona) []feedPost {
 			ID:             p.Note.ID,
 			Tags:           p.Note.Tags,
 			Author:         p.Note.Author.Node.Pubkey,
+			Excerpt:        p.Note.Content,
 			RepostCount:    p.RepostCount,
 			RepostedBySelf: p.RepostedBySelf,
 			CommentCount:   p.CommentCount,
@@ -154,6 +160,49 @@ func postBy(t *testing.T, rows []feedPost, name string) feedPost {
 		}
 	}
 	t.Fatalf("feed has no post by %q", name)
+	return feedPost{}
+}
+
+// postByExcerpt returns the feed row authored by the named cast
+// member whose prose contains the given substring — the one lookup
+// (author, tag) genuinely can't key, used for dee's two ticket-07
+// foraging posts (the reposted chicken find versus the follow-up
+// shelf).
+func postByExcerpt(t *testing.T, rows []feedPost, name, snippet string) feedPost {
+	t.Helper()
+	pub := castPubkey(t, name)
+	for _, r := range rows {
+		if r.Author == pub && strings.Contains(r.Excerpt, snippet) {
+			return r
+		}
+	}
+	t.Fatalf("feed has no post by %q containing %q", name, snippet)
+	return feedPost{}
+}
+
+// postByTag returns the feed row authored by the named cast member
+// that carries the given tag — the stable lookup once ticket 07 gave
+// dee, art, and demo a second post each (the trust-ordered feed
+// promises nothing about which of an author's cards comes first; see
+// the brine-post note in seed_clock_test.go). Uniqueness by
+// (author, tag) is a scenario invariant the pins below lean on,
+// EXCEPT dee's foraging posts — those are keyed by excerpt instead
+// (postByExcerpt), because the reposted chicken find must stay
+// unrated while a second foraging post takes the 0.55 rating.
+func postByTag(t *testing.T, rows []feedPost, name, tag string) feedPost {
+	t.Helper()
+	pub := castPubkey(t, name)
+	for _, r := range rows {
+		if r.Author != pub {
+			continue
+		}
+		for _, tg := range r.Tags {
+			if tg == tag {
+				return r
+			}
+		}
+	}
+	t.Fatalf("feed has no %q-tagged post by %q", tag, name)
 	return feedPost{}
 }
 

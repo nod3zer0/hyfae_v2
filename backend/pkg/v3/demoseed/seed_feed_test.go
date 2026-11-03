@@ -13,13 +13,15 @@ import (
 func TestSeededFeedShowsEngagementTrustAndCheck(t *testing.T) {
 	demo, _ := seedAndBoot(t)
 	rows := feedOf(t, demo)
-	if len(rows) < 7 {
-		t.Fatalf("feed rows = %d, want at least the 7 scripted posts", len(rows))
+	if len(rows) < 11 {
+		t.Fatalf("feed rows = %d, want at least the 11 scripted posts", len(rows))
 	}
 
 	// The showcase post: two reposts, one comment, a trust entry per
 	// tag it carries — the card's chips all have data behind them.
-	art := postBy(t, rows, "art")
+	// Tag-scoped because ticket 07 gave art a second (substrate-only)
+	// post; the showcase is the two-tag cultivation one.
+	art := postByTag(t, rows, "art", "cultivation")
 	if art.RepostCount != 2 {
 		t.Fatalf("art reposts = %d, want 2 (dee, fay)", art.RepostCount)
 	}
@@ -32,22 +34,38 @@ func TestSeededFeedShowsEngagementTrustAndCheck(t *testing.T) {
 		}
 	}
 
-	// demo's own post carries dee's comment (post.commented's surface).
-	if got := postBy(t, rows, demoName).CommentCount; got != 1 {
+	// demo's first post carries dee's comment (post.commented's
+	// surface). The cultivation tag pins P0 against demo's ticket-07
+	// foraging post.
+	if got := postByTag(t, rows, demoName, "cultivation").CommentCount; got != 1 {
 		t.Fatalf("demo post comments = %d, want dee's question", got)
 	}
 
-	// The self-repost: demo resurfaced dee's find, so its card shows
-	// the reposted-by-self state.
-	if !postBy(t, rows, "dee").RepostedBySelf {
+	// The self-repost: demo resurfaced dee's foraging find, so its
+	// card shows the reposted-by-self state. Excerpt-keyed: ticket 07
+	// gave dee a SECOND foraging post (neither tag nor author order
+	// can tell them apart).
+	if !postByExcerpt(t, rows, "dee", "Chicken of the woods on the old oak").RepostedBySelf {
 		t.Fatal("dee's post not marked repostedBySelf - demo's day -6 repost is missing")
 	}
 
 	// Trust ordering: the well-rated author sits above the
-	// negatively-rated one in the feed (orderFeed's trust axis).
-	if indexOf(t, rows, "art") > indexOf(t, rows, "cay") {
+	// negatively-rated one in the feed (orderFeed's trust axis). Both
+	// of art's posts rank above cay's bleach post — the comparison
+	// uses the showcase row by id, since indexOf would return
+	// whichever art card sorts first.
+	showIdx, cayIdx := -1, indexOf(t, rows, "cay")
+	for i, r := range rows {
+		if r.ID == art.ID {
+			showIdx = i
+		}
+	}
+	if showIdx == -1 {
+		t.Fatalf("the showcase row %s left the feed between lookups", art.ID)
+	}
+	if showIdx > cayIdx {
 		t.Fatalf("feed order puts cay above art: trust ranking did not surface the showcase post (art at %d, cay at %d)",
-			indexOf(t, rows, "art"), indexOf(t, rows, "cay"))
+			showIdx, cayIdx)
 	}
 
 	// The check card: art's post carries demo's attachment of bee's
