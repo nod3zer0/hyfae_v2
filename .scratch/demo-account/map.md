@@ -17,8 +17,6 @@ One-tap seeded showcase account. Spec: `spec.md`.
 
 ## Fog
 
-- Exact `hy_demo_seed` ABI details until 03 lands (idempotency on
-  mode:"demo" slots; force-delete guard).
 - Whether seed latency stays in seconds once all 8 engines boot
   (watched in 05).
 
@@ -36,3 +34,12 @@ One-tap seeded showcase account. Spec: `spec.md`.
   vs plan: no attachment check-vote (a zero-weight vote sinks the card
   to hidden tier), demo self-labels cay's post (one untrusted flagger
   never clears the prompt floor; a self-label reaches applied tier).
+- 2026-11-03: ticket 03 resolved — hy_demo_seed FFI seam green with
+  boot/idempotency/force/refusal tests. Two findings beyond the plan:
+  the seeded store is born already-purged (a firehosePurgeFlag marker;
+  InitEngine's cleanup would otherwise eat the non-followed personas'
+  posts at first boot), and the flaky day-0 trust share was a real
+  follow-module bug — same-second list editions delivered out of order
+  silently unfollow, fixed by monotonic commit stamps (own change in
+  the stack, regression test mutation-checked). demoseed 25×-loop
+  green after the fix.

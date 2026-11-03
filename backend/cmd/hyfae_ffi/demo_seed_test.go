@@ -1,0 +1,201 @@
+//go:build !js
+
+package main
+
+// hy_demo_seed's contract (demo-account ticket 03): a seeded device
+// holds one demo-mode slot, the public constant passphrase boots it,
+// a repeat call does no work, force re-seeds, and neither refusal
+// path ever touches a slot the demo does not own.
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"nod3zer0/hyfae-v2/backend/pkg/v3/demoseed"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
+)
+
+// seedDemo runs the seeder over a temp data dir and returns the
+// parsed response.
+func seedDemo(t *testing.T, dataDir string, force bool) demoSeedResponse {
+	t.Helper()
+	raw, err := json.Marshal(demoSeedRequest{DataDir: dataDir, Force: force})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var resp demoSeedResponse
+	if err := json.Unmarshal([]byte(demoSeedJSON(string(raw))), &resp); err != nil {
+		t.Fatalf("parse demo seed response: %v", err)
+	}
+	return resp
+}
+
+// demoPubkey derives the pinned demo identity's pubkey without an
+// engine.
+func demoPubkey(t *testing.T) string {
+	t.Helper()
+	id, err := identity.RestoreMnemonic(demoseed.DemoMnemonic())
+	if err != nil {
+		t.Fatalf("restore demo identity: %v", err)
+	}
+	return id.Signer.Pubkey()
+}
+
+func TestDemoSeedCreatesBootableIdempotentSlot(t *testing.T) {
+	dataDir := t.TempDir()
+
+	resp := seedDemo(t, dataDir, false)
+	if !resp.Ok || resp.Error != "" {
+		t.Fatalf("first seed failed: %+v", resp)
+	}
+	if resp.Reseeded {
+		t.Fatal("first seed reports reseeded - nothing existed yet")
+	}
+	if resp.Pubkey != demoPubkey(t) {
+		t.Fatalf("seeded pubkey %s != the pinned demo identity %s", resp.Pubkey, demoPubkey(t))
+	}
+	if resp.Counters["feedRows"] != 7 {
+		t.Fatalf("counters.feedRows = %d, want the scripted 7 posts: %v", resp.Counters["feedRows"], resp.Counters)
+	}
+
+	// The picker lists exactly the demo slot, in demo mode.
+	var slotsJSONResp struct {
+		Slots []Slot `json:"slots"`
+	}
+	if err := json.Unmarshal([]byte(slotsJSON(dataDir)), &slotsJSONResp); err != nil {
+		t.Fatalf("parse slotsJSON: %v", err)
+	}
+	if len(slotsJSONResp.Slots) != 1 {
+		t.Fatalf("slots = %+v, want exactly the demo account", slotsJSONResp.Slots)
+	}
+	slot := slotsJSONResp.Slots[0]
+	if slot.Mode != SlotModeDemo {
+		t.Fatalf("slot mode = %q, want %q", slot.Mode, SlotModeDemo)
+	}
+	if slot.Pubkey8 != resp.Pubkey8 || slot.DisplayName != demoDisplayName {
+		t.Fatalf("slot = %+v, want (%s, %q)", slot, resp.Pubkey8, demoDisplayName)
+	}
+
+	// The seeded slot left no scratch state behind: the scripted
+	// personas' stores are gone.
+	if entries, err := listDirNames(filepath.Join(dataDir, resp.Pubkey8)); err != nil {
+		t.Fatal(err)
+	} else {
+		for _, name := range entries {
+			if name == "seed-work" {
+				t.Fatal("seed work dir survived - the scratch personas' stores are account state now")
+			}
+		}
+	}
+
+	// The constant passphrase boots the slot, and the engine the boot
+	// stands up reads the seeded store: the feed answers the scripted
+	// seven posts over the same request envelope a screen would use.
+	config, err := json.Marshal(map[string]any{
+		"dataDir":       dataDir,
+		"password":      demoPassphrase,
+		"accountPubkey": resp.Pubkey,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ch := make(chan []byte, 100)
+	eventSink = func(b []byte) { ch <- b }
+	if err := InitEngine(string(config)); err != nil {
+		t.Fatalf("InitEngine with the demo passphrase: %v", err)
+	}
+	t.Cleanup(ShutdownEngine)
+	if currentAccount.Identity == nil || currentAccount.Identity.Signer.Pubkey() != resp.Pubkey {
+		t.Fatal("booted engine opened a different account than the seeded one")
+	}
+	feedReq, err := json.Marshal(EngineRequest{
+		RequestID: 1, Module: "post", Operation: "feed", Type: "query",
+		Payload: json.RawMessage(`{"limit":200}`),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	EnqueueRequest(string(feedReq))
+	var feed struct {
+		Posts []json.RawMessage `json:"posts"`
+	}
+	if err := json.Unmarshal(waitForRequest(t, ch, 1, 10e9).Payload, &feed); err != nil {
+		t.Fatalf("parse feed response: %v", err)
+	}
+	if len(feed.Posts) != 7 {
+		t.Fatalf("booted feed rows = %d, want the seeded 7", len(feed.Posts))
+	}
+	ShutdownEngine()
+
+	// Idempotency: a second seed call is a no-op with work observable
+	// as absent counters.
+	again := seedDemo(t, dataDir, false)
+	if !again.Ok || again.Error != "" {
+		t.Fatalf("repeat seed failed: %+v", again)
+	}
+	if again.Reseeded {
+		t.Fatal("repeat seed reports reseeded")
+	}
+	if again.Counters != nil {
+		t.Fatalf("repeat seed re-ran the scenario: %+v", again.Counters)
+	}
+
+	// Force re-seeds: counters return, and the slot is still demo mode.
+	forced := seedDemo(t, dataDir, true)
+	if !forced.Ok || forced.Error != "" {
+		t.Fatalf("forced re-seed failed: %+v", forced)
+	}
+	if !forced.Reseeded {
+		t.Fatal("forced re-seed does not report reseeded")
+	}
+	if forced.Counters["feedRows"] != 7 {
+		t.Fatalf("forced re-seed counters.feedRows = %d, want 7: %v", forced.Counters["feedRows"], forced.Counters)
+	}
+}
+
+func TestDemoSeedRefusesToTouchNonDemoSlots(t *testing.T) {
+	dataDir := t.TempDir()
+
+	// A regular account sitting in the demo identity's own slot: the
+	// restore path seals the pinned identity under a real passphrase,
+	// making it mode "local" — exactly the state force must refuse to
+	// delete.
+	_, err := resolveAccount(accountRequest{
+		Restore:  demoseed.DemoMnemonic(),
+		Password: testPassphrase,
+	}, newFileKeyStore(dataDir))
+	if err != nil {
+		t.Fatalf("adopt the demo identity as a regular account: %v", err)
+	}
+
+	for _, force := range []bool{false, true} {
+		resp := seedDemo(t, dataDir, force)
+		if resp.Ok || resp.Error == "" {
+			t.Fatalf("force=%v seeded over a non-demo slot: %+v", force, resp)
+		}
+	}
+
+	// And the refusal left the slot untouched: still there, still local.
+	slots, err := newFileKeyStore(dataDir).Slots()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(slots) != 1 || slots[0].Mode != SlotModeLocal {
+		t.Fatalf("slots after the refusals = %+v, want the untouched local account", slots)
+	}
+}
+
+// listDirNames is the small read these tests need over os.ReadDir.
+func listDirNames(dir string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, 0, len(entries))
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	return names, nil
+}

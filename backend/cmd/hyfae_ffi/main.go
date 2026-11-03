@@ -92,6 +92,19 @@ func hy_slots_json(dataDir *C.char) *C.char {
 	return C.CString(slotsJSON(C.GoString(dataDir)))
 }
 
+// hy_demo_seed seeds the one-tap showcase account (demo-account ticket
+// 03): same free-standing-over-a-data-dir shape as hy_slots_json for
+// the same reason - it runs before any engine exists. The request is
+// {"dataDir": "...", "force": false}; the answer carries the seeded
+// pubkey, its slot key, whether an existing demo slot was re-seeded,
+// and the seed's counter table. The caller frees the answer with
+// hy_free_string, like every other string this ABI hands out.
+//
+//export hy_demo_seed
+func hy_demo_seed(request_json *C.char) *C.char {
+	return C.CString(demoSeedJSON(C.GoString(request_json)))
+}
+
 //export hy_shutdown
 func hy_shutdown() C.int {
 	log.Println("Hyfae engine shutting down")

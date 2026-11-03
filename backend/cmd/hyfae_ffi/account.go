@@ -76,13 +76,17 @@ func accountFail(reason, format string, args ...any) error {
 // (it names the data directory, not the passphrase).
 func AccountReason(err error) string { return account.ReasonOf(err) }
 
-// Slot modes, the two ways a stored account can be signed (multi-account
+// Slot modes, the ways a stored account can be signed (multi-account
 // ticket 02). A local slot holds an envelope this device opens; an extension
 // marker holds none - the key never leaves window.nostr, so the record is the
-// picker's whole knowledge of it and exists on the browser tier only.
+// picker's whole knowledge of it and exists on the browser tier only. A demo
+// slot is a local slot with a different birth: seeded by hy_demo_seed rather
+// than typed by a user, sealed under the public constant passphrase, and the
+// only slot that force-delete may touch.
 const (
 	SlotModeLocal     = "local"
 	SlotModeExtension = "extension"
+	SlotModeDemo      = "demo"
 )
 
 // Slot is one stored account, as the picker lists it: whose key the slot

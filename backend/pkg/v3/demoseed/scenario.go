@@ -28,6 +28,21 @@ func castEntries() []castEntry {
 	}
 }
 
+// DemoMnemonic returns the demo account's pinned recovery phrase — the
+// identity the FFI layer seals into the demo slot and the pubkey it
+// derives the slot directory from. Public by design (spec.md's
+// threat-model note: the demo signs nothing of value and its content
+// is 100% scripted, so a known phrase costs nothing and buys
+// zero-friction re-login on every device).
+func DemoMnemonic() string {
+	for _, e := range castEntries() {
+		if e.name == demoName {
+			return e.mnemonic
+		}
+	}
+	return "" // unreachable while the cast holds demoName
+}
+
 // scenario is the full showcase story, one batch per story-day. The
 // trust chain from ticket 01 is preserved verbatim (edges first,
 // dissent from the friend, setTrust sender gating, a third share
