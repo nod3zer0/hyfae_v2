@@ -1,0 +1,145 @@
+package demoseed
+
+// The clock contract, both halves:
+//
+//  1. The stepped rating clock wrote real ages into the store — a
+//     rating committed on story-day -10 carries a stamp ten days back,
+//     and under one read clock that older row's decayed mass is
+//     provably lighter than an identical fresh row's (same lean: decay
+//     moves mass, never lean — wot.Decayed's own rule). This is what
+//     makes the demo's trust surfaces show day-age variety while the
+//     post timestamps honestly read "today".
+//  2. Seed restored the process-wide clock and debounce before
+//     returning: hy_demo_seed runs inside the app, and the next
+//     hy_init provisions SetNow from the same package var — a leaked
+//     stepped clock would freeze every later account's decay.
+//
+// The fresh row is rated by the test itself, through the booted demo
+// engine's own op, rather than added to the scenario: ticket 02's
+// counter table stays pinned, and the clock test owns its setup.
+
+import (
+	"context"
+	"encoding/json"
+	"math"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/rating"
+)
+
+func TestSeededClockAgesRowsAndRestoresItself(t *testing.T) {
+	prodDebounce := rating.TrustShareDebounce
+	root := t.TempDir()
+	slotDir := filepath.Join(root, "slot")
+	if err := os.MkdirAll(slotDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Seed(context.Background(), Options{SlotDir: slotDir, WorkDir: filepath.Join(root, "work")}); err != nil {
+		t.Fatalf("Seed: %v", err)
+	}
+
+	// Half 2 first, at the moment of return: the production clock is
+	// back. A leaked stepped clock is whole days off — five minutes of
+	// slack is three orders of magnitude below what a leak looks like.
+	if skew := time.Since(rating.Now()); skew > 5*time.Minute || skew < -5*time.Minute {
+		t.Fatalf("rating.Now is %s off the wall clock after Seed — the next hy_init would provision a stepped clock", skew)
+	}
+	if rating.TrustShareDebounce != 2*time.Second {
+		t.Fatalf("rating.TrustShareDebounce = %s after Seed, want the production 2s", rating.TrustShareDebounce)
+	}
+
+	// Silence the share broadcast for the boot under test: the fresh
+	// rating below would arm a 2s production debounce that fires after
+	// the test's engine is closed. Run reads the var once at startup,
+	// so rebinding before boot is the documented seam.
+	rating.TrustShareDebounce = time.Hour
+	t.Cleanup(func() { rating.TrustShareDebounce = prodDebounce })
+	demo := bootDemo(t, slotDir)
+
+	// The fresh row: the same compass position the scenario gave the
+	// day -10 rating of art's post (quality 0.9, agreement 0.8), cast
+	// now on fay's brine post — same lean, same mass units, age zero.
+	// The brine post is picked by its tag, not author order: fay also
+	// authored the day -2 shelf-mention post, and the trust-ordered
+	// feed swaps the two around depending on where the seed's anchor
+	// fell — the first fay row in feed order is not a stable choice.
+	rows := feedOf(t, demo)
+	fayPub := castPubkey(t, "fay")
+	fresh := historyOf(t, demo) // before the rate: art's row is the newest
+	brinePost := ""
+	for _, r := range rows {
+		if r.Author != fayPub {
+			continue
+		}
+		for _, tag := range r.Tags {
+			if tag == "fermentation" {
+				brinePost = r.ID
+			}
+		}
+	}
+	if brinePost == "" {
+		t.Fatal("feed has no fermentation post by fay")
+	}
+	ratePayload, err := json.Marshal(map[string]any{
+		"postId": brinePost, "quality": 0.9, "agreement": 0.8,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := demo.eng.Handle(context.Background(), "rating", "rate", ratePayload); err != nil {
+		t.Fatalf("rating.rate (the fresh row): %v", err)
+	}
+
+	// The stamps, read back through the same history the Corrections
+	// tab and WoT history screen render: the old rows sit ten story
+	// days back, the fresh one just now.
+	after := historyOf(t, demo)
+	var oldRow, freshRow historyItem
+	for _, h := range after {
+		if h.PostID == postBy(t, rows, "art").ID {
+			oldRow = h
+		}
+		if h.PostID == brinePost {
+			freshRow = h
+		}
+	}
+	if oldRow.PostID == "" || freshRow.PostID == "" {
+		t.Fatalf("history is missing the rows under comparison: %+v", after)
+	}
+	if len(fresh) < 2 {
+		t.Fatalf("history held %d rows before the fresh rating, want the two scripted ones", len(fresh))
+	}
+	oldAge := time.Since(time.Unix(oldRow.CreatedAt, 0))
+	freshAge := time.Since(time.Unix(freshRow.CreatedAt, 0))
+	if oldAge < 9*24*time.Hour || oldAge > 11*24*time.Hour {
+		t.Fatalf("the day -10 rating's stamp is %s old, want ten days (give or take a midnight)", oldAge)
+	}
+	if freshAge > time.Minute {
+		t.Fatalf("the fresh rating's stamp is %s old, want just now", freshAge)
+	}
+
+	// The masses, under the one read clock the booted engine carries:
+	// same lean, lighter mass for the older row.
+	oldCell := breakdownTag(t, demo, castPubkey(t, "art"), "cultivation")
+	newCell := breakdownTag(t, demo, castPubkey(t, "fay"), "fermentation")
+	if oldCell["explained"] != true || newCell["explained"] != true {
+		t.Fatalf("a cell under comparison is unexplained: art/cultivation=%v fay/fermentation=%v",
+			oldCell["explained"], newCell["explained"])
+	}
+	oldR, oldW := oldCell["ownR"].(float64), oldCell["ownW"].(float64)
+	newR, newW := newCell["ownR"].(float64), newCell["ownW"].(float64)
+	if oldR >= newR || oldW >= newW {
+		t.Fatalf("the 10-day-old row did not decay below the fresh one: old (R=%v, W=%v), fresh (R=%v, W=%v)",
+			oldR, oldW, newR, newW)
+	}
+	// Same lean: decay relaxes toward the vacuous opinion without ever
+	// flipping the stated side. Both rows were cast at quality 0.9, so
+	// R/(R+W) must agree — the mass difference is age and nothing else.
+	oldLean, newLean := oldR/(oldR+oldW), newR/(newR+newW)
+	if math.Abs(oldLean-newLean) > 1e-9 {
+		t.Fatalf("the two rows disagree in lean (%v vs %v) — the comparison is not pure decay", oldLean, newLean)
+	}
+}

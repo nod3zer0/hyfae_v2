@@ -127,6 +127,15 @@ func scenario() []Batch {
 				// in the fan-in map, on purpose.
 				{Who: demoName, Module: "rating", Op: "setTrust", Request: map[string]any{"tag": "cultivation", "person": "@pk:dee", "score": 0.9}},
 				{Who: demoName, Module: "rating", Op: "setTrust", Request: map[string]any{"tag": "cultivation", "person": "@pk:fay", "score": 0.6}},
+				// The community votes' weight: a check vote counts for
+				// this viewer only when they hold fn:fact-checking
+				// judgment of the voter (checkWeight reads the
+				// expertise axis, community.go:614) — without these two
+				// rows dee's and fay's ballots on bee's note carry zero
+				// and the note reads hidden for the demo, the gap
+				// ticket 05's spec cross-check caught in the making.
+				{Who: demoName, Module: "rating", Op: "setTrust", Request: map[string]any{"tag": "fn:fact-checking", "person": "@pk:dee", "score": 0.9}},
+				{Who: demoName, Module: "rating", Op: "setTrust", Request: map[string]any{"tag": "fn:fact-checking", "person": "@pk:fay", "score": 0.6}},
 
 				// The fact check: demo hangs bee's article off art's
 				// showcase post (kind 30007), then bee adds community
@@ -148,6 +157,10 @@ func scenario() []Batch {
 				}},
 				{Who: "dee", Module: "community", Op: "vote", Request: map[string]any{"postId": "@by:art", "target": "note", "checkAuthor": "@pk:bee", "agree": true}},
 				{Who: "fay", Module: "community", Op: "vote", Request: map[string]any{"postId": "@by:art", "target": "note", "checkAuthor": "@pk:bee", "agree": true}},
+				// The foraging note gets its one vote so it clears the
+				// plain floor too — the showcase note is not the only
+				// note a seeded reader sees.
+				{Who: "fay", Module: "community", Op: "vote", Request: map[string]any{"postId": "@by:dee", "target": "note", "checkAuthor": "@pk:bee", "agree": true}},
 				// No attachment vote on purpose: an attachment check's
 				// tier hides below the reader's check-vote thresholds
 				// until someone they hold fn:fact-checking judgment of

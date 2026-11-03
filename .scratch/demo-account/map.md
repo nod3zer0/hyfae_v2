@@ -17,8 +17,8 @@ One-tap seeded showcase account. Spec: `spec.md`.
 
 ## Fog
 
-- Whether seed latency stays in seconds once all 8 engines boot
-  (watched in 05).
+- 2026-11-03: cleared — seed latency measured 0.31-0.6s for the full
+  8-persona scenario (30s ceiling pinned in seed_latency_test.go).
 
 ## Tickets
 
@@ -52,3 +52,16 @@ One-tap seeded showcase account. Spec: `spec.md`.
   both doctrine guards green; one unrelated keyring flake in the full
   suite (green in isolation). Manual flutter-run click-through still
   owed — needs a device with a real .so.
+- 2026-11-03: ticket 05 resolved — determinism (two seeds, identical
+  counters), latency (0.31-0.6s, 30s ceiling), clock (same-lean rows
+  10 days apart decay to different masses; Now/Debounce restored at
+  Seed return), and the spec cross-check. The cross-check caught a
+  real scenario bug: community votes carried zero weight (checkWeight
+  reads the viewer's fn:fact-checking expertise for the voter), so
+  bee's notes read hidden — fixed with two setTrust rows + one vote,
+  no counter moved. New concern tests: community (both notes plain,
+  tallied), history (Corrections row + the repost-derived third row),
+  DM (both directions). postBy(author) is not a stable selector for
+  fay's two posts — pick by tag. Diagnostics is a manual note
+  (net.state reads live NetState, not the store). Screenshot harness
+  and the device click-through remain owed together.

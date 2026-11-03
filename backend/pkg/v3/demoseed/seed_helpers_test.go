@@ -110,6 +110,40 @@ func feedOf(t *testing.T, demo *persona) []feedPost {
 	return rows
 }
 
+// historyItem is one rating.history row as the concern tests read it —
+// RatingHistoryItem's wire shape (repository.go:1143) minus the fields
+// no assertion touches. The Corrections tab and the WoT history screen
+// both render from exactly this op, first-person only.
+type historyItem struct {
+	PostID    string  `json:"postId"`
+	Author    string  `json:"authorPubkey"`
+	Agreement float64 `json:"agreement"`
+	Quality   float64 `json:"quality"`
+	// CreatedAt is unix seconds — the stamp the rating module clock
+	// wrote, which is what ages under decay.
+	CreatedAt int64  `json:"createdAt"`
+	Excerpt   string `json:"excerpt"`
+	// Source is the row's provenance: "compass" for a stated rating,
+	// "repost" for a row the implicit-endorsement path derived.
+	Source string `json:"source"`
+}
+
+// historyOf runs the demo's own rating history read, newest first.
+func historyOf(t *testing.T, demo *persona) []historyItem {
+	t.Helper()
+	out, err := demo.eng.Handle(context.Background(), "rating", "history", []byte(`{}`))
+	if err != nil {
+		t.Fatalf("rating.history: %v", err)
+	}
+	var resp struct {
+		Ratings []historyItem `json:"ratings"`
+	}
+	if err := json.Unmarshal(out, &resp); err != nil {
+		t.Fatalf("read rating.history: %v", err)
+	}
+	return resp.Ratings
+}
+
 // postBy returns the feed row authored by the named cast member.
 func postBy(t *testing.T, rows []feedPost, name string) feedPost {
 	t.Helper()
@@ -134,4 +168,42 @@ func indexOf(t *testing.T, rows []feedPost, name string) int {
 	}
 	t.Fatalf("feed has no post by %q", name)
 	return -1
+}
+
+// breakdownTag reads rating.trustBreakdown for one person under one
+// tag — the fan-in map's per-tag cell (own evidence plus discounted
+// peer reports). Same wire shape trustBreakdown in demoseed_test.go
+// reads; this one takes the tag because the clock test compares cells
+// under two different tags.
+func breakdownTag(t *testing.T, p *persona, person, tag string) map[string]any {
+	t.Helper()
+	payload, err := json.Marshal(map[string]any{"person": person, "tags": []string{tag}})
+	if err != nil {
+		t.Fatalf("marshal trustBreakdown request: %v", err)
+	}
+	out, err := p.eng.Handle(context.Background(), "rating", "trustBreakdown", payload)
+	if err != nil {
+		t.Fatalf("rating.trustBreakdown: %v", err)
+	}
+	var resp struct {
+		Tags map[string]struct {
+			Explained bool             `json:"explained"`
+			OwnR      float64          `json:"ownR"`
+			OwnW      float64          `json:"ownW"`
+			Peers     []map[string]any `json:"peers"`
+		} `json:"tags"`
+	}
+	if err := json.Unmarshal(out, &resp); err != nil {
+		t.Fatalf("read trustBreakdown response: %v", err)
+	}
+	cell, ok := resp.Tags[tag]
+	if !ok {
+		t.Fatalf("no %q tag in trustBreakdown response: %s", tag, out)
+	}
+	return map[string]any{
+		"explained": cell.Explained,
+		"ownR":      cell.OwnR,
+		"ownW":      cell.OwnW,
+		"peers":     cell.Peers,
+	}
 }
