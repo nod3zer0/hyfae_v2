@@ -389,15 +389,24 @@ func (f *Follow) mergedFollowing(target string, want bool) []string {
 }
 
 // commit writes the new list to both durable storage and the live
-// graph. The timestamp is the module clock, so two editions of the same
-// second remain strictly ordered by commit sequence in the store (a
-// same-second replay is not older and is allowed to apply — the graph
-// converges either way; NIP-02 has no finer-grained tiebreak on the
-// wire either). The stamped timestamp is returned so the caller can
-// carry it onto the wire edition's created_at — commit time, not send
-// time (see publishEdition).
+// graph. The timestamp is the module clock, bumped past whatever the
+// store already holds for this follower so editions are STRICTLY
+// increasing even within one wall second: two rapid add/remove calls
+// publish their editions off the request path, and a receiver (or a
+// relay) can hand them to ingestEdition in either order — with equal
+// stamps the staleness guard cannot tell the newer list from the older
+// one and a late-arriving stale edition silently unfollows whoever the
+// newer list added. A same-second second commit is therefore stamped
+// one second ahead of the first; NIP-02's created_at stays within a
+// second of commit time, which is inside the skew every relay tolerates.
+// The stamped timestamp is returned so the caller can carry it onto
+// the wire edition's created_at — commit time, not send time (see
+// publishEdition).
 func (f *Follow) commit(ctx context.Context, followed []string) (int64, error) {
 	stamped := f.now().Unix()
+	if stored, err := f.follow.Version(ctx, f.self); err == nil && stamped <= stored {
+		stamped = stored + 1
+	}
 	if err := f.follow.ReplaceAll(ctx, f.self, followed, stamped); err != nil {
 		return 0, fmt.Errorf("follow: persist list: %w", err)
 	}
@@ -467,8 +476,8 @@ func (f *Follow) buildEdition(followed []string, createdAt int64) (*nostr.Event,
 		return nil, false
 	}
 	evt := &nostr.Event{
-		PubKey: f.self,
-		Kind:   KindFollow,
+		PubKey:    f.self,
+		Kind:      KindFollow,
 		CreatedAt: nostr.Timestamp(createdAt),
 	}
 	for _, pk := range followed {

@@ -51,7 +51,7 @@ type user struct {
 func newUser(t *testing.T, net interface {
 	Publish(context.Context, nostr.Event) error
 	Register(*engine.Engine)
-}) *user {
+}, opts ...engine.Option) *user {
 	t.Helper()
 	id, err := identity.Generate()
 	require.NoError(t, err)
@@ -65,10 +65,11 @@ func newUser(t *testing.T, net interface {
 		"relayhost": host.HyfaeModule(),
 		"follow":    (&follow.Follow{}).HyfaeModule(),
 	},
-		engine.WithSigner(id.Signer),
-		engine.WithPublisher(net),
-		engine.WithStore(store),
-	)
+		append([]engine.Option{
+			engine.WithSigner(id.Signer),
+			engine.WithPublisher(net),
+			engine.WithStore(store),
+		}, opts...)...)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = e.Shutdown(context.Background()) })
 	net.Register(e)
@@ -306,6 +307,66 @@ func TestFollow_StalePeerEditionDoesNotResurrect(t *testing.T) {
 
 	assert.False(t, alice.graph.IsFollowing(alice.id.Signer.Pubkey(), bobPK),
 		"a stale edition must not resurrect a removed edge")
+}
+
+// TestFollow_SameSecondEditionsSurviveReversedDelivery pins the reorder
+// hazard two rapid follows create: each add commits and publishes its
+// whole-list kind-3 on its own goroutine, so a receiver (or a relay)
+// can be handed the second edition before the first. The commit path
+// stamps a same-second successor strictly past its predecessor, which
+// is what lets the receiver's staleness guard reject a late-arriving
+// older edition instead of treating it as an equal-stamp replacement
+// and silently unfollowing whoever the newer list had added — the
+// failure the demo seeder's two day-0 follows hit.
+func TestFollow_SameSecondEditionsSurviveReversedDelivery(t *testing.T) {
+	// The clock never moves: both adds commit inside one wall second.
+	pinned := time.Unix(1_700_000_000, 0)
+	now := func() time.Time { return pinned }
+
+	src := &enginetest.RecordingNet{FakeNetwork: &enginetest.FakeNetwork{}}
+	alice := newUser(t, src, engine.WithNow(now))
+	bobPK := "bob0000000000000000000000000000000000000000000000000000000"
+	carolPK := "carol0000000000000000000000000000000000000000000000000000"
+
+	alice.add(t, bobPK)
+	alice.add(t, carolPK)
+
+	// Wait for the two-key edition (the second add's publish runs off
+	// the request path), then pin the sender-side contract: the edition
+	// carrying the longer list is stamped strictly later even though
+	// the module clock never moved.
+	require.Eventually(t, func() bool {
+		for _, evt := range src.OfKind(nostrKindFollowList) {
+			if len(evt.Tags) == 2 {
+				return true
+			}
+		}
+		return false
+	}, 2*time.Second, 5*time.Millisecond, "the two-key edition must land")
+	events := src.OfKind(nostrKindFollowList)
+	require.Len(t, events, 2, "one kind-3 per add")
+	short, whole := events[0], events[1]
+	if len(short.Tags) == 2 {
+		short, whole = whole, short
+	}
+	require.Len(t, whole.Tags, 2, "the second add's edition carries both keys")
+	require.Len(t, short.Tags, 1, "the first add's edition carries one key")
+	assert.Greater(t, whole.CreatedAt, short.CreatedAt,
+		"a same-second successor edition must be stamped strictly past its predecessor")
+
+	// The receiver half: a fresh node ingests the two editions with
+	// the newer one first — the order a racing publish-goroutine pair
+	// (or a relay replaying history) can hand them over in. The stale
+	// one-key edition must lose at the staleness guard.
+	sink := &enginetest.FakeNetwork{}
+	ingester := newUser(t, sink)
+	require.NoError(t, sink.Publish(context.Background(), whole))
+	require.NoError(t, sink.Publish(context.Background(), short))
+
+	alicePK := alice.id.Signer.Pubkey()
+	assert.True(t, ingester.graph.IsFollowing(alicePK, bobPK))
+	assert.True(t, ingester.graph.IsFollowing(alicePK, carolPK),
+		"a late-arriving stale edition must not unfollow the newer list's addition")
 }
 
 // nostrKindFollowList mirrors nostr.KindFollowList without importing
