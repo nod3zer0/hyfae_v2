@@ -754,3 +754,88 @@ func TestComment_IngestAcceptsMergeRequestRoots(t *testing.T) {
 		t.Fatalf("notification = %+v, want post.commented for bob (the MR's root author)", notifs[0])
 	}
 }
+
+// ─── on-demand reply backfill (relays-as-trackers ticket 21) ───────────────
+
+// backfillOnlyHost is the relayhost pseudo-module shape comment.go's own
+// backfillHost widening needs: just Backfill(), the narrowest host that
+// satisfies it without also claiming to be a relay.Host.
+type backfillOnlyHost struct {
+	backfill *network.Backfill
+}
+
+func (h *backfillOnlyHost) HyfaeModule() module.ModuleInfo {
+	return module.ModuleInfo{ID: "relayhost", New: func() module.Module { return h }}
+}
+func (h *backfillOnlyHost) Backfill() *network.Backfill { return h.backfill }
+
+// newUserWithBackfill is newUser plus a relayhost pseudo-module carrying
+// a real *network.Backfill, wired to a scripted no-remote-content dialer
+// — the fixture ticket 21's AskNetwork tests build on.
+func newUserWithBackfill(t *testing.T, net *enginetest.FakeNetwork) (*user, *network.Backfill) {
+	t.Helper()
+	id, err := identity.Generate()
+	if err != nil {
+		t.Fatalf("identity.Generate: %v", err)
+	}
+	store, err := sqlstore.NewStore(":memory:")
+	if err != nil {
+		t.Fatalf("sqlstore.NewStore: %v", err)
+	}
+	t.Cleanup(func() { store.Close() })
+
+	view := network.NewNetworkView()
+	noteStore := network.NewNoteStore(8)
+	queue := network.NewDeliveryQueueFunc(func(network.Note) error { return nil })
+	mgr := network.NewConnectionManager(network.NewRendezvous(view, id.Signer.Pubkey(), nil), view)
+	backfill := network.NewBackfill(mgr, noteStore, noteStore, social.Contact{Node: social.NewNode(id.Signer.Pubkey(), "")}, queue)
+
+	e, err := engine.New(map[string]module.ModuleInfo{
+		"relayhost": (&backfillOnlyHost{backfill: backfill}).HyfaeModule(),
+		"post":      (&post.Post{}).HyfaeModule(),
+		"comment":   (&comment.Comment{}).HyfaeModule(),
+		"rating":    (&rating.Rating{}).HyfaeModule(),
+		"wiki":      (&wiki.Wiki{}).HyfaeModule(),
+	},
+		engine.WithSigner(id.Signer),
+		engine.WithPublisher(net),
+		engine.WithStore(store),
+	)
+	if err != nil {
+		t.Fatalf("engine.New: %v", err)
+	}
+	t.Cleanup(func() { e.Shutdown(context.Background()) })
+	net.Register(e)
+
+	return &user{id: id, store: store, engine: e}, backfill
+}
+
+// TestComment_AskNetworkFiresRequestRepliesAndTracksPending confirms the
+// explicit "ask network"/"load more" affordance reaches
+// Backfill.RequestReplies — the two-phase want-list path — and that
+// Pending reflects the outstanding ask, while an ordinary list read
+// (AskNetwork false) never fires it.
+func TestComment_AskNetworkFiresRequestRepliesAndTracksPending(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice, backfill := newUserWithBackfill(t, net)
+
+	var created post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "hi", Tags: []string{"golang"}}, &created)
+
+	var list comment.ListResponse
+	alice.handle(t, "comment", "list", comment.ListRequest{RootID: created.Note.ID}, &list)
+	if list.Pending {
+		t.Fatal("Pending must be false before AskNetwork is ever requested")
+	}
+	if backfill.IsRepliesPending(created.Note.ID) {
+		t.Fatal("an ordinary list read must never fire RequestReplies")
+	}
+
+	alice.handle(t, "comment", "list", comment.ListRequest{RootID: created.Note.ID, AskNetwork: true}, &list)
+	if !list.Pending {
+		t.Fatal("Pending should be true immediately after AskNetwork")
+	}
+	if !backfill.IsRepliesPending(created.Note.ID) {
+		t.Fatal("AskNetwork must reach Backfill.RequestReplies")
+	}
+}

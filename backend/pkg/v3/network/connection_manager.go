@@ -54,6 +54,31 @@ type ConnectionManager struct {
 	// subCounts tracks how many live subscriptions we hold per relay ID, mirrored
 	// into NetworkView so ranking can factor in how hard we lean on each relay.
 	subCounts map[string]int
+
+	// relayRefresher is ticket 18's recovery hook: installed by
+	// modules/rendezvous (via SetRelayListRefresher), fired after a
+	// total-unreachability bootstrap fallback actually gets through, so
+	// the node doesn't just quietly keep using bootstrap/friend relays
+	// forever without ever retrying its own real convergence set. Nil
+	// until the composition root wires it; a fallback still succeeds
+	// without one, it just skips the recovery nudge.
+	relayRefresher RelayListRefresher
+}
+
+// RelayListRefresher is the sibling interface ticket 18's bootstrap-fallback
+// recovery uses. modules/rendezvous.Rendezvous implements this (its
+// RelayListChanged re-syncs and re-publishes this node's own relay list) —
+// this package only needs the one method, not a dependency on that module.
+type RelayListRefresher interface {
+	RelayListChanged()
+}
+
+// SetRelayListRefresher installs the recovery hook ticket 18's
+// total-unreachability fallback calls on success. Optional: a nil (or never
+// set) refresher just means a fallback publish/query succeeds without
+// triggering a recovery attempt.
+func (c *ConnectionManager) SetRelayListRefresher(r RelayListRefresher) {
+	c.relayRefresher = r
 }
 
 // NewConnectionManager creates a manager backed by the given planner and view.
@@ -238,7 +263,8 @@ func queryOne(ep Endpoint, conn Conn, filter Filter, budget time.Duration) query
 // method has no special cases.
 //
 // Fan-out is best-effort: a failed relay is skipped and the next is tried.
-// Returns an error only when every endpoint failed.
+// Returns an error only when every endpoint failed, and every fallback this
+// method knows about (ticket 18) also failed.
 func (c *ConnectionManager) Publish(note Note) error {
 	endpoints := c.rendezvous.GetPublishRelays(note)
 	if len(endpoints) == 0 {
@@ -249,9 +275,49 @@ func (c *ConnectionManager) Publish(note Note) error {
 		// surfaced. A message that goes somewhere public is the
 		// nostr model's own assumption, so the empty plan falls back
 		// to the bootstrap seeds (lvp-finishing ticket 02).
-		endpoints = c.rendezvous.rankEndpoints(DefaultBootstrapRelays)
+		return c.publishTo(note, c.rendezvous.rankEndpoints(DefaultBootstrapRelays), "publish")
 	}
-	return c.publishTo(note, endpoints, "publish")
+	if err := c.publishTo(note, endpoints, "publish"); err != nil {
+		// Ticket 18: this plan was NOT empty — it is the day-zero case's
+		// opposite, a convergence set that went from populated to fully
+		// unreachable (a coordinated outage, or "every relay dropped
+		// everything" at once). Retry once against bootstrap relays plus
+		// trusted friends' advertised relays, for this publish only —
+		// never written back as this node's new pinned/outbox state,
+		// which would be flapping on what may be a transient outage.
+		if fallback := c.unreachableFallbackEndpoints(); len(fallback) > 0 {
+			if ferr := c.publishTo(note, fallback, "publish"); ferr == nil {
+				c.afterUnreachableFallback()
+				return nil
+			}
+		}
+		return err
+	}
+	return nil
+}
+
+// unreachableFallbackEndpoints is ticket 18's total-unreachability fallback
+// candidate set: the static bootstrap seeds plus any relays trusted friends
+// have advertised (NetworkView.TrustedFriendRelays — data already collected
+// for ranking elsewhere, reused here for free). rankEndpoints dedupes by
+// relay ID, so a friend who happens to also run a bootstrap seed does not
+// produce a double dial.
+func (c *ConnectionManager) unreachableFallbackEndpoints() []Endpoint {
+	relays := append([]Relay{}, DefaultBootstrapRelays...)
+	if c.view != nil {
+		relays = append(relays, c.view.TrustedFriendRelays()...)
+	}
+	return c.rendezvous.rankEndpoints(relays)
+}
+
+// afterUnreachableFallback fires ticket 18's recovery hook, if one is
+// installed, once a total-unreachability fallback actually got through. A
+// quiet success on bootstrap/friend relays must not leave the node sitting
+// there forever without ever retrying its real convergence set.
+func (c *ConnectionManager) afterUnreachableFallback() {
+	if c.relayRefresher != nil {
+		c.relayRefresher.RelayListChanged()
+	}
 }
 
 // Mirror re-publishes note verbatim to relays that do not already have it (those
@@ -296,6 +362,12 @@ func (c *ConnectionManager) publishTo(note Note, endpoints []Endpoint, op string
 		// to re-request on the relay.
 		if note.ID != "" {
 			c.view.RecordPublishTarget(ep.Relay.ID, note.ID, time.Now())
+			// Ticket 17's dedicated per-kind target: a no-op for every
+			// kind outside CanaryIdentityKinds, so this call is
+			// unconditional here the same way RecordPublishTarget above
+			// is -- the filtering lives in the view, not at every call
+			// site.
+			c.view.RecordIdentityTarget(ep.Relay.ID, note.Kind, note.ID, time.Now())
 		}
 	}
 
@@ -342,12 +414,13 @@ func (c *ConnectionManager) Query(filter Filter) ([]Note, error) {
 	} else {
 		endpoints = c.rendezvous.GetOptimalRelays(filter)
 	}
+	emptyPlan := len(endpoints) == 0
 	// seedsOnly records WHICH set this read is asking, because the two sets
 	// deserve different patience (see queryAll): the plan a node built from the
 	// people it follows has one relay per author and no substitute, while the
 	// seed set is interchangeable by construction.
 	seedsOnly := false
-	if len(endpoints) == 0 && filter.FallbackToBootstrap {
+	if emptyPlan && filter.FallbackToBootstrap {
 		// Publish's own day-zero rule (lvp-finishing ticket 02), applied
 		// to reads whose caller opted in: an empty plan that queries
 		// nothing silently returns an empty answer that looks identical
@@ -356,6 +429,40 @@ func (c *ConnectionManager) Query(filter Filter) ([]Note, error) {
 		endpoints = c.rendezvous.rankEndpoints(DefaultBootstrapRelays)
 		seedsOnly = true
 	}
+	notes, ok, err := c.runQueryRound(endpoints, filter, seedsOnly)
+	if ok {
+		return notes, nil
+	}
+	// Ticket 18: emptyPlan already got its bootstrap try above. This is the
+	// other case — a NON-empty plan where every endpoint still failed (a
+	// coordinated outage, or "every relay dropped everything" at once).
+	// Retry once against bootstrap relays plus trusted friends' advertised
+	// relays, for this read only.
+	if !emptyPlan && filter.FallbackToBootstrap {
+		if fallback := c.unreachableFallbackEndpoints(); len(fallback) > 0 {
+			fnotes, fok, _ := c.runQueryRound(fallback, filter, true)
+			if fok {
+				c.afterUnreachableFallback()
+				return fnotes, nil
+			}
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	return notes, nil
+}
+
+// runQueryRound is Query's single dial-and-merge pass over one endpoint set,
+// factored out so ticket 18's fallback retry can run the identical logic a
+// second time against a different endpoint set without duplicating it.
+//
+// Fan-in is best-effort: a failed relay is skipped. ok reports whether at
+// least one endpoint produced results; err carries the last failure, set
+// whenever every endpoint failed (ok is false) — callers that go on to try a
+// fallback should treat a non-nil err with ok false as "this round found
+// nothing," not as fatal on its own.
+func (c *ConnectionManager) runQueryRound(endpoints []Endpoint, filter Filter, seedsOnly bool) ([]Note, bool, error) {
 	dials := c.dialAll(endpoints)
 	rounds := c.queryAll(endpoints, dials, filter, seedsOnly)
 	var out []Note
@@ -389,9 +496,9 @@ func (c *ConnectionManager) Query(filter Filter) ([]Note, error) {
 	}
 
 	if !ok && lastErr != nil {
-		return nil, fmt.Errorf("query: all %d relay(s) failed, last: %w", len(endpoints), lastErr)
+		return nil, false, fmt.Errorf("query: all %d relay(s) failed, last: %w", len(endpoints), lastErr)
 	}
-	return out, nil
+	return out, ok, nil
 }
 
 // Subscribe opens a long-lived subscription across the endpoints Rendezvous

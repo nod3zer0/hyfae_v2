@@ -57,7 +57,7 @@ func referralSetup(t *testing.T, lists map[string]knownList) (*Fulfiller, *recor
 // authorWant builds "who holds these authors' posts?" — the shape Backfill's
 // gap-fill emits — seen on req-relay under the given handle.
 func authorWant(handle string, authors ...string) Note {
-	req := WantList{Authors: authors}.ToNote(contact("requester"))
+	req := WantList{Handle: handle, Authors: authors}.ToNote(contact("requester"))
 	req.ID = handle
 	req.SeenOn = []string{"req-relay"}
 	return req
@@ -173,7 +173,7 @@ func TestFulfiller_ReferralIsNotTheAnswerToANameSearch(t *testing.T) {
 	// A name-search that also names authors, answered by a peer whose index is
 	// empty: the searcher owns this want and its empty answer is the answer.
 	f.SetNameSearcher(func(string, int) []string { return nil })
-	req := WantList{Authors: []string{"alice"}, Query: "alice", Kinds: []int{0}}.ToNote(contact("requester"))
+	req := WantList{Handle: "R", Authors: []string{"alice"}, Query: "alice", Kinds: []int{0}}.ToNote(contact("requester"))
 	req.ID = "R"
 	req.SeenOn = []string{"req-relay"}
 

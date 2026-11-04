@@ -163,6 +163,14 @@ func (relayHost) Conn() *network.ConnectionManager { return netConn }
 func (relayHost) Follows() *social.FollowGraph     { return netFollows }
 func (relayHost) Queue() *network.DeliveryQueue    { return netQueue }
 
+// Backfill satisfies each module's own narrow backfillHost interface
+// (relays-as-trackers ticket 21 — comment/post's own private widenings
+// of relay.Host, the same opt-in pattern post.go's followsHost already
+// uses), exposing the on-demand two-phase want-list path
+// (RequestProfile/RequestReplies) without adding a method to relay.Host
+// itself, which every test fake would then need to grow for free.
+func (relayHost) Backfill() *network.Backfill { return netBackfill }
+
 var _ interface {
 	View() *network.NetworkView
 	Conn() *network.ConnectionManager
@@ -315,6 +323,39 @@ func InitEngine(configJSON string) error {
 		id.Signer,
 		config,
 	)
+
+	// On-demand request completion notifications (relays-as-trackers
+	// ticket 21): a profile/replies ask fired from a user action
+	// notifies the asker once content actually lands, so they can return
+	// to a screen they may have navigated away from. A second
+	// sinkNotifier value is cheap (it is stateless besides these two
+	// fields) and reuses the exact persistence/dedup/live-push path the
+	// module-originated notifications in WithNotifier below get —
+	// constructed here rather than threaded in because these two
+	// callbacks fire from Backfill's own goroutines/sweep, outside any
+	// module's ctx.Notify.
+	requestReadyNotifier := sinkNotifier{localPubkey: id.Signer.Pubkey(), store: store.Notifications()}
+	netBackfill.SetProfileReadyNotifier(func(pubkey string, requestedAt time.Time) {
+		_ = requestReadyNotifier.Notify(context.Background(), module.Notification{
+			Module: "network",
+			Type:   "content.requestReady",
+			For:    id.Signer.Pubkey(),
+			// requestedAt rides the payload specifically so the dedup
+			// hash (module+type+payload bytes, sinkNotifier's own rule)
+			// never collides two different asks for the same pubkey —
+			// this notification is request-scoped, not content-keyed
+			// like wiki.revised's author+dTag shape.
+			Payload: map[string]any{"kind": "profile", "target": pubkey, "requestedAt": requestedAt},
+		})
+	})
+	netBackfill.SetRepliesReadyNotifier(func(parentID string, requestedAt time.Time) {
+		_ = requestReadyNotifier.Notify(context.Background(), module.Notification{
+			Module:  "network",
+			Type:    "content.requestReady",
+			For:     id.Signer.Pubkey(),
+			Payload: map[string]any{"kind": "replies", "target": parentID, "requestedAt": requestedAt},
+		})
+	})
 
 	if config.DisableBootstrapRelays {
 		for _, seed := range network.DefaultBootstrapRelays {
@@ -2030,8 +2071,9 @@ func newNetworkPublisher(self string) network.EnginePublisher {
 // want-list — tag-range backfills, cold wiki fetches, and name-searches
 // alike broadcast into a network where every peer ignored them. The
 // coordination leg here is that wiring: a Subscriber standing on the
-// coordination kinds (21000/21001/21003/21004/21005 plus congestion and
-// migration), its Fulfiller answering over the same merged source the
+// coordination kinds (30008/21001/21003/21004/21005 plus congestion and
+// migration — the want-list leg moved from 21000 to 30008 under relays-as-
+// trackers ticket 12), its Fulfiller answering over the same merged source the
 // backfill reads, its Requester feeding Have answers back to the Backfill
 // so a broadcast's own originator sees the responses. The Fulfiller's
 // name-search hook resolves against the repository's node search — the
@@ -2042,6 +2084,42 @@ func newNetworkPublisher(self string) network.EnginePublisher {
 // the local pubkey), and the Backfill's requester-side hook attributes
 // markers on our fetch handles to the serving peer. Both append to the
 // store's contribution_ledger, the fn:contribution axis's raw material.
+// savedArticleSource adapts the wiki repository to network.SavedArticleSource
+// (relays-as-trackers ticket 19) — a narrow, primitive-typed seam, since
+// network imports neither the wiki nor repository packages.
+type savedArticleSource struct {
+	wiki repository.WikiRepository
+}
+
+func (s savedArticleSource) ListSavedArticles(ctx context.Context) ([]network.SavedArticle, error) {
+	entries, err := s.wiki.ListLibrarySaved(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]network.SavedArticle, 0, len(entries))
+	for _, e := range entries {
+		out = append(out, network.SavedArticle{
+			AuthorPubkey: e.AuthorPubkey,
+			DTag:         e.DTag,
+			HasRevision:  e.Revision != nil,
+		})
+	}
+	return out, nil
+}
+
+func (s savedArticleSource) HasRevision(ctx context.Context, authorPubkey, dTag string) (bool, error) {
+	revs, err := s.wiki.ListByDTag(ctx, dTag)
+	if err != nil {
+		return false, err
+	}
+	for _, rev := range revs {
+		if authorPubkey == "" || rev.AuthorPubkey == authorPubkey {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 func startBackfill(self social.Contact, store repository.Store, signer network.SignerOfEvents, config engineConfigSpec) *network.Backfill {
 	source := network.NewMultiSource(repobridge.New(store), netNotes)
 	// Recorded for the peer plane, which has to serve from THIS source: a second
@@ -2068,6 +2146,11 @@ func startBackfill(self social.Contact, store repository.Store, signer network.S
 	// Same device identity as every event this node signs — the From an
 	// answering peer stamps is the verified signer.
 	b.Signer = signer
+	// Saved wiki articles join the proactive gap-scanner (relays-as-
+	// trackers ticket 19): a missing revision for something explicitly
+	// saved is chased the same way a dangling thread reference is,
+	// instead of waiting for a cold on-read widen.
+	b.SetSavedArticles(savedArticleSource{wiki: store.Wiki()})
 	if err := b.Start(); err != nil {
 		log.Printf("Failed to start backfill: %v\n", err)
 	}
@@ -2300,6 +2383,21 @@ func startRelayRobustness(self string, store repository.Store,
 	// like the backfill's requests: unsigned, the WSS publish path
 	// refuses them and the heal never reaches a peer (finding RL-S 8).
 	healer.Signer = signer
+	// Read-subscription rebalancing (relays-as-trackers ticket 20, fixing
+	// ticket 11): wired through a func adapter, not netSub directly,
+	// because netSub is set by startBackfill's own dial goroutine on a
+	// separate, later-settling timeline (see its own comment) — by the
+	// time this fires (a live congestion tick), netSub is set in every
+	// realistic run; a tick that lands in the dial window itself just
+	// skips rebalancing once, same posture as emission being disabled.
+	healer.SetReadRebalancer(network.ReadRebalancerFunc(func(congested, alt network.Relay) {
+		lifecycleMu.Lock()
+		sub := netSub
+		lifecycleMu.Unlock()
+		if sub != nil {
+			sub.RebalanceReads(congested, alt)
+		}
+	}))
 	healer.SetWipedCallback(func(relayID string) {
 		convergence.Kick()
 		if err := redeliverer.Redeliver(relayID); err != nil {

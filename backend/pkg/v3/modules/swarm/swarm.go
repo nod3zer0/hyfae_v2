@@ -17,7 +17,6 @@ import (
 	"fmt"
 	"sync"
 
-	"nod3zer0/hyfae-v2/backend/pkg/v3/network/p2p/relay"
 	p2pswarm "nod3zer0/hyfae-v2/backend/pkg/v3/network/p2p/swarm"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
@@ -93,34 +92,16 @@ func (s *Swarm) service() *p2pswarm.Service {
 	return s.svc
 }
 
-// SetManager wires the old-style relay Manager into the underlying Service,
-// once one exists, so the existing address-announcement mechanism
-// (StartAnnouncer, unchanged) actually reaches relays rather than only
-// signing an event nothing sends. Nothing in the current substrate
-// constructs a relay.Manager yet — that bridge is a later ticket's job —
-// so a Swarm module composed today runs with no manager, exactly like a
-// fresh install of the old engine before its own relay startup completes.
-//
-// (Sibling seam, now wired: OnHostChanged below is the same
-// "resource exists only after Run starts it" problem, and lvp-finishing
-// ticket 05 resolved it for the media Bitswap source by pushing the
-// host through that hook from the composition root. The relay Manager
-// bridge remains the pattern's remaining not-yet-wired instance.)
-func (s *Swarm) SetManager(m *relay.Manager) {
-	if svc := s.service(); svc != nil {
-		svc.SetManager(m)
-	}
-}
-
 // OnHostChanged registers fn to run whenever the underlying P2P host
 // comes up (Run's start) or goes away (stop), with nil meaning "no live
 // host". This is the lifecycle seam that used to be recorded here as
 // not-yet-wired (lvp-finishing ticket 05): the composition root uses it
-// to wire the media module's Bitswap source to the live host, exactly
-// the way SetManager wires the relay bridge — same problem (a resource
-// the module owns but that only exists once Run has started it), same
-// answer (push it to whoever needs it the moment it appears, rather
-// than making them poll).
+// to wire the media module's Bitswap source to the live host — a resource
+// the module owns but that only exists once Run has started it, so push it
+// to whoever needs it the moment it appears, rather than making them poll.
+// (The relay-Manager bridge this comment used to compare against,
+// SetManager, fed the kind-10094/20094/30094 announcement layer retired by
+// relays-as-trackers ticket 13, and was deleted alongside it.)
 //
 // If the host is already up when fn is registered (the Worker's
 // auto-start raced ahead of the composition root's registration), fn

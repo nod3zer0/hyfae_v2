@@ -1858,6 +1858,14 @@
   "@profileNoPostsFromNode": {
     "description": "Empty state of another author's posts on their profile."
   },
+  "profileAskNetwork": "Ask network",
+  "@profileAskNetwork": {
+    "description": "Button shown under an empty other-author profile (relays-as-trackers ticket 21): fires Backfill.RequestProfile, the two-phase want-list path, so peers can answer even if this node's relays hold nothing."
+  },
+  "profileAskingNetwork": "Asking the network for more…",
+  "@profileAskingNetwork": {
+    "description": "Loading state shown after tapping profileAskNetwork, while the on-demand RequestProfile ask is still outstanding (ticket 21)."
+  },
   "profileFriendRequests": "Friend Requests",
   "@profileFriendRequests": {
     "description": "Section header above pending incoming friend requests."
@@ -2725,6 +2733,14 @@
   "threadNoReplies": "No replies yet. Be the first!",
   "@threadNoReplies": {
     "description": "Empty-state message of a thread with no replies yet."
+  },
+  "threadAskNetwork": "Ask network",
+  "@threadAskNetwork": {
+    "description": "Button shown under an empty thread (relays-as-trackers ticket 21): fires Backfill.RequestReplies, the two-phase want-list path, so peers can answer even if this node's relays hold nothing."
+  },
+  "threadAskingNetwork": "Asking the network for replies…",
+  "@threadAskingNetwork": {
+    "description": "Loading state shown after tapping threadAskNetwork, while the on-demand RequestReplies ask is still outstanding (ticket 21)."
   },
   "threadRateThisPost": "Rate this post",
   "@threadRateThisPost": {
@@ -3967,6 +3983,14 @@
   "@notificationsWikiRevised": {
     "description": "Title of a wiki.revised notification row: a foreign revision of an article this reader has stake in (fact-checks ticket 09)."
   },
+  "notificationsProfileReady": "the profile you asked for is ready",
+  "@notificationsProfileReady": {
+    "description": "Title of a content.requestReady notification row, profile kind: an on-demand RequestProfile ask (the 'ask network' button on an empty profile) has turned up new posts (relays-as-trackers ticket 21)."
+  },
+  "notificationsRepliesReady": "new replies are ready",
+  "@notificationsRepliesReady": {
+    "description": "Title of a content.requestReady notification row, replies kind: an on-demand RequestReplies ask (the 'ask network' button on an exhausted thread) has turned up new replies (relays-as-trackers ticket 21)."
+  },
   "compassDragHint": "Drag the dot to where this post sits for you, then release to submit.",
   "@compassDragHint": {
     "description": "Caption under the post card's inline rating compass. The panel has no submit button - releasing the drag IS the submission - so the panel says so, or the grid reads as a decoration with a dot on it."
@@ -4799,6 +4823,62 @@
   "settingsDiagnosticsSubtitle": "When something fails, it is written down here - with copy, for a report.",
   "@settingsDiagnosticsSubtitle": {
     "description": "Subtitle of the Diagnostics settings row. States the two facts a privacy-minded reader needs before opening it: failures get recorded at all, and the record stays theirs to copy rather than something the app uploads by itself."
+  },
+  "settingsStandingRequestsTitle": "Network requests",
+  "@settingsStandingRequestsTitle": {
+    "description": "Settings row (About section) opening the standing-requests screen (relays-as-trackers ticket 14): what this node is currently asking the network for, and what it is chasing on its own."
+  },
+  "settingsStandingRequestsSubtitle": "What you asked the network for, and what it is still chasing on its own.",
+  "@settingsStandingRequestsSubtitle": {
+    "description": "Subtitle of the Network requests settings row."
+  },
+  "standingRequestsTitle": "Network requests",
+  "@standingRequestsTitle": {
+    "description": "App bar title of the standing-requests screen."
+  },
+  "standingRequestsIntro": "This is what this device is still waiting on: content you asked the network for, and gaps the app noticed and is quietly trying to fill on its own. Relays can lose things - this is how you get them back, as long as someone else on the network still has a copy.",
+  "@standingRequestsIntro": {
+    "description": "Intro paragraph explaining the resilience idea behind this screen - that this is the mechanism by which content survives a relay losing it, not just a technical status log."
+  },
+  "standingRequestsSectionUserCreated": "You asked for this",
+  "@standingRequestsSectionUserCreated": {
+    "description": "Section header over requests the user themselves triggered (e.g. tapping \"Ask network\" on an empty profile or thread)."
+  },
+  "standingRequestsSectionAutomatic": "The app is chasing this",
+  "@standingRequestsSectionAutomatic": {
+    "description": "Section header over automatic/background requests the gap-scanner issued on its own, with no user action."
+  },
+  "standingRequestsEmpty": "Nothing outstanding right now - everything you have opened is up to date.",
+  "@standingRequestsEmpty": {
+    "description": "Empty state shown when both sections have no rows."
+  },
+  "standingRequestsKindProfile": "Profile",
+  "@standingRequestsKindProfile": {
+    "description": "Label prefix for a row chasing someone's profile posts."
+  },
+  "standingRequestsKindReplies": "Replies",
+  "@standingRequestsKindReplies": {
+    "description": "Label prefix for a row chasing replies to a specific post."
+  },
+  "standingRequestsKindPost": "Post",
+  "@standingRequestsKindPost": {
+    "description": "Label prefix for a row chasing one specific missing post/event by id."
+  },
+  "standingRequestsKindWanted": "Missing post",
+  "@standingRequestsKindWanted": {
+    "description": "Label prefix for an automatic row: an id a peer announced holding that this node still lacks."
+  },
+  "standingRequestsKindSavedArticle": "Saved article",
+  "@standingRequestsKindSavedArticle": {
+    "description": "Label prefix for an automatic row: a saved/bookmarked wiki article whose revision is still missing locally."
+  },
+  "standingRequestsCancel": "Stop waiting",
+  "@standingRequestsCancel": {
+    "description": "Button on a user-created row that cancels the outstanding on-demand request."
+  },
+  "standingRequestsCancelled": "Stopped waiting for this.",
+  "@standingRequestsCancelled": {
+    "description": "Snackbar confirmation shown after cancelling a request."
   },
   "diagnosticsTitle": "Diagnostics",
   "@diagnosticsTitle": {

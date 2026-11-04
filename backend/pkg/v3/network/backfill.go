@@ -1,6 +1,7 @@
 package network
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"log"
@@ -108,7 +109,7 @@ func refIDs(n Note) []string {
 //
 // Reply discovery — "does anyone have replies to this?" — is not gap-detectable
 // (we do not know the reply ids), so it is triggered explicitly via RequestReplies,
-// which publishes a discovery want-list (kind 21000). Peers answer with Have (kind
+// which publishes a discovery want-list (kind 30008). Peers answer with Have (kind
 // 21003); RecordHave accumulates the newly-learned ids, and the next sweep fetches
 // the ones we still lack. A peer that cannot serve our transports answers with a
 // FetchReject (kind 21005); RecordReject re-issues the fetch over a transport it
@@ -152,6 +153,15 @@ type Backfill struct {
 	// unconditional.
 	coord CoordRecorder
 
+	// savedArticles is the wiki library's optional sibling read (relays-
+	// as-trackers ticket 19): the saved/bookmarked articles whose missing
+	// revisions DetectGaps cannot see on its own (a saved-but-unheld
+	// article leaves no note in the store to scan refs from). Nil (the
+	// default, and what every composition root leaves until it wires one)
+	// skips this gap-detection leg entirely — the pre-ticket-19 behavior,
+	// unchanged. Set via SetSavedArticles.
+	savedArticles SavedArticleSource
+
 	// MaxPages caps how many older pages Layer 1 fetches per author gap.
 	MaxPages int
 	// SweepInterval is the Loop's tick period. Zero (the default, and what
@@ -170,8 +180,10 @@ type Backfill struct {
 
 	mu sync.Mutex
 	// wanted are ids peers have announced (via Have) that we do not yet hold; the
-	// next sweep issues a fetch for them.
-	wanted map[string]struct{}
+	// next sweep issues a fetch for them. Value is when the id was first
+	// learned — relays-as-trackers ticket 14's itemized readout needs an
+	// age for these the same way the on-demand maps already carry one.
+	wanted map[string]time.Time
 	// authorHints are the relays peers referred us to (kind 21007) for authors
 	// whose content we lack, keyed by author. Memory and not storage on
 	// purpose: a referral is a lead about where to LOOK, and a lead that
@@ -181,6 +193,19 @@ type Backfill struct {
 	// fetches tracks in-flight fetches by handle, so a FetchReject can re-issue the
 	// same ids over the next compatible transport without retrying an exhausted one.
 	fetches map[string]*fetchState
+	// closedWants tracks this node's own outstanding CLOSED discovery
+	// want-lists, keyed by Handle — the retraction rule's bookkeeping
+	// (relays-as-trackers ticket 12): once a closed want's target is
+	// satisfied (every named id held, or — ticket 19's addition — a
+	// revision at the named d-tag held), retractSatisfiedWants supersedes
+	// it with a Retracted marker at the same d-tag, so a fulfiller
+	// querying the relay after the fact (the offline-catch-up read the
+	// parameterized-replaceable move exists for) does not waste effort
+	// answering a stale claim. OPEN wants (RequestReplies' RefEvents shape
+	// today) are never inserted here — they have no satisfied state to
+	// detect, and tracking them would only grow this map forever for no
+	// behavioral gain.
+	closedWants map[string]closedWant
 	// pendingIDs and pendingProfiles are ids/pubkeys a RequestByID/
 	// RequestProfile call is chasing on demand — the "still loading" state
 	// ticket 13 asks for when a client opens something cold, distinct from
@@ -190,6 +215,24 @@ type Backfill struct {
 	// PendingTTL rather than staying pending forever.
 	pendingIDs      map[string]time.Time
 	pendingProfiles map[string]time.Time
+	// pendingReplies is RequestReplies' on-demand bookkeeping (relays-as-
+	// trackers ticket 21), the open-want sibling of pendingIDs/
+	// pendingProfiles: parent id -> when asked and how many replies to it
+	// were already held then. RequestReplies' own want is open and never
+	// reaches a satisfied state on its own (see emitWant's doc comment),
+	// so a rise in the reply count past the baseline — checked once per
+	// sweep by checkRepliesReady — is the only place "did this actually
+	// work" gets decided.
+	pendingReplies map[string]replyWait
+	// onProfileReady and onRepliesReady fire once an on-demand request
+	// (RequestProfile/RequestReplies) actually turns up new content —
+	// "notify the user so they can return to it" (ticket 21). Nil (the
+	// default) means no notification, matching every pre-ticket
+	// behavior. A timeout (PendingTTL elapsing with nothing new) never
+	// fires these: a notification promises something arrived, and a
+	// false promise is worse than silence.
+	onProfileReady func(pubkey string, requestedAt time.Time)
+	onRepliesReady func(parentID string, requestedAt time.Time)
 	// PendingTTL bounds how long pendingIDs/pendingProfiles entries survive
 	// without resolving — the same aging-out Fulfiller's own coordination
 	// state gets via ServeTTL/prune. Checked both lazily (IsPending/
@@ -232,6 +275,61 @@ type relayHint struct {
 	expiresAt time.Time
 }
 
+// replyWait is one outstanding RequestReplies ask's baseline: how many
+// replies to Parent this node already held at RequestedAt, so a later
+// count above that is unambiguously new content, not a re-count of the
+// same replies that were already there.
+type replyWait struct {
+	requestedAt time.Time
+	baseline    int
+}
+
+// closedWant is the bookkeeping retractSatisfiedWants needs to decide
+// whether one outstanding closed want (relays-as-trackers ticket 12) is
+// satisfied, whichever shape it was emitted as: specific ids (the
+// IDs-populated shape every closed want had before ticket 19), or an
+// author+d-tag address (a saved wiki article's missing revision, ticket
+// 19 — satisfied once any revision at that address is held, not any
+// particular event id, since the requester does not know the id in
+// advance).
+type closedWant struct {
+	ids         []string
+	author      string
+	dTag        string
+	requestedAt time.Time
+}
+
+// SavedArticleSource lists the local wiki library's saved entries so
+// Backfill can detect a missing-revision gap for one the same way it
+// detects any other (relays-as-trackers ticket 19). A narrow,
+// primitive-typed seam rather than a dependency on the wiki/repository
+// packages — network imports neither — resolved as an optional sibling
+// the composition root wires in, the same shape as SetDirectFetcher/
+// SetRelayRanker.
+type SavedArticleSource interface {
+	// ListSavedArticles returns every article the local user has saved,
+	// whoever authored it, with HasRevision true when this node already
+	// holds at least one revision for it.
+	ListSavedArticles(ctx context.Context) ([]SavedArticle, error)
+	// HasRevision reports whether this node now holds a revision at
+	// dTag (author-scoped when set) — the live satisfaction check a
+	// closed d-tag want is retracted against. Wiki revisions live in
+	// the wiki module's own store, never in Backfill's ContentSource
+	// (which excludes them by design — see the Fulfiller's own d-tag
+	// searcher for the same exclusion on the answering side), so
+	// Backfill cannot answer this itself the way it checks a plain id
+	// against its own store.
+	HasRevision(ctx context.Context, authorPubkey, dTag string) (bool, error)
+}
+
+// SavedArticle is one entry Backfill needs from the wiki library to
+// decide whether to ask the network for a missing revision.
+type SavedArticle struct {
+	AuthorPubkey string
+	DTag         string
+	HasRevision  bool
+}
+
 // alive reports whether the hint is still a lead as of now. The comparison is
 // deliberately the one Referral.trustableAt makes — inclusive at the deadline —
 // because the alternative is a hint the intake accepts and the read path then
@@ -255,11 +353,13 @@ func NewBackfill(conn *ConnectionManager, store ContentSource, sink NoteSink, se
 		queue:           queue,
 		MaxPages:        4,
 		newHandle:       randomHandle,
-		wanted:          make(map[string]struct{}),
+		wanted:          make(map[string]time.Time),
+		closedWants:     make(map[string]closedWant),
 		authorHints:     make(map[string]relayHint),
 		fetches:         make(map[string]*fetchState),
 		pendingIDs:      make(map[string]time.Time),
 		pendingProfiles: make(map[string]time.Time),
+		pendingReplies:  make(map[string]replyWait),
 		PendingTTL:      10 * time.Minute,
 		now:             time.Now,
 		done:            make(chan struct{}),
@@ -317,10 +417,104 @@ func (b *Backfill) Loop() {
 // (via Have) that we still lack. Exposed-by-name for deterministic tests.
 func (b *Backfill) sweep() {
 	b.prunePending()
+	b.retractSatisfiedWants()
 	for _, gap := range DetectGaps(b.store) {
 		b.fill(gap)
 	}
+	b.fillSavedArticleGaps()
 	b.fetchWanted()
+	b.checkRepliesReady()
+}
+
+// fillSavedArticleGaps asks for a saved wiki article's missing revision
+// the same way any other gap is filled (relays-as-trackers ticket 19): a
+// saved-but-unheld article leaves no note in the store for DetectGaps to
+// scan refs from, so it needs its own source. A no-op when no
+// SavedArticleSource is wired (the pre-ticket-19 default) or when it
+// errors — best-effort, like every other gap-detection leg here. Gated on
+// HasRevision rather than re-asking every saved article every sweep,
+// mirroring widenThinArticle's own "zero local revisions" trigger; an
+// article already tracked as an outstanding closed want is not re-asked
+// either, so a slow-to-answer want does not get re-published every tick.
+func (b *Backfill) fillSavedArticleGaps() {
+	if b.savedArticles == nil {
+		return
+	}
+	saved, err := b.savedArticles.ListSavedArticles(context.Background())
+	if err != nil {
+		return
+	}
+	b.mu.Lock()
+	outstanding := make(map[[2]string]struct{}, len(b.closedWants))
+	for _, cw := range b.closedWants {
+		if cw.dTag != "" {
+			outstanding[[2]string{cw.author, cw.dTag}] = struct{}{}
+		}
+	}
+	b.mu.Unlock()
+	for _, a := range saved {
+		if a.HasRevision || a.DTag == "" {
+			continue
+		}
+		if _, already := outstanding[[2]string{a.AuthorPubkey, a.DTag}]; already {
+			continue
+		}
+		want := WantList{Handle: b.newHandle(), DTag: a.DTag}
+		if a.AuthorPubkey != "" {
+			want.Authors = []string{a.AuthorPubkey}
+		}
+		b.emitWant(want)
+	}
+}
+
+// SetSavedArticles wires the wiki library's saved-articles read (relays-
+// as-trackers ticket 19) so the sweep can also chase a missing revision
+// for something explicitly saved, not just a dangling thread reference.
+// Nil (the default) skips this gap-detection leg entirely.
+func (b *Backfill) SetSavedArticles(src SavedArticleSource) {
+	b.mu.Lock()
+	b.savedArticles = src
+	b.mu.Unlock()
+}
+
+// retractSatisfiedWants supersedes every tracked closed want whose ids are
+// now all held with a Retracted marker at the same Handle/d-tag (relays-as-
+// trackers ticket 12), so a fulfiller that sees it later — including one
+// reading the relay's stored copy after the fact, the catch-up read the
+// parameterized-replaceable move exists for — knows not to spend effort
+// answering it. Checked at the start of each sweep rather than the instant
+// an id lands, since Layer 2 fetch delivery (issueFetch) resolves
+// asynchronously on a separate ingest path, not inside the call that issued
+// it.
+func (b *Backfill) retractSatisfiedWants() {
+	b.mu.Lock()
+	snapshot := maps.Clone(b.closedWants)
+	b.mu.Unlock()
+
+	// closedWantSatisfied may call into SavedArticleSource.HasRevision — a
+	// real I/O call for a d-tag want (ticket 19) — so the check runs with
+	// b.mu released, not held across it the way the pre-ticket-19,
+	// in-memory-only unheld() check safely was.
+	var satisfied []string
+	for handle, cw := range snapshot {
+		if b.closedWantSatisfied(cw) {
+			satisfied = append(satisfied, handle)
+		}
+	}
+
+	b.mu.Lock()
+	for _, handle := range satisfied {
+		delete(b.closedWants, handle)
+	}
+	b.mu.Unlock()
+
+	for _, handle := range satisfied {
+		retraction := WantList{Handle: handle, Retracted: true}
+		if signed, ok := b.signEmit(retraction.ToNote(b.self)); ok {
+			b.coord.RecordEmitted("discovery-retraction")
+			b.queue.Enqueue(signed)
+		}
+	}
 }
 
 // prunePending drops pendingIDs/pendingProfiles entries older than
@@ -343,6 +537,14 @@ func (b *Backfill) prunePending() {
 	for pubkey, requestedAt := range b.pendingProfiles {
 		if now.Sub(requestedAt) >= b.PendingTTL {
 			delete(b.pendingProfiles, pubkey)
+		}
+	}
+	// Silent: a reply ask that never resolved is dropped with no
+	// notifier call — checkRepliesReady is the only path that fires one,
+	// and only on an actual rise.
+	for parentID, w := range b.pendingReplies {
+		if now.Sub(w.requestedAt) >= b.PendingTTL {
+			delete(b.pendingReplies, parentID)
 		}
 	}
 }
@@ -372,13 +574,31 @@ func (b *Backfill) fetchWanted() {
 	for id := range b.wanted {
 		ids = append(ids, id)
 	}
-	b.wanted = make(map[string]struct{})
+	b.wanted = make(map[string]time.Time)
 	b.mu.Unlock()
 
 	slices.Sort(ids) // deterministic request order
 	if ids = b.unheld(ids); len(ids) > 0 {
 		b.issueFetch(ids, b.Transports, nil)
 	}
+}
+
+// closedWantSatisfied reports whether a tracked closed want has nothing
+// left to usefully answer: every named id is held (the pre-ticket-19
+// shape), or a revision at the named d-tag is already held (ticket 19's
+// addition — the want named an address, not a specific id, because the
+// requester does not know the id in advance). The d-tag check is an I/O
+// call into the wiki module's own store (SavedArticleSource.HasRevision),
+// not b.store — callers must not hold b.mu across it.
+func (b *Backfill) closedWantSatisfied(cw closedWant) bool {
+	if cw.dTag != "" {
+		if b.savedArticles == nil {
+			return false
+		}
+		has, err := b.savedArticles.HasRevision(context.Background(), cw.author, cw.dTag)
+		return err == nil && has
+	}
+	return len(b.unheld(cw.ids)) == 0
 }
 
 // unheld filters ids down to those not present in the store.
@@ -431,7 +651,7 @@ func (b *Backfill) RecordHave(note Note) {
 	b.mu.Lock()
 	for _, id := range h.IDs {
 		if id != "" && !b.store.Has(id) {
-			b.wanted[id] = struct{}{}
+			b.wanted[id] = b.now()
 			added++
 		}
 	}
@@ -752,19 +972,156 @@ func (b *Backfill) recordRelayServing(n Note) {
 	}
 }
 
-// RequestReplies publishes a discovery want-list (kind 21000) asking peers which
+// RequestReplies publishes a discovery want-list (kind 30008) asking peers which
 // replies to parent they hold — the "does anyone have replies to this?" request.
 // Peers answer with Have (kind 21003), whose ids RecordHave accumulates; the next
 // sweep fetches the ones we lack. Carries an explicit Handle so responses correlate
 // before a signing layer assigns note ids.
+// RequestReplies' on-demand pending state (ticket 21) is seeded with a
+// baseline reply count before the want is even emitted, so
+// checkRepliesReady has something to compare a later count against —
+// see replyWait.
 func (b *Backfill) RequestReplies(parent Note) {
 	if b.queue == nil || parent.ID == "" {
 		return
 	}
-	w := WantList{
+	baseline := b.replyCount(parent.ID)
+	b.mu.Lock()
+	b.pendingReplies[parent.ID] = replyWait{requestedAt: b.now(), baseline: baseline}
+	b.mu.Unlock()
+	b.emitWant(WantList{
 		Handle:    b.newHandle(),
 		Kinds:     []int{parent.Kind},
 		RefEvents: []string{parent.ID},
+	})
+}
+
+// replyCount counts notes in the store that reply to parentID, directly
+// or via thread root — the measure RequestReplies/checkRepliesReady
+// compare against to decide whether an ask actually turned up anything.
+func (b *Backfill) replyCount(parentID string) int {
+	count := 0
+	for _, n := range b.store.Snapshot() {
+		if n.ReplyTo != nil && (n.ReplyTo.ID == parentID || n.ReplyTo.Root == parentID) {
+			count++
+		}
+	}
+	return count
+}
+
+// countByAuthor counts notes in the store authored by pubkey — the
+// baseline RequestProfile measures "did anything new arrive" against,
+// replyCount's sibling for the profile case.
+func (b *Backfill) countByAuthor(pubkey string) int {
+	count := 0
+	for _, n := range b.store.Snapshot() {
+		if n.Author.Node.Pubkey == pubkey {
+			count++
+		}
+	}
+	return count
+}
+
+// IsRepliesPending reports whether a RequestReplies ask for parentID is
+// still outstanding and not past PendingTTL — IsProfilePending's
+// thread-view sibling.
+func (b *Backfill) IsRepliesPending(parentID string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	w, ok := b.pendingReplies[parentID]
+	if !ok {
+		return false
+	}
+	if b.PendingTTL > 0 && b.now().Sub(w.requestedAt) >= b.PendingTTL {
+		delete(b.pendingReplies, parentID)
+		return false
+	}
+	return true
+}
+
+// checkRepliesReady fires the completion notifier for any outstanding
+// RequestReplies ask whose reply count has risen past its baseline —
+// the only point "did this open want actually work" gets decided, run
+// once per sweep (the same cadence retractSatisfiedWants/prunePending
+// already run on). A timeout is handled by prunePending, silently —
+// this never fires for one.
+func (b *Backfill) checkRepliesReady() {
+	b.mu.Lock()
+	snapshot := maps.Clone(b.pendingReplies)
+	notify := b.onRepliesReady
+	b.mu.Unlock()
+	if len(snapshot) == 0 {
+		return
+	}
+	var ready []string
+	for parentID, w := range snapshot {
+		if b.replyCount(parentID) > w.baseline {
+			ready = append(ready, parentID)
+		}
+	}
+	if len(ready) == 0 {
+		return
+	}
+	b.mu.Lock()
+	for _, parentID := range ready {
+		delete(b.pendingReplies, parentID)
+	}
+	b.mu.Unlock()
+	if notify == nil {
+		return
+	}
+	for _, parentID := range ready {
+		notify(parentID, snapshot[parentID].requestedAt)
+	}
+}
+
+// SetProfileReadyNotifier installs the completion callback RequestProfile
+// fires once new content for pubkey actually lands (relays-as-trackers
+// ticket 21). Nil (the default) means no notification.
+func (b *Backfill) SetProfileReadyNotifier(fn func(pubkey string, requestedAt time.Time)) {
+	b.mu.Lock()
+	b.onProfileReady = fn
+	b.mu.Unlock()
+}
+
+// SetRepliesReadyNotifier installs the completion callback
+// checkRepliesReady fires once a RequestReplies ask's reply count
+// actually rises (ticket 21). Nil (the default) means no notification.
+func (b *Backfill) SetRepliesReadyNotifier(fn func(parentID string, requestedAt time.Time)) {
+	b.mu.Lock()
+	b.onRepliesReady = fn
+	b.mu.Unlock()
+}
+
+// emitWant signs and publishes a discovery want-list, tracking it under its
+// own Handle when CLOSED (IDs populated) so retractSatisfiedWants can later
+// retire it (relays-as-trackers ticket 12). An OPEN want (RequestReplies'
+// RefEvents shape, or any Query/RefPubkeys/broad-filter want) is sent the
+// same way but never tracked — there is no satisfied state for it to reach,
+// and tracking it would only grow closedWants forever for no gain. The
+// emission-side flood control for want-lists lives on the RECEIVING end
+// (Fulfiller.OnDiscovery's emission gate), not here: this node rate-
+// limiting its own sweep-triggered traffic would not protect anyone this
+// node is not itself — the gap ticket 12 closes is bystander cost on every
+// OTHER subscriber of the coordination plane.
+func (b *Backfill) emitWant(w WantList) {
+	if b.queue == nil {
+		return
+	}
+	if w.Handle == "" {
+		w.Handle = b.newHandle()
+	}
+	if w.closed() {
+		cw := closedWant{ids: append([]string(nil), w.IDs...), requestedAt: b.now()}
+		if len(w.IDs) == 0 && w.DTag != "" {
+			cw.dTag = w.DTag
+			if len(w.Authors) > 0 {
+				cw.author = w.Authors[0]
+			}
+		}
+		b.mu.Lock()
+		b.closedWants[w.Handle] = cw
+		b.mu.Unlock()
 	}
 	if signed, ok := b.signEmit(w.ToNote(b.self)); ok {
 		b.coord.RecordEmitted("discovery")
@@ -955,6 +1312,24 @@ func (b *Backfill) Pending() PendingReadout {
 	for pubkey, at := range b.pendingProfiles {
 		out.OnDemandProfiles = append(out.OnDemandProfiles, RequestReadout{ID: pubkey, RequestedAt: at})
 	}
+	for parentID, w := range b.pendingReplies {
+		out.OnDemandReplies = append(out.OnDemandReplies, RequestReadout{ID: parentID, RequestedAt: w.requestedAt})
+	}
+	// WantedIDList and ClosedDiscoveryWants itemize the automatic/background
+	// side the way the on-demand maps above already do (relays-as-trackers
+	// ticket 14) — "what, not just how many". Both are read-only to a caller:
+	// cancelling one of these would not stop the gap it chases from existing,
+	// since the next sweep just re-detects it from local storage either way.
+	for id, at := range b.wanted {
+		out.WantedIDList = append(out.WantedIDList, RequestReadout{ID: id, RequestedAt: at})
+	}
+	for _, cw := range b.closedWants {
+		id := cw.dTag
+		if id == "" && len(cw.ids) > 0 {
+			id = cw.ids[0]
+		}
+		out.ClosedDiscoveryWants = append(out.ClosedDiscoveryWants, RequestReadout{ID: id, RequestedAt: cw.requestedAt})
+	}
 	// Deterministic order, oldest first: the export is diffed and asserted
 	// on, and a map iteration order would make every such assertion flaky.
 	byAge := func(a, c RequestReadout) int {
@@ -965,7 +1340,46 @@ func (b *Backfill) Pending() PendingReadout {
 	}
 	slices.SortFunc(out.OnDemandIDs, byAge)
 	slices.SortFunc(out.OnDemandProfiles, byAge)
+	slices.SortFunc(out.OnDemandReplies, byAge)
+	slices.SortFunc(out.WantedIDList, byAge)
+	slices.SortFunc(out.ClosedDiscoveryWants, byAge)
 	return out
+}
+
+// CancelOnDemandID, CancelOnDemandProfile, and CancelOnDemandReplies abandon
+// an outstanding on-demand request the caller no longer wants answered — the
+// standing-requests screen's "stop waiting on this" action (relays-as-
+// trackers ticket 14). Each is a no-op, not an error, when nothing is
+// currently pending for that id: cancelling twice, or cancelling something
+// that already resolved on its own, both just mean "there is nothing left to
+// wait on", which is true either way. Automatic/background work (WantedIDList,
+// ClosedDiscoveryWants) has no equivalent cancel — see Pending's own comment
+// on why that would not do anything.
+func (b *Backfill) CancelOnDemandID(id string) {
+	if b == nil {
+		return
+	}
+	b.mu.Lock()
+	delete(b.pendingIDs, id)
+	b.mu.Unlock()
+}
+
+func (b *Backfill) CancelOnDemandProfile(pubkey string) {
+	if b == nil {
+		return
+	}
+	b.mu.Lock()
+	delete(b.pendingProfiles, pubkey)
+	b.mu.Unlock()
+}
+
+func (b *Backfill) CancelOnDemandReplies(parentID string) {
+	if b == nil {
+		return
+	}
+	b.mu.Lock()
+	delete(b.pendingReplies, parentID)
+	b.mu.Unlock()
 }
 
 // RequestProfile immediately backfills pubkey's history older than until —
@@ -982,8 +1396,10 @@ func (b *Backfill) RequestProfile(pubkey string, until time.Time) {
 	if pubkey == "" {
 		return
 	}
+	requestedAt := b.now()
+	baseline := b.countByAuthor(pubkey)
 	b.mu.Lock()
-	b.pendingProfiles[pubkey] = b.now()
+	b.pendingProfiles[pubkey] = requestedAt
 	b.mu.Unlock()
 	b.wg.Add(1)
 	go func() {
@@ -991,7 +1407,15 @@ func (b *Backfill) RequestProfile(pubkey string, until time.Time) {
 		defer func() {
 			b.mu.Lock()
 			delete(b.pendingProfiles, pubkey)
+			notify := b.onProfileReady
 			b.mu.Unlock()
+			// ticket 21: fire the completion notifier only on an actual
+			// rise — a goroutine that merely finished (nothing found, or
+			// Stop cancelled it mid-walk) is not a promise this
+			// notification makes.
+			if notify != nil && b.countByAuthor(pubkey) > baseline {
+				notify(pubkey, requestedAt)
+			}
 		}()
 		b.paginate(Gap{Authors: []string{pubkey}, Until: until})
 	}()

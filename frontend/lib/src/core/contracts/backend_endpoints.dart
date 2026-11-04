@@ -423,6 +423,12 @@ abstract final class BackendEndpoints {
   /// is open, and its copy button pastes the wire truth.
   static const String netState = 'state';
 
+  /// cancelRequest abandons one outstanding on-demand request named by
+  /// {kind, id} (relays-as-trackers ticket 14) - the standing-requests
+  /// screen's "stop waiting on this" action. Same host, same exclusion
+  /// from moduleOps as netPeers/netState above.
+  static const String netCancelRequest = 'cancelRequest';
+
   // ── the canonical pairing ──────────────────────────────────────────────
 
   /// Every (module, operation) pair the app can send, derived from the

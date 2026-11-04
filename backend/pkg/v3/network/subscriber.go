@@ -1,6 +1,9 @@
 package network
 
-import "sync"
+import (
+	"sync"
+	"time"
+)
 
 // Subscriber is a BackgroundService that holds a caller's standing subscriptions
 // — "these tags", "this user" — as live streams, and folds what arrives on them
@@ -53,6 +56,15 @@ type Subscriber struct {
 
 	mu   sync.Mutex
 	subs []*Subscription
+	// watermarks is the latest event timestamp observed on each live
+	// subscription — this package's only per-subscription equivalent of
+	// streamFromRelay's per-leg watermark (which is a goroutine-local
+	// variable, not exposed). RebalanceReads reads it to seed a redirect's
+	// Since the restandSince way, so moving a subscription to a better
+	// relay costs no backlog refetch. Entries are removed when their
+	// subscription is cancelled or replaced, so this cannot outlive what
+	// it describes.
+	watermarks map[*Subscription]time.Time
 	// queue holds notes confirmed for delivery to the caller.
 	queue []Note
 	// seen deduplicates notes arriving from multiple relays.
@@ -64,11 +76,12 @@ type Subscriber struct {
 // NewSubscriber creates a Subscriber that runs against conn.
 func NewSubscriber(conn *ConnectionManager) *Subscriber {
 	return &Subscriber{
-		conn:     conn,
-		view:     conn.view,
-		incoming: make(chan Note),
-		seen:     make(map[string]struct{}),
-		done:     make(chan struct{}),
+		conn:       conn,
+		view:       conn.view,
+		incoming:   make(chan Note),
+		watermarks: make(map[*Subscription]time.Time),
+		seen:       make(map[string]struct{}),
+		done:       make(chan struct{}),
 	}
 }
 
@@ -132,7 +145,10 @@ func (s *Subscriber) Subscribe(filter Filter) (*Subscription, error) {
 }
 
 // forward pumps a subscription's notes into the shared incoming channel until the
-// subscription closes or the Subscriber stops.
+// subscription closes or the Subscriber stops. It also advances sub's watermark
+// (RebalanceReads' Since source on redirect) as notes arrive — the one place
+// every note on this subscription is guaranteed to pass through with sub still
+// known.
 func (s *Subscriber) forward(sub *Subscription) {
 	for {
 		select {
@@ -140,6 +156,7 @@ func (s *Subscriber) forward(sub *Subscription) {
 			if !alive {
 				return
 			}
+			s.recordWatermark(sub, n.Timestamp)
 			select {
 			case s.incoming <- n:
 			case <-s.done:
@@ -148,6 +165,16 @@ func (s *Subscriber) forward(sub *Subscription) {
 		case <-s.done:
 			return
 		}
+	}
+}
+
+// recordWatermark advances sub's latest-seen timestamp, never backwards —
+// notes can arrive out of order across a subscription's relay legs.
+func (s *Subscriber) recordWatermark(sub *Subscription, t time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if t.After(s.watermarks[sub]) {
+		s.watermarks[sub] = t
 	}
 }
 
@@ -161,7 +188,80 @@ func (s *Subscriber) Cancel(sub *Subscription) {
 			break
 		}
 	}
+	delete(s.watermarks, sub)
 	s.mu.Unlock()
+}
+
+// RebalanceReads implements ReadRebalancer: Healer calls this once it has
+// already decided congested has a genuinely better alternative (for its own
+// publish-migration purposes) — this is the read-subscription side of that
+// same decision, not a second congestion judgment. Every live subscription
+// currently running on congested is offered a redirect; each one decides for
+// itself whether re-planning its own filter actually finds somewhere better
+// to go (relays-as-trackers ticket 20, fixing ticket 11).
+func (s *Subscriber) RebalanceReads(congested, alternative Relay) {
+	s.mu.Lock()
+	var affected []*Subscription
+	for _, sub := range s.subs {
+		if containsStr(sub.Relays, congested.ID) {
+			affected = append(affected, sub)
+		}
+	}
+	s.mu.Unlock()
+
+	for _, sub := range affected {
+		s.redirectSubscription(sub, congested.ID)
+	}
+}
+
+// redirectSubscription moves sub off relayID, but only if re-planning its own
+// filter — through the same congestion-aware ranking every plan already goes
+// through (CongestionPenalty, applied by rankEndpoints regardless of caller)
+// — actually excludes relayID. A filter whose only real source is the
+// congested relay is left exactly where it is: tearing it down would trade
+// "slow" for "nothing", the ticket's own "only act when a materially better
+// alternative exists" rule applied per-filter rather than assumed from
+// Healer's single alternative pick.
+//
+// The redirect is "new subscription first, cancel old second": a brief
+// overlap where both are live is harmless (Subscriber.ingest already
+// deduplicates by note id across relays) and strictly safer than a gap where
+// neither is.
+func (s *Subscriber) redirectSubscription(sub *Subscription, relayID string) {
+	plan := s.conn.readPlan(sub.Filter)
+	for _, ep := range plan {
+		if ep.Relay.ID == relayID {
+			return
+		}
+	}
+
+	s.mu.Lock()
+	watermark := s.watermarks[sub]
+	s.mu.Unlock()
+
+	f := sub.Filter
+	f.Since = s.conn.restandSince(watermark)
+	next, err := s.conn.Subscribe(f)
+	if err != nil {
+		// Leave the old (congested but live) subscription running rather
+		// than losing coverage on a failed redirect.
+		return
+	}
+
+	s.mu.Lock()
+	for i, existing := range s.subs {
+		if existing == sub {
+			s.subs = append(s.subs[:i], s.subs[i+1:]...)
+			break
+		}
+	}
+	s.subs = append(s.subs, next)
+	s.watermarks[next] = watermark
+	delete(s.watermarks, sub)
+	s.mu.Unlock()
+
+	go s.forward(next)
+	sub.Cancel()
 }
 
 // Start launches Loop in the background.

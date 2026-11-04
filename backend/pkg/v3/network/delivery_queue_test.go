@@ -36,7 +36,7 @@ func newQueueSetup(t *testing.T) (*DeliveryQueue, *controlledConn) {
 
 	conn := &controlledConn{}
 	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
-	mgr.RegisterDialer(&fakeDialer{transport: TransportWSS, conn: &conn.fakeConn})
+	mgr.RegisterDialer(&fakeDialer{transport: TransportWSS, conn: conn})
 	mgr.conns["r1"] = conn // pre-pool so dial never re-opens in queue tests
 
 	q := NewDeliveryQueue(mgr)

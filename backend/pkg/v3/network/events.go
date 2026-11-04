@@ -14,25 +14,43 @@ import (
 // Relay-coordination event kinds. Both are trust-gated on ingest so a hostile
 // peer cannot steer honest clients off a relay.
 //
-// The split follows the relay's lifetime:
+// The split mostly follows the relay's lifetime:
 //   - a temp/topical relay getting crowded is transient news → an ephemeral kind
 //     (relays are not expected to store it);
 //   - a change to a stable outbox/inbox relay is durable state → a replaceable
 //     kind (the latest one per author wins, like a NIP-65 relay list).
+//
+// KindWantList is the one exception (relays-as-trackers ticket 12): a want is
+// transient in content but not in the sense a late-arriving fulfiller cares
+// about, so it rides the parameterized-replaceable range instead — see its
+// own doc comment.
 const (
 	// KindWantList is the discovery request (NIP-HR phase A): "which events matching
 	// this filter do you hold?" Peers answer with a Have (kind 21003) listing the
 	// ids they have; the requester then fetches the ones it lacks with a
-	// FetchRequest (kind 21004). Ephemeral (20000-29999); the request's handle (its
-	// payload Handle, or its own signed ID) is what responses key off.
-	KindWantList = 21000
+	// FetchRequest (kind 21004).
+	//
+	// Parameterized-replaceable (30000-39999, relays-as-trackers ticket 12), not
+	// ephemeral: an ephemeral want is invisible to a fulfiller who was offline
+	// when it went out, leaving offline catch-up entirely to Backfill's 2-minute
+	// resweep landing while both peers happen to be online together. The d-tag is
+	// the request's Handle (ToNote fills one in if the caller left it empty), so
+	// multiple concurrent wants per author stay addressable individually — unlike
+	// plain replaceable, which would collapse to one outstanding want per node.
+	// A closed want (IDs populated) retracts itself once satisfied (see
+	// WantList.Retracted); an open want (RefEvents/RefPubkeys/Query/broad filters)
+	// never does — there is no "complete" state for "replies to post X," so it is
+	// simply superseded by the next sweep's updated want.
+	KindWantList = 30008
 	// KindFulfillmentMarker announces "I am delivering the content for request R" so
 	// responders can coordinate a cap on how many of them serve the same fetch.
 	// Ephemeral. Scoped to the fetch phase, not discovery.
 	KindFulfillmentMarker = 21001
 	// KindRelayCongestion announces that a temp/topical relay is overloaded and
 	// suggests an alternative. Ephemeral range (20000-29999); sits with the
-	// 21000/21001 want-list family.
+	// 21001/21003-21005 want-fulfillment family (KindWantList itself moved to
+	// the parameterized-replaceable range under relays-as-trackers ticket 12,
+	// but the rest of this numeric neighborhood is unchanged).
 	KindRelayCongestion = 21002
 	// KindHave is a discovery response (NIP-HR phase A): "for request R, I hold
 	// these event ids." Additive — a responder announces only ids not already
@@ -164,7 +182,7 @@ func ParseMigration(note Note) (RelayMigration, bool) {
 	})
 }
 
-// WantList is the discovery request (NIP-HR kind 21000): "which events matching
+// WantList is the discovery request (NIP-HR, KindWantList = 30008): "which events matching
 // this filter do you hold?" It is a generic filter, so the one event covers every
 // historical search — replies to a note, a user's older posts, a topic archive —
 // by varying which fields are set, not by adding event kinds. Peers answer with a
@@ -189,23 +207,46 @@ type WantList struct {
 	Since      time.Time `json:"since,omitempty"`       // lower time bound
 	Until      time.Time `json:"until,omitempty"`       // upper time bound / pagination cursor
 	Limit      int       `json:"limit,omitempty"`       // soft cap on events to return
+	// Retracted supersedes an earlier want at the same Handle/d-tag with "this
+	// is no longer wanted" (relays-as-trackers ticket 12): the requester
+	// publishes one once every id a CLOSED want (IDs populated) named is held,
+	// so a fulfiller that queries the relay after the fact — the exact
+	// offline-catch-up read the parameterized-replaceable move exists for —
+	// does not spend effort answering a stale claim. Never set for an OPEN
+	// want (RefEvents/RefPubkeys/Query/broad filters with no specific IDs):
+	// those have no "satisfied" state and are left standing, superseded only
+	// by the next sweep's updated want. A retracted want carries no other
+	// constraint — Retracted alone is what makes it valid despite otherwise
+	// looking empty (see isEmpty/ParseWantList).
+	Retracted bool `json:"retracted,omitempty"`
 }
 
 // ToNote encodes the want-list as a publishable request note. author is the
 // requester, whose pubkey also fills From so responders can trust-gate on it.
+// A Handle is minted if the caller left one unset: unlike the note's own id
+// (available only after signing), the d-tag must be known before signing, so
+// an empty Handle can no longer fall back to "the note id" the way responses
+// correlating against handleOf still may.
 func (w WantList) ToNote(author social.Contact) Note {
 	w.From = author.Node.Pubkey
-	return eventNote(author, KindWantList, w)
+	if w.Handle == "" {
+		w.Handle = randomHandle()
+	}
+	note := eventNote(author, KindWantList, w)
+	note.DTag = w.Handle
+	return note
 }
 
 func (w *WantList) stampFrom(pubkey string) { w.From = pubkey }
 
 // ParseWantList decodes a want-list from a note, returning false if the note is
-// not one or carries no selective constraint (an empty want-list would match the
-// whole store, so it is rejected). From is taken from the note author.
+// not one or carries no selective constraint and is not a retraction (a
+// plain empty want-list would match the whole store, so it is rejected; a
+// retraction is deliberately that shape and is let through on Retracted
+// alone). From is taken from the note author.
 func ParseWantList(note Note) (WantList, bool) {
 	return parseEvent[WantList](note, KindWantList, func(w WantList) bool {
-		return !w.isEmpty()
+		return w.Retracted || !w.isEmpty()
 	})
 }
 
@@ -215,6 +256,18 @@ func (w WantList) isEmpty() bool {
 	return len(w.IDs) == 0 && len(w.Authors) == 0 && len(w.Kinds) == 0 &&
 		len(w.Tags) == 0 && len(w.RefEvents) == 0 && len(w.RefPubkeys) == 0 &&
 		w.DTag == "" && w.Query == ""
+}
+
+// closed reports whether the want names a satisfiable target rather than an
+// open-ended filter — the retraction rule's own distinction (relays-as-
+// trackers ticket 12): a closed want is satisfiable (every named id held, or
+// a revision at the named d-tag held, means nothing more will usefully
+// answer it) and gets retracted; an open want is not and never does. A
+// d-tag-only want (relays-as-trackers ticket 19: a saved wiki article's
+// missing revision) is closed the same way an IDs want is — it names one
+// specific address, not a filter over however many events might match.
+func (w WantList) closed() bool {
+	return len(w.IDs) > 0 || w.DTag != ""
 }
 
 // ToFilter maps the want-list to the relay-expressible subset of a Filter, in
@@ -446,7 +499,9 @@ func eventNote(author social.Contact, kind int, payload any) Note {
 
 // SignNote signs a coordination note built by the ToNote/eventNote family
 // and returns the wire-publishable version — the shared signed-emission
-// seam for kinds 21000-21005. eventNote deliberately carries no Raw, and
+// seam for kinds 21001/21003-21005 and the want-list's 30008 (also writing
+// its d-tag, when the note carries one — the parameterized-replaceable
+// cases). eventNote deliberately carries no Raw, and
 // wssConn.Publish refuses such notes by doctrine ("carry, don't
 // transcode", ADR 0002); until this seam existed the whole family queued,
 // retried against the 24 h horizon, and never crossed a single relay

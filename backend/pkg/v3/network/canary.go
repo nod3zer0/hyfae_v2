@@ -18,8 +18,42 @@ type canary struct {
 	healer *Healer
 	// misses counts consecutive probe failures per relay.
 	misses map[string]int
+	// identityMisses counts consecutive probe failures per (relay, kind)
+	// for the identity-critical kinds (ticket 17) -- a relay can be fine
+	// for the author's ordinary notes while silently dropping just their
+	// profile, so this needs its own counter per kind, not the shared
+	// per-relay one above.
+	identityMisses map[identityMissKey]int
 	// onWiped, when set, receives the relay ID once per verdict.
 	onWiped func(relayID string)
+}
+
+// identityMissKey is one relay's miss counter for one identity-critical
+// kind.
+type identityMissKey struct {
+	relay string
+	kind  int
+}
+
+// CanaryIdentityKinds are the identity-critical kinds canary tracks with a
+// dedicated per-relay freshness target, independent of the general
+// newest-publish target above (relays-as-trackers ticket 17): low publish
+// frequency, high loss cost if dropped, and no other recovery mechanism.
+// Profile (0), follow-list (3), relay-list (10002), and this project's own
+// peer-capability announcement (11003) -- confirmed the complete set by
+// the design review that added this list; nothing else in the custom-kind
+// registry shares this risk profile (this node doesn't even publish a
+// Blossom BUD-03 server list, so that candidate was moot).
+var CanaryIdentityKinds = []int{0, 3, 10002, 11003}
+
+// isCanaryIdentityKind reports whether kind is one of CanaryIdentityKinds.
+func isCanaryIdentityKind(kind int) bool {
+	for _, k := range CanaryIdentityKinds {
+		if k == kind {
+			return true
+		}
+	}
+	return false
 }
 
 // CanaryMisses reports the current consecutive-miss count for a relay
@@ -91,6 +125,55 @@ func (h *Healer) TickCanary() {
 			continue
 		}
 		onWiped(relayID)
+	}
+
+	// The identity-critical kinds (ticket 17) get their own dedicated
+	// per-relay freshness target, independent of the general loop above:
+	// a relay can keep serving the author's newest ordinary note while
+	// silently dropping just their profile, follow-list, relay-list, or
+	// peer-capability announcement, and the general loop's target would
+	// never notice. This loop deliberately does NOT touch
+	// MarkWiped/ClearWiped/WipedForMe -- that single relay-level flag
+	// keeps meaning exactly what it already means (the general note
+	// target is missing); an identity-kind miss fires the same healing
+	// callback directly instead; Redeliverer.Redeliver already rebuilds
+	// and re-sends the full state-revision bundle (profile, follow list,
+	// relay list, peer capability) on every call regardless of which
+	// signal triggered it, so no new republish path is needed.
+	for _, kind := range CanaryIdentityKinds {
+		for _, relayID := range h.view.IdentityTargetRelays(kind) {
+			noteID, _, ok := h.view.IdentityTarget(relayID, kind)
+			if !ok {
+				continue
+			}
+			conn, pooled := h.conn.pooledByRelay()[relayID]
+			if !pooled {
+				continue
+			}
+			key := identityMissKey{relay: relayID, kind: kind}
+			if hit, absent := hits(conn, noteID); hit {
+				h.canaryMu.Lock()
+				delete(h.canary.identityMisses, key)
+				h.canaryMu.Unlock()
+				continue
+			} else if !absent {
+				continue
+			}
+			h.canaryMu.Lock()
+			h.canary.identityMisses[key]++
+			misses := h.canary.identityMisses[key]
+			if misses < CanaryMissThreshold {
+				h.canaryMu.Unlock()
+				continue
+			}
+			h.canary.identityMisses[key] = 0 // the verdict consumes the counter
+			onWiped := h.canary.onWiped
+			h.canaryMu.Unlock()
+			if onWiped == nil {
+				continue
+			}
+			onWiped(relayID)
+		}
 	}
 }
 

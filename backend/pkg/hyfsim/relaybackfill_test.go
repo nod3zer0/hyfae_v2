@@ -134,9 +134,10 @@ func commentIDs(t *testing.T, p *Persona, rootID string) []string {
 
 // ephemeralCapture subscribes to hub for the given kinds and records what
 // crosses it live. The capture — not a store count — is the only faithful
-// measurement of a coordination event's passage: the protocol's kinds
-// (21000/21001/21003/21004/21005) fall in the 20000-30000 ephemeral range,
-// and a khatru relay routes ephemeral events to its live subscribers
+// measurement of a coordination event's passage: most of the protocol's
+// kinds (21001/21003/21004/21005) fall in the 20000-30000 ephemeral range
+// (the want-list leg, 30008, moved out of it under relays-as-trackers
+// ticket 12), and a khatru relay routes ephemeral events to its live subscribers
 // without ever storing them. An after-the-fact Count of kind 21004 reads
 // zero on a hub where the FetchRequest demonstrably crossed — the rows
 // were never going to exist; the events exist only in the moment of

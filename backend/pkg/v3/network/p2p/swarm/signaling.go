@@ -15,63 +15,6 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 )
 
-// StartAnnouncer runs a background loop that periodically publishes
-// a Kind 10094 peer address event so friends can discover our network addresses.
-func StartAnnouncer(ctx context.Context, store repository.Store, signer identity.Signer, mgr *relay.Manager, peerID, multiaddr, httpGateway, yggAddr string) {
-	announceAddress(ctx, signer, mgr, peerID, multiaddr, httpGateway, yggAddr)
-
-	go attestationLoop(ctx, store, signer, mgr)
-
-	ticker := time.NewTicker(PeerAddressInterval)
-	defer ticker.Stop()
-
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			announceAddress(ctx, signer, mgr, peerID, multiaddr, httpGateway, yggAddr)
-		}
-	}
-}
-
-// attestationLoop publishes peer attestations every 15 minutes.
-func attestationLoop(ctx context.Context, store repository.Store, signer identity.Signer, mgr *relay.Manager) {
-	ticker := time.NewTicker(15 * time.Minute)
-	defer ticker.Stop()
-
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			PublishPeerAttestations(ctx, store, signer, mgr)
-		}
-	}
-}
-
-func announceAddress(ctx context.Context, signer identity.Signer, mgr *relay.Manager, peerID, multiaddr, httpGateway, yggAddr string) {
-	var multiaddrs []string
-	if multiaddr != "" {
-		multiaddrs = append(multiaddrs, multiaddr)
-	}
-
-	evt := BuildPeerAddress(PeerAddress{
-		PeerID:      peerID,
-		Multiaddrs:  multiaddrs,
-		HTTPGateway: httpGateway,
-		YggAddr:     yggAddr,
-	})
-
-	if err := signer.Sign(&evt); err != nil {
-		log.Printf("[swarm] Failed to sign peer address event: %v", err)
-		return
-	}
-
-	relay.PublishToRelays(ctx, mgr, &evt)
-	log.Printf("[swarm] Published peer address (Kind 10094) to relays")
-}
-
 // PublishNIP94 creates and publishes a Kind 1063 file metadata event
 // for a media file that this node is seeding.
 func PublishNIP94(ctx context.Context, store repository.Store, signer identity.Signer, mgr *relay.Manager, manifest NIP94Manifest) error {
@@ -82,48 +25,6 @@ func PublishNIP94(ctx context.Context, store repository.Store, signer identity.S
 
 	relay.PublishToRelays(ctx, mgr, &evt)
 	log.Printf("[swarm] Published NIP-94 manifest for sha256=%s", manifest.SHA256[:min(8, len(manifest.SHA256))])
-	return nil
-}
-
-// PublishPeerAttestations reads the local ledger and publishes Kind 30094
-// peer attestation events for each peer we've received data from. The ledger
-// has no writer post-port (the Bitswap exchange never records accounting),
-// so in practice this publishes nothing until that wiring exists.
-func PublishPeerAttestations(ctx context.Context, store repository.Store, signer identity.Signer, mgr *relay.Manager) error {
-	ledgers, err := store.P2P().ListLedgers(ctx, 100)
-	if err != nil {
-		return err
-	}
-
-	published := 0
-	for _, l := range ledgers {
-		if l.BytesReceived == 0 && l.BlocksReceived == 0 {
-			continue
-		}
-
-		peer, err := store.P2P().GetPeer(ctx, l.PeerID)
-		if err != nil || peer.NostrPub == "" {
-			continue
-		}
-
-		evt := BuildPeerAttestation(PeerAttestation{
-			SubjectPub:     peer.NostrPub,
-			BytesReceived:  l.BytesReceived,
-			BlocksReceived: l.BlocksReceived,
-		})
-
-		if err := signer.Sign(&evt); err != nil {
-			log.Printf("[swarm] Failed to sign peer attestation: %v", err)
-			continue
-		}
-
-		relay.PublishToRelays(ctx, mgr, &evt)
-		published++
-	}
-
-	if published > 0 {
-		log.Printf("[swarm] Published %d peer attestation(s)", published)
-	}
 	return nil
 }
 

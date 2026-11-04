@@ -32,10 +32,21 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/messaging"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/relay"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
 )
+
+// backfillHost is the optional widening of relay.Host that exposes the
+// on-demand two-phase want-list path (relays-as-trackers ticket 21) —
+// kept narrow and private, the same opt-in pattern post.go's followsHost
+// uses, so every existing fake host in this module's own tests keeps
+// satisfying relay.Host without growing a Backfill() method it has
+// nothing to return.
+type backfillHost interface {
+	Backfill() *network.Backfill
+}
 
 func init() {
 	module.Register(&Comment{})
@@ -80,6 +91,12 @@ type Comment struct {
 	// comment without the wiki module; revision-rooted comments then fail
 	// with "root not found" rather than panicking.
 	wiki repository.WikiRepository
+	// backfill is the on-demand two-phase want-list path (relays-as-
+	// trackers ticket 21), resolved from the relayhost pseudo-module the
+	// same way post.go resolves conn/view. Nil in an engine without that
+	// host (the module-test setups) — AskNetwork then has nothing to
+	// call and handleList degrades to its pre-ticket-21 local-only read.
+	backfill *network.Backfill
 }
 
 func (*Comment) HyfaeModule() module.ModuleInfo {
@@ -110,6 +127,12 @@ func (c *Comment) Provision(ctx module.Context) error {
 	c.self = ""
 	if ctx.Identity != nil {
 		c.self = ctx.Identity.Pubkey()
+	}
+	c.backfill = nil
+	if host, err := ctx.Module(relay.HostID); err == nil {
+		if bh, ok := host.(backfillHost); ok {
+			c.backfill = bh.Backfill()
+		}
 	}
 	return nil
 }
@@ -163,11 +186,24 @@ type CreateResponse struct {
 // ListRequest asks for every comment in the thread rooted at RootID.
 type ListRequest struct {
 	RootID string `json:"rootId"`
+	// AskNetwork fires an on-demand want-list ask (relays-as-trackers
+	// ticket 21) for replies to RootID this node may be missing — the
+	// explicit "ask network"/"load more" affordance, sent only when the
+	// client's own view of the thread looks exhausted and the user taps
+	// it. Never automatic: handleList itself applies no staleness
+	// heuristic, since only the client knows what it is already
+	// rendering.
+	AskNetwork bool `json:"askNetwork"`
 }
 
 // ListResponse carries the whole thread, oldest first.
 type ListResponse struct {
 	Comments []network.Note `json:"comments"`
+	// Pending is true while an on-demand ask for this thread's replies
+	// is outstanding (ticket 21) — the loading state for the ask-network
+	// button, true whether this call just started the ask or a previous
+	// one is still in flight.
+	Pending bool `json:"pending"`
 }
 
 func (c *Comment) Operations() []module.Operation {
@@ -338,7 +374,22 @@ func (c *Comment) handleList(ctx context.Context, req ListRequest) (ListResponse
 			}
 		}
 	}
-	return ListResponse{Comments: comments}, nil
+
+	// The on-demand ask (ticket 21): fired only when the caller taps it
+	// (AskNetwork), never on every ordinary list read. RootID's own root
+	// note/revision is resolved through resolveRoot so a wiki-rooted
+	// thread's RefEvents want carries the right Kind, the same lookup
+	// handleCreate already trusts for the identical reason.
+	var pending bool
+	if c.backfill != nil {
+		if req.AskNetwork {
+			if root, err := c.resolveRoot(ctx, req.RootID); err == nil {
+				c.backfill.RequestReplies(root)
+			}
+		}
+		pending = c.backfill.IsRepliesPending(req.RootID)
+	}
+	return ListResponse{Comments: comments, Pending: pending}, nil
 }
 
 // Subscriptions ingests kind:1111 comments this node's engine sees — its

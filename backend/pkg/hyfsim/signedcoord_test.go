@@ -25,11 +25,13 @@ import (
 // owns "when it reaches the wire".
 //
 // The assertion is a live REQ subscriber on the hub, not a ledger count:
-// kind 21000 sits in the ephemeral range, and the khatru hubs never
-// store ephemera — they fan them to matching subscriptions and drop
-// them. A hub-side Count would read zero even on a healthy wire; an
-// EVENT on an open subscription is the ledger-level fact for this kind,
-// and pre-fix it never arrives.
+// the queue publishes off the request path (see the retry comment below),
+// so a Count taken too early would read zero even on a healthy wire for
+// timing reasons alone, same as it always would have for the kind's
+// former home in the ephemeral range (pre relays-as-trackers ticket 12,
+// kind 21000, which khatru hubs never store at all). An EVENT on an open
+// subscription is the simplest fact this test can wait on regardless of
+// which range the kind lives in, and pre-fix it never arrives.
 func TestSignedCoordinationEmission(t *testing.T) {
 	cfg := &Config{
 		Net:       "relay",
@@ -56,9 +58,9 @@ func TestSignedCoordinationEmission(t *testing.T) {
 		t.Fatalf("connect hub %s: %v", hub.URL, err)
 	}
 	defer rel.Close()
-	sub, err := rel.Subscribe(ctx, nostr.Filters{{Kinds: []int{21000}}})
+	sub, err := rel.Subscribe(ctx, nostr.Filters{{Kinds: []int{30008}}})
 	if err != nil {
-		t.Fatalf("subscribe kinds[21000]: %v", err)
+		t.Fatalf("subscribe kinds[30008]: %v", err)
 	}
 	defer sub.Close()
 
@@ -78,7 +80,7 @@ func TestSignedCoordinationEmission(t *testing.T) {
 	// registered *this observer's* REQ (Subscribe confirms the client saw
 	// the request, not that the hub finished wiring it), and an ephemeral
 	// missed in the fan-out window is gone — the queue's retry horizon is
-	// minutes. One observation of a delivered, verifying 21000 is the
+	// minutes. One observation of a delivered, verifying 30008 is the
 	// whole claim; which attempt delivered it is about the hub's
 	// registration order, not about the wire this test exists to prove.
 	var ev *nostr.Event
@@ -95,11 +97,11 @@ func TestSignedCoordinationEmission(t *testing.T) {
 		}
 	}
 	if !seen {
-		t.Fatalf("no kind 21000 crossed the hub across five broadcasts: coordination emission is " +
+		t.Fatalf("no kind 30008 crossed the hub across five broadcasts: coordination emission is " +
 			"unsigned — wssConn.Publish refused it at the dialer")
 	}
-	if ev.Kind != 21000 {
-		t.Fatalf("subscriber saw kind %d on a kinds[21000] REQ", ev.Kind)
+	if ev.Kind != 30008 {
+		t.Fatalf("subscriber saw kind %d on a kinds[30008] REQ", ev.Kind)
 	}
 	if ok, err := ev.CheckSignature(); err != nil || !ok {
 		t.Fatalf("delivered wantlist does not verify: ok=%v err=%v", ok, err)

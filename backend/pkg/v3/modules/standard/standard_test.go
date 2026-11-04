@@ -151,8 +151,10 @@ func TestPostModule_RoundTripsThroughRealRegistration(t *testing.T) {
 	}
 	// consultedRelays rides along (ticket 20): an empty local feed with no
 	// discovered candidates consults nothing, so the wire shape carries
-	// the routing field as an explicit empty array.
-	if string(out) != `{"posts":[],"consultedRelays":[]}` {
+	// the routing field as an explicit empty array. pending rides along
+	// too (ticket 21): false here since AskNetwork was never requested
+	// and there is no relayhost wired to chase it anyway.
+	if string(out) != `{"posts":[],"consultedRelays":[],"pending":false}` {
 		t.Fatalf("feed output = %s, want empty posts", out)
 	}
 }
@@ -216,7 +218,9 @@ func TestCommentModule_RoundTripsThroughRealRegistration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Handle(list): %v", err)
 	}
-	if string(out) != `{"comments":[]}` {
+	// pending rides along (ticket 21): false here since AskNetwork was
+	// never requested and there is no relayhost wired to chase it anyway.
+	if string(out) != `{"comments":[],"pending":false}` {
 		t.Fatalf("list output = %s, want empty comments", out)
 	}
 }

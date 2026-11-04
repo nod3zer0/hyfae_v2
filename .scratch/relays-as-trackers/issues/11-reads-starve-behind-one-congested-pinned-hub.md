@@ -59,3 +59,30 @@ Record the snap-and-bundle pairing as the template for future reports:
 the diagnostics copy + net.state copy TOGETHER answered "why is the
 app dead" without a debugger, which is exactly what ticket 08's
 acceptance promised.
+
+## Update (ticket 20, 2026-11-04)
+
+Ticket 20 built the consumer-side half: a listener that cancels and
+re-subscribes a read subscription once re-planning its own filter stops
+including a congested relay, reusing the existing congestion signal and
+watermark machinery, with tests proving the mechanism against a real
+exclusion scenario.
+
+**This question's Q1 is still open, and that's the reason the fix isn't
+fully effective yet**: ticket 20's own investigation confirmed "congested"
+is NOT currently an input to plan fan-out/membership anywhere —
+`rankEndpoints`, `selectByCoverageLocked`, and `RelaysByTagActivity` all
+leave congestion out of candidate SELECTION, only applying it to final sort
+order, and `Subscribe` fans out to every endpoint a plan returns regardless
+of order. So today, re-planning after congestion will usually return the
+same relay set the subscription already has — ticket 20's redirect
+correctly declines to act in that case (per its own "don't tear down if
+nothing better exists" rule), which is safe but means the starvation this
+ticket reports won't resolve until Q1 is answered "yes": a relay the
+congestion detector has confirmed slow needs to be excluded from selection
+(a hard rule, mirroring the already-existing `IsUserDisabled` exclusion),
+not merely down-ranked. That's the recommended follow-up ticket ticket 20's
+own Comments section names — filed as ticket 22
+(`22-congested-relays-excluded-not-downranked.md`). This ticket stays open
+until 22 lands and the fan-out concentration this ticket evidenced is
+confirmed gone in a fresh `net.state` snapshot.

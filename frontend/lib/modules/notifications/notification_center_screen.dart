@@ -8,9 +8,19 @@ import '../../shared/providers/relay_list_provider.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/utils/npub.dart';
 import '../../shared/widgets/relative_timestamp.dart';
+import '../profile/profile_screen.dart';
 import '../twitter/twitter_post_screen.dart';
 import '../wiki/wiki_article_screen.dart';
 import '../wiki/wiki_providers.dart';
+
+/// The pubkey a `content.requestReady` (relays-as-trackers ticket 21)
+/// profile-kind row opens — its own tiny ref, WikiArticleRef's sibling,
+/// so _tapTarget's three outcomes stay one type-switch rather than a
+/// bare String colliding with the post-id case.
+class _ProfileRequestRef {
+  const _ProfileRequestRef(this.pubkey);
+  final String pubkey;
+}
 
 /// The notification center (lvp-finishing ticket 01): every module
 /// notification this node ingested while connected, newest first,
@@ -97,11 +107,17 @@ class NotificationCenterScreen extends ConsumerWidget {
                                 final Object target = _tapTarget(n)!;
                                 Navigator.of(context).push(
                                   MaterialPageRoute<void>(
-                                    builder: (_) => target is String
-                                        ? TwitterPostScreen(postId: target)
-                                        : WikiArticleScreen(
-                                            article: target as WikiArticleRef,
-                                          ),
+                                    builder: (_) => switch (target) {
+                                      String() => TwitterPostScreen(
+                                        postId: target,
+                                      ),
+                                      _ProfileRequestRef() => ProfileScreen(
+                                        authorPubkey: target.pubkey,
+                                      ),
+                                      _ => WikiArticleScreen(
+                                        article: target as WikiArticleRef,
+                                      ),
+                                    },
                                   ),
                                 );
                               },
@@ -431,6 +447,19 @@ Object? _tapTarget(AppNotification n) {
       return WikiArticleRef(authorPubkey: author, dTag: dTag);
     }
   }
+  if (n.type == 'content.requestReady') {
+    // ticket 21: an on-demand ask (the "ask network" button on an empty
+    // profile or thread) completed — return the user to what they asked
+    // for. A "replies" row's target is the thread's own post id, so it
+    // rides the existing TwitterPostScreen(postId:) path exactly like
+    // post.commented/mentioned/rated; "profile" needs its own ref since
+    // a bare pubkey String here would collide with the post-id case.
+    final String kind = n.payload['kind']?.toString() ?? '';
+    final String target = n.payload['target']?.toString() ?? '';
+    if (target.isEmpty) return null;
+    if (kind == 'replies') return target;
+    if (kind == 'profile') return _ProfileRequestRef(target);
+  }
   return null;
 }
 
@@ -506,6 +535,18 @@ _NotificationSpec _specFor(AppNotification n, AppLocalizations l10n) {
         (p['title'] as String?)?.isNotEmpty == true
             ? p['title'] as String?
             : p['dTag'] as String?,
+      );
+    case 'content.requestReady':
+      // ticket 21: the completion half of the "ask network" button — an
+      // on-demand profile/thread backfill the reader explicitly
+      // requested has landed.
+      final kind = p['kind']?.toString() ?? '';
+      return _NotificationSpec(
+        kind == 'profile' ? Icons.person_search : Icons.forum_outlined,
+        kind == 'profile'
+            ? l10n.notificationsProfileReady
+            : l10n.notificationsRepliesReady,
+        null,
       );
     case 'action.failed':
       // Filed by the optimistic follow/unfollow rollback path

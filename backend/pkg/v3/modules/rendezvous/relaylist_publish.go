@@ -439,6 +439,29 @@ func (r *Rendezvous) RelayListChanged() {
 	r.scheduleRelayListPublish()
 }
 
+// refreshTrustedFriends recomputes the accepted-friend pubkey set and pushes
+// it into the shared NetworkView (ticket 18): ConnectionManager's
+// total-unreachability bootstrap fallback reads it back via
+// NetworkView.TrustedFriendRelays without this package's friendship-
+// repository access leaking across the network/modules boundary. Best-
+// effort, like the relay-list seed in Provision — a store-less host or a
+// failed read just means the fallback set stays whatever it was (empty at
+// worst), not a Provision failure.
+func (r *Rendezvous) refreshTrustedFriends(ctx context.Context) {
+	if r.friendRepo == nil || r.view == nil {
+		return
+	}
+	friends, err := r.friendRepo.ListByStatus(ctx, repository.FriendshipAccepted)
+	if err != nil {
+		return
+	}
+	pubkeys := make([]string, 0, len(friends))
+	for _, f := range friends {
+		pubkeys = append(pubkeys, f.PeerPubkey)
+	}
+	r.view.SetTrustedFriends(pubkeys)
+}
+
 // scheduleRelayListPublish is RelayListChanged's and the leg's own signal:
 // one buffered slot, dropped when one is already pending.
 //
@@ -557,6 +580,11 @@ func (r *Rendezvous) runRelayListLeg(ctx context.Context, debounce time.Duration
 			if r.relayListChangedSinceQueue(ctx) || r.peerCapabilityChangedSinceQueue() {
 				r.scheduleRelayListPublish()
 			}
+			// Ticket 18: the same cadence re-reads accepted-friend status
+			// into the view's bootstrap-fallback candidate set, so a
+			// rejected/removed friend ages out within one reconcile
+			// window rather than staying a fallback candidate forever.
+			r.refreshTrustedFriends(ctx)
 		case <-trigger:
 			// Only an unarmed leg re-arms: a burst's later signals join the
 			// deadline already running instead of pushing it back.

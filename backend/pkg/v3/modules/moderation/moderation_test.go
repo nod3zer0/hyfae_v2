@@ -1302,3 +1302,107 @@ func TestModeration_FlagTrustAccruesWithoutRatingEngine(t *testing.T) {
 		t.Fatalf("voter skill on the fallback path = %v, want P({r: 0.5}) = 0.6 (vector %+v)", got, v)
 	}
 }
+
+// TestModeration_VoterAlignmentScoredAgainstSelfVote is subjective-logic
+// ticket 14: a voter's judgment-skill accrual (voteSkillMass, above)
+// rewards every cast vote equally regardless of whether it was any good.
+// This pins the fix — alignment with THIS NODE'S OWN eventual vote on
+// the same flag, never a network majority (ADR 0030 has none) — across
+// all three cases the mechanism must handle:
+//
+//   - carol always votes the same way alice eventually does: her
+//     standing rises.
+//   - dave always votes the opposite way: his standing falls.
+//   - eve votes on a flag alice never votes on at all: no comparison
+//     point exists, so she is untouched (no vacuous penalty).
+//
+// The first flag below is also the retroactive case: carol and dave
+// cast their votes BEFORE alice casts hers, pinning that a voter who
+// voted first is not exempt once alice's own verdict lands.
+func TestModeration_VoterAlignmentScoredAgainstSelfVote(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net, true, true)
+	bob := newUser(t, net, true, true) // the flagger, every time
+	carol := newUser(t, net, true, true)
+	dave := newUser(t, net, true, true)
+	eve := newUser(t, net, true, true)
+
+	// A pure stranger's vote is dropped before it ever reaches applyVote
+	// (the foreign-vote subscription's own stranger gate, "bT = 0, the
+	// discount zeroes it anyway") — unrelated to this test's mechanism.
+	// Give alice a real opinion of all three voters so their votes land
+	// and this test actually exercises scoreVoterAlignment, not the
+	// upstream trust gate.
+	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: carol.pubkey(), Score: 0.9}, nil)
+	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: dave.pubkey(), Score: 0.9}, nil)
+	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: eve.pubkey(), Score: 0.9}, nil)
+
+	// Flag 1: carol and dave vote FIRST, alice votes last — the
+	// retroactive leg. No tags on the posts, so only the overall axes
+	// are in play; the domain leg is covered by the pre-existing
+	// TestModeration_DomainAxisIsolatesJudgment and isn't this test's
+	// concern.
+	var post1 post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "post one", Tags: []string{"general"}}, &post1)
+	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: post1.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+	carol.handle(t, "moderation", "vote", moderation.VoteRequest{PostID: post1.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "spam", Agree: true}, nil)
+	dave.handle(t, "moderation", "vote", moderation.VoteRequest{PostID: post1.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "spam", Agree: false}, nil)
+	alice.handle(t, "moderation", "vote", moderation.VoteRequest{PostID: post1.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "spam", Agree: true}, nil)
+
+	v := selfVector(t, alice)
+	// One match: {r: 0.5}, P = 1.5/2.5 = 0.6 — voterAlignmentMass's own
+	// unit, same shape voteSkillMass already uses for one vote.
+	if got := v["flag"][carol.pubkey()]; math.Abs(got-0.6) > 1e-9 {
+		t.Fatalf("carol after one retroactive match = %v, want P({r: 0.5}) = 0.6 (vector %+v)", got, v)
+	}
+	// One mismatch: {w: 0.5}, P = 1/2.5 = 0.4.
+	if got := v["flag"][dave.pubkey()]; math.Abs(got-0.4) > 1e-9 {
+		t.Fatalf("dave after one retroactive mismatch = %v, want P({w: 0.5}) = 0.4 (vector %+v)", got, v)
+	}
+
+	// Flag 2: alice votes FIRST this time, carol and dave vote after —
+	// the ordinary, non-retroactive leg.
+	var post2 post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "post two", Tags: []string{"general"}}, &post2)
+	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: post2.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+	alice.handle(t, "moderation", "vote", moderation.VoteRequest{PostID: post2.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "spam", Agree: false}, nil)
+	carol.handle(t, "moderation", "vote", moderation.VoteRequest{PostID: post2.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "spam", Agree: false}, nil)
+	dave.handle(t, "moderation", "vote", moderation.VoteRequest{PostID: post2.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "spam", Agree: true}, nil)
+
+	v = selfVector(t, alice)
+	// Two matches now: {r: 1}, P = 2/3 — carol keeps agreeing with
+	// wherever alice eventually lands, on two different flags.
+	if got := v["flag"][carol.pubkey()]; math.Abs(got-2.0/3.0) > 1e-9 {
+		t.Fatalf("carol after two matches = %v, want P({r: 1}) = 2/3 (vector %+v)", got, v)
+	}
+	// Two mismatches: {w: 1}, P = 1/3 — dave keeps taking the other side.
+	if got := v["flag"][dave.pubkey()]; math.Abs(got-1.0/3.0) > 1e-9 {
+		t.Fatalf("dave after two mismatches = %v, want P({w: 1}) = 1/3 (vector %+v)", got, v)
+	}
+
+	// Flag 3: eve votes, alice never does — no comparison point, so eve
+	// must be completely absent from alice's flag-family axes, not
+	// merely unmoved at some neutral value.
+	var post3 post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "post three", Tags: []string{"general"}}, &post3)
+	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: post3.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+	eve.handle(t, "moderation", "vote", moderation.VoteRequest{PostID: post3.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "spam", Agree: true}, nil)
+
+	v = selfVector(t, alice)
+	if _, ok := v["flag"][eve.pubkey()]; ok {
+		t.Fatalf("eve scored with no comparison point (alice never voted on her flag): %+v", v["flag"])
+	}
+	if _, ok := v["flag:spam"][eve.pubkey()]; ok {
+		t.Fatalf("eve scored on flag:spam with no comparison point: %+v", v["flag:spam"])
+	}
+
+	// carol and dave's standings must be unchanged by eve's unrelated
+	// vote — a third voter's vote on a flag alice never touched must
+	// not perturb anyone else's score.
+	if got := v["flag"][carol.pubkey()]; math.Abs(got-2.0/3.0) > 1e-9 {
+		t.Fatalf("carol's score moved after an unrelated vote: %v, want 2/3 still (vector %+v)", got, v)
+	}
+	if got := v["flag"][dave.pubkey()]; math.Abs(got-1.0/3.0) > 1e-9 {
+		t.Fatalf("dave's score moved after an unrelated vote: %v, want 1/3 still (vector %+v)", got, v)
+	}
+}

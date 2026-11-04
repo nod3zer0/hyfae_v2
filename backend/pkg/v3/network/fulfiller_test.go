@@ -41,11 +41,11 @@ func fulfillerSetup(t *testing.T, trust TrustOracle, minTrust float64) (*Fulfill
 	return f, dialer, view
 }
 
-// discoveryRequest builds a "who has replies to E?" discovery request (kind 21000)
+// discoveryRequest builds a "who has replies to E?" discovery request (kind 30008)
 // seen on req-relay, with handle "R". Answers go to SeenOn — the relay we saw the
 // request on — never a payload destination.
 func discoveryRequest() Note {
-	req := WantList{Kinds: []int{1}, RefEvents: []string{"E"}}.ToNote(contact("requester"))
+	req := WantList{Handle: "R", Kinds: []int{1}, RefEvents: []string{"E"}}.ToNote(contact("requester"))
 	req.ID = "R"
 	req.SeenOn = []string{"req-relay"}
 	return req
@@ -505,4 +505,136 @@ func TestFulfiller_ServeRecorderSilentWhenCapped(t *testing.T) {
 
 	require.False(t, f.OnFetch(fetchRequest(nil)))
 	assert.False(t, fired, "a capped fetch must not record a serving")
+}
+
+// trustInputs builds ServingInputs whose only signal is Trust: pubkeys in
+// trusted project VerdictTrusted (score 1.0), everyone else is unknown
+// (found=false) — welcomeDecision's VerdictUnknown branch, which is where
+// the emission gate's metering actually engages.
+func trustInputs(trusted ...string) ServingInputs {
+	set := make(map[string]bool, len(trusted))
+	for _, pk := range trusted {
+		set[pk] = true
+	}
+	return ServingInputs{
+		Trust: func(pk string) (float64, bool) {
+			if set[pk] {
+				return 1.0, true
+			}
+			return 0, false
+		},
+	}
+}
+
+// TestFulfiller_DiscoveryEmissionBudgetCapsUnknownSender is flood-control
+// ticket 01's mechanism wired into the want-list protocol by relays-as-
+// trackers ticket 12: an unknown-trust sender's discovery requests are
+// metered at EmissionBudgetDiscovery per EmissionWindow, checked before
+// the store is ever consulted.
+//
+// An unknown-trust requester never gets inventory (held-ids) answers at
+// all — only a referral, per the existing location-rung gate — so this
+// drives the budget through author-shaped (referrable) wants, a
+// DIFFERENT author each time so the referral ledger's own per-(requester,
+// author) dedup cannot be mistaken for the emission gate.
+func TestFulfiller_DiscoveryEmissionBudgetCapsUnknownSender(t *testing.T) {
+	f, dialer, _ := fulfillerSetup(t, nil, 0)
+	f.SetServing(NewTrustGated(trustInputs()), nil) // nobody is trusted
+	f.SetRelayReferrer(func(author string) ([]string, time.Time, bool) {
+		return []string{"relay1"}, time.Now(), true
+	})
+
+	for i := 0; i < EmissionBudgetDiscovery; i++ {
+		req := WantList{Handle: fmt.Sprintf("h%d", i), Authors: []string{fmt.Sprintf("author%d", i)}}.ToNote(contact("unknown-peer"))
+		req.SeenOn = []string{"req-relay"}
+		assert.True(t, f.OnDiscovery(req), "request %d is within the unknown-trust budget", i)
+	}
+
+	over := WantList{Handle: "h-over", Authors: []string{"author-over"}}.ToNote(contact("unknown-peer"))
+	over.SeenOn = []string{"req-relay"}
+	assert.False(t, f.OnDiscovery(over), "the request past the budget is declined")
+
+	referrals := 0
+	for _, n := range dialer.published("req-relay") {
+		if _, ok := ParseReferral(n); ok {
+			referrals++
+		}
+	}
+	assert.Equal(t, EmissionBudgetDiscovery, referrals,
+		"exactly the budgeted number of referrals went out, not one more")
+}
+
+// TestFulfiller_DiscoveryEmissionBudgetNeverCapsTrustedSender mirrors the
+// above for a trusted sender: EmissionLimiter.Allow never meters
+// VerdictTrusted, so a trusted peer sails past the same budget with no
+// decline, drawing on its full inventory (the rung an unknown verdict
+// never reaches).
+func TestFulfiller_DiscoveryEmissionBudgetNeverCapsTrustedSender(t *testing.T) {
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+	dialer := &recordingDialer{transport: TransportWSS}
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	mgr.RegisterDialer(dialer)
+
+	total := EmissionBudgetDiscovery + 5
+	store := NewNoteStore(total + 1) // large enough that nothing evicts
+	for i := 0; i < total; i++ {
+		store.Put(Note{ID: fmt.Sprintf("tn%d", i), Author: contact("author")})
+	}
+
+	f := NewFulfiller(mgr, store, contact("self"), nil, 0)
+	f.JitterMax = 0
+	f.SetServing(NewTrustGated(trustInputs("trusted-peer")), nil)
+
+	for i := 0; i < total; i++ {
+		req := WantList{Handle: fmt.Sprintf("th%d", i), IDs: []string{fmt.Sprintf("tn%d", i)}}.ToNote(contact("trusted-peer"))
+		req.SeenOn = []string{"req-relay"}
+		assert.True(t, f.OnDiscovery(req), "request %d from a trusted sender is never emission-capped", i)
+	}
+	assert.Len(t, dialer.published("req-relay"), total, "every trusted request was answered")
+}
+
+// TestFulfiller_DiscoveryMultipleFulfillersAnswerOneWant is the
+// persistence-change invariant relays-as-trackers ticket 12's own text
+// calls out explicitly: moving KindWantList to the parameterized-
+// replaceable range changes nothing about how ANSWERS work — every
+// distinct peer holding different content for the same want still
+// publishes its own separate Have, unbounded, same as before the move.
+func TestFulfiller_DiscoveryMultipleFulfillersAnswerOneWant(t *testing.T) {
+	// Two independent fulfillers, each holding a different note matching
+	// the same want (as if run by two different peers), answering the
+	// identical persisted request (same Handle/d-tag, same From).
+	storeA := NewNoteStore(8)
+	storeA.Put(Note{ID: "a1", Author: contact("author")})
+	storeB := NewNoteStore(8)
+	storeB.Put(Note{ID: "b1", Author: contact("author")})
+
+	newFulfiller := func(store ContentSource) (*Fulfiller, *recordingDialer) {
+		view := NewNetworkView()
+		view.SetTransportUsable(TransportWSS, true)
+		dialer := &recordingDialer{transport: TransportWSS}
+		mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+		mgr.RegisterDialer(dialer)
+		f := NewFulfiller(mgr, store, contact("self"), nil, 0)
+		f.JitterMax = 0
+		return f, dialer
+	}
+
+	fA, dialerA := newFulfiller(storeA)
+	fB, dialerB := newFulfiller(storeB)
+
+	want := WantList{Handle: "shared-want", Authors: []string{"author"}}.ToNote(contact("requester"))
+	want.SeenOn = []string{"req-relay"}
+
+	require.True(t, fA.OnDiscovery(want), "fulfiller A answers with what it holds")
+	require.True(t, fB.OnDiscovery(want), "fulfiller B answers with what IT holds, independently")
+
+	haveA, ok := ParseHave(dialerA.published("req-relay")[0])
+	require.True(t, ok)
+	haveB, ok := ParseHave(dialerB.published("req-relay")[0])
+	require.True(t, ok)
+	assert.Equal(t, []string{"a1"}, haveA.IDs)
+	assert.Equal(t, []string{"b1"}, haveB.IDs)
+	assert.Equal(t, "shared-want", haveA.Request)
+	assert.Equal(t, "shared-want", haveB.Request, "both answers key off the one persisted want's handle")
 }

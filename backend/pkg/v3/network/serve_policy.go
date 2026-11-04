@@ -512,6 +512,35 @@ func (g *TrustGated) Decide(requester string, what RequestClass) Decision {
 	}
 }
 
+// ClassifyTrust turns a bare WoT opinion projection into the same
+// three-state Verdict TrustGated.Decide computes internally (lines
+// above), for a caller that has its own trust read and is not routed
+// through a ServePolicy at all — flood-control ticket 01's
+// EmissionLimiter is the first such caller: feature modules (rating,
+// moderation, wiki, post) already rehydrate their own WoT engine for
+// other reasons, and threading a live ServePolicy into each of them
+// would be new composition-root wiring this ticket does not add.
+// Reusing ServingTrustLine/ServingDistrustLine here instead keeps both
+// callers speaking the same trust vocabulary without a second set of
+// thresholds to drift from this one.
+//
+// known=false is VerdictUnknown unconditionally — "no evidence either
+// way" must never be mistaken for "known and unremarkable", the same
+// distinction TrustGated.Decide's own WoT branch exists to preserve.
+func ClassifyTrust(score float64, known bool) Verdict {
+	if !known {
+		return VerdictUnknown
+	}
+	switch {
+	case score >= ServingTrustLine:
+		return VerdictTrusted
+	case score < ServingDistrustLine:
+		return VerdictDistrusted
+	default:
+		return VerdictUnknown
+	}
+}
+
 // welcomeDecision is the unevidenced branch: locations yes, content only inside
 // the window, nothing at all once the window is spent.
 func (g *TrustGated) welcomeDecision(requester string, what RequestClass, reason string) Decision {

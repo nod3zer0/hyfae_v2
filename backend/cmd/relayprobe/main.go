@@ -6,8 +6,8 @@
 // recently measured as unreachable from a network the developer was on. Such a
 // claim cannot be checked from the source file: it needs a REQ for the app's
 // OWN kinds, because a public relay that happily serves kind:1 is no evidence
-// at all about kind:30007 (ADR 0023's 8801/8802, 8818-8824, 30005-30007,
-// 21000-21002 are exactly the ones an operator may not have whitelisted).
+// at all about kind:30007 (ADR 0023's 8801/8802, 8818-8824, 30005-30008,
+// 21001-21002 are exactly the ones an operator may not have whitelisted).
 //
 // So the probe asks three questions per host and answers none of them with a
 // guess: does it serve a NIP-11 document, does a websocket open, and does it
@@ -48,10 +48,11 @@ import (
 
 // probeKinds are the custom kinds the app's own features live on, one per
 // family: an annotation (30007), a wiki revision (30005), a relay-module kind
-// (8801) and a pull-path wantlist (21000). A relay that EOSEs the whole set
-// accepts the app's shape of traffic; one that NOTICEs or goes silent on a
-// subset is telling us which feature would be dead on it.
-var probeKinds = []int{30007, 30005, 8801, 21000}
+// (8801) and a pull-path wantlist (30008, network.KindWantList — moved out of
+// the ephemeral range by relays-as-trackers ticket 12). A relay that EOSEs
+// the whole set accepts the app's shape of traffic; one that NOTICEs or goes
+// silent on a subset is telling us which feature would be dead on it.
+var probeKinds = []int{30007, 30005, 8801, network.KindWantList}
 
 // controlKind is the kind:1 REQ the custom one is compared against, so "no
 // answer" distinguishes a relay that is down or filtered from one that

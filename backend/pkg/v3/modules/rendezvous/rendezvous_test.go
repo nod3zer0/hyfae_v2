@@ -220,7 +220,7 @@ func TestWantlistBroadcast_TagRange(t *testing.T) {
 	assert.NotEmpty(t, resp.Handle)
 
 	w, ok := network.ParseWantList(lastPublished(t, h, baseline))
-	require.True(t, ok, "the broadcast must reach the wire as a parseable kind-21000 want-list")
+	require.True(t, ok, "the broadcast must reach the wire as a parseable want-list (kind 30008)")
 	assert.Equal(t, []string{"mycology"}, w.Tags)
 	assert.True(t, w.Since.Equal(time.Unix(1700000000, 0)))
 	assert.True(t, w.Until.Equal(time.Unix(1700003600, 0)))
@@ -240,7 +240,7 @@ func TestWantlistBroadcast_AuthorRange(t *testing.T) {
 	assert.Equal(t, "author-range:abc123:0:1700000000", resp.QueryID)
 
 	w, ok := network.ParseWantList(lastPublished(t, h, baseline))
-	require.True(t, ok, "the broadcast must reach the wire as a parseable kind-21000 want-list")
+	require.True(t, ok, "the broadcast must reach the wire as a parseable want-list (kind 30008)")
 	assert.Equal(t, []string{"abc123"}, w.Authors)
 	assert.True(t, w.Until.Equal(time.Unix(1700000000, 0)))
 }
@@ -359,7 +359,7 @@ func TestWantlistBroadcast_NameSearch(t *testing.T) {
 	assert.NotEmpty(t, resp.Handle)
 
 	w, ok := network.ParseWantList(lastPublished(t, h, baseline))
-	require.True(t, ok, "the broadcast must reach the wire as a parseable kind-21000 want-list")
+	require.True(t, ok, "the broadcast must reach the wire as a parseable want-list (kind 30008)")
 	assert.Equal(t, "alice", w.Query)
 	assert.Equal(t, []int{0}, w.Kinds, "a name-search want pins kind 0 so the relay leg cannot fan out a whole-feed request")
 }

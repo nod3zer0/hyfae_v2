@@ -14,7 +14,6 @@ import (
 	"github.com/libp2p/go-libp2p/core/peer"
 	ma "github.com/multiformats/go-multiaddr"
 
-	"nod3zer0/hyfae-v2/backend/pkg/v3/network/p2p/relay"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network/p2p/yggdrasil"
@@ -30,7 +29,6 @@ type Service struct {
 	prefetcher *Prefetcher
 	running    bool
 	cancel     context.CancelFunc
-	mgr        *relay.Manager
 	// hostHooks run whenever the host comes up or goes away (lvp-finishing
 	// ticket 05): the v3 module's OnHostChanged forwards into these, so
 	// the composition root can wire dependents (the media module's
@@ -70,15 +68,6 @@ func (s *Service) fireHostHooks(host *SwarmHost) {
 	for _, fn := range hooks {
 		fn(host)
 	}
-}
-
-// SetManager wires the live relay Manager into the service once it's
-// available (relay startup happens asynchronously after the service is
-// registered with the router).
-func (s *Service) SetManager(m *relay.Manager) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.mgr = m
 }
 
 func NewService(store repository.Store, signer identity.Signer, dataDir string) *Service {
@@ -243,10 +232,6 @@ func (s *Service) start(payload json.RawMessage) (json.RawMessage, error) {
 	s.saveConfig(ctx, "swarm.data_dir", s.dataDir)
 
 	s.saveConfig(ctx, "swarm.gateway_url", s.gateway.LocalAddr())
-
-	// Cross-peer transfer is Bitswap-only now (see pkg/swarm/prefetch.go) —
-	// there's no HTTP gateway address to announce to other peers anymore.
-	go StartAnnouncer(ctx, s.store, s.signer, s.mgr, peerID, multiaddr, "", yggAddr)
 
 	s.prefetcher = NewPrefetcher(s.store, s.signer, s.dataDir, host)
 	s.prefetcher.Start()

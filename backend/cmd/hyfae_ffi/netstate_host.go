@@ -41,7 +41,39 @@ func (netStateHost) Operations() []module.Operation {
 	return []module.Operation{
 		module.Op("state", handleNetState),
 		module.Op("peers", handlePeerBook),
+		module.Op("cancelRequest", handleCancelRequest),
 	}
+}
+
+// cancelRequestArgs names one outstanding on-demand request from
+// PendingReadout's OnDemandIDs/OnDemandProfiles/OnDemandReplies — the
+// standing-requests screen's "stop waiting on this" action (relays-as-
+// trackers ticket 14). Kind picks which of Backfill's three pending maps ID
+// is looked up in; an unrecognized Kind is a no-op, the same as an ID that
+// was never pending (CancelOnDemand* already answers both cases alike).
+type cancelRequestArgs struct {
+	Kind string `json:"kind"`
+	ID   string `json:"id"`
+}
+
+// handleCancelRequest answers an empty ack rather than an error for every
+// outcome (unknown kind, nonexistent id, no backfill running at all) — same
+// posture as handleNetState's "a node booted without the network layer
+// answers the empty snapshot, not an error" rule just above: cancelling
+// something that is not there is not a failure, it is already true.
+func handleCancelRequest(_ context.Context, req cancelRequestArgs) (struct{}, error) {
+	if netBackfill == nil {
+		return struct{}{}, nil
+	}
+	switch req.Kind {
+	case "id":
+		netBackfill.CancelOnDemandID(req.ID)
+	case "profile":
+		netBackfill.CancelOnDemandProfile(req.ID)
+	case "replies":
+		netBackfill.CancelOnDemandReplies(req.ID)
+	}
+	return struct{}{}, nil
 }
 
 // handleNetState answers with the live snapshot. A node booted without the

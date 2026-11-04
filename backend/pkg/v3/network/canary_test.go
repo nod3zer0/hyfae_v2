@@ -234,3 +234,125 @@ func TestCanary_WipedVerdictSinksRelayRank(t *testing.T) {
 	view.ClearWiped("r-x")
 	assert.InDelta(t, before, r.score("r-x"), 1e-9, "a cleared verdict restores the score")
 }
+
+// TestCanary_IdentityKindWipedIndependentlyOfGeneralNote proves ticket 17's
+// core case: a relay that still serves the author's newest ordinary note
+// (so the general loop sees nothing wrong) but has silently dropped a
+// profile, follow-list, relay-list, or peer-capability event still fires
+// the verdict hook, once per kind, independent of the general note target.
+func TestCanary_IdentityKindWipedIndependentlyOfGeneralNote(t *testing.T) {
+	for _, kind := range CanaryIdentityKinds {
+		t.Run(kindLabel(kind), func(t *testing.T) {
+			h, relay, view, _ := canaryHarness(t)
+
+			// The relay also carries one identity-critical event of this
+			// kind, recorded as its own dedicated target.
+			relay.publish(Note{
+				ID: "n-identity", Kind: kind, Author: contact("self"),
+				Content: "identity", Raw: []byte("signed-n-identity"), Timestamp: time.Now(),
+			})
+			view.RecordIdentityTarget("r-1", kind, "n-identity", time.Now())
+
+			verdicts := make(chan string, 4)
+			h.SetWipedCallback(func(relayID string) { verdicts <- relayID })
+
+			// The relay loses ONLY the identity event; the general note
+			// ("n-own", from canaryHarness) stays.
+			relay.mu.Lock()
+			kept := relay.log[:0]
+			for _, n := range relay.log {
+				if n.ID != "n-identity" {
+					kept = append(kept, n)
+				}
+			}
+			relay.log = kept
+			relay.mu.Unlock()
+
+			h.TickCanary()
+			select {
+			case <-verdicts:
+				t.Fatal("must not verdict before the miss threshold")
+			default:
+			}
+			h.TickCanary()
+			select {
+			case <-verdicts:
+				t.Fatal("must not verdict before the miss threshold")
+			default:
+			}
+
+			// Third miss: the general loop still hits (n-own is present)
+			// and would clear any general wipe mark, but the identity
+			// loop fires its own verdict regardless.
+			h.TickCanary()
+			select {
+			case id := <-verdicts:
+				assert.Equal(t, "r-1", id)
+			default:
+				t.Fatalf("kind %d: verdict hook must fire on the wiping tick", kind)
+			}
+
+			// The general per-relay wipe mark is untouched by an
+			// identity-only loss — that flag keeps meaning exactly what
+			// it already meant (the general note target is missing).
+			_, generalWiped := view.WipedAt("r-1")
+			assert.False(t, generalWiped, "an identity-only miss must not set the general WipedForMe flag")
+		})
+	}
+}
+
+// TestCanary_IdentityKindHitResetsItsOwnCounter proves a hit on the
+// identity target clears only that kind's own miss counter, independent of
+// the general loop.
+func TestCanary_IdentityKindHitResetsItsOwnCounter(t *testing.T) {
+	h, relay, view, _ := canaryHarness(t)
+	relay.publish(Note{
+		ID: "n-profile", Kind: 0, Author: contact("self"),
+		Content: "profile", Raw: []byte("signed-n-profile"), Timestamp: time.Now(),
+	})
+	view.RecordIdentityTarget("r-1", 0, "n-profile", time.Now())
+
+	// Two misses, then the profile reappears (e.g. a slow-propagating
+	// relay catches up) before the third tick.
+	relay.mu.Lock()
+	kept := relay.log[:0]
+	for _, n := range relay.log {
+		if n.ID != "n-profile" {
+			kept = append(kept, n)
+		}
+	}
+	relay.log = kept
+	relay.mu.Unlock()
+	h.TickCanary()
+	h.TickCanary()
+
+	relay.publish(Note{
+		ID: "n-profile", Kind: 0, Author: contact("self"),
+		Content: "profile", Raw: []byte("signed-n-profile"), Timestamp: time.Now(),
+	})
+
+	verdicts := make(chan string, 4)
+	h.SetWipedCallback(func(relayID string) { verdicts <- relayID })
+	h.TickCanary()
+	select {
+	case id := <-verdicts:
+		t.Fatalf("a hit must reset the counter, not verdict (relay %s)", id)
+	default:
+	}
+}
+
+// kindLabel names a kind for subtest output.
+func kindLabel(kind int) string {
+	switch kind {
+	case 0:
+		return "profile"
+	case 3:
+		return "follow-list"
+	case 10002:
+		return "relay-list"
+	case 11003:
+		return "peer-capability"
+	default:
+		return "unknown"
+	}
+}

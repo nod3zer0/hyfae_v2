@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 )
 
 func init() {
@@ -35,6 +37,16 @@ func init() {
 // after eviction is thus structural — SQLite's ON DELETE CASCADE —
 // not a hand-rolled pass.
 //
+// A third pass (relays-as-trackers ticket 15) covers what the two budgets
+// above never touch at all: notes whose author isn't followed and that
+// carry no subscribed tag. That slice had no eviction path whatsoever —
+// interest-based caching, not a count budget: keep a note if its author
+// still has at least a neutral-to-positive WoT opinion, or if a followed
+// author replied to it; let it fade otherwise. No check against any other
+// peer's holdings — redundancy for popular content is emergent (many
+// people independently caching what interests them), never engineered by
+// this module (see ticket 16).
+//
 // Storage (Q19): settings keys retention.defaults (JSON
 // {perFriend, perTag}) and retention.overrides (JSON map
 // "friend:<pubkey>"|"tag:<tag>" -> count). Those wire key spellings
@@ -58,6 +70,39 @@ const (
 	defaultPerTag     = 200
 	postKind          = 1
 	commentKind       = 1111
+
+	// OrphanRelevanceFloor is the minimum WoT opinion probability for an
+	// orphan note's author to count as "still relevant" (relays-as-trackers
+	// ticket 15). Orphans are notes the per-follow and per-tag budgets
+	// above never consider at all — not written by a followed author, not
+	// carrying a subscribed tag — which is the slice of the notes table
+	// that had no eviction path whatsoever before this pass: a design
+	// review found interest-based caching deliberately has no redundancy
+	// check against other peers' holdings, so the only question an orphan
+	// needs to answer is "does ANYONE this node has an opinion of still
+	// connect to this," never "is anyone else also holding a copy."
+	//
+	// 0.5 is the WoT engine's own base rate (wot.BaseRate) — "no evidence"
+	// and "balanced evidence" both project to exactly this value, so
+	// anything at or above it is "at least as much reason to trust as
+	// distrust," the same bar ServingTrustLine's neighbor
+	// ServingDistrustLine draws from the other side (network/budgets.go).
+	// Reusing the engine's own base rate here (rather than a tighter
+	// threshold like ServingTrustLine's 0.6) is deliberate: eviction only
+	// needs "not actively distrusted," not "positively vetted" — the
+	// stricter bar belongs to decisions about serving a stranger bytes,
+	// not to deciding whether this node still bothers remembering someone
+	// it has at least a neutral-to-positive opinion of.
+	OrphanRelevanceFloor = 0.5
+
+	// OrphanMinimumAge is how long an orphan note is held before it's
+	// eligible for the relevance check at all — a note fetched moments ago
+	// hasn't had a chance to accrue a reply or a trust opinion yet, and
+	// evicting it instantly would make "incidentally cached" indistinguishable
+	// from "never cached." A week mirrors ReferralFreshnessFloor's own "a
+	// week is the unit of normal network patience" calibration elsewhere in
+	// this codebase (network/budgets.go).
+	OrphanMinimumAge = 7 * 24 * time.Hour
 )
 
 // RetentionConfig is the JSON shape of the retention.defaults key.
@@ -88,6 +133,12 @@ type Retention struct {
 	reposts  repository.RepostRepository
 	wiki     repository.WikiRepository
 	settings repository.SettingsRepository
+	// wotStore backs the orphan relevance pass (ticket 15): rehydrated
+	// per run, the module's cold-path rule elsewhere in this codebase
+	// (community.go, moderation.go) — nil in the storeless test shape,
+	// where orphans fall back to "no opinion found" and are evicted once
+	// past OrphanMinimumAge, same as a stranger with no WoT history today.
+	wotStore repository.WoTRepository
 	self     string
 }
 
@@ -99,7 +150,7 @@ var _ module.Provisioner = (*Retention)(nil)
 var _ module.Handler = (*Retention)(nil)
 
 func (r *Retention) Provision(ctx module.Context) error {
-	r.notes, r.follows, r.ratings, r.reposts, r.wiki, r.settings = nil, nil, nil, nil, nil, nil
+	r.notes, r.follows, r.ratings, r.reposts, r.wiki, r.settings, r.wotStore = nil, nil, nil, nil, nil, nil, nil
 	r.self = ""
 	if ctx.Store != nil {
 		r.notes = ctx.Store.Notes()
@@ -108,6 +159,7 @@ func (r *Retention) Provision(ctx module.Context) error {
 		r.reposts = ctx.Store.Reposts()
 		r.wiki = ctx.Store.Wiki()
 		r.settings = ctx.Store.Settings()
+		r.wotStore = ctx.Store.WoT()
 	}
 	if ctx.Identity != nil {
 		r.self = ctx.Identity.Pubkey()
@@ -245,8 +297,102 @@ func (r *Retention) handleRun(ctx context.Context, req RunRequest) (RunResponse,
 	}
 
 	evicted += r.sweepOrphanedComments(ctx)
+	evicted += r.sweepIrrelevantOrphans(ctx, follows, req.SubscribedTags)
 
 	return RunResponse{Evicted: evicted}, nil
+}
+
+// sweepIrrelevantOrphans is ticket 15's addition: notes the two budget
+// loops above never even look at, because their author isn't followed and
+// they carry no subscribed tag. Before this pass that slice of the notes
+// table had no eviction path at all — every other row in this module is
+// either budgeted (followed authors, subscribed tags) or orphan-comment
+// swept (dangling comment roots); this closes the remaining gap, the
+// "other people's posts and replies you've only incidentally cached"
+// tier from the design session: keep what still connects to someone this
+// node has an opinion of, let the rest fade (no redundancy check against
+// other peers' holdings — that is explicitly not this module's job, see
+// ticket 16).
+func (r *Retention) sweepIrrelevantOrphans(ctx context.Context, follows, subscribedTags []string) int64 {
+	followed := make(map[string]bool, len(follows))
+	for _, f := range follows {
+		followed[f] = true
+	}
+	tagged := make(map[string]bool, len(subscribedTags))
+	for _, t := range subscribedTags {
+		tagged[t] = true
+	}
+
+	var engine *wot.WoTEngine
+	if r.wotStore != nil {
+		var err error
+		engine, err = wot.Rehydrate(ctx, r.wotStore)
+		if err != nil {
+			return 0 // best-effort, like the budget loops' own per-author failures
+		}
+	}
+
+	all, err := r.notes.List(ctx)
+	if err != nil {
+		return 0
+	}
+
+	cutoff := time.Now().Add(-OrphanMinimumAge)
+	var removed int64
+	for _, n := range all {
+		author := n.Author.Node.Pubkey
+		if followed[author] {
+			continue // the per-author budget loop already owns this note
+		}
+		if hasAny(n.Tags, tagged) {
+			continue // the per-tag budget loop already owns this note
+		}
+		if n.Timestamp.After(cutoff) {
+			continue // too young to judge — hasn't had a chance to connect yet
+		}
+		if r.protected(ctx, n) {
+			continue // self-authored/rated/reposted/commented-on, as above
+		}
+		if r.orphanIsRelevant(ctx, n, engine, followed) {
+			continue
+		}
+		if err := r.notes.Delete(ctx, n.ID); err == nil {
+			removed++
+		}
+	}
+	return removed
+}
+
+// orphanIsRelevant is true when the note's author has at least a
+// neutral-to-positive WoT opinion (OrphanRelevanceFloor), or a reply to it
+// comes from a followed author — a thread a followed person is part of
+// stays even if the specific commenter being judged is a stranger.
+func (r *Retention) orphanIsRelevant(ctx context.Context, n network.Note, engine *wot.WoTEngine, followed map[string]bool) bool {
+	if engine != nil {
+		if p, _, found := engine.GetOpinion("", n.Author.Node.Pubkey); found && p >= OrphanRelevanceFloor {
+			return true
+		}
+	}
+	replies, err := r.notes.ListByRoot(ctx, n.ID)
+	if err != nil {
+		return false
+	}
+	for _, c := range replies {
+		if followed[c.Author.Node.Pubkey] {
+			return true
+		}
+	}
+	return false
+}
+
+// hasAny reports whether any of tags is a key in set.
+func hasAny(tags []string, set map[string]bool) bool {
+	for _, t := range tags {
+		if set[t] {
+			return true
+		}
+	}
+	return false
 }
 
 // evict deletes the oldest, unprotected notes beyond budget from notes

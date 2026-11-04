@@ -1,6 +1,7 @@
 package network
 
 import (
+	"context"
 	"sync"
 	"testing"
 	"time"
@@ -8,6 +9,24 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+// fakeSavedArticles is a SavedArticleSource test double: saved is the
+// library snapshot ListSavedArticles returns; revisions is the live
+// held-revision state HasRevision checks, settable independently so a
+// test can simulate a revision arriving between sweeps without
+// re-saving the article.
+type fakeSavedArticles struct {
+	saved     []SavedArticle
+	revisions map[[2]string]bool
+}
+
+func (f *fakeSavedArticles) ListSavedArticles(context.Context) ([]SavedArticle, error) {
+	return f.saved, nil
+}
+
+func (f *fakeSavedArticles) HasRevision(_ context.Context, author, dTag string) (bool, error) {
+	return f.revisions[[2]string{author, dTag}], nil
+}
 
 func TestDetectGaps_DanglingRefsAndAuthorCursor(t *testing.T) {
 	store := NewNoteStore(8)
@@ -181,6 +200,78 @@ func TestBackfill_RequestRepliesPublishesDiscoveryWantList(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, []string{"E"}, w.RefEvents, "asks for notes referencing E")
 	assert.Equal(t, []int{1}, w.Kinds)
+}
+
+// TestBackfill_ClosedWantRetractsOnceSatisfied is relays-as-trackers
+// ticket 12's retraction rule, closed-want half: once every id a closed
+// want named is held, the next sweep supersedes it with a Retracted
+// marker at the same Handle/d-tag, so a late-arriving fulfiller reading
+// the relay's stored copy does not waste effort answering a stale claim.
+func TestBackfill_ClosedWantRetractsOnceSatisfied(t *testing.T) {
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+	conn := &fakeConn{} // serves nothing on Query; satisfaction comes from the store directly
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	mgr.RegisterDialer(&fakeDialer{transport: TransportWSS, conn: conn})
+	store := NewNoteStore(8)
+
+	var published []Note
+	q := NewDeliveryQueueFunc(func(n Note) error { published = append(published, n); return nil })
+	b := NewBackfill(mgr, store, store, contact("self"), q)
+
+	b.emitWant(WantList{Handle: "closed-1", IDs: []string{"n1", "n2"}})
+	require.Len(t, published, 1, "the want itself is published")
+
+	// Not yet satisfied: only one of the two named ids is held.
+	store.Put(Note{ID: "n1", Author: contact("alice")})
+	b.retractSatisfiedWants()
+	assert.Len(t, published, 1, "no retraction while an id is still missing")
+
+	// Satisfied: both ids now held.
+	store.Put(Note{ID: "n2", Author: contact("bob")})
+	b.retractSatisfiedWants()
+	require.Len(t, published, 2, "a retraction is published once every named id is held")
+
+	w, ok := ParseWantList(published[1])
+	require.True(t, ok, "a retraction is itself a valid, parseable want-list")
+	assert.True(t, w.Retracted)
+	assert.Equal(t, "closed-1", w.Handle)
+	assert.Equal(t, published[0].DTag, published[1].DTag, "the retraction supersedes the original at the same d-tag")
+
+	// Idempotent: the want is no longer tracked, so a further sweep does not
+	// re-retract it.
+	b.retractSatisfiedWants()
+	assert.Len(t, published, 2, "a satisfied want retracts exactly once")
+}
+
+// TestBackfill_OpenWantNeverRetracts is the retraction rule's open-want
+// half: a want with no specific IDs (RequestReplies' RefEvents shape is
+// the production example) has no satisfied state and is never
+// retracted, however many Haves answer it or however much time passes.
+func TestBackfill_OpenWantNeverRetracts(t *testing.T) {
+	view := NewNetworkView()
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	store := NewNoteStore(8)
+
+	var published []Note
+	q := NewDeliveryQueueFunc(func(n Note) error { published = append(published, n); return nil })
+	b := NewBackfill(mgr, store, store, contact("self"), q)
+
+	b.RequestReplies(Note{ID: "E", Kind: 1})
+	require.Len(t, published, 1)
+	w, ok := ParseWantList(published[0])
+	require.True(t, ok)
+	require.False(t, w.closed(), "RequestReplies emits an open (RefEvents) want, by construction")
+
+	// Replies arrive and land in the store — the content the want was
+	// asking about is now fully "answered" in spirit — but an open want
+	// has no satisfied state to detect, so nothing retracts it: different
+	// peers may still hold further replies this node has not seen yet.
+	store.Put(Note{ID: "reply-1", Author: contact("peer-a"), ReplyTo: &NoteRef{ID: "E"}})
+	store.Put(Note{ID: "reply-2", Author: contact("peer-b"), ReplyTo: &NoteRef{ID: "E"}})
+
+	b.retractSatisfiedWants()
+	assert.Len(t, published, 1, "an open want is never retracted, however much content answering it arrives")
 }
 
 func TestBackfill_RequestByIDPublishesAFetchAndMarksItPending(t *testing.T) {
@@ -507,9 +598,9 @@ func TestBackfill_PaginateHoldsTheCursorSecond(t *testing.T) {
 	view.SetTransportUsable(TransportWSS, true)
 	outboxRelay(view, "alice", "alice-outbox", "wss://alice-outbox")
 	conn := &fakeConn{queryNotes: []Note{
-		{ID: "same-second", Author: contact("alice"), Timestamp: cursor},                    // the cursor's own second: must NOT arrive
-		{ID: "newer-second", Author: contact("alice"), Timestamp: cursor.Add(time.Second)},  // newer still: out of range, must NOT arrive
-		{ID: "older", Author: contact("alice"), Timestamp: cursor.Add(-5 * time.Second)},    // genuinely older: must arrive
+		{ID: "same-second", Author: contact("alice"), Timestamp: cursor},                   // the cursor's own second: must NOT arrive
+		{ID: "newer-second", Author: contact("alice"), Timestamp: cursor.Add(time.Second)}, // newer still: out of range, must NOT arrive
+		{ID: "older", Author: contact("alice"), Timestamp: cursor.Add(-5 * time.Second)},   // genuinely older: must arrive
 	}}
 	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
 	mgr.RegisterDialer(&fakeDialer{transport: TransportWSS, conn: conn})
@@ -531,4 +622,224 @@ func TestBackfill_PaginateHoldsTheCursorSecond(t *testing.T) {
 	if store.Has("newer-second") {
 		t.Fatal("a note newer than the cursor crossed the author-gap page")
 	}
+}
+
+// TestBackfill_SavedArticleGapProducesClosedWant is relays-as-trackers
+// ticket 19: a saved wiki article with no local revision yet is chased
+// by the proactive sweep via a closed d-tag want, not left to a cold
+// on-read widen.
+func TestBackfill_SavedArticleGapProducesClosedWant(t *testing.T) {
+	view := NewNetworkView()
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	store := NewNoteStore(8)
+
+	var published []Note
+	q := NewDeliveryQueueFunc(func(n Note) error { published = append(published, n); return nil })
+	b := NewBackfill(mgr, store, store, contact("self"), q)
+	b.SetSavedArticles(&fakeSavedArticles{
+		saved: []SavedArticle{{AuthorPubkey: "alice", DTag: "my-article", HasRevision: false}},
+	})
+
+	b.fillSavedArticleGaps()
+	require.Len(t, published, 1, "a saved article with no local revision produces exactly one want")
+
+	w, ok := ParseWantList(published[0])
+	require.True(t, ok)
+	assert.Equal(t, "my-article", w.DTag)
+	assert.Equal(t, []string{"alice"}, w.Authors)
+	assert.True(t, w.closed(), "a d-tag want is closed — it names one address, not a filter")
+
+	// A second sweep does not re-ask: the want is already tracked as
+	// outstanding, matching "gate on real need," not unconditional
+	// re-asking.
+	b.fillSavedArticleGaps()
+	assert.Len(t, published, 1, "an already-outstanding d-tag want is not re-published every sweep")
+}
+
+// TestBackfill_SavedArticleWithRevisionNotReasked is ticket 19's other
+// half: a saved article this node already holds a revision for is never
+// asked for, mirroring widenThinArticle's own "zero local revisions"
+// trigger condition.
+func TestBackfill_SavedArticleWithRevisionNotReasked(t *testing.T) {
+	view := NewNetworkView()
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	store := NewNoteStore(8)
+
+	var published []Note
+	q := NewDeliveryQueueFunc(func(n Note) error { published = append(published, n); return nil })
+	b := NewBackfill(mgr, store, store, contact("self"), q)
+	b.SetSavedArticles(&fakeSavedArticles{
+		saved: []SavedArticle{{AuthorPubkey: "alice", DTag: "already-held", HasRevision: true}},
+	})
+
+	b.fillSavedArticleGaps()
+	assert.Empty(t, published, "a saved article already holding a revision is not asked for")
+}
+
+// TestBackfill_SavedArticleWantRetractsOnceRevisionArrives closes the
+// loop: once the wiki module's own store reports the revision held,
+// retractSatisfiedWants supersedes the d-tag want the same way it does a
+// closed IDs want — the satisfaction check routes through
+// SavedArticleSource.HasRevision, not Backfill's own ContentSource,
+// since revisions never land there.
+func TestBackfill_SavedArticleWantRetractsOnceRevisionArrives(t *testing.T) {
+	view := NewNetworkView()
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	store := NewNoteStore(8)
+
+	var published []Note
+	q := NewDeliveryQueueFunc(func(n Note) error { published = append(published, n); return nil })
+	b := NewBackfill(mgr, store, store, contact("self"), q)
+	articles := &fakeSavedArticles{
+		saved:     []SavedArticle{{AuthorPubkey: "alice", DTag: "my-article", HasRevision: false}},
+		revisions: map[[2]string]bool{},
+	}
+	b.SetSavedArticles(articles)
+
+	b.fillSavedArticleGaps()
+	require.Len(t, published, 1)
+
+	// Not yet satisfied: the wiki store still reports no revision.
+	b.retractSatisfiedWants()
+	assert.Len(t, published, 1, "no retraction while the revision is still unheld")
+
+	// The revision lands in the wiki module's own store (not
+	// Backfill's ContentSource — that's the whole point of this seam).
+	articles.revisions[[2]string{"alice", "my-article"}] = true
+	b.retractSatisfiedWants()
+	require.Len(t, published, 2, "a retraction is published once the wiki store holds the revision")
+
+	w, ok := ParseWantList(published[1])
+	require.True(t, ok)
+	assert.True(t, w.Retracted)
+}
+
+// TestBackfill_RequestProfileFiresReadyNotifierOnlyWhenNewContentArrives
+// is relays-as-trackers ticket 21's completion signal: the notifier
+// fires once the goroutine actually turns up content this node did not
+// already hold, never merely because the goroutine finished.
+func TestBackfill_RequestProfileFiresReadyNotifierOnlyWhenNewContentArrives(t *testing.T) {
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+	outboxRelay(view, "alice", "alice-outbox", "wss://alice-outbox")
+	conn := &fakeConn{queryNotes: []Note{{ID: "p1", Author: contact("alice"), Timestamp: time.Unix(100, 0)}}}
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	mgr.RegisterDialer(&fakeDialer{transport: TransportWSS, conn: conn})
+
+	store := NewNoteStore(8)
+	q := NewDeliveryQueueFunc(func(Note) error { return nil })
+	b := NewBackfill(mgr, store, store, contact("self"), q)
+
+	var mu sync.Mutex
+	var fired []string
+	b.SetProfileReadyNotifier(func(pubkey string, _ time.Time) {
+		mu.Lock()
+		fired = append(fired, pubkey)
+		mu.Unlock()
+	})
+
+	b.RequestProfile("alice", time.Time{})
+
+	require.Eventually(t, func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(fired) == 1
+	}, time.Second, time.Millisecond, "the notifier should fire exactly once new content lands")
+	mu.Lock()
+	assert.Equal(t, []string{"alice"}, fired)
+	mu.Unlock()
+
+	// A second request that turns up nothing new (empty query results)
+	// must not fire again.
+	emptyConn := &fakeConn{}
+	mgr2 := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	mgr2.RegisterDialer(&fakeDialer{transport: TransportWSS, conn: emptyConn})
+	b2 := NewBackfill(mgr2, store, store, contact("self"), q)
+	var fired2 bool
+	b2.SetProfileReadyNotifier(func(string, time.Time) { fired2 = true })
+	b2.RequestProfile("alice", time.Time{})
+	require.Eventually(t, func() bool { return !b2.IsProfilePending("alice") }, time.Second, time.Millisecond)
+	assert.False(t, fired2, "no notification when nothing new was found (alice's one post is already held)")
+}
+
+// TestBackfill_RequestRepliesFiresReadyNotifierOnceReplyCountRises is
+// ticket 21's thread-completion signal: RequestReplies' want has no
+// satisfied state of its own (it's open, per ticket 12), so the
+// notifier only fires when checkRepliesReady (run from sweep) observes
+// the reply count actually rise past the baseline taken at request
+// time.
+func TestBackfill_RequestRepliesFiresReadyNotifierOnceReplyCountRises(t *testing.T) {
+	view := NewNetworkView()
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	store := NewNoteStore(8)
+	q := NewDeliveryQueueFunc(func(Note) error { return nil })
+	b := NewBackfill(mgr, store, store, contact("self"), q)
+
+	var fired []string
+	b.SetRepliesReadyNotifier(func(parentID string, _ time.Time) {
+		fired = append(fired, parentID)
+	})
+
+	b.RequestReplies(Note{ID: "E", Kind: 1})
+	assert.True(t, b.IsRepliesPending("E"))
+
+	// Not yet satisfied: no reply has landed.
+	b.checkRepliesReady()
+	assert.Empty(t, fired, "no notification before any reply arrives")
+	assert.True(t, b.IsRepliesPending("E"))
+
+	// A reply lands.
+	store.Put(Note{ID: "r1", Author: contact("alice"), ReplyTo: &NoteRef{ID: "E", Root: "E"}})
+	b.checkRepliesReady()
+	require.Equal(t, []string{"E"}, fired, "the notifier fires once the reply count rises")
+	assert.False(t, b.IsRepliesPending("E"), "satisfied asks stop being tracked as pending")
+
+	// A further sweep does not re-fire for the same, now-untracked ask.
+	store.Put(Note{ID: "r2", Author: contact("bob"), ReplyTo: &NoteRef{ID: "E", Root: "E"}})
+	b.checkRepliesReady()
+	assert.Equal(t, []string{"E"}, fired, "a resolved ask fires its notification exactly once")
+}
+
+// TestBackfill_RequestRepliesPendingTimesOutSilently is the open-want
+// completion signal's negative case: a reply ask that never resolves
+// ages out via PendingTTL like every other on-demand request, and
+// because a timeout is not a completion, it never fires the notifier.
+func TestBackfill_RequestRepliesPendingTimesOutSilently(t *testing.T) {
+	view := NewNetworkView()
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	store := NewNoteStore(8)
+	q := NewDeliveryQueueFunc(func(Note) error { return nil })
+	b := NewBackfill(mgr, store, store, contact("self"), q)
+	b.PendingTTL = time.Minute
+	now := time.Unix(1000, 0)
+	b.now = func() time.Time { return now }
+
+	fired := false
+	b.SetRepliesReadyNotifier(func(string, time.Time) { fired = true })
+
+	b.RequestReplies(Note{ID: "E", Kind: 1})
+	assert.True(t, b.IsRepliesPending("E"))
+
+	now = now.Add(b.PendingTTL)
+	assert.False(t, b.IsRepliesPending("E"), "a reply ask that never resolves must age out")
+	b.checkRepliesReady()
+	assert.False(t, fired, "a timeout is not a completion and must never fire the notifier")
+}
+
+// TestBackfill_PendingReportsOnDemandReplies confirms a RequestReplies
+// ask shows up in the same diagnostics readout OnDemandIDs/
+// OnDemandProfiles already use (ticket 21 — this is the data the
+// standing-requests screen, ticket 14, is built to display).
+func TestBackfill_PendingReportsOnDemandReplies(t *testing.T) {
+	view := NewNetworkView()
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	store := NewNoteStore(8)
+	q := NewDeliveryQueueFunc(func(Note) error { return nil })
+	b := NewBackfill(mgr, store, store, contact("self"), q)
+
+	b.RequestReplies(Note{ID: "E", Kind: 1})
+
+	readout := b.Pending()
+	require.Len(t, readout.OnDemandReplies, 1)
+	assert.Equal(t, "E", readout.OnDemandReplies[0].ID)
 }

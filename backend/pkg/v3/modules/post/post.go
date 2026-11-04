@@ -80,6 +80,11 @@ type Post struct {
 	// rule, so a trust change takes effect on the next read without
 	// invalidation plumbing.
 	wotStore repository.WoTRepository
+	// emission is flood-control ticket 01's ingestion-side budget:
+	// ADR 0035 names context-attach as an open abuse surface (anyone
+	// may attach to anyone's post, stored by every node) — an
+	// unknown-trust attacher is now capped per EmissionWindow.
+	emission *network.EmissionLimiter
 	// wiki backs attachContext's revision lookup (ticket 27): the
 	// reference must name a revision this node actually holds and that
 	// belongs to the named article. Optional — an engine with no wiki
@@ -98,6 +103,12 @@ type Post struct {
 	// Nil in an engine without such a host — related then returns empty,
 	// the same optional-by-design degrade conn's own nil carries.
 	follows *social.FollowGraph
+	// backfill is the on-demand two-phase want-list path (relays-as-
+	// trackers ticket 21), resolved the same optional way as follows.
+	// Nil in an engine without that host — the single-author feed's
+	// AskNetwork then has nothing to call and degrades to its
+	// pre-ticket-21 widen-only behavior.
+	backfill *network.Backfill
 	// aliases is the related rail's other optional seam: the rating
 	// module's alias query, resolved at Provision the same way (the wiki
 	// module's TrustApplier pattern). Nil in an engine without rating —
@@ -233,6 +244,15 @@ type followsHost interface {
 	Follows() *social.FollowGraph
 }
 
+// backfillHost is another such narrow widening: a relayhost that can
+// also hand back the on-demand two-phase want-list path (relays-as-
+// trackers ticket 21), the same opt-in shape followsHost uses so every
+// existing fake host in this module's tests keeps satisfying relay.Host
+// without growing a method it has no backfill to return.
+type backfillHost interface {
+	Backfill() *network.Backfill
+}
+
 func (*Post) HyfaeModule() module.ModuleInfo {
 	return module.ModuleInfo{
 		ID:  "post",
@@ -271,6 +291,7 @@ func (p *Post) Provision(ctx module.Context) error {
 	if ctx.Identity != nil {
 		p.self = ctx.Identity.Pubkey()
 	}
+	p.emission = network.NewEmissionLimiter(nil)
 	// Ticket 20's feed routing is optional-by-design: resolve the
 	// relayhost pseudo-module's ConnectionManager when the host is
 	// registered, and leave conn nil otherwise (an engine without the
@@ -280,12 +301,16 @@ func (p *Post) Provision(ctx module.Context) error {
 	// registered host with the wrong shape is.
 	p.conn, p.view = nil, nil
 	p.follows = nil
+	p.backfill = nil
 	if host, err := ctx.Module(relay.HostID); err == nil {
 		if h, ok := host.(relay.Host); ok {
 			p.conn = h.Conn()
 			p.view = h.View()
 			if fh, ok := host.(followsHost); ok {
 				p.follows = fh.Follows()
+			}
+			if bh, ok := host.(backfillHost); ok {
+				p.backfill = bh.Backfill()
 			}
 		}
 	}
@@ -480,6 +505,17 @@ type FeedRequest struct {
 	// and other "show me everything by this author" consumers opt
 	// in here rather than the filter growing per-branch exceptions.
 	IncludeRead bool `json:"includeRead"`
+	// AskNetwork fires an on-demand backfill ask (RequestProfile,
+	// relays-as-trackers ticket 21) for this author's older history when
+	// Authors names exactly one author (the profile-screen shape) — the
+	// explicit "ask network"/"load more" affordance, sent only when the
+	// client's own view looks exhausted and the user taps it. Unlike
+	// Widen (a one-shot direct relay query, unchanged by this field),
+	// this is the two-phase want-list path peers can answer even when
+	// relays hold nothing — the worst-case recovery leg. Ignored for a
+	// multi-author feed (home/tag feeds): there is no single "whose
+	// profile is this" subject for RequestProfile to chase.
+	AskNetwork bool `json:"askNetwork"`
 }
 
 // FeedRankParams is the feed builder's composition config
@@ -597,6 +633,10 @@ type FeedResponse struct {
 	// local storage alone (which is the case for every feed until a
 	// trusted kind:30002 signal adopts a relay for the tag).
 	ConsultedRelays []string `json:"consultedRelays"`
+	// Pending is true while an on-demand RequestProfile ask for a
+	// single-author feed is outstanding (ticket 21) — the loading state
+	// for the ask-network button. Always false for a multi-author feed.
+	Pending bool `json:"pending"`
 }
 
 // TrendingTagsRequest scopes the trending read (feed tailoring): how
@@ -2062,7 +2102,22 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		markBlurred(engaged, blurred)
 		stampRead(engaged, readSet)
 		stampResurfaced(engaged, resurfaced)
-		return FeedResponse{Posts: engaged, ConsultedRelays: consulted}, nil
+
+		// The on-demand leg (ticket 21): single-author only — a
+		// multi-author feed has no one subject for RequestProfile to
+		// chase, and widenAuthorFeed above already covers the
+		// direct-relay-query half for any author count. Fired only on
+		// AskNetwork (the client's own "this looks exhausted" verdict),
+		// never on every ordinary feed read.
+		var pending bool
+		if p.backfill != nil && len(req.Authors) == 1 {
+			author := req.Authors[0]
+			if req.AskNetwork {
+				p.backfill.RequestProfile(author, time.Now())
+			}
+			pending = p.backfill.IsProfilePending(author)
+		}
+		return FeedResponse{Posts: engaged, ConsultedRelays: consulted, Pending: pending}, nil
 	}
 
 	// The tag set (main-functions ticket 04's answer 8): Tag alone is
@@ -3298,15 +3353,27 @@ func (p *Post) Subscriptions() []module.Subscription {
 			// backfill ordering and stores — the read's join renders no
 			// card without a consistent revision.
 			//
-			// Known, deliberately deferred limitation, the same one
-			// carried by every broad-kind ingestion in this substrate
-			// (post's kind:1, community's kind:8823): no trust/volume
-			// gate exists yet.
+			// Volume-gated on the emitter side (flood-control ticket
+			// 01): an unknown-trust attacher is capped per
+			// EmissionWindow before a row is ever stored — the fix for
+			// the open abuse surface ADR 0035's own Consequences
+			// section names (anyone may attach to anyone's post, and
+			// every node stores it).
 			Name: "attached-context",
 			Filter: func(module.Context) nostr.Filter {
 				return nostr.Filter{Kinds: []int{KindContextAttach}}
 			},
 			Handle: func(ctx module.Context, evt *nostr.Event) error {
+				if p.emission != nil && p.wotStore != nil {
+					engine, err := wot.Rehydrate(ctx, p.wotStore)
+					if err != nil {
+						return err
+					}
+					score, _, known := engine.GetOpinion("", evt.PubKey)
+					if !p.emission.Allow(evt.PubKey, evt.Kind, network.ClassifyTrust(score, known), network.EmissionBudgetStructural) {
+						return nil // over budget
+					}
+				}
 				c, ok := attachContextFromEvent(*evt)
 				if !ok {
 					return nil // malformed, nothing to record

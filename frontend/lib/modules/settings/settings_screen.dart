@@ -17,6 +17,7 @@ import '../twitter/understood_languages_provider.dart';
 import '../twitter/widgets/language_picker_section.dart';
 import 'diagnostics_screen.dart';
 import 'node_status_screen.dart';
+import 'standing_requests_screen.dart';
 import 'storage_settings_screen.dart';
 import 'swarm_settings_screen.dart';
 
@@ -203,6 +204,13 @@ class SettingsScreen extends StatelessWidget {
               // Ticket 07: the visible end of "nothing fails invisibly" -
               // the failures this install recorded, ready to copy into a report.
               const _DiagnosticsTile(),
+              // Relays-as-trackers ticket 14: the resilience story made
+              // visible - what this device asked the network for, and what
+              // it is quietly chasing on its own after a relay lost
+              // something. Placed beside Diagnostics for the same reason:
+              // both are "something failed or is in flight, here is what
+              // that looks like right now".
+              const _StandingRequestsTile(),
               ListTile(
                 leading: const Icon(Icons.info_outline, color: HyfaeColors.textDim),
                 title: Text(l10n.settingsVersionTitle),
@@ -300,6 +308,33 @@ class _DiagnosticsTile extends StatelessWidget {
           MaterialPageRoute<void>(
             settings: const RouteSettings(name: 'diagnostics'),
             builder: (_) => const DiagnosticsScreen(),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// The standing-requests row (relays-as-trackers ticket 14): a user-facing
+/// window onto the same resilience machinery Diagnostics shows the
+/// developer-facing half of - what this device is asking the network for,
+/// right now, and why.
+class _StandingRequestsTile extends StatelessWidget {
+  const _StandingRequestsTile();
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    return ListTile(
+      leading: const Icon(Icons.cloud_sync_outlined, color: HyfaeColors.accent),
+      title: Text(l10n.settingsStandingRequestsTitle),
+      subtitle: Text(l10n.settingsStandingRequestsSubtitle),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () {
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            settings: const RouteSettings(name: 'standing-requests'),
+            builder: (_) => const StandingRequestsScreen(),
           ),
         );
       },

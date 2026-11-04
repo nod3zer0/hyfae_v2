@@ -13,15 +13,30 @@ import '../profile/profile_service.dart';
 import 'feed_page_size.dart';
 
 class TwitterFeedState {
-  const TwitterFeedState({this.posts = const <Post>[], this.loading = false});
+  const TwitterFeedState({
+    this.posts = const <Post>[],
+    this.loading = false,
+    this.networkPending = false,
+  });
 
   final List<Post> posts;
   final bool loading;
+  // networkPending mirrors post.feed's `pending` field (relays-as-
+  // trackers ticket 21): true while an on-demand RequestProfile ask —
+  // the "ask network" button's own fire — is outstanding. False (the
+  // default) for every feed that never sets askNetwork, which is every
+  // feed but AuthorPostsController's single-author one.
+  final bool networkPending;
 
-  TwitterFeedState copyWith({List<Post>? posts, bool? loading}) {
+  TwitterFeedState copyWith({
+    List<Post>? posts,
+    bool? loading,
+    bool? networkPending,
+  }) {
     return TwitterFeedState(
       posts: posts ?? this.posts,
       loading: loading ?? this.loading,
+      networkPending: networkPending ?? this.networkPending,
     );
   }
 }

@@ -226,4 +226,60 @@ const (
 	// uncertainty tells them apart), and the gate's whole purpose is to treat
 	// those as "no evidence" rather than as a bad report.
 	ServingDistrustLine = 0.5
+
+	// EmissionWindow is the sliding window every EmissionBudget* below is
+	// measured over (flood-control ticket 01). One hour: long enough that a
+	// legitimate burst (a user catching up on several ratings/endorsements
+	// in one sitting) clears it easily, short enough that a flood costs its
+	// sender real, repeated waiting rather than a one-time cap it shrugs off
+	// and then floods again a minute later.
+	EmissionWindow = time.Hour
+
+	// EmissionBudgetSocialSignal caps how many single-fact social-signal
+	// events (one rating, one dispute, one moderation label, one moderation
+	// vote, one wiki endorsement or resolution) an UNKNOWN-trust sender may
+	// emit per EmissionWindow. These are this codebase's cheapest-to-produce,
+	// most numerous custom events — a reader legitimately rates or endorses
+	// several things in a sitting — so the cap is generous relative to the
+	// structural budget below, but still a real ceiling: twenty is "a busy
+	// hour of genuine reading," not "a script."
+	//
+	// Trusted senders are never capped (EmissionLimiter.Allow); distrusted
+	// senders are never allowed. This number only ever binds on the
+	// unevidenced middle, the same welcome-allowance shape
+	// BudgetWelcomeItems already uses for content requests.
+	EmissionBudgetSocialSignal = 20
+
+	// EmissionBudgetStructural caps the more expensive, less frequent
+	// custom events — a wiki revision, a merge request, a merge response,
+	// an attached context claim — an UNKNOWN-trust sender may emit per
+	// EmissionWindow. Tighter than EmissionBudgetSocialSignal because each
+	// one is a bigger artifact (a revision carries a full article body; an
+	// attachment is a standing claim every node stores) and because a
+	// legitimate author rarely produces more than a handful of these per
+	// hour even when genuinely productive.
+	EmissionBudgetStructural = 5
+
+	// EmissionBudgetCoordinationSignal caps infrastructure assertions — a
+	// relay-congestion notice, a relay-migration claim — an UNKNOWN-trust
+	// sender may emit per EmissionWindow. A single legitimate node rarely
+	// has more than one or two genuine infrastructure changes to report in
+	// an hour; three leaves headroom for a node correcting an earlier
+	// claim without opening the door to repeated false steering.
+	EmissionBudgetCoordinationSignal = 3
+
+	// EmissionBudgetDiscovery caps how many want-lists (kind 21000... now
+	// 30008, KindWantList) an UNKNOWN-trust sender may emit per
+	// EmissionWindow, checked on the RESPONDER side (Fulfiller.OnDiscovery)
+	// rather than the requester's own emission — relays-as-trackers ticket
+	// 12's gap: every peer subscribed to the coordination plane pays the
+	// processing cost of every want that crosses its relays, not just a
+	// chosen target, so the cost of an unthrottled want flood lands on
+	// bystanders rather than the sender. Tighter than
+	// EmissionBudgetCoordinationSignal's 3: a single legitimate catch-up
+	// session (several distinct "replies to post X" requests after being
+	// offline a while) plausibly wants more than a couple, but a script
+	// probing distinct wants every tick should still run out quickly. Ten is
+	// "a genuinely busy catch-up session," not "continuous discovery."
+	EmissionBudgetDiscovery = 10
 )

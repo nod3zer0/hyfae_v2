@@ -1071,6 +1071,93 @@ func TestWiki_EndorsePublishesAndCounts(t *testing.T) {
 	}
 }
 
+// selfEvidence reads one user's own persisted WoT evidence for (tag,
+// target) — the community_test.go pattern (hardcoded "fn:fact-checking"
+// there), applied to wiki's own "fn:wiki-editing" axis.
+func selfEvidence(t *testing.T, u *user, tag, target string) wot.Evidence {
+	t.Helper()
+	engine, err := wot.Rehydrate(context.Background(), u.store.WoT())
+	if err != nil {
+		t.Fatalf("wot.Rehydrate: %v", err)
+	}
+	ev, _ := engine.GetSelfEvidence(tag, target)
+	return ev
+}
+
+// TestWiki_EndorseAccruesWikiEditingTrust is subjective-logic ticket 13:
+// the author's own endorse/debunk already carried a verdict
+// (TestWiki_EndorsePublishesAndCounts proves the counts); this proves it
+// now PERSISTS as WoT evidence on the revision author's wiki-editing axis
+// too, undiscounted for alice's own cast endorsement (a full assertion,
+// community.go's checkVoteEvidenceFor shape), plus a skill credit back
+// to alice herself for having endorsed at all.
+func TestWiki_EndorseAccruesWikiEditingTrust(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	author := newUser(t, net)
+	alice := newUser(t, net)
+
+	var pub wiki.PublishResponse
+	author.handle(t, "publish", wiki.PublishRequest{Title: "Go Basics", Content: "learn go"}, &pub)
+
+	var end wiki.EndorseResponse
+	alice.handle(t, "endorse", wiki.EndorseRequest{RevisionID: pub.Revision.ID, Verdict: "endorse"}, &end)
+
+	if ev := selfEvidence(t, alice, "fn:wiki-editing", author.pubkey()); ev.R != 1.0 || ev.W != 0 {
+		t.Fatalf("author evidence after endorse = %+v, want {R:1 W:0}", ev)
+	}
+	if ev := selfEvidence(t, alice, "fn:wiki-editing", alice.pubkey()); ev.R != 0.5 || ev.W != 0 {
+		t.Fatalf("alice's own skill evidence after endorsing = %+v, want {R:0.5 W:0}", ev)
+	}
+}
+
+// TestWiki_DebunkAccruesWikiEditingTrustNegatively mirrors the endorse
+// case for the other verdict: w-evidence on the author, same skill
+// credit on the debunker (practice, not the penalty side, per the
+// ticket).
+func TestWiki_DebunkAccruesWikiEditingTrustNegatively(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	author := newUser(t, net)
+	alice := newUser(t, net)
+
+	var pub wiki.PublishResponse
+	author.handle(t, "publish", wiki.PublishRequest{Title: "Go Basics", Content: "learn go"}, &pub)
+
+	var end wiki.EndorseResponse
+	alice.handle(t, "endorse", wiki.EndorseRequest{RevisionID: pub.Revision.ID, Verdict: "debunk"}, &end)
+
+	if ev := selfEvidence(t, alice, "fn:wiki-editing", author.pubkey()); ev.W != 1.0 || ev.R != 0 {
+		t.Fatalf("author evidence after debunk = %+v, want {R:0 W:1}", ev)
+	}
+	if ev := selfEvidence(t, alice, "fn:wiki-editing", alice.pubkey()); ev.R != 0.5 || ev.W != 0 {
+		t.Fatalf("alice's own skill evidence after debunking = %+v, want {R:0.5 W:0}", ev)
+	}
+}
+
+// TestWiki_StrangerEndorsementAccruesNothing is the write-side half of
+// the ticket's open testing question: a foreign endorsement from
+// someone the viewer has no trust opinion of at all contributes exactly
+// zero evidence — mirroring community.go's community-check-votes
+// subscription ("a stranger's vote is not evidence"), not
+// resolveCurrent's own read-side discount (a separate operation this
+// ticket deliberately does not assume shares a rule).
+func TestWiki_StrangerEndorsementAccruesNothing(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	author := newUser(t, net)
+	eve := newUser(t, net) // a stranger to author: no prior opinion either way
+
+	var pub wiki.PublishResponse
+	author.handle(t, "publish", wiki.PublishRequest{Title: "Go Basics", Content: "learn go"}, &pub)
+
+	var end wiki.EndorseResponse
+	eve.handle(t, "endorse", wiki.EndorseRequest{RevisionID: pub.Revision.ID, Verdict: "endorse"}, &end)
+
+	// The endorsement still lands in author's store via the subscription
+	// (FakeNetwork delivers synchronously) — only the accrual is gated.
+	if ev := selfEvidence(t, author, "fn:wiki-editing", eve.pubkey()); ev.Mass() != 0 {
+		t.Fatalf("author's evidence on stranger eve = %+v, want zero mass (no opinion found)", ev)
+	}
+}
+
 // TestWiki_BacklinksOverTheWire proves the read half: another user's
 // fork and [[wikilink]] of an article surface as backlink entries.
 func TestWiki_BacklinksOverTheWire(t *testing.T) {

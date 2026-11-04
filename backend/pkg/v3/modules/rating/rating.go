@@ -35,6 +35,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/messaging"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 )
@@ -113,6 +114,11 @@ type state struct {
 	ratings    repository.RatingRepository
 	disputes   repository.DisputeRepository
 	wotStore   repository.WoTRepository
+	// emission is flood-control ticket 01's ingestion-side budget: an
+	// unknown-trust sender flooding ratings/disputes now costs itself
+	// headroom rather than costing every subscriber unbounded storage
+	// and recompute, same shape as community/moderation's own wiring.
+	emission *network.EmissionLimiter
 	friendship repository.FriendshipRepository
 	follows    repository.FollowRepository
 	self       string
@@ -193,6 +199,7 @@ func (r *Rating) Provision(ctx module.Context) error {
 	}
 
 	st.quarantine = resolveQuarantine(ctx)
+	st.emission = network.NewEmissionLimiter(func() time.Time { return Now() })
 
 	st.engine = wot.NewWoTEngine(wot.DefaultConfig())
 	st.engine.SetNow(func() time.Time { return Now() })
@@ -1242,13 +1249,13 @@ func containsTag(tags []string, tag string) bool {
 // engine's peerMatrix half, exactly as wot.WoTEngine's own IngestBulk was
 // always designed to be fed — never into selfVector.
 //
-// Known, deliberately deferred limitation on the public "ratings" and
-// "disputes" subscriptions specifically (trust-shares are inherently
-// friend-scoped by gift-wrap addressing and the accepted-friend check in
-// ingestTrustShare, so this doesn't apply to them): the same one the post
-// module's own broad kind:1 ingestion carries — no trust/volume gate exists yet on
-// what gets stored here, since nothing exists yet to gate on before
-// ticket 09 lands.
+// The public "ratings" and "disputes" subscriptions are volume-gated on
+// the emitter side (flood-control ticket 01): an unknown-trust sender's
+// ratings/disputes are capped per EmissionWindow before they ever reach
+// Save, so unbounded storage growth from a stranger costs them headroom,
+// not every subscriber. Trust-shares don't need this gate — they're
+// inherently friend-scoped by gift-wrap addressing and the
+// accepted-friend check in ingestTrustShare.
 func (r *Rating) Subscriptions() []module.Subscription {
 	subs := []module.Subscription{
 		{
@@ -1263,9 +1270,7 @@ func (r *Rating) Subscriptions() []module.Subscription {
 			Filter: func(module.Context) nostr.Filter {
 				return nostr.Filter{Kinds: []int{KindDispute}}
 			},
-			Handle: func(ctx module.Context, evt *nostr.Event) error {
-				return ingestDispute(ctx, evt)
-			},
+			Handle: r.ingestDispute,
 		},
 		{
 			Name: "trust-shares",
@@ -1386,6 +1391,13 @@ func (r *Rating) ingestRating(ctx module.Context, evt *nostr.Event) error {
 	if len(postTag) < 2 || len(authorTag) < 2 {
 		return nil // malformed, nothing to record
 	}
+	st := r.snapshot()
+	if st.emission != nil {
+		score, _, known := st.engine.GetOpinion("", evt.PubKey)
+		if !st.emission.Allow(evt.PubKey, int(evt.Kind), network.ClassifyTrust(score, known), network.EmissionBudgetSocialSignal) {
+			return nil // over budget: silently dropped, the welcome-allowance posture
+		}
+	}
 	var w wireRating
 	if err := json.Unmarshal([]byte(evt.Content), &w); err != nil {
 		ctx.Log.Error("malformed rating event", "error", err)
@@ -1426,7 +1438,6 @@ func (r *Rating) ingestRating(ctx module.Context, evt *nostr.Event) error {
 		}
 	}
 
-	st := r.snapshot()
 	if evt.PubKey == st.self || !st.isGraphMember(ctx, evt.PubKey) {
 		return nil
 	}
@@ -1459,10 +1470,17 @@ func ratingTag(evt *nostr.Event) string {
 	return ""
 }
 
-func ingestDispute(ctx module.Context, evt *nostr.Event) error {
+func (r *Rating) ingestDispute(ctx module.Context, evt *nostr.Event) error {
 	postTag, tagTag := evt.Tags.Find("e"), evt.Tags.Find("t")
 	if len(postTag) < 2 || len(tagTag) < 2 {
 		return nil // malformed, nothing to record
+	}
+	st := r.snapshot()
+	if st.emission != nil {
+		score, _, known := st.engine.GetOpinion("", evt.PubKey)
+		if !st.emission.Allow(evt.PubKey, int(evt.Kind), network.ClassifyTrust(score, known), network.EmissionBudgetSocialSignal) {
+			return nil // over budget: silently dropped
+		}
 	}
 	return ctx.Store.Disputes().Save(ctx, repository.TagDispute{
 		PostID:         postTag[1],

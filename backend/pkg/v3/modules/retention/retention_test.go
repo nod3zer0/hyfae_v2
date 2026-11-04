@@ -16,6 +16,7 @@ import (
 	rating "nod3zer0/hyfae-v2/backend/pkg/v3/modules/rating"
 	retention "nod3zer0/hyfae-v2/backend/pkg/v3/modules/retention"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 )
 
 // user bundles one identity's engine and store — post and rating
@@ -296,5 +297,89 @@ func TestRetention_CommentsCountTowardAuthorsBudget(t *testing.T) {
 	}
 	if len(comments) != 0 {
 		t.Fatalf("%d of the author's comments survived a budget-0 pass; comments must count toward the author's budget", len(comments))
+	}
+}
+
+// TestRetention_OrphanWithNoConnectionEvicted proves ticket 15's new pass:
+// a note from an author self neither follows nor has any WoT opinion of,
+// carrying no subscribed tag, old enough to judge, and with no reply from
+// a followed author — the slice the budget loops above never look at —
+// is evicted.
+func TestRetention_OrphanWithNoConnectionEvicted(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	self := newUser(t, net)
+	stranger := newUser(t, net)
+	// No follow(), no rating, no reply, no subscribed tag: stranger is
+	// unconnected to self by every signal this pass checks.
+
+	postID := publishPost(t, stranger, self, "orphan", int64(retention.OrphanMinimumAge.Seconds())+60)
+
+	runRetention(t, self, nil) // no subscribed tags: "golang" doesn't cover it either
+
+	if noteExists(t, self, postID) {
+		t.Fatal("an old, unconnected orphan note must be evicted")
+	}
+}
+
+// TestRetention_OrphanTooYoungSurvives proves the age floor: the same
+// disconnected orphan, but fresh, survives — it hasn't had a chance to
+// accrue a connection yet.
+func TestRetention_OrphanTooYoungSurvives(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	self := newUser(t, net)
+	stranger := newUser(t, net)
+
+	postID := publishPost(t, stranger, self, "fresh orphan", 0)
+
+	runRetention(t, self, nil)
+
+	if !noteExists(t, self, postID) {
+		t.Fatal("a fresh orphan note must survive until it's had a chance to connect")
+	}
+}
+
+// TestRetention_OrphanWithFollowedReplySurvives proves the reply-relevance
+// leg: a stranger's old, tagless, unrated post survives if a followed
+// author replied to it — the thread connects even though the judged note
+// itself doesn't.
+func TestRetention_OrphanWithFollowedReplySurvives(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	self := newUser(t, net)
+	stranger := newUser(t, net)
+	friend := newUser(t, net)
+	follow(t, self, friend)
+
+	postID := publishPost(t, stranger, self, "orphan root", int64(retention.OrphanMinimumAge.Seconds())+60)
+	friend.handle(t, "comment", "create", comment.CreateRequest{
+		RootID:  postID,
+		Content: "a followed author replied",
+	}, nil)
+
+	runRetention(t, self, nil)
+
+	if !noteExists(t, self, postID) {
+		t.Fatal("an orphan root with a reply from a followed author must survive")
+	}
+}
+
+// TestRetention_OrphanWithPositiveTrustOpinionSurvives proves the
+// WoT-opinion leg: a stranger self has never followed but has a
+// neutral-to-positive opinion of (from any prior evidence) keeps their
+// old, tagless post.
+func TestRetention_OrphanWithPositiveTrustOpinionSurvives(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	self := newUser(t, net)
+	trusted := newUser(t, net)
+	// No follow() — the opinion, not the follow edge, is what's tested.
+	if err := self.store.WoT().SaveSelfRating(context.Background(), "", trusted.pubkey(), wot.Evidence{R: 1}, time.Now()); err != nil {
+		t.Fatalf("seed WoT opinion: %v", err)
+	}
+
+	postID := publishPost(t, trusted, self, "trusted stranger", int64(retention.OrphanMinimumAge.Seconds())+60)
+
+	runRetention(t, self, nil)
+
+	if !noteExists(t, self, postID) {
+		t.Fatal("an orphan from an author with a positive WoT opinion must survive")
 	}
 }

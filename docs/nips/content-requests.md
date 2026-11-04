@@ -75,21 +75,25 @@ and (b) a transport-authenticated session to `From`. Both are used; nothing else
 
 ## Events
 
-All five events are ephemeral and sit in the reserved want-list family (`2100x`).
+Four of the five events are ephemeral and sit in the reserved want-list family
+(`2100x`). The discovery request is the exception (relays-as-trackers ticket 12,
+hyfae implementation): it moved to the parameterized-replaceable range (`30008`)
+so a fulfiller offline when it first went out can still read it off the relay
+later — see [Implementation mapping](#implementation-mapping-hyfae-v3) for why.
 On parse the sender pubkey is always taken from the **event author**, never the
-payload. The family has a sixth member, `21006`, which is *not* one of these
-five: it signals **blob** transfer over WebRTC rather than event fetch, and is
-specified in `docs/nips/webrtc-signaling.md` (ADR 0038).
+payload. The family has a sixth ephemeral member, `21006`, which is *not* one of
+these five: it signals **blob** transfer over WebRTC rather than event fetch, and
+is specified in `docs/nips/webrtc-signaling.md` (ADR 0038).
 
 | kind | name | role |
 |------|------|------|
-| `21000` | **Discovery request** | "which events matching this filter do you hold?" (phase A request) |
+| `30008` | **Discovery request** | "which events matching this filter do you hold?" (phase A request); parameterized-replaceable, d-tag = the request handle |
 | `21003` | **Have** | "for request R, I hold these ids" (phase A response, additive) |
 | `21004` | **Fetch request** | "send me these ids, over one of these transports" (phase B request) |
 | `21001` | **Fulfillment marker** | "I am delivering the content for fetch R" (phase B cap coordination) |
 | `21005` | **Fetch reject** | "I hold some of R but can't serve your transports; I support these" (phase B negotiation) |
 
-### Discovery request — kind `21000`
+### Discovery request — kind `30008`
 
 > *Which events matching this filter do you hold?*
 
@@ -110,14 +114,23 @@ with **no** selective constraint is rejected (it would match the whole store).
 
 There is **no `deliver` tag** — answers go to the relay the responder saw the
 request on (see [Delivery model](#delivery-model--answers-go-where-the-request-came-from)).
-The **request handle** is the explicit `handle` tag if present, else the event's own
-`id`; `Have` responses and dedup key off it. (An explicit handle lets a requester
-correlate responses before a signing layer has assigned the event an id.)
+The **request handle** doubles as the event's `d` tag (parameterized-replaceable
+address): the hyfae implementation always mints one if the caller left it unset,
+since the d-tag must be known before signing, unlike an ephemeral event's `id`.
+`Have` responses and dedup key off the handle.
+
+A **closed** request (`k`/`e`/`p`/`a`/`t` naming specific ids via the `e`-tag
+form, or any filter with a determinate answer) retracts itself — republished at
+the same `d` tag with no constraint and a `retracted` marker — once every id it
+named is held, so a fulfiller reading the relay after the fact does not spend
+effort on a stale claim. An **open** request (no specific ids — "replies to post
+X" is the canonical case) has no satisfied state and is never retracted; it is
+simply superseded by the requester's next, updated filter at a fresh handle.
 
 Example — *"who has replies to note `E`?"*:
 
 ```json
-{ "kind": 21000, "tags": [["k", "1"], ["e", "E"], ["handle", "R"]], "content": "" }
+{ "kind": 30008, "tags": [["k", "1"], ["e", "E"], ["handle", "R"], ["d", "R"]], "content": "" }
 ```
 
 ### Have — kind `21003`
@@ -352,8 +365,13 @@ the per-identity token charge, not a count.
 
 ## Implementation mapping (hyfae v3)
 
-- Kinds `21000`/`21001`/`21003`/`21004`/`21005` sit in the reserved want-list
-  family, alongside `21002` (relay congestion) and `11002` (relay migration).
+- Kinds `21001`/`21003`/`21004`/`21005` sit in the reserved want-list family,
+  alongside `21002` (relay congestion) and `11002` (relay migration). The
+  discovery request itself moved to `30008` (parameterized-replaceable,
+  relays-as-trackers ticket 12) for offline catch-up; emission is metered on
+  the responder side at `EmissionBudgetDiscovery` per sender per
+  `EmissionWindow` (flood-control ticket 01), since every subscriber of the
+  coordination plane pays the processing cost of every want it sees.
 - A discovery filter maps to `network.WantList`; `WantList.matchingIDs` produces
   the responder's candidate id set. Relay-expressible fetches also map to a
   `network.Filter` with `Mode = QueryHistorical` (`Rendezvous.GetHistoricalRelays`).

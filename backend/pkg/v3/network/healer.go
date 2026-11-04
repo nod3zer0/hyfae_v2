@@ -8,6 +8,33 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
 )
 
+// ReadRebalancer reacts to a congestion decision Healer has already made —
+// a relay crossed the threshold AND the view found a genuinely better
+// alternative for it (view.BestAlternative) — by moving affected *read*
+// subscriptions off the congested relay (relays-as-trackers ticket 20,
+// fixing ticket 11: a cold-start reader's subscriptions never rebalanced
+// away from a pinned hub that later got congested). It is Healer's
+// parallel reaction to the same decision reroute already acts on for
+// publish targets — not a second congestion judgment, and not something
+// Healer owns: see the Healer doc comment's "holds no user subscriptions"
+// invariant, which this interface exists to preserve rather than break.
+type ReadRebalancer interface {
+	RebalanceReads(congested, alternative Relay)
+}
+
+// ReadRebalancerFunc adapts a plain function to a ReadRebalancer, the
+// net/http.HandlerFunc shape — the composition root wires Healer to
+// whatever currently holds the live Subscriber without needing that
+// reference to exist yet at Healer-construction time (see
+// cmd/hyfae_ffi's use: the Subscriber is stood by a different, later-
+// settling goroutine).
+type ReadRebalancerFunc func(congested, alternative Relay)
+
+// RebalanceReads calls f.
+func (f ReadRebalancerFunc) RebalanceReads(congested, alternative Relay) {
+	f(congested, alternative)
+}
+
 // Healer is a BackgroundService that keeps the connection pool healthy and
 // unclogged. On each tick it probes every pooled relay for latency, marks
 // overloaded relays congested (so Rendezvous deprioritises them), and — when one
@@ -19,13 +46,23 @@ import (
 //     our own relay list to the alternative.
 //
 // It holds no user subscriptions — its only job is connection health and load.
-// The per-relay canary (main-functions ticket 06) rides the same tick: see
+// Read-subscription rebalancing is a separate consumer of the same congestion
+// decision (see ReadRebalancer); Healer only calls it, it owns nothing. The
+// per-relay canary (main-functions ticket 06) rides the same tick: see
 // canary.go.
 type Healer struct {
 	conn  *ConnectionManager
 	view  *NetworkView
 	queue *DeliveryQueue // where emitted notices go; nil disables emission
 	self  social.Contact // author of emitted notices; zero pubkey disables emission
+
+	// readRebalancer, when set, is told every time reroute finds a
+	// congested relay with a genuinely better alternative — independent
+	// of whether emission is configured below, since moving a read
+	// subscription needs no signed announcement. Nil is a valid,
+	// rebalancing-disabled posture (tests, and any host that never wires
+	// one).
+	readRebalancer ReadRebalancer
 
 	// Signer signs the coordination notes this component emits. nil
 	// leaves them unsigned — a test posture: eventNote-built notes carry
@@ -68,7 +105,7 @@ func NewHealer(conn *ConnectionManager, self social.Contact, queue *DeliveryQueu
 		LatencyThresholdMS: 2000,
 		SubCountThreshold:  50,
 		NoticeTTL:          30 * time.Minute,
-		canary:             canary{misses: map[string]int{}},
+		canary:             canary{misses: map[string]int{}, identityMisses: map[identityMissKey]int{}},
 		done:               make(chan struct{}),
 		loopDone:           make(chan struct{}),
 	}
@@ -150,16 +187,29 @@ func (h *Healer) heal() {
 	h.TickCanary()
 }
 
-// reroute publishes a coordin-
-// ation event steering traffic off a congested relay,
-// and for our own outbox/inbox relays migrates our list to the alternative. A
-// no-op when emission is disabled or no alternative exists.
+// SetReadRebalancer attaches the consumer that moves read subscriptions off
+// a relay reroute has just found a better alternative for. Pass nil (the
+// zero value) to disable — rebalancing then simply never fires, the same
+// degrade emission takes when queue is nil.
+func (h *Healer) SetReadRebalancer(r ReadRebalancer) {
+	h.readRebalancer = r
+}
+
+// reroute reacts to one congested relay: tells the read-rebalancer (if any)
+// about the alternative regardless of emission config, since redirecting a
+// read subscription needs no signed announcement, then — unless emission is
+// disabled — publishes a coordination event steering traffic off it, and for
+// our own outbox/inbox relays migrates our list to the alternative. A no-op
+// throughout when no alternative exists.
 func (h *Healer) reroute(relay Relay) {
-	if h.queue == nil || h.self.Node.Pubkey == "" {
-		return
-	}
 	alt, ok := h.view.BestAlternative(relay.ID)
 	if !ok {
+		return
+	}
+	if h.readRebalancer != nil {
+		h.readRebalancer.RebalanceReads(relay, alt)
+	}
+	if h.queue == nil || h.self.Node.Pubkey == "" {
 		return
 	}
 

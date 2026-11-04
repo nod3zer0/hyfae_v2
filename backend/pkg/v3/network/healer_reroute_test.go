@@ -86,6 +86,68 @@ func TestHealer_RerouteMigratesOwnRelayByType(t *testing.T) {
 	assert.Contains(t, ids, "r-alt", "the migration target must replace it")
 }
 
+// recordingRebalancer records every RebalanceReads call, so a test can
+// assert Healer calls it exactly when reroute itself decides to act (ticket
+// 20: the same congestion-plus-alternative decision, not a second one).
+type recordingRebalancer struct {
+	calls []struct{ congested, alternative Relay }
+}
+
+func (r *recordingRebalancer) RebalanceReads(congested, alternative Relay) {
+	r.calls = append(r.calls, struct{ congested, alternative Relay }{congested, alternative})
+}
+
+// TestHealer_RerouteCallsReadRebalancerWithAlternative proves reroute tells
+// the read-rebalancer about every congested relay it finds an alternative
+// for — independent of emission being configured, since redirecting a read
+// subscription needs no signed announcement (ticket 20).
+func TestHealer_RerouteCallsReadRebalancerWithAlternative(t *testing.T) {
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+	view.SetRelayList("self", []Relay{relayA("r-crowded", RelayTemp)})
+	view.RecordLatency("r-alt", 10)
+	view.registry["r-alt"] = relayA("r-alt", RelayTemp)
+
+	conn := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	rebalancer := &recordingRebalancer{}
+
+	// No queue, no pubkey: emission is disabled throughout, so any call
+	// recorded below proves rebalancing fires independently of it.
+	h := NewHealer(conn, contact(""), nil)
+	h.view = view
+	h.conn = conn
+	h.SetReadRebalancer(rebalancer)
+
+	h.reroute(Relay{ID: "r-crowded", Type: RelayTemp})
+
+	require.Len(t, rebalancer.calls, 1, "a congested relay with a known alternative must trigger exactly one rebalance call")
+	assert.Equal(t, "r-crowded", rebalancer.calls[0].congested.ID)
+	assert.Equal(t, "r-alt", rebalancer.calls[0].alternative.ID)
+}
+
+// TestHealer_RerouteSkipsReadRebalancerWithoutAlternative proves the other
+// half: no alternative means no call at all — reroute's existing
+// BestAlternative gate is the only gate, ticket 20 adds no second one.
+func TestHealer_RerouteSkipsReadRebalancerWithoutAlternative(t *testing.T) {
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+	// Every known relay is congested, so BestAlternative finds nothing.
+	view.registry["r-crowded"] = relayA("r-crowded", RelayTemp)
+	view.SetCongested("r-crowded", true)
+
+	conn := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	rebalancer := &recordingRebalancer{}
+
+	h := NewHealer(conn, contact(""), nil)
+	h.view = view
+	h.conn = conn
+	h.SetReadRebalancer(rebalancer)
+
+	h.reroute(Relay{ID: "r-crowded", Type: RelayTemp})
+
+	assert.Empty(t, rebalancer.calls, "no alternative means reroute must not call the rebalancer at all")
+}
+
 // TestHealer_StopWaitsForLoopGoroutine proves Stop waits for Loop to
 // actually return: after Stop, the loopDone channel is closed AND no
 // further heal fires on a tick — a heal running when close(done) lands

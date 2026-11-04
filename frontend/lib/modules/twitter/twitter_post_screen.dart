@@ -59,6 +59,10 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
   List<Post> _replies = [];
   List<dynamic> _tagRepairs = [];
   bool _loading = true;
+  // _networkPending mirrors comment.list's `pending` field (relays-as-
+  // trackers ticket 21): true while an on-demand RequestReplies ask —
+  // the "ask network" button's own fire — is outstanding.
+  bool _networkPending = false;
   bool _showIntent = false;
   double _intentX = 0.0;
   double _intentY = 0.0;
@@ -91,7 +95,7 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
   /// (ticket 11 unified replies into comments), rating.disputesFor for
   /// the tag-repair list. post.get returns PostWithEngagement;
   /// comment.list returns bare network.Notes.
-  Future<void> _fetchPostAndReplies() async {
+  Future<void> _fetchPostAndReplies({bool askNetwork = false}) async {
     setState(() {
       _loading = true;
       _error = null;
@@ -114,7 +118,13 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
           engine: engine,
           module: BackendEndpoints.commentModule,
           operation: BackendEndpoints.commentList,
-          payload: {'rootId': widget.postId},
+          payload: {
+            'rootId': widget.postId,
+            // The "ask network" button's own fire (relays-as-trackers
+            // ticket 21): omitted on every ordinary open, so a thread
+            // never auto-asks — only an explicit tap does.
+            if (askNetwork) 'askNetwork': true,
+          },
           retries: 2,
         ),
         EngineHelper.sendQuery(
@@ -141,6 +151,7 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
         if (repairsPayload['disputes'] != null) {
           _tagRepairs = repairsPayload['disputes'] as List<dynamic>;
         }
+        _networkPending = repliesPayload['pending'] as bool? ?? false;
         _loading = false;
       });
       // Author name/avatar backfill (kind-0-profiles ticket 03): the
@@ -692,9 +703,36 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
                   )
                 : _replies.isEmpty
                 ? Center(
-                    child: Text(
-                      l10n.threadNoReplies,
-                      style: const TextStyle(color: HyfaeColors.textDim),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Text(
+                          l10n.threadNoReplies,
+                          style: const TextStyle(color: HyfaeColors.textDim),
+                        ),
+                        const SizedBox(height: 12),
+                        // The "ask network" affordance (relays-as-
+                        // trackers ticket 21): user-initiated, not an
+                        // automatic ask on every open — the worst-case
+                        // "relays lost it, ask peers" recovery path for
+                        // a thread this node's own relays hold nothing
+                        // for.
+                        if (_networkPending)
+                          Text(
+                            l10n.threadAskingNetwork,
+                            style: const TextStyle(
+                              color: HyfaeColors.textDim,
+                              fontSize: 12,
+                            ),
+                          )
+                        else
+                          TextButton.icon(
+                            onPressed: () =>
+                                _fetchPostAndReplies(askNetwork: true),
+                            icon: const Icon(Icons.wifi_find, size: 16),
+                            label: Text(l10n.threadAskNetwork),
+                          ),
+                      ],
                     ),
                   )
                 : ListView(

@@ -825,6 +825,11 @@ func TestPost_RepostRefusesATargetWithoutSignedWireBytes(t *testing.T) {
 type feedHost struct {
 	view *network.NetworkView
 	conn *network.ConnectionManager
+	// backfill is relays-as-trackers ticket 21's on-demand seam: nil in
+	// every pre-ticket-21 fixture (every existing caller of feedHost
+	// leaves it unset), so Backfill() returning nil and post.go's own
+	// nil check is exactly the pre-ticket degrade, unchanged.
+	backfill *network.Backfill
 }
 
 func (h *feedHost) HyfaeModule() module.ModuleInfo {
@@ -832,6 +837,7 @@ func (h *feedHost) HyfaeModule() module.ModuleInfo {
 }
 func (h *feedHost) View() *network.NetworkView       { return h.view }
 func (h *feedHost) Conn() *network.ConnectionManager { return h.conn }
+func (h *feedHost) Backfill() *network.Backfill      { return h.backfill }
 
 // scriptedDialer hands every relay the same scripted conn, recording the
 // relay IDs it was asked to dial. The recording is mutex-guarded because
@@ -2456,5 +2462,113 @@ func TestPost_GetContextHidesMutedAttachments(t *testing.T) {
 	alice.handle(t, "getContext", post.GetContextRequest{PostID: created.Note.ID}, &got)
 	if len(got.Contexts) != 2 {
 		t.Fatalf("contexts after unmute = %d, want both", len(got.Contexts))
+	}
+}
+
+// ─── on-demand profile backfill (relays-as-trackers ticket 21) ─────────────
+
+// TestPost_AskNetworkFiresRequestProfileForSingleAuthorFeed confirms the
+// explicit "ask network" affordance on a profile-screen-shaped feed
+// (Authors naming exactly one author) reaches Backfill.RequestProfile —
+// the two-phase want-list path, not merely the existing one-shot Widen
+// query — and that Pending reflects the outstanding ask.
+func TestPost_AskNetworkFiresRequestProfileForSingleAuthorFeed(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	id, err := identity.Generate()
+	if err != nil {
+		t.Fatalf("identity.Generate: %v", err)
+	}
+	store, err := sqlstore.NewStore(":memory:")
+	if err != nil {
+		t.Fatalf("sqlstore.NewStore: %v", err)
+	}
+	t.Cleanup(func() { store.Close() })
+
+	view := network.NewNetworkView()
+	view.SetTransportUsable(network.TransportWSS, true)
+	conn := network.NewConnectionManager(network.NewRendezvous(view, id.Signer.Pubkey(), nil), view)
+	conn.RegisterDialer(&scriptedDialer{conn: &scriptedConn{}}) // no remote content: proves the ASK fired, not that it found anything
+
+	noteStore := network.NewNoteStore(8)
+	var publishedWants []network.Note
+	queue := network.NewDeliveryQueueFunc(func(n network.Note) error { publishedWants = append(publishedWants, n); return nil })
+	backfill := network.NewBackfill(conn, noteStore, noteStore, social.Contact{Node: social.NewNode(id.Signer.Pubkey(), "")}, queue)
+
+	e, err := engine.New(map[string]module.ModuleInfo{
+		"relayhost": (&feedHost{view: view, conn: conn, backfill: backfill}).HyfaeModule(),
+		"post":      (&post.Post{}).HyfaeModule(),
+	},
+		engine.WithSigner(id.Signer),
+		engine.WithPublisher(net),
+		engine.WithStore(store),
+	)
+	if err != nil {
+		t.Fatalf("engine.New: %v", err)
+	}
+	t.Cleanup(func() { e.Shutdown(context.Background()) })
+	net.Register(e)
+	u := &user{id: id, store: store, engine: e, view: view, conn: conn}
+
+	var resp post.FeedResponse
+	u.handle(t, "feed", post.FeedRequest{Authors: []string{"alice"}}, &resp)
+	if resp.Pending {
+		t.Fatal("Pending must be false before AskNetwork is ever requested")
+	}
+
+	u.handle(t, "feed", post.FeedRequest{Authors: []string{"alice"}, AskNetwork: true}, &resp)
+	if !resp.Pending {
+		t.Fatal("Pending should be true immediately: RequestProfile marks pending synchronously before its goroutine runs")
+	}
+	if !backfill.IsProfilePending("alice") {
+		t.Fatal("AskNetwork must reach Backfill.RequestProfile, not just the existing one-shot Widen query")
+	}
+}
+
+// TestPost_AskNetworkIgnoredForMultiAuthorFeed confirms RequestProfile is
+// never chased for a home/tag-shaped feed (more than one author): there
+// is no single "whose profile is this" subject for it.
+func TestPost_AskNetworkIgnoredForMultiAuthorFeed(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	id, err := identity.Generate()
+	if err != nil {
+		t.Fatalf("identity.Generate: %v", err)
+	}
+	store, err := sqlstore.NewStore(":memory:")
+	if err != nil {
+		t.Fatalf("sqlstore.NewStore: %v", err)
+	}
+	t.Cleanup(func() { store.Close() })
+
+	view := network.NewNetworkView()
+	view.SetTransportUsable(network.TransportWSS, true)
+	conn := network.NewConnectionManager(network.NewRendezvous(view, id.Signer.Pubkey(), nil), view)
+	conn.RegisterDialer(&scriptedDialer{conn: &scriptedConn{}})
+
+	noteStore := network.NewNoteStore(8)
+	queue := network.NewDeliveryQueueFunc(func(network.Note) error { return nil })
+	backfill := network.NewBackfill(conn, noteStore, noteStore, social.Contact{Node: social.NewNode(id.Signer.Pubkey(), "")}, queue)
+
+	e, err := engine.New(map[string]module.ModuleInfo{
+		"relayhost": (&feedHost{view: view, conn: conn, backfill: backfill}).HyfaeModule(),
+		"post":      (&post.Post{}).HyfaeModule(),
+	},
+		engine.WithSigner(id.Signer),
+		engine.WithPublisher(net),
+		engine.WithStore(store),
+	)
+	if err != nil {
+		t.Fatalf("engine.New: %v", err)
+	}
+	t.Cleanup(func() { e.Shutdown(context.Background()) })
+	net.Register(e)
+	u := &user{id: id, store: store, engine: e, view: view, conn: conn}
+
+	var resp post.FeedResponse
+	u.handle(t, "feed", post.FeedRequest{Authors: []string{"alice", "bob"}, AskNetwork: true}, &resp)
+	if resp.Pending {
+		t.Fatal("Pending must stay false for a multi-author feed")
+	}
+	if backfill.IsProfilePending("alice") || backfill.IsProfilePending("bob") {
+		t.Fatal("AskNetwork must be ignored for a multi-author feed: no single profile subject exists")
 	}
 }

@@ -377,6 +377,21 @@ type NoteRepository interface {
 	// and tiering happen in the module — this is the plain keyed list.
 	ListCheckVotes(ctx context.Context, postID string) ([]CheckVote, error)
 
+	// --- Flag votes (subjective-logic ticket 14) ---
+
+	// SaveFlagVote upserts one voter's current verdict on one flag
+	// (post, labeler, namespace, value). Latest-per-(flag, voter): a
+	// re-vote replaces, a stale replay of an older one is ignored. The
+	// vote itself is persisted here (moderation's votes previously only
+	// ever existed as a momentary WoT-evidence write) so a later
+	// viewer's own vote on the same flag can retroactively score every
+	// other voter's accuracy against it.
+	SaveFlagVote(ctx context.Context, v FlagVote) error
+	// ListFlagVotes returns every voter's current verdict on one flag,
+	// oldest first — the raw material retroactive voter-accuracy scoring
+	// reads once the viewer's own vote is among the rows.
+	ListFlagVotes(ctx context.Context, postID, labeler, namespace, value string) ([]FlagVote, error)
+
 	// --- Static embeddings (tag-suggestion ticket 01) ---
 
 	// SaveEmbedding records noteID's embedding vector, replacing any
@@ -436,6 +451,20 @@ type TagCount struct {
 // coordinates. The vote answers exactly one question — does this
 // check belong here? — and never has any post-level effect: flags
 // stay the one post-moderation concept.
+// FlagVote is one voter's current verdict (kind:8805) on one flag of one
+// post — the flag identified by (post, labeler, namespace, value)
+// (subjective-logic ticket 14). Latest-per-(flag, voter): a re-vote
+// replaces, a stale replay of an older one is ignored.
+type FlagVote struct {
+	PostID        string `json:"postId"`
+	LabelerPubkey string `json:"labelerPubkey"`
+	Namespace     string `json:"namespace"`
+	Value         string `json:"value"`
+	VoterPubkey   string `json:"voterPubkey"`
+	Agree         bool   `json:"agree"`
+	CreatedAt     int64  `json:"createdAt"`
+}
+
 type CheckVote struct {
 	PostID      string `json:"postId"`
 	VoterPubkey string `json:"voterPubkey"`

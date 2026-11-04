@@ -199,6 +199,13 @@ func (r *Rendezvous) Provision(ctx module.Context) error {
 	if r.view == nil || r.queue == nil {
 		return fmt.Errorf("rendezvous: host has no NetworkView/DeliveryQueue")
 	}
+	// Ticket 18's recovery hook: a total-unreachability bootstrap fallback
+	// in ConnectionManager calls back here (RelayListChanged) rather than
+	// silently staying on bootstrap/friend relays forever once it finds a
+	// way through.
+	if r.conn != nil {
+		r.conn.SetRelayListRefresher(r)
+	}
 	// The contribution ledger's read side (ticket 05): the store-backed
 	// half, optional so a host running rendezvous without the repository
 	// (none today — the FFI root always configures Store) keeps coverage
@@ -244,6 +251,11 @@ func (r *Rendezvous) Provision(ctx module.Context) error {
 			}
 		}
 	}
+	// Ticket 18's second bootstrap-fallback source: seed the view's
+	// trusted-friends set at boot, best-effort like the relay-list seed
+	// just above — a failed read here just means the fallback has one
+	// fewer candidate source until the next reconcile tick retries.
+	r.refreshTrustedFriends(ctx)
 	// Self's half of that seeding is NOT done here, though the local relay
 	// config is its only legitimate writer (relays-as-trackers ticket 01):
 	// Provision runs in module order, and the relay module's own Provision

@@ -15,7 +15,7 @@ import (
 // Fulfiller is the responder side of content requests (NIP-HR). Fed the request
 // and coordination events the Subscriber observes, it answers peers in two phases:
 //
-//   - Discovery (kind 21000 → Have 21003): "which events matching this filter do
+//   - Discovery (kind 30008 → Have 21003): "which events matching this filter do
 //     you hold?" It replies with the ids it holds, announcing only ids not already
 //     announced for the request (delta-suppression), so many peers can contribute
 //     to a complete id set without a hard cap.
@@ -105,6 +105,16 @@ type Fulfiller struct {
 	// AnswerTTL and not once per sweep. Under f.mu like the rest of the
 	// coordination memory; see referralLedger for the key it damps on.
 	referred referralLedger
+
+	// emission is the want-list flood gate (flood-control ticket 01,
+	// wired here by relays-as-trackers ticket 12): every subscriber of the
+	// coordination plane pays the processing cost of every want it sees, so
+	// the cap lives on the receiving side, keyed by the want's own sender,
+	// not on Backfill's own emission. Never nil — NewFulfiller always
+	// constructs one, the same "per-module instance, not a shared
+	// singleton" choice ticket 01 made elsewhere, since kind numbers are
+	// globally unique across this codebase's registry.
+	emission *EmissionLimiter
 
 	// haves is the discovery answer's own budget ledger (ticket 07's
 	// BudgetHaveAnswersPerWantPerRelay): how many Haves one want — by
@@ -206,6 +216,7 @@ func NewFulfiller(conn *ConnectionManager, store ContentSource, self social.Cont
 		rng:           rand.Int63n,
 		states:        make(map[string]*handleState),
 		answered:      make(map[string]time.Time),
+		emission:      NewEmissionLimiter(nil),
 		done:          make(chan struct{}),
 		// The counting zero, not a nil interface: see CoordRecorder.
 		coord: (*NetState)(nil),
@@ -341,6 +352,15 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 		return false
 	}
 	f.coord.RecordReceived("discovery")
+	if w.Retracted {
+		// Nothing to answer, by construction (relays-as-trackers ticket
+		// 12): a retraction carries no constraint worth consulting the
+		// store over, and recording it as a normal decline would conflate
+		// "this requester withdrew its own want" with every other reason
+		// this node has nothing to say.
+		f.coord.RecordDeclined("discovery-retracted")
+		return false
+	}
 	handle := handleOf(request, w.Handle)
 	if handle == "" {
 		f.coord.RecordDeclined("discovery-missing-handle")
@@ -362,6 +382,17 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 	dec := f.ask(w.From, AskLocation)
 	if !dec.Locations {
 		f.coord.RecordDeclined(dec.Reason)
+		return false
+	}
+	// The emission gate (flood-control ticket 01, wired here by ticket
+	// 12): reuses dec.Verdict rather than asking a second time — every
+	// subscriber of the coordination plane pays the processing cost of
+	// every want it sees, so the cap lives on the receiving side, keyed
+	// by the want's own sender. Checked after the location rung so a
+	// requester this node has already decided to refuse is declined for
+	// that reason, not relabeled as budget-exhausted.
+	if !f.emission.Allow(w.From, KindWantList, dec.Verdict, EmissionBudgetDiscovery) {
+		f.coord.RecordDeclined("discovery-emission-budget")
 		return false
 	}
 	refuse := ""

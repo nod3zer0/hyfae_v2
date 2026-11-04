@@ -848,8 +848,8 @@ module exposes operations; only `bazaar` does it with no `Provision` at all.
 ## What these diagrams deliberately leave out
 
 - **The stack's wire vocabulary.** The coordination notes it exchanges — kinds
-  21000 to 21005 and 11002, the 30006 watermark, the 21006 media signal, each
-  with its `ToNote`/`Parse…` pair — are a protocol, and a class diagram of ten
+  21001 to 21005 and 11002, the want-list's 30008, the 30006 watermark, the
+  21006 media signal, each with its `ToNote`/`Parse…` pair — are a protocol, and a class diagram of ten
   payload structs would state less than the struct definitions do. Diagram 5
   names the objects that speak it, which is the architecture-relevant part.
 - **The transports under `Conn`.** `WSSDialer` and its js twins, and the pion

@@ -340,6 +340,59 @@ func (q *Queries) ListDiscoveryNotes(ctx context.Context) ([]Note, error) {
 	return items, nil
 }
 
+const listFlagVotesForFlag = `-- name: ListFlagVotesForFlag :many
+SELECT post_id, labeler_pubkey, namespace, value, voter_pubkey, agree, created_at
+FROM flag_votes
+WHERE post_id = ? AND labeler_pubkey = ? AND namespace = ? AND value = ?
+ORDER BY created_at ASC
+`
+
+type ListFlagVotesForFlagParams struct {
+	PostID        string
+	LabelerPubkey string
+	Namespace     string
+	Value         string
+}
+
+// Every voter's current verdict on one flag of one post, oldest first -
+// subjective-logic ticket 14's retroactive voter-accuracy scoring reads
+// this once the viewer's own vote is among the rows.
+func (q *Queries) ListFlagVotesForFlag(ctx context.Context, arg ListFlagVotesForFlagParams) ([]FlagVote, error) {
+	rows, err := q.db.QueryContext(ctx, listFlagVotesForFlag,
+		arg.PostID,
+		arg.LabelerPubkey,
+		arg.Namespace,
+		arg.Value,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FlagVote{}
+	for rows.Next() {
+		var i FlagVote
+		if err := rows.Scan(
+			&i.PostID,
+			&i.LabelerPubkey,
+			&i.Namespace,
+			&i.Value,
+			&i.VoterPubkey,
+			&i.Agree,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLabelsByPostAuthor = `-- name: ListLabelsByPostAuthor :many
 SELECT pl.post_id, pl.labeler_pubkey, pl.namespace, pl.value, pl.reason, pl.created_at
 FROM post_labels pl
@@ -983,6 +1036,38 @@ func (q *Queries) UpsertCheckVote(ctx context.Context, arg UpsertCheckVoteParams
 		arg.CheckAuthor,
 		arg.Attacher,
 		arg.DTag,
+		arg.Agree,
+		arg.CreatedAt,
+	)
+	return err
+}
+
+const upsertFlagVote = `-- name: UpsertFlagVote :exec
+INSERT INTO flag_votes (post_id, labeler_pubkey, namespace, value, voter_pubkey, agree, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(post_id, labeler_pubkey, namespace, value, voter_pubkey) DO UPDATE SET
+    agree = excluded.agree,
+    created_at = excluded.created_at
+WHERE excluded.created_at > flag_votes.created_at
+`
+
+type UpsertFlagVoteParams struct {
+	PostID        string
+	LabelerPubkey string
+	Namespace     string
+	Value         string
+	VoterPubkey   string
+	Agree         int64
+	CreatedAt     int64
+}
+
+func (q *Queries) UpsertFlagVote(ctx context.Context, arg UpsertFlagVoteParams) error {
+	_, err := q.db.ExecContext(ctx, upsertFlagVote,
+		arg.PostID,
+		arg.LabelerPubkey,
+		arg.Namespace,
+		arg.Value,
+		arg.VoterPubkey,
 		arg.Agree,
 		arg.CreatedAt,
 	)

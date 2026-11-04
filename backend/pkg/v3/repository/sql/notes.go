@@ -662,6 +662,53 @@ func (r *sqlNoteRepo) ListCheckVotes(ctx context.Context, postID string) ([]repo
 	return out, nil
 }
 
+// ─── flag votes (subjective-logic ticket 14) ──────────────────────────────────
+
+// SaveFlagVote upserts the voter's current verdict on one flag, the same
+// created_at stale-replay guard SaveCheckVote carries.
+func (r *sqlNoteRepo) SaveFlagVote(ctx context.Context, v repository.FlagVote) error {
+	agree := int64(0)
+	if v.Agree {
+		agree = 1
+	}
+	return r.q.UpsertFlagVote(ctx, db.UpsertFlagVoteParams{
+		PostID:        v.PostID,
+		LabelerPubkey: v.LabelerPubkey,
+		Namespace:     v.Namespace,
+		Value:         v.Value,
+		VoterPubkey:   v.VoterPubkey,
+		Agree:         agree,
+		CreatedAt:     v.CreatedAt,
+	})
+}
+
+// ListFlagVotes returns every voter's current verdict on one flag,
+// oldest first — retroactive voter-accuracy scoring's raw material.
+func (r *sqlNoteRepo) ListFlagVotes(ctx context.Context, postID, labeler, namespace, value string) ([]repository.FlagVote, error) {
+	rows, err := r.q.ListFlagVotesForFlag(ctx, db.ListFlagVotesForFlagParams{
+		PostID:        postID,
+		LabelerPubkey: labeler,
+		Namespace:     namespace,
+		Value:         value,
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]repository.FlagVote, len(rows))
+	for i, row := range rows {
+		out[i] = repository.FlagVote{
+			PostID:        row.PostID,
+			LabelerPubkey: row.LabelerPubkey,
+			Namespace:     row.Namespace,
+			Value:         row.Value,
+			VoterPubkey:   row.VoterPubkey,
+			Agree:         row.Agree != 0,
+			CreatedAt:     row.CreatedAt,
+		}
+	}
+	return out, nil
+}
+
 // ─── mentions (shelf-mentions) ────────────────────────────────────────────────
 
 // ListMentionsOf returns the mentioning side as fully-loaded notes (tags

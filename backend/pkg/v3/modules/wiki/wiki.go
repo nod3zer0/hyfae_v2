@@ -97,6 +97,30 @@ const resolveApplyP = 0.6
 // a barely-heard word, no cliff.
 const endorsementEvidenceMass = 1.0
 
+// wikiEditingAxis is the expertise axis endorse/debunk accrual persists
+// onto (ticket 13, subjective-logic): a dedicated axis, not community's
+// factCheckingAxis — this codebase's convention is each module re-cuts
+// its own axis so ladders can drift independently (community.go's own
+// rationale for not sharing moderation's flag constants, applied here).
+const wikiEditingAxis = "wiki-editing"
+
+// wikiEditingEvidenceMass is the testimony one endorse/debunk adds to the
+// revision author's wiki-editing standing — a separate concern from
+// endorsementEvidenceMass above even though it starts at the same value:
+// that constant weighs resolveCurrent's per-viewer fusion tally (picking
+// which revision to show), this one is Dirichlet accrual onto a
+// persisted trust axis (community.go's checkVoteEvidenceMass shape,
+// re-cut for wiki — the two operations don't have to share a rule, and
+// keeping them separately named lets either move without the other).
+const wikiEditingEvidenceMass = 1.0
+
+// wikiEditingSkillMass is the practice testimony one cast endorse/debunk
+// adds to the ENDORSER's own wiki-editing standing, positive-only —
+// community's checkVoteSkillMass shape, re-cut: endorsing is practice,
+// and practice earns; the penalty side of a verdict stays on the
+// revision author.
+const wikiEditingSkillMass = 0.5
+
 // Wiki is the module. All state is captured once, at Provision, from
 // module.Context — nothing here is constructed or resolved on its own.
 type Wiki struct {
@@ -123,6 +147,12 @@ type Wiki struct {
 	// trust share takes effect immediately (the topic module's own
 	// per-read rule).
 	wotStore repository.WoTRepository
+	// emission is flood-control ticket 01's ingestion/publish-side
+	// budget: an unknown-trust sender's revisions/merge-requests/
+	// endorsements/resolutions are capped per EmissionWindow, and a
+	// resolution republished on every render is capped on this node's
+	// own outgoing leg too (handleResolveCurrent).
+	emission *network.EmissionLimiter
 	// ratingAccept is the rating module's local-trust write path, when a
 	// rating module is registered — resolved via ctx.Module, the
 	// relayhost pattern (a local TrustApplier interface, not an import:
@@ -132,6 +162,14 @@ type Wiki struct {
 	// the write through rating keeps exactly one live trust engine and
 	// one broadcast pipeline rather than two that could drift.
 	ratingAccept func(ctx context.Context, target string, score float64) error
+	// trust is rating's live tagged-evidence accrual seam (ticket 13,
+	// subjective-logic), resolved as a sibling the same way community.go's
+	// identically-shaped trustSharer is: endorse/debunk accrual moves the
+	// wiki-editing axis through the engine that owns it when rating is
+	// provisioned, so the movement reaches friends through the ordinary
+	// trust share; nil otherwise, in which case the write falls back to
+	// the store directly (adjustEditingTrust's own fallback).
+	trust trustSharer
 }
 
 // ratingModuleID is the module ID of the optional rating sibling
@@ -145,6 +183,15 @@ const ratingModuleID = "rating"
 // interface topic.Host uses for the relayhost pseudo-module).
 type TrustApplier interface {
 	ApplyLocalTrust(ctx context.Context, target string, score float64) error
+}
+
+// trustSharer is rating's live tagged-evidence write — community.go's
+// identically-named, identically-shaped seam, copied rather than shared
+// for the same reason every such seam in this codebase is: no feature
+// module imports another's package. ApplyTaggedEvidence carries real
+// (r, w) counts, unlike TrustApplier's untagged single score.
+type trustSharer interface {
+	ApplyTaggedEvidence(ctx context.Context, tag, target string, ev wot.Evidence) error
 }
 
 func (*Wiki) HyfaeModule() module.ModuleInfo {
@@ -173,6 +220,7 @@ func (w *Wiki) Provision(ctx module.Context) error {
 	if ctx.Identity != nil {
 		w.self = ctx.Identity.Pubkey()
 	}
+	w.emission = network.NewEmissionLimiter(nil)
 	// Ticket 20's routing is optional-by-design (the post module's own
 	// Provision comment explains the reasoning): resolve the relayhost
 	// pseudo-module when registered, leave both handles nil otherwise.
@@ -190,13 +238,16 @@ func (w *Wiki) Provision(ctx module.Context) error {
 	// Both are optional: an engine with no store at all is caught by
 	// Validate, and an engine with no rating module still works, just
 	// without a live recalculation for the wiki-side trust bump.
-	w.wotStore, w.ratingAccept = nil, nil
+	w.wotStore, w.ratingAccept, w.trust = nil, nil, nil
 	if ctx.Store != nil {
 		w.wotStore = ctx.Store.WoT()
 	}
 	if anyMod, err := ctx.Module(ratingModuleID); err == nil {
 		if r, ok := anyMod.(TrustApplier); ok {
 			w.ratingAccept = r.ApplyLocalTrust
+		}
+		if t, ok := anyMod.(trustSharer); ok {
+			w.trust = t
 		}
 	}
 	return nil
@@ -1139,10 +1190,115 @@ func (w *Wiki) handleEndorse(ctx context.Context, req EndorseRequest) (EndorseRe
 	if err := w.wiki.SaveEndorsement(ctx, e); err != nil {
 		return EndorseResponse{}, fmt.Errorf("wiki: save endorsement: %w", err)
 	}
+	if err := w.applyEndorsementAccrual(ctx, evt, wikiEditingEvidenceFor(e.Verdict)); err != nil {
+		return EndorseResponse{}, err
+	}
 	if err := w.publish.Publish(ctx, evt); err != nil {
 		return EndorseResponse{Endorsement: e, Published: false}, nil
 	}
 	return EndorseResponse{Endorsement: e, Published: true}, nil
+}
+
+// applyEndorsementAccrual applies one endorse/debunk event's effects
+// locally (ticket 13, subjective-logic): the revision author's
+// wiki-editing standing accrues on the global axis and, when the
+// article carries a tag, the per-tag axis — community.go's
+// applyCheckVote/adjustCheckTrust shape, ported. delta is the evidence
+// this node credits the endorsement with: full unit mass for this
+// node's own endorsement (handleEndorse), discounted by this node's
+// trust opinion of the endorser for a foreign one (the
+// wiki-endorsements subscription below). On the endorser's own node the
+// endorser also accrues wikiEditingSkillMass of positive testimony
+// (endorsing is practice; the penalty side of a verdict stays on the
+// revision author). resolveCurrent is never touched by this — it reads
+// the endorsement rows directly and stays a pure read, per design.
+//
+// A revision this node doesn't hold yet (the same backfill-ordering gap
+// endorsement storage itself already tolerates) has nothing to accrue
+// onto and is silently skipped rather than erroring — it is not
+// retroactively accrued once the revision arrives later, a known, minor
+// limitation consistent with every other read path here that only
+// renders what it holds.
+func (w *Wiki) applyEndorsementAccrual(ctx context.Context, evt nostr.Event, delta wot.Evidence) error {
+	e := endorsementFromEvent(evt)
+	if e.RevisionID == "" || e.LabelerPubkey == "" {
+		return nil // malformed, nothing usable
+	}
+	rev, err := w.wiki.GetRevision(ctx, e.RevisionID)
+	if err != nil {
+		return nil // revision not held locally yet
+	}
+
+	articleTag := primaryTag(rev.Tags)
+	globalTag, perTagTag := wot.ExpertiseTags(wikiEditingAxis, articleTag)
+	if err := w.adjustEditingTrust(ctx, rev.AuthorPubkey, globalTag, delta); err != nil {
+		return err
+	}
+	if articleTag != "" {
+		if err := w.adjustEditingTrust(ctx, rev.AuthorPubkey, perTagTag, delta); err != nil {
+			return err
+		}
+	}
+	// The endorser's own accrual, on the endorser's node only — a
+	// foreign node records what it thinks of the revision author, never
+	// skill on the endorser's behalf.
+	if evt.PubKey == w.self {
+		skill := wot.Evidence{R: wikiEditingSkillMass}
+		if err := w.adjustEditingTrust(ctx, evt.PubKey, globalTag, skill); err != nil {
+			return err
+		}
+		if articleTag != "" {
+			if err := w.adjustEditingTrust(ctx, evt.PubKey, perTagTag, skill); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// adjustEditingTrust adds one endorsement's evidence to one wiki-editing
+// axis and persists it in the WoT self vector — Dirichlet accrual,
+// community.go's adjustCheckTrust copied for wiki's axis: an
+// endorse-then-debunk history reads honestly contested ({r, w} both
+// real), never a clamped-zero absence. The write routes through
+// rating's live evidence seam when the sibling is provisioned, so the
+// movement reaches friends through the ordinary trust share; without
+// rating, the direct store write keeps accrual working locally.
+func (w *Wiki) adjustEditingTrust(ctx context.Context, target, tag string, delta wot.Evidence) error {
+	if w.wotStore == nil || delta.Mass() == 0 {
+		return nil
+	}
+	engine, err := wot.Rehydrate(ctx, w.wotStore)
+	if err != nil {
+		return fmt.Errorf("wiki: rehydrate trust graph: %w", err)
+	}
+	current, _ := engine.GetSelfEvidence(tag, target)
+	next := current.Add(delta)
+	if w.trust != nil {
+		return w.trust.ApplyTaggedEvidence(ctx, tag, target, next)
+	}
+	return w.wotStore.SaveSelfRating(ctx, tag, target, next, time.Now())
+}
+
+// wikiEditingEvidenceFor is one endorse/debunk's testimony shape:
+// endorsing is r-evidence on the revision author, debunking is
+// w-evidence to the same mass — community.go's checkVoteEvidenceFor
+// shape, re-cut with wiki's own constant.
+func wikiEditingEvidenceFor(verdict string) wot.Evidence {
+	if verdict == "endorse" {
+		return wot.Evidence{R: wikiEditingEvidenceMass}
+	}
+	return wot.Evidence{W: wikiEditingEvidenceMass}
+}
+
+// primaryTag resolves an article's per-tag accrual domain from its
+// revision's own tags — community.go's postPrimaryTag shape, re-cut:
+// the first tag is the article's primary one, "" when untagged.
+func primaryTag(tags []string) string {
+	if len(tags) == 0 {
+		return ""
+	}
+	return tags[0]
 }
 
 // handleBacklinks is a purely local read: fork and wikilink references
@@ -1449,7 +1605,18 @@ func (w *Wiki) handleResolveCurrent(ctx context.Context, req ResolveCurrentReque
 	if err != nil && !errors.Is(err, repository.ErrNotFound) {
 		return ResolveCurrentResponse{}, fmt.Errorf("wiki: look up own resolution: %w", err)
 	}
-	if errors.Is(err, repository.ErrNotFound) || last.RevisionID != chosen.ID {
+	changed := errors.Is(err, repository.ErrNotFound) || last.RevisionID != chosen.ID
+	// Flood-control ticket 01: publish-on-change already stops a stable
+	// resolution from republishing every render, but a resolution that
+	// flaps between two close-evidence revisions across renders would
+	// still re-publish on every flap. Self-throttled the same way an
+	// unknown sender's resolutions are capped on ingest (above) — our
+	// own identity has no "trust of self" to classify, so the unknown
+	// tier is the honest one to hold ourselves to.
+	if changed && w.emission != nil && !w.emission.Allow(w.self, KindResolution, network.VerdictUnknown, network.EmissionBudgetSocialSignal) {
+		changed = false
+	}
+	if changed {
 		evt := nostr.Event{
 			PubKey:    w.self,
 			Kind:      KindResolution,
@@ -1771,17 +1938,34 @@ func (w *Wiki) handleMutes(ctx context.Context, _ MutesRequest) (MutesResponse, 
 	return MutesResponse{Mutes: mutes}, nil
 }
 
+// emissionAllowed is flood-control ticket 01's shared gate for every
+// subscription below: rehydrates the trust graph (the module's own
+// per-call cold-path rule, same as the DAG/resolve reads) and checks
+// the sender against the social-signal budget. A nil wotStore or
+// limiter never blocks — the same "cannot tell" posture every optional
+// dependency in this module takes, not a silent allow-everyone bug.
+func (w *Wiki) emissionAllowed(ctx context.Context, pubkey string, kind int) (bool, error) {
+	if w.emission == nil || w.wotStore == nil {
+		return true, nil
+	}
+	engine, err := wot.Rehydrate(ctx, w.wotStore)
+	if err != nil {
+		return false, fmt.Errorf("wiki: rehydrate trust graph: %w", err)
+	}
+	score, _, known := engine.GetOpinion("", pubkey)
+	return w.emission.Allow(pubkey, kind, network.ClassifyTrust(score, known), network.EmissionBudgetSocialSignal), nil
+}
+
 // Subscriptions ingests every kind:8818 revision and kind:8819 merge
 // request this node's engine sees — its own (echoed back, redundantly
 // with the handlers' own save, which SaveRevision/SaveMergeRequest's
 // insert-or-ignore makes harmless) and everyone else's.
 //
-// Known, deliberately deferred limitation, the same one carried by every
-// other broad-kind ingestion in this substrate (post's kind:1
-// subscription, comment's kind:1111 subscription): no trust/volume gate
-// exists yet — see those modules' own doc comments for why building one
-// here would preempt the project's dedicated WoT/anti-amplification work
-// rather than extend it.
+// Every subscription below is volume-gated on the emitter side
+// (flood-control ticket 01, emissionAllowed): an unknown-trust sender's
+// revisions/merge-requests/responses/endorsements/resolutions are
+// capped per EmissionWindow before they're ever stored — the fix for
+// what used to be this module's own unbounded, unpaginated ingestion.
 func (w *Wiki) Subscriptions() []module.Subscription {
 	return []module.Subscription{
 		{
@@ -1790,6 +1974,11 @@ func (w *Wiki) Subscriptions() []module.Subscription {
 				return nostr.Filter{Kinds: []int{KindRevision}}
 			},
 			Handle: func(ctx module.Context, evt *nostr.Event) error {
+				if ok, err := w.emissionAllowed(ctx, evt.PubKey, evt.Kind); err != nil {
+					return err
+				} else if !ok {
+					return nil
+				}
 				return ingestRevision(ctx, evt)
 			},
 		},
@@ -1799,6 +1988,11 @@ func (w *Wiki) Subscriptions() []module.Subscription {
 				return nostr.Filter{Kinds: []int{KindMergeRequest}}
 			},
 			Handle: func(ctx module.Context, evt *nostr.Event) error {
+				if ok, err := w.emissionAllowed(ctx, evt.PubKey, evt.Kind); err != nil {
+					return err
+				} else if !ok {
+					return nil
+				}
 				return ingestMergeRequest(ctx, evt)
 			},
 		},
@@ -1817,6 +2011,11 @@ func (w *Wiki) Subscriptions() []module.Subscription {
 				return nostr.Filter{Kinds: []int{KindMergeResponse}}
 			},
 			Handle: func(ctx module.Context, evt *nostr.Event) error {
+				if ok, err := w.emissionAllowed(ctx, evt.PubKey, evt.Kind); err != nil {
+					return err
+				} else if !ok {
+					return nil
+				}
 				r := mergeResponseFromEvent(*evt)
 				if r.MergeRequestID == "" || r.ResponderPubkey == "" {
 					return nil // no target or no responder, nothing usable
@@ -1865,11 +2064,45 @@ func (w *Wiki) Subscriptions() []module.Subscription {
 				return nostr.Filter{Kinds: []int{KindEndorsement}}
 			},
 			Handle: func(ctx module.Context, evt *nostr.Event) error {
+				if ok, err := w.emissionAllowed(ctx, evt.PubKey, evt.Kind); err != nil {
+					return err
+				} else if !ok {
+					return nil
+				}
 				e := endorsementFromEvent(*evt)
 				if e.RevisionID == "" || e.LabelerPubkey == "" {
 					return nil // no target or no labeler, nothing usable
 				}
-				return ctx.Store.Wiki().SaveEndorsement(ctx, e)
+				if err := ctx.Store.Wiki().SaveEndorsement(ctx, e); err != nil {
+					return err
+				}
+				if evt.PubKey == ctx.Identity.Pubkey() {
+					return nil // own endorsement, already accrued by handleEndorse
+				}
+				if ctx.Store.WoT() == nil {
+					return nil
+				}
+				engine, err := wot.Rehydrate(ctx, ctx.Store.WoT())
+				if err != nil {
+					return err
+				}
+				// Discounting is community.go's community-check-votes
+				// shape, ported: a stranger contributes exactly nothing
+				// and a barely trusted endorser's record lands
+				// proportionally thin — no explicit floor, the engine's
+				// own mass prune drops whatever stays below real mass. A
+				// pure-distrust endorser is dropped outright: no skill
+				// row, no accrual.
+				p, u, found := engine.GetOpinion("", evt.PubKey)
+				if !found {
+					return nil
+				}
+				bT := p - wot.BaseRate*u
+				delta := wot.DiscountOpinion(bT, 1-u-bT, u, wikiEditingEvidenceFor(e.Verdict))
+				if delta.Mass() == 0 {
+					return nil
+				}
+				return w.applyEndorsementAccrual(ctx, *evt, delta)
 			},
 		},
 		{
@@ -1885,6 +2118,11 @@ func (w *Wiki) Subscriptions() []module.Subscription {
 				return nostr.Filter{Kinds: []int{KindResolution}}
 			},
 			Handle: func(ctx module.Context, evt *nostr.Event) error {
+				if ok, err := w.emissionAllowed(ctx, evt.PubKey, evt.Kind); err != nil {
+					return err
+				} else if !ok {
+					return nil
+				}
 				res := resolutionFromEvent(*evt)
 				if res.RevisionID == "" || res.AuthorPubkey == "" || res.DTag == "" {
 					return nil // no revision or no article, nothing usable

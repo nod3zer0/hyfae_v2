@@ -54,6 +54,15 @@ type NetworkView struct {
 	// against it. Entries carry an expiry and are pruned lazily on read.
 	peerCongestion map[string][]congestionEntry
 
+	// trustedFriends is the set of accepted-friend pubkeys (ticket 18's
+	// bootstrap fallback): pushed in by modules/rendezvous, which owns the
+	// friendship repository this package may not import, so the fallback
+	// path can read friends' advertised relays without a cross-module
+	// dependency. A friend's relays already live in relayLists/registry
+	// like anyone else's — this set only answers "which of those pubkeys
+	// may I treat as a second bootstrap source."
+	trustedFriends map[string]struct{}
+
 	// peerCaps maps a pubkey to the kind-11003 announcement it most recently
 	// made about answering direct fetches, with the stamp that announcement
 	// carried (relays-as-trackers ticket 04d). It is the peer plane's address
@@ -74,6 +83,17 @@ type NetworkView struct {
 	// is at least minTrust.
 	trust    TrustOracle
 	minTrust float64
+
+	// emission is flood-control ticket 01's ingestion-side budget:
+	// clearing the minTrust gate above only proves a sender is trusted
+	// ENOUGH to be heard at all, not that they may be heard unboundedly
+	// — TrustOracle's bare float has no "known" bit to classify a finer
+	// Verdict from, so every sender who reaches this point is metered
+	// at the unknown tier regardless of how far above minTrust they
+	// sit. A trusted-but-compromised peer repeating a false congestion
+	// or migration claim now costs itself headroom instead of costing
+	// nothing.
+	emission *EmissionLimiter
 
 	// relayPref ranks relays that cover exactly the same people against each
 	// other (relays-as-trackers ticket 03): the higher-scoring one is chosen.
@@ -101,6 +121,15 @@ type NetworkView struct {
 	// each relay accepts a note, so the set is exactly "where our own
 	// content actually is", not where a plan meant to put it.
 	publishTargets map[string]publishTarget
+	// identityTargets maps a relay ID to the newest event of each
+	// identity-critical kind (CanaryIdentityKinds) this node published
+	// there (relays-as-trackers ticket 17): a dedicated per-kind probe
+	// input alongside publishTargets above, so the canary can notice a
+	// relay silently dropping just a profile or relay-list even while it
+	// still serves the author's newest ordinary note. Only kinds in
+	// CanaryIdentityKinds are ever stored here -- a small, fixed set, not
+	// a log of every kind ever published.
+	identityTargets map[string]map[int]publishTarget
 }
 
 // publishTarget is one relay's newest own-note record: the note id the
@@ -168,17 +197,20 @@ type RelayHealth struct {
 // NewNetworkView creates an empty view.
 func NewNetworkView() *NetworkView {
 	return &NetworkView{
-		relayLists:     make(map[string][]Relay),
-		liveness:       make(map[string]RelayHealth),
-		transports:     make(map[Transport]bool),
-		registry:       make(map[string]Relay),
-		tagActivity:    make(map[string]map[string]int),
-		discovered:     make(map[string][]Relay),
-		peerCongestion: make(map[string][]congestionEntry),
-		peerCaps:       make(map[string]peerCapEntry),
-		pinned:         make(map[string]Relay),
-		userDisabled:   make(map[string]bool),
-		publishTargets: make(map[string]publishTarget),
+		relayLists:      make(map[string][]Relay),
+		liveness:        make(map[string]RelayHealth),
+		transports:      make(map[Transport]bool),
+		registry:        make(map[string]Relay),
+		tagActivity:     make(map[string]map[string]int),
+		discovered:      make(map[string][]Relay),
+		peerCongestion:  make(map[string][]congestionEntry),
+		peerCaps:        make(map[string]peerCapEntry),
+		pinned:          make(map[string]Relay),
+		userDisabled:    make(map[string]bool),
+		publishTargets:  make(map[string]publishTarget),
+		identityTargets: make(map[string]map[int]publishTarget),
+		emission:        NewEmissionLimiter(nil),
+		trustedFriends:  make(map[string]struct{}),
 	}
 }
 
@@ -233,6 +265,58 @@ func (v *NetworkView) PublishTargetRelays() []string {
 	out := make([]string, 0, len(v.publishTargets))
 	for id := range v.publishTargets {
 		out = append(out, id)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// RecordIdentityTarget remembers that relayID now carries noteID as the
+// newest event of kind this node published (ticket 17's dedicated per-kind
+// target). Kinds outside CanaryIdentityKinds are silently ignored -- the
+// map stays a small, fixed set, never a log of every kind ever published.
+// The newest event per (relay, kind) wins, same monotonic rule as
+// RecordPublishTarget.
+func (v *NetworkView) RecordIdentityTarget(relayID string, kind int, noteID string, at time.Time) {
+	if relayID == "" || noteID == "" || !isCanaryIdentityKind(kind) {
+		return
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	byKind, ok := v.identityTargets[relayID]
+	if !ok {
+		byKind = make(map[int]publishTarget)
+		v.identityTargets[relayID] = byKind
+	}
+	if cur, ok := byKind[kind]; ok && !at.After(cur.at) {
+		return
+	}
+	byKind[kind] = publishTarget{noteID: noteID, at: at}
+}
+
+// IdentityTarget returns the newest known event of kind this node published
+// to relayID, among CanaryIdentityKinds. ok is false when nothing of that
+// kind ever landed there.
+func (v *NetworkView) IdentityTarget(relayID string, kind int) (noteID string, at time.Time, ok bool) {
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	byKind, found := v.identityTargets[relayID]
+	if !found {
+		return "", time.Time{}, false
+	}
+	t, ok := byKind[kind]
+	return t.noteID, t.at, ok
+}
+
+// IdentityTargetRelays returns every relay with a recorded target for
+// kind, ID-ordered for determinism -- the canary's per-kind enumeration.
+func (v *NetworkView) IdentityTargetRelays(kind int) []string {
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	out := make([]string, 0, len(v.identityTargets))
+	for relayID, byKind := range v.identityTargets {
+		if _, ok := byKind[kind]; ok {
+			out = append(out, relayID)
+		}
 	}
 	sort.Strings(out)
 	return out
@@ -451,6 +535,49 @@ func (v *NetworkView) InboxRelays(pubkey string) []Relay {
 // find pubkey's own notes.
 func (v *NetworkView) OutboxRelays(pubkey string) []Relay {
 	return v.relaysOfType(pubkey, RelayOutbox)
+}
+
+// SetTrustedFriends installs the current set of accepted-friend pubkeys
+// (ticket 18), replacing whatever was there before. modules/rendezvous
+// calls this — it owns the friendship repository this package may not
+// import — on Provision and on its own periodic reconcile tick, so the set
+// ages out a rejected/removed friend within one reconcile cadence rather
+// than staying stale forever.
+func (v *NetworkView) SetTrustedFriends(pubkeys []string) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.trustedFriends = make(map[string]struct{}, len(pubkeys))
+	for _, pk := range pubkeys {
+		v.trustedFriends[pk] = struct{}{}
+	}
+}
+
+// TrustedFriendRelays unions every trusted friend's advertised outbox
+// relays — ticket 18's second bootstrap-fallback source. Friends' relay
+// lists are already learned and stored in relayLists/registry for ranking
+// purposes elsewhere; this just restricts that existing data to pubkeys
+// known to be accepted friends, so a total-unreachability fallback has
+// somewhere plausible to try beyond the static seed list.
+func (v *NetworkView) TrustedFriendRelays() []Relay {
+	v.mu.RLock()
+	friends := make([]string, 0, len(v.trustedFriends))
+	for pk := range v.trustedFriends {
+		friends = append(friends, pk)
+	}
+	v.mu.RUnlock()
+	sort.Strings(friends) // deterministic order for callers/tests
+	var out []Relay
+	seen := make(map[string]struct{})
+	for _, pk := range friends {
+		for _, r := range v.OutboxRelays(pk) {
+			if _, dup := seen[r.ID]; dup {
+				continue
+			}
+			seen[r.ID] = struct{}{}
+			out = append(out, r)
+		}
+	}
+	return out
 }
 
 // relaysOfType is the shared core of InboxRelays/OutboxRelays.
@@ -853,6 +980,9 @@ func (v *NetworkView) RecordCongestion(n CongestionNotice) bool {
 	if !v.trusted(n.From) {
 		return false
 	}
+	if v.emission != nil && !v.emission.Allow(n.From, KindRelayCongestion, VerdictUnknown, EmissionBudgetCoordinationSignal) {
+		return false
+	}
 	if !n.ExpiresAt.IsZero() && !n.ExpiresAt.After(time.Now()) {
 		return false
 	}
@@ -874,6 +1004,9 @@ func (v *NetworkView) RecordMigration(m RelayMigration) bool {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	if !v.trusted(m.From) {
+		return false
+	}
+	if v.emission != nil && !v.emission.Allow(m.From, KindRelayMigration, VerdictUnknown, EmissionBudgetCoordinationSignal) {
 		return false
 	}
 	v.applyMigrationLocked(m)

@@ -52,6 +52,16 @@ type DmMessage struct {
 	CreatedAt int64
 }
 
+type FlagVote struct {
+	PostID        string
+	LabelerPubkey string
+	Namespace     string
+	Value         string
+	VoterPubkey   string
+	Agree         int64
+	CreatedAt     int64
+}
+
 type FollowEdge struct {
 	Follower  string
 	Followed  string

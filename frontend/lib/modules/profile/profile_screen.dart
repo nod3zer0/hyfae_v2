@@ -1673,16 +1673,52 @@ class _AuthorPostsSection extends ConsumerWidget {
           Padding(
             padding: const EdgeInsets.all(24.0),
             child: Center(
-              child: Text(
-                selectedTag != null
-                    ? l10n.profileNoPostsInTag(selectedTag)
-                    : authorPubkey == null
-                    ? l10n.profileNoPostsYet
-                    : l10n.profileNoPostsFromNode,
-                style: const TextStyle(
-                  color: HyfaeColors.textDim,
-                  fontSize: 12,
-                ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(
+                    selectedTag != null
+                        ? l10n.profileNoPostsInTag(selectedTag)
+                        : authorPubkey == null
+                        ? l10n.profileNoPostsYet
+                        : l10n.profileNoPostsFromNode,
+                    style: const TextStyle(
+                      color: HyfaeColors.textDim,
+                      fontSize: 12,
+                    ),
+                  ),
+                  // The "ask network" affordance (relays-as-trackers
+                  // ticket 21): own profile has nothing to ask the
+                  // network for (it's this device's own authorship), so
+                  // the button only appears for someone else's thin
+                  // profile — the worst-case "relays lost it, ask
+                  // peers" recovery path, user-initiated rather than an
+                  // automatic query on every open.
+                  if (authorPubkey != null && selectedTag == null) ...<Widget>[
+                    const SizedBox(height: 12),
+                    if (posts.networkPending)
+                      Text(
+                        l10n.profileAskingNetwork,
+                        style: const TextStyle(
+                          color: HyfaeColors.textDim,
+                          fontSize: 12,
+                        ),
+                      )
+                    else
+                      TextButton.icon(
+                        onPressed: () => ref
+                            .read(
+                              authorPostsProvider((
+                                author: authorPubkey,
+                                tag: selectedTag,
+                              )).notifier,
+                            )
+                            .askNetwork(),
+                        icon: const Icon(Icons.wifi_find, size: 16),
+                        label: Text(l10n.profileAskNetwork),
+                      ),
+                  ],
+                ],
               ),
             ),
           )

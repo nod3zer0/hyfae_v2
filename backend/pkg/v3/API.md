@@ -62,12 +62,14 @@ _None._
 | Field | Type |
 |---|---|
 | `rootId` | `string` |
+| `askNetwork` | `bool` |
 
 **Response**
 
 | Field | Type |
 |---|---|
 | `comments` | `[]network.Note` |
+| `pending` | `bool` |
 
 ## community
 
@@ -771,6 +773,7 @@ _None._
 |---|---|
 | `posts` | `[]post.PostWithEngagement` |
 | `consultedRelays` | `[]string` |
+| `pending` | `bool` |
 
 ### post.editions
 
@@ -801,6 +804,7 @@ _None._
 | `rank` | `post.FeedRankParams` |
 | `widen` | `bool` |
 | `includeRead` | `bool` |
+| `askNetwork` | `bool` |
 
 **Response**
 
@@ -808,6 +812,7 @@ _None._
 |---|---|
 | `posts` | `[]post.PostWithEngagement` |
 | `consultedRelays` | `[]string` |
+| `pending` | `bool` |
 
 ### post.fetchById
 

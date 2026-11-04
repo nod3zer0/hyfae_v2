@@ -95,7 +95,13 @@ func (c *fakeConn) Subscribe(_ Filter) (<-chan Note, func(), error) {
 
 type fakeDialer struct {
 	transport Transport
-	conn      *fakeConn
+	// conn is Conn, not *fakeConn, so a test can hand it a type that embeds
+	// fakeConn and overrides a method (controlledConn's Publish, in
+	// delivery_queue_test.go) and have the override actually take effect on
+	// every endpoint this dialer answers for — including ticket 18's
+	// bootstrap-fallback endpoints, which a *fakeConn-typed field would
+	// otherwise silently route to the embedded struct's own default method.
+	conn      Conn
 	dialErr   error
 	dialCount atomic.Int32
 }
@@ -302,6 +308,176 @@ func TestPublish_FallbackSkipsUserDisabledRelays(t *testing.T) {
 	err := mgr.Publish(makeNote())
 	assert.NoError(t, err, "nothing left to send to is not an error")
 	assert.Empty(t, conn.publishedSnapshot(), "a fully disabled fallback set sends nothing")
+}
+
+// ─── Ticket 18: total-unreachability fallback ───────────────────────────────
+
+// addressAwareDialer maps each dialed address to its own Conn, keyed by
+// address rather than call order — ticket 18's fallback tests care about
+// which SPECIFIC relay answers which way, not the order dials happen to
+// fan out in.
+type addressAwareDialer struct {
+	transport Transport
+	mu        sync.Mutex
+	byAddr    map[string]Conn
+	dialed    []string
+}
+
+func (d *addressAwareDialer) Transport() Transport { return d.transport }
+func (d *addressAwareDialer) Dial(addr Address) (Conn, error) {
+	d.mu.Lock()
+	d.dialed = append(d.dialed, addr.Addr)
+	d.mu.Unlock()
+	if c, ok := d.byAddr[addr.Addr]; ok {
+		return c, nil
+	}
+	return &fakeConn{}, nil
+}
+
+func (d *addressAwareDialer) dialedAddrs() []string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return append([]string(nil), d.dialed...)
+}
+
+// fakeRefresher records whether ticket 18's recovery hook fired.
+type fakeRefresher struct {
+	mu     sync.Mutex
+	called int
+}
+
+func (f *fakeRefresher) RelayListChanged() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.called++
+}
+
+func (f *fakeRefresher) callCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.called
+}
+
+// TestPublish_TotalUnreachabilityFallsBackToBootstrap is the ticket's
+// headline case: a NON-empty plan (unlike the day-zero empty-plan fallback
+// above) where the only relay in it is unreachable. Unlike an empty plan,
+// this used to just fail outright.
+func TestPublish_TotalUnreachabilityFallsBackToBootstrap(t *testing.T) {
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+	outboxRelay(view, "self", "r1", "wss://r1.test")
+
+	failing := &fakeConn{publishErr: errors.New("relay gone")}
+	succeeding := &fakeConn{}
+	dialer := &addressAwareDialer{
+		transport: TransportWSS,
+		byAddr: map[string]Conn{
+			"wss://r1.test":        failing,
+			DefaultBootstrapRelays[0].Addresses[0].Addr: succeeding,
+		},
+	}
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	mgr.RegisterDialer(dialer)
+
+	refresher := &fakeRefresher{}
+	mgr.SetRelayListRefresher(refresher)
+
+	err := mgr.Publish(makeNote())
+	require.NoError(t, err, "a populated-but-unreachable plan should recover via bootstrap fallback")
+	assert.Len(t, succeeding.publishedSnapshot(), 1, "the bootstrap relay should have carried the note")
+	assert.Empty(t, failing.publishedSnapshot(), "the unreachable relay never got a successful publish")
+	assert.Equal(t, 1, refresher.callCount(), "a successful fallback should trigger recovery exactly once")
+}
+
+// TestPublish_TotalUnreachabilityDoesNotPersistFallbackState confirms the
+// fallback is per-operation only: the node's own relay-list state (what
+// Rendezvous reads for the NEXT publish) must be unchanged by a fallback
+// that happened to work this time, so a transient outage cannot flap the
+// node onto bootstrap relays as its new normal.
+func TestPublish_TotalUnreachabilityDoesNotPersistFallbackState(t *testing.T) {
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+	outboxRelay(view, "self", "r1", "wss://r1.test")
+
+	before := view.OutboxRelays("self")
+
+	dialer := &addressAwareDialer{
+		transport: TransportWSS,
+		byAddr: map[string]Conn{
+			"wss://r1.test": &fakeConn{publishErr: errors.New("relay gone")},
+		},
+	}
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	mgr.RegisterDialer(dialer)
+
+	require.NoError(t, mgr.Publish(makeNote()))
+
+	after := view.OutboxRelays("self")
+	assert.Equal(t, before, after, "self's advertised outbox must be unchanged by a fallback publish")
+}
+
+// TestPublish_TrustedFriendRelayIsASecondFallbackSource confirms a trusted
+// friend's advertised relay is tried alongside the static bootstrap list —
+// not instead of it — when the node's own plan is fully unreachable.
+func TestPublish_TrustedFriendRelayIsASecondFallbackSource(t *testing.T) {
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+	outboxRelay(view, "self", "r1", "wss://r1.test")
+	view.SetRelayList("friend1", []Relay{
+		{ID: "friend-relay", Addresses: []Address{{TransportWSS, "wss://friend.test"}}, Type: RelayOutbox},
+	})
+	view.SetTrustedFriends([]string{"friend1"})
+
+	friendConn := &fakeConn{}
+	// Every bootstrap seed also fails here, so the ONLY way this publish
+	// can succeed is via the trusted friend's relay — proving it is
+	// actually consulted, not just present in the candidate list.
+	byAddr := map[string]Conn{
+		"wss://r1.test":      &fakeConn{publishErr: errors.New("relay gone")},
+		"wss://friend.test": friendConn,
+	}
+	for _, r := range DefaultBootstrapRelays {
+		byAddr[r.Addresses[0].Addr] = &fakeConn{publishErr: errors.New("seed gone too")}
+	}
+	dialer := &addressAwareDialer{transport: TransportWSS, byAddr: byAddr}
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	mgr.RegisterDialer(dialer)
+
+	err := mgr.Publish(makeNote())
+	require.NoError(t, err, "the trusted friend's relay should have carried the note")
+	assert.Len(t, friendConn.publishedSnapshot(), 1)
+}
+
+// TestPublish_PartialSuccessNeverTriesFallback confirms the fallback is
+// only a total-unreachability recovery, not a general retry: a plan where
+// at least one relay already succeeded must never touch bootstrap relays,
+// transient single-relay failures are not what ticket 18 is for.
+func TestPublish_PartialSuccessNeverTriesFallback(t *testing.T) {
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+	view.SetRelayList("self", []Relay{
+		{ID: "r1", Addresses: []Address{{TransportWSS, "wss://r1.test"}}, Type: RelayOutbox},
+		{ID: "r2", Addresses: []Address{{TransportWSS, "wss://r2.test"}}, Type: RelayOutbox},
+	})
+
+	dialer := &addressAwareDialer{
+		transport: TransportWSS,
+		byAddr: map[string]Conn{
+			"wss://r1.test": &fakeConn{publishErr: errors.New("r1 down")},
+			"wss://r2.test": &fakeConn{}, // succeeds
+		},
+	}
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	mgr.RegisterDialer(dialer)
+
+	require.NoError(t, mgr.Publish(makeNote()))
+
+	for _, addr := range dialer.dialedAddrs() {
+		for _, seed := range DefaultBootstrapRelays {
+			assert.NotEqual(t, seed.Addresses[0].Addr, addr,
+				"a plan with a surviving relay must never dial a bootstrap fallback seed")
+		}
+	}
 }
 
 // ─── Subscribe ───────────────────────────────────────────────────────────────

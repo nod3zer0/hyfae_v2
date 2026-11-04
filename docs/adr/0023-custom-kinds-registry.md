@@ -7,7 +7,9 @@ One indexed answer to "which event kinds are Hyfae's own?" The reuse-NIP-by-defa
 | Kind  | Module          | Constant           | What one event is                                    |
 | ----- | --------------- | ------------------ | ---------------------------------------------------- |
 | 8801  | `pkg/v3/rating` | `KindRating`       | One user's quality/agreement judgement of one note.  |
-| 8802  | `pkg/v3/rating` | `KindDispute`      | One user's disagreement with another user's rating.  |
+| 8802  | `pkg/v3/rating` | `KindDispute`      | One user's tag-repair claim that a tag is irrelevant to a post — not a disagreement with another rating. |
+| 8804  | `pkg/v3/rating` | `KindAlias`        | One user's declared alias for a tag — a permanent historical fact, never superseded. |
+| 8805  | `pkg/v3/moderation` | `KindVote`     | One published agree/disagree verdict on one flagger's label (continues rating's 8801-8804 local-signal family). |
 | 8818  | `pkg/v3/wiki`   | `KindRevision`     | One immutable revision of a wiki article (ADR 0016). |
 | 8819  | `pkg/v3/wiki`   | `KindMergeRequest` | One merge proposal against a target article (0016).  |
 | 8820  | `pkg/v3/wiki`   | `KindEndorsement`  | One user's endorsement of a wiki revision (ticket 19 Group B). |
@@ -27,7 +29,6 @@ One indexed answer to "which event kinds are Hyfae's own?" The reuse-NIP-by-defa
 
 | Kind  | Package          | Constant                | What one event is                                  |
 | ----- | ---------------- | ----------------------- | -------------------------------------------------- |
-| 21000 | `pkg/v3/network` | `KindWantList`          | A backfill want-list published to a fulfiller.     |
 | 21001 | `pkg/v3/network` | `KindFulfillmentMarker` | Marks a want-list entry as fulfilled.              |
 | 21002 | `pkg/v3/network` | `KindRelayCongestion`   | Congestion signal between relay-facing peers.      |
 | 21003 | `pkg/v3/network` | `KindHave`              | "For request R I hold these event ids" (NIP-HR phase A response). |
@@ -53,11 +54,12 @@ Reused-but-loaded kinds that belong on the same map even though a NIP owns them:
 | 30005 | — | — (was `community.KindCommunityNote`) | **Retired** (ticket 11): community notes are gone, replaced by attachment-only check votes (kind 8823 above). The number is not reused. |
 | 30006 | `pkg/v3/network` | `KindWatermark` | One author's per-kind publication counters for one ISO week (relay-robustness 06); the d-tag is the ISO week (`2026-W41`). |
 | 30007 | `pkg/v3/post` | `KindContextAttach` | One user's current wiki attachment on one post (ADR 0035); the d-tag is the post id. |
+| 30008 | `pkg/v3/network` | `KindWantList` | A backfill discovery want-list (NIP-HR phase A), moved here from the ephemeral range (relays-as-trackers ticket 12) so a late-arriving fulfiller can read it off the relay instead of needing to be online when it first went out; the d-tag is the request's Handle. A closed want (specific `IDs`) retracts itself once satisfied; an open want (`RefEvents`/`RefPubkeys`/`Query`/broad filters) never does — superseded only by the next sweep's updated want. |
 
 Renumbering note: `KindMergeResponse` shipped as 8821 without a row here and silently collided with `dm.Kind` until 2026-10-22, when it moved to 8824 (the row above). That is what "add a row here, don't write a new ADR per module" is for — the collision was invisible precisely because the table was the only place either module's kind was written down. The same invisibility, minus the collision, was how 21003/21004/21005 sat unlisted since ADR 0015/0017 while the code shipped them; their rows landed 2026-10-25 alongside 21006, found only because reserving the new number meant reading the table against the constants. Reading the table against the constants found it again on 2026-11-01, one ticket later than the last time: `KindReferral` (21007) shipped with relays-as-trackers ticket 02 and reached this ADR only when ticket 04 went looking for a free number. Third time is the argument for the rule being mechanical rather than careful.
 
 The same read, the same day, found a fourth: `KindRelayMigration` (11002) had been in `pkg/v3/network/events.go` since the healer shipped with no row anywhere, and would still be there had 11003 not needed a neighbour. No collision came of it — the replaceable range has room and nothing else in this tree takes a number in it — which is exactly why the omission survived: the table's absence costs nothing until the day someone reserves the number next to it.
 
-Still unlisted, and recorded rather than fixed: the seeder module's own kinds — `pkg/v3/network/p2p/swarm/events.go` ships `KindSeederAnnouncement` (20094), `KindPeerAddress` (10094) and `KindSeedingReport` (30094), none of which appear above. They are excluded from this change because nothing here reads that subsystem, and which class each belongs in (the three span the regular-replaceable, parameterized-replaceable and announcement ranges) is a decision this ticket is not competent to make.
+**Retired** (relays-as-trackers ticket 13): the seeder module's own announcement kinds — `KindSeederAnnouncement` (20094), `KindPeerAddress` (10094) and `KindSeedingReport` (30094), formerly in `pkg/v3/network/p2p/swarm/events.go` — were deleted outright rather than classified. A design review traced all three end to end and found the whole announcement/discovery layer dead in production (no reachable publisher, no reachable subscriber); the swarm's actual Bitswap block-exchange machinery is unaffected and remains live. If swarm-peer-discovery is ever needed again, it should extend the proven kind-11003 `PeerCapability` pattern rather than revive these — numbers not reused.
 
 Future custom kinds: add a row here, don't write a new ADR per module. A kind graduates off this table only if a NIP absorbs it, at which point the module's constant points at the NIP and the row moves to the reused-but-loaded list.

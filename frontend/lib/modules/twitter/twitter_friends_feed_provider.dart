@@ -88,7 +88,7 @@ class AuthorPostsController extends Notifier<TwitterFeedState> {
     return const TwitterFeedState(posts: <Post>[], loading: true);
   }
 
-  Future<void> _fetch() async {
+  Future<void> _fetch({bool askNetwork = false}) async {
     final generation = ++_fetchGeneration;
     try {
       final engine = ref.read(engineProvider);
@@ -121,6 +121,11 @@ class AuthorPostsController extends Notifier<TwitterFeedState> {
             'tag': query.tag!,
           // Viewport-computed page (spec Q13), not a fixed 50.
           'limit': defaultFeedPageSize,
+          // The "ask network" button's own fire (relays-as-trackers
+          // ticket 21): omitted (never true) on an ordinary fetch, so
+          // opening a profile never auto-asks — only an explicit tap
+          // does, via askNetwork() below.
+          if (askNetwork) 'askNetwork': true,
         },
       );
       if (!ref.mounted || generation != _fetchGeneration) return;
@@ -129,7 +134,11 @@ class AuthorPostsController extends Notifier<TwitterFeedState> {
           .map((raw) => PostSerializer.fromJson(
               (raw as Map).cast<String, Object?>()))
           .toList();
-      state = state.copyWith(posts: posts, loading: false);
+      state = state.copyWith(
+        posts: posts,
+        loading: false,
+        networkPending: payload['pending'] as bool? ?? false,
+      );
     } catch (_) {
       // Degrade to an empty section, never a stuck spinner.
       if (ref.mounted && generation == _fetchGeneration) {
@@ -137,6 +146,13 @@ class AuthorPostsController extends Notifier<TwitterFeedState> {
       }
     }
   }
+
+  /// The "ask network" button's action: re-issues the fetch with
+  /// askNetwork set, reaching Backfill.RequestProfile on the backend
+  /// (ticket 21) — the two-phase want-list path, not just the feed's
+  /// own one-shot relay widen. Safe to call repeatedly; the backend
+  /// request is itself idempotent while a prior ask is still pending.
+  Future<void> askNetwork() => _fetch(askNetwork: true);
 }
 
 class TwitterFriendsFeedController extends Notifier<TwitterFeedState> {

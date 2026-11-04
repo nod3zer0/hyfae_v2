@@ -215,6 +215,23 @@ FROM check_votes
 WHERE post_id = ?
 ORDER BY created_at ASC;
 
+-- name: UpsertFlagVote :exec
+INSERT INTO flag_votes (post_id, labeler_pubkey, namespace, value, voter_pubkey, agree, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(post_id, labeler_pubkey, namespace, value, voter_pubkey) DO UPDATE SET
+    agree = excluded.agree,
+    created_at = excluded.created_at
+WHERE excluded.created_at > flag_votes.created_at;
+
+-- Every voter's current verdict on one flag of one post, oldest first -
+-- subjective-logic ticket 14's retroactive voter-accuracy scoring reads
+-- this once the viewer's own vote is among the rows.
+-- name: ListFlagVotesForFlag :many
+SELECT post_id, labeler_pubkey, namespace, value, voter_pubkey, agree, created_at
+FROM flag_votes
+WHERE post_id = ? AND labeler_pubkey = ? AND namespace = ? AND value = ?
+ORDER BY created_at ASC;
+
 
 -- Discovery ring (implicit-endorsement ticket 05): stranger posts
 -- sampled by the bounded cold-start sub, flagged so the ordinary feeds

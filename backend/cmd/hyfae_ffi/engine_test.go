@@ -728,7 +728,7 @@ func TestRendezvousModuleFfiRoundTrip(t *testing.T) {
 		t.Fatalf("queryId = %q, want the tag-range key", bcastPayload.QueryID)
 	}
 
-	// The broadcast must be observable on the wire: a kind-21000 want-list
+	// The broadcast must be observable on the wire: a kind-30008 want-list
 	// for the tag, published through the delivery queue. handleBroadcast
 	// enqueues on its own goroutine (the ack must not block on the wire),
 	// so poll for the note instead of asserting it had already landed.
@@ -746,7 +746,7 @@ func TestRendezvousModuleFfiRoundTrip(t *testing.T) {
 		}
 	}
 	if want == nil {
-		t.Fatal("no kind-21000 want-list for #mycology reached the wire")
+		t.Fatal("no kind-30008 want-list for #mycology reached the wire")
 	}
 }
 

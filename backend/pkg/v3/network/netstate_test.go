@@ -209,10 +209,12 @@ func TestBackfill_PendingIsOrderedAndReadOnly(t *testing.T) {
 	older := time.Now().Add(-3 * time.Minute)
 	newer := time.Now().Add(-time.Minute)
 	b := &Backfill{
-		wanted:          map[string]struct{}{"a": {}, "b": {}},
+		wanted:          map[string]time.Time{"a": older, "b": newer},
 		fetches:         map[string]*fetchState{"h1": {ids: []string{"x"}}},
 		pendingIDs:      map[string]time.Time{"new": newer, "old": older},
 		pendingProfiles: map[string]time.Time{"peer": newer},
+		pendingReplies:  map[string]replyWait{"root1": {requestedAt: newer}},
+		closedWants:     map[string]closedWant{"h1": {dTag: "article-1", author: "alice", requestedAt: older}},
 		now:             time.Now,
 		authorHints: map[string]relayHint{
 			// One live lead and one the reader must not count: the panel
@@ -229,6 +231,10 @@ func TestBackfill_PendingIsOrderedAndReadOnly(t *testing.T) {
 	require.Len(t, first.OnDemandIDs, 2)
 	assert.Equal(t, "old", first.OnDemandIDs[0].ID, "oldest first, so the export reads as a queue")
 	assert.Equal(t, []RequestReadout{{ID: "peer", RequestedAt: newer}}, first.OnDemandProfiles)
+	assert.Equal(t, []RequestReadout{{ID: "root1", RequestedAt: newer}}, first.OnDemandReplies)
+	require.Len(t, first.WantedIDList, 2, "the automatic side is itemized too (ticket 14), not just counted")
+	assert.Equal(t, "a", first.WantedIDList[0].ID, "oldest first, same as the on-demand lists")
+	assert.Equal(t, []RequestReadout{{ID: "article-1", RequestedAt: older}}, first.ClosedDiscoveryWants)
 
 	// Reading clears nothing — a polled screen must not change what the next
 	// sweep chases, which is what separates this from IsPending.
@@ -236,6 +242,38 @@ func TestBackfill_PendingIsOrderedAndReadOnly(t *testing.T) {
 
 	var none *Backfill
 	assert.Equal(t, PendingReadout{}, none.Pending())
+}
+
+func TestBackfill_CancelOnDemandRemovesOnlyTheNamedEntry(t *testing.T) {
+	b := &Backfill{
+		pendingIDs:      map[string]time.Time{"keep": {}, "drop": {}},
+		pendingProfiles: map[string]time.Time{"keep": {}, "drop": {}},
+		pendingReplies:  map[string]replyWait{"keep": {}, "drop": {}},
+	}
+
+	b.CancelOnDemandID("drop")
+	b.CancelOnDemandProfile("drop")
+	b.CancelOnDemandReplies("drop")
+
+	assert.Equal(t, map[string]time.Time{"keep": {}}, b.pendingIDs)
+	assert.Equal(t, map[string]time.Time{"keep": {}}, b.pendingProfiles)
+	assert.Equal(t, map[string]replyWait{"keep": {}}, b.pendingReplies)
+
+	// Cancelling something already gone is a no-op, not a panic — the
+	// screen and the backend can race (satisfied vs. user tapped cancel)
+	// and both outcomes must land safely.
+	assert.NotPanics(t, func() {
+		b.CancelOnDemandID("drop")
+		b.CancelOnDemandProfile("never-existed")
+		b.CancelOnDemandReplies("never-existed")
+	})
+
+	var none *Backfill
+	assert.NotPanics(t, func() {
+		none.CancelOnDemandID("x")
+		none.CancelOnDemandProfile("x")
+		none.CancelOnDemandReplies("x")
+	})
 }
 
 // TestSnapshot_RecordsWhatTheFulfillerDecided is the drift guard the ticket

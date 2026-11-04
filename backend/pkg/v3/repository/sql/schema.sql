@@ -493,6 +493,26 @@ CREATE TABLE IF NOT EXISTS check_votes (
     PRIMARY KEY (post_id, voter_pubkey, target, check_author, attacher, d_tag)
 );
 
+-- One voter's current verdict on one kind:1985 moderation flag
+-- (subjective-logic ticket 14): the flag identified by (post, labeler,
+-- namespace, value). One row per (post, labeler, namespace, value,
+-- voter): a re-vote replaces, guarded on created_at so a stale replay
+-- cannot flip a newer verdict back - check_votes' exact shape. Persisted
+-- (unlike moderation's votes before this ticket, which only ever existed
+-- as a momentary WoT-evidence write) so a later viewer's own vote on the
+-- same flag can retroactively score every other voter's accuracy against
+-- it. FK-less - a vote can arrive before the flag it votes on.
+CREATE TABLE IF NOT EXISTS flag_votes (
+    post_id        TEXT NOT NULL,
+    labeler_pubkey TEXT NOT NULL,
+    namespace      TEXT NOT NULL,
+    value          TEXT NOT NULL,
+    voter_pubkey   TEXT NOT NULL,
+    agree          INTEGER NOT NULL,
+    created_at     INTEGER NOT NULL,
+    PRIMARY KEY (post_id, labeler_pubkey, namespace, value, voter_pubkey)
+);
+
 -- A node's personal wiki library: articles the local user has saved for
 -- later (ticket 19 group A). Article identity is the pair
 -- (author_pubkey, d_tag), matching ADR 0016 - the article, not any single

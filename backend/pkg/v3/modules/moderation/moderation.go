@@ -78,6 +78,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/labels"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/messaging"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 )
@@ -161,6 +162,18 @@ const (
 	// not reputation" rule (ADR 0030), the old voteSkillStep. Half a
 	// flagged-side unit: the verdict's weight belongs on the flagger.
 	voteSkillMass = 0.5
+	// voterAlignmentMass is the testimony one (self-vote, other-vote)
+	// comparison adds to the OTHER voter's own judgment-skill axes —
+	// subjective-logic ticket 14's fix for `voteSkillMass` rewarding
+	// every cast vote equally regardless of whether it was any good. A
+	// match with this node's own eventual verdict on the same flag adds
+	// r-evidence, a mismatch adds w-evidence, re-cut from voteSkillMass's
+	// value rather than sharing it by reference (this codebase's "every
+	// module re-cuts its own constants" convention) — half a
+	// flagged-side unit, the same "verdict weight stays with the
+	// flagger, voters only ever earn or spend a softer currency" shape
+	// voteSkillMass already set.
+	voterAlignmentMass = 0.5
 	// domainBlendWeight is how much the post-tag domain axis pulls the
 	// opinion mix when the tally blends a flagger's general position
 	// with their topical one — whole opinions now, softer than the
@@ -254,6 +267,12 @@ type Moderation struct {
 	notes    repository.NoteRepository
 	friend   repository.FriendshipRepository
 	wotStore repository.WoTRepository
+	// emission is flood-control ticket 01's ingestion-side budget: an
+	// unknown-trust sender flooding labels/votes now costs itself
+	// headroom rather than every subscriber unbounded storage — open-
+	// vocabulary label values in particular let one pubkey concentrate
+	// unbounded rows on one post without this.
+	emission *network.EmissionLimiter
 	// wiki backs the revision-rooted half of the flag lookup (ui-rework
 	// ticket 09's whole-article labels): a wiki revision lives in the
 	// wiki store, never in notes, so a flag against it must be resolved
@@ -343,6 +362,7 @@ func (m *Moderation) Provision(ctx module.Context) error {
 		m.mutes = ctx.Store.Mutes()
 	}
 	m.now = ctx.Now // never nil: NewContext defaults time.Now
+	m.emission = network.NewEmissionLimiter(func() time.Time { return m.now() })
 	m.log = ctx.Log
 	if m.log == nil {
 		// The nil-guard is for a hand-built Context in a test harness, not
@@ -1247,6 +1267,27 @@ func (m *Moderation) applyVote(ctx context.Context, evt nostr.Event, delta wot.E
 		}
 	}
 
+	// Persist the vote itself (subjective-logic ticket 14): before this
+	// ticket a vote only ever existed as the momentary WoT-evidence
+	// write above, never as a queryable fact — there was no way to ask
+	// "what did everyone vote on this flag" later. This is what makes
+	// retroactive voter-accuracy scoring possible.
+	castVote := repository.FlagVote{
+		PostID:        postID,
+		LabelerPubkey: labeler,
+		Namespace:     namespace,
+		Value:         value,
+		VoterPubkey:   evt.PubKey,
+		Agree:         verdict.Agree,
+		CreatedAt:     int64(evt.CreatedAt),
+	}
+	if err := m.notes.SaveFlagVote(ctx, castVote); err != nil {
+		return fmt.Errorf("moderation: save flag vote: %w", err)
+	}
+	if err := m.scoreVoterAlignment(ctx, postID, labeler, namespace, value, postTag, evt.PubKey); err != nil {
+		return err
+	}
+
 	if verdict.Agree {
 		// The label applies for the voter: their own current label row.
 		// A disagree never writes a label — the tally already had it
@@ -1261,6 +1302,100 @@ func (m *Moderation) applyVote(ctx context.Context, evt nostr.Event, delta wot.E
 		}
 		if err := m.notes.SaveLabel(ctx, label); err != nil {
 			return fmt.Errorf("moderation: save agreed label: %w", err)
+		}
+	}
+	return nil
+}
+
+// scoreVoterAlignment is subjective-logic ticket 14's voter-accuracy fix:
+// applyVote's existing skill accrual (voteSkillMass, above) rewards every
+// cast vote equally, agree or disagree alike, with no regard for whether
+// the vote was any good — a voter who always sides with a rival, or
+// always rubber-stamps an ally, earns the identical judgment-skill as a
+// careful one. This scores a voter's accuracy the one way ADR 0030
+// allows: against THIS NODE'S OWN eventual vote on the same flag, never
+// a network-wide majority (rating's "mechanism A" —
+// EndorserAlignmentForTag / alignmentEvidence, endorsements.go — mirrored
+// here on moderation's own axes and constant, not shared by reference).
+//
+// castVoter is whoever's vote just triggered this call (castVoter's own
+// vote is already in the freshly-saved rows ListFlagVotes returns).
+// Two cases, both reachable from the same two call sites applyVote
+// already has (handleVote's own-vote path and the vote subscription's
+// foreign-vote path):
+//
+//   - castVoter is this node itself: this node's own verdict on the flag
+//     either just landed for the first time or just changed. Score every
+//     OTHER currently known voter against it — this is the retroactive
+//     leg: a voter who cast their vote before this node got around to
+//     voting is not exempt, they are scored the moment a comparison
+//     point exists.
+//   - castVoter is someone else: score only that one arrival against
+//     this node's already-cast vote (if any) — every other voter already
+//     on file was scored when their own vote arrived (or will be, the
+//     first case above, once this node votes), so re-scanning the whole
+//     list here would double-count them for a vote they did not just
+//     cast.
+//
+// If this node has not voted on the flag at all, there is no comparison
+// point yet and nothing is scored — scoring against an absent verdict
+// would smuggle in the network-majority mistake ADR 0030 rejects, merely
+// relabeled "this node's opinion."
+func (m *Moderation) scoreVoterAlignment(ctx context.Context, postID, labeler, namespace, value, postTag, castVoter string) error {
+	votes, err := m.notes.ListFlagVotes(ctx, postID, labeler, namespace, value)
+	if err != nil {
+		return fmt.Errorf("moderation: list flag votes: %w", err)
+	}
+	var selfAgree bool
+	selfVoted := false
+	for _, v := range votes {
+		if v.VoterPubkey == m.self {
+			selfAgree, selfVoted = v.Agree, true
+			break
+		}
+	}
+	if !selfVoted {
+		return nil
+	}
+	if castVoter == m.self {
+		for _, v := range votes {
+			if v.VoterPubkey == m.self || v.VoterPubkey == "" {
+				continue
+			}
+			if err := m.applyVoterAlignment(ctx, v.VoterPubkey, value, postTag, v.Agree == selfAgree); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	for _, v := range votes {
+		if v.VoterPubkey != castVoter {
+			continue
+		}
+		return m.applyVoterAlignment(ctx, v.VoterPubkey, value, postTag, v.Agree == selfAgree)
+	}
+	return nil // castVoter's row vanished (shouldn't happen — just saved it)
+}
+
+// applyVoterAlignment writes one matched/mismatched comparison's evidence
+// onto voter's existing flag-family axes — the same three legs
+// adjustFlagTrust's callers already use (overall, value, and the post's
+// topical domain), so a voter's judgment skill is judged the same
+// per-domain way a flagger's trustworthiness already is.
+func (m *Moderation) applyVoterAlignment(ctx context.Context, voter, value, postTag string, matched bool) error {
+	ev := wot.Evidence{W: voterAlignmentMass}
+	if matched {
+		ev = wot.Evidence{R: voterAlignmentMass}
+	}
+	if err := m.adjustFlagTrust(ctx, voter, trustTag, ev); err != nil {
+		return err
+	}
+	if err := m.adjustFlagTrust(ctx, voter, fmt.Sprintf(valueTrustFmt, value), ev); err != nil {
+		return err
+	}
+	if postTag != "" {
+		if err := m.adjustFlagTrust(ctx, voter, tagAxis(postTag), ev); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -1411,14 +1546,13 @@ func (m *Moderation) DetachedTags(ctx context.Context, postID string) map[string
 // node trusts the voter (see applyVote's doc comment for the gate's
 // reasoning).
 //
-// Known, deliberately deferred limitation, the same one carried by
-// every broad-kind ingestion in this substrate (post's kind:1,
-// comment's kind:1111, wiki's kind:8818): no trust/volume gate exists
-// yet — see those modules' own doc comments for why building one here
-// would preempt the project's dedicated WoT/anti-amplification work
-// rather than extend it. The WoT weighting is applied on read
-// (handlePostLabels), never on ingest, so an untrusted flood costs
-// storage but never affects what anyone sees.
+// Both subscriptions are volume-gated on the emitter side (flood-control
+// ticket 01): an unknown-trust sender's labels/votes are capped per
+// EmissionWindow before they're ever stored — open-vocabulary label
+// values in particular could otherwise let one pubkey concentrate
+// unbounded rows on one post. The WoT weighting itself is still applied
+// on read (handlePostLabels), never on ingest — the emission gate bounds
+// how much a stranger can store, not what a trusted viewer sees.
 func (m *Moderation) Subscriptions() []module.Subscription {
 	return []module.Subscription{
 		{
@@ -1427,6 +1561,16 @@ func (m *Moderation) Subscriptions() []module.Subscription {
 				return nostr.Filter{Kinds: []int{KindLabel}}
 			},
 			Handle: func(ctx module.Context, evt *nostr.Event) error {
+				if m.emission != nil && m.wotStore != nil {
+					engine, err := wot.Rehydrate(ctx, m.wotStore)
+					if err != nil {
+						return err
+					}
+					score, _, known := engine.GetOpinion("", evt.PubKey)
+					if !m.emission.Allow(evt.PubKey, int(evt.Kind), network.ClassifyTrust(score, known), network.EmissionBudgetSocialSignal) {
+						return nil // over budget: an open-vocabulary label value must not let one pubkey concentrate unbounded rows on one post
+					}
+				}
 				// Block-and-report ticket 02's routing: a p-targeted
 				// label is a person label (person_labels); an
 				// e-targeted one is a post label (post_labels). Parse
@@ -1454,6 +1598,16 @@ func (m *Moderation) Subscriptions() []module.Subscription {
 				// the echo back here would double-count the step.
 				if evt.PubKey == m.self {
 					return nil
+				}
+				if m.emission != nil && m.wotStore != nil {
+					voteEngine, err := wot.Rehydrate(ctx, m.wotStore)
+					if err != nil {
+						return err
+					}
+					score, _, known := voteEngine.GetOpinion("", evt.PubKey)
+					if !m.emission.Allow(evt.PubKey, int(evt.Kind), network.ClassifyTrust(score, known), network.EmissionBudgetSocialSignal) {
+						return nil // over budget
+					}
 				}
 				// A quarantined key's vouching is frozen, ADR 0041: a vote
 				// from a key this viewer has flagged accrues nothing, while

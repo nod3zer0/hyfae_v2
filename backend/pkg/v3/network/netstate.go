@@ -99,6 +99,19 @@ type PendingReadout struct {
 	// snapshot's TakenAt is the age.
 	OnDemandIDs      []RequestReadout `json:"onDemandIds,omitempty"`
 	OnDemandProfiles []RequestReadout `json:"onDemandProfiles,omitempty"`
+	// OnDemandReplies is RequestReplies' on-demand bookkeeping (ticket
+	// 21) — a thread the user explicitly asked the network for replies
+	// to, and how long ago.
+	OnDemandReplies []RequestReadout `json:"onDemandReplies,omitempty"`
+	// WantedIDList and ClosedDiscoveryWants are the automatic/background
+	// side's itemized form of WantedIDs above (relays-as-trackers ticket
+	// 14) — ids the sweep learned about via Have and still lacks, and
+	// outstanding closed discovery wants (today: wiki saved-article gaps,
+	// ticket 19) by d-tag. Read-only in the UI: there is no cancel for
+	// these, since the gap each one chases is a real local absence the
+	// next sweep just re-detects regardless.
+	WantedIDList         []RequestReadout `json:"wantedIdList,omitempty"`
+	ClosedDiscoveryWants []RequestReadout `json:"closedDiscoveryWants,omitempty"`
 }
 
 // RequestReadout is one on-demand request: what is being chased and since when.
