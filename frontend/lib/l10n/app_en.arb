@@ -558,6 +558,15 @@
   "@postActionRate": {
     "description": "Post-card action button that opens the inline rating compass."
   },
+  "postActionRateCount": "{count, plural, =1{Rate (1 rater)} other{Rate ({count} raters)}}",
+  "@postActionRateCount": {
+    "description": "Rate action with the number of rater rows this node has seen on the post (its numRaters). Zero or unknown renders the bare postActionRate instead — absence, not a zero. Kept a single plural (never string + number glued in code) so Czech's one/few/many/other forms stay reachable.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "postActionThread": "Thread ({count})",
   "@postActionThread": {
     "description": "Post-card action button that opens the post's thread, with its reply count.",
@@ -710,26 +719,53 @@
       }
     }
   },
-  "trustBreakdownBothCertain": "Under #{tag}, your own ratings and reported voices together give {score}.",
+  "trustBreakdownBothCertain": "Under #{tag}, your own ratings and reported voices together give {score} / 5 (raw cell: {raw}).",
   "@trustBreakdownBothCertain": {
-    "description": "Sentence above the trust-breakdown map when both sides speak and the pot is thick enough to read as settled.",
+    "description": "Sentence above the trust-breakdown map when both sides speak and the pot is thick enough to read as settled. The /5 figure is primary (the card chip's scale); the raw fused cell rides as the parenthetical bridge between the two scales.",
     "placeholders": {
       "tag": {
         "type": "String"
       },
       "score": {
+        "type": "String"
+      },
+      "raw": {
         "type": "String"
       }
     }
   },
-  "trustBreakdownBothUncertain": "Under #{tag}, your own ratings and reported voices together give {score} - still uncertain, the pot is thin.",
+  "trustBreakdownBothUncertain": "Under #{tag}, your own ratings and reported voices together give {score} / 5 (raw cell: {raw}) - still uncertain, the pot is thin.",
   "@trustBreakdownBothUncertain": {
-    "description": "Sentence above the trust-breakdown map when both sides speak but the fused uncertainty is still high.",
+    "description": "Sentence above the trust-breakdown map when both sides speak but the fused uncertainty is still high. Same /5-primary, raw-parenthetical convention as trustBreakdownBothCertain.",
     "placeholders": {
       "tag": {
         "type": "String"
       },
       "score": {
+        "type": "String"
+      },
+      "raw": {
+        "type": "String"
+      }
+    }
+  },
+  "trustBreakdownPeerRow": "you trust {trust} - says {verdict}",
+  "@trustBreakdownPeerRow": {
+    "description": "Caption on a peer node in the trust-breakdown map: the viewer's trust in that peer and the verdict the peer's reported evidence carries, both on the /5 card-chip scale.",
+    "placeholders": {
+      "trust": {
+        "type": "String"
+      },
+      "verdict": {
+        "type": "String"
+      }
+    }
+  },
+  "trustBreakdownPeerShare": "{share} counted",
+  "@trustBreakdownPeerShare": {
+    "description": "Caption on a peer node in the trust-breakdown map: how much of the peer's reported evidence mass the viewer's trust projection let into the fused score.",
+    "placeholders": {
+      "share": {
         "type": "String"
       }
     }
@@ -749,6 +785,10 @@
   "trustBreakdownLegendTooltip": "How to read the map",
   "@trustBreakdownLegendTooltip": {
     "description": "Tooltip of the trust-breakdown sheet's legend button."
+  },
+  "trustBreakdownLegendFormula": "A voice's reported evidence R+W is projected by your trust in it; the counted share is what reached the score. Scores print on the card's /5 scale, with the raw fused cell underneath.",
+  "@trustBreakdownLegendFormula": {
+    "description": "Formula line at the foot of the trust-breakdown legend: the projection rule behind each peer node's 'counted' caption and the /5-vs-raw scale bridge."
   },
   "trustBreakdownLegendTitle": "Reading the map",
   "@trustBreakdownLegendTitle": {
@@ -1611,6 +1651,22 @@
     "description": "Title of the own-profile tile that opens the network map screen (network-map-v2): the graph of everyone the node knows and their relays."
   },
   "networkMapTitle": "Network map",
+  "networkMapViewMap": "Map",
+  "@networkMapViewMap": {
+    "description": "Segment of the network map's view switch that shows the graph canvas."
+  },
+  "networkMapViewExpertise": "Expertise",
+  "@networkMapViewExpertise": {
+    "description": "Segment of the network map's view switch that shows the people-by-tags expertise matrix."
+  },
+  "expertiseMatrixPersonColumn": "person",
+  "@expertiseMatrixPersonColumn": {
+    "description": "Header of the expertise matrix's first column (the row header each person's name sits under)."
+  },
+  "expertiseMatrixEmpty": "No per-tag trust to chart yet - once you trust someone under a tag, the matrix fills in.",
+  "@expertiseMatrixEmpty": {
+    "description": "Empty state of the expertise matrix: no person carries any per-tag trust, so there is no shape to draw (absence, never zeros)."
+  },
   "@networkMapTitle": {
     "description": "AppBar title of the network map screen."
   },
@@ -3967,6 +4023,14 @@
   "profileAuthorActionsTooltip": "Author actions",
   "@profileAuthorActionsTooltip": {
     "description": "Tooltip of the overflow (kebab) icon on another user's profile, opening the sheet with the rare consequential actions: mute/unmute and report."
+  },
+  "radarLegendNetworkTrust": "your network",
+  "@radarLegendNetworkTrust": {
+    "description": "Legend word beside the solid polygon on the trust radar: the network's fused trust, the same figure the axes print."
+  },
+  "radarLegendOwnQuality": "your ratings",
+  "@radarLegendOwnQuality": {
+    "description": "Legend word beside the dashed quiet polygon on the trust radar: the viewer's own average quality ratings under each tag, the other input the chart shows."
   },
   "profileTagChipCount": "{count, plural, =1{{count} rated} other{{count} rated}}",
   "@profileTagChipCount": {

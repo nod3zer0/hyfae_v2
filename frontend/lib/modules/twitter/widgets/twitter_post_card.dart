@@ -255,6 +255,13 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
 
   int get _groupRepostCount => _countOverGroup((Post m) => m.repostCount);
 
+  /// How many rater rows this node has seen on the post (the wire's
+  /// numRaters, parsed into Post.likeCount) — the popularity deck other
+  /// networks keep next to the action. Like the other counters it sums
+  /// over the edition group: ratings belong to the thought, not the
+  /// translation.
+  int get _groupRaterCount => _countOverGroup((Post m) => m.likeCount);
+
   /// The trust badge a grouped card renders: the rater-weighted mean
   /// of the members' quality means (the same 0-5 scale the feed row's
   /// wotScore uses), null when NO member has any rating — unrated is
@@ -1009,10 +1016,14 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                 spacing: 12,
                 runSpacing: 2,
                 children: <Widget>[
-                  // Rate button (opens the compass)
+                  // Rate button (opens the compass); the count is how
+                  // many rater rows this node has seen — recreated bare
+                  // when unrated, like the repost count's zero absence.
                   ActionButton(
                     icon: Icons.tune,
-                    label: l10n.postActionRate,
+                    label: _groupRaterCount > 0
+                        ? l10n.postActionRateCount(_groupRaterCount)
+                        : l10n.postActionRate,
                     onPressed: toggleRatingPanel,
                   ),
                   // Thread (was "Reply") — always visible, opens/retargets the thread

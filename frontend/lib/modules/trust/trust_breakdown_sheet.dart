@@ -210,12 +210,15 @@ class _BreakdownSentence extends StatelessWidget {
       );
     }
     // Both halves speak - the map picture carries it; the score badge
-    // gets the uncertainty WORD, never a color alone.
-    final String score = data.fusedP.toStringAsFixed(2);
+    // gets the uncertainty WORD, never a color alone. The sentence
+    // prints the /5 figure the card chip shows first, then the raw
+    // cell as the bridge between the two scales (ticket 09 finding 5).
+    final String score5 = (data.fusedP * 5).toStringAsFixed(1);
+    final String raw = data.fusedP.toStringAsFixed(2);
     return Text(
       data.fusedU >= 0.5
-          ? l10n.trustBreakdownBothUncertain(tag, score)
-          : l10n.trustBreakdownBothCertain(tag, score),
+          ? l10n.trustBreakdownBothUncertain(tag, score5, raw)
+          : l10n.trustBreakdownBothCertain(tag, score5, raw),
       style: HyfaeText.bodySmall,
     );
   }
@@ -253,6 +256,29 @@ class _BreakdownError extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The verdict a peer leg reported, on the /5 scale the card chips
+/// read: the opinion of its reported evidence row,
+/// P = (R + 1) / (R + W + 2) - the same fusion the author node fuses.
+String _reportedScore5(TrustBreakdownPeer peer) {
+  final double reportedMass = peer.reportedR + peer.reportedW;
+  final double p = (peer.reportedR + 1) / (reportedMass + 2);
+  return (p * 5).toStringAsFixed(1);
+}
+
+/// How much of this leg's reported mass the projection counted, as a
+/// localized percent - nothing rendered when the leg reported NOTHING
+/// (a zero share of a number that never existed would be a lie).
+Widget _countedShareCaption(AppLocalizations l10n, TrustBreakdownPeer peer) {
+  final double reportedMass = peer.reportedR + peer.reportedW;
+  if (reportedMass <= 0) return const SizedBox.shrink();
+  final int percent = (peer.discountedMass / reportedMass * 100).round();
+  return Text(
+    l10n.trustBreakdownPeerShare('$percent%'),
+    textAlign: TextAlign.center,
+    style: HyfaeText.caption.copyWith(color: HyfaeTokens.textSecondary),
+  );
 }
 
 /// Edge paint constants shared by the graph and its legend - one
@@ -306,7 +332,15 @@ class _FanInGraphState extends ConsumerState<_FanInGraph> {
   // form, an avatar image arriving) can ever trigger that wipe - and
   // the layout algorithm gets deterministic extents to space against.
   static const Size _youNodeExtent = Size(104, 44);
-  static const Size _peerNodeExtent = Size(140, 96);
+  // The peer node grew its input captions (ticket 09: trust, reported
+  // verdict, counted share) - the fixed extent covers them with slack
+  // for a two-line wrap, because the graphview wipe rule above makes
+  // ANY overflow a relayout nobody wants.
+  // Taller than plain name+avatar since ticket 09: every reporter
+  // node carries its two input captions (trust / reported / counted),
+  // and the tight fixed extent must cover the caption row's wrapped
+  // second line or the column overflows its relayout boundary.
+  static const Size _peerNodeExtent = Size(148, 172);
   static const Size _authorNodeExtent = Size(148, 122);
 
   @override
@@ -643,6 +677,23 @@ class _PeerNode extends ConsumerWidget {
                           semanticLabel: l10n.networkMapLegendFriendRow,
                         ),
                       ],
+                      // The leg's INPUT numbers (ticket 09 finding 6):
+                      // the trust your end of the edge carries, the
+                      // verdict the peer reported, and how much of it
+                      // the projection counted. Words and figures, all
+                      // on the /5 scale the card chip reads.
+                      const SizedBox(height: 3),
+                      Text(
+                        l10n.trustBreakdownPeerRow(
+                          (peer.trustP * 5).toStringAsFixed(1),
+                          _reportedScore5(peer),
+                        ),
+                        textAlign: TextAlign.center,
+                        style: HyfaeText.caption.copyWith(
+                          color: HyfaeTokens.textSecondary,
+                        ),
+                      ),
+                      _countedShareCaption(l10n, peer),
                     ],
                   ),
                 ),
@@ -696,8 +747,11 @@ class _AuthorNode extends StatelessWidget {
                 style: HyfaeText.label,
               ),
               const SizedBox(height: 4),
+              // The /5 figure - the same scale every card chip reads,
+              // so the map's answer matches the number that opened it
+              // (ticket 09 finding 5).
               Text(
-                data.fusedP.toStringAsFixed(2),
+                '${(data.fusedP * 5).toStringAsFixed(1)} / 5',
                 style: HyfaeText.title.copyWith(color: HyfaeColors.accent),
               ),
               if (data.fusedU >= 0.5)
@@ -802,6 +856,17 @@ class _TrustBreakdownLegendSheet extends StatelessWidget {
                 color: HyfaeColors.amber,
               ),
               l10n.networkMapLegendFriendRow,
+            ),
+            // The counting rule the node captions read from - one
+            // sentence, no swatch needed (ticket 09 finding 6).
+            Padding(
+              padding: const EdgeInsets.only(top: HyfaeTokens.space2),
+              child: Text(
+                l10n.trustBreakdownLegendFormula,
+                style: HyfaeText.caption.copyWith(
+                  color: HyfaeTokens.textSecondary,
+                ),
+              ),
             ),
           ],
         ),

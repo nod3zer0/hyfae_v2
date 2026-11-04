@@ -81,9 +81,10 @@ void main() {
         reason: 'peers-only is a sentence, never a fabricated own voice',
       );
       expect(
-        find.text('0.55'),
+        find.text('2.8 / 5'),
         findsOneWidget,
-        reason: 'the fused number the card shows',
+        reason:
+            'the author badge reads the fused number on the card chip\'s /5 scale, never the raw 0.55 cell',
       );
       expect(
         find.text('Faye'),
@@ -148,9 +149,10 @@ void main() {
     );
     expect(
       find.textContaining(
-        'your own ratings and reported voices together give 0.81',
+        'your own ratings and reported voices together give 4.1 / 5 (raw cell: 0.81)',
       ),
       findsOneWidget,
+      reason: 'the /5 figure leads; the raw cell bridges the two scales',
     );
     expect(find.text('uncertain'), findsNothing);
   });
@@ -182,7 +184,11 @@ void main() {
         'fusedU': 0.87,
       },
     );
-    expect(find.text('0.56'), findsOneWidget);
+    expect(
+      find.text('2.8 / 5'),
+      findsOneWidget,
+      reason: 'the fused 0.565 reads on the /5 scale on the author badge',
+    );
     expect(
       find.text('uncertain'),
       findsAtLeastNWidgets(1),
@@ -211,6 +217,22 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('0.00'), findsNothing);
+  });
+
+  testWidgets('a peer node prints its input numbers and the counted share', (
+    WidgetTester tester,
+  ) async {
+    await _pumpSheet(tester, breakdownTag: _peersOnlyTag());
+    expect(
+      find.text('you trust 4.0 - says 4.0'),
+      findsOneWidget,
+      reason: 'trustP and the reported opinion both read on the /5 scale',
+    );
+    expect(
+      find.text('80% counted'),
+      findsOneWidget,
+      reason: '2.4 of the 3 reported evidence mass reached the score',
+    );
   });
 
   testWidgets('own-only reads its own sentence', (WidgetTester tester) async {
@@ -246,6 +268,11 @@ void main() {
       find.textContaining('the weight you give this person'),
       findsOneWidget,
       reason: 'the legend explains edge width, in words',
+    );
+    expect(
+      find.textContaining('the counted share is what reached the score'),
+      findsOneWidget,
+      reason: 'the legend carries the projection formula the node captions use',
     );
   });
 

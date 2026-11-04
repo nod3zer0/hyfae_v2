@@ -7,6 +7,7 @@ import 'package:graphview/GraphView.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../../shared/theme/app_theme.dart';
+import 'network_expertise_matrix.dart';
 import 'network_graph_provider.dart';
 import 'network_map_filter.dart';
 import 'network_map_filter_sheet.dart';
@@ -39,14 +40,24 @@ import 'profile_screen.dart';
 /// bug report can carry about an error nobody anticipated.
 String networkMapErrorCopy(AppLocalizations l10n, Object error) =>
     error is TimeoutException
-        ? l10n.networkMapLoadTimedOut
-        : l10n.networkMapLoadFailed(error.toString());
+    ? l10n.networkMapLoadTimedOut
+    : l10n.networkMapLoadFailed(error.toString());
 
-class NetworkMapScreen extends ConsumerWidget {
+class NetworkMapScreen extends ConsumerStatefulWidget {
   const NetworkMapScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<NetworkMapScreen> createState() => _NetworkMapScreenState();
+}
+
+class _NetworkMapScreenState extends ConsumerState<NetworkMapScreen> {
+  /// Map / Expertise: two views of the SAME filter-sliced graph
+  /// (ticket 09 finding 7) - the switch changes the body, never the
+  /// data, so the filter keeps meaning what the reader set it to mean.
+  bool _showMatrix = false;
+
+  @override
+  Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
     // The filtered view, not the raw read: the sheet's axes slice the
     // loaded graph without a refetch (network-map-v2 ticket 03).
@@ -144,7 +155,45 @@ class NetworkMapScreen extends ConsumerWidget {
         graphAsync.hasValue &&
         !(graphAsync.value?.isEmpty ?? true) &&
         !graphAsync.isRefreshing;
-    if (!graphVisible) {
+    if (_showMatrix) {
+      // The matrix is scrollable in every state (its empty/error
+      // branches are ListViews by construction), so pull-to-refresh
+      // wraps it safely - the graph's InteractiveViewer-drag reason
+      // not to reverse does not apply here.
+      body = RefreshIndicator(
+        color: HyfaeColors.accent,
+        onRefresh: () => ref.read(networkGraphProvider.notifier).refresh(),
+        child: graphAsync.when(
+          loading: () => ListView(
+            children: const <Widget>[
+              SizedBox(height: 120),
+              Center(
+                child: CircularProgressIndicator(color: HyfaeColors.accent),
+              ),
+            ],
+          ),
+          error: (Object error, StackTrace stackTrace) => ListView(
+            children: <Widget>[
+              const SizedBox(height: 120),
+              const Icon(Icons.cloud_off, color: HyfaeColors.red, size: 36),
+              const SizedBox(height: 12),
+              Center(
+                child: Text(
+                  networkMapErrorCopy(l10n, error),
+                  // Same red-words defect-class rule as the map branch:
+                  // the icon carries the hue, the sentence that says the
+                  // load FAILED stays on the readable tier.
+                  style: HyfaeText.body,
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ],
+          ),
+          data: (NetworkGraph graph) =>
+              NetworkExpertiseMatrix(people: graph.people),
+        ),
+      );
+    } else if (!graphVisible) {
       body = RefreshIndicator(
         color: HyfaeColors.accent,
         onRefresh: () => ref.read(networkGraphProvider.notifier).refresh(),
@@ -155,6 +204,30 @@ class NetworkMapScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         title: Text(l10n.networkMapTitle),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(52),
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: HyfaeTokens.space2),
+            child: SegmentedButton<bool>(
+              segments: <ButtonSegment<bool>>[
+                ButtonSegment<bool>(
+                  value: false,
+                  icon: const Icon(Icons.hub_outlined),
+                  label: Text(l10n.networkMapViewMap),
+                ),
+                ButtonSegment<bool>(
+                  value: true,
+                  icon: const Icon(Icons.grid_on),
+                  label: Text(l10n.networkMapViewExpertise),
+                ),
+              ],
+              selected: <bool>{_showMatrix},
+              onSelectionChanged: (Set<bool> selected) {
+                setState(() => _showMatrix = selected.first);
+              },
+            ),
+          ),
+        ),
         actions: <Widget>[
           // The legend (the action-priority pass, after the harness
           // first photographed the map): trust tints, three glyph

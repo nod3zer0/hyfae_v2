@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show PathMetric;
 
 import 'package:flutter/material.dart';
 
@@ -9,6 +10,7 @@ class RadarAxis {
   const RadarAxis({
     required this.label,
     required this.value,
+    this.quietValue,
     this.peersCaption,
   });
 
@@ -17,6 +19,15 @@ class RadarAxis {
   /// 0..1. Trust scores are already in that range — no rescale here, so
   /// a 0.8 spoke means exactly what the backend computed.
   final double value;
+
+  /// The axis' second reading on the same 0..1 scale - on the profile
+  /// radar the viewer's own average quality, drawn as the quiet dashed
+  /// polygon against the network's fused one (ticket 09: the chart
+  /// shows WHICH numbers fed it, and this is the other half). Null on
+  /// an axis the viewer never rated draws that spoke of the quiet
+  /// polygon at zero, which is also honest: zero own evidence is what
+  /// it means.
+  final double? quietValue;
 
   /// How many reports back the axis, as finished text ("3 friends"),
   /// rendered as a small caption so "averaged over N friends" is visible,
@@ -42,12 +53,32 @@ class RadarAxis {
 /// or a line) — the caller decides whether that's worth showing; the
 /// chart itself never fabricates axes.
 class RadarChart extends StatelessWidget {
-  const RadarChart({super.key, required this.axes, this.maxSize = 320});
+  const RadarChart({
+    super.key,
+    required this.axes,
+    this.maxSize = 320,
+    this.valueLegend,
+    this.quietLegend,
+  });
 
   final List<RadarAxis> axes;
 
   /// The cap on the square canvas, not its size — see [build].
   final double maxSize;
+
+  /// Finished legend words for the solid (values) and quiet polygons,
+  /// localized by the caller (the painter-can't-localize rule from
+  /// [RadarAxis.peersCaption] applies here too, and the legend is a
+  /// widget, so it COULD localize - the call stays with one rule). Both
+  /// must be set for the legend to draw, and it only draws when at
+  /// least one axis carries a quiet value.
+  final String? valueLegend;
+  final String? quietLegend;
+
+  bool get quietLegendVisible =>
+      valueLegend != null &&
+      quietLegend != null &&
+      axes.any((RadarAxis a) => a.quietValue != null);
 
   @override
   Widget build(BuildContext context) {
@@ -99,10 +130,98 @@ class RadarChart extends StatelessWidget {
           axes: axes,
           width: math.min(maxSize, available),
         );
-        return CustomPaint(size: painter.canvasSize, painter: painter);
+        final Widget canvas = CustomPaint(
+          size: painter.canvasSize,
+          painter: painter,
+        );
+        // No quiet polygon drawn, no legend - the swatch would explain
+        // a line that is not there. The strings arrive finished (see
+        // [RadarAxis.peersCaption] for why the l10n work is the
+        // caller's), the swatches use the SAME paint constants the
+        // canvas drew with.
+        if (!quietLegendVisible) return canvas;
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            canvas,
+            const SizedBox(height: HyfaeTokens.space2),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                _LegendSwatch(color: HyfaeColors.accent, label: valueLegend!),
+                const SizedBox(width: HyfaeTokens.space4),
+                _LegendSwatch(
+                  color: HyfaeColors.accentDim,
+                  dashed: true,
+                  label: quietLegend!,
+                ),
+              ],
+            ),
+          ],
+        );
       },
     );
   }
+}
+
+/// One legend entry: a 24px line sample (solid, or dashed the way the
+/// quiet polygon is) in the SAME color the canvas painted, beside the
+/// caller-finished word it explains.
+class _LegendSwatch extends StatelessWidget {
+  const _LegendSwatch({
+    required this.color,
+    required this.label,
+    this.dashed = false,
+  });
+
+  final Color color;
+  final String label;
+  final bool dashed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        SizedBox(
+          width: 24,
+          height: 12,
+          child: CustomPaint(painter: _LegendLinePainter(color, dashed)),
+        ),
+        const SizedBox(width: HyfaeTokens.space1),
+        Text(label, style: HyfaeText.caption),
+      ],
+    );
+  }
+}
+
+class _LegendLinePainter extends CustomPainter {
+  const _LegendLinePainter(this.color, this.dashed);
+
+  final Color color;
+  final bool dashed;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Paint p = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5
+      ..color = color;
+    const double y = 6;
+    if (!dashed) {
+      canvas.drawLine(const Offset(0, y), Offset(size.width, y), p);
+      return;
+    }
+    double x = 0;
+    while (x < size.width) {
+      canvas.drawLine(Offset(x, y), Offset(x + 4, y), p);
+      x += 7;
+    }
+  }
+
+  @override
+  bool shouldRepaint(_LegendLinePainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.dashed != dashed;
 }
 
 class _RadarPainter extends CustomPainter {
@@ -280,6 +399,44 @@ class _RadarPainter extends CustomPainter {
       ..color = HyfaeColors.accent;
     canvas.drawPath(poly, stroke);
 
+    // The quiet polygon: the same spokes read through the viewer's own
+    // quality instead of the network's fused trust (ticket 09's "which
+    // numbers fed this"). DASHED so it can never be mistaken for the
+    // fused one at a glance, no fill so the two polygons never fight
+    // for the card. An axis the viewer never rated sits at zero - the
+    // honest reading of "no own evidence" - and when NO axis carries a
+    // quiet value the polygon is skipped first so the canvas does not
+    // claim a shape it does not have.
+    if (axes.any((RadarAxis a) => a.quietValue != null)) {
+      final Path quiet = Path();
+      for (int i = 0; i < n; i++) {
+        final double angle = -math.pi / 2 + (2 * math.pi * i / n);
+        final double r = radius * (axes[i].quietValue ?? 0).clamp(0.0, 1.0);
+        final Offset p = Offset(
+          center.dx + r * math.cos(angle),
+          center.dy + r * math.sin(angle),
+        );
+        i == 0 ? quiet.moveTo(p.dx, p.dy) : quiet.lineTo(p.dx, p.dy);
+      }
+      if (n >= 3) quiet.close();
+      final Paint quietStroke = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5
+        ..color = HyfaeColors.accentDim;
+      // Stroke-only, hand-dashed along the closed border (4px on, 3px
+      // off, matching the legend swatch): a custom painter carries no
+      // dash-effect dependency, and a second filled face over the value
+      // polygon would turn the pair into a war of two alpha washes.
+      for (final PathMetric m in quiet.computeMetrics()) {
+        double d = 0;
+        while (d < m.length) {
+          final double end = math.min(d + 4, m.length);
+          canvas.drawPath(m.extractPath(d, end), quietStroke);
+          d = end + 3;
+        }
+      }
+    }
+
     // Labels paint LAST — the compass legend's rule. They normally land
     // outside the polygon, but that is a consequence of the geometry rather
     // than a promise: at the radius floor, or with a value of 1.0 driving a
@@ -307,6 +464,11 @@ class _RadarPainter extends CustomPainter {
       oldDelegate.width != width ||
       oldDelegate.axes.length != axes.length ||
       oldDelegate.axes.any(
-        (a) => !axes.any((b) => b.label == a.label && b.value == a.value),
+        (a) => !axes.any(
+          (b) =>
+              b.label == a.label &&
+              b.value == a.value &&
+              b.quietValue == a.quietValue,
+        ),
       );
 }

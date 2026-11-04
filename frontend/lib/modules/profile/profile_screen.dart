@@ -113,10 +113,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
             IconButton(
               icon: const Icon(Icons.more_vert),
               tooltip: l10n.profileAuthorActionsTooltip,
-              onPressed: () => _AuthorActionsSheet.show(
-                context,
-                authorPubkey: authorPubkey,
-              ),
+              onPressed: () =>
+                  _AuthorActionsSheet.show(context, authorPubkey: authorPubkey),
             ),
           IconButton(
             icon: const Icon(Icons.settings_outlined),
@@ -1351,10 +1349,23 @@ class _ReputationTabState extends ConsumerState<_ReputationTab> {
               axisOf: (List<ExpertiseView> rows) => <RadarAxis>[
                 for (final row in rows)
                   if (row.trust != null)
-                    RadarAxis(label: row.tag, value: row.trust!),
+                    RadarAxis(
+                      label: row.tag,
+                      value: row.trust!,
+                      // The quiet polygon is the OTHER number behind the
+                      // spoke: this viewer's own average quality under
+                      // the tag, distinct from the network's fused one
+                      // (ticket 09: the chart shows WHICH inputs fed it).
+                      quietValue: row.count > 0 ? row.avgQuality : null,
+                      peersCaption: row.count > 0
+                          ? l10n.profileTagChipCount(row.count)
+                          : null,
+                    ),
               ],
               title: l10n.profileTrustInAuthorTitle,
               subtitle: l10n.profileTrustInAuthorSubtitle,
+              valueLegend: l10n.radarLegendNetworkTrust,
+              quietLegend: l10n.radarLegendOwnQuality,
             ),
             const SizedBox(height: 24),
             // Viewer-relative expertise (ui-rework ticket 11, Q7): how
@@ -1913,6 +1924,8 @@ class _TrustRadarCard<T> extends ConsumerWidget {
     required this.axisOf,
     required this.title,
     required this.subtitle,
+    this.valueLegend,
+    this.quietLegend,
   });
 
   /// How to read this card's provider instance from [WidgetRef] —
@@ -1923,6 +1936,12 @@ class _TrustRadarCard<T> extends ConsumerWidget {
   final List<RadarAxis> Function(T rows) axisOf;
   final String title;
   final String subtitle;
+
+  /// Finished legend words for the radar's two polygons, passed through
+  /// to [RadarChart]; null wherever the caller has no quiet series (the
+  /// legend then draws nothing, and the radar expects none either).
+  final String? valueLegend;
+  final String? quietLegend;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1962,7 +1981,13 @@ class _TrustRadarCard<T> extends ConsumerWidget {
                 ),
               ),
               const SizedBox(height: 16),
-              Center(child: RadarChart(axes: axes)),
+              Center(
+                child: RadarChart(
+                  axes: axes,
+                  valueLegend: valueLegend,
+                  quietLegend: quietLegend,
+                ),
+              ),
             ],
           ),
         );
