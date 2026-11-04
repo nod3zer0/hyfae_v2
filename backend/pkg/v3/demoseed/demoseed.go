@@ -126,6 +126,9 @@ func Seed(ctx context.Context, opts Options) (Result, error) {
 	if err := drainTrustShares(ctx, demo, expectShareSenders(cast)); err != nil {
 		return Result{}, err
 	}
+	if err := drainProfiles(ctx, demo, cast); err != nil {
+		return Result{}, err
+	}
 
 	counters, err := collectCounters(ctx, cast, demo)
 	if err != nil {
@@ -166,6 +169,52 @@ func drainTrustShares(ctx context.Context, demo *persona, senders []string) erro
 		}
 		if time.Now().After(deadline) {
 			return fmt.Errorf("demoseed: trust shares never arrived from: %s", strings.Join(missing, ", "))
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(5 * time.Millisecond):
+		}
+	}
+}
+
+// drainProfiles waits until the demo store holds a name for every cast
+// member, bounded by a hard deadline. profile.set saves the AUTHOR's
+// own row synchronously but signs and publishes the kind-0 event on a
+// goroutine (profile.go's enqueue-not-send rule), so a peer's ingest -
+// where the demo learns the names - is real-but-async, and reading the
+// demo store cold after the batches could beat it. Same settle-window
+// discipline as drainTrustShares: genuine wait, never a hang. With no
+// names the demo's cards render pubkey prefixes (ticket 08 found them
+// in the first seeded run's home feed).
+func drainProfiles(ctx context.Context, demo *persona, cast map[string]*persona) error {
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		missing := []string{}
+		for name, p := range cast {
+			payload, err := json.Marshal(map[string]any{"pubkey": p.pubkey()})
+			if err != nil {
+				return fmt.Errorf("demoseed: drain profiles: marshal profile.get: %w", err)
+			}
+			out, err := demo.eng.Handle(ctx, "profile", "get", payload)
+			if err != nil {
+				return fmt.Errorf("demoseed: drain profiles: profile.get: %w", err)
+			}
+			var resp struct {
+				Name string `json:"name"`
+			}
+			if err := json.Unmarshal(out, &resp); err != nil {
+				return fmt.Errorf("demoseed: drain profiles: read profile.get: %w", err)
+			}
+			if resp.Name == "" {
+				missing = append(missing, name)
+			}
+		}
+		if len(missing) == 0 {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("demoseed: profiles never arrived for: %s", strings.Join(missing, ", "))
 		}
 		select {
 		case <-ctx.Done():

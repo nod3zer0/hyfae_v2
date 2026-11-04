@@ -145,6 +145,29 @@ func scenario() []Batch {
 					"content": "Bright orange shelves on living oak, sulphur-yellow pores beneath, never gills. Take at most a third of a shelf and leave the rest to spore - the log keeps fruiting for years.",
 					"tags":    []any{"foraging"},
 				}},
+
+				// Ticket 08: names and a wider following set. Without a
+				// profile.set each card renders a pubkey prefix - these
+				// kind-0 publishes are the names the cast comments only
+				// talk about. Appended after the wiki acts; a profile
+				// event rewrites no post/wiki ref.
+				{Who: demoName, Module: "profile", Op: "set", Request: map[string]any{"name": "Demo Explorer"}},
+				{Who: "art", Module: "profile", Op: "set", Request: map[string]any{"name": "Ari Tiller"}},
+				{Who: "bee", Module: "profile", Op: "set", Request: map[string]any{"name": "Bea Morel"}},
+				{Who: "cay", Module: "profile", Op: "set", Request: map[string]any{"name": "Cato Moss"}},
+				{Who: "dee", Module: "profile", Op: "set", Request: map[string]any{"name": "Dana Field"}},
+				{Who: "elm", Module: "profile", Op: "set", Request: map[string]any{"name": "Eli Spore"}},
+				{Who: "fay", Module: "profile", Op: "set", Request: map[string]any{"name": "Faye Cap"}},
+				{Who: "gus", Module: "profile", Op: "set", Request: map[string]any{"name": "Gus Brine"}},
+				// dee and cay join the followed set (the friends feed
+				// lists follow.list, not friends): The following tab
+				// goes from art+fay's three cards to eight across four
+				// tags, and cay's distrusted bleach post lands IN the
+				// curated feed as the negative-trust showcase. gus is
+				// deliberately never followed - the spam card stays in
+				// All only, which is what moderation is for.
+				{Who: demoName, Module: "follow", Op: "add", Request: map[string]any{"pubkey": "@pk:dee"}},
+				{Who: demoName, Module: "follow", Op: "add", Request: map[string]any{"pubkey": "@pk:cay"}},
 			},
 		},
 		{
@@ -334,6 +357,41 @@ func scenario() []Batch {
 					"content": "Ran the straw through the chipper instead of the knife this week - colonization is lagging at the edges of every bag. The fines compacted; easy to overdo.",
 					"tags":    []any{"substrate"},
 				}},
+
+				// Ticket 08: cross-ratings so cards outside the
+				// showcase carry visible ratings too, and trust values
+				// interact on shared posts instead of sitting alone in
+				// one cell. cay's rating makes him a fourth share
+				// sender (the demo follows him since day -14, so his
+				// broadcast audience now includes the demo) - the
+				// showcase card's fused trust visibly splits between
+				// the dee/cay dissent and the endorsement pack. His
+				// rating stays on the SAME post demo rates high: that
+				// overlap is the product ("expertise interacting"),
+				// while the day-0 demo ratings deliberately sit on
+				// distinct posts so their axes stay separable.
+				// dee's rating of fay's flop is the counterweight to
+				// his load-bearing showcase dissent. fay#1 carries
+				// cultivation, and dee is a graph member since the
+				// day -14 follow, so every doubly-judged post under
+				// that tag rewrites his cultivation cell from
+				// alignment alone (applyTrust SETs; the setTrust 0.9
+				// is not fused in). A pair matches only when the
+				// lean signs agree: against the demo's day-0 quality
+				// 0.3 (negative side), dee's agreement must be
+				// NEGATIVE - he shares the demo's "this batch
+				// failed" verdict. With one matched and the one
+				// unmatched dissent pair, his cultivation belief
+				// clears zero and his fan-in leg re-enters
+				// discounted, not muted - the friend who dissented
+				// once, visibly half-heavy on the showcase card.
+				// (A positive agreement here leaves BOTH pairs
+				// unmatched: belief exactly zero, discountedW 0 -
+				// observed live before this sign flip.)
+				{Who: "cay", Module: "rating", Op: "rate", Request: map[string]any{"postId": "@by:art#0", "quality": 0.5, "agreement": -0.4}},
+				{Who: "art", Module: "rating", Op: "rate", Request: map[string]any{"postId": "@by:fay#0", "quality": 0.85, "agreement": 0.7}},
+				{Who: "fay", Module: "rating", Op: "rate", Request: map[string]any{"postId": "@by:dee#2", "quality": 0.75, "agreement": 0.6}},
+				{Who: "dee", Module: "rating", Op: "rate", Request: map[string]any{"postId": "@by:fay#1", "quality": 0.35, "agreement": -0.3}},
 			},
 		},
 		{
@@ -382,9 +440,11 @@ func scenario() []Batch {
 // the scenario counts on landing in the demo store: every rater whose
 // broadcast audience (accepted friends + own followers) contains the
 // demo account. The drain treats any other arrival as fine, but these
-// are load-bearing.
+// are load-bearing. cay joined with ticket 08 (the demo follows him
+// AND he rates - a followee who never rates never shares, so following
+// him alone would have changed nothing).
 func expectShareSenders(cast map[string]*persona) []string {
-	names := []string{"art", "dee", "fay"}
+	names := []string{"art", "dee", "fay", "cay"}
 	out := make([]string, 0, len(names))
 	for _, n := range names {
 		if p := cast[n]; p != nil {

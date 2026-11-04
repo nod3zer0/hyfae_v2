@@ -12,7 +12,7 @@ import (
 func TestSeededCountersMatchScript(t *testing.T) {
 	_, res := seedAndBoot(t)
 	want := map[string]int{
-		"peerShareSenders": 3,  // art, dee, fay
+		"peerShareSenders": 4,  // art, dee, fay, and cay since ticket 08's follow
 		"notifications":    8,  // dm, friendship, commented, mentioned, rated x3, wiki.revised
 		"feedRows":         11, // the original seven posts plus ticket 07's four radar posts
 		"reposts":          2,  // dee + fay resurfaced the showcase post

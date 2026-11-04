@@ -87,8 +87,8 @@ func TestSeededStoreReopensWithTrustFanIn(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Seed: %v", err)
 	}
-	if res.Counters["peerShareSenders"] != 3 {
-		t.Fatalf("peerShareSenders = %d, want 3 (art, dee, fay)", res.Counters["peerShareSenders"])
+	if res.Counters["peerShareSenders"] != 4 {
+		t.Fatalf("peerShareSenders = %d, want 4 (art, dee, fay, and cay since ticket 08's follow)", res.Counters["peerShareSenders"])
 	}
 
 	// The clock contract: the app process must find production values
