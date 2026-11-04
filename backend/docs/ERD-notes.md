@@ -53,7 +53,6 @@ comment copied through verbatim, for the reason a reference stays soft.
 @table post_mentions
 @table post_editions
 @table post_reposts
-@table community_notes
 @table check_votes
 
 @group Wiki
@@ -109,7 +108,6 @@ comment copied through verbatim, for the reason a reference stays soft.
 @softref post_mentions.mentioning_id notes names the mentioned post
 @softref post_editions.edition_id notes translates the original
 @softref post_reposts.post_id notes reposted
-@softref community_notes.post_id notes annotated by this note
 @softref check_votes.post_id notes votes the check onto
 @softref co_ratings.post_id notes co-rated
 @softref post_labels.post_id notes labelled

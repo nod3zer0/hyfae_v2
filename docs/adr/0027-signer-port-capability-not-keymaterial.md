@@ -55,7 +55,7 @@ type Signer interface {
 internally (`ConversationKey` becomes an unexported helper; the v1
 `pkg/identity.Signer` — a separate, legacy tier — is untouched). The legacy
 tier this sentence keeps untouched was later deleted with the whole pre-v3
-tree ([ADR 0040](0040-the-pre-v3-tree-is-retired.md)); the port this ADR
+tree ([ADR 0045](0045-the-pre-v3-tree-is-retired.md)); the port this ADR
 defines is now the only `Signer` in the codebase. The
 sealer's two call sites change shape but not behavior: the ciphertext
 strings on the wire are identical nip44 either way, so no event format,

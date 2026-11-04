@@ -99,7 +99,7 @@ void main() {
         findsOneWidget);
     // Nothing to fork and nothing to replace in an empty sheet: neither
     // affordance pretends otherwise.
-    expect(find.text('Fork'), findsNothing);
+    expect(find.text('Improve'), findsNothing);
     expect(find.text('This replaces the article you attached before.'),
         findsNothing);
   });
@@ -134,7 +134,7 @@ void main() {
 
     expect(find.text('untitled revision'), findsOneWidget);
     expect(
-      find.text('This revision is not on your node yet, so it cannot be forked here.'),
+      find.text('This revision is not on your node yet, so it cannot be improved here.'),
       findsOneWidget,
     );
     // find.byType matches the EXACT runtime type, so TextButton.icon's
@@ -143,7 +143,7 @@ void main() {
     expect(
       tester.widget<TextButton>(
         find.ancestor(
-          of: find.text('Fork'),
+          of: find.text('Improve'),
           matching: find.byWidgetPredicate((w) => w is TextButton),
         ),
       ).onPressed,

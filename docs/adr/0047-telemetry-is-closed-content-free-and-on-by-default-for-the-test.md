@@ -1,0 +1,7 @@
+# Telemetry is closed, content-free, and on-by-default for the closed test
+
+User-testing ticket 08 added a telemetry client (`frontend/lib/shared/telemetry/telemetry_service.dart`) that batches the same screen/diagnostic events the on-device Diagnostics screen shows and POSTs them to a collector the project owner hosts (`backend/cmd/hyfcollect`). It ships **on by default**, with an off switch on the Diagnostics screen, rather than opt-in.
+
+This is a deliberate choice for the current closed test, not an oversight: the testers are a small, known group recruited for this purpose, feedback quality depends on not losing silent failures nobody would otherwise report, and the data collected cannot carry content by construction — `TelemetryEvent` is a closed class with a fixed field set (no payload, no search term, no post body), and the collector re-keys every line through its own allowlist, so the no-content rule survives even a client bug. Identity is a random per-install id, never the npub, specifically so the usage log cannot be joined against the public relay record of the same person.
+
+This ADR exists to make that stance discoverable outside a source comment, not to change it. If the project moves beyond a closed test with recruited testers — a public beta or general release — this default should be revisited; "on by default because it's a closed test" is the premise, and it stops holding once that premise does.

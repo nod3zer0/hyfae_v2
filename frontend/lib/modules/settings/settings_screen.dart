@@ -504,8 +504,10 @@ class _ModerationEffectsTileState extends ConsumerState<_ModerationEffectsTile> 
         payload: <String, Object?>{'enabled': value},
       );
       if (mounted) setState(() => _enabled = value);
-    } catch (_) {
-      // A failed write leaves the previous state showing.
+    } catch (e) {
+      // A failed write leaves the previous state showing, named rather
+      // than silent.
+      debugPrint('settings: moderation effects write failed: $e');
     } finally {
       if (mounted) setState(() => _writing = false);
     }

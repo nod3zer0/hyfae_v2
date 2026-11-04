@@ -298,44 +298,6 @@ func (q *Queries) ListCheckVotesForPost(ctx context.Context, postID string) ([]C
 	return items, nil
 }
 
-const listCommunityNotesForPost = `-- name: ListCommunityNotesForPost :many
-SELECT post_id, author_pubkey, content, raw_event, created_at
-FROM community_notes
-WHERE post_id = ?
-ORDER BY created_at ASC
-`
-
-// Every author's current note on one post, oldest first - the post
-// card's inline read.
-func (q *Queries) ListCommunityNotesForPost(ctx context.Context, postID string) ([]CommunityNote, error) {
-	rows, err := q.db.QueryContext(ctx, listCommunityNotesForPost, postID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []CommunityNote{}
-	for rows.Next() {
-		var i CommunityNote
-		if err := rows.Scan(
-			&i.PostID,
-			&i.AuthorPubkey,
-			&i.Content,
-			&i.RawEvent,
-			&i.CreatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listDiscoveryNotes = `-- name: ListDiscoveryNotes :many
 SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered
 FROM notes
@@ -1022,39 +984,6 @@ func (q *Queries) UpsertCheckVote(ctx context.Context, arg UpsertCheckVoteParams
 		arg.Attacher,
 		arg.DTag,
 		arg.Agree,
-		arg.CreatedAt,
-	)
-	return err
-}
-
-const upsertCommunityNote = `-- name: UpsertCommunityNote :exec
-INSERT INTO community_notes (post_id, author_pubkey, content, raw_event, created_at)
-VALUES (?, ?, ?, ?, ?)
-ON CONFLICT(post_id, author_pubkey) DO UPDATE SET
-    content = excluded.content,
-    raw_event = excluded.raw_event,
-    created_at = excluded.created_at
-WHERE excluded.created_at > community_notes.created_at
-`
-
-type UpsertCommunityNoteParams struct {
-	PostID       string
-	AuthorPubkey string
-	Content      string
-	RawEvent     []byte
-	CreatedAt    int64
-}
-
-// Community notes on posts (sketch-gaps ticket 01): one author's
-// current note on one post. Latest-per-(post, author), the wiki
-// endorsements guard shape: a newer note replaces, a stale replay
-// cannot flip a newer note back.
-func (q *Queries) UpsertCommunityNote(ctx context.Context, arg UpsertCommunityNoteParams) error {
-	_, err := q.db.ExecContext(ctx, upsertCommunityNote,
-		arg.PostID,
-		arg.AuthorPubkey,
-		arg.Content,
-		arg.RawEvent,
 		arg.CreatedAt,
 	)
 	return err

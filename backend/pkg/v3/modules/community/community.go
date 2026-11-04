@@ -1,27 +1,26 @@
-// Package community implements the community-note improve flow on
-// posts (sketch-gaps ticket 01): a first-class per-person annotation
-// shown inline on a post card, anchored to a selected span of the
-// post's text. Distinct from the comment module's kind:1111 — that is
-// threaded discussion, this is one annotation per person per post,
-// replaceable by its own author.
+// Package community implements the fact-check vote on posts (ADR
+// 0034): a per-viewer verdict on whether an attached wiki article
+// belongs on a post, trust-weighted by the voter's fn:fact-checking
+// standing with the viewer. Community notes (free-text annotations,
+// kind 30005) were the module's original surface (sketch-gaps ticket
+// 01) but were retired — ticket 11 — in favor of this one, article-
+// backed check path: every correction becomes an attached article
+// (post.attachContext, kind 30007), voted on here, with its own
+// "Improve" escalation into the wiki editor instead of a free-text
+// aside.
 //
-// The wire shape is a NIP-33 parameterized replaceable event (ADR 0023's
-// registry: kind 30005, "one user's community note on one post"): the d
-// tag is the annotated post's id, so the (kind, pubkey, d) address
-// itself enforces "one note per person, updated if the author updates
-// it" — relays replace by address, and this module's storage keeps the
-// latest-per-(post, author) row under a created_at guard, so a stale
-// replay cannot flip a newer note back either. The anchor rides the
-// event's quote/prefix/suffix tags exactly the way a comment's does
-// (W3C Web Annotation style), so any client can re-anchor from text
-// alone without this backend.
+// The vote rides a public, non-replaceable kind:8823 event (ADR 0023's
+// registry): e tags the post, the first p tag the article's author
+// (whose fn:fact-checking standing the vote moves), the second p tag
+// plus a d tag the attaching node and the article's dTag. Nothing
+// about a vote ever touches the post itself — flags remain the sole
+// post-moderation concept.
 package community
 
 import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"sort"
 	"time"
 
 	"github.com/nbd-wtf/go-nostr"
@@ -29,7 +28,6 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/messaging"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
-	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 )
@@ -37,13 +35,6 @@ import (
 func init() {
 	module.Register(&Community{})
 }
-
-// KindCommunityNote is the parameterized replaceable kind one community
-// note rides (NIP-33, ADR 0023's registry). 30005 sits in NIP-33's
-// 30000-39999 parameterized range, in the same neighborhood as
-// friendship's 30117 rumor kind but public, never gift-wrapped: a
-// community note is a broadcast annotation, readable by any client.
-const KindCommunityNote = 30005
 
 // KindCheckVote is the public kind one fact-check vote rides (ADR
 // 0023's registry, ADR 0034's design): one user's verdict on whether
@@ -87,12 +78,12 @@ const (
 // votes are exactly what makes their next vote count.
 const factCheckingAxis = "fact-checking"
 
-// The two voteable check kinds, one event shape with distinguishable
-// targets (ADR 0034): a community note or an attached article.
-const (
-	checkTargetNote       = "note"
-	checkTargetAttachment = "attachment"
-)
+// checkTargetAttachment is the only voteable check target now that
+// community notes are retired (ticket 11) — kept as a named constant,
+// and CheckVote/checkKey keep carrying it, rather than collapsing the
+// field: the stored vote rows and the wire event shape are unchanged,
+// and a dropped column would need a migration for no behavioral gain.
+const checkTargetAttachment = "attachment"
 
 // The per-viewer visibility tiers, the ADR 0030 ladder's names.
 const (
@@ -197,67 +188,19 @@ func (c *Community) Validate() error {
 	return nil
 }
 
-// CreateRequest attaches (or, by address, replaces) the caller's one
-// community note on PostID. Quote/Prefix/Suffix carry the anchor
-// triple when the note is anchored to a selected span of the post's
-// text; all-empty means a whole-post note.
-type CreateRequest struct {
-	PostID  string `json:"postId"`
-	Content string `json:"content"`
-	Quote   string `json:"quote"`
-	Prefix  string `json:"prefix"`
-	Suffix  string `json:"suffix"`
-}
-
-// CreateResponse echoes the persisted note and whether it reached the
-// wire — the standard successful-but-unpublished result every write op
-// here carries when the network send fails.
-type CreateResponse struct {
-	Note      repository.CommunityNote `json:"note"`
-	Published bool                     `json:"published"`
-}
-
-// ListRequest asks for every author's current note on one post.
-type ListRequest struct {
-	PostID string `json:"postId"`
-}
-
-// NoteVerdict is one note with this viewer's tally and tier — the
-// per-viewer verdict ADR 0034 adds to the plain list.
-type NoteVerdict struct {
-	Note  repository.CommunityNote `json:"note"`
-	Tally float64                  `json:"tally"`
-	// Tier is one of "hidden", "plain", "prominent" — this viewer's
-	// verdict, never a global one.
-	Tier string `json:"tier"`
-	// DissentersApproving names the note's supporters who habitually
-	// disagree WITH THE AUTHOR (ticket 10's author feedback, the
-	// (author, rater) leg): populated only when the viewer IS the
-	// author, display flavor on their own check — never a weight.
-	DissentersApproving []string `json:"dissentersApproving,omitempty"`
-}
-
-// ListResponse carries the post's notes ordered by the viewer's
-// tally, most supported first; equal tallies keep oldest-first order.
-type ListResponse struct {
-	Notes []NoteVerdict `json:"notes"`
-}
-
 // VoteRequest casts the caller's verdict on one fact check of one
-// post (ADR 0034): should this check be connected to this post?
-// Target "note" votes on CheckAuthor's community note on PostID;
-// target "attachment" votes on the article (CheckAuthor, DTag) as
-// attached by Attacher. Nothing about the post itself changes —
-// flags stay the one post-moderation concept.
+// post (ADR 0034): should this attached article be connected to this
+// post? Target is always "attachment" (see checkTargetAttachment's
+// doc comment). Nothing about the post itself changes — flags stay
+// the one post-moderation concept.
 type VoteRequest struct {
 	PostID string `json:"postId"`
-	// Target is "note" or "attachment".
+	// Target is always "attachment".
 	Target string `json:"target"`
-	// CheckAuthor is the note's author, or the article's author on an
-	// attachment vote — whose fn:fact-checking standing the verdict
-	// moves.
+	// CheckAuthor is the article's author — whose fn:fact-checking
+	// standing the verdict moves.
 	CheckAuthor string `json:"checkAuthor"`
-	// Attacher and DTag name the attachment on an attachment vote.
+	// Attacher and DTag name the attachment.
 	Attacher string `json:"attacher"`
 	DTag     string `json:"dTag"`
 	Agree    bool   `json:"agree"`
@@ -273,122 +216,24 @@ type VoteResponse struct {
 
 func (c *Community) Operations() []module.Operation {
 	return []module.Operation{
-		module.Op("create", c.handleCreate),
-		module.Op("list", c.handleList),
 		module.Op("vote", c.handleVote),
 	}
 }
 
-// handleCreate signs and publishes a kind:30005 parameterized
-// replaceable event — d tag the annotated post's id, e tag the post,
-// anchor tags the span — then persists the latest-per-(post, author)
-// row. An author re-noting the same post replaces their previous note
-// by address: the wire event does (NIP-33), and the local row does
-// (the upsert's created_at guard).
-func (c *Community) handleCreate(ctx context.Context, req CreateRequest) (CreateResponse, error) {
-	if req.PostID == "" {
-		return CreateResponse{}, fmt.Errorf("community: postId is required")
-	}
-	if req.Content == "" {
-		return CreateResponse{}, fmt.Errorf("community: content is required")
-	}
-	// The annotated post must be one this node holds — the same rule
-	// comment.create applies to its root. Without it, a caller could
-	// mint notes onto post ids it invented, rows that would surface on
-	// a post that never existed here.
-	if _, err := c.notes.Get(ctx, req.PostID); err != nil {
-		return CreateResponse{}, fmt.Errorf("community: look up post %q: %w", req.PostID, err)
-	}
-
-	evt := nostr.Event{
-		PubKey:    c.self,
-		Kind:      KindCommunityNote,
-		Content:   req.Content,
-		CreatedAt: nostr.Now(),
-		Tags: nostr.Tags{
-			// The NIP-33 address: d = post id, so one note per person
-			// per post is the wire's own semantics, not this module's.
-			{"d", req.PostID},
-			{"e", req.PostID},
-		},
-	}
-	// Anchor tags ride the wire event, the comment module's own rule:
-	// any client can re-anchor from the text alone. A quote without a
-	// prefix/suffix is valid; prefix/suffix without a quote anchors
-	// nothing and are dropped rather than half-carried.
-	if req.Quote != "" {
-		evt.Tags = append(evt.Tags, nostr.Tag{"quote", req.Quote})
-		if req.Prefix != "" {
-			evt.Tags = append(evt.Tags, nostr.Tag{"prefix", req.Prefix})
-		}
-		if req.Suffix != "" {
-			evt.Tags = append(evt.Tags, nostr.Tag{"suffix", req.Suffix})
-		}
-	}
-	if err := c.identity.Sign(&evt); err != nil {
-		return CreateResponse{}, fmt.Errorf("community: sign: %w", err)
-	}
-
-	note := noteFromEvent(evt)
-	if err := c.notes.SaveCommunityNote(ctx, note); err != nil {
-		return CreateResponse{}, fmt.Errorf("community: save note: %w", err)
-	}
-	if err := c.publish.Publish(ctx, evt); err != nil {
-		return CreateResponse{Note: note, Published: false}, nil
-	}
-	return CreateResponse{Note: note, Published: true}, nil
-}
-
-// handleList is the post card's inline read: every author's current
-// note on one post, now carrying this viewer's per-note verdict —
-// tally and tier — ordered most supported first (ADR 0034). The
-// verdict is per-viewer: the same votes tier differently through two
-// trust graphs, and a note below threshold is hidden FOR YOU, never
-// deleted for everyone.
-func (c *Community) handleList(ctx context.Context, req ListRequest) (ListResponse, error) {
-	if req.PostID == "" {
-		return ListResponse{}, fmt.Errorf("community: postId is required")
-	}
-	notes, err := c.notes.ListCommunityNotes(ctx, req.PostID)
-	if err != nil {
-		return ListResponse{}, err
-	}
-	verdicts, err := c.checkVerdicts(ctx, req.PostID)
-	if err != nil {
-		return ListResponse{}, err
-	}
-	out := make([]NoteVerdict, 0, len(notes))
-	for _, n := range notes {
-		key := checkKey{target: checkTargetNote, checkAuthor: n.AuthorPubkey}
-		v := verdicts[key]
-		out = append(out, NoteVerdict{
-			Note:                n,
-			Tally:               v.tally,
-			Tier:                v.tier,
-			DissentersApproving: v.dissentersApproving,
-		})
-	}
-	// Most supported first for this viewer; equal tallies keep the
-	// oldest-first order the plain list always had.
-	sort.SliceStable(out, func(i, j int) bool { return out[i].Tally > out[j].Tally })
-	return ListResponse{Notes: out}, nil
-}
-
 // handleVote signs and publishes a kind:8823 verdict on one fact
 // check of one post, then persists the vote row and applies its
-// trust accrual locally. The check must be real and current — the
-// note exists, the attachment exists — the same root-exists rule
-// moderation's handleVote applies to its labels, and voting on your
-// own check is rejected for the same reason: the axes the verdict
-// moves would be your own.
+// trust accrual locally. The attachment must be real and current —
+// the same root-exists rule moderation's handleVote applies to its
+// labels — and voting on your own check is rejected for the same
+// reason: the axes the verdict moves would be your own.
 func (c *Community) handleVote(ctx context.Context, req VoteRequest) (VoteResponse, error) {
 	if req.PostID == "" || req.CheckAuthor == "" {
 		return VoteResponse{}, fmt.Errorf("community: postId and checkAuthor are both required")
 	}
-	if req.Target != checkTargetNote && req.Target != checkTargetAttachment {
-		return VoteResponse{}, fmt.Errorf("community: target must be %q or %q, got %q", checkTargetNote, checkTargetAttachment, req.Target)
+	if req.Target != checkTargetAttachment {
+		return VoteResponse{}, fmt.Errorf("community: target must be %q, got %q", checkTargetAttachment, req.Target)
 	}
-	if req.Target == checkTargetAttachment && (req.Attacher == "" || req.DTag == "") {
+	if req.Attacher == "" || req.DTag == "" {
 		return VoteResponse{}, fmt.Errorf("community: attacher and dTag are required on an attachment vote")
 	}
 	if req.CheckAuthor == c.self {
@@ -412,17 +257,13 @@ func (c *Community) handleVote(ctx context.Context, req VoteRequest) (VoteRespon
 		CreatedAt: nostr.Timestamp(time.Now().Unix()),
 		Tags: nostr.Tags{
 			{"e", req.PostID},
-			// The check's author: the note's author on a note vote,
-			// the article's author on an attachment vote.
+			// The check's author: the article's author.
 			{"p", req.CheckAuthor},
+			// The attachment coordinates, the kind 8822 p/d spelling:
+			// the article's dTag and the attaching node.
+			{"d", req.DTag},
+			{"p", req.Attacher},
 		},
-	}
-	if req.Target == checkTargetAttachment {
-		// The attachment coordinates, the kind 8822 p/d spelling: the
-		// article's author above, its dTag and the attacher here, so
-		// note votes and attachment votes stay one event shape with
-		// distinguishable targets.
-		evt.Tags = append(evt.Tags, nostr.Tag{"d", req.DTag}, nostr.Tag{"p", req.Attacher})
 	}
 	if err := c.identity.Sign(&evt); err != nil {
 		return VoteResponse{}, fmt.Errorf("community: sign: %w", err)
@@ -441,23 +282,10 @@ func (c *Community) handleVote(ctx context.Context, req VoteRequest) (VoteRespon
 	return VoteResponse{Vote: vote, Published: true}, nil
 }
 
-// checkExists proves the voted-on check is real before anything is
-// signed — the current-check rule moderation's handleVote applies to
-// labels. A note vote needs the author's current note on the post; an
-// attachment vote needs the (attacher, author, dTag) context row.
+// checkExists proves the voted-on attachment is real before anything
+// is signed — the current-check rule moderation's handleVote applies
+// to its labels: the (attacher, author, dTag) context row must exist.
 func (c *Community) checkExists(ctx context.Context, req VoteRequest) error {
-	if req.Target == checkTargetNote {
-		notes, err := c.notes.ListCommunityNotes(ctx, req.PostID)
-		if err != nil {
-			return fmt.Errorf("community: list notes: %w", err)
-		}
-		for _, n := range notes {
-			if n.AuthorPubkey == req.CheckAuthor {
-				return nil
-			}
-		}
-		return fmt.Errorf("community: no note by %s on post %s", req.CheckAuthor, req.PostID)
-	}
 	contexts, err := c.notes.ListPostContext(ctx, req.PostID)
 	if err != nil {
 		return fmt.Errorf("community: list attachments: %w", err)
@@ -490,8 +318,10 @@ type checkKey struct {
 type checkTally struct {
 	tally float64
 	tier  string
-	// dissentersApproving carries ticket 10's author feedback through
-	// the note list (see NoteVerdict).
+	// dissentersApproving carries ticket 10's author feedback (the
+	// (author, rater) leg); no wire read surfaces it since ticket 11
+	// retired community.list, its only exposure — display flavor
+	// computed but currently unread.
 	dissentersApproving []string
 }
 
@@ -550,6 +380,13 @@ func (c *Community) checkVerdictsWith(ctx context.Context, engine *wot.WoTEngine
 	}
 	rows := map[checkKey]*agg{}
 	for _, v := range votes {
+		// Defends against a pre-ticket-11 "note" target row surviving
+		// in storage from before community notes were retired: such a
+		// row can never be cast again, but an old one lingering must
+		// not silently join an attachment's tally under a stray key.
+		if v.Target != checkTargetAttachment {
+			continue
+		}
 		key := checkKey{target: v.Target, checkAuthor: v.CheckAuthor, dTag: v.DTag}
 		a := rows[key]
 		if a == nil {
@@ -800,14 +637,9 @@ type voteVerdict struct {
 	Agree bool `json:"agree"`
 }
 
-// Subscriptions ingests kind:30005 community notes this node's engine
-// sees — their authors' (echoed back, redundantly with handleCreate's
-// own save, which the upsert's created_at guard makes harmless) and
-// everyone else's — into local storage, latest-per-(post, author).
-// A note whose post this node doesn't hold locally is still stored
-// (the table is deliberately FK-less for exactly that backfill
-// ordering) but never surfaces: list joins nothing, it filters by the
-// post id the caller already holds.
+// Subscriptions ingests kind:8823 check votes this node's engine sees
+// into local storage — the tally reads every stored vote, trust
+// weighted per viewer at tally time, never gated at ingest.
 //
 // Known, deliberately deferred limitation, the same one carried by
 // every broad-kind ingestion in this substrate (post's kind:1,
@@ -817,19 +649,6 @@ type voteVerdict struct {
 // work rather than extend it.
 func (c *Community) Subscriptions() []module.Subscription {
 	return []module.Subscription{
-		{
-			Name: "community-notes",
-			Filter: func(module.Context) nostr.Filter {
-				return nostr.Filter{Kinds: []int{KindCommunityNote}}
-			},
-			Handle: func(ctx module.Context, evt *nostr.Event) error {
-				note := noteFromEvent(*evt)
-				if note.PostID == "" || note.AuthorPubkey == "" || note.Content == "" {
-					return nil // malformed, nothing to record
-				}
-				return ctx.Store.Notes().SaveCommunityNote(ctx, note)
-			},
-		},
 		{
 			// Check votes (ADR 0034): every kind:8823 this node sees is
 			// stored — the tally is per-viewer over ALL votes, not just
@@ -887,8 +706,11 @@ func (c *Community) Subscriptions() []module.Subscription {
 // kind:8823 event — the one place a nostr.Event becomes a
 // repository.CheckVote, shared by handleVote and the subscription's
 // Handle so the two paths can never drift. Tag order is the wire
-// contract: the check's author is the FIRST p tag, the attacher (an
-// attachment vote only, told by the d tag) the second.
+// contract: the check's (article) author is the FIRST p tag, the
+// attacher the second. A shape missing either leaves Target empty —
+// malformed (or a pre-ticket-11 note vote, which can no longer be
+// cast but a foreign relay could still echo one) — and every caller
+// already treats an empty Target as nothing usable.
 func voteFromEvent(evt nostr.Event) repository.CheckVote {
 	vote := repository.CheckVote{VoterPubkey: evt.PubKey, CreatedAt: int64(evt.CreatedAt)}
 	var ps []string
@@ -912,9 +734,6 @@ func voteFromEvent(evt nostr.Event) repository.CheckVote {
 		vote.Target = checkTargetAttachment
 		vote.CheckAuthor = ps[0]
 		vote.Attacher = ps[1]
-	} else if len(ps) >= 1 {
-		vote.Target = checkTargetNote
-		vote.CheckAuthor = ps[0]
 	}
 	return vote
 }
@@ -929,41 +748,3 @@ func checkVoteEvidenceFor(agree bool) wot.Evidence {
 	return wot.Evidence{W: checkVoteEvidenceMass}
 }
 
-// noteFromEvent builds the local storage representation of a signed
-// kind:30005 event — the one place a nostr.Event becomes a
-// repository.CommunityNote, shared by handleCreate (this node's own
-// note) and the subscription's Handle (everyone else's), so the two
-// paths can never drift apart on how a field is derived. Resolved via
-// a full loop rather than nostr.Tags.Find for the same reason
-// moderation's labelFromEvent is: a third-party client's event could
-// carry more than one occurrence of a tag.
-func noteFromEvent(evt nostr.Event) repository.CommunityNote {
-	var postID string
-	for _, tag := range evt.Tags {
-		if len(tag) < 2 {
-			continue
-		}
-		switch tag[0] {
-		case "d":
-			postID = tag[1]
-		}
-	}
-	return repository.CommunityNote{
-		PostID:       postID,
-		AuthorPubkey: evt.PubKey,
-		Content:      evt.Content,
-		Anchor:       network.AnchorFromEvent(&evt),
-		RawEvent:     mustMarshal(evt),
-		CreatedAt:    int64(evt.CreatedAt),
-	}
-}
-
-// mustMarshal re-marshals the signed event for storage. A nostr
-// event's signature is computed over its structured fields, not any
-// particular JSON byte layout, so this is valid, verifiable wire bytes
-// for serving this note to a peer later — the same reasoning
-// noteFromCommentEvent carries.
-func mustMarshal(evt nostr.Event) []byte {
-	raw, _ := json.Marshal(evt)
-	return raw
-}

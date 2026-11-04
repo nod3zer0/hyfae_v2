@@ -37,7 +37,7 @@ func TestSeededWikiCarriesRevisionsAndLibrary(t *testing.T) {
 		t.Fatalf("revisions = %d, want the original and bee's day -2 rewrite", len(revs.Revisions))
 	}
 	// The rewrite is a real correction, not a typo fix: the lime
-	// alternative the community note already hedged with.
+	// alternative the attached check already hedged with.
 	if want := "cold-pasteurize"; !strings.Contains(revs.Revisions[1].Content, want) {
 		t.Fatalf("second revision does not carry the %q correction: %q", want, revs.Revisions[1].Content)
 	}

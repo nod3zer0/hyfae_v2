@@ -61,6 +61,14 @@ dependencies:
   # hardcoded and stale before.
   package_info_plus: ^9.0.1
   url_launcher: ^6.3.2
+  # Android's half of the secret-store seam (ADR 0040): Keystore-backed
+  # storage (hardware-backed where the device supports it), reached
+  # through EncryptedSharedPreferences rather than a hand-rolled
+  # MethodChannel against android.security.keystore. Linux keeps the
+  # secret-tool/libsecret path (secret_store_io.dart's own doc explains
+  # why a plugin was rejected there); this dependency is Android-only in
+  # practice even though pub has no way to say so in this file.
+  flutter_secure_storage: ^9.2.2
 
 dev_dependencies:
   flutter_test:

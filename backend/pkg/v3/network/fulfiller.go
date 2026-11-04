@@ -39,7 +39,7 @@ type Fulfiller struct {
 	// Signer signs the coordination notes this component emits. nil
 	// leaves them unsigned — a test posture: eventNote-built notes carry
 	// no Raw, and wssConn.Publish refuses Raw-less notes by doctrine
-	// ("carry, don't transcode", ADR 0002), so an unsigned emission dies
+	// ("carry, don't transcode", ADR 0006), so an unsigned emission dies
 	// at the dialer exactly as it did before this seam existed (the
 	// dead-wire bug pkg/hyfsim/signedcoord_test.go guards). The
 	// production composition root sets it; see SignNote. Only our own
@@ -683,6 +683,10 @@ func (f *Fulfiller) OnFetch(request Note) bool {
 	if signed, ok := f.signEmit(marker); ok {
 		f.coord.RecordEmitted("marker")
 		f.coord.RecordAnswered("marker")
+		// Fulfill is best-effort by its own doc (an error means every
+		// relay refused); nothing here would change behavior on that
+		// error besides what the coordination bookkeeping above already
+		// recorded the attempt as.
 		_ = f.conn.Fulfill([]Note{signed}, request.SeenOn)
 	}
 	if err := f.conn.FulfillOn(send, targets, prefer); err != nil {
@@ -880,6 +884,8 @@ func (f *Fulfiller) rejectFetch(handle string, seenOn []string) {
 	if signed, ok := f.signEmit(reject); ok {
 		f.coord.RecordEmitted("reject")
 		f.coord.RecordAnswered("reject")
+		// Same best-effort shape as sendOrReject's marker publish above:
+		// Fulfill only errors when every relay refused the send.
 		_ = f.conn.Fulfill([]Note{signed}, seenOn)
 	}
 }

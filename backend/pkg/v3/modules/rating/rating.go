@@ -391,6 +391,9 @@ func (r *Rating) broadcastTrustShare(ctx context.Context) {
 	sort.Strings(peers)
 	for _, peer := range peers {
 		rumor := nostr.Event{Kind: KindTrustShare, Content: string(payload), CreatedAt: nostr.Now()}
+		// Best-effort per peer: a failed seal here means this one peer
+		// misses this update, not every recipient — the next trust-share
+		// cycle carries the current cells to everyone again regardless.
 		_ = st.seal.Seal(ctx, peer, rumor)
 	}
 }

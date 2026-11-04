@@ -7,7 +7,8 @@ package network
 //
 // Membership here is a claim about somebody else's server, so it is measured
 // rather than remembered: `go run ./cmd/relayprobe` dials each host and asks
-// it, over a websocket, for the app's OWN kinds (30007/30005/8801/21000). A
+// it, over a websocket, for the app's OWN kinds (30007/8801/21000 — 30005
+// was in this set before community notes were retired, ticket 11). A
 // relay that happily serves kind:1 is no evidence at all about the
 // annotations, wiki revisions and wantlists this app is built on (ADR 0023) —
 // those are exactly the kinds an operator may not have whitelisted, and a seed

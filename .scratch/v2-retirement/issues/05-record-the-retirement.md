@@ -56,7 +56,7 @@ reader follows them to a path that no longer exists.
 
 ## Amendment (2026-10-30, execution complete)
 
-**ADR 0040 written** (`docs/adr/0040-the-pre-v3-tree-is-retired.md`,
+**ADR 0045 written** (`docs/adr/0045-the-pre-v3-tree-is-retired.md`,
 numbering checked against `ls docs/adr` — 0039 was the collision-renumbered
 trust ADR, so 0040 was free). It records the retirement, the refused
 alternative (keeping `hyfae.db` beside `hyfae_v3.db`, rejected on the

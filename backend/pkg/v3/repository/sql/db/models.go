@@ -37,14 +37,6 @@ type CoRating struct {
 	CreatedAt int64
 }
 
-type CommunityNote struct {
-	PostID       string
-	AuthorPubkey string
-	Content      string
-	RawEvent     []byte
-	CreatedAt    int64
-}
-
 type ContributionLedger struct {
 	Peer     string
 	NoteIds  string

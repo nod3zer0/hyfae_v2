@@ -715,10 +715,6 @@ func TestResolveCheckFieldsBackfillsArticleDTag(t *testing.T) {
 	}, &pub); err != nil {
 		t.Fatalf("hana publishes: %v", err)
 	}
-	if _, err := hana.Act(ctx, "community", "create", json.RawMessage(fmt.Sprintf(
-		`{"postId":%q,"content":"the 5G claim is unsupported"}`, postID))); err != nil {
-		t.Fatalf("hana notes the claim: %v", err)
-	}
 	if _, err := alice.Act(ctx, "post", "attachContext", json.RawMessage(fmt.Sprintf(
 		`{"postId":%q,"authorPubkey":%q,"dTag":"atlas","revisionId":%q}`,
 		postID, hana.Pubkey(), pub.Revision.ID))); err != nil {

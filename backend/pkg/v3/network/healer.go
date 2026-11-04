@@ -30,7 +30,7 @@ type Healer struct {
 	// Signer signs the coordination notes this component emits. nil
 	// leaves them unsigned — a test posture: eventNote-built notes carry
 	// no Raw, and wssConn.Publish refuses Raw-less notes by doctrine
-	// ("carry, don't transcode", ADR 0002), so an unsigned emission dies
+	// ("carry, don't transcode", ADR 0006), so an unsigned emission dies
 	// at the dialer exactly as it did before this seam existed (the
 	// dead-wire bug pkg/hyfsim/signedcoord_test.go guards). The
 	// production composition root sets it; see SignNote.

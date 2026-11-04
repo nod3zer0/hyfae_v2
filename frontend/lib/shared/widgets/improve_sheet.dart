@@ -333,7 +333,7 @@ class _ImproveSheetState extends ConsumerState<ImproveSheet> {
                 ),
               TextButton.icon(
                 onPressed: forkable ? () => _fork(block) : null,
-                icon: const Icon(Icons.call_split, size: 18),
+                icon: const Icon(Icons.edit_outlined, size: 18),
                 label: Text(l10n.improveFork),
               ),
             ],

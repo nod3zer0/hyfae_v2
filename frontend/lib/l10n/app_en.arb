@@ -244,13 +244,13 @@
   "@improveAttach": {
     "description": "Button attaching one of the viewer''s own articles from the Improve sheet''s search results. Note the ICU-escaped apostrophe ('' renders as one quote)."
   },
-  "improveFork": "Fork",
+  "improveFork": "Improve",
   "@improveFork": {
-    "description": "Button on each context row of the Improve sheet that forks the article into the wiki editor."
+    "description": "Button on each context row of the Improve sheet that opens the attached article in the wiki editor for active participation (ticket 11: renamed from \"Fork\" now that agree/disagree alone covers the fit vote)."
   },
-  "improveForkUnavailable": "This revision is not on your node yet, so it cannot be forked here.",
+  "improveForkUnavailable": "This revision is not on your node yet, so it cannot be improved here.",
   "@improveForkUnavailable": {
-    "description": "Sentence beside a disabled fork button in the Improve sheet when the pinned revision never reached this node (reference-only attachment)."
+    "description": "Sentence beside a disabled Improve button in the Improve sheet when the pinned revision never reached this node (reference-only attachment)."
   },
   "improveNewFromPost": "Write a new article from this post",
   "@improveNewFromPost": {

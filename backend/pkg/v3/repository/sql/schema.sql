@@ -473,34 +473,14 @@ CREATE TABLE IF NOT EXISTS post_wiki_context (
 
 CREATE INDEX IF NOT EXISTS idx_post_wiki_context_post ON post_wiki_context(post_id);
 
--- Community notes on posts (sketch-gaps ticket 01): one author's
--- current note on one post, keyed exactly like the wire's NIP-33
--- address (kind:30005, d tag = post id): latest-per-(post, author),
--- where a newer note replaces an older one and a stale replay cannot
--- resurrect a retracted one. The anchor triple lives in the raw event
--- (re-derived on read, Media's rule); Content is denormalized here
--- so the post card's read never parses raw JSON. Deliberately NOT
--- REFERENCES notes(id): a note can arrive over the wire before the
--- post it annotates (backfill ordering, same reasoning as
--- post_labels), and an orphaned row is harmless since it only
--- surfaces joined against a post this node holds.
-CREATE TABLE IF NOT EXISTS community_notes (
-    post_id      TEXT NOT NULL,
-    author_pubkey TEXT NOT NULL,
-    content      TEXT NOT NULL,
-    raw_event    BLOB NOT NULL,
-    created_at   INTEGER NOT NULL,
-    PRIMARY KEY (post_id, author_pubkey)
-);
-
 -- Check votes (ADR 0034): one voter's current verdict on whether ONE
--- fact check belongs to ONE post. The check is either a community
--- note (target 'note', check_author = the note's author) or an
--- attached article (target 'attachment', check_author = the article's
--- author, attacher + d_tag completing the coordinates). One row per
--- (post, voter, check): a re-vote replaces, guarded on created_at so
--- a stale replay cannot flip a newer verdict back. FK-less like
--- community_notes - a vote can arrive before its post or check.
+-- fact-check article belongs to ONE post (target is always
+-- 'attachment' — community notes, kind 30005, were retired, ticket
+-- 11). check_author is the article's author, attacher + d_tag
+-- complete the coordinates. One row per (post, voter, check): a
+-- re-vote replaces, guarded on created_at so a stale replay cannot
+-- flip a newer verdict back. FK-less - a vote can arrive before its
+-- post or check.
 CREATE TABLE IF NOT EXISTS check_votes (
     post_id      TEXT NOT NULL,
     voter_pubkey TEXT NOT NULL,

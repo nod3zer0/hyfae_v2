@@ -164,10 +164,13 @@ func TestRelayRendezvousVerificationRun(t *testing.T) {
 	// control REQ now plans lena's hub as soon as the outbox fact lands, and
 	// lena's wiki revision + attachment surface on eva's reads (the reading
 	// relayrun could only record as 0 of 457); lena follows nobody, so eva's
-	// community note lands on hub 2's store and stays invisible to her —
+	// check vote lands on hub 2's store and stays invisible to her —
 	// graph-scoped by construction, with the stranger hub left to the pull
 	// path (ticket 06). The asymmetry is the claim: the fan-out is the graph,
-	// not the world.
+	// not the world. (Community notes, kind 30005, were this probe's
+	// original non-post kind; ticket 11 retired them in favor of
+	// attachment check votes, kind 8823 — the graph-scoping question is
+	// the same, asked of whichever non-post kind exists now.)
 	var rev struct {
 		Revision struct {
 			ID string `json:"id"`
@@ -183,44 +186,16 @@ func TestRelayRendezvousVerificationRun(t *testing.T) {
 	})); err != nil {
 		t.Fatalf("lena attachContext: %v", err)
 	}
-	// The reverse direction too: eva holds P1 (it was delivered to her)
-	// and answers it with a community note — 30005 out on her hub. The
-	// author's node, whose pump's kinds-only REQ knows only hub 0, is
-	// the reader-side mirror of the same gap.
-	if _, err := eva.Act(ctx, "community", "create", jsonBytes(t, map[string]any{
-		"postId": pLena, "content": "misleading framing",
-	})); err != nil {
-		t.Fatalf("eva community.create: %v", err)
-	}
-	time.Sleep(1500 * time.Millisecond)
-	hubAtt, hubNotes := int64(0), int64(0)
-	for _, h := range w.fabric.live {
-		if h.URL == lena.home.ID {
-			if n, err := h.Count(ctx, nostr.Filter{Kinds: []int{30007}}); err == nil {
-				hubAtt = n
-			}
-		}
-		if h.URL == eva.home.ID {
-			if n, err := h.Count(ctx, nostr.Filter{Kinds: []int{30005}}); err == nil {
-				hubNotes = n
-			}
-		}
-	}
+	// eva must hold lena's attachment locally before she can vote on it
+	// (checkExists) — the direction ticket 05 opened, polled rather than
+	// snapshot-read: cross-hub control delivery is a relay's asynchronous
+	// stream, not the fake bus's synchronous handoff.
 	var gc struct {
 		Contexts []json.RawMessage `json:"contexts"`
 	}
 	if err := eva.ActJSON(ctx, "post", "getContext", map[string]any{"postId": pLena}, &gc); err != nil {
 		t.Fatalf("eva getContext: %v", err)
 	}
-	var notes struct {
-		Notes []json.RawMessage `json:"notes"`
-	}
-	if err := lena.ActJSON(ctx, "community", "list", map[string]any{"postId": pLena}, &notes); err != nil {
-		t.Fatalf("lena community.list: %v", err)
-	}
-	// The direction ticket 05 opened, polled rather than snapshot-read:
-	// cross-hub control delivery is a relay's asynchronous stream, not the
-	// fake bus's synchronous handoff.
 	if len(gc.Contexts) == 0 {
 		settled := time.Now().Add(20 * time.Second)
 		for time.Now().Before(settled) {
@@ -236,17 +211,52 @@ func TestRelayRendezvousVerificationRun(t *testing.T) {
 	if len(gc.Contexts) == 0 {
 		t.Fatal("eva never read lena's cross-hub attachment — the graph-scoped control read (ADR 0036) never armed")
 	}
-	// And the direction that stays shut, asserted so the widening can never
+
+	// The reverse direction too: eva holds P1 and its attachment (just
+	// confirmed above) and answers it with a check vote — 8823 out on
+	// her hub. The author's node, whose pump's kinds-only REQ knows
+	// only hub 0, is the reader-side mirror of the same gap.
+	if _, err := eva.Act(ctx, "community", "vote", jsonBytes(t, map[string]any{
+		"postId": pLena, "target": "attachment", "checkAuthor": lena.Pubkey(),
+		"attacher": lena.Pubkey(), "dTag": "fluoride-facts", "agree": false,
+	})); err != nil {
+		t.Fatalf("eva community.vote: %v", err)
+	}
+	time.Sleep(1500 * time.Millisecond)
+	hubAtt, hubVotes := int64(0), int64(0)
+	for _, h := range w.fabric.live {
+		if h.URL == lena.home.ID {
+			if n, err := h.Count(ctx, nostr.Filter{Kinds: []int{30007}}); err == nil {
+				hubAtt = n
+			}
+		}
+		if h.URL == eva.home.ID {
+			if n, err := h.Count(ctx, nostr.Filter{Kinds: []int{8823}}); err == nil {
+				hubVotes = n
+			}
+		}
+	}
+	var lenaView struct {
+		Contexts []struct {
+			Tally float64 `json:"tally"`
+			Tier  string  `json:"tier"`
+		} `json:"contexts"`
+	}
+	if err := lena.ActJSON(ctx, "post", "getContext", map[string]any{"postId": pLena}, &lenaView); err != nil {
+		t.Fatalf("lena getContext: %v", err)
+	}
+	// The direction that stays shut, asserted so the widening can never
 	// quietly become global: lena's graph is empty, so hub 2 is not in her
-	// plan and eva's note is not hers to read.
-	if len(notes.Notes) != 0 {
-		t.Fatalf("lena read %d community notes off a hub outside her graph — the fan-out outran the graph", len(notes.Notes))
+	// plan and eva's vote never reaches her node — her own tally on her own
+	// article stays at the unvoted baseline (0, no tier).
+	if len(lenaView.Contexts) != 1 || lenaView.Contexts[0].Tally != 0 || lenaView.Contexts[0].Tier != "" {
+		t.Fatalf("lena's view = %+v, want the unvoted baseline — eva's vote off a hub outside her graph outran it", lenaView.Contexts)
 	}
 	rec("nonpost_kinds_cross_hub", map[string]any{
 		"hub0_30007_events":       hubAtt,
-		"hub2_30005_events":       hubNotes,
+		"hub2_8823_events":        hubVotes,
 		"eva_visible_contexts":    len(gc.Contexts),
-		"lena_visible_notes":      len(notes.Notes),
+		"lena_tally_unchanged":    len(lenaView.Contexts) == 1 && lenaView.Contexts[0].Tally == 0,
 		"reader_knows_author_hub": covPost["reachable"] == 1,
 	})
 	if hubAtt == 0 {

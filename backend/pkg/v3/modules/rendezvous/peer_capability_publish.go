@@ -3,7 +3,7 @@ package rendezvous
 // Own capability publication (relays-as-trackers ticket 04d): the kind-11003
 // edition this node puts out to say it runs hyfae and answers direct event asks,
 // and the reason a peer can decide "shall I dial her" from a read instead of a
-// guess (ADR 0041).
+// guess (ADR 0046).
 //
 // The file is deliberately small, because the interesting parts of publishing a
 // replaceable event already exist next door: relaylist_publish.go worked out the

@@ -15,17 +15,17 @@ import (
 )
 
 // Fact-check tests (ADR 0034): the observation renders the per-viewer
-// check markers the model needs to act on fact checks, and the morning
-// report measures what those checks actually did — reach, verdict
-// divergence across trust graphs, and the wiki.revised notification
-// loop.
+// check marker the model needs to act on fact checks, and the morning
+// report measures what those checks actually did — reach and the
+// wiki.revised notification loop. Ticket 11 retired community notes
+// and the verdict-divergence metric that only ever worked over them.
 
 // TestBrain_ObservationRendersCheckMarkers: hana debunks bob's claim
-// (a community note plus an article), alice attaches the article on
-// her own node, macink's trusted vote lifts both checks to prominent
-// for alice — and alice's next observation shows BOTH surfaces: the
-// feed card's attached-check marker and the per-post community-check
-// line with each check's tier as her own graph computes it.
+// with an article, alice attaches it on her own node, macink's trusted
+// vote lifts the check to plain for alice (ticket 10's cross-camp gate
+// keeps a lone trusted carrier below prominent) — and alice's next
+// observation shows the feed card's attached-check marker with her own
+// verdict.
 func TestBrain_ObservationRendersCheckMarkers(t *testing.T) {
 	cfg := &hyfsim.Config{
 		TurnInterval: time.Millisecond,
@@ -78,7 +78,7 @@ func TestBrain_ObservationRendersCheckMarkers(t *testing.T) {
 		t.Fatal("bob's claim post not in alice's feed")
 	}
 
-	// hana's article check: publish, then the note on the post.
+	// hana's article check: publish, then attach it to the post.
 	var pub struct {
 		Revision struct {
 			ID   string `json:"id"`
@@ -89,10 +89,6 @@ func TestBrain_ObservationRendersCheckMarkers(t *testing.T) {
 		"dTag": "atlas", "title": "Atlas", "content": "the article body", "tags": []string{"health"},
 	}, &pub); err != nil {
 		t.Fatalf("hana publishes: %v", err)
-	}
-	if _, err := hana.Act(ctx, "community", "create", json.RawMessage(fmt.Sprintf(
-		`{"postId":%q,"content":"the 5G claim is unsupported"}`, postID))); err != nil {
-		t.Fatalf("hana notes the claim: %v", err)
 	}
 
 	// alice attaches the article on her own node — the feed-card
@@ -113,18 +109,14 @@ func TestBrain_ObservationRendersCheckMarkers(t *testing.T) {
 		}
 	}
 
-	// macink votes both checks valid — his votes federate to alice's
+	// macink votes the check valid — his vote federates to alice's
 	// node. Ticket 10 (cross-camp prominent): one camp's word tops out
 	// at PLAIN — alice sees the support, but a single trusted carrier's
 	// agree with no cross-camp supporter pair does not promote.
-	for _, req := range []string{
-		fmt.Sprintf(`{"postId":%q,"target":"note","checkAuthor":%q,"agree":true}`, postID, hana.Pubkey()),
-		fmt.Sprintf(`{"postId":%q,"target":"attachment","checkAuthor":%q,"attacher":%q,"dTag":"atlas","agree":true}`,
-			postID, hana.Pubkey(), macink.Pubkey()),
-	} {
-		if _, err := macink.Act(ctx, "community", "vote", json.RawMessage(req)); err != nil {
-			t.Fatalf("macink votes: %v (req %s)", err, req)
-		}
+	voteReq := fmt.Sprintf(`{"postId":%q,"target":"attachment","checkAuthor":%q,"attacher":%q,"dTag":"atlas","agree":true}`,
+		postID, hana.Pubkey(), macink.Pubkey())
+	if _, err := macink.Act(ctx, "community", "vote", json.RawMessage(voteReq)); err != nil {
+		t.Fatalf("macink votes: %v (req %s)", err, voteReq)
 	}
 
 	// The observation: both markers rendered with alice's own verdict.
@@ -156,18 +148,14 @@ func TestBrain_ObservationRendersCheckMarkers(t *testing.T) {
 	if !strings.Contains(prompt, "aim at a common source of truth") {
 		t.Errorf("system prompt missing the wiki-as-shared-layer framing")
 	}
-	if !strings.Contains(prompt, `[community checks: hana: "the 5G claim is unsupported" (your verdict: plain)`) {
-		t.Errorf("observation missing the community-check marker (got %s)", prompt)
-	}
 }
 
 // TestFactChecks_Report: a scripted run's artifacts carry the fact-
-// check metrics — check reach split at the checks' own act times,
-// verdict divergence across two trust graphs (alice trusts the voter,
-// nobody else does), and the wiki.revised notification the revision
-// loop owes a stakeholder. The acts are hand-driven through the
-// persona's engine and logged exactly as the driver would log them —
-// the report reads the log from disk.
+// check metrics — check reach split at the checks' own act times, and
+// the wiki.revised notification the revision loop owes a stakeholder.
+// The acts are hand-driven through the persona's engine and logged
+// exactly as the driver would log them — the report reads the log
+// from disk.
 func TestFactChecks_Report(t *testing.T) {
 	runDir := tempRunDir(t)
 
@@ -226,8 +214,8 @@ func TestFactChecks_Report(t *testing.T) {
 	hana := world.Persona("hana")
 	macink := world.Persona("macink")
 
-	// hana's article (revision one), then her community note on the
-	// claim post — logged exactly as the driver would log them.
+	// hana's article (revision one) — logged exactly as the driver
+	// would log it.
 	var pub struct {
 		Revision struct {
 			ID   string `json:"id"`
@@ -239,32 +227,11 @@ func TestFactChecks_Report(t *testing.T) {
 	}, &pub); err != nil {
 		t.Fatalf("hana publishes: %v", err)
 	}
-	noteReq := json.RawMessage(fmt.Sprintf(
-		`{"postId":%q,"content":"the 5G claim is unsupported"}`, claimPostID))
-	noteResp, err := hana.Act(ctx, "community", "create", noteReq)
-	if err != nil {
-		t.Fatalf("hana notes the claim: %v", err)
-	}
-	if err := log.Append(hyfsim.Event{Kind: hyfsim.EventAct, Persona: "hana",
-		Module: "community", Op: "create", Request: noteReq, Response: noteResp}); err != nil {
-		t.Fatalf("log note act: %v", err)
-	}
-
-	// alice's graph: macink is a trusted carrier (nobody else's graph
-	// rates him) — the two trust graphs the divergence metric needs.
-	for _, tag := range []string{"", "fn:fact-checking"} {
-		if err := alice.Store().WoT().SaveSelfRating(ctx, tag, macink.Pubkey(), wot.FromLean(0.6, wot.OverrideMass), time.Now()); err != nil {
-			t.Fatalf("alice trusts macink (%q): %v", tag, err)
-		}
-	}
-	if _, err := macink.Act(ctx, "community", "vote", json.RawMessage(fmt.Sprintf(
-		`{"postId":%q,"target":"note","checkAuthor":%q,"agree":true}`, claimPostID, hana.Pubkey()))); err != nil {
-		t.Fatalf("macink votes the note valid: %v", err)
-	}
 
 	// alice attaches the article on her own node (her feed card's
-	// marker, and her stake in the article), logged for the reach
-	// metric's attachment split.
+	// marker, and her stake in the article) — logged for the reach
+	// metric's attachment split, and before the vote below so
+	// macink's own node holds the attachment his vote needs to exist.
 	attachReq := json.RawMessage(fmt.Sprintf(
 		`{"postId":%q,"authorPubkey":%q,"dTag":"atlas","revisionId":%q}`,
 		claimPostID, hana.Pubkey(), pub.Revision.ID))
@@ -275,6 +242,18 @@ func TestFactChecks_Report(t *testing.T) {
 	if err := log.Append(hyfsim.Event{Kind: hyfsim.EventAct, Persona: "alice",
 		Module: "post", Op: "attachContext", Request: attachReq, Response: attachResp}); err != nil {
 		t.Fatalf("log attach act: %v", err)
+	}
+
+	// alice's graph: macink is a trusted carrier.
+	for _, tag := range []string{"", "fn:fact-checking"} {
+		if err := alice.Store().WoT().SaveSelfRating(ctx, tag, macink.Pubkey(), wot.FromLean(0.6, wot.OverrideMass), time.Now()); err != nil {
+			t.Fatalf("alice trusts macink (%q): %v", tag, err)
+		}
+	}
+	if _, err := macink.Act(ctx, "community", "vote", json.RawMessage(fmt.Sprintf(
+		`{"postId":%q,"target":"attachment","checkAuthor":%q,"attacher":%q,"dTag":"atlas","agree":true}`,
+		claimPostID, hana.Pubkey(), alice.Pubkey()))); err != nil {
+		t.Fatalf("macink votes the attachment valid: %v", err)
 	}
 
 	// hana revises the article: alice's node holds her stake (the
@@ -323,11 +302,6 @@ func TestFactChecks_Report(t *testing.T) {
 				Appearances int64 `json:"appearances"`
 				WithCheck   int64 `json:"withCheck"`
 			} `json:"checkReach"`
-			Divergence map[string][]struct {
-				CheckAuthor string            `json:"checkAuthor"`
-				Tiers       map[string]string `json:"tiers"`
-				Divergence  float64           `json:"divergence"`
-			} `json:"divergence"`
 			RevisedNotifications map[string]int `json:"revisedNotifications"`
 			WikiActivity         map[string]struct {
 				Published int `json:"published"`
@@ -353,31 +327,6 @@ func TestFactChecks_Report(t *testing.T) {
 		t.Fatalf("withCheck (%d) >= appearances (%d): the pre-check snapshots must not count", cr.WithCheck, cr.Appearances)
 	}
 
-	// Divergence: hana's note on the claim post is prominent for its
-	// author (her own check), plain for its voter (macink's node counts
-	// his own vote at full weight, but ticket 10 gates prominent on a
-	// cross-camp supporter pair — one camp's word tops out at plain),
-	// plain for alice (macink's 0.6 carrier vote in her graph, same
-	// gate) — and hidden for bob, who trusts none of them.
-	// Same check, different tiers by trust graph.
-	splits := m.FactChecks.Divergence[claimPostID]
-	if len(splits) != 1 || splits[0].CheckAuthor != "hana" {
-		t.Fatalf("divergence splits = %+v, want hana's single check", splits)
-	}
-	tiers := splits[0].Tiers
-	if tiers["alice"] != "plain" {
-		t.Errorf("alice's tier = %q, want plain (she trusts the voter, but ticket 10's cross-camp gate keeps one camp's word below prominent)", tiers["alice"])
-	}
-	if tiers["bob"] != "hidden" {
-		t.Errorf("bob's tier = %q, want hidden (he trusts nobody involved)", tiers["bob"])
-	}
-	if len(tiers) != 4 {
-		t.Errorf("tiers = %v, want all four personas' verdicts", tiers)
-	}
-	if splits[0].Divergence <= 0 {
-		t.Errorf("divergence = %v, want > 0 (one hidden of four viewers)", splits[0].Divergence)
-	}
-
 	// The revision loop notified alice, the stakeholder.
 	if m.FactChecks.RevisedNotifications["alice"] != 1 {
 		t.Errorf("alice's wiki.revised count = %d, want 1 (her attachment is a stake)",
@@ -389,7 +338,7 @@ func TestFactChecks_Report(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read report.md: %v", err)
 	}
-	for _, section := range []string{"## Fact checks", "verdict divergence on checked posts",
+	for _, section := range []string{"## Fact checks",
 		"wiki.revised notifications: alice: 1"} {
 		if !strings.Contains(string(md), section) {
 			t.Errorf("report.md missing %q", section)

@@ -8,7 +8,7 @@ decide "shall I dial her" from a read), its own disclosure question, and its own
 line in ticket 07's amplification ratchet.
 Blocks: 04d's dial path (a dialer needs to know whom to dial), 07 (one more
 published event per author per cadence to count).
-Decision record: ADR 0041 (peer discovery is a published claim, not a probe). Kind
+Decision record: ADR 0046 (peer discovery is a published claim, not a probe). Kind
 row: ADR 0023, the new "Public, regular replaceable" class.
 
 ## The gap, in one paragraph
@@ -206,7 +206,7 @@ only new thing either side can say is documented where it is computed.
    `wire_webrtc_test.go` (both meaning-bearing rows) and `wire_webrtc_stub.go`
    for the `nowebrtc` build. `rendezvousMod.SetPeerPlaneEnabled` is installed
    as a closure, not a captured bool, because the module's Run goroutine reads
-   it. ADR 0041's claim is no longer prospective.
+   it. ADR 0046's claim is no longer prospective.
 2. **Answered (2026-11-01, ticket 04d), with one deliberate difference.** The
    sim now touches the kind — `PersonaConfig.PeerPlane` opts a persona into the
    same `SetPeerPlaneEnabled` call the root makes, and
@@ -228,7 +228,7 @@ only new thing either side can say is documented where it is computed.
    numbers in one test.
 4. **Ingest is ungated on purpose** — any hyfae coordination traffic is treated as
    evidence a peer runs the client, and a stranger's announcement is accepted without
-   a graph relationship. The order for later is recorded in ADR 0041: accept every
+   a graph relationship. The order for later is recorded in ADR 0046: accept every
    announcement, then filter measured misbehaviour, and only under load prefer the
    follow graph / WoT — as **ranking, never as eligibility**. Anyone implementing a
    filter that gates eligibility is reading the ADR wrong.

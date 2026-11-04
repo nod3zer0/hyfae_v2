@@ -17,7 +17,7 @@ import (
 // The gap it names (verified end-to-end before ADR 0038's implementation
 // started): every coordination note this family emits is built by
 // ToNote/eventNote, which produce no Raw; wssConn.Publish refuses notes
-// without Raw by doctrine ("carry, don't transcode", ADR 0002); nothing
+// without Raw by doctrine ("carry, don't transcode", ADR 0006); nothing
 // between the builders and the dialer signs. So a wantlist broadcast —
 // and every Have, fetch request, reject, congestion notice and migration
 // notice — is queued, retried against the 24 h retry horizon, and never

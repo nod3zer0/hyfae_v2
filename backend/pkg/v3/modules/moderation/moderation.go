@@ -329,11 +329,6 @@ var (
 	_ module.Subscriber  = (*Moderation)(nil)
 )
 
-// wikiKindRevision mirrors wiki.KindRevision (8818) — see the field
-// comment on Moderation.wiki for why this is a constant here rather
-// than an import.
-const wikiKindRevision = 8818
-
 func (m *Moderation) Provision(ctx module.Context) error {
 	m.publish = ctx.Publish
 	m.notes, m.friend, m.wotStore, m.wiki, m.follows, m.settings = nil, nil, nil, nil, nil, nil

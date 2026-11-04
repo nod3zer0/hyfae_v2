@@ -127,7 +127,7 @@ type Rendezvous struct {
 	// peerPlaneEnabled is the composition root's word that the peer plane
 	// stands (config.mediaWebrtc.peerPlane, ticket 04d). Uninstalled means
 	// publish nothing, and uninstalled-means-nothing is the point: the
-	// announcement is a public disclosure (ADR 0041) whose promise is "dial me
+	// announcement is a public disclosure (ADR 0046) whose promise is "dial me
 	// and I will answer", so only a node whose answering half is actually stood
 	// may make it — and it has to be revocable by the same switch that enabled
 	// it.
@@ -144,7 +144,7 @@ type Rendezvous struct {
 
 // SetPeerPlaneEnabled installs the switch that decides whether this node
 // announces its capability (kind 11003). Passing nil withdraws the announcement:
-// the edition already published ages out at the freshness floor (ADR 0041's
+// the edition already published ages out at the freshness floor (ADR 0046's
 // revocation-by-expiry), and nothing further goes out.
 func (r *Rendezvous) SetPeerPlaneEnabled(on func() bool) {
 	r.peerPlaneMu.Lock()
@@ -750,7 +750,7 @@ func (r *Rendezvous) handleBroadcast(ctx context.Context, req BroadcastRequest) 
 	// echoed so a future push path (ticket 32) can key status events on it.
 	w.Handle = newHandle()
 	// Signed at the module edge: the relay leg refuses Raw-less notes
-	// ("carry, don't transcode", ADR 0002), and this op's contract is
+	// ("carry, don't transcode", ADR 0006), and this op's contract is
 	// that the want reaches the relays — an unsigned note would be
 	// queued, retried for 24 h and never delivered, a silent lie this
 	// op must not tell (pkg/hyfsim/signedcoord_test.go). Signing here,
@@ -1376,24 +1376,45 @@ func (r *Rendezvous) handleGraph(ctx context.Context) (GraphResponse, error) {
 		return GraphResponse{}, fmt.Errorf("rendezvous: graph read needs a store (follows, trust, ratings, relay lists)")
 	}
 
-	// The people set: follows UNION trust targets, the user's own
-	// phrase "direct follows and people who we have some trust
-	// value about" — the shared derivation (the fetch op's empty
-	// request holds the same set, so the two can never drift).
-	// The self vector also carries trust about tags and posts, not
-	// just people; the people half is every target under a tag the
-	// engine classifies as a person score. The empty tag ("") is
-	// overall person trust by the moderation module's convention; a
-	// nonempty tag's target is a person only when it is not a known
-	// tag-shaped value. Rather than re-derive that classification
-	// here, include every self-vector target — a trust value about a
-	// post is still a trust value this node holds, and the map's
-	// people are filtered by the name join below anyway (only
-	// targets with a stored node row, or a follow, render a person
-	// node; the rest are recorded open questions in the ticket).
-	peopleSet, err := r.peopleSet(ctx)
+	people, err := r.graphPeople(ctx)
 	if err != nil {
 		return GraphResponse{}, err
+	}
+	resp.People = people
+
+	relays, err := r.graphRelayEdges(ctx)
+	if err != nil {
+		return GraphResponse{}, err
+	}
+	resp.Relays = relays
+
+	resp.SelfRelays = r.graphSelfRelays(ctx)
+
+	return resp, nil
+}
+
+// graphPeople builds handleGraph's People list: the people set (follows
+// UNION trust targets, the user's own phrase "direct follows and people
+// who we have some trust value about" — the shared derivation the fetch
+// op's empty request also uses, so the two can never drift), joined
+// against follow/follower/friend/agreement/name state. Split out from
+// handleGraph (code-quality review 2026-11-04) since it reads and writes
+// nothing the Relays/SelfRelays sections below touch.
+//
+// The self vector also carries trust about tags and posts, not just
+// people; the people half is every target under a tag the engine
+// classifies as a person score. The empty tag ("") is overall person
+// trust by the moderation module's convention; a nonempty tag's target is
+// a person only when it is not a known tag-shaped value. Rather than
+// re-derive that classification here, every self-vector target is
+// included — a trust value about a post is still a trust value this node
+// holds, and the map's people are filtered by the name join anyway (only
+// targets with a stored node row, or a follow, render a person node; the
+// rest are recorded open questions in the ticket).
+func (r *Rendezvous) graphPeople(ctx context.Context) ([]GraphPerson, error) {
+	peopleSet, err := r.peopleSet(ctx)
+	if err != nil {
+		return nil, err
 	}
 	followedSet := make(map[string]struct{})
 	if follows, err := r.followRepo.List(ctx, r.self); err == nil {
@@ -1407,7 +1428,7 @@ func (r *Rendezvous) handleGraph(ctx context.Context) (GraphResponse, error) {
 	// engine scores).
 	selfVector, err := r.wotStore.LoadSelfVector(ctx)
 	if err != nil {
-		return GraphResponse{}, fmt.Errorf("rendezvous: load trust vector: %w", err)
+		return nil, fmt.Errorf("rendezvous: load trust vector: %w", err)
 	}
 	followers := make(map[string]struct{})
 	if known, err := r.followRepo.KnownFollowers(ctx); err == nil {
@@ -1425,7 +1446,7 @@ func (r *Rendezvous) handleGraph(ctx context.Context) (GraphResponse, error) {
 	// Agreement per person: self's own explicit compass averages.
 	agreement, err := r.ratings.AvgAgreementByAuthor(ctx, r.self)
 	if err != nil {
-		return GraphResponse{}, fmt.Errorf("rendezvous: load own agreements: %w", err)
+		return nil, fmt.Errorf("rendezvous: load own agreements: %w", err)
 	}
 
 	// Friendship status per person.
@@ -1451,6 +1472,7 @@ func (r *Rendezvous) handleGraph(ctx context.Context) (GraphResponse, error) {
 		}
 	}
 
+	people := make([]GraphPerson, 0, len(peopleSet))
 	for pk := range peopleSet {
 		_, isFollowed := followedSet[pk]
 		person := GraphPerson{
@@ -1481,16 +1503,20 @@ func (r *Rendezvous) handleGraph(ctx context.Context) (GraphResponse, error) {
 				}
 			}
 		}
-		resp.People = append(resp.People, person)
+		people = append(people, person)
 	}
-	sort.Slice(resp.People, func(i, j int) bool {
-		return resp.People[i].Pubkey < resp.People[j].Pubkey
+	sort.Slice(people, func(i, j int) bool {
+		return people[i].Pubkey < people[j].Pubkey
 	})
+	return people, nil
+}
 
-	// Relay edges: the persisted advertised lists, grouped by relay.
+// graphRelayEdges builds handleGraph's Relays list from the persisted
+// advertised lists, grouped by relay.
+func (r *Rendezvous) graphRelayEdges(ctx context.Context) ([]GraphRelay, error) {
 	allRows, err := r.nodeRelays.ListAll(ctx)
 	if err != nil {
-		return GraphResponse{}, fmt.Errorf("rendezvous: load relay lists: %w", err)
+		return nil, fmt.Errorf("rendezvous: load relay lists: %w", err)
 	}
 	relayUsers := make(map[string][]string)
 	relayKind := make(map[string]map[string]struct{})
@@ -1508,6 +1534,7 @@ func (r *Rendezvous) handleGraph(ctx context.Context) (GraphResponse, error) {
 		relayIDs = append(relayIDs, id)
 	}
 	sort.Strings(relayIDs)
+	relays := make([]GraphRelay, 0, len(relayIDs))
 	for _, id := range relayIDs {
 		kind := "inbox"
 		if _, hasOutbox := relayKind[id]["outbox"]; hasOutbox {
@@ -1519,31 +1546,38 @@ func (r *Rendezvous) handleGraph(ctx context.Context) (GraphResponse, error) {
 		}
 		users := relayUsers[id]
 		sort.Strings(users)
-		resp.Relays = append(resp.Relays, GraphRelay{URL: id, Kind: kind, Users: users})
+		relays = append(relays, GraphRelay{URL: id, Kind: kind, Users: users})
 	}
+	return relays, nil
+}
 
-	// Self's own relays: the stored rows (pins with classification,
-	// plus user-disabled verdicts — visible, honestly off). A read
-	// failure degrades to an empty list, the relay module's own
-	// connected-half degradation shape.
-	if r.relayRepo != nil {
-		if rows, err := r.relayRepo.ListAll(ctx); err == nil {
-			for _, row := range rows {
-				kind := "general"
-				switch row.RelayType {
-				case network.RelayInbox:
-					kind = "inbox"
-				case network.RelayOutbox:
-					kind = "outbox"
-				}
-				resp.SelfRelays = append(resp.SelfRelays, GraphSelfRelay{
-					URL:      row.URL,
-					Kind:     kind,
-					Disabled: row.UserDisabled,
-				})
-			}
+// graphSelfRelays builds handleGraph's SelfRelays list: the stored rows
+// (pins with classification, plus user-disabled verdicts — visible,
+// honestly off). A read failure degrades to an empty list, the relay
+// module's own connected-half degradation shape — so this returns no
+// error, matching handleGraph's prior behavior exactly.
+func (r *Rendezvous) graphSelfRelays(ctx context.Context) []GraphSelfRelay {
+	selfRelays := []GraphSelfRelay{}
+	if r.relayRepo == nil {
+		return selfRelays
+	}
+	rows, err := r.relayRepo.ListAll(ctx)
+	if err != nil {
+		return selfRelays
+	}
+	for _, row := range rows {
+		kind := "general"
+		switch row.RelayType {
+		case network.RelayInbox:
+			kind = "inbox"
+		case network.RelayOutbox:
+			kind = "outbox"
 		}
+		selfRelays = append(selfRelays, GraphSelfRelay{
+			URL:      row.URL,
+			Kind:     kind,
+			Disabled: row.UserDisabled,
+		})
 	}
-
-	return resp, nil
+	return selfRelays
 }

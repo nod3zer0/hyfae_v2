@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/engine_provider.dart';
@@ -92,8 +93,9 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
               },
             ),
           );
-    } catch (_) {
-      // keep local fallback data
+    } catch (e) {
+      // Keep local fallback data, named rather than silent.
+      debugPrint('twitter feed refresh failed: $e');
     }
   }
 

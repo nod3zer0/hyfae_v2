@@ -9,8 +9,20 @@ package community_test
 // different viewer graph keep their own verdict (per-viewer, the
 // fact-checks-06 test shape); the viewer's OWN disagreement with the
 // supporters never enters the tier (decision 11's (self, ·) rule,
-// pinned by changing it and watching nothing move), and the author's
-// dissenters-who-approve line speaks the (author, rater) leg.
+// pinned by changing it and watching nothing move).
+//
+// Ticket 11 retired community notes (kind 30005); this test now runs
+// the same scenario over an attached-article check instead — the
+// tally/tier machinery is generic over checkKey, so the scenario
+// carries over unchanged except for the vote's Target/Attacher/DTag
+// and the read path (post.getContext's ContextEntry, which exposes
+// Tally/Tier/MyVote, in place of the retired community.list/
+// NoteVerdict). The author's dissenters-approving flavor line (ADR
+// 0034 ticket 10 deliverable 3) had no attachment-side read before
+// this change and still doesn't — NoteVerdict.DissentersApproving was
+// its only wire exposure, and ContextEntry carries no such field. That
+// assertion is dropped here rather than ported; see ticket 11's
+// Comments for the follow-up.
 
 import (
 	"context"
@@ -19,6 +31,7 @@ import (
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine/enginetest"
 	community "nod3zer0/hyfae-v2/backend/pkg/v3/modules/community"
+	post "nod3zer0/hyfae-v2/backend/pkg/v3/modules/post"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 )
@@ -46,7 +59,7 @@ func seedRatings(t *testing.T, viewer *user, postID string, sides map[string]flo
 func TestCommunity_BridgeSupportersEarnProminenceAndTheAuthorSeesIt(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	alice := newUser(t, net) // post author
-	bob := newUser(t, net)   // note author
+	bob := newUser(t, net)   // article author: the check
 	dave := newUser(t, net)  // the viewer
 	frank := newUser(t, net)
 	gina := newUser(t, net)
@@ -55,9 +68,23 @@ func TestCommunity_BridgeSupportersEarnProminenceAndTheAuthorSeesIt(t *testing.T
 	kate := newUser(t, net) // the camp's habitual dissenter
 
 	postID := publishPost(t, alice, "a claim that needs checking")
-	bob.handle(t, "community", "create", community.CreateRequest{
-		PostID: postID, Content: "the claim misstates the study",
-	}, nil)
+
+	// bob's article, attached locally by everyone who will vote or
+	// read its verdict — the attachment-test pattern (each node's
+	// checkExists/getContext reads its own ListPostContext row).
+	ctx := context.Background()
+	for _, u := range []*user{bob, dave, frank, gina, hank, ivan, kate} {
+		rev := repository.WikiRevision{
+			ID: "rev-atlas", DTag: "atlas", Title: "Atlas",
+			Content: "the article body", AuthorPubkey: bob.pubkey(), CreatedAt: 1700000000,
+		}
+		if err := u.store.Wiki().SaveRevision(ctx, rev); err != nil {
+			t.Fatalf("save revision: %v", err)
+		}
+		u.handle(t, "post", "attachContext", post.AttachContextRequest{
+			PostID: postID, AuthorPubkey: bob.pubkey(), DTag: "atlas", RevisionID: "rev-atlas",
+		}, nil)
+	}
 
 	// Six co-rated posts: bob and the four friends always take one
 	// side, kate always the other. Every camp pair reads an echo
@@ -75,13 +102,14 @@ func TestCommunity_BridgeSupportersEarnProminenceAndTheAuthorSeesIt(t *testing.T
 		}
 		seedRatings(t, dave, seed, sides)
 		// The author's own node saw the same history — the
-		// dissenters-approving line reads BOB's legs, not dave's.
+		// dissenters-approving line reads BOB's legs, not dave's
+		// (display flavor only; see the file doc comment — no read
+		// path exercises it here since ticket 11).
 		seedRatings(t, bob, seed, sides)
 	}
 
 	// dave's trust: overall opens each voter's ingest gate, and
 	// fn:fact-checking sets every carrier weight at 0.3.
-	ctx := context.Background()
 	for _, voter := range append(append([]*user{}, camp[1:]...), kate) {
 		if err := dave.store.WoT().SaveSelfRating(ctx, "", voter.pubkey(), wot.FromLean(0.5, wot.OverrideMass), time.Now()); err != nil {
 			t.Fatalf("save overall trust: %v", err)
@@ -103,16 +131,17 @@ func TestCommunity_BridgeSupportersEarnProminenceAndTheAuthorSeesIt(t *testing.T
 
 	vote := func(u *user, agree bool) {
 		u.handle(t, "community", "vote", community.VoteRequest{
-			PostID: postID, Target: "note", CheckAuthor: bob.pubkey(), Agree: agree,
+			PostID: postID, Target: "attachment", CheckAuthor: bob.pubkey(),
+			Attacher: u.pubkey(), DTag: "atlas", Agree: agree,
 		}, nil)
 	}
-	list := func(u *user) community.NoteVerdict {
-		var res community.ListResponse
-		u.handle(t, "community", "list", community.ListRequest{PostID: postID}, &res)
-		if len(res.Notes) != 1 {
-			t.Fatalf("%s's list = %d notes, want the one", u.pubkey()[:8], len(res.Notes))
+	verdict := func(u *user) post.ContextEntry {
+		var got post.GetContextResponse
+		u.handle(t, "post", "getContext", post.GetContextRequest{PostID: postID}, &got)
+		if len(got.Contexts) != 1 {
+			t.Fatalf("%s's contexts = %d, want the one attachment", u.pubkey()[:8], len(got.Contexts))
 		}
-		return res.Notes[0]
+		return got.Contexts[0]
 	}
 
 	// The ticket's acceptance sentence, first half: FOUR
@@ -123,7 +152,7 @@ func TestCommunity_BridgeSupportersEarnProminenceAndTheAuthorSeesIt(t *testing.T
 	for _, u := range []*user{frank, gina, hank, ivan} {
 		vote(u, true)
 	}
-	got := list(dave)
+	got := verdict(dave)
 	if got.Tier != "plain" {
 		t.Fatalf("four agreeing friends tier = %q, want plain (one camp's word is not the community's)", got.Tier)
 	}
@@ -133,7 +162,7 @@ func TestCommunity_BridgeSupportersEarnProminenceAndTheAuthorSeesIt(t *testing.T
 	// dissenting CAMP showing up on the same side is exactly what
 	// prominent means.
 	vote(kate, true)
-	got = list(dave)
+	got = verdict(dave)
 	if got.Tier != "prominent" {
 		t.Fatalf("with a cross-camp pair tier = %q, want prominent", got.Tier)
 	}
@@ -145,7 +174,7 @@ func TestCommunity_BridgeSupportersEarnProminenceAndTheAuthorSeesIt(t *testing.T
 	// frank's graph read by FRANK — his own vote at weight 1, nobody
 	// else's weight, no legs naming a cross-camp pair he can see —
 	// stay plain.
-	frankVerdict := list(frank)
+	frankVerdict := verdict(frank)
 	if frankVerdict.Tier != "plain" {
 		t.Fatalf("frank's own verdict = %q, want plain (one weighted supporter, never a pair)", frankVerdict.Tier)
 	}
@@ -157,25 +186,15 @@ func TestCommunity_BridgeSupportersEarnProminenceAndTheAuthorSeesIt(t *testing.T
 	for _, seed := range seeds {
 		seedRatings(t, dave, seed, map[string]float64{dave.pubkey(): -1})
 	}
-	after := list(dave)
+	after := verdict(dave)
 	if after.Tier != "prominent" || after.Tally != got.Tally {
 		t.Fatalf("self-dissent changed the verdict: (%q, %v) → (%q, %v)", got.Tier, got.Tally, after.Tier, after.Tally)
 	}
 
 	// The author's view (ticket 10 deliverable 3): bob sees his own
-	// note — prominent as ever, the own-check rule — AND the flavor
-	// line's material: the approving supporters who habitually
-	// disagree with HIM. Kate, exactly; the camp agrees with him too
-	// often to qualify, and the author is never his own dissenter.
-	author := list(bob)
+	// article — prominent as ever, the own-check rule.
+	author := verdict(bob)
 	if author.Tier != "prominent" {
-		t.Fatalf("the author's own note = %q, want prominent (own check)", author.Tier)
-	}
-	if len(author.DissentersApproving) != 1 || author.DissentersApproving[0] != kate.pubkey() {
-		t.Fatalf("dissentersApproving = %v, want exactly kate", author.DissentersApproving)
-	}
-	// Nobody else is offered bob's flavor — the line is the author's.
-	if len(got.DissentersApproving) != 0 {
-		t.Fatalf("dave was handed the author's flavor: %v", got.DissentersApproving)
+		t.Fatalf("the author's own check = %q, want prominent (own check)", author.Tier)
 	}
 }

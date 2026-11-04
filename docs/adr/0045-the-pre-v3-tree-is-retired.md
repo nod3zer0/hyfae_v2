@@ -2,7 +2,10 @@
 
 Date: 2026-10-30
 Status: accepted
-Number: 0040
+Number: 0045 — filed as 0040, renumbered 2026-11-04 when a code-quality
+    review found the key-custody line had already claimed 0040 three days
+    earlier. Earlier text citing "ADR 0040" about the pre-v3 retirement
+    means this document; 0040 is key-backup-to-the-platform-vault now.
 
 ## Context
 

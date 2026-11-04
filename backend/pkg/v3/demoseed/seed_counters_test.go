@@ -20,7 +20,7 @@ func TestSeededCountersMatchScript(t *testing.T) {
 		"labeledPosts":     2,  // cay's misinformation (applied), gus's spam (prompt)
 		"dmConversations":  1,  // the fay thread
 		"wikiRevisions":    2,  // bee's original + rewrite (the counter is that one article's history)
-		"attachedChecks":   1,  // the article hanging off the showcase post
+		"attachedChecks":   2,  // bee's article on the showcase post, dee's own on her foraging find (ticket 11)
 	}
 	for k, v := range want {
 		if got := res.Counters[k]; got != v {

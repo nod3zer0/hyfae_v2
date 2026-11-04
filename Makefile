@@ -31,12 +31,19 @@ engines:
 
 testbuild: engines
 	@echo "==> building all tiers as $(STAMP)"
-	cd frontend && flutter build apk --release $(DEFINE)
+	# --split-per-abi: one APK per ABI instead of one APK carrying both
+	# native libs (build.gradle.kts's abiFilters caps this at the two
+	# ABIs backend/Makefile actually cross-compiles for, arm64-v8a and
+	# x86_64 — no armeabi-v7a split is produced, since one would ship
+	# with no native library inside it).
+	cd frontend && flutter build apk --release --split-per-abi $(DEFINE)
 	cd frontend && flutter build linux --release $(DEFINE)
 	cd frontend && flutter build web --wasm $(DEFINE)
 	mkdir -p $(OUT)
-	cp frontend/build/app/outputs/flutter-apk/app-release.apk \
-	   $(OUT)/hyfae-$(STAMP)-android.apk
+	cp frontend/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk \
+	   $(OUT)/hyfae-$(STAMP)-android-arm64-v8a.apk
+	cp frontend/build/app/outputs/flutter-apk/app-x86_64-release.apk \
+	   $(OUT)/hyfae-$(STAMP)-android-x86_64.apk
 	cp -r frontend/build/linux/x64/release/bundle \
 	   $(OUT)/hyfae-$(STAMP)-linux
 	# The web bundle: everything the browser loads, including the freshly
@@ -45,7 +52,8 @@ testbuild: engines
 	cp -r frontend/build/web $(OUT)/hyfae-$(STAMP)-web
 	echo $(STAMP) > $(OUT)/STAMP.txt
 	sh tool/verify_stamp.sh $(STAMP) \
-	   $(OUT)/hyfae-$(STAMP)-android.apk \
+	   $(OUT)/hyfae-$(STAMP)-android-arm64-v8a.apk \
+	   $(OUT)/hyfae-$(STAMP)-android-x86_64.apk \
 	   $(OUT)/hyfae-$(STAMP)-linux \
 	   $(OUT)/hyfae-$(STAMP)-web/main.dart.wasm
 	@echo "==> artifacts in $(OUT)"

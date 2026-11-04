@@ -2,7 +2,6 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show SelectedContent;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
@@ -34,15 +33,11 @@ import '../../../shared/widgets/context_list_widget.dart';
 import '../../../shared/widgets/feed_video_player.dart';
 import '../../../shared/widgets/tag_chip.dart';
 import '../../../shared/widgets/wot_score_badge.dart';
-import '../../community/community_note_provider.dart';
-import '../../community/widgets/community_note_card.dart';
-import '../../community/widgets/community_note_composer.dart';
 import '../../profile/profile_screen.dart';
 import '../../wiki/wiki_article_screen.dart';
 import '../../wiki/wiki_providers.dart';
 import '../../../src/core/identity/identity_provider.dart';
 import '../../wiki/models/wiki_block.dart';
-import '../../wiki/wiki_anchors.dart';
 import '../edition_display.dart';
 import '../media_viewer_screen.dart';
 import '../post_debug_screen.dart';
@@ -112,11 +107,6 @@ class TwitterPostCard extends ConsumerStatefulWidget {
 
 class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
     with ContentRatingMixin<TwitterPostCard> {
-  /// The currently selected span of the post's prose, when a
-  /// SelectionArea reports one (sketch-gaps ticket 01). Null when no
-  /// selection is active.
-  String? _selection;
-
   /// Set once the viewer tapped through a hide (spam) or blur (nsfw)
   /// effect (wayfinder ticket 02) — the reveal. The label still shows
   /// as a badge; only the acting effect is lifted.
@@ -380,51 +370,6 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
           initialEdition: _displayPost,
         ),
       ),
-    );
-  }
-
-  /// The "add context" toolbar button (sketch-gaps ticket 01): resolve
-  /// the selection into a span of the post's plain text and open the
-  /// community-note composer pre-anchored. A post is plain text, so
-  /// the selection matches directly — no markdown-tolerant pass
-  /// needed (unlike the wiki reading surface). An unmatchable or empty
-  /// selection still opens the composer, un-anchored: a whole-post
-  /// note beats failing the reader's intent.
-  void _handleAddCommunityNote(SelectableRegionState region) {
-    final String? selection = _selection;
-    region.clearSelection();
-    _selection = null;
-    WikiAnchor? anchor;
-    if (selection != null && selection.trim().isNotEmpty) {
-      final int start = widget.post.content.indexOf(selection);
-      if (start >= 0) {
-        anchor = buildAnchor(
-          widget.post.content,
-          start,
-          start + selection.length,
-        );
-      }
-    }
-    // Seed the composer with the viewer's own existing note when the
-    // loaded list already has one — one note per person, so an update
-    // is an edit of their own text, not a rewrite from scratch.
-    final AsyncValue<Map<String, dynamic>?> identity = ref.read(
-      identityProvider,
-    );
-    final String? selfPubkey = identity.value?['pubkey'] as String?;
-    final CommunityNoteView? existing = selfPubkey == null
-        ? null
-        : ref
-              .read(communityNotesProvider(widget.post.id))
-              .notes
-              .where((CommunityNoteView n) => n.authorPubkey == selfPubkey)
-              .firstOrNull;
-    CommunityNoteComposer.show(
-      context,
-      postId: widget.post.id,
-      postAuthorNickname: widget.post.author.nickname ?? 'anon',
-      preAnchor: anchor,
-      existingNote: existing,
     );
   }
 
@@ -703,8 +648,7 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
               ),
             ],
 
-            // Post text — selectable so a span can be anchored a
-            // community note to (sketch-gaps ticket 01). Hidden behind a
+            // Post text — selectable for copy. Hidden behind a
             // reveal when an applied spam label carries the hide effect
             // (wayfinder ticket 02), never removed — the reveal is one
             // tap away. Blurred for nsfw until tapped.
@@ -724,37 +668,6 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
               )
             else
               SelectionArea(
-                onSelectionChanged: (SelectedContent? content) {
-                  // plainText is null once the selection collapses; the
-                  // toolbar's own copy action fires this too.
-                  final String? text = content?.plainText;
-                  _selection = (text == null || text.isEmpty) ? null : text;
-                },
-                contextMenuBuilder:
-                    (
-                      BuildContext context,
-                      SelectableRegionState selectableRegionState,
-                    ) {
-                      final bool canNote =
-                          _selection != null && _selection!.trim().isNotEmpty;
-                      return AdaptiveTextSelectionToolbar.buttonItems(
-                        anchors: selectableRegionState.contextMenuAnchors,
-                        buttonItems: <ContextMenuButtonItem>[
-                          ...selectableRegionState.contextMenuButtonItems,
-                          ContextMenuButtonItem(
-                            label: l10n.postAddContextMenuItem,
-                            onPressed: canNote
-                                ? () {
-                                    ContextMenuController.removeAny();
-                                    _handleAddCommunityNote(
-                                      selectableRegionState,
-                                    );
-                                  }
-                                : null,
-                          ),
-                        ],
-                      );
-                    },
                 child: nsfwBlurred
                     ? GestureDetector(
                         onTap: () => setState(() => _revealed = true),
@@ -774,17 +687,6 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                         onTap: widget.onOpen,
                         child: _buildProse(),
                       ),
-              ),
-
-            // Community notes on this post (sketch-gaps ticket 01):
-            // the inline note rows, rendered under the prose. Never
-            // shown while the compass is out — the rating gesture owns
-            // the card then.
-            if (!showCompass)
-              CommunityNoteCard(
-                postId: widget.post.id,
-                postContent: widget.post.content,
-                postAuthorNickname: widget.post.author.nickname ?? 'anon',
               ),
 
             // Applied and prompted labels on this post (moderation,

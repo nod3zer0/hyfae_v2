@@ -60,6 +60,7 @@ const (
 	EventBeat     = "beat"
 	EventSteer    = "steer" // an overseer adjustment: activity rate, memory note
 	EventSeed     = "seed"
+	EventRNGSeed  = "rng-seed" // the driver's random source seed, logged once at run start (hyfsim seed, not EventSeed's follow seeding)
 	EventError    = "error"
 	EventSnapshot = "snapshot"
 	EventResume   = "resume"

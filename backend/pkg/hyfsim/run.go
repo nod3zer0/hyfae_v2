@@ -104,6 +104,11 @@ func PrepareRun(rc RunConfig) (*World, *Driver, *EventLog, error) {
 	}
 
 	driver := NewDriver(world, cfg, log, state)
+	// Logged once, fresh or resumed, before anything draws from rng():
+	// a run worth replaying exactly needs its seed on record, not just
+	// in Config.Seed when the operator remembered to set one.
+	_ = log.Append(Event{Kind: EventRNGSeed,
+		Detail: mustJSON(map[string]any{"seed": driver.RNGSeed(), "pinned": cfg.Seed != 0})})
 	if cfg.LLM != nil {
 		// Personas without a Script decide through the LLM (ticket 02);
 		// scripted personas stay deterministic either way.

@@ -106,9 +106,9 @@ The persistence surface (NIP-54, `pkg/v3/modules/wiki`) — the network's cumula
 The one relation for discussing or arguing about anything — a post, a wiki article, another comment. Freeform at write time; no stance, source, or for/against structure. One primitive (`pkg/v3/modules/comment`, NIP-22) for every surface, not a separate mechanism per content type.
 _Avoid_: Refinement (retired — was a third surface in an earlier, superseded model; discussion is not a tier of its own)
 
-**Community note**:
-One author's current annotation on one post, shown inline on the post card — at most one per person per post, replaceable by its own author (kind:30005 parameterized replaceable, the NIP-33 address *is* the one-per-person semantics). Anchored to a selected span of the post's text when the author selected one (the same quote/prefix/suffix anchor triple a comment can carry). Not threaded and not discussion — the Comment is that; a community note is an annotation the post's readers see without opening a thread.
-_Avoid_: Comment (threaded discussion, kind:1111, many per person); Label (a NIP-32 namespace/value flag, open-vocabulary, never prose anchored to a span)
+**Fact check**:
+A trust-weighted verdict on whether an attached wiki article belongs on a post (ADR 0034): the check IS the attachment (`post.attachContext`, kind:30007) — there is no separate free-text annotation kind. Readers cast an agree/disagree vote (kind:8823) that tiers the check hidden/plain/prominent per viewer, weighted by the voter's own `fn:fact-checking` standing with that viewer; readers who disagree are pointed at "Improve" (open the article in the wiki editor) rather than a bare downvote. Never has any post-level effect — Label is the one post-moderation concept.
+_Avoid_: Community note (retired — ticket 11; the original free-text annotation, kind:30005, one per person per post, NIP-33 replaceable — folded into this, article-backed-only, surface because its tier gate degraded toward comment-spam under flooding instead of toward silence); Comment (threaded discussion, kind:1111, many per person, no verdict); Label (a NIP-32 namespace/value flag, open-vocabulary, never a trust-weighted per-viewer tier)
 
 **Escalation**:
 The always-manual, human-initiated act of turning a comment thread into a wiki article, pre-filled as a draft the author freely synthesizes; never automated, and does not attempt to structurally preserve which comments were for or against.

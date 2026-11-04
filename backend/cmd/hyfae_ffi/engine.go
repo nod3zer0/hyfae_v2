@@ -505,7 +505,7 @@ func InitEngine(configJSON string) error {
 	// the same answer the leg is given: the rendezvous module publishes this node's
 	// kind-11003 only when it is told the plane stands, because the announcement is
 	// an invitation to spend a hop and a node that cannot answer a dial has no
-	// business asking for one (ADR 0041). Read through a closure rather than a
+	// business asking for one (ADR 0046). Read through a closure rather than a
 	// value because the leg that would answer a dial starts inside the tier below,
 	// after the module's own Run has begun — a plain field would be a data race
 	// between those two goroutines.
@@ -2287,7 +2287,7 @@ func startRelayRobustness(self string, store repository.Store,
 		// And our own capability announcement (relays-as-trackers ticket 04d):
 		// a wiped relay loses the row that says this node can be asked
 		// directly, so peers that learned it fall back to guessing — the one
-		// failure mode ADR 0041 exists to prevent. Answers false, and pushes
+		// failure mode ADR 0046 exists to prevent. Answers false, and pushes
 		// nothing, when the peer plane is not stood.
 		if note, ok := rendezvousMod.CurrentPeerCapability(); ok {
 			revisions = append(revisions, note)

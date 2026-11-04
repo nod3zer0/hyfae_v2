@@ -36,6 +36,7 @@ const List<String> _seamFiles = <String>[
   'lib/src/core/ffi/secret_store_types.dart',
   'lib/src/core/ffi/secret_store_actions.dart',
   'lib/src/core/ffi/secret_store_io.dart',
+  'lib/src/core/ffi/secret_store_android.dart',
   'lib/src/core/ffi/secret_store_web.dart',
   'lib/src/core/ffi/secret_store_none.dart',
 ];
@@ -96,6 +97,11 @@ bool _mentions(String src, String needle) =>
 /// support export can find it. Each one is named rather than pattern-matched
 /// because the point of the rule is that these paths are not incidental: writing a
 /// key file needs a decision, a review, and an ADR that has already said no once.
+// flutter_secure_storage is deliberately not on this list: ADR 0040's
+// 2026-11-04 update names it as the reviewed Android vault backend
+// (secret_store_android.dart), the Keystore-backed write this list exists
+// to distinguish from — not an incidental leak path. Everything else here
+// is still forbidden exactly as before, android.dart included.
 const List<String> _noDiskPaths = <String>[
   'File(',
   'writeAsString',
@@ -104,7 +110,6 @@ const List<String> _noDiskPaths = <String>[
   'path_provider',
   'getApplicationDocuments',
   'SharedPreferences',
-  'flutter_secure_storage',
   'Hive',
   'sqflite',
 ];
@@ -238,8 +243,26 @@ void main() {
     // than running it and stronger than nothing — which is what the browser tier's
     // copy is asserted against.
     final String io = _read('lib/src/core/ffi/secret_store_io.dart');
-    expect(io, contains('bool vaultSupported() => true;'));
-    expect(io, contains('bool vaultBackupDownloadable() => false;'));
+    // Dispatches to secret_store_android.dart on Android (Platform.isAndroid),
+    // and is unconditionally true/false for every other dart:io platform
+    // otherwise — the two branches checked separately below, since this
+    // tier no longer answers with one literal line for both.
+    expect(
+      io,
+      contains(
+        'bool vaultSupported() => Platform.isAndroid ? android.vaultSupported() : true;',
+      ),
+    );
+    expect(
+      io,
+      contains(
+        'Platform.isAndroid ? android.vaultBackupDownloadable() : false;',
+      ),
+    );
+
+    final String android = _read('lib/src/core/ffi/secret_store_android.dart');
+    expect(android, contains('bool vaultSupported() => true;'));
+    expect(android, contains('bool vaultBackupDownloadable() => false;'));
 
     final String web = _read('lib/src/core/ffi/secret_store_web.dart');
     expect(web, contains('bool vaultSupported() => false;'));

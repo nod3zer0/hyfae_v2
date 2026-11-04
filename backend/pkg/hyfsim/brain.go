@@ -274,7 +274,6 @@ func (b *LLMBrain) observe(ctx context.Context, p *Persona, d *Driver) string {
 			compass += marker
 		}
 		compass += b.verdictMarker(ctx, p, d, post.Note.ID)
-		compass += b.checkMarker(ctx, p, d, post.Note.ID)
 		fmt.Fprintf(&sb, "%d. [%s] %s (tags: %s)%s\n    %q\n",
 			i+1, post.Note.ID, who, strings.Join(post.Note.Tags, ", "), compass, clip(post.Note.Content, 140))
 		if post.Resurfaced {
@@ -469,41 +468,6 @@ func (b *LLMBrain) verdictMarker(ctx context.Context, p *Persona, d *Driver, pos
 	return sb.String()
 }
 
-// checkMarker reads one post's community notes as this persona's own
-// node tallies them (community.list, ADR 0034) and renders each with
-// its per-viewer tier — the check surface that federates, so the model
-// can see what its trust graph honors and vote accordingly. Notes the
-// viewer's tally sinks still render (tier hidden): the persona should
-// know their graph dismissed a check, not just that one exists. A
-// failed read stays quiet — the observation degrades to the
-// unannotated line rather than failing the turn.
-func (b *LLMBrain) checkMarker(ctx context.Context, p *Persona, d *Driver, postID string) string {
-	var list struct {
-		Notes []struct {
-			Note struct {
-				AuthorPubkey string `json:"authorPubkey"`
-				Content      string `json:"content"`
-			} `json:"note"`
-			Tally float64 `json:"tally"`
-			Tier  string  `json:"tier"`
-		} `json:"notes"`
-	}
-	if err := p.ActJSON(ctx, "community", "list", map[string]any{"postId": postID}, &list); err != nil || len(list.Notes) == 0 {
-		return ""
-	}
-	var sb strings.Builder
-	sb.WriteString(" [community checks:")
-	for _, n := range list.Notes {
-		who := n.Note.AuthorPubkey
-		if name := d.world.personaName(who); name != "" {
-			who = name
-		}
-		fmt.Fprintf(&sb, " %s: \"%s\" (your verdict: %s)", who, clip(n.Note.Content, 60), n.Tier)
-	}
-	sb.WriteString(" — community.vote can support or contest a check by its author's name]")
-	return sb.String()
-}
-
 // attachedRevisionID reads one post's wiki contexts (post.getContext)
 // and returns the revision id of the attached check's article — the
 // id a wiki.fork names as its source. Attachment rows are node-local,
@@ -568,13 +532,12 @@ func (b *LLMBrain) turnPrompt(p *Persona, observation, notable string) string {
 	sb.WriteString("          {\"module\":\"post\",\"op\":\"repost\",\"request\":{\"postId\":\"<id from feed>\"}} — share a post so your followers see it too; reposting the same post twice does nothing.\n")
 	sb.WriteString("          {\"module\":\"moderation\",\"op\":\"flag\",\"request\":{\"postId\":\"<id from feed>\",\"namespace\":\"ugc\",\"value\":\"spam\",\"reason\":\"why\"}} — namespace is \"ugc\", \"annotation\", or \"appreciation\"; value is the label. Known values: spam, nsfw, misinformation (false or misleading claims), spoiler, well-sourced, cw-violence and other cw-* content warnings, off-topic/<tag> (post does not belong in that tag). Other short values are allowed too.\n")
 	sb.WriteString("          {\"module\":\"moderation\",\"op\":\"vote\",\"request\":{\"postId\":\"<id from feed>\",\"labeler\":\"<flagger's name>\",\"namespace\":\"ugc\",\"value\":\"spam\",\"agree\":true}} — second (agree) or dissent (agree:false) an undecided flag shown on a feed post. labeler must be the flagger's name exactly as the post's flag line shows it — only vote on flags your feed actually shows.\n")
-	sb.WriteString("          {\"module\":\"community\",\"op\":\"create\",\"request\":{\"postId\":\"<id from feed>\",\"content\":\"a short public fact-check note on the post\"}} — leave a community check note on a post; others vote on whether it is valid.\n")
 	sb.WriteString("          {\"module\":\"wiki\",\"op\":\"publish\",\"request\":{\"dTag\":\"short-slug\",\"title\":\"...\",\"content\":\"the article body\",\"tags\":[\"...\"]}} — publish a fact-check article; the revision id lands in your history for the next step. Reuse YOUR article's exact dTag to publish a new REVISION of it (readers who saved or attached it get a wiki.revised notification).\n")
 	sb.WriteString("          {\"module\":\"wiki\",\"op\":\"fork\",\"request\":{\"author\":\"<article author's name>\",\"dTag\":\"<article's dTag>\",\"title\":\"...\",\"content\":\"your version of the article\",\"tags\":[\"...\"]}} — fork someone else's article into your own version when you disagree with their take but want to build on it: name the author and the dTag you saw in the wiki digest (or on the attached-check marker, or pass sourceRevisionId if you have one) and the source revision is resolved for you. Your fork keeps the article's name under your own pubkey and carries the lineage.\n")
 	sb.WriteString("          {\"module\":\"wiki\",\"op\":\"proposeMerge\",\"request\":{\"author\":\"<target article author's name>\",\"dTag\":\"<article's dTag>\",\"message\":\"why your version belongs in theirs\"}} — once you have forked an article and improved your copy, offer the improvement back upstream to the original author; fork first, then propose — the base and proposed revisions are resolved from your fork's lineage.\n")
 	sb.WriteString("          {\"module\":\"wiki\",\"op\":\"save\",\"request\":{\"authorPubkey\":\"<article author's name>\",\"dTag\":\"<article's dTag>\"}} — keep an article from the wiki digest in your library; saving it makes you a stakeholder, so its future revisions notify you.\n")
 	sb.WriteString("          {\"module\":\"post\",\"op\":\"attachContext\",\"request\":{\"postId\":\"<id from feed>\",\"authorPubkey\":\"<article author's name>\",\"dTag\":\"<article's dTag>\"}} — attach a wiki article to a post as its check: one of yours, or another checker's article from the wiki digest below your feed (name its author; the right revision is resolved for you). Attaching someone else's article is how a good check reaches posts it fits.\n")
-	sb.WriteString("          {\"module\":\"community\",\"op\":\"vote\",\"request\":{\"postId\":\"<id from feed>\",\"target\":\"note\",\"checkAuthor\":\"<the check author's name>\",\"agree\":true}} — vote a community check valid or not (agree:false). For an attached article check use target \"attachment\", the article's dTag, its author's name as checkAuthor, and your own pubkey as attacher.\n")
+	sb.WriteString("          {\"module\":\"community\",\"op\":\"vote\",\"request\":{\"postId\":\"<id from feed>\",\"target\":\"attachment\",\"checkAuthor\":\"<the article author's name>\",\"dTag\":\"<article's dTag>\",\"attacher\":\"<the attacher's name>\",\"agree\":true}} — vote an attached check valid or not (agree:false); disagreeing with a check you can improve is usually better answered with wiki.fork instead of a bare downvote.\n")
 	sb.WriteString("          {\"op\":\"idle\"} — do nothing this turn (reading is fine; not every turn needs a post).\n")
 	return sb.String()
 }

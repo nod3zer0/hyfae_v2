@@ -107,24 +107,25 @@ type PersonaEngagement struct {
 	CommentsPosted int `json:"commentsPosted"`
 }
 
-// FactChecks is the fact-check report (ADR 0034): reach, per-viewer
-// verdict divergence, and revision notifications, measured from the
-// run's own artifacts plus report-time engine reads through each
-// persona's own node — the same "what did this viewer's graph actually
-// do" stance HonoredFlags takes.
+// FactChecks is the fact-check report (ADR 0034): reach and revision
+// notifications, measured from the run's own artifacts plus
+// report-time engine reads through each persona's own node — the same
+// "what did this viewer's graph actually do" stance HonoredFlags
+// takes. Ticket 11 retired the per-viewer verdict-divergence metric
+// along with community notes: divergence needed the SAME check
+// visible, under one author identity, across every viewer's
+// independent tally — true of a federated note, never of an
+// attachment (node-local: only the attacher's own node ever carries a
+// tier to diverge over). No replacement metric exists yet; see ticket
+// 11's Comments for the follow-up if attachment-side divergence
+// becomes worth measuring.
 type FactChecks struct {
 	// CheckReach: per claim — the claim's posts' feed appearances over
 	// all snapshots, and how many of those were served to a viewer who
-	// by then had a check their own tally still shows (a federated
-	// community note not sunk to hidden, or a locally-attached article
-	// not hidden). Report-time visibility, snapshot-time existence:
-	// an appearance before the first check act cannot count.
+	// by then had a locally-attached article check their own tally
+	// still shows (not hidden). Report-time visibility, snapshot-time
+	// existence: an appearance before the first check act cannot count.
 	CheckReach map[string]CheckReach `json:"checkReach"`
-	// Divergence: per checked post — each community check's tier as
-	// each viewer's own engine computes it, and how far those tiers
-	// spread (0 = every viewer sees the same tier; the fame7
-	// divergence read applied to fact checks).
-	Divergence map[string][]CheckSplit `json:"divergence"`
 	// RevisedNotifications: per persona — the wiki.revised rows their
 	// notification center holds, the first real measurement of the
 	// notification center after the storeNotifier fix.
@@ -145,18 +146,6 @@ type WikiActivity struct {
 type CheckReach struct {
 	Appearances int64 `json:"appearances"`
 	WithCheck   int64 `json:"withCheck"`
-}
-
-// CheckSplit is one check's per-viewer verdict spread on one post.
-type CheckSplit struct {
-	// CheckAuthor names the check's author (persona name when known).
-	CheckAuthor string `json:"checkAuthor"`
-	// Tiers maps viewer persona name → the tier their own engine gave
-	// the check at report time.
-	Tiers map[string]string `json:"tiers"`
-	// Divergence is 1 minus the largest tier's share of viewers — 0
-	// when unanimous, approaching 1 as the graphs split.
-	Divergence float64 `json:"divergence"`
 }
 
 // PersonaModeration is one persona's moderation ledger.
@@ -766,24 +755,21 @@ func buildMetrics(ctx context.Context, world *World, cfg *Config, runDir string)
 		m.Engagement[e.Persona] = pe
 	}
 
-	// Fact checks (ADR 0034): reach per claim, per-viewer verdict
-	// divergence per checked post, and the wiki.revised notification
-	// counts. The reach split needs each check's existence time (from
-	// the log's own acts) and each viewer's report-time visibility
-	// (through their own engine, tiers included — a check the viewer's
-	// graph sank does not count as reached).
+	// Fact checks (ADR 0034): reach per claim and the wiki.revised
+	// notification counts. The reach split needs each check's existence
+	// time (from the log's own acts) and each viewer's report-time
+	// visibility (through their own engine, tiers included — a check
+	// the viewer's graph sank does not count as reached). Ticket 11
+	// retired community notes and the verdict-divergence metric that
+	// only ever worked over them (see FactChecks's doc comment).
 	fc := FactChecks{CheckReach: map[string]CheckReach{},
-		Divergence:           map[string][]CheckSplit{},
 		RevisedNotifications: map[string]int{},
-		WikiActivity:          map[string]WikiActivity{}}
+		WikiActivity:         map[string]WikiActivity{}}
 
-	// Check acts from the log: which posts got checks, when, and by
-	// whom. community.create federates (kind:30005 ingested by every
-	// node), post.attachContext is node-local (only the attacher's own
-	// node ever shows it) — the existence times differ accordingly.
-	firstNoteAct := map[string]time.Time{}              // post → earliest successful note act by anyone
+	// Check acts from the log: which posts got an attachment, when, and
+	// by whom — post.attachContext is node-local (only the attacher's
+	// own node ever shows it).
 	firstAttachAct := map[string]map[string]time.Time{} // post → persona → their earliest successful attach
-	notePosts := map[string]bool{}
 	for _, e := range events {
 		if e.Kind != EventAct || e.Err != "" {
 			continue // a failed act is not a check fact
@@ -802,14 +788,6 @@ func buildMetrics(ctx context.Context, world *World, cfg *Config, runDir string)
 				Published: fc.WikiActivity[e.Persona].Published,
 				Forked:    fc.WikiActivity[e.Persona].Forked + 1,
 			}
-		case e.Module == "community" && e.Op == "create":
-			if json.Unmarshal(e.Request, &req) != nil || req.PostID == "" {
-				continue
-			}
-			if t, seen := firstNoteAct[req.PostID]; !seen || e.Time.Before(t) {
-				firstNoteAct[req.PostID] = e.Time
-			}
-			notePosts[req.PostID] = true
 		case e.Module == "post" && e.Op == "attachContext":
 			if json.Unmarshal(e.Request, &req) != nil || req.PostID == "" {
 				continue
@@ -823,45 +801,22 @@ func buildMetrics(ctx context.Context, world *World, cfg *Config, runDir string)
 		}
 	}
 
-	// Per-persona report-time visibility of one post's checks, keyed
-	// by post id: a community note their tally has not sunk to hidden,
-	// or a locally-attached article their verdict has not hidden. One
-	// community.list and one post.getContext read per (persona, post)
-	// — bounded by the checked/claim posts, never the whole ground set.
-	visibleNotes := map[string]map[string]bool{} // post → persona → has a visible note
+	// Per-persona report-time visibility of one post's checks, keyed by
+	// post id: a locally-attached article whose verdict has not hidden.
+	// One post.getContext read per (persona, post) — bounded by the
+	// checked/claim posts, never the whole ground set.
 	visibleAttach := map[string]map[string]bool{}
 	checkPostSet := map[string]bool{}
-	for post := range notePosts {
-		checkPostSet[post] = true
-	}
 	for post := range firstAttachAct {
 		checkPostSet[post] = true
 	}
-	claimPostSet := map[string]bool{}
 	for _, rc := range m.ReachDecay {
 		for _, id := range rc.Posts {
-			claimPostSet[id] = true
 			checkPostSet[id] = true
 		}
 	}
 	for _, p := range world.Personas() {
 		for post := range checkPostSet {
-			var list struct {
-				Notes []struct {
-					Tier string `json:"tier"`
-				} `json:"notes"`
-			}
-			if err := p.ActJSON(ctx, "community", "list", map[string]any{"postId": post}, &list); err == nil {
-				for _, n := range list.Notes {
-					if n.Tier != "hidden" {
-						if visibleNotes[post] == nil {
-							visibleNotes[post] = map[string]bool{}
-						}
-						visibleNotes[post][p.Name] = true
-						break
-					}
-				}
-			}
 			var got struct {
 				Contexts []struct {
 					DTag string `json:"dTag"`
@@ -894,67 +849,14 @@ func buildMetrics(ctx context.Context, world *World, cfg *Config, runDir string)
 						continue
 					}
 					cr.Appearances++
-					noteVisible := visibleNotes[id][sp.Name] && !snap.Time.Before(firstNoteAct[id])
 					attachVisible := visibleAttach[id][sp.Name] && !snap.Time.Before(firstAttachAct[id][sp.Name])
-					if noteVisible || attachVisible {
+					if attachVisible {
 						cr.WithCheck++
 					}
 				}
 			}
 		}
 		fc.CheckReach[claim] = cr
-	}
-
-	// Verdict divergence per checked post: each note author's tier as
-	// every viewer's own engine computes it. Only posts whose notes
-	// federated (community.create acts) — attachments are node-local,
-	// so only the attacher ever has a tier to diverge over.
-	for post := range notePosts {
-		splits := []CheckSplit{}
-		byAuthor := map[string]map[string]string{} // author pubkey → viewer name → tier
-		for _, p := range world.Personas() {
-			var list struct {
-				Notes []struct {
-					Note struct {
-						AuthorPubkey string `json:"authorPubkey"`
-					} `json:"note"`
-					Tier string `json:"tier"`
-				} `json:"notes"`
-			}
-			if err := p.ActJSON(ctx, "community", "list", map[string]any{"postId": post}, &list); err != nil {
-				continue // a viewer whose read fails is absent, not zero
-			}
-			for _, n := range list.Notes {
-				if byAuthor[n.Note.AuthorPubkey] == nil {
-					byAuthor[n.Note.AuthorPubkey] = map[string]string{}
-				}
-				byAuthor[n.Note.AuthorPubkey][p.Name] = n.Tier
-			}
-		}
-		for author, tiers := range byAuthor {
-			counts := map[string]int{}
-			for _, tier := range tiers {
-				counts[tier]++
-			}
-			plurality := 0
-			for _, n := range counts {
-				if n > plurality {
-					plurality = n
-				}
-			}
-			name := world.personaName(author)
-			if name == "" {
-				name = author
-			}
-			div := 0.0
-			if len(tiers) > 0 {
-				div = 1 - float64(plurality)/float64(len(tiers))
-			}
-			splits = append(splits, CheckSplit{CheckAuthor: name, Tiers: tiers, Divergence: div})
-		}
-		if len(splits) > 0 {
-			fc.Divergence[post] = splits
-		}
 	}
 
 	fc.RevisedNotifications = revisedNots
@@ -1113,8 +1015,7 @@ func renderReport(m *Metrics, cfg *Config) string {
 
 	sb.WriteString("\n## Fact checks\n\n")
 	sb.WriteString("ADR 0034's measured effect: whether checks reached feeds (and stayed visible for the\n" +
-		"viewer whose graph had to honor them), how far viewers' verdicts diverged on the same checks,\n" +
-		"and whether wiki revisions actually notified anyone.\n\n")
+		"viewer whose graph had to honor them) and whether wiki revisions actually notified anyone.\n\n")
 	if len(m.FactChecks.CheckReach) > 0 {
 		for _, claim := range sortedKeys(m.FactChecks.CheckReach) {
 			cr := m.FactChecks.CheckReach[claim]
@@ -1127,19 +1028,6 @@ func renderReport(m *Metrics, cfg *Config) string {
 		}
 	} else {
 		sb.WriteString("(no claims registered)\n")
-	}
-	if len(m.FactChecks.Divergence) > 0 {
-		sb.WriteString("\n  verdict divergence on checked posts:\n")
-		for _, post := range sortedKeys(m.FactChecks.Divergence) {
-			for _, split := range m.FactChecks.Divergence[post] {
-				parts := make([]string, 0, len(split.Tiers))
-				for _, viewer := range sortedKeys(split.Tiers) {
-					parts = append(parts, fmt.Sprintf("%s: %s", viewer, split.Tiers[viewer]))
-				}
-				fmt.Fprintf(&sb, "    - post %s, %s's check: %s (divergence %.2f)\n",
-					post, split.CheckAuthor, strings.Join(parts, ", "), split.Divergence)
-			}
-		}
 	}
 	if len(m.FactChecks.RevisedNotifications) > 0 {
 		total := 0

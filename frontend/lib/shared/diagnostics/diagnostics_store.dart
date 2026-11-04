@@ -392,8 +392,12 @@ class DiagnosticsStore extends ChangeNotifier {
         detail: entry.detail,
       );
       notifyListeners();
-    } catch (_) {
-      // see the comment above
+    } catch (e) {
+      // This method exists to never throw (see the FlutterError/onDone
+      // reasoning above), so the failure is named here rather than
+      // re-raised or left silent. debugPrint cannot recurse back into
+      // this store, so it's safe even from a diagnostics-recording path.
+      debugPrint('diagnostics: record failed: $e');
     }
   }
 

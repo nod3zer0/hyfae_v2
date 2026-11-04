@@ -70,11 +70,16 @@ That runs, in order:
 1. the engine for every tier (`make -C backend all android wasm`) - the
    complaint this target exists to kill was shipped binaries older than
    `backend/cmd/hyfae_ffi/engine.go`;
-2. `flutter build apk|linux|web --wasm`, all three carrying the stamp
-   define;
+2. `flutter build apk --split-per-abi|linux|web --wasm`, all carrying the
+   stamp define. `--split-per-abi` produces one APK per ABI instead of
+   one APK bundling both native libraries; `build.gradle.kts`'s
+   `abiFilters` caps the split at arm64-v8a and x86_64, the two ABIs
+   `backend/Makefile`'s android target actually cross-compiles
+   `libhyfae.so` for;
 3. copies into `dist/testbuild-<stamp>/` (gitignored) named
-   `hyfae-<stamp>-android.apk`, `-linux/`, `-web/` + `STAMP.txt`;
-4. `tool/verify_stamp.sh` against all three, failing the build if any
+   `hyfae-<stamp>-android-arm64-v8a.apk`, `-android-x86_64.apk`,
+   `-linux/`, `-web/` + `STAMP.txt`;
+4. `tool/verify_stamp.sh` against all four, failing the build if any
    artifact's bytes lack the stamp.
 
 One build trap worth knowing: `GeneratedPluginRegistrant.java` under

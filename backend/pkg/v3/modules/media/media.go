@@ -498,10 +498,16 @@ func (m *Media) handleGet(ctx context.Context, req GetRequest) (GetResponse, err
 			// Corrupt local bytes fall through to the network sources
 			// like any other miss — the store row is not a promise. The
 			// orphaned file goes too: nothing else will ever claim it,
-			// and eviction walks rows, not the filesystem.
+			// and eviction walks rows, not the filesystem. Both discards
+			// are best-effort: a failed Remove/Delete here just leaves
+			// the same orphan eviction would have caught anyway, not a
+			// correctness problem for this read.
 			_ = blobfile.Remove(blob.DataPath)
 			_ = m.store.Delete(ctx, blob.CID)
 		} else {
+			// Best-effort: a failed Touch only means this hit doesn't
+			// delay the row's next eviction sweep — the read above it
+			// already succeeded regardless.
 			_ = m.store.Touch(ctx, blob.CID, m.nowUnix())
 			return GetResponse{Source: SourceLocal, Path: blob.DataPath, SHA256: blob.SHA256, CID: blob.CID}, nil
 		}

@@ -19,7 +19,8 @@ import (
 // of "did my author's posts reach me".
 //
 // 30006 joins the NIP-33 parameterized-replaceable range the community
-// note (30005) already occupies; see ADR 0023's registry for the row.
+// note (30005, retired — ticket 11) used to occupy; see ADR 0023's
+// registry for the row.
 const KindWatermark = 30006
 
 // Watermark is the payload of a kind-30006 event: how many notes of

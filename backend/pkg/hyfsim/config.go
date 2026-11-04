@@ -121,6 +121,18 @@ type Config struct {
 	// one-minute window is then permanently missed, exactly what the
 	// fake-bus radek failure looked like).
 	NoBackfill bool `yaml:"noBackfill,omitempty" json:"noBackfill,omitempty"`
+
+	// Seed, when non-zero, pins the driver's random source (Driver.rng)
+	// instead of deriving it from the run's wall-clock start time. The
+	// default (zero) keeps every run's sweep ordering and disinfo/troll
+	// timing different from the last, which is fine for ordinary runs
+	// but means a run that turns up something worth debugging cannot be
+	// replayed exactly — only re-rolled and hoped for. Set this to the
+	// value logged at a run's start (every run logs the seed it used,
+	// whether pinned or derived) to reproduce that run's sweep orderings
+	// bit for bit; LLM brains still answer through a live model, so an
+	// LLM run's transcript reproduces in shape, not verbatim.
+	Seed int64 `yaml:"seed,omitempty" json:"seed,omitempty"`
 }
 
 // Topic is one contested topic with its named stances — a subject

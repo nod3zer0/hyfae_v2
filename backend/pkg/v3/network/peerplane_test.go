@@ -180,7 +180,7 @@ func TestStandPeerFetch_InstallsTheScore(t *testing.T) {
 // reachable, and a fetch that must still cost at most MaxHops dials.
 //
 // This is the bound that makes accepting announcements from anyone safe to ship
-// (ADR 0041 records the ingest side as deliberately ungated): the address book is
+// (ADR 0046 records the ingest side as deliberately ungated): the address book is
 // built from events strangers publish, so the cost of reading it has to be a
 // constant of ours rather than a function of how many peers — or how many
 // colliding pubkeys — anybody can get onto the relays we read.

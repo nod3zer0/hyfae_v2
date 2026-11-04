@@ -30,11 +30,6 @@ type Subscriber struct {
 	conn *ConnectionManager
 	view *NetworkView
 
-	// subscribedTags are the tags the caller wants followed.
-	subscribedTags []string
-	// subscribedUsers are the pubkeys the caller wants followed.
-	subscribedUsers []string
-
 	// mirror, when set, is offered every observed content note so trusted ones can
 	// be amplified to other relays. Optional.
 	mirror *Mirror

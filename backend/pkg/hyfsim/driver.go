@@ -84,6 +84,7 @@ type Driver struct {
 
 	rngOnce sync.Once
 	rngRef  *rand.Rand
+	rngSeed int64
 }
 
 // Steer is one overseer adjustment to a persona: an activity-rate
@@ -1092,17 +1093,32 @@ func (d *Driver) sweepOrder() []*Persona {
 	return ps
 }
 
-// rng is the driver's random source, seeded deterministically from
-// the run's start time so a rerun of the same config reproduces the
-// same sweep orderings. Scripted runs are fully deterministic; LLM
-// runs additionally interleave event-log entries (persona turns run
-// concurrently) and answer through a model — reproducible in shape,
-// not in transcript.
+// rng is the driver's random source. Config.Seed pins it when non-zero;
+// otherwise it derives from the run's start time, which only
+// coincidentally reproduces anything — two separate invocations never
+// share a start time, so "deterministic from the start time" still
+// means "different every run" in practice. Scripted runs are fully
+// deterministic given a seed; LLM runs additionally interleave
+// event-log entries (persona turns run concurrently) and answer
+// through a model — reproducible in shape, not in transcript.
 func (d *Driver) rng() *rand.Rand {
 	d.rngOnce.Do(func() {
-		d.rngRef = rand.New(rand.NewSource(d.started.UnixNano()))
+		seed := d.cfg.Seed
+		if seed == 0 {
+			seed = d.started.UnixNano()
+		}
+		d.rngSeed = seed
+		d.rngRef = rand.New(rand.NewSource(seed))
 	})
 	return d.rngRef
+}
+
+// RNGSeed returns the seed the driver's random source was built with,
+// resolving it first if nothing has drawn from rng() yet — a run logs
+// this at start so a run worth replaying exactly can be, via Config.Seed.
+func (d *Driver) RNGSeed() int64 {
+	d.rng()
+	return d.rngSeed
 }
 
 // Brain is the decision half of a persona turn — the seam ticket 02's

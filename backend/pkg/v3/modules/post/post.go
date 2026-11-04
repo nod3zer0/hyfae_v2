@@ -50,9 +50,8 @@ const KindRepost = 6
 // attacher's current context on one post — which is exactly the store's
 // latest-per-(post, attacher) PK, put on the wire. An attacher
 // re-attaching a different article replaces their previous attachment by
-// address, the same shape kind:30005 community notes use. It is not the
-// same kind because a community note argues in prose on the post itself,
-// while an attachment names an article elsewhere.
+// address — the same NIP-33 shape kind:30005 community notes used
+// before ticket 11 retired them.
 const KindContextAttach = 30007
 
 // Ticket 20's thin-feed routing reports tag-activity relays capped at
@@ -942,7 +941,7 @@ func (p *Post) handleCreate(ctx context.Context, req CreateRequest) (CreateRespo
 			return CreateResponse{}, fmt.Errorf("post: save mention edge: %w", err)
 		}
 		if p.notify != nil {
-			_ = p.notify.Notify(ctx, module.Notification{
+			if err := p.notify.Notify(ctx, module.Notification{
 				Type: "post.mentioned",
 				For:  mentioned.Author.Node.Pubkey,
 				Payload: struct {
@@ -951,7 +950,15 @@ func (p *Post) handleCreate(ctx context.Context, req CreateRequest) (CreateRespo
 					Excerpt  string `json:"excerpt"`
 					OnPostID string `json:"onPostId"`
 				}{PostID: note.ID, By: p.self, Excerpt: excerptOf(note.Content), OnPostID: mentioned.ID},
-			})
+			}); err != nil {
+				// A notification failure is not a create failure (see
+				// above): the post and its mention edge already stand.
+				// Logged, not silently dropped, so a persisted-notifier
+				// failure doesn't vanish without a trace.
+				if p.log != nil {
+					p.log.Error("post: notify mention", "err", err)
+				}
+			}
 		}
 	}
 	if hasEdition {
@@ -1955,6 +1962,35 @@ func (p *Post) isMuted(ctx context.Context, author string) bool {
 	return err == nil && muted
 }
 
+// listAuthorFeedNotes lists every kind-Kind post by an unmuted member of
+// authors, tag-filtered when tag is non-empty, newest first. Shared by
+// handleFeed's author-filtered path before and after a widen (code-quality
+// review 2026-11-04: the two call sites ran identical logic, once before
+// and once after the widen's re-read).
+func (p *Post) listAuthorFeedNotes(ctx context.Context, authors map[string]struct{}, tag string) ([]network.Note, error) {
+	var notes []network.Note
+	for author := range authors {
+		if p.isMuted(ctx, author) {
+			continue
+		}
+		written, err := p.notes.ListByAuthor(ctx, author)
+		if err != nil {
+			return nil, err
+		}
+		for _, note := range written {
+			if note.Kind != Kind {
+				continue
+			}
+			if tag != "" && !containsTag(note.Tags, tag) {
+				continue
+			}
+			notes = append(notes, note)
+		}
+	}
+	sort.Slice(notes, func(i, j int) bool { return notes[i].Timestamp.After(notes[j].Timestamp) })
+	return notes, nil
+}
+
 func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, error) {
 	// The author-filtered path: posts by the requested author set, tag
 	// still applied when present (the intersection case). Notes carries
@@ -1975,26 +2011,10 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		// the mute exclusion happens HERE, at the feed boundary: a
 		// muted author's posts leave the follow feed while their
 		// profile keeps rendering (block-and-report ticket 01).
-		var notes []network.Note
-		for author := range authors {
-			if p.isMuted(ctx, author) {
-				continue
-			}
-			written, err := p.notes.ListByAuthor(ctx, author)
-			if err != nil {
-				return FeedResponse{}, err
-			}
-			for _, note := range written {
-				if note.Kind != Kind {
-					continue
-				}
-				if tag != "" && !containsTag(note.Tags, tag) {
-					continue
-				}
-				notes = append(notes, note)
-			}
+		notes, err := p.listAuthorFeedNotes(ctx, authors, tag)
+		if err != nil {
+			return FeedResponse{}, err
 		}
-		sort.Slice(notes, func(i, j int) bool { return notes[i].Timestamp.After(notes[j].Timestamp) })
 
 		// The authors feed's own widen gate (user report: "the home
 		// feed is empty although I have some friends in follows"):
@@ -2022,26 +2042,9 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		// notes land in storage, so the feed below is one query over
 		// the merged local+ingested set, not a splice of two lists.
 		if len(consulted) > 0 || req.Widen {
-			notes = nil
-			for author := range authors {
-				if p.isMuted(ctx, author) {
-					continue
-				}
-				written, err := p.notes.ListByAuthor(ctx, author)
-				if err != nil {
-					return FeedResponse{}, err
-				}
-				for _, note := range written {
-					if note.Kind != Kind {
-						continue
-					}
-					if tag != "" && !containsTag(note.Tags, tag) {
-						continue
-					}
-					notes = append(notes, note)
-				}
+			if notes, err = p.listAuthorFeedNotes(ctx, authors, tag); err != nil {
+				return FeedResponse{}, err
 			}
-			sort.Slice(notes, func(i, j int) bool { return notes[i].Timestamp.After(notes[j].Timestamp) })
 		}
 		notes, blurred := p.detachOffTopic(ctx, notes, tag)
 		// ADR 0032's blend, then the read filter (ADR 0031) — both at
@@ -2804,6 +2807,217 @@ func (p *Post) consultedRelayIDs(tag string) []string {
 // repositories is queried once for the whole batch (per-id inside, by
 // this store's own deliberate no-IN-list idiom — see CountForPosts'
 // comment), never once per note from this loop.
+// engagementBatch is attachEngagement's page-wide prefetch: everything
+// looked up once for the whole page rather than once per note. Split out
+// (code-quality review 2026-11-04) so attachEngagement reads as "load the
+// batch, then assemble each row" instead of one 190-line function mixing
+// both.
+type engagementBatch struct {
+	counts        map[string]int
+	self          map[string]bool
+	summaries     map[string]repository.RatingSummary
+	comments      map[string]int
+	engine        *wot.WoTEngine
+	profiles      map[string]social.Node
+	attachments   map[string][]repository.PostWikiContext
+	talliesByPost map[string]map[repository.ArticleRef]float64
+	tiersByPost   map[string]map[repository.ArticleRef]string
+}
+
+// loadEngagementBatch runs every page-wide query attachEngagement needs,
+// failing only on the reads a feed cannot be honest without (repost
+// counts/self-repost/rating summaries); the rest are fail-open exactly as
+// before the split — a broken comment count, profile, or attachment read
+// degrades that one field rather than the whole feed.
+func (p *Post) loadEngagementBatch(ctx context.Context, notes []network.Note, ids []string) (engagementBatch, error) {
+	var b engagementBatch
+	var err error
+
+	b.counts, err = p.reposts.CountForPosts(ctx, ids)
+	if err != nil {
+		return engagementBatch{}, fmt.Errorf("post: count reposts: %w", err)
+	}
+	b.self, err = p.reposts.RepostedBy(ctx, ids, p.self)
+	if err != nil {
+		return engagementBatch{}, fmt.Errorf("post: check own reposts: %w", err)
+	}
+	b.summaries, err = p.ratings.SummaryForPosts(ctx, ids)
+	if err != nil {
+		return engagementBatch{}, fmt.Errorf("post: load rating summaries: %w", err)
+	}
+
+	// Comment counts (ADR 0032) are fail-open, unlike the counts above:
+	// the batched read runs raw json_each over the pool, so it is
+	// feed-path-only by construction, and a broken count renders as
+	// absent (0) rather than failing a feed that was fine without it.
+	b.comments = map[string]int{}
+	if p.notes != nil {
+		if b.comments, err = p.notes.CommentCounts(ctx, ids); err != nil {
+			if p.log != nil {
+				p.log.Warn("post: comment counts failed, rendered as zero", "err", err)
+			}
+			b.comments = map[string]int{}
+		}
+	}
+
+	// The author-trust walk (trust-surfacing ticket 01): one engine
+	// rehydrate for the whole batch, then one GetScore per distinct
+	// (author, tag) — the per-author memo means a multi-post,
+	// multi-tag feed never re-queries an author's tag twice. Same
+	// Rehydrate-per-call shape handleGetContext already established.
+	if p.wotStore != nil {
+		b.engine, err = wot.Rehydrate(ctx, p.wotStore)
+		if err != nil {
+			return engagementBatch{}, fmt.Errorf("post: rehydrate trust graph: %w", err)
+		}
+	}
+
+	// The author-profile walk (kind-0-profiles ticket 03): one
+	// nodes.Get per distinct author — the per-author memo the trust
+	// walk above uses, applied to a point lookup — filling Name and
+	// AvatarURL on the note's own author shape so every feed carrying
+	// PostWithEngagement renders real names with no frontend protocol
+	// work. A missing row leaves the fields empty and the frontend
+	// falls back to npub; enrichment never fails the feed.
+	b.profiles = map[string]social.Node{}
+	if p.profiles != nil {
+		for _, n := range notes {
+			pk := n.Author.Node.Pubkey
+			if pk == "" {
+				continue
+			}
+			if _, memoed := b.profiles[pk]; memoed {
+				continue
+			}
+			node, err := p.profiles.Get(ctx, pk)
+			if err != nil {
+				if err != repository.ErrNotFound {
+					return engagementBatch{}, fmt.Errorf("post: load author profile: %w", err)
+				}
+				node = social.Node{Pubkey: pk} // absent: fields stay empty
+			}
+			b.profiles[pk] = node
+		}
+	}
+
+	// The attached-check marker (ADR 0034), the same fail-open
+	// contract the comment counts carry: one grouped attachment read
+	// for the page, tiers from the community seam when it is present,
+	// and a per-article revision memo. Every failure here renders as
+	// an absent marker or a degraded tier, never a failed feed.
+	b.attachments = map[string][]repository.PostWikiContext{}
+	if p.notes != nil {
+		if cs, err := p.notes.PostContextsForPosts(ctx, ids); err != nil {
+			if p.log != nil {
+				p.log.Warn("post: attachment contexts failed, markers omitted", "err", err)
+			}
+		} else {
+			b.attachments = cs
+		}
+	}
+	b.talliesByPost = map[string]map[repository.ArticleRef]float64{}
+	b.tiersByPost = map[string]map[repository.ArticleRef]string{}
+	if p.checks != nil && len(b.attachments) > 0 {
+		b.talliesByPost, b.tiersByPost, err = p.checks.AttachmentVerdictsForPosts(ctx, ids)
+		if err != nil {
+			if p.log != nil {
+				p.log.Warn("post: attachment verdicts failed, markers degrade to tierless", "err", err)
+			}
+			b.talliesByPost = map[string]map[repository.ArticleRef]float64{}
+			b.tiersByPost = map[string]map[repository.ArticleRef]string{}
+		}
+	}
+	return b, nil
+}
+
+// assembleEngagement builds one note's PostWithEngagement from the page's
+// batch plus the per-call memos that fill in as the page's notes are
+// walked (authorMemo, rootMemo, revisedMemo) — these three stay memos
+// rather than batch fields because they are keyed by things only known
+// while walking (distinct author, distinct edition group), not by a query
+// that can run ahead of the loop.
+func (p *Post) assembleEngagement(
+	ctx context.Context,
+	n network.Note,
+	b engagementBatch,
+	authorMemo map[string]map[string]float64,
+	rootMemo map[string]string,
+	revisedMemo map[repository.ArticleRef]int64,
+) PostWithEngagement {
+	// The profile enrichment's per-post copy: the note's own author
+	// shape carries the name/avatar, so the wire (and the cached
+	// note the caller may keep) never sees another author's row.
+	if node, ok := b.profiles[n.Author.Node.Pubkey]; ok && (node.Name != "" || node.AvatarURL != "") {
+		if n.Author.Node.Name == "" {
+			n.Author.Node.Name = node.Name
+		}
+		if n.Author.Node.AvatarURL == "" {
+			n.Author.Node.AvatarURL = node.AvatarURL
+		}
+	}
+	eng := PostWithEngagement{
+		Note:           n,
+		RepostCount:    b.counts[n.ID],   // missing key reads as 0
+		RepostedBySelf: b.self[n.ID],     // same
+		CommentCount:   b.comments[n.ID], // and the same for comments
+	}
+	if s, ok := b.summaries[n.ID]; ok {
+		eng.NumRaters = s.NumRaters
+		eng.AvgQuality = s.AvgQuality
+		eng.AvgAgreement = s.AvgAgreement
+	}
+	if b.engine != nil && len(n.Tags) > 0 {
+		pk := n.Author.Node.Pubkey
+		trust, memoed := authorMemo[pk]
+		if !memoed {
+			trust = make(map[string]float64, len(n.Tags))
+			for _, tag := range n.Tags {
+				if score, found := b.engine.GetScore(tag, pk); found {
+					trust[tag] = score
+				}
+			}
+			authorMemo[pk] = trust
+		}
+		if len(trust) > 0 {
+			// Per-post copy: every post carries only its own
+			// tags' trust entries, never another post's tags that
+			// happen to share the author.
+			eng.AuthorTrust = make(map[string]float64, len(n.Tags))
+			for _, tag := range n.Tags {
+				if score, ok := trust[tag]; ok {
+					eng.AuthorTrust[tag] = score
+				}
+			}
+		}
+	}
+	// The edition-root stamp (i18n ticket 04): the grouping key
+	// ticket 06's reducer needs on every feed row, computed with
+	// one group walk per distinct edition-carrying post. Memoized
+	// because a feed page rarely carries more than one member of
+	// any group, and the walk is otherwise per-note.
+	if _, memoed := rootMemo[n.ID]; !memoed {
+		group, err := p.notes.EditionGroup(ctx, n.ID)
+		if err == nil && len(group) > 1 {
+			// Oldest first is the walk's own order; the root is
+			// the first member.
+			for _, member := range group {
+				rootMemo[member.ID] = group[0].ID
+			}
+		} else {
+			rootMemo[n.ID] = ""
+		}
+	}
+	eng.EditionRoot = rootMemo[n.ID]
+	if cs, ok := b.attachments[n.ID]; ok && len(cs) > 0 {
+		// The marker shows regardless of mute or tier: attachment
+		// presence is a store fact, only the verdict is a
+		// per-viewer judgement (ADR 0034).
+		eng.AttachedCheck = p.attachedCheckSummary(ctx, cs,
+			b.talliesByPost[n.ID], b.tiersByPost[n.ID], revisedMemo)
+	}
+	return eng
+}
+
 func (p *Post) attachEngagement(ctx context.Context, notes []network.Note) ([]PostWithEngagement, error) {
 	if len(notes) == 0 {
 		// An explicit empty slice, not nil: the wire shape must always be
@@ -2815,182 +3029,18 @@ func (p *Post) attachEngagement(ctx context.Context, notes []network.Note) ([]Po
 	for i, n := range notes {
 		ids[i] = n.ID
 	}
-	counts, err := p.reposts.CountForPosts(ctx, ids)
+	batch, err := p.loadEngagementBatch(ctx, notes, ids)
 	if err != nil {
-		return nil, fmt.Errorf("post: count reposts: %w", err)
-	}
-	self, err := p.reposts.RepostedBy(ctx, ids, p.self)
-	if err != nil {
-		return nil, fmt.Errorf("post: check own reposts: %w", err)
-	}
-	summaries, err := p.ratings.SummaryForPosts(ctx, ids)
-	if err != nil {
-		return nil, fmt.Errorf("post: load rating summaries: %w", err)
-	}
-	// Comment counts (ADR 0032) are fail-open, unlike the counts above:
-	// the batched read runs raw json_each over the pool, so it is
-	// feed-path-only by construction, and a broken count renders as
-	// absent (0) rather than failing a feed that was fine without it.
-	comments := map[string]int{}
-	if p.notes != nil {
-		if comments, err = p.notes.CommentCounts(ctx, ids); err != nil {
-			if p.log != nil {
-				p.log.Warn("post: comment counts failed, rendered as zero", "err", err)
-			}
-			comments = map[string]int{}
-		}
+		return nil, err
 	}
 
-	// The author-trust walk (trust-surfacing ticket 01): one engine
-	// rehydrate for the whole batch, then one GetScore per distinct
-	// (author, tag) — the per-author memo means a multi-post,
-	// multi-tag feed never re-queries an author's tag twice. Same
-	// Rehydrate-per-call shape handleGetContext already established.
-	var engine *wot.WoTEngine
-	if p.wotStore != nil {
-		engine, err = wot.Rehydrate(ctx, p.wotStore)
-		if err != nil {
-			return nil, fmt.Errorf("post: rehydrate trust graph: %w", err)
-		}
-	}
 	authorMemo := map[string]map[string]float64{}
-
-	// The edition-group memo: a group's members share one root, and a
-	// feed page rarely carries more than one member of any group, so
-	// one walk per distinct group serves the whole page.
 	rootMemo := map[string]string{}
-
-	// The author-profile walk (kind-0-profiles ticket 03): one
-	// nodes.Get per distinct author — the per-author memo the trust
-	// walk above uses, applied to a point lookup — filling Name and
-	// AvatarURL on the note's own author shape so every feed carrying
-	// PostWithEngagement renders real names with no frontend protocol
-	// work. A missing row leaves the fields empty and the frontend
-	// falls back to npub; enrichment never fails the feed.
-	profileMemo := map[string]social.Node{}
-	if p.profiles != nil {
-		for _, n := range notes {
-			pk := n.Author.Node.Pubkey
-			if pk == "" {
-				continue
-			}
-			if _, memoed := profileMemo[pk]; memoed {
-				continue
-			}
-			node, err := p.profiles.Get(ctx, pk)
-			if err != nil {
-				if err != repository.ErrNotFound {
-					return nil, fmt.Errorf("post: load author profile: %w", err)
-				}
-				node = social.Node{Pubkey: pk} // absent: fields stay empty
-			}
-			profileMemo[pk] = node
-		}
-	}
-
-	// The attached-check marker (ADR 0034), the same fail-open
-	// contract the comment counts carry: one grouped attachment read
-	// for the page, tiers from the community seam when it is present,
-	// and a per-article revision memo. Every failure here renders as
-	// an absent marker or a degraded tier, never a failed feed.
-	attachments := map[string][]repository.PostWikiContext{}
-	if p.notes != nil {
-		if cs, err := p.notes.PostContextsForPosts(ctx, ids); err != nil {
-			if p.log != nil {
-				p.log.Warn("post: attachment contexts failed, markers omitted", "err", err)
-			}
-		} else {
-			attachments = cs
-		}
-	}
-	talliesByPost := map[string]map[repository.ArticleRef]float64{}
-	tiersByPost := map[string]map[repository.ArticleRef]string{}
-	if p.checks != nil && len(attachments) > 0 {
-		talliesByPost, tiersByPost, err = p.checks.AttachmentVerdictsForPosts(ctx, ids)
-		if err != nil {
-			if p.log != nil {
-				p.log.Warn("post: attachment verdicts failed, markers degrade to tierless", "err", err)
-			}
-			talliesByPost = map[string]map[repository.ArticleRef]float64{}
-			tiersByPost = map[string]map[repository.ArticleRef]string{}
-		}
-	}
 	revisedMemo := map[repository.ArticleRef]int64{}
 
 	out := make([]PostWithEngagement, len(notes))
 	for i, n := range notes {
-		// The profile enrichment's per-post copy: the note's own author
-		// shape carries the name/avatar, so the wire (and the cached
-		// note the caller may keep) never sees another author's row.
-		if node, ok := profileMemo[n.Author.Node.Pubkey]; ok && (node.Name != "" || node.AvatarURL != "") {
-			if n.Author.Node.Name == "" {
-				n.Author.Node.Name = node.Name
-			}
-			if n.Author.Node.AvatarURL == "" {
-				n.Author.Node.AvatarURL = node.AvatarURL
-			}
-		}
-		eng := PostWithEngagement{
-			Note:           n,
-			RepostCount:    counts[n.ID],   // missing key reads as 0
-			RepostedBySelf: self[n.ID],     // same
-			CommentCount:   comments[n.ID], // and the same for comments
-		}
-		if s, ok := summaries[n.ID]; ok {
-			eng.NumRaters = s.NumRaters
-			eng.AvgQuality = s.AvgQuality
-			eng.AvgAgreement = s.AvgAgreement
-		}
-		if engine != nil && len(n.Tags) > 0 {
-			pk := n.Author.Node.Pubkey
-			trust, memoed := authorMemo[pk]
-			if !memoed {
-				trust = make(map[string]float64, len(n.Tags))
-				for _, tag := range n.Tags {
-					if score, found := engine.GetScore(tag, pk); found {
-						trust[tag] = score
-					}
-				}
-				authorMemo[pk] = trust
-			}
-			if len(trust) > 0 {
-				// Per-post copy: every post carries only its own
-				// tags' trust entries, never another post's tags that
-				// happen to share the author.
-				eng.AuthorTrust = make(map[string]float64, len(n.Tags))
-				for _, tag := range n.Tags {
-					if score, ok := trust[tag]; ok {
-						eng.AuthorTrust[tag] = score
-					}
-				}
-			}
-		}
-		// The edition-root stamp (i18n ticket 04): the grouping key
-		// ticket 06's reducer needs on every feed row, computed with
-		// one group walk per distinct edition-carrying post. Memoized
-		// because a feed page rarely carries more than one member of
-		// any group, and the walk is otherwise per-note.
-		if _, memoed := rootMemo[n.ID]; !memoed {
-			group, err := p.notes.EditionGroup(ctx, n.ID)
-			if err == nil && len(group) > 1 {
-				// Oldest first is the walk's own order; the root is
-				// the first member.
-				for _, member := range group {
-					rootMemo[member.ID] = group[0].ID
-				}
-			} else {
-				rootMemo[n.ID] = ""
-			}
-		}
-		eng.EditionRoot = rootMemo[n.ID]
-		if cs, ok := attachments[n.ID]; ok && len(cs) > 0 {
-			// The marker shows regardless of mute or tier: attachment
-			// presence is a store fact, only the verdict is a
-			// per-viewer judgement (ADR 0034).
-			eng.AttachedCheck = p.attachedCheckSummary(ctx, cs,
-				talliesByPost[n.ID], tiersByPost[n.ID], revisedMemo)
-		}
-		out[i] = eng
+		out[i] = p.assembleEngagement(ctx, n, batch, authorMemo, rootMemo, revisedMemo)
 	}
 	return out, nil
 }
@@ -3099,7 +3149,7 @@ func (p *Post) Subscriptions() []module.Subscription {
 								return fmt.Errorf("post: persist incoming mention: %w", err)
 							}
 							if ctx.Notify != nil {
-								_ = ctx.Notify.Notify(ctx, module.Notification{
+								if err := ctx.Notify.Notify(ctx, module.Notification{
 									Type: "post.mentioned",
 									For:  mentioned.Author.Node.Pubkey,
 									Payload: struct {
@@ -3108,7 +3158,14 @@ func (p *Post) Subscriptions() []module.Subscription {
 										Excerpt  string `json:"excerpt"`
 										OnPostID string `json:"onPostId"`
 									}{PostID: evt.ID, By: evt.PubKey, Excerpt: excerptOf(note.Content), OnPostID: target},
-								})
+								}); err != nil {
+									// A notification failure is not an
+									// ingest failure: the edge above already
+									// stands. Logged, not silently dropped.
+									if p.log != nil {
+										p.log.Error("post: notify incoming mention", "err", err)
+									}
+								}
 							}
 						}
 						// v1 honors at most one mention per post (spec); a
@@ -3243,7 +3300,7 @@ func (p *Post) Subscriptions() []module.Subscription {
 			//
 			// Known, deliberately deferred limitation, the same one
 			// carried by every broad-kind ingestion in this substrate
-			// (post's kind:1, community's kind:30005): no trust/volume
+			// (post's kind:1, community's kind:8823): no trust/volume
 			// gate exists yet.
 			Name: "attached-context",
 			Filter: func(module.Context) nostr.Filter {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/btcsuite/btcd/btcutil/bech32"
 
@@ -223,6 +224,57 @@ func TestCostParameterIsBounded(t *testing.T) {
 	}
 	if got, err := LogN(enc); err != nil || got != maxLogN {
 		t.Errorf("LogN() = %d, %v; want %d, nil", got, err, maxLogN)
+	}
+}
+
+// TestDecryptRefusesAHostileLogN is the Decrypt-side twin of
+// TestCostParameterIsBounded, which only proves Encrypt refuses to produce a
+// high-cost export. Decrypt is the realistic attack surface: a user imports
+// an ncryptsec string from a file or clipboard, and that string's LOG_N byte
+// is attacker-chosen data, not something this package generated — the same
+// reasoning pkg/sealedkey's TestOpenRefusesToPayForHostileParams applies to
+// the analogous at-rest format. The test hand-crafts a payload declaring
+// LOG_N above maxLogN and asserts Decrypt refuses it immediately, before
+// ever calling scrypt, rather than paying the cost (or hanging) first.
+func TestDecryptRefusesAHostileLogN(t *testing.T) {
+	enc, err := EncryptAtLogN(make([]byte, keySize), "the right password", maxLogN)
+	if err != nil {
+		t.Fatalf("EncryptAtLogN(maxLogN): %v", err)
+	}
+
+	raw, err := decode(enc)
+	if err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	raw[1] = maxLogN + 1 // the LOG_N byte, per the wire format doc comment
+
+	bits5, err := bech32.ConvertBits(raw, 8, 5, true)
+	if err != nil {
+		t.Fatalf("bech32 ConvertBits: %v", err)
+	}
+	hostile, err := bech32.Encode(HRP, bits5)
+	if err != nil {
+		t.Fatalf("bech32 Encode: %v", err)
+	}
+
+	done := make(chan struct{})
+	var plain []byte
+	var decErr error
+	go func() {
+		plain, decErr = Decrypt(hostile, "the right password")
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Decrypt did not return promptly — it paid the hostile LOG_N's cost instead of refusing first")
+	}
+
+	if !errors.Is(decErr, ErrImplausibleLogN) {
+		t.Fatalf("Decrypt(hostile LOG_N) = %v, %v; want nil, ErrImplausibleLogN", plain, decErr)
+	}
+	if errors.Is(decErr, ErrWrongPassword) {
+		t.Fatal("a hostile cost parameter was reported as a wrong passphrase")
 	}
 }
 

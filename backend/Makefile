@@ -12,7 +12,7 @@ JNILIBS = ../frontend/android/app/src/main/jniLibs
 all: build copy
 
 build:
-	go build -buildmode=c-shared -o libhyfae.so ./cmd/hyfae_ffi
+	go build -ldflags "-s -w" -buildmode=c-shared -o libhyfae.so ./cmd/hyfae_ffi
 
 copy: build
 	mkdir -p ../frontend/linux
@@ -27,14 +27,14 @@ android-arm64:
 	GOOS=android \
 	GOARCH=arm64 \
 	CC=$(NDK_TOOLCHAIN)/bin/aarch64-linux-android$(ANDROID_API)-clang \
-	go build -ldflags "-checklinkname=0" -buildmode=c-shared -o build/android/arm64-v8a/libhyfae.so ./cmd/hyfae_ffi
+	go build -ldflags "-s -w -checklinkname=0" -buildmode=c-shared -o build/android/arm64-v8a/libhyfae.so ./cmd/hyfae_ffi
 
 android-x86_64:
 	CGO_ENABLED=1 \
 	GOOS=android \
 	GOARCH=amd64 \
 	CC=$(NDK_TOOLCHAIN)/bin/x86_64-linux-android$(ANDROID_API)-clang \
-	go build -ldflags "-checklinkname=0" -buildmode=c-shared -o build/android/x86_64/libhyfae.so ./cmd/hyfae_ffi
+	go build -ldflags "-s -w -checklinkname=0" -buildmode=c-shared -o build/android/x86_64/libhyfae.so ./cmd/hyfae_ffi
 
 android-copy:
 	mkdir -p $(JNILIBS)/arm64-v8a $(JNILIBS)/x86_64
@@ -78,9 +78,9 @@ wasmtest:
 		GOOS=js GOARCH=wasm go test -tags nop2p -c -o build/wasmtest/$$name.wasm $$pkg || exit 1; \
 		node $$(go env GOROOT)/lib/wasm/wasm_exec_node.js build/wasmtest/$$name.wasm || exit 1; \
 	done
-	@echo "== js test ./cmd/hyfae_ffi (extension signer only)"
+	@echo "== js test ./cmd/hyfae_ffi (extension signer + identity_js, no store touched by either)"
 	@GOOS=js GOARCH=wasm go test -tags nop2p -c -o build/wasmtest/_cmd_hyfae_ffi.wasm ./cmd/hyfae_ffi || exit 1
-	@node $$(go env GOROOT)/lib/wasm/wasm_exec_node.js build/wasmtest/_cmd_hyfae_ffi.wasm -test.run '^TestExtensionSigner' || exit 1
+	@node $$(go env GOROOT)/lib/wasm/wasm_exec_node.js build/wasmtest/_cmd_hyfae_ffi.wasm -test.run '^(TestExtensionSigner|TestEncryptRoundTripDropsNothing|TestAccountFor_)' || exit 1
 
 # === Docs ===
 

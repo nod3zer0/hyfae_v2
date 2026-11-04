@@ -1,9 +1,11 @@
 package demoseed
 
-// The community-notes surface: bee's note on the showcase post carries
-// the two agree votes (dee and fay), bee's note on dee's foraging find
-// carries fay's one — the post card's inline read, with this viewer's
-// per-note verdict (tally and tier), exactly as the app renders it.
+// The attachment check-vote surface (ticket 11: article-backed checks
+// only, community notes retired): bee's article attached to the
+// showcase post carries the two agree votes (dee and fay), dee's own
+// article attached to her foraging find carries fay's one — the post
+// card's inline read, with this viewer's per-check verdict (tally and
+// tier), exactly as the app renders it.
 
 import (
 	"context"
@@ -11,74 +13,85 @@ import (
 	"testing"
 )
 
-func listNotes(t *testing.T, demo *persona, postID string) []map[string]any {
+func getContext(t *testing.T, demo *persona, postID string) []map[string]any {
 	t.Helper()
 	payload, err := json.Marshal(map[string]any{"postId": postID})
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := demo.eng.Handle(context.Background(), "community", "list", payload)
+	out, err := demo.eng.Handle(context.Background(), "post", "getContext", payload)
 	if err != nil {
-		t.Fatalf("community.list: %v", err)
+		t.Fatalf("post.getContext: %v", err)
 	}
 	var resp struct {
-		Notes []map[string]any `json:"notes"`
+		Contexts []map[string]any `json:"contexts"`
 	}
 	if err := json.Unmarshal(out, &resp); err != nil {
-		t.Fatalf("read community.list: %v", err)
+		t.Fatalf("read post.getContext: %v", err)
 	}
-	return resp.Notes
+	return resp.Contexts
 }
 
-func TestSeededCommunityNotesCarryVerdicts(t *testing.T) {
+func checkAuthorOf(t *testing.T, row map[string]any) string {
+	t.Helper()
+	ctx, _ := row["context"].(map[string]any)
+	if ctx == nil {
+		t.Fatalf("context row carries no context: %+v", row)
+	}
+	author, _ := ctx["authorPubkey"].(string)
+	return author
+}
+
+func TestSeededAttachmentChecksCarryVerdicts(t *testing.T) {
 	demo, _ := seedAndBoot(t)
 	rows := feedOf(t, demo)
 	bee := castPubkey(t, "bee")
+	dee := castPubkey(t, "dee")
 
 	// Tag/excerpt-scoped lookups: ticket 07 gave art a second post and
 	// dee two more, so author-order lookups hit whichever card the
 	// trust-ordered feed sorts first; dee's find keys by prose because
 	// both new foraging cards share the (author, tag) pair.
-	showcase := listNotes(t, demo, postByTag(t, rows, "art", "cultivation").ID)
+	showcase := getContext(t, demo, postByTag(t, rows, "art", "cultivation").ID)
 	if len(showcase) != 1 {
-		t.Fatalf("notes on the showcase post = %d, want bee's one: %+v", len(showcase), showcase)
+		t.Fatalf("checks on the showcase post = %d, want bee's one: %+v", len(showcase), showcase)
 	}
-	if showcase[0]["note"].(map[string]any)["authorPubkey"] != bee {
-		t.Fatalf("showcase note author = %v, want bee", showcase[0]["note"])
+	if checkAuthorOf(t, showcase[0]) != bee {
+		t.Fatalf("showcase check author = %v, want bee", showcase[0]["context"])
 	}
 	// The two scripted agree votes (dee and fay), weighted by this
 	// viewer's fn:fact-checking judgment of each — the number is a
 	// verdict, not a count. Plain, not prominent, is the honest tier:
 	// prominent is the community's word and asks the agreeing voters
 	// for a seen co-rating history of habitual dissent (bridge.go's
-	// five-rating floor), which a two-vote note between a friend and a
+	// five-rating floor), which a two-vote check between a friend and a
 	// followee simply does not have.
 	showTally, _ := showcase[0]["tally"].(float64)
 	if showTally <= 0 {
-		t.Fatalf("showcase note tally = %v, want the votes to net positive", showTally)
+		t.Fatalf("showcase check tally = %v, want the votes to net positive", showTally)
 	}
 	if tier, _ := showcase[0]["tier"].(string); tier != "plain" {
-		t.Fatalf("showcase note tier = %q, want plain (visible, no prominent claim)", tier)
+		t.Fatalf("showcase check tier = %q, want plain (visible, no prominent claim)", tier)
 	}
 
-	// The single-vote twin: same author, plainer post, fay's one
-	// ballot — visible too, and lighter than the showcase note.
-	find := listNotes(t, demo, postByExcerpt(t, rows, "dee", "Chicken of the woods on the old oak").ID)
+	// The single-vote twin: dee's own article, plainer post, fay's one
+	// ballot — visible too, and lighter than the showcase check.
+	find := getContext(t, demo, postByExcerpt(t, rows, "dee", "Chicken of the woods on the old oak").ID)
 	if len(find) != 1 {
-		t.Fatalf("notes on dee's post = %d, want bee's one: %+v", len(find), find)
+		t.Fatalf("checks on dee's post = %d, want her own article's one: %+v", len(find), find)
 	}
-	if find[0]["note"].(map[string]any)["authorPubkey"] != bee {
-		t.Fatalf("foraging note author = %v, want bee", find[0]["note"])
+	if checkAuthorOf(t, find[0]) != dee {
+		t.Fatalf("foraging check author = %v, want dee", find[0]["context"])
 	}
 	findTally, _ := find[0]["tally"].(float64)
 	if findTally <= 0 {
-		t.Fatalf("foraging note tally = %v, want fay's vote to count", findTally)
+		t.Fatalf("foraging check tally = %v, want fay's vote to count", findTally)
 	}
 	if tier, _ := find[0]["tier"].(string); tier != "plain" {
-		t.Fatalf("foraging note tier = %q, want plain", tier)
+		t.Fatalf("foraging check tier = %q, want plain", tier)
 	}
 	if findTally >= showTally {
-		t.Fatalf("foraging tally %v >= showcase tally %v — the showcase note carries two votes, the foraging note one",
+		t.Fatalf("foraging tally %v >= showcase tally %v — the showcase check carries two votes, the foraging check one",
 			findTally, showTally)
 	}
 }

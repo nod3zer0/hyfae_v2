@@ -75,6 +75,21 @@ the browser is the primary target — so it gets the `ncryptsec` as a download a
 whatever vault the user keeps files in. The absent button must not read as a
 bug, which is a copy problem, not a code problem.
 
+**Updated 2026-11-04 (code-quality review):** "native tiers" was true in
+intent but not in code for six days — `vaultSupported()` returned `true`
+unconditionally on every `dart.library.io` platform, while the only
+implementation (`secret_store_io.dart`) shelled out to Linux's `secret-tool`,
+which does not exist on Android. The vault button was offered and could never
+succeed there. Fixed by adding `secret_store_android.dart`
+(`flutter_secure_storage`, Keystore-backed via `encryptedSharedPreferences`,
+hardware-backed where the device supports it) and a runtime
+`Platform.isAndroid` branch in `secret_store_io.dart`, which is the actual
+split point: `dart.library.io` is true on every native platform, so the
+Android/Linux distinction cannot be made by the conditional import in
+`secret_store_seam.dart` and has to happen at runtime instead. iOS remains
+unbuilt by this project (no build target exists for it) and is out of scope
+for this fix.
+
 **Vault reads require fresh authentication where the platform can require it;
 where it cannot, the tier offers the file instead of a weaker save.** The vault
 opens on the same face that unlocks the phone, and the sealed envelope did not:
@@ -106,12 +121,13 @@ carrying both scrypt and XChaCha20-Poly1305.
   the export, so the extension identity and the registry-built instance keep
   refusing exactly as they do now, and the vault button inherits the open-account
   gate for free.
-- Tier coverage is an open check, not a claim: whether `flutter_secure_storage`
-  is the right carrier, whether it covers this app's Linux desktop target at
-  all, and whether the Android/iOS builds have Keychain/Keystore wiring in place
-  are all unverified as of writing. Ticket 02 resolves it on the tiers that
-  build here and records what it could not.
+- Tier coverage, resolved 2026-11-04: Linux desktop uses `secret-tool`/libsecret
+  directly rather than `flutter_secure_storage` — its Linux backend buys nothing
+  beyond what the CLI already gives (libsecret has no per-item access control
+  either way), so the dependency was not worth adding for that tier. Android
+  uses `flutter_secure_storage` (Keystore-backed). iOS has no build target in
+  this project and is not covered.
 - Key custody still sits with the composition root (ADR 0037:76-85). The vault
-  is reached through a new conditional-import seam in the shape of
-  `frontend/lib/src/core/ffi/account_store_seam.dart`, and the engine never
+  is reached through a conditional-import seam at
+  `frontend/lib/src/core/ffi/secret_store_seam.dart`, and the engine never
   learns a vault exists.

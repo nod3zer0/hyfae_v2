@@ -368,19 +368,16 @@ abstract final class BackendEndpoints {
   static const String retentionSet = 'set';
   static const String retentionRun = 'run';
 
-  // ── community (notes on posts, sketch-gaps ticket 01) ───────────────────
+  // ── community (fact-check votes on attached articles, ADR 0034) ─────────
   //
-  // kind:30005 NIP-33 parameterized replaceable, d tag = post id: one
-  // note per person per post, replaced by address when re-noted. The
-  // create op's quote/prefix/suffix carry the anchor triple when the
-  // note is anchored to a selected span.
-
-  static const String communityCreate = 'create';
-  static const String communityList = 'list';
+  // Community notes (kind:30005, sketch-gaps ticket 01) were retired —
+  // ticket 11 — in favor of article-backed checks only: every
+  // correction is an attached wiki article (post.attachContext, kind
+  // 30007), voted on here.
 
   /// The viewer's verdict on one fact check of a post (kind:8823,
-  /// fact-checks ticket 06): agree/disagree on a community note or an
-  /// attached article, federated so every node's tally can count it.
+  /// fact-checks ticket 06): agree/disagree on an attached article,
+  /// federated so every node's tally can count it.
   static const String communityVote = 'vote';
 
   // ── bazaar ─────────────────────────────────────────────────────────────
@@ -560,6 +557,6 @@ abstract final class BackendEndpoints {
     // tag pin/unpin (a scope change) with the pinned-tag list, which
     // lives frontend-side.
     retentionModule: [retentionGet, retentionSet, retentionRun],
-    communityModule: [communityCreate, communityList, communityVote],
+    communityModule: [communityVote],
   };
 }

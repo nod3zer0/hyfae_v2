@@ -1,6 +1,12 @@
-// The desktop tier of the secret-store seam: the freedesktop Secret Service,
-// reached through libsecret's own command-line client. Selected by
+// The native (non-web) tier of the secret-store seam. Selected by
 // secret_store_seam.dart's conditional import; do not import directly.
+// dart.library.io is true on every native platform, so this file cannot
+// itself distinguish Android from Linux at compile time — it tries Android
+// first (secret_store_android.dart, Keystore-backed) and falls through to
+// the freedesktop Secret Service below for everything else dart:io's
+// Platform.isAndroid says no to. The rest of this doc comment, and
+// everything below Platform.isAndroid's checks, is specifically the
+// libsecret path.
 //
 // Why the CLI and not a dependency, since a dependency is the obvious answer to
 // "talk to the keyring" and this one was written down to avoid it:
@@ -31,6 +37,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:frontend/src/core/ffi/secret_store_android.dart' as android;
 import 'package:frontend/src/core/ffi/secret_store_types.dart';
 
 /// The service attribute every entry this app writes carries, so the entries can
@@ -48,7 +55,7 @@ const String _tool = 'secret-tool';
 /// refusal, if it comes, comes from the write, where it is reported. The
 /// alternative, probing at render time, is discussed on the seam's own
 /// `vaultSupported`.
-bool vaultSupported() => true;
+bool vaultSupported() => Platform.isAndroid ? android.vaultSupported() : true;
 
 Future<VaultWrite> saveVaultSecret({
   required VaultEntry entry,
@@ -56,6 +63,15 @@ Future<VaultWrite> saveVaultSecret({
   required String secret,
   required String label,
 }) async {
+  if (Platform.isAndroid) {
+    return android.saveVaultSecret(
+      entry: entry,
+      account: account,
+      secret: secret,
+      label: label,
+    );
+  }
+
   final List<String> attrs = _attributes(entry: entry, account: account);
 
   // Clear first, then store. libsecret's own replace-on-matching-attributes is
@@ -91,12 +107,16 @@ Future<VaultWrite> saveVaultSecret({
   return _matches(read.out, secret) ? VaultWrite.kept : VaultWrite.refused;
 }
 
-bool vaultBackupDownloadable() => false;
+bool vaultBackupDownloadable() =>
+    Platform.isAndroid ? android.vaultBackupDownloadable() : false;
 
 Future<bool> downloadVaultBackup({
   required String filename,
   required String contents,
 }) async {
+  if (Platform.isAndroid) {
+    return android.downloadVaultBackup(filename: filename, contents: contents);
+  }
   // No download on this tier, and no substitute for one. The honest alternatives
   // are a file written into a directory the user never chose - which is how an
   // encrypted key ends up inside a home-directory backup nobody knew about, the

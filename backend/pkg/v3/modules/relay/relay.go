@@ -162,6 +162,9 @@ func (r *Relay) Provision(ctx module.Context) error {
 			}
 			if url != pin.URL {
 				log.Printf("relay: healed stored relay URL %q -> %q", pin.URL, url)
+				// Best-effort: a failed write here just means this row
+				// re-enters the same healing pass on the next boot — the
+				// URL on disk is still the unhealed one, not a wrong one.
 				_ = r.relays.Upsert(ctx, repository.RelayConfig{URL: url, RelayType: pin.RelayType, UserDisabled: pin.UserDisabled})
 				_ = r.relays.Delete(ctx, pin.URL)
 			}

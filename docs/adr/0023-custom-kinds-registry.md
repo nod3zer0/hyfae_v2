@@ -50,7 +50,7 @@ Reused-but-loaded kinds that belong on the same map even though a NIP owns them:
 
 | Kind  | Module      | Constant           | What one event is                                          |
 | ----- | ----------- | ------------------ | ---------------------------------------------------------- |
-| 30005 | `community` | `KindCommunityNote` | One user's current community note on one post (sketch-gaps 01). |
+| 30005 | — | — (was `community.KindCommunityNote`) | **Retired** (ticket 11): community notes are gone, replaced by attachment-only check votes (kind 8823 above). The number is not reused. |
 | 30006 | `pkg/v3/network` | `KindWatermark` | One author's per-kind publication counters for one ISO week (relay-robustness 06); the d-tag is the ISO week (`2026-W41`). |
 | 30007 | `pkg/v3/post` | `KindContextAttach` | One user's current wiki attachment on one post (ADR 0035); the d-tag is the post id. |
 

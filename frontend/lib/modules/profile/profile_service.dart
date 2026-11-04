@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import '../../../shared/engine/engine_helper.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../../src/core/ffi/hyfae_engine.dart';
@@ -59,8 +61,9 @@ class ProfileService {
         operation: BackendEndpoints.profileFetch,
         payload: <String, Object?>{'pubkeys': pubkeys},
       );
-    } catch (_) {
-      // swallowed by contract: enrichment only
+    } catch (e) {
+      // Swallowed by contract: enrichment only, named rather than silent.
+      debugPrint('profile: enrichment fetch failed: $e');
     }
   }
 }

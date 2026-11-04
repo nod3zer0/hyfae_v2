@@ -619,42 +619,6 @@ func (r *sqlNoteRepo) SaveMention(ctx context.Context, mentioningID, mentionedID
 // surface renders held notes, never bare references, and counts the
 // same set.
 
-// ─── community notes (sketch-gaps ticket 01) ──────────────────────────────────
-
-// SaveCommunityNote applies the latest-per-(post, author) upsert; see
-// UpsertCommunityNote's own query comment for the guard shape.
-func (r *sqlNoteRepo) SaveCommunityNote(ctx context.Context, n repository.CommunityNote) error {
-	return r.q.UpsertCommunityNote(ctx, db.UpsertCommunityNoteParams{
-		PostID:       n.PostID,
-		AuthorPubkey: n.AuthorPubkey,
-		Content:      n.Content,
-		RawEvent:     n.RawEvent,
-		CreatedAt:    n.CreatedAt,
-	})
-}
-
-// ListCommunityNotes returns every author's current note on one post,
-// oldest first. The anchor is re-derived from the raw event (Media's
-// rule: no columns of their own, never lost on a round-trip).
-func (r *sqlNoteRepo) ListCommunityNotes(ctx context.Context, postID string) ([]repository.CommunityNote, error) {
-	rows, err := r.q.ListCommunityNotesForPost(ctx, postID)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]repository.CommunityNote, len(rows))
-	for i, row := range rows {
-		out[i] = repository.CommunityNote{
-			PostID:       row.PostID,
-			AuthorPubkey: row.AuthorPubkey,
-			Content:      row.Content,
-			Anchor:       network.AnchorFromNoteRaw(row.RawEvent),
-			RawEvent:     row.RawEvent,
-			CreatedAt:    row.CreatedAt,
-		}
-	}
-	return out, nil
-}
-
 // SaveCheckVote upserts the voter's current verdict on one check. The
 // agree flag travels as a Go bool and lands as SQLite's 0/1 — the
 // no-boolean-type rule every flag-ish column follows.

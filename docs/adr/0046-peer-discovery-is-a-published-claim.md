@@ -2,7 +2,10 @@
 
 Date: 2026-11-01
 Status: accepted
-Number: 0041
+Number: 0046 — filed as 0041, renumbered 2026-11-04 when a code-quality
+    review found the key-custody line had already claimed 0041 four days
+    earlier. Earlier text citing "ADR 0041" about peer discovery/capability
+    announcement means this document; 0041 is compromise-attestation now.
 
 ## Context
 

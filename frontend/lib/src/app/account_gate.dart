@@ -9,35 +9,13 @@ import '../../shared/widgets/avatar_widget.dart';
 import '../core/contracts/account_reasons.dart';
 import '../core/ffi/account_store_seam.dart';
 import '../core/ffi/hyfae_engine.dart';
-import 'account_form_copy.dart';
+import 'account_gate_policy.dart';
 import 'account_slots_provider.dart';
 import 'keep_signed_in_provider.dart';
 import 'nip07_provider.dart';
 
-/// The shortest sealing passphrase, mirroring
-/// `backend/pkg/sealedkey`'s `MinPasswordLength`.
-///
-/// The Go side states the rule and expects the UI to check it locally
-/// (`sealedkey.ValidatePassword`'s comment says so in as many words), because a
-/// refusal that arrives after a 150 ms Argon2 derivation is a worse reading of
-/// the same sentence than one that arrives before the field loses focus. The
-/// screen still handles the engine's `weak-passphrase` answer: this constant
-/// makes the message early, not exclusive.
-const int kMinPassphraseLength = 8;
-
-/// Which of the account states the gate is showing.
-///
-/// Spelled [backup] where the screen says "open an encrypted backup": `import` is
-/// a reserved word in Dart and cannot name an enum value, and the shorter name is
-/// also the one the reader was given when the backup was made (the save screen
-/// calls it a backup, never an import).
-///
-/// [picker] is the device's account list (multi-account ticket 04): the state
-/// the gate opens on whenever the listing answers at least one account, and
-/// nothing else. It carries a narrowing - tapping a local slot turns the state
-/// into that slot's passphrase form without leaving the mode, so a refused
-/// passphrase keeps the reader exactly where they typed it.
-enum AccountGateMode { create, unlock, restore, backup, legacy, picker }
+export 'account_gate_policy.dart'
+    show AccountGateMode, kMinPassphraseLength;
 
 /// The screen in front of an app whose account is not open
 /// (user-testing ticket 05).
@@ -385,26 +363,15 @@ class _AccountGateState extends ConsumerState<AccountGate> {
 
   /// The mode a reason picks where the listing cannot change the answer, or
   /// null where it can (`locked` with one account is the passphrase form, with
-  /// several the picker - so those wait for the records).
-  AccountGateMode? _listingKnownModeFor(String reason) => switch (reason) {
-    AccountReasons.noAccount => AccountGateMode.create,
-    AccountReasons.legacyPlaintext => AccountGateMode.legacy,
-    AccountReasons.chooseAccount ||
-    AccountReasons.noSuchAccount => AccountGateMode.picker,
-    _ => null,
-  };
+  /// several the picker - so those wait for the records). Delegates to
+  /// account_gate_policy.dart (code-quality review 2026-11-04): pure
+  /// decision logic, moved out so this class holds lifecycle/async/widget
+  /// code only.
+  AccountGateMode? _listingKnownModeFor(String reason) =>
+      accountGateListingKnownModeFor(reason);
 
-  AccountGateMode _modeFor(String reason) {
-    final AccountGateMode? known = _listingKnownModeFor(reason);
-    if (known != null) return known;
-    // `locked` and `wrong-passphrase` (the latter is the same screen with
-    // the field re-asked), `account-exists`, and anything unrecognised: with
-    // accounts listed, the list is the screen; without them (an unreadable
-    // store degrades to none), a passphrase is the one thing that can be
-    // typed at a sealed key, so the fallback asks for it rather than guessing
-    // at a state the engine did not report.
-    return _slots.isEmpty ? AccountGateMode.unlock : AccountGateMode.picker;
-  }
+  AccountGateMode _modeFor(String reason) =>
+      accountGateModeFor(reason, hasSlots: _slots.isNotEmpty);
 
   Future<void> _boot(BootRequest account) async {
     await widget.onBoot(account);
@@ -910,35 +877,24 @@ class _AccountGateState extends ConsumerState<AccountGate> {
   /// picker opens (multi-account ticket 04).
   bool get _addingToList => _slots.isNotEmpty;
 
-  String _title(AppLocalizations l10n) => switch (_mode) {
-    AccountGateMode.create =>
-      _addingToList
-          ? l10n.accountGateCreateAnotherTitle
-          : l10n.accountGateCreateTitle,
-    AccountGateMode.unlock => l10n.accountGateUnlockTitle,
-    // A narrowed picker is its slot's unlock form: one account's passphrase,
-    // which is what the unlock title already says.
-    AccountGateMode.picker =>
-      _picked == null
-          ? l10n.accountGatePickerTitle
-          : l10n.accountGateUnlockTitle,
-    AccountGateMode.restore => l10n.accountGateRestoreTitle,
-    AccountGateMode.backup => l10n.accountGateImportTitle,
-    AccountGateMode.legacy => l10n.accountGateLegacyTitle,
-  };
+  // _title, _body and _errorText delegate to account_gate_policy.dart
+  // (code-quality review 2026-11-04): pure functions of mode/flags/l10n,
+  // moved out so this class holds lifecycle/async/widget code only. See
+  // that file for the per-mode copy and the error-precedence reasoning.
 
-  String _body(AppLocalizations l10n) => switch (_mode) {
-    AccountGateMode.create =>
-      _addingToList
-          ? l10n.accountGateCreateAnotherBody
-          : l10n.accountGateCreateBody,
-    AccountGateMode.unlock => l10n.accountGateUnlockBody,
-    AccountGateMode.picker =>
-      _picked == null ? l10n.accountGatePickerBody : l10n.accountGateUnlockBody,
-    AccountGateMode.restore => l10n.accountGateRestoreBody,
-    AccountGateMode.backup => l10n.accountGateImportBody,
-    AccountGateMode.legacy => l10n.accountGateLegacyBody,
-  };
+  String _title(AppLocalizations l10n) => accountGateTitle(
+    _mode,
+    addingToList: _addingToList,
+    hasPickedSlot: _picked != null,
+    l10n: l10n,
+  );
+
+  String _body(AppLocalizations l10n) => accountGateBody(
+    _mode,
+    addingToList: _addingToList,
+    hasPickedSlot: _picked != null,
+    l10n: l10n,
+  );
 
   /// Whether this state is *choosing* a passphrase (create, import) rather than
   /// typing one that already exists. It decides two things: the length rule is
@@ -946,42 +902,18 @@ class _AccountGateState extends ConsumerState<AccountGate> {
   bool get _choosingPassphrase =>
       _mode == AccountGateMode.create || _mode == AccountGateMode.backup;
 
-  /// The sentence under the fields, or null for none. A gate reason renders
-  /// nothing here - it already moved the state, and its explanation *is* the
-  /// body above, so repeating it would be two sentences saying one thing.
-  String? _errorText(AppLocalizations l10n) {
-    if (_lengthShort) {
-      return l10n.accountGateErrorWeakPassphrase(kMinPassphraseLength);
-    }
-    if (_confirmMismatch) return l10n.accountGateErrorPassphrasesDiffer;
-    if (_backupMissing) return l10n.accountGateErrorBackupMissing;
-    if (_backupPasswordMissing) {
-      return l10n.accountGateErrorBackupPasswordMissing;
-    }
-    final String? reason = _formError;
-    // The same table the account sheet's change-passphrase form reads, so one
-    // refusal cannot read differently on the two sides of a boot. The import form
-    // says which of its two boxes a refusal is about, because `corrupt-key` means
-    // the pasted backup there and the stored key everywhere else.
-    if (reason != null) {
-      return accountFormCopy(
-        l10n,
-        reason,
-        forBackup: _mode == AccountGateMode.backup,
-      );
-    }
-    // The two sentences neither of which is about a box: the browser's own
-    // memory, then a key that lives in another program. Both sit behind
-    // everything above on purpose - each of those sentences is about a mistake
-    // the reader can fix in a field in front of them, and nothing that happened
-    // before they arrived should outvote that. Between themselves the order is
-    // the reader's own: a refusal to answer a tap they just took outranks a
-    // sign-in that stopped working before the screen existed.
-    if (_resumeNoted) return l10n.accountGateErrorResumeFailed;
-    if (_extensionRefused) return l10n.accountGateErrorExtensionRefused;
-    if (_demoFailed) return l10n.accountGateDemoFailed;
-    return null;
-  }
+  String? _errorText(AppLocalizations l10n) => accountGateErrorText(
+    l10n,
+    lengthShort: _lengthShort,
+    confirmMismatch: _confirmMismatch,
+    backupMissing: _backupMissing,
+    backupPasswordMissing: _backupPasswordMissing,
+    formError: _formError,
+    forBackup: _mode == AccountGateMode.backup,
+    resumeNoted: _resumeNoted,
+    extensionRefused: _extensionRefused,
+    demoFailed: _demoFailed,
+  );
 
   Widget _passphraseField(AppLocalizations l10n) => _PasswordField(
     controller: _passphrase,

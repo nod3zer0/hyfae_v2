@@ -61,6 +61,16 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+
+        // backend/Makefile's android target cross-compiles libhyfae.so for
+        // exactly two ABIs (arm64-v8a, x86_64 — see android-arm64/
+        // android-x86_64). Without this filter, `flutter build apk
+        // --split-per-abi` also emits an armeabi-v7a split with no native
+        // library inside it at all — an install that crashes on first FFI
+        // call on any 32-bit ARM device, not a smaller build.
+        ndk {
+            abiFilters += setOf("arm64-v8a", "x86_64")
+        }
     }
 
     signingConfigs {

@@ -58,8 +58,9 @@ func DemoMnemonic() string {
 // trust chain from ticket 01 is preserved verbatim (edges first,
 // dissent from the friend, setTrust sender gating, a third share
 // sender on day -2); every other batch only adds surfaces the demo
-// account will show: the attached check card and community notes on
-// the showcase post, the disputed skeptic post with an untrusted-side
+// account will show: the attached check cards on the showcase post and
+// dee's foraging find (ticket 11: article-backed only, community notes
+// retired), the disputed skeptic post with an untrusted-side
 // label, a flagged spam persona, reposts, a DM thread, the wiki
 // revision the demo staked on, comments, and a shelf-mention. Ticket
 // 07's web-run findings appended their deltas at the END of the
@@ -197,44 +198,44 @@ func scenario() []Batch {
 				// this viewer only when they hold fn:fact-checking
 				// judgment of the voter (checkWeight reads the
 				// expertise axis, community.go:614) — without these two
-				// rows dee's and fay's ballots on bee's note carry zero
-				// and the note reads hidden for the demo, the gap
-				// ticket 05's spec cross-check caught in the making.
+				// rows dee's and fay's ballots on the attached checks
+				// carry zero and the checks read hidden for the demo,
+				// the gap ticket 05's spec cross-check caught in the
+				// making.
 				{Who: demoName, Module: "rating", Op: "setTrust", Request: map[string]any{"tag": "fn:fact-checking", "person": "@pk:dee", "score": 0.9}},
 				{Who: demoName, Module: "rating", Op: "setTrust", Request: map[string]any{"tag": "fn:fact-checking", "person": "@pk:fay", "score": 0.6}},
 
-				// The fact check: demo hangs bee's article off art's
-				// showcase post (kind 30007), then bee adds community
-				// notes on the showcase post and dee's foraging find.
-				// Two votes put the showcase note over the plain tier.
+				// The fact check (ticket 11: article-backed checks only,
+				// community notes retired): demo hangs bee's article off
+				// art's showcase post (kind 30007), then bee hangs dee's
+				// own foraging article off dee's find — a second checked
+				// post so a seeded reader sees more than one. Two votes
+				// put the showcase check over the plain tier.
 				{Who: demoName, Module: "post", Op: "attachContext", Request: map[string]any{
 					"postId":       "@by:art",
 					"authorPubkey": "@pk:bee",
 					"dTag":         pasteDTag,
 					"revisionId":   "@wiki:bee",
 				}},
-				{Who: "bee", Module: "community", Op: "create", Request: map[string]any{
-					"postId":  "@by:art",
-					"content": "Lime pasteurization is cold and the article's window is about heat - they are alternatives, not steps of one tek.",
+				{Who: "bee", Module: "post", Op: "attachContext", Request: map[string]any{
+					"postId":       "@by:dee",
+					"authorPubkey": "@pk:dee",
+					"dTag":         chickenDTag,
+					"revisionId":   "@wiki:dee",
 				}},
-				{Who: "bee", Module: "community", Op: "create", Request: map[string]any{
-					"postId":  "@by:dee",
-					"content": "Chicken of the woods fruits on living oak through summer - a third of the shelf left to spore is good foraging practice.",
-				}},
-				{Who: "dee", Module: "community", Op: "vote", Request: map[string]any{"postId": "@by:art", "target": "note", "checkAuthor": "@pk:bee", "agree": true}},
-				{Who: "fay", Module: "community", Op: "vote", Request: map[string]any{"postId": "@by:art", "target": "note", "checkAuthor": "@pk:bee", "agree": true}},
-				// The foraging note gets its one vote so it clears the
-				// plain floor too — the showcase note is not the only
-				// note a seeded reader sees.
-				{Who: "fay", Module: "community", Op: "vote", Request: map[string]any{"postId": "@by:dee", "target": "note", "checkAuthor": "@pk:bee", "agree": true}},
-				// No attachment vote on purpose: an attachment check's
-				// tier hides below the reader's check-vote thresholds
-				// until someone they hold fn:fact-checking judgment of
-				// vouches for it (community.go's checkWeight — a
-				// stranger's vote is not evidence). A vote from art,
-				// whom demo has no fact-checking judgment of, would
-				// sink the card to hidden; no vote leaves the card
-				// visible with no verdict state.
+				{Who: "dee", Module: "community", Op: "vote", Request: map[string]any{"postId": "@by:art", "target": "attachment", "checkAuthor": "@pk:bee", "attacher": "@pk:demo", "dTag": pasteDTag, "agree": true}},
+				{Who: "fay", Module: "community", Op: "vote", Request: map[string]any{"postId": "@by:art", "target": "attachment", "checkAuthor": "@pk:bee", "attacher": "@pk:demo", "dTag": pasteDTag, "agree": true}},
+				// The foraging check gets its one vote so it clears the
+				// plain floor too — the showcase check is not the only
+				// one a seeded reader sees.
+				{Who: "fay", Module: "community", Op: "vote", Request: map[string]any{"postId": "@by:dee", "target": "attachment", "checkAuthor": "@pk:dee", "attacher": "@pk:bee", "dTag": chickenDTag, "agree": true}},
+				// art never votes on purpose: an attachment check's tier
+				// hides below the reader's check-vote thresholds until
+				// someone they hold fn:fact-checking judgment of vouches
+				// for it (community.go's checkWeight — a stranger's vote
+				// is not evidence). A vote from art, whom demo has no
+				// fact-checking judgment of, would carry zero weight for
+				// the demo either way.
 			},
 		},
 		{

@@ -286,8 +286,13 @@ func (p *Profile) publishMetadata(content []byte, createdAt time.Time) bool {
 			CreatedAt: nostr.Timestamp(createdAt.Unix()),
 		}
 		if err := p.signer.Sign(&evt); err != nil {
+			// Best-effort, undetectable by design: the request already
+			// returned (see above), so there is no caller left to tell.
+			// The next SetProfile call is this edition's retry.
 			return
 		}
+		// Same best-effort shape as the sign failure above: a publish
+		// error here is silent because nothing is still listening.
 		_ = p.publish.Publish(context.Background(), evt)
 	}()
 	return true
