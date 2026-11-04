@@ -16,13 +16,14 @@ func TestSeededHistoryFeedsWoTAndCorrections(t *testing.T) {
 	demo, _ := seedAndBoot(t)
 	hist := historyOf(t, demo)
 
-	// Eight rows: the seven stated ratings (day -10's art endorsement
-	// and cay dissent, plus ticket 07's five day-0 radar ratings: dee
-	// x2, fay x2, art's substrate post) and the implicit-endorsement
-	// row the demo's repost of dee's find derived — the provenance the
-	// Corrections tab and the history screen both render.
-	if len(hist) != 8 {
-		t.Fatalf("history rows = %d, want seven stated ratings plus the repost-derived one: %+v", len(hist), hist)
+	// Nine rows: the eight stated ratings (day -10's art endorsement
+	// and cay dissent, ticket 07's five day-0 radar ratings: dee x2,
+	// fay x2, art's substrate post, plus ticket 09's sixth day-0 rating
+	// of dee's ceps post) and the implicit-endorsement row the demo's
+	// repost of dee's find derived — the provenance the Corrections tab
+	// and the history screen both render.
+	if len(hist) != 9 {
+		t.Fatalf("history rows = %d, want eight stated ratings plus the repost-derived one: %+v", len(hist), hist)
 	}
 	derived := 0
 	for _, h := range hist {

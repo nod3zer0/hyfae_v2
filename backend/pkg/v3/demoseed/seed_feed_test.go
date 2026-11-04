@@ -13,8 +13,8 @@ import (
 func TestSeededFeedShowsEngagementTrustAndCheck(t *testing.T) {
 	demo, _ := seedAndBoot(t)
 	rows := feedOf(t, demo)
-	if len(rows) < 11 {
-		t.Fatalf("feed rows = %d, want at least the 11 scripted posts", len(rows))
+	if len(rows) < 12 {
+		t.Fatalf("feed rows = %d, want at least the 12 scripted posts", len(rows))
 	}
 
 	// The showcase post: two reposts, one comment, a trust entry per

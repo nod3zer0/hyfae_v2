@@ -317,10 +317,15 @@ func scenario() []Batch {
 				}},
 				// post.mentioned fires on INGEST of a shelf-mention
 				// (post.go:3103), so fay must create a post that
-				// references demo's P0, not just comment it.
+				// references demo's P0, not just comment it. Ticket 09:
+				// her flop carries substrate as well - a spent-ground
+				// block is as much a substrate story as a cultivation
+				// one - so the demo's day-0 0.3 rating feeds TWO axes
+				// and fay's radar reads fermentation vs cultivation vs
+				// substrate instead of two flat leaves.
 				{Who: "fay", Module: "post", Op: "create", Request: map[string]any{
 					"content":        "Trying the coffee-ground tek from the block below on my second kit - pins in three days this time.",
-					"tags":           []any{"cultivation"},
+					"tags":           []any{"cultivation", "substrate"},
 					"mentionsPostId": "@by:demo",
 				}},
 				// art rates dee's foraging post: a third share sender
@@ -334,24 +339,32 @@ func scenario() []Batch {
 				// every tag of the rated post (rating.go's per-tag
 				// applyTrust loop). These three posts exist ONLY to give
 				// the day-0 demo ratings distinct tag taxonomies - dee
-				// needs rated posts under BOTH foraging and
-				// fermentation, and art needs a substrate-only post so
-				// a cheaper rating re-computes substrate without
-				// touching cultivation. The new foraging post has to be
-				// a SECOND one: demo's stated rating of the original
-				// chicken post would shadow the repost-derived history
-				// row it carries (one history row per post, stated
-				// beats derived), losing the provenance surface the
-				// WoT history pins. Appended after the day's last bare
-				// @by:dee / @by:art refs, so no earlier ref retargets
-				// onto these.
+				// needs rated posts under foraging AND fermentation
+				// (ticket 09 made the brine dual-tag, so it feeds both),
+				// and art needs a substrate-only post so a cheaper
+				// rating re-computes substrate without touching
+				// cultivation (ticket 09 considered re-tagging it
+				// [substrate, cultivation]; declined - the mixed
+				// compass would homogenize BOTH of art's axes to ~2.3,
+				// re-creating the flatness these posts fixed). The new
+				// foraging post has to be a SECOND one: demo's stated
+				// rating of the original chicken post would shadow the
+				// repost-derived history row it carries (one history
+				// row per post, stated beats derived), losing the
+				// provenance surface the WoT history pins. Appended
+				// after the day's last bare @by:dee / @by:art refs, so
+				// no earlier ref retargets onto these.
 				{Who: "dee", Module: "post", Op: "create", Request: map[string]any{
 					"content": "Back to the old oak behind the mill - a second, smaller shelf this time. Left this one entirely to spore; the log has earned a rest.",
 					"tags":    []any{"foraging"},
 				}},
+				// dee's brine carries foraging too (ticket 09): one
+				// rating feeds two axes, and her card shows two valued
+				// chips instead of the single-tag rows the second
+				// browser pass complained about.
 				{Who: "dee", Module: "post", Op: "create", Request: map[string]any{
 					"content": "Chanterelles in a three percent brine with juniper, day six: the fizz is right and the color held. Starting a second jar for the stragglers.",
-					"tags":    []any{"fermentation"},
+					"tags":    []any{"fermentation", "foraging"},
 				}},
 				{Who: "art", Module: "post", Op: "create", Request: map[string]any{
 					"content": "Ran the straw through the chipper instead of the knife this week - colonization is lagging at the edges of every bag. The fines compacted; easy to overdo.",
@@ -392,6 +405,33 @@ func scenario() []Batch {
 				{Who: "art", Module: "rating", Op: "rate", Request: map[string]any{"postId": "@by:fay#0", "quality": 0.85, "agreement": 0.7}},
 				{Who: "fay", Module: "rating", Op: "rate", Request: map[string]any{"postId": "@by:dee#2", "quality": 0.75, "agreement": 0.6}},
 				{Who: "dee", Module: "rating", Op: "rate", Request: map[string]any{"postId": "@by:fay#1", "quality": 0.35, "agreement": -0.3}},
+
+				// Ticket 09, finding 3: a feed full of "Thread (0)"
+				// cards. Two more threads fire, both indexed refs, so
+				// nothing above retargets. post.commented lands on the
+				// ROOT author (fay, dee) - neither notification touches
+				// the demo store, so the notifications pin stands.
+				{Who: "art", Module: "comment", Op: "create", Request: map[string]any{
+					"rootId":  "@by:fay#1",
+					"content": "Whole batches fail quietly at my place too - the second kit usually redeems the tek. Watch the moisture on the grounds block.",
+				}},
+				{Who: "fay", Module: "comment", Op: "create", Request: map[string]any{
+					"rootId":  "@by:dee#2",
+					"content": "Juniper in the brine is inspired - how cold is your cellar holding? Mine drifts warm and the jars over-fizz.",
+				}},
+
+				// Ticket 09, findings 1+2: dee's radar read two leaves
+				// because she had no rated post under a third tag.
+				// Drying ceps is a third-axis story on its own word,
+				// "preservation" - the demo rates it on day 0, so the
+				// axis gets a real compass row. Appended at the end of
+				// day -2: every earlier @by:dee ref has already
+				// resolved, and the day-0 demo rating names #3
+				// explicitly.
+				{Who: "dee", Module: "post", Op: "create", Request: map[string]any{
+					"content": "Drying the season's ceps over the wood stove in slices - three trays down, the room smells like a pine forest. Jars for winter.",
+					"tags":    []any{"preservation", "foraging"},
+				}},
 			},
 		},
 		{
@@ -411,11 +451,15 @@ func scenario() []Batch {
 				// carries), fay fermentation 0.95 vs cultivation 0.3,
 				// art cultivation (the day -10 0.9, left alone) vs
 				// substrate (0.9's evidence plus a fresh 0.45
-				// recompute). Every ref is indexed: a bare @by:
+				// recompute). Ticket 09 adds dee's third axis:
+				// preservation, via the ceps post. dee#2's dual tag
+				// means its 0.9 rating fills dee/foraging AND
+				// dee/fermentation. Every ref is indexed: a bare @by:
 				// retargets to the author's newest post, which is
 				// exactly the post these must NOT hit.
 				{Who: demoName, Module: "rating", Op: "rate", Request: map[string]any{"postId": "@by:dee#1", "quality": 0.55, "agreement": 0.4}},
 				{Who: demoName, Module: "rating", Op: "rate", Request: map[string]any{"postId": "@by:dee#2", "quality": 0.9, "agreement": 0.8}},
+				{Who: demoName, Module: "rating", Op: "rate", Request: map[string]any{"postId": "@by:dee#3", "quality": 0.8, "agreement": 0.6}},
 				{Who: demoName, Module: "rating", Op: "rate", Request: map[string]any{"postId": "@by:fay#0", "quality": 0.95, "agreement": 0.9}},
 				{Who: demoName, Module: "rating", Op: "rate", Request: map[string]any{"postId": "@by:fay#1", "quality": 0.3, "agreement": 0.2}},
 				{Who: demoName, Module: "rating", Op: "rate", Request: map[string]any{"postId": "@by:art#1", "quality": 0.45, "agreement": 0.3}},
