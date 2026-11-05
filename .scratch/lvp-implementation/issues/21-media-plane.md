@@ -41,7 +41,10 @@ below.)
   degradation" matches the product thesis. Wrong bytes are harmless — every
   fetch is sha256-verified against the `imeta` tag and a mismatch is a fetch
   failure, never a silent bad render — so racing/latency-adaptivity is *not*
-  in this ticket (a later card if fetches feel slow).
+  in this ticket (a later card if fetches feel slow). **Superseded for the
+  WebRTC blob plane specifically by `media-webrtc/issues/05-multi-source-chunked-media-swarming.md`
+  (2026-11-05) — that ticket picks up multi-source/latency-adaptive fetching
+  as real, designed scope, not deferred-indefinitely.**
 - **One content-addressed store** with a pin flag: pinned = keep (my uploads
   forever; precached feed media *until consumed*), cache = evictable under
   pressure (LRU-ish). One store, one flag, one eviction rule.
