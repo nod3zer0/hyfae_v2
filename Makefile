@@ -15,6 +15,8 @@
 # wearing a fresh stamp impossible - rebuild the same change after new
 # edits and the stamp moves.
 
+include backend/go.mk
+
 STAMP := $(shell jj log -r @ --no-graph -T 'change_id.short(8) ++ "+" ++ commit_id.short(8)' 2>/dev/null || echo unstamped)
 OUT := dist/testbuild-$(STAMP)
 DEFINE := --dart-define=BUILD_STAMP=$(STAMP)

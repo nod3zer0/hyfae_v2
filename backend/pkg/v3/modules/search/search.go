@@ -8,10 +8,10 @@
 // established) and the domain modules expose their search as typed
 // methods.
 //
-// Day-one scopes (the ticket's decision): people (profile's nodes
-// name/prefix search), articles (wiki's LIKE search), tags (the post
-// module's tag census with a prefix). Posts-by-content is recorded
-// fog on the map, not a scope.
+// Day-one scopes: people (profile's nodes name/prefix search), articles
+// and posts (SQLite FTS5 over title/body and post content), and tags (the
+// post module's tag census with a prefix). Comments are deliberately not
+// indexed: without their thread they are low-value search results.
 package search
 
 import (
@@ -108,13 +108,24 @@ type ArticleHit struct {
 	Title        string `json:"title"`
 }
 
+// PostHit is one posts-section row. It carries enough local content to render
+// a result directly; opening the post still goes through its ordinary id.
+type PostHit struct {
+	ID           string   `json:"id"`
+	AuthorPubkey string   `json:"authorPubkey"`
+	Content      string   `json:"content"`
+	Tags         []string `json:"tags"`
+	CreatedAt    int64    `json:"createdAt"`
+}
+
 // QueryResponse carries one section per requested scope. A section
 // the engine cannot answer (wiki absent) is present but empty --
 // search is a discovery convenience, never a lookup that can miss.
 type QueryResponse struct {
-	People   []PersonHit   `json:"people"`
-	Tags     []TagHit      `json:"tags"`
-	Articles []ArticleHit  `json:"articles"`
+	People   []PersonHit  `json:"people"`
+	Tags     []TagHit     `json:"tags"`
+	Articles []ArticleHit `json:"articles"`
+	Posts    []PostHit    `json:"posts"`
 }
 
 func (s *Search) Operations() []module.Operation {
@@ -126,7 +137,7 @@ func (s *Search) Operations() []module.Operation {
 func (s *Search) handleQuery(ctx context.Context, req QueryRequest) (QueryResponse, error) {
 	q := strings.TrimSpace(req.Query)
 	if q == "" {
-		return QueryResponse{People: []PersonHit{}, Tags: []TagHit{}, Articles: []ArticleHit{}}, nil
+		return QueryResponse{People: []PersonHit{}, Tags: []TagHit{}, Articles: []ArticleHit{}, Posts: []PostHit{}}, nil
 	}
 	limit := req.Limit
 	if limit <= 0 {
@@ -147,7 +158,7 @@ func (s *Search) handleQuery(ctx context.Context, req QueryRequest) (QueryRespon
 		return false
 	}
 
-	out := QueryResponse{People: []PersonHit{}, Tags: []TagHit{}, Articles: []ArticleHit{}}
+	out := QueryResponse{People: []PersonHit{}, Tags: []TagHit{}, Articles: []ArticleHit{}, Posts: []PostHit{}}
 
 	if want("people") {
 		nodes, err := s.nodes.Search(ctx, q, limit)
@@ -204,9 +215,8 @@ func (s *Search) handleQuery(ctx context.Context, req QueryRequest) (QueryRespon
 		if err != nil {
 			return QueryResponse{}, err
 		}
-		// Newest revision per article (the response is ordered newest
-		// first, so first-seen wins per article -- wiki's own search
-		// provider's rule).
+		// The repository ranks matches and returns one revision per article;
+		// keep this reduction as a defensive boundary for other repositories.
 		seen := map[string]bool{}
 		for _, rev := range revs {
 			key := rev.AuthorPubkey + "/" + rev.DTag
@@ -218,6 +228,22 @@ func (s *Search) handleQuery(ctx context.Context, req QueryRequest) (QueryRespon
 				AuthorPubkey: rev.AuthorPubkey,
 				DTag:         rev.DTag,
 				Title:        rev.Title,
+			})
+		}
+	}
+
+	if want("posts") {
+		posts, err := s.notes.SearchPosts(ctx, q, limit)
+		if err != nil {
+			return QueryResponse{}, err
+		}
+		for _, post := range posts {
+			out.Posts = append(out.Posts, PostHit{
+				ID:           post.ID,
+				AuthorPubkey: post.Author.Node.Pubkey,
+				Content:      post.Content,
+				Tags:         post.Tags,
+				CreatedAt:    post.Timestamp.Unix(),
 			})
 		}
 	}

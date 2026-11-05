@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"strings"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql/db"
@@ -290,50 +289,6 @@ func wikiRevisionFromRow(row db.WikiRevision) repository.WikiRevision {
 		rev.ForkOf = row.ForkOf.String
 	}
 	return rev
-}
-
-// Search wraps the caller's term in LIKE wildcards and delegates to the
-// generated query (ticket 19 group A). LIKE over title/content rather than
-// an FTS5 virtual table: mattn/go-sqlite3 compiles FTS5 only behind the
-// sqlite_fts5 build tag every consumer (tests, cmd/hyfae_ffi's Makefile,
-// cmd/apidocgen) would have to remember forever, and a title/content
-// substring match is honest for the node-local, bounded corpus a wiki
-// library actually is. The trimmed-empty short-circuit keeps an all-space
-// query from widening into a %-matches-everything scan; a multi-word query
-// is one pattern ('foo bar' matches the literal phrase, not words in
-// either order — good enough for a v1 search bar, narrower than FTS would
-// ever return).
-func (r *sqlWikiRepo) Search(ctx context.Context, query string, limit int32) ([]repository.WikiRevision, error) {
-	query = strings.TrimSpace(query)
-	if query == "" {
-		return []repository.WikiRevision{}, nil
-	}
-	pattern := "%" + query + "%"
-
-	var out []repository.WikiRevision
-	err := withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
-		rows, err := q.SearchWikiRevisions(ctx, db.SearchWikiRevisionsParams{
-			Title:   pattern,
-			Content: pattern,
-			Limit:   int64(limit),
-		})
-		if err != nil {
-			return err
-		}
-		r, err := attachTagsToAllRevisions(ctx, q, rows)
-		if err != nil {
-			return err
-		}
-		out = r
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	if out == nil {
-		out = []repository.WikiRevision{}
-	}
-	return out, nil
 }
 
 func (r *sqlWikiRepo) Trending(ctx context.Context, limit int32) ([]repository.WikiArticleSummary, error) {

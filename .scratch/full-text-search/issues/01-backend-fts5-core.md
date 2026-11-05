@@ -1,7 +1,7 @@
 # 01: FTS5 core — fix the build tag, add the schema, local search
 
 Type: task
-Status: open
+Status: resolved
 
 ## Context
 
@@ -57,3 +57,33 @@ it is not. Editing/deleting a post or publishing a new wiki revision updates
 the FTS index without an explicit application-level write (proving the
 trigger, not app code, keeps it in sync). Results are ordered by bm25
 relevance.
+
+## Closeout
+
+- Added shared `backend/go.mk` configuration, inherited by the root and
+  backend Makefiles, so native builds, tests, FFI builds, and generators all
+  receive `sqlite_fts5`. `NewStore` now initializes and probes both FTS5
+  tables, failing startup with a specific build-tag diagnostic if FTS5 is
+  unavailable.
+- Added external-content post and wiki revision indexes with trigger-owned
+  insert/update/delete maintenance and one-time backfill. Post indexing is
+  restricted to kind 1, including direct kind transitions; comments are not
+  indexed. Raw FTS SQL is isolated and documented in
+  `backend/pkg/v3/repository/sql/fts.go`.
+- Added literal whitespace-separated term queries, bm25 post ranking, and
+  newest-matching-revision-per-article wiki results. The `search.query`
+  module now has a `posts` scope and its existing articles scope uses FTS.
+- Verified with
+  `GOFLAGS=-tags=sqlite_fts5 go -C backend test ./pkg/v3/repository/sql ./pkg/v3/modules/search`,
+  `make -C backend build`, browser-engine WASM compilation, and API
+  documentation regeneration. Tests include direct-SQL insert/update/delete,
+  kind transitions, trigger maintenance, migration backfill, literal FTS
+  metacharacters, ranking, and response scopes.
+- Deliberately running the repository FTS test with `GOFLAGS=` produced the
+  expected startup error: `initialize full-text search: SQLite FTS5 is
+  required for notes_fts; native Go builds must use the sqlite_fts5 build tag
+  (use the repository Makefiles): no such module: fts5`.
+- Full `GOFLAGS=-tags=sqlite_fts5 go -C backend test ./...` passed all other
+  listed packages but remains red in two pre-existing, unrelated ERD checks:
+  `flag_votes` has no ERD group, and 51 entities are rendered for 52 schema
+  tables. This ticket did not modify `schema.sql` or the ERD notes.

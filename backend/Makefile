@@ -1,3 +1,5 @@
+include go.mk
+
 .PHONY: all build clean copy android android-arm64 android-x86_64 android-copy wasm wasmtest testbench docs resetdb model model-frontend
 
 # Points at the NDK this machine actually has installed (see

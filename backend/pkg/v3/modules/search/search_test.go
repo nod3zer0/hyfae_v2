@@ -159,6 +159,33 @@ func TestQuery_ArticlesScope(t *testing.T) {
 	}
 }
 
+// TestQuery_PostsScope pins full-content matching over kind:1 posts:
+// terms combine without requiring their original order, non-post notes are
+// excluded, and the response carries the local post rather than a bare id.
+func TestQuery_PostsScope(t *testing.T) {
+	e, store := newSetup(t)
+	author := strings.Repeat("aa", 32)
+	seedPost(t, store, "hit", author, "a decentralized mycology network", "mycology")
+	seedPost(t, store, "miss", author, "a different topic", "other")
+	if err := store.Notes().Save(context.Background(), network.Note{
+		ID: "comment", Kind: 1111, Content: "network mycology",
+		Author: social.Contact{Node: social.NewNode(author, "")}, Timestamp: time.Unix(1001, 0),
+	}); err != nil {
+		t.Fatalf("seed comment: %v", err)
+	}
+
+	resp := query(t, e, search.QueryRequest{Query: "network mycology", Scopes: []string{"posts"}})
+	if len(resp.Posts) != 1 || resp.Posts[0].ID != "hit" || resp.Posts[0].AuthorPubkey != author {
+		t.Fatalf("posts = %+v, want only hit", resp.Posts)
+	}
+	if len(resp.Posts[0].Tags) != 1 || resp.Posts[0].Tags[0] != "mycology" {
+		t.Fatalf("post tags = %+v, want mycology", resp.Posts[0].Tags)
+	}
+	if len(resp.People) != 0 || len(resp.Tags) != 0 || len(resp.Articles) != 0 {
+		t.Fatalf("posts scope leaked into other sections: %+v", resp)
+	}
+}
+
 // TestQuery_ScopeFiltering pins the scopes contract: naming one scope
 // returns only that section; the empty list means all of them.
 func TestQuery_ScopeFiltering(t *testing.T) {
@@ -166,20 +193,20 @@ func TestQuery_ScopeFiltering(t *testing.T) {
 
 	alice := strings.Repeat("aa", 32)
 	seedNode(t, store, alice, "Alice")
-	seedPost(t, store, "p1", alice, "one", "alice-tag")
+	seedPost(t, store, "p1", alice, "Alice wrote this", "alice-tag")
 	seedRevision(t, store, "r1", "alice-doc", "Alice Writes", alice, 100)
 
 	onlyPeople := query(t, e, search.QueryRequest{Query: "alice", Scopes: []string{"people"}})
 	if len(onlyPeople.People) != 1 {
 		t.Fatalf("people = %+v, want the one hit", onlyPeople.People)
 	}
-	if len(onlyPeople.Tags) != 0 || len(onlyPeople.Articles) != 0 {
+	if len(onlyPeople.Tags) != 0 || len(onlyPeople.Articles) != 0 || len(onlyPeople.Posts) != 0 {
 		t.Fatal("a scoped query must not fill the unrequested sections")
 	}
 
 	all := query(t, e, search.QueryRequest{Query: "alice"})
-	if len(all.Tags) == 0 {
-		t.Fatal("an unscoped query fills every section")
+	if len(all.Tags) == 0 || len(all.Posts) != 1 {
+		t.Fatal("an unscoped query fills every section, including full-text posts")
 	}
 }
 
@@ -189,7 +216,7 @@ func TestQuery_EmptyQueryIsTheNullShape(t *testing.T) {
 	e, _ := newSetup(t)
 
 	resp := query(t, e, search.QueryRequest{Query: "   "})
-	if len(resp.People) != 0 || len(resp.Tags) != 0 || len(resp.Articles) != 0 {
+	if len(resp.People) != 0 || len(resp.Tags) != 0 || len(resp.Articles) != 0 || len(resp.Posts) != 0 {
 		t.Fatalf("empty query must answer empty sections, got %+v", resp)
 	}
 }

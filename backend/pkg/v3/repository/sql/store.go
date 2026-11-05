@@ -108,6 +108,10 @@ func NewStore(dsn string, opts ...StoreOption) (*SQLStore, error) {
 		pool.Close()
 		return nil, fmt.Errorf("apply schema: %w", err)
 	}
+	if err := ensureFullTextSearch(pool); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("initialize full-text search: %w", err)
+	}
 	st := newStore(pool, db.New(pool))
 	for _, opt := range opts {
 		opt(st)

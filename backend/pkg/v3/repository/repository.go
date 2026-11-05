@@ -136,6 +136,11 @@ type NoteRepository interface {
 	// first (shelf-mentions): the storage behind post.shelf's tagged
 	// path. Alias expansion is deliberately not this layer's job.
 	ListByAuthorAndTag(ctx context.Context, author, tag string, kind int) ([]network.Note, error)
+	// SearchPosts returns kind:1 posts whose full text contains every
+	// whitespace-separated term in query, ordered by SQLite bm25 relevance.
+	// Comments and other note kinds are never indexed. Empty queries return
+	// an empty slice; limit caps the result count.
+	SearchPosts(ctx context.Context, query string, limit int) ([]network.Note, error)
 
 	// --- Blocked tags (wayfinder ticket 03) ---
 
@@ -1327,10 +1332,9 @@ type WikiRepository interface {
 	// proposed first.
 	ListMergeRequests(ctx context.Context, targetAuthorPubkey, targetDTag string) ([]WikiMergeRequest, error)
 
-	// Search returns whole revisions matching query as a case-insensitive
-	// substring of title or body (LIKE, not ranked full-text — the
-	// repository/sql Search comment records why FTS5 was rejected), deduped
-	// to one row per article ordered newest revision first, at most limit.
+	// Search returns revisions whose title or body contains every
+	// whitespace-separated term in query, deduped to the newest matching
+	// revision per article and ordered by bm25 relevance, at most limit.
 	// An empty query returns an empty slice, never an error — search is a
 	// discovery convenience, not a lookup that can "miss".
 	Search(ctx context.Context, query string, limit int32) ([]WikiRevision, error)

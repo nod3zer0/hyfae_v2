@@ -1531,6 +1531,7 @@ _None._
 | `people` | `[]search.PersonHit` |
 | `tags` | `[]search.TagHit` |
 | `articles` | `[]search.ArticleHit` |
+| `posts` | `[]search.PostHit` |
 
 ## swarm
 
