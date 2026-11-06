@@ -1,11 +1,14 @@
 package main
 
 import (
+	"bytes"
 	"encoding/csv"
 	"encoding/json"
 	"encoding/xml"
+	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -207,16 +210,52 @@ seedFollows:
 	}
 
 	// The trust score changed between snapshots, so it is two windows: 0.7 until
-	// the snapshot that raised it, 0.9 from there to the end of the timeline.
+	// the turn before the snapshot that raised it, 0.9 from that snapshot to the
+	// end of the timeline. They must not both claim turn 100 - an overlap on one
+	// turn is enough for a dynamic importer to call the pair's intervals
+	// unmergeable - so the first window stops at 99.
 	trust := synthReadCSV(t, filepath.Join(dir, "gephi", "trust_edges.csv"))
 	if len(trust) != 2 {
 		t.Fatalf("trust intervals = %d, want 2: %+v", len(trust), trust)
 	}
-	if trust[0]["Weight"] != "0.7" || trust[0]["Start"] != "50" || trust[0]["End"] != "100" {
-		t.Errorf("first trust window = %v, want weight 0.7 over 50..100", trust[0])
+	if trust[0]["Weight"] != "0.7" || trust[0]["Start"] != "50" || trust[0]["End"] != "99" {
+		t.Errorf("first trust window = %v, want weight 0.7 over 50..99", trust[0])
 	}
 	if trust[1]["Weight"] != "0.9" || trust[1]["Start"] != "100" || trust[1]["End"] != "200" {
 		t.Errorf("second trust window = %v, want weight 0.9 over 100..200", trust[1])
+	}
+
+	// Five content acts - the two on Anna's note, the two on her article, and the
+	// comment on a post this run never created. The last one has no author to
+	// resolve, which is why it is absent from the persona graph and present here:
+	// a content edge points at the post, and the post is named in the act.
+	if got := synthReadCSV(t, filepath.Join(dir, "gephi", "content_edges.csv")); len(got) != 5 {
+		t.Errorf("content acts = %d, want 5: %+v", len(got), got)
+	}
+	// Two acts on one post - the rating at turn 8 and the attach at turn 12 - are
+	// two rows in content_edges.csv and one folded row in content_pairs.csv, with
+	// both families still readable. This is the shape the GEXF files carry.
+	pairs := synthReadCSV(t, filepath.Join(dir, "gephi", "content_pairs.csv"))
+	if len(pairs) != 3 {
+		t.Fatalf("content pairs = %d, want 3: %+v", len(pairs), pairs)
+	}
+	var onPost map[string]string
+	for _, row := range pairs {
+		if row["Target"] == "post-1" {
+			onPost = row
+		}
+	}
+	if onPost == nil {
+		t.Fatalf("no folded row for post-1 in %+v", pairs)
+	}
+	if onPost["Weight"] != "2" || onPost["action"] != "mixed" || onPost["actions"] != "checked+rated" {
+		t.Errorf("folded post-1 row = %v, want weight 2, action mixed, actions checked+rated", onPost)
+	}
+	if onPost["agreement"] != "-0.50" {
+		t.Errorf("mean agreement = %q, want the mean over the two acts that carried it", onPost["agreement"])
+	}
+	if got := synthReadCSV(t, filepath.Join(dir, "gephi", "edges_pairs.csv")); len(got) != 2 {
+		t.Errorf("interaction pairs = %d, want 2 (follow, rating): %+v", len(got), got)
 	}
 
 	// The README's own table is the export's accounting for itself.
@@ -237,6 +276,118 @@ seedFollows:
 
 	for _, name := range []string{"interactions.gexf", "content.gexf", "trust.gexf"} {
 		assertGEXFDynamic(t, filepath.Join(dir, "gephi", name))
+		assertNoOverlappingIntervals(t, filepath.Join(dir, "gephi", name))
+	}
+}
+
+// TestCollapsePairsFoldsRepeatedActs pins the folded shape a dynamic Gephi import
+// needs: one edge per directed pair, the act count kept as weight, and the action
+// families of a mixed pair all still listed.
+func TestCollapsePairsFoldsRepeatedActs(t *testing.T) {
+	edges := []*edge{
+		{src: "a", dst: "b", kind: "rating", t0: 10, t1: 100, attrs: map[string]string{"agreement": "0.5", "subject": "post-1"}},
+		{src: "a", dst: "b", kind: "rating", t0: 40, t1: 100, attrs: map[string]string{"agreement": "-0.5", "subject": "post-2"}},
+		{src: "a", dst: "b", kind: "comment", t0: 30, t1: 100, attrs: map[string]string{}},
+		{src: "b", dst: "a", kind: "rating", t0: 20, t1: 100, attrs: map[string]string{}},
+	}
+	got := collapsePairs(edges, "ip")
+	if len(got) != 2 {
+		t.Fatalf("collapsePairs gave %d edges, want 2: %+v", len(got), got)
+	}
+	var forward *edge
+	for _, e := range got {
+		if e.src == "a" {
+			forward = e
+		}
+	}
+	if forward == nil {
+		t.Fatalf("no a->b edge in %+v", got)
+	}
+	if forward.weight != 3 {
+		t.Errorf("weight = %v, want 3 acts folded into it", forward.weight)
+	}
+	if forward.t0 != 10 || forward.t1 != 100 {
+		t.Errorf("span = %d..%d, want the earliest act to the end of the run", forward.t0, forward.t1)
+	}
+	if forward.kind != "mixed" || forward.attrs["actions"] != "comment+rating" {
+		t.Errorf("family = %q with actions %q, want mixed over comment+rating", forward.kind, forward.attrs["actions"])
+	}
+	if forward.attrs["agreement"] != "0.00" {
+		t.Errorf("agreement = %q, want the mean of the two acts that carried it", forward.attrs["agreement"])
+	}
+	if _, ok := forward.attrs["subject"]; ok {
+		t.Error("a folded edge kept a per-act subject; it belongs in the per-act table")
+	}
+	if forward.id != "ip1" {
+		t.Errorf("id = %q, want the family prefix plus an index (ids must not collide with the per-act file's)", forward.id)
+	}
+}
+
+// assertNoOverlappingIntervals is the regression test for the wall Gephi reports
+// as "Cannot completely merge overlapping interval sets": its graph model holds
+// one edge per ordered node pair, so two edges of one pair with overlapping
+// intervals get folded into one, each fold costing a WARNING line and the second
+// act's attributes. A file with no overlap per pair imports silently, which is
+// the whole point of folding the acts in the exporter instead.
+func assertNoOverlappingIntervals(t *testing.T, path string) {
+	t.Helper()
+	type interval struct {
+		id         string
+		src, dst   string
+		start, end int
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("open %s: %v", path, err)
+	}
+	var edges []interval
+	dec := xml.NewDecoder(bytes.NewReader(raw))
+	for {
+		tok, err := dec.Token()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatalf("%s: %v", path, err)
+		}
+		se, ok := tok.(xml.StartElement)
+		if !ok || se.Name.Local != "edge" {
+			continue
+		}
+		row := interval{}
+		for _, a := range se.Attr {
+			switch a.Name.Local {
+			case "id":
+				row.id = a.Value
+			case "source":
+				row.src = a.Value
+			case "target":
+				row.dst = a.Value
+			case "start":
+				row.start, _ = strconv.Atoi(a.Value)
+			case "end":
+				row.end, _ = strconv.Atoi(a.Value)
+			}
+		}
+		edges = append(edges, row)
+	}
+	if len(edges) == 0 {
+		t.Fatalf("%s declares no edges to check", path)
+	}
+	byPair := map[[2]string][]interval{}
+	for _, e := range edges {
+		k := [2]string{e.src, e.dst}
+		byPair[k] = append(byPair[k], e)
+	}
+	for pair, list := range byPair {
+		for i := range list {
+			for j := i + 1; j < len(list); j++ {
+				if list[i].start <= list[j].end && list[j].start <= list[i].end {
+					t.Errorf("%s: %s->%s has overlapping intervals %d..%d and %d..%d, which Gephi folds with a warning per edge",
+						path, pair[0], pair[1], list[i].start, list[i].end, list[j].start, list[j].end)
+				}
+			}
+		}
 	}
 }
 

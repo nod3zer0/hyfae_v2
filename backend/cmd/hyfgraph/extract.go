@@ -32,9 +32,27 @@ type edge struct {
 	dstHub int
 	kind   string
 	t0     int
-	t1     int // 0 while open; closed to the run's last turn on write
+	t1     int // openEnd while open; the last turn the edge held once written
 	weight float64
 	attrs  map[string]string
+}
+
+// openEnd marks an edge whose lifetime no later act has ended yet. It is -1 and
+// not 0 because turn 0 is a real turn - the seeded follow graph lives there -
+// and because a trust window can honestly be one turn long, which a sentinel
+// that compared as "empty" would silently rewrite to the end of the run.
+const openEnd = -1
+
+// lastHeldTurn is the final turn at which a value first read at `from` and
+// superseded by a newer reading at `at` still held. The snapshot at `at` already
+// states the new score, so the old one stops a turn earlier: two windows that
+// both claimed the boundary turn overlap, and a dynamic-graph importer folds an
+// overlap it cannot merge into a warning per pair.
+func lastHeldTurn(at, from int) int {
+	if end := at - 1; end > from {
+		return end
+	}
+	return from
 }
 
 // edgeSet is one exported graph plus the accounting for the acts that did not
@@ -93,6 +111,7 @@ func (g *extractedGraph) addEdge(list *edgeSet, t int, kind, src, dst string, kv
 		dst:    dst,
 		kind:   kind,
 		t0:     t,
+		t1:     openEnd,
 		weight: 1,
 		attrs:  attrs,
 	})
@@ -305,11 +324,14 @@ func (g *extractedGraph) applySnapshots(snaps []snapshotFile, ids *resolve) {
 		score float64
 	}
 	openEdges := map[[2]string]*open{}
+	// closeAll ends whatever the last snapshot still asserted, and unlike the two
+	// mid-run closes that score is still current at `turn`, so it runs to the last
+	// turn of the timeline rather than a turn before it.
 	closeAll := func(turn int) {
 		for key, o := range openEdges {
 			o.edge.t1 = turn
-			if o.edge.t1 <= o.edge.t0 {
-				o.edge.t1 = o.edge.t0 + 1
+			if o.edge.t1 < o.edge.t0 {
+				o.edge.t1 = o.edge.t0
 			}
 			delete(openEdges, key)
 		}
@@ -361,7 +383,7 @@ func (g *extractedGraph) applySnapshots(snaps []snapshotFile, ids *resolve) {
 					continue
 				}
 				if cur, ok := openEdges[key]; ok {
-					cur.edge.t1 = turn
+					cur.edge.t1 = lastHeldTurn(turn, cur.edge.t0)
 					delete(openEdges, key)
 				}
 				e := &edge{
@@ -369,7 +391,9 @@ func (g *extractedGraph) applySnapshots(snaps []snapshotFile, ids *resolve) {
 					dst:    dst,
 					kind:   "trust",
 					t0:     turn,
-					t1:     next,
+					// Provisional: the next snapshot either extends this window by
+					// re-reading the same score or closes it here.
+					t1:     lastHeldTurn(next, turn),
 					weight: rounded,
 					attrs: map[string]string{
 						"action":   "trust",
@@ -383,7 +407,7 @@ func (g *extractedGraph) applySnapshots(snaps []snapshotFile, ids *resolve) {
 		}
 		for key := range openEdges {
 			if !seenThisRound[key] {
-				openEdges[key].edge.t1 = turn
+				openEdges[key].edge.t1 = lastHeldTurn(turn, openEdges[key].edge.t0)
 				delete(openEdges, key)
 			}
 		}

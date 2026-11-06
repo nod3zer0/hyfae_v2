@@ -39,6 +39,9 @@ var (
 	}
 	edgeAttrDefs = []attrDef{
 		{"action", "Action", "string"},
+		// actions lists every family folded into a pair edge, so a mixed edge can
+		// still be read and partitioned on; action carries "mixed" in that case.
+		{"actions", "Actions", "string"},
 		{"crosshub", "Crosses a hub", "integer"},
 		{"agreement", "Agreement", "float"},
 		{"quality", "Quality", "float"},
@@ -109,9 +112,13 @@ func (g *extractedGraph) hubURL(hub int) string {
 // personaNodes is the persona table: every persona in the cast, including one
 // that never acted, so a Gephi layout shows the silent members rather than
 // quietly dropping them.
+//
+// The `edges` column counts folded pairs, not acts: it is the number of arrows
+// the persona will actually have in the GEXF, which is what a reader comparing
+// the table against the picture needs.
 func (g *extractedGraph) personaNodes() *table {
 	degree := map[string]int{}
-	for _, e := range g.interactions.edges {
+	for _, e := range g.interactionPairs {
 		degree[e.src]++
 		degree[e.dst]++
 	}
@@ -128,7 +135,7 @@ func (g *extractedGraph) personaNodes() *table {
 // topic the run touched.
 func (g *extractedGraph) contentNodes() *table {
 	degree := map[string]int{}
-	for _, e := range g.content.edges {
+	for _, e := range g.contentPairs {
 		degree[e.src]++
 		degree[e.dst]++
 	}
@@ -176,7 +183,9 @@ func (g *extractedGraph) interactionGraph() *gexfGraph {
 	for _, name := range g.personas {
 		graph.nodes = append(graph.nodes, gexfNode{id: name, label: name, attrs: g.personaAttrs(name)})
 	}
-	for _, e := range g.interactions.edges {
+	// Folded to one edge per pair: see collapse.go for why the per-act list is
+	// not what this file should contain.
+	for _, e := range g.interactionPairs {
 		graph.edges = append(graph.edges, toGexfEdge(e))
 	}
 	return graph
@@ -205,7 +214,9 @@ func (g *extractedGraph) contentGraph() *gexfGraph {
 		}
 		graph.nodes = append(graph.nodes, gexfNode{id: node.id, label: label, attrs: g.contentAttrs(node)})
 	}
-	for _, e := range g.content.edges {
+	// Folded per (persona, post-or-article) pair, so a persona who both rated and
+	// commented one post has a single edge there with both families listed.
+	for _, e := range g.contentPairs {
 		graph.edges = append(graph.edges, toGexfEdge(e))
 	}
 	return graph

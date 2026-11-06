@@ -16,8 +16,8 @@ import (
 // attributes. Sparse by design - a follow row leaves agreement empty.
 var edgeColumns = []string{
 	"Id", "Source", "Target", "Type", "Label", "Weight", "Start", "End",
-	"action", "crosshub", "agreement", "quality", "agree", "value", "dtag",
-	"subject", "subjectKind", "verdict", "threaded", "score",
+	"action", "actions", "crosshub", "agreement", "quality", "agree", "value",
+	"dtag", "subject", "subjectKind", "verdict", "threaded", "score",
 }
 
 // personaColumns and contentColumns lead with Gephi's recognised Id/Label pair.
@@ -224,10 +224,10 @@ func (g *extractedGraph) closeEdges() {
 	}
 	for family, list := range sets {
 		for i, e := range list {
-			if e.t1 <= e.t0 {
+			if e.t1 == openEnd {
 				e.t1 = g.maxTurn
-				if e.t1 <= e.t0 {
-					e.t1 = e.t0 + 1
+				if e.t1 < e.t0 {
+					e.t1 = e.t0
 				}
 			}
 			e.id = family + strconv.Itoa(i+1)

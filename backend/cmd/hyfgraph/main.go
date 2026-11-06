@@ -16,6 +16,11 @@
 // a persona-to-content bipartite graph and a snapshot-derived trust graph, each
 // as a CSV table pair plus a dynamic GEXF with per-turn timestamps, plus a
 // README with the import steps and the counts it emitted.
+//
+// The CSVs come in two shapes: one row per answered act, and one row per node
+// pair with the act count as weight. The GEXF files carry the folded shape,
+// because that is what a tool that keys edges by endpoint pair will show anyway
+// - see collapse.go.
 package main
 
 import (
@@ -85,6 +90,11 @@ func export(runDir, outDir string) error {
 	}); err != nil {
 		return err
 	}
+	if err := write("edges_pairs.csv", func(p string) error {
+		return writeEdgeTable(p, g.interactionPairs)
+	}); err != nil {
+		return err
+	}
 	if err := write("interactions.gexf", func(p string) error {
 		return writeGEXF(p, g.interactionGraph())
 	}); err != nil {
@@ -95,6 +105,9 @@ func export(runDir, outDir string) error {
 		return err
 	}
 	if err := write("content_edges.csv", func(p string) error { return writeEdgeTable(p, g.content.edges) }); err != nil {
+		return err
+	}
+	if err := write("content_pairs.csv", func(p string) error { return writeEdgeTable(p, g.contentPairs) }); err != nil {
 		return err
 	}
 	if err := write("content.gexf", func(p string) error { return writeGEXF(p, g.contentGraph()) }); err != nil {
@@ -115,8 +128,9 @@ func export(runDir, outDir string) error {
 	for _, name := range written {
 		fmt.Printf("  %s\n", name)
 	}
-	fmt.Printf("  %d personas, %d interaction edges, %d content edges (%d content nodes), %d trust interval edges\n",
-		len(g.personas), len(g.interactions.edges), len(g.content.edges), len(g.posts), len(g.trust))
+	fmt.Printf("  %d personas; %d interaction acts over %d pairs, %d content acts over %d pairs (%d content nodes), %d trust intervals\n",
+		len(g.personas), len(g.interactions.edges), len(g.interactionPairs),
+		len(g.content.edges), len(g.contentPairs), len(g.posts), len(g.trust))
 	return nil
 }
 
@@ -141,6 +155,12 @@ type extractedGraph struct {
 	interactions *edgeSet
 	content      *edgeSet
 	trust        []*edge
+	// interactionPairs and contentPairs are the same acts folded to one edge per
+	// directed pair, and are what the two GEXF files carry: Gephi keeps a single
+	// edge per pair whatever the file offers it, so folding here is what decides
+	// whether the act count survives the import or is lost to its own merge.
+	interactionPairs []*edge
+	contentPairs     []*edge
 	// posts indexes the bipartite half: post ids and wiki dTags seen in the run.
 	posts map[string]*contentNode
 	// snapshots is how many snapshot files the run wrote, for the README.
@@ -292,6 +312,11 @@ func extract(runDir string) (*extractedGraph, error) {
 		g.maxTurn = 1
 	}
 	g.closeEdges()
+	// After closeEdges, because a folded edge inherits the run-wide End its
+	// members were just given, and a pair whose acts are all still open should
+	// read as living to the last turn like each of them does.
+	g.interactionPairs = collapsePairs(g.interactions.edges, "ip")
+	g.contentPairs = collapsePairs(g.content.edges, "cp")
 	return g, nil
 }
 
