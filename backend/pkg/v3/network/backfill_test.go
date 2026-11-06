@@ -184,6 +184,36 @@ func TestBackfill_RejectDropsWhenNoCompatibleTransportLeft(t *testing.T) {
 	assert.Len(t, published, 1, "no retry when every supported transport is exhausted")
 }
 
+func TestBackfill_RequestContentSearchPublishesKindAwareWants(t *testing.T) {
+	view := NewNetworkView()
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	store := NewNoteStore(8)
+	var published []Note
+	q := NewDeliveryQueueFunc(func(n Note) error { published = append(published, n); return nil })
+	b := NewBackfill(mgr, store, store, contact("self"), q)
+
+	b.RequestContentSearch("  lichen network  ", KindTextNote, 7)
+	b.RequestContentSearch("lichen network", KindWikiRevision, 9)
+	require.Len(t, published, 2)
+	for i, want := range []struct {
+		kind  int
+		limit int
+	}{{KindTextNote, 7}, {KindWikiRevision, 9}} {
+		w, ok := ParseWantList(published[i])
+		require.True(t, ok)
+		assert.Equal(t, "lichen network", w.Query)
+		assert.Equal(t, []int{want.kind}, w.Kinds)
+		assert.Equal(t, want.limit, w.Limit)
+		assert.NotEmpty(t, w.Handle)
+	}
+
+	// Invalid or empty inputs cannot become a public want-list.
+	b.RequestContentSearch("   ", KindTextNote, 7)
+	b.RequestContentSearch("lichen", 0, 7)
+	b.RequestContentSearch("lichen", 1111, 7)
+	assert.Len(t, published, 2)
+}
+
 func TestBackfill_RequestRepliesPublishesDiscoveryWantList(t *testing.T) {
 	view := NewNetworkView()
 	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)

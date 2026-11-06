@@ -972,6 +972,33 @@ func (b *Backfill) recordRelayServing(n Note) {
 	}
 }
 
+// RequestContentSearch explicitly publishes a post/wiki free-text want.
+// Kinds selects which local FTS index each responder runs; Have responses and
+// verbatim fetches then reuse the ordinary two-phase path unchanged.
+//
+// Privacy is deliberately accepted rather than hidden: the plaintext query
+// reveals the requester's topic to every relay and peer carrying the public
+// want-list. Answers are necessarily partial, because each peer searches only
+// its own interest-based cache (ADR 0048); this is not a DHT lookup and must
+// never be broadened into automatic fan-out. Callers invoke this only for an
+// explicit user network-search action, after the shared client consent gate.
+func (b *Backfill) RequestContentSearch(query string, kind int, limit int) {
+	query = strings.TrimSpace(query)
+	if b.queue == nil || query == "" ||
+		(kind != KindTextNote && kind != KindWikiRevision) {
+		return
+	}
+	if limit < 0 {
+		limit = 0
+	}
+	b.emitWant(WantList{
+		Handle: b.newHandle(),
+		Kinds:  []int{kind},
+		Query:  query,
+		Limit:  limit,
+	})
+}
+
 // RequestReplies publishes a discovery want-list (kind 30008) asking peers which
 // replies to parent they hold — the "does anyone have replies to this?" request.
 // Peers answer with Have (kind 21003), whose ids RecordHave accumulates; the next

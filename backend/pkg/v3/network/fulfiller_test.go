@@ -415,6 +415,79 @@ func TestFulfiller_NameSearchUnwiredIsIgnored(t *testing.T) {
 	assert.False(t, f.OnDiscovery(req))
 }
 
+// Content-search wants select the repository FTS hook by kind and return
+// only that hook's ids through the unchanged Have phase. A local miss is
+// silence: this peer cannot infer that the network as a whole has no match.
+func TestFulfiller_ContentSearchAnswersSelectedLocalIndex(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		kind int
+		id   string
+	}{
+		{name: "post", kind: KindTextNote, id: "post-hit"},
+		{name: "wiki revision", kind: KindWikiRevision, id: "wiki-hit"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, dialer, _ := fulfillerSetup(t, nil, 0)
+			f.store.(*NoteStore).Put(Note{ID: tc.id, Kind: tc.kind, Author: contact("author"), Raw: []byte("signed-" + tc.id)})
+			calls := 0
+			f.SetContentSearcher(func(query string, kind int, limit int) []string {
+				calls++
+				assert.Equal(t, tc.kind, kind)
+				assert.Equal(t, 7, limit)
+				if query == "lichen network" {
+					return []string{tc.id}
+				}
+				return nil
+			})
+
+			req := WantList{Handle: "content-hit", Query: "lichen network", Kinds: []int{tc.kind}, Limit: 7}.ToNote(contact("requester"))
+			req.SeenOn = []string{"req-relay"}
+			require.True(t, f.OnDiscovery(req))
+			published := dialer.published("req-relay")
+			require.Len(t, published, 1)
+			have, ok := ParseHave(published[0])
+			require.True(t, ok)
+			assert.Equal(t, []string{tc.id}, have.IDs)
+
+			miss := WantList{Handle: "content-miss", Query: "absent", Kinds: []int{tc.kind}, Limit: 7}.ToNote(contact("requester"))
+			miss.SeenOn = []string{"req-relay"}
+			assert.False(t, f.OnDiscovery(miss))
+			assert.Len(t, dialer.published("req-relay"), 1)
+			assert.Equal(t, 2, calls)
+
+			fetch := FetchRequest{Handle: "content-fetch", IDs: have.IDs}.ToNote(contact("requester"))
+			fetch.SeenOn = []string{"req-relay"}
+			require.True(t, f.OnFetch(fetch), "the discovered id is fetched normally")
+			delivered := false
+			for _, note := range dialer.published("req-relay") {
+				if note.ID == tc.id && string(note.Raw) == "signed-"+tc.id {
+					delivered = true
+				}
+			}
+			assert.True(t, delivered, "the second phase returns the signed original verbatim")
+		})
+	}
+}
+
+func TestFulfiller_ContentSearchRejectsUnsupportedOrMixedKinds(t *testing.T) {
+	f, dialer, _ := fulfillerSetup(t, nil, 0)
+	f.SetContentSearcher(func(string, int, int) []string {
+		t.Fatal("unsupported query reached the content searcher")
+		return nil
+	})
+	f.SetNameSearcher(func(string, int) []string {
+		t.Fatal("content-kind query fell back to the name searcher")
+		return nil
+	})
+	for i, kinds := range [][]int{{KindTextNote, 0}, {1111}} {
+		req := WantList{Handle: fmt.Sprintf("unsupported-%d", i), Query: "lichen", Kinds: kinds}.ToNote(contact("requester"))
+		req.SeenOn = []string{"req-relay"}
+		assert.False(t, f.OnDiscovery(req))
+	}
+	assert.Empty(t, dialer.published("req-relay"))
+}
+
 // TestFulfiller_ServeRecorderFiresOnDelivery (ticket 05): a delivered
 // fetch fires the ledger hook once, naming the requester and exactly the
 // served ids. A rejected or capped fetch must not record — serving that
@@ -562,6 +635,33 @@ func TestFulfiller_DiscoveryEmissionBudgetCapsUnknownSender(t *testing.T) {
 	}
 	assert.Equal(t, EmissionBudgetDiscovery, referrals,
 		"exactly the budgeted number of referrals went out, not one more")
+}
+
+// A content search spends both the ordinary discovery allowance and its own
+// tighter allowance. The unknown sender reaches the content-specific ceiling
+// first, while ordinary discovery headroom and name-search behavior remain.
+func TestFulfiller_ContentSearchHasDedicatedTighterEmissionBudget(t *testing.T) {
+	require.Less(t, EmissionBudgetContentSearch, EmissionBudgetDiscovery)
+	f, _, _ := fulfillerSetup(t, nil, 0)
+	f.SetServing(NewTrustGated(trustInputs()), nil) // nobody is trusted
+
+	for i := 0; i < EmissionBudgetContentSearch; i++ {
+		req := WantList{
+			Handle: fmt.Sprintf("search-%d", i), Query: "lichen",
+			Kinds: []int{KindTextNote},
+		}.ToNote(contact("unknown-peer"))
+		req.SeenOn = []string{"req-relay"}
+		// Unknown requesters still receive no inventory under the serving
+		// policy; this loop is specifically proving the pre-index gate spends
+		// the tighter counter before any local search can run.
+		assert.False(t, f.OnDiscovery(req))
+	}
+	assert.False(t, f.emission.Allow(
+		"unknown-peer", emissionKeyContentSearch, VerdictUnknown, EmissionBudgetContentSearch,
+	), "the content-search counter is exhausted at its smaller cap")
+	assert.True(t, f.emission.Allow(
+		"unknown-peer", KindWantList, VerdictUnknown, EmissionBudgetDiscovery,
+	), "ordinary discovery still has headroom when the search cap is reached")
 }
 
 // TestFulfiller_DiscoveryEmissionBudgetNeverCapsTrustedSender mirrors the

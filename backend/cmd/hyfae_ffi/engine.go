@@ -2197,6 +2197,40 @@ func startBackfill(self social.Contact, store repository.Store, signer network.S
 		}
 		return ids
 	})
+	// Content search is the same discovery protocol with a different local
+	// index selected by Kinds. Only this peer's own cached posts/revisions
+	// can answer; the ordinary Have/fetch exchange remains responsible for
+	// moving the signed originals to the requester (full-text-search 02).
+	ful.SetContentSearcher(func(query string, kind int, limit int) []string {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		switch kind {
+		case network.KindTextNote:
+			posts, err := store.Notes().SearchPosts(ctx, query, limit)
+			if err != nil {
+				log.Printf("Post content-search answer: %v\n", err)
+				return nil
+			}
+			ids := make([]string, 0, len(posts))
+			for _, post := range posts {
+				ids = append(ids, post.ID)
+			}
+			return ids
+		case network.KindWikiRevision:
+			revisions, err := store.Wiki().Search(ctx, query, int32(limit))
+			if err != nil {
+				log.Printf("Wiki content-search answer: %v\n", err)
+				return nil
+			}
+			ids := make([]string, 0, len(revisions))
+			for _, revision := range revisions {
+				ids = append(ids, revision.ID)
+			}
+			return ids
+		default:
+			return nil
+		}
+	})
 	// The d-tag twin (the wiki ghost-node fetch): a DTag-carrying want is
 	// resolved against the wiki store, not Snapshot — revisions are
 	// excluded from the snapshot by design, so without this hook a d-tag

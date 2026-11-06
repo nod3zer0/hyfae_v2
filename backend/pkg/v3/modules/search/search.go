@@ -20,6 +20,8 @@ import (
 	"strings"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/relay"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 )
 
@@ -31,9 +33,16 @@ func init() {
 // from module.Context -- nothing here is constructed or resolved on
 // its own.
 type Search struct {
-	nodes repository.NodeRepository
-	notes repository.NoteRepository
-	wiki  repository.WikiRepository
+	nodes    repository.NodeRepository
+	notes    repository.NoteRepository
+	wiki     repository.WikiRepository
+	backfill *network.Backfill
+}
+
+// backfillHost is the optional relay-host widening that exposes the
+// explicit two-phase requester. Engines without it remain local-search-only.
+type backfillHost interface {
+	Backfill() *network.Backfill
 }
 
 var (
@@ -51,10 +60,16 @@ func (*Search) HyfaeModule() module.ModuleInfo {
 
 func (s *Search) Provision(ctx module.Context) error {
 	s.nodes, s.notes, s.wiki = nil, nil, nil
+	s.backfill = nil
 	if ctx.Store != nil {
 		s.nodes = ctx.Store.Nodes()
 		s.notes = ctx.Store.Notes()
 		s.wiki = ctx.Store.Wiki()
+	}
+	if host, err := ctx.Module(relay.HostID); err == nil {
+		if h, ok := host.(backfillHost); ok {
+			s.backfill = h.Backfill()
+		}
 	}
 	return nil
 }
@@ -82,6 +97,12 @@ type QueryRequest struct {
 	Query  string   `json:"query"`
 	Scopes []string `json:"scopes"`
 	Limit  int      `json:"limit"`
+	// AskNetwork explicitly publishes public content-search wants for the
+	// requested post/article scopes after answering from local storage. It is
+	// never implied by an empty or small local result set. Results from peers
+	// arrive asynchronously through the ordinary Have/fetch path, so callers
+	// re-query later; network completeness is not promised (ADR 0048).
+	AskNetwork bool `json:"askNetwork"`
 }
 
 // PersonHit is one people-section row: everything a result row needs
@@ -245,6 +266,15 @@ func (s *Search) handleQuery(ctx context.Context, req QueryRequest) (QueryRespon
 				Tags:         post.Tags,
 				CreatedAt:    post.Timestamp.Unix(),
 			})
+		}
+	}
+
+	if req.AskNetwork && s.backfill != nil {
+		if want("posts") {
+			s.backfill.RequestContentSearch(q, network.KindTextNote, limit)
+		}
+		if want("articles") && s.wiki != nil {
+			s.backfill.RequestContentSearch(q, network.KindWikiRevision, limit)
 		}
 	}
 

@@ -25,6 +25,13 @@ import (
 // about, so it rides the parameterized-replaceable range instead — see its
 // own doc comment.
 const (
+	// KindTextNote and KindWikiRevision are the two content indexes a
+	// Query-carrying want may address. They live with the want protocol so
+	// requesters and responders cannot silently disagree about which kind
+	// selects post FTS versus wiki FTS.
+	KindTextNote     = 1
+	KindWikiRevision = 8818
+
 	// KindWantList is the discovery request (NIP-HR phase A): "which events matching
 	// this filter do you hold?" Peers answer with a Have (kind 21003) listing the
 	// ids they have; the requester then fetches the ones it lacks with a
@@ -203,7 +210,7 @@ type WantList struct {
 	RefEvents  []string  `json:"ref_events,omitempty"`  // notes referencing these ids (replies/reactions)
 	RefPubkeys []string  `json:"ref_pubkeys,omitempty"` // notes referencing these pubkeys
 	DTag       string    `json:"d_tag,omitempty"`       // wanted d-tag: a revision of a parameterized-replaceable event (kind + d-tag, author optional)
-	Query      string    `json:"query,omitempty"`       // name-search: a free-text query answered by peers running their own local kind-0 search (Kinds carries 0)
+	Query      string    `json:"query,omitempty"`       // free-text local-index search: kind 0 searches profile names, kind 1 posts, kind 8818 wiki revisions
 	Since      time.Time `json:"since,omitempty"`       // lower time bound
 	Until      time.Time `json:"until,omitempty"`       // upper time bound / pagination cursor
 	Limit      int       `json:"limit,omitempty"`       // soft cap on events to return
@@ -268,6 +275,17 @@ func (w WantList) isEmpty() bool {
 // specific address, not a filter over however many events might match.
 func (w WantList) closed() bool {
 	return len(w.IDs) > 0 || w.DTag != ""
+}
+
+// contentSearchKind returns the one local FTS index selected by this want.
+// A query without Kinds retains the legacy profile-name meaning; mixed-kind
+// queries are unsupported rather than being answered as an accidental union.
+func (w WantList) contentSearchKind() (int, bool) {
+	if w.Query == "" || len(w.Kinds) != 1 {
+		return 0, false
+	}
+	kind := w.Kinds[0]
+	return kind, kind == KindTextNote || kind == KindWikiRevision
 }
 
 // ToFilter maps the want-list to the relay-expressible subset of a Filter, in

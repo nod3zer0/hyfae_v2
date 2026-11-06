@@ -80,6 +80,14 @@ type Fulfiller struct {
 	// name-search wants are not answered by this peer.
 	searchNames func(query string, limit int) []string
 
+	// searchContent resolves a kind-1 or kind-8818 query against this node's
+	// own FTS index. Like searchNames it is a host hook because persistent
+	// content storage lives across the module/repository boundary. Answers are
+	// inherently partial: they describe this node's interest-based cache, not
+	// a global index or DHT (ADR 0048). nil means this peer answers no content
+	// searches; it never falls back to matching arbitrary Snapshot fields.
+	searchContent func(query string, kind int, limit int) []string
+
 	// searchDTag resolves a d-tag want's (d-tag, kind) to event ids
 	// (the wiki ghost-node fetch): the ids of the revisions this node
 	// holds under the wanted d-tag. A host hook for the same reason as
@@ -263,6 +271,13 @@ func (f *Fulfiller) SetNameSearcher(search func(query string, limit int) []strin
 	f.searchNames = search
 }
 
+// SetContentSearcher wires the local post/wiki FTS hook for a Query want.
+// kind is exactly KindTextNote or KindWikiRevision; mixed or unsupported
+// kinds are declined before the hook. Pass nil to answer no content queries.
+func (f *Fulfiller) SetContentSearcher(search func(query string, kind int, limit int) []string) {
+	f.searchContent = search
+}
+
 // SetDTagSearcher wires the d-tag hook OnDiscovery resolves a DTag-carrying
 // want through. search returns the ids of the wiki-revision events this node
 // holds under the wanted d-tag (kind-filtered by the caller); pass nil to
@@ -395,11 +410,21 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 		f.coord.RecordDeclined("discovery-emission-budget")
 		return false
 	}
+	if _, contentSearch := w.contentSearchKind(); contentSearch &&
+		!f.emission.Allow(w.From, emissionKeyContentSearch, dec.Verdict, EmissionBudgetContentSearch) {
+		f.coord.RecordDeclined("content-search-emission-budget")
+		return false
+	}
 	refuse := ""
 	if dec.Verdict != VerdictTrusted {
 		refuse = dec.Reason
 	}
 
+	// A Query-carrying want never touches the note matcher: kind 0 selects
+	// the name index, while kind 1/8818 selects the local content FTS hook.
+	// Content-search results are partial by design: one peer's cached corpus
+	// is not a DHT or a network-wide completeness claim (ADR 0048).
+	//
 	// A name-search want (user-search ticket 01) never touches the
 	// note matcher: the answer set is resolved against the answering
 	// peer's own nodes table (profile metadata), not against note
@@ -434,13 +459,32 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 		// conflated is the reason, which is why `refuse` survives to the decline
 		// instead of being reported as "nothing-new".
 	case w.Query != "":
-		if f.searchNames == nil {
-			f.coord.RecordDeclined("no-name-index")
+		kind, contentSearch := w.contentSearchKind()
+		unsupported := !contentSearch && len(w.Kinds) > 0 &&
+			(len(w.Kinds) != 1 || w.Kinds[0] != 0)
+		if unsupported {
+			f.coord.RecordDeclined("unsupported-query-kind")
 			return false
 		}
 		limit := w.Limit
 		if limit <= 0 {
 			limit = 20 // the soft cap the discovery answer set's own size discipline uses
+		}
+		if contentSearch {
+			if f.searchContent == nil {
+				f.coord.RecordDeclined("no-content-index")
+				return false
+			}
+			found := f.searchContent(w.Query, kind, limit)
+			// A peer answers only its own local index, never fabricating a
+			// result or assuming the network as a whole has no match.
+			f.coord.RecordSearch("content", len(found))
+			ids = f.undiscovered(handle, found)
+			break
+		}
+		if f.searchNames == nil {
+			f.coord.RecordDeclined("no-name-index")
+			return false
 		}
 		found := f.searchNames(w.Query, limit)
 		// The hit/miss split is the diagnostic: a name-search want that

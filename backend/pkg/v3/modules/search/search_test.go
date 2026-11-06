@@ -15,12 +15,23 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/relay"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/search"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
 )
+
+type searchNetworkHost struct {
+	backfill *network.Backfill
+}
+
+func (h *searchNetworkHost) HyfaeModule() module.ModuleInfo {
+	return module.ModuleInfo{ID: relay.HostID, New: func() module.Module { return h }}
+}
+
+func (h *searchNetworkHost) Backfill() *network.Backfill { return h.backfill }
 
 func newSetup(t *testing.T) (*engine.Engine, *sqlstore.SQLStore) {
 	t.Helper()
@@ -207,6 +218,63 @@ func TestQuery_ScopeFiltering(t *testing.T) {
 	all := query(t, e, search.QueryRequest{Query: "alice"})
 	if len(all.Tags) == 0 || len(all.Posts) != 1 {
 		t.Fatal("an unscoped query fills every section, including full-text posts")
+	}
+}
+
+// AskNetwork is the explicit exception to the local-only default: it emits
+// one kind-aware public want per requested content scope, never for people,
+// tags, or an ordinary local query. Peer results arrive asynchronously and are
+// observed by re-querying the store, not fabricated in this response.
+func TestQuery_AskNetworkEmitsOnlyRequestedContentWants(t *testing.T) {
+	id, err := identity.Generate()
+	if err != nil {
+		t.Fatalf("identity.Generate: %v", err)
+	}
+	store, err := sqlstore.NewStore(":memory:")
+	if err != nil {
+		t.Fatalf("sqlstore.NewStore: %v", err)
+	}
+	t.Cleanup(func() { store.Close() })
+	var published []network.Note
+	backfill := network.NewBackfill(
+		nil, nil, nil,
+		social.Contact{Node: social.NewNode(id.Signer.Pubkey(), "")},
+		network.NewDeliveryQueueFunc(func(note network.Note) error {
+			published = append(published, note)
+			return nil
+		}),
+	)
+	host := &searchNetworkHost{backfill: backfill}
+	e, err := engine.New(map[string]module.ModuleInfo{
+		"search":     (&search.Search{}).HyfaeModule(),
+		relay.HostID: host.HyfaeModule(),
+	}, engine.WithSigner(id.Signer), engine.WithStore(store))
+	if err != nil {
+		t.Fatalf("engine.New: %v", err)
+	}
+	t.Cleanup(func() { e.Shutdown(context.Background()) })
+
+	query(t, e, search.QueryRequest{
+		Query: "  lichen network  ", Scopes: []string{"posts", "articles"},
+		Limit: 5, AskNetwork: true,
+	})
+	if len(published) != 2 {
+		t.Fatalf("published wants = %d, want post and article only", len(published))
+	}
+	for i, kind := range []int{network.KindTextNote, network.KindWikiRevision} {
+		want, ok := network.ParseWantList(published[i])
+		if !ok {
+			t.Fatalf("published note %d is not a want-list", i)
+		}
+		if want.Query != "lichen network" || want.Limit != 5 || len(want.Kinds) != 1 || want.Kinds[0] != kind {
+			t.Fatalf("want %d = %+v, want trimmed query for kind %d", i, want, kind)
+		}
+	}
+
+	query(t, e, search.QueryRequest{Query: "lichen", Scopes: []string{"posts", "articles"}})
+	query(t, e, search.QueryRequest{Query: "lichen", Scopes: []string{"people", "tags"}, AskNetwork: true})
+	if len(published) != 2 {
+		t.Fatalf("ordinary or non-content queries published %d extra wants", len(published)-2)
 	}
 }
 

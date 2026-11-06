@@ -1523,6 +1523,7 @@ _None._
 | `query` | `string` |
 | `scopes` | `[]string` |
 | `limit` | `int` |
+| `askNetwork` | `bool` |
 
 **Response**
 

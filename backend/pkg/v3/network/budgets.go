@@ -282,4 +282,18 @@ const (
 	// probing distinct wants every tick should still run out quickly. Ten is
 	// "a genuinely busy catch-up session," not "continuous discovery."
 	EmissionBudgetDiscovery = 10
+
+	// EmissionBudgetContentSearch caps post/wiki free-text wants separately
+	// from ordinary discovery. Three is a small interactive batch: one search
+	// over both supported content scopes costs two wants, leaving room for a
+	// refinement, while a sender varying terms to enumerate peers' content
+	// indexes exhausts this budget long before the general discovery cap.
+	// Name-search wants deliberately retain their existing discovery budget.
+	EmissionBudgetContentSearch = 3
+
+	// emissionKeyContentSearch is an internal EmissionLimiter namespace, not
+	// a wire event kind. Content searches still count toward the general
+	// KindWantList budget as well, so this tighter counter is additive rather
+	// than a way to buy extra want-lists by changing the query shape.
+	emissionKeyContentSearch = -KindWantList
 )

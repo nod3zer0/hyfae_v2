@@ -1,7 +1,7 @@
 # 02: extend want-lists to distributed content search
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 01 (needs the local FTS index to answer against)
 
 ## Context
@@ -79,3 +79,35 @@ smaller emission budget, distinct from the general want-list budget (an
 unknown-trust sender hits the search-specific cap before the general one
 would kick in). A peer with no local match for the query answers nothing
 (or declines), never fabricating a match.
+
+## Closeout
+
+- Extended `WantList.Query` dispatch by kind: kind 0 retains the existing
+  profile-name behavior, kind 1 resolves post FTS ids, and kind 8818 resolves
+  wiki revision FTS ids. Unsupported/mixed query kinds are declined rather
+  than falling through to profile search or generic note matching.
+- Added `Backfill.RequestContentSearch`, used only by the new explicit
+  `search.query` `askNetwork` flag. Requested post/article scopes emit their
+  own kind-aware want; ordinary local search and people/tag scopes emit no
+  content want. The construction path documents that plaintext queries are
+  public and answers are partial views of peers' own caches, not DHT/global
+  completeness claims (ADR 0048).
+- Wired production `SetContentSearcher` hooks to the ticket-01 repositories.
+  Matching ids still travel through the existing `Have` phase and the normal
+  verbatim fetch path; no new wire message or response shape was added.
+- Added `EmissionBudgetContentSearch = 3`, alongside the ordinary discovery
+  budget of 10. Content searches spend both counters, while profile-name
+  search behavior and its budget remain unchanged.
+- Verified with
+  `GOFLAGS=-tags=sqlite_fts5 go -C backend test ./pkg/v3/network ./pkg/v3/modules/search`.
+  Tests cover both content kinds, kind/limit dispatch, exact `Have` ids,
+  no-match silence, unsupported kinds, the normal second-phase signed-content
+  fetch, requester construction, scope-gated emission, and the dedicated
+  unknown-sender budget reaching its cap before general discovery.
+- `make -C backend build`, browser-engine WASM compilation, `go test ./pkg/v3`,
+  and both API documentation generators passed.
+- An initial combined run including `./cmd/hyfae_ffi` failed once in the
+  unrelated `TestRelayModuleFfiRoundTrip` because a removed relay remained
+  visible after 5 seconds. Its immediate isolated rerun passed
+  (`ok ... ./cmd/hyfae_ffi 0.198s`). The new network and search packages both
+  passed in the original combined run and the final rerun.
