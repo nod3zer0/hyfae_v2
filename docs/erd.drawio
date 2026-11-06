@@ -131,13 +131,6 @@
                 </mxCell>
 
                 <!-- === Social / messaging / node plane === -->
-                <mxCell id="friendships" value="friendships" style="shape=table;html=1;startSize=26;childLayout=tableLayout;fontSize=11;" vertex="1" parent="1">
-                    <mxGeometry x="40" y="1180" width="190" height="106" as="geometry"/>
-                </mxCell>
-                <mxCell id="friendships_f" value="&lt;b&gt;PK peer_pubkey TEXT&lt;/b&gt;&#10;direction TEXT&#10;status TEXT&#10;updated_at INTEGER" style="shape=partialRectangle;html=1;align=left;top=4;left=4;right=4;fontSize=10;spacingLeft=4;" vertex="1" parent="friendships">
-                    <mxGeometry width="190" height="80" as="geometry"/>
-                </mxCell>
-
                 <mxCell id="follow_lists" value="follow_lists" style="shape=table;html=1;startSize=26;childLayout=tableLayout;fontSize=11;" vertex="1" parent="1">
                     <mxGeometry x="330" y="1180" width="160" height="66" as="geometry"/>
                 </mxCell>

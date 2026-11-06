@@ -831,11 +831,10 @@ func (e *WoTEngine) Known(nodeID string) bool {
 }
 
 // PeerTrustIn averages every peer's reported score for targetID under
-// tag, over the peers whose friendship this node has already honored by
-// ingesting their vectors (IngestBulk's gatekeeping wrote only accepted
-// friends' rows — see ingestTrustShare's sender check). This is the
-// inbound view the own-profile radar renders: "how the people who share
-// their trust with me rate me, per tag". Self's own self-vector scores
+// tag, over the peers whose public share passed this node's emission
+// allowance and whose evidence IngestBulk admitted. This is the inbound
+// view the own-profile radar renders: "how the people who share their
+// trust with me rate me, per tag". Self's own self-vector scores
 // never appear here; a target nobody reported on is simply absent from
 // every row, not zero.
 func (e *WoTEngine) PeerTrustIn(tag, targetID string) (float64, int) {
@@ -940,8 +939,8 @@ func (e *WoTEngine) ExpertiseScore(axis, tag, nodeID string) (float64, bool) {
 // (materialise direct trust before ingesting peers, since
 // IngestBulk's gatekeeping reads the score cache). Rating itself keeps
 // its in-Provision copy for performance; this is the cold path — the
-// topic module re-reads the trust graph per candidates call so a revoked
-// friendship takes effect on the very next read.
+// topic module re-reads the trust graph per candidates call so a direct-
+// trust change takes effect on the very next read.
 func Rehydrate(ctx context.Context, store WoTStore) (*WoTEngine, error) {
 	e := NewWoTEngine(DefaultConfig())
 	if store == nil {

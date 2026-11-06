@@ -439,25 +439,18 @@ func (r *Rendezvous) RelayListChanged() {
 	r.scheduleRelayListPublish()
 }
 
-// refreshTrustedFriends recomputes the accepted-friend pubkey set and pushes
-// it into the shared NetworkView (ticket 18): ConnectionManager's
-// total-unreachability bootstrap fallback reads it back via
-// NetworkView.TrustedFriendRelays without this package's friendship-
-// repository access leaking across the network/modules boundary. Best-
-// effort, like the relay-list seed in Provision — a store-less host or a
-// failed read just means the fallback set stays whatever it was (empty at
-// worst), not a Provision failure.
+// refreshTrustedFriends pushes self's followed-author set into the shared
+// NetworkView. ConnectionManager's total-unreachability bootstrap fallback
+// reads those authors' relay lists without repository access crossing the
+// network/modules boundary. The older network API keeps its historical name;
+// its candidate source is now only the follow graph.
 func (r *Rendezvous) refreshTrustedFriends(ctx context.Context) {
-	if r.friendRepo == nil || r.view == nil {
+	if r.followRepo == nil || r.view == nil {
 		return
 	}
-	friends, err := r.friendRepo.ListByStatus(ctx, repository.FriendshipAccepted)
+	pubkeys, err := r.followRepo.List(ctx, r.self)
 	if err != nil {
 		return
-	}
-	pubkeys := make([]string, 0, len(friends))
-	for _, f := range friends {
-		pubkeys = append(pubkeys, f.PeerPubkey)
 	}
 	r.view.SetTrustedFriends(pubkeys)
 }
@@ -580,9 +573,9 @@ func (r *Rendezvous) runRelayListLeg(ctx context.Context, debounce time.Duration
 			if r.relayListChangedSinceQueue(ctx) || r.peerCapabilityChangedSinceQueue() {
 				r.scheduleRelayListPublish()
 			}
-			// Ticket 18: the same cadence re-reads accepted-friend status
+			// Ticket 18: the same cadence re-reads follow list
 			// into the view's bootstrap-fallback candidate set, so a
-			// rejected/removed friend ages out within one reconcile
+			// newly unfollowed author ages out within one reconcile
 			// window rather than staying a fallback candidate forever.
 			r.refreshTrustedFriends(ctx)
 		case <-trigger:

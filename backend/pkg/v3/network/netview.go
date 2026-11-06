@@ -54,13 +54,12 @@ type NetworkView struct {
 	// against it. Entries carry an expiry and are pruned lazily on read.
 	peerCongestion map[string][]congestionEntry
 
-	// trustedFriends is the set of accepted-friend pubkeys (ticket 18's
+	// trustedFriends is the legacy-named set of followed pubkeys (ticket 18's
 	// bootstrap fallback): pushed in by modules/rendezvous, which owns the
-	// friendship repository this package may not import, so the fallback
-	// path can read friends' advertised relays without a cross-module
-	// dependency. A friend's relays already live in relayLists/registry
-	// like anyone else's — this set only answers "which of those pubkeys
-	// may I treat as a second bootstrap source."
+	// follow read this package may not depend on directly. These authors'
+	// advertised relays already live in relayLists/registry like anyone
+	// else's — this set only answers "which of those pubkeys may I treat as
+	// a second bootstrap source."
 	trustedFriends map[string]struct{}
 
 	// peerCaps maps a pubkey to the kind-11003 announcement it most recently
@@ -537,12 +536,11 @@ func (v *NetworkView) OutboxRelays(pubkey string) []Relay {
 	return v.relaysOfType(pubkey, RelayOutbox)
 }
 
-// SetTrustedFriends installs the current set of accepted-friend pubkeys
-// (ticket 18), replacing whatever was there before. modules/rendezvous
-// calls this — it owns the friendship repository this package may not
-// import — on Provision and on its own periodic reconcile tick, so the set
-// ages out a rejected/removed friend within one reconcile cadence rather
-// than staying stale forever.
+// SetTrustedFriends installs the current followed pubkeys (ticket 18),
+// replacing whatever was there before. The method keeps its historical name
+// for API stability. modules/rendezvous calls this on Provision and on its
+// periodic reconcile tick, so an unfollowed author ages out within one
+// reconcile cadence.
 func (v *NetworkView) SetTrustedFriends(pubkeys []string) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
@@ -552,12 +550,12 @@ func (v *NetworkView) SetTrustedFriends(pubkeys []string) {
 	}
 }
 
-// TrustedFriendRelays unions every trusted friend's advertised outbox
-// relays — ticket 18's second bootstrap-fallback source. Friends' relay
-// lists are already learned and stored in relayLists/registry for ranking
-// purposes elsewhere; this just restricts that existing data to pubkeys
-// known to be accepted friends, so a total-unreachability fallback has
-// somewhere plausible to try beyond the static seed list.
+// TrustedFriendRelays unions every followed author's advertised outbox
+// relays — ticket 18's second bootstrap-fallback source, retaining its
+// historical method name. Relay lists are already learned and stored in
+// relayLists/registry for ranking purposes elsewhere; this restricts that
+// existing data to follows so a total-unreachability fallback has somewhere
+// plausible to try beyond the static seed list.
 func (v *NetworkView) TrustedFriendRelays() []Relay {
 	v.mu.RLock()
 	friends := make([]string, 0, len(v.trustedFriends))

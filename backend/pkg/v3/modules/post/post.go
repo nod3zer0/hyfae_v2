@@ -398,8 +398,8 @@ type CreateRequest struct {
 	// empties dropped), so the requirement is about surviving
 	// normalization: a request whose only tag is punctuation is a
 	// tagless request and the create fails.
-	Tags    []string                  `json:"tags"`
-	Media   []network.MediaAttachment `json:"media"`
+	Tags  []string                  `json:"tags"`
+	Media []network.MediaAttachment `json:"media"`
 	// MentionsPostID optionally names one post this post references
 	// (shelf-mentions): a plain, no-stance post-to-post reference carried
 	// as a ["e", id, "mention"] NIP-10 marker plus a ["p", author] tag for
@@ -661,7 +661,6 @@ type TrendingTagsResponse struct {
 	Tags []repository.TagCount `json:"tags"`
 }
 
-
 // PostWithEngagement is one post plus everything the render needs to
 // place it on a card: the note itself, the NIP-18 repost count and
 // whether the caller already reposted it, and the compass aggregates out
@@ -883,7 +882,7 @@ func (p *Post) Operations() []module.Operation {
 // handleCreate signs and publishes a plain (unencrypted) kind:1 event
 // carrying req.Tags as ordinary "t" tags, then persists it locally under
 // the same normalized tags a feed query matches against. Persisted before
-// publish, matching the friendship module's own lesson: our own record of
+// publish: our own record of
 // what we posted must be authoritative regardless of whether the network
 // send that follows succeeds.
 //
@@ -976,7 +975,7 @@ func (p *Post) handleCreate(ctx context.Context, req CreateRequest) (CreateRespo
 		// Persist the mention edge before anything else consumes the post,
 		// then notify the mentioned author locally. A notification failure
 		// is not a create failure: the post and its edge already stand,
-		// exactly the friendship module's own lesson about ordered writes.
+		// exactly the create path's rule about ordered writes.
 		if err := p.notes.SaveMention(ctx, note.ID, mentioned.ID); err != nil {
 			return CreateResponse{}, fmt.Errorf("post: save mention edge: %w", err)
 		}
@@ -2995,7 +2994,7 @@ func (p *Post) assembleEngagement(
 	ctx context.Context,
 	n network.Note,
 	b engagementBatch,
-	authorMemo map[string]map[string]float64,
+	authorMemo map[string]map[string]*float64,
 	rootMemo map[string]string,
 	revisedMemo map[repository.ArticleRef]int64,
 ) PostWithEngagement {
@@ -3023,25 +3022,27 @@ func (p *Post) assembleEngagement(
 	}
 	if b.engine != nil && len(n.Tags) > 0 {
 		pk := n.Author.Node.Pubkey
-		trust, memoed := authorMemo[pk]
-		if !memoed {
-			trust = make(map[string]float64, len(n.Tags))
-			for _, tag := range n.Tags {
-				if score, found := b.engine.GetScore(tag, pk); found {
-					trust[tag] = score
-				}
-			}
+		trust := authorMemo[pk]
+		if trust == nil {
+			trust = make(map[string]*float64)
 			authorMemo[pk] = trust
 		}
-		if len(trust) > 0 {
-			// Per-post copy: every post carries only its own
-			// tags' trust entries, never another post's tags that
-			// happen to share the author.
-			eng.AuthorTrust = make(map[string]float64, len(n.Tags))
-			for _, tag := range n.Tags {
-				if score, ok := trust[tag]; ok {
-					eng.AuthorTrust[tag] = score
+		for _, tag := range n.Tags {
+			score, memoed := trust[tag]
+			if !memoed {
+				if value, found := b.engine.GetScore(tag, pk); found {
+					score = &value
 				}
+				trust[tag] = score // nil also memoizes an honest absence
+			}
+			if score != nil {
+				// Per-post copy: every post carries only its own tags,
+				// including tags first encountered on another post by
+				// this author.
+				if eng.AuthorTrust == nil {
+					eng.AuthorTrust = make(map[string]float64, len(n.Tags))
+				}
+				eng.AuthorTrust[tag] = *score
 			}
 		}
 	}
@@ -3089,7 +3090,7 @@ func (p *Post) attachEngagement(ctx context.Context, notes []network.Note) ([]Po
 		return nil, err
 	}
 
-	authorMemo := map[string]map[string]float64{}
+	authorMemo := map[string]map[string]*float64{}
 	rootMemo := map[string]string{}
 	revisedMemo := map[repository.ArticleRef]int64{}
 
@@ -3157,8 +3158,7 @@ func (p *Post) attachedCheckSummary(ctx context.Context, contexts []repository.P
 //
 // Known, deliberately deferred limitation: this filter still ingests any
 // kind:1 event from anywhere on the network, not just from this node's
-// own social graph — unlike friendship's subscription, which scopes
-// to events addressed to this node specifically. Bounding that (by trust,
+// own social graph. Bounding that (by trust,
 // by follow graph, by volume) is exactly what this project's WoT
 // integration and NIP-HR anti-amplification work is for (see the trust
 // propagation and topic-relay-discovery tickets); building an ad hoc cap

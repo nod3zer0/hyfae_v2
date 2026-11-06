@@ -39,15 +39,13 @@ comment copied through verbatim, for the reason a reference stays soft.
 @table tag_aliases
 @note tag_aliases A signed declaration that two tags name the same community, not a hierarchy: ADR 0010 keeps tags flat, so relatedness comes from co-occurrence (note_tags) or from a declaration like this one, never from a parent column.
 
-@group Trust and friendship
+@group Trust and ratings
 @table wot_self
 @table wot_peers
 @note wot_peers The peer matrix: testimony received from the network rather than from this node, one cell per (tag, sender, target). Stored as evidence counts for the same reason wot_self is, and kept separate because whose testimony a cell is changes what it can be weighed against (repository.WoTRepository).
 @table ratings
 @table co_ratings
 @table contribution_ledger
-@table friendships
-@note friendships Friend-request state from this node's own point of view, one row per peer, not one row per party: there is no shared table and no attempt to keep a global relationship record (repository.FriendshipRepository).
 
 @group Interactions with a note
 @table post_mentions
@@ -70,6 +68,7 @@ comment copied through verbatim, for the reason a reference stays soft.
 
 @group Moderation and blocks
 @table post_labels
+@table flag_votes
 @table person_labels
 @table blocked_tags
 @table blocked_people

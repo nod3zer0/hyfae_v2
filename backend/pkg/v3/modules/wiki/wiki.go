@@ -143,7 +143,7 @@ type Wiki struct {
 	view *network.NetworkView
 	// wotStore backs the DAG's per-author scores and, when the rating
 	// module is absent, accept-version's persisted trust write. Resolved
-	// per call rather than cached, so a revoked friendship or an incoming
+	// per call rather than cached, so a direct-trust change or incoming
 	// trust share takes effect immediately (the topic module's own
 	// per-read rule).
 	wotStore repository.WoTRepository
@@ -2197,7 +2197,7 @@ func ingestMergeRequest(ctx module.Context, evt *nostr.Event) error {
 		// The target author is the one who can act on a proposal (ticket
 		// 32's Notifier surface). Our own proposals echo back with us as
 		// the signer, so the self-check keeps the originator from
-		// notifying themselves — the same rule friendship applies.
+		// notifying themselves.
 		if mr.TargetAuthorPubkey == evt.PubKey {
 			return nil
 		}

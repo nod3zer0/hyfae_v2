@@ -73,13 +73,9 @@ type Rendezvous struct {
 	// list subscription then degrades to view-only learning and the
 	// graph read honestly reports no relay edges.
 	nodeRelays repository.NodeRelayListRepository
-	// followRepo, friendRepo and ratings feed the graph read's people
-	// half (network-map-v2 ticket 01): follows + trust targets +
-	// friendship status + self's own agreement averages. Nil without
-	// a store — the graph op then errors rather than answering a
-	// half-invented network.
+	// followRepo and ratings feed the graph read's people half: follows,
+	// trust targets, and self's own agreement averages. Nil without a store.
 	followRepo repository.FollowRepository
-	friendRepo repository.FriendshipRepository
 	ratings    repository.RatingRepository
 	// nodeRepo and relayRepo feed the graph read's label and self-
 	// relay halves (network-map-v2 ticket 01).
@@ -216,7 +212,6 @@ func (r *Rendezvous) Provision(ctx module.Context) error {
 		r.notes = ctx.Store.Notes()
 		r.nodeRelays = ctx.Store.NodeRelayLists()
 		r.followRepo = ctx.Store.Follows()
-		r.friendRepo = ctx.Store.Friendship()
 		r.ratings = ctx.Store.Ratings()
 		r.nodeRepo = ctx.Store.Nodes()
 		r.relayRepo = ctx.Store.Relay()
@@ -1264,9 +1259,6 @@ type GraphPerson struct {
 	Followed bool `json:"followed"`
 	// Follower reports whether they follow self (KnownFollowers).
 	Follower bool `json:"follower"`
-	// Friend is the friendship status string ("accepted", "pending",
-	// ...) or "" when no friendship record exists.
-	Friend string `json:"friend"`
 	// Trust is the overall (""-tag) trust score. TrustFound reports
 	// whether any trust value exists — an absent trust is not a zero
 	// trust, and the map must not tint someone it merely knows
@@ -1461,14 +1453,6 @@ func (r *Rendezvous) graphPeople(ctx context.Context) ([]GraphPerson, error) {
 		return nil, fmt.Errorf("rendezvous: load own agreements: %w", err)
 	}
 
-	// Friendship status per person.
-	friendStatus := make(map[string]string)
-	if friends, err := r.friendRepo.List(ctx); err == nil {
-		for _, f := range friends {
-			friendStatus[f.PeerPubkey] = string(f.Status)
-		}
-	}
-
 	// Names: one nodes-list read, the ListRatingsByRater precedent
 	// (the join lives in the query so the UI doesn't do N+1
 	// profile.get calls). Only stored nodes carry names; the rest
@@ -1494,9 +1478,6 @@ func (r *Rendezvous) graphPeople(ctx context.Context) ([]GraphPerson, error) {
 		}
 		if _, ok := followers[pk]; ok {
 			person.Follower = true
-		}
-		if status, ok := friendStatus[pk]; ok {
-			person.Friend = status
 		}
 		if avg, ok := agreement[pk]; ok {
 			person.Agreement = avg

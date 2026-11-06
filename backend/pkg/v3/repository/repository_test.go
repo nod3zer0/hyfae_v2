@@ -6,22 +6,16 @@ import (
 )
 
 // TestDomainStructs_MarshalCamelCaseJSON guards against a real regression:
-// Friendship, Rating, TagDispute, WikiRevision and WikiMergeRequest used to
-// have no json tags at all, so they marshaled with Go's default PascalCase
-// field names instead of the camelCase convention every other type in this
-// API (including these five's own wrapper types, e.g.
-// friendship.RequestResponse) already follows.
+// Rating, TagDispute, WikiRevision and WikiMergeRequest used to have no
+// json tags at all, so they marshaled with Go's default PascalCase field
+// names instead of the camelCase convention every other type in this API
+// (including their own wrapper types) already follows.
 func TestDomainStructs_MarshalCamelCaseJSON(t *testing.T) {
 	cases := []struct {
 		name string
 		v    any
 		want string
 	}{
-		{
-			"Friendship",
-			Friendship{PeerPubkey: "peer", Direction: FriendshipOutgoing, Status: FriendshipPending, UpdatedAt: 1},
-			`{"peerPubkey":"peer","direction":"outgoing","status":"pending","updatedAt":1}`,
-		},
 		{
 			"Rating",
 			Rating{PostID: "post", RaterPubkey: "rater", AuthorPubkey: "author", Agreement: 0.5, Quality: 0.75, CreatedAt: 2},

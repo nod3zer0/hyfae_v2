@@ -199,9 +199,8 @@ WHERE nostr_pub = ?
 -- name: ListPeerAddrsLive :many
 -- Every non-expired address row. Replaces the legacy GetFriendAddrs
 -- and GetCommonFollowsWithAddrs, which JOINed this table against
--- friend_request/relationship: those tables no longer exist, so the
--- trust-edge half (accepted friends, mutual follows) is applied in Go
--- over the v3 follow_edges by the swarm module's callers.
+-- retired relationship tables. The follow-edge half is applied in Go
+-- over follow_edges by the swarm module's callers.
 SELECT * FROM p2p_peer_addr
 WHERE expires_at > unixepoch();
 

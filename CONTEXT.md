@@ -14,9 +14,8 @@ _Avoid_: treating Post/Comment/Article/Rating as subtypes
 A one-way, public declaration of interest in another identity (NIP-02 kind-3).
 _Avoid_: Friend, contact, connection
 
-**Friend**:
-A bilateral, consented relationship (NIP-59 gift-wrapped friendship protocol) that backs trust-data sharing and SharedCircle membership.
-_Avoid_: Follow, follower
+**Friend** (legacy API terminology only):
+No longer a relationship in the system. Older operation and field names such as `friendAgreements` and `friendPubkey` now describe followed identities. Trust-shares are public signed events, not friend-scoped messages.
 
 **KindSpec**:
 The static, declared-at-init intent of an event kind — its `Reach` (Broadcast|Targeted), `Scope` (Public|Circle), and whether it's `Cacheable` in principle.

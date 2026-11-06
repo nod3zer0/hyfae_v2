@@ -265,7 +265,6 @@ type Moderation struct {
 	identity identity.Signer
 	publish  messaging.Publisher
 	notes    repository.NoteRepository
-	friend   repository.FriendshipRepository
 	wotStore repository.WoTRepository
 	// emission is flood-control ticket 01's ingestion-side budget: an
 	// unknown-trust sender flooding labels/votes now costs itself
@@ -350,11 +349,10 @@ var (
 
 func (m *Moderation) Provision(ctx module.Context) error {
 	m.publish = ctx.Publish
-	m.notes, m.friend, m.wotStore, m.wiki, m.follows, m.settings = nil, nil, nil, nil, nil, nil
+	m.notes, m.wotStore, m.wiki, m.follows, m.settings = nil, nil, nil, nil, nil
 	m.mutes = nil
 	if ctx.Store != nil {
 		m.notes = ctx.Store.Notes()
-		m.friend = ctx.Store.Friendship()
 		m.wotStore = ctx.Store.WoT()
 		m.wiki = ctx.Store.Wiki()
 		m.follows = ctx.Store.Follows()
@@ -1051,18 +1049,16 @@ func (m *Moderation) followGraph(ctx context.Context) map[string]int {
 	return graph
 }
 
-// handleFriendFlags lists flags on direct friends' posts by labelers
-// this node trusts — ADR 0022's prompt surface: the intended real
-// enforcement is the user choosing to reduce their own trust in
-// whoever vouches for or posts bad content, and this is what surfaces
-// that choice. Per-friend iteration over the label table (the
-// no-IN-list idiom), trust-weighted in Go, never in SQL.
+// handleFriendFlags lists flags on followed authors' posts by labelers this
+// node trusts. The legacy operation and response names stay wire-compatible;
+// their relationship source is now self's public follow list. Iteration over
+// the label table is weighted in Go, never in SQL.
 func (m *Moderation) handleFriendFlags(ctx context.Context, req FriendFlagsRequest) (FriendFlagsResponse, error) {
-	friends, err := m.friend.ListByStatus(ctx, repository.FriendshipAccepted)
+	followed, err := m.follows.List(ctx, m.self)
 	if err != nil {
 		return FriendFlagsResponse{}, err
 	}
-	if len(friends) == 0 {
+	if len(followed) == 0 {
 		return FriendFlagsResponse{Flags: []FriendFlag{}}, nil
 	}
 
@@ -1072,12 +1068,10 @@ func (m *Moderation) handleFriendFlags(ctx context.Context, req FriendFlagsReque
 	}
 
 	out := FriendFlagsResponse{Flags: []FriendFlag{}}
-	// One labels-by-post-author lookup per friend (the no-IN-list
-	// idiom), trust-weighted here rather than in SQL: a friend's
-	// labelled-post set is small by construction — a label exists only
-	// for posts a labeler this node has heard from bothered to flag.
-	for _, f := range friends {
-		labels, err := m.notes.ListLabelsByPostAuthor(ctx, f.PeerPubkey)
+	// One labels-by-post-author lookup per followed author, trust-weighted
+	// here rather than in SQL.
+	for _, pubkey := range followed {
+		labels, err := m.notes.ListLabelsByPostAuthor(ctx, pubkey)
 		if err != nil {
 			return FriendFlagsResponse{}, err
 		}
@@ -1096,7 +1090,7 @@ func (m *Moderation) handleFriendFlags(ctx context.Context, req FriendFlagsReque
 				continue
 			}
 			out.Flags = append(out.Flags, FriendFlag{
-				FriendPubkey:  f.PeerPubkey,
+				FriendPubkey:  pubkey,
 				LabelerPubkey: l.LabelerPubkey,
 				Label:         l,
 			})

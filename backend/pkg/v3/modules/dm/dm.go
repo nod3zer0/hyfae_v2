@@ -24,12 +24,10 @@ func init() {
 	module.Register(&DM{})
 }
 
-// Kind is the rumor kind carried inside every DM gift wrap. Like
-// friendship's 30117, it never appears on the wire unwrapped (NIP-59
-// only exposes the outer gift wrap's own kind) but must stay unique
-// across every Sealer-using module in this process: they all share the
-// same outer kind+p-tag filter and tell their messages apart by the
-// inner rumor's Kind alone. See ADR 0023's sealed-message table.
+// Kind is the rumor kind carried inside every DM gift wrap. It never
+// appears on the wire unwrapped (NIP-59 only exposes the outer gift
+// wrap's own kind) and distinguishes DMs from any other Sealer traffic
+// sharing the outer kind+p-tag filter. See ADR 0023's sealed-message table.
 const Kind = 8821
 
 // DM is the module. All state is captured once, at Provision, from
@@ -125,8 +123,8 @@ func (m *DM) Operations() []module.Operation {
 	}
 }
 
-// handleSend persists our own message before sealing and publishing it,
-// for the same reason friendship's handleRequest does: a send that
+// handleSend persists our own message before sealing and publishing it:
+// a send that
 // fails after the local record exists leaves an accurate, retryable
 // state, while the reverse would let a peer receive a message our own
 // store has no record of ever being sent. The rumor's id (recomputed
@@ -204,10 +202,8 @@ func (m *DM) Subscriptions() []module.Subscription {
 					ctx.Log.Error("failed to open a gift wrap addressed to us", "error", err)
 					return err
 				}
-				// Every Sealer-using module shares this same outer
-				// filter; the inner rumor kind is what tells a DM apart
-				// from a friendship action or a trust share addressed
-				// to the same node.
+				// The inner rumor kind distinguishes DMs from any other
+				// Sealer traffic sharing this outer filter.
 				if rumor.Kind != Kind {
 					return nil
 				}

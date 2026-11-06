@@ -1,7 +1,14 @@
 # Trust shares propagate along follow edges, not just friendships
 
 Date: 2026-10-19
-Status: accepted (amends ADR 0009)
+Status: superseded by ADR 0050 (public trust-shares replace follow-scoped, gift-wrapped delivery)
+
+This document records the follow-edge design implemented on 2026-10-19.
+Its recipient selection, receiver follow gate, gift-wrapping, follow-based
+consent model, and per-follower costs no longer describe the implementation.
+ADR 0050 and the retire-friendships specification record the replacement.
+The `wot.IngestBulk` threshold and self-vector-only propagation remain in
+force.
 
 ## Context
 

@@ -311,7 +311,6 @@ classDiagram
         +Nodes() NodeRepository
         +Notes() NoteRepository
         +WoT() WoTRepository
-        +Friendship() FriendshipRepository
         +Ratings() RatingRepository
         +Reposts() RepostRepository
         +Disputes() DisputeRepository
@@ -812,7 +811,7 @@ panicking on a duplicate ID — and checks each capability cell against interfac
 satisfaction on a freshly constructed instance, so a module that gains or drops
 a `Worker` shows up here as a test failure rather than as a quietly wrong table.
 
-The 20 IDs are also the operation namespaces in `pkg/v3/API.md`, which is
+The 19 IDs are also the operation namespaces in `pkg/v3/API.md`, which is
 generated from the same registry.
 
 <!-- @module-census -->
@@ -823,7 +822,6 @@ generated from the same registry.
 | community | yes | yes | yes | yes | - | - |
 | dm | yes | yes | yes | yes | - | - |
 | follow | yes | yes | yes | yes | - | - |
-| friendship | yes | yes | yes | yes | - | - |
 | identity | yes | yes | yes | - | - | - |
 | media | yes | yes | yes | yes | yes | - |
 | moderation | yes | yes | yes | yes | - | - |

@@ -86,40 +86,10 @@ func TestIdentityModule_RoundTripsThroughRealRegistration(t *testing.T) {
 	}
 }
 
-func TestFriendshipModule_RoundTripsThroughRealRegistration(t *testing.T) {
-	infos := registeredOnly(t, "friendship")
-
-	id, err := identity.Generate()
-	if err != nil {
-		t.Fatalf("identity.Generate: %v", err)
+func TestRetiredFriendshipModuleIsNotRegistered(t *testing.T) {
+	if _, ok := module.Registered()["friendship"]; ok {
+		t.Fatal("friendship module must not be registered by the standard manifest")
 	}
-	store, err := sqlstore.NewStore(":memory:")
-	if err != nil {
-		t.Fatalf("sqlstore.NewStore: %v", err)
-	}
-	t.Cleanup(func() { store.Close() })
-
-	e, err := engine.New(infos,
-		engine.WithSigner(id.Signer),
-		engine.WithPublisher(messaging.PublisherFunc(func(context.Context, nostr.Event) error { return nil })),
-		engine.WithStore(store),
-	)
-	if err != nil {
-		t.Fatalf("engine.New: %v", err)
-	}
-	t.Cleanup(func() { e.Shutdown(context.Background()) })
-
-	out, err := e.Handle(context.Background(), "friendship", "list", json.RawMessage(`{}`))
-	if err != nil {
-		t.Fatalf("Handle(list): %v", err)
-	}
-	if string(out) != `{"friendships":[]}` {
-		t.Fatalf("list output = %s, want empty friendships", out)
-	}
-
-	// A bare kind-1 event doesn't even match the module's gift-wrap filter,
-	// so delivering it must be a safe no-op rather than an error.
-	e.DeliverEvent(&nostr.Event{Kind: 1, PubKey: "someone", Content: "hi"})
 }
 
 func TestPostModule_RoundTripsThroughRealRegistration(t *testing.T) {

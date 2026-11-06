@@ -15,8 +15,8 @@ import (
 	ma "github.com/multiformats/go-multiaddr"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
-	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network/p2p/yggdrasil"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 )
 
 type Service struct {
@@ -539,16 +539,16 @@ func (s *Service) routesList(payload json.RawMessage) (json.RawMessage, error) {
 func (s *Service) routesStats() (json.RawMessage, error) {
 	ctx := context.Background()
 	count, _ := s.store.P2P().CountRoutes(ctx)
-	addrs, _ := FriendPeerAddrs(ctx, s.store)
+	addrs, _ := s.store.P2P().ListPeerAddrsLive(ctx)
 	return json.Marshal(map[string]any{
-		"totalRoutes":     count,
-		"friendsWithAddr": len(addrs),
+		"totalRoutes":   count,
+		"peersWithAddr": len(addrs),
 	})
 }
 
 func (s *Service) peersAddrs() (json.RawMessage, error) {
 	ctx := context.Background()
-	addrs, err := FriendPeerAddrs(ctx, s.store)
+	addrs, err := s.store.P2P().ListPeerAddrsLive(ctx)
 	if err != nil {
 		return json.Marshal([]any{})
 	}
@@ -565,35 +565,6 @@ func (s *Service) peersAddrs() (json.RawMessage, error) {
 		})
 	}
 	return json.Marshal(result)
-}
-
-// FriendPeerAddrs returns the live (non-expired) announced addresses of
-// accepted friends — the Go half of the retired GetFriendAddrs query, whose
-// friend_request JOIN died with that table; the v3 friendship plane is the
-// same trust edge.
-func FriendPeerAddrs(ctx context.Context, store repository.Store) ([]repository.P2PPeerAddr, error) {
-	friends, err := store.Friendship().ListByStatus(ctx, repository.FriendshipAccepted)
-	if err != nil {
-		return nil, err
-	}
-	if len(friends) == 0 {
-		return nil, nil
-	}
-	friendSet := make(map[string]struct{}, len(friends))
-	for _, f := range friends {
-		friendSet[f.PeerPubkey] = struct{}{}
-	}
-	live, err := store.P2P().ListPeerAddrsLive(ctx)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]repository.P2PPeerAddr, 0, len(live))
-	for _, a := range live {
-		if _, ok := friendSet[a.NostrPub]; ok {
-			out = append(out, a)
-		}
-	}
-	return out, nil
 }
 
 func (s *Service) yggStatus() (json.RawMessage, error) {

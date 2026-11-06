@@ -127,16 +127,16 @@ func (s *Service) routesList(payload json.RawMessage) (json.RawMessage, error) {
 func (s *Service) routesStats() (json.RawMessage, error) {
 	ctx := context.Background()
 	count, _ := s.store.P2P().CountRoutes(ctx)
-	addrs, _ := s.friendPeerAddrs(ctx)
+	addrs, _ := s.store.P2P().ListPeerAddrsLive(ctx)
 	return json.Marshal(map[string]any{
-		"totalRoutes":     count,
-		"friendsWithAddr": len(addrs),
+		"totalRoutes":   count,
+		"peersWithAddr": len(addrs),
 	})
 }
 
 func (s *Service) peersAddrs() (json.RawMessage, error) {
 	ctx := context.Background()
-	addrs, err := s.friendPeerAddrs(ctx)
+	addrs, err := s.store.P2P().ListPeerAddrsLive(ctx)
 	if err != nil {
 		return json.Marshal([]any{})
 	}
@@ -153,32 +153,6 @@ func (s *Service) peersAddrs() (json.RawMessage, error) {
 		})
 	}
 	return json.Marshal(result)
-}
-
-// friendPeerAddrs is this twin's own copy of the Friendship ∩
-// ListPeerAddrsLive join — FriendPeerAddrs itself lives in service.go,
-// which the nop2p build tag excludes, and duplicating the two-list
-// intersection here beats moving one helper just for a stub.
-func (s *Service) friendPeerAddrs(ctx context.Context) ([]repository.P2PPeerAddr, error) {
-	friends, err := s.store.Friendship().ListByStatus(ctx, repository.FriendshipAccepted)
-	if err != nil || len(friends) == 0 {
-		return nil, err
-	}
-	friendSet := make(map[string]struct{}, len(friends))
-	for _, f := range friends {
-		friendSet[f.PeerPubkey] = struct{}{}
-	}
-	live, err := s.store.P2P().ListPeerAddrsLive(ctx)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]repository.P2PPeerAddr, 0, len(live))
-	for _, a := range live {
-		if _, ok := friendSet[a.NostrPub]; ok {
-			out = append(out, a)
-		}
-	}
-	return out, nil
 }
 
 func (s *Service) statsCommunity() (json.RawMessage, error) {

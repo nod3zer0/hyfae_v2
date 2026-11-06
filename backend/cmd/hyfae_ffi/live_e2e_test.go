@@ -57,14 +57,12 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/comment"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/dm"
-	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/friendship"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/media"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/notification"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/post"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/rating"
 	v3swarm "nod3zer0/hyfae-v2/backend/pkg/v3/modules/swarm"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
-	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
 )
@@ -630,33 +628,6 @@ func TestLiveE2E_CommentAndRatingCrossNode(t *testing.T) {
 		}
 		if d := got.Post.AvgQuality - quality; d > 0.001 || d < -0.001 {
 			return false, fmt.Sprintf("avgQuality = %v, want %v", got.Post.AvgQuality, quality)
-		}
-		return true, ""
-	})
-}
-
-// Flow 3: alice sends a friendship request; the gift wrap crosses the
-// real relay and bob's engine unwraps it into an incoming pending
-// friendship.
-func TestLiveE2E_FriendshipRequestGiftWrapCrossNode(t *testing.T) {
-	alice, bob := newLivePair(t)
-
-	liveCall[friendship.RequestResponse](t, alice, "friendship", "request", friendship.RequestRequest{
-		PeerPubkey: bob.pubkey,
-	})
-
-	waitForLive(t, "bob to receive alice's friendship request", liveE2EWait, func() (bool, string) {
-		// "not found" is the expected state until the gift wrap lands —
-		// an op error here is a retry, not a failure.
-		got, ok := tryLiveCall[friendship.GetResponse](t, bob, "friendship", "get", friendship.GetRequest{PeerPubkey: alice.pubkey})
-		if !ok {
-			return false, "friendship record does not exist yet (gift wrap not ingested)"
-		}
-		if got.Friendship.Direction != repository.FriendshipIncoming {
-			return false, fmt.Sprintf("direction = %q, want incoming", got.Friendship.Direction)
-		}
-		if got.Friendship.Status != repository.FriendshipPending {
-			return false, fmt.Sprintf("status = %q, want pending", got.Friendship.Status)
 		}
 		return true, ""
 	})

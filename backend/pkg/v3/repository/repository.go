@@ -560,56 +560,6 @@ type WoTRepository interface {
 	LoadPeerMatrix(ctx context.Context) (map[string]map[string]map[string]wot.Evidence, error)
 }
 
-// FriendshipStatus is the state of a friendship record from this node's
-// own point of view.
-type FriendshipStatus string
-
-const (
-	FriendshipPending  FriendshipStatus = "pending"
-	FriendshipAccepted FriendshipStatus = "accepted"
-	FriendshipRejected FriendshipStatus = "rejected"
-)
-
-// FriendshipDirection records who initiated the request.
-type FriendshipDirection string
-
-const (
-	// FriendshipOutgoing means this node sent the request.
-	FriendshipOutgoing FriendshipDirection = "outgoing"
-	// FriendshipIncoming means this node received the request.
-	FriendshipIncoming FriendshipDirection = "incoming"
-)
-
-// Friendship is a friend request/relationship record with one specific
-// peer, from this node's own point of view — one row per peer, not one
-// row per party to the relationship (there is no shared/global table;
-// each node keeps only its own view).
-type Friendship struct {
-	PeerPubkey string              `json:"peerPubkey"`
-	Direction  FriendshipDirection `json:"direction"`
-	Status     FriendshipStatus    `json:"status"`
-	// UpdatedAt is unix seconds.
-	UpdatedAt int64 `json:"updatedAt"`
-}
-
-// FriendshipRepository persists friend request/relationship state. This
-// is deliberately narrow — just what the friendship module needs — not a
-// generic cross-entity relationship/edge table.
-type FriendshipRepository interface {
-	// Upsert saves or updates the friendship record for f.PeerPubkey.
-	Upsert(ctx context.Context, f Friendship) error
-	// Get returns the friendship record for peerPubkey. Returns
-	// ErrNotFound if absent.
-	Get(ctx context.Context, peerPubkey string) (Friendship, error)
-	// List returns every friendship record, most recently updated first.
-	List(ctx context.Context) ([]Friendship, error)
-	// ListByStatus returns every friendship record with the given
-	// status, most recently updated first.
-	ListByStatus(ctx context.Context, status FriendshipStatus) ([]Friendship, error)
-	// Delete removes the friendship record for peerPubkey. No-ops if absent.
-	Delete(ctx context.Context, peerPubkey string) error
-}
-
 // RelayConfig is one stored relay row. Ticket 34 made every row a pin;
 // lvp-finishing ticket 02 adds the user_disabled flag so a fallback or
 // discovered relay the user turned off is itself a row — otherwise a
@@ -651,8 +601,7 @@ type RelayRepository interface {
 }
 
 // FollowRepository persists follow edges (ticket 25): one-way public
-// declarations of interest, distinct from Friendship by every dimension
-// the glossary draws. The unit of change is a follower's whole list —
+// declarations of interest, the sole relationship concept in the client. The unit of change is a follower's whole list —
 // kind-3 is replaceable, so each edition carries the complete set — with
 // a per-list version so a stale replay cannot resurrect removed edges.
 type FollowRepository interface {
@@ -1751,10 +1700,9 @@ type P2PPeerAddr struct {
 // P2PRepository is the libp2p swarm plane's storage (v2-retirement
 // ticket 03), ported from the legacy pkg/store p2p_* queries. Two notes
 // carried over from that census: the ledger reads are a zombie (no
-// writer is wired; see P2PLedger), and the trust-edge filtering the
-// legacy GetFriendAddrs/GetCommonFollowsWithAddrs did in SQL against
-// the old friend/follow tables is now the call sites' job over
-// ListPeerAddrsLive plus the friendship/follow edges.
+// writer is wired; see P2PLedger), and the follow-edge filtering the
+// legacy address lookups did in SQL is now the call sites' job over
+// ListPeerAddrsLive plus the follow edges.
 type P2PRepository interface {
 	// PutBlock records a block (upsert by CID, all identity columns
 	// refreshed — the chunked-file fix-up relies on overwriting the
@@ -1835,7 +1783,7 @@ type P2PRepository interface {
 	// (gateway, yggdrasil address, or libp2p ID).
 	GetPeerAddrIfOnline(ctx context.Context, nostrPub string) (P2PPeerAddr, error)
 	// ListPeerAddrsLive returns every non-expired announcement — the
-	// set the swarm module intersects with its friend/follow edges
+	// set the swarm module intersects with its follow edges
 	// (replacing the legacy SQL joins against those dead tables).
 	ListPeerAddrsLive(ctx context.Context) ([]P2PPeerAddr, error)
 	// DeleteExpiredPeerAddrs prunes announcements past their TTL.
@@ -1848,7 +1796,6 @@ type Store interface {
 	Nodes() NodeRepository
 	Notes() NoteRepository
 	WoT() WoTRepository
-	Friendship() FriendshipRepository
 	Ratings() RatingRepository
 	Reposts() RepostRepository
 	Disputes() DisputeRepository

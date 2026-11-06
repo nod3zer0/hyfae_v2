@@ -17,8 +17,8 @@ import (
 	"fmt"
 	"sync"
 
-	p2pswarm "nod3zer0/hyfae-v2/backend/pkg/v3/network/p2p/swarm"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
+	p2pswarm "nod3zer0/hyfae-v2/backend/pkg/v3/network/p2p/swarm"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 )
 
@@ -34,6 +34,7 @@ func init() {
 type Swarm struct {
 	mu    sync.RWMutex
 	store repository.Store
+	self  string
 	svc   *p2pswarm.Service
 	// onHostChanged holds the registered host-lifecycle hooks; see
 	// OnHostChanged. Guarded by mu.
@@ -73,6 +74,9 @@ func (s *Swarm) Provision(ctx module.Context) error {
 	}
 
 	s.store = ctx.Store
+	if ctx.Identity != nil {
+		s.self = ctx.Identity.Pubkey()
+	}
 	s.svc = p2pswarm.NewService(ctx.Store, ctx.Identity, ctx.DataDir)
 	// Forward the service's host transitions to this module's
 	// OnHostChanged hooks — the bridge that lets the composition root

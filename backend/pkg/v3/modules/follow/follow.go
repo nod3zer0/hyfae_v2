@@ -2,12 +2,9 @@
 // follow ops over the module surface, with kind-3 replaceable events as
 // the graph's wire representation.
 //
-// Follow deliberately gets its own module rather than folding into
-// friendship: a Follow is a one-way, public declaration of interest
-// (kind-3) while a Friend is bilateral and consented (NIP-59) — the
-// glossary is emphatic the two are different things, and the module
-// vocabulary should not contradict that where two tickets already spent
-// effort separating the concepts.
+// A Follow is a one-way, public declaration of interest carried by a
+// replaceable kind-3 list. The module owns both the durable list and the
+// live graph used by feed, rendezvous, and trust-surface consumers.
 //
 // The graph this module reads and writes is the composition root's live
 // one — the same *social.FollowGraph convergence computes audience
@@ -209,8 +206,7 @@ func (f *Follow) Provision(ctx module.Context) error {
 }
 
 // Validate rejects a configuration that could never actually follow
-// anyone, before boot completes — same reasoning as friendship's own
-// Validate.
+// anyone, before boot completes.
 func (f *Follow) Validate() error {
 	if f.self == "" {
 		return fmt.Errorf("follow: no identity configured")
@@ -274,7 +270,7 @@ func (f *Follow) Operations() []module.Operation {
 // fresh kind-3 edition — that is the NIP-02 model: the list is the unit,
 // so a single add is an add in our store and a full-list event on the
 // wire. Local state (table + graph) is written before the publish, the
-// same ordering friendship and post both learned the hard way: our own
+// same ordering post uses: our own
 // record must be authoritative regardless of whether the send that
 // follows succeeds.
 //

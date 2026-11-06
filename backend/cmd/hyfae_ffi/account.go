@@ -12,9 +12,9 @@ package main
 // the browser tier — the primary one — is the tier where the two would drift.
 //
 // What a "logged out" app means, and why that is not this file's business:
-// eleven of the twenty modules the standard manifest registers refuse to boot
-// without an identity — post, comment, follow, dm, rating, profile, wiki,
-// notification, moderation, friendship and community each fail their own
+// the identity-requiring modules refuse to boot without a key — post,
+// comment, follow, dm, rating, profile, wiki, notification, moderation and
+// community each fail their own
 // Validate, and Engine.Init aborts on the first such refusal — so a node with
 // no key is not a node. Locking is therefore the engine's lifecycle, not a
 // field set to nil: log out by shutting the engine down (ShutdownEngine, and

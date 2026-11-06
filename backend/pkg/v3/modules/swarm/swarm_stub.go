@@ -33,6 +33,12 @@ func init() {
 // run either; the module is inert except for answering operations.
 type Swarm struct{}
 
+// LivePeerPubs matches the native module's zero-state answer. Direct peer
+// discovery is unavailable on this tier, so it never supplies candidates.
+func (*Swarm) LivePeerPubs(context.Context, int) []string {
+	return nil
+}
+
 func (*Swarm) HyfaeModule() module.ModuleInfo {
 	return module.ModuleInfo{
 		ID:  "swarm",
@@ -73,8 +79,8 @@ func unavailable(operation string) (json.RawMessage, error) {
 		return json.Marshal([]any{})
 	case "routes.stats":
 		return json.Marshal(map[string]any{
-			"totalRoutes":     0,
-			"friendsWithAddr": 0,
+			"totalRoutes":   0,
+			"peersWithAddr": 0,
 		})
 	case "seeders.find":
 		return json.Marshal([]any{})

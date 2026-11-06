@@ -12,8 +12,8 @@ import (
 func TestSeededCountersMatchScript(t *testing.T) {
 	_, res := seedAndBoot(t)
 	want := map[string]int{
-		"peerShareSenders": 4,  // art, dee, fay, and cay since ticket 08's follow
-		"notifications":    8,  // dm, friendship, commented, mentioned, rated x3, wiki.revised
+		"peerShareSenders": 4,  // art, dee, fay, and cay; the demo's self-echo is ignored
+		"notifications":    7,  // dm, commented, mentioned, rated x3, wiki.revised
 		"feedRows":         12, // the original seven posts, ticket 07's four radar posts, ticket 09's ceps post
 		"reposts":          2,  // dee + fay resurfaced the showcase post
 		"repostedBySelf":   1,  // demo resurfaced dee's find

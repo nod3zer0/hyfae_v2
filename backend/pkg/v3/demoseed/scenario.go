@@ -32,7 +32,7 @@ func castEntries() []castEntry {
 		{name: "art", mnemonic: "exile card liquid direct author trap goose sad cargo grace kiwi until clump inherit next spring desk steel frost ready cabin tone age snap"},                        // Ari Tiller — showcase post author
 		{name: "bee", mnemonic: "path damage day victory keep bunker depend similar cause general raw oxygen term whale ozone mixed rescue episode provide cluster figure very country army"},        // Bea Morel — wiki author
 		{name: "cay", mnemonic: "lady response assist glance rigid trend test obvious nominee smoke rebel dove industry kid dwarf spoon exact tuition language fashion tragic budget travel cherry"}, // Cato Moss — skeptic, disputed post
-		{name: "dee", mnemonic: "left lake save fruit rural attend beach flock giggle opinion weapon scatter insane brisk dance special upon benefit giraffe tiger man benefit mercy lemon"},         // Dana Field — the demo's accepted friend
+		{name: "dee", mnemonic: "left lake save fruit rural attend beach flock giggle opinion weapon scatter insane brisk dance special upon benefit giraffe tiger man benefit mercy lemon"},         // Dana Field — a demo followee
 		{name: "elm", mnemonic: "theory effort kitchen family tonight wood attend female marriage drop smart odor minor food melt disorder tortoise bonus lock slight taxi auto mule joke"},          // Eli Spore — flagger
 		{name: "fay", mnemonic: "talent cat ceiling devote motion wreck section sniff ivory giant future space desert tenant method target evil creek canvas crew grid gun powder nice"},             // Faye Cap — follow-only rater, commenter, DM partner
 		{name: "gus", mnemonic: "again circle enact crystal claim symbol street process siege shallow movie sunny cook balance tower eager drill sudden poet loud insane eager miracle wedding"},     // Gus Brine — spam persona, carries the person label
@@ -73,17 +73,11 @@ func scenario() []Batch {
 		{
 			DayOffset: -14,
 			Acts: []Act{
-				// Graph first: the share broadcast reads followers and
-				// accepted friends at fire time (rating.go's
-				// broadcastTrustShare), and the ingest side
-				// (trustedShareSender) honors friends and self's
-				// followees — every edge the later ratings ride must
-				// already exist in BOTH stores, and FakeNetwork
-				// delivery is synchronous, so today is early enough.
+				// Graph first: followed-author relationships feed the
+				// opinions, flags, and relay-list fallback surfaces.
 				{Who: demoName, Module: "follow", Op: "add", Request: map[string]any{"pubkey": "@pk:art"}},
 				{Who: demoName, Module: "follow", Op: "add", Request: map[string]any{"pubkey": "@pk:fay"}},
-				{Who: demoName, Module: "friendship", Op: "request", Request: map[string]any{"peerPubkey": "@pk:dee"}},
-				{Who: "dee", Module: "friendship", Op: "respond", Request: map[string]any{"peerPubkey": "@pk:demo", "accept": true}},
+				{Who: demoName, Module: "follow", Op: "add", Request: map[string]any{"pubkey": "@pk:dee"}},
 
 				{Who: demoName, Module: "post", Op: "create", Request: map[string]any{
 					"content": "First oyster pins on the coffee-ground block this morning. Four days from soak, right on schedule.",
@@ -330,9 +324,7 @@ func scenario() []Batch {
 					"mentionsPostId": "@by:demo",
 				}},
 				// art rates dee's foraging post: a third share sender
-				// (art's broadcast reaches D because D follows art),
-				// so the drained matrix proves the follower leg and
-				// the friendship leg in the same run.
+				// whose public vector lands in the demo peer matrix.
 				{Who: "art", Module: "rating", Op: "rate", Request: map[string]any{"postId": "@by:dee", "quality": 0.8, "agreement": 0.6}},
 
 				// Ticket 07 Finding C: the friends-tab radars were
@@ -376,8 +368,8 @@ func scenario() []Batch {
 				// showcase carry visible ratings too, and trust values
 				// interact on shared posts instead of sitting alone in
 				// one cell. cay's rating makes him a fourth share
-				// sender (the demo follows him since day -14, so his
-				// broadcast audience now includes the demo) - the
+				// sender (the demo follows him since day -14, so the
+				// follow-only moderation surfaces also include him) - the
 				// showcase card's fused trust visibly splits between
 				// the dee/cay dissent and the endorsement pack. His
 				// rating stays on the SAME post demo rates high: that
@@ -481,13 +473,10 @@ func scenario() []Batch {
 	}
 }
 
-// expectShareSenders names the personas whose kind-8803 trust shares
-// the scenario counts on landing in the demo store: every rater whose
-// broadcast audience (accepted friends + own followers) contains the
-// demo account. The drain treats any other arrival as fine, but these
-// are load-bearing. cay joined with ticket 08 (the demo follows him
-// AND he rates - a followee who never rates never shares, so following
-// him alone would have changed nothing).
+// expectShareSenders names every persona whose kind-8803 self-vector trust
+// share the scenario counts on landing in the demo store. Delivery is public
+// and no longer depends on a friend or follow audience; the demo's trust
+// threshold still decides which testimony the peer matrix honors.
 func expectShareSenders(cast map[string]*persona) []string {
 	names := []string{"art", "dee", "fay", "cay"}
 	out := make([]string, 0, len(names))

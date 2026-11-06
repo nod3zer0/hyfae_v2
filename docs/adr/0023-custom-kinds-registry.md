@@ -8,6 +8,7 @@ One indexed answer to "which event kinds are Hyfae's own?" The reuse-NIP-by-defa
 | ----- | --------------- | ------------------ | ---------------------------------------------------- |
 | 8801  | `pkg/v3/rating` | `KindRating`       | One user's quality/agreement judgement of one note.  |
 | 8802  | `pkg/v3/rating` | `KindDispute`      | One user's tag-repair claim that a tag is irrelevant to a post — not a disagreement with another rating. |
+| 8803  | `pkg/v3/rating` | `KindTrustShare`   | One public signed self-vector trust update (ADR 0050); no audience tags or wrapping. |
 | 8804  | `pkg/v3/rating` | `KindAlias`        | One user's declared alias for a tag — a permanent historical fact, never superseded. |
 | 8805  | `pkg/v3/moderation` | `KindVote`     | One published agree/disagree verdict on one flagger's label (continues rating's 8801-8804 local-signal family). |
 | 8818  | `pkg/v3/wiki`   | `KindRevision`     | One immutable revision of a wiki article (ADR 0016). |
@@ -21,9 +22,8 @@ One indexed answer to "which event kinds are Hyfae's own?" The reuse-NIP-by-defa
 
 | Kind  | Module               | Constant         | What one event is                                     |
 | ----- | -------------------- | ---------------- | ----------------------------------------------------- |
-| 8803  | `pkg/v3/rating`      | `KindTrustShare` | One trust-share payload, gift-wrapped to friends.     |
+| 30117 | —                    | —                | **Retired** (ADR 0050): the friendship protocol is gone. The number is not reused. |
 | 8821  | `pkg/v3/modules/dm`  | `Kind`           | One direct message rumor, gift-wrapped (ADR 0025).    |
-| 30117 | `pkg/v3/friendship`  | `Kind`           | One friendship-coordination rumor, gift-wrapped.      |
 
 **Ephemeral coordination kinds** — the backfill/direct-mode machinery's transient wire vocabulary (ADR 0015/0017): replaceable/ephemeral by design, never stored as content.
 

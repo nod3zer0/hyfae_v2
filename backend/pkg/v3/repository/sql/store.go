@@ -22,19 +22,18 @@ var schema string
 
 // SQLStore is the SQLite implementation of repository.Store.
 type SQLStore struct {
-	pool       *sql.DB
-	q          *db.Queries
-	nodes      *sqlNodeRepo
-	notes      *sqlNoteRepo
-	wot        *sqlWoTRepo
-	friendship *sqlFriendshipRepo
-	ratings    *sqlRatingRepo
-	reposts    *sqlRepostRepo
-	disputes   *sqlDisputeRepo
-	wiki       *sqlWikiRepo
-	relay      *sqlRelayRepo
-	media      *sqlMediaRepo
-	follows    *sqlFollowRepo
+	pool     *sql.DB
+	q        *db.Queries
+	nodes    *sqlNodeRepo
+	notes    *sqlNoteRepo
+	wot      *sqlWoTRepo
+	ratings  *sqlRatingRepo
+	reposts  *sqlRepostRepo
+	disputes *sqlDisputeRepo
+	wiki     *sqlWikiRepo
+	relay    *sqlRelayRepo
+	media    *sqlMediaRepo
+	follows  *sqlFollowRepo
 	// nodeRelays persists peers' advertised NIP-65 relay lists
 	// (network-map-v2 ticket 01); pool is nil in the tx store, same
 	// as follows, so ReplaceAll reuses the tx's Queries.
@@ -333,7 +332,6 @@ func newStore(pool *sql.DB, q *db.Queries) *SQLStore {
 	s.nodes = &sqlNodeRepo{q: q}
 	s.notes = &sqlNoteRepo{pool: pool, q: q}
 	s.wot = &sqlWoTRepo{pool: pool, q: q}
-	s.friendship = &sqlFriendshipRepo{q: q}
 	s.ratings = &sqlRatingRepo{q: q}
 	s.reposts = &sqlRepostRepo{q: q}
 	s.disputes = &sqlDisputeRepo{q: q}
@@ -361,7 +359,6 @@ func newTxStore(pool *sql.DB, q *db.Queries) *SQLStore {
 	s.nodes = &sqlNodeRepo{q: q}
 	s.notes = &sqlNoteRepo{pool: nil, q: q}
 	s.wot = &sqlWoTRepo{pool: nil, q: q}
-	s.friendship = &sqlFriendshipRepo{q: q}
 	s.ratings = &sqlRatingRepo{q: q}
 	s.reposts = &sqlRepostRepo{q: q}
 	s.disputes = &sqlDisputeRepo{q: q}
@@ -383,7 +380,6 @@ func newTxStore(pool *sql.DB, q *db.Queries) *SQLStore {
 func (s *SQLStore) Nodes() repository.NodeRepository                   { return s.nodes }
 func (s *SQLStore) Notes() repository.NoteRepository                   { return s.notes }
 func (s *SQLStore) WoT() repository.WoTRepository                      { return s.wot }
-func (s *SQLStore) Friendship() repository.FriendshipRepository        { return s.friendship }
 func (s *SQLStore) Ratings() repository.RatingRepository               { return s.ratings }
 func (s *SQLStore) Reposts() repository.RepostRepository               { return s.reposts }
 func (s *SQLStore) Disputes() repository.DisputeRepository             { return s.disputes }

@@ -73,13 +73,6 @@ type FollowList struct {
 	UpdatedAt int64
 }
 
-type Friendship struct {
-	PeerPubkey string
-	Direction  string
-	Status     string
-	UpdatedAt  int64
-}
-
 type MediaBlob struct {
 	Cid        string
 	Sha256     string

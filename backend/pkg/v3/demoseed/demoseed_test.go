@@ -70,9 +70,9 @@ func trustBreakdown(t *testing.T, p *persona, person string) map[string]any {
 }
 
 // The seed leaves a store a fresh boot reads back: the trust fan-in
-// behind the showcase post survives engine shutdown — own evidence,
-// the friend's discounted report, the follow-only rater's discounted
-// report. This is the whole mechanic ticket 01 exists to stand up;
+// behind the showcase post survives engine shutdown — own evidence and
+// the followed raters' discounted reports. This is the whole mechanic
+// ticket 01 exists to stand up;
 // ticket 02's fuller script must keep it green.
 func TestSeededStoreReopensWithTrustFanIn(t *testing.T) {
 	ctx := context.Background()
@@ -88,7 +88,7 @@ func TestSeededStoreReopensWithTrustFanIn(t *testing.T) {
 		t.Fatalf("Seed: %v", err)
 	}
 	if res.Counters["peerShareSenders"] != 4 {
-		t.Fatalf("peerShareSenders = %d, want 4 (art, dee, fay, and cay since ticket 08's follow)", res.Counters["peerShareSenders"])
+		t.Fatalf("peerShareSenders = %d, want 4 peer reports; the demo's self-echo must be ignored", res.Counters["peerShareSenders"])
 	}
 
 	// The clock contract: the app process must find production values
@@ -117,22 +117,12 @@ func TestSeededStoreReopensWithTrustFanIn(t *testing.T) {
 	if len(peers) < 2 {
 		t.Fatalf("peers = %d, want at least dee and fay: %+v", len(peers), peers)
 	}
-	friendSeen, followSeen := false, false
 	for _, p := range peers {
 		pub, _ := p["pubkey"].(string)
-		friend, _ := p["friend"].(bool)
 		discountedW, _ := p["discountedW"].(float64)
 		if discountedW <= 0 {
 			t.Fatalf("peer %s muted (discountedW = %v) — the setTrust gate should admit them: %+v", pub, discountedW, p)
 		}
-		if friend {
-			friendSeen = true
-		} else {
-			followSeen = true
-		}
-	}
-	if !friendSeen || !followSeen {
-		t.Fatalf("fan-in missing a leg: friend=%v followee=%v — both must report so the map shows both edge kinds", friendSeen, followSeen)
 	}
 }
 

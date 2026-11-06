@@ -1,7 +1,7 @@
 # 01: retire friendship protocol; make trust-share public; collapse consumers to `followed`
 
 Type: task
-Status: open
+Status: resolved 2026-11-06
 
 ## Context
 
@@ -79,3 +79,27 @@ from the follow list, not a (now-deleted) friendship table. Repo-wide grep
 confirms no leftover references to `Friendship`, kind 30117, or
 `FriendshipAccepted` outside historical docs/ADR prose. `FriendPeerAddrs`
 and its stub are gone with no new compile errors.
+
+## Closeout (2026-11-06)
+
+- Removed kind 30117, the friendship module/repository/FFI surface, and the
+  dead swarm friend-address methods. DM kind 8821 remains gift-wrapped.
+  Compatibility operation/field names such as `friendAgreements` and the
+  trust-breakdown `friend` bit remain but now use follow semantics.
+- Kind 8803 is a public signed, non-replaceable self-vector with the named
+  `EmissionBudgetTrustShare = 12` flood-control budget. Incoming traffic is
+  classified by `(pubkey, kind)`; bounded unknown-sender processing does not
+  bypass `wot.IngestBulk` admission. Relay self-delivery is not peer evidence.
+  The retirement and ADR 0050 document the public/trusted-input distinction.
+- `go -C backend test -tags 'sqlite_fts5 nop2p' ./pkg/v3/... ./cmd/hyfae_ffi -count=1`
+  passed. The relay package passed, and the relay round-trip regression passed
+  100 consecutive runs after listener delivery was made deterministic in
+  registration order. The feed's per-tag trust cache and hyfsim's FTS5 child
+  build were also corrected and covered by the full runs.
+- `go -C backend test -tags sqlite_fts5 ./... -count=1` passed every changed
+  and consuming package, including all v3 packages and `cmd/hyfae_ffi`. It is
+  **not fully green**: untouched `pkg/rtc` failed
+  `TestPeerAskRejectsALyingServer/end_after_a_short_transfer` with a closed
+  pipe. A focused `-count=20` rerun independently failed with an unexpected
+  DATA-before-OK response. That separate RTC defect is not claimed as fixed
+  or proven pre-existing here.

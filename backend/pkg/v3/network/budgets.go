@@ -268,6 +268,14 @@ const (
 	// claim without opening the door to repeated false steering.
 	EmissionBudgetCoordinationSignal = 3
 
+	// EmissionBudgetTrustShare caps public whole-vector trust updates per
+	// sender per EmissionWindow. These events are larger and more expensive to
+	// ingest than a single rating: twelve allows occasional corrections beyond
+	// a normal reading session while the debounce coalesces ordinary bursts.
+	// Publication and ingestion use separate local ledgers, so receiving our
+	// own echo cannot consume our publication allowance.
+	EmissionBudgetTrustShare = 12
+
 	// EmissionBudgetDiscovery caps how many want-lists (kind 21000... now
 	// 30008, KindWantList) an UNKNOWN-trust sender may emit per
 	// EmissionWindow, checked on the RESPONDER side (Fulfiller.OnDiscovery)

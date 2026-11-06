@@ -6,7 +6,7 @@ package main
 //
 // The graph has no resident engine in this binary. Every consumer — the feed
 // builder, moderation, the wiki, rating — calls wot.Rehydrate on its own
-// operation, because the cold rebuild is what makes a revoked friendship take
+// operation, because the cold rebuild is what makes a direct-trust change take
 // effect on the next read. On the feed path that is fine: one rebuild serves a
 // hundred posts, and the caller is a human waiting for a screen. On the serving
 // path it is the wrong shape entirely. An OnFetch or OnDiscovery arrives from an

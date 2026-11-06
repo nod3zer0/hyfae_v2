@@ -109,14 +109,9 @@ CREATE TABLE IF NOT EXISTS wot_peers (
     PRIMARY KEY (tag, sender_id, target_id)
 );
 
-CREATE TABLE IF NOT EXISTS friendships (
-    peer_pubkey TEXT PRIMARY KEY,
-    direction   TEXT NOT NULL CHECK (direction IN ('outgoing', 'incoming')),
-    status      TEXT NOT NULL CHECK (status IN ('pending', 'accepted', 'rejected')),
-    updated_at  INTEGER NOT NULL
-);
-
-CREATE INDEX IF NOT EXISTS idx_friendships_status ON friendships(status);
+-- Friendship protocol retirement (2026-11): remove relationship rows from
+-- upgraded databases as well as omitting the table from fresh schemas.
+DROP TABLE IF EXISTS friendships;
 
 -- One rater's two-axis judgement of one post (ADR 0008). A rater has at
 -- most one rating per post; quality is what person-trust aggregates from,

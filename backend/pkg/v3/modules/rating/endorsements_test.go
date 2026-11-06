@@ -19,7 +19,13 @@ import (
 // is irrelevant to what these tests prove.
 func follow(t *testing.T, follower *user, target *user) {
 	t.Helper()
-	if err := follower.store.Follows().ReplaceAll(context.Background(), follower.pubkey(), []string{target.pubkey()}, 1); err != nil {
+	ctx := context.Background()
+	followed, err := follower.store.Follows().List(ctx, follower.pubkey())
+	if err != nil {
+		t.Fatalf("list follows: %v", err)
+	}
+	followed = append(followed, target.pubkey())
+	if err := follower.store.Follows().ReplaceAll(ctx, follower.pubkey(), followed, 1); err != nil {
 		t.Fatalf("seed follow: %v", err)
 	}
 }
@@ -415,10 +421,8 @@ func TestEndorsement_SameSecondTieIsArrivalOrderIndependent(t *testing.T) {
 	// their own engine — the same endorsement pair judged twice.
 	bob1 := newUser(t, net)
 	follow(t, bob1, carol)
-	befriend(t, bob1, carol)
 	bob2 := newUser(t, net)
 	follow(t, bob2, carol)
-	befriend(t, bob2, carol)
 
 	var created post.CreateResponse
 	alice.handle(t, "post", "create", post.CreateRequest{Content: "post", Tags: []string{"golang"}}, &created)

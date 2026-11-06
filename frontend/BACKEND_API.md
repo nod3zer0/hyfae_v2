@@ -178,63 +178,6 @@ _None._
 |---|---|
 | `published` | `bool` |
 
-## friendship
-
-### friendship.get
-
-**Request**
-
-| Field | Type |
-|---|---|
-| `peerPubkey` | `string` |
-
-**Response**
-
-| Field | Type |
-|---|---|
-| `friendship` | `repository.Friendship` |
-
-### friendship.list
-
-**Request**
-
-_None._
-
-**Response**
-
-| Field | Type |
-|---|---|
-| `friendships` | `[]repository.Friendship` |
-
-### friendship.request
-
-**Request**
-
-| Field | Type |
-|---|---|
-| `peerPubkey` | `string` |
-
-**Response**
-
-| Field | Type |
-|---|---|
-| `friendship` | `repository.Friendship` |
-
-### friendship.respond
-
-**Request**
-
-| Field | Type |
-|---|---|
-| `peerPubkey` | `string` |
-| `accept` | `bool` |
-
-**Response**
-
-| Field | Type |
-|---|---|
-| `friendship` | `repository.Friendship` |
-
 ## identity
 
 ### identity.changePassword

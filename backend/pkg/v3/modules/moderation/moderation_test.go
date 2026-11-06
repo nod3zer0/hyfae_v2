@@ -20,7 +20,6 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/post"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/rating"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/wiki"
-	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
 )
 
@@ -248,8 +247,8 @@ func TestModeration_FriendFlaggedSurface(t *testing.T) {
 	var bobPost post.CreateResponse
 	bob.handle(t, "post", "create", post.CreateRequest{Content: "bob's post", Tags: []string{"golang"}}, &bobPost)
 
-	// Alice accepts bob as a friend.
-	alice.store.Friendship().Upsert(context.Background(), friendshipAccepted(t, bob.pubkey()))
+	// The legacy friendFlags surface is fed by alice's follow list.
+	seedFollow(t, alice, alice.pubkey(), bob.pubkey())
 	// Alice trusts carol, who flags bob's post.
 	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: carol.pubkey(), Score: 0.9}, nil)
 	carol.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: bobPost.Note.ID, Namespace: "ugc", Value: "misinformation"}, nil)
@@ -271,18 +270,6 @@ func TestModeration_FriendFlaggedSurface(t *testing.T) {
 	alice.handle(t, "moderation", "friendFlags", moderation.FriendFlagsRequest{}, &flagged)
 	if len(flagged.Flags) != 1 {
 		t.Fatalf("friend flags after a stranger's flag = %+v, want still one (strangers don't surface)", flagged.Flags)
-	}
-}
-
-// friendshipAccepted builds the store-level friendship a test needs —
-// the surface-level friend request flow is ticket 06's own suite.
-func friendshipAccepted(t *testing.T, peer string) repository.Friendship {
-	t.Helper()
-	return repository.Friendship{
-		PeerPubkey: peer,
-		Direction:  repository.FriendshipIncoming,
-		Status:     repository.FriendshipAccepted,
-		UpdatedAt:  time.Now().Unix(),
 	}
 }
 

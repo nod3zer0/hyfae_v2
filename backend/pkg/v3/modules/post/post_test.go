@@ -1912,9 +1912,10 @@ func TestPost_FeedCarriesAuthorTrustPerTag(t *testing.T) {
 	alice := newUser(t, net)
 	bob := newUser(t, net)
 
-	var golangPost, rustPost post.CreateResponse
+	var golangPost, rustPost, unratedPost post.CreateResponse
 	alice.handle(t, "create", post.CreateRequest{Content: "go things", Tags: []string{"golang", "nostr"}}, &golangPost)
 	alice.handle(t, "create", post.CreateRequest{Content: "rust things", Tags: []string{"rust"}}, &rustPost)
+	alice.handle(t, "create", post.CreateRequest{Content: "something else", Tags: []string{"unrated"}}, &unratedPost)
 
 	// Bob rates the golang post at quality 0.8: his evidence for alice
 	// under golang and nostr becomes (0.8, 0.2) — projected P = 1.8/3 —
@@ -1922,14 +1923,16 @@ func TestPost_FeedCarriesAuthorTrustPerTag(t *testing.T) {
 	// rows the feed read rehydrates.
 	bob.handleModule(t, "rating", "rate", rating.RateRequest{
 		PostID: golangPost.Note.ID, Quality: 0.8}, nil)
+	bob.handleModule(t, "rating", "rate", rating.RateRequest{
+		PostID: rustPost.Note.ID, Quality: 0.8}, nil)
 
 	// AuthorTrust is the *viewer's* trust in the author, so the feed
 	// read happens on bob's engine (alice's own view of herself is
 	// unrated by definition — self-rating is a separate mechanism).
 	var feed post.FeedResponse
 	bob.handle(t, "feed", post.FeedRequest{}, &feed)
-	if len(feed.Posts) != 2 {
-		t.Fatalf("feed = %d posts, want both", len(feed.Posts))
+	if len(feed.Posts) != 3 {
+		t.Fatalf("feed = %d posts, want all three", len(feed.Posts))
 	}
 	for _, p := range feed.Posts {
 		switch p.Note.ID {
@@ -1939,12 +1942,14 @@ func TestPost_FeedCarriesAuthorTrustPerTag(t *testing.T) {
 				t.Fatalf("golang post AuthorTrust = %v, want golang:0.6 nostr:0.6 (every tag the post carries, P of one 0.8 rating)", p.AuthorTrust)
 			}
 		case rustPost.Note.ID:
-			// The same author's other post: bob never rated alice
-			// under rust — absent, not a fake zero. This is the
-			// reported bug's other half: the rating's effect on the
-			// author must be visible on their other posts' tags.
-			if _, ok := p.AuthorTrust["rust"]; ok {
-				t.Fatalf("rust post AuthorTrust = %v, want rust absent (never rated under it)", p.AuthorTrust)
+			// Disjoint tag sets on two rated posts exercise both memo
+			// orders: whichever comes first must not hide the other's tag.
+			if len(p.AuthorTrust) != 1 || math.Abs(p.AuthorTrust["rust"]-1.8/3) > 1e-9 {
+				t.Fatalf("rust post AuthorTrust = %v, want rust:0.6", p.AuthorTrust)
+			}
+		case unratedPost.Note.ID:
+			if _, ok := p.AuthorTrust["unrated"]; ok {
+				t.Fatalf("unrated post AuthorTrust = %v, want the tag absent, not a fake zero", p.AuthorTrust)
 			}
 		}
 	}

@@ -51,9 +51,12 @@ type Relay struct {
 	relays repository.RelayRepository
 
 	// pinsMu guards pinsListeners; firePinsChanged runs callbacks without
-	// holding the lock (a re-subscribing host may itself call back into
-	// the view).
+	// holding it (a re-subscribing host may itself call back into the view).
+	// pinsFireMu serializes whole notification passes: add's asynchronous
+	// fire overlapping remove's synchronous one otherwise lets a listener
+	// apply a stale store snapshot after the removal has already replanned.
 	pinsMu        sync.Mutex
+	pinsFireMu    sync.Mutex
 	pinsSeq       int
 	pinsListeners map[int]func()
 }
@@ -83,13 +86,23 @@ func (r *Relay) OnPinsChanged(fn func()) (unregister func()) {
 	}
 }
 
-// firePinsChanged notifies every registered listener, outside pinsMu so a
-// listener that re-enters the module (or the view) cannot deadlock.
+// firePinsChanged notifies every registered listener in registration order,
+// outside pinsMu so a listener that re-enters the module (or the view) cannot
+// deadlock. Ordering is load-bearing at the composition root: the own-relay-list
+// listener must clear a removed relay from the plan before the pump listener
+// subscribes to that plan.
 func (r *Relay) firePinsChanged() {
+	r.pinsFireMu.Lock()
+	defer r.pinsFireMu.Unlock()
 	r.pinsMu.Lock()
-	listeners := make([]func(), 0, len(r.pinsListeners))
-	for _, fn := range r.pinsListeners {
-		listeners = append(listeners, fn)
+	ids := make([]int, 0, len(r.pinsListeners))
+	for id := range r.pinsListeners {
+		ids = append(ids, id)
+	}
+	sort.Ints(ids) // map iteration order would scramble the registration contract
+	listeners := make([]func(), 0, len(ids))
+	for _, id := range ids {
+		listeners = append(listeners, r.pinsListeners[id])
 	}
 	r.pinsMu.Unlock()
 	for _, fn := range listeners {

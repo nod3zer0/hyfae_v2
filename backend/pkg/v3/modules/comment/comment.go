@@ -53,7 +53,7 @@ func init() {
 }
 
 // Kind is NIP-22's standardized generic comment kind — not a custom
-// application kind like friendship/rating/dispute use, since a comment is
+// application kind like rating/dispute use, since a comment is
 // meant to be readable by any standard Nostr client (ADR 0011: reuse a
 // NIP by default).
 const Kind = 1111

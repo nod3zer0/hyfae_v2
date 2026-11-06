@@ -3,8 +3,7 @@ package social
 import "sync"
 
 // FollowGraph is the in-memory store of follow edges. A follow is a one-way
-// "I want to see this pubkey's notes" relationship — deliberately distinct from
-// a friendship, which is bilateral and negotiated elsewhere.
+// "I want to see this pubkey's notes" relationship.
 //
 // It keeps a reverse index so Followers is as cheap as Following: the network
 // layer asks "who follows me?" on every publish (to compute relay coverage), so

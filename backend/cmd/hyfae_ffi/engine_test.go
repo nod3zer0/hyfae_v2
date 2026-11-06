@@ -495,7 +495,9 @@ func TestRelayModuleFfiRoundTrip(t *testing.T) {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("removed relay still visible in relay.list after 5s: %s", ghost)
+			t.Fatalf("removed relay still visible in relay.list after 5s: %s (health=%+v, self outbox=%+v, graph plan=%v)",
+				ghost, netView.Health("wss://pinned.example"), netView.OutboxRelays(selfPubkey),
+				netConn.StandRelays(network.Filter{GraphScoped: true}))
 		}
 		time.Sleep(50 * time.Millisecond)
 	}

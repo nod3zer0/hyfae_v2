@@ -1,5 +1,5 @@
-// Package rating implements content rating and person-trust (ticket 08)
-// and its propagation between friends (ticket 09).
+// Package rating implements content rating and person-trust, including
+// public propagation of each node's own evidence vector.
 //
 // Rating a post on two independent axes — agreement (signed, first-person)
 // and quality (unsigned) — derives a person's per-tag trust from the
@@ -9,16 +9,12 @@
 // locally — only quality does that. Trust is strictly per-tag; there is no
 // single global reputation number.
 //
-// Propagation (ticket 09) extends this node's own quality view with its
-// direct friends' own directly-broadcast opinions, damped and normalized
-// (see wot.Config's doc comment) so it stays bounded regardless of how
-// many friends contribute — never relayed through a chain of people, and
-// never looping back on the sender. This is wot.WoTEngine's existing
-// peerMatrix half, left unused by ticket 08 and activated here: a friend's
-// broadcast of their own self vector is ingested via IngestBulk exactly
-// the way it was always designed to be fed. Agreement is never part of
-// what's broadcast or ingested — only ever shown as each friend's own,
-// individually-attributed, real stated value (handleFriendAgreements).
+// Propagation extends this node's own quality view with other nodes'
+// directly-broadcast opinions, damped and normalized (see wot.Config) so it
+// stays bounded regardless of how many peers contribute. A node broadcasts
+// only its own self vector, never evidence received from someone else, so
+// propagation cannot loop. Agreement is never broadcast or ingested: it is
+// shown only as each followed author's real, attributed value.
 package rating
 
 import (
@@ -55,13 +51,9 @@ const (
 	KindDispute = 8802
 )
 
-// KindTrustShare is the gift-wrapped rumor kind carrying this node's own
-// self vector to one friend at a time — "own-opinion broadcast", the
-// structurally loop-free wire mechanism ADR 0009 specifies (already how
-// the pre-v3 friendship.ShareTrustData worked). Unlike KindRating/
-// KindDispute this never appears on the wire unwrapped, so it only needs
-// to be unique among this node's own sealed-message kinds (see the post
-// module's own Kind for the same reasoning).
+// KindTrustShare is the public, signed event carrying this node's own self
+// vector. Like KindRating and KindDispute it is a permanent historical fact,
+// not a replaceable or sealed message.
 const KindTrustShare = 8803
 
 // TrustShareDebounce is how long a burst of trust changes is coalesced
@@ -107,22 +99,20 @@ type wireTrustShare struct {
 // Subscription dispatch) never observes a torn mix of old and new
 // dependencies — see Provision's own doc comment for why this exists.
 type state struct {
-	identity   identity.Signer
-	publish    messaging.Publisher
-	seal       messaging.Sealer
-	notes      repository.NoteRepository
-	ratings    repository.RatingRepository
-	disputes   repository.DisputeRepository
-	wotStore   repository.WoTRepository
-	// emission is flood-control ticket 01's ingestion-side budget: an
-	// unknown-trust sender flooding ratings/disputes now costs itself
-	// headroom rather than costing every subscriber unbounded storage
-	// and recompute, same shape as community/moderation's own wiring.
-	emission *network.EmissionLimiter
-	friendship repository.FriendshipRepository
-	follows    repository.FollowRepository
-	self       string
-	engine     *wot.WoTEngine
+	identity identity.Signer
+	publish  messaging.Publisher
+	notes    repository.NoteRepository
+	ratings  repository.RatingRepository
+	disputes repository.DisputeRepository
+	wotStore repository.WoTRepository
+	// emission meters foreign ratings, disputes, and trust shares.
+	// shareEmission separately meters our own public whole-vector updates so
+	// an echoed share cannot consume this node's publication allowance.
+	emission      *network.EmissionLimiter
+	shareEmission *network.EmissionLimiter
+	follows       repository.FollowRepository
+	self          string
+	engine        *wot.WoTEngine
 	// quarantine is moderation's frozen-vouching predicate, resolved as a
 	// sibling seam (see quarantine.go). Nil in an engine without moderation,
 	// where the freeze is inert.
@@ -184,13 +174,11 @@ var (
 func (r *Rating) Provision(ctx module.Context) error {
 	var st state
 	st.publish = ctx.Publish
-	st.seal = ctx.Seal
 	if ctx.Store != nil {
 		st.notes = ctx.Store.Notes()
 		st.ratings = ctx.Store.Ratings()
 		st.disputes = ctx.Store.Disputes()
 		st.wotStore = ctx.Store.WoT()
-		st.friendship = ctx.Store.Friendship()
 		st.follows = ctx.Store.Follows()
 	}
 	st.identity = ctx.Identity
@@ -200,6 +188,7 @@ func (r *Rating) Provision(ctx module.Context) error {
 
 	st.quarantine = resolveQuarantine(ctx)
 	st.emission = network.NewEmissionLimiter(func() time.Time { return Now() })
+	st.shareEmission = network.NewEmissionLimiter(func() time.Time { return Now() })
 
 	st.engine = wot.NewWoTEngine(wot.DefaultConfig())
 	st.engine.SetNow(func() time.Time { return Now() })
@@ -264,7 +253,7 @@ func (r *Rating) applyTrustLocked(ctx context.Context, st state, tag, target str
 // applyTrust is applyTrustLocked for a single-target update, acquiring
 // mutateMu itself and recalculating immediately — the shape setTrust and
 // the dispute penalty both want. Schedules a debounced trust-share
-// broadcast: this node's self vector just changed, and friends only ever
+// broadcast: this node's self vector just changed, and peers only ever
 // learn that from us.
 func (r *Rating) applyTrust(ctx context.Context, st state, tag, target string, ev wot.Evidence) error {
 	r.mutateMu.Lock()
@@ -328,19 +317,18 @@ func (r *Rating) Run(ctx context.Context) error {
 	}
 }
 
-// broadcastTrustShare sends this node's entire current self vector,
-// gift-wrapped, to every accepted friend and every follower
-// individually — "own-opinion broadcast" (ADR 0009): each recipient
-// receives only what this node itself directly believes, never anything
-// received from someone else, which is what makes the mechanism
-// structurally loop-free. The follower leg is ADR 0028: followers opted
-// into this node's judgment the same public, revocable way they opted
-// into its posts, and the follow graph is the one real accounts (and
-// the simulation) actually have — friendship alone starved the WoT.
-// Best-effort per recipient: one send failing doesn't block the others.
+// broadcastTrustShare publishes one public signed event containing only this
+// node's current directly-held evidence. There is no recipient computation:
+// received evidence is never re-broadcast, which keeps propagation loop-free.
+// Debounce coalesces changes and the generic emission budget bounds the public
+// event stream; failure is best-effort because a later change carries the full
+// current vector again.
 func (r *Rating) broadcastTrustShare(ctx context.Context) {
 	st := r.snapshot()
-	if st.wotStore == nil || st.seal == nil || (st.friendship == nil && st.follows == nil) {
+	if st.wotStore == nil || st.identity == nil || st.publish == nil || st.shareEmission == nil {
+		return
+	}
+	if !st.shareEmission.Allow(st.self, KindTrustShare, network.VerdictUnknown, network.EmissionBudgetTrustShare) {
 		return
 	}
 
@@ -370,39 +358,16 @@ func (r *Rating) broadcastTrustShare(ctx context.Context) {
 	if err != nil {
 		return
 	}
-
-	// Union of the two consented audiences, de-duplicated (a mutual
-	// friend-and-follower is one recipient, not two sealed copies) and
-	// sent in sorted order for a deterministic wire.
-	recipients := map[string]bool{}
-	if st.friendship != nil {
-		if friends, err := st.friendship.ListByStatus(ctx, repository.FriendshipAccepted); err == nil {
-			for _, f := range friends {
-				recipients[f.PeerPubkey] = true
-			}
-		}
+	evt := nostr.Event{
+		PubKey:    st.self,
+		Kind:      KindTrustShare,
+		Content:   string(payload),
+		CreatedAt: nostr.Timestamp(now.Unix()),
 	}
-	if st.follows != nil {
-		if followers, err := st.follows.ListFollowers(ctx, st.self); err == nil {
-			for _, follower := range followers {
-				if follower != st.self {
-					recipients[follower] = true
-				}
-			}
-		}
+	if err := st.identity.Sign(&evt); err != nil {
+		return
 	}
-	peers := make([]string, 0, len(recipients))
-	for peer := range recipients {
-		peers = append(peers, peer)
-	}
-	sort.Strings(peers)
-	for _, peer := range peers {
-		rumor := nostr.Event{Kind: KindTrustShare, Content: string(payload), CreatedAt: nostr.Now()}
-		// Best-effort per peer: a failed seal here means this one peer
-		// misses this update, not every recipient — the next trust-share
-		// cycle carries the current cells to everyone again regardless.
-		_ = st.seal.Seal(ctx, peer, rumor)
-	}
+	_ = st.publish.Publish(ctx, evt)
 }
 
 // RateRequest rates a post on both axes at once. Quality must be in
@@ -523,12 +488,11 @@ type TrustBreakdownResponse struct {
 	Tags map[string]TrustBreakdownTag `json:"tags"`
 }
 
-// FriendTrustOfResponse is how the ingested peers — accepted friends
-// whose trust shares IngestBulk's gatekeeping already honored — report
-// trusting self, per tag. Tags is derived from the data (PeerTagsFor):
-// every tag at least one friend reported self under. Empty when no
-// friend has ever shared trust containing self — the honest empty
-// state, not a fabricated flat zero.
+// FriendTrustOfResponse is how publicly received peers whose trust shares
+// IngestBulk's gatekeeping honored report trusting self, per tag. The legacy
+// operation name is unchanged, but no relationship gate remains. Tags come
+// from the data (PeerTagsFor): every tag at least one admitted peer
+// reported self under. Empty means no peer has done so, not a flat zero.
 type FriendTrustOfResponse struct {
 	Tags []FriendTrustTag `json:"tags"`
 }
@@ -568,17 +532,16 @@ type ResolveDisputeResponse struct {
 	Dispute repository.TagDispute `json:"dispute"`
 }
 
-// FriendAgreementsRequest asks how this node's direct friends stated
-// agreement on a specific post.
+// FriendAgreementsRequest asks how authors this node follows stated
+// agreement on a specific post. The operation name is retained on the wire.
 type FriendAgreementsRequest struct {
 	PostID string `json:"postId"`
 }
 
-// FriendAgreement is one friend's real, individually-attributed agreement
-// on a post — never blended with anyone else's into a single number (ADR
-// 0009). Trust is this node's own per-tag trust in the friend, averaged
-// across the post's tags, and exists only to order the list: it is not
-// itself a form of derived agreement.
+// FriendAgreement is one followed author's real, individually attributed
+// agreement on a post — never blended with anyone else's into a single
+// number (ADR 0009). FriendPubkey is a legacy field name for that author.
+// Trust in the author orders the list; it is not derived agreement.
 type FriendAgreement struct {
 	FriendPubkey string  `json:"friendPubkey"`
 	Agreement    float64 `json:"agreement"`
@@ -609,7 +572,7 @@ type FriendSplit struct {
 	DissentersApproving []string `json:"dissentersApproving,omitempty"`
 }
 
-// FriendAgreementsResponse lists every direct friend who rated the post,
+// FriendAgreementsResponse lists every followed author who rated the post,
 // most-trusted first. Split is the fused badge state beside the list —
 // new computation beside it, not inside it (ADR 0009 holds for the
 // list exactly as before).
@@ -725,21 +688,21 @@ func (r *Rating) handleFriendAgreements(ctx context.Context, req FriendAgreement
 	if err != nil {
 		return FriendAgreementsResponse{}, fmt.Errorf("rating: look up post %q: %w", req.PostID, err)
 	}
-	friends, err := st.friendship.ListByStatus(ctx, repository.FriendshipAccepted)
+	followed, err := st.follows.List(ctx, st.self)
 	if err != nil {
-		return FriendAgreementsResponse{}, fmt.Errorf("rating: list friends: %w", err)
+		return FriendAgreementsResponse{}, fmt.Errorf("rating: list followed authors: %w", err)
 	}
 
 	var out []FriendAgreement
-	for _, f := range friends {
-		rt, err := st.ratings.Get(ctx, req.PostID, f.PeerPubkey)
+	for _, pubkey := range followed {
+		rt, err := st.ratings.Get(ctx, req.PostID, pubkey)
 		if err != nil {
-			continue // this friend hasn't rated the post
+			continue // this followed author has not rated the post
 		}
 		out = append(out, FriendAgreement{
-			FriendPubkey: f.PeerPubkey,
+			FriendPubkey: pubkey,
 			Agreement:    rt.Agreement,
-			Trust:        averageTrust(st.engine, post.Tags, f.PeerPubkey),
+			Trust:        averageTrust(st.engine, post.Tags, pubkey),
 		})
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -994,6 +957,14 @@ func (r *Rating) handleTrustBreakdown(ctx context.Context, req TrustBreakdownReq
 	}
 	st := r.snapshot()
 	st.engine.RecalculateScores()
+	followedSet := make(map[string]struct{})
+	if st.follows != nil {
+		if followed, err := st.follows.List(ctx, st.self); err == nil {
+			for _, pubkey := range followed {
+				followedSet[pubkey] = struct{}{}
+			}
+		}
+	}
 	out := make(map[string]TrustBreakdownTag, len(req.Tags))
 	for _, tag := range req.Tags {
 		ex, explained := st.engine.ExplainScore(tag, req.Person)
@@ -1003,18 +974,12 @@ func (r *Rating) handleTrustBreakdown(ctx context.Context, req TrustBreakdownReq
 		}
 		peers := make([]TrustBreakdownPeer, 0, len(ex.Peers))
 		for _, p := range ex.Peers {
-			// Railway annotation: friend flag decorates the row, never
-			// gates it — follows-only senders stay visible (the
-			// trustedShareSender precedent), and naming stays frontend.
-			friend := false
-			if st.friendship != nil {
-				if f, err := st.friendship.Get(ctx, p.SenderID); err == nil {
-					friend = f.Status == repository.FriendshipAccepted
-				}
-			}
+			// The legacy wire field now means "followed". It decorates a row,
+			// never gates it; senders outside the follow graph remain visible.
+			_, followed := followedSet[p.SenderID]
 			peers = append(peers, TrustBreakdownPeer{
 				Pubkey:      p.SenderID,
-				Friend:      friend,
+				Friend:      followed,
 				TrustP:      p.TrustP,
 				TrustU:      p.TrustU,
 				ReportedR:   p.Reported.R,
@@ -1037,16 +1002,16 @@ func (r *Rating) handleTrustBreakdown(ctx context.Context, req TrustBreakdownReq
 	return TrustBreakdownResponse{Tags: out}, nil
 }
 
-// handleFriendTrustOf is the own-profile radar's read: how the peers
-// this node honors (accepted friends whose trust shares passed
-// IngestBulk's gatekeeping) report trusting self, per tag. The tag set
-// comes from the data itself — every tag any ingested peer reported
-// self under — so the radar's axes are what friends actually talk
-// about, never an assumed list. Reads through a fresh Rehydrate, not
-// the live engine: the persisted peer matrix is the full record of
-// what was ingested, and the cold-path shape means a revoked
-// friendship's cleanup (or a test seeding rows after Provision)
-// reflects on the very next read.
+// handleFriendTrustOf is the own-profile radar's read: how peers whose
+// public trust shares passed IngestBulk's gatekeeping report trusting
+// self, per tag. The name is retained for API compatibility; no follow
+// relationship is required for admission. The tag set comes from the data
+// itself — every tag any ingested peer reported self under — so the
+// radar's axes are what peers actually talk about, never an assumed list.
+// Reads through a fresh Rehydrate, not the live engine: the persisted peer
+// matrix is the full record of what was ingested, and the cold-path shape
+// means direct-trust changes (or a test seeding rows after Provision)
+// reflect on the very next read.
 func (r *Rating) handleFriendTrustOf(ctx context.Context, req struct{}) (FriendTrustOfResponse, error) {
 	st := r.snapshot()
 	if st.wotStore == nil {
@@ -1253,9 +1218,8 @@ func containsTag(tags []string, tag string) bool {
 // the emitter side (flood-control ticket 01): an unknown-trust sender's
 // ratings/disputes are capped per EmissionWindow before they ever reach
 // Save, so unbounded storage growth from a stranger costs them headroom,
-// not every subscriber. Trust-shares don't need this gate — they're
-// inherently friend-scoped by gift-wrap addressing and the
-// accepted-friend check in ingestTrustShare.
+// not every subscriber. Public trust-shares have their own budget and
+// signed-authorship, quarantine, and IngestBulk admission checks below.
 func (r *Rating) Subscriptions() []module.Subscription {
 	subs := []module.Subscription{
 		{
@@ -1274,11 +1238,8 @@ func (r *Rating) Subscriptions() []module.Subscription {
 		},
 		{
 			Name: "trust-shares",
-			Filter: func(ctx module.Context) nostr.Filter {
-				return nostr.Filter{
-					Kinds: []int{nostr.KindGiftWrap},
-					Tags:  nostr.TagMap{"p": []string{ctx.Identity.Pubkey()}},
-				}
+			Filter: func(module.Context) nostr.Filter {
+				return nostr.Filter{Kinds: []int{KindTrustShare}}
 			},
 			Handle: r.ingestTrustShare,
 		},
@@ -1286,88 +1247,43 @@ func (r *Rating) Subscriptions() []module.Subscription {
 	return append(subs, r.endorsements()...)
 }
 
-// ingestTrustShare unwraps a gift-wrapped trust-share, verifies the sender
-// is someone whose judgment this node opted into — an accepted friend
-// (ADR 0009's "friend-scoped privacy") or a followed node (ADR 0028: a
-// kind-3 follow is a public, revocable opt-in to whose judgment reaches
-// you, and follows are the graph real accounts actually have; friendship
-// alone starved the WoT beyond the direct circle) — and feeds the payload
-// into this node's peer matrix. A stranger's broadcast is not honored
-// regardless of what wot.WoTEngine's own IngestBulk gatekeeping would
-// separately decide. Any other module's sealed content sharing
-// this same outer kind+p-tag filter is excluded by rumor.Kind, exactly
-// like the friendship module's own gift-wrap subscription does.
-//
-// Known, growing cost of that shared-filter pattern: every gift-wrapped
-// event addressed to this node is now NIP-44 decrypted once per
-// Sealer-using module subscribed to it (friendship's own gift-wrap
-// subscription included), with every module but the right one discarding
-// the result after Open — the discriminator runs on rumor.Kind, which is
-// only knowable after paying the decrypt cost, not before it. Harmless at
-// two modules; worth a shared engine-level gift-wrap dispatch (decrypt
-// once, route by rumor.Kind) if a third one makes the cost real, rather
-// than solved narrowly here.
+// ingestTrustShare admits a public trust-share by signed authorship, emission
+// budget, quarantine status, and the WoT engine's own sender threshold. A
+// follow is deliberately not an admission requirement: relationship
+// status does not vouch for an entire evidence vector. Unknown
+// senders get the normal bounded welcome allowance, while IngestBulk's existing
+// threshold keeps their testimony from entering the peer matrix prematurely.
 func (r *Rating) ingestTrustShare(ctx module.Context, evt *nostr.Event) error {
-	rumor, err := ctx.Seal.Open(*evt)
-	if err != nil {
-		ctx.Log.Error("failed to open a gift wrap addressed to us", "error", err)
-		return err
-	}
-	if rumor.Kind != KindTrustShare {
+	if evt.Kind != KindTrustShare {
 		return nil
 	}
-
 	st := r.snapshot()
-	if st.friendship == nil && st.follows == nil {
-		return nil
+	if evt.PubKey == st.self {
+		return nil // own evidence is already in selfVector, never peer testimony
 	}
-	if !r.trustedShareSender(ctx, st, rumor.PubKey) {
-		return nil // neither friend nor followee; their broadcast is not honored
+	if st.emission != nil {
+		score, _, known := st.engine.GetOpinion("", evt.PubKey)
+		if !st.emission.Allow(evt.PubKey, evt.Kind, network.ClassifyTrust(score, known), network.EmissionBudgetTrustShare) {
+			return nil
+		}
 	}
-	if st.vouchingFrozen(ctx, rumor.PubKey) {
+	if st.vouchingFrozen(ctx, evt.PubKey) {
 		return nil // ADR 0041: a quarantined key's testimony stops accruing, its history stays
 	}
 
 	var w wireTrustShare
-	if err := json.Unmarshal([]byte(rumor.Content), &w); err != nil {
+	if err := json.Unmarshal([]byte(evt.Content), &w); err != nil {
 		ctx.Log.Error("malformed trust-share event", "error", err)
 		return nil
 	}
-	if !st.engine.IngestBulk(rumor.PubKey, w.Updates) {
+	if !st.engine.IngestBulk(evt.PubKey, w.Updates) {
 		return nil // wot.WoTEngine's own gatekeeping declined the sender
 	}
-	if err := st.wotStore.BatchSavePeerRatings(ctx, rumor.PubKey, w.Updates); err != nil {
-		return fmt.Errorf("rating: persist trust share from %s: %w", rumor.PubKey, err)
+	if err := st.wotStore.BatchSavePeerRatings(ctx, evt.PubKey, w.Updates); err != nil {
+		return fmt.Errorf("rating: persist trust share from %s: %w", evt.PubKey, err)
 	}
 	st.engine.RecalculateScores()
 	return nil
-}
-
-// trustedShareSender decides whose trust-share broadcasts this node
-// honors: accepted friends (ADR 0009) and nodes on this node's own
-// follow list (ADR 0028). The follow leg checks SELF's list, not the
-// sender's: the receiver is the party opting into whose judgment
-// reaches it, and the sender's matching rule (share to my followers)
-// keeps the halves aligned — a share only ever crosses follow edges
-// pointing at its sender. Repository failures on one leg simply fall
-// through to the other; a store with neither repository never reaches
-// this function (the nil gate upstream).
-func (r *Rating) trustedShareSender(ctx context.Context, st state, sender string) bool {
-	if st.friendship != nil {
-		if f, err := st.friendship.Get(ctx, sender); err == nil && f.Status == repository.FriendshipAccepted {
-			return true
-		}
-	}
-	if st.follows != nil {
-		if list, err := st.follows.List(ctx, st.self); err == nil {
-			for _, followed := range list {
-				if followed == sender {
-					return true
-				}
-			}
-		}
-	}
-	return false
 }
 
 // ingestRating ingests a foreign rating row from the wire. Beyond the

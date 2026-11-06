@@ -38,9 +38,8 @@ func TestFriendAgreements_SplitBadgeSeparatesConflictFromSilence(t *testing.T) {
 	guy := newUser(t, net)
 	dave := newUser(t, net)
 
-	befriend(t, self, fay)
-	befriend(t, self, guy)
-
+	follow(t, self, fay)
+	follow(t, self, guy)
 	var debate, silence, pileOn post.CreateResponse
 	dave.handle(t, "post", "create", post.CreateRequest{Content: "debate", Tags: []string{"golang"}}, &debate)
 	dave.handle(t, "post", "create", post.CreateRequest{Content: "silence", Tags: []string{"golang"}}, &silence)
@@ -94,9 +93,8 @@ func TestFriendAgreements_DependenceDiscountMakesClonesCountOnce(t *testing.T) {
 	guy := newUser(t, net)
 	dave := newUser(t, net)
 
-	befriend(t, self, fay)
-	befriend(t, self, guy)
-
+	follow(t, self, fay)
+	follow(t, self, guy)
 	// Eight co-rated seed posts, always the same side: the pair is a
 	// clone pair. (n=9 with the target below, c=0 -> weight 2/11.)
 	for _, seed := range []string{"s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8"} {
@@ -140,9 +138,8 @@ func TestFriendAgreements_UsualDissenterGetsNamed(t *testing.T) {
 	hera := newUser(t, net)
 	dave := newUser(t, net)
 
-	befriend(t, self, guy)
-	befriend(t, self, hera)
-
+	follow(t, self, guy)
+	follow(t, self, hera)
 	// Guy usually disagrees with self: 8 co-rated posts, 7 conflicts.
 	// Hera co-rated nothing before — below the floor, she is no one's
 	// usual anything.

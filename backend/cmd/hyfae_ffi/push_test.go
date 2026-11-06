@@ -88,7 +88,7 @@ func TestSinkNotifier_ForwardsOwnNotificationsWithEventShape(t *testing.T) {
 	// the module/type and a {for, payload} object — never a bare value,
 	// which the Dart side's EngineEvent.fromJson cannot parse.
 	if err := s.Notify(context.Background(), module.Notification{
-		Module: "friendship", Type: "friendship.request.received", For: id.Signer.Pubkey(),
+		Module: "dm", Type: "dm.message.received", For: id.Signer.Pubkey(),
 		Payload: struct {
 			Peer string `json:"peer"`
 		}{Peer: "peer-pubkey"},
@@ -105,8 +105,8 @@ func TestSinkNotifier_ForwardsOwnNotificationsWithEventShape(t *testing.T) {
 	if evt.Type != "notification" {
 		t.Fatalf("event type = %q, want notification", evt.Type)
 	}
-	if evt.Module != "friendship" || evt.Operation != "friendship.request.received" {
-		t.Fatalf("module/operation = %q/%q, want friendship/friendship.request.received", evt.Module, evt.Operation)
+	if evt.Module != "dm" || evt.Operation != "dm.message.received" {
+		t.Fatalf("module/operation = %q/%q, want dm/dm.message.received", evt.Module, evt.Operation)
 	}
 	if evt.RequestID != 0 {
 		t.Fatalf("notification carried requestId %d, want 0 (request/response waiters filter on it)", evt.RequestID)
@@ -330,7 +330,7 @@ func TestSinkNotifier_PersistsOwnNotificationsForTheCenter(t *testing.T) {
 	// Ours: stored (unread), forwarded, and stored exactly once across a
 	// wire echo.
 	ours := module.Notification{
-		Module: "friendship", Type: "friendship.request.received", For: id.Signer.Pubkey(),
+		Module: "dm", Type: "dm.message.received", For: id.Signer.Pubkey(),
 		Payload: struct {
 			Peer string `json:"peer"`
 		}{Peer: "peer-pubkey"},
@@ -348,8 +348,8 @@ func TestSinkNotifier_PersistsOwnNotificationsForTheCenter(t *testing.T) {
 	if len(rows) != 1 {
 		t.Fatalf("stored rows = %d, want 1 (the echo must dedupe through the content id)", len(rows))
 	}
-	if rows[0].Module != "friendship" || rows[0].Type != "friendship.request.received" || rows[0].Payload == "" {
-		t.Fatalf("stored row = %+v, want friendship/friendship.request.received with a payload", rows[0])
+	if rows[0].Module != "dm" || rows[0].Type != "dm.message.received" || rows[0].Payload == "" {
+		t.Fatalf("stored row = %+v, want dm/dm.message.received with a payload", rows[0])
 	}
 	// The stored payload is the module's own inner shape — NOT the {for,
 	// payload} wrapper the forwarded event carries. notification.list

@@ -18,7 +18,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	post "nod3zer0/hyfae-v2/backend/pkg/v3/modules/post"
 	rating "nod3zer0/hyfae-v2/backend/pkg/v3/modules/rating"
-	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 )
@@ -26,13 +26,18 @@ import (
 // user bundles one identity's engine and store — both post and rating
 // modules registered, since rating a post needs the post module to have
 // created (and locally indexed) it first.
+type testNetwork interface {
+	Publish(context.Context, nostr.Event) error
+	Register(*engine.Engine)
+}
+
 type user struct {
 	id     *identity.Identity
 	store  *sqlstore.SQLStore
 	engine *engine.Engine
 }
 
-func newUser(t *testing.T, net *enginetest.FakeNetwork) *user {
+func newUser(t *testing.T, net testNetwork) *user {
 	t.Helper()
 	return newUserModules(t, net, map[string]module.ModuleInfo{
 		"post":   (&post.Post{}).HyfaeModule(),
@@ -44,7 +49,7 @@ func newUser(t *testing.T, net *enginetest.FakeNetwork) *user {
 // whose subject needs a module the standard newUser does not boot — the
 // quarantine tests need moderation, whose predicate rating consults as a
 // sibling seam.
-func newUserModules(t *testing.T, net *enginetest.FakeNetwork, mods map[string]module.ModuleInfo) *user {
+func newUserModules(t *testing.T, net testNetwork, mods map[string]module.ModuleInfo) *user {
 	t.Helper()
 	id, err := identity.Generate()
 	if err != nil {
@@ -68,42 +73,6 @@ func newUserModules(t *testing.T, net *enginetest.FakeNetwork, mods map[string]m
 	net.Register(e)
 
 	return &user{id: id, store: store, engine: e}
-}
-
-// befriend seeds an accepted friendship on both sides directly, bypassing
-// the friendship module's own request/accept protocol — irrelevant to
-// what these propagation tests are proving.
-func befriend(t *testing.T, a, b *user) {
-	t.Helper()
-	if err := a.store.Friendship().Upsert(context.Background(), repository.Friendship{
-		PeerPubkey: b.pubkey(), Direction: repository.FriendshipOutgoing, Status: repository.FriendshipAccepted, UpdatedAt: 1,
-	}); err != nil {
-		t.Fatalf("seed friendship: %v", err)
-	}
-	if err := b.store.Friendship().Upsert(context.Background(), repository.Friendship{
-		PeerPubkey: a.pubkey(), Direction: repository.FriendshipIncoming, Status: repository.FriendshipAccepted, UpdatedAt: 1,
-	}); err != nil {
-		t.Fatalf("seed friendship: %v", err)
-	}
-}
-
-// followOnBothStores seeds "follower follows followed" into BOTH stores
-// directly, bypassing the follow module's kind-3 protocol (not
-// registered on these engines at all). Both halves mirror production:
-// each node's store ends up holding the published lists of everyone it
-// hears from, so the sender's ListFollowers leg and the receiver's
-// own-list leg each find the edge where a real follow put it. (The
-// endorsements tests' follow() seeds the follower's own store only —
-// the endorsement gate needs only that half.)
-func followOnBothStores(t *testing.T, follower, followed *user) {
-	t.Helper()
-	ctx := context.Background()
-	if err := follower.store.Follows().ReplaceAll(ctx, follower.pubkey(), []string{followed.pubkey()}, 1); err != nil {
-		t.Fatalf("seed follow edge (receiver): %v", err)
-	}
-	if err := followed.store.Follows().ReplaceAll(ctx, follower.pubkey(), []string{followed.pubkey()}, 1); err != nil {
-		t.Fatalf("seed follow edge (sender): %v", err)
-	}
 }
 
 // withShortDebounce shortens rating.TrustShareDebounce for the duration of
@@ -559,7 +528,6 @@ func TestRating_PropagatesAFriendsQualityRatingToAnUnratedPerson(t *testing.T) {
 	alice := newUser(t, net)
 	bob := newUser(t, net)
 	carol := newUser(t, net)
-	befriend(t, alice, bob)
 
 	var created post.CreateResponse
 	carol.handle(t, "post", "create", post.CreateRequest{Content: "hi", Tags: []string{"golang"}}, &created)
@@ -592,7 +560,6 @@ func TestRating_PropagatedTrustSurvivesRestart(t *testing.T) {
 	alice := newUser(t, net)
 	bob := newUser(t, net)
 	carol := newUser(t, net)
-	befriend(t, alice, bob)
 
 	var created post.CreateResponse
 	carol.handle(t, "post", "create", post.CreateRequest{Content: "hi", Tags: []string{"golang"}}, &created)
@@ -620,82 +587,130 @@ func TestRating_PropagatedTrustSurvivesRestart(t *testing.T) {
 	}
 }
 
-func TestRating_SignalsFromNonFriendsDoNotPropagate(t *testing.T) {
+func TestRating_TrustSharesArePublicSignedEventsAndPropagateWithoutFollows(t *testing.T) {
 	withShortDebounce(t)
-	net := &enginetest.FakeNetwork{}
+	net := enginetest.NewRecordingNet()
 	alice := newUser(t, net)
 	bob := newUser(t, net)
 	carol := newUser(t, net)
-	// alice and bob are deliberately NOT friends.
 
-	var created post.CreateResponse
-	carol.handle(t, "post", "create", post.CreateRequest{Content: "hi", Tags: []string{"golang"}}, &created)
-	bob.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "golang", Person: alice.pubkey(), Score: 0.8}, nil)
-
-	alice.handle(t, "rating", "rate", rating.RateRequest{PostID: created.Note.ID, Quality: 0.9}, nil)
+	alice.handle(t, "rating", "rate", rating.RateRequest{PostID: carolPost(t, carol), Quality: 0.9}, nil)
 	time.Sleep(5 * rating.TrustShareDebounce)
-
-	var trust rating.TrustResponse
-	bob.handle(t, "rating", "trust", rating.TrustRequest{Tag: "golang", Person: carol.pubkey()}, &trust)
-	if trust.Found {
-		t.Fatalf("bob's trust in carol = %+v, want not found — alice is not bob's friend, so her signal must not propagate", trust)
+	shares := net.OfKind(rating.KindTrustShare)
+	if len(shares) != 1 {
+		t.Fatalf("published trust-shares = %d, want 1", len(shares))
 	}
-}
+	share := shares[0]
+	if share.Kind != rating.KindTrustShare || share.PubKey != alice.pubkey() ||
+		share.Content == "" || len(share.Tags) != 0 {
+		t.Fatalf("wire event = %+v, want a plain public kind-8803 event with no recipient tags", share)
+	}
+	if ok, err := share.CheckSignature(); err != nil || !ok {
+		t.Fatalf("public trust-share signature: ok=%v err=%v", ok, err)
+	}
 
-// TestRating_PropagatesATrustedFollowingsBroadcast proves the ADR 0028
-// follow leg: with no friendship anywhere in the world, a broadcast
-// crosses the public follow edge that points at its sender — bob follows
-// alice, so alice's judgment reaches bob, the same opt-in bob already
-// used for alice's posts.
-func TestRating_PropagatesATrustedFollowingsBroadcast(t *testing.T) {
-	withShortDebounce(t)
-	net := &enginetest.FakeNetwork{}
-	alice := newUser(t, net)
-	bob := newUser(t, net)
-	carol := newUser(t, net)
-	followOnBothStores(t, bob, alice) // bob follows alice; nobody is anyone's friend
-
-	var created post.CreateResponse
-	carol.handle(t, "post", "create", post.CreateRequest{Content: "hi", Tags: []string{"golang"}}, &created)
+	// Bob neither follows nor has any other relationship with alice. His
+	// explicit trust in her judgment, not a relationship gate, admits it.
 	bob.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "golang", Person: alice.pubkey(), Score: 0.8}, nil)
-
-	alice.handle(t, "rating", "rate", rating.RateRequest{PostID: created.Note.ID, Quality: 0.9}, nil)
-	time.Sleep(5 * rating.TrustShareDebounce)
-
+	bob.engine.DeliverEvent(&share)
 	var trust rating.TrustResponse
 	bob.handle(t, "rating", "trust", rating.TrustRequest{Tag: "golang", Person: carol.pubkey()}, &trust)
 	if !trust.Found || trust.Score <= 0 {
-		t.Fatalf("bob's trust in carol after followed alice's broadcast = %+v, want a positive propagated score", trust)
+		t.Fatalf("trust after public non-followed share = %+v, want positive propagated trust", trust)
 	}
 }
 
-// TestRating_FollowingDoesNotOpenTheWrongDirection proves the follow leg
-// is consented in exactly one direction: alice follows bob, which opens
-// bob's judgment toward alice — bob receiving alice's broadcast would
-// mean the follow edge was read backwards.
-func TestRating_FollowingDoesNotOpenTheWrongDirection(t *testing.T) {
-	withShortDebounce(t)
-	net := &enginetest.FakeNetwork{}
-	alice := newUser(t, net)
-	bob := newUser(t, net)
-	carol := newUser(t, net)
-	followOnBothStores(t, alice, bob) // alice follows bob: alice opted into bob, not the reverse
-
+func carolPost(t *testing.T, author *user) string {
+	t.Helper()
 	var created post.CreateResponse
-	carol.handle(t, "post", "create", post.CreateRequest{Content: "hi", Tags: []string{"golang"}}, &created)
-	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "golang", Person: alice.pubkey(), Score: 0.8}, nil)
+	author.handle(t, "post", "create", post.CreateRequest{Content: "public trust-share", Tags: []string{"golang"}}, &created)
+	return created.Note.ID
+}
 
-	// alice broadcasts (her recipients: her followers — nobody). bob
-	// deliberately trusts alice's judgment, which must be irrelevant:
-	// trust in someone's judgment is not consent to receive their gossip.
-	bob.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "golang", Person: alice.pubkey(), Score: 0.9}, nil)
-	alice.handle(t, "rating", "rate", rating.RateRequest{PostID: created.Note.ID, Quality: 0.9}, nil)
-	time.Sleep(5 * rating.TrustShareDebounce)
+func signedTrustShare(t *testing.T, sender *user, updates map[string]wot.BulkUpdate) nostr.Event {
+	t.Helper()
+	content, err := json.Marshal(map[string]any{"updates": updates})
+	if err != nil {
+		t.Fatalf("marshal trust-share: %v", err)
+	}
+	evt := nostr.Event{
+		PubKey:    sender.pubkey(),
+		Kind:      rating.KindTrustShare,
+		Content:   string(content),
+		CreatedAt: nostr.Now(),
+	}
+	if err := sender.id.Signer.Sign(&evt); err != nil {
+		t.Fatalf("sign trust-share: %v", err)
+	}
+	return evt
+}
 
-	var trust rating.TrustResponse
-	bob.handle(t, "rating", "trust", rating.TrustRequest{Tag: "golang", Person: carol.pubkey()}, &trust)
-	if trust.Found {
-		t.Fatalf("bob's trust in carol = %+v, want not found — alice follows bob, which opens bob→alice only", trust)
+func deliverTrustShare(receiver *user, evt nostr.Event) {
+	receiver.engine.DeliverEvent(&evt)
+}
+
+func TestRating_IgnoresOwnPublicTrustShareEcho(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	self := newUser(t, net)
+	target := newUser(t, net)
+
+	deliverTrustShare(self, signedTrustShare(t, self, map[string]wot.BulkUpdate{
+		"golang": {target.pubkey(): {R: 9}},
+	}))
+
+	matrix, err := self.store.WoT().LoadPeerMatrix(context.Background())
+	if err != nil {
+		t.Fatalf("LoadPeerMatrix: %v", err)
+	}
+	if len(matrix) != 0 {
+		t.Fatalf("own public echo entered peer matrix: %+v", matrix)
+	}
+}
+
+func TestRating_UnknownPublicShareGetsAllowanceButNotPeerMatrixAdmission(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	sender := newUser(t, net)
+	receiver := newUser(t, net)
+	target := newUser(t, net)
+
+	deliverTrustShare(receiver, signedTrustShare(t, sender, map[string]wot.BulkUpdate{
+		"golang": {target.pubkey(): {R: 9}},
+	}))
+
+	matrix, err := receiver.store.WoT().LoadPeerMatrix(context.Background())
+	if err != nil {
+		t.Fatalf("LoadPeerMatrix: %v", err)
+	}
+	if len(matrix) != 0 {
+		t.Fatalf("unknown sender's testimony entered peer matrix: %+v", matrix)
+	}
+}
+
+func TestRating_IncomingPublicSharesUseTrustShareBudget(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	sender := newUser(t, net)
+	receiver := newUser(t, net)
+	target := newUser(t, net)
+
+	// Strong enough for IngestBulk, below ClassifyTrust's trusted line: the
+	// sender receives the bounded unknown allowance rather than no cap.
+	receiver.handle(t, "rating", "setTrust", rating.SetTrustRequest{
+		Person: sender.pubkey(), Score: 0.6,
+	}, nil)
+	for i := 1; i <= network.EmissionBudgetTrustShare+1; i++ {
+		deliverTrustShare(receiver, signedTrustShare(t, sender, map[string]wot.BulkUpdate{
+			"golang": {target.pubkey(): {R: float64(i)}},
+		}))
+	}
+
+	matrix, err := receiver.store.WoT().LoadPeerMatrix(context.Background())
+	if err != nil {
+		t.Fatalf("LoadPeerMatrix: %v", err)
+	}
+	got := matrix["golang"][sender.pubkey()][target.pubkey()].R
+	if got != network.EmissionBudgetTrustShare {
+		t.Fatalf("last admitted evidence R = %v, want %d (event %d must be dropped)",
+			got, network.EmissionBudgetTrustShare, network.EmissionBudgetTrustShare+1)
 	}
 }
 
@@ -706,8 +721,6 @@ func TestRating_DoesNotRelayAFriendsPropagatedOpinionsFurther(t *testing.T) {
 	bob := newUser(t, net)
 	carol := newUser(t, net)
 	dave := newUser(t, net)
-	befriend(t, alice, bob)
-	befriend(t, bob, carol)
 	// carol is NOT alice's friend — nothing alice says should ever reach
 	// carol, whether directly or relayed through bob.
 
@@ -745,7 +758,6 @@ func TestRating_PropagatedTrustReflectsOnlyQualityNeverAgreement(t *testing.T) {
 	alice := newUser(t, net)
 	bob := newUser(t, net)
 	carol := newUser(t, net)
-	befriend(t, alice, bob)
 
 	var created post.CreateResponse
 	carol.handle(t, "post", "create", post.CreateRequest{Content: "hi", Tags: []string{"golang"}}, &created)
@@ -795,8 +807,10 @@ func TestRating_FriendAgreementsShowsRealValuesOrderedByTrustNeverBlended(t *tes
 		t.Fatalf("friendAgreements before befriending anyone = %+v, want empty (neither alice nor bob is self's friend)", got.Agreements)
 	}
 
-	befriend(t, self, alice)
-	befriend(t, self, bob)
+	if err := self.store.Follows().ReplaceAll(context.Background(), self.pubkey(),
+		[]string{alice.pubkey(), bob.pubkey()}, 1); err != nil {
+		t.Fatalf("seed follows: %v", err)
+	}
 	self.handle(t, "rating", "friendAgreements", rating.FriendAgreementsRequest{PostID: created.Note.ID}, &got)
 	if len(got.Agreements) != 2 {
 		t.Fatalf("friendAgreements = %+v, want exactly 2 (alice and bob)", got.Agreements)
@@ -1054,7 +1068,6 @@ func TestRating_TrustBreakdownDecomposesTheFusedScore(t *testing.T) {
 	alice := newUser(t, net)
 	bob := newUser(t, net)
 	carol := newUser(t, net)
-	befriend(t, alice, bob)
 
 	var created post.CreateResponse
 	carol.handle(t, "post", "create", post.CreateRequest{Content: "hi", Tags: []string{"golang"}}, &created)
@@ -1080,8 +1093,8 @@ func TestRating_TrustBreakdownDecomposesTheFusedScore(t *testing.T) {
 	// rating landed as {R: 0.9, W: 0.1} (no decay — same instant), and
 	// the discount the engine folded between them.
 	row := tag.Peers[0]
-	if row.Pubkey != alice.pubkey() || !row.Friend {
-		t.Fatalf("peer row = %+v, want alice's pubkey marked friend", row)
+	if row.Pubkey != alice.pubkey() || row.Friend {
+		t.Fatalf("peer row = %+v, want alice's pubkey with no followed relationship", row)
 	}
 	trustEv := wot.FromLean(0.8, wot.OverrideMass)
 	_, _, trustU := trustEv.Opinion()
@@ -1160,9 +1173,6 @@ func TestRating_FriendTrustOfAggregatesPeerReports(t *testing.T) {
 	self := newUser(t, net)
 	friend1 := newUser(t, net)
 	friend2 := newUser(t, net)
-
-	befriend(t, friend1, self)
-	befriend(t, friend2, self)
 
 	// The real flow's precondition, mirroring the propagation tests:
 	// IngestBulk's gatekeeping only writes a sender's rows when self

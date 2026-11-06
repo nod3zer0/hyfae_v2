@@ -32,7 +32,7 @@ func TestOverseer_KillRebuildResume(t *testing.T) {
 	// real loop the overseer edits code first; here the same binary
 	// stands in for the rebuilt one.)
 	bin := filepath.Join(t.TempDir(), "hyfsim")
-	build := exec.Command("go", "build", "-o", bin, "./cmd/hyfsim")
+	build := exec.Command("go", "build", "-tags", "sqlite_fts5", "-o", bin, "./cmd/hyfsim")
 	build.Dir = "../.."
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build CLI: %v\n%s", err, out)
@@ -52,10 +52,19 @@ func TestOverseer_KillRebuildResume(t *testing.T) {
 	}
 
 	proc := exec.Command(bin, "run", cfgPath, "--rundir", runDir)
-	proc.Stdout = &strings.Builder{}
+	procOutput := &strings.Builder{}
+	proc.Stdout = procOutput
+	proc.Stderr = procOutput
 	if err := proc.Start(); err != nil {
 		t.Fatalf("start subprocess: %v", err)
 	}
+	defer func() {
+		if proc.ProcessState == nil {
+			_ = proc.Process.Kill()
+			_ = proc.Wait()
+		}
+		t.Logf("hyfsim subprocess output:\n%s", procOutput)
+	}()
 
 	// Let the run get a few turns in, then kill it without warning.
 	waitFor(t, "turns before the kill", func() bool {

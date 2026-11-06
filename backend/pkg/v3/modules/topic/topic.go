@@ -144,7 +144,7 @@ var (
 // Provision pulls the host's NetworkView and ConnectionManager from the
 // sibling relayhost pseudo-module. The WoT store is captured when one is
 // configured — trust weights are re-read from it on every candidates
-// call, never cached, so a revoked friendship takes effect immediately.
+// call, never cached, so a direct-trust change takes effect immediately.
 func (t *Topic) Provision(ctx module.Context) error {
 	anyMod, err := ctx.Module(HostID)
 	if err != nil {

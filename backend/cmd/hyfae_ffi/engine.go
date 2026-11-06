@@ -600,21 +600,22 @@ func InitEngine(configJSON string) error {
 	pumpMu.Unlock()
 	standPump(pumpGenClaimed, done, e, netConn, e.SubscriptionFilters(), id.Signer.Pubkey(), netFollows, store, netPumpMarks)
 
+	// The same pin set is what this node advertises (relays-as-trackers
+	// ticket 01): every peer's list is ingested into nodeRelays and ours
+	// lets a peer learn where our own notes live. Refresh that local list
+	// BEFORE the pump listener below. Listeners run in registration order,
+	// and replanning against the previous self-list would immediately
+	// re-subscribe to a just-removed relay; those fresh subscriptions then
+	// outrank handleRemove's disconnect and leave a permanent ghost.
+	wireOwnRelayList(relayMod, rendezvousMod)
 	// Ticket 35's live-replan half: when a user pin lands (relay.add) or
 	// dies (relay.remove), tear this cycle's pump down and stand it up
-	// again — the fresh Subscribe consults PinnedRelays() (the
-	// ConnectionManager fallback's new union), so the new relay carries
-	// the standing subscription this session, not after the next restart.
-	// Events observed between the old subscription's cancel and the new
-	// one's dial are simply missed, the same gap a relay outage leaves.
-	relayMod.OnPinsChanged(func() { replanNetPump() })
-	// ... and the same pin set is what this node advertises (relays-as-
-	// trackers ticket 01): until now the kind-10002 flow was one-way —
-	// every peer's list was ingested into nodeRelays and ours never
-	// existed, so no peer could learn where our own notes live. The
-	// debounce, the dedupe and the revocation rule all live in the module
-	// (rendezvous/relaylist_publish.go); this is the one listener.
-	wireOwnRelayList(relayMod, rendezvousMod)
+	// again — the fresh Subscribe consults PinnedRelays() and the refreshed
+	// self-list, so the new relay carries the standing subscription this
+	// session, not after the next restart. Events observed between the old
+	// subscription's cancel and the new one's dial are simply missed, the
+	// same gap a relay outage leaves.
+	relayMod.OnPinsChanged(replanNetPump)
 	wireCoordinationTelemetry(rendezvousMod, netState, store)
 	// The pump's follow hook: the posts sub's authors set is read at
 	// subscribe time, so a follow change has to re-plan it — the same
@@ -1046,7 +1047,7 @@ func runRetentionPass(e *v3engine.Engine, tags []string) {
 //
 // Notes arrive as verbatim signed bytes (Note.Raw), so unmarshaling back
 // into a nostr.Event preserves the signature a module handler like
-// friendship's gift-wrap opener verifies. Dedup is by note id before
+// the DM gift-wrap opener verifies. Dedup is by note id before
 // delivery: module stores are idempotent (Save is insert-or-ignore
 // everywhere), but Notify is not, and the same note arriving on two
 // relays would otherwise fire the same notification twice.
