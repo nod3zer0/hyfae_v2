@@ -706,6 +706,7 @@
   "wikiCurrentTrailing": "aktuální",
   "wikiFetchGhostNode": "Stáhnout",
   "wikiCompareRevisionsTitle": "Porovnat revize",
+  "wikiResolveBasisContested": "Zdroje, kterým důvěřujete, se neshodují mezi těmito dvěma revizemi",
   "wikiDiffCount": "{count, plural, one{{count} rozdíl} few{{count} rozdíly} many{{count} rozdílů} other{{count} rozdílů}}",
   "wikiUseThisResolution": "Použít toto řešení",
   "wikiDiffKeepLabel": "Ponechat {label}",

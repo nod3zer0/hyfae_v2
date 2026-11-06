@@ -452,6 +452,7 @@ class WikiArticleState {
     this.loading = true,
     this.error,
     this.resolveBasis = '',
+    this.contestedWith,
     this.changedSinceRead = false,
     this.lastReadRevisionId = '',
   });
@@ -468,6 +469,11 @@ class WikiArticleState {
   /// when a pin chose the selection, no revision resolved, or the
   /// resolve op failed — never a fabricated basis.
   final String resolveBasis;
+
+  /// The complete rival revision carried by a contested resolution, not an
+  /// id that would require a second fetch. Null for every other basis and
+  /// for the rare contested response that has no alternate to compare.
+  final WikiRevision? contestedWith;
 
   /// True when the resolved revision differs from the one this reader
   /// last read — the changed-since-last-read badge. False when never
@@ -497,12 +503,15 @@ class WikiArticleState {
 
   int get authorCount => revisions.map((r) => r.authorPubkey).toSet().length;
 
+  static const Object _contestedWithUnset = Object();
+
   WikiArticleState copyWith({
     List<WikiRevision>? revisions,
     int? selectedIndex,
     bool? loading,
     String? error,
     String? resolveBasis,
+    Object? contestedWith = _contestedWithUnset,
     bool? changedSinceRead,
     String? lastReadRevisionId,
   }) {
@@ -512,6 +521,9 @@ class WikiArticleState {
       loading: loading ?? this.loading,
       error: error,
       resolveBasis: resolveBasis ?? this.resolveBasis,
+      contestedWith: contestedWith == _contestedWithUnset
+          ? this.contestedWith
+          : contestedWith as WikiRevision?,
       changedSinceRead: changedSinceRead ?? this.changedSinceRead,
       lastReadRevisionId: lastReadRevisionId ?? this.lastReadRevisionId,
     );
@@ -583,6 +595,7 @@ class WikiArticleController extends Notifier<WikiArticleState> {
         }
       }
       String basis = '';
+      WikiRevision? contestedWith;
       bool changedSinceRead = false;
       String lastReadRevisionId = '';
       if (!pinnedWon && revisions.isNotEmpty) {
@@ -608,6 +621,11 @@ class WikiArticleController extends Notifier<WikiArticleState> {
               .indexWhere((WikiRevision r) => r.id == resolvedId);
           if (resolvedIndex >= 0) index = resolvedIndex;
           basis = resolved['basis']?.toString() ?? '';
+          final Map<String, Object?>? rival =
+              (resolved['contestedWith'] as Map?)?.cast<String, Object?>();
+          if (rival != null) {
+            contestedWith = WikiRevision.fromWire(rival);
+          }
           changedSinceRead = resolved['changedSinceRead'] as bool? ?? false;
           lastReadRevisionId =
               resolved['lastReadRevisionId']?.toString() ?? '';
@@ -621,6 +639,7 @@ class WikiArticleController extends Notifier<WikiArticleState> {
           selectedIndex: index,
           loading: false,
           resolveBasis: basis,
+          contestedWith: contestedWith,
           changedSinceRead: changedSinceRead,
           lastReadRevisionId: lastReadRevisionId);
     } on Exception catch (e) {

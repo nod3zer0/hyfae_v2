@@ -3903,6 +3903,10 @@
   "@wikiResolveBasisNewest": {
     "description": "Caption on the article reader when the resolution fell back to the newest revision, nobody having endorsed anything (fact-checks ticket 09)."
   },
+  "wikiResolveBasisContested": "Sources you trust disagree between these two revisions",
+  "@wikiResolveBasisContested": {
+    "description": "Caption and comparison entry on the article reader when the trusted sources support different revisions (fact-checks ticket 10)."
+  },
   "wikiMuteTooltip": "Mute this article",
   "@wikiMuteTooltip": {
     "description": "Tooltip of the article reader's mute button, opening the two-switch sheet (fact-checks ticket 09)."

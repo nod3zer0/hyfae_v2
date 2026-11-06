@@ -361,12 +361,12 @@ class _ArticleStatsRow extends ConsumerWidget {
     // — the gap ticket 04 recorded when it hardcoded these to 0. Falls
     // back to 0/0 while the DAG loads or the revision isn't in it yet.
     final WikiDagState dag = ref.watch(wikiDagProvider(article));
+    final WikiArticleState articleState = ref.watch(
+      wikiArticleProvider(article),
+    );
     final String? basisCaption = selected == null
         ? null
-        : basisCaptionFor(
-            l10n,
-            ref.watch(wikiArticleProvider(article)).resolveBasis,
-          );
+        : basisCaptionFor(l10n, articleState.resolveBasis);
     final WikiDagNode? node = selected == null
         ? null
         : dag.nodes
@@ -453,7 +453,12 @@ class _ArticleStatsRow extends ConsumerWidget {
           // when the resolution itself chose the view — a pinned
           // choice is the reader's own statement, not the graph's.
           if (basisCaption != null)
-            Text(basisCaption, style: HyfaeText.caption),
+            articleState.resolveBasis == 'contested'
+                ? _ContestedBasisBadge(
+                    selected: selected!,
+                    contestedWith: articleState.contestedWith,
+                  )
+                : Text(basisCaption, style: HyfaeText.caption),
         ],
       ),
     );
@@ -468,6 +473,8 @@ class _ArticleStatsRow extends ConsumerWidget {
         return l10n.wikiResolveBasisTrusted;
       case 'global-endorsement':
         return l10n.wikiResolveBasisGlobal;
+      case 'contested':
+        return l10n.wikiResolveBasisContested;
       case 'newest':
         return l10n.wikiResolveBasisNewest;
       default:
@@ -993,6 +1000,82 @@ class _VerdictButton extends StatelessWidget {
             SizedBox(width: HyfaeTokens.space1),
             Text(label, style: HyfaeText.label.copyWith(color: color)),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A contested resolution is evidence about two revisions, not an error or a
+/// fabricated winner. The rival arrives complete in resolveCurrent, so the
+/// comparison needs no second lookup. With no rival, the caption remains
+/// visible but deliberately inert.
+class _ContestedBasisBadge extends StatelessWidget {
+  const _ContestedBasisBadge({
+    required this.selected,
+    required this.contestedWith,
+  });
+
+  final WikiRevision selected;
+  final WikiRevision? contestedWith;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final bool canDiff =
+        contestedWith != null && contestedWith!.id != selected.id;
+    return Padding(
+      padding: const EdgeInsets.only(top: HyfaeTokens.space2),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(HyfaeTokens.radiusSm),
+        onTap: canDiff
+            ? () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => WikiDiffScreen(
+                    primaryLabel: l10n.wikiCurrentLabel(
+                      selected.authorNickname,
+                    ),
+                    primaryContent: selected.content,
+                    alternateLabel: contestedWith!.authorNickname,
+                    alternateContent: contestedWith!.content,
+                  ),
+                ),
+              )
+            : null,
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(
+            horizontal: HyfaeTokens.space3,
+            vertical: HyfaeTokens.space2,
+          ),
+          decoration: BoxDecoration(
+            color: HyfaeTokens.amberDim,
+            borderRadius: BorderRadius.circular(HyfaeTokens.radiusSm),
+            border: Border.all(color: HyfaeTokens.amber, width: 0.5),
+          ),
+          child: Row(
+            children: <Widget>[
+              const Icon(
+                Icons.compare_arrows_outlined,
+                size: 14,
+                color: HyfaeTokens.amber,
+              ),
+              SizedBox(width: HyfaeTokens.space2),
+              Expanded(
+                child: Text(
+                  l10n.wikiResolveBasisContested,
+                  style: HyfaeText.caption.copyWith(
+                    color: HyfaeTokens.textSecondary,
+                  ),
+                ),
+              ),
+              if (canDiff)
+                Text(
+                  l10n.wikiCompareRevisionsTitle,
+                  style: HyfaeText.caption.copyWith(color: HyfaeTokens.accent),
+                ),
+            ],
+          ),
         ),
       ),
     );

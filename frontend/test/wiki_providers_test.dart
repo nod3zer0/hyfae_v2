@@ -410,6 +410,51 @@ void main() {
       expect(state.lastReadRevision?.id, 'rev-1');
     });
 
+    test('a contested resolve carries the complete rival revision', () async {
+      final engine = MockHyfaeEngine(responses: {
+        'wiki.listRevisions': {
+          'revisions': <Object?>[
+            _revisionJson('rev-1', createdAt: 1770000000),
+            _revisionJson('rev-2', createdAt: 1770000100),
+          ],
+        },
+        'wiki.resolveCurrent': {
+          'revision': _revisionJson('rev-2', createdAt: 1770000100),
+          'basis': 'contested',
+          'contestedWith': _revisionJson(
+            'rev-1',
+            content: 'the account trusted sources also support',
+            createdAt: 1770000000,
+          ),
+        },
+      });
+      final container =
+          ProviderContainer(overrides: [engineProvider.overrideWithValue(engine)]);
+      addTearDown(container.dispose);
+
+      final loaded = Completer<void>();
+      container.listen<WikiArticleState>(wikiArticleProvider(article), (prev, next) {
+        if (!loaded.isCompleted && !next.loading) loaded.complete();
+      });
+      container.read(wikiArticleProvider(article));
+      await loaded.future.timeout(const Duration(seconds: 2));
+
+      final WikiArticleState state = container.read(wikiArticleProvider(article));
+      expect(state.selected?.id, 'rev-2');
+      expect(state.resolveBasis, 'contested');
+      expect(state.contestedWith?.id, 'rev-1');
+      expect(
+        state.contestedWith?.content,
+        'the account trusted sources also support',
+        reason: 'the badge can diff immediately, without another lookup',
+      );
+      expect(
+        state.copyWith(contestedWith: null).contestedWith,
+        isNull,
+        reason: 'a later non-contested resolution must clear the old rival',
+      );
+    });
+
     test('a failed resolveCurrent degrades honestly to newest', () async {
       // resolveCurrent is unmapped on the mock engine, so the query
       // throws — the fail-open contract: newest as the view, and the
