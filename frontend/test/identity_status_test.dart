@@ -458,7 +458,7 @@ void main() {
   });
 
   group('a flagged profile stays a profile', () {
-    testWidgets('the warning is above the connect verbs, not instead of them', (
+    testWidgets('the warning is above the follow action, not instead of it', (
       WidgetTester tester,
     ) async {
       await pumpLocalizedApp(
@@ -494,7 +494,8 @@ void main() {
       // And the page still reads as a person you can act on. Flagged is not
       // deleted, and the difference is only visible if the rest of the profile
       // is still here.
-      expect(find.text(l10n.profileSendFriendRequest), findsOneWidget);
+      expect(find.text(l10n.commonFollow), findsOneWidget);
+      expect(find.text('Send Friend Request'), findsNothing);
       expect(find.text(l10n.profileFollowsSection), findsNothing);
     });
   });

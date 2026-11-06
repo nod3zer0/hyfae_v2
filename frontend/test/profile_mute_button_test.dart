@@ -67,10 +67,11 @@ void main() {
         responses: baseResponses(),
       );
 
-      // The body's first rows are the connect verbs now; the mute row
-      // no longer sits under them.
+      // The body's first row is the follow verb; the mute row sits in
+      // the actions sheet instead.
       expect(find.text('Mute'), findsNothing);
-      expect(find.text('Send Friend Request'), findsOneWidget);
+      expect(find.text('Follow'), findsOneWidget);
+      expect(find.text('Send Friend Request'), findsNothing);
 
       await openActionsSheet(tester);
       expect(find.text('Mute'), findsOneWidget);

@@ -15,7 +15,6 @@ import 'localized_app_harness.dart';
 NetworkGraphPerson _person(
   String name, {
   bool followed = false,
-  String friend = '',
   Map<String, double> trustTags = const <String, double>{},
 }) {
   return NetworkGraphPerson(
@@ -23,7 +22,6 @@ NetworkGraphPerson _person(
     name: name,
     followed: followed,
     follower: false,
-    friend: friend,
     trust: 0,
     trustFound: false,
     trustTags: trustTags,
@@ -82,7 +80,9 @@ void main() {
     await pumpLocalizedApp(
       tester,
       Scaffold(
-        body: NetworkExpertiseMatrix(people: <NetworkGraphPerson>[_person('dee')]),
+        body: NetworkExpertiseMatrix(
+          people: <NetworkGraphPerson>[_person('dee')],
+        ),
       ),
     );
     await tester.pumpAndSettle();

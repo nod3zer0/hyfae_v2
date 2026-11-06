@@ -17,7 +17,6 @@ class NetworkGraphPerson {
     required this.name,
     required this.followed,
     required this.follower,
-    required this.friend,
     required this.trust,
     required this.trustFound,
     required this.trustTags,
@@ -29,10 +28,6 @@ class NetworkGraphPerson {
   final String name;
   final bool followed;
   final bool follower;
-
-  /// Friendship status string ("accepted", "pending", ...) or "" when
-  /// no friendship record exists.
-  final String friend;
 
   /// Overall (""-tag) trust score. [trustFound] distinguishes "no
   /// trust stated" from "trust stated as zero" — an absent trust is
@@ -80,7 +75,12 @@ class NetworkGraphRelay {
   /// noise ("wss://" and trailing slash stay off the chip).
   String get host {
     String h = url;
-    for (final String scheme in <String>['wss://', 'ws://', 'https://', 'http://']) {
+    for (final String scheme in <String>[
+      'wss://',
+      'ws://',
+      'https://',
+      'http://',
+    ]) {
       if (h.startsWith(scheme)) {
         h = h.substring(scheme.length);
         break;
@@ -107,7 +107,8 @@ class NetworkGraphSelfRelay {
   final String kind;
   final bool disabled;
 
-  String get host => NetworkGraphRelay(url: url, kind: kind, users: const <String>[]).host;
+  String get host =>
+      NetworkGraphRelay(url: url, kind: kind, users: const <String>[]).host;
 }
 
 /// The whole network map (network-map-v2 ticket 02): the people this
@@ -137,8 +138,8 @@ class NetworkGraph {
 /// fetch, refresh re-runs it — pull-to-refresh invalidates).
 final networkGraphProvider =
     NotifierProvider<NetworkGraphController, AsyncValue<NetworkGraph>>(
-  NetworkGraphController.new,
-);
+      NetworkGraphController.new,
+    );
 
 class NetworkGraphController extends Notifier<AsyncValue<NetworkGraph>> {
   @override
@@ -188,18 +189,19 @@ class NetworkGraphController extends Notifier<AsyncValue<NetworkGraph>> {
               }
             });
           }
-          people.add(NetworkGraphPerson(
-            pubkey: row['pubkey']?.toString() ?? '',
-            name: row['name']?.toString() ?? '',
-            followed: row['followed'] == true,
-            follower: row['follower'] == true,
-            friend: row['friend']?.toString() ?? '',
-            trust: (row['trust'] as num?)?.toDouble() ?? 0,
-            trustFound: row['trustFound'] == true,
-            trustTags: trustTags,
-            agreement: (row['agreement'] as num?)?.toDouble() ?? 0,
-            agreementFound: row['agreementFound'] == true,
-          ));
+          people.add(
+            NetworkGraphPerson(
+              pubkey: row['pubkey']?.toString() ?? '',
+              name: row['name']?.toString() ?? '',
+              followed: row['followed'] == true,
+              follower: row['follower'] == true,
+              trust: (row['trust'] as num?)?.toDouble() ?? 0,
+              trustFound: row['trustFound'] == true,
+              trustTags: trustTags,
+              agreement: (row['agreement'] as num?)?.toDouble() ?? 0,
+              agreementFound: row['agreementFound'] == true,
+            ),
+          );
         }
       }
     }
@@ -220,11 +222,13 @@ class NetworkGraphController extends Notifier<AsyncValue<NetworkGraph>> {
               }
             }
           }
-          relays.add(NetworkGraphRelay(
-            url: row['url']?.toString() ?? '',
-            kind: row['kind']?.toString() ?? 'both',
-            users: users,
-          ));
+          relays.add(
+            NetworkGraphRelay(
+              url: row['url']?.toString() ?? '',
+              kind: row['kind']?.toString() ?? 'both',
+              users: users,
+            ),
+          );
         }
       }
     }
@@ -235,11 +239,13 @@ class NetworkGraphController extends Notifier<AsyncValue<NetworkGraph>> {
       for (final dynamic raw in selfRelaysRaw) {
         if (raw is Map) {
           final Map<String, dynamic> row = Map<String, dynamic>.from(raw);
-          selfRelays.add(NetworkGraphSelfRelay(
-            url: row['url']?.toString() ?? '',
-            kind: row['kind']?.toString() ?? 'general',
-            disabled: row['disabled'] == true,
-          ));
+          selfRelays.add(
+            NetworkGraphSelfRelay(
+              url: row['url']?.toString() ?? '',
+              kind: row['kind']?.toString() ?? 'general',
+              disabled: row['disabled'] == true,
+            ),
+          );
         }
       }
     }

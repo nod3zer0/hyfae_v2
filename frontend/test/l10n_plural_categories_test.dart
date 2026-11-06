@@ -23,7 +23,7 @@ import 'package:frontend/l10n/generated/app_localizations.dart';
 /// The profile pass added a second question this seam had not asked: not
 /// *which* noun form a count selects, but whether the count appears at
 /// all. See the last two groups — a message can pluralize flawlessly into
-/// the string "# friends".
+/// the string "# peers".
 void main() {
   AppLocalizations cs() => lookupAppLocalizations(const Locale('cs'));
   AppLocalizations en() => lookupAppLocalizations(const Locale('en'));
@@ -53,10 +53,14 @@ void main() {
 
     test('en pluralizes the flagger count', () {
       final AppLocalizations l10n = en();
-      expect(l10n.postHiddenFlaggedAsSpam(1),
-          contains('flagged as spam by 1 person'));
-      expect(l10n.postHiddenFlaggedAsSpam(2),
-          contains('flagged as spam by 2 people'));
+      expect(
+        l10n.postHiddenFlaggedAsSpam(1),
+        contains('flagged as spam by 1 person'),
+      );
+      expect(
+        l10n.postHiddenFlaggedAsSpam(2),
+        contains('flagged as spam by 2 people'),
+      );
     });
   });
 
@@ -84,8 +88,8 @@ void main() {
   // had ever failed it: is the count printed?
   //
   // The trigger was an artifact, not an exception. The reputation tab's
-  // radar legend gained a localized caption — "3 friends" under each axis —
-  // and rendered literally "# friends", three times, with the number
+  // radar legend gained a localized caption — "3 peers" under each axis —
+  // and rendered literally "# peers", three times, with the number
   // missing. `gen-l10n` does not implement ICU's `#` placeholder inside a
   // plural clause; it emits the hash into the string as ordinary text.
   // Nothing downstream can notice: the message is non-empty, it has the
@@ -98,15 +102,15 @@ void main() {
   group('the count itself renders', () {
     test('en radar caption carries the figure in both categories', () {
       // Exact equality on purpose — see the group comment.
-      expect(en().radarAxisFriendCount(1), '1 friend');
-      expect(en().radarAxisFriendCount(3), '3 friends');
+      expect(en().radarAxisFriendCount(1), '1 peer');
+      expect(en().radarAxisFriendCount(3), '3 peers');
     });
 
-    test('cs radar caption carries the figure in all four categories', () {
+    test('cs radar caption carries the figure for integer plural categories', () {
       final AppLocalizations l10n = cs();
-      expect(l10n.radarAxisFriendCount(1), '1 přítel');
-      expect(l10n.radarAxisFriendCount(2), '2 přátelé');
-      expect(l10n.radarAxisFriendCount(5), '5 přátel');
+      expect(l10n.radarAxisFriendCount(1), '1 uzel');
+      expect(l10n.radarAxisFriendCount(2), '2 uzly');
+      expect(l10n.radarAxisFriendCount(5), '5 uzlů');
     });
 
     test('the expertise chip count carries the figure', () {
@@ -149,17 +153,27 @@ void main() {
       }
     }
 
-    expect(clauses, greaterThan(80),
-        reason: 'the ARBs moved somewhere unexpected; re-check what this '
-            'gate is actually walking before trusting a green result');
-    expect(violations, isEmpty,
-        reason: 'a plural clause uses `#` for its count. gen-l10n emits '
-            'the hash literally, so the UI shows "# friends" and the user '
-            'never learns the number. Write `{count}` — as ${clauses - violations.length} of '
-                '$clauses plural clauses in these files already do.');
+    expect(
+      clauses,
+      greaterThan(80),
+      reason:
+          'the ARBs moved somewhere unexpected; re-check what this '
+          'gate is actually walking before trusting a green result',
+    );
+    expect(
+      violations,
+      isEmpty,
+      reason:
+          'a plural clause uses `#` for its count. gen-l10n emits '
+          'the hash literally, so the UI shows "# friends" and the user '
+          'never learns the number. Write `{count}` — as ${clauses - violations.length} of '
+          '$clauses plural clauses in these files already do.',
+    );
     // Printed, not asserted: this is the number the reason above quotes.
     // ignore: avoid_print
-    print('plural clauses scanned for an unsubstituted `#`: $clauses '
-        '(violations: ${violations.length})');
+    print(
+      'plural clauses scanned for an unsubstituted `#`: $clauses '
+      '(violations: ${violations.length})',
+    );
   });
 }

@@ -45,66 +45,81 @@ class ExpertiseView {
 /// under a tag via setTrust (no rated post yet) still gets its spoke.
 final expertiseProvider = FutureProvider.autoDispose
     .family<List<ExpertiseView>, String>((ref, person) async {
-  final engine = ref.watch(engineProvider);
-  final List<RatingHistoryItem> items = await RatingService.history(
-    engine: engine,
-    person: person,
-  );
-  final Map<String, List<double>> byTag = <String, List<double>>{};
-  for (final RatingHistoryItem item in items) {
-    for (final String tag in item.tags) {
-      byTag.putIfAbsent(tag, () => <double>[]).add(item.quality);
-    }
-  }
+      final engine = ref.watch(engineProvider);
+      final List<RatingHistoryItem> items = await RatingService.history(
+        engine: engine,
+        person: person,
+      );
+      final Map<String, List<double>> byTag = <String, List<double>>{};
+      for (final RatingHistoryItem item in items) {
+        for (final String tag in item.tags) {
+          byTag.putIfAbsent(tag, () => <double>[]).add(item.quality);
+        }
+      }
 
-  // Viewer trust per tag: asked for the union of history tags and the
-  // author's post tags seen in history, so a setTrust-only tag still
-  // appears. The backend returns only found tags. Trust is an
-  // enrichment of the cloud, not its backbone — a failed fetch
-  // degrades to "no radar" rather than failing the whole section.
-  final List<String> tagSet = byTag.keys.toList()..sort();
-  Map<String, double> trust = const <String, double>{};
-  if (person.isNotEmpty) {
-    try {
-      trust = await RatingService.trustForPerson(
-        engine: engine, person: person, tags: tagSet);
-    } catch (_) {
-      trust = const <String, double>{};
-    }
-  }
+      // Viewer trust per tag: asked for the union of history tags and the
+      // author's post tags seen in history, so a setTrust-only tag still
+      // appears. The backend returns only found tags. Trust is an
+      // enrichment of the cloud, not its backbone — a failed fetch
+      // degrades to "no radar" rather than failing the whole section.
+      final List<String> tagSet = byTag.keys.toList()..sort();
+      Map<String, double> trust = const <String, double>{};
+      if (person.isNotEmpty) {
+        try {
+          trust = await RatingService.trustForPerson(
+            engine: engine,
+            person: person,
+            tags: tagSet,
+          );
+        } catch (_) {
+          trust = const <String, double>{};
+        }
+      }
 
-  final List<ExpertiseView> out = <ExpertiseView>[
-    for (final String tag in tagSet)
-      ExpertiseView(
-        tag: tag,
-        avgQuality:
-            (byTag[tag]!.fold<double>(0, (double a, double b) => a + b) /
-                byTag[tag]!.length),
-        count: byTag[tag]!.length,
-        trust: trust[tag],
-      ),
-  ]..sort((ExpertiseView a, ExpertiseView b) =>
-      a.count != b.count ? b.count.compareTo(a.count) : a.tag.compareTo(b.tag));
-  return out;
-});
+      final List<ExpertiseView> out =
+          <ExpertiseView>[
+            for (final String tag in tagSet)
+              ExpertiseView(
+                tag: tag,
+                avgQuality:
+                    (byTag[tag]!.fold<double>(
+                      0,
+                      (double a, double b) => a + b,
+                    ) /
+                    byTag[tag]!.length),
+                count: byTag[tag]!.length,
+                trust: trust[tag],
+              ),
+          ]..sort(
+            (ExpertiseView a, ExpertiseView b) => a.count != b.count
+                ? b.count.compareTo(a.count)
+                : a.tag.compareTo(b.tag),
+          );
+      return out;
+    });
 
 /// One axis of the own profile's radar (trust-surfacing ticket 01): a
-/// tag and how the accepted friends whose trust shares this node
-/// ingested report trusting the viewer.
+/// tag and how public peers whose trust shares this node admitted
+/// report trusting the viewer. The type keeps its legacy name for the
+/// retained wire compatibility surface.
 class FriendTrustView {
-  const FriendTrustView({required this.tag, required this.score, required this.peers});
+  const FriendTrustView({
+    required this.tag,
+    required this.score,
+    required this.peers,
+  });
 
   final String tag;
   final double score;
   final int peers;
 }
 
-/// The own-profile radar's data (rating.friendTrustOf): how friends
-/// trust *self* per tag. The user asked for exactly this — or nothing
-/// when no friend has shared trust containing self (the honest empty
-/// state, per their instruction not to fabricate one).
-final friendTrustProvider = FutureProvider.autoDispose<List<FriendTrustView>>(
-    (ref) async {
+/// The own-profile radar's data (rating.friendTrustOf): how admitted
+/// public peers trust *self* per tag. Empty means no peer has shared
+/// admitted trust containing self (the honest empty state).
+final friendTrustProvider = FutureProvider.autoDispose<List<FriendTrustView>>((
+  ref,
+) async {
   final rows = await RatingService.friendTrustOf(
     engine: ref.watch(engineProvider),
   );

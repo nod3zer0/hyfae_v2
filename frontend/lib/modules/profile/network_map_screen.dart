@@ -741,9 +741,8 @@ class _PersonNode extends StatelessWidget {
                 fontWeight: FontWeight.w500,
               ),
             ),
-            if (person.followed || person.follower || person.friend.isNotEmpty)
-              const SizedBox(height: 3),
-            if (person.followed || person.follower || person.friend.isNotEmpty)
+            if (person.followed || person.follower) const SizedBox(height: 3),
+            if (person.followed || person.follower)
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
@@ -758,12 +757,6 @@ class _PersonNode extends StatelessWidget {
                       Icons.arrow_back,
                       size: 9,
                       color: HyfaeColors.textDim,
-                    ),
-                  if (person.friend == 'accepted')
-                    const Icon(
-                      Icons.handshake_outlined,
-                      size: 9,
-                      color: HyfaeColors.amber,
                     ),
                 ],
               ),
@@ -945,14 +938,6 @@ class _NetworkMapLegendSheet extends StatelessWidget {
                 color: HyfaeColors.textDim,
               ),
               l10n.networkMapLegendFollowerRow,
-            ),
-            _row(
-              const Icon(
-                Icons.handshake_outlined,
-                size: 13,
-                color: HyfaeColors.amber,
-              ),
-              l10n.networkMapLegendFriendRow,
             ),
             // The two relay edge colours, as edge-width strokes.
             _row(

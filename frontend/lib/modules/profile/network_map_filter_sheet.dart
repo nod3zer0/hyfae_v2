@@ -31,8 +31,7 @@ class NetworkMapFilterSheet extends ConsumerStatefulWidget {
       _NetworkMapFilterSheetState();
 }
 
-class _NetworkMapFilterSheetState
-    extends ConsumerState<NetworkMapFilterSheet> {
+class _NetworkMapFilterSheetState extends ConsumerState<NetworkMapFilterSheet> {
   late NetworkMapFilter _draft;
 
   @override
@@ -49,8 +48,7 @@ class _NetworkMapFilterSheetState
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
-    final AsyncValue<NetworkGraph> graphAsync =
-        ref.watch(networkGraphProvider);
+    final AsyncValue<NetworkGraph> graphAsync = ref.watch(networkGraphProvider);
     final NetworkGraph? graph = graphAsync.value;
     final Set<String> tagUnion = graph == null
         ? const <String>{}
@@ -113,8 +111,10 @@ class _NetworkMapFilterSheetState
               ),
               SwitchListTile(
                 dense: true,
-                title: Text(l10n.networkMapFilterUntrusted,
-                    style: HyfaeText.bodySmall),
+                title: Text(
+                  l10n.networkMapFilterUntrusted,
+                  style: HyfaeText.bodySmall,
+                ),
                 value: _draft.includeUntrusted,
                 onChanged: (bool v) =>
                     _update(_draft.copyWith(includeUntrusted: v)),
@@ -153,8 +153,10 @@ class _NetworkMapFilterSheetState
               ),
               SwitchListTile(
                 dense: true,
-                title: Text(l10n.networkMapFilterUnrated,
-                    style: HyfaeText.bodySmall),
+                title: Text(
+                  l10n.networkMapFilterUnrated,
+                  style: HyfaeText.bodySmall,
+                ),
                 value: _draft.includeUnrated,
                 onChanged: (bool v) =>
                     _update(_draft.copyWith(includeUnrated: v)),
@@ -172,8 +174,7 @@ class _NetworkMapFilterSheetState
                         label: Text(tag),
                         selected: _draft.tags.contains(tag),
                         onSelected: (bool selected) {
-                          final Set<String> next =
-                              Set<String>.of(_draft.tags);
+                          final Set<String> next = Set<String>.of(_draft.tags);
                           selected ? next.add(tag) : next.remove(tag);
                           _update(_draft.copyWith(tags: next));
                         },
@@ -187,43 +188,43 @@ class _NetworkMapFilterSheetState
               _SectionLabel(l10n.networkMapFilterRelationship),
               SwitchListTile(
                 dense: true,
-                title:
-                    Text(l10n.networkMapFilterFollowed, style: HyfaeText.bodySmall),
+                title: Text(
+                  l10n.networkMapFilterFollowed,
+                  style: HyfaeText.bodySmall,
+                ),
                 value: _draft.followedOnly,
                 onChanged: (bool v) =>
                     _update(_draft.copyWith(followedOnly: v)),
               ),
               SwitchListTile(
                 dense: true,
-                title:
-                    Text(l10n.networkMapFilterFollower, style: HyfaeText.bodySmall),
+                title: Text(
+                  l10n.networkMapFilterFollower,
+                  style: HyfaeText.bodySmall,
+                ),
                 value: _draft.followerOnly,
                 onChanged: (bool v) =>
                     _update(_draft.copyWith(followerOnly: v)),
-              ),
-              SwitchListTile(
-                dense: true,
-                title:
-                    Text(l10n.networkMapFilterFriends, style: HyfaeText.bodySmall),
-                value: _draft.friendsOnly,
-                onChanged: (bool v) =>
-                    _update(_draft.copyWith(friendsOnly: v)),
               ),
 
               // -- Relay kinds ---------------------------------------------
               _SectionLabel(l10n.networkMapFilterRelayKinds),
               SwitchListTile(
                 dense: true,
-                title: Text(l10n.networkMapFilterInbox,
-                    style: HyfaeText.bodySmall),
+                title: Text(
+                  l10n.networkMapFilterInbox,
+                  style: HyfaeText.bodySmall,
+                ),
                 value: _draft.showInboxRelays,
                 onChanged: (bool v) =>
                     _update(_draft.copyWith(showInboxRelays: v)),
               ),
               SwitchListTile(
                 dense: true,
-                title: Text(l10n.networkMapFilterOutbox,
-                    style: HyfaeText.bodySmall),
+                title: Text(
+                  l10n.networkMapFilterOutbox,
+                  style: HyfaeText.bodySmall,
+                ),
                 value: _draft.showOutboxRelays,
                 onChanged: (bool v) =>
                     _update(_draft.copyWith(showOutboxRelays: v)),
@@ -235,15 +236,14 @@ class _NetworkMapFilterSheetState
               // with every change.
               Consumer(
                 builder: (BuildContext context, WidgetRef ref, _) {
-                  final NetworkMapFilter filter =
-                      ref.watch(networkMapFilterProvider);
-                  final NetworkGraph? full =
-                      graphAsync.value;
+                  final NetworkMapFilter filter = ref.watch(
+                    networkMapFilterProvider,
+                  );
+                  final NetworkGraph? full = graphAsync.value;
                   if (full == null) {
                     return const SizedBox.shrink();
                   }
-                  final int shown =
-                      filter.apply(full).people.length;
+                  final int shown = filter.apply(full).people.length;
                   return Text(
                     l10n.networkMapShowingCount(shown, full.people.length),
                     style: HyfaeText.caption,

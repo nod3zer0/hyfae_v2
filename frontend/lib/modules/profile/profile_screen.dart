@@ -17,7 +17,6 @@ import '../../shared/utils/npub.dart' as npub;
 import '../wot_history/wot_history_screen.dart';
 import '../../src/core/identity/identity_provider.dart';
 import '../../shared/engine_provider.dart';
-import '../friendship/friendship_provider.dart';
 import '../dm/dm_chat_screen.dart';
 import 'identity_state_section.dart';
 import 'network_map_screen.dart';
@@ -109,7 +108,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
           // under Follow, Report a full row under that): the severity
           // ladder sat at the TOP of the page while the verbs a viewer
           // actually came for waited below the fold. First screenful
-          // now: Follow, Send Friend Request; consequences: here.
+          // now: Follow; consequences: here.
           if (viewingOther)
             IconButton(
               icon: const Icon(Icons.more_vert),
@@ -522,8 +521,8 @@ class _PostsTab extends ConsumerWidget {
 
           // What this device knows about the key itself (key-custody ticket
           // 05): a self-signed compromise alarm, and any stated successor.
-          // Above the two connect verbs on purpose - it is a fact about the
-          // key those verbs act on, and a warning under a button it concerns
+          // Above the follow action on purpose - it is a fact about the
+          // key that action uses, and a warning under the button it concerns
           // is decoration.
           if (viewingOther) IdentityStateSection(authorPubkey: authorPubkey!),
 
@@ -532,22 +531,10 @@ class _PostsTab extends ConsumerWidget {
           // someone by pasted key, this covers the tapped-in case.
           if (viewingOther) _FollowAuthorButton(authorPubkey: authorPubkey!),
 
-          // Send Friend Request, directly under Follow: the two
-          // positive connect verbs are the profile's first-row actions
-          // (the user report that ordered this page — the friend
-          // request had sunk to the last row before the FAB clearance,
-          // BELOW the author's posts and shelf). Mute and report, the
-          // rare consequential verbs, moved to the AppBar kebab's
-          // sheet instead of sitting here as red rows: the first
-          // screenful is what the viewer can DO with the person, not
-          // what they can do against them.
-          if (viewingOther) _SendFriendRequestButton(targetPub: authorPubkey!),
-
           // The trusted person-label surface (ticket 02): what people
           // this viewer trusts say about this person. It now follows
-          // the two connect actions, which is its honest reading
-          // position: the verdicts of people you trust, after your own
-          // two verbs.
+          // the viewer's own follow action: the verdicts of people you
+          // trust, after the relationship you control directly.
           if (viewingOther) _PersonFlagsSection(authorPubkey: authorPubkey!),
 
           // The network map (only for local user): the restore of the
@@ -595,9 +582,6 @@ class _PostsTab extends ConsumerWidget {
               ),
             ),
           ],
-
-          // Pending friend requests (only for local user)
-          if (!viewingOther) const _PendingFriendRequests(),
 
           // Follows list (only for local user)
           if (!viewingOther) ...[
@@ -804,9 +788,6 @@ class _PostsTab extends ConsumerWidget {
               },
             ),
 
-          // (The friend-request row used to be wedged HERE, after the
-          // shelf, the last widget before this clearance — see the
-          // comment at the follow button for why it moved to the top.)
           const SizedBox(height: 80), // FAB clearance
         ],
       ),
@@ -1745,207 +1726,6 @@ class _AuthorPostsSection extends ConsumerWidget {
               ),
             ),
       ],
-    );
-  }
-}
-
-// ════════════════════════════════════════════════════════════════════════════
-// Pending Friend Requests
-// ════════════════════════════════════════════════════════════════════════════
-
-class _PendingFriendRequests extends ConsumerWidget {
-  const _PendingFriendRequests();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(friendshipProvider);
-    final pending = state.pendingIncoming;
-    final AppLocalizations l10n = AppLocalizations.of(context);
-
-    if (pending.isEmpty) return const SizedBox.shrink();
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-          child: Row(
-            children: [
-              const Icon(Icons.person_add, color: HyfaeColors.accent, size: 16),
-              const SizedBox(width: 8),
-              Text(
-                l10n.profileFriendRequests,
-                style: const TextStyle(
-                  color: HyfaeColors.accent,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-        ),
-        ListView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          itemCount: pending.length,
-          itemBuilder: (context, index) {
-            final request = pending[index];
-            // The npub spelling (kind-0-profiles ticket 03).
-            final shortPub = npub.shortPubkey(request.counterpartPub);
-
-            return Card(
-              color: HyfaeColors.surface,
-              margin: const EdgeInsets.only(bottom: 8),
-              child: ListTile(
-                // The tenth avatar, found by the scan rather than by looking
-                // (it is behind a pending-request list the harness does not
-                // shoot): a Material `CircleAvatar` carrying its OWN accent
-                // wash — `accent.withValues(alpha: 0.2)`, a 20% tint no token
-                // owns, beside the theme's own 12% `accentGlow` — drawing the
-                // very glyph `AvatarWidget` now draws for "no name known". A
-                // request row knows a pubkey, not a name, so the glyph is
-                // correct and only the dialect was wrong.
-                leading: AvatarWidget(radius: 20),
-                title: Text(
-                  shortPub,
-                  style: const TextStyle(color: HyfaeColors.text, fontSize: 14),
-                ),
-                subtitle: Text(
-                  l10n.profileWantsToBeFriends,
-                  style: const TextStyle(
-                    color: HyfaeColors.textDim,
-                    fontSize: 12,
-                  ),
-                ),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      icon: const Icon(
-                        Icons.check_circle,
-                        color: HyfaeColors.accent,
-                      ),
-                      onPressed: () async {
-                        await ref
-                            .read(friendshipProvider.notifier)
-                            .acceptRequest(request.counterpartPub);
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(l10n.profileFriendRequestAccepted),
-                            ),
-                          );
-                        }
-                      },
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.cancel, color: HyfaeColors.red),
-                      onPressed: () async {
-                        await ref
-                            .read(friendshipProvider.notifier)
-                            .rejectRequest(request.counterpartPub);
-                      },
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        ),
-      ],
-    );
-  }
-}
-
-// ════════════════════════════════════════════════════════════════════════════
-// Send Friend Request Button (shown on other users' profiles)
-// ════════════════════════════════════════════════════════════════════════════
-
-class _SendFriendRequestButton extends ConsumerWidget {
-  const _SendFriendRequestButton({required this.targetPub});
-
-  final String targetPub;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(friendshipProvider);
-    final existing = state.requests
-        .where((r) => r.counterpartPub == targetPub)
-        .toList();
-    final AppLocalizations l10n = AppLocalizations.of(context);
-
-    if (existing.isNotEmpty) {
-      final req = existing.first;
-      if (req.status == 'accepted') {
-        return Padding(
-          padding: const EdgeInsets.all(16),
-          child: Chip(
-            avatar: const Icon(
-              Icons.handshake,
-              color: HyfaeColors.accent,
-              size: 18,
-            ),
-            label: Text(
-              l10n.profileFriends,
-              style: const TextStyle(color: HyfaeColors.accent),
-            ),
-            backgroundColor: HyfaeColors.surface,
-          ),
-        );
-      }
-      return Padding(
-        padding: const EdgeInsets.all(16),
-        child: Chip(
-          // "Request Pending" is this relationship's only state readout, and
-          // the hourglass is the only thing that says pending rather than any
-          // other hourglass reason: words plus a glyph, both state markers,
-          // neither ornament. They shipped at the decoration tier — 2.20 on
-          // the very surface fill this chip sets — so the fact a user needs
-          // before tapping again was the faintest thing on the row.
-          avatar: const Icon(
-            Icons.hourglass_top,
-            color: HyfaeColors.textDim,
-            size: 18,
-          ),
-          label: Text(
-            l10n.profileRequestPending,
-            style: const TextStyle(color: HyfaeColors.textDim),
-          ),
-          backgroundColor: HyfaeColors.surface,
-        ),
-      );
-    }
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: OutlinedButton.icon(
-        icon: const Icon(Icons.handshake, size: 18),
-        label: Text(l10n.profileSendFriendRequest),
-        style: OutlinedButton.styleFrom(
-          foregroundColor: HyfaeColors.accent,
-          side: const BorderSide(color: HyfaeColors.accent),
-          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
-        ),
-        onPressed: () async {
-          try {
-            await ref.read(friendshipProvider.notifier).sendRequest(targetPub);
-            if (context.mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text(l10n.profileFriendRequestSent)),
-              );
-            }
-          } catch (e) {
-            if (context.mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(l10n.profileFriendRequestFailed(e.toString())),
-                ),
-              );
-            }
-          }
-        },
-      ),
     );
   }
 }

@@ -7,8 +7,10 @@ import '../../../shared/theme/hyfae_tokens.dart';
 import '../../trust/rating_service.dart';
 
 /// The friend-split badge's data for one post (rating.friendAgreements
-/// — subjective-logic ticket 09). autoDispose: the badge is read-context
-/// only, nothing here is worth caching across screens.
+/// — subjective-logic ticket 09). The operation name is a retained wire
+/// compatibility name; its rows are the people this reader follows.
+/// autoDispose: the badge is read-context only, nothing here is worth
+/// caching across screens.
 final friendSplitProvider = FutureProvider.autoDispose
     .family<FriendSplit?, String>((ref, postId) {
       return RatingService.friendSplit(
@@ -19,12 +21,12 @@ final friendSplitProvider = FutureProvider.autoDispose
 
 /// The friend-split badge under a post (subjective-logic ticket 09):
 /// one quiet line reporting THIS READER's own perception of conflict
-/// among their friends' real stated stances — split / consensus / thin
+/// among followed people's real stated stances — split / consensus / thin
 /// — plus, when the (self, rater) legs say so, the flavor line naming
 /// a usual dissenter on the reader's side.
 ///
 /// Placement is the thread view under the post card, deliberately not
-/// the rating sheet: surfacing "your friends think X" while the user
+/// the rating sheet: surfacing "people you follow think X" while the user
 /// is mid-rating would bias the very stance the badge reports on
 /// (anchoring). The ADR 0009 rule holds for the badge as for the list
 /// it explains: it aggregates the reader's perception, never predicts

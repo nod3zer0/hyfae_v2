@@ -48,7 +48,7 @@ class RatingHistoryItem {
 
 /// The friend-split badge's data (rating.friendAgreements' split
 /// field, subjective-logic ticket 09): the reader's own perception of
-/// conflict among their friends' real stated stances on one post —
+/// conflict among followed people's real stated stances on one post —
 /// fused with trust and the co-rating dependence discount — read as
 /// one of three states, plus the (self, rater) flavor line's material.
 /// Never a prediction of anyone's stance: ADR 0009's individually-
@@ -77,8 +77,8 @@ class FriendSplit {
 
   final String state;
 
-  /// Pubkeys of friends who usually DISAGREE with self but landed on
-  /// self's side here — the (self, rater) legs' flavor only, never
+  /// Pubkeys of followed people who usually DISAGREE with self but landed
+  /// on self's side here — the (self, rater) legs' flavor only, never
   /// weight. Named here means the copy may count them, not that the
   /// widget should resolve their profiles.
   final List<String> dissentersApproving;
@@ -97,7 +97,7 @@ class FriendSplit {
 class TrustBreakdownPeer {
   const TrustBreakdownPeer({
     required this.pubkey,
-    required this.friend,
+    required this.followed,
     required this.trustP,
     required this.trustU,
     required this.reportedR,
@@ -109,7 +109,9 @@ class TrustBreakdownPeer {
   factory TrustBreakdownPeer.fromJson(Map<String, Object?> json) {
     return TrustBreakdownPeer(
       pubkey: json['pubkey']?.toString() ?? '',
-      friend: json['friend'] == true,
+      // Legacy wire spelling; since friendship retirement this bit reports
+      // whether the local viewer follows the peer.
+      followed: json['friend'] == true,
       trustP: (json['trustP'] as num?)?.toDouble() ?? 0,
       trustU: (json['trustU'] as num?)?.toDouble() ?? 0,
       reportedR: (json['reportedR'] as num?)?.toDouble() ?? 0,
@@ -120,7 +122,7 @@ class TrustBreakdownPeer {
   }
 
   final String pubkey;
-  final bool friend;
+  final bool followed;
   final double trustP;
   final double trustU;
   final double reportedR;
@@ -305,8 +307,8 @@ class RatingService {
   }
 
   /// One radar axis of the own profile (rating.friendTrustOf,
-  /// trust-surfacing ticket 01): a tag and how the accepted friends
-  /// whose trust shares this node ingested report trusting self.
+  /// trust-surfacing ticket 01): a tag and how public peers whose
+  /// trust shares this node admitted report trusting self.
   static Future<List<({String tag, double score, int peers})>> friendTrustOf({
     required HyfaeEngine engine,
   }) async {

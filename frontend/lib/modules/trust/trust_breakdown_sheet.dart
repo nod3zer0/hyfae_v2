@@ -668,13 +668,13 @@ class _PeerNode extends ConsumerWidget {
                         overflow: TextOverflow.ellipsis,
                         style: HyfaeText.label,
                       ),
-                      if (peer.friend) ...<Widget>[
+                      if (peer.followed) ...<Widget>[
                         const SizedBox(height: 3),
                         Icon(
-                          Icons.handshake_outlined,
+                          Icons.arrow_outward,
                           size: 13,
-                          color: HyfaeColors.amber,
-                          semanticLabel: l10n.networkMapLegendFriendRow,
+                          color: HyfaeColors.textDim,
+                          semanticLabel: l10n.networkMapLegendFollowRow,
                         ),
                       ],
                       // The leg's INPUT numbers (ticket 09 finding 6):
@@ -850,12 +850,8 @@ class _TrustBreakdownLegendSheet extends StatelessWidget {
               l10n.trustBreakdownLegendOwnRow,
             ),
             _row(
-              Icon(
-                Icons.handshake_outlined,
-                size: 13,
-                color: HyfaeColors.amber,
-              ),
-              l10n.networkMapLegendFriendRow,
+              Icon(Icons.arrow_outward, size: 13, color: HyfaeColors.textDim),
+              l10n.networkMapLegendFollowRow,
             ),
             // The counting rule the node captions read from - one
             // sentence, no swatch needed (ticket 09 finding 6).

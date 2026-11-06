@@ -61,31 +61,45 @@ void main() {
       'consensus and thin', (WidgetTester tester) async {
     await tester.pumpWidget(harness(engineWith(state: 'split')));
     await tester.pumpAndSettle();
-    expect(find.text('Your friends disagree on this post'), findsOneWidget);
-    expect(find.text('Your friends lean one way on this post'), findsNothing);
-    expect(find.text('No one in your circle has rated this yet'), findsNothing);
+    expect(
+      find.text('People you follow disagree on this post'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('People you follow lean one way on this post'),
+      findsNothing,
+    );
+    expect(find.text('Nobody you follow has rated this yet'), findsNothing);
 
     await tester.pumpWidget(harness(engineWith(state: 'consensus')));
     await tester.pumpAndSettle();
-    expect(find.text('Your friends lean one way on this post'), findsOneWidget);
-    expect(find.text('Your friends disagree on this post'), findsNothing);
+    expect(
+      find.text('People you follow lean one way on this post'),
+      findsOneWidget,
+    );
+    expect(find.text('People you follow disagree on this post'), findsNothing);
 
     await tester.pumpWidget(harness(engineWith(state: 'thin')));
     await tester.pumpAndSettle();
-    expect(find.text('No one in your circle has rated this yet'),
-        findsOneWidget);
-    expect(find.text('Your friends lean one way on this post'), findsNothing);
+    expect(find.text('Nobody you follow has rated this yet'), findsOneWidget);
+    expect(
+      find.text('People you follow lean one way on this post'),
+      findsNothing,
+    );
   });
 
-  testWidgets('the usual-dissenter flavor line renders and pluralizes',
-      (WidgetTester tester) async {
+  testWidgets('the usual-dissenter flavor line renders and pluralizes', (
+    WidgetTester tester,
+  ) async {
     await tester.pumpWidget(
       harness(engineWith(state: 'consensus', dissenters: <String>['guy'])),
     );
     await tester.pumpAndSettle();
     expect(
-      find.text('One friend who usually disagrees with you agrees with you '
-          'here'),
+      find.text(
+        'One person you follow who usually disagrees with you agrees with you '
+        'here',
+      ),
       findsOneWidget,
     );
 
@@ -96,7 +110,9 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(
-      find.text('2 friends who usually disagree with you agree with you here'),
+      find.text(
+        '2 people you follow who usually disagree with you agree with you here',
+      ),
       findsOneWidget,
     );
 
@@ -106,39 +122,40 @@ void main() {
     expect(find.textContaining('usually disagree'), findsNothing);
   });
 
-  testWidgets('a response without a badge renders nothing',
-      (WidgetTester tester) async {
+  testWidgets('a response without a badge renders nothing', (
+    WidgetTester tester,
+  ) async {
     final MockHyfaeEngine engine = MockHyfaeEngine(
       responses: <String, Map<String, Object?>>{
-        'rating.friendAgreements': <String, Object?>{
-          'agreements': <Object?>[],
-        },
+        'rating.friendAgreements': <String, Object?>{'agreements': <Object?>[]},
       },
     );
     await tester.pumpWidget(harness(engine));
     await tester.pumpAndSettle();
-    expect(find.text('Your friends disagree on this post'), findsNothing);
-    expect(find.text('Your friends lean one way on this post'), findsNothing);
-    expect(find.text('No one in your circle has rated this yet'), findsNothing);
+    expect(find.text('People you follow disagree on this post'), findsNothing);
+    expect(
+      find.text('People you follow lean one way on this post'),
+      findsNothing,
+    );
+    expect(find.text('Nobody you follow has rated this yet'), findsNothing);
   });
 
   testWidgets('czech: the split line and the flavor line localize, with '
       'the few-plural form', (WidgetTester tester) async {
     await tester.pumpWidget(
       harness(
-        engineWith(
-          state: 'split',
-          dissenters: <String>['a', 'b', 'c'],
-        ),
+        engineWith(state: 'split', dissenters: <String>['a', 'b', 'c']),
         locale: const Locale('cs'),
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Tvoji přátelé se u tohoto příspěvku neshodnou'),
-        findsOneWidget);
+    expect(
+      find.text('Lidé, které sleduješ, se u tohoto příspěvku neshodnou'),
+      findsOneWidget,
+    );
     expect(
       find.text(
-        '3 přátelé, kteří se s tebou obvykle neshodnou, se tu s tebou '
+        '3 lidé, které sleduješ a kteří se s tebou obvykle neshodnou, se tu s tebou '
         'shodují',
       ),
       findsOneWidget,

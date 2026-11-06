@@ -364,21 +364,21 @@
       }
     }
   },
-  "friendSplitThin": "No one in your circle has rated this yet",
+  "friendSplitThin": "Nobody you follow has rated this yet",
   "@friendSplitThin": {
-    "description": "Friend-split badge line when no friend of the reader has rated this post: the badge's uncertainty is near-total. Copy reports silence as silence - never frames it as indifference."
+    "description": "Friend-split badge line when nobody the reader follows has rated this post: the badge's uncertainty is near-total. Copy reports silence as silence - never frames it as indifference. The key and operation name are retained wire compatibility names; this is follow-based data."
   },
-  "friendSplitConsensus": "Your friends lean one way on this post",
+  "friendSplitConsensus": "People you follow lean one way on this post",
   "@friendSplitConsensus": {
-    "description": "Friend-split badge line when the friends who rated this post land overwhelmingly on one side. Says lean, not agree unanimously: the fused opinion can still carry a minority horn."
+    "description": "Friend-split badge line when followed people who rated this post land overwhelmingly on one side. Says lean, not agree unanimously: the fused opinion can still carry a minority horn."
   },
-  "friendSplitSplit": "Your friends disagree on this post",
+  "friendSplitSplit": "People you follow disagree on this post",
   "@friendSplitSplit": {
-    "description": "Friend-split badge line when trusted friends' ratings of this post conflict - both horns of the fused opinion are substantial. Reports the reader's own perception of conflict among named friends in the agreements list beside it; never a prediction."
+    "description": "Friend-split badge line when followed people's ratings of this post conflict - both horns of the fused opinion are substantial. Reports the reader's own perception of conflict among named followed authors in the agreements list beside it; never a prediction."
   },
-  "friendSplitDissenterApproves": "{count, plural, =1{One friend who usually disagrees with you agrees with you here} other{{count} friends who usually disagree with you agree with you here}}",
+  "friendSplitDissenterApproves": "{count, plural, =1{One person you follow who usually disagrees with you agrees with you here} other{{count} people you follow who usually disagree with you agree with you here}}",
   "@friendSplitDissenterApproves": {
-    "description": "Second line of the friend-split badge, shown only when the reader rated this post and friends whose co-rating history with the reader is mostly disagreement landed on the reader's side this time. Display flavor only - the disagreement statistic never weighs evidence.",
+    "description": "Second line of the friend-split badge, shown only when the reader rated this post and followed people whose co-rating history with the reader is mostly disagreement landed on the reader's side this time. Display flavor only - the disagreement statistic never weighs evidence.",
     "placeholders": {
       "count": {
         "type": "int"
@@ -1736,10 +1736,6 @@
   "@networkMapFilterFollower": {
     "description": "Switch restricting the map to followers."
   },
-  "networkMapFilterFriends": "Only accepted friends",
-  "@networkMapFilterFriends": {
-    "description": "Switch restricting the map to accepted friendships (a pending request is not a friend yet)."
-  },
   "networkMapFilterRelayKinds": "Relay kinds",
   "@networkMapFilterRelayKinds": {
     "description": "Section label of the inbox/outbox switches in the map filter sheet."
@@ -1800,15 +1796,15 @@
   "@profileTrustInAuthorTitle": {
     "description": "Title of the trust-radar card on another user's profile."
   },
-  "profileTrustInAuthorSubtitle": "How much you trust them per tag, from your own ratings and your friends'' shared trust. No objective reputation is shown.",
+  "profileTrustInAuthorSubtitle": "How much you trust them per tag, from your own ratings and public peers'' shared trust. No objective reputation is shown.",
   "@profileTrustInAuthorSubtitle": {
     "description": "Subtitle of the trust-radar card on another user's profile."
   },
-  "profileFriendsTrustTitle": "How your friends trust you",
+  "profileFriendsTrustTitle": "How public peers trust you",
   "@profileFriendsTrustTitle": {
     "description": "Title of the trust-radar card on the own profile."
   },
-  "profileFriendsTrustSubtitle": "Averaged from the trust your friends shared with this node, per tag.",
+  "profileFriendsTrustSubtitle": "Averaged from public peers'' trust shares admitted by this node, per tag.",
   "@profileFriendsTrustSubtitle": {
     "description": "Subtitle of the trust-radar card on the own profile."
   },
@@ -1866,46 +1862,9 @@
   "@profileAskingNetwork": {
     "description": "Loading state shown after tapping profileAskNetwork, while the on-demand RequestProfile ask is still outstanding (ticket 21)."
   },
-  "profileFriendRequests": "Friend Requests",
-  "@profileFriendRequests": {
-    "description": "Section header above pending incoming friend requests."
-  },
-  "profileWantsToBeFriends": "wants to be friends",
-  "@profileWantsToBeFriends": {
-    "description": "Subtitle of a pending friend-request row."
-  },
-  "profileFriendRequestAccepted": "Friend request accepted!",
-  "@profileFriendRequestAccepted": {
-    "description": "Snack-bar after accepting a friend request."
-  },
-  "profileFriends": "Friends",
-  "@profileFriends": {
-    "description": "Chip shown for an already-friended user instead of the request button."
-  },
-  "profileRequestPending": "Request Pending",
-  "@profileRequestPending": {
-    "description": "Chip shown while a friend request is pending."
-  },
-  "profileSendFriendRequest": "Send Friend Request",
-  "@profileSendFriendRequest": {
-    "description": "Button sending a friend request to the viewed author."
-  },
   "profileMessageTooltip": "Message",
   "@profileMessageTooltip": {
     "description": "Tooltip of the chat icon on another user's profile, opening (or starting) a DM thread with them."
-  },
-  "profileFriendRequestSent": "Friend request sent!",
-  "@profileFriendRequestSent": {
-    "description": "Snack-bar after a friend request was sent."
-  },
-  "profileFriendRequestFailed": "Failed: {error}",
-  "@profileFriendRequestFailed": {
-    "description": "Snack-bar when sending a friend request failed.",
-    "placeholders": {
-      "error": {
-        "type": "String"
-      }
-    }
   },
   "profileRatingsLoadFailed": "Could not load your ratings for this author: {error}",
   "@profileRatingsLoadFailed": {
@@ -2002,7 +1961,7 @@
       }
     }
   },
-  "dmNoConversations": "No conversations yet.\nStart one from a profile or a friend request.",
+  "dmNoConversations": "No conversations yet.\nStart one from a profile.",
   "@dmNoConversations": {
     "description": "Empty state of the DM conversation list. Line 1 is the state, line 2 the way out."
   },
@@ -2256,18 +2215,6 @@
   "notificationsDmTitle": "direct message",
   "@notificationsDmTitle": {
     "description": "Notification row title for a received direct message."
-  },
-  "notificationsFriendRequest": "friend request",
-  "@notificationsFriendRequest": {
-    "description": "Notification row title for a received friend request."
-  },
-  "notificationsFriendRequestAccepted": "friend request accepted",
-  "@notificationsFriendRequestAccepted": {
-    "description": "Notification row title for an accepted friend request."
-  },
-  "notificationsFriendRequestRejected": "friend request rejected",
-  "@notificationsFriendRequestRejected": {
-    "description": "Notification row title for a rejected friend request."
   },
   "notificationsCommentOnYourPost": "comment on your post",
   "@notificationsCommentOnYourPost": {
@@ -4043,10 +3990,6 @@
   "@networkMapLegendFollowerRow": {
     "description": "Legend row next to the inward-arrow badge on a person node."
   },
-  "networkMapLegendFriendRow": "Friend (accepted request)",
-  "@networkMapLegendFriendRow": {
-    "description": "Legend row next to the handshake badge on a person node."
-  },
   "networkMapLegendInboxRow": "Inbox relay — they read from it",
   "@networkMapLegendInboxRow": {
     "description": "Legend row next to the amber edge sample, a relay someone advertises as their inbox."
@@ -4059,9 +4002,9 @@
   "@networkMapLegendDisabledRow": {
     "description": "Legend row next to the ghosted relay sample."
   },
-  "radarAxisFriendCount": "{count, plural, =1{{count} friend} other{{count} friends}}",
+  "radarAxisFriendCount": "{count, plural, =1{{count} peer} other{{count} peers}}",
   "@radarAxisFriendCount": {
-    "description": "Caption under one axis of the trust radar: how many friends' trust reports back that axis's average. Rendered inside a canvas painter, so it is passed in as text. Says \"friend\", the word the card above it uses, not a second noun for the same people.",
+    "description": "Caption under one axis of the trust radar: how many public peers' trust reports back that axis's average. Rendered inside a canvas painter, so it is passed in as text. The key retains its legacy name.",
     "placeholders": {
       "count": {
         "type": "int"

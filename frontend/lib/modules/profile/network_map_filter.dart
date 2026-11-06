@@ -26,7 +26,6 @@ class NetworkMapFilter {
     this.tags = const <String>{},
     this.followedOnly = false,
     this.followerOnly = false,
-    this.friendsOnly = false,
     this.showInboxRelays = true,
     this.showOutboxRelays = true,
   });
@@ -57,10 +56,6 @@ class NetworkMapFilter {
   final bool followedOnly;
   final bool followerOnly;
 
-  /// Accepted friendships only ("friend" can also be a pending
-  /// record — that is not a friend yet).
-  final bool friendsOnly;
-
   /// Relay-kind switches. A relay advertised as both roles passes if
   /// either switch is on; self's "general" relays always pass (a
   /// general relay is neither inbox nor outbox — hiding it answers a
@@ -70,8 +65,7 @@ class NetworkMapFilter {
 
   bool get trustActive => minTrust != null;
 
-  bool get agreementActive =>
-      minAgreement > -1 || maxAgreement < 1;
+  bool get agreementActive => minAgreement > -1 || maxAgreement < 1;
 
   bool get tagsActive => tags.isNotEmpty;
 
@@ -81,7 +75,6 @@ class NetworkMapFilter {
       tagsActive ||
       followedOnly ||
       followerOnly ||
-      friendsOnly ||
       !showInboxRelays ||
       !showOutboxRelays;
 
@@ -94,7 +87,6 @@ class NetworkMapFilter {
     Set<String>? tags,
     bool? followedOnly,
     bool? followerOnly,
-    bool? friendsOnly,
     bool? showInboxRelays,
     bool? showOutboxRelays,
   }) {
@@ -107,7 +99,6 @@ class NetworkMapFilter {
       tags: tags ?? this.tags,
       followedOnly: followedOnly ?? this.followedOnly,
       followerOnly: followerOnly ?? this.followerOnly,
-      friendsOnly: friendsOnly ?? this.friendsOnly,
       showInboxRelays: showInboxRelays ?? this.showInboxRelays,
       showOutboxRelays: showOutboxRelays ?? this.showOutboxRelays,
     );
@@ -125,20 +116,23 @@ class NetworkMapFilter {
       return graph;
     }
 
-    final List<NetworkGraphPerson> people =
-        graph.people.where(_personPasses).toList();
-    final Set<String> shownPubkeys =
-        people.map((NetworkGraphPerson p) => p.pubkey).toSet();
+    final List<NetworkGraphPerson> people = graph.people
+        .where(_personPasses)
+        .toList();
+    final Set<String> shownPubkeys = people
+        .map((NetworkGraphPerson p) => p.pubkey)
+        .toSet();
 
     final List<NetworkGraphRelay> relays = graph.relays
-        .where((NetworkGraphRelay relay) =>
-            _relayKindPasses(relay.kind) &&
-            relay.users.any((String u) => shownPubkeys.contains(u)))
+        .where(
+          (NetworkGraphRelay relay) =>
+              _relayKindPasses(relay.kind) &&
+              relay.users.any((String u) => shownPubkeys.contains(u)),
+        )
         .toList();
 
     final List<NetworkGraphSelfRelay> selfRelays = graph.selfRelays
-        .where(
-            (NetworkGraphSelfRelay relay) => _relayKindPasses(relay.kind))
+        .where((NetworkGraphSelfRelay relay) => _relayKindPasses(relay.kind))
         .toList();
 
     return NetworkGraph(
@@ -160,8 +154,7 @@ class NetworkMapFilter {
     if (agreementActive) {
       if (!p.agreementFound) {
         if (!includeUnrated) return false;
-      } else if (p.agreement < minAgreement ||
-          p.agreement > maxAgreement) {
+      } else if (p.agreement < minAgreement || p.agreement > maxAgreement) {
         return false;
       }
     }
@@ -170,7 +163,6 @@ class NetworkMapFilter {
     }
     if (followedOnly && !p.followed) return false;
     if (followerOnly && !p.follower) return false;
-    if (friendsOnly && p.friend != 'accepted') return false;
     return true;
   }
 
@@ -199,25 +191,23 @@ class NetworkMapFilter {
         setEquals(other.tags, tags) &&
         other.followedOnly == followedOnly &&
         other.followerOnly == followerOnly &&
-        other.friendsOnly == friendsOnly &&
         other.showInboxRelays == showInboxRelays &&
         other.showOutboxRelays == showOutboxRelays;
   }
 
   @override
   int get hashCode => Object.hash(
-        minTrust,
-        includeUntrusted,
-        minAgreement,
-        maxAgreement,
-        includeUnrated,
-        Object.hashAll(tags),
-        followedOnly,
-        followerOnly,
-        friendsOnly,
-        showInboxRelays,
-        showOutboxRelays,
-      );
+    minTrust,
+    includeUntrusted,
+    minAgreement,
+    maxAgreement,
+    includeUnrated,
+    Object.hashAll(tags),
+    followedOnly,
+    followerOnly,
+    showInboxRelays,
+    showOutboxRelays,
+  );
 }
 
 /// The map's filter state, the FeedFilterSheet controller shape: one
@@ -226,8 +216,8 @@ class NetworkMapFilter {
 /// moment's slice, not a preference.
 final networkMapFilterProvider =
     NotifierProvider<NetworkMapFilterController, NetworkMapFilter>(
-  NetworkMapFilterController.new,
-);
+      NetworkMapFilterController.new,
+    );
 
 class NetworkMapFilterController extends Notifier<NetworkMapFilter> {
   @override

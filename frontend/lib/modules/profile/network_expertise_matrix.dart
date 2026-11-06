@@ -51,19 +51,17 @@ class NetworkExpertiseMatrix extends StatelessWidget {
     final List<String> tags = tagSet.toList()..sort();
 
     // Rows: only people with at least one stated tag (a row of empty
-    // cells is absence squared), the closest ones first: accepted
-    // friends, then follows, then everyone else - alphabetical inside
-    // a tie. The friend word matches the map's friend badge's meaning.
+    // cells is absence squared), followed people first, then everyone
+    // else - alphabetical inside a tie.
     final List<NetworkGraphPerson> rows =
         people.where((NetworkGraphPerson p) => p.trustTags.isNotEmpty).toList()
           ..sort((NetworkGraphPerson a, NetworkGraphPerson b) {
-            int rank(NetworkGraphPerson p) => p.friend == 'accepted'
-                ? 0
-                : p.followed
-                ? 1
-                : 2;
-            final int r = rank(a).compareTo(rank(b));
-            return r != 0 ? r : a.label.compareTo(b.label);
+            final int followedOrder = (a.followed ? 0 : 1).compareTo(
+              b.followed ? 0 : 1,
+            );
+            return followedOrder != 0
+                ? followedOrder
+                : a.label.compareTo(b.label);
           });
 
     if (tags.isEmpty || rows.isEmpty) {

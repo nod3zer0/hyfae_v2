@@ -14,8 +14,8 @@ class _NotificationEngine implements HyfaeEngine {
   _NotificationEngine({
     Map<String, Object?> Function(String op)? onQuery,
     void Function(EngineRequest request)? onSend,
-  })  : _onQuery = onQuery,
-        _onSend = onSend;
+  }) : _onQuery = onQuery,
+       _onSend = onSend;
 
   final Map<String, Object?> Function(String op)? _onQuery;
   final void Function(EngineRequest request)? _onSend;
@@ -36,22 +36,27 @@ class _NotificationEngine implements HyfaeEngine {
   Future<int> send(EngineRequest request) async {
     _onSend?.call(request);
     if (request.module == BackendEndpoints.notificationModule) {
-      final payload = _onQuery?.call(request.operation) ??
+      final payload =
+          _onQuery?.call(request.operation) ??
           <String, Object?>{'items': <Object>[], 'unreadCount': 0};
-      _controller.add(EngineEvent(
-        type: 'result',
-        module: request.module,
-        operation: request.operation,
-        requestId: request.requestId,
-        payload: payload,
-      ));
+      _controller.add(
+        EngineEvent(
+          type: 'result',
+          module: request.module,
+          operation: request.operation,
+          requestId: request.requestId,
+          payload: payload,
+        ),
+      );
     } else {
-      _controller.add(EngineEvent(
-        type: 'ack',
-        module: request.module,
-        operation: request.operation,
-        requestId: request.requestId,
-      ));
+      _controller.add(
+        EngineEvent(
+          type: 'ack',
+          module: request.module,
+          operation: request.operation,
+          requestId: request.requestId,
+        ),
+      );
     }
     return 0;
   }
@@ -59,44 +64,45 @@ class _NotificationEngine implements HyfaeEngine {
 
 Future<void> _waitUntilLoaded(ProviderContainer container) async {
   final completer = Completer<void>();
-  container.listen<NotificationCenterState>(
-    notificationCenterProvider,
-    (prev, next) {
-      if (!next.loading && !completer.isCompleted) completer.complete();
-    },
-    fireImmediately: true,
-  );
+  container.listen<NotificationCenterState>(notificationCenterProvider, (
+    prev,
+    next,
+  ) {
+    if (!next.loading && !completer.isCompleted) completer.complete();
+  }, fireImmediately: true);
   await completer.future.timeout(const Duration(seconds: 2));
 }
 
 void main() {
   test('notificationCenterProvider maps items and the unread count', () async {
-    final engine = _NotificationEngine(onQuery: (op) {
-      if (op == BackendEndpoints.notificationList) {
-        return {
-          'items': [
-            {
-              'id': 'n1',
-              'module': 'comment',
-              'type': 'post.commented',
-              'payload': {'author': 'bob', 'excerpt': 'nice post'},
-              'createdAt': 300,
-              'read': false,
-            },
-            {
-              'id': 'n2',
-              'module': 'dm',
-              'type': 'dm.message.received',
-              'payload': {'from': 'carol', 'content': 'hi'},
-              'createdAt': 100,
-              'read': true,
-            },
-          ],
-          'unreadCount': 1,
-        };
-      }
-      return {'unreadCount': 0};
-    });
+    final engine = _NotificationEngine(
+      onQuery: (op) {
+        if (op == BackendEndpoints.notificationList) {
+          return {
+            'items': [
+              {
+                'id': 'n1',
+                'module': 'comment',
+                'type': 'post.commented',
+                'payload': {'author': 'bob', 'excerpt': 'nice post'},
+                'createdAt': 300,
+                'read': false,
+              },
+              {
+                'id': 'n2',
+                'module': 'dm',
+                'type': 'dm.message.received',
+                'payload': {'from': 'carol', 'content': 'hi'},
+                'createdAt': 100,
+                'read': true,
+              },
+            ],
+            'unreadCount': 1,
+          };
+        }
+        return {'unreadCount': 0};
+      },
+    );
 
     final container = ProviderContainer(
       overrides: [engineProvider.overrideWithValue(engine)],
@@ -113,55 +119,63 @@ void main() {
     expect(state.error, isNull);
   });
 
-  test('a legacy wrapped payload row still renders its inner payload', () async {
-    // Rows written before the stored-payload fix carry the live event's
-    // {for, payload} wrapper; the center must read the module's payload
-    // out of them so old rows don't render blank.
-    final engine = _NotificationEngine(onQuery: (op) {
-      if (op == BackendEndpoints.notificationList) {
-        return {
-          'items': <Object>[
-            {
-              'id': 'wrapped-row',
-              'module': 'dm',
-              'type': 'dm.message.received',
-              'payload': {
-                'for': 'some-pubkey',
-                'payload': {'from': 'carol', 'content': 'hi'},
-              },
-              'createdAt': 1,
-              'read': false,
-            },
-          ],
-          'unreadCount': 1,
-        };
-      }
-      return {'unreadCount': 0};
-    });
+  test(
+    'a legacy wrapped payload row still renders its inner payload',
+    () async {
+      // Rows written before the stored-payload fix carry the live event's
+      // {for, payload} wrapper; the center must read the module's payload
+      // out of them so old rows don't render blank.
+      final engine = _NotificationEngine(
+        onQuery: (op) {
+          if (op == BackendEndpoints.notificationList) {
+            return {
+              'items': <Object>[
+                {
+                  'id': 'wrapped-row',
+                  'module': 'dm',
+                  'type': 'dm.message.received',
+                  'payload': {
+                    'for': 'some-pubkey',
+                    'payload': {'from': 'carol', 'content': 'hi'},
+                  },
+                  'createdAt': 1,
+                  'read': false,
+                },
+              ],
+              'unreadCount': 1,
+            };
+          }
+          return {'unreadCount': 0};
+        },
+      );
 
-    final container = ProviderContainer(
-      overrides: [engineProvider.overrideWithValue(engine)],
-    );
-    addTearDown(container.dispose);
+      final container = ProviderContainer(
+        overrides: [engineProvider.overrideWithValue(engine)],
+      );
+      addTearDown(container.dispose);
 
-    await _waitUntilLoaded(container);
-    final payload = container.read(notificationCenterProvider).items.first.payload;
-    expect(payload['content'], 'hi');
-    expect(payload.containsKey('for'), isFalse);
-  });
+      await _waitUntilLoaded(container);
+      final payload = container
+          .read(notificationCenterProvider)
+          .items
+          .first
+          .payload;
+      expect(payload['content'], 'hi');
+      expect(payload.containsKey('for'), isFalse);
+    },
+  );
 
   test('a notification event from any module refreshes the center', () async {
     var listCalls = 0;
-    final engine = _NotificationEngine(onQuery: (op) {
-      if (op == BackendEndpoints.notificationList) {
-        listCalls++;
-        return {
-          'items': <Object>[],
-          'unreadCount': listCalls > 1 ? 1 : 0,
-        };
-      }
-      return {'unreadCount': 1};
-    });
+    final engine = _NotificationEngine(
+      onQuery: (op) {
+        if (op == BackendEndpoints.notificationList) {
+          listCalls++;
+          return {'items': <Object>[], 'unreadCount': listCalls > 1 ? 1 : 0};
+        }
+        return {'unreadCount': 1};
+      },
+    );
 
     final container = ProviderContainer(
       overrides: [engineProvider.overrideWithValue(engine)],
@@ -171,24 +185,26 @@ void main() {
     await _waitUntilLoaded(container);
     expect(container.read(notificationCenterProvider).unreadCount, 0);
 
-    // A friendship notification (not dm) must still refresh — the center
+    // A post notification (not dm) must still refresh — the center
     // is a parallel consumer of every module's events, not one module's.
-    engine.emitEvent(const EngineEvent(
-      type: 'notification',
-      module: 'friendship',
-      operation: 'friendship.request.received',
-      payload: <String, Object?>{},
-    ));
+    engine.emitEvent(
+      const EngineEvent(
+        type: 'notification',
+        module: 'post',
+        operation: 'post.commented',
+        payload: <String, Object?>{},
+      ),
+    );
 
     final completer = Completer<void>();
-    container.listen<NotificationCenterState>(
-      notificationCenterProvider,
-      (prev, next) {
-        if (next.unreadCount == 1 && !completer.isCompleted) {
-          completer.complete();
-        }
-      },
-    );
+    container.listen<NotificationCenterState>(notificationCenterProvider, (
+      prev,
+      next,
+    ) {
+      if (next.unreadCount == 1 && !completer.isCompleted) {
+        completer.complete();
+      }
+    });
     await completer.future.timeout(const Duration(seconds: 2));
     expect(listCalls, greaterThanOrEqualTo(2));
   });
@@ -217,7 +233,9 @@ void main() {
     addTearDown(container.dispose);
 
     await _waitUntilLoaded(container);
-    await container.read(notificationCenterProvider.notifier).markRead(ids: ['n1']);
+    await container
+        .read(notificationCenterProvider.notifier)
+        .markRead(ids: ['n1']);
 
     expect(seenOp, BackendEndpoints.notificationMarkRead);
     expect(seenPayload?['ids'], ['n1']);
@@ -228,19 +246,21 @@ void main() {
     // error: a refresh that failed once (setting state.error) kept the
     // stale string forever, even after later refreshes succeeded.
     int calls = 0;
-    final engine = _NotificationEngine(onQuery: (op) {
-      if (op == BackendEndpoints.notificationList) {
-        calls++;
-        if (calls == 1) {
-          // First refresh fails — the sendQuery contract is a result
-          // event, so simulate the engine erroring via an exception
-          // thrown from the query handler instead.
-          throw Exception('engine: timeout');
+    final engine = _NotificationEngine(
+      onQuery: (op) {
+        if (op == BackendEndpoints.notificationList) {
+          calls++;
+          if (calls == 1) {
+            // First refresh fails — the sendQuery contract is a result
+            // event, so simulate the engine erroring via an exception
+            // thrown from the query handler instead.
+            throw Exception('engine: timeout');
+          }
+          return {'items': <Object>[], 'unreadCount': 0};
         }
-        return {'items': <Object>[], 'unreadCount': 0};
-      }
-      return {'unreadCount': 0};
-    });
+        return {'unreadCount': 0};
+      },
+    );
 
     final container = ProviderContainer(
       overrides: [engineProvider.overrideWithValue(engine)],
@@ -249,13 +269,12 @@ void main() {
 
     // Wait for the failed refresh to land its error.
     final errored = Completer<void>();
-    container.listen<NotificationCenterState>(
-      notificationCenterProvider,
-      (prev, next) {
-        if (next.error != null && !errored.isCompleted) errored.complete();
-      },
-      fireImmediately: true,
-    );
+    container.listen<NotificationCenterState>(notificationCenterProvider, (
+      prev,
+      next,
+    ) {
+      if (next.error != null && !errored.isCompleted) errored.complete();
+    }, fireImmediately: true);
     container.read(notificationCenterProvider);
     await errored.future.timeout(const Duration(seconds: 2));
     expect(container.read(notificationCenterProvider).error, isNotNull);
@@ -264,7 +283,10 @@ void main() {
     await container.read(notificationCenterProvider.notifier).markRead(ids: []);
     await Future<void>.delayed(Duration.zero);
     final state = container.read(notificationCenterProvider);
-    expect(state.error, isNull,
-        reason: 'a successful refresh clears the stale error');
+    expect(
+      state.error,
+      isNull,
+      reason: 'a successful refresh clears the stale error',
+    );
   });
 }

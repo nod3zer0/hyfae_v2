@@ -472,24 +472,6 @@ _NotificationSpec _specFor(AppNotification n, AppLocalizations l10n) {
         l10n.notificationsDmTitle,
         p['content'] as String?,
       );
-    case 'friendship.request.received':
-      return _NotificationSpec(
-        Icons.person_add_alt,
-        l10n.notificationsFriendRequest,
-        null,
-      );
-    case 'friendship.request.accepted':
-      return _NotificationSpec(
-        Icons.person_add_alt,
-        l10n.notificationsFriendRequestAccepted,
-        null,
-      );
-    case 'friendship.request.rejected':
-      return _NotificationSpec(
-        Icons.person_remove_alt_1,
-        l10n.notificationsFriendRequestRejected,
-        null,
-      );
     case 'post.commented':
       return _NotificationSpec(
         Icons.comment_outlined,

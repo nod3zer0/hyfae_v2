@@ -12,10 +12,8 @@ import '../../src/core/contracts/backend_endpoints.dart';
 /// network.graph.get read against the never-existent "network" module —
 /// the fake-fabricated graph data is gone with it.
 ///
-/// A Follow is a one-way, public declaration of interest (kind-3);
-/// it is not a Friendship, which is bilateral and consented and has
-/// its own provider (friendship_provider.dart). Consumers that need
-/// "people I know" for chat pickup use this list.
+/// A Follow is a one-way, public declaration of interest (kind-3).
+/// Consumers that need "people I know" for chat pickup use this list.
 ///
 /// The follow-timeout ticket made this a Notifier with optimistic
 /// add/remove: the backend's local commit is authoritative and lands
@@ -27,8 +25,8 @@ import '../../src/core/contracts/backend_endpoints.dart';
 /// the snackbar was missed.
 final followsProvider =
     NotifierProvider<FollowsController, AsyncValue<List<String>>>(
-  FollowsController.new,
-);
+      FollowsController.new,
+    );
 
 class FollowsController extends Notifier<AsyncValue<List<String>>> {
   @override
@@ -72,8 +70,7 @@ class FollowsController extends Notifier<AsyncValue<List<String>>> {
 
   int _refreshGeneration = 0;
 
-  bool isFollowing(String pubkey) =>
-      state.value?.contains(pubkey) ?? false;
+  bool isFollowing(String pubkey) => state.value?.contains(pubkey) ?? false;
 
   /// Optimistically applies the follow, then reconciles with the
   /// engine. [target] is the display form named in any failure
@@ -90,12 +87,14 @@ class FollowsController extends Notifier<AsyncValue<List<String>>> {
       unawaited(_refresh()); // reconcile with the authoritative list
     } catch (e) {
       _applyOptimistic((follows) => follows..remove(pubkey));
-      unawaited(ActionFailureNotifier.raise(
-        ref.read(engineProvider),
-        action: 'follow',
-        target: target ?? pubkey,
-        reason: e.toString(),
-      ));
+      unawaited(
+        ActionFailureNotifier.raise(
+          ref.read(engineProvider),
+          action: 'follow',
+          target: target ?? pubkey,
+          reason: e.toString(),
+        ),
+      );
       rethrow; // the caller still shows its inline snackbar
     }
   }
@@ -114,12 +113,14 @@ class FollowsController extends Notifier<AsyncValue<List<String>>> {
       unawaited(_refresh());
     } catch (e) {
       _applyOptimistic((follows) => follows..add(pubkey));
-      unawaited(ActionFailureNotifier.raise(
-        ref.read(engineProvider),
-        action: 'unfollow',
-        target: target ?? pubkey,
-        reason: e.toString(),
-      ));
+      unawaited(
+        ActionFailureNotifier.raise(
+          ref.read(engineProvider),
+          action: 'unfollow',
+          target: target ?? pubkey,
+          reason: e.toString(),
+        ),
+      );
       rethrow;
     }
   }

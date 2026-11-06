@@ -66,7 +66,7 @@ void main() {
       );
 
       // Report lives behind the AppBar kebab now (the body's first
-      // rows are the connect verbs), so the kebab opens first —
+      // rows are the identity warning and follow action), so the kebab opens first —
       // finding the row inside the sheet is what proves the entry
       // still exists.
       expect(find.text('Report'), findsNothing);

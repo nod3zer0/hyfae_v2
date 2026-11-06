@@ -1,7 +1,7 @@
 # 02: remove the friend-request UI flow; repoint the network-map filter
 
 Type: task
-Status: open
+Status: resolved 2026-11-06
 Blocked by: 01 (the backend operations this UI calls are retired there)
 
 ## Context
@@ -58,3 +58,23 @@ accounts and is labeled accordingly. The friend-split badge renders using
 follow-based data with no runtime error from a removed backend field.
 `flutter analyze` and the existing widget test suite pass with
 `friendship_provider.dart` and its direct consumers gone.
+
+## Closeout (2026-11-06)
+
+- Deleted the friendship provider and its tests, profile request/pending
+  controls and notification cases, and the retired endpoint constants.
+  Profile follow/unfollow, mute, and report actions remain.
+- Removed the redundant accepted-friends map filter, node glyph, legend row,
+  and sort priority. The existing followed-only filter supplies the useful
+  map-narrowing behavior. The trust-breakdown compatibility `friend` wire bit
+  now explicitly reads as `followed` and uses follow-icon semantics.
+- Friend-split and own-profile trust-radar copy now distinguishes followed
+  people from all admitted public peers, respectively. Legacy operation and
+  provider names remain where they preserve a backend compatibility contract.
+- The nine directly affected test files, including `trust_breakdown_sheet_test`,
+  passed (77 tests). The complete `flutter test` suite passed (732 tests).
+  `flutter analyze` reports no errors; its remaining four informational lints
+  are in untouched `hyfae_bindings.dart` and `secret_store_io_test.dart`.
+- Browser visual, responsive, overflow, accessibility, contrast, and target-size
+  acceptance was not measured because this environment has no browser render
+  backend. The passing widget tests are not represented as those gates.

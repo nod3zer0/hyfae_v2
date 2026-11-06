@@ -18,7 +18,6 @@ abstract final class BackendEndpoints {
   static const String wikiModule = 'wiki';
   static const String commentModule = 'comment';
   static const String ratingModule = 'rating';
-  static const String friendshipModule = 'friendship';
   static const String followModule = 'follow';
   static const String relayModule = 'relay';
   static const String rendezvousModule = 'rendezvous';
@@ -156,8 +155,8 @@ abstract final class BackendEndpoints {
 
   // trust-surfacing ticket 01: the per-tag author-trust reads. The
   // batched trust lookup behind the profile radar and the post card's
-  // tag-chip expertise numbers; friendTrustOf is the own-profile radar
-  // (how accepted friends report trusting self, per tag).
+  // tag-chip expertise numbers; friendTrustOf is the compatibility-named
+  // own-profile radar (how admitted public peers report trusting self).
   static const String ratingTrustForPerson = 'trustForPerson';
   static const String ratingFriendTrustOf = 'friendTrustOf';
 
@@ -172,12 +171,6 @@ abstract final class BackendEndpoints {
   // aliasesFor to render the "spelling group" tooltip under a filter.
   static const String ratingDeclareAlias = 'declareAlias';
   static const String ratingAliasesFor = 'aliasesFor';
-
-  // ── friendship ──────────────────────────────────────────────────────────
-
-  static const String friendshipList = 'list';
-  static const String friendshipRequest = 'request';
-  static const String friendshipRespond = 'respond';
 
   // ── follow ──────────────────────────────────────────────────────────────
 
@@ -500,7 +493,6 @@ abstract final class BackendEndpoints {
       ratingFriendTrustOf,
       ratingTrustBreakdown,
     ],
-    friendshipModule: [friendshipList, friendshipRequest, friendshipRespond],
     followModule: [followList, followAdd, followRemove],
     relayModule: [
       relayList,

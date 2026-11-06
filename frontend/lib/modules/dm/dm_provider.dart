@@ -77,9 +77,10 @@ class DmConversationsState {
 }
 
 final dmConversationsProvider =
-    NotifierProvider.autoDispose<DmConversationsController, DmConversationsState>(
-      DmConversationsController.new,
-    );
+    NotifierProvider.autoDispose<
+      DmConversationsController,
+      DmConversationsState
+    >(DmConversationsController.new);
 
 /// Push delivery (ticket 32 / ADR 0024): the dm module emits
 /// `dm.message.received` when a gift wrap lands, and this controller
@@ -128,9 +129,16 @@ class DmConversationsController extends Notifier<DmConversationsState> {
       );
       if (!ref.mounted || generation != _refreshGeneration) return;
       final raw = payload['conversations'] as List? ?? [];
-      final conversations =
-          raw.map((c) => DmConversation.fromJson(Map<String, dynamic>.from(c as Map))).toList();
-      state = state.copyWith(conversations: conversations, loading: false, error: null);
+      final conversations = raw
+          .map(
+            (c) => DmConversation.fromJson(Map<String, dynamic>.from(c as Map)),
+          )
+          .toList();
+      state = state.copyWith(
+        conversations: conversations,
+        loading: false,
+        error: null,
+      );
     } catch (e) {
       if (ref.mounted && generation == _refreshGeneration) {
         state = state.copyWith(loading: false, error: e.toString());
@@ -165,11 +173,8 @@ class DmThreadState {
 
 /// One provider instance per peer (autoDispose family), so two chat
 /// screens never share state and leaving a chat releases it.
-final dmThreadProvider =
-    NotifierProvider.autoDispose.family<DmThreadController, DmThreadState, String>(
-      DmThreadController.new,
-    );
-
+final dmThreadProvider = NotifierProvider.autoDispose
+    .family<DmThreadController, DmThreadState, String>(DmThreadController.new);
 
 class DmThreadController extends Notifier<DmThreadState> {
   /// The peer this thread talks to — the family's argument, passed in
@@ -224,8 +229,9 @@ class DmThreadController extends Notifier<DmThreadState> {
       );
       if (!ref.mounted || generation != _refreshGeneration) return;
       final raw = payload['messages'] as List? ?? [];
-      final messages =
-          raw.map((m) => DmMessage.fromJson(Map<String, dynamic>.from(m as Map))).toList();
+      final messages = raw
+          .map((m) => DmMessage.fromJson(Map<String, dynamic>.from(m as Map)))
+          .toList();
       state = state.copyWith(messages: messages, loading: false, error: null);
     } catch (e) {
       if (ref.mounted && generation == _refreshGeneration) {
@@ -245,9 +251,7 @@ class DmThreadController extends Notifier<DmThreadState> {
   }
 }
 
-/// Calls back when the app returns to the foreground. A private
-/// duplicate of friendship's — the two live in different libraries and
-/// neither is worth importing the other for one 15-line class.
+/// Calls back when the app returns to the foreground.
 class _ResumeObserver with WidgetsBindingObserver {
   _ResumeObserver({required this.onResumed});
 
