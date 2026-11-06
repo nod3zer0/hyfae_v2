@@ -7,11 +7,12 @@ Cast: 50 personas. Last turn on the timeline: 3017. Snapshots: 48. Acts the engi
 
 | file | what it is |
 | --- | --- |
-| `nodes.csv` | the 50 personas with their attributes (home hub, stances, act count, feed depth, trust in-degree) |
+| `nodes.csv` | the 50 personas with their attributes (home hub, stances, act count, feed depth, trust in-degree) and their `Start`/`End` turn lifetime |
 | `edges.csv` | one row per answered act, one edge each, with `Start`/`End` turn lifetimes |
-| `edges_aggregated.csv` | the same acts collapsed to one row per (source, target, action) with a count weight |
-| `interactions.gexf` | persona-to-persona graph, dynamic, for Gephi's Timeline |
-| `content_nodes.csv`, `content_edges.csv`, `content.gexf` | the bipartite graph: personas, the posts they wrote and reacted to, and the wiki articles (nodes prefixed `wiki:`) |
+| `edges_pairs.csv` | those acts folded to one row per (source, target) - 238 rows over 1106 acts, `Weight` the count that pair exchanged |
+| `edges_aggregated.csv` | the same acts folded per (source, target, action): the per-family view of the same events |
+| `interactions.gexf` | persona-to-persona graph, dynamic, for Gephi's Timeline; one edge per pair, which is what Gephi stores |
+| `content_nodes.csv`, `content_edges.csv`, `content_pairs.csv`, `content.gexf` | the bipartite graph: personas, the posts they wrote and reacted to, and the wiki articles (nodes prefixed `wiki:`) |
 | `trust_edges.csv`, `trust.gexf` | the trust graph: who each persona's engine currently trusts at what score, per snapshot window |
 
 ## Reading the actions
@@ -31,11 +32,13 @@ Cast: 50 personas. Last turn on the timeline: 3017. Snapshots: 48. Acts the engi
 
 Numeric attributes ride along where the op carried them: `agreement` and `quality` on comments and ratings, `agree` on the two vote kinds, `value` on labels, `verdict` on endorsements, `dtag` on every wiki action, `subject` on every action naming a post, `threaded` on replies inside a thread.
 
+On a folded row (`edges_pairs.csv`, `content_pairs.csv`, and both GEXF files) `action` is the one family if the pair did only that, and `mixed` if it did several; `actions` always lists them, joined by `+`. `Weight` there is the number of acts folded in, `agreement` and `quality` their means. Anything that described a single act - which post it named, what verdict it carried - belongs to no single folded edge and is in `edges.csv` / `content_edges.csv` instead, one row per act.
+
 ## Counts
 
 ### Persona interactions
 
-`answered` is every act the engine accepted (an act the engine rejected is not an interaction, and the run's own report counts those); `self` is an act whose counterparty is the actor - attaching your own article, endorsing your own revision - which is real behaviour but not a relation between two nodes, so it stays out of the graph and is counted here; `unresolved` is an act naming a post or article this run's log never recorded an author for.
+`answered` is every act the engine accepted (an act the engine rejected is not an interaction, and the run's own report counts those); `self` is an act whose counterparty is the actor - attaching your own article, endorsing your own revision - which is real behaviour but not a relation between two nodes, so it stays out of the graph and is counted here; `unresolved` is an act naming a post or article this run's log never recorded an author for. The `edges` column counts rows in `edges.csv`, one per act; those acts fold to 238 pairs in `edges_pairs.csv` and in `interactions.gexf`.
 
 | action | answered | edges | cross-hub | self | unresolved |
 | --- | --- | --- | --- | --- | --- |
@@ -72,18 +75,18 @@ Numeric attributes ride along where the op carried them: `agreement` and `qualit
 
 ### Trust
 
-296 trust intervals over 48 snapshots; 34 personas were trusted by at least one other at some point. An edge's `Weight` is the score, its `Start`/`End` the window in which that score (rounded to two places) held; a score that changed mid-run therefore appears as two edges between the same pair.
+296 trust intervals over 48 snapshots; 34 personas were trusted by at least one other at some point. An edge's `Weight` is the score, its `Start`/`End` the window in which that score (rounded to two places) held; a score that changed mid-run therefore appears as two edges between the same pair. Those two windows share no turn - `End` is the last turn the earlier score still held, so a window a snapshot at turn T superseded ends at T-1 - and their union is what Gephi shows as the pair's single trust edge.
 
 ## Opening in Gephi
 
-**GEXF (recommended).** `File -> Open -> interactions.gexf`. The file declares `mode="dynamic"` and an integer `timeformat`, so:
+**GEXF (recommended).** `File -> Open -> interactions.gexf`. The file declares `mode="dynamic"` and `timeformat="double"`, and every node and every edge carries its own `start`/`end` turn interval - a persona for the whole run, a post or article from the turn the run first recorded it - so:
 
-1. Gephi asks whether the workspace is static or dynamic - choose **dynamic** (it is also switchable with the sparkle icon in the toolbar).
-2. `Window -> Timeline`, then press play, or drag the window's range. Turns are the time unit: turn 0 is the seeded follow graph, the run's last turn is 3017.
-3. In `Overview`, drive appearance from the attributes: node size by `acts`, node colour by `hub` (or by `stances` with a partition), edge thickness by `Weight` in `edges_aggregated.csv`.
+1. Gephi asks whether the workspace is static or dynamic - answer **dynamic**, and answer it on that first dialog. Answer static and the intervals are dropped during import: the Timeline then says it has no interval to play, and the sparkle icon in the toolbar does not put them back, because they are gone from the workspace. Re-importing as dynamic is the only recovery.
+2. `Window -> Timeline`, then press play, or drag the window's range. Turns are the time unit and the axis shows them as plain numbers: turn 0 is the seeded follow graph, the run's last turn is 3017. If the panel opens empty on a dynamic workspace, set its range by hand in its own settings to 0 to 3017.
+3. In `Overview`, drive appearance from the attributes: node size by `acts`, node colour by `hub` (or by `stances` with a partition), edge thickness by `Weight`, which is already the act count on these edges.
 4. Statistics -> `Modularity` for communities; `Average degree` and `Network diameter` read directly off the persona graph.
 
-**CSV.** `File -> Open -> edges.csv` and choose **Edges table**, directed. The first columns are Gephi's own recognised names (`Id, Source, Target, Type, Label, Weight, Start, End`), so no column mapping is needed; everything after them is imported as edge attributes. Tick **Create missing nodes** and the personas appear on first import, or import `nodes.csv` first as a **Nodes table** to bring their attributes along.
+**CSV.** `File -> Open -> edges_pairs.csv` and choose **Edges table**, directed. The first columns are Gephi's own recognised names (`Id, Source, Target, Type, Label, Weight, Start, End`), so no column mapping is needed; everything after them is imported as edge attributes. The node tables lead the same way (`Id, Label, Start, End`), so `nodes.csv` and `content_nodes.csv` bring a node lifetime with them and the CSV route can drive a Timeline too - answer **dynamic** to the same first dialog here, or none of these intervals survive the import. Tick **Create missing nodes** and the personas appear on first import, or import `nodes.csv` first as a **Nodes table** to bring their attributes along. Import `edges.csv` instead - one row per act - and Gephi folds those rows itself, one edge per pair, keeping one act's attributes and logging `Cannot completely merge overlapping interval sets` once per folded row; the counts in `edges_pairs.csv` are that fold with the counts kept.
 
 ## What these graphs are not
 

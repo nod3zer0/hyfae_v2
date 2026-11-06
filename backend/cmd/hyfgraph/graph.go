@@ -109,6 +109,48 @@ func (g *extractedGraph) hubURL(hub int) string {
 	return g.hubURLs[hub]
 }
 
+// nodeSpan is the turn interval a node is on stage for in the dynamic exports.
+//
+// A cast member spans the whole run: the seeded follow graph is laid down at turn
+// 0 and a persona that never acted is still in the run, so nothing about a
+// persona's own activity decides when it exists. A post or an article appears at
+// the turn the run first recorded it and stays from then on, which is what makes
+// the Timeline show a corpus growing instead of a full-grown one in every frame.
+//
+// This cannot be left out: in a dynamic GEXF a node with no interval is a node
+// the Timeline never brings on stage, and Gephi reports the whole workspace as
+// having no interval to play.
+func (g *extractedGraph) nodeSpan(turn0 int) (int, int) {
+	if turn0 > g.maxTurn {
+		turn0 = g.maxTurn
+	}
+	if turn0 < 0 {
+		turn0 = 0
+	}
+	return turn0, g.maxTurn
+}
+
+// personaNode and contentNode are the GEXF nodes, so every graph states a
+// node's lifetime the same way instead of three call sites each inventing one.
+func (g *extractedGraph) personaNode(name string) gexfNode {
+	t0, t1 := g.nodeSpan(0)
+	return gexfNode{id: name, label: name, t0: t0, t1: t1, attrs: g.personaAttrs(name)}
+}
+
+func (g *extractedGraph) contentNode(node *contentNode) gexfNode {
+	t0, t1 := g.nodeSpan(node.turn)
+	return gexfNode{id: node.id, label: contentLabel(node), t0: t0, t1: t1, attrs: g.contentAttrs(node)}
+}
+
+// contentLabel is the label a post or article carries in the graph: the dTag for
+// an article, whose "body" in the run log is prose too long to read as a label.
+func contentLabel(node *contentNode) string {
+	if node.class == "topic" {
+		return strings.TrimPrefix(node.id, "wiki:")
+	}
+	return node.excerpt
+}
+
 // personaNodes is the persona table: every persona in the cast, including one
 // that never acted, so a Gephi layout shows the silent members rather than
 // quietly dropping them.
@@ -126,9 +168,53 @@ func (g *extractedGraph) personaNodes() *table {
 	for _, name := range g.personas {
 		attrs := g.personaAttrs(name)
 		attrs["edges"] = itoa(degree[name])
+		attrs["Start"], attrs["End"] = g.nodeLabelSpan(0)
 		t.set(name, name, attrs)
 	}
 	return t
+}
+
+// nodeLabelSpan is nodeSpan in the two strings the CSV node tables carry, where
+// itoa would have written a turn-0 start as an empty cell.
+func (g *extractedGraph) nodeLabelSpan(turn0 int) (string, string) {
+	t0, t1 := g.nodeSpan(turn0)
+	return strconv.Itoa(t0), strconv.Itoa(t1)
+}
+
+// contentUniverse is every content node of the bipartite graph in id order: the
+// posts and articles the run recorded, plus one node per id an edge names that
+// the run never recorded a creation for.
+//
+// Those extra nodes exist because an importer drops an edge whose endpoint it
+// cannot resolve rather than inventing one: a post id that only ever appears in
+// someone's comment would otherwise take that comment out of the graph with it.
+// The act stays in `content_edges.csv` either way - the point of declaring the
+// node is that the graph does not silently disagree with the table.
+func (g *extractedGraph) contentUniverse() []*contentNode {
+	byID := make(map[string]*contentNode, len(g.posts))
+	for id, node := range g.posts {
+		byID[id] = node
+	}
+	for _, e := range g.contentPairs {
+		for _, id := range []string{e.src, e.dst} {
+			if _, isPersona := g.hub[id]; isPersona {
+				continue
+			}
+			if _, known := byID[id]; !known {
+				byID[id] = &contentNode{id: id, class: "unrecorded", turn: e.t0, excerpt: id}
+			}
+		}
+	}
+	ids := make([]string, 0, len(byID))
+	for id := range byID {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	out := make([]*contentNode, 0, len(ids))
+	for _, id := range ids {
+		out = append(out, byID[id])
+	}
+	return out
 }
 
 // contentNodes is the bipartite half: personas plus every post and every wiki
@@ -143,15 +229,10 @@ func (g *extractedGraph) contentNodes() *table {
 	for _, name := range g.personas {
 		attrs := g.personaAttrs(name)
 		attrs["edges"] = itoa(degree[name])
+		attrs["Start"], attrs["End"] = g.nodeLabelSpan(0)
 		t.set(name, name, attrs)
 	}
-	ids := make([]string, 0, len(g.posts))
-	for id := range g.posts {
-		ids = append(ids, id)
-	}
-	sort.Strings(ids)
-	for _, id := range ids {
-		node := g.posts[id]
+	for _, node := range g.contentUniverse() {
 		attrs := map[string]string{
 			"class":   node.class,
 			"author":  node.author,
@@ -160,15 +241,12 @@ func (g *extractedGraph) contentNodes() *table {
 			"excerpt": node.excerpt,
 			"edges":   itoa(degree[node.id]),
 		}
-		if node.class == "post" {
+		if node.class != "topic" {
 			attrs["dtag"] = ""
 			attrs["excerpt"] = node.excerpt
 		}
-		label := node.excerpt
-		if node.class == "topic" {
-			label = strings.TrimPrefix(node.id, "wiki:")
-		}
-		t.set(node.id, label, attrs)
+		attrs["Start"], attrs["End"] = g.nodeLabelSpan(node.turn)
+		t.set(node.id, contentLabel(node), attrs)
 	}
 	return t
 }
@@ -181,7 +259,7 @@ func (g *extractedGraph) interactionGraph() *gexfGraph {
 		edgeDefs: edgeAttrDefs,
 	}
 	for _, name := range g.personas {
-		graph.nodes = append(graph.nodes, gexfNode{id: name, label: name, attrs: g.personaAttrs(name)})
+		graph.nodes = append(graph.nodes, g.personaNode(name))
 	}
 	// Folded to one edge per pair: see collapse.go for why the per-act list is
 	// not what this file should contain.
@@ -199,20 +277,10 @@ func (g *extractedGraph) contentGraph() *gexfGraph {
 		edgeDefs: edgeAttrDefs,
 	}
 	for _, name := range g.personas {
-		graph.nodes = append(graph.nodes, gexfNode{id: name, label: name, attrs: g.personaAttrs(name)})
+		graph.nodes = append(graph.nodes, g.personaNode(name))
 	}
-	ids := make([]string, 0, len(g.posts))
-	for id := range g.posts {
-		ids = append(ids, id)
-	}
-	sort.Strings(ids)
-	for _, id := range ids {
-		node := g.posts[id]
-		label := node.excerpt
-		if node.class == "topic" {
-			label = strings.TrimPrefix(node.id, "wiki:")
-		}
-		graph.nodes = append(graph.nodes, gexfNode{id: node.id, label: label, attrs: g.contentAttrs(node)})
+	for _, node := range g.contentUniverse() {
+		graph.nodes = append(graph.nodes, g.contentNode(node))
 	}
 	// Folded per (persona, post-or-article) pair, so a persona who both rated and
 	// commented one post has a single edge there with both families listed.
@@ -230,7 +298,7 @@ func (g *extractedGraph) trustGraph() *gexfGraph {
 		edgeDefs: trustEdgeDefs,
 	}
 	for _, name := range g.personas {
-		graph.nodes = append(graph.nodes, gexfNode{id: name, label: name, attrs: g.personaAttrs(name)})
+		graph.nodes = append(graph.nodes, g.personaNode(name))
 	}
 	for _, e := range g.trust {
 		graph.edges = append(graph.edges, toGexfEdge(e))

@@ -1530,7 +1530,8 @@ func (m *Moderation) DetachedTags(ctx context.Context, postID string) map[string
 	return detached
 }
 
-// Subscriptions ingests every kind:1985 label this node's engine sees —
+// Subscriptions ingests every kind:1985 label carrying one of hyfae's three
+// L namespaces that this node's namespace-scoped relay feed and engine see —
 // its own (echoed back, redundantly with handleFlag's own save, which
 // SaveLabel's created_at guard makes harmless) and everyone else's —
 // into local storage, latest-per-(post, labeler) for e-targeted labels
@@ -1552,7 +1553,15 @@ func (m *Moderation) Subscriptions() []module.Subscription {
 		{
 			Name: "moderation-labels",
 			Filter: func(module.Context) nostr.Filter {
-				return nostr.Filter{Kinds: []int{KindLabel}}
+				return nostr.Filter{
+					Kinds: []int{KindLabel},
+					// NIP-32's uppercase L is the namespace. Lowercase l
+					// carries the open-vocabulary value, not its namespace,
+					// so constraining it here would silently discard new
+					// legitimate values. DeliverEvent applies this same
+					// filter locally after the relay has applied it on the wire.
+					Tags: nostr.TagMap{"L": {NamespaceUGC, NamespaceAnnotation, NamespaceAppreciation}},
+				}
 			},
 			Handle: func(ctx module.Context, evt *nostr.Event) error {
 				if m.emission != nil && m.wotStore != nil {

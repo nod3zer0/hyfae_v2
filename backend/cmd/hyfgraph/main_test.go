@@ -200,13 +200,31 @@ seedFollows:
 		}
 	}
 
-	// One node per post and one per article, however many acts touched them.
+	// One node per post and one per article, however many acts touched them - plus
+	// one for the post id only an act names, so the edge pointing at it has a node
+	// to point at.
 	classes := map[string]int{}
 	for _, row := range synthReadCSV(t, filepath.Join(dir, "gephi", "content_nodes.csv")) {
 		classes[row["class"]]++
 	}
-	if classes["post"] != 2 || classes["topic"] != 1 || classes["persona"] != 2 {
-		t.Errorf("content node classes = %v, want 2 posts, 1 topic, 2 personas", classes)
+	if classes["post"] != 2 || classes["topic"] != 1 || classes["persona"] != 2 || classes["unrecorded"] != 1 {
+		t.Errorf("content node classes = %v, want 2 posts, 1 topic, 2 personas, 1 unrecorded", classes)
+	}
+
+	// Every node table row carries the lifetime the Timeline plays it in: a persona
+	// for the whole run, a post from the turn it appeared to the end of it.
+	for _, row := range synthReadCSV(t, filepath.Join(dir, "gephi", "nodes.csv")) {
+		if row["Start"] != "0" || row["End"] != "200" {
+			t.Errorf("persona %s lifetime = %s..%s, want the whole run 0..200", row["Id"], row["Start"], row["End"])
+		}
+	}
+	for _, row := range synthReadCSV(t, filepath.Join(dir, "gephi", "content_nodes.csv")) {
+		if row["End"] != "200" {
+			t.Errorf("content node %s ends at %q, want the run's last turn", row["Id"], row["End"])
+		}
+		if row["Start"] == "" || synthTurn(t, "content_nodes.csv", row["Start"]) > synthTurn(t, "content_nodes.csv", row["End"]) {
+			t.Errorf("content node %s has no usable lifetime: %q..%q", row["Id"], row["Start"], row["End"])
+		}
 	}
 
 	// The trust score changed between snapshots, so it is two windows: 0.7 until
@@ -277,6 +295,7 @@ seedFollows:
 	for _, name := range []string{"interactions.gexf", "content.gexf", "trust.gexf"} {
 		assertGEXFDynamic(t, filepath.Join(dir, "gephi", name))
 		assertNoOverlappingIntervals(t, filepath.Join(dir, "gephi", name))
+		assertNodeLifetimes(t, filepath.Join(dir, "gephi", name))
 	}
 }
 
@@ -364,9 +383,9 @@ func assertNoOverlappingIntervals(t *testing.T, path string) {
 			case "target":
 				row.dst = a.Value
 			case "start":
-				row.start, _ = strconv.Atoi(a.Value)
+				row.start = synthTurn(t, path, a.Value)
 			case "end":
-				row.end, _ = strconv.Atoi(a.Value)
+				row.end = synthTurn(t, path, a.Value)
 			}
 		}
 		edges = append(edges, row)
@@ -392,7 +411,9 @@ func assertNoOverlappingIntervals(t *testing.T, path string) {
 }
 
 // assertGEXFDynamic checks the two things Gephi's importer cares about: the file
-// parses, and the graph announces itself as dynamic with integer time.
+// parses, and the graph announces itself as dynamic over numeric time. It has to
+// be "double": under "long" those same turn numbers are milliseconds since the
+// epoch, and the Timeline's axis becomes 1970-01-01 plus three seconds.
 func assertGEXFDynamic(t *testing.T, path string) {
 	t.Helper()
 	f, err := os.Open(path)
@@ -414,11 +435,105 @@ func assertGEXFDynamic(t *testing.T, path string) {
 		for _, a := range se.Attr {
 			attrs[a.Name.Local] = a.Value
 		}
-		if attrs["mode"] != "dynamic" || attrs["timeformat"] != "long" {
-			t.Errorf("%s: graph attrs %v, want mode=dynamic timeformat=long", path, attrs)
+		if attrs["mode"] != "dynamic" || attrs["timeformat"] != "double" {
+			t.Errorf("%s: graph attrs %v, want mode=dynamic timeformat=double", path, attrs)
 		}
 		return
 	}
+}
+
+// assertNodeLifetimes is the regression test for the Timeline's "I need an
+// interval to play": in a dynamic document a node with no start/end is one the
+// animation never brings on stage, and an edge whose endpoints do not exist for
+// its whole span is one the importer has no stage to put it on. So every node
+// carries a lifetime, every edge names a declared node, and the edge's span sits
+// inside both of its endpoints'.
+func assertNodeLifetimes(t *testing.T, path string) {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("open %s: %v", path, err)
+	}
+	spans := map[string][2]int{}
+	dec := xml.NewDecoder(bytes.NewReader(raw))
+	for {
+		tok, err := dec.Token()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatalf("%s: %v", path, err)
+		}
+		se, ok := tok.(xml.StartElement)
+		if !ok {
+			continue
+		}
+		switch se.Name.Local {
+		case "node":
+			id, start, end := "", -1, -1
+			for _, a := range se.Attr {
+				switch a.Name.Local {
+				case "id":
+					id = a.Value
+				case "start":
+					start = synthTurn(t, path, a.Value)
+				case "end":
+					end = synthTurn(t, path, a.Value)
+				}
+			}
+			if start < 0 || end < 0 {
+				t.Errorf("%s: node %q has no lifetime (start=%d end=%d); a node the Timeline cannot place is a node it plays no frame of",
+					path, id, start, end)
+				continue
+			}
+			if start > end {
+				t.Errorf("%s: node %q spans %d..%d, which is empty", path, id, start, end)
+			}
+			spans[id] = [2]int{start, end}
+		case "edge":
+			var src, dst string
+			var start, end = -1, -1
+			for _, a := range se.Attr {
+				switch a.Name.Local {
+				case "source":
+					src = a.Value
+				case "target":
+					dst = a.Value
+				case "start":
+					start = synthTurn(t, path, a.Value)
+				case "end":
+					end = synthTurn(t, path, a.Value)
+				}
+			}
+			for _, endp := range [2]string{src, dst} {
+				span, declared := spans[endp]
+				if !declared {
+					t.Errorf("%s: edge %s->%s names %q, which the file declares no node for; the importer drops such an edge",
+						path, src, dst, endp)
+					continue
+				}
+				if start < span[0] || end > span[1] {
+					t.Errorf("%s: edge %s->%s runs %d..%d, outside %q's own lifetime %d..%d",
+						path, src, dst, start, end, endp, span[0], span[1])
+				}
+			}
+		}
+	}
+	if len(spans) == 0 {
+		t.Fatalf("%s declares no nodes to check", path)
+	}
+}
+
+// synthTurn reads a start/end value the way Gephi's double timeformat reads it,
+// and fails the test on anything that is not a number: a value Atoi would
+// silently turn into 0 would hide a missing interval behind a passing test.
+func synthTurn(t *testing.T, path, value string) int {
+	t.Helper()
+	v, err := strconv.ParseFloat(value, 64)
+	if err != nil {
+		t.Fatalf("%s: interval value %q is not a number: %v", path, value, err)
+	}
+	return int(v)
 }
 
 func synthConfig(relays int, pins map[string]int, names ...string) *hyfsim.Config {

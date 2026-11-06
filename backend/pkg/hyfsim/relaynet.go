@@ -119,10 +119,10 @@ type relayStack struct {
 	postRelays    []string
 }
 
-// setPlan records the relays the pump's two standing subscriptions ended up
-// on. The Subscription handle carries them (they are the plan's successes,
-// not its attempts); the stack keeps the latest generation so the report can
-// read it without reaching into the pump.
+// setPlan records the relay union the pump's control and post requests stand
+// on. Each Subscription handle carries its own successful plan (never failed
+// attempts); the stack keeps the latest generation so the report can read it
+// without reaching into the pump.
 func (s *relayStack) setPlan(control, posts []string) {
 	s.planMu.Lock()
 	defer s.planMu.Unlock()
@@ -244,15 +244,21 @@ func startSimPump(eng *engine.Engine, stack *relayStack, followMod *follow.Follo
 		}
 		if len(otherKinds) > 0 {
 			// GraphScoped, exactly as the app's control REQ (ADR 0036):
-			// kinds-only on the wire so strangers' checks and labels
+			// author-free on the wire so strangers' checks and labels
 			// still arrive, planned onto the relays the followed authors
-			// publish to so they arrive from further than home.
-			sub, err := stack.conn.Subscribe(network.Filter{Kinds: otherKinds, Since: since, GraphScoped: true})
-			if err != nil {
-				fmt.Fprintf(os.Stderr, "hyfsim: pump %s: control subscription not started: %v\n", self[:8], err)
-			} else {
-				subs = append(subs, sub)
-				controlRelays = sub.Relays
+			// publish to so they arrive from further than home. Declared
+			// tag constraints are relay-side filters too; dropping them
+			// here would make the sim kind wider than the real app.
+			for _, filter := range network.FiltersWithTagConstraints(otherKinds, eng.SubscriptionTagFilters()) {
+				filter.Since = since
+				filter.GraphScoped = true
+				sub, err := stack.conn.Subscribe(filter)
+				if err != nil {
+					fmt.Fprintf(os.Stderr, "hyfsim: pump %s: control subscription not started: %v\n", self[:8], err)
+				} else {
+					subs = append(subs, sub)
+					controlRelays = append(controlRelays, sub.Relays...)
+				}
 			}
 		}
 		for _, sub := range subs {
@@ -263,7 +269,19 @@ func startSimPump(eng *engine.Engine, stack *relayStack, followMod *follow.Follo
 			}(sub)
 		}
 		current = subs
-		stack.setPlan(controlRelays, postRelays)
+		// A constrained kind stands alongside the ordinary control REQ, so
+		// adjacent requests can succeed on the same relay. The plan is a
+		// set for routing/reporting just as the FFI pump's dialed union is.
+		controlSeen := make(map[string]struct{}, len(controlRelays))
+		uniqueControl := controlRelays[:0]
+		for _, relay := range controlRelays {
+			if _, duplicate := controlSeen[relay]; duplicate {
+				continue
+			}
+			controlSeen[relay] = struct{}{}
+			uniqueControl = append(uniqueControl, relay)
+		}
+		stack.setPlan(uniqueControl, postRelays)
 	}
 	teardown := func() {
 		for _, sub := range current {

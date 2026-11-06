@@ -387,10 +387,10 @@ func (g *extractedGraph) applySnapshots(snaps []snapshotFile, ids *resolve) {
 					delete(openEdges, key)
 				}
 				e := &edge{
-					src:    p.Name,
-					dst:    dst,
-					kind:   "trust",
-					t0:     turn,
+					src:  p.Name,
+					dst:  dst,
+					kind: "trust",
+					t0:   turn,
 					// Provisional: the next snapshot either extends this window by
 					// re-reading the same score or closes it here.
 					t1:     lastHeldTurn(next, turn),

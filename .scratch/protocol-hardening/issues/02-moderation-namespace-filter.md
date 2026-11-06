@@ -1,7 +1,7 @@
 # 02: filter moderation's kind:1985 subscription by namespace
 
 Type: task
-Status: open
+Status: resolved 2026-11-06
 
 ## Context
 
@@ -56,3 +56,51 @@ The subscription filter sent to a relay includes the namespace constraint.
 A kind:1985 event with a non-hyfae namespace is excluded by the relay-side
 filter (verifiable in a test harness that can inspect the outgoing filter),
 not just dropped after being fetched.
+
+## Resolution (2026-11-06)
+
+The module's kind:1985 filter now constrains uppercase `L` to
+`ugc`/`annotation`/`appreciation`. Lowercase `l` remains unconstrained: in this
+NIP-32 event shape it carries the open-vocabulary label *value*, with the
+namespace in its third entry, while NIP-01 `#l` filters compare the first
+value. Filtering `#l` by namespace would therefore discard every valid flag.
+The local `DeliverEvent` match and the existing `validNamespace` ingestion
+check both remain in place.
+
+The original scope overlooked a transport boundary: the FFI and simulator
+pumps asked the engine only for `SubscriptionFilters()`, a union of kinds, so
+an added module `Tags` map still would not reach the relay. The engine now
+also exposes `SubscriptionTagFilters()`, and
+`network.FiltersWithTagConstraints` turns those declarations into network
+`TagValues`, which the existing WSS mapping serializes as `#L`. Ordinary
+untagged kinds continue sharing one broad graph-scoped REQ; only constrained
+kinds split out. An untagged consumer makes its kind broad even if another
+consumer declares a narrower filter, so this transport change cannot erase
+that consumer's events. The simulator uses the same split and deduplicates
+the resulting control-relay union.
+
+Evidence:
+
+- Before the filter change,
+  `TestModerationLabelSubscriptionScopesRelayFilterByNamespace` failed with
+  empty wire `#L` values; it now passes, including a foreign-namespace event
+  rejected by the actual `nostr.Filter.Matches` implementation.
+- `TestStartEventPump_PreservesModuleTagConstraintsOnWire` inspects every
+  filter reaching the recording connection from the full pump: kind 1985
+  carries exactly the three `#L` values, an ordinary kind stays untagged, and
+  both retain the graph-scoped plan. The fake records fan-out from concurrent
+  relay calls under a mutex. The test passes five ordinary and five
+  race-enabled iterations.
+- The engine's tag-constraint tests passed ten iterations, including a
+  same-kind untagged consumer remaining broad, followed by the full engine
+  and moderation suites. Full network and full `sqlite_fts5 nop2p` FFI suites
+  passed. Existing tag-filter serialization tests also passed.
+- The first full simulator run found duplicate hubs in the reported control
+  plan after the additional request. Deduplicating that union fixed the two
+  affected integration tests (`TestRelayControlPlaneFanOut` and
+  `TestWebrtcFabricFetchAndPScoping`); the full `sqlite_fts5` simulator suite
+  then passed.
+
+No remote public relay was contacted for this verification, and no frontend
+or render gate is implicated. The namespace strings themselves are unchanged;
+collision avoidance through a reverse-domain namespace remains out of scope.

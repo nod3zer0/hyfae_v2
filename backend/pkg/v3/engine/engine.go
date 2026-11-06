@@ -10,6 +10,7 @@ package engine
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"reflect"
@@ -455,6 +456,54 @@ func (e *Engine) SubscriptionFilters() []int {
 		out = append(out, k)
 	}
 	sort.Ints(out)
+	return out
+}
+
+// SubscriptionTagFilters returns the declared single-letter tag constraints
+// by kind, for transports that combine module subscriptions into wire REQs.
+// Multiple tag maps for one kind are alternatives (separate REQs, ORed by the
+// relay); values inside one tag map retain the Filter's ordinary AND-between-
+// letters semantics. A kind absent from the map has no declared subscription;
+// an empty tag map represents an untagged, deliberately broad subscription.
+// The transport must still subscribe to every SubscriptionFilters kind and
+// must keep DeliverEvent's local Filter checks: this method carries the
+// narrowing information that was previously lost by the kinds union.
+func (e *Engine) SubscriptionTagFilters() map[int][]nostr.TagMap {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+
+	out := make(map[int][]nostr.TagMap)
+	seen := make(map[string]struct{})
+	for _, subMap := range e.subs {
+		for _, inst := range subMap {
+			filter := inst.sub.Filter(inst.modCtx)
+			// TagMap contains strings only; encoding/json sorts its keys,
+			// making this a stable deduplication and ordering token.
+			wire, _ := json.Marshal(filter.Tags)
+			for _, kind := range filter.Kinds {
+				if len(filter.Tags) == 0 {
+					out[kind] = []nostr.TagMap{{}}
+					continue // one untagged consumer makes further constraints redundant
+				}
+				if len(out[kind]) == 1 && len(out[kind][0]) == 0 {
+					continue
+				}
+				key := fmt.Sprintf("%d/%s", kind, wire)
+				if _, duplicate := seen[key]; duplicate {
+					continue
+				}
+				seen[key] = struct{}{}
+				out[kind] = append(out[kind], filter.Tags)
+			}
+		}
+	}
+	for kind := range out {
+		sort.Slice(out[kind], func(i, j int) bool {
+			a, _ := json.Marshal(out[kind][i])
+			b, _ := json.Marshal(out[kind][j])
+			return string(a) < string(b)
+		})
+	}
 	return out
 }
 

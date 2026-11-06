@@ -25,7 +25,7 @@ func (g *extractedGraph) readme(outDir string) string {
 
 	b.WriteString("## Files\n\n")
 	b.WriteString("| file | what it is |\n| --- | --- |\n")
-	fmt.Fprintf(&b, "| `nodes.csv` | the %d personas with their attributes (home hub, stances, act count, feed depth, trust in-degree) |\n", len(g.personas))
+	fmt.Fprintf(&b, "| `nodes.csv` | the %d personas with their attributes (home hub, stances, act count, feed depth, trust in-degree) and their `Start`/`End` turn lifetime |\n", len(g.personas))
 	b.WriteString("| `edges.csv` | one row per answered act, one edge each, with `Start`/`End` turn lifetimes |\n")
 	fmt.Fprintf(&b, "| `edges_pairs.csv` | those acts folded to one row per (source, target) - %d rows over %d acts, `Weight` the count that pair exchanged |\n", len(g.interactionPairs), len(g.interactions.edges))
 	b.WriteString("| `edges_aggregated.csv` | the same acts folded per (source, target, action): the per-family view of the same events |\n")
@@ -71,8 +71,13 @@ func (g *extractedGraph) readme(outDir string) string {
 	for _, row := range countByAction(g.content.edges) {
 		fmt.Fprintf(&b, "| `%s` | %d |\n", row.action, row.n)
 	}
-	fmt.Fprintf(&b, "\n%d content nodes: %d posts, %d wiki articles.\n\n",
-		len(g.posts), g.countClass("post"), g.countClass("topic"))
+	universe := g.contentUniverse()
+	extra := ""
+	if n := len(universe) - len(g.posts); n > 0 {
+		extra = fmt.Sprintf(", %d post id%s named by an act but never recorded as created", n, plural(n))
+	}
+	fmt.Fprintf(&b, "\n%d content nodes: %d posts, %d wiki articles%s.\n\n",
+		len(universe), g.countClass("post"), g.countClass("topic"), extra)
 
 	b.WriteString("### Trust\n\n")
 	fmt.Fprintf(&b, "%d trust intervals over %d snapshots; %d personas were trusted by at least one other at some point. An edge's `Weight` is the score, its `Start`/`End` the window in which that score (rounded to two places) held; a score that changed mid-run therefore appears as two edges between the same pair. Those two windows share no turn - `End` is the last turn the earlier score still held, so a window a snapshot at turn T superseded ends at T-1 - and their union is what Gephi shows as the pair's single trust edge.\n\n",
@@ -87,12 +92,12 @@ func (g *extractedGraph) readme(outDir string) string {
 	}
 
 	b.WriteString("## Opening in Gephi\n\n")
-	b.WriteString("**GEXF (recommended).** `File -> Open -> interactions.gexf`. The file declares `mode=\"dynamic\"` and an integer `timeformat`, so:\n\n")
+	b.WriteString("**GEXF (recommended).** `File -> Open -> interactions.gexf`. The file declares `mode=\"dynamic\"` and `timeformat=\"double\"`, and every node and every edge carries its own `start`/`end` turn interval - a persona for the whole run, a post or article from the turn the run first recorded it - so:\n\n")
 	b.WriteString("1. Gephi asks whether the workspace is static or dynamic - answer **dynamic**, and answer it on that first dialog. Answer static and the intervals are dropped during import: the Timeline then says it has no interval to play, and the sparkle icon in the toolbar does not put them back, because they are gone from the workspace. Re-importing as dynamic is the only recovery.\n")
-	b.WriteString("2. `Window -> Timeline`, then press play, or drag the window's range. Turns are the time unit: turn 0 is the seeded follow graph, the run's last turn is " + strconv.Itoa(g.maxTurn) + ". If the panel opens empty on a dynamic workspace, set its range by hand in its own settings to 0.." + strconv.Itoa(g.maxTurn) + ".\n")
+	b.WriteString("2. `Window -> Timeline`, then press play, or drag the window's range. Turns are the time unit and the axis shows them as plain numbers: turn 0 is the seeded follow graph, the run's last turn is " + strconv.Itoa(g.maxTurn) + ". If the panel opens empty on a dynamic workspace, set its range by hand in its own settings to 0 to " + strconv.Itoa(g.maxTurn) + ".\n")
 	b.WriteString("3. In `Overview`, drive appearance from the attributes: node size by `acts`, node colour by `hub` (or by `stances` with a partition), edge thickness by `Weight`, which is already the act count on these edges.\n")
 	b.WriteString("4. Statistics -> `Modularity` for communities; `Average degree` and `Network diameter` read directly off the persona graph.\n\n")
-	b.WriteString("**CSV.** `File -> Open -> edges_pairs.csv` and choose **Edges table**, directed. The first columns are Gephi's own recognised names (`Id, Source, Target, Type, Label, Weight, Start, End`), so no column mapping is needed; everything after them is imported as edge attributes. Tick **Create missing nodes** and the personas appear on first import, or import `nodes.csv` first as a **Nodes table** to bring their attributes along. Import `edges.csv` instead - one row per act - and Gephi folds those rows itself, one edge per pair, keeping one act's attributes and logging `Cannot completely merge overlapping interval sets` once per folded row; the counts in `edges_pairs.csv` are that fold with the counts kept.\n\n")
+	b.WriteString("**CSV.** `File -> Open -> edges_pairs.csv` and choose **Edges table**, directed. The first columns are Gephi's own recognised names (`Id, Source, Target, Type, Label, Weight, Start, End`), so no column mapping is needed; everything after them is imported as edge attributes. The node tables lead the same way (`Id, Label, Start, End`), so `nodes.csv` and `content_nodes.csv` bring a node lifetime with them and the CSV route can drive a Timeline too - answer **dynamic** to the same first dialog here, or none of these intervals survive the import. Tick **Create missing nodes** and the personas appear on first import, or import `nodes.csv` first as a **Nodes table** to bring their attributes along. Import `edges.csv` instead - one row per act - and Gephi folds those rows itself, one edge per pair, keeping one act's attributes and logging `Cannot completely merge overlapping interval sets` once per folded row; the counts in `edges_pairs.csv` are that fold with the counts kept.\n\n")
 	b.WriteString("## What these graphs are not\n\n")
 	b.WriteString("- `trust` is a **per-viewer** view: it is each persona's own engine-side peer trust as the simulator snapshot recorded it, not a global score, and it has no edges between two personas who never transacted even if both are widely trusted.\n")
 	b.WriteString("- The trust graph is sampled, not continuous: snapshots land roughly every " + snapshotCadence(g) + " turns, so a score that rose and fell between two snapshots is invisible here.\n")
@@ -234,6 +239,14 @@ func (r actionCount) why() string {
 	default:
 		return "the counterparty named in the request resolves to no persona in this run"
 	}
+}
+
+// plural is the "s" an English count noun needs when the count is not one.
+func plural(n int) string {
+	if n == 1 {
+		return ""
+	}
+	return "s"
 }
 
 func snapshotCadence(g *extractedGraph) string {

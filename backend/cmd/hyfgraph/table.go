@@ -20,16 +20,19 @@ var edgeColumns = []string{
 	"dtag", "subject", "subjectKind", "verdict", "threaded", "score",
 }
 
-// personaColumns and contentColumns lead with Gephi's recognised Id/Label pair.
+// personaColumns and contentColumns lead with Gephi's recognised Id/Label pair,
+// and carry the node's own Start/End turn interval next to them: a node table
+// imported into a dynamic workspace needs those two, or the Timeline has no
+// lifetime to place the node in - the same reason the GEXF nodes carry them.
 var (
 	personaColumns = []string{
-		"Id", "Label", "class", "hub", "hub_url", "stances", "activity_rate",
+		"Id", "Label", "Start", "End", "class", "hub", "hub_url", "stances", "activity_rate",
 		"seeded_out", "seeded_in", "acts", "posts", "first_turn", "last_turn",
 		"feed_max", "notifications_last", "trust_senders_max",
 		"trust_targets_max", "trust_in", "edges",
 	}
 	contentColumns = []string{
-		"Id", "Label", "class", "hub", "author", "dtag", "turn", "excerpt", "edges",
+		"Id", "Label", "Start", "End", "class", "hub", "author", "dtag", "turn", "excerpt", "edges",
 	}
 )
 

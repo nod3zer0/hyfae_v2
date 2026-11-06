@@ -1029,9 +1029,11 @@ func runRetentionPass(e *v3engine.Engine, tags []string) {
 // direct DeliverEvent call would. The pump's kind split: kind:1 posts,
 // kind:6 reposts and kind:7 reactions ride the follow-scoped authors
 // sub; everything else (follow lists, ratings, labels, wiki, comments,
-// gift wraps) rides the global kinds-only sub. Kind 6/7 never ride the
-// global sub (spec Q10) — stranger reposts and reactions are not
-// derivable signal.
+// gift wraps) rides the global control sub. Untagged kinds share that
+// kinds-only REQ; a kind whose every consumer declares tag constraints
+// gets a separate tag-scoped REQ (FiltersWithTagConstraints). Kind 6/7
+// never ride the global sub (spec Q10) — stranger reposts and reactions
+// are not derivable signal.
 //
 // A third REQ is the discovery sub (implicit-endorsement spec Q20): a
 // global, kind:1-only live tail whose events bypass the engine
@@ -1099,10 +1101,12 @@ func runRetentionPass(e *v3engine.Engine, tags []string) {
 // The control REQ plans from that same graph WITHOUT filtering on it
 // (Filter.GraphScoped, ADR 0036): the endpoint set gains the relays
 // covering the followed authors' outboxes — the ≤ BudgetCoverageRelays set
-// Convergence already keeps connected — plus the pins, while the REQ a
-// relay receives stays kinds-only, because the annotations worth having
-// are authored by strangers. Keeping the two roles apart is the design:
-// Authors would plan the same relays AND throw away every stranger's
+// Convergence already keeps connected — plus the pins. Untagged kinds
+// remain kinds-only on the wire because the annotations worth having
+// are authored by strangers; declared tag constraints narrow what they
+// match without imposing an author restriction. Keeping relay selection
+// and event matching apart is the design: Authors would plan the same
+// relays AND throw away every stranger's
 // check, which is the entire input the fact-check tiering reads.
 //
 // Continuity has three shapes and each has its own owner, because they are three
@@ -1164,6 +1168,10 @@ func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds [
 	}
 
 	var subs []pumpSub
+	var controlTags map[int][]nostr.TagMap
+	if e != nil {
+		controlTags = e.SubscriptionTagFilters()
+	}
 	// The discovery sub (spec Q20): a third REQ, global and kind:1
 	// only, with the same since discipline as the others. Its notes go
 	// to the ring, not DeliverEvent — see the doc comment above. A nil
@@ -1200,19 +1208,25 @@ func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds [
 		// legitimate by design (ADR 0035's checks and labels, wiki
 		// revisions, ratings, replies about a post the reader can
 		// already see — usually authored by someone the reader does not
-		// follow), so the REQ must stay kinds-only on the wire. What the
+		// follow), so the REQ must stay author-free on the wire. What the
 		// graph decides is where to ask (ADR 0036): the relays followed
 		// authors publish to, which is exactly the set Convergence keeps
 		// connected, plus the pins. Without the directive this filter
 		// plans nothing and lands on the pinned+bootstrap fallback — home
 		// hub only, for the whole session, which relayrun measured as 457
 		// attached checks published across three hubs and none of them
-		// reaching a reader homed elsewhere.
-		sub, err := conn.Subscribe(network.Filter{Kinds: otherKinds, Since: marks.control().since(now), GraphScoped: true})
-		if err != nil {
-			log.Printf("Push ingestion not started (relay subscription failed: %v) — module pushes stay poll-only this session\n", err)
-		} else {
-			subs = append(subs, pumpSub{sub: sub, marks: marks.control()})
+		// reaching a reader homed elsewhere. Declared tag constraints are
+		// different: relays can enforce those without hiding stranger
+		// authorship, so they must survive the module-kind union.
+		for _, filter := range network.FiltersWithTagConstraints(otherKinds, controlTags) {
+			filter.Since = marks.control().since(now)
+			filter.GraphScoped = true
+			sub, err := conn.Subscribe(filter)
+			if err != nil {
+				log.Printf("Push ingestion not started (relay subscription failed: %v) — module pushes stay poll-only this session\n", err)
+			} else {
+				subs = append(subs, pumpSub{sub: sub, marks: marks.control()})
+			}
 		}
 	}
 	if len(subs) == 0 {

@@ -14,6 +14,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -173,8 +175,10 @@ func newPumpHarness(t *testing.T, modsFor func(localPubkey string) map[string]mo
 // fakeFeedConn is a Conn whose subscription feed the test writes into
 // directly — the wire's eye view of relays pushing notes at us.
 type fakeFeedConn struct {
-	feed  chan network.Note
-	subFm network.Filter
+	mu     sync.Mutex
+	feed   chan network.Note
+	subFm  network.Filter
+	subFms []network.Filter
 }
 
 func (c *fakeFeedConn) Endpoint() network.Endpoint {
@@ -186,8 +190,17 @@ func (c *fakeFeedConn) Query(network.Filter) ([]network.Note, error) { return ni
 func (c *fakeFeedConn) Close() error                                 { return nil }
 
 func (c *fakeFeedConn) Subscribe(f network.Filter) (<-chan network.Note, func(), error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	c.subFm = f
+	c.subFms = append(c.subFms, f)
 	return c.feed, func() {}, nil
+}
+
+func (c *fakeFeedConn) filters() []network.Filter {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return append([]network.Filter(nil), c.subFms...)
 }
 
 type feedDialer struct{ conn *fakeFeedConn }
@@ -394,6 +407,62 @@ func TestSinkNotifier_PersistsOwnNotificationsForTheCenter(t *testing.T) {
 
 // failingNotifRepo fails every operation — the minimal stand-in for a
 // broken store behind the persisting notifier.
+// namespaceWireModule gives the pump one tag-constrained kind and one ordinary
+// kind, so the test can prove the tag reaches the wire without splitting every
+// other kind into its own request.
+type namespaceWireModule struct{}
+
+func (namespaceWireModule) HyfaeModule() module.ModuleInfo {
+	return module.ModuleInfo{ID: "namespace-wire", New: func() module.Module { return namespaceWireModule{} }}
+}
+
+func (namespaceWireModule) Subscriptions() []module.Subscription {
+	handle := func(module.Context, *nostr.Event) error { return nil }
+	return []module.Subscription{
+		{Name: "labels", Filter: func(module.Context) nostr.Filter {
+			return nostr.Filter{Kinds: []int{1985}, Tags: nostr.TagMap{"L": {"ugc", "annotation", "appreciation"}}}
+		}, Handle: handle},
+		{Name: "ordinary", Filter: func(module.Context) nostr.Filter {
+			return nostr.Filter{Kinds: []int{3}}
+		}, Handle: handle},
+	}
+}
+
+func TestStartEventPump_PreservesModuleTagConstraintsOnWire(t *testing.T) {
+	h := newPumpHarness(t, func(string) map[string]module.ModuleInfo {
+		return map[string]module.ModuleInfo{"namespace-wire": namespaceWireModule{}.HyfaeModule()}
+	})
+
+	filters := h.conn.filters()
+	ordinaryCount, labelCount := 0, 0
+	want := []string{"ugc", "annotation", "appreciation"}
+	for _, filter := range filters {
+		if !filter.GraphScoped {
+			t.Fatalf("outbound filter lost its graph-scoped relay plan: %+v", filter)
+		}
+		switch {
+		case slices.Equal(filter.Kinds, []int{3}):
+			ordinaryCount++
+			if len(filter.TagValues) != 0 {
+				t.Fatalf("ordinary outbound filter = %+v, want no tag constraints", filter)
+			}
+		case slices.Equal(filter.Kinds, []int{1985}):
+			labelCount++
+			if got := filter.TagValues["L"]; !slices.Equal(got, want) {
+				t.Fatalf("label outbound #L values = %v, want %v", got, want)
+			}
+		default:
+			t.Fatalf("unexpected outbound filter: %+v", filter)
+		}
+	}
+	// The fallback plan fans logical requests out to multiple relays and may
+	// coalesce their endpoint sets. Assert both distinct shapes reached the
+	// connection, not a particular relay count.
+	if ordinaryCount == 0 || labelCount == 0 {
+		t.Fatalf("outbound filters = %+v, want both ordinary and namespace-scoped requests", filters)
+	}
+}
+
 type failingNotifRepo struct {
 	repository.NotificationRepository
 	err error

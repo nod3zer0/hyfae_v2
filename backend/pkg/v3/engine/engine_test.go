@@ -31,6 +31,25 @@ func (k kindsModule) Subscriptions() []module.Subscription {
 	}}
 }
 
+type taggedKindModule struct {
+	kind int
+	tags nostr.TagMap
+}
+
+func (m taggedKindModule) HyfaeModule() module.ModuleInfo {
+	return module.ModuleInfo{ID: "tagged", New: func() module.Module { return m }}
+}
+
+func (m taggedKindModule) Subscriptions() []module.Subscription {
+	return []module.Subscription{{
+		Name: "tagged",
+		Filter: func(module.Context) nostr.Filter {
+			return nostr.Filter{Kinds: []int{m.kind}, Tags: m.tags}
+		},
+		Handle: func(module.Context, *nostr.Event) error { return nil },
+	}}
+}
+
 // handlerOnlyModule exposes operations but no subscriptions — the
 // SubscriptionFilters-nil contract's other side.
 type handlerOnlyModule struct{}
@@ -259,6 +278,25 @@ func TestEngine_SubscriptionFiltersUnionsKindsSortedDeduped(t *testing.T) {
 
 	if got := e.SubscriptionFilters(); !slices.Equal(got, []int{1, 7}) {
 		t.Fatalf("SubscriptionFilters() = %v, want [1 7] (unioned, sorted, deduplicated)", got)
+	}
+}
+
+func TestEngine_SubscriptionTagFiltersKeepUntaggedConsumerBroad(t *testing.T) {
+	e, err := engine.New(map[string]module.ModuleInfo{
+		"tagged": taggedKindModule{kind: 1985, tags: nostr.TagMap{"L": {"ugc"}}}.HyfaeModule(),
+		"broad":  kindsModule{kind: 1985}.HyfaeModule(),
+		"other":  taggedKindModule{kind: 8803, tags: nostr.TagMap{"d": {"trust"}}}.HyfaeModule(),
+	})
+	if err != nil {
+		t.Fatalf("engine.New: %v", err)
+	}
+
+	got := e.SubscriptionTagFilters()
+	if len(got[1985]) != 1 || len(got[1985][0]) != 0 {
+		t.Fatalf("kind 1985 alternatives = %v, want one broad request because an untagged consumer exists", got[1985])
+	}
+	if len(got[8803]) != 1 || !slices.Equal(got[8803][0]["d"], []string{"trust"}) {
+		t.Fatalf("kind 8803 alternatives = %v, want the declared d constraint", got[8803])
 	}
 }
 

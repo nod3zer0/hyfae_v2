@@ -21,6 +21,8 @@ type attrDef struct {
 type gexfNode struct {
 	id    string
 	label string
+	t0    int
+	t1    int
 	attrs map[string]string
 }
 
@@ -35,10 +37,18 @@ type gexfEdge struct {
 	attrs  map[string]string
 }
 
-// gexfGraph is a dynamic graph in the shape Gephi imports: static node
-// attributes, edges carrying a [start, end) turn interval. Mode is always
-// dynamic so the Timeline appears with no manual switch, and timeformat is
-// "long" because a hyfsim turn is an integer, not a date.
+// gexfGraph is a dynamic graph in the shape Gephi imports: nodes and edges both
+// carrying a [start, end] turn interval, node attributes otherwise static. Mode
+// is always dynamic so the Timeline appears with no manual switch.
+//
+// Every node needs its own interval, not just the edges: in a dynamic document a
+// node with no lifetime is one the Timeline never brings on stage, and the
+// panel reads such a workspace as having no interval to play at all.
+//
+// timeformat is "double" so the turn index reaches Gephi as the number it is.
+// Under "long" the same digits are a count of milliseconds since the epoch, and
+// the Timeline's axis becomes 1970-01-01 00:00:00.000 to +3.038s, which no one
+// can line up against a turn number in the CSVs.
 type gexfGraph struct {
 	title    string
 	about    string
@@ -64,14 +74,15 @@ func writeGEXF(path string, graph *gexfGraph) error {
 	w.WriteString("\t\t<creator>hyfgraph</creator>\n")
 	fmt.Fprintf(b, "\t\t<description>%s</description>\n", esc(graph.about))
 	w.WriteString("\t</meta>\n")
-	w.WriteString(`	<graph mode="dynamic" defaultedgetype="directed" timeformat="long">` + "\n")
+	w.WriteString(`	<graph mode="dynamic" defaultedgetype="directed" timeformat="double">` + "\n")
 
 	writeAttrs(w, "node", graph.nodeDefs)
 	writeAttrs(w, "edge", graph.edgeDefs)
 
 	w.WriteString("\t\t<nodes>\n")
 	for _, n := range graph.nodes {
-		fmt.Fprintf(b, "\t\t\t<node id=%s label=%s>\n", attr(n.id), attr(n.label))
+		fmt.Fprintf(b, "\t\t\t<node id=%s label=%s start=%s end=%s>\n",
+			attr(n.id), attr(n.label), turn(n.t0), turn(n.t1))
 		for _, d := range graph.nodeDefs {
 			if v := n.attrs[d.id]; v != "" {
 				fmt.Fprintf(b, "\t\t\t\t<attvalue for=%s value=%s/>\n", attr(d.id), attr(v))
@@ -85,7 +96,7 @@ func writeGEXF(path string, graph *gexfGraph) error {
 	for _, e := range graph.edges {
 		fmt.Fprintf(b, "\t\t\t<edge id=%s source=%s target=%s kind=\"directed\" weight=%s start=%s end=%s>\n",
 			attr(e.id), attr(e.src), attr(e.dst), attr(strconv.FormatFloat(e.weight, 'g', -1, 64)),
-			attr(strconv.Itoa(e.t0)), attr(strconv.Itoa(e.t1)))
+			turn(e.t0), turn(e.t1))
 		for _, d := range graph.edgeDefs {
 			if v := e.attrs[d.id]; v != "" {
 				fmt.Fprintf(b, "\t\t\t\t<attvalue for=%s value=%s/>\n", attr(d.id), attr(v))
@@ -114,6 +125,13 @@ func writeAttrs(w *bufio.Writer, class string, defs []attrDef) {
 type stringWriter struct{ w *bufio.Writer }
 
 func (s *stringWriter) Write(p []byte) (int, error) { return s.w.Write(p) }
+
+// turn renders a turn index as a start/end value: a plain number written with a
+// decimal point, which is what the graph's timeformat="double" asks for and what
+// Gephi prints back in its own interval messages (<[0.0, 3038.0]>).
+func turn(v int) string {
+	return attr(strconv.FormatFloat(float64(v), 'f', 1, 64))
+}
 
 // attr renders a quoted, escaped XML attribute value. clean() runs first so a
 // byte the run log carried but XML forbids cannot reach the file.

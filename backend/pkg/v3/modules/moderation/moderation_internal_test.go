@@ -4,7 +4,36 @@
 // the feed tests in the post module's suite.
 package moderation
 
-import "testing"
+import (
+	"reflect"
+	"testing"
+
+	"github.com/nbd-wtf/go-nostr"
+
+	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
+)
+
+func TestModerationLabelSubscriptionScopesRelayFilterByNamespace(t *testing.T) {
+	subs := (&Moderation{}).Subscriptions()
+	if len(subs) == 0 || subs[0].Name != "moderation-labels" {
+		t.Fatalf("subscriptions = %+v, want moderation-labels first", subs)
+	}
+	filter := subs[0].Filter(module.Context{})
+	want := []string{NamespaceUGC, NamespaceAnnotation, NamespaceAppreciation}
+	if got := filter.Tags["L"]; !reflect.DeepEqual(got, want) {
+		t.Fatalf("wire #L values = %v, want %v", got, want)
+	}
+
+	label := func(namespace string) *nostr.Event {
+		return &nostr.Event{Kind: KindLabel, Tags: nostr.Tags{{"L", namespace}, {"l", "spam", namespace}}}
+	}
+	if !filter.Matches(label(NamespaceUGC)) {
+		t.Fatal("hyfae's own namespace must match the relay filter")
+	}
+	if filter.Matches(label("foreign-app")) {
+		t.Fatal("a foreign namespace must be excluded before ingestion")
+	}
+}
 
 func TestEffectForBaseSet(t *testing.T) {
 	cases := []struct {
@@ -31,7 +60,6 @@ func TestEffectForBaseSet(t *testing.T) {
 		}
 	}
 }
-
 
 func TestTagAxisDisjointFromValueAxes(t *testing.T) {
 	// The domain axis must never shadow a value axis: flag:spam scores
