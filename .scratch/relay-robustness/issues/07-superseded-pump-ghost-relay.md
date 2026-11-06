@@ -1,7 +1,7 @@
 # 07 - A removed relay can stay "connected" until Convergence's next tick
 
 Type: bug
-Status: open
+Status: resolved 2026-11-06
 Found by: `TestRelayModuleFfiRoundTrip`, seen again on relays-as-trackers
 ticket 03 (2026-11-01) while classifying a full-suite failure whose test name had
 been lost to log flooding.
@@ -114,3 +114,70 @@ which would explain a "fixed" race at a higher reproduction rate.
   `:247-251`). So a relay the user just removed is reported as connected for
   minutes afterwards, and a removal that visibly "did nothing" invites them to
   press it again.
+
+## Resolution (2026-11-06)
+
+The ghost from a still-starting pump is **path 1**, completed by the retained
+self-cancel `ForgetIdle` sweep. `handleRemove` makes its disconnect decision
+before the blocked dial inserts a connection and `Subscribe` increments the
+sub count. The old stand later observes that its generation was superseded,
+cancels its subscriptions, and must then remove its now-idle pooled dials.
+Cancelling alone does not evict the pool.
+
+The other two paths do not require another change for this interleaving:
+
+- **Path 2, already-assigned pump:** `replanNetPump` calls its stop handle and
+  drains `netPumpDone` synchronously, before `handleRemove` checks `SubCount`.
+  Its teardown therefore already lets the removal-time disconnect run. No
+  duplicate pool-wide sweep is added there.
+- **Path 3, ownership of `dialed()`:** the list is the deduplicated union of
+  `ps.sub.Relays` across this stand's subscriptions. The scheduled target is in
+  that union and is forgotten. A connection independently pooled by a publish,
+  backfill or Convergence has a different owner and is not silently claimed as
+  this stand's dial; this test does not make `dialed()` a general pool sweep.
+- `Subscription.Cancel` closes `done`, invokes the per-relay cancels, and calls
+  `decSub` synchronously before returning. The later `wg.Wait` only closes the
+  output channel. `TestSubscribe_CancelDropsSubCountSynchronously` checks the
+  zero count *before draining Notes*, then unpins and successfully forgets the
+  connection. Deferred cleanup therefore does not make the sweep a no-op.
+
+`voyxomrx`'s `ForgetIdle` behavior remains in `standPump`, conditional on the
+stand being superseded. `ForgetIdle` still preserves live subscriptions,
+re-pinned relays, and the fallback fleet. Ordered pin listeners also remain:
+refreshing the self relay list before replanning prevents a removed relay from
+being planned again from stale self-list state. The scheduled regression below
+specifically isolates the pooled late-dial cleanup; listener sorting alone was
+not accepted as a demonstrated reproduction of this bug.
+
+`TestRelayRemovalWhileSupersededPumpIsDialing` drives the public FFI add,
+remove and list operations. It holds `startMu` so a pump cannot reuse the
+initial `relay.add` connection, disconnects that direct connection, arms a fake
+target dialer, and releases pump starts. The target `Dial` is then blocked until
+after `relay.remove` returns. A second gate waits for the subsequent
+`Conn.Subscribe`: without this, an immediate list response could falsely report
+absence before the late goroutine inserted into the pool.
+
+- With the production cleanup: the scheduled regression passed `-count=10`.
+- Negative control with only the `ForgetIdle(id)` call replaced by `_ = id`:
+  the same scheduled test failed after five seconds with the target reported as
+  `source:"discovered", connected:true`. The production call was restored.
+- `go test -tags sqlite_fts5 ./cmd/hyfae_ffi -run
+  '^TestRelay(ModuleFfiRoundTrip|RemovalWhileSupersededPumpIsDialing)$'
+  -count=10`: passed.
+- The same selection with `-race -count=5`: passed after protecting the
+  `Rendezvous.coord` interface with `coordMu`. The first run had found a real
+  read/write race between the running relay-list worker's `recorder()` and the
+  composition root's `SetCoordRecorder`; locking that install/read pair was
+  required to make the ticket's race gate green.
+- `TestPinsChangedListenersFireInRegistrationOrder` and
+  `TestRemoveUnpinsAndDisconnectsWhenNoLiveSubscription`, each `-count=10`:
+  passed.
+- `go test -tags sqlite_fts5 ./pkg/v3/network ./pkg/v3/modules/rendezvous
+  ./pkg/v3/modules/relay`: passed. `go test -tags 'sqlite_fts5 nop2p'
+  ./cmd/hyfae_ffi`: passed.
+
+The five-second bound was not lengthened. These are process-level regressions
+with fake relay transports; no claim is made here about a rendered frontend or
+a live remote relay. Earlier untagged broader-suite commands failed their
+SQLite fixtures because `sqlite_fts5` was missing; the corrected tagged runs
+above are the recorded results.

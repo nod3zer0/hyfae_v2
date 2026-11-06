@@ -462,45 +462,10 @@ func TestRelayModuleFfiRoundTrip(t *testing.T) {
 	}
 
 	// The removed relay must not *linger* in the list — which is not the
-	// same claim as "gone the instant relay.remove returns". relay.add
-	// fired a pump replan whose dial half runs on its own goroutine, and a
-	// stand still mid-dial when the removal landed can re-pool
-	// wss://pinned.example moments before it notices it was superseded;
-	// standPump's cleanup then forgets it (network.ForgetIdle), which
-	// closes the window in scheduling jitter rather than in Convergence's
-	// five-minute tick. Poll with a bound — a single snapshot would read
-	// that jitter as the ghost the product fix actually removes.
-	var ghost string
-	deadline := time.Now().Add(5 * time.Second)
-	for reqID := 5; ; reqID++ {
-		list2 := EngineRequest{RequestID: reqID, Module: "relay", Operation: "list", Type: "query"}
-		list2JSON, _ := json.Marshal(list2)
-		EnqueueRequest(string(list2JSON))
-		evt = waitForEvent(t, ch, 5*time.Second)
-		var payload2 struct {
-			Items []struct {
-				URL string `json:"url"`
-			} `json:"items"`
-		}
-		if err := json.Unmarshal(evt.Payload, &payload2); err != nil {
-			t.Fatalf("decode relay.list payload: %v", err)
-		}
-		ghost = ""
-		for _, item := range payload2.Items {
-			if item.URL == "wss://pinned.example" {
-				ghost = string(evt.Payload)
-			}
-		}
-		if ghost == "" {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("removed relay still visible in relay.list after 5s: %s (health=%+v, self outbox=%+v, graph plan=%v)",
-				ghost, netView.Health("wss://pinned.example"), netView.OutboxRelays(selfPubkey),
-				netConn.StandRelays(network.Filter{GraphScoped: true}))
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
+	// same claim as "gone the instant relay.remove returns". A stand still
+	// mid-dial must self-cancel and forget its idle pooled dials; the ordered
+	// self-list/pump listeners must keep the replacement plan free of it too.
+	waitForRelayAbsent(t, ch, "wss://pinned.example", 5)
 }
 
 // Ticket 34's user-facing regression: relays added through the wire

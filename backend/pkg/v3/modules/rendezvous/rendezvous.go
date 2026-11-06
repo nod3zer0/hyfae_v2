@@ -85,7 +85,10 @@ type Rendezvous struct {
 	// 08): our own published relay list and every peer list we ingest report
 	// there. Nil until the composition root installs one — use recorder(),
 	// which answers the nil-receiver-safe zero, rather than the field.
-	coord network.CoordRecorder
+	// The relay-list worker starts before the composition root installs the
+	// recorder, so the interface's read and write need synchronization.
+	coordMu sync.RWMutex
+	coord   network.CoordRecorder
 	// conn queries relays for history the live pump cannot see. The
 	// pump's since-cutoff discipline means a kind-10002 published
 	// before this session started never arrives on the wire leg —
@@ -355,7 +358,11 @@ func (r *Rendezvous) syncOwnRelayListView(ctx context.Context) {
 // (relays-as-trackers ticket 08): what we advertise and what we learn about
 // who advertises what both land in the coordination snapshot. Pass nil to
 // count nothing.
-func (r *Rendezvous) SetCoordRecorder(rec network.CoordRecorder) { r.coord = rec }
+func (r *Rendezvous) SetCoordRecorder(rec network.CoordRecorder) {
+	r.coordMu.Lock()
+	defer r.coordMu.Unlock()
+	r.coord = rec
+}
 
 // recorder answers the installed recorder, or the nil-receiver-safe zero when
 // the host never installed one. The module is built by the engine's New hook,
@@ -363,6 +370,8 @@ func (r *Rendezvous) SetCoordRecorder(rec network.CoordRecorder) { r.coord = rec
 // Backfill do — this is that default, in the one place every call goes
 // through, so no call site has to nil-check.
 func (r *Rendezvous) recorder() network.CoordRecorder {
+	r.coordMu.RLock()
+	defer r.coordMu.RUnlock()
 	if r.coord == nil {
 		return (*network.NetState)(nil)
 	}

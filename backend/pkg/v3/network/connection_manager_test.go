@@ -372,7 +372,7 @@ func TestPublish_TotalUnreachabilityFallsBackToBootstrap(t *testing.T) {
 	dialer := &addressAwareDialer{
 		transport: TransportWSS,
 		byAddr: map[string]Conn{
-			"wss://r1.test":        failing,
+			"wss://r1.test": failing,
 			DefaultBootstrapRelays[0].Addresses[0].Addr: succeeding,
 		},
 	}
@@ -433,7 +433,7 @@ func TestPublish_TrustedFriendRelayIsASecondFallbackSource(t *testing.T) {
 	// can succeed is via the trusted friend's relay — proving it is
 	// actually consulted, not just present in the candidate list.
 	byAddr := map[string]Conn{
-		"wss://r1.test":      &fakeConn{publishErr: errors.New("relay gone")},
+		"wss://r1.test":     &fakeConn{publishErr: errors.New("relay gone")},
 		"wss://friend.test": friendConn,
 	}
 	for _, r := range DefaultBootstrapRelays {
@@ -936,4 +936,27 @@ func TestForgetIdle_DropsOnlyUnwantedIdleConns(t *testing.T) {
 	mgr.decSub("subbed")
 	mgr.ForgetIdle("subbed")
 	assert.NotContains(t, mgr.ConnectedRelayIDs(), "subbed")
+}
+
+// Cancel's decSub is deliberately synchronous: standPump can drain its reader
+// and immediately ForgetIdle without mistaking a cancelled stream for live.
+func TestSubscribe_CancelDropsSubCountSynchronously(t *testing.T) {
+	const target = "wss://sync-cancel.example"
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	mgr.RegisterDialer(&stubDialer{transport: TransportWSS})
+	view.PinRelay(Relay{ID: target, Addresses: []Address{{Transport: TransportWSS, Addr: target}}})
+
+	sub, err := mgr.Subscribe(Filter{Kinds: []int{1}})
+	require.NoError(t, err)
+	require.Equal(t, 1, view.Health(target).SubCount)
+
+	sub.Cancel()
+	// Do not drain Notes first: the ordering under test is precisely that the
+	// count is already down while the asynchronous channel close may still wait.
+	require.Equal(t, 0, view.Health(target).SubCount)
+	view.UnpinRelay(target)
+	mgr.ForgetIdle(target)
+	assert.NotContains(t, mgr.ConnectedRelayIDs(), target)
 }

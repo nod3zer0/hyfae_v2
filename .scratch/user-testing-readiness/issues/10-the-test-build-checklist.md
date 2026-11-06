@@ -120,22 +120,31 @@ fix this gate itself found, see below).
       or relocating that artifact is a small open call, deliberately not
       made here.
 
-## The flake this gate caught (fixed in the same push)
+## The flake this gate caught (closure corrected 2026-11-06)
 
-`TestRelayModuleFfiRoundTrip` failed ~1 in 5 package runs (`-count>1`) with
-the removed relay reappearing in `relay.list` as
-`source:"discovered", connected:true`. Root cause, not a test problem:
-`relay.add` fires the pump replan whose dial half runs on its own goroutine;
-a stand still mid-dial when `relay.remove` landed re-pooled the just-removed
-relay, and the superseded stand's self-cancel drops subscriptions but never
-the connection pool — so the removed relay read as connected until
-Convergence's next **five-minute** tick. Fix (jj change `voyxomrx`):
-`startEventPump` reports the relays it stood on, and `standPump`'s
-superseded-cleanup branch forgets every one that is nobody's working
-connection (`network.ForgetIdle`: live subscription, pin, or the fallback
-fleet outrank forgetting). The ffi test now asserts eventual absence with a
-bound instead of a single snapshot that read scheduling jitter as the ghost.
-The CI item earned its keep the first day it existed.
+The original October record above was wrong to treat the relay-removal ghost as
+closed by the measured ~1-in-5 failure rate. Subsequent observations were more
+specific: 2 of 8 relay-ticket invocations, including on the parent revision;
+three consecutive ticket-03 `-count=2` runs failed, failed, then passed; and
+`relay-robustness/issues/07` opened the defect again after the same stable
+`source:"discovered", connected:true` payload survived its five-second poll.
+The earlier `voyxomrx` sweep did not by itself establish that every path was
+closed. See ticket 07 for those rates and their provenance.
+
+Ticket 07 is now resolved by a **scheduled**, not timing-dependent, regression.
+`TestRelayRemovalWhileSupersededPumpIsDialing` blocks a real relay dial while
+`relay.remove` runs, then waits for the late subscription before checking
+absence. With the superseded-stand `ForgetIdle` cleanup it passed ten runs;
+with that call omitted as a negative control it failed by leaving the removed
+relay connected for the full five-second bound. The ordinary relay round trip
+and scheduled regression passed `-count=10` and `-race -count=5` under
+`sqlite_fts5`, followed by the full network, relay/rendezvous and `nop2p` FFI
+package suites. The final race gate also needed a lock around the previously
+unsynchronized `Rendezvous.SetCoordRecorder` / `recorder()` access.
+
+The shipped test pool from October still applies to the October artifact, not
+to the current tree. A fresh stamped build is required before presenting this
+closure as a property of a tester-facing binary.
 
 ## Comments
 
