@@ -5,6 +5,7 @@ import 'package:frontend/modules/search/search_screen.dart';
 import 'package:frontend/modules/twitter/twitter_feed_screen.dart';
 import 'package:frontend/modules/wiki/wiki_article_screen.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'localized_app_harness.dart';
 
@@ -17,6 +18,10 @@ import 'localized_app_harness.dart';
 void main() {
   const String alicePubkey =
       'a4311d4f0b1b7bd8d3a8a1d1f6a4b0c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f708';
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+  });
 
   Future<List<EngineRequest>> pumpSearch(
     WidgetTester tester, {
@@ -32,7 +37,7 @@ void main() {
     return sent;
   }
 
-  testWidgets('a query runs search.query and renders the three sections', (
+  testWidgets('a query runs search.query and renders all four sections', (
     WidgetTester tester,
   ) async {
     final List<EngineRequest> sent = await pumpSearch(
@@ -54,6 +59,15 @@ void main() {
               'pubkey': alicePubkey,
               'name': 'Alice',
               'avatarUrl': '',
+            },
+          ],
+          'posts': <Object?>[
+            <String, Object?>{
+              'id': 'post-1',
+              'authorPubkey': alicePubkey,
+              'content': 'Fungal networks exchange nutrients.',
+              'tags': <String>['mycology'],
+              'createdAt': 123,
             },
           ],
           'tags': <Object?>[
@@ -84,6 +98,7 @@ void main() {
     expect(find.text('Follow'), findsOneWidget);
     expect(find.text('#mycology'), findsOneWidget);
     expect(find.text('Golang Basics'), findsOneWidget);
+    expect(find.text('Fungal networks exchange nutrients.'), findsOneWidget);
   });
 
   testWidgets(
@@ -122,6 +137,25 @@ void main() {
       expect(find.text('Ask the network'), findsOneWidget);
       await tester.tap(find.text('Ask the network'));
       await tester.pumpAndSettle(const Duration(seconds: 1));
+      expect(find.text('Send this public request?'), findsOneWidget);
+
+      // Refusal publishes nothing and does not even start a second local
+      // query, so the empty-result state before the tap remains untouched.
+      final int queriesBeforeNo = sent
+          .where((r) => r.module == 'search')
+          .length;
+      await tester.tap(find.text('No'));
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+      expect(sent.where((r) => r.module == 'rendezvous'), isEmpty);
+      expect(sent.where((r) => r.module == 'search').length, queriesBeforeNo);
+      expect(find.text('Nothing found in your held data.'), findsOneWidget);
+
+      // A refusal is not stored authorization: the next tap asks again.
+      await tester.tap(find.text('Ask the network'));
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+      expect(find.text('Send this public request?'), findsOneWidget);
+      await tester.tap(find.text('Yes'));
+      await tester.pumpAndSettle(const Duration(seconds: 1));
 
       final EngineRequest broadcast = sent.firstWhere(
         (EngineRequest r) => r.module == 'rendezvous',
@@ -129,6 +163,20 @@ void main() {
       expect(broadcast.operation, 'wantlist.broadcast');
       expect(broadcast.payload['type'], 'name-search');
       expect(broadcast.payload['query'], 'stranger');
+      final EngineRequest networkQuery = sent.lastWhere(
+        (EngineRequest r) => r.module == 'search' && r.operation == 'query',
+      );
+      expect(networkQuery.payload['askNetwork'], isTrue);
+      expect(find.text('Refresh local results'), findsOneWidget);
+
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool('network_ask_consent_given'), isTrue);
+
+      // The stored affirmative answer applies to subsequent actions too.
+      await tester.tap(find.text('Ask the network'));
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+      expect(find.text('Send this public request?'), findsNothing);
+      expect(sent.where((r) => r.module == 'rendezvous').length, 2);
     },
   );
 
@@ -170,13 +218,13 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle(const Duration(seconds: 1));
 
-    // The first query carries all three scopes.
+    // The first query carries all four scopes.
     final EngineRequest first = sent.firstWhere(
       (EngineRequest r) => r.module == 'search' && r.operation == 'query',
     );
     expect(
       first.payload['scopes'],
-      containsAll(<String>['people', 'tags', 'articles']),
+      containsAll(<String>['people', 'posts', 'tags', 'articles']),
     );
 
     // Deselect People: the re-run carries only the rest.
@@ -186,7 +234,10 @@ void main() {
       (EngineRequest r) => r.module == 'search' && r.operation == 'query',
     );
     expect(second.payload['scopes'], isNot(contains('people')));
-    expect(second.payload['scopes'], containsAll(<String>['tags', 'articles']));
+    expect(
+      second.payload['scopes'],
+      containsAll(<String>['posts', 'tags', 'articles']),
+    );
     expect(second.payload['query'], 'alice');
   });
 
@@ -274,6 +325,15 @@ void main() {
               'avatarUrl': '',
             },
           ],
+          'posts': <Object?>[
+            <String, Object?>{
+              'id': 'post-1',
+              'authorPubkey': alicePubkey,
+              'content': 'Fungal networks exchange nutrients.',
+              'tags': <String>['mycology'],
+              'createdAt': 123,
+            },
+          ],
           'tags': <Object?>[
             <String, Object?>{'tag': 'mycology', 'count': 2},
           ],
@@ -304,8 +364,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(ProfileScreen), findsOneWidget);
 
-    // Back again: an article hit pushes the wiki article screen.
+    // Back again: an article hit pushes the wiki article screen. The new
+    // posts section made this row lazy-list content below the first viewport.
     await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Golang Basics'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Golang Basics'));
     await tester.pumpAndSettle();

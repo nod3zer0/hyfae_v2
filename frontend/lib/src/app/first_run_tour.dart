@@ -8,14 +8,14 @@ import '../../modules/twitter/widgets/interest_picker_sheet.dart';
 import '../../shared/providers/first_run_tour_provider.dart';
 import '../../shared/theme/app_theme.dart';
 
-/// The first-run tour (user-testing ticket 06): the three things about this app
-/// that a new reader otherwise arrives at wrong, one page each, ending on an
-/// act.
+/// The first-run tour (user-testing ticket 06): the things about this app that
+/// a new reader otherwise arrives at wrong, one page each, ending on an act.
 ///
-/// The three wrong models it is written against, in the order the tour answers
-/// them: that an account is an email address with a reset link; that a server of
-/// ours is in the loop when content arrives; and that two people on the same
-/// relay seeing different pages is a bug. Without the tour, every piece of
+/// The wrong models it is written against, in the order the tour answers them:
+/// that an account is an email address with a reset link; that searches and
+/// requests on a public peer network are private; that a server of ours is in
+/// the loop when content arrives; and that two people on the same relay seeing
+/// different pages is a bug. Without the tour, every piece of
 /// feedback from a tester arrives filtered through those three, which is the
 /// ticket's argument for its existence - the interesting failures never get
 /// reported because nobody knew to expect them.
@@ -59,6 +59,11 @@ class _FirstRunTourState extends ConsumerState<FirstRunTour> {
         title: l10n.firstRunTourKeyTitle,
         body: l10n.firstRunTourKeyBody,
       ),
+    _TourPage(
+      icon: Icons.public,
+      title: l10n.firstRunTourPublicTitle,
+      body: l10n.firstRunTourPublicBody,
+    ),
     _TourPage(
       icon: Icons.hub_outlined,
       title: l10n.firstRunTourRelayTitle,
@@ -194,7 +199,7 @@ class _FirstRunTourState extends ConsumerState<FirstRunTour> {
 
   /// Position, said twice: the dots carry it for the eye (the current one is
   /// bigger as well as brighter, so it is not colour alone) and the label carries
-  /// it for a screen reader, which would otherwise hear four identical boxes.
+  /// it for a screen reader, which would otherwise hear identical boxes.
   Widget _dots(int total, int page, AppLocalizations l10n) => Semantics(
     label: l10n.firstRunTourPageIndicator(page + 1, total),
     child: Row(

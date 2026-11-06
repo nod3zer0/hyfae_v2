@@ -31,6 +31,7 @@ import '../twitter/edition_display.dart';
 import '../twitter/widgets/twitter_post_card.dart';
 import '../twitter/twitter_post_screen.dart';
 import '../../shared/widgets/shelf_list.dart';
+import '../../shared/widgets/network_ask_consent.dart';
 
 /// The profile screen owns its [TabController] (not a
 /// [DefaultTabController]) for one reason: the expertise cloud's chip
@@ -1706,14 +1707,20 @@ class _AuthorPostsSection extends ConsumerWidget {
                       )
                     else
                       TextButton.icon(
-                        onPressed: () => ref
-                            .read(
-                              authorPostsProvider((
-                                author: authorPubkey,
-                                tag: selectedTag,
-                              )).notifier,
-                            )
-                            .askNetwork(),
+                        onPressed: () async {
+                          if (!await confirmNetworkAsk(context, ref) ||
+                              !context.mounted) {
+                            return;
+                          }
+                          await ref
+                              .read(
+                                authorPostsProvider((
+                                  author: authorPubkey,
+                                  tag: selectedTag,
+                                )).notifier,
+                              )
+                              .askNetwork();
+                        },
                         icon: const Icon(Icons.wifi_find, size: 16),
                         label: Text(l10n.profileAskNetwork),
                       ),

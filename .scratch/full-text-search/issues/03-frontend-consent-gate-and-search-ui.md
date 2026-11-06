@@ -1,7 +1,7 @@
 # 03: one-time consent gate for network asks; search UI; onboarding disclosure
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 02 (for the search half specifically — the consent gate itself
 could land independently and retrofit onto ticket 21's existing buttons
 first)
@@ -65,3 +65,33 @@ the new search-the-network action) shows the consent dialog; answering "no"
 does not publish anything; answering "yes" publishes and the flag persists,
 so a second network-ask action anywhere in the app does not show the dialog
 again. The onboarding tour includes the public-network disclosure step.
+
+## Closeout
+
+- Added `network_ask_consent.dart`: a tri-state, device-local preference that
+  never interprets an unloaded/missing preference as consent. The first direct
+  network ask publishes only after Yes; No/dismissal changes no triggering UI
+  state and stores no authorization. A shared affirmative answer survives
+  restart and applies across feature surfaces.
+- Routed profile post history, empty-thread replies, wiki ghost-node d-tag
+  fetch, and existing profile-name search through the same gate. Deliberately
+  left scroll-driven tag-range pagination automatic rather than inserting a
+  modal into scrolling; it is classified as automatic backfill, not an explicit
+  `Ask network` action.
+- Added compact post hits and the Posts scope to unified search. The network
+  action is present for both populated and empty local results, sends
+  `search.query {askNetwork:true}` for selected post/article scopes, plus the
+  existing kind-0 name want for People. Request-sent copy does not claim that
+  peers answered or found anything; a separate local refresh re-queries without
+  publishing another want.
+- Added an early public-network onboarding slide in English and Czech, and
+  updated the tour's unit and screenshot-harness page lists/counts.
+- Verified `flutter gen-l10n`, targeted formatting of edited Dart files,
+  `flutter analyze lib test integration_test --no-fatal-infos`, the consent/
+  search/onboarding/design-doctrine/contrast suites, and the full Flutter suite
+  (`740` tests, all passed). Analyzer reports only pre-existing infos in
+  `hyfae_bindings.dart` and `secret_store_io_test.dart`.
+- No browser or desktop screenshot/render pass was run here. Consequently
+  browser accessibility, overflow, responsive layout and target-size rendering
+  are unmeasured; the passing contrast suite computes WCAG ratios from tokens,
+  not rendered browser styles.

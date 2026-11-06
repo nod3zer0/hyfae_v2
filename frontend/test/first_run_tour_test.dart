@@ -138,23 +138,28 @@ void main() {
     // also somebody else's screen.
     expect(find.text(l10n.firstRunTourKeyTitle), findsOneWidget);
     expect(find.text(l10n.firstRunTourKeyBody), findsOneWidget);
-    _expectPageLabel(tester, l10n, 1, 4);
+    _expectPageLabel(tester, l10n, 1, 5);
+
+    await _next(tester, l10n);
+    expect(find.text(l10n.firstRunTourPublicTitle), findsOneWidget);
+    expect(find.text(l10n.firstRunTourPublicBody), findsOneWidget);
+    // One page at a time, not a stack of headings: the previous page's copy is
+    // gone, which is what makes "one idea per page" a fact rather than an
+    // intention.
+    expect(find.text(l10n.firstRunTourKeyTitle), findsNothing);
+    _expectPageLabel(tester, l10n, 2, 5);
 
     await _next(tester, l10n);
     expect(find.text(l10n.firstRunTourRelayTitle), findsOneWidget);
-    // One page at a time, not a stack of three headings: the previous page's
-    // copy is gone, which is what makes "one idea per page" a fact rather than
-    // an intention.
-    expect(find.text(l10n.firstRunTourKeyTitle), findsNothing);
-    _expectPageLabel(tester, l10n, 2, 4);
+    _expectPageLabel(tester, l10n, 3, 5);
 
     await _next(tester, l10n);
     expect(find.text(l10n.firstRunTourFeedTitle), findsOneWidget);
-    _expectPageLabel(tester, l10n, 3, 4);
+    _expectPageLabel(tester, l10n, 4, 5);
 
     await _next(tester, l10n);
     expect(find.text(l10n.firstRunTourTagsTitle), findsOneWidget);
-    _expectPageLabel(tester, l10n, 4, 4);
+    _expectPageLabel(tester, l10n, 5, 5);
     // The last page's primary action is the act, not another "Continue": a tour
     // whose final button says "next" with nothing after it is the dismissal the
     // ticket says to avoid.
@@ -171,10 +176,10 @@ void main() {
     await pumpTour(tester, phrasePageShown: true);
 
     expect(find.text(l10n.firstRunTourKeyTitle), findsNothing);
-    expect(find.text(l10n.firstRunTourRelayTitle), findsOneWidget);
-    // And the count says so too - three pages, because the phrase screen was the
-    // first of four.
-    _expectPageLabel(tester, l10n, 1, 3);
+    expect(find.text(l10n.firstRunTourPublicTitle), findsOneWidget);
+    // And the count says so too: four pages, because the phrase screen was the
+    // first of five.
+    _expectPageLabel(tester, l10n, 1, 4);
   });
 
   testWidgets('skip ends the tour where it stands, and for good', (
@@ -203,7 +208,7 @@ void main() {
     WidgetTester tester,
   ) async {
     final ProviderContainer container = await pumpTour(tester);
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < 4; i++) {
       await _next(tester, l10n);
     }
     expect(find.text(l10n.firstRunTourTagsTitle), findsOneWidget);
@@ -236,7 +241,7 @@ void main() {
     WidgetTester tester,
   ) async {
     final ProviderContainer container = await pumpTour(tester);
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < 4; i++) {
       await _next(tester, l10n);
     }
 
@@ -320,10 +325,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(FirstRunTour), findsOneWidget);
-    // Four pages here, key page included: whoever comes back for this is usually
+    // Five pages here, key page included: whoever comes back for this is usually
     // the reader asking where their key lives.
     expect(find.text(l10n.firstRunTourKeyTitle), findsOneWidget);
-    _expectPageLabel(tester, l10n, 1, 4);
+    _expectPageLabel(tester, l10n, 1, 5);
   });
 
   testWidgets('the czech build speaks czech', (WidgetTester tester) async {

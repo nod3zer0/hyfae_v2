@@ -66,7 +66,7 @@ class FirstRunTourController extends Notifier<bool?> {
       await prefs.setBool(_storageKey, true);
     } on Exception catch (e) {
       // The in-memory answer stands for this run; only the restart memory is
-      // lost, which costs a repeat of four screens and nothing else.
+      // lost, which costs a repeat of five screens and nothing else.
       debugPrint('first-run tour flag persist failed: $e');
     }
   }

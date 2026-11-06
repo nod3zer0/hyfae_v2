@@ -2036,13 +2036,17 @@
   "@searchTitle": {
     "description": "App-bar title of the unified search screen."
   },
-  "searchFieldHint": "People, tags, articles...",
+  "searchFieldHint": "People, posts, tags, articles...",
   "@searchFieldHint": {
     "description": "Hint text of the search field."
   },
   "searchScopePeople": "People",
   "@searchScopePeople": {
     "description": "Search scope chip and results-section heading for people."
+  },
+  "searchScopePosts": "Posts",
+  "@searchScopePosts": {
+    "description": "Search scope chip and results-section heading for post contents."
   },
   "searchScopeTags": "Tags",
   "@searchScopeTags": {
@@ -2061,7 +2065,7 @@
       }
     }
   },
-  "searchEmptyHint": "Search people, tags and articles you hold.",
+  "searchEmptyHint": "Search people, posts, tags and articles you hold.",
   "@searchEmptyHint": {
     "description": "Idle-state hint shown before any query is typed."
   },
@@ -2073,9 +2077,29 @@
   "@searchAskNetwork": {
     "description": "Button broadcasting the name-search wantlist to peers."
   },
-  "searchAskingPeers": "Asking peers — found profiles appear when they answer.",
+  "searchAskingPeers": "Request sent to reachable peers. Answers may arrive later; refresh local results to check.",
   "@searchAskingPeers": {
-    "description": "Snack-bar after the network ask was broadcast."
+    "description": "Honest asynchronous status after a network ask. It does not claim that a peer answered or that results were found."
+  },
+  "searchNetworkRefresh": "Refresh local results",
+  "@searchNetworkRefresh": {
+    "description": "Re-runs the current search locally after a network request, without publishing another want-list."
+  },
+  "networkAskConsentTitle": "Send this public request?",
+  "@networkAskConsentTitle": {
+    "description": "One-time confirmation title before an explicit action publishes a want-list."
+  },
+  "networkAskConsentBody": "Peers can see the request, including its search text, author, tag, or event identifier. Only peers holding a match can answer, and answers are not guaranteed.",
+  "@networkAskConsentBody": {
+    "description": "Explains the public and partial nature of a want-list before the first explicit network ask."
+  },
+  "networkAskConsentYes": "Yes",
+  "@networkAskConsentYes": {
+    "description": "Approves and remembers affirmative consent for explicit network asks."
+  },
+  "networkAskConsentNo": "No",
+  "@networkAskConsentNo": {
+    "description": "Cancels the network ask without publishing or storing authorization."
   },
   "searchHeldPosts": "{count, plural, =1{1 held post} other{{count} held posts}}",
   "@searchHeldPosts": {
@@ -4762,7 +4786,7 @@
   },
   "firstRunTourPageIndicator": "Page {current} of {total}",
   "@firstRunTourPageIndicator": {
-    "description": "Screen-reader label for the tour's dot row, and the accessible form of a purely visual position marker. {current} is the page on screen, {total} the pages this run has - the run is three pages after a create (the recovery phrase was the first) and four otherwise.",
+    "description": "Screen-reader label for the tour's dot row, and the accessible form of a purely visual position marker. {current} is the page on screen, {total} the pages this run has - the run is four pages after a create (the recovery phrase was the first) and five otherwise.",
     "placeholders": {
       "current": {
         "type": "int"
@@ -4779,6 +4803,14 @@
   "firstRunTourKeyBody": "This account has no email address and no reset link - the recovery phrase on the Account screen is the identity itself, and losing it loses its posts, its ratings and its trust history.",
   "@firstRunTourKeyBody": {
     "description": "The page's single sentence. It names what does not exist (email, reset) because that is the wrong mental model being corrected, points at where the phrase actually lives rather than asking the reader to write anything down (the create flow already did that, on the page this one replaces), and states the cost of losing the key in terms the app really keeps: posts, ratings, trust history."
+  },
+  "firstRunTourPublicTitle": "This is a public network",
+  "@firstRunTourPublicTitle": {
+    "description": "Early tour page establishing that posts, profile data and explicit network requests are public."
+  },
+  "firstRunTourPublicBody": "Your posts, profile and requests for missing content are visible to the peers and relays that carry them; searches and network asks are not private queries to a server of ours.",
+  "@firstRunTourPublicBody": {
+    "description": "Plain public-network disclosure, before the first-run tour explains relays. It includes content searches and ID-based want-lists without implying global delivery."
   },
   "firstRunTourRelayTitle": "A relay reads for you",
   "@firstRunTourRelayTitle": {

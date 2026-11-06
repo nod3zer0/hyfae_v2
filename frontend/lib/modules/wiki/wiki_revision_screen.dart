@@ -6,6 +6,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../../shared/engine_provider.dart';
 import '../../shared/providers/backfill_status_provider.dart';
 import '../../shared/theme/app_theme.dart';
+import '../../shared/widgets/network_ask_consent.dart';
 import '../../src/core/ffi/hyfae_engine.dart';
 import '../../src/core/identity/identity_provider.dart';
 import 'wiki_dag_style.dart';
@@ -550,6 +551,7 @@ class _GhostNodeWidget extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return GestureDetector(
       onTap: () async {
+        if (!await confirmNetworkAsk(context, ref) || !context.mounted) return;
         // Kind 8818: a wiki revision is a custom non-replaceable kind
         // (ADR 0016), not the broadcaster's default 30818 — a want
         // for the base-article kind never matches a revision.

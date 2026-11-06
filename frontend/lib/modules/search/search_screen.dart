@@ -2,14 +2,12 @@
 // main-functions-readiness): one surface over every searchable
 // domain, replacing the feed app bar's wiki-only search route.
 //
-// Scope chips pick what to search (People / Tags / Articles — the
-// day-one scopes the ticket resolved); the query runs the search
-// module's one op against the local store, and a cold-store "ask
-// the network" action broadcasts the name-search wantlist variant
-// so peers answer matching authors' kind-0 ids through the
-// existing Have->fetch handshake. That half is capped by honesty:
-// name-search finds reachable people, not all people — the row
-// under the results says so instead of pretending completeness.
+// Scope chips pick what to search (People / Posts / Tags / Articles). The
+// query runs the search module's one op against the local store. An explicit
+// network action passes the shared public-request consent gate, then publishes
+// name wants for people and content wants for post/article scopes through the
+// existing Have->fetch handshake. Peer answers arrive asynchronously and are
+// partial: the request-sent copy and local refresh action say exactly that.
 //
 // People rows reuse the profile screen's follow-button pattern
 // (optimistic follow via followsProvider) so a found stranger is
@@ -27,11 +25,13 @@ import '../../shared/providers/backfill_status_provider.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/utils/npub.dart' as npub;
 import '../../shared/widgets/avatar_widget.dart';
+import '../../shared/widgets/network_ask_consent.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../profile/network_provider.dart';
 import '../profile/profile_screen.dart';
 import '../profile/profile_service.dart';
 import '../twitter/twitter_feed_screen.dart';
+import '../twitter/twitter_post_screen.dart';
 import '../wiki/wiki_article_screen.dart';
 import '../wiki/wiki_providers.dart';
 
@@ -39,14 +39,17 @@ import '../wiki/wiki_providers.dart';
 /// + npub + a follow button.
 @immutable
 class PersonHit {
-  const PersonHit(
-      {required this.pubkey, required this.name, required this.avatarUrl});
+  const PersonHit({
+    required this.pubkey,
+    required this.name,
+    required this.avatarUrl,
+  });
 
   factory PersonHit.fromWire(Map<String, Object?> m) => PersonHit(
-        pubkey: m['pubkey']?.toString() ?? '',
-        name: m['name']?.toString() ?? '',
-        avatarUrl: m['avatarUrl']?.toString() ?? '',
-      );
+    pubkey: m['pubkey']?.toString() ?? '',
+    name: m['name']?.toString() ?? '',
+    avatarUrl: m['avatarUrl']?.toString() ?? '',
+  );
 
   final String pubkey;
   final String name;
@@ -59,9 +62,9 @@ class TagHit {
   const TagHit({required this.tag, required this.count});
 
   factory TagHit.fromWire(Map<String, Object?> m) => TagHit(
-        tag: m['tag']?.toString() ?? '',
-        count: (m['count'] as num?)?.toInt() ?? 0,
-      );
+    tag: m['tag']?.toString() ?? '',
+    count: (m['count'] as num?)?.toInt() ?? 0,
+  );
 
   final String tag;
   final int count;
@@ -71,18 +74,50 @@ class TagHit {
 /// plus title — navigating needs only the identity pair.
 @immutable
 class ArticleHit {
-  const ArticleHit(
-      {required this.authorPubkey, required this.dTag, required this.title});
+  const ArticleHit({
+    required this.authorPubkey,
+    required this.dTag,
+    required this.title,
+  });
 
   factory ArticleHit.fromWire(Map<String, Object?> m) => ArticleHit(
-        authorPubkey: m['authorPubkey']?.toString() ?? '',
-        dTag: m['dTag']?.toString() ?? '',
-        title: m['title']?.toString() ?? '',
-      );
+    authorPubkey: m['authorPubkey']?.toString() ?? '',
+    dTag: m['dTag']?.toString() ?? '',
+    title: m['title']?.toString() ?? '',
+  );
 
   final String authorPubkey;
   final String dTag;
   final String title;
+}
+
+/// One posts-section row from the content FTS index. Opening the full thread
+/// needs only the id; the other fields make the result readable in place.
+@immutable
+class PostHit {
+  const PostHit({
+    required this.id,
+    required this.authorPubkey,
+    required this.content,
+    required this.tags,
+    required this.createdAt,
+  });
+
+  factory PostHit.fromWire(Map<String, Object?> m) => PostHit(
+    id: m['id']?.toString() ?? '',
+    authorPubkey: m['authorPubkey']?.toString() ?? '',
+    content: m['content']?.toString() ?? '',
+    tags:
+        (m['tags'] as List?)?.whereType<String>().toList(growable: false) ??
+        const <String>[],
+    createdAt: (m['createdAt'] as num?)?.toInt() ?? 0,
+  );
+
+  final String id;
+  final String authorPubkey;
+  final String content;
+  final List<String> tags;
+  final int createdAt;
 }
 
 /// The one query's result state, mirroring the backend's response
@@ -93,18 +128,28 @@ class SearchResults {
     this.people = const <PersonHit>[],
     this.tags = const <TagHit>[],
     this.articles = const <ArticleHit>[],
+    this.posts = const <PostHit>[],
     this.scopes = const <SearchScope>{
       SearchScope.people,
+      SearchScope.posts,
       SearchScope.tags,
       SearchScope.articles,
     },
     this.loading = false,
+    this.networkAsked = false,
     this.error,
   });
 
   final List<PersonHit> people;
   final List<TagHit> tags;
   final List<ArticleHit> articles;
+  final List<PostHit> posts;
+
+  /// The current query was published, not answered. Peers ingest matches
+  /// asynchronously; [networkAsked] therefore powers a request-sent message
+  /// and a local refresh button, never a fabricated result or pending claim
+  /// from the backend.
+  final bool networkAsked;
 
   /// The chip selection the results ran under — mutable state owned
   /// by the controller (toggling a chip re-runs the query), carried
@@ -114,12 +159,23 @@ class SearchResults {
   final String? error;
 
   bool get isEmpty =>
-      people.isEmpty && tags.isEmpty && articles.isEmpty;
+      people.isEmpty && tags.isEmpty && articles.isEmpty && posts.isEmpty;
+
+  SearchResults withNetworkAsked() => SearchResults(
+    people: people,
+    tags: tags,
+    articles: articles,
+    posts: posts,
+    scopes: scopes,
+    loading: loading,
+    networkAsked: true,
+    error: error,
+  );
 }
 
 /// The scopes the screen offers, in chip order. The strings are the
 /// backend's scope names — the query op passes them through.
-enum SearchScope { people, tags, articles }
+enum SearchScope { people, posts, tags, articles }
 
 /// The search state: the last query's results plus the chip
 /// selection. A Notifier (not a FutureProvider) because the query is
@@ -130,6 +186,7 @@ class SearchController extends Notifier<SearchResults> {
 
   Timer? _debounce;
   String _lastQuery = '';
+  String? _lastNetworkQuery;
 
   /// The full-npub short-circuit's navigation hook: set by the screen
   /// (a Notifier has no BuildContext), called with the decoded hex
@@ -183,7 +240,7 @@ class SearchController extends Notifier<SearchResults> {
   /// answer, so the resolved hex goes straight to profile.fetch and
   /// the screen navigates to that profile, the same flow the follow
   /// dialog's npub paste already uses.
-  Future<void> run(String query) async {
+  Future<void> run(String query, {bool askNetwork = false}) async {
     final String trimmed = query.trim();
     _lastQuery = trimmed;
     if (trimmed.isEmpty) {
@@ -191,14 +248,19 @@ class SearchController extends Notifier<SearchResults> {
       return;
     }
     final String? resolvedKey = npub.normalizePubkey(trimmed);
-    final bool isFullKey = resolvedKey != null &&
+    final bool isFullKey =
+        resolvedKey != null &&
         (trimmed.startsWith('npub1') || trimmed.length == 64);
     if (isFullKey && onKeyResolved != null) {
       state = const SearchResults();
       onKeyResolved!(resolvedKey);
       return;
     }
-    state = SearchResults(scopes: state.scopes, loading: true);
+    state = SearchResults(
+      scopes: state.scopes,
+      loading: true,
+      networkAsked: _lastNetworkQuery == trimmed && state.networkAsked,
+    );
     try {
       final Map<String, Object?> payload = await EngineHelper.sendQuery(
         engine: ref.read(engineProvider),
@@ -206,13 +268,15 @@ class SearchController extends Notifier<SearchResults> {
         operation: BackendEndpoints.searchQuery,
         payload: <String, Object?>{
           'query': trimmed,
-          'scopes': <String>[
-            for (final SearchScope s in state.scopes) s.name,
-          ],
+          'scopes': <String>[for (final SearchScope s in state.scopes) s.name],
           'limit': 40,
+          if (askNetwork) 'askNetwork': true,
         },
       );
-      List<T> section<T>(String key, T Function(Map<String, Object?>) fromWire) {
+      List<T> section<T>(
+        String key,
+        T Function(Map<String, Object?>) fromWire,
+      ) {
         final Object? raw = payload[key];
         if (raw is! List) return <T>[];
         return raw
@@ -225,31 +289,46 @@ class SearchController extends Notifier<SearchResults> {
         people: section<PersonHit>('people', PersonHit.fromWire),
         tags: section<TagHit>('tags', TagHit.fromWire),
         articles: section<ArticleHit>('articles', ArticleHit.fromWire),
+        posts: section<PostHit>('posts', PostHit.fromWire),
         scopes: state.scopes,
+        networkAsked: _lastNetworkQuery == trimmed && state.networkAsked,
       );
     } on Exception catch (e) {
       state = SearchResults(scopes: state.scopes, error: e.toString());
     }
   }
 
-  /// Broadcasts the name-search wantlist (the cold-store half): the
-  /// queryId is registered in the backfill status map so the
-  /// notification center's fetching section shows it, and the caller
-  /// is expected to re-run the local query after a pause — the
-  /// answered kind-0s ingest through the normal path and the next
-  /// run() finds them.
-  Future<void> askNetwork(String query) async {
+  /// Publishes only what the selected scopes support: post/article content
+  /// wants ride search.query, while people keep the existing name-search want.
+  /// The response contains the results held NOW, not a network-complete answer;
+  /// ingested matches appear on a later local refresh.
+  Future<bool> askNetwork(String query) async {
     final String trimmed = query.trim();
-    if (trimmed.isEmpty) return;
-    final WantlistBroadcaster broadcaster =
-        WantlistBroadcaster(ref.read(engineProvider));
-    final String queryId = await broadcaster.nameSearch(trimmed);
-    ref.read(backfillStatusProvider.notifier).markStarted(queryId);
+    final Set<SearchScope> scopes = state.scopes;
+    final bool content =
+        scopes.contains(SearchScope.posts) ||
+        scopes.contains(SearchScope.articles);
+    final bool people = scopes.contains(SearchScope.people);
+    if (trimmed.isEmpty || (!content && !people)) return false;
+
+    await run(trimmed, askNetwork: content);
+    if (state.error != null) return false;
+    if (people) {
+      final WantlistBroadcaster broadcaster = WantlistBroadcaster(
+        ref.read(engineProvider),
+      );
+      final String queryId = await broadcaster.nameSearch(trimmed);
+      ref.read(backfillStatusProvider.notifier).markStarted(queryId);
+    }
+    _lastNetworkQuery = trimmed;
+    state = state.withNetworkAsked();
+    return true;
   }
 }
 
-final searchProvider =
-    NotifierProvider<SearchController, SearchResults>(SearchController.new);
+final searchProvider = NotifierProvider<SearchController, SearchResults>(
+  SearchController.new,
+);
 
 /// The screen: a search field, scope chips, and the sectioned results.
 class SearchScreen extends ConsumerStatefulWidget {
@@ -280,9 +359,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         pubkeys: <String>[hexPubkey],
       );
       if (mounted) {
-        Navigator.of(context).push(MaterialPageRoute<void>(
-          builder: (_) => ProfileScreen(authorPubkey: hexPubkey),
-        ));
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => ProfileScreen(authorPubkey: hexPubkey),
+          ),
+        );
       }
     };
   }
@@ -318,20 +399,26 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               controller: _textController,
               autofocus: true,
               textInputAction: TextInputAction.search,
-              onSubmitted: (String q) => ref.read(searchProvider.notifier).run(q),
+              onSubmitted: (String q) =>
+                  ref.read(searchProvider.notifier).run(q),
               onChanged: (String q) =>
                   ref.read(searchProvider.notifier).onQueryChanged(q),
               style: const TextStyle(color: HyfaeColors.text),
               decoration: InputDecoration(
                 hintText: l10n.searchFieldHint,
                 hintStyle: const TextStyle(color: HyfaeColors.textMuted),
-                prefixIcon:
-                    const Icon(Icons.search, color: HyfaeColors.textMuted),
+                prefixIcon: const Icon(
+                  Icons.search,
+                  color: HyfaeColors.textMuted,
+                ),
                 suffixIcon: rawQuery.isEmpty
                     ? null
                     : IconButton(
-                        icon: const Icon(Icons.close,
-                            color: HyfaeColors.textMuted, size: 18),
+                        icon: const Icon(
+                          Icons.close,
+                          color: HyfaeColors.textMuted,
+                          size: 18,
+                        ),
                         onPressed: () {
                           _textController.clear();
                           ref.read(searchProvider.notifier).run('');
@@ -359,9 +446,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                       // The chip is an active control (ui-ux Principle
                       // 2): toggling re-runs the last query scoped to
                       // the new selection.
-                      onSelected: (bool on) => ref
-                          .read(searchProvider.notifier)
-                          .toggleScope(scope),
+                      onSelected: (bool on) =>
+                          ref.read(searchProvider.notifier).toggleScope(scope),
                       selectedColor: HyfaeColors.accent,
                       backgroundColor: HyfaeColors.card,
                       labelStyle: TextStyle(
@@ -385,6 +471,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   String _scopeLabel(SearchScope scope, AppLocalizations l10n) =>
       switch (scope) {
         SearchScope.people => l10n.searchScopePeople,
+        SearchScope.posts => l10n.searchScopePosts,
         SearchScope.tags => l10n.searchScopeTags,
         SearchScope.articles => l10n.searchScopeArticles,
       };
@@ -393,23 +480,28 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final AppLocalizations l10n = AppLocalizations.of(context);
     if (results.loading) {
       return const Center(
-          child: CircularProgressIndicator(color: HyfaeColors.accent));
+        child: CircularProgressIndicator(color: HyfaeColors.accent),
+      );
     }
     if (results.error != null) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
-          child: Text(l10n.searchFailed(results.error!),
-              style: const TextStyle(color: HyfaeColors.textMuted),
-              textAlign: TextAlign.center),
+          child: Text(
+            l10n.searchFailed(results.error!),
+            style: const TextStyle(color: HyfaeColors.textMuted),
+            textAlign: TextAlign.center,
+          ),
         ),
       );
     }
     if (results.isEmpty) {
       if (rawQuery.trim().isEmpty) {
         return Center(
-          child: Text(l10n.searchEmptyHint,
-              style: const TextStyle(color: HyfaeColors.textMuted)),
+          child: Text(
+            l10n.searchEmptyHint,
+            style: const TextStyle(color: HyfaeColors.textMuted),
+          ),
         );
       }
       // The cold-store honesty row: nothing local matched, and the
@@ -419,43 +511,103 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Text(l10n.searchNothingFound,
-                style: const TextStyle(color: HyfaeColors.textMuted)),
-            const SizedBox(height: 8),
-            TextButton.icon(
-              icon: const Icon(Icons.public,
-                  size: 16, color: HyfaeColors.accent),
-              label: Text(l10n.searchAskNetwork,
-                  style: const TextStyle(color: HyfaeColors.accent)),
-              onPressed: () async {
-                await ref
-                    .read(searchProvider.notifier)
-                    .askNetwork(_textController.text);
-                if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                          l10n.searchAskingPeers,
-                          style: const TextStyle(color: HyfaeColors.accent)),
-                    ),
-                  );
-                }
-              },
+            Text(
+              l10n.searchNothingFound,
+              style: const TextStyle(color: HyfaeColors.textMuted),
             ),
+            const SizedBox(height: 8),
+            if (results.scopes.any(_supportsNetworkAsk))
+              _networkControls(results),
           ],
         ),
       );
     }
     return ListView(
       children: <Widget>[
+        if (results.scopes.any(_supportsNetworkAsk)) _networkControls(results),
         if (results.people.isNotEmpty)
-          _section(l10n.searchScopePeople, results.people.map(_personTile).toList()),
+          _section(
+            l10n.searchScopePeople,
+            results.people.map(_personTile).toList(),
+          ),
+        if (results.posts.isNotEmpty)
+          _section(
+            l10n.searchScopePosts,
+            results.posts.map(_postTile).toList(),
+          ),
         if (results.tags.isNotEmpty)
           _section(l10n.searchScopeTags, results.tags.map(_tagTile).toList()),
         if (results.articles.isNotEmpty)
-          _section(l10n.searchScopeArticles,
-              results.articles.map(_articleTile).toList()),
+          _section(
+            l10n.searchScopeArticles,
+            results.articles.map(_articleTile).toList(),
+          ),
       ],
+    );
+  }
+
+  static bool _supportsNetworkAsk(SearchScope scope) =>
+      scope != SearchScope.tags;
+
+  Future<void> _askNetwork() async {
+    final String query = _textController.text.trim();
+    if (query.isEmpty) return;
+    if (!await confirmNetworkAsk(context, ref) || !mounted) return;
+    final bool sent = await ref.read(searchProvider.notifier).askNetwork(query);
+    if (!sent || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          AppLocalizations.of(context).searchAskingPeers,
+          style: const TextStyle(color: HyfaeColors.accent),
+        ),
+      ),
+    );
+  }
+
+  Widget _networkControls(SearchResults results) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+      child: Column(
+        children: <Widget>[
+          if (results.networkAsked)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(
+                l10n.searchAskingPeers,
+                style: const TextStyle(color: HyfaeColors.textDim),
+                textAlign: TextAlign.center,
+              ),
+            ),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 8,
+            children: <Widget>[
+              if (results.networkAsked)
+                TextButton.icon(
+                  onPressed: () => ref
+                      .read(searchProvider.notifier)
+                      .run(_textController.text),
+                  icon: const Icon(Icons.refresh, size: 16),
+                  label: Text(l10n.searchNetworkRefresh),
+                ),
+              TextButton.icon(
+                icon: const Icon(
+                  Icons.public,
+                  size: 16,
+                  color: HyfaeColors.accent,
+                ),
+                label: Text(
+                  l10n.searchAskNetwork,
+                  style: const TextStyle(color: HyfaeColors.accent),
+                ),
+                onPressed: _askNetwork,
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
@@ -465,12 +617,15 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       children: <Widget>[
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-          child: Text(title.toUpperCase(),
-              style: const TextStyle(
-                  color: HyfaeColors.textMuted,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 1)),
+          child: Text(
+            title.toUpperCase(),
+            style: const TextStyle(
+              color: HyfaeColors.textMuted,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 1,
+            ),
+          ),
         ),
         ...children,
       ],
@@ -488,16 +643,51 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         radius: 20,
         name: hit.name.isNotEmpty ? hit.name : null,
       ),
-      title: Text(hit.name.isNotEmpty ? hit.name : npub.shortPubkey(hit.pubkey),
-          style: const TextStyle(
-              color: HyfaeColors.text, fontWeight: FontWeight.w500)),
-      subtitle: Text(npub.shortPubkey(hit.pubkey),
-          style:
-              const TextStyle(color: HyfaeColors.textMuted, fontSize: 12)),
+      title: Text(
+        hit.name.isNotEmpty ? hit.name : npub.shortPubkey(hit.pubkey),
+        style: const TextStyle(
+          color: HyfaeColors.text,
+          fontWeight: FontWeight.w500,
+        ),
+      ),
+      subtitle: Text(
+        npub.shortPubkey(hit.pubkey),
+        style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 12),
+      ),
       trailing: _SearchFollowButton(pubkey: hit.pubkey),
-      onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-        builder: (_) => ProfileScreen(authorPubkey: hit.pubkey),
-      )),
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => ProfileScreen(authorPubkey: hit.pubkey),
+        ),
+      ),
+    );
+  }
+
+  Widget _postTile(PostHit hit) {
+    return ListTile(
+      leading: const Icon(
+        Icons.chat_bubble_outline,
+        color: HyfaeColors.accent,
+        size: 20,
+      ),
+      title: Text(
+        hit.content,
+        maxLines: 6,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(color: HyfaeColors.text),
+      ),
+      subtitle: Text(
+        <String>[
+          npub.shortPubkey(hit.authorPubkey),
+          for (final String tag in hit.tags) '#$tag',
+        ].join(' · '),
+        style: HyfaeText.caption.copyWith(color: HyfaeColors.textMuted),
+      ),
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => TwitterPostScreen(postId: hit.id),
+        ),
+      ),
     );
   }
 
@@ -505,39 +695,53 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final AppLocalizations l10n = AppLocalizations.of(context);
     return ListTile(
       leading: const Icon(Icons.tag, color: HyfaeColors.accent, size: 20),
-      title: Text('#${hit.tag}',
-          style: const TextStyle(
-              color: HyfaeColors.text, fontWeight: FontWeight.w500)),
-      subtitle: Text(l10n.searchHeldPosts(hit.count),
-          style:
-              const TextStyle(color: HyfaeColors.textMuted, fontSize: 12)),
+      title: Text(
+        '#${hit.tag}',
+        style: const TextStyle(
+          color: HyfaeColors.text,
+          fontWeight: FontWeight.w500,
+        ),
+      ),
+      subtitle: Text(
+        l10n.searchHeldPosts(hit.count),
+        style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 12),
+      ),
       // A tag feed is a slice of the feed screen, not its own route:
       // push the feed opened straight into that tag (the same slice
       // tapping a post's tag chip selects).
-      onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-        builder: (_) => TwitterFeedScreen(initialTag: hit.tag),
-      )),
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => TwitterFeedScreen(initialTag: hit.tag),
+        ),
+      ),
     );
   }
 
   Widget _articleTile(ArticleHit hit) {
     final AppLocalizations l10n = AppLocalizations.of(context);
     return ListTile(
-      leading:
-          const Icon(Icons.article, color: HyfaeColors.accent, size: 20),
-      title: Text(hit.title,
-          style: const TextStyle(
-              color: HyfaeColors.text, fontWeight: FontWeight.w500)),
-      subtitle: Text(
-          l10n.searchArticleBy(npub.shortPubkey(hit.authorPubkey)),
-          style:
-              const TextStyle(color: HyfaeColors.textMuted, fontSize: 12)),
-      onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-        builder: (_) => WikiArticleScreen(
-          article: WikiArticleRef(
-              authorPubkey: hit.authorPubkey, dTag: hit.dTag),
+      leading: const Icon(Icons.article, color: HyfaeColors.accent, size: 20),
+      title: Text(
+        hit.title,
+        style: const TextStyle(
+          color: HyfaeColors.text,
+          fontWeight: FontWeight.w500,
         ),
-      )),
+      ),
+      subtitle: Text(
+        l10n.searchArticleBy(npub.shortPubkey(hit.authorPubkey)),
+        style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 12),
+      ),
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => WikiArticleScreen(
+            article: WikiArticleRef(
+              authorPubkey: hit.authorPubkey,
+              dTag: hit.dTag,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -554,12 +758,16 @@ class _SearchFollowButton extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final AsyncValue<List<String>> followsAsync = ref.watch(followsProvider);
     final bool following = followsAsync.maybeWhen(
-        data: (List<String> f) => f.contains(pubkey), orElse: () => false);
+      data: (List<String> f) => f.contains(pubkey),
+      orElse: () => false,
+    );
     final AppLocalizations l10n = AppLocalizations.of(context);
     return TextButton(
       onPressed: () async {
         try {
-          final FollowsController controller = ref.read(followsProvider.notifier);
+          final FollowsController controller = ref.read(
+            followsProvider.notifier,
+          );
           if (following) {
             await controller.unfollow(pubkey);
           } else {
@@ -572,9 +780,12 @@ class _SearchFollowButton extends ConsumerWidget {
           if (context.mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                  content: Text(l10n.searchFollowFailed(e.toString()),
-                      style: const TextStyle(color: Colors.redAccent)),
-                  backgroundColor: HyfaeColors.card),
+                content: Text(
+                  l10n.searchFollowFailed(e.toString()),
+                  style: const TextStyle(color: Colors.redAccent),
+                ),
+                backgroundColor: HyfaeColors.card,
+              ),
             );
           }
         }
@@ -586,8 +797,10 @@ class _SearchFollowButton extends ConsumerWidget {
         minimumSize: const Size(0, 32),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
-      child: Text(following ? l10n.searchFollowing : l10n.commonFollow,
-          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+      child: Text(
+        following ? l10n.searchFollowing : l10n.commonFollow,
+        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+      ),
     );
   }
 }

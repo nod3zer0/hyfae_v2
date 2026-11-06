@@ -213,7 +213,9 @@ abstract final class BackendEndpoints {
   // ── search (the unified search surface, user-search ticket 01) ──────────
 
   // One op over every module's searchable domain: {query, scopes,
-  // limit} -> {people, tags, articles} sections. The name-search
+  // limit, askNetwork?} -> {people, posts, tags, articles} sections. An
+  // explicit ask publishes content wants for the selected post/article scopes;
+  // people retain the name-search want via rendezvous.wantlist.broadcast. The
   // wantlist broadcast rides rendezvous.wantlist.broadcast with
   // type "name-search" — same wire op as every other variant.
   static const String searchModule = 'search';

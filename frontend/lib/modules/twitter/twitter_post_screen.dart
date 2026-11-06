@@ -12,6 +12,7 @@ import '../../shared/widgets/compass_grid.dart';
 import '../../shared/widgets/compass_toggle_button.dart';
 import '../../shared/widgets/mention_backlinks_panel.dart';
 import '../../shared/widgets/related_posts_rail.dart';
+import '../../shared/widgets/network_ask_consent.dart';
 import '../../shared/widgets/tag_chip.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../../shared/engine/engine_helper.dart';
@@ -89,6 +90,13 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
         if (mounted) _replyFocusNode.requestFocus();
       });
     }
+  }
+
+  Future<void> _askNetwork() async {
+    // Approval must precede _fetchPostAndReplies: that method changes loading
+    // and error state immediately, which a refused request must not disturb.
+    if (!await confirmNetworkAsk(context, ref) || !mounted) return;
+    await _fetchPostAndReplies(askNetwork: true);
   }
 
   /// post.get for the root, comment.list for the thread's replies
@@ -727,8 +735,7 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
                           )
                         else
                           TextButton.icon(
-                            onPressed: () =>
-                                _fetchPostAndReplies(askNetwork: true),
+                            onPressed: _askNetwork,
                             icon: const Icon(Icons.wifi_find, size: 16),
                             label: Text(l10n.threadAskNetwork),
                           ),

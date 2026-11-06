@@ -246,6 +246,9 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
         .reduce((a, b) => a.isBefore(b) ? a : b);
     final untilSeconds = oldest.millisecondsSinceEpoch ~/ 1000;
 
+    // Automatic pagination, not an explicit "ask the network" action: the
+    // consent gate lives on direct user requests rather than interrupting
+    // scrolling with a modal dialog.
     final broadcaster = WantlistBroadcaster(ref.read(engineProvider));
     broadcaster.tagRange(tag: tag, until: untilSeconds).then((queryId) {
       // Locally-launched: mark it in the backfill map so the
