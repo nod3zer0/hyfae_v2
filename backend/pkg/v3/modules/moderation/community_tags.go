@@ -1,0 +1,125 @@
+package moderation
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
+)
+
+const communityTagPrefix = "tag/"
+
+// TagPostRequest adds one public, e-targeted community tag proposal. It is a
+// viewer's claim, not a mutation of the post author's stored tag list.
+type TagPostRequest struct {
+	PostID string `json:"postId"`
+	Tag    string `json:"tag"`
+	Reason string `json:"reason,omitempty"`
+}
+
+// handleTagPost narrows the ordinary flag operation to the community-tag
+// convention. There is deliberately no author self-tag ban: the author's own
+// proposal is redundant but harmless, and ordinary per-viewer trust evaluates
+// every other labeler. Deduction, publication, and failure semantics stay in
+// handleFlag rather than growing a second wire implementation.
+func (m *Moderation) handleTagPost(ctx context.Context, req TagPostRequest) (FlagResponse, error) {
+	tag := strings.ToLower(strings.TrimSpace(req.Tag))
+	if tag == "" {
+		return FlagResponse{}, fmt.Errorf("moderation: tag is required")
+	}
+	return m.handleFlag(ctx, FlagRequest{
+		PostID:    req.PostID,
+		Namespace: NamespaceAnnotation,
+		Value:     communityTagPrefix + tag,
+		Reason:    req.Reason,
+	})
+}
+
+// CommunityTagContributors is post's batched per-viewer community-tag read.
+// Each returned post maps normalized tags to their strongest contributor.
+// Tags below the ordinary fused apply cut are absent. Store or trust failures
+// degrade to an empty enrichment rather than failing an otherwise valid feed.
+func (m *Moderation) CommunityTagContributors(ctx context.Context, notes []network.Note) map[string]map[string]string {
+	out := make(map[string]map[string]string, len(notes))
+	if len(notes) == 0 {
+		return out
+	}
+	ids := make([]string, 0, len(notes))
+	for _, note := range notes {
+		ids = append(ids, note.ID)
+	}
+	rows, err := m.notes.ListLabelsForPosts(ctx, ids)
+	if err != nil {
+		return out
+	}
+	engine, err := wot.Rehydrate(ctx, m.wotStore)
+	if err != nil {
+		return out
+	}
+	graph := m.followGraph(ctx)
+	byPost := make(map[string][]repository.PostLabel)
+	for _, row := range rows {
+		if row.Namespace == NamespaceAnnotation && strings.HasPrefix(row.Value, communityTagPrefix) {
+			byPost[row.PostID] = append(byPost[row.PostID], row)
+		}
+	}
+	for _, note := range notes {
+		labels := byPost[note.ID]
+		if len(labels) == 0 {
+			continue
+		}
+		postTag := ""
+		if len(note.Tags) > 0 {
+			postTag = note.Tags[0]
+		}
+		author := note.Author.Node.Pubkey
+		tallies := map[string]*tallyRow{}
+		for _, label := range labels {
+			tag := strings.ToLower(strings.TrimSpace(strings.TrimPrefix(label.Value, communityTagPrefix)))
+			if tag == "" {
+				continue
+			}
+			row := tallies[tag]
+			if row == nil {
+				row = &tallyRow{applied: AppliedLabel{Namespace: NamespaceAnnotation, Value: communityTagPrefix + tag}}
+				tallies[tag] = row
+			}
+			contribution, _ := m.labelContribution(engine, graph, label, author, postTag)
+			row.evidence = row.evidence.Add(contribution)
+			row.applied.FlagCount++
+			if label.LabelerPubkey == author && author != "" {
+				row.applied.SelfLabel = true
+			}
+		}
+		for tag, row := range tallies {
+			row.applied.Tally = row.evidence.P()
+			if !appliesTally(row) {
+				continue
+			}
+			strongest := ""
+			strongestWeight := -1.0
+			for _, label := range labels {
+				candidate := strings.ToLower(strings.TrimSpace(strings.TrimPrefix(label.Value, communityTagPrefix)))
+				if candidate != tag {
+					continue
+				}
+				_, weight := m.labelContribution(engine, graph, label, author, postTag)
+				if weight > strongestWeight {
+					strongest = label.LabelerPubkey
+					strongestWeight = weight
+				}
+			}
+			if strongest == "" {
+				continue
+			}
+			if out[note.ID] == nil {
+				out[note.ID] = map[string]string{}
+			}
+			out[note.ID][tag] = strongest
+		}
+	}
+	return out
+}

@@ -24,12 +24,17 @@ class TagChip extends StatelessWidget {
   /// then renders exactly as before, with no number attached.
   final double? trust;
 
+  /// A reader-relative community proposal, visually distinguished from the
+  /// author's tag rather than merged into the same accent treatment.
+  final bool community;
+
   const TagChip({
     super.key,
     required this.tag,
     this.onTap,
     this.onLongPress,
     this.trust,
+    this.community = false,
   });
 
   @override
@@ -40,7 +45,9 @@ class TagChip extends StatelessWidget {
         color: HyfaeColors.spore,
         borderRadius: BorderRadius.circular(4),
         border: Border.all(
-          color: trust == null
+          color: community
+              ? HyfaeColors.amber.withValues(alpha: 0.4)
+              : trust == null
               ? HyfaeColors.border
               // Same thresholds as WotScoreBadge, on the *5 star scale.
               : _trustColor(trust!)!.withValues(alpha: 0.4),
@@ -52,18 +59,17 @@ class TagChip extends StatelessWidget {
         children: <Widget>[
           Text(
             '#$tag',
-            style: const TextStyle(fontSize: 11, color: HyfaeColors.accent),
+            style: TextStyle(
+              fontSize: 11,
+              color: community ? HyfaeColors.amber : HyfaeColors.accent,
+            ),
           ),
           if (trust != null) ...<Widget>[
             const SizedBox(width: 4),
             // Status by icon + text, never a pictograph glyph: the
             // trust tier is an IconData (star/help/close), the number
             // carries the exact score.
-            Icon(
-              _trustIcon(trust!),
-              size: 10,
-              color: _trustColor(trust!),
-            ),
+            Icon(_trustIcon(trust!), size: 10, color: _trustColor(trust!)),
             const SizedBox(width: 2),
             Text(
               (trust! * 5).toStringAsFixed(1),
@@ -87,9 +93,12 @@ class TagChip extends StatelessWidget {
   static Color? _trustColor(double t) => t * 5 >= 4
       ? HyfaeColors.accent
       : t * 5 >= 3
-          ? HyfaeColors.amber
-          : HyfaeColors.red;
+      ? HyfaeColors.amber
+      : HyfaeColors.red;
 
-  static IconData _trustIcon(double t) =>
-      t * 5 >= 4 ? Icons.star : t * 5 >= 3 ? Icons.help_outline : Icons.close;
+  static IconData _trustIcon(double t) => t * 5 >= 4
+      ? Icons.star
+      : t * 5 >= 3
+      ? Icons.help_outline
+      : Icons.close;
 }

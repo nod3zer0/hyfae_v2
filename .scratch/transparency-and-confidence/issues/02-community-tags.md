@@ -1,7 +1,7 @@
 # 02: Community tags — public, trust-evaluated, distinct
 
 Type: task
-Status: open
+Status: resolved 2026-11-07
 Blocked by: (none)
 
 Implements `.scratch/transparency-and-confidence/spec.md`
@@ -90,3 +90,47 @@ author's own.
 
 - Tag-repair/tag-alias interplay beyond rendering (the existing
   machinery stands); the confidence pack (ticket 03).
+
+## Resolution
+
+- `moderation.tagPost` normalizes its input and delegates to the
+  ordinary flag path, preserving kind:1985 e-targeted labels,
+  `annotation:tag/<name>`, validation, signing, and publish-failure
+  semantics. No new labels.Build variant was needed.
+- Community tags ride the existing feed and `post.get` engagement
+  rows as `communityTags: [{tag, addedBy}]` instead of a new read op.
+  One `ListLabelsForPosts` call reads the whole engagement page; there
+  are no per-note label reads. A repository batch test and a two-post
+  integration counter cover the read shape and batching.
+- Application uses the current fused-evidence `labelContribution` and
+  `appliesTally` machinery, not the ticket's older raw-trust threshold
+  wording. The strongest contributing labeler supplies provenance.
+  Labels that do not apply are absent. Author-owned `Note.Tags` and
+  feed-placement matching are unchanged.
+- Self-tagging has no special rule: an author's proposal is redundant
+  but harmless, and every other proposal is evaluated by viewer trust.
+- Flutter keeps community and author tags as separate model fields.
+  `TagChip(community: true)` selects the community variant; tapping a
+  chip resolves the contributor with `ProfileService.get` and falls
+  back to a short pubkey. The overflow-menu dialog submits one
+  normalized tag and invokes the host's normal post/feed refresh.
+- SQLC bindings, localization output, API documentation, and the
+  frontend operation manifest were regenerated.
+
+## Verification
+
+- Focused Flutter analyzer: no issues.
+- Focused community Flutter suite plus backend contract conformance:
+  5 tests passed.
+- Focused Go repository, moderation, and post suites with
+  `-tags sqlite_fts5`: passed.
+- Complete `go test -tags sqlite_fts5 ./pkg/v3/...`: passed,
+  including generated-documentation freshness.
+- Complete Flutter suite: +760, all tests passed, including contract
+  and design guards.
+- Logs: `$CLAUDE_JOB_DIR/tmp/community-tags-backend-full.log` and
+  `$CLAUDE_JOB_DIR/tmp/community-tags-flutter-full.log`.
+- Browser/rendered visual review was not run. Rendered appearance,
+  visual contrast, accessibility presentation, responsive/overflow
+  behavior, canvas behavior, and target-size geometry remain
+  unmeasured. Widget and token tests are not visual review.

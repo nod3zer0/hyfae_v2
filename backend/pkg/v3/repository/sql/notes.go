@@ -571,6 +571,37 @@ func (r *sqlNoteRepo) ListLabels(ctx context.Context, postID string) ([]reposito
 	return postLabelsFromRows(rows), err
 }
 
+// ListLabelsForPosts batches a whole engagement page into one query. Kept
+// raw like the media-label batch: sqlc cannot bind inside json_each().
+const listLabelsForPostsSQL = `SELECT post_id, labeler_pubkey, namespace, value, reason, created_at
+FROM post_labels
+WHERE post_id IN (SELECT value FROM json_each(?))
+ORDER BY created_at ASC, post_id ASC, labeler_pubkey ASC`
+
+func (r *sqlNoteRepo) ListLabelsForPosts(ctx context.Context, postIDs []string) ([]repository.PostLabel, error) {
+	if len(postIDs) == 0 {
+		return []repository.PostLabel{}, nil
+	}
+	encoded, err := json.Marshal(postIDs)
+	if err != nil {
+		return nil, fmt.Errorf("marshal post ids: %w", err)
+	}
+	rows, err := r.pool.QueryContext(ctx, listLabelsForPostsSQL, string(encoded))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]repository.PostLabel, 0)
+	for rows.Next() {
+		var row repository.PostLabel
+		if err := rows.Scan(&row.PostID, &row.LabelerPubkey, &row.Namespace, &row.Value, &row.Reason, &row.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, row)
+	}
+	return out, rows.Err()
+}
+
 // ListLabelsByPostAuthor returns every label whose target post was
 // authored by authorPubkey, oldest first — the friend-flagged surface's
 // per-friend iteration.

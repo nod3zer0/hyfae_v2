@@ -18,14 +18,22 @@ const secondMediaHash = "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0
 
 type countingNoteRepository struct {
 	repository.NoteRepository
-	mediaBatchCalls int
-	lastHashCount   int
+	mediaBatchCalls     int
+	lastHashCount       int
+	labelBatchCalls     int
+	lastLabelPostIDSize int
 }
 
 func (r *countingNoteRepository) ListMediaLabelsForHashes(ctx context.Context, hashes []string) ([]repository.MediaLabel, error) {
 	r.mediaBatchCalls++
 	r.lastHashCount = len(hashes)
 	return r.NoteRepository.ListMediaLabelsForHashes(ctx, hashes)
+}
+
+func (r *countingNoteRepository) ListLabelsForPosts(ctx context.Context, postIDs []string) ([]repository.PostLabel, error) {
+	r.labelBatchCalls++
+	r.lastLabelPostIDSize = len(postIDs)
+	return r.NoteRepository.ListLabelsForPosts(ctx, postIDs)
 }
 
 type countingStore struct {
@@ -48,7 +56,7 @@ func newCountedMediaUser(t *testing.T, net testNet) (*user, *countingNoteReposit
 	t.Cleanup(func() { base.Close() })
 	notes := &countingNoteRepository{NoteRepository: base.Notes()}
 	store := &countingStore{Store: base, notes: notes}
-	e, err := engine.New(newModules(true, false, false),
+	e, err := engine.New(newModules(true, true, false),
 		engine.WithSigner(id.Signer), engine.WithPublisher(net), engine.WithStore(store))
 	if err != nil {
 		t.Fatal(err)

@@ -52,16 +52,28 @@ class AttachedCheck {
   });
 
   factory AttachedCheck.fromWire(Map<String, Object?> m) => AttachedCheck(
-        authorPubkey: m['authorPubkey']?.toString() ?? '',
-        dTag: m['dTag']?.toString() ?? '',
-        tier: m['tier']?.toString() ?? '',
-        revisedAt: (m['revisedAt'] as num?)?.toInt() ?? 0,
-      );
+    authorPubkey: m['authorPubkey']?.toString() ?? '',
+    dTag: m['dTag']?.toString() ?? '',
+    tier: m['tier']?.toString() ?? '',
+    revisedAt: (m['revisedAt'] as num?)?.toInt() ?? 0,
+  );
 
   final String authorPubkey;
   final String dTag;
   final String tier;
   final int revisedAt;
+}
+
+class CommunityTag {
+  const CommunityTag({required this.tag, required this.addedBy});
+
+  factory CommunityTag.fromWire(Map<String, Object?> row) => CommunityTag(
+    tag: row['tag']?.toString() ?? '',
+    addedBy: row['addedBy']?.toString() ?? '',
+  );
+
+  final String tag;
+  final String addedBy;
 }
 
 class Post {
@@ -79,6 +91,7 @@ class Post {
     this.authorTrustPerTag = const {},
     this.isBoostedByNetwork = false,
     this.tags = const [],
+    this.communityTags = const [],
     this.parentId,
     this.lang,
     this.editionRoot,
@@ -94,11 +107,13 @@ class Post {
   final int replyCount;
   final int repostCount;
   final int likeCount;
+
   /// Mean stated agreement over the post's ratings (avgAgreement on the
   /// wire, -1..1). Null = unrated. Kept distinct from wotScore (quality
   /// display) — the feed-filter's agreement axis ranks consensus
   /// strength, not direction (ui-rework ticket 05).
   final double? avgAgreement;
+
   /// The *viewer's* trust in this post's author, per tag the post
   /// carries (authorTrust on the wire, 0..1, trust-surfacing ticket 01).
   /// A tag the viewer never rated the author under is absent — the
@@ -107,10 +122,16 @@ class Post {
   final Map<String, double> authorTrustPerTag;
   final bool isBoostedByNetwork;
   final List<String> tags;
+
+  /// Trusted, viewer-relative tag proposals. Kept separate from [tags], the
+  /// author's immutable claim on this row, so provenance stays visible.
+  final List<CommunityTag> communityTags;
+
   /// Non-null when this Post is itself a reply — the id of the post/reply it's a
   /// direct child of. Lets a reply tree be represented and rendered (recursively, via
   /// TwitterPostCard) as ordinary Posts instead of a separate model.
   final String? parentId;
+
   /// The post's self-declared language (i18n ticket 03): a NIP-32 label
   /// the author asserted, already normalized to lowercase by the
   /// backend. Null means unspecified — never "English": an absent label
@@ -147,6 +168,7 @@ class Post {
     Map<String, double>? authorTrustPerTag,
     bool? isBoostedByNetwork,
     List<String>? tags,
+    List<CommunityTag>? communityTags,
     String? parentId,
     String? lang,
     String? editionRoot,
@@ -166,6 +188,7 @@ class Post {
       authorTrustPerTag: authorTrustPerTag ?? this.authorTrustPerTag,
       isBoostedByNetwork: isBoostedByNetwork ?? this.isBoostedByNetwork,
       tags: tags ?? this.tags,
+      communityTags: communityTags ?? this.communityTags,
       parentId: parentId ?? this.parentId,
       lang: lang ?? this.lang,
       editionRoot: editionRoot ?? this.editionRoot,

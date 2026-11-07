@@ -156,6 +156,9 @@ type Post struct {
 	// pass batches all hashes on the page; unlike FeedEffects its spam verdict
 	// never hides an untagged profile or an opened thread.
 	mediaEffects mediaTagEffectsProvider
+	// communityTags is a read-only enrichment. Moderation batches the page's
+	// e-targeted tag labels; the author's stored Note.Tags remain untouched.
+	communityTags communityTagProvider
 	// authors is the author leg of the same moderation seam: of the
 	// authors a feed is about to show, the ones this viewer holds a
 	// compromise alarm about, whose notes therefore leave this viewer's
@@ -232,6 +235,12 @@ type authorQuarantine interface {
 // hash lists, so post never reconstructs media rows or imports moderation.
 type mediaTagEffectsProvider interface {
 	MediaTagEffects(ctx context.Context, notes []network.Note) (spam map[string]bool, detached map[string]map[string]bool)
+}
+
+// communityTagProvider returns one tag -> strongest contributor map per post.
+// It stays basic-typed so post does not import moderation for an optional badge.
+type communityTagProvider interface {
+	CommunityTagContributors(ctx context.Context, notes []network.Note) map[string]map[string]string
 }
 
 // postReadStore is the feed's slice of the repository's PostRead
@@ -341,7 +350,7 @@ func (p *Post) Provision(ctx module.Context) error {
 	// uses the widest one it gets and never pays twice per note (see
 	// noteEffects). authors is asked per feed pass rather than per note, so
 	// it is resolved even in an engine whose moderation answers only this leg.
-	p.detacher, p.effects, p.mediaEffects, p.authors = nil, nil, nil, nil
+	p.detacher, p.effects, p.mediaEffects, p.communityTags, p.authors = nil, nil, nil, nil, nil
 	if anyMod, err := ctx.Module("moderation"); err == nil {
 		if d, ok := anyMod.(labelDetacher); ok {
 			p.detacher = d
@@ -351,6 +360,9 @@ func (p *Post) Provision(ctx module.Context) error {
 		}
 		if media, ok := anyMod.(mediaTagEffectsProvider); ok {
 			p.mediaEffects = media
+		}
+		if community, ok := anyMod.(communityTagProvider); ok {
+			p.communityTags = community
 		}
 		if a, ok := anyMod.(authorQuarantine); ok {
 			p.authors = a
@@ -686,7 +698,8 @@ type TrendingTagsResponse struct {
 // 18 originally described (the app's compass-centric — there is no kind:7
 // like signal anywhere in the v3 engine).
 type PostWithEngagement struct {
-	Note network.Note `json:"note"`
+	Note          network.Note   `json:"note"`
+	CommunityTags []CommunityTag `json:"communityTags"`
 	// RepostCount is the number of distinct reposters this node has seen
 	// repost the post. A post nobody reposted is 0, not absent.
 	RepostCount    int  `json:"repostCount"`
@@ -750,6 +763,14 @@ type PostWithEngagement struct {
 	// available: attachment presence is a store fact, the verdict is
 	// not, and the marker degrades rather than disappears.
 	AttachedCheck *AttachedCheckSummary `json:"attachedCheck,omitempty"`
+}
+
+// CommunityTag is an applied e-targeted annotation:tag/<name> label. Tag is
+// deliberately separate from Note.Tags (the author's claim); AddedBy names the
+// strongest contributor for the provenance affordance.
+type CommunityTag struct {
+	Tag     string `json:"tag"`
+	AddedBy string `json:"addedBy"`
 }
 
 // AttachedCheckSummary is one feed card's attached-check marker: the
@@ -2939,6 +2960,7 @@ type engagementBatch struct {
 	attachments   map[string][]repository.PostWikiContext
 	talliesByPost map[string]map[repository.ArticleRef]float64
 	tiersByPost   map[string]map[repository.ArticleRef]string
+	communityTags map[string]map[string]string
 }
 
 // loadEngagementBatch runs every page-wide query attachEngagement needs,
@@ -2961,6 +2983,12 @@ func (p *Post) loadEngagementBatch(ctx context.Context, notes []network.Note, id
 	b.summaries, err = p.ratings.SummaryForPosts(ctx, ids)
 	if err != nil {
 		return engagementBatch{}, fmt.Errorf("post: load rating summaries: %w", err)
+	}
+	// Community tags are best-effort enrichment, one batched label read and
+	// trust rehydration for the page. Note.Tags is never modified here.
+	b.communityTags = map[string]map[string]string{}
+	if p.communityTags != nil {
+		b.communityTags = p.communityTags.CommunityTagContributors(ctx, notes)
 	}
 
 	// Comment counts (ADR 0032) are fail-open, unlike the counts above:
@@ -3074,10 +3102,15 @@ func (p *Post) assembleEngagement(
 	}
 	eng := PostWithEngagement{
 		Note:           n,
+		CommunityTags:  []CommunityTag{},
 		RepostCount:    b.counts[n.ID],   // missing key reads as 0
 		RepostedBySelf: b.self[n.ID],     // same
 		CommentCount:   b.comments[n.ID], // and the same for comments
 	}
+	for tag, addedBy := range b.communityTags[n.ID] {
+		eng.CommunityTags = append(eng.CommunityTags, CommunityTag{Tag: tag, AddedBy: addedBy})
+	}
+	sort.Slice(eng.CommunityTags, func(i, j int) bool { return eng.CommunityTags[i].Tag < eng.CommunityTags[j].Tag })
 	if s, ok := b.summaries[n.ID]; ok {
 		eng.NumRaters = s.NumRaters
 		eng.AvgQuality = s.AvgQuality

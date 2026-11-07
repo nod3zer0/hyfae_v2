@@ -610,6 +610,23 @@ _None._
 |---|---|
 | `enabled` | `bool` |
 
+### moderation.tagPost
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `postId` | `string` |
+| `tag` | `string` |
+| `reason` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `label` | `repository.PostLabel` |
+| `published` | `bool` |
+
 ### moderation.unmute
 
 **Request**

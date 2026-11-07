@@ -50,7 +50,7 @@ class PostSerializer {
   ) {
     final Map<String, Object?> authorNode =
         ((note['Author'] as Map?)?['Node'] as Map?)?.cast<String, Object?>() ??
-            {};
+        {};
 
     final String pubkey = authorNode['Pubkey']?.toString() ?? '';
 
@@ -58,22 +58,32 @@ class PostSerializer {
     List<MediaAttachment> media = const [];
     final mediaData = note['Media'];
     if (mediaData is List && mediaData.isNotEmpty) {
-      media = mediaData.whereType<Map>().map((m) {
-        final url = m['url']?.toString();
-        return MediaAttachment(
-          url: (url == null || url.isEmpty) ? null : url,
-          cid: m['cid']?.toString(),
-          fallbackUrl: m['fallbackUrl']?.toString(),
-          sha256: m['sha256']?.toString(),
-          mimeType: m['mimeType']?.toString(),
-          width: TypeCasting.asIntOrNull(m['width']),
-          height: TypeCasting.asIntOrNull(m['height']),
-          blurhash: m['blurhash']?.toString(),
-        );
-      }).where((m) => m.url != null || (m.cid?.isNotEmpty ?? false)).toList();
+      media = mediaData
+          .whereType<Map>()
+          .map((m) {
+            final url = m['url']?.toString();
+            return MediaAttachment(
+              url: (url == null || url.isEmpty) ? null : url,
+              cid: m['cid']?.toString(),
+              fallbackUrl: m['fallbackUrl']?.toString(),
+              sha256: m['sha256']?.toString(),
+              mimeType: m['mimeType']?.toString(),
+              width: TypeCasting.asIntOrNull(m['width']),
+              height: TypeCasting.asIntOrNull(m['height']),
+              blurhash: m['blurhash']?.toString(),
+            );
+          })
+          .where((m) => m.url != null || (m.cid?.isNotEmpty ?? false))
+          .toList();
     }
 
     final List<String> tags = TypeCasting.asStringList(note['Tags']);
+    final communityTags =
+        (engagement['communityTags'] as List<Object?>? ?? const <Object?>[])
+            .whereType<Map>()
+            .map((row) => CommunityTag.fromWire(row.cast<String, Object?>()))
+            .where((tag) => tag.tag.isNotEmpty)
+            .toList(growable: false);
 
     // The attached-check marker (fact-checks ticket 07): a flat
     // engagement sibling naming the strongest-supported attached
@@ -98,7 +108,8 @@ class PostSerializer {
     return Post(
       id: note['ID']?.toString() ?? '',
       content: note['Content']?.toString() ?? '',
-      timestamp: DateTime.tryParse(note['Timestamp']?.toString() ?? '') ??
+      timestamp:
+          DateTime.tryParse(note['Timestamp']?.toString() ?? '') ??
           DateTime.now(),
       media: media,
       // PostWithEngagement carries no reply count; the post screen fills
@@ -121,9 +132,9 @@ class PostSerializer {
           ? null
           : (engagement['avgAgreement'] as num?)?.toDouble(),
       authorTrustPerTag: authorTrust,
-      isBoostedByNetwork:
-          engagement['repostedBySelf'] as bool? ?? false,
+      isBoostedByNetwork: engagement['repostedBySelf'] as bool? ?? false,
       tags: tags,
+      communityTags: communityTags,
       parentId: ((note['ReplyTo'] as Map?)?['ID'])?.toString(),
       // The self-declared language (i18n ticket 03): network.Note is
       // Go-cased on the wire EXCEPT its two tagged fields — json:"lang"
@@ -162,16 +173,12 @@ class PostSerializer {
 
   /// Deserializes a list of PostWithEngagement from a JSON array.
   static List<Post> fromJsonList(List<dynamic> items) {
-    return items
-        .map((item) => fromJson(item as Map<String, Object?>))
-        .toList();
+    return items.map((item) => fromJson(item as Map<String, Object?>)).toList();
   }
 
   /// Deserializes a list of bare network.Notes (comment.list) from a
   /// JSON array.
   static List<Post> fromNoteList(List<dynamic> items) {
-    return items
-        .map((item) => fromNote(item as Map<String, Object?>))
-        .toList();
+    return items.map((item) => fromNote(item as Map<String, Object?>)).toList();
   }
 }

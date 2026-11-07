@@ -675,6 +675,47 @@
   "@postOptionsReport": {
     "description": "Row in the post's overflow menu that opens the moderation (flag) sheet."
   },
+  "postOptionsSuggestCommunityTag": "Suggest a community tag",
+  "@postOptionsSuggestCommunityTag": {
+    "description": "Row in the post menu that publishes a public, trust-evaluated tag proposal."
+  },
+  "communityTagTitle": "Suggest a tag",
+  "@communityTagTitle": {
+    "description": "Title of the community-tag proposal dialog."
+  },
+  "communityTagHint": "Tag name",
+  "@communityTagHint": {
+    "description": "Hint in the community-tag name input."
+  },
+  "communityTagSubmit": "Suggest tag",
+  "@communityTagSubmit": {
+    "description": "Button that publishes one community-tag proposal."
+  },
+  "communityTagSubmitted": "Community tag suggested",
+  "@communityTagSubmitted": {
+    "description": "Snack-bar after the community-tag label was stored locally."
+  },
+  "communityTagFailed": "Community tag not submitted: {error}",
+  "@communityTagFailed": {
+    "description": "Snack-bar error shown when publishing a community tag failed.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "communityTagAddedBy": "#{tag} added by {name}",
+  "@communityTagAddedBy": {
+    "description": "Provenance shown after tapping a distinct community-tag chip.",
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "postOptionsViewRawEvent": "View raw event",
   "@postOptionsViewRawEvent": {
     "description": "Row in the post's overflow menu that opens the raw event debug screen."

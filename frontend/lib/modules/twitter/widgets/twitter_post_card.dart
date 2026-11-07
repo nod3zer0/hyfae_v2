@@ -25,6 +25,8 @@ import '../../../shared/widgets/action_button.dart';
 import '../../../shared/widgets/improve_sheet.dart';
 import '../../../shared/widgets/relative_timestamp.dart';
 import 'moderation_sheet.dart';
+import 'community_tag_dialog.dart';
+import '../../profile/profile_service.dart';
 import 'tag_repair_sheet.dart';
 import '../../trust/trust_breakdown_sheet.dart';
 import '../../../shared/widgets/avatar_widget.dart';
@@ -835,6 +837,23 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
               ),
             ],
 
+            if (display.communityTags.isNotEmpty) ...<Widget>[
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 4,
+                runSpacing: 4,
+                children: display.communityTags
+                    .map(
+                      (tag) => TagChip(
+                        tag: tag.tag,
+                        community: true,
+                        onTap: () => _showCommunityTagProvenance(tag),
+                      ),
+                    )
+                    .toList(),
+              ),
+            ],
+
             // The attached-check marker (fact-checks tickets 07/09):
             // the strongest-supported wiki article attached to this
             // post on this node, with this viewer's own verdict. A
@@ -1125,6 +1144,42 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
     );
   }
 
+  Future<void> _showCommunityTagProvenance(CommunityTag tag) async {
+    final engine = ref.read(engineProvider);
+    String name = npub.shortPubkey(tag.addedBy);
+    try {
+      final profile = await ProfileService.get(
+        engine: engine,
+        pubkey: tag.addedBy,
+      );
+      if (profile.name.isNotEmpty) name = profile.name;
+    } catch (_) {
+      // Profile metadata is best-effort. The contributor's short pubkey is
+      // still honest provenance when the profile read is unavailable.
+    }
+    if (!mounted) return;
+    final l10n = AppLocalizations.of(context);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(l10n.communityTagAddedBy(tag.tag, name))),
+    );
+  }
+
+  Future<void> _suggestCommunityTag() async {
+    final suggested = await CommunityTagDialog.show(
+      context,
+      postId: _displayPost.id,
+    );
+    if (!mounted || !suggested) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(AppLocalizations.of(context).communityTagSubmitted),
+      ),
+    );
+    // The host owns the feed/post refresh; the newly written own label then
+    // arrives through the ordinary batched engagement read.
+    widget.onRated?.call();
+  }
+
   void _showPostOptionsSheet() {
     final AppLocalizations l10n = AppLocalizations.of(context);
     // "Translate this" is offered on own posts only (scope 6): the
@@ -1215,6 +1270,20 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                   _confirmDeletePost();
                 },
               ),
+            ListTile(
+              leading: const Icon(
+                Icons.sell_outlined,
+                color: HyfaeColors.textMuted,
+              ),
+              title: Text(
+                l10n.postOptionsSuggestCommunityTag,
+                style: const TextStyle(color: HyfaeColors.text, fontSize: 13),
+              ),
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                _suggestCommunityTag();
+              },
+            ),
             ListTile(
               leading: const Icon(
                 Icons.flag_outlined,

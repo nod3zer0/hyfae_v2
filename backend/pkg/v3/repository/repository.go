@@ -295,7 +295,9 @@ type NoteRepository interface {
 	// trust in each labeler (WoT is the caller's computation, never
 	// SQL's).
 	ListLabels(ctx context.Context, postID string) ([]PostLabel, error)
-	// ListLabelsByPostAuthor returns every label whose target post was
+	// ListLabelsForPosts is the feed page's batched variant. Trust remains
+	// the caller's computation; SQL returns every raw label once for the page.
+	ListLabelsForPosts(ctx context.Context, postIDs []string) ([]PostLabel, error) // ListLabelsByPostAuthor returns every label whose target post was
 	// authored by authorPubkey, oldest first — the friend-flagged
 	// surface's storage: the caller iterates the friend set (one call
 	// per friend, the no-IN-list idiom) and trust-weights each label

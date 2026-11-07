@@ -115,6 +115,14 @@ ORDER BY created_at ASC;
 -- in Go - WoT is a local read-side computation, not a database
 -- aggregate. NOTE: keep this comment ASCII only - sqlc's SQLite lexer
 -- mis-parses non-ASCII and emits a truncated query.
+-- Feed-page batch (transparency ticket 02). Executed raw in notes.go:
+-- sqlc cannot resolve a bind parameter inside json_each(). One query
+-- returns every post label needed to assemble all cards on the page:
+-- SELECT post_id, labeler_pubkey, namespace, value, reason, created_at
+-- FROM post_labels
+-- WHERE post_id IN (SELECT value FROM json_each(?))
+-- ORDER BY created_at ASC, post_id ASC, labeler_pubkey ASC;
+
 -- name: ListLabelsByPostAuthor :many
 SELECT pl.post_id, pl.labeler_pubkey, pl.namespace, pl.value, pl.reason, pl.created_at
 FROM post_labels pl

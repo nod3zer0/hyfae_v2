@@ -566,6 +566,7 @@ type SetEffectsRequest struct {
 func (m *Moderation) Operations() []module.Operation {
 	return []module.Operation{
 		module.Op("flag", m.handleFlag),
+		module.Op("tagPost", m.handleTagPost),
 		module.Op("postLabels", m.handlePostLabels),
 		module.Op("postLabelsBatch", m.handlePostLabelsBatch),
 		module.Op("friendFlags", m.handleFriendFlags),

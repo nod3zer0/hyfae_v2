@@ -298,6 +298,7 @@ abstract final class BackendEndpoints {
   // territory the map keeps out of scope.
 
   static const String moderationFlag = 'flag';
+  static const String moderationTagPost = 'tagPost';
   static const String moderationPostLabels = 'postLabels';
   static const String moderationFriendFlags = 'friendFlags';
 
@@ -547,6 +548,7 @@ abstract final class BackendEndpoints {
     ],
     moderationModule: [
       moderationFlag,
+      moderationTagPost,
       moderationPostLabels,
       moderationFriendFlags,
       moderationVote,
