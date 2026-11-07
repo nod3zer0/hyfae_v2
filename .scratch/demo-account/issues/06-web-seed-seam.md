@@ -196,7 +196,7 @@ startup ambiguity is explicitly visible rather than mistaken for a
 healthy relay connection: the picker then boots the demo with live
 relays disabled.
 
-**Reset/reload remains unverified.** Three attempts to launch the
+**Reset/reload remains unverified.** Four attempts to launch the
 corrected `reset_demo_only.js` were stopped before execution by the
 command-permission classifier's repeated timeout. No reset occurred and
 the seeded profile was not discarded. The script holds only the Demo

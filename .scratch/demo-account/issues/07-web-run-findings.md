@@ -3,7 +3,6 @@ Status: resolved
 ## Original implementation answer
 
 All three findings were fixed in code; their browser verification is recorded below.
-verify them end-to-end.
 
 **Finding A (4s timeouts) — fixed client-side, two moves:**
 - `EngineHelper.sendQuery` gained a `retries` parameter
@@ -77,8 +76,9 @@ rebuilt.
 
 Still open (recorded, not this ticket): trending/order tie-stamps and
 the red-0.0/5-for-unrated rendering; the UI-axes-only-from-rated-tags
-product question. Verification owed: one browser click-through —
-timeouts gone, wiki tabs populated, friends-tab radars split.
+product question. At that point, verification was still owed: one browser
+click-through showing timeouts gone, wiki tabs populated, and friends-tab
+radars split. The completed verification is in the answer below.
 
 ## Body
 
