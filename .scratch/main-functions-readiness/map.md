@@ -71,7 +71,7 @@ deliverables.
 | Contribution visibility (cached/used/served) | **degraded** | swarm stats + media cache stats + relay coverage exist; `p2p_ledger` has zero writers (dead without the swarm running); no bridging in scope. Ticket 05 decided the axis it reads (`fn:contribution`, visible) — the ledger writers are its prerequisite |
 | Contribution configurable | **degraded** | `retention.set` per-scope budgets + swarm toggle; no byte-level media cache budget in UI |
 | Aliasing and alias sharing | **degraded-design** | ad-hoc per site (name strings, d-tag pairs, tag vocabularies); no shared mechanism → ticket 08 (user's live-test note: used "throughout the whole app on lot of places") |
-| Visible load-more / backfill trigger | **degraded** | backfill is invisible-labor only (scroll, tick, sweep); no profile-posts or comment-thread load-more button → ticket 09 (user's live-test note) |
+| Visible load-more / backfill trigger | **degraded** | empty other-author shelves and empty threads have explicit "ask network" actions; nonempty surfaces have no trailing load-more row, shelf reads have no older-page cursor, and current status/discovery does not establish exhaustion → ticket 09 (user's live-test note; contract rechecked 2026-11-07) |
 
 ## Decisions so far
 
