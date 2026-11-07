@@ -1,7 +1,7 @@
 # 09: Load-more buttons — the visible backfill trigger
 
 Type: grilling
-Status: claimed
+Status: resolved
 
 ## Question
 
@@ -209,6 +209,209 @@ Follow-up: [relays-as-trackers ticket 24](../../relays-as-trackers/issues/24-on-
 resolved the two current-code defects found above: unified Comment kind
 matching and the missing peer want from `RequestProfile`. The findings
 above describe the pre-fix cross-check. Ticket 24 adds no trailing button,
-local Shelf pagination, status redesign, or empty-result copy, and does
-not decide any of this ticket's four owner questions.
+local Shelf pagination, status redesign, or empty-result copy. Its work
+predates the owner answers below.
+
+### Owner round 1 answers, 2026-11-07
+
+The owner accepted all four first-round recommendations:
+
+1. Older Shelf discovery preserves the active scope: kind-1 notes by the
+   author, with the active tag when selected. Those filters are explicit
+   in the wire request and query ID, and displayed results keep that scope.
+2. The trailing button owns immediate accepted, failed, and waiting state;
+   the notification center mirrors the same query ID. A synthetic timer
+   never means completed retrieval or exhausted history, and navigating
+   away does not cancel background ingestion.
+3. A wait with no new content retains held content and shows "Nothing new
+   arrived yet; try again later", with retry available. Silence is not
+   proof of a global end of history.
+4. Shelf pages use a stable local timestamp-and-event-ID cursor. Network
+   rediscovery includes the same-second cohort and deduplicates by event
+   ID. The full held thread stays visible and its trailing action requests
+   more comments by root reference. Network discovery is not claimed to be
+   an exactly capped page. Live peer/relay acceptance coordinates with
+   main-functions-readiness ticket 06 rather than substituting for it.
+
+These are owner-approved decisions. Follow-up contracts and the final
+shared-understanding check remain below before implementation; nothing in
+this answer section says that load-more behavior has been built.
+
+### Follow-up source correction, 2026-11-07
+
+Rechecking the actual rendering seam exposed a conflation in the earlier
+contract analysis: the profile currently renders both
+`_AuthorPostsSection` and `ShelfList` for the same author, one after the
+other (`frontend/lib/modules/profile/profile_screen.dart:766-789`). They
+are two renderings of kind-1 author history with independent reads:
+
+- `_AuthorPostsSection` uses `post.feed`, the ordinary 15-post page size,
+  the selected profile tag, and the existing explicit network action.
+  Its network request has the peer want and relay page walk restored in
+  relays-as-trackers ticket 24.
+- `ShelfList` uses local-only `post.shelf`. `ShelfRequest` has only author
+  and tag, and its repository reads are unbounded; the 15-post limit does
+  not belong to this path (`backend/pkg/v3/modules/post/related.go:14-28`,
+  `frontend/lib/shared/providers/shelf_provider.dart:14-47`). There is no
+  cursor or `hasMore` field on either path.
+
+The earlier 15-post analysis therefore applied to the rich profile post
+section, not the public Shelf widget's `post.shelf` operation. The owner's
+round-1 answers settle scope and behavior, not which of these duplicate
+renderings is canonical; that is a follow-up question, not an implicit
+license to remove either one.
+
+For progress and retry decisions, neither current explicit action arms
+`backfillStatusProvider`. Its 30-second timer is a UI settlement window,
+not proof that retrieval ended. Backend pending entries can live for ten
+minutes; that too is bookkeeping, not a peer-completion guarantee. The
+profile relay walk has no single end-to-end wall-clock deadline. Matching
+content must therefore drive visible success, scoped to the initiating
+request rather than the current all-authored-notes count. Rapid taps are
+not synchronously suppressed today: pending UI appears only after a
+successful response, and duplicate backend requests can overwrite a
+request's baseline while its discovery is still active.
+
+### Owner round 2 answers, 2026-11-07
+
+The owner accepted all four follow-up recommendations:
+
+5. The author page has one rich, paginated Shelf, using its existing rich
+   post cards and tag filter. Remove the duplicate compact rendering from
+   this profile rather than adding competing load-more controls to two
+   representations of the same history.
+6. Both own and other Shelves can request signed history. Own-history
+   recovery matters after relay loss or key restoration on another
+   device. Keep explicit empty-state network consent and determine
+   ownership using the actual identity pubkey, not whether navigation
+   supplied a nullable author argument.
+7. The unchanged action waits up to 30 seconds for matching new content,
+   then shows the calm retryable no-new-content message. Matching content
+   ends the wait early. Retrieval still running in the background is not
+   cancelled, and neither the button nor center calls that wait network
+   completion.
+8. Coalesce matching in-flight attempts, keyed by author, active tag and
+   cursor, or by thread root. Suppress a second tap immediately, including
+   before the first command has responded, and protect the request
+   baseline in the backend. An explicit retry after the 30-second content
+   wait is a new user attempt.
+
+`post.shelf` has no other application widget call site beyond the
+duplicate rendering, but it is an existing public operation. The decision
+above is to remove the duplicate UI from the profile, not to delete that
+operation or break thin-client/API compatibility. No glossary change is
+needed: the rich list now owns the existing Shelf term (a person's posts,
+filterable by tag). The existing 15-post author-page size stays the
+initial page-size default. These cleanup and compatibility boundaries do
+not silently turn an obsolete widget or API into a required second view.
+
+### Owner round 3 answers, 2026-11-07
+
+9. For trailing network requests, remember consent for the Shelf or thread
+   within the app session. Subsequent requests for that same scope do not
+   need another dialog until restart. The exact author/tag boundary needed
+   a follow-up answer below; the signed-in-identity boundary remains
+   separate and is not removed by that answer.
+10. If the earlier backend request is still reported pending after the
+    30-second content wait, keep coalescing it. Tell the user that the
+    earlier request is still running and do not report a new want as
+    accepted. Once it clears, an explicit retry is a fresh attempt with
+    its own preserved baseline.
+
+### Existing consent source check and owner round 4, 2026-11-07
+
+The existing gate is `confirmNetworkAsk` in
+`frontend/lib/shared/widgets/network_ask_consent.dart`. Its
+`NetworkAskConsentController` saves one affirmative boolean to
+`SharedPreferences` under `network_ask_consent_given`. The helper skips
+future dialogs whenever that value is true, including after restart. It
+therefore cannot, by itself, implement a session-scoped consent policy.
+Leaving the earlier broad statement that its behavior was "unchanged" in
+place would silently contradict the owner's new consent decision; the
+scope below supersedes it.
+
+11. Remember consent by **type of action**, not Shelf author/tag/cursor or
+    individual thread root. The owner's answer is "Just same type of
+    action, like search or profile or comment." Source inspection found
+    four `confirmNetworkAsk` callers, matching these action types:
+
+    - the rich Shelf's explicit `post.feed{askNetwork:true}` retrieval;
+    - the comment thread's explicit `comment.list{askNetwork:true}`;
+    - retrieval of a missing wiki revision by kind-8818 d-tag; and
+    - the explicit Search action, including both its content query and
+      its people-name want when people are in the selected scopes.
+
+    Search therefore has one consent grant per action, not separate
+    grants for its content and people wants. A Shelf grant does not vary
+    by author, selected tag, or cursor, and a comments grant does not
+    vary by root. Signed-in identities do not silently share grants, as
+    established in round 3.
+12. Use the new session-scoped, action-type policy for **all explicit
+    want-list actions**: trailing Shelf/thread requests, their initial
+    empty-state actions, search, and wiki retrieval. Keep the existing
+    explanatory and confirm/cancel interaction. Do not import the legacy
+    permanent affirmative as fresh consent under this policy; it no
+    longer bypasses the session dialog. Ask once per action type and
+    identity for the session rather than retaining the old global grant.
+
+### Owner round 5 answers, 2026-11-07
+
+13. A load-more tap reveals the next locally held matching page
+    immediately and issues the older-history network request from the
+    visible cursor at the start of that tap. While that request remains
+    pending, later taps may reveal further locally held history already
+    covered by its range, but reuse the original query ID and baseline;
+    they do not issue more wants. After the pending request clears, a
+    fresh attempt starts from the current visible cursor. The cursor's
+    author, optional tag, kind 1, and older-than upper bound remain
+    explicit and collision-safe. Cancelling consent publishes no network
+    request.
+14. The bounded wait measures newly ingested **matching network
+    content**, not already-held rows newly revealed in the interface.
+    Held rows appear immediately without pretending they arrived from a
+    peer or relay. When no matching network content arrives during the
+    30-second wait, show "Nothing new arrived from the network yet; try
+    again later". This qualifies the earlier no-result wording to
+    distinguish held history from network retrieval without making an
+    exhaustion claim. Background ingestion and the later update of held
+    content or shared status are not cancelled by that wait.
+
+## Answer
+
+The owner confirmed the complete shared contract on 2026-11-07 (Q15).
+The numbered decisions above, including the two corrections to earlier
+assumptions, are authoritative:
+
+- One rich, paginated Shelf, preserving kind 1, author, optional tag, and
+  the existing 15-post page size for own and other authors.
+- A stable timestamp/event-ID local cursor and inclusive same-second
+  network discovery, with event-ID deduplication.
+- Full comment threads remain visible, with a trailing root-reference
+  network ask.
+- Local held pages appear immediately, while the bounded wait measures
+  only newly ingested matching network content. Its retryable timeout
+  message is "Nothing new arrived from the network yet; try again later".
+- Existing pending queries retain their cursor range, query ID, and
+  baseline; local paging within that range does not publish additional
+  wants. Duplicate taps are suppressed immediately and in the backend.
+- Inline failure, acceptance, and waiting states are distinct and mirrored
+  by query ID in the notification center. Navigation and the 30-second UI
+  wait do not cancel ingestion.
+- Consent is granted per action type (Shelf, comments, search, wiki), per
+  signed-in identity and app session, for both initial and trailing
+  explicit wants. It does not vary with author, tag, cursor, or root.
+  Cancelling publishes nothing. The legacy globally persisted affirmative
+  no longer supplies fresh consent after restart.
+
+The owner also confirmed the public test seams: backend `post.feed` page
+reads and explicit retrieval, `comment.list` root-reference retrieval,
+the actual wire want-list, and frontend controller/widget behavior plus
+explicit consent using a fake engine. Synthetic settlement timers and
+backend bookkeeping are not network-completion evidence.
+
+This is a design resolution only. No load-more behavior was implemented
+in this ticket. Delivery follows in
+[load-more-retrieval](../../load-more-retrieval/issues/01-load-more-shelf-and-comments.md),
+keeping `post.shelf` intact for existing API consumers while replacing
+its duplicate compact profile rendering.
 
