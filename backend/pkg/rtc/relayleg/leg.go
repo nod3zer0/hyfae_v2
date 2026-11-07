@@ -22,6 +22,7 @@ import (
 	"sync"
 	"time"
 
+	"nod3zer0/hyfae-v2/backend/pkg/chunking"
 	"nod3zer0/hyfae-v2/backend/pkg/rtc"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/media"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
@@ -350,6 +351,7 @@ func signalFrom(ms network.MediaSignal, seenOn []string) rtc.Signal {
 		SHA256: ms.SHA256,
 		CID:    ms.CID,
 		Size:   ms.Size,
+		Chunks: append([]chunking.Piece(nil), ms.Chunks...),
 		SDP:    ms.SDP,
 		Reason: ms.Reason,
 		SeenOn: append([]string(nil), seenOn...),
@@ -397,6 +399,7 @@ func signalTo(s rtc.Signal) network.MediaSignal {
 		Size:       s.Size,
 		SDP:        s.SDP,
 		Reason:     s.Reason,
+		Chunks:     append([]chunking.Piece(nil), s.Chunks...),
 		Recipients: append([]string(nil), s.To...),
 	}
 	if s.Ice != nil {

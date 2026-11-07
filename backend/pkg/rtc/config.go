@@ -74,6 +74,31 @@ type Config struct {
 	// SCTP message headroom, above the per-frame tax).
 	ChunkSize int
 
+	// ChunkStore enables negotiation with manifest-capable peers. Nil retains
+	// the compatible whole-file-only behavior used by isolated rtc harnesses.
+	ChunkStore ChunkStore
+	// ServeChunks gates every piece using the host's shared serving policy and
+	// allowance. Nil is fail-closed for chunk requests; whole-file compatibility
+	// serving remains unchanged for older peers.
+	ServeChunks ServeChunks
+	// OnPieceVerified is optional progressive-playback/observability plumbing.
+	// A callback means the leaf is already durable and independently verified,
+	// not that callbacks arrive in file order.
+	OnPieceVerified PieceVerified
+	// FetchPosition is the host's current playback byte offset. The scheduler
+	// prioritizes a short sequential window from this position before using
+	// source rarity farther ahead. Zero starts playback at the file head.
+	FetchPosition int64
+	// SwarmLookAhead is how many pieces from FetchPosition prefer sequential
+	// order. Farther pieces prefer the minority of advertised sources. Zero
+	// selects 8 pieces (2 MiB at the canonical leaf size).
+	SwarmLookAhead int
+	// MaxSources bounds simultaneous peer connections in one fetch (default 2).
+	MaxSources int
+	// SwarmWait is the short collection window after the first responder
+	// (default 250 ms), rather than waiting out the no-responder timeout.
+	SwarmWait time.Duration
+
 	// LoopbackOnlyICE pins ICE gathering to loopback candidates. A TEST
 	// posture, never a production one: on this project's spike machine,
 	// same-LAN pairs pick a hairpinned LAN↔LAN candidate pair and ~1 in
@@ -111,6 +136,15 @@ func (c Config) withDefaults() Config {
 	}
 	if c.ChunkSize <= 0 {
 		c.ChunkSize = 64 << 10
+	}
+	if c.MaxSources <= 0 {
+		c.MaxSources = 2
+	}
+	if c.SwarmWait <= 0 {
+		c.SwarmWait = 250 * time.Millisecond
+	}
+	if c.SwarmLookAhead <= 0 {
+		c.SwarmLookAhead = 8
 	}
 	// STUN-only enforcement of the no-TURN owner decision: filter into a
 	// fresh slice (never write through the caller's array) and keep only

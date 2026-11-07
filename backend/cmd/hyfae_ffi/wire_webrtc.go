@@ -64,9 +64,12 @@ func startWebrtcTier(signer network.SignerOfEvents, selfPub string, mediaMod *me
 		Media:          mediaMod,
 		Source:         src,
 		Candidates:     candidates,
-		Config:         rtc.Config{IceServers: iceServers},
+		Config:         rtc.Config{IceServers: iceServers, ChunkStore: mediaMod.Chunks()},
 		ManagerFactory: rtcManagerFactory,
 	})
+	// wireServePolicy attaches its gate below, after this leg and its input
+	// ranker both exist. Do not construct a second welcome meter here: the
+	// relay-content and chunk byte ledgers have to be literally the same one.
 }
 
 // stopWebrtcTier tears the leg down with the other network halves.

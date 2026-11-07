@@ -18,10 +18,10 @@ import (
 	chunker "github.com/ipfs/boxo/chunker"
 	"github.com/ipfs/go-cid"
 
-		"nod3zer0/hyfae-v2/backend/pkg/blobfile"
-"nod3zer0/hyfae-v2/backend/pkg/chunking"
-	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/media"
+	"nod3zer0/hyfae-v2/backend/pkg/blobfile"
+	"nod3zer0/hyfae-v2/backend/pkg/chunking"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine/enginetest"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/media"
 )
 
 func randomBlob(t *testing.T, size int) []byte {

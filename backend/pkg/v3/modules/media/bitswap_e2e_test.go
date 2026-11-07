@@ -34,13 +34,13 @@ import (
 	"github.com/ipfs/boxo/bitswap"
 	"github.com/ipfs/boxo/bitswap/network/bsnet"
 	"github.com/ipfs/go-cid"
-	mocknet "github.com/libp2p/go-libp2p/p2p/net/mock"
-	"github.com/libp2p/go-libp2p/core/host"
 	routinghelpers "github.com/libp2p/go-libp2p-routing-helpers"
+	"github.com/libp2p/go-libp2p/core/host"
+	mocknet "github.com/libp2p/go-libp2p/p2p/net/mock"
 
-	"nod3zer0/hyfae-v2/backend/pkg/v3/network/p2p/swarm"
-	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/media"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine/enginetest"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/media"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network/p2p/swarm"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
 )
 

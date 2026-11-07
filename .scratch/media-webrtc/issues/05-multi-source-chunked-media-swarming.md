@@ -1,7 +1,7 @@
 # 05: multi-source chunked media swarming over WebRTC (PeerTube-style)
 
 Type: task
-Status: open
+Status: done
 Blocked by: 04 (protocol boundary should land first, since this ticket may
 want 04's freed-up kind number or at least a clean slate rather than
 layering onto a boundary that's still blurry)
@@ -120,3 +120,73 @@ Bitswap successfully serves a chunk to a browser peer over WebRTC. Chunk
 requests from an unknown/distrusted peer are capped/refused per the existing
 `ServePolicy` verdicts, mirroring the tests already written for the
 want-list emission limiter.
+
+## Implementation (2026-11-07)
+
+Implemented over the existing kind 21006 signaling boundary. No new kind or
+Nostr tags were needed. `have` now carries a bounded canonical manifest; a
+chunk-capable requester opens the same reliable ordered data channel with
+`OPEN{swarm:true}`, then exchanges independently identified `REQUEST`/`CHUNK`
+frames. A peer without a compatible manifest stays on the original whole-file
+protocol. See `docs/nips/webrtc-signaling.md` for the wire and policy contract.
+
+- `pkg/chunking` walks the existing UnixFS balanced DAG locally and verifies
+  every visited block. Each received raw leaf must match its requested CID,
+  exact index, offset and size; the reassembled file must also match the
+  original size and SHA-256.
+- One fetch selects up to two sources by default and opens both simultaneously.
+  Piece dispatch starts after the selected connection attempts resolve, so a
+  fast source cannot consume a short file while the second channel is still in
+  SDP. The picker consumes a configurable eight-piece sequential playback window
+  first, then uses source rarity with file order as the tie-breaker. Completed
+  callbacks are allowed out of order. `FetchPosition` is the scheduler input;
+  no frontend playback-position integration is claimed here.
+- Verified leaves persist immediately and can be advertised before full-file
+  completion. Completed files regenerate the DAG locally; no peer request is
+  allowed to trigger a Bitswap retrieval. The composition installs a bridge to
+  the native blockstore only. Media eviction and corrupt-file cleanup release
+  the retained manifest and leaves without deleting the independent native
+  blockstore. Shared leaves survive until their last manifest is released.
+- The existing serving policy applies before local chunk reads. Unknown peers
+  consume the same welcome item/byte allowance as relay content; distrusted
+  peers are refused. A separate 64-request bound does not replenish or weaken
+  that shared allowance. Existing whole-file policy and emission limits remain
+  in force.
+- One protocol covers all blob sizes. Signaled manifests are capped at 512
+  pieces and 64 KiB encoded metadata, within the existing 256 MiB transfer cap.
+  Above a manifest limit a compatible source serves the whole-file dialect; a
+  native-only holder reassembles that view from locally verified leaves.
+
+## Verification
+
+- Real native WebRTC tests cover two sources contributing different pieces,
+  single-source chunking, recovery after a corrupt contributor, policy refusal
+  with verified-partial retention, playback/rarest-first scheduling, and
+  advertising a root with only one verified downloaded leaf. Five consecutive
+  RTC package runs passed after fixing the post-connection dispatch barrier.
+- Real native SQLite and blockstore integration covers a Bitswap-only holder,
+  including a manifest-aware client and an old whole-file client against the
+  production opener fallback. It asserts that no whole-file media row exists.
+- Real media-cache eviction tests cover removal of the whole-file row/path,
+  manifest, leaves and root directory, and preservation of shared leaves.
+  Five consecutive media package runs passed after wiring the production
+  eviction release hook. Native signaling and shared-policy tests passed.
+- The targeted RTC/relay-leg and chunk-storage race checks passed. The complete
+  native backend suite passed with `go -C backend test -tags sqlite_fts5 ./...
+  -p 1 -count=1`.
+- `make -C backend wasmtest` passed for blobfile, rtc, media and the selected
+  cmd/hyfae_ffi wasm tests. Native and supported `nop2p` browser production
+  executables built to external temporary paths, and native and browser vet
+  passed for the affected packages. (Building the browser tier without its
+  required `nop2p` tag is unsupported and fails in existing libp2p/Yggdrasil
+  dependencies.) No Flutter code changed.
+
+These tests establish native Pion transport, native SQLite storage and compiled
+Go's wasm test execution under Node. They do not exercise a live Flutter
+browser application, an actual browser media element, or real video playback.
+The native media suite still emits its expected `no peers to seed to` warning
+in an unhealthy fan-out fixture while passing. The broad suite previously
+exposed two unrelated flaky tests; both passed five isolated reruns and the
+final complete suite passed. The pre-existing media `Precache` test race is
+outside this ticket; the new chunk and RTC paths have their own passing race
+checks.

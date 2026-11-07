@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"io"
 	"log"
 	"math/big"
@@ -11,6 +12,8 @@ import (
 	"time"
 
 	"github.com/pion/webrtc/v4"
+
+	"nod3zer0/hyfae-v2/backend/pkg/chunking"
 )
 
 // channelLabel names the single ordered, reliable data channel every
@@ -42,9 +45,10 @@ const maxTotalServe = 8
 // A Manager is safe for concurrent Ingest; Fetch may run concurrently
 // with itself and with serving.
 type Manager struct {
-	cfg     Config
-	emitter            // local pubkey + the host's out channel; see emitter's two rules
-	opener  BlobOpener // nil ⇒ this node never serves (announce-only posture)
+	cfg       Config
+	emitter              // local pubkey + the host's out channel; see emitter's two rules
+	opener    BlobOpener // nil ⇒ this node never serves (announce-only posture)
+	chunkGate ServeChunks
 
 	mu         sync.Mutex
 	fetches    map[string]*fetchSession        // ours, by handle
@@ -63,11 +67,27 @@ func New(cfg Config, self func() string, opener BlobOpener, out chan<- Signal) *
 		cfg:        cfg.withDefaults(),
 		emitter:    emitter{self: self, out: out},
 		opener:     opener,
+		chunkGate:  cfg.ServeChunks,
 		fetches:    map[string]*fetchSession{},
 		claims:     map[string]*serveClaim{},
 		sessions:   map[string]*serveSession{},
 		claimsSeen: map[string]map[string]time.Time{},
 	}
+}
+
+// SetServeChunks installs the shared trust/allowance gate. Nil disables new
+// chunk claims and denies requests on already-established connections.
+func (m *Manager) SetServeChunks(gate ServeChunks) {
+	m.mu.Lock()
+	m.chunkGate = gate
+	m.mu.Unlock()
+}
+
+func (m *Manager) allowChunk(peer string, bytes int64) bool {
+	m.mu.Lock()
+	gate := m.chunkGate
+	m.mu.Unlock()
+	return gate != nil && gate(peer, bytes)
 }
 
 // emit is emitter's, promoted. SeenOn discipline stays this file's
@@ -119,7 +139,7 @@ func (m *Manager) Ingest(s Signal) {
 
 	switch s.Op {
 	case OpWhoHas:
-		if m.opener != nil && s.SHA256 != "" && s.Handle != "" && fs == nil {
+		if (m.opener != nil || m.cfg.ChunkStore != nil) && s.SHA256 != "" && s.Handle != "" && fs == nil {
 			m.mu.Lock()
 			m.pruneClaimsLocked(now) // lazy reaping happens at the gate
 			cl = m.claims[s.Handle]
@@ -129,7 +149,7 @@ func (m *Manager) Ingest(s Signal) {
 			}
 		}
 	case OpHave:
-		if fs != nil {
+		if fs != nil && !fs.swarm {
 			if w := fs.winner.Load(); w != nil && s.From != *w {
 				// A claimant that answered after we chose someone else:
 				// cancel it on arrival rather than parking it in the
@@ -140,6 +160,8 @@ func (m *Manager) Ingest(s Signal) {
 			} else {
 				tryPush(fs.haves, s, s.Handle, "have")
 			}
+		} else if fs != nil {
+			tryPush(fs.haves, s, s.Handle, "have")
 		}
 	case OpChoose:
 		if cl != nil && cl.fetcher == s.From {
@@ -188,13 +210,17 @@ func (m *Manager) Ingest(s Signal) {
 			tryPush(ss.offer, s, s.Handle, "offer")
 		}
 	case OpAnswer:
-		if fs != nil && fromWinner(fs, s) {
+		if route := fetchRoute(fs, s.From); route != nil {
+			tryPush(route.answer, s, s.Handle, "answer")
+		} else if fs != nil && fromWinner(fs, s) {
 			tryPush(fs.answer, s, s.Handle, "answer")
 		}
 	case OpIce:
 		switch {
 		case fs != nil:
-			if fromWinner(fs, s) {
+			if route := fetchRoute(fs, s.From); route != nil {
+				tryPush(route.cands, s, s.Handle, "ice")
+			} else if fromWinner(fs, s) {
 				tryPush(fs.cands, s, s.Handle, "ice")
 			}
 		case ss != nil:
@@ -206,7 +232,9 @@ func (m *Manager) Ingest(s Signal) {
 		if ss != nil && s.From == ss.claim.fetcher {
 			tryPush(ss.end, s, s.Handle, "end")
 		}
-		if fs != nil && fromWinner(fs, s) {
+		if route := fetchRoute(fs, s.From); route != nil {
+			tryPush(route.frames, Frame{Type: FrameErr, Reason: "peer ended: " + s.Reason}, s.Handle, "end→err")
+		} else if fs != nil && fromWinner(fs, s) {
 			// A server's end{failed} mid-transfer is exactly an ERR frame
 			// with extra steps; fold the two paths together.
 			tryPush(fs.frames, Frame{Type: FrameErr, Reason: "peer ended: " + s.Reason}, s.Handle, "end→err")
@@ -219,6 +247,15 @@ func (m *Manager) Ingest(s Signal) {
 // only the winner's — a handle names a session, not a peer, and every
 // candidate learned it from the same who-has, so handle-alone routing
 // would let any of them abort or steer a transfer it lost.
+func fetchRoute(fs *fetchSession, peer string) *swarmRoute {
+	if fs == nil || !fs.swarm {
+		return nil
+	}
+	route, _ := fs.routes.Load(peer)
+	r, _ := route.(*swarmRoute)
+	return r
+}
+
 func fromWinner(fs *fetchSession, s Signal) bool {
 	w := fs.winner.Load()
 	return w == nil || *w == s.From
@@ -231,11 +268,35 @@ func (m *Manager) considerClaim(sig Signal) {
 	ctx, cancel := context.WithTimeout(context.Background(), m.cfg.ServeTTL)
 	defer cancel()
 
-	rc, size, err := m.opener(ctx, sig.SHA256)
-	if err != nil {
-		return // not held (or corrupt — OpenServe already dropped it): stay silent
+	var size int64
+	var chunks []chunking.Piece
+	m.mu.Lock()
+	gate := m.chunkGate
+	m.mu.Unlock()
+	if m.cfg.ChunkStore != nil && gate != nil && sig.CID != "" {
+		if manifest, err := m.cfg.ChunkStore.Manifest(ctx, sig.SHA256, sig.CID); err == nil &&
+			manifest.Size > 0 && manifest.Size <= maxFetchBytes && len(manifest.Pieces) <= maxSignaledPieces {
+			for _, piece := range manifest.Pieces {
+				rc, err := m.cfg.ChunkStore.ReadChunk(ctx, piece)
+				if err == nil {
+					rc.Close()
+					size, chunks = manifest.Size, manifest.Pieces
+					break
+				}
+			}
+		}
 	}
-	rc.Close()
+	if size == 0 {
+		if m.opener == nil {
+			return
+		}
+		rc, total, err := m.opener(ctx, sig.SHA256)
+		if err != nil {
+			return // not held (or corrupt — OpenServe already dropped it): stay silent
+		}
+		rc.Close()
+		size = total
+	}
 
 	// Jitter first, then count: peers that claimed during our wait push
 	// us under the cap. The jitter decorrelates the herd; the cap bounds
@@ -276,6 +337,7 @@ func (m *Manager) considerClaim(sig Signal) {
 		sha256:  sig.SHA256,
 		cid:     sig.CID,
 		size:    size,
+		chunks:  append([]chunking.Piece(nil), chunks...),
 		seenOn:  append([]string(nil), sig.SeenOn...),
 		at:      now,
 	}
@@ -283,7 +345,7 @@ func (m *Manager) considerClaim(sig Signal) {
 
 	m.emit(Signal{
 		Op: OpHave, To: []string{sig.From}, Handle: sig.Handle,
-		SHA256: sig.SHA256, CID: sig.CID, Size: size, SeenOn: sig.SeenOn,
+		SHA256: sig.SHA256, CID: sig.CID, Size: size, Chunks: chunks, SeenOn: sig.SeenOn,
 	})
 }
 
@@ -490,13 +552,45 @@ func (m *Manager) streamBlob(ctx context.Context, ss *serveSession, dc *webrtc.D
 	if open.Type != FrameOpen || open.SHA256 != ss.claim.sha256 {
 		return ErrUnknownFrame // OPEN expected first, naming the claimed blob — anything else is a protocol violation
 	}
+	if open.Swarm {
+		if open.CID == "" || open.CID != ss.claim.cid || len(ss.claim.chunks) == 0 {
+			return errors.New("rtc: chunk dialect was not offered for this claim")
+		}
+		return m.streamChunkRequests(ctx, ss, dc, fs)
+	}
 
-	// Re-check possession: the who-has→OPEN window can outlive a cache
-	// eviction (NIP server step 3), and a stale claim must fail loudly
-	// rather than stream nothing.
-	rc, size, err := m.opener(ctx, ss.claim.sha256)
-	if err != nil {
-		return err
+	// At OPEN time the client explicitly chooses the dialect. An older client
+	// can therefore receive whole-file DATA even though my have advertised
+	// leaves, provided the native-only inventory can reproduce the file.
+	// Re-check possession in either view: eviction may happen after who-has.
+	var rc io.ReadCloser
+	var size int64
+	var err error
+	if m.opener != nil {
+		// A missing/corrupt whole-file copy does not erase the native block
+		// possession claim. The production opener is always installed, so the
+		// chunk-backed compatibility view must also be tried after this error.
+		rc, size, err = m.opener(ctx, ss.claim.sha256)
+	}
+	if rc == nil && m.cfg.ChunkStore != nil && ss.claim.cid != "" {
+		manifest, merr := m.cfg.ChunkStore.Manifest(ctx, ss.claim.sha256, ss.claim.cid)
+		if merr == nil && manifest.Size <= maxFetchBytes {
+			size = manifest.Size
+			rc = &chunkSequence{ctx: ctx, store: m.cfg.ChunkStore, pieces: manifest.Pieces}
+			// One whole-file compatibility response is one content allocation,
+			// not a fresh allowance for every old-format DATA frame.
+			if !m.allowChunk(ss.claim.fetcher, size) {
+				rc.Close()
+				return errors.New("media whole-file serving refused by policy or allowance")
+			}
+			err = nil
+		}
+	}
+	if err != nil || rc == nil {
+		if err != nil {
+			return err
+		}
+		return errors.New("rtc: no whole-file copy for a legacy request")
 	}
 	defer rc.Close()
 
@@ -513,6 +607,81 @@ func (m *Manager) streamBlob(ctx context.Context, ss *serveSession, dc *webrtc.D
 		return nil
 	case <-ctx.Done():
 		return ctx.Err()
+	}
+}
+
+func (m *Manager) streamChunkRequests(ctx context.Context, ss *serveSession, dc *webrtc.DataChannel, fs *frameSource) error {
+	for {
+		var request Frame
+		select {
+		case request = <-fs.ch:
+			if request.Type == FrameErr {
+				return errEnded(request.Reason)
+			}
+		case s := <-ss.end:
+			if s.Reason == EndDone {
+				return nil
+			}
+			return errEnded(s.Reason)
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		if request.Type != FrameRequest {
+			return errors.New("rtc: whole-file frame received during chunk transfer")
+		}
+		var matched *chunking.Piece
+		for i := range ss.claim.chunks {
+			if ss.claim.chunks[i] == request.Piece {
+				matched = &ss.claim.chunks[i]
+				break
+			}
+		}
+		if matched == nil {
+			if !sendFrame(dc, EncodeErr("chunk not present in the advertised root")) {
+				return errChannelClosed
+			}
+			continue
+		}
+		if !m.allowChunk(ss.claim.fetcher, matched.Size) {
+			if !sendFrame(dc, EncodeErr("media chunk serving refused by policy or allowance")) {
+				return errChannelClosed
+			}
+			continue
+		}
+		// The body is already bounded by DecodeFrame's declared-size check,
+		// so a corrupt local block cannot cause an unbounded outgoing read.
+		rc, err := m.cfg.ChunkStore.ReadChunk(ctx, *matched)
+		if err != nil {
+			if !sendFrame(dc, EncodeErr("chunk no longer locally available")) {
+				return errChannelClosed
+			}
+			continue
+		}
+		data, err := io.ReadAll(io.LimitReader(rc, matched.Size+1))
+		rc.Close()
+		if err == nil {
+			err = chunking.VerifyPiece(*matched, data)
+		}
+		if err != nil || int64(len(data)) != matched.Size {
+			if !sendFrame(dc, EncodeErr("chunk failed local verification")) {
+				return errChannelClosed
+			}
+			continue
+		}
+		if !sendFrame(dc, EncodeChunk(*matched, data)) {
+			return errChannelClosed
+		}
+	}
+}
+
+// lastEnded checks an already-buffered terminal signal without waiting. A
+// fetcher's end{done}, rather than the ServeTTL timer, is the normal server exit.
+func lastEnded(ch <-chan Signal) (Signal, bool) {
+	select {
+	case s := <-ch:
+		return s, true
+	default:
+		return Signal{}, false
 	}
 }
 
@@ -547,6 +716,7 @@ type serveClaim struct {
 	sha256  string
 	cid     string
 	size    int64
+	chunks  []chunking.Piece
 	seenOn  []string
 	at      time.Time // accepted at; pruneClaimsLocked ages it out on ServeTTL
 }

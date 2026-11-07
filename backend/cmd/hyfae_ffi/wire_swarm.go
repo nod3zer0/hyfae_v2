@@ -10,10 +10,10 @@ import (
 
 	"github.com/ipfs/go-cid"
 
-	p2pswarm "nod3zer0/hyfae-v2/backend/pkg/v3/network/p2p/swarm"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/media"
 	v3swarm "nod3zer0/hyfae-v2/backend/pkg/v3/modules/swarm"
+	p2pswarm "nod3zer0/hyfae-v2/backend/pkg/v3/network/p2p/swarm"
 )
 
 // candidateQueryLimit bounds the friend-address read the candidate
@@ -51,7 +51,13 @@ func wireSwarm(modules map[string]module.ModuleInfo, bitswapSource *media.Bitswa
 		if host == nil {
 			bitswapSource.SetFetch(nil)
 			mediaMod.SetOnPut(nil)
+			if chunks := mediaMod.Chunks(); chunks != nil {
+				chunks.SetNative(nil)
+			}
 			return
+		}
+		if chunks := mediaMod.Chunks(); chunks != nil {
+			chunks.SetNative(mediaChunkBridge{host: host})
 		}
 		bitswapSource.SetFetch(func(ctx context.Context, rootCID string) (string, error) {
 			root, err := cid.Decode(rootCID)

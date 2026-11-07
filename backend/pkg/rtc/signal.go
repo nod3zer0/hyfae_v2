@@ -4,6 +4,8 @@ import (
 	"context"
 	"io"
 	"log"
+
+	"nod3zer0/hyfae-v2/backend/pkg/chunking"
 )
 
 // The ops of the kind-21006 handshake (docs/nips/webrtc-signaling.md).
@@ -53,6 +55,7 @@ type Signal struct {
 	SDP    string
 	Ice    *IceCandidate
 	Reason string
+	Chunks []chunking.Piece // non-empty only on a manifest-capable have
 
 	// SeenOn carries the relays the inbound signal was observed on; the
 	// Manager copies it onto the matching responses' SeenOn so answers go

@@ -87,10 +87,10 @@ type pumpWatermarks struct {
 	overlap    time.Duration
 	catchUpCap time.Duration
 
-	mu       sync.Mutex
-	loaded   bool
-	readTo   time.Time // newest event delivered on this stream
-	flushed  time.Time // newest event written to the row
+	mu        sync.Mutex
+	loaded    bool
+	readTo    time.Time // newest event delivered on this stream
+	flushed   time.Time // newest event written to the row
 	lastFlush time.Time
 }
 

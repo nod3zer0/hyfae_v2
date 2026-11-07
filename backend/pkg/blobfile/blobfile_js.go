@@ -113,6 +113,40 @@ func Stat(path string) (int64, error) {
 // storeBlob's path is a key, not a placement.
 func MkdirAll(path string) error { return nil }
 
+// Directory entries are derived from stored path keys; a memory namespace
+// does not need separately materialized directories.
+type DirEntry struct {
+	Name string
+	Dir  bool
+}
+
+func (e DirEntry) IsDir() bool { return e.Dir }
+
+// ReadDir lists immediate virtual children. The native twin returns the same
+// small directory shape from os.ReadDir.
+func ReadDir(path string) ([]DirEntry, error) {
+	prefix := filepath.Clean(path) + string(filepath.Separator)
+	store.Lock()
+	defer store.Unlock()
+	seen := map[string]bool{}
+	var out []DirEntry
+	for name := range store.blobs {
+		if !strings.HasPrefix(name, prefix) {
+			continue
+		}
+		rest := strings.TrimPrefix(name, prefix)
+		child, rest, directory := strings.Cut(rest, string(filepath.Separator))
+		if directory && rest == "" {
+			continue
+		}
+		if !seen[child] {
+			seen[child] = true
+			out = append(out, DirEntry{Name: child, Dir: directory})
+		}
+	}
+	return out, nil
+}
+
 // ReadFile returns a closed blob's bytes.
 func ReadFile(path string) ([]byte, error) {
 	f, err := Open(path)

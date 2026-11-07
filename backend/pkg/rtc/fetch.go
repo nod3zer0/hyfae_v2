@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"nod3zer0/hyfae-v2/backend/pkg/chunking"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -35,6 +37,107 @@ type fetchSession struct {
 	// session (a handle names a session, not a peer — every candidate
 	// learned it from the same who-has).
 	winner atomic.Pointer[string]
+	swarm  bool
+	routes sync.Map // peer pubkey -> *swarmRoute; only manifest fetches
+}
+
+type swarmTasks struct {
+	mu        sync.Mutex
+	pending   []int
+	verified  int
+	completed []bool
+	position  int
+	lookAhead int
+	supply    []int
+	wake      chan struct{}
+}
+
+func newSwarmTasks(manifest chunking.Manifest, claims []Signal, position int64, lookAhead int) *swarmTasks {
+	t := &swarmTasks{
+		pending: make([]int, len(manifest.Pieces)), completed: make([]bool, len(manifest.Pieces)),
+		lookAhead: lookAhead, supply: make([]int, len(manifest.Pieces)), wake: make(chan struct{}, 1),
+	}
+	for i := range t.pending {
+		t.pending[i] = i
+		for _, claim := range claims {
+			if claim.Chunks[i].CID == manifest.Pieces[i].CID {
+				t.supply[i]++
+			}
+		}
+	}
+	for i, piece := range manifest.Pieces {
+		if piece.Offset <= position {
+			t.position = i
+		}
+	}
+	if position >= manifest.Size {
+		t.position = len(manifest.Pieces) - 1
+	}
+	return t
+}
+
+func (t *swarmTasks) signal() {
+	select {
+	case t.wake <- struct{}{}:
+	default:
+	}
+}
+
+func (t *swarmTasks) next(ctx context.Context) (int, bool) {
+	for {
+		t.mu.Lock()
+		if t.verified == len(t.completed) {
+			t.mu.Unlock()
+			return 0, false
+		}
+		if len(t.pending) > 0 {
+			best, bestScore := 0, 0
+			for k, i := range t.pending {
+				score := t.supply[i]
+				if i >= t.position && i < t.position+t.lookAhead {
+					score = -1
+				}
+				if k == 0 || score < bestScore {
+					best, bestScore = k, score
+				}
+				if score < 0 {
+					break
+				}
+			}
+			i := t.pending[best]
+			t.pending = append(t.pending[:best], t.pending[best+1:]...)
+			t.mu.Unlock()
+			return i, true
+		}
+		t.mu.Unlock()
+		select {
+		case <-t.wake:
+		case <-ctx.Done():
+			return 0, false
+		}
+	}
+}
+func (t *swarmTasks) retry(i int) {
+	t.mu.Lock()
+	t.pending = append([]int{i}, t.pending...)
+	t.mu.Unlock()
+	t.signal()
+}
+func (t *swarmTasks) complete(i int) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.completed[i] {
+		return false
+	}
+	t.completed[i] = true
+	t.verified++
+	t.signal()
+	return true
+}
+func (t *swarmTasks) done() bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.verified == len(t.completed)
 }
 
 // ErrNoResponder marks a who-has window that closed with no have from any
@@ -59,6 +162,9 @@ func (m *Manager) Fetch(ctx context.Context, sha256sum, cid string, candidates [
 	}
 	ctx, cancel := context.WithTimeout(ctx, m.cfg.FetchCap)
 	defer cancel()
+	if m.cfg.ChunkStore != nil && cid != "" {
+		return m.fetchSwarm(ctx, sha256sum, cid, candidates)
+	}
 
 	h := newHandle()
 	fs := &fetchSession{
@@ -254,6 +360,10 @@ drain:
 // byte more than it promised into our temp dir, let alone restate want
 // upward mid-flight.
 func (m *Manager) drainTransfer(ctx context.Context, fs *fetchSession, sha256sum string) (string, error) {
+	return m.drainFrames(ctx, fs.frames, sha256sum)
+}
+
+func (m *Manager) drainFrames(ctx context.Context, frames <-chan Frame, sha256sum string) (string, error) {
 	f, err := blobfile.CreateTemp("", "hyfae-rtc-*")
 	if err != nil {
 		return "", err
@@ -270,7 +380,7 @@ func (m *Manager) drainTransfer(ctx context.Context, fs *fetchSession, sha256sum
 
 	for {
 		select {
-		case fr := <-fs.frames:
+		case fr := <-frames:
 			switch fr.Type {
 			case FrameOK:
 				if want >= 0 {

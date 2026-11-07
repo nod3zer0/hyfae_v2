@@ -60,6 +60,29 @@ func Stat(path string) (int64, error) {
 // MkdirAll ensures a blob directory exists (meaningful only here).
 func MkdirAll(path string) error { return os.MkdirAll(path, 0o755) }
 
+// DirEntry is one immediate child of a blob directory. The browser twin
+// synthesizes the same view from its path-keyed in-memory namespace.
+type DirEntry struct {
+	Name string
+	Dir  bool
+}
+
+func (e DirEntry) IsDir() bool { return e.Dir }
+
+// ReadDir lists the immediate children of path. It deliberately returns
+// metadata only; chunk reads still go through ReadFile in either tier.
+func ReadDir(path string) ([]DirEntry, error) {
+	entries, err := os.ReadDir(path)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]DirEntry, len(entries))
+	for i, entry := range entries {
+		out[i] = DirEntry{Name: entry.Name(), Dir: entry.IsDir()}
+	}
+	return out, nil
+}
+
 // ReadFile returns the whole blob at path.
 func ReadFile(path string) ([]byte, error) { return os.ReadFile(path) }
 

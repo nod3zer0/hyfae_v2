@@ -76,4 +76,7 @@ func (m *Media) OpenServe(ctx context.Context, sha256sum string) (io.ReadCloser,
 func (m *Media) dropCorrupt(ctx context.Context, blob repository.MediaBlob) {
 	_ = blobfile.Remove(blob.DataPath)
 	_ = m.store.Delete(ctx, blob.CID)
+	if m.chunks != nil {
+		m.chunks.Release(ctx, blob.CID)
+	}
 }

@@ -123,7 +123,8 @@ type Media struct {
 	cacheBudget int64
 	// now is the module-context clock Provision captured, so timestamp
 	// reads (Touch on access) are controllable rather than wall-clock.
-	now func() time.Time
+	now    func() time.Time
+	chunks *ChunkStore
 
 	// precache queues attachment fetches the subscription enqueues and
 	// the Worker drains. Nil until Run starts; the subscription is
@@ -259,6 +260,7 @@ func (m *Media) Provision(ctx module.Context) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.dataDir = ctx.DataDir
+	m.chunks = newChunkStore(m)
 	m.store = nil
 	if ctx.Store != nil {
 		m.store = ctx.Store.Media()
@@ -300,6 +302,14 @@ func (m *Media) SetOnPut(f OnPut) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.onPut = f
+}
+
+// Chunks is the persistent block inventory shared by WebRTC and native
+// Bitswap composition wiring. It is nil only before Provision.
+func (m *Media) Chunks() *ChunkStore {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.chunks
 }
 
 // SetCacheBudget caps the unpinned (cache) byte total; every put and
@@ -504,6 +514,9 @@ func (m *Media) handleGet(ctx context.Context, req GetRequest) (GetResponse, err
 			// correctness problem for this read.
 			_ = blobfile.Remove(blob.DataPath)
 			_ = m.store.Delete(ctx, blob.CID)
+			if m.chunks != nil {
+				m.chunks.Release(ctx, blob.CID)
+			}
 		} else {
 			// Best-effort: a failed Touch only means this hit doesn't
 			// delay the row's next eviction sweep — the read above it
@@ -758,6 +771,9 @@ func (m *Media) evictOverBudget(ctx context.Context) {
 			continue
 		}
 		_ = m.store.Delete(ctx, b.CID)
+		if m.chunks != nil {
+			m.chunks.Release(ctx, b.CID)
+		}
 		held -= b.Size
 	}
 }

@@ -148,11 +148,11 @@ func TestSuggestHost_StoreModelRidesTheEngine(t *testing.T) {
 
 	data := buildMiniArtifact(t)
 	req := EngineRequest{
-		RequestID:  7,
-		Module:     "suggesthost",
-		Operation:  "storeModel",
-		Type:       "command",
-		Payload:    json.RawMessage(`{"dataBase64":"` + base64.StdEncoding.EncodeToString(data) + `"}`),
+		RequestID: 7,
+		Module:    "suggesthost",
+		Operation: "storeModel",
+		Type:      "command",
+		Payload:   json.RawMessage(`{"dataBase64":"` + base64.StdEncoding.EncodeToString(data) + `"}`),
 	}
 	reqJSON, err := json.Marshal(req)
 	if err != nil {

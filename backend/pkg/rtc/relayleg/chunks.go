@@ -1,0 +1,59 @@
+package relayleg
+
+import (
+	"nod3zer0/hyfae-v2/backend/pkg/rtc"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
+)
+
+// budgetChunkRequests bounds requests within one peer's shared content
+// allowance. It is a separate count so a request flood also has an item cost;
+// the same welcome meter still accounts for every byte actually granted.
+const budgetChunkRequests = 64
+
+// ChunkGate applies the ordinary coordinated-content policy before a local
+// block is read. Distrusted requesters get neither blocks nor a second
+// allowance. Unknown requesters consume welcome bytes they cannot use again
+// for relay content; trusted and first-class-peers retain their normal policy.
+// Returning nil with a nil policy leaves the pre-policy transport behavior
+// available to host harnesses. An active gate never reads content on denial.
+func ChunkGate(policy network.ServePolicy, meter network.ContentMeter) rtc.ServeChunks {
+	if policy == nil {
+		return nil
+	}
+	limiter := network.NewEmissionLimiter(nil)
+	return func(requester string, bytes int64) bool {
+		if len(requester) != 64 || bytes <= 0 {
+			return false
+		}
+		decision := policy.Decide(requester, network.AskContent)
+		if decision.Verdict == network.VerdictDistrusted {
+			return false
+		}
+		if !limiter.Allow(requester, network.KindMediaSignal, decision.Verdict, budgetChunkRequests) {
+			return false
+		}
+		if decision.Verdict != network.VerdictUnknown {
+			return true
+		}
+		if meter == nil {
+			return false
+		}
+		granted := meter.Reserve(requester, 1, bytes)
+		if granted.Items < 1 || granted.Bytes < bytes {
+			meter.Release(requester, granted.Items, granted.Bytes)
+			return false
+		}
+		return true
+	}
+}
+
+// ServeChunks installs the chunk side of the shared policy on an already
+// standing leg. A nil gate deliberately denies every native block request;
+// ordinary whole-file compatibility opening remains available in rtc.Manager.
+func (l *Leg) ServeChunks(policy network.ServePolicy, meter network.ContentMeter) {
+	gate := ChunkGate(policy, meter)
+	if gate == nil {
+		gate = func(string, int64) bool { return true }
+	}
+	l.mgr.SetServeChunks(gate)
+}

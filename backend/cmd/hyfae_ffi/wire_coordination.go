@@ -297,6 +297,9 @@ func wireServePolicy(ful *network.Fulfiller, state *network.NetState, follows *s
 	if state != nil {
 		state.SetWelcomeMeter(gate.Welcome())
 	}
+	if netWebrtcLeg != nil {
+		netWebrtcLeg.ServeChunks(gate, gate.Welcome())
+	}
 	return reader
 }
 

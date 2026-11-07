@@ -8,6 +8,7 @@ import (
 
 	"github.com/nbd-wtf/go-nostr"
 
+	"nod3zer0/hyfae-v2/backend/pkg/chunking"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
 )
 
@@ -58,6 +59,7 @@ type MediaSignal struct {
 	SDP       string           `json:"sdp,omitempty"`
 	Candidate *SignalCandidate `json:"candidate,omitempty"`
 	Reason    string           `json:"reason,omitempty"`
+	Chunks    []chunking.Piece `json:"chunks,omitempty"`
 
 	Recipients []string `json:"-"`
 }
@@ -88,6 +90,18 @@ func (s MediaSignal) SignedNote(signer SignerOfEvents, author social.Contact, at
 	}
 	if s.Op != "who-has" && len(s.Recipients) != 1 {
 		return Note{}, fmt.Errorf("network: media signal %s must name exactly one recipient", s.Op)
+	}
+	if len(s.Chunks) > 0 && s.Op != "have" {
+		return Note{}, fmt.Errorf("network: media signal %s carries a chunk manifest", s.Op)
+	}
+	if len(s.Chunks) > chunking.MaxPieces {
+		return Note{}, fmt.Errorf("network: chunk manifest exceeds %d pieces", chunking.MaxPieces)
+	}
+	if len(s.Chunks) > 0 {
+		body, _ := json.Marshal(s.Chunks) // Pieces contain only JSON scalar fields.
+		if len(body) > chunking.MaxManifestBytes {
+			return Note{}, fmt.Errorf("network: chunk manifest exceeds %d encoded bytes", chunking.MaxManifestBytes)
+		}
 	}
 	s.From = author.Node.Pubkey // stamped, same value the signature will certify
 
@@ -133,7 +147,12 @@ func (s MediaSignal) SignedNote(signer SignerOfEvents, author social.Contact, at
 // back from the note's p tags, not the payload.
 func ParseMediaSignal(note Note) (MediaSignal, bool) {
 	ms, ok := parseEvent[MediaSignal](note, KindMediaSignal, func(ms MediaSignal) bool {
-		return slices.Contains(signalOps, ms.Op) && ms.Handle != "" && isHex64(ms.SHA256)
+		if !slices.Contains(signalOps, ms.Op) || ms.Handle == "" || !isHex64(ms.SHA256) ||
+			len(ms.Chunks) > chunking.MaxPieces || len(ms.Chunks) > 0 && ms.Op != "have" {
+			return false
+		}
+		body, _ := json.Marshal(ms.Chunks)
+		return len(body) <= chunking.MaxManifestBytes
 	})
 	if !ok {
 		return MediaSignal{}, false
