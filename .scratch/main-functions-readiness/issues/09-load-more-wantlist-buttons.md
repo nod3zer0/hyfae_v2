@@ -205,3 +205,10 @@ understanding, per its `grilling` workflow. No load-more behavior has
 been implemented, and none of the four answers above is represented as
 owner approval.
 
+Follow-up: [relays-as-trackers ticket 24](../../relays-as-trackers/issues/24-on-demand-peer-want-shapes.md)
+resolved the two current-code defects found above: unified Comment kind
+matching and the missing peer want from `RequestProfile`. The findings
+above describe the pre-fix cross-check. Ticket 24 adds no trailing button,
+local Shelf pagination, status redesign, or empty-result copy, and does
+not decide any of this ticket's four owner questions.
+

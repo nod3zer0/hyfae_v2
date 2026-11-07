@@ -218,11 +218,11 @@ func newNode(t *testing.T, hub *memNet, pubkey string, participants []string) *e
 	return &e2eNode{pubkey: pubkey, view: view, conn: conn, store: store, ful: ful, back: back, sub: sub}
 }
 
-// reply builds a kind-1 reply note to parent id, held verbatim (Raw set) by a peer.
+// reply builds a unified NIP-22 comment to parent id, held verbatim (Raw set) by a peer.
 func reply(id, parentID, content string) Note {
 	return Note{
 		ID:        id,
-		Kind:      1,
+		Kind:      1111,
 		Author:    contact("author"),
 		Content:   content,
 		Raw:       []byte("signed-" + id),

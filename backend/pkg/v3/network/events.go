@@ -11,6 +11,11 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
 )
 
+// KindComment is the unified NIP-22 comment kind. The generic want
+// protocol carries the value here so reply discovery can include it
+// without importing the comment module.
+const KindComment = 1111
+
 // Relay-coordination event kinds. Both are trust-gated on ingest so a hostile
 // peer cannot steer honest clients off a relay.
 //

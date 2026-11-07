@@ -1088,9 +1088,17 @@ func (b *Backfill) RequestReplies(parent Note) {
 	b.mu.Lock()
 	b.pendingReplies[parent.ID] = replyWait{requestedAt: b.now(), baseline: baseline}
 	b.mu.Unlock()
+	// The root's kind is not the reply's kind: unified comments are
+	// kind 1111 whether their root is a post or a wiki revision. Keep
+	// legacy replies to the root in scope too, and do not repeat 1111
+	// when the parent itself is a comment. Kind and references AND.
+	kinds := []int{parent.Kind}
+	if parent.Kind != KindComment {
+		kinds = append(kinds, KindComment)
+	}
 	b.emitWant(WantList{
 		Handle:    b.newHandle(),
-		Kinds:     []int{parent.Kind},
+		Kinds:     kinds,
 		RefEvents: []string{parent.ID},
 	})
 }
@@ -1545,6 +1553,10 @@ func (b *Backfill) RequestProfile(pubkey string, until time.Time) {
 				notify(pubkey, requestedAt)
 			}
 		}()
+		// The explicit ask needs both legs: relay history cannot discover
+		// content held only by peers. Publish from this tracked goroutine
+		// because the queue's first delivery attempt may block on I/O.
+		b.emitWant(WantList{Authors: []string{pubkey}, Until: until})
 		b.paginate(Gap{Authors: []string{pubkey}, Until: until})
 	}()
 }

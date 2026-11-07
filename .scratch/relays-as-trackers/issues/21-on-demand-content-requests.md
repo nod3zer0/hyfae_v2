@@ -209,3 +209,10 @@ unrelated lints). `flutter test` on the touched/adjacent suites
 `theme_contrast_test.dart`, `feed_profile_backfill_test.dart`,
 `profile_tag_filter_test.dart`, and the rest of the profile/twitter/
 notification suites) — all green, 79 tests total across the runs.
+
+2026-11-07 follow-up: the implementation above did not fully deliver its
+peer-recovery decision. `RequestReplies` used the root kind instead of
+including unified kind-1111 comments, and `RequestProfile` performed only
+the relay page walk without emitting a peer want. Both are corrected and
+regression-tested in [ticket 24](24-on-demand-peer-want-shapes.md); the
+combined focused and affected-package results are recorded there.

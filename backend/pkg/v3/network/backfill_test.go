@@ -229,7 +229,7 @@ func TestBackfill_RequestRepliesPublishesDiscoveryWantList(t *testing.T) {
 	w, ok := ParseWantList(published[0])
 	require.True(t, ok)
 	assert.Equal(t, []string{"E"}, w.RefEvents, "asks for notes referencing E")
-	assert.Equal(t, []int{1}, w.Kinds)
+	assert.Equal(t, []int{1, 1111}, w.Kinds)
 }
 
 // TestBackfill_ClosedWantRetractsOnceSatisfied is relays-as-trackers
@@ -446,6 +446,32 @@ func TestBackfill_RequestProfileFetchesOlderHistoryAndTracksPending(t *testing.T
 	require.Eventually(t, func() bool {
 		return !b.IsProfilePending("alice")
 	}, time.Second, time.Millisecond, "pending must clear once the goroutine finishes")
+}
+
+func TestBackfill_RequestProfilePublishesAuthorWantList(t *testing.T) {
+	view := NewNetworkView()
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	store := NewNoteStore(8)
+	published := make(chan Note, 1)
+	q := NewDeliveryQueueFunc(func(n Note) error {
+		published <- n
+		return nil
+	})
+	b := NewBackfill(mgr, store, store, contact("self"), q)
+	defer b.Stop()
+
+	until := time.Unix(1700000000, 0)
+	b.RequestProfile("alice", until)
+
+	select {
+	case note := <-published:
+		want, ok := ParseWantList(note)
+		require.True(t, ok)
+		assert.Equal(t, []string{"alice"}, want.Authors)
+		assert.Equal(t, until, want.Until)
+	case <-time.After(time.Second):
+		t.Fatal("profile request must publish a peer discovery want as well as asking relays")
+	}
 }
 
 func TestGetHistoricalRelays_PrefersHintsAndOutboxSkipsTemp(t *testing.T) {
