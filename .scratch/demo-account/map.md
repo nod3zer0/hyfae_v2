@@ -83,10 +83,12 @@ One-tap seeded showcase account. Spec: `spec.md`.
   Discover shows four populated articles and My Articles the demo's
   own article; Dana/Faye have non-flat multi-axis profiles, and Ari's
   two-axis line is recorded accurately.
-- 2026-11-07: [ticket 06 browser checks recorded](issues/06-web-seed-seam.md):
-  seeded feed/check cards, both Improve sheets, labels/reposts, fan-in,
-  Corrections, wiki revisions, notifications, both DMs, map/matrix,
-  and populated Diagnostics all inspected in actual screenshots.
-  Reset/reload remains unverified after three pre-execution command
-  permission timeouts; the ticket stays claimed rather than calling
-  the content walk a completed reset acceptance.
+- 2026-11-07: [ticket 06 resolved](issues/06-web-seed-seam.md) by the actual
+  browser content walk and the remaining reset/reload acceptance. The
+  confirmed disposable reset reseeded and booted the feed; reload retained
+  one stored demo slot and preserved the other isolated account; clicking
+  that existing slot reopened the same demo with bootstrap relays disabled
+  and rendered its seeded feed. Initial raw DOM text lookup falsely counted
+  zero demo rows despite the visible row; the corrected follow-up checked
+  the app's public account-prepare slot list. The failed first result is
+  retained separately from the passing resumed-reload result.

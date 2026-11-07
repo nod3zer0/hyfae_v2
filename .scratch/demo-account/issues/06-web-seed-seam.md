@@ -1,7 +1,7 @@
 # 06 — web seed seam: the demo row on the browser tier
 
 Type: task
-Status: claimed
+Status: resolved
 Blocked by: 04
 
 ## Body
@@ -140,9 +140,8 @@ unformatted cmd/hyfae_ffi files left alone per repo doctrine);
 `node --check` on both web assets; `make wasm` rebuilt the engine;
 the two picker widget suites (12 tests) green; `dart analyze` zero
 errors. The browser click-through that proves the seeded store boots
-on the web tier — the hidden-error hunt this ticket exists for — stays
-with the owner: `make wasm`, then the web app, tap "Try the demo", and
-walk the spec surfaces plus the reset.
+on the web tier — the hidden-error hunt this ticket exists for — was owed
+at implementation time. The completed walk and reset are recorded below.
 
 ### Browser acceptance, 2026-11-07
 
@@ -196,11 +195,26 @@ startup ambiguity is explicitly visible rather than mistaken for a
 healthy relay connection: the picker then boots the demo with live
 relays disabled.
 
-**Reset/reload remains unverified.** Four attempts to launch the
-corrected `reset_demo_only.js` were stopped before execution by the
-command-permission classifier's repeated timeout. No reset occurred and
-the seeded profile was not discarded. The script holds only the Demo
-Explorer row, captures the confirmation, runs the confirmed demo reset,
-then reloads and checks the single stored demo row and a fresh feed.
-This ticket stays claimed until that actual reset and reload succeed;
-the successful content checks above are not being substituted for it.
+**Reset/reload verified.** Four executions of `reset_demo_only.js` were
+stopped before launch by the command-permission classifier; a later
+execution actually ran. It held only the disposable Demo Explorer row,
+captured the demo-only reset confirmation (`demo-reset-confirmation.png`),
+confirmed Reset, and rendered a fresh seeded feed
+(`demo-reset-fresh-feed.png`). It then reloaded the app and displayed the
+picker (`demo-reset-reloaded-picker.png`). The other isolated account was
+retained.
+
+The first driver's `getByText('Demo Explorer')` locator returned zero even
+though the row was visible and its geometry and semantics ancestry had
+passed the click-target check. Consequently `demo-reset-result.json`
+reports the driver's assertion failure, not an OPFS failure. A separate
+follow-up did not reset again: it inspected the app's public
+account-prepare configurations, clicked the persisted demo row, and
+matched the opened account's public key to that stored slot.
+`demo-resume-reload-result.json` records `demoSlotsAfterReload: 1`,
+`reopenedStoredDemo: true`, `demoSlotsAfterOpen: 1`,
+`disableBootstrapRelays: true`, `reloadedDemoBooted: true`, and
+`stalls: []`. The resulting populated feed is visible in
+`demo-reset-reloaded-feed.png`; its older post ages distinguish this
+reopening of the persisted store from another reseed. Neither reset log
+contains a tracked context-query timeout or queue-drop signature.

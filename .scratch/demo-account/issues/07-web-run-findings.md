@@ -226,8 +226,9 @@ All artifacts above are in the job-local directory
 assets. The related post-card, community-note-in-Improve, label/repost,
 fan-in, Corrections, revision, notification, DM, map, and Diagnostics
 checks are recorded in ticket 06. Reset/reload belongs to ticket 06 and
-is not part of this resolution. It remains untested there because the
-local command-permission classifier timed out before every launch.
+is not part of this resolution. At that time it remained untested because
+the local command-permission classifier timed out before every launch;
+it has since passed and is recorded in ticket 06.
 
 The separately recorded trending/timestamp ties, red 0.0/5 for a
 never-rated article, and the question of setTrust-only expertise axes
