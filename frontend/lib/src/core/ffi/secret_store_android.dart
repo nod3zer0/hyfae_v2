@@ -30,8 +30,16 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'secret_store_types.dart';
 
+// v10 migrates the old EncryptedSharedPreferences store to maintained
+// ciphers. Preserve a backup for that migration, and never let a read error
+// reset the vault behind the user's back: the callers below report an
+// unreadable value as refused or unconfirmed instead.
 const FlutterSecureStorage _storage = FlutterSecureStorage(
-  aOptions: AndroidOptions(encryptedSharedPreferences: true),
+  aOptions: AndroidOptions(
+    encryptedSharedPreferences: true,
+    resetOnError: false,
+    migrateWithBackup: true,
+  ),
 );
 
 /// This tier has a Keystore-backed vault, unconditionally — the write
