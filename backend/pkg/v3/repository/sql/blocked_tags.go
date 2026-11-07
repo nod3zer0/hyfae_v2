@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql/db"
 )
 
@@ -70,6 +71,25 @@ func (r *sqlNoteRepo) UnblockTag(ctx context.Context, tag string) error {
 // first.
 func (r *sqlNoteRepo) ListBlockedTags(ctx context.Context) ([]string, error) {
 	return r.q.ListBlockedTags(ctx)
+}
+
+// ListBlockedTagVerdicts joins each standing tag verdict to the tombstones it
+// still owns. Unblock removes both sides, so the log cannot drift into listing
+// a tombstone whose verdict has already been reversed.
+func (r *sqlNoteRepo) ListBlockedTagVerdicts(ctx context.Context) ([]repository.BlockedTagVerdict, error) {
+	rows, err := r.q.ListBlockedTagVerdicts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]repository.BlockedTagVerdict, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, repository.BlockedTagVerdict{
+			Tag:        row.Tag,
+			BlockedAt:  row.BlockedAt,
+			Tombstones: int(row.Tombstones),
+		})
+	}
+	return out, nil
 }
 
 // PurgeBlockedTag deletes every held note carrying tag — comment

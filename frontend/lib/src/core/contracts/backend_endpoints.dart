@@ -324,6 +324,11 @@ abstract final class BackendEndpoints {
   static const String moderationUnmute = 'unmute';
   static const String moderationMutes = 'mutes';
 
+  // Transparency ticket 01: one read-only log of standing personal
+  // verdicts. Its rows name the existing unmute/unblockTag writes;
+  // there is deliberately no hidden-log-specific undo endpoint.
+  static const String moderationHiddenLog = 'hiddenLog';
+
   // ── moderation, block-and-report ticket 02 (person labels) ──────────────
   //
   // flagPerson/personFlags: the social verdict on a person — a
@@ -545,6 +550,7 @@ abstract final class BackendEndpoints {
       moderationMute,
       moderationUnmute,
       moderationMutes,
+      moderationHiddenLog,
       moderationFlagPerson,
       moderationPersonFlags,
       moderationDeclareCompromised,

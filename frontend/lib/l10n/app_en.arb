@@ -8,6 +8,93 @@
   "@settingsSectionAppearance": {
     "description": "Header of the settings section that holds display preferences (currently the app language)."
   },
+  "settingsHiddenContentSubtitle": "Muted authors and blocked tags, with one-tap undo",
+  "@settingsHiddenContentSubtitle": {
+    "description": "Settings row subtitle for the reversible hidden-content log (transparency ticket 01)."
+  },
+  "hiddenContentLogTitle": "Hidden content",
+  "@hiddenContentLogTitle": {
+    "description": "App bar title and settings row for the local user's hidden-verdict log."
+  },
+  "hiddenContentLogIntro": "Your decisions hide this content on this device. Mute counts describe held posts removed from a read; tag counts describe purged or refused posts with tombstones. Neither counts remote posts this device never received.",
+  "@hiddenContentLogIntro": {
+    "description": "Explainer at the top of the hidden-content log, preserving the local-evidence counting boundary."
+  },
+  "hiddenContentMutedAuthors": "Muted authors",
+  "@hiddenContentMutedAuthors": {
+    "description": "Section heading for person verdicts in the hidden-content log."
+  },
+  "hiddenContentBlockedTags": "Blocked tags",
+  "@hiddenContentBlockedTags": {
+    "description": "Section heading for tag verdicts in the hidden-content log."
+  },
+  "hiddenContentNoMutedAuthors": "No authors are muted.",
+  "@hiddenContentNoMutedAuthors": {
+    "description": "Empty section message in the hidden-content log."
+  },
+  "hiddenContentNoBlockedTags": "No tags are blocked.",
+  "@hiddenContentNoBlockedTags": {
+    "description": "Empty section message in the hidden-content log."
+  },
+  "hiddenContentMutedAuthorReason": "Hidden by your mute. Their held posts stay stored but leave filtered feed reads.",
+  "@hiddenContentMutedAuthorReason": {
+    "description": "Per-author reason and local-storage explanation in the hidden-content log."
+  },
+  "hiddenContentBlockedTagReason": "{count, plural, =0{No post tombstones remain.} one{1 post tombstone is kept out by your block.} other{{count} post tombstones are kept out by your block.}}",
+  "@hiddenContentBlockedTagReason": {
+    "description": "Per-tag hidden-log evidence and local counting explanation.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "hiddenContentUnblockTag": "Unblock",
+  "@hiddenContentUnblockTag": {
+    "description": "One-tap action on a blocked-tag verdict row."
+  },
+  "hiddenContentUndoFailed": "The verdict could not be changed. Try again.",
+  "@hiddenContentUndoFailed": {
+    "description": "Snackbar after an existing unmute or unblock operation fails."
+  },
+  "hiddenFeedCount": "{count, plural, one{1 post hidden} other{{count} posts hidden}}",
+  "@hiddenFeedCount": {
+    "description": "Collapsed end-of-feed affordance for standing mute and blocked-tag exclusions.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "hiddenFeedMutedSummary": "{count, plural, one{Muted authors: 1 held post} other{Muted authors: {count} held posts}}",
+  "@hiddenFeedMutedSummary": {
+    "description": "Expanded feed-hidden summary for held rows removed by mutes.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "hiddenFeedTagSummary": "#{tag}: {count, plural, one{1 post tombstone} other{{count} post tombstones}}",
+  "@hiddenFeedTagSummary": {
+    "description": "Expanded feed-hidden summary row for one blocked tag's tombstones.",
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "hiddenFeedLocalExplanation": "Local evidence only. Content rejected before storage cannot be counted as a held post.",
+  "@hiddenFeedLocalExplanation": {
+    "description": "Honesty caption in the expanded feed-hidden summary."
+  },
+  "hiddenFeedOpenLog": "Review hidden content",
+  "@hiddenFeedOpenLog": {
+    "description": "Link from a feed or blocked-tag tombstone to the reversible hidden-content log."
+  },
   "settingsLanguageTitle": "App language",
   "@settingsLanguageTitle": {
     "description": "Title of the language-picker row in the Appearance section of Settings."

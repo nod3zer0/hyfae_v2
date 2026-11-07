@@ -11,12 +11,14 @@ import '../../src/core/contracts/backend_contracts.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../profile/profile_service.dart';
 import 'feed_page_size.dart';
+import 'hidden_feed_summary.dart';
 
 class TwitterFeedState {
   const TwitterFeedState({
     this.posts = const <Post>[],
     this.loading = false,
     this.networkPending = false,
+    this.hidden = const HiddenFeedSummary(),
   });
 
   final List<Post> posts;
@@ -27,16 +29,19 @@ class TwitterFeedState {
   // default) for every feed that never sets askNetwork, which is every
   // feed but AuthorPostsController's single-author one.
   final bool networkPending;
+  final HiddenFeedSummary hidden;
 
   TwitterFeedState copyWith({
     List<Post>? posts,
     bool? loading,
     bool? networkPending,
+    HiddenFeedSummary? hidden,
   }) {
     return TwitterFeedState(
       posts: posts ?? this.posts,
       loading: loading ?? this.loading,
       networkPending: networkPending ?? this.networkPending,
+      hidden: hidden ?? this.hidden,
     );
   }
 }
@@ -299,7 +304,11 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
               )
               .toList(growable: false) ??
           <Post>[];
-      state = state.copyWith(loading: false, posts: parsed);
+      state = state.copyWith(
+        loading: false,
+        posts: parsed,
+        hidden: HiddenFeedSummary.fromJson(event.payload['hidden']),
+      );
       unawaited(_backfillProfiles(parsed));
     }
   }

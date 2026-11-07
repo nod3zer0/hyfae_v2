@@ -637,6 +637,9 @@ type FeedResponse struct {
 	// single-author feed is outstanding (ticket 21) — the loading state
 	// for the ask-network button. Always false for a multi-author feed.
 	Pending bool `json:"pending"`
+	// Hidden accounts for this local read's standing mute and blocked-tag
+	// exclusions. It never claims knowledge of unheld remote content.
+	Hidden FeedHidden `json:"hidden"`
 }
 
 // TrendingTagsRequest scopes the trending read (feed tailoring): how
@@ -2006,16 +2009,14 @@ func (p *Post) isMuted(ctx context.Context, author string) bool {
 // handleFeed's author-filtered path before and after a widen (code-quality
 // review 2026-11-04: the two call sites ran identical logic, once before
 // and once after the widen's re-read).
-func (p *Post) listAuthorFeedNotes(ctx context.Context, authors map[string]struct{}, tag string) ([]network.Note, error) {
-	var notes []network.Note
+func (p *Post) listAuthorFeedNotes(ctx context.Context, authors map[string]struct{}, tag string) (repository.ObservedNotes, error) {
+	var observed repository.ObservedNotes
 	for author := range authors {
-		if p.isMuted(ctx, author) {
-			continue
-		}
 		written, err := p.notes.ListByAuthor(ctx, author)
 		if err != nil {
-			return nil, err
+			return repository.ObservedNotes{}, err
 		}
+		muted := p.isMuted(ctx, author)
 		for _, note := range written {
 			if note.Kind != Kind {
 				continue
@@ -2023,11 +2024,15 @@ func (p *Post) listAuthorFeedNotes(ctx context.Context, authors map[string]struc
 			if tag != "" && !containsTag(note.Tags, tag) {
 				continue
 			}
-			notes = append(notes, note)
+			if muted {
+				observed.MutedNotes = append(observed.MutedNotes, note)
+				continue
+			}
+			observed.Notes = append(observed.Notes, note)
 		}
 	}
-	sort.Slice(notes, func(i, j int) bool { return notes[i].Timestamp.After(notes[j].Timestamp) })
-	return notes, nil
+	sort.Slice(observed.Notes, func(i, j int) bool { return observed.Notes[i].Timestamp.After(observed.Notes[j].Timestamp) })
+	return observed, nil
 }
 
 func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, error) {
@@ -2044,16 +2049,26 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 			authors[a] = struct{}{}
 		}
 		tag := normalizeTag(req.Tag)
+		hiddenTags := []string(nil)
+		if tag != "" {
+			hiddenTags = []string{tag}
+		}
+		hidden, err := p.newFeedHidden(ctx, hiddenTags)
+		if err != nil {
+			return FeedResponse{}, err
+		}
 		// ListByAuthor is deliberately NOT muted-filtered (it backs
 		// the profile page of a deliberately-opened author, where held
 		// posts must still show — the unmute lives on that page), so
 		// the mute exclusion happens HERE, at the feed boundary: a
 		// muted author's posts leave the follow feed while their
 		// profile keeps rendering (block-and-report ticket 01).
-		notes, err := p.listAuthorFeedNotes(ctx, authors, tag)
+		observed, err := p.listAuthorFeedNotes(ctx, authors, tag)
 		if err != nil {
 			return FeedResponse{}, err
 		}
+		hidden.add(observed)
+		notes := observed.Notes
 
 		// The authors feed's own widen gate (user report: "the home
 		// feed is empty although I have some friends in follows"):
@@ -2081,9 +2096,11 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		// notes land in storage, so the feed below is one query over
 		// the merged local+ingested set, not a splice of two lists.
 		if len(consulted) > 0 || req.Widen {
-			if notes, err = p.listAuthorFeedNotes(ctx, authors, tag); err != nil {
+			if observed, err = p.listAuthorFeedNotes(ctx, authors, tag); err != nil {
 				return FeedResponse{}, err
 			}
+			hidden.add(observed)
+			notes = observed.Notes
 		}
 		notes, blurred := p.detachOffTopic(ctx, notes, tag)
 		// ADR 0032's blend, then the read filter (ADR 0031) — both at
@@ -2116,7 +2133,7 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 			}
 			pending = p.backfill.IsProfilePending(author)
 		}
-		return FeedResponse{Posts: engaged, ConsultedRelays: consulted, Pending: pending}, nil
+		return FeedResponse{Posts: engaged, ConsultedRelays: consulted, Pending: pending, Hidden: hidden.response()}, nil
 	}
 
 	// The tag set (main-functions ticket 04's answer 8): Tag alone is
@@ -2132,10 +2149,16 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		// effect pass runs here too (ADR 0030) — this is the branch
 		// the home timeline and the sim's snapshots read, so a flag
 		// this viewer honors decays the author's reach exactly here.
-		notes, err := p.notes.ListByKind(ctx, Kind)
+		hidden, err := p.newFeedHidden(ctx, nil)
 		if err != nil {
 			return FeedResponse{}, err
 		}
+		observed, err := p.listByKindObserved(ctx, Kind)
+		if err != nil {
+			return FeedResponse{}, err
+		}
+		hidden.add(observed)
+		notes := observed.Notes
 		notes, blurred := p.moderateUntagged(ctx, notes)
 		// ADR 0032's blend, then the read filter (ADR 0031), same seam:
 		// the "All" list is what the sim's personas and the home
@@ -2152,7 +2175,11 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		markBlurred(engaged, blurred)
 		stampRead(engaged, readSet)
 		stampResurfaced(engaged, resurfaced)
-		return FeedResponse{Posts: engaged, ConsultedRelays: []string{}}, nil
+		return FeedResponse{Posts: engaged, ConsultedRelays: []string{}, Hidden: hidden.response()}, nil
+	}
+	hidden, err := p.newFeedHidden(ctx, tagSet)
+	if err != nil {
+		return FeedResponse{}, err
 	}
 	exclude := make(map[string]struct{}, len(req.Exclude))
 	for _, e := range req.Exclude {
@@ -2160,10 +2187,12 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 			exclude[e] = struct{}{}
 		}
 	}
-	notes, err := p.notesByTagSet(ctx, tagSet, req.MatchAll, exclude)
+	observed, err := p.notesByTagSet(ctx, tagSet, req.MatchAll, exclude)
 	if err != nil {
 		return FeedResponse{}, err
 	}
+	hidden.add(observed)
+	notes := observed.Notes
 	// A thin set feed widens over EVERY member (the single-tag day-one
 	// case is one member): widening on only the first would leave a
 	// multitab set whose first member is locally empty — but whose
@@ -2205,9 +2234,11 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 	// feed below is one query over the merged local+ingested set, not a
 	// splice of two result lists assembled by hand.
 	if len(consulted) > 0 {
-		if notes, err = p.notesByTagSet(ctx, tagSet, req.MatchAll, exclude); err != nil {
+		if observed, err = p.notesByTagSet(ctx, tagSet, req.MatchAll, exclude); err != nil {
 			return FeedResponse{}, err
 		}
+		hidden.add(observed)
+		notes = observed.Notes
 	}
 	// The off-topic detach (wayfinder ticket 02): an applied-tier
 	// off-topic/<tag> label removes the post from this tag's feed at
@@ -2246,7 +2277,7 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		if consulted == nil {
 			consulted = []string{} // wire shape: always a JSON array
 		}
-		return FeedResponse{Posts: engaged, ConsultedRelays: consulted}, nil
+		return FeedResponse{Posts: engaged, ConsultedRelays: consulted, Hidden: hidden.response()}, nil
 	}
 	notes = capFeed(notes, req.Limit)
 	engaged, err := p.attachEngagement(ctx, notes)
@@ -2259,7 +2290,7 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 	if consulted == nil {
 		consulted = []string{} // wire shape: always a JSON array
 	}
-	return FeedResponse{Posts: engaged, ConsultedRelays: consulted}, nil
+	return FeedResponse{Posts: engaged, ConsultedRelays: consulted, Hidden: hidden.response()}, nil
 }
 
 // handleMarkRead records full-view impressions (ADR 0031): the ids of
@@ -2509,43 +2540,37 @@ func (p *Post) detachOffTopicSet(ctx context.Context, notes []network.Note, tagS
 // matching. The result is newest-first — every member's list is
 // newest-first and the merged set is re-sorted here, because a union
 // of separately-sorted lists is not sorted.
-func (p *Post) notesByTagSet(ctx context.Context, tagSet []string, matchAll bool, exclude map[string]struct{}) ([]network.Note, error) {
-	var notes []network.Note
-	seen := map[string]struct{}{}
+func (p *Post) notesByTagSet(ctx context.Context, tagSet []string, matchAll bool, exclude map[string]struct{}) (repository.ObservedNotes, error) {
+	var observed repository.ObservedNotes
+	seenVisible := map[string]struct{}{}
+	seenMuted := map[string]struct{}{}
 	counts := map[string]int{}
-	for _, tag := range tagSet {
-		matched, err := p.notes.ListByTag(ctx, tag, Kind)
-		if err != nil {
-			return nil, err
-		}
-		for _, n := range matched {
-			// Count before the dedupe: the all-of filter below needs
-			// one count per member the note matched, and a note
-			// carrying two set members appears in both members'
-			// lists.
+	merge := func(notes []network.Note, dst *[]network.Note, seen map[string]struct{}) {
+		for _, n := range notes {
+			// Count before the dedupe: all-of needs one count per member,
+			// and a note carrying two set members appears in both reads.
 			counts[n.ID]++
 			if _, dup := seen[n.ID]; dup {
 				continue
 			}
 			seen[n.ID] = struct{}{}
-			notes = append(notes, n)
+			*dst = append(*dst, n)
 		}
 	}
-	if matchAll {
-		// All-of: only ids that matched every member survive. The
-		// dedupe pass above already collected each id once per member
-		// into counts, so the filter is a count comparison.
+	for _, tag := range tagSet {
+		matched, err := p.listByTagObserved(ctx, tag, Kind)
+		if err != nil {
+			return repository.ObservedNotes{}, err
+		}
+		merge(matched.Notes, &observed.Notes, seenVisible)
+		merge(matched.MutedNotes, &observed.MutedNotes, seenMuted)
+	}
+	filter := func(notes []network.Note) []network.Note {
 		out := notes[:0]
 		for _, n := range notes {
-			if counts[n.ID] == len(tagSet) {
-				out = append(out, n)
+			if matchAll && counts[n.ID] != len(tagSet) {
+				continue
 			}
-		}
-		notes = out
-	}
-	if len(exclude) > 0 {
-		out := notes[:0]
-		for _, n := range notes {
 			dropped := false
 			for _, t := range n.Tags {
 				if _, bad := exclude[normalizeTag(t)]; bad {
@@ -2557,10 +2582,15 @@ func (p *Post) notesByTagSet(ctx context.Context, tagSet []string, matchAll bool
 				out = append(out, n)
 			}
 		}
-		notes = out
+		return out
 	}
-	sort.Slice(notes, func(i, j int) bool { return notes[i].Timestamp.After(notes[j].Timestamp) })
-	return notes, nil
+	// Hidden evidence goes through exactly the same feed predicates as
+	// visible rows: a mute on a subset member is not an all-of match, and
+	// an excluded note is not hidden by this query at all.
+	observed.Notes = filter(observed.Notes)
+	observed.MutedNotes = filter(observed.MutedNotes)
+	sort.Slice(observed.Notes, func(i, j int) bool { return observed.Notes[i].Timestamp.After(observed.Notes[j].Timestamp) })
+	return observed, nil
 }
 
 // DiscoveryFeedRequest asks for the bounded cold-start sample
@@ -2592,10 +2622,16 @@ type DiscoveryFeedRequest struct {
 // exclusion is the ordinary feeds' rule (Q21), and this op is the one
 // place the sample is meant to surface.
 func (p *Post) handleDiscoveryFeed(ctx context.Context, req DiscoveryFeedRequest) (FeedResponse, error) {
-	notes, err := p.notes.ListDiscoveryNotes(ctx)
+	hidden, err := p.newFeedHidden(ctx, nil)
 	if err != nil {
 		return FeedResponse{}, err
 	}
+	observed, err := p.listDiscoveryNotesObserved(ctx)
+	if err != nil {
+		return FeedResponse{}, err
+	}
+	hidden.add(observed)
+	notes := observed.Notes
 	// Offset before the cap: capFeed bounds the payload, the offset is
 	// the scroll cursor. A negative or past-the-end offset yields the
 	// empty page the frontend reads as "no more to load".
@@ -2617,7 +2653,7 @@ func (p *Post) handleDiscoveryFeed(ctx context.Context, req DiscoveryFeedRequest
 		return FeedResponse{}, err
 	}
 	markBlurred(engaged, blurred)
-	return FeedResponse{Posts: engaged, ConsultedRelays: []string{}}, nil
+	return FeedResponse{Posts: engaged, ConsultedRelays: []string{}, Hidden: hidden.response()}, nil
 }
 
 // widenThinTagFeed is ticket 20's routing half: a tag feed that came back

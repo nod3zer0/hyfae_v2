@@ -575,6 +575,7 @@ func (m *Moderation) Operations() []module.Operation {
 		module.Op("mute", m.handleMute),
 		module.Op("unmute", m.handleUnmute),
 		module.Op("mutes", m.handleMutes),
+		module.Op("hiddenLog", m.handleHiddenLog),
 		module.Op("flagPerson", m.handleFlagPerson),
 		module.Op("personFlags", m.handlePersonFlags),
 		// Identity state (ADR 0041): the compromise alarm, the migration

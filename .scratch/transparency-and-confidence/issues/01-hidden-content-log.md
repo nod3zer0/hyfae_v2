@@ -1,7 +1,7 @@
 # 01: Hidden-content transparency — the log and the affordances
 
 Type: task
-Status: open
+Status: resolved 2026-11-07
 Blocked by: (none — but the media-flags-02 section and the M1
 flood rows have follow-in wiring; see Acceptance)
 
@@ -79,3 +79,32 @@ visible, explained, and reversible.
   follow-in wiring is specced but those features' own tickets own
   their half of the join.
 - Community tags (ticket 02), the confidence pack (ticket 03).
+
+## Resolution — 2026-11-07
+
+- Added read-only `moderation.hiddenLog`: SQL-backed mute timestamps,
+  blocked-tag timestamps and tombstone counts, with the existing
+  `unmute`/`unblockTag` names on each row. Lightweight repositories retain a
+  timestamp-less fallback; no write operation was added.
+- Added `FeedResponse.hidden` to All, author, tag, multi-tag and discovery
+  reads. Mute evidence counts distinct held rows removed by the current read;
+  multi-tag match-all and exclusion predicates apply to those rows too.
+  Blocked-tag rows count surviving tombstones only, never unobserved remote
+  content. Disabled media-flag automation and M1 floods remain follow-in work.
+- Added the settings-linked hidden-content screen and its existing-provider
+  undo actions, expandable end-of-feed summaries for every feed provider, and
+  blocked-tag-section navigation from both the inline row and the retained
+  tombstone rescue flow. English/Czech resources and generated API artifacts
+  are included.
+
+Verification:
+
+- `go test -tags sqlite_fts5 ./pkg/v3/...` — all v3 packages passed.
+- `flutter test` — 739 tests passed.
+- Focused Dart analysis — no issues.
+- `backend_contract_conformance_test.dart`, `design_doctrine_guard_test.dart`,
+  `theme_contrast_test.dart`, and `relative_time_localization_test.dart` also
+  passed within the full suite.
+- Browser/desktop rendered appearance, responsive layout, canvas accessibility
+  and target geometry were not measured here; widget interaction tests alone
+  are not visual approval.

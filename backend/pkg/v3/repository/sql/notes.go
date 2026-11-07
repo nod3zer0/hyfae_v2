@@ -229,16 +229,28 @@ func (r *sqlNoteRepo) ListByAuthor(ctx context.Context, pubkey string) ([]networ
 }
 
 func (r *sqlNoteRepo) ListByKind(ctx context.Context, kind int) ([]network.Note, error) {
-	var notes []network.Note
+	observed, err := r.ListByKindObserved(ctx, kind)
+	return observed.Notes, err
+}
+
+// ListByKindObserved returns the filtered notes and the held rows the mute
+// pass removed, both from the same read. It powers the feed's honest local
+// hidden-count companion without changing NoteRepository's ordinary result.
+func (r *sqlNoteRepo) ListByKindObserved(ctx context.Context, kind int) (repository.ObservedNotes, error) {
+	var observed repository.ObservedNotes
 	err := withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
 		rows, err := q.ListNotesByKind(ctx, int64(kind))
 		if err != nil {
 			return err
 		}
-		notes, err = attachTagsToAll(ctx, q, notesFromRows(rows))
-		return err
+		notes, err := attachTagsToAll(ctx, q, notesFromRows(rows))
+		if err != nil {
+			return err
+		}
+		observed.Notes, observed.MutedNotes = excludeMutedObserved(ctx, q, r.localPubkey, notes)
+		return nil
 	})
-	return r.excludeMuted(ctx, notes), err
+	return observed, err
 }
 
 // ListByTag is the tag feed's storage: a real indexed lookup (the
@@ -253,16 +265,26 @@ func (r *sqlNoteRepo) ListByKind(ctx context.Context, kind int) ([]network.Note,
 // round trips. Revisit with a batched fetch if a tag feed's result size
 // ever makes that cost real.
 func (r *sqlNoteRepo) ListByTag(ctx context.Context, tag string, kind int) ([]network.Note, error) {
-	var notes []network.Note
+	observed, err := r.ListByTagObserved(ctx, tag, kind)
+	return observed.Notes, err
+}
+
+// ListByTagObserved is ListByTag with the mute-filter evidence attached.
+func (r *sqlNoteRepo) ListByTagObserved(ctx context.Context, tag string, kind int) (repository.ObservedNotes, error) {
+	var observed repository.ObservedNotes
 	err := withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
 		rows, err := q.ListNotesByTag(ctx, db.ListNotesByTagParams{Tag: tag, Kind: int64(kind)})
 		if err != nil {
 			return err
 		}
-		notes, err = attachTagsToAll(ctx, q, notesFromRows(rows))
-		return err
+		notes, err := attachTagsToAll(ctx, q, notesFromRows(rows))
+		if err != nil {
+			return err
+		}
+		observed.Notes, observed.MutedNotes = excludeMutedObserved(ctx, q, r.localPubkey, notes)
+		return nil
 	})
-	return r.excludeMuted(ctx, notes), err
+	return observed, err
 }
 
 // ListByAuthorAndTag is the shelf's tagged path: ListByTag's indexed
@@ -347,17 +369,33 @@ func (r *sqlNoteRepo) TrendingPostsPerTag(ctx context.Context, kind int, sinceUn
 // the next feed query excludes the new mute. Nil localPubkey (module
 // tests) is inert, matching the write gate.
 func (r *sqlNoteRepo) excludeMuted(ctx context.Context, notes []network.Note) []network.Note {
-	if r.localPubkey == "" || len(notes) == 0 {
-		return notes
+	visible, _ := excludeMutedObserved(ctx, r.q, r.localPubkey, notes)
+	return visible
+}
+
+// excludeMutedObserved also returns removed rows so a multi-member feed can
+// apply its own predicates before counting distinct hidden notes. The feed
+// response carries only their count, never the muted authors' content.
+func excludeMutedObserved(ctx context.Context, q *db.Queries, localPubkey string, notes []network.Note) ([]network.Note, []network.Note) {
+	if localPubkey == "" || len(notes) == 0 {
+		return notes, nil
 	}
 	out := notes[:0]
+	var hidden []network.Note
 	for _, n := range notes {
-		if n.Author.Node.Pubkey != r.localPubkey && r.mutedAuthor(ctx, n.Author.Node.Pubkey) {
+		author := n.Author.Node.Pubkey
+		muted := false
+		if author != "" && author != localPubkey {
+			count, err := q.IsPersonBlocked(ctx, author)
+			muted = err == nil && count > 0
+		}
+		if muted {
+			hidden = append(hidden, n)
 			continue
 		}
 		out = append(out, n)
 	}
-	return out
+	return out, hidden
 }
 
 // ListByRoot is a comment thread's storage (ticket 11): every note whose
@@ -470,22 +508,26 @@ func (r *sqlNoteRepo) SaveDiscoveryNote(ctx context.Context, note network.Note) 
 // ListDiscoveryNotes is the discovery feed's storage: the ring, newest
 // first, kind:1 only (spec Q20 — the sub samples posts, nothing else).
 func (r *sqlNoteRepo) ListDiscoveryNotes(ctx context.Context) ([]network.Note, error) {
-	var notes []network.Note
+	observed, err := r.ListDiscoveryNotesObserved(ctx)
+	return observed.Notes, err
+}
+
+// ListDiscoveryNotesObserved is the discovery ring with mute-filter evidence.
+func (r *sqlNoteRepo) ListDiscoveryNotesObserved(ctx context.Context) (repository.ObservedNotes, error) {
+	var observed repository.ObservedNotes
 	err := withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
 		rows, err := q.ListDiscoveryNotes(ctx)
 		if err != nil {
 			return err
 		}
-		notes, err = attachTagsToAll(ctx, q, notesFromRows(rows))
-		return err
+		notes, err := attachTagsToAll(ctx, q, notesFromRows(rows))
+		if err != nil {
+			return err
+		}
+		observed.Notes, observed.MutedNotes = excludeMutedObserved(ctx, q, r.localPubkey, notes)
+		return nil
 	})
-	// The mute filter runs even though the save-gate already refuses
-	// a muted author's samples: a note sampled before the mute stands
-	// in the ring, and the discovery tab is a feed — the
-	// vanish-on-refresh promise applies to it like any other. (The
-	// Q21 "no local-feed exclusion" comment on the op is about
-	// local-follow scoping, not person verdicts.)
-	return r.excludeMuted(ctx, notes), err
+	return observed, err
 }
 
 // TrimDiscoveryRing keeps the newest keep discovery rows and deletes

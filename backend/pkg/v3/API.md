@@ -445,6 +445,19 @@ _None._
 |---|---|
 | `enabled` | `bool` |
 
+### moderation.hiddenLog
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `mutedAuthors` | `[]moderation.HiddenMutedAuthor` |
+| `blockedTags` | `[]moderation.HiddenBlockedTag` |
+
 ### moderation.identityStatus
 
 **Request**
@@ -717,6 +730,7 @@ _None._
 | `posts` | `[]post.PostWithEngagement` |
 | `consultedRelays` | `[]string` |
 | `pending` | `bool` |
+| `hidden` | `post.FeedHidden` |
 
 ### post.editions
 
@@ -756,6 +770,7 @@ _None._
 | `posts` | `[]post.PostWithEngagement` |
 | `consultedRelays` | `[]string` |
 | `pending` | `bool` |
+| `hidden` | `post.FeedHidden` |
 
 ### post.fetchById
 

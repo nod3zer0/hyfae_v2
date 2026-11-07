@@ -90,6 +90,52 @@ type NodeRepository interface {
 	SearchEventIDs(ctx context.Context, query string, limit int) ([]string, error)
 }
 
+// MutedAuthor is one standing person verdict in the hidden-content log.
+// MutedAt is unix seconds; the row names only the existing undo operation.
+type MutedAuthor struct {
+	Pubkey  string
+	MutedAt int64
+}
+
+// BlockedTagVerdict is one standing tag verdict and the number of notes its
+// surviving tombstones account for. A tombstone is evidence about a refused
+// or purged held note id, not a claim about everything on the network.
+type BlockedTagVerdict struct {
+	Tag        string
+	BlockedAt  int64
+	Tombstones int
+}
+
+// ObservedNotes is one filtered note-list snapshot plus the rows its mute
+// pass removed. Keeping the removed rows lets a multi-tag feed apply its
+// match-all and exclusion predicates before counting distinct hidden notes.
+type ObservedNotes struct {
+	Notes      []network.Note
+	MutedNotes []network.Note
+}
+
+// ObservedNoteRepository is the optional feed-read half implemented by the
+// SQL store. NoteRepository stays source-compatible with module fakes; feeds
+// use this richer snapshot when available and otherwise keep their old
+// unreported-filter behavior rather than inventing a count.
+type ObservedNoteRepository interface {
+	ListByKindObserved(ctx context.Context, kind int) (ObservedNotes, error)
+	ListByTagObserved(ctx context.Context, tag string, kind int) (ObservedNotes, error)
+	ListDiscoveryNotesObserved(ctx context.Context) (ObservedNotes, error)
+}
+
+// HiddenVerdictRepository is the SQL-backed hidden-log read. It is optional
+// for the same reason as ObservedNoteRepository: lightweight module fakes do
+// not have to manufacture timestamps and tombstone aggregates they never had.
+type HiddenVerdictRepository interface {
+	ListBlockedTagVerdicts(ctx context.Context) ([]BlockedTagVerdict, error)
+}
+
+// MuteDetailRepository adds the timestamps needed by the transparency log.
+type MuteDetailRepository interface {
+	ListMutedDetails(ctx context.Context) ([]MutedAuthor, error)
+}
+
 // NoteRepository persists network notes (posts/events).
 type NoteRepository interface {
 	// Save inserts or updates a note (upsert by ID), replacing its tag set
@@ -119,7 +165,7 @@ type NoteRepository interface {
 	// the ingest side). Returns how many notes were removed.
 	DeleteForAuthor(ctx context.Context, id, ownPubkey string) (int, error)
 	// List returns all stored notes ordered by timestamp descending.
-	List(ctx context.Context) ([]network.Note, error)
+	List(context.Context) ([]network.Note, error)
 	// ListByAuthor returns notes by a specific author pubkey.
 	ListByAuthor(ctx context.Context, pubkey string) ([]network.Note, error)
 	// ListByKind returns notes of a specific kind.

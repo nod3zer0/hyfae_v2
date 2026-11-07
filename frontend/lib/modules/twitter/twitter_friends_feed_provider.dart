@@ -8,6 +8,7 @@ import '../../shared/models/post.dart';
 import '../../shared/models/serializers/post_serializer.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import 'feed_page_size.dart';
+import 'hidden_feed_summary.dart';
 import 'twitter_feed_provider.dart';
 
 /// The Friends tab's feed: posts by the people the local user follows
@@ -138,6 +139,7 @@ class AuthorPostsController extends Notifier<TwitterFeedState> {
         posts: posts,
         loading: false,
         networkPending: payload['pending'] as bool? ?? false,
+        hidden: HiddenFeedSummary.fromJson(payload['hidden']),
       );
     } catch (_) {
       // Degrade to an empty section, never a stuck spinner.
@@ -230,7 +232,11 @@ class TwitterFriendsFeedController extends Notifier<TwitterFeedState> {
           .map((raw) => PostSerializer.fromJson(
               (raw as Map).cast<String, Object?>()))
           .toList();
-      state = state.copyWith(posts: posts, loading: false);
+      state = state.copyWith(
+        posts: posts,
+        loading: false,
+        hidden: HiddenFeedSummary.fromJson(payload['hidden']),
+      );
     } catch (_) {
       // A failed resolution leaves the empty feed; the loading state is
       // cleared either way so the tab is never stuck on a spinner.

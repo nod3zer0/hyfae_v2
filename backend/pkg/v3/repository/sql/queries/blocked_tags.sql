@@ -13,6 +13,13 @@ DELETE FROM blocked_tags WHERE tag = ?;
 -- name: ListBlockedTags :many
 SELECT tag FROM blocked_tags ORDER BY blocked_at DESC, tag ASC;
 
+-- name: ListBlockedTagVerdicts :many
+SELECT b.tag, b.blocked_at, COUNT(t.note_id) AS tombstones
+FROM blocked_tags AS b
+LEFT JOIN note_tombstones AS t ON t.blocked_tag = b.tag
+GROUP BY b.tag, b.blocked_at
+ORDER BY b.blocked_at DESC, b.tag ASC;
+
 -- name: IsTagBlocked :one
 SELECT COUNT(*) AS n FROM blocked_tags WHERE tag = ?;
 

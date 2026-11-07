@@ -16,6 +16,7 @@ import '../profile/profile_editor_screen.dart';
 import '../twitter/understood_languages_provider.dart';
 import '../twitter/widgets/language_picker_section.dart';
 import 'diagnostics_screen.dart';
+import 'hidden_content_log_screen.dart';
 import 'node_status_screen.dart';
 import 'standing_requests_screen.dart';
 import 'storage_settings_screen.dart';
@@ -31,6 +32,7 @@ class SettingsScreen extends StatelessWidget {
       appBar: AppBar(title: Text(l10n.settingsTitle)),
       body: ListView(
         children: <Widget>[
+          const _HiddenContentLogTile(),
           _ModerationEffectsTile(),
           // Ticket 01 localized only this section, to prove the machinery
           // end to end (ARB → delegate → widget → rebuild on change); ticket
@@ -495,6 +497,30 @@ class _SettingsSection extends StatelessWidget {
 /// as badges only. Reads the current state on open, writes through
 /// moderation.setEffects, defaults to on — the honest empty state is
 /// "on", never a silent off.
+class _HiddenContentLogTile extends StatelessWidget {
+  const _HiddenContentLogTile();
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    return ListTile(
+      leading: const Icon(
+        Icons.visibility_off_outlined,
+        color: HyfaeColors.accent,
+      ),
+      title: Text(l10n.hiddenContentLogTitle),
+      subtitle: Text(l10n.settingsHiddenContentSubtitle),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          settings: const RouteSettings(name: 'hidden-content-log'),
+          builder: (_) => const HiddenContentLogScreen(),
+        ),
+      ),
+    );
+  }
+}
+
 class _ModerationEffectsTile extends ConsumerStatefulWidget {
   @override
   ConsumerState<_ModerationEffectsTile> createState() =>

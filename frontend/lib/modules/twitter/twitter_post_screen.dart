@@ -21,6 +21,7 @@ import '../../shared/providers/tag_counts_provider.dart';
 import '../../shared/engine_provider.dart';
 import '../trust/rating_service.dart';
 import '../profile/profile_service.dart';
+import '../settings/hidden_content_log_screen.dart';
 import 'widgets/friend_split_badge.dart';
 import 'widgets/tag_repair_sheet.dart';
 import 'widgets/twitter_post_card.dart';
@@ -458,6 +459,27 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
                         ),
                         label: Text(
                           l10n.threadFetchAnyway,
+                          style: const TextStyle(color: HyfaeColors.accent),
+                        ),
+                      ),
+                      TextButton.icon(
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            settings: const RouteSettings(
+                              name: 'hidden-content-log',
+                            ),
+                            builder: (_) => const HiddenContentLogScreen(
+                              initialSection: HiddenContentLogSection.blockedTags,
+                            ),
+                          ),
+                        ),
+                        icon: const Icon(
+                          Icons.manage_search_outlined,
+                          size: 16,
+                          color: HyfaeColors.accent,
+                        ),
+                        label: Text(
+                          l10n.hiddenFeedOpenLog,
                           style: const TextStyle(color: HyfaeColors.accent),
                         ),
                       ),

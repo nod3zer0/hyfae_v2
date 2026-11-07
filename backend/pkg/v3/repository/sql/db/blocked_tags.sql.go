@@ -77,6 +77,43 @@ func (q *Queries) IsTagBlocked(ctx context.Context, tag string) (int64, error) {
 	return n, err
 }
 
+const listBlockedTagVerdicts = `-- name: ListBlockedTagVerdicts :many
+SELECT b.tag, b.blocked_at, COUNT(t.note_id) AS tombstones
+FROM blocked_tags AS b
+LEFT JOIN note_tombstones AS t ON t.blocked_tag = b.tag
+GROUP BY b.tag, b.blocked_at
+ORDER BY b.blocked_at DESC, b.tag ASC
+`
+
+type ListBlockedTagVerdictsRow struct {
+	Tag        string
+	BlockedAt  int64
+	Tombstones int64
+}
+
+func (q *Queries) ListBlockedTagVerdicts(ctx context.Context) ([]ListBlockedTagVerdictsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listBlockedTagVerdicts)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListBlockedTagVerdictsRow{}
+	for rows.Next() {
+		var i ListBlockedTagVerdictsRow
+		if err := rows.Scan(&i.Tag, &i.BlockedAt, &i.Tombstones); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listBlockedTags = `-- name: ListBlockedTags :many
 SELECT tag FROM blocked_tags ORDER BY blocked_at DESC, tag ASC
 `

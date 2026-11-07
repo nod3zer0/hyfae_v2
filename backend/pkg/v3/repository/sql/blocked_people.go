@@ -42,6 +42,20 @@ func (r *sqlMuteRepo) ListMuted(ctx context.Context) ([]string, error) {
 	return r.q.ListBlockedPeople(ctx)
 }
 
+// ListMutedDetails returns the same ordered set with the local verdict's
+// timestamp for the hidden-content log.
+func (r *sqlMuteRepo) ListMutedDetails(ctx context.Context) ([]repository.MutedAuthor, error) {
+	rows, err := r.q.ListBlockedPeopleDetailed(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]repository.MutedAuthor, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, repository.MutedAuthor{Pubkey: row.Pubkey, MutedAt: row.BlockedAt})
+	}
+	return out, nil
+}
+
 // IsMuted reports whether pubkey is muted.
 func (r *sqlMuteRepo) IsMuted(ctx context.Context, pubkey string) (bool, error) {
 	if pubkey == "" {

@@ -10,6 +10,7 @@ import '../../src/core/contracts/backend_contracts.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import 'feed_filter_provider.dart';
 import 'feed_page_size.dart';
+import 'hidden_feed_summary.dart';
 import 'interest_profile_provider.dart';
 import 'twitter_feed_provider.dart';
 
@@ -164,7 +165,11 @@ class TwitterMultiTagFeedController extends Notifier<TwitterFeedState> {
       final List<Post> posts = rawPosts
           .map((raw) => PostSerializer.fromJson(raw as Map<String, Object?>))
           .toList();
-      state = state.copyWith(posts: posts, loading: false);
+      state = state.copyWith(
+        posts: posts,
+        loading: false,
+        hidden: HiddenFeedSummary.fromJson(event.payload['hidden']),
+      );
     }
   }
 

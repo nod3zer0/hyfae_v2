@@ -123,8 +123,9 @@ func TestPostModule_RoundTripsThroughRealRegistration(t *testing.T) {
 	// discovered candidates consults nothing, so the wire shape carries
 	// the routing field as an explicit empty array. pending rides along
 	// too (ticket 21): false here since AskNetwork was never requested
-	// and there is no relayhost wired to chase it anyway.
-	if string(out) != `{"posts":[],"consultedRelays":[],"pending":false}` {
+	// and there is no relayhost wired to chase it anyway. The hidden
+	// companion is explicit too: this empty store has no excluded rows.
+	if string(out) != `{"posts":[],"consultedRelays":[],"pending":false,"hidden":{"total":0,"muted":0,"tags":[]}}` {
 		t.Fatalf("feed output = %s, want empty posts", out)
 	}
 }

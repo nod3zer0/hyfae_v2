@@ -13,6 +13,10 @@ DELETE FROM blocked_people WHERE pubkey = ?;
 -- name: ListBlockedPeople :many
 SELECT pubkey FROM blocked_people ORDER BY blocked_at DESC, pubkey ASC;
 
+-- name: ListBlockedPeopleDetailed :many
+SELECT pubkey, blocked_at FROM blocked_people
+ORDER BY blocked_at DESC, pubkey ASC;
+
 -- name: IsPersonBlocked :one
 SELECT COUNT(*) AS n FROM blocked_people WHERE pubkey = ?;
 

@@ -42,6 +42,7 @@ import 'trending_tags_provider.dart';
 import 'widgets/feed_filter_sheet.dart';
 import 'widgets/feed_tuning_card.dart';
 import 'widgets/interest_picker_sheet.dart';
+import 'widgets/hidden_feed_affordance.dart';
 import 'widgets/tag_activity_card.dart';
 import 'widgets/tag_subscriptions_sheet.dart';
 import 'wiki_teaser_provider.dart';
@@ -626,6 +627,10 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
               };
             }, childCount: feedItems.length),
           ),
+          if (!loading && feedState.hidden.total > 0)
+            SliverToBoxAdapter(
+              child: HiddenFeedAffordance(hidden: feedState.hidden),
+            ),
           // The FAB band. Without trailing air the LAST card cannot
           // scroll clear of the floating row, so its action bar (rate,
           // thread, improve, repost - every way to act on a post) sits

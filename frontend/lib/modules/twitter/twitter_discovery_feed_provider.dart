@@ -8,6 +8,7 @@ import '../../shared/models/serializers/post_serializer.dart';
 import '../../src/core/contracts/backend_contracts.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import 'feed_page_size.dart';
+import 'hidden_feed_summary.dart';
 import 'twitter_feed_provider.dart';
 
 /// The Discovery rail slice's feed (implicit-endorsement ticket 05):
@@ -133,7 +134,11 @@ class TwitterDiscoveryFeedController extends Notifier<TwitterFeedState> {
           .toList();
       if (!append) {
         // The head page (build, refresh, page-size grow): a rewrite.
-        state = state.copyWith(posts: page, loading: false);
+        state = state.copyWith(
+          posts: page,
+          loading: false,
+          hidden: HiddenFeedSummary.fromJson(event.payload['hidden']),
+        );
         _offset = page.length;
         if (page.length < _pageSize) {
           _exhausted = true;
@@ -151,6 +156,7 @@ class TwitterDiscoveryFeedController extends Notifier<TwitterFeedState> {
       state = state.copyWith(
         posts: <Post>[...state.posts, ...fresh],
         loading: false,
+        hidden: HiddenFeedSummary.fromJson(event.payload['hidden']),
       );
       if (fresh.length < _pageSize) {
         _exhausted = true;

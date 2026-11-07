@@ -106,6 +106,34 @@ func (q *Queries) ListBlockedPeople(ctx context.Context) ([]string, error) {
 	return items, nil
 }
 
+const listBlockedPeopleDetailed = `-- name: ListBlockedPeopleDetailed :many
+SELECT pubkey, blocked_at FROM blocked_people
+ORDER BY blocked_at DESC, pubkey ASC
+`
+
+func (q *Queries) ListBlockedPeopleDetailed(ctx context.Context) ([]BlockedPerson, error) {
+	rows, err := q.db.QueryContext(ctx, listBlockedPeopleDetailed)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []BlockedPerson{}
+	for rows.Next() {
+		var i BlockedPerson
+		if err := rows.Scan(&i.Pubkey, &i.BlockedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const unblockPerson = `-- name: UnblockPerson :exec
 DELETE FROM blocked_people WHERE pubkey = ?
 `

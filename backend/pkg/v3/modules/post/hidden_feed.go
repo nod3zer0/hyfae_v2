@@ -1,0 +1,114 @@
+package post
+
+import (
+	"context"
+	"fmt"
+	"sort"
+
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
+)
+
+// HiddenFeedTag is one blocked tag's local evidence in this feed's scope.
+// Count includes purged and refused note ids with a surviving tombstone.
+type HiddenFeedTag struct {
+	Tag   string `json:"tag"`
+	Count int    `json:"count"`
+}
+
+// FeedHidden is transparency ticket 01's companion to the visible page.
+// Muted counts held rows removed by the read's mute pass. Tags count
+// tombstones for content refused or purged by blocked-tag verdicts. Neither
+// claims to count remote content this device never received or held.
+type FeedHidden struct {
+	Total int             `json:"total"`
+	Muted int             `json:"muted"`
+	Tags  []HiddenFeedTag `json:"tags"`
+}
+
+// feedHiddenAccumulator dedupes mute evidence across a multi-tag union and
+// orders tag rows deterministically for the wire and its consumers.
+type feedHiddenAccumulator struct {
+	muted map[string]struct{}
+	tags  map[string]int
+}
+
+func newFeedHiddenAccumulator() *feedHiddenAccumulator {
+	return &feedHiddenAccumulator{muted: map[string]struct{}{}, tags: map[string]int{}}
+}
+
+func (a *feedHiddenAccumulator) add(observed repository.ObservedNotes) {
+	for _, note := range observed.MutedNotes {
+		a.muted[note.ID] = struct{}{}
+	}
+}
+
+func (a *feedHiddenAccumulator) response() FeedHidden {
+	out := FeedHidden{Muted: len(a.muted), Tags: []HiddenFeedTag{}}
+	for tag, count := range a.tags {
+		out.Tags = append(out.Tags, HiddenFeedTag{Tag: tag, Count: count})
+	}
+	sort.Slice(out.Tags, func(i, j int) bool { return out.Tags[i].Tag < out.Tags[j].Tag })
+	out.Total = out.Muted
+	for _, tag := range out.Tags {
+		out.Total += tag.Count
+	}
+	return out
+}
+
+// newFeedHidden reads only currently standing tag verdicts in this feed's
+// scope. An empty tag set is the All/author/discovery scope, where every
+// current blocked-tag tombstone accounts for an exclusion from storage.
+func (p *Post) newFeedHidden(ctx context.Context, tagSet []string) (*feedHiddenAccumulator, error) {
+	out := newFeedHiddenAccumulator()
+	verdicts, ok := p.notes.(repository.HiddenVerdictRepository)
+	if !ok {
+		return out, nil
+	}
+	rows, err := verdicts.ListBlockedTagVerdicts(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("feed hidden verdicts: %w", err)
+	}
+	var scope map[string]struct{}
+	if len(tagSet) > 0 {
+		scope = make(map[string]struct{}, len(tagSet))
+		for _, tag := range tagSet {
+			scope[normalizeTag(tag)] = struct{}{}
+		}
+	}
+	for _, row := range rows {
+		if row.Tombstones == 0 {
+			continue
+		}
+		if scope != nil {
+			if _, included := scope[row.Tag]; !included {
+				continue
+			}
+		}
+		out.tags[row.Tag] = row.Tombstones
+	}
+	return out, nil
+}
+
+func (p *Post) listByKindObserved(ctx context.Context, kind int) (repository.ObservedNotes, error) {
+	if observed, ok := p.notes.(repository.ObservedNoteRepository); ok {
+		return observed.ListByKindObserved(ctx, kind)
+	}
+	notes, err := p.notes.ListByKind(ctx, kind)
+	return repository.ObservedNotes{Notes: notes}, err
+}
+
+func (p *Post) listByTagObserved(ctx context.Context, tag string, kind int) (repository.ObservedNotes, error) {
+	if observed, ok := p.notes.(repository.ObservedNoteRepository); ok {
+		return observed.ListByTagObserved(ctx, tag, kind)
+	}
+	notes, err := p.notes.ListByTag(ctx, tag, kind)
+	return repository.ObservedNotes{Notes: notes}, err
+}
+
+func (p *Post) listDiscoveryNotesObserved(ctx context.Context) (repository.ObservedNotes, error) {
+	if observed, ok := p.notes.(repository.ObservedNoteRepository); ok {
+		return observed.ListDiscoveryNotesObserved(ctx)
+	}
+	notes, err := p.notes.ListDiscoveryNotes(ctx)
+	return repository.ObservedNotes{Notes: notes}, err
+}
