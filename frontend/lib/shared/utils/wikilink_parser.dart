@@ -8,6 +8,7 @@ import '../../modules/wiki/wiki_providers.dart' show normalizeWikiSlug;
 // inserts. A bare [[Title]] keeps the slug form (ambiguous by design:
 // the multiverse may hold many authors' articles under one title).
 final RegExp _wikilinkPattern = RegExp(r'\[\[([^\[\]]+)\]\]');
+final RegExp _eventIdPattern = RegExp(r'^[0-9a-fA-F]{64}$');
 
 /// Splits the inside of a `[[...]]` into label and optional revision id.
 /// `[Bitcoin@abcdef…]` → `('Bitcoin', 'abcdef…')`; `[Bitcoin]` →
@@ -18,9 +19,9 @@ final RegExp _wikilinkPattern = RegExp(r'\[\[([^\[\]]+)\]\]');
   final int at = body.indexOf('@');
   if (at < 0) return (label: body, targetId: null);
   final String candidate = body.substring(at + 1).trim();
-  final bool isHexId =
-      RegExp(r'^[0-9a-fA-F]+$').hasMatch(candidate) && candidate.length >= 16;
-  if (!isHexId) return (label: body, targetId: null);
+  if (!_eventIdPattern.hasMatch(candidate)) {
+    return (label: body, targetId: null);
+  }
   return (label: body.substring(0, at).trim(), targetId: candidate);
 }
 
@@ -40,11 +41,13 @@ final RegExp _wikilinkPattern = RegExp(r'\[\[([^\[\]]+)\]\]');
 ///   the tap resolves the id locally and opens that article.
 String preprocessWikilinks(String markdown) {
   return markdown.replaceAllMapped(_wikilinkPattern, (Match m) {
-    final ({String label, String? targetId}) parts = parseWikilinkBody(m.group(1)!);
-    if (parts.targetId != null) {
-      return '[${parts.label}](wiki://id/${parts.targetId})';
-    }
+    final ({String label, String? targetId}) parts = parseWikilinkBody(
+      m.group(1)!,
+    );
     final String dTag = normalizeWikiSlug(parts.label);
+    if (parts.targetId != null) {
+      return '[${parts.label}](wiki://id/${parts.targetId}?dTag=${Uri.encodeQueryComponent(dTag)})';
+    }
     return '[${parts.label}](wiki://$dTag)';
   });
 }
@@ -63,8 +66,20 @@ String? wikiLinkArticleId(String? href) {
 /// [preprocessWikilinks], or null if [href] isn't that form.
 String? wikiLinkTargetId(String? href) {
   if (href == null || !href.startsWith('wiki://id/')) return null;
-  final String id = href.substring('wiki://id/'.length);
-  return id.isEmpty ? null : id;
+  final int queryAt = href.indexOf('?');
+  final String id = href.substring(
+    'wiki://id/'.length,
+    queryAt < 0 ? href.length : queryAt,
+  );
+  return _eventIdPattern.hasMatch(id) ? id : null;
+}
+
+/// The labeled article's d-tag, retained so an unheld revision id can use
+/// the same disambiguating title search as a bare link.
+String? wikiLinkFallbackDTag(String? href) {
+  if (href == null || wikiLinkTargetId(href) == null) return null;
+  final String? dTag = Uri.tryParse(href)?.queryParameters['dTag'];
+  return dTag == null || dTag.isEmpty ? null : dTag;
 }
 
 /// The state of the `[[...]]` span a caret sits inside, for the editor's
@@ -93,8 +108,10 @@ ActiveWikilinkSpan? activeWikilinkAt(String text, int caret) {
   final int innerStart = open + 2;
   final int innerEnd = closed < 0 ? text.length : closed;
   if (caret < innerStart) return null; // caret is on the [[ itself
-  final String inner =
-      text.substring(innerStart, innerEnd.clamp(innerStart, text.length));
+  final String inner = text.substring(
+    innerStart,
+    innerEnd.clamp(innerStart, text.length),
+  );
   // The query is the label; if an @id tail is being typed, it's part of
   // the committed text after the @.
   final int at = inner.indexOf('@');
@@ -106,7 +123,11 @@ ActiveWikilinkSpan? activeWikilinkAt(String text, int caret) {
 }
 
 class WikilinkTarget {
-  const WikilinkTarget({required this.dTag, required this.label, this.targetId});
+  const WikilinkTarget({
+    required this.dTag,
+    required this.label,
+    this.targetId,
+  });
 
   final String dTag;
   final String label;
@@ -126,10 +147,18 @@ List<WikilinkTarget> extractWikilinks(String markdown) {
   final List<WikilinkTarget> seen = <WikilinkTarget>[];
   final Set<String> seenDTags = <String>{};
   for (final Match m in _wikilinkPattern.allMatches(markdown)) {
-    final ({String label, String? targetId}) parts = parseWikilinkBody(m.group(1)!);
+    final ({String label, String? targetId}) parts = parseWikilinkBody(
+      m.group(1)!,
+    );
     final String dTag = normalizeWikiSlug(parts.label);
     if (dTag.isNotEmpty && seenDTags.add(dTag)) {
-      seen.add(WikilinkTarget(dTag: dTag, label: parts.label, targetId: parts.targetId));
+      seen.add(
+        WikilinkTarget(
+          dTag: dTag,
+          label: parts.label,
+          targetId: parts.targetId,
+        ),
+      );
     }
   }
   return seen;

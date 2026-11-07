@@ -696,7 +696,7 @@ class _SelectableProseState extends ConsumerState<_SelectableProse> {
   /// article — resolve it locally (wiki.get) and open that article at
   /// its latest revision; a revision this node doesn't hold falls back
   /// to the same place a bare slug link goes, the by-d-tag search
-  /// screen, which is the multiverse's disambiguation flow. A bare
+  /// screen, using the labeled title retained in the href. A bare
   /// `wiki://<slug>` link goes there directly — it never named an
   /// author.
   Future<void> _handleWikilinkTap(String href) async {
@@ -739,13 +739,10 @@ class _SelectableProseState extends ConsumerState<_SelectableProse> {
       // fallback below is the same destination a bare slug link gets.
     }
     if (!mounted) return;
-    // No revision content to derive a title from; the id itself is the
-    // only hint. by-d-tag with a hex id finds nothing local — an empty
-    // result screen, the honest answer for a link this node can't
-    // resolve yet (the reader can widen their network and retry).
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => WikiDTagSearchScreen(dTag: targetId),
+        builder: (_) =>
+            WikiDTagSearchScreen(dTag: wikiLinkFallbackDTag(href) ?? targetId),
       ),
     );
   }

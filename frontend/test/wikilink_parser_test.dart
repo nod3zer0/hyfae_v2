@@ -7,7 +7,10 @@ void main() {
   group('preprocessWikilinks', () {
     test('rewrites a wikilink into a markdown link with a wiki:// href', () {
       final result = preprocessWikilinks('See [[Bitcoin Mining]] for details.');
-      expect(result, 'See [Bitcoin Mining](wiki://bitcoin-mining) for details.');
+      expect(
+        result,
+        'See [Bitcoin Mining](wiki://bitcoin-mining) for details.',
+      );
     });
 
     test('leaves ordinary markdown links untouched', () {
@@ -23,20 +26,39 @@ void main() {
     test('rewrites an id wikilink into the wiki://id/ href form', () {
       final id = 'a' * 64;
       final result = preprocessWikilinks('See [[Bitcoin@$id]] here.');
-      expect(result, 'See [Bitcoin](wiki://id/$id) here.');
+      expect(result, 'See [Bitcoin](wiki://id/$id?dTag=bitcoin) here.');
     });
 
     test('trims whitespace around the id separator', () {
       final id = 'b' * 64;
       final result = preprocessWikilinks('[[Bitcoin @ $id]]');
-      expect(result, '[Bitcoin](wiki://id/$id)');
+      expect(result, '[Bitcoin](wiki://id/$id?dTag=bitcoin)');
+    });
+
+    test('accepts only a full 64-hex event id', () {
+      final id = 'e' * 64;
+      final target = parseWikilinkBody('Title@$id');
+      expect(target.label, 'Title');
+      expect(target.targetId, id);
+
+      for (final String candidate in <String>[
+        'a' * 16,
+        'a' * 65,
+        '${'a' * 63}g',
+      ]) {
+        final parts = parseWikilinkBody('Title@$candidate');
+        expect(parts.label, 'Title@$candidate');
+        expect(parts.targetId, isNull);
+      }
     });
 
     test('a label containing @ without a hex tail stays a bare link', () {
       // An email address in a title must not parse as an id link.
       final result = preprocessWikilinks('[[Contact admin@example.com]]');
-      expect(result,
-          '[Contact admin@example.com](wiki://contact-admin-example-com)');
+      expect(
+        result,
+        '[Contact admin@example.com](wiki://contact-admin-example-com)',
+      );
     });
   });
 
@@ -59,6 +81,8 @@ void main() {
     test('extracts the revision id from a wiki://id/ href', () {
       final id = 'c' * 64;
       expect(wikiLinkTargetId('wiki://id/$id'), id);
+      expect(wikiLinkTargetId('wiki://id/$id?dTag=bitcoin'), id);
+      expect(wikiLinkFallbackDTag('wiki://id/$id?dTag=bitcoin'), 'bitcoin');
     });
 
     test('returns null for slug and non-wiki hrefs and empty ids', () {
@@ -70,13 +94,18 @@ void main() {
   });
 
   group('extractWikilinks', () {
-    test('returns distinct targets with original labels, in first-seen order', () {
-      final targets = extractWikilinks('[[Bitcoin]] vs [[Ethereum]] vs [[Bitcoin]] again');
-      expect(targets, hasLength(2));
-      expect(targets[0].dTag, 'bitcoin');
-      expect(targets[0].label, 'Bitcoin');
-      expect(targets[1].dTag, 'ethereum');
-    });
+    test(
+      'returns distinct targets with original labels, in first-seen order',
+      () {
+        final targets = extractWikilinks(
+          '[[Bitcoin]] vs [[Ethereum]] vs [[Bitcoin]] again',
+        );
+        expect(targets, hasLength(2));
+        expect(targets[0].dTag, 'bitcoin');
+        expect(targets[0].label, 'Bitcoin');
+        expect(targets[1].dTag, 'ethereum');
+      },
+    );
 
     test('returns an empty list when there are no wikilinks', () {
       expect(extractWikilinks('just plain text'), isEmpty);
