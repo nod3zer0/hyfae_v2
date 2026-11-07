@@ -72,6 +72,47 @@ class MediaFlagsView {
   }
 }
 
+/// One applied-tier community proposal derived from attachment labels. It is a
+/// candidate for the viewer's own repair claim, never an author-tag mutation.
+class MediaTagSuggestionView {
+  const MediaTagSuggestionView({
+    required this.tag,
+    required this.tally,
+    required this.flagCount,
+  });
+
+  factory MediaTagSuggestionView.fromJson(Map<String, Object?> row) {
+    return MediaTagSuggestionView(
+      tag: row['tag'] as String? ?? '',
+      tally: (row['tally'] as num? ?? 0).toDouble(),
+      flagCount: (row['flagCount'] as num? ?? 0).toInt(),
+    );
+  }
+
+  final String tag;
+  final double tally;
+  final int flagCount;
+}
+
+final mediaTagSuggestionsProvider = FutureProvider.autoDispose
+    .family<List<MediaTagSuggestionView>, String>((ref, postId) async {
+      final payload = await EngineHelper.sendQuery(
+        engine: ref.watch(engineProvider),
+        module: BackendEndpoints.moderationModule,
+        operation: BackendEndpoints.moderationMediaTagSuggestions,
+        payload: <String, Object?>{'postId': postId},
+        retries: 2,
+      );
+      return (payload['suggestions'] as List<Object?>? ?? const <Object?>[])
+          .whereType<Map>()
+          .map(
+            (row) =>
+                MediaTagSuggestionView.fromJson(row.cast<String, Object?>()),
+          )
+          .where((suggestion) => suggestion.tag.isNotEmpty)
+          .toList(growable: false);
+    });
+
 /// Per-hash reads keep an untrusted label from affecting one attachment and
 /// prevent one image's warning from leaking onto its siblings in the same post.
 final mediaFlagsProvider = FutureProvider.autoDispose

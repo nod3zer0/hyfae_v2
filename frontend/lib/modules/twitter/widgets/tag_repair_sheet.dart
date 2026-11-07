@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
 import '../../../shared/theme/app_theme.dart';
+import '../../../shared/providers/media_labels_provider.dart';
 import '../../../shared/providers/topic_provider.dart';
 import '../../../shared/widgets/tag_chip.dart';
 import '../../../shared/engine/engine_helper.dart';
@@ -39,6 +40,7 @@ class TagRepairSheet extends ConsumerStatefulWidget {
 class _TagRepairSheetState extends ConsumerState<TagRepairSheet> {
   final TextEditingController _searchController = TextEditingController();
   final List<String> _suggestedTags = [];
+  final Set<String> _acceptedCommunityTags = <String>{};
   bool _submitting = false;
   bool _showSearch = false;
 
@@ -59,8 +61,19 @@ class _TagRepairSheetState extends ConsumerState<TagRepairSheet> {
     }
   }
 
+  void _acceptCommunityTag(String tag) {
+    if (_suggestedTags.contains(tag)) return;
+    setState(() {
+      _suggestedTags.add(tag);
+      _acceptedCommunityTags.add(tag);
+    });
+  }
+
   void _removeTag(String tag) {
-    setState(() => _suggestedTags.remove(tag));
+    setState(() {
+      _suggestedTags.remove(tag);
+      _acceptedCommunityTags.remove(tag);
+    });
   }
 
   Future<void> _submit() async {
@@ -68,16 +81,28 @@ class _TagRepairSheetState extends ConsumerState<TagRepairSheet> {
     final AppLocalizations l10n = AppLocalizations.of(context);
     setState(() => _submitting = true);
     try {
-      // Tag-repair is dispute-shaped in v3 (ticket 08's design): each
-      // wrongly-attached tag is disputed on its own. The backend rejects
-      // tags the post doesn't carry — exactly the invalid claims it
-      // exists to police.
+      // Manually entered repair claims remain per-tag disputes. A candidate
+      // accepted from an attachment is different: it proposes a tag the post
+      // need not already carry, so rating.dispute would reject it. Publish the
+      // viewer's own ordinary e-targeted suggestion instead. This never edits
+      // the author's stored tags.
       for (final tag in _suggestedTags) {
+        final community = _acceptedCommunityTags.contains(tag);
         await EngineHelper.sendCommand(
           engine: ref.read(engineProvider),
-          module: BackendEndpoints.ratingModule,
-          operation: BackendEndpoints.ratingDispute,
-          payload: <String, Object?>{'postId': widget.postId, 'tag': tag},
+          module: community
+              ? BackendEndpoints.moderationModule
+              : BackendEndpoints.ratingModule,
+          operation: community
+              ? BackendEndpoints.moderationFlag
+              : BackendEndpoints.ratingDispute,
+          payload: community
+              ? <String, Object?>{
+                  'postId': widget.postId,
+                  'namespace': 'annotation',
+                  'value': 'suggest/$tag',
+                }
+              : <String, Object?>{'postId': widget.postId, 'tag': tag},
         );
       }
       // Repaired tags also feed the local suggestion list.
@@ -114,6 +139,19 @@ class _TagRepairSheetState extends ConsumerState<TagRepairSheet> {
     final filtered = query.isEmpty
         ? recentTags
         : recentTags.where((t) => t.contains(query)).toList();
+    final communitySuggestions =
+        ref.watch(mediaTagSuggestionsProvider(widget.postId)).asData?.value ??
+        const <MediaTagSuggestionView>[];
+    final current = widget.currentTags
+        .map((tag) => tag.trim().toLowerCase())
+        .toSet();
+    final visibleCommunitySuggestions = communitySuggestions
+        .where(
+          (suggestion) =>
+              !current.contains(suggestion.tag) &&
+              !_suggestedTags.contains(suggestion.tag),
+        )
+        .toList(growable: false);
     final keyboardHeight = MediaQuery.of(context).viewInsets.bottom;
 
     return Container(
@@ -166,6 +204,37 @@ class _TagRepairSheetState extends ConsumerState<TagRepairSheet> {
               children: widget.currentTags
                   .map((tag) => TagChip(tag: tag))
                   .toList(),
+            ),
+            const SizedBox(height: 12),
+          ],
+
+          if (visibleCommunitySuggestions.isNotEmpty) ...[
+            Text(
+              l10n.tagRepairCommunitySuggestions,
+              style: const TextStyle(color: HyfaeColors.textDim, fontSize: 11),
+            ),
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: visibleCommunitySuggestions.map((suggestion) {
+                return Semantics(
+                  button: true,
+                  label: l10n.tagRepairAcceptCommunitySuggestion(
+                    suggestion.tag,
+                  ),
+                  child: ActionChip(
+                    label: Text('#${suggestion.tag}'),
+                    avatar: const Icon(Icons.add, size: 14),
+                    onPressed: () => _acceptCommunityTag(suggestion.tag),
+                    backgroundColor: HyfaeColors.accentDim,
+                    side: BorderSide(
+                      color: HyfaeColors.accent.withValues(alpha: 0.3),
+                    ),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                );
+              }).toList(),
             ),
             const SizedBox(height: 12),
           ],

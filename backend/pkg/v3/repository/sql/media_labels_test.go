@@ -36,3 +36,33 @@ func TestNotes_MediaLabelsRoundTripAndStaleReplay(t *testing.T) {
 		t.Fatalf("second independent label = %+v, want spam", rows[1])
 	}
 }
+
+func TestNotes_ListMediaLabelsForHashesIsOneDeduplicatedBatch(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+	const first = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	const second = "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
+	for _, label := range []repository.MediaLabel{
+		{SHA256: first, LabelerPubkey: "alice", Namespace: "ugc", Value: "spam", CreatedAt: 100},
+		{SHA256: second, LabelerPubkey: "bob", Namespace: "annotation", Value: "suggest/go", CreatedAt: 200},
+		{SHA256: second, LabelerPubkey: "carol", Namespace: "annotation", Value: "suggest/rust", CreatedAt: 300},
+	} {
+		if err := store.Notes().SaveMediaLabel(ctx, label); err != nil {
+			t.Fatalf("SaveMediaLabel: %v", err)
+		}
+	}
+	rows, err := store.Notes().ListMediaLabelsForHashes(ctx, []string{first, second, "missing", first})
+	if err != nil {
+		t.Fatalf("ListMediaLabelsForHashes: %v", err)
+	}
+	if len(rows) != 3 {
+		t.Fatalf("batch rows = %+v, want all three labels without duplicates", rows)
+	}
+	if rows[0].SHA256 != first || rows[1].Value != "suggest/go" || rows[2].Value != "suggest/rust" {
+		t.Fatalf("batch order/isolation = %+v", rows)
+	}
+	empty, err := store.Notes().ListMediaLabelsForHashes(ctx, nil)
+	if err != nil || len(empty) != 0 {
+		t.Fatalf("empty batch = %+v, %v, want an empty successful read", empty, err)
+	}
+}

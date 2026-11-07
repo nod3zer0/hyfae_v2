@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:frontend/modules/twitter/widgets/moderation_sheet.dart';
+import 'package:frontend/modules/twitter/widgets/tag_repair_sheet.dart';
 import 'package:frontend/modules/twitter/widgets/twitter_post_card.dart';
 import 'package:frontend/shared/models/post.dart';
 import 'package:frontend/shared/models/profile.dart';
@@ -168,6 +169,95 @@ void main() {
         .toList(growable: false);
     expect(mediaReports, hasLength(1));
     expect(mediaReports.single.payload['sha256'], _hashB);
+  });
+
+  testWidgets('accepting a media suggestion publishes an ordinary post label', (
+    WidgetTester tester,
+  ) async {
+    final requests = <EngineRequest>[];
+    await pumpLocalizedApp(
+      tester,
+      const Scaffold(
+        body: TagRepairSheet(postId: 'post-1', currentTags: <String>['rust']),
+      ),
+      overrides: <Override>[
+        mediaTagSuggestionsProvider('post-1').overrideWith(
+          (_) async => const <MediaTagSuggestionView>[
+            MediaTagSuggestionView(tag: 'go', tally: 0.67, flagCount: 2),
+          ],
+        ),
+      ],
+      onSend: requests.add,
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('From trusted attachment flags:'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Accept community suggestion #go'));
+    await tester.pump();
+    expect(find.widgetWithText(Chip, '#go'), findsOneWidget);
+    await tester.ensureVisible(find.text('Submit Repair'));
+    await tester.tap(find.text('Submit Repair'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    final writes = requests
+        .where(
+          (request) =>
+              request.operation == 'flag' || request.operation == 'dispute',
+        )
+        .toList(growable: false);
+    expect(writes, hasLength(1));
+    expect(writes.single.module, 'moderation');
+    expect(writes.single.operation, 'flag');
+    expect(writes.single.payload, <String, Object?>{
+      'postId': 'post-1',
+      'namespace': 'annotation',
+      'value': 'suggest/go',
+    });
+  });
+
+  testWidgets('manual tag repair keeps its existing dispute operation', (
+    WidgetTester tester,
+  ) async {
+    final requests = <EngineRequest>[];
+    await pumpLocalizedApp(
+      tester,
+      const Scaffold(
+        body: TagRepairSheet(postId: 'post-1', currentTags: <String>['rust']),
+      ),
+      overrides: <Override>[
+        mediaTagSuggestionsProvider(
+          'post-1',
+        ).overrideWith((_) async => const <MediaTagSuggestionView>[]),
+      ],
+      onSend: requests.add,
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('From trusted attachment flags:'), findsNothing);
+    await tester.tap(find.text('Add tag'));
+    await tester.pump();
+    await tester.enterText(find.byType(TextField), 'rust');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    await tester.ensureVisible(find.text('Submit Repair'));
+    await tester.tap(find.text('Submit Repair'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    final writes = requests
+        .where(
+          (request) =>
+              request.operation == 'flag' || request.operation == 'dispute',
+        )
+        .toList(growable: false);
+    expect(writes, hasLength(1));
+    expect(writes.single.module, 'rating');
+    expect(writes.single.operation, 'dispute');
+    expect(writes.single.payload, <String, Object?>{
+      'postId': 'post-1',
+      'tag': 'rust',
+    });
   });
 
   testWidgets('a trusted warning blurs and reveals only its own attachment', (

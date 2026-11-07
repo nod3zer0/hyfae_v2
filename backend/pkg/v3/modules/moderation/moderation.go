@@ -580,6 +580,7 @@ func (m *Moderation) Operations() []module.Operation {
 		module.Op("personFlags", m.handlePersonFlags),
 		module.Op("flagMedia", m.handleFlagMedia),
 		module.Op("mediaFlags", m.handleMediaFlags),
+		module.Op("mediaTagSuggestions", m.handleMediaTagSuggestions),
 		// Identity state (ADR 0041): the compromise alarm, the migration
 		// claim and its attestations, and the per-viewer derivation of all
 		// three. See identity_state.go.

@@ -214,6 +214,8 @@
   "tagRepairTitle": "Navrhnout opravu štítků",
   "tagRepairCurrentTags": "Současné štítky:",
   "tagRepairSuggestedTags": "Navržené štítky:",
+  "tagRepairCommunitySuggestions": "Z důvěryhodných označení příloh:",
+  "tagRepairAcceptCommunitySuggestion": "Přijmout komunitní návrh #{tag}",
   "tagRepairSearchHint": "Hledat štítky...",
   "tagRepairAddTag": "Přidat štítek",
   "tagRepairSubmit": "Odeslat opravu",

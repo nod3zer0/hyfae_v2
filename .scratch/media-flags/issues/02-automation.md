@@ -1,7 +1,7 @@
 # 02: Media-flag automation — trusted flags act by namespace
 
 Type: task
-Status: open
+Status: resolved 2026-11-07
 Blocked by: 01 (the flag store, ops, and ingest must exist first)
 
 Implements `.scratch/media-flags/spec.md` ticket 2: the automation
@@ -100,3 +100,27 @@ opinion's P passes the apply cut (0.6), the prompt at 0.55. See
 Reader-facing rule this ticket relies on is unchanged: untrusted
 flags never exclude. The trust-aware "one strong trust carries a lone
 flag" anchor is the 0.9 override (exactly the apply cut) now.
+
+## Resolution (2026-11-07)
+
+- The exclusion seam is post feed assembly rather than repository
+  exclusion: ordinary rows remain held and deliberately opened notes are
+  unchanged. Tag feeds and tagged author shelves apply fused media spam and
+  off-topic effects; untagged All feeds and shelves do not. Any/all tag-set
+  matching counts detached memberships without changing its existing rules.
+- One `ListMediaLabelsForHashes` batch covers every distinct attachment hash
+  in a feed pass. Media tallies reuse the current fused-evidence contribution
+  and apply threshold; there is no post-author exemption for hash targets.
+- `moderation.mediaTagSuggestions` returns only applied
+  `annotation:suggest/<tag>` candidates. Accepting a candidate publishes the
+  reader's own ordinary e-targeted `annotation:suggest/<tag>` label through
+  `moderation.flag`; it does not edit the author's stored tags. Manually
+  entered repair claims retain `rating.dispute` unchanged.
+- Verified with `go test -tags sqlite_fts5 ./pkg/v3/...` and `flutter test`
+  (all 757 tests). Focused analyzer checks reported no issues. API documents,
+  the operation manifest, localizations, and sqlc bindings were regenerated;
+  the raw `json_each` batch required no generated binding.
+- Browser/render gates were unavailable. Rendered appearance, visual
+  contrast, accessibility presentation, responsive/overflow behavior, and
+  target-size geometry remain unmeasured; widget and token checks are not a
+  substitute for that review.

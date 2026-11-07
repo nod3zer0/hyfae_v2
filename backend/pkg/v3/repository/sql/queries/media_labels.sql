@@ -15,3 +15,11 @@ SELECT sha256, labeler_pubkey, namespace, value, reason, created_at
 FROM media_labels
 WHERE sha256 = ?
 ORDER BY created_at ASC;
+
+-- Feed-page batch (ticket 02). Executed raw in notes.go: sqlc cannot
+-- resolve a bind parameter inside json_each(). The query is one round
+-- trip for every distinct attachment hash on the page:
+-- SELECT sha256, labeler_pubkey, namespace, value, reason, created_at
+-- FROM media_labels
+-- WHERE sha256 IN (SELECT value FROM json_each(?))
+-- ORDER BY created_at ASC, sha256 ASC, labeler_pubkey ASC;

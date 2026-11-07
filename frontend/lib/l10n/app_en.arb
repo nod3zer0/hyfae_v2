@@ -1130,7 +1130,20 @@
   },
   "tagRepairSuggestedTags": "Suggested tags:",
   "@tagRepairSuggestedTags": {
-    "description": "Label above the wrongly-attached tags picked for dispute in the tag-repair sheet."
+    "description": "Label above the tags selected for repair claims in the tag-repair sheet."
+  },
+  "tagRepairCommunitySuggestions": "From trusted attachment flags:",
+  "@tagRepairCommunitySuggestions": {
+    "description": "Label above community tag candidates derived from trusted media labels."
+  },
+  "tagRepairAcceptCommunitySuggestion": "Accept community suggestion #{tag}",
+  "@tagRepairAcceptCommunitySuggestion": {
+    "description": "Accessibility label for accepting one media-derived community tag candidate.",
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
   },
   "tagRepairSearchHint": "Search tags...",
   "@tagRepairSearchHint": {

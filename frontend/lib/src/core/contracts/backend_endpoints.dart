@@ -343,6 +343,7 @@ abstract final class BackendEndpoints {
   // media-flags ticket 01: x-targeted NIP-32 labels on one attachment hash.
   static const String moderationFlagMedia = 'flagMedia';
   static const String moderationMediaFlags = 'mediaFlags';
+  static const String moderationMediaTagSuggestions = 'mediaTagSuggestions';
 
   // ── moderation, key-custody ticket 04/05 (compromise and migration) ─────
   //
@@ -557,6 +558,9 @@ abstract final class BackendEndpoints {
       moderationHiddenLog,
       moderationFlagPerson,
       moderationPersonFlags,
+      moderationFlagMedia,
+      moderationMediaFlags,
+      moderationMediaTagSuggestions,
       moderationDeclareCompromised,
       moderationClaimMigration,
       moderationAttestMigration,

@@ -124,10 +124,17 @@ func (p *Post) handleShelf(ctx context.Context, req ShelfRequest) (ShelfResponse
 		}
 	}
 
+	var blurred map[string]bool
+	if tag != "" {
+		// A tagged shelf is one of the specified tag feeds. The untagged
+		// author shelf deliberately bypasses all media-hash automation.
+		notes, blurred = p.detachOffTopic(ctx, notes, tag)
+	}
 	engaged, err := p.attachEngagement(ctx, notes)
 	if err != nil {
 		return ShelfResponse{}, err
 	}
+	markBlurred(engaged, blurred)
 	return ShelfResponse{Posts: engaged}, nil
 }
 
@@ -252,6 +259,7 @@ func (p *Post) trustedAliases(ctx context.Context, engine *wot.WoTEngine, tag st
 	}
 	return out
 }
+
 // ensure the package's module import is anchored — Provision (post.go)
 // uses it for the dynamic sibling lookup this file's seam relies on.
 var _ = module.Context{}.Module

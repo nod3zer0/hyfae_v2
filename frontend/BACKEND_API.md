@@ -508,6 +508,20 @@ _None._
 | `trusted` | `[]moderation.TrustedMediaLabel` |
 | `untrusted` | `[]moderation.TrustedMediaLabel` |
 
+### moderation.mediaTagSuggestions
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `postId` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `suggestions` | `[]moderation.MediaTagSuggestion` |
+
 ### moderation.mute
 
 **Request**

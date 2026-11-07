@@ -676,6 +676,37 @@ func (r *sqlNoteRepo) ListMediaLabels(ctx context.Context, sha256 string) ([]rep
 	return out, nil
 }
 
+// ListMediaLabelsForHashes batches a whole feed page into one query. Kept
+// raw like readSetSQL: sqlc cannot bind a parameter inside json_each().
+const listMediaLabelsForHashesSQL = `SELECT sha256, labeler_pubkey, namespace, value, reason, created_at
+FROM media_labels
+WHERE sha256 IN (SELECT value FROM json_each(?))
+ORDER BY created_at ASC, sha256 ASC, labeler_pubkey ASC`
+
+func (r *sqlNoteRepo) ListMediaLabelsForHashes(ctx context.Context, hashes []string) ([]repository.MediaLabel, error) {
+	if len(hashes) == 0 {
+		return []repository.MediaLabel{}, nil
+	}
+	encoded, err := json.Marshal(hashes)
+	if err != nil {
+		return nil, fmt.Errorf("marshal media hashes: %w", err)
+	}
+	rows, err := r.pool.QueryContext(ctx, listMediaLabelsForHashesSQL, string(encoded))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]repository.MediaLabel, 0)
+	for rows.Next() {
+		var row repository.MediaLabel
+		if err := rows.Scan(&row.SHA256, &row.LabelerPubkey, &row.Namespace, &row.Value, &row.Reason, &row.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, row)
+	}
+	return out, rows.Err()
+}
+
 // ─── mentions (shelf-mentions) ────────────────────────────────────────────────
 
 func (r *sqlNoteRepo) SaveMention(ctx context.Context, mentioningID, mentionedID string) error {

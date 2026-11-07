@@ -334,6 +334,9 @@ type NoteRepository interface {
 	// ListMediaLabels returns every labeler's current label on one hash, oldest
 	// first. Trust weighting belongs to the caller, not SQL.
 	ListMediaLabels(ctx context.Context, sha256 string) ([]MediaLabel, error)
+	// ListMediaLabelsForHashes is the tag-feed's batched lookup: one query for
+	// every distinct hash on a page, rather than one read per attachment.
+	ListMediaLabelsForHashes(ctx context.Context, hashes []string) ([]MediaLabel, error)
 
 	// --- Post wiki context (ticket 27) ---
 

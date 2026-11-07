@@ -152,6 +152,10 @@ type Post struct {
 	// When present it subsumes detacher's detach-only answer, and the
 	// feed passes resolve one verdict per note, never two passes.
 	effects feedEffectsProvider
+	// mediaEffects is the tag-scoped attachment-label leg. One call per feed
+	// pass batches all hashes on the page; unlike FeedEffects its spam verdict
+	// never hides an untagged profile or an opened thread.
+	mediaEffects mediaTagEffectsProvider
 	// authors is the author leg of the same moderation seam: of the
 	// authors a feed is about to show, the ones this viewer holds a
 	// compromise alarm about, whose notes therefore leave this viewer's
@@ -220,6 +224,14 @@ type feedEffectsProvider interface {
 // feed pass answers the whole page, and moderation answers it with one read.
 type authorQuarantine interface {
 	FeedAuthorsHidden(ctx context.Context, pubkeys []string) map[string]bool
+}
+
+// mediaTagEffectsProvider is the attachment-label leg of the moderation seam.
+// It returns post IDs excluded from every tag feed by applied spam labels and
+// per-post tag sets detached by applied off-topic labels. Inputs are notes, not
+// hash lists, so post never reconstructs media rows or imports moderation.
+type mediaTagEffectsProvider interface {
+	MediaTagEffects(ctx context.Context, notes []network.Note) (spam map[string]bool, detached map[string]map[string]bool)
 }
 
 // postReadStore is the feed's slice of the repository's PostRead
@@ -329,13 +341,16 @@ func (p *Post) Provision(ctx module.Context) error {
 	// uses the widest one it gets and never pays twice per note (see
 	// noteEffects). authors is asked per feed pass rather than per note, so
 	// it is resolved even in an engine whose moderation answers only this leg.
-	p.detacher, p.effects, p.authors = nil, nil, nil
+	p.detacher, p.effects, p.mediaEffects, p.authors = nil, nil, nil, nil
 	if anyMod, err := ctx.Module("moderation"); err == nil {
 		if d, ok := anyMod.(labelDetacher); ok {
 			p.detacher = d
 		}
 		if e, ok := anyMod.(feedEffectsProvider); ok {
 			p.effects = e
+		}
+		if media, ok := anyMod.(mediaTagEffectsProvider); ok {
+			p.mediaEffects = media
 		}
 		if a, ok := anyMod.(authorQuarantine); ok {
 			p.authors = a
@@ -2328,6 +2343,16 @@ func (p *Post) noteEffects(ctx context.Context, id string) (hidden, blurred bool
 	return false, false, nil
 }
 
+// mediaTagVerdicts answers empty maps without a provider or an input page, so
+// media exclusion composes with noteEffects without a second nil branch at
+// every loop. Moderation performs one hash batch per invocation.
+func (p *Post) mediaTagVerdicts(ctx context.Context, notes []network.Note) (map[string]bool, map[string]map[string]bool) {
+	if p.mediaEffects == nil || len(notes) == 0 {
+		return nil, nil
+	}
+	return p.mediaEffects.MediaTagEffects(ctx, notes)
+}
+
 // dropFrozenAuthors removes the notes of authors this viewer holds a
 // compromise alarm about (ADR 0041) — the reach half of a quarantine whose
 // other half is rating's frozen vouching weight. It runs before the per-note
@@ -2448,16 +2473,17 @@ func (p *Post) moderateUntagged(ctx context.Context, notes []network.Note) ([]ne
 func (p *Post) detachOffTopic(ctx context.Context, notes []network.Note, tag string) ([]network.Note, map[string]bool) {
 	blurred := map[string]bool{}
 	notes = p.dropFrozenAuthors(ctx, notes) // author leg, ahead of the guard
-	if (p.effects == nil && p.detacher == nil) || len(notes) == 0 {
+	if (p.effects == nil && p.detacher == nil && p.mediaEffects == nil) || len(notes) == 0 {
 		return notes, blurred
 	}
+	mediaSpam, mediaDetached := p.mediaTagVerdicts(ctx, notes)
 	out := notes[:0]
 	for _, n := range notes {
 		hidden, blur, detached := p.noteEffects(ctx, n.ID)
-		if hidden {
+		if hidden || mediaSpam[n.ID] {
 			continue
 		}
-		if tag != "" && detached[tag] {
+		if tag != "" && (detached[tag] || mediaDetached[n.ID][tag]) {
 			continue
 		}
 		if blur {
@@ -2481,13 +2507,14 @@ func (p *Post) detachOffTopic(ctx context.Context, notes []network.Note, tag str
 func (p *Post) detachOffTopicSet(ctx context.Context, notes []network.Note, tagSet []string, matchAll bool) ([]network.Note, map[string]bool) {
 	blurred := map[string]bool{}
 	notes = p.dropFrozenAuthors(ctx, notes) // author leg, ahead of the guard
-	if (p.effects == nil && p.detacher == nil) || len(tagSet) == 0 || len(notes) == 0 {
+	if (p.effects == nil && p.detacher == nil && p.mediaEffects == nil) || len(tagSet) == 0 || len(notes) == 0 {
 		return notes, blurred
 	}
+	mediaSpam, mediaDetached := p.mediaTagVerdicts(ctx, notes)
 	out := notes[:0]
 	for _, n := range notes {
 		hidden, blur, detached := p.noteEffects(ctx, n.ID)
-		if hidden {
+		if hidden || mediaSpam[n.ID] {
 			continue
 		}
 		// The members this note actually carries (an any-of match may
@@ -2513,7 +2540,7 @@ func (p *Post) detachOffTopicSet(ctx context.Context, notes []network.Note, tagS
 		}
 		revoked := 0
 		for tag := range carried {
-			if detached[tag] {
+			if detached[tag] || mediaDetached[n.ID][tag] {
 				revoked++
 			}
 		}
