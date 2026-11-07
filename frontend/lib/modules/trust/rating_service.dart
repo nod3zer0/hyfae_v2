@@ -1,5 +1,6 @@
 import 'rating_source.dart';
 import '../../shared/engine/engine_helper.dart';
+import '../../src/core/contracts/backend_contracts.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../../src/core/ffi/hyfae_engine.dart';
 
@@ -200,21 +201,33 @@ class TrustBreakdownTag {
 class RatingService {
   /// Rates one post: the Trust Compass's agreement (x) and quality
   /// (y rescaled to 0..1).
-  static Future<void> rate({
+  static Future<Map<String, double>> rate({
     required HyfaeEngine engine,
     required String postId,
     required double agreement,
     required double quality,
   }) async {
-    await EngineHelper.sendCommand(
+    // rate is a command with a real result payload: updatedTrust is the
+    // server's causality, not tags inferred from the post being rated.
+    final response = await EngineHelper.sendRequest(
       engine: engine,
       module: BackendEndpoints.ratingModule,
       operation: BackendEndpoints.ratingRate,
+      type: EngineOperationType.command,
       payload: <String, Object?>{
         'postId': postId,
         'agreement': agreement.clamp(-1.0, 1.0),
         'quality': quality.clamp(0.0, 1.0),
       },
+    );
+    if (response.type == 'error') {
+      throw Exception(response.payload['message'] ?? 'Command failed');
+    }
+    final raw = response.payload['updatedTrust'];
+    if (raw is! Map) return const <String, double>{};
+    return raw.map(
+      (key, value) =>
+          MapEntry(key.toString(), (value as num?)?.toDouble() ?? 0),
     );
   }
 

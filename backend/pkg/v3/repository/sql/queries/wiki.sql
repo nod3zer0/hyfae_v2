@@ -159,6 +159,18 @@ WHERE r.author_pubkey = ?1 AND r.d_tag = ?2
 ORDER BY e.created_at ASC, e.rowid ASC
 LIMIT ?3 OFFSET ?4;
 
+-- name: ListWikiEndorsementAdoptions :many
+SELECT e.revision_id, e.labeler_pubkey
+FROM wiki_endorsements e
+WHERE e.verdict = 'endorse'
+  AND EXISTS (
+      SELECT 1 FROM wiki_endorsements own
+      WHERE own.revision_id = e.revision_id
+        AND own.labeler_pubkey = ?
+        AND own.verdict = 'endorse'
+  )
+ORDER BY e.revision_id, e.labeler_pubkey;
+
 -- name: CountWikiEndorsements :one
 -- Per-revision counts, one query per revision: the house no-IN-list idiom
 -- (see CountForPosts in queries/notes.sql). A DAG page is bounded, so

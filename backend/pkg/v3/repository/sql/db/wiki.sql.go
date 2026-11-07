@@ -460,6 +460,47 @@ func (q *Queries) ListWikiArticlesAuthored(ctx context.Context, authorPubkey str
 	return items, nil
 }
 
+const listWikiEndorsementAdoptions = `-- name: ListWikiEndorsementAdoptions :many
+SELECT e.revision_id, e.labeler_pubkey
+FROM wiki_endorsements e
+WHERE e.verdict = 'endorse'
+  AND EXISTS (
+      SELECT 1 FROM wiki_endorsements own
+      WHERE own.revision_id = e.revision_id
+        AND own.labeler_pubkey = ?
+        AND own.verdict = 'endorse'
+  )
+ORDER BY e.revision_id, e.labeler_pubkey
+`
+
+type ListWikiEndorsementAdoptionsRow struct {
+	RevisionID    string
+	LabelerPubkey string
+}
+
+func (q *Queries) ListWikiEndorsementAdoptions(ctx context.Context, labelerPubkey string) ([]ListWikiEndorsementAdoptionsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listWikiEndorsementAdoptions, labelerPubkey)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListWikiEndorsementAdoptionsRow{}
+	for rows.Next() {
+		var i ListWikiEndorsementAdoptionsRow
+		if err := rows.Scan(&i.RevisionID, &i.LabelerPubkey); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listWikiEndorsementsByArticle = `-- name: ListWikiEndorsementsByArticle :many
 SELECT e.revision_id, e.labeler_pubkey, e.verdict, e.reason, e.created_at
 FROM wiki_endorsements e

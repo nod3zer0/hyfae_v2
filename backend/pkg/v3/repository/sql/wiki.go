@@ -485,6 +485,23 @@ func (r *sqlWikiRepo) ListEndorsementsByArticle(ctx context.Context, authorPubke
 	return out, nil
 }
 
+func (r *sqlWikiRepo) ListEndorsementAdoptions(ctx context.Context, contributor string) ([]repository.ContributionAdoption, error) {
+	rows, err := r.q.ListWikiEndorsementAdoptions(ctx, contributor)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]repository.ContributionAdoption, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, repository.ContributionAdoption{
+			Kind:          "wiki",
+			TargetID:      row.RevisionID,
+			Value:         "endorse",
+			LabelerPubkey: row.LabelerPubkey,
+		})
+	}
+	return out, nil
+}
+
 // SaveResolution records the resolver's currently honored revision,
 // guarded so only a change (and a newer event) writes — the
 // publish-on-change rule's storage half. Callers compare

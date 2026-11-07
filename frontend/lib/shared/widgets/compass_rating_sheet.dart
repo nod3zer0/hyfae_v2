@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../models/trust_compass_result.dart';
 import '../theme/app_theme.dart';
+import 'compass_education.dart';
 import 'compass_grid.dart';
 import 'improve_sheet.dart';
 import 'post_preview_widget.dart';
@@ -68,6 +69,14 @@ class _CompassRatingSheetState extends State<CompassRatingSheet> {
               style: const TextStyle(color: HyfaeColors.textDim, fontSize: 12),
               textAlign: TextAlign.center,
             ),
+            const SizedBox(height: 8),
+            Text(
+              l10n.ratingHonesty,
+              style: HyfaeText.caption.copyWith(
+                color: HyfaeTokens.textSecondary,
+              ),
+              textAlign: TextAlign.center,
+            ),
             const SizedBox(height: 10),
             Container(
               padding: const EdgeInsets.all(8),
@@ -84,6 +93,8 @@ class _CompassRatingSheetState extends State<CompassRatingSheet> {
               ),
             ),
             const SizedBox(height: 12),
+            const CompassEducation(),
+            const SizedBox(height: 8),
             CompassGrid(
               x: _x,
               y: _y,

@@ -22,6 +22,41 @@ func (q *Queries) CountUnreadNotifications(ctx context.Context, forPubkey string
 	return count, err
 }
 
+const getImpactDigestSnapshot = `-- name: GetImpactDigestSnapshot :many
+SELECT contribution_key, last_notified_count
+FROM impact_digest_snapshots
+WHERE for_pubkey = ?
+ORDER BY contribution_key
+`
+
+type GetImpactDigestSnapshotRow struct {
+	ContributionKey   string
+	LastNotifiedCount int64
+}
+
+func (q *Queries) GetImpactDigestSnapshot(ctx context.Context, forPubkey string) ([]GetImpactDigestSnapshotRow, error) {
+	rows, err := q.db.QueryContext(ctx, getImpactDigestSnapshot, forPubkey)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GetImpactDigestSnapshotRow{}
+	for rows.Next() {
+		var i GetImpactDigestSnapshotRow
+		if err := rows.Scan(&i.ContributionKey, &i.LastNotifiedCount); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listNotifications = `-- name: ListNotifications :many
 SELECT id, module, type, for_pubkey, payload, created_at, read_at
 FROM notifications
@@ -141,6 +176,24 @@ type MarkNotificationReadParams struct {
 // boring, correct shape instead.
 func (q *Queries) MarkNotificationRead(ctx context.Context, arg MarkNotificationReadParams) (sql.Result, error) {
 	return q.db.ExecContext(ctx, markNotificationRead, arg.ReadAt, arg.ID, arg.ForPubkey)
+}
+
+const saveImpactDigestSnapshot = `-- name: SaveImpactDigestSnapshot :exec
+INSERT INTO impact_digest_snapshots (for_pubkey, contribution_key, last_notified_count)
+VALUES (?, ?, ?)
+ON CONFLICT(for_pubkey, contribution_key) DO UPDATE SET
+    last_notified_count = excluded.last_notified_count
+`
+
+type SaveImpactDigestSnapshotParams struct {
+	ForPubkey         string
+	ContributionKey   string
+	LastNotifiedCount int64
+}
+
+func (q *Queries) SaveImpactDigestSnapshot(ctx context.Context, arg SaveImpactDigestSnapshotParams) error {
+	_, err := q.db.ExecContext(ctx, saveImpactDigestSnapshot, arg.ForPubkey, arg.ContributionKey, arg.LastNotifiedCount)
+	return err
 }
 
 const saveNotification = `-- name: SaveNotification :execresult

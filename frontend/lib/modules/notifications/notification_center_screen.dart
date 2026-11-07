@@ -530,6 +530,13 @@ _NotificationSpec _specFor(AppNotification n, AppLocalizations l10n) {
             : l10n.notificationsRepliesReady,
         null,
       );
+    case 'impact.adopted':
+      final count = (p['trustedAdopters'] as num?)?.toInt() ?? 0;
+      return _NotificationSpec(
+        Icons.groups_outlined,
+        l10n.notificationsImpactAdopted,
+        count > 0 ? l10n.notificationsImpactAdopters(count) : null,
+      );
     case 'action.failed':
       // Filed by the optimistic follow/unfollow rollback path
       // (ActionFailureNotifier): an engine command failed, the UI state

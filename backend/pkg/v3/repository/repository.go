@@ -339,7 +339,10 @@ type NoteRepository interface {
 	// ListMediaLabelsForHashes is the tag-feed's batched lookup: one query for
 	// every distinct hash on a page, rather than one read per attachment.
 	ListMediaLabelsForHashes(ctx context.Context, hashes []string) ([]MediaLabel, error)
-
+	// ListContributionAdoptions returns current post/person/media labels in
+	// exact contribution groups containing contributor. Trust is evaluated
+	// by the impact digest, never joined into this raw-label read.
+	ListContributionAdoptions(ctx context.Context, contributor string) ([]ContributionAdoption, error)
 	// --- Post wiki context (ticket 27) ---
 
 	// SavePostContext records attacher's current wiki-context reference
@@ -588,6 +591,18 @@ type MediaLabel struct {
 	Value         string `json:"value"`
 	Reason        string `json:"reason"`
 	CreatedAt     int64  `json:"createdAt"`
+}
+
+// ContributionAdoption is one current judgment in a group where the local
+// contributor has made the same judgment. Kind is post, person, or media.
+// The daily impact digest groups exact kind/target/namespace/value matches;
+// WikiRepository uses the same shape with Kind wiki and Value endorse.
+type ContributionAdoption struct {
+	Kind          string
+	TargetID      string
+	Namespace     string
+	Value         string
+	LabelerPubkey string
 }
 
 // WoTRepository persists Web-of-Trust evidence.
@@ -859,6 +874,12 @@ type NotificationRepository interface {
 	// MarkRead stamps read_at on the given ids (or every unread row for
 	// the recipient when ids is nil).
 	MarkRead(ctx context.Context, forPubkey string, ids []string) error
+	// ImpactDigestSnapshot returns contribution key -> last-notified trusted
+	// adopter count for one local identity. It is private node-local state.
+	ImpactDigestSnapshot(ctx context.Context, forPubkey string) (map[string]int, error)
+	// SaveImpactDigestSnapshot upserts the last-notified count for one
+	// contribution, so an unchanged daily recount stays silent.
+	SaveImpactDigestSnapshot(ctx context.Context, forPubkey, contributionKey string, count int) error
 }
 
 // PostReadRepository is the per-viewer read state the post feed filters
@@ -1419,6 +1440,10 @@ type WikiRepository interface {
 	// (revision, labeler) is enforced by the write path, so one row per
 	// verdict is already the current one.
 	ListEndorsementsByArticle(ctx context.Context, authorPubkey, dTag string, limit, offset int32) ([]WikiEndorsement, error)
+	// ListEndorsementAdoptions returns current endorsements on revisions the
+	// contributor also endorses. Debunks are a different verdict, not an
+	// adoption of the contributor's positive fix.
+	ListEndorsementAdoptions(ctx context.Context, contributor string) ([]ContributionAdoption, error)
 	// SaveResolution records resolver's currently honored revision of the
 	// article (authorPubkey, dTag) — the kind 8822 event's stored form
 	// (ADR 0034). Publish-on-change: the write only fires when the honored

@@ -825,7 +825,7 @@ generated from the same registry.
 | identity | yes | yes | yes | - | - | - |
 | media | yes | yes | yes | yes | yes | - |
 | moderation | yes | yes | yes | yes | - | - |
-| notification | yes | yes | yes | - | - | - |
+| notification | yes | yes | yes | - | yes | - |
 | post | yes | yes | yes | yes | yes | - |
 | profile | yes | yes | yes | yes | - | - |
 | rating | yes | yes | yes | yes | yes | - |

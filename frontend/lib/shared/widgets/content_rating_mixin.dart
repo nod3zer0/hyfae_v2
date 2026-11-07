@@ -15,6 +15,7 @@ import '../engine_provider.dart';
 import '../models/post.dart';
 import '../models/trust_compass_result.dart';
 import '../theme/app_theme.dart';
+import 'compass_education.dart';
 import 'compass_grid.dart';
 import 'compass_toggle_button.dart';
 import 'improve_sheet.dart';
@@ -85,7 +86,7 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     final AppLocalizations l10n = AppLocalizations.of(context);
 
     try {
-      await RatingService.rate(
+      final updatedTrust = await RatingService.rate(
         engine: ref.read(engineProvider),
         postId: ratingSubject.id,
         agreement: x,
@@ -121,7 +122,11 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
                 .notedLowRated(ratingSubject.tags);
           }
         }
-        showRatingNudges(weight: weight, agreement: x);
+        showRatingNudges(
+          weight: weight,
+          agreement: x,
+          updatedTags: updatedTrust.keys.toList(growable: false),
+        );
       }
     } catch (e) {
       if (mounted) {
@@ -138,15 +143,26 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   // Non-modal, dismissible nudges toward the two escalation paths this compass
   // rating maps onto — never a forced action, matching the rest of the app's
   // "manual, social escalation" stance.
-  void showRatingNudges({required double weight, required double agreement}) {
+  void showRatingNudges({
+    required double weight,
+    required double agreement,
+    List<String> updatedTags = const <String>[],
+  }) {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final bool lowQuality = weight < lowQualityThreshold;
     final bool disagree = agreement < 0;
+    final tags = updatedTags.where((tag) => tag.isNotEmpty).toList()..sort();
+    final String? causality = tags.isEmpty
+        ? null
+        : l10n.ratingTrustUpdated(
+            ratingSubject.author.nickname ?? ratingSubject.author.pubkey,
+            tags.map((tag) => '#$tag').join(', '),
+          );
 
     if (!lowQuality && !disagree) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(l10n.ratingConfirmed),
+          content: Text(causality ?? l10n.ratingConfirmed),
           duration: const Duration(seconds: 1),
         ),
       );
@@ -160,11 +176,14 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
           children: <Widget>[
             Expanded(
               child: Text(
-                lowQuality && disagree
-                    ? l10n.ratingNudgeLowQualityDisagree
-                    : lowQuality
-                    ? l10n.ratingNudgeLowQuality
-                    : l10n.ratingNudgeDisagree,
+                [
+                  if (causality != null) causality,
+                  lowQuality && disagree
+                      ? l10n.ratingNudgeLowQualityDisagree
+                      : lowQuality
+                      ? l10n.ratingNudgeLowQuality
+                      : l10n.ratingNudgeDisagree,
+                ].whereType<String>().join('\n'),
               ),
             ),
             if (lowQuality)
@@ -327,6 +346,8 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
                   onTap: () => setSheetState(() => showIntent = !showIntent),
                 ),
                 if (showIntent) ...[
+                  const SizedBox(height: HyfaeTokens.space2),
+                  const CompassEducation(),
                   const SizedBox(height: HyfaeTokens.space2),
                   CompassGrid(
                     x: intentX,

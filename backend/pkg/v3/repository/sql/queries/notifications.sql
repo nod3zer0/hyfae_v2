@@ -35,3 +35,15 @@ WHERE id = ? AND for_pubkey = ? AND read_at IS NULL;
 -- name: MarkAllNotificationsRead :execresult
 UPDATE notifications SET read_at = ?
 WHERE for_pubkey = ? AND read_at IS NULL;
+
+-- name: GetImpactDigestSnapshot :many
+SELECT contribution_key, last_notified_count
+FROM impact_digest_snapshots
+WHERE for_pubkey = ?
+ORDER BY contribution_key;
+
+-- name: SaveImpactDigestSnapshot :exec
+INSERT INTO impact_digest_snapshots (for_pubkey, contribution_key, last_notified_count)
+VALUES (?, ?, ?)
+ON CONFLICT(for_pubkey, contribution_key) DO UPDATE SET
+    last_notified_count = excluded.last_notified_count;

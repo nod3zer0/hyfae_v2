@@ -414,13 +414,46 @@
   "@rateThisContent": {
     "description": "Header of the two-axis compass rating sheet."
   },
+  "ratingHonesty": "This is your judgment for your feed. It is public on the network and feeds the trust your friends see.",
+  "@ratingHonesty": {
+    "description": "Plain public-rating explanation in the rating sheet; makes no anonymity claim."
+  },
+  "compassEducationAgreement": "Agreement: did they convince you?",
+  "@compassEducationAgreement": {
+    "description": "First-open education for the rating compass's horizontal agreement axis."
+  },
+  "compassEducationQuality": "Quality: was it well made?",
+  "@compassEducationQuality": {
+    "description": "First-open education for the rating compass's vertical quality axis."
+  },
+  "compassEducationDismiss": "Got it",
+  "@compassEducationDismiss": {
+    "description": "Dismisses the first-open rating compass education."
+  },
   "submitRating": "Submit Rating",
   "@submitRating": {
     "description": "Submit button of the compass rating sheet."
   },
   "ratingConfirmed": "Rated",
   "@ratingConfirmed": {
-    "description": "One-second snack-bar confirmation after a compass rating was stored, when no nudge applies."
+    "description": "One-second snack-bar confirmation after a compass rating was stored, when no nudge or tag-specific trust update applies."
+  },
+  "ratingTrustUpdated": "Updated your trust in {author} under {tags}",
+  "@ratingTrustUpdated": {
+    "description": "Post-rating causality confirmation. {author} is the rated author and {tags} is a localized display-ready comma-separated list of hashtags returned by rating.rate.",
+    "placeholders": {
+      "author": {"type": "String"},
+      "tags": {"type": "String"}
+    }
+  },
+  "notificationsImpactAdopted": "Your contribution was adopted",
+  "@notificationsImpactAdopted": {
+    "description": "Private local digest notification title when trusted people repeat the viewer's own contribution."
+  },
+  "notificationsImpactAdopters": "{count, plural, one{One person you trust made the same contribution} other{{count} people you trust made the same contribution}}",
+  "@notificationsImpactAdopters": {
+    "description": "Private impact digest count. Counts only people trusted by the viewer, never a public counter.",
+    "placeholders": {"count": {"type": "int"}}
   },
   "ratingNudgeLowQualityDisagree": "Low quality & disagree",
   "@ratingNudgeLowQualityDisagree": {

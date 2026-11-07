@@ -671,6 +671,17 @@ CREATE INDEX IF NOT EXISTS idx_notifications_unread
 -- composition root uses it for one-time migrations like the firehose
 -- purge marker; a dedicated column per flag on some existing table
 -- would imply a per-flag migration instead of a row.
+-- PRIVATE impact-digest memory (transparency-and-confidence ticket 03).
+-- One local row per exact contribution, not a public counter or a wire fact.
+-- Counts decrease after retractions without notifying; a later increase can
+-- then be reported again against the lowered baseline.
+CREATE TABLE IF NOT EXISTS impact_digest_snapshots (
+    for_pubkey          TEXT NOT NULL,
+    contribution_key    TEXT NOT NULL,
+    last_notified_count INTEGER NOT NULL,
+    PRIMARY KEY (for_pubkey, contribution_key)
+);
+
 CREATE TABLE IF NOT EXISTS settings (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL

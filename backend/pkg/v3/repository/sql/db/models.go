@@ -73,6 +73,12 @@ type FollowList struct {
 	UpdatedAt int64
 }
 
+type ImpactDigestSnapshot struct {
+	ForPubkey         string
+	ContributionKey   string
+	LastNotifiedCount int64
+}
+
 type MediaBlob struct {
 	Cid        string
 	Sha256     string

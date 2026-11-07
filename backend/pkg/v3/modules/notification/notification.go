@@ -14,6 +14,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"sync"
 	"time"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
@@ -26,9 +27,13 @@ func init() {
 
 // Notification is the module.
 type Notification struct {
-	self string
-	nots repository.NotificationRepository
-	now  func() time.Time
+	self     string
+	nots     repository.NotificationRepository
+	notes    repository.NoteRepository
+	wiki     repository.WikiRepository
+	wotStore repository.WoTRepository
+	now      func() time.Time
+	digestMu sync.Mutex
 }
 
 func (*Notification) HyfaeModule() module.ModuleInfo {
@@ -42,6 +47,7 @@ var (
 	_ module.Provisioner = (*Notification)(nil)
 	_ module.Validator   = (*Notification)(nil)
 	_ module.Handler     = (*Notification)(nil)
+	_ module.Worker      = (*Notification)(nil)
 )
 
 func (n *Notification) Provision(ctx module.Context) error {
@@ -50,8 +56,14 @@ func (n *Notification) Provision(ctx module.Context) error {
 		n.self = ctx.Identity.Pubkey()
 	}
 	n.nots = nil
+	n.notes = nil
+	n.wiki = nil
+	n.wotStore = nil
 	if ctx.Store != nil {
 		n.nots = ctx.Store.Notifications()
+		n.notes = ctx.Store.Notes()
+		n.wiki = ctx.Store.Wiki()
+		n.wotStore = ctx.Store.WoT()
 	}
 	n.now = ctx.Now
 	if n.now == nil {
@@ -130,6 +142,7 @@ func (n *Notification) Operations() []module.Operation {
 		module.Op("list", n.handleList),
 		module.Op("markRead", n.handleMarkRead),
 		module.Op("raise", n.handleRaise),
+		module.Op("refreshImpact", n.refreshImpact),
 	}
 }
 

@@ -92,6 +92,26 @@ func (r *sqlNotificationRepo) MarkRead(ctx context.Context, forPubkey string, id
 	return nil
 }
 
+func (r *sqlNotificationRepo) ImpactDigestSnapshot(ctx context.Context, forPubkey string) (map[string]int, error) {
+	rows, err := r.q.GetImpactDigestSnapshot(ctx, forPubkey)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]int, len(rows))
+	for _, row := range rows {
+		out[row.ContributionKey] = int(row.LastNotifiedCount)
+	}
+	return out, nil
+}
+
+func (r *sqlNotificationRepo) SaveImpactDigestSnapshot(ctx context.Context, forPubkey, contributionKey string, count int) error {
+	return r.q.SaveImpactDigestSnapshot(ctx, db.SaveImpactDigestSnapshotParams{
+		ForPubkey:         forPubkey,
+		ContributionKey:   contributionKey,
+		LastNotifiedCount: int64(count),
+	})
+}
+
 func notificationFromRow(row db.Notification) repository.StoredNotification {
 	readAt := int64(0)
 	if row.ReadAt.Valid {

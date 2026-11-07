@@ -30,6 +30,7 @@ import '../../profile/profile_service.dart';
 import 'tag_repair_sheet.dart';
 import '../../trust/trust_breakdown_sheet.dart';
 import '../../../shared/widgets/avatar_widget.dart';
+import '../../../shared/widgets/compass_education.dart';
 import '../../../shared/widgets/compass_grid.dart';
 import '../../../shared/widgets/content_rating_mixin.dart';
 import '../../../shared/widgets/context_list_widget.dart';
@@ -868,6 +869,8 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
             // Inline rating compass
             if (showCompass) ...<Widget>[
               const SizedBox(height: 12),
+              const CompassEducation(),
+              const SizedBox(height: HyfaeTokens.space2),
               Center(
                 child: CompassGrid(
                   x: compassX,

@@ -738,6 +738,57 @@ func (r *sqlNoteRepo) ListMediaLabelsForHashes(ctx context.Context, hashes []str
 	return out, rows.Err()
 }
 
+// ListContributionAdoptions reads three label stores in one ordinary SQL
+// statement. Each correlated subquery selects only exact contributions the
+// local user made, so no unrelated public labels become digest candidates.
+const listContributionAdoptionsSQL = `SELECT kind, target_id, namespace, value, labeler_pubkey
+FROM (
+    SELECT 'post' AS kind, l.post_id AS target_id, l.namespace, l.value, l.labeler_pubkey
+    FROM post_labels l
+    WHERE EXISTS (
+        SELECT 1 FROM post_labels own
+        WHERE own.post_id = l.post_id AND own.namespace = l.namespace
+          AND own.value = l.value AND own.labeler_pubkey = ?
+    )
+    UNION ALL
+    SELECT 'person', l.subject_pubkey, l.namespace, l.value, l.labeler_pubkey
+    FROM person_labels l
+    WHERE EXISTS (
+        SELECT 1 FROM person_labels own
+        WHERE own.subject_pubkey = l.subject_pubkey AND own.namespace = l.namespace
+          AND own.value = l.value AND own.labeler_pubkey = ?
+    )
+    UNION ALL
+    SELECT 'media', l.sha256, l.namespace, l.value, l.labeler_pubkey
+    FROM media_labels l
+    WHERE EXISTS (
+        SELECT 1 FROM media_labels own
+        WHERE own.sha256 = l.sha256 AND own.namespace = l.namespace
+          AND own.value = l.value AND own.labeler_pubkey = ?
+    )
+)
+ORDER BY kind, target_id, namespace, value, labeler_pubkey`
+
+func (r *sqlNoteRepo) ListContributionAdoptions(ctx context.Context, contributor string) ([]repository.ContributionAdoption, error) {
+	if contributor == "" {
+		return []repository.ContributionAdoption{}, nil
+	}
+	rows, err := r.pool.QueryContext(ctx, listContributionAdoptionsSQL, contributor, contributor, contributor)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]repository.ContributionAdoption, 0)
+	for rows.Next() {
+		var row repository.ContributionAdoption
+		if err := rows.Scan(&row.Kind, &row.TargetID, &row.Namespace, &row.Value, &row.LabelerPubkey); err != nil {
+			return nil, err
+		}
+		out = append(out, row)
+	}
+	return out, rows.Err()
+}
+
 // ─── mentions (shelf-mentions) ────────────────────────────────────────────────
 
 func (r *sqlNoteRepo) SaveMention(ctx context.Context, mentioningID, mentionedID string) error {

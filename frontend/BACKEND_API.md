@@ -708,6 +708,18 @@ _None._
 |---|---|
 | `id` | `string` |
 
+### notification.refreshImpact
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `raised` | `int` |
+
 ## post
 
 ### post.attachContext

@@ -1,7 +1,7 @@
 # 03: Rating confidence — honesty line, visible causality, impact digest
 
 Type: task
-Status: open
+Status: resolved 2026-11-07
 Blocked by: (none; the impact digest's adoption-detection rides
 public label events, which exist)
 
@@ -79,3 +79,48 @@ shape, no public counter, nothing farmable:
 - The similar-posts reward loop (backlog,
   `.scratch/similar-posts-ux/backlog.md`) — its moment rides the
   same causality visibility but is its own effort.
+
+## Resolution (2026-11-07)
+
+- The rating sheet has the EN+CS honesty line. The inline card and both
+  quote/reply compasses share the first-open education; its
+  `compass_education_seen` preference is written on opening, not only on
+  pressing the dismiss button. A preference failure still shows the help.
+- `RatingService.rate` preserves the real command result. The confirmation
+  uses the backend's `updatedTrust` keys (sorted and non-empty), rather than
+  inferring causality from the post card. Low-quality and disagreement
+  explanations and their actions remain appended to that line.
+- The local notification worker recounts on start and on a 24-hour ticker;
+  `notification.refreshImpact` offers the same pass on demand. Exact
+  kind/target/namespace/value groups cover current post, person and media
+  labels (community tags included); wiki groups are exact revision
+  endorsements. Debunks and near-miss labels are not adoptions.
+- A count is distinct adopters other than self with positive belief mass in
+  the local trust graph: `found && p > BaseRate * u` through
+  `GetOpinion("", adopter)`. Unknown/distrusted rings do not notify. Count
+  increases file one private `notification.impact.adopted` row through the
+  existing local persistence path; identical counts do not. The scoped
+  `impact_digest_snapshots` upsert also records decreases, without a
+  notification, so later increases use the real baseline.
+- No wire event, public counter, leaderboard or anonymous-rating mode was
+  added. API docs and the operation manifest were regenerated, as was sqlc;
+  the machine-checked architecture census records the notification worker.
+
+### Verification
+
+- Focused analyzer over the changed Dart files and the new test: no issues.
+- `flutter test test/confidence_pack_test.dart`: **5 tests passed**. These
+  cover the honesty line, backend-returned sorted tags, preserved low-quality
+  and disagreement nudges, absence on a genuinely fresh second education
+  open without dismissal, and the impact-digest notification row.
+- Design-doctrine and token-contrast suites were also run in the focused
+  verification; the full suite includes both and passed.
+- `go -C backend test -tags sqlite_fts5 ./pkg/v3/...`: **entire suite
+  passed**, including the two new digest integration tests and snapshot
+  identity/upsert test.
+- Full `flutter test`: **765 tests passed**, exit 0.
+- Browser/rendered visual review was unavailable. Contrast, responsive
+  behavior, overflow, target-size geometry and accessibility presentation
+  were not measured in a browser; token-only tests and widget tests are not
+  that review. A chronological 24-hour ticker passage was not separately
+  time-tested; the on-demand operation exercises the recount itself.

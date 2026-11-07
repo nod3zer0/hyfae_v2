@@ -8,6 +8,7 @@ import '../../shared/utils/npub.dart' as npub;
 import '../../shared/models/post.dart';
 import '../../shared/models/serializers/post_serializer.dart';
 import '../../shared/theme/app_theme.dart';
+import '../../shared/widgets/compass_education.dart';
 import '../../shared/widgets/compass_grid.dart';
 import '../../shared/widgets/compass_toggle_button.dart';
 import '../../shared/widgets/mention_backlinks_panel.dart';
@@ -469,7 +470,8 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
                               name: 'hidden-content-log',
                             ),
                             builder: (_) => const HiddenContentLogScreen(
-                              initialSection: HiddenContentLogSection.blockedTags,
+                              initialSection:
+                                  HiddenContentLogSection.blockedTags,
                             ),
                           ),
                         ),
@@ -802,6 +804,8 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
                     ],
                   ),
                   const SizedBox(height: 4),
+                  const CompassEducation(),
+                  const SizedBox(height: HyfaeTokens.space2),
                   CompassGrid(
                     x: _intentX,
                     y: _intentY,
