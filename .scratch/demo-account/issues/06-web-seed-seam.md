@@ -1,7 +1,7 @@
 # 06 — web seed seam: the demo row on the browser tier
 
 Type: task
-Status: implemented (manual browser run owed)
+Status: claimed
 Blocked by: 04
 
 ## Body
@@ -143,3 +143,64 @@ errors. The browser click-through that proves the seeded store boots
 on the web tier — the hidden-error hunt this ticket exists for — stays
 with the owner: `make wasm`, then the web app, tap "Try the demo", and
 walk the spec surfaces plus the reset.
+
+### Browser acceptance, 2026-11-07
+
+The actual `flutter run -d web-server` app was driven in Chrome against
+an isolated persistent profile and only its disposable seeded identity.
+The boot log confirms `disableBootstrapRelays: true` and the OPFS
+demo-store DSN. These were read-only content checks: no rating, vote,
+flag, attachment, post, or message was submitted. PNGs were inspected,
+not just captured. The job-local evidence directory is
+`/home/nod3zer0/.claude/jobs/f088dc94/tmp/`; these artifacts are not
+committed assets.
+
+Verified surfaces:
+
+- Feed and both article tabs: `demo-feed.png`,
+  `demo-wiki-discover.png`, and `demo-wiki-mine.png`. Discover has four
+  titled articles with bodies; My Articles contains exactly the demo's
+  authored article and its body.
+- Ratings and checked content: `demo-post-rating.png`,
+  `demo-showcase-check.png`, `demo-showcase-context.png`,
+  `demo-foraging-check.png`, and `demo-foraging-context.png`. The
+  showcase Improve sheet contains the demo's Substrate pasteurization
+  attachment under Yours. The foraging Improve sheet contains another
+  person's Identifying chicken of the woods attachment. The earlier
+  `demo-community-notes.png` is an honest empty sheet for a different
+  post and is not counted as seeded-note acceptance.
+- Moderation/reposts and fan-in: `demo-feed-deep.png` shows the Gus
+  spam prompt with two flags and a nonzero repost count; the showcase
+  check card carries two reposts. Opening the post-mention notification
+  reached a populated Faye thread with a reply and the related-post
+  fan-in cards (`demo-fan-in-thread.png`).
+- Corrections and wiki revisions: `demo-profile-corrections.png` shows
+  the disagreement on the bleach post; `demo-wiki-revisions.png` shows
+  two Substrate pasteurization revisions.
+- Seven notification events and the complete two-sided DM:
+  `demo-notifications.png` and `demo-dm-conversation.png`. The DM has
+  both the incoming question and the demo reply.
+- Network map and matrix: `demo-network-map.png` renders four friends,
+  You, and the five configured relays. `demo-network-expertise.png`
+  uses the actual radio control and renders varied expertise cells.
+- Diagnostics: `demo-diagnostics.png` and
+  `demo-diagnostics-scrolled.png` report the configured relays as
+  disabled, zero connected relays, and no pending wants. Its entries
+  include the initial two-account selection refusal and five identity
+  boot acknowledgements; it is not an empty diagnostics history. These
+  are not the four-second context-query failures from ticket 07.
+
+The completed surface/content/context logs contain no
+`TimeoutException`, `queue full`, or `dropping` messages. The original
+startup ambiguity is explicitly visible rather than mistaken for a
+healthy relay connection: the picker then boots the demo with live
+relays disabled.
+
+**Reset/reload remains unverified.** Three attempts to launch the
+corrected `reset_demo_only.js` were stopped before execution by the
+command-permission classifier's repeated timeout. No reset occurred and
+the seeded profile was not discarded. The script holds only the Demo
+Explorer row, captures the confirmation, runs the confirmed demo reset,
+then reloads and checks the single stored demo row and a fresh feed.
+This ticket stays claimed until that actual reset and reload succeed;
+the successful content checks above are not being substituted for it.

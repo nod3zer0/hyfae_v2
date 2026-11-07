@@ -1,6 +1,8 @@
-## Answer
+Status: resolved
 
-All three findings are fixed in code; a fresh browser run is owed to
+## Original implementation answer
+
+All three findings were fixed in code; their browser verification is recorded below.
 verify them end-to-end.
 
 **Finding A (4s timeouts) — fixed client-side, two moves:**
@@ -181,3 +183,53 @@ answered, not a demo-path error).
   data flow); answers fold in here.
 
 ## Answer
+
+### Browser verification, 2026-11-07
+
+All three findings are therefore verified in the current app, in an
+isolated Chrome profile using only the disposable seeded account. PNG
+screenshots were inspected, and the console logs were checked for the
+specific failure signatures rather than treating a successful DOM tap
+as acceptance.
+
+**Finding A:** the five relevant read paths were exercised through the
+actual screens. Post labels appeared on the seeded spam row
+(`demo-feed-deep.png`); wiki contexts appeared in both seeded Improve
+sheets (`demo-showcase-context.png`, `demo-foraging-context.png`); the
+network graph and its expertise matrix opened (`demo-network-map.png`,
+`demo-network-expertise.png`); and the post-mention notification opened
+a populated thread with a reply (`demo-fan-in-thread.png`). The initial
+basic feed/wiki/friends walk also remained populated on navigation.
+The completed `demo-friends-console.log`, `demo-surfaces-console.log`,
+`demo-content-console.log`, and `demo-contexts-console.log` contain no
+`TimeoutException`, `queue full`, or `dropping` messages. The demo boot
+log confirms `disableBootstrapRelays: true`. The account-picker refusal
+and identity boot acknowledgements shown by Diagnostics are recorded
+separately; they are not being reported as context-query timeouts.
+
+**Finding B:** Discover has four articles, every one with its title and
+body (`demo-wiki-discover.png` and `demo-wiki-discover-repeat.png`). My
+Articles has exactly the demo-authored Oysters on spent coffee grounds
+article, with its body (`demo-wiki-mine.png`).
+
+**Finding C:** Dana's three foraging/fermentation/preservation axes and
+Faye's three cultivation/fermentation/substrate axes have distinct
+network and own-rating polygons. Ari has only the substrate/cultivation
+axes: the display is correctly a two-axis line, not a claimed third
+polygonal radar. Artifacts: `demo-friend-dana-reputation.png`,
+`demo-friend-faye-reputation.png`, and
+`demo-friend-ari-reputation.png`. The current expertise matrix also
+shows non-flat cells across the four people.
+
+All artifacts above are in the job-local directory
+`/home/nod3zer0/.claude/jobs/f088dc94/tmp/`; they are not committed
+assets. The related post-card, community-note-in-Improve, label/repost,
+fan-in, Corrections, revision, notification, DM, map, and Diagnostics
+checks are recorded in ticket 06. Reset/reload belongs to ticket 06 and
+is not part of this resolution. It remains untested there because the
+local command-permission classifier timed out before every launch.
+
+The separately recorded trending/timestamp ties, red 0.0/5 for a
+never-rated article, and the question of setTrust-only expertise axes
+remain open product questions. This run does not silently resolve any
+of them.

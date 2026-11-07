@@ -78,3 +78,15 @@ One-tap seeded showcase account. Spec: `spec.md`.
   Known edge, recorded: bridge shutdown orphans the booted worker, so
   an in-page logout-then-reset can hit OPFS handle exclusivity
   (ordinary seed failure; a reload clears it).
+- 2026-11-07: [ticket 07 resolved](issues/07-web-run-findings.md) by
+  real Chrome verification. No context-query stalls or event drops;
+  Discover shows four populated articles and My Articles the demo's
+  own article; Dana/Faye have non-flat multi-axis profiles, and Ari's
+  two-axis line is recorded accurately.
+- 2026-11-07: [ticket 06 browser checks recorded](issues/06-web-seed-seam.md):
+  seeded feed/check cards, both Improve sheets, labels/reposts, fan-in,
+  Corrections, wiki revisions, notifications, both DMs, map/matrix,
+  and populated Diagnostics all inspected in actual screenshots.
+  Reset/reload remains unverified after three pre-execution command
+  permission timeouts; the ticket stays claimed rather than calling
+  the content walk a completed reset acceptance.
