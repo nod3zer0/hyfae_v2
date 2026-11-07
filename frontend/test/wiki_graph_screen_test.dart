@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/modules/wiki/wiki_article_screen.dart';
 import 'package:frontend/modules/wiki/wiki_graph_screen.dart';
 import 'package:frontend/modules/wiki/wiki_providers.dart';
+import 'package:frontend/modules/wiki/wiki_revision_screen.dart';
 
 import 'localized_app_harness.dart';
 
@@ -46,18 +47,16 @@ void main() {
     await pumpLocalizedApp(
       tester,
       WikiGraphScreen(
-        article: WikiArticleRef(
-          authorPubkey: author,
-          dTag: 'mycology-101',
-        ),
+        article: WikiArticleRef(authorPubkey: author, dTag: 'mycology-101'),
       ),
       responses: responses(),
     );
     await tester.pumpAndSettle();
   }
 
-  testWidgets('a same-d-tag fork renders as its own node, not a self-loop',
-      (WidgetTester tester) async {
+  testWidgets('a same-d-tag fork renders as its own node, not a self-loop', (
+    WidgetTester tester,
+  ) async {
     await pumpGraph(tester);
 
     // The center keeps its own label; the fork's label does not
@@ -69,8 +68,9 @@ void main() {
     expect(find.text('linked-page'), findsOneWidget);
   });
 
-  testWidgets('tapping a backlink node opens that article directly',
-      (WidgetTester tester) async {
+  testWidgets('tapping a backlink node opens that article directly', (
+    WidgetTester tester,
+  ) async {
     await pumpGraph(tester);
 
     await tester.tap(find.text('A fork under the same d-tag'));
@@ -79,5 +79,72 @@ void main() {
     // WikiArticleScreen for the fork's author/dTag — not the d-tag
     // search screen a link (authorless) node opens.
     expect(find.byType(WikiArticleScreen), findsOneWidget);
+  });
+
+  testWidgets('the DAG continuation button fetches and appends the next page', (
+    WidgetTester tester,
+  ) async {
+    final article = WikiArticleRef(authorPubkey: author, dTag: 'mycology-101');
+    Map<String, Object?> dagNode(String id, {int createdAt = 1770000000}) =>
+        <String, Object?>{
+          'revision': <String, Object?>{
+            'id': id,
+            'dTag': 'mycology-101',
+            'title': id,
+            'content': id,
+            'authorPubkey': author,
+            'createdAt': createdAt,
+          },
+          'wotScore': 0,
+          'endorseCount': 0,
+          'debunkCount': 0,
+        };
+    final offsets = <int>[];
+    final pagedResponses = <String, Map<String, Object?>>{
+      'wiki.listRevisions': responses()['wiki.listRevisions']!,
+      'wiki.dag': <String, Object?>{
+        'nodes': <Object?>[dagNode('rev-new')],
+        'edges': <Object?>[],
+        'resolutions': <Object?>[],
+        'revisionCount': 1,
+        'forkCount': 0,
+        'hasMoreRevisions': true,
+      },
+    };
+    await pumpLocalizedApp(
+      tester,
+      WikiRevisionScreen(article: article),
+      responses: pagedResponses,
+      onSend: (request) {
+        if (request.operation != 'dag') return;
+        final offset = request.payload['revisionOffset'] as int? ?? 0;
+        offsets.add(offset);
+        if (offset == 1) {
+          pagedResponses['wiki.dag'] = <String, Object?>{
+            'nodes': <Object?>[dagNode('rev-old', createdAt: 1769999999)],
+            'edges': <Object?>[
+              <String, Object?>{
+                'from': 'rev-old',
+                'to': 'rev-new',
+                'kind': 'revision',
+              },
+            ],
+            'resolutions': <Object?>[],
+            'revisionCount': 1,
+            'forkCount': 0,
+            'hasMoreRevisions': false,
+          };
+        }
+      },
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Load more'), findsOneWidget);
+    await tester.tap(find.text('Load more'));
+    await tester.pumpAndSettle();
+
+    expect(offsets, <int>[0, 1]);
+    expect(find.text('Load more'), findsNothing);
+    expect(find.text('2 revisions for mycology-101'), findsOneWidget);
   });
 }

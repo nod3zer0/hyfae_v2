@@ -334,6 +334,8 @@ type GetResponse struct {
 type ListRevisionsRequest struct {
 	AuthorPubkey string `json:"authorPubkey"`
 	DTag         string `json:"dTag"`
+	Limit        int32  `json:"limit"`
+	Offset       int32  `json:"offset"`
 }
 
 // ListRevisionsResponse carries every revision of the article, oldest
@@ -341,6 +343,7 @@ type ListRevisionsRequest struct {
 // (ADR 0016) — this module does not designate one.
 type ListRevisionsResponse struct {
 	Revisions []repository.WikiRevision `json:"revisions"`
+	HasMore   bool                      `json:"hasMore"`
 }
 
 // FeedRequest asks for the tag feed of wiki revisions carrying Tag.
@@ -373,15 +376,18 @@ type ProposeMergeResponse struct {
 	Published    bool                        `json:"published"`
 }
 
-// ListMergeRequestsRequest asks for every merge request targeting the
+// ListMergeRequestsRequest asks for one page of merge requests targeting the
 // article identified by (TargetAuthorPubkey, TargetDTag).
 type ListMergeRequestsRequest struct {
 	TargetAuthorPubkey string `json:"targetAuthorPubkey"`
 	TargetDTag         string `json:"targetDTag"`
+	Limit              int32  `json:"limit"`
+	Offset             int32  `json:"offset"`
 }
 
 type ListMergeRequestsResponse struct {
 	MergeRequests []repository.WikiMergeRequest `json:"mergeRequests"`
+	HasMore       bool                          `json:"hasMore"`
 }
 
 // RespondMergeRequest accepts or rejects a merge request — as the merge
@@ -430,7 +436,11 @@ type RespondMergeResponse struct {
 // targeting any of the caller's own articles (incoming) plus proposals
 // the caller sent to others (outgoing), one response rendering both
 // directions of the same screen.
-type MergeInboxRequest struct{}
+type MergeInboxRequest struct {
+	Limit          int32 `json:"limit"`
+	IncomingOffset int32 `json:"incomingOffset"`
+	OutgoingOffset int32 `json:"outgoingOffset"`
+}
 
 // MergeInboxEntry is one inbox row: the merge request itself, the base
 // and proposed revisions' contents (what a diff view renders), and the
@@ -445,8 +455,10 @@ type MergeInboxEntry struct {
 }
 
 type MergeInboxResponse struct {
-	Incoming []MergeInboxEntry `json:"incoming"`
-	Outgoing []MergeInboxEntry `json:"outgoing"`
+	Incoming        []MergeInboxEntry `json:"incoming"`
+	Outgoing        []MergeInboxEntry `json:"outgoing"`
+	IncomingHasMore bool              `json:"incomingHasMore"`
+	OutgoingHasMore bool              `json:"outgoingHasMore"`
 }
 
 // SeedFromPostRequest asks for a draft article seeded from a post: the
@@ -623,8 +635,12 @@ type BacklinksResponse struct {
 // descendant, with per-revision endorsement counts and per-author WoT
 // scores.
 type DagRequest struct {
-	AuthorPubkey string `json:"authorPubkey"`
-	DTag         string `json:"dTag"`
+	AuthorPubkey     string `json:"authorPubkey"`
+	DTag             string `json:"dTag"`
+	Limit            int32  `json:"limit"`
+	RevisionOffset   int32  `json:"revisionOffset"`
+	ForkOffset       int32  `json:"forkOffset"`
+	ResolutionOffset int32  `json:"resolutionOffset"`
 }
 
 // DagNode is one revision in the DAG page, carrying its curation
@@ -661,6 +677,13 @@ type DagResolution struct {
 type DagResponse struct {
 	Nodes []DagNode `json:"nodes"`
 	Edges []DagEdge `json:"edges"`
+	// Each DAG source has its own offset: a page never silently cuts off
+	// either the article's history, its forks, or the resolutions overlay.
+	HasMoreRevisions   bool `json:"hasMoreRevisions"`
+	HasMoreForks       bool `json:"hasMoreForks"`
+	HasMoreResolutions bool `json:"hasMoreResolutions"`
+	RevisionCount      int  `json:"revisionCount"`
+	ForkCount          int  `json:"forkCount"`
 	// Resolutions lists every resolver's currently honored revision for
 	// the article, most recently resolved first. A resolution for a
 	// revision this node doesn't hold still lists — the row is stored
@@ -851,7 +874,19 @@ func (w *Wiki) handleGet(ctx context.Context, req GetRequest) (GetResponse, erro
 }
 
 func (w *Wiki) handleListRevisions(ctx context.Context, req ListRevisionsRequest) (ListRevisionsResponse, error) {
-	revs, err := w.wiki.ListRevisions(ctx, req.AuthorPubkey, req.DTag)
+	limit, offset := normalizeWikiPage(req.Limit, req.Offset)
+	readPage := func() ([]repository.WikiRevision, bool, error) {
+		rows, err := w.wiki.ListRevisions(ctx, req.AuthorPubkey, req.DTag, limit+1, offset)
+		if err != nil {
+			return nil, false, err
+		}
+		page, hasMore := trimWikiPage(rows, limit)
+		// SQL pages newest-first so the first page is useful to a reader;
+		// retain the operation's established oldest-first order within it.
+		reverseWikiRevisions(page)
+		return page, hasMore, nil
+	}
+	revs, hasMore, err := readPage()
 	if err != nil {
 		return ListRevisionsResponse{}, err
 	}
@@ -864,14 +899,14 @@ func (w *Wiki) handleListRevisions(ctx context.Context, req ListRevisionsRequest
 	// fan-in degrades to the local answer), ingest through
 	// revisionFromEvent so a fetched revision is bit-identical to a
 	// subscribed one, re-read after the fetch.
-	if len(revs) == 0 && w.conn != nil && req.AuthorPubkey != "" && req.DTag != "" {
+	if len(revs) == 0 && offset == 0 && w.conn != nil && req.AuthorPubkey != "" && req.DTag != "" {
 		if w.widenThinArticle(ctx, req.AuthorPubkey, req.DTag) {
-			if revs, err = w.wiki.ListRevisions(ctx, req.AuthorPubkey, req.DTag); err != nil {
+			if revs, hasMore, err = readPage(); err != nil {
 				return ListRevisionsResponse{}, err
 			}
 		}
 	}
-	return ListRevisionsResponse{Revisions: revs}, nil
+	return ListRevisionsResponse{Revisions: revs, HasMore: hasMore}, nil
 }
 
 // widenThinArticle asks the network for one article's revisions by
@@ -969,11 +1004,13 @@ func (w *Wiki) handleProposeMerge(ctx context.Context, req ProposeMergeRequest) 
 }
 
 func (w *Wiki) handleListMergeRequests(ctx context.Context, req ListMergeRequestsRequest) (ListMergeRequestsResponse, error) {
-	mrs, err := w.wiki.ListMergeRequests(ctx, req.TargetAuthorPubkey, req.TargetDTag)
+	limit, offset := normalizeWikiPage(req.Limit, req.Offset)
+	rows, err := w.wiki.ListMergeRequests(ctx, req.TargetAuthorPubkey, req.TargetDTag, limit+1, offset)
 	if err != nil {
 		return ListMergeRequestsResponse{}, err
 	}
-	return ListMergeRequestsResponse{MergeRequests: mrs}, nil
+	mrs, hasMore := trimWikiPage(rows, limit)
+	return ListMergeRequestsResponse{MergeRequests: mrs, HasMore: hasMore}, nil
 }
 
 func (w *Wiki) handleSearch(ctx context.Context, req SearchRequest) (SearchResponse, error) {
@@ -1318,16 +1355,18 @@ func (w *Wiki) handleBacklinks(ctx context.Context, req BacklinksRequest) (Backl
 	return BacklinksResponse{Backlinks: links}, nil
 }
 
-// handleDag assembles the article's full revision DAG: its own
-// revisions plus every fork descendant, each node carrying the current
+// handleDag assembles one page of the article's revision DAG: its own
+// revisions plus fork descendants, each node carrying the current
 // endorsement tallies and this node's overall WoT score for its author,
 // and edges carrying the fork lineage plus the implicit per-author
 // revision chains (an edit of one's own article has no lineage tag —
 // without an inferred edge, every such revision would be an isolated
 // node and the author's own history would disappear from the graph).
 //
-// Both node sets come back ordered oldest-first, so the implicit
-// revision chain is a single forward pass. wotScore is computed from a
+// Each page is oldest-first internally, so the implicit revision chain is a
+// single forward pass. A continuation also emits the connector into the
+// preceding page, keeping the chain whole when a client appends pages.
+// wotScore is computed from a
 // freshly rehydrated engine per call, the topic module's per-read rule:
 // a trust change takes effect on the next dag call without any
 // invalidation plumbing.
@@ -1335,14 +1374,21 @@ func (w *Wiki) handleDag(ctx context.Context, req DagRequest) (DagResponse, erro
 	if req.AuthorPubkey == "" || req.DTag == "" {
 		return DagResponse{}, fmt.Errorf("wiki: authorPubkey and dTag are both required")
 	}
-	revisions, err := w.wiki.ListRevisions(ctx, req.AuthorPubkey, req.DTag)
+	limit, revisionOffset := normalizeWikiPage(req.Limit, req.RevisionOffset)
+	_, forkOffset := normalizeWikiPage(req.Limit, req.ForkOffset)
+	_, resolutionOffset := normalizeWikiPage(req.Limit, req.ResolutionOffset)
+	revisionRows, err := w.wiki.ListRevisions(ctx, req.AuthorPubkey, req.DTag, limit+1, revisionOffset)
 	if err != nil {
 		return DagResponse{}, err
 	}
-	forks, err := w.wiki.ForkDescendants(ctx, req.AuthorPubkey, req.DTag)
+	revisions, hasMoreRevisions := trimWikiPage(revisionRows, limit)
+	reverseWikiRevisions(revisions)
+	forkRows, err := w.wiki.ForkDescendants(ctx, req.AuthorPubkey, req.DTag, limit+1, forkOffset)
 	if err != nil {
 		return DagResponse{}, err
 	}
+	forks, hasMoreForks := trimWikiPage(forkRows, limit)
+	reverseWikiRevisions(forks)
 
 	// wot.Rehydrate on every call is the topic module's own cold-path
 	// shape: the DAG page is a bounded read, and re-reading the persisted
@@ -1403,15 +1449,30 @@ func (w *Wiki) handleDag(ctx context.Context, req DagRequest) (DagResponse, erro
 			return DagResponse{}, err
 		}
 	}
+	if revisionOffset > 0 && len(revisions) > 0 {
+		// The newest row in this older page immediately precedes the oldest
+		// row in the already-loaded newer page. Emit that cross-page edge
+		// without adding the boundary node a second time.
+		boundaryRows, err := w.wiki.ListRevisions(ctx, req.AuthorPubkey, req.DTag, 1, revisionOffset-1)
+		if err != nil {
+			return DagResponse{}, err
+		}
+		if len(boundaryRows) == 1 && boundaryRows[0].ForkOf == "" {
+			if previous, ok := lastByAuthor[boundaryRows[0].AuthorPubkey]; ok {
+				edges = append(edges, DagEdge{From: previous, To: boundaryRows[0].ID, Kind: "revision"})
+			}
+		}
+	}
 	for _, rev := range forks {
 		if err := addNode(rev); err != nil {
 			return DagResponse{}, err
 		}
 	}
-	resolutions, err := w.wiki.ListResolutionsByArticle(ctx, req.AuthorPubkey, req.DTag)
+	resolutionRows, err := w.wiki.ListResolutionsByArticle(ctx, req.AuthorPubkey, req.DTag, limit+1, resolutionOffset)
 	if err != nil {
 		return DagResponse{}, err
 	}
+	resolutions, hasMoreResolutions := trimWikiPage(resolutionRows, limit)
 	dagRes := make([]DagResolution, 0, len(resolutions))
 	for _, res := range resolutions {
 		dagRes = append(dagRes, DagResolution{
@@ -1420,7 +1481,12 @@ func (w *Wiki) handleDag(ctx context.Context, req DagRequest) (DagResponse, erro
 			ResolvedAt:     res.ResolvedAt,
 		})
 	}
-	return DagResponse{Nodes: nodes, Edges: edges, Resolutions: dagRes}, nil
+	return DagResponse{
+		Nodes: nodes, Edges: edges, Resolutions: dagRes,
+		HasMoreRevisions: hasMoreRevisions, HasMoreForks: hasMoreForks,
+		HasMoreResolutions: hasMoreResolutions,
+		RevisionCount:      len(revisions), ForkCount: len(forks),
+	}, nil
 }
 
 // handleAcceptVersion records the reader's own preference for one
@@ -1498,14 +1564,14 @@ func (w *Wiki) handleResolveCurrent(ctx context.Context, req ResolveCurrentReque
 	if req.AuthorPubkey == "" || req.DTag == "" {
 		return ResolveCurrentResponse{}, fmt.Errorf("wiki: authorPubkey and dTag are both required")
 	}
-	revisions, err := w.wiki.ListRevisions(ctx, req.AuthorPubkey, req.DTag)
+	revisions, err := readAllRevisions(ctx, w.wiki, req.AuthorPubkey, req.DTag)
 	if err != nil {
 		return ResolveCurrentResponse{}, err
 	}
 	if len(revisions) == 0 {
 		return ResolveCurrentResponse{}, fmt.Errorf("wiki: no revisions held for article %s/%s", req.AuthorPubkey, req.DTag)
 	}
-	endorsements, err := w.wiki.ListEndorsementsByArticle(ctx, req.AuthorPubkey, req.DTag)
+	endorsements, err := readAllEndorsements(ctx, w.wiki, req.AuthorPubkey, req.DTag)
 	if err != nil {
 		return ResolveCurrentResponse{}, err
 	}
@@ -1537,8 +1603,8 @@ func (w *Wiki) handleResolveCurrent(ctx context.Context, req ResolveCurrentReque
 		evidence[e.RevisionID] = evidence[e.RevisionID].Add(wot.DiscountOpinion(b, 1-b-u, u, unit))
 	}
 
-	// Candidates in newest-first order (ListRevisions is oldest-first),
-	// so a strict-> argmax keeps the newer revision on ties.
+	// readAllRevisions returns globally oldest-first history; walking backward
+	// gives newest-first candidates, so a strict-> argmax keeps newer ties.
 	var cands []resolvedCandidate
 	for i := len(revisions) - 1; i >= 0; i-- {
 		if ev := evidence[revisions[i].ID]; ev.Mass() > 0 {
@@ -1811,15 +1877,19 @@ func (w *Wiki) publishAdoptedRevision(ctx context.Context, proposed repository.W
 // responded, else their stored verdict. Only the target author's
 // response counts; any other responder's kind:8824 is stored but never
 // surfaces here.
-func (w *Wiki) handleMergeInbox(ctx context.Context, _ MergeInboxRequest) (MergeInboxResponse, error) {
-	incomingReqs, err := w.wiki.ListMergeRequestsTargetingAuthor(ctx, w.self)
+func (w *Wiki) handleMergeInbox(ctx context.Context, req MergeInboxRequest) (MergeInboxResponse, error) {
+	limit, incomingOffset := normalizeWikiPage(req.Limit, req.IncomingOffset)
+	_, outgoingOffset := normalizeWikiPage(req.Limit, req.OutgoingOffset)
+	incomingRows, err := w.wiki.ListMergeRequestsTargetingAuthor(ctx, w.self, limit+1, incomingOffset)
 	if err != nil {
 		return MergeInboxResponse{}, err
 	}
-	outgoingReqs, err := w.wiki.ListMergeRequestsByProposer(ctx, w.self)
+	incomingReqs, incomingHasMore := trimWikiPage(incomingRows, limit)
+	outgoingRows, err := w.wiki.ListMergeRequestsByProposer(ctx, w.self, limit+1, outgoingOffset)
 	if err != nil {
 		return MergeInboxResponse{}, err
 	}
+	outgoingReqs, outgoingHasMore := trimWikiPage(outgoingRows, limit)
 
 	buildEntry := func(mr repository.WikiMergeRequest) (MergeInboxEntry, error) {
 		entry := MergeInboxEntry{MergeRequest: mr, Verdict: "pending"}
@@ -1860,7 +1930,10 @@ func (w *Wiki) handleMergeInbox(ctx context.Context, _ MergeInboxRequest) (Merge
 		}
 		outgoing = append(outgoing, entry)
 	}
-	return MergeInboxResponse{Incoming: incoming, Outgoing: outgoing}, nil
+	return MergeInboxResponse{
+		Incoming: incoming, Outgoing: outgoing,
+		IncomingHasMore: incomingHasMore, OutgoingHasMore: outgoingHasMore,
+	}, nil
 }
 
 // handleSeedFromPost is a read, not a write: it hands the editor the
@@ -2260,7 +2333,7 @@ func validateMergeLineage(ctx context.Context, wiki repository.WikiRepository, t
 		return fmt.Errorf("%w: %q", errMergeProposedNotProposersOwn, proposedRevisionID)
 	}
 
-	lineage, err := wiki.ListRevisions(ctx, proposed.AuthorPubkey, proposed.DTag)
+	lineage, err := readAllRevisions(ctx, wiki, proposed.AuthorPubkey, proposed.DTag)
 	if err != nil {
 		return err
 	}

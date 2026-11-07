@@ -165,7 +165,7 @@ func TestWiki_OldRevisionRemainsReadableAfterANewerOneExists(t *testing.T) {
 	}
 }
 
-func TestWiki_ListRevisionsReturnsEveryRevisionOfAnArticleOldestFirst(t *testing.T) {
+func TestWiki_ListRevisionsReturnsArticlePageNewestFirst(t *testing.T) {
 	store := openTestStore(t)
 	ctx := context.Background()
 
@@ -181,18 +181,18 @@ func TestWiki_ListRevisionsReturnsEveryRevisionOfAnArticleOldestFirst(t *testing
 		t.Fatalf("Save (bob-v1): %v", err)
 	}
 
-	got, err := store.Wiki().ListRevisions(ctx, "alice", "golang-basics")
+	got, err := store.Wiki().ListRevisions(ctx, "alice", "golang-basics", 100, 0)
 	if err != nil {
 		t.Fatalf("ListRevisions: %v", err)
 	}
-	if len(got) != 2 || got[0].ID != "v1" || got[1].ID != "v2" {
-		t.Fatalf("ListRevisions = %+v, want [v1 v2] oldest first, excluding bob's separate article", got)
+	if len(got) != 2 || got[0].ID != "v2" || got[1].ID != "v1" {
+		t.Fatalf("ListRevisions = %+v, want [v2 v1] newest first, excluding bob's separate article", got)
 	}
 }
 
 func TestWiki_ListRevisionsOnUnknownArticleReturnsEmpty(t *testing.T) {
 	store := openTestStore(t)
-	got, err := store.Wiki().ListRevisions(context.Background(), "nobody", "nothing")
+	got, err := store.Wiki().ListRevisions(context.Background(), "nobody", "nothing", 100, 0)
 	if err != nil {
 		t.Fatalf("ListRevisions: %v", err)
 	}
@@ -267,7 +267,7 @@ func TestWiki_SaveThenListMergeRequestsRoundTrips(t *testing.T) {
 		t.Fatalf("SaveMergeRequest: %v", err)
 	}
 
-	got, err := store.Wiki().ListMergeRequests(ctx, "alice", "golang-basics")
+	got, err := store.Wiki().ListMergeRequests(ctx, "alice", "golang-basics", 100, 0)
 	if err != nil {
 		t.Fatalf("ListMergeRequests: %v", err)
 	}
@@ -278,7 +278,7 @@ func TestWiki_SaveThenListMergeRequestsRoundTrips(t *testing.T) {
 
 func TestWiki_ListMergeRequestsOnUnknownArticleReturnsEmpty(t *testing.T) {
 	store := openTestStore(t)
-	got, err := store.Wiki().ListMergeRequests(context.Background(), "nobody", "nothing")
+	got, err := store.Wiki().ListMergeRequests(context.Background(), "nobody", "nothing", 100, 0)
 	if err != nil {
 		t.Fatalf("ListMergeRequests: %v", err)
 	}
@@ -745,7 +745,7 @@ func TestWiki_MergeRequestInboxHalves(t *testing.T) {
 		}
 	}
 
-	incoming, err := store.Wiki().ListMergeRequestsTargetingAuthor(ctx, "alice")
+	incoming, err := store.Wiki().ListMergeRequestsTargetingAuthor(ctx, "alice", 100, 0)
 	if err != nil {
 		t.Fatalf("ListMergeRequestsTargetingAuthor: %v", err)
 	}
@@ -753,7 +753,7 @@ func TestWiki_MergeRequestInboxHalves(t *testing.T) {
 		t.Fatalf("alice's incoming = %+v, want [mr-3 mr-1] newest first", incoming)
 	}
 
-	outgoing, err := store.Wiki().ListMergeRequestsByProposer(ctx, "bob")
+	outgoing, err := store.Wiki().ListMergeRequestsByProposer(ctx, "bob", 100, 0)
 	if err != nil {
 		t.Fatalf("ListMergeRequestsByProposer: %v", err)
 	}
@@ -973,7 +973,7 @@ func TestWiki_ResolutionChangeOnlyWrites(t *testing.T) {
 	}
 
 	// The DAG read lists the resolver's current row only.
-	rows, err := store.Wiki().ListResolutionsByArticle(ctx, "alice", "atlas")
+	rows, err := store.Wiki().ListResolutionsByArticle(ctx, "alice", "atlas", 100, 0)
 	if err != nil {
 		t.Fatalf("ListResolutionsByArticle: %v", err)
 	}

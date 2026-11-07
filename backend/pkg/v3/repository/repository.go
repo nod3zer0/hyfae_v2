@@ -1292,11 +1292,11 @@ type WikiRepository interface {
 	// absent — proves an old revision stays readable regardless of
 	// whether newer ones exist for the same article.
 	GetRevision(ctx context.Context, id string) (WikiRevision, error)
-	// ListRevisions returns every revision of the article identified by
-	// (authorPubkey, dTag), oldest first. Deriving "current" from these —
-	// by CreatedAt, or by whatever other rule a client chooses — is
-	// deliberately the caller's job, not this method's (ADR 0016).
-	ListRevisions(ctx context.Context, authorPubkey, dTag string) ([]WikiRevision, error)
+	// ListRevisions returns one newest-first page of revisions of the article
+	// identified by (authorPubkey, dTag). Deriving "current" from these — by
+	// CreatedAt, or by whatever other rule a client chooses — is deliberately
+	// the caller's job, not this method's (ADR 0016).
+	ListRevisions(ctx context.Context, authorPubkey, dTag string, limit, offset int32) ([]WikiRevision, error)
 	// LatestRevision returns the article's newest revision this node
 	// holds, ErrNotFound when it holds none — the feed-card marker's
 	// revised-recency read (ADR 0034). Deliberately NOT a "current
@@ -1322,10 +1322,10 @@ type WikiRepository interface {
 	// GetMergeRequest returns one merge request by its event id. Returns
 	// ErrNotFound if absent — respondMerge's keyed lookup (ticket 27).
 	GetMergeRequest(ctx context.Context, id string) (WikiMergeRequest, error)
-	// ListMergeRequests returns every merge request targeting the article
-	// identified by (targetAuthorPubkey, targetDTag), most recently
+	// ListMergeRequests returns one page of merge requests targeting the
+	// article identified by (targetAuthorPubkey, targetDTag), most recently
 	// proposed first.
-	ListMergeRequests(ctx context.Context, targetAuthorPubkey, targetDTag string) ([]WikiMergeRequest, error)
+	ListMergeRequests(ctx context.Context, targetAuthorPubkey, targetDTag string, limit, offset int32) ([]WikiMergeRequest, error)
 
 	// Search returns revisions whose title or body contains every
 	// whitespace-separated term in query, deduped to the newest matching
@@ -1369,14 +1369,14 @@ type WikiRepository interface {
 	// always know the responder they care about (the merge request's
 	// target author), so this is a keyed lookup rather than a list.
 	MergeResponse(ctx context.Context, mergeRequestID, responderPubkey string) (WikiMergeResponse, error)
-	// ListMergeRequestsTargetingAuthor returns every merge request whose
-	// target author is authorPubkey (any of their articles), most
+	// ListMergeRequestsTargetingAuthor returns one page of merge requests
+	// whose target author is authorPubkey (any of their articles), most
 	// recently proposed first — the inbox's incoming half (ticket 27).
-	ListMergeRequestsTargetingAuthor(ctx context.Context, authorPubkey string) ([]WikiMergeRequest, error)
-	// ListMergeRequestsByProposer returns every merge request
+	ListMergeRequestsTargetingAuthor(ctx context.Context, authorPubkey string, limit, offset int32) ([]WikiMergeRequest, error)
+	// ListMergeRequestsByProposer returns one page of merge requests
 	// proposerPubkey sent (against anyone's articles), most recently
 	// proposed first — the inbox's outgoing half (ticket 27).
-	ListMergeRequestsByProposer(ctx context.Context, proposerPubkey string) ([]WikiMergeRequest, error)
+	ListMergeRequestsByProposer(ctx context.Context, proposerPubkey string, limit, offset int32) ([]WikiMergeRequest, error)
 
 	// SaveEndorsement records labeler's current verdict on one revision.
 	// Latest-per-(revision, labeler): a newer verdict replaces an older
@@ -1386,14 +1386,14 @@ type WikiRepository interface {
 	// EndorsementCounts returns how many distinct labelers currently
 	// endorse vs debunk revision — 0/0 for a revision nobody has labeled.
 	EndorsementCounts(ctx context.Context, revisionID string) (WikiEndorsementCounts, error)
-	// ListEndorsementsByArticle returns every current endorsement verdict
-	// on every revision of the article (authorPubkey, dTag) — the
-	// resolveCurrent read (ADR 0034). Unlike EndorsementCounts it carries
+	// ListEndorsementsByArticle returns one page of current endorsement
+	// verdicts on revisions of the article (authorPubkey, dTag), oldest first —
+	// the resolveCurrent read (ADR 0034). Unlike EndorsementCounts it carries
 	// the labeler, because the resolver weighs each endorser in the
 	// viewer's trust graph rather than counting heads. Latest-per-
 	// (revision, labeler) is enforced by the write path, so one row per
 	// verdict is already the current one.
-	ListEndorsementsByArticle(ctx context.Context, authorPubkey, dTag string) ([]WikiEndorsement, error)
+	ListEndorsementsByArticle(ctx context.Context, authorPubkey, dTag string, limit, offset int32) ([]WikiEndorsement, error)
 	// SaveResolution records resolver's currently honored revision of the
 	// article (authorPubkey, dTag) — the kind 8822 event's stored form
 	// (ADR 0034). Publish-on-change: the write only fires when the honored
@@ -1405,10 +1405,10 @@ type WikiRepository interface {
 	// ErrNotFound when they have never resolved one — resolveCurrent's
 	// "did my honored version change" check.
 	GetResolution(ctx context.Context, resolver, authorPubkey, dTag string) (WikiResolution, error)
-	// ListResolutionsByArticle returns every resolver's current honored
-	// revision for the article, most recently resolved first — the DAG's
+	// ListResolutionsByArticle returns one page of resolvers' current honored
+	// revisions for the article, most recently resolved first — the DAG's
 	// "graph of what others trust" read.
-	ListResolutionsByArticle(ctx context.Context, authorPubkey, dTag string) ([]WikiResolution, error)
+	ListResolutionsByArticle(ctx context.Context, authorPubkey, dTag string, limit, offset int32) ([]WikiResolution, error)
 	// SaveRead records the viewer's last read of the article as this
 	// revision — the post_reads precedent applied to articles (ADR 0031's
 	// shape: viewer-local attention, never federated). Latest wins
@@ -1453,14 +1453,14 @@ type WikiRepository interface {
 	// (ticket 19 group B). One entry per referencing article, deduped
 	// across both kinds.
 	Backlinks(ctx context.Context, authorPubkey, dTag string) ([]WikiBacklink, error)
-	// ForkDescendants returns every revision of other articles forked
-	// from any revision of the article (authorPubkey, dTag), oldest
-	// first — the fork half of a DAG page. Unlike Backlinks, this
+	// ForkDescendants returns one newest-first page of revisions of other
+	// articles forked from any revision of the article (authorPubkey, dTag) —
+	// the fork half of a DAG page. Unlike Backlinks, this
 	// returns revision rows (the article's own revisions carry no fork
 	// parent, a fork descendant always does), so a self-fork by the
 	// article's own author still counts here: it is part of the DAG's
 	// fork topology even though Backlinks hides it as a "reference".
-	ForkDescendants(ctx context.Context, authorPubkey, dTag string) ([]WikiRevision, error)
+	ForkDescendants(ctx context.Context, authorPubkey, dTag string, limit, offset int32) ([]WikiRevision, error)
 }
 
 // WikiEndorsement is one labeler's current verdict on one wiki revision

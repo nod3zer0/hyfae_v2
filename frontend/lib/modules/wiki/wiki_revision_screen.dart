@@ -97,53 +97,71 @@ class WikiRevisionScreen extends ConsumerWidget {
                 style: const TextStyle(color: HyfaeColors.textMuted),
               ),
             )
-          : InteractiveViewer(
-              constrained: false,
-              boundaryMargin: const EdgeInsets.all(80),
-              minScale: 0.3,
-              maxScale: 2.5,
-              child: GraphView(
-                graph: graph,
-                algorithm: SugiyamaAlgorithm(builder),
-                paint: Paint()
-                  ..color = HyfaeColors.border
-                  ..strokeWidth = 1
-                  ..style = PaintingStyle.stroke,
-                builder: (Node node) {
-                  final String eventId = node.key!.value as String;
-                  final WikiDagNode? data = nodesById[eventId];
-                  if (data == null) {
-                    return _GhostNodeWidget(
-                      eventId: eventId,
-                      article: article,
-                      engine: ref.read(engineProvider),
-                    );
-                  }
-                  return _RevisionNodeWidget(
-                    node: data,
-                    // The resolutions overlay (fact-checks ticket
-                    // 09): how many viewers honor this revision,
-                    // and whether this reader is one of them.
-                    resolverCount: dag.resolversOf(data.eventId).length,
-                    honoredBySelf:
-                        selfPubkey != null &&
-                        dag.resolutions.any(
-                          (WikiDagResolution r) =>
-                              r.resolverPubkey == selfPubkey &&
-                              r.revisionId == data.eventId,
-                        ),
-                    onTap: () => _showNodeActions(
-                      context,
-                      ref,
-                      article,
-                      data,
-                      articleState.selected,
-                      dag.nodes,
-                      dag.resolversOf(data.eventId),
+          : Column(
+              children: <Widget>[
+                if (dag.hasMore)
+                  Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: OutlinedButton(
+                      onPressed: dag.loadingMore
+                          ? null
+                          : () => ref
+                                .read(wikiDagProvider(article).notifier)
+                                .loadMore(),
+                      child: Text(l10n.wikiLoadMore),
                     ),
-                  );
-                },
-              ),
+                  ),
+                Expanded(
+                  child: InteractiveViewer(
+                    constrained: false,
+                    boundaryMargin: const EdgeInsets.all(80),
+                    minScale: 0.3,
+                    maxScale: 2.5,
+                    child: GraphView(
+                      graph: graph,
+                      algorithm: SugiyamaAlgorithm(builder),
+                      paint: Paint()
+                        ..color = HyfaeColors.border
+                        ..strokeWidth = 1
+                        ..style = PaintingStyle.stroke,
+                      builder: (Node node) {
+                        final String eventId = node.key!.value as String;
+                        final WikiDagNode? data = nodesById[eventId];
+                        if (data == null) {
+                          return _GhostNodeWidget(
+                            eventId: eventId,
+                            article: article,
+                            engine: ref.read(engineProvider),
+                          );
+                        }
+                        return _RevisionNodeWidget(
+                          node: data,
+                          // The resolutions overlay (fact-checks ticket
+                          // 09): how many viewers honor this revision,
+                          // and whether this reader is one of them.
+                          resolverCount: dag.resolversOf(data.eventId).length,
+                          honoredBySelf:
+                              selfPubkey != null &&
+                              dag.resolutions.any(
+                                (WikiDagResolution r) =>
+                                    r.resolverPubkey == selfPubkey &&
+                                    r.revisionId == data.eventId,
+                              ),
+                          onTap: () => _showNodeActions(
+                            context,
+                            ref,
+                            article,
+                            data,
+                            articleState.selected,
+                            dag.nodes,
+                            dag.resolversOf(data.eventId),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+              ],
             ),
       // The visibility legend (ADR 0026): what the color-coding means,
       // visible on the screen that uses it.

@@ -33,6 +33,9 @@ class WikiAlternateVersionsSheet extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final versions = ref.watch(wikiVersionsProvider);
+    final WikiVersionController versionController = ref.read(
+      wikiVersionsProvider.notifier,
+    );
 
     return Container(
       decoration: const BoxDecoration(
@@ -71,21 +74,32 @@ class WikiAlternateVersionsSheet extends ConsumerWidget {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 20),
               child: Center(
-                child: Text(l10n.wikiNoAlternateVersions, style: const TextStyle(color: HyfaeColors.textMuted)),
+                child: Text(
+                  l10n.wikiNoAlternateVersions,
+                  style: const TextStyle(color: HyfaeColors.textMuted),
+                ),
               ),
             )
           else
             ListView.separated(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
-              itemCount: versions.length,
+              itemCount: versions.length + (versionController.hasMore ? 1 : 0),
               separatorBuilder: (_, __) => const SizedBox(height: 12),
               itemBuilder: (context, index) {
+                if (index == versions.length) {
+                  return OutlinedButton(
+                    onPressed: versionController.loadMore,
+                    child: Text(l10n.wikiLoadMore),
+                  );
+                }
                 final version = versions[index];
                 return _VersionTile(
                   version: version,
                   onAction: (action) {
-                    Navigator.of(context).pop(WikiVersionSelection(action, version));
+                    Navigator.of(
+                      context,
+                    ).pop(WikiVersionSelection(action, version));
                   },
                 );
               },
@@ -132,11 +146,18 @@ class _VersionTile extends StatelessWidget {
               children: [
                 Text(
                   version.authorNickname,
-                  style: const TextStyle(color: HyfaeColors.text, fontSize: 14, fontWeight: FontWeight.bold),
+                  style: const TextStyle(
+                    color: HyfaeColors.text,
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 Text(
                   l10n.wikiLastUpdated(_formatDate(version.createdAt)),
-                  style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 10),
+                  style: const TextStyle(
+                    color: HyfaeColors.textMuted,
+                    fontSize: 10,
+                  ),
                 ),
               ],
             ),
@@ -144,7 +165,11 @@ class _VersionTile extends StatelessWidget {
           const SizedBox(width: 8),
           WotScoreBadge(score: version.wotScore),
           PopupMenuButton<WikiVersionAction>(
-            icon: const Icon(Icons.more_vert, color: HyfaeColors.textMuted, size: 20),
+            icon: const Icon(
+              Icons.more_vert,
+              color: HyfaeColors.textMuted,
+              size: 20,
+            ),
             onSelected: onAction,
             itemBuilder: (context) => [
               PopupMenuItem(

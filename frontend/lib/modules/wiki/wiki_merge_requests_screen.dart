@@ -37,8 +37,14 @@ class WikiMergeRequestsScreen extends StatelessWidget {
         ),
         body: TabBarView(
           children: <Widget>[
-            _MergeRequestList(article: article, direction: WikiMergeDirection.incoming),
-            _MergeRequestList(article: article, direction: WikiMergeDirection.outgoing),
+            _MergeRequestList(
+              article: article,
+              direction: WikiMergeDirection.incoming,
+            ),
+            _MergeRequestList(
+              article: article,
+              direction: WikiMergeDirection.outgoing,
+            ),
           ],
         ),
       ),
@@ -55,23 +61,29 @@ class _MergeRequestList extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final AppLocalizations l10n = AppLocalizations.of(context);
-    final List<WikiMergeRequest> all = ref.watch(wikiMergeRequestsProvider(direction));
+    final List<WikiMergeRequest> all = ref.watch(
+      wikiMergeRequestsProvider(direction),
+    );
+    final WikiMergeRequestsController controller = ref.read(
+      wikiMergeRequestsProvider(direction).notifier,
+    );
     final List<WikiMergeRequest> items = article == null
         ? all
         : all
-            .where((WikiMergeRequest mr) =>
-                mr.targetDTag == article!.dTag &&
-                mr.targetAuthorPub == article!.authorPubkey)
-            .toList(growable: false);
+              .where(
+                (WikiMergeRequest mr) =>
+                    mr.targetDTag == article!.dTag &&
+                    mr.targetAuthorPub == article!.authorPubkey,
+              )
+              .toList(growable: false);
 
     if (items.isEmpty) {
       // Pull-to-refresh even on empty: a failed mergeInbox query reads
       // as empty (the provider's documented degrade), and this list is
       // the only retry control the screen has.
       return RefreshIndicator(
-        onRefresh: () => ref
-            .read(wikiMergeRequestsProvider(direction).notifier)
-            .refresh(),
+        onRefresh: () =>
+            ref.read(wikiMergeRequestsProvider(direction).notifier).refresh(),
         child: ListView(
           children: <Widget>[
             SizedBox(
@@ -82,11 +94,18 @@ class _MergeRequestList extends ConsumerWidget {
                       ? l10n.wikiMergeEmptyIncoming
                       : l10n.wikiMergeEmptyOutgoing,
                   style: const TextStyle(
-                      color: HyfaeColors.textMuted, fontSize: 12),
+                    color: HyfaeColors.textMuted,
+                    fontSize: 12,
+                  ),
                   textAlign: TextAlign.center,
                 ),
               ),
             ),
+            if (controller.hasMore)
+              OutlinedButton(
+                onPressed: controller.loadMore,
+                child: Text(l10n.wikiLoadMore),
+              ),
           ],
         ),
       );
@@ -96,27 +115,38 @@ class _MergeRequestList extends ConsumerWidget {
       onRefresh: () =>
           ref.read(wikiMergeRequestsProvider(direction).notifier).refresh(),
       child: ListView.builder(
-      padding: const EdgeInsets.all(10),
-      itemCount: items.length,
-      itemBuilder: (BuildContext context, int index) {
-        final WikiMergeRequest mr = items[index];
-        return _MergeRequestCard(
-          mr: mr,
-          direction: direction,
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => _MergeRequestDetailScreen(mr: mr, direction: direction),
+        padding: const EdgeInsets.all(10),
+        itemCount: items.length + (controller.hasMore ? 1 : 0),
+        itemBuilder: (BuildContext context, int index) {
+          if (index == items.length) {
+            return OutlinedButton(
+              onPressed: controller.loadMore,
+              child: Text(l10n.wikiLoadMore),
+            );
+          }
+          final WikiMergeRequest mr = items[index];
+          return _MergeRequestCard(
+            mr: mr,
+            direction: direction,
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) =>
+                    _MergeRequestDetailScreen(mr: mr, direction: direction),
+              ),
             ),
-          ),
-        );
-      },
+          );
+        },
       ),
     );
   }
 }
 
 class _MergeRequestCard extends StatelessWidget {
-  const _MergeRequestCard({required this.mr, required this.direction, required this.onTap});
+  const _MergeRequestCard({
+    required this.mr,
+    required this.direction,
+    required this.onTap,
+  });
 
   final WikiMergeRequest mr;
   final WikiMergeDirection direction;
@@ -125,8 +155,9 @@ class _MergeRequestCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
-    final String counterparty =
-        direction == WikiMergeDirection.incoming ? mr.proposerPub : mr.targetAuthorPub;
+    final String counterparty = direction == WikiMergeDirection.incoming
+        ? mr.proposerPub
+        : mr.targetAuthorPub;
 
     return GestureDetector(
       onTap: onTap,
@@ -148,7 +179,11 @@ class _MergeRequestCard extends StatelessWidget {
                     direction == WikiMergeDirection.incoming
                         ? l10n.wikiProposedBy(_shorten(counterparty))
                         : l10n.wikiProposedTo(_shorten(counterparty)),
-                    style: const TextStyle(color: HyfaeColors.text, fontSize: 13, fontWeight: FontWeight.w500),
+                    style: const TextStyle(
+                      color: HyfaeColors.text,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                    ),
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
@@ -159,7 +194,11 @@ class _MergeRequestCard extends StatelessWidget {
               const SizedBox(height: 6),
               Text(
                 mr.message,
-                style: const TextStyle(color: HyfaeColors.textDim, fontSize: 11, height: 1.4),
+                style: const TextStyle(
+                  color: HyfaeColors.textDim,
+                  fontSize: 11,
+                  height: 1.4,
+                ),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -170,7 +209,8 @@ class _MergeRequestCard extends StatelessWidget {
     );
   }
 
-  String _shorten(String pub) => pub.length <= 12 ? pub : '${pub.substring(0, 8)}…';
+  String _shorten(String pub) =>
+      pub.length <= 12 ? pub : '${pub.substring(0, 8)}…';
 }
 
 class _VerdictChip extends StatelessWidget {
@@ -192,7 +232,14 @@ class _VerdictChip extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: color, width: 0.5),
       ),
-      child: Text(verdict, style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.w600)),
+      child: Text(
+        verdict,
+        style: TextStyle(
+          color: color,
+          fontSize: 10,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
     );
   }
 }
@@ -233,8 +280,10 @@ class _MergeRequestDetailScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final AppLocalizations l10n = AppLocalizations.of(context);
-    final bool canRespond = direction == WikiMergeDirection.incoming && mr.verdict == 'pending';
-    final bool canApply = direction == WikiMergeDirection.incoming && mr.verdict == 'accept';
+    final bool canRespond =
+        direction == WikiMergeDirection.incoming && mr.verdict == 'pending';
+    final bool canApply =
+        direction == WikiMergeDirection.incoming && mr.verdict == 'accept';
 
     return Scaffold(
       appBar: AppBar(title: Text(l10n.wikiProposedUpdateTitle)),
@@ -244,21 +293,29 @@ class _MergeRequestDetailScreen extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             if (mr.message.isNotEmpty) ...<Widget>[
-              Text(mr.message, style: const TextStyle(color: HyfaeColors.textDim, fontSize: 13, height: 1.5)),
+              Text(
+                mr.message,
+                style: const TextStyle(
+                  color: HyfaeColors.textDim,
+                  fontSize: 13,
+                  height: 1.5,
+                ),
+              ),
               const SizedBox(height: 16),
             ],
             OutlinedButton.icon(
               onPressed: () async {
-                final String? resolved = await Navigator.of(context).push<String>(
-                  MaterialPageRoute<String>(
-                    builder: (_) => WikiDiffScreen(
-                      primaryLabel: l10n.wikiMergeDiffOriginal,
-                      primaryContent: mr.baseContent ?? '',
-                      alternateLabel: l10n.wikiMergeDiffProposed,
-                      alternateContent: mr.proposedContent ?? '',
-                    ),
-                  ),
-                );
+                final String? resolved = await Navigator.of(context)
+                    .push<String>(
+                      MaterialPageRoute<String>(
+                        builder: (_) => WikiDiffScreen(
+                          primaryLabel: l10n.wikiMergeDiffOriginal,
+                          primaryContent: mr.baseContent ?? '',
+                          alternateLabel: l10n.wikiMergeDiffProposed,
+                          alternateContent: mr.proposedContent ?? '',
+                        ),
+                      ),
+                    );
                 // Only the target author, after accepting, can actually publish a
                 // resolution - a pending/outgoing view is comparison-only.
                 if (resolved == null || !canApply || !context.mounted) return;
@@ -284,12 +341,8 @@ class _MergeRequestDetailScreen extends ConsumerWidget {
                 children: <Widget>[
                   Expanded(
                     child: OutlinedButton(
-                      onPressed: () => _respond(
-                        context,
-                        ref,
-                        mr.eventId,
-                        accept: false,
-                      ),
+                      onPressed: () =>
+                          _respond(context, ref, mr.eventId, accept: false),
                       child: Text(l10n.wikiMergeReject),
                     ),
                   ),
@@ -317,7 +370,11 @@ class _MergeRequestDetailScreen extends ConsumerWidget {
             // rootAuthorPub is the merge request's own author (the proposer, who
             // signed the kind:8819 event), not the target author.
             CommentThreadWidget(
-              root: CommentRoot(eventId: mr.eventId, kind: 8819, authorPub: mr.proposerPub),
+              root: CommentRoot(
+                eventId: mr.eventId,
+                kind: 8819,
+                authorPub: mr.proposerPub,
+              ),
             ),
           ],
         ),

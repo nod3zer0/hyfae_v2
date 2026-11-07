@@ -321,6 +321,7 @@
   "cachedMediaTotal": "Celkem",
   "cachedMediaMineBadge": "MOJE",
   "cachedMediaBadge": "ULOŽENO",
+  "wikiLoadMore": "Načíst další",
   "commonFollow": "Sledovat",
   "commonUnfollow": "Přestat sledovat",
   "commonFollowFailed": "Sledování se nezdařilo: {error}",

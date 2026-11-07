@@ -1606,6 +1606,10 @@
   "@cachedMediaBadge": {
     "description": "Badge on a cached-media row for content fetched from another peer. All caps in English; keep it visually compact, it is a badge."
   },
+  "wikiLoadMore": "Load more",
+  "@wikiLoadMore": {
+    "description": "Continuation button on paged wiki revision history, DAG and merge-request lists."
+  },
   "commonFollow": "Follow",
   "@commonFollow": {
     "description": "Generic Follow action button (profile FAB, author follow toggle, search result row, bazaar item row)."

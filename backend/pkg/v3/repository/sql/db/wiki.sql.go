@@ -464,13 +464,16 @@ const listWikiEndorsementsByArticle = `-- name: ListWikiEndorsementsByArticle :m
 SELECT e.revision_id, e.labeler_pubkey, e.verdict, e.reason, e.created_at
 FROM wiki_endorsements e
 JOIN wiki_revisions r ON r.id = e.revision_id
-WHERE r.author_pubkey = ? AND r.d_tag = ?
-ORDER BY e.created_at ASC
+WHERE r.author_pubkey = ?1 AND r.d_tag = ?2
+ORDER BY e.created_at ASC, e.rowid ASC
+LIMIT ?3 OFFSET ?4
 `
 
 type ListWikiEndorsementsByArticleParams struct {
 	AuthorPubkey string
 	DTag         string
+	Limit        int64
+	Offset       int64
 }
 
 // Current endorsement verdicts for every revision of one article -
@@ -480,7 +483,12 @@ type ListWikiEndorsementsByArticleParams struct {
 // verdict per (revision, labeler), so no latest-per-labeler reduction
 // is needed here.
 func (q *Queries) ListWikiEndorsementsByArticle(ctx context.Context, arg ListWikiEndorsementsByArticleParams) ([]WikiEndorsement, error) {
-	rows, err := q.db.QueryContext(ctx, listWikiEndorsementsByArticle, arg.AuthorPubkey, arg.DTag)
+	rows, err := q.db.QueryContext(ctx, listWikiEndorsementsByArticle,
+		arg.AuthorPubkey,
+		arg.DTag,
+		arg.Limit,
+		arg.Offset,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -512,13 +520,16 @@ const listWikiForkDescendants = `-- name: ListWikiForkDescendants :many
 SELECT child.id, child.d_tag, child.title, child.content, child.author_pubkey, child.created_at, child.fork_of, child.raw_event
 FROM wiki_revisions child
 JOIN wiki_revisions target ON child.fork_of = target.id
-WHERE target.author_pubkey = ? AND target.d_tag = ?
-ORDER BY child.created_at ASC
+WHERE target.author_pubkey = ?1 AND target.d_tag = ?2
+ORDER BY child.created_at DESC, child.rowid DESC
+LIMIT ?3 OFFSET ?4
 `
 
 type ListWikiForkDescendantsParams struct {
 	AuthorPubkey string
 	DTag         string
+	Limit        int64
+	Offset       int64
 }
 
 // Revisions of other articles whose fork_of points at any revision of
@@ -528,7 +539,12 @@ type ListWikiForkDescendantsParams struct {
 // row per forking article. NOTE: keep this comment ASCII only - sqlc's
 // SQLite lexer mis-parses non-ASCII and emits a truncated query.
 func (q *Queries) ListWikiForkDescendants(ctx context.Context, arg ListWikiForkDescendantsParams) ([]WikiRevision, error) {
-	rows, err := q.db.QueryContext(ctx, listWikiForkDescendants, arg.AuthorPubkey, arg.DTag)
+	rows, err := q.db.QueryContext(ctx, listWikiForkDescendants,
+		arg.AuthorPubkey,
+		arg.DTag,
+		arg.Limit,
+		arg.Offset,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -665,14 +681,21 @@ func (q *Queries) ListWikiLibrarySaved(ctx context.Context) ([]ListWikiLibrarySa
 const listWikiMergeRequestsByProposer = `-- name: ListWikiMergeRequestsByProposer :many
 SELECT id, target_author_pubkey, target_d_tag, base_revision_id, proposed_revision_id, message, proposer_pubkey, created_at
 FROM wiki_merge_requests
-WHERE proposer_pubkey = ?
-ORDER BY created_at DESC
+WHERE proposer_pubkey = ?1
+ORDER BY created_at DESC, rowid DESC
+LIMIT ?2 OFFSET ?3
 `
+
+type ListWikiMergeRequestsByProposerParams struct {
+	ProposerPubkey string
+	Limit          int64
+	Offset         int64
+}
 
 // Merge requests I proposed (the inbox's outgoing half, ticket 27),
 // most recent first.
-func (q *Queries) ListWikiMergeRequestsByProposer(ctx context.Context, proposerPubkey string) ([]WikiMergeRequest, error) {
-	rows, err := q.db.QueryContext(ctx, listWikiMergeRequestsByProposer, proposerPubkey)
+func (q *Queries) ListWikiMergeRequestsByProposer(ctx context.Context, arg ListWikiMergeRequestsByProposerParams) ([]WikiMergeRequest, error) {
+	rows, err := q.db.QueryContext(ctx, listWikiMergeRequestsByProposer, arg.ProposerPubkey, arg.Limit, arg.Offset)
 	if err != nil {
 		return nil, err
 	}
@@ -705,17 +728,25 @@ func (q *Queries) ListWikiMergeRequestsByProposer(ctx context.Context, proposerP
 
 const listWikiMergeRequestsByTarget = `-- name: ListWikiMergeRequestsByTarget :many
 SELECT id, target_author_pubkey, target_d_tag, base_revision_id, proposed_revision_id, message, proposer_pubkey, created_at
-FROM wiki_merge_requests WHERE target_author_pubkey = ? AND target_d_tag = ?
-ORDER BY created_at DESC
+FROM wiki_merge_requests WHERE target_author_pubkey = ?1 AND target_d_tag = ?2
+ORDER BY created_at DESC, rowid DESC
+LIMIT ?3 OFFSET ?4
 `
 
 type ListWikiMergeRequestsByTargetParams struct {
 	TargetAuthorPubkey string
 	TargetDTag         string
+	Limit              int64
+	Offset             int64
 }
 
 func (q *Queries) ListWikiMergeRequestsByTarget(ctx context.Context, arg ListWikiMergeRequestsByTargetParams) ([]WikiMergeRequest, error) {
-	rows, err := q.db.QueryContext(ctx, listWikiMergeRequestsByTarget, arg.TargetAuthorPubkey, arg.TargetDTag)
+	rows, err := q.db.QueryContext(ctx, listWikiMergeRequestsByTarget,
+		arg.TargetAuthorPubkey,
+		arg.TargetDTag,
+		arg.Limit,
+		arg.Offset,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -749,14 +780,21 @@ func (q *Queries) ListWikiMergeRequestsByTarget(ctx context.Context, arg ListWik
 const listWikiMergeRequestsTargetingAuthor = `-- name: ListWikiMergeRequestsTargetingAuthor :many
 SELECT id, target_author_pubkey, target_d_tag, base_revision_id, proposed_revision_id, message, proposer_pubkey, created_at
 FROM wiki_merge_requests
-WHERE target_author_pubkey = ?
-ORDER BY created_at DESC
+WHERE target_author_pubkey = ?1
+ORDER BY created_at DESC, rowid DESC
+LIMIT ?2 OFFSET ?3
 `
+
+type ListWikiMergeRequestsTargetingAuthorParams struct {
+	TargetAuthorPubkey string
+	Limit              int64
+	Offset             int64
+}
 
 // Merge requests targeting me (the inbox's incoming half, ticket 27):
 // every proposal against any article of mine, most recent first.
-func (q *Queries) ListWikiMergeRequestsTargetingAuthor(ctx context.Context, targetAuthorPubkey string) ([]WikiMergeRequest, error) {
-	rows, err := q.db.QueryContext(ctx, listWikiMergeRequestsTargetingAuthor, targetAuthorPubkey)
+func (q *Queries) ListWikiMergeRequestsTargetingAuthor(ctx context.Context, arg ListWikiMergeRequestsTargetingAuthorParams) ([]WikiMergeRequest, error) {
+	rows, err := q.db.QueryContext(ctx, listWikiMergeRequestsTargetingAuthor, arg.TargetAuthorPubkey, arg.Limit, arg.Offset)
 	if err != nil {
 		return nil, err
 	}
@@ -822,13 +860,16 @@ func (q *Queries) ListWikiMutes(ctx context.Context) ([]WikiMute, error) {
 
 const listWikiResolutionsByArticle = `-- name: ListWikiResolutionsByArticle :many
 SELECT resolver_pubkey, revision_id, resolved_at FROM wiki_resolutions
-WHERE author_pubkey = ? AND d_tag = ?
-ORDER BY resolved_at DESC
+WHERE author_pubkey = ?1 AND d_tag = ?2
+ORDER BY resolved_at DESC, rowid DESC
+LIMIT ?3 OFFSET ?4
 `
 
 type ListWikiResolutionsByArticleParams struct {
 	AuthorPubkey string
 	DTag         string
+	Limit        int64
+	Offset       int64
 }
 
 type ListWikiResolutionsByArticleRow struct {
@@ -838,7 +879,12 @@ type ListWikiResolutionsByArticleRow struct {
 }
 
 func (q *Queries) ListWikiResolutionsByArticle(ctx context.Context, arg ListWikiResolutionsByArticleParams) ([]ListWikiResolutionsByArticleRow, error) {
-	rows, err := q.db.QueryContext(ctx, listWikiResolutionsByArticle, arg.AuthorPubkey, arg.DTag)
+	rows, err := q.db.QueryContext(ctx, listWikiResolutionsByArticle,
+		arg.AuthorPubkey,
+		arg.DTag,
+		arg.Limit,
+		arg.Offset,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -862,17 +908,25 @@ func (q *Queries) ListWikiResolutionsByArticle(ctx context.Context, arg ListWiki
 
 const listWikiRevisionsByArticle = `-- name: ListWikiRevisionsByArticle :many
 SELECT id, d_tag, title, content, author_pubkey, created_at, fork_of, raw_event
-FROM wiki_revisions WHERE author_pubkey = ? AND d_tag = ?
-ORDER BY created_at ASC
+FROM wiki_revisions WHERE author_pubkey = ?1 AND d_tag = ?2
+ORDER BY created_at DESC, rowid DESC
+LIMIT ?3 OFFSET ?4
 `
 
 type ListWikiRevisionsByArticleParams struct {
 	AuthorPubkey string
 	DTag         string
+	Limit        int64
+	Offset       int64
 }
 
 func (q *Queries) ListWikiRevisionsByArticle(ctx context.Context, arg ListWikiRevisionsByArticleParams) ([]WikiRevision, error) {
-	rows, err := q.db.QueryContext(ctx, listWikiRevisionsByArticle, arg.AuthorPubkey, arg.DTag)
+	rows, err := q.db.QueryContext(ctx, listWikiRevisionsByArticle,
+		arg.AuthorPubkey,
+		arg.DTag,
+		arg.Limit,
+		arg.Offset,
+	)
 	if err != nil {
 		return nil, err
 	}

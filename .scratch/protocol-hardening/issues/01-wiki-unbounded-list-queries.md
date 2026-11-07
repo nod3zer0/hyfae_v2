@@ -1,7 +1,7 @@
 # 01: paginate wiki's unbounded list queries
 
 Type: task
-Status: open
+Status: resolved 2026-11-07
 
 ## Context
 
@@ -61,3 +61,51 @@ page's worth returns a bounded result set, not the full unbounded list.
 `resolveCurrent`'s answer is unchanged by pagination for a normal (non-spam)
 article — a regression test comparing paginated vs. the old unbounded
 behavior on a realistic small dataset.
+
+## Resolution
+
+All seven listed repository reads now accept bounded `LIMIT`/`OFFSET`
+parameters, with `rowid` tie-breakers that preserve insertion order for
+same-second events. Public list operations default to 50 rows, cap a page at
+200, and use a one-row lookahead to return exact continuation flags:
+
+- `listRevisions` and `listMergeRequests` return `hasMore`. Revision pages
+  progress newest-to-oldest while rows within each page remain oldest-first.
+- `dag` has independent revision, fork, and resolution offsets/flags plus
+  source-row counts, so duplicate fork/self-revision nodes do not corrupt the
+  next offset. Continuation pages also emit the implicit revision edge into
+  the preceding page, preserving lineage across the boundary.
+- `mergeInbox` pages incoming and outgoing independently.
+- The alternate-revision sheet, DAG, and both merge-inbox directions have
+  load-more controls. Providers retain loaded rows when continuation fails,
+  deduplicate appended DAG rows, and still decode old fixtures without the new
+  optional fields. English and Czech load-more resources are included.
+
+`resolveCurrent` and merge-lineage validation are not silently truncated:
+bounded helpers consume every revision/endorsement page before resolving, and
+hyfsim's merge forcing likewise pages complete lineage. This bounds each
+individual read but deliberately does **not** claim constant total resolver
+work or storage: total adversarial evidence remains an ingestion-budget
+concern, as the ticket anticipated. A regression with 205 revisions and 201
+endorsements selects an oldest trusted revision reached only on later pages.
+
+Verification:
+
+- `go test -tags sqlite_fts5 ./pkg/v3/...`: all v3 packages passed, including
+  generated API-document freshness checks.
+- Focused wiki, SQL-repository, and wiki-related hyfsim tests passed.
+- `flutter test`: 743 tests passed, including revision, DAG, merge-inbox,
+  second-page payload/deduplication, and visible DAG continuation regressions.
+- Focused Flutter analysis of `lib/modules/wiki` and the edited wiki tests: no
+  issues.
+- `backend/pkg/v3/API.md` and `frontend/BACKEND_API.md` regenerated;
+  `frontend/BACKEND_API.json` was regenerated and unchanged because it lists
+  operations rather than field schemas.
+- A full `go test -tags sqlite_fts5 ./pkg/hyfsim` run was attempted twice and
+  failed both times in unrelated `TestRelayBackfillHealsDanglingThread`:
+  `bob holds the thread from the start — the topology failed to reproduce the
+  dangling shape` (`relaybackfill_test.go:257`). The focused wiki simulator
+  tests passed; this relay failure is not claimed green.
+- Browser-based rendered, responsive, canvas-accessibility, and target-size
+  review was unavailable and remains unmeasured; widget/provider tests are
+  not presented as a visual review.

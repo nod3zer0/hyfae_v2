@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 )
 
 // forcing.go holds the harness-side reshaping the 2026-10-19 overnight
@@ -653,8 +655,8 @@ func (d *Driver) resolveAttachFields(ctx context.Context, p *Persona, module, op
 	// resolves by article instead: the newest held revision of the
 	// named author and dTag.
 	if !resolved && st != nil && author != "" && dTag != "" {
-		if revs, err := st.Wiki().ListRevisions(ctx, author, dTag); err == nil && len(revs) > 0 {
-			m["revisionId"] = revs[len(revs)-1].ID
+		if revs, err := st.Wiki().ListRevisions(ctx, author, dTag, 1, 0); err == nil && len(revs) > 0 {
+			m["revisionId"] = revs[0].ID
 			changed = true
 		}
 	}
@@ -666,6 +668,29 @@ func (d *Driver) resolveAttachFields(ctx context.Context, p *Persona, module, op
 		return req
 	}
 	return out
+}
+
+// allHeldWikiRevisions reads the full lineage for proposal repair while the
+// repository keeps every individual SQL read bounded. It returns oldest-first
+// because the proposer's first revision carries the fork's base reference.
+func allHeldWikiRevisions(ctx context.Context, store repository.WikiRepository, author, dTag string) ([]repository.WikiRevision, error) {
+	const pageSize int32 = 200
+	var all []repository.WikiRevision
+	for offset := int32(0); ; {
+		page, err := store.ListRevisions(ctx, author, dTag, pageSize, offset)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, page...)
+		if len(page) < int(pageSize) {
+			break
+		}
+		offset += int32(len(page))
+	}
+	for left, right := 0, len(all)-1; left < right; left, right = left+1, right-1 {
+		all[left], all[right] = all[right], all[left]
+	}
+	return all, nil
 }
 
 // resolveMergeFields fills a wiki.proposeMerge from what a persona can
@@ -718,7 +743,7 @@ func (d *Driver) resolveMergeFields(ctx context.Context, p *Persona, module, op 
 	base, _ := m["baseRevisionId"].(string)
 	proposed, _ := m["proposedRevisionId"].(string)
 	if st != nil && target != "" && dTag != "" && (base == "" || proposed == "") {
-		if own, err := st.Wiki().ListRevisions(ctx, p.Pubkey(), dTag); err == nil && len(own) > 0 && own[0].ForkOf != "" {
+		if own, err := allHeldWikiRevisions(ctx, st.Wiki(), p.Pubkey(), dTag); err == nil && len(own) > 0 && own[0].ForkOf != "" {
 			if base == "" {
 				m["baseRevisionId"] = own[0].ForkOf
 				changed = true
@@ -863,8 +888,8 @@ func (d *Driver) resolveForkFields(ctx context.Context, p *Persona, module, op s
 				author = pk
 			}
 			dTag, _ := m["dTag"].(string)
-			if revs, err := st.Wiki().ListRevisions(ctx, author, dTag); err == nil && len(revs) > 0 {
-				source = revs[len(revs)-1].ID
+			if revs, err := st.Wiki().ListRevisions(ctx, author, dTag, 1, 0); err == nil && len(revs) > 0 {
+				source = revs[0].ID
 				m["sourceRevisionId"] = source
 				changed = true
 			}

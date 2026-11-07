@@ -78,12 +78,14 @@ func (r *sqlWikiRepo) GetRevision(ctx context.Context, id string) (repository.Wi
 	return rev, nil
 }
 
-func (r *sqlWikiRepo) ListRevisions(ctx context.Context, authorPubkey, dTag string) ([]repository.WikiRevision, error) {
+func (r *sqlWikiRepo) ListRevisions(ctx context.Context, authorPubkey, dTag string, limit, offset int32) ([]repository.WikiRevision, error) {
 	var out []repository.WikiRevision
 	err := withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
 		rows, err := q.ListWikiRevisionsByArticle(ctx, db.ListWikiRevisionsByArticleParams{
 			AuthorPubkey: authorPubkey,
 			DTag:         dTag,
+			Limit:        int64(limit),
+			Offset:       int64(offset),
 		})
 		if err != nil {
 			return err
@@ -156,10 +158,12 @@ func (r *sqlWikiRepo) GetMergeRequest(ctx context.Context, id string) (repositor
 	}, nil
 }
 
-func (r *sqlWikiRepo) ListMergeRequests(ctx context.Context, targetAuthorPubkey, targetDTag string) ([]repository.WikiMergeRequest, error) {
+func (r *sqlWikiRepo) ListMergeRequests(ctx context.Context, targetAuthorPubkey, targetDTag string, limit, offset int32) ([]repository.WikiMergeRequest, error) {
 	rows, err := r.q.ListWikiMergeRequestsByTarget(ctx, db.ListWikiMergeRequestsByTargetParams{
 		TargetAuthorPubkey: targetAuthorPubkey,
 		TargetDTag:         targetDTag,
+		Limit:              int64(limit),
+		Offset:             int64(offset),
 	})
 	if err != nil {
 		return nil, err
@@ -218,8 +222,12 @@ func (r *sqlWikiRepo) MergeResponse(ctx context.Context, mergeRequestID, respond
 }
 
 // ListMergeRequestsTargetingAuthor backs the inbox's incoming half.
-func (r *sqlWikiRepo) ListMergeRequestsTargetingAuthor(ctx context.Context, authorPubkey string) ([]repository.WikiMergeRequest, error) {
-	rows, err := r.q.ListWikiMergeRequestsTargetingAuthor(ctx, authorPubkey)
+func (r *sqlWikiRepo) ListMergeRequestsTargetingAuthor(ctx context.Context, authorPubkey string, limit, offset int32) ([]repository.WikiMergeRequest, error) {
+	rows, err := r.q.ListWikiMergeRequestsTargetingAuthor(ctx, db.ListWikiMergeRequestsTargetingAuthorParams{
+		TargetAuthorPubkey: authorPubkey,
+		Limit:              int64(limit),
+		Offset:             int64(offset),
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -240,8 +248,12 @@ func (r *sqlWikiRepo) ListMergeRequestsTargetingAuthor(ctx context.Context, auth
 }
 
 // ListMergeRequestsByProposer backs the inbox's outgoing half.
-func (r *sqlWikiRepo) ListMergeRequestsByProposer(ctx context.Context, proposerPubkey string) ([]repository.WikiMergeRequest, error) {
-	rows, err := r.q.ListWikiMergeRequestsByProposer(ctx, proposerPubkey)
+func (r *sqlWikiRepo) ListMergeRequestsByProposer(ctx context.Context, proposerPubkey string, limit, offset int32) ([]repository.WikiMergeRequest, error) {
+	rows, err := r.q.ListWikiMergeRequestsByProposer(ctx, db.ListWikiMergeRequestsByProposerParams{
+		ProposerPubkey: proposerPubkey,
+		Limit:          int64(limit),
+		Offset:         int64(offset),
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -450,10 +462,12 @@ func (r *sqlWikiRepo) EndorsementCounts(ctx context.Context, revisionID string) 
 // revision of one article, oldest first — the resolveCurrent read: the
 // resolver needs each labeler's pubkey to weigh them in the viewer's
 // trust graph, not just the per-revision tallies.
-func (r *sqlWikiRepo) ListEndorsementsByArticle(ctx context.Context, authorPubkey, dTag string) ([]repository.WikiEndorsement, error) {
+func (r *sqlWikiRepo) ListEndorsementsByArticle(ctx context.Context, authorPubkey, dTag string, limit, offset int32) ([]repository.WikiEndorsement, error) {
 	rows, err := r.q.ListWikiEndorsementsByArticle(ctx, db.ListWikiEndorsementsByArticleParams{
 		AuthorPubkey: authorPubkey,
 		DTag:         dTag,
+		Limit:        int64(limit),
+		Offset:       int64(offset),
 	})
 	if err != nil {
 		return nil, err
@@ -511,10 +525,12 @@ func (r *sqlWikiRepo) GetResolution(ctx context.Context, resolver, authorPubkey,
 // ListResolutionsByArticle is the DAG's "graph of what others trust"
 // read: every resolver's current honored revision for the article,
 // most recently resolved first.
-func (r *sqlWikiRepo) ListResolutionsByArticle(ctx context.Context, authorPubkey, dTag string) ([]repository.WikiResolution, error) {
+func (r *sqlWikiRepo) ListResolutionsByArticle(ctx context.Context, authorPubkey, dTag string, limit, offset int32) ([]repository.WikiResolution, error) {
 	rows, err := r.q.ListWikiResolutionsByArticle(ctx, db.ListWikiResolutionsByArticleParams{
 		AuthorPubkey: authorPubkey,
 		DTag:         dTag,
+		Limit:        int64(limit),
+		Offset:       int64(offset),
 	})
 	if err != nil {
 		return nil, err
@@ -724,12 +740,14 @@ func (r *sqlWikiRepo) Backlinks(ctx context.Context, authorPubkey, dTag string) 
 // of the article, oldest first — same join as Backlinks' fork half, but
 // returning full revision rows for the DAG page rather than one summary
 // per forking article.
-func (r *sqlWikiRepo) ForkDescendants(ctx context.Context, authorPubkey, dTag string) ([]repository.WikiRevision, error) {
+func (r *sqlWikiRepo) ForkDescendants(ctx context.Context, authorPubkey, dTag string, limit, offset int32) ([]repository.WikiRevision, error) {
 	var out []repository.WikiRevision
 	err := withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
 		rows, err := q.ListWikiForkDescendants(ctx, db.ListWikiForkDescendantsParams{
 			AuthorPubkey: authorPubkey,
 			DTag:         dTag,
+			Limit:        int64(limit),
+			Offset:       int64(offset),
 		})
 		if err != nil {
 			return err

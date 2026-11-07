@@ -1751,6 +1751,10 @@ _Unknown — this operation was not built via module.Op, so no request/response 
 |---|---|
 | `authorPubkey` | `string` |
 | `dTag` | `string` |
+| `limit` | `int32` |
+| `revisionOffset` | `int32` |
+| `forkOffset` | `int32` |
+| `resolutionOffset` | `int32` |
 
 **Response**
 
@@ -1758,6 +1762,11 @@ _Unknown — this operation was not built via module.Op, so no request/response 
 |---|---|
 | `nodes` | `[]wiki.DagNode` |
 | `edges` | `[]wiki.DagEdge` |
+| `hasMoreRevisions` | `bool` |
+| `hasMoreForks` | `bool` |
+| `hasMoreResolutions` | `bool` |
+| `revisionCount` | `int` |
+| `forkCount` | `int` |
 | `resolutions` | `[]wiki.DagResolution` |
 
 ### wiki.endorse
@@ -1845,12 +1854,15 @@ _None._
 |---|---|
 | `targetAuthorPubkey` | `string` |
 | `targetDTag` | `string` |
+| `limit` | `int32` |
+| `offset` | `int32` |
 
 **Response**
 
 | Field | Type |
 |---|---|
 | `mergeRequests` | `[]repository.WikiMergeRequest` |
+| `hasMore` | `bool` |
 
 ### wiki.listRevisions
 
@@ -1860,18 +1872,25 @@ _None._
 |---|---|
 | `authorPubkey` | `string` |
 | `dTag` | `string` |
+| `limit` | `int32` |
+| `offset` | `int32` |
 
 **Response**
 
 | Field | Type |
 |---|---|
 | `revisions` | `[]repository.WikiRevision` |
+| `hasMore` | `bool` |
 
 ### wiki.mergeInbox
 
 **Request**
 
-_None._
+| Field | Type |
+|---|---|
+| `limit` | `int32` |
+| `incomingOffset` | `int32` |
+| `outgoingOffset` | `int32` |
 
 **Response**
 
@@ -1879,6 +1898,8 @@ _None._
 |---|---|
 | `incoming` | `[]wiki.MergeInboxEntry` |
 | `outgoing` | `[]wiki.MergeInboxEntry` |
+| `incomingHasMore` | `bool` |
+| `outgoingHasMore` | `bool` |
 
 ### wiki.mute
 

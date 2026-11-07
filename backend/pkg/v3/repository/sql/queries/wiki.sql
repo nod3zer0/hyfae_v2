@@ -9,8 +9,9 @@ FROM wiki_revisions WHERE id = ?;
 
 -- name: ListWikiRevisionsByArticle :many
 SELECT id, d_tag, title, content, author_pubkey, created_at, fork_of, raw_event
-FROM wiki_revisions WHERE author_pubkey = ? AND d_tag = ?
-ORDER BY created_at ASC;
+FROM wiki_revisions WHERE author_pubkey = ?1 AND d_tag = ?2
+ORDER BY created_at DESC, rowid DESC
+LIMIT ?3 OFFSET ?4;
 
 -- One row per article published under this d-tag, any author - the
 -- wikilink resolution read. A wikilink names only the target's d-tag
@@ -65,8 +66,9 @@ ON CONFLICT(id) DO NOTHING;
 
 -- name: ListWikiMergeRequestsByTarget :many
 SELECT id, target_author_pubkey, target_d_tag, base_revision_id, proposed_revision_id, message, proposer_pubkey, created_at
-FROM wiki_merge_requests WHERE target_author_pubkey = ? AND target_d_tag = ?
-ORDER BY created_at DESC;
+FROM wiki_merge_requests WHERE target_author_pubkey = ?1 AND target_d_tag = ?2
+ORDER BY created_at DESC, rowid DESC
+LIMIT ?3 OFFSET ?4;
 
 -- Trending: one row per article ever revised locally, carrying the summed
 -- quality every rating this node has seen on any note by that article's
@@ -153,8 +155,9 @@ WHERE excluded.created_at > wiki_endorsements.created_at;
 SELECT e.revision_id, e.labeler_pubkey, e.verdict, e.reason, e.created_at
 FROM wiki_endorsements e
 JOIN wiki_revisions r ON r.id = e.revision_id
-WHERE r.author_pubkey = ? AND r.d_tag = ?
-ORDER BY e.created_at ASC;
+WHERE r.author_pubkey = ?1 AND r.d_tag = ?2
+ORDER BY e.created_at ASC, e.rowid ASC
+LIMIT ?3 OFFSET ?4;
 
 -- name: CountWikiEndorsements :one
 -- Per-revision counts, one query per revision: the house no-IN-list idiom
@@ -185,8 +188,9 @@ WHERE resolver_pubkey = ? AND author_pubkey = ? AND d_tag = ?;
 
 -- name: ListWikiResolutionsByArticle :many
 SELECT resolver_pubkey, revision_id, resolved_at FROM wiki_resolutions
-WHERE author_pubkey = ? AND d_tag = ?
-ORDER BY resolved_at DESC;
+WHERE author_pubkey = ?1 AND d_tag = ?2
+ORDER BY resolved_at DESC, rowid DESC
+LIMIT ?3 OFFSET ?4;
 
 -- The viewer's last read of an article (ADR 0034, the post_reads
 -- precedent). Latest wins unconditionally: re-reading is what clears
@@ -296,8 +300,9 @@ ORDER BY wa.d_tag, wa.author_pubkey;
 SELECT child.id, child.d_tag, child.title, child.content, child.author_pubkey, child.created_at, child.fork_of, child.raw_event
 FROM wiki_revisions child
 JOIN wiki_revisions target ON child.fork_of = target.id
-WHERE target.author_pubkey = ? AND target.d_tag = ?
-ORDER BY child.created_at ASC;
+WHERE target.author_pubkey = ?1 AND target.d_tag = ?2
+ORDER BY child.created_at DESC, child.rowid DESC
+LIMIT ?3 OFFSET ?4;
 
 -- One target author's response to a merge request (ticket 27).
 -- Latest-per-(merge request, responder): a newer response replaces, so
@@ -321,16 +326,18 @@ WHERE merge_request_id = ? AND responder_pubkey = ?;
 -- name: ListWikiMergeRequestsTargetingAuthor :many
 SELECT id, target_author_pubkey, target_d_tag, base_revision_id, proposed_revision_id, message, proposer_pubkey, created_at
 FROM wiki_merge_requests
-WHERE target_author_pubkey = ?
-ORDER BY created_at DESC;
+WHERE target_author_pubkey = ?1
+ORDER BY created_at DESC, rowid DESC
+LIMIT ?2 OFFSET ?3;
 
 -- Merge requests I proposed (the inbox's outgoing half, ticket 27),
 -- most recent first.
 -- name: ListWikiMergeRequestsByProposer :many
 SELECT id, target_author_pubkey, target_d_tag, base_revision_id, proposed_revision_id, message, proposer_pubkey, created_at
 FROM wiki_merge_requests
-WHERE proposer_pubkey = ?
-ORDER BY created_at DESC;
+WHERE proposer_pubkey = ?1
+ORDER BY created_at DESC, rowid DESC
+LIMIT ?2 OFFSET ?3;
 
 -- name: GetWikiMergeRequest :one
 SELECT id, target_author_pubkey, target_d_tag, base_revision_id, proposed_revision_id, message, proposer_pubkey, created_at
