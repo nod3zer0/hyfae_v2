@@ -349,6 +349,10 @@ type NoteRepository interface {
 	// on one post. Latest-per-(post, attacher): a re-attach replaces, and
 	// a stale replay of an older reference is ignored.
 	SavePostContext(ctx context.Context, c PostWikiContext) error
+	// DeletePostContext removes one attacher's attachment as of deletedAt,
+	// leaving other attendees and newer replacements untouched. Like the
+	// existing NIP-09 note deletion, an unheld target is a best-effort no-op.
+	DeletePostContext(ctx context.Context, postID, attacherPubkey string, deletedAt int64) (bool, error)
 	// ListPostContext returns every current wiki-context reference on
 	// one post, most recently attached first, each carrying the joined
 	// revision when this node has it (Revision nil otherwise).

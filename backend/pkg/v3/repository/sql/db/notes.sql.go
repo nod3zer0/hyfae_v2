@@ -182,6 +182,41 @@ func (q *Queries) DeleteNoteTags(ctx context.Context, noteID string) error {
 	return err
 }
 
+const deletePostWikiContext = `-- name: DeletePostWikiContext :execrows
+DELETE FROM post_wiki_context
+WHERE post_id = ? AND attacher_pubkey = ? AND attached_at <= ?
+`
+
+type DeletePostWikiContextParams struct {
+	PostID         string
+	AttacherPubkey string
+	AttachedAt     int64
+}
+
+// A post's attached wiki context (ticket 27). Latest-per-(post,
+// attacher): a re-attach replaces, never double-counts. The
+// attached_at guard (ADR 0035, the community note's shape) stops a
+// stale wire replay from resurrecting a replaced attachment. It is
+// >= and not the community note's strict > because the attacher's own
+// handler save and the echo of the very event that saved it carry the
+// same second: a strict guard would make the local row depend on
+// whether the echo arrived at all, and a same-second re-attach would
+// silently not replace locally while replacing everywhere else. Only
+// the attacher's own signed events can ever touch their own row (the
+// PK includes the attacher), so last-arrival-wins on ties gives a
+// self-inflicted rewind at worst.
+// A NIP-09 deletion of the attacher's kind:30007 address. Keep this
+// scoped to the attacher: every person has one independent slot on a post.
+// An older deletion must not remove a newer replacement. No tombstone is
+// retained for a row this node has not held, matching note deletions.
+func (q *Queries) DeletePostWikiContext(ctx context.Context, arg DeletePostWikiContextParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deletePostWikiContext, arg.PostID, arg.AttacherPubkey, arg.AttachedAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const getNote = `-- name: GetNote :one
 SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered
 FROM notes WHERE id = ?
@@ -967,18 +1002,6 @@ type SavePostWikiContextParams struct {
 	AttachedAt     int64
 }
 
-// A post's attached wiki context (ticket 27). Latest-per-(post,
-// attacher): a re-attach replaces, never double-counts. The
-// attached_at guard (ADR 0035, the community note's shape) stops a
-// stale wire replay from resurrecting a replaced attachment. It is
-// >= and not the community note's strict > because the attacher's own
-// handler save and the echo of the very event that saved it carry the
-// same second: a strict guard would make the local row depend on
-// whether the echo arrived at all, and a same-second re-attach would
-// silently not replace locally while replacing everywhere else. Only
-// the attacher's own signed events can ever touch their own row (the
-// PK includes the attacher), so last-arrival-wins on ties gives a
-// self-inflicted rewind at worst.
 func (q *Queries) SavePostWikiContext(ctx context.Context, arg SavePostWikiContextParams) error {
 	_, err := q.db.ExecContext(ctx, savePostWikiContext,
 		arg.PostID,

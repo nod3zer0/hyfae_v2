@@ -42,6 +42,7 @@ import 'package:frontend/shared/diagnostics/diagnostics_store.dart';
 import 'package:frontend/shared/providers/backfill_status_provider.dart';
 import 'package:frontend/shared/providers/pinned_tags_provider.dart';
 import 'package:frontend/shared/theme/hyfae_tokens.dart';
+import 'package:frontend/shared/widgets/improve_sheet.dart';
 import 'package:frontend/src/app/first_run_tour.dart';
 import 'package:frontend/src/app/hyfae_error_widget.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
@@ -1280,6 +1281,82 @@ void main() {
     await tester.drag(find.byType(CustomScrollView), const Offset(0, -1400));
     await _settle(tester);
     await _capture(tester, 'feed_scrolled');
+  });
+
+  testWidgets('interaction state: own attachment removal', (tester) async {
+    final Map<String, Object?> context = <String, Object?>{
+      'contexts': <Object>[
+        <String, Object?>{
+          'context': <String, Object?>{
+            'revisionId': 'rev-own-context',
+            'authorPubkey': _authorPubkey,
+            'dTag': 'field-evidence',
+            'attacherPubkey': _namelessPubkey,
+            'revision': <String, Object?>{
+              'title': 'Field evidence',
+              'content': 'The photograph and the field notes belong together.',
+              'tags': <Object>['mycology', 'evidence'],
+            },
+          },
+          'wotScore': 0.8,
+          'tally': 0.4,
+          'tier': 'plain',
+          // This is deliberately visible on somebody else's collapsed card:
+          // attribution and the viewer's own removable slot are separate.
+          'attachedByViewer': true,
+        },
+      ],
+    };
+    await _pumpFeed(
+      tester,
+      prefs: <String, Object>{
+        'pinned_feed_tags': <String>['mycology'],
+      },
+      posts: <Object>[
+        _postRow('post-own-context', 'A field claim to check', <String>[
+          'mycology',
+        ]),
+      ],
+      responseOverrides: <String, Map<String, Object?>>{
+        'post.getContext': context,
+        'post.detachContext': <String, Object?>{
+          'detached': true,
+          'published': false,
+        },
+      },
+    );
+    await tester.tap(find.text('Improve').first);
+    await _settle(tester);
+    expect(find.byType(ImproveSheet), findsOneWidget);
+    final Finder removeButton = find.ancestor(
+      of: find.text('Remove my attachment'),
+      matching: find.byWidgetPredicate((widget) => widget is TextButton),
+    );
+    await tester.ensureVisible(removeButton);
+    await _settle(tester);
+    await _capture(tester, 'own_context_removal');
+
+    await tester.tap(removeButton);
+    await _settle(tester);
+    expect(find.text('Remove my attachment?'), findsOneWidget);
+    await _capture(tester, 'own_context_removal_confirmation');
+
+    // While confirmation is open, change what the renderer's canned read
+    // returns. The command's local-success response then invalidates the
+    // provider and draws the empty own slot. Storage behavior itself is
+    // exercised with real SQL in backend/pkg/v3/modules/post.
+    context['contexts'] = <Object>[];
+    await tester.tap(
+      find.descendant(of: find.byType(AlertDialog), matching: removeButton),
+    );
+    await _settle(tester);
+    expect(
+      find.text(
+        'Your attachment was removed on this device, but the deletion request was not published.',
+      ),
+      findsOneWidget,
+    );
+    await _capture(tester, 'own_context_removal_local_only');
   });
 
   testWidgets('interaction state: the rating panel opens', (tester) async {

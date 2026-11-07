@@ -24,54 +24,61 @@ class _GetContextEngine implements HyfaeEngine {
 
   @override
   Future<int> send(EngineRequest request) async {
-    _controller.add(EngineEvent(
-      type: 'result',
-      module: request.module,
-      operation: request.operation,
-      requestId: request.requestId,
-      payload: <String, Object?>{
-        'contexts': <Object>[
-          <String, Object?>{
-            'context': <String, Object?>{
-              'revisionId': 'rev-atlas',
-              'authorPubkey': 'carol-key',
-              'dTag': 'atlas',
-              'attacherPubkey': 'frank-key',
-              'revision': <String, Object?>{
-                'title': 'Atlas',
-                'content': 'the article body',
+    _controller.add(
+      EngineEvent(
+        type: 'result',
+        module: request.module,
+        operation: request.operation,
+        requestId: request.requestId,
+        payload: <String, Object?>{
+          'contexts': <Object>[
+            <String, Object?>{
+              'context': <String, Object?>{
+                'revisionId': 'rev-atlas',
+                'authorPubkey': 'carol-key',
+                'dTag': 'atlas',
+                'attacherPubkey': 'frank-key',
+                'revision': <String, Object?>{
+                  'title': 'Atlas',
+                  'content': 'the article body',
+                },
               },
+              'wotScore': 0.6,
+              'tally': 0.5667,
+              'tier': 'plain',
+              'myVote': true,
+              'attachedByViewer': true,
             },
-            'wotScore': 0.6,
-            'tally': 0.5667,
-            'tier': 'plain',
-            'myVote': true,
-          },
-          <String, Object?>{
-            'context': <String, Object?>{
-              'revisionId': 'rev-bonfire',
-              'authorPubkey': 'carol-key',
-              'dTag': 'bonfire',
-              'attacherPubkey': 'dave-key',
-              // A reference-only row: the node never fetched this
-              // revision, so the title is absent too.
+            <String, Object?>{
+              'context': <String, Object?>{
+                'revisionId': 'rev-bonfire',
+                'authorPubkey': 'carol-key',
+                'dTag': 'bonfire',
+                'attacherPubkey': 'dave-key',
+                // A reference-only row: the node never fetched this
+                // revision, so the title is absent too.
+              },
+              'wotScore': 0.2,
+              'tally': 0,
             },
-            'wotScore': 0.2,
-            'tally': 0,
-          },
-        ],
-      },
-    ));
+          ],
+        },
+      ),
+    );
     return 0;
   }
 }
 
 void main() {
   test('getContext rows decode their verdict state', () async {
-    final container =
-        ProviderContainer(overrides: [engineProvider.overrideWithValue(_GetContextEngine())]);
+    final container = ProviderContainer(
+      overrides: [engineProvider.overrideWithValue(_GetContextEngine())],
+    );
     addTearDown(container.dispose);
-    final listener = container.listen(postWikiContextProvider('post-1'), (_, __) {});
+    final listener = container.listen(
+      postWikiContextProvider('post-1'),
+      (_, __) {},
+    );
 
     await Future<void>.delayed(Duration.zero);
     await Future<void>.delayed(const Duration(milliseconds: 50));
@@ -91,11 +98,17 @@ void main() {
     expect(voted.wotScore, 3.0); // 0.6 on the engine scale, ×5 at the parse
     expect(voted.tier, 'plain');
     expect(voted.myVote, isTrue);
+    expect(voted.attachedByViewer, isTrue);
+    expect(voted.copyWith(title: 'copied').attachedByViewer, isTrue);
 
     final unvoted = blocks[1];
     expect(unvoted.title, '', reason: 'a reference-only row has no revision');
     expect(unvoted.tier, isNull);
-    expect(unvoted.myVote, isNull,
-        reason: 'omitted on the wire until the viewer votes');
+    expect(
+      unvoted.myVote,
+      isNull,
+      reason: 'omitted on the wire until the viewer votes',
+    );
+    expect(unvoted.attachedByViewer, isFalse);
   });
 }

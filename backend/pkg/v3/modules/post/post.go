@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"math"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -840,6 +841,20 @@ type AttachContextResponse struct {
 	Published bool `json:"published"`
 }
 
+// DetachContextRequest removes this signer's context on a post. The
+// address is derived from signer and post: the caller must not choose a
+// community member whose attachment should disappear.
+type DetachContextRequest struct {
+	PostID string `json:"postId"`
+}
+
+type DetachContextResponse struct {
+	Detached bool `json:"detached"`
+	// Published reports whether the NIP-09 request was sent. The local
+	// removal survives a failed send; other nodes may retain the row.
+	Published bool `json:"published"`
+}
+
 // GetContextRequest asks for a post's attached wiki articles (ticket
 // 27) — the cheap read behind post cards: one keyed list plus this
 // node's overall WoT score for each attacher, so a reader can weight
@@ -865,6 +880,10 @@ type ContextEntry struct {
 	Tally  float64 `json:"tally"`
 	Tier   string  `json:"tier,omitempty"`
 	MyVote *bool   `json:"myVote,omitempty"`
+	// AttachedByViewer remains true even when one-card-per-article
+	// collapsing chooses another attendee as the visible recommender.
+	// Unlike AttacherPubkey, it authorizes the viewer's own removal UI.
+	AttachedByViewer bool `json:"attachedByViewer"`
 }
 
 type GetContextResponse struct {
@@ -908,6 +927,7 @@ func (p *Post) Operations() []module.Operation {
 		module.Op("get", p.handleGet),
 		module.Op("repost", p.handleRepost),
 		module.Op("attachContext", p.handleAttachContext),
+		module.Op("detachContext", p.handleDetachContext),
 		module.Op("getContext", p.handleGetContext),
 		module.Op("shelf", p.handleShelf),
 		module.Op("related", p.handleRelated),
@@ -1338,6 +1358,66 @@ func (p *Post) handleAttachContext(ctx context.Context, req AttachContextRequest
 	return AttachContextResponse{Attached: true, Published: true}, nil
 }
 
+// handleDetachContext removes this signer's attachment using its NIP-33
+// address. No event id needs to survive in SQL: NIP-09 supports deleting
+// a parameterized-replaceable event by its a address. Only the a and k
+// tags belong in this request: an e tag for the post would mean deleting
+// the post itself too, for a signer who authored both.
+func (p *Post) handleDetachContext(ctx context.Context, req DetachContextRequest) (DetachContextResponse, error) {
+	if req.PostID == "" {
+		return DetachContextResponse{}, fmt.Errorf("post: postId is required")
+	}
+	contexts, err := p.notes.ListPostContext(ctx, req.PostID)
+	if err != nil {
+		return DetachContextResponse{}, fmt.Errorf("post: list context: %w", err)
+	}
+	held := false
+	for _, c := range contexts {
+		if c.AttacherPubkey == p.self && p.self != "" {
+			held = true
+			break
+		}
+	}
+	if !held {
+		return DetachContextResponse{}, fmt.Errorf("post: no attachment by this signer on %q", req.PostID)
+	}
+	evt := nostr.Event{
+		PubKey:    p.self,
+		Kind:      nostr.KindDeletion,
+		CreatedAt: nostr.Now(),
+		Tags: nostr.Tags{
+			{"a", contextAttachmentAddress(p.self, req.PostID)},
+			{"k", strconv.Itoa(KindContextAttach)},
+		},
+	}
+	if err := p.identity.Sign(&evt); err != nil {
+		return DetachContextResponse{}, fmt.Errorf("post: sign: %w", err)
+	}
+	detached, err := p.notes.DeletePostContext(ctx, req.PostID, p.self, int64(evt.CreatedAt))
+	if err != nil {
+		return DetachContextResponse{}, fmt.Errorf("post: delete context: %w", err)
+	}
+	if err := p.publish.Publish(ctx, evt); err != nil {
+		return DetachContextResponse{Detached: detached, Published: false}, nil
+	}
+	return DetachContextResponse{Detached: detached, Published: true}, nil
+}
+
+func contextAttachmentAddress(attacherPubkey, postID string) string {
+	return fmt.Sprintf("%d:%s:%s", KindContextAttach, attacherPubkey, postID)
+}
+
+// contextDeletionTarget accepts only kind:30007 NIP-33 addresses. The
+// caller still checks the signed author against the addressed attacher;
+// parsing alone never authorizes somebody to remove another person's row.
+func contextDeletionTarget(address string) (postID, attacherPubkey string, ok bool) {
+	parts := strings.Split(address, ":")
+	if len(parts) != 3 || parts[0] != strconv.Itoa(KindContextAttach) || parts[1] == "" || parts[2] == "" {
+		return "", "", false
+	}
+	return parts[2], parts[1], true
+}
+
 // attachContextFromEvent is the one place a kind:30007 event becomes a
 // PostWikiContext row — the attacher is the event's author by
 // construction, so a stored attachment can never claim to be someone
@@ -1442,7 +1522,10 @@ func (p *Post) handleGetContext(ctx context.Context, req GetContextRequest) (Get
 		}
 		attacherScores[c.AttacherPubkey] = score
 		ref := repository.ArticleRef{AuthorPubkey: c.AuthorPubkey, DTag: c.DTag}
-		entry := ContextEntry{Context: c, WotScore: score, Tally: tallies[ref], Tier: tiers[ref]}
+		entry := ContextEntry{
+			Context: c, WotScore: score, Tally: tallies[ref], Tier: tiers[ref],
+			AttachedByViewer: p.self != "" && c.AttacherPubkey == p.self,
+		}
 		// The verdict is per-article; the attacher is provenance only,
 		// so the dedupe below picks freely among the row's copies.
 		if agree, voted := selfVotes[ref]; voted {
@@ -1465,6 +1548,17 @@ func (p *Post) handleGetContext(ctx context.Context, req GetContextRequest) (Get
 		if !seen || e.WotScore > out[j].WotScore {
 			best[ref] = i
 		}
+	}
+	// Resolve the representative first; overwriting the earlier winner's
+	// flag in the selection loop would lose ownership precisely when a
+	// lower-trusted own attachment precedes the more-trusted one. Aggregate
+	// the independent ownership fact only after all candidates are known.
+	for _, e := range out {
+		if !e.AttachedByViewer {
+			continue
+		}
+		ref := repository.ArticleRef{AuthorPubkey: e.Context.AuthorPubkey, DTag: e.Context.DTag}
+		out[best[ref]].AttachedByViewer = true
 	}
 	if len(best) < len(out) {
 		kept := make([]ContextEntry, 0, len(best))
@@ -3408,7 +3502,26 @@ func (p *Post) Subscriptions() []module.Subscription {
 			},
 			Handle: func(ctx module.Context, evt *nostr.Event) error {
 				for _, tag := range evt.Tags {
-					if len(tag) < 2 || tag[0] != "e" {
+					if len(tag) < 2 {
+						continue
+					}
+					if tag[0] == "a" {
+						// The kind:30007 address already identifies the
+						// attacher and post, so no attachment event id needs
+						// storing. The signed deletion author must be the
+						// addressed attacher, and no other attendee's row
+						// is in scope. Unheld targets stay best-effort
+						// no-ops, matching kind:1 deletion above.
+						postID, attacher, ok := contextDeletionTarget(tag[1])
+						if !ok || attacher != evt.PubKey {
+							continue
+						}
+						if _, err := ctx.Store.Notes().DeletePostContext(ctx, postID, attacher, int64(evt.CreatedAt)); err != nil {
+							return fmt.Errorf("post: apply context deletion %q: %w", evt.ID, err)
+						}
+						continue
+					}
+					if tag[0] != "e" {
 						continue
 					}
 					target, err := ctx.Store.Notes().Get(ctx, tag[1])

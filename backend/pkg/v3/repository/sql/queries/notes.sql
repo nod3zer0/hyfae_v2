@@ -142,6 +142,14 @@ ORDER BY pl.created_at ASC;
 -- the attacher's own signed events can ever touch their own row (the
 -- PK includes the attacher), so last-arrival-wins on ties gives a
 -- self-inflicted rewind at worst.
+-- A NIP-09 deletion of the attacher's kind:30007 address. Keep this
+-- scoped to the attacher: every person has one independent slot on a post.
+-- An older deletion must not remove a newer replacement. No tombstone is
+-- retained for a row this node has not held, matching note deletions.
+-- name: DeletePostWikiContext :execrows
+DELETE FROM post_wiki_context
+WHERE post_id = ? AND attacher_pubkey = ? AND attached_at <= ?;
+
 -- name: SavePostWikiContext :exec
 INSERT INTO post_wiki_context (post_id, attacher_pubkey, author_pubkey, d_tag, revision_id, attached_at)
 VALUES (?, ?, ?, ?, ?, ?)

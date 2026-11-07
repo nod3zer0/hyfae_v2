@@ -1392,6 +1392,19 @@ func notesFromRows(rows []db.Note) []network.Note {
 	return notes
 }
 
+// DeletePostContext applies the timestamped NIP-09 removal of one
+// attacher's keyed slot. Rows Affected tells the caller whether a held
+// current attachment actually disappeared, as opposed to a missing or
+// stale request that correctly changed nothing.
+func (r *sqlNoteRepo) DeletePostContext(ctx context.Context, postID, attacherPubkey string, deletedAt int64) (bool, error) {
+	removed, err := r.q.DeletePostWikiContext(ctx, db.DeletePostWikiContextParams{
+		PostID:         postID,
+		AttacherPubkey: attacherPubkey,
+		AttachedAt:     deletedAt,
+	})
+	return removed > 0, err
+}
+
 // SavePostContext applies the latest-per-(post, attacher) upsert; see
 // SavePostWikiContext's own query comment for the shape.
 func (r *sqlNoteRepo) SavePostContext(ctx context.Context, c repository.PostWikiContext) error {

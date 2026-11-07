@@ -6,6 +6,7 @@ import '../../modules/twitter/post_wiki_context_provider.dart';
 import '../../modules/wiki/models/wiki_block.dart';
 import '../../modules/wiki/wiki_edit_screen.dart';
 import '../../modules/wiki/wiki_providers.dart';
+import '../../src/core/contracts/backend_contracts.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../../src/core/identity/identity_provider.dart';
 import '../engine/engine_helper.dart';
@@ -77,6 +78,7 @@ class _ImproveSheetState extends ConsumerState<ImproveSheet> {
   bool _searching = false;
   bool _submitting = false;
   bool _drafting = false;
+  String? _detachFeedback;
 
   @override
   void dispose() {
@@ -101,10 +103,10 @@ class _ImproveSheetState extends ConsumerState<ImproveSheet> {
       final Object? raw = payload['revisions'];
       final List<WikiRevision> mine = raw is List
           ? raw
-              .whereType<Map>()
-              .map((m) => WikiRevision.fromWire(m.cast<String, Object?>()))
-              .where((r) => r.authorPubkey == me)
-              .toList(growable: false)
+                .whereType<Map>()
+                .map((m) => WikiRevision.fromWire(m.cast<String, Object?>()))
+                .where((r) => r.authorPubkey == me)
+                .toList(growable: false)
           : const <WikiRevision>[];
       if (mounted) {
         setState(() {
@@ -177,9 +179,10 @@ class _ImproveSheetState extends ConsumerState<ImproveSheet> {
       final String content = (payload['postContent']?.toString() ?? '').trim();
       final List<String> tags =
           (payload['tags'] as List?)?.map((t) => t.toString()).toList() ??
-              const <String>[];
-      final String title =
-          content.length > 60 ? '${content.substring(0, 60)}...' : content;
+          const <String>[];
+      final String title = content.length > 60
+          ? '${content.substring(0, 60)}...'
+          : content;
       if (!mounted) return;
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
@@ -204,6 +207,84 @@ class _ImproveSheetState extends ConsumerState<ImproveSheet> {
       }
     } finally {
       if (mounted) setState(() => _drafting = false);
+    }
+  }
+
+  /// Removes only the viewer's attachment to this post. The wiki article,
+  /// underlying post, and everybody else's attachments are left intact.
+  Future<void> _detachMine() async {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: HyfaeColors.card,
+        title: Text(
+          l10n.postDetachContextConfirmTitle,
+          style: const TextStyle(color: HyfaeColors.text),
+        ),
+        content: Text(
+          l10n.postDetachContextConfirmBody,
+          style: const TextStyle(color: HyfaeColors.textDim),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(l10n.commonCancel),
+          ),
+          TextButton.icon(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            icon: const Icon(
+              Icons.link_off_outlined,
+              size: 18,
+              color: HyfaeColors.red,
+            ),
+            label: Text(
+              l10n.postDetachContextConfirmAction,
+              style: const TextStyle(color: HyfaeTokens.textPrimary),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() {
+      _submitting = true;
+      _detachFeedback = null;
+    });
+    try {
+      // The engine resolves the viewer's single kind:30007 address. The
+      // collapsed card's visible attacher can be someone more trusted, so
+      // the UI must never substitute that pubkey for the deletion signer.
+      final EngineEvent event = await EngineHelper.sendRequest(
+        engine: ref.read(engineProvider),
+        type: EngineOperationType.command,
+        module: BackendEndpoints.postModule,
+        operation: BackendEndpoints.postDetachWikiContext,
+        payload: <String, Object?>{'postId': widget.postId},
+      );
+      if (event.type == 'error') {
+        throw Exception(
+          event.payload['message']?.toString() ?? 'post.detachContext failed',
+        );
+      }
+      final bool detached = event.payload['detached'] == true;
+      final bool published = event.payload['published'] == true;
+      if (!mounted) return;
+      ref.invalidate(postWikiContextProvider(widget.postId));
+      setState(() {
+        _detachFeedback = !detached
+            ? l10n.postDetachContextNotDetached
+            : published
+            ? l10n.postDetachContextPublished
+            : l10n.postDetachContextLocalOnly;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _detachFeedback = '${l10n.postDetachContextFailed}: $error';
+      });
+    } finally {
+      if (mounted) setState(() => _submitting = false);
     }
   }
 
@@ -245,6 +326,9 @@ class _ImproveSheetState extends ConsumerState<ImproveSheet> {
     // coordinates but never fetched the revision, so there is no title,
     // no content - and nothing to fork.
     final bool forkable = block.title.isNotEmpty;
+    final String? me = ref.watch(identityProvider).value?['pubkey'] as String?;
+    final bool ownAttachment =
+        block.attachedByViewer || (me != null && block.attacher == me);
     final (String label, Color color) = switch (block.tier) {
       'prominent' => (l10n.checkTierProminent, HyfaeTokens.accent),
       'plain' => (l10n.checkTierPlain, HyfaeTokens.textSecondary),
@@ -265,8 +349,12 @@ class _ImproveSheetState extends ConsumerState<ImproveSheet> {
             children: <Widget>[
               Expanded(
                 child: Text(
-                  block.title.isEmpty ? l10n.improveUnnamedRevision : block.title,
-                  style: HyfaeText.heading.copyWith(color: HyfaeTokens.textPrimary),
+                  block.title.isEmpty
+                      ? l10n.improveUnnamedRevision
+                      : block.title,
+                  style: HyfaeText.heading.copyWith(
+                    color: HyfaeTokens.textPrimary,
+                  ),
                 ),
               ),
               if (block.tier != null)
@@ -277,8 +365,7 @@ class _ImproveSheetState extends ConsumerState<ImproveSheet> {
                   ),
                   decoration: BoxDecoration(
                     color: color.withValues(alpha: 0.12),
-                    borderRadius:
-                        BorderRadius.circular(HyfaeTokens.radiusFull),
+                    borderRadius: BorderRadius.circular(HyfaeTokens.radiusFull),
                     border: Border.all(
                       color: color.withValues(alpha: 0.4),
                       width: 0.5,
@@ -304,7 +391,9 @@ class _ImproveSheetState extends ConsumerState<ImproveSheet> {
                       shortPubkey(block.author),
                       shortPubkey(block.attacher!),
                     ),
-                    style: HyfaeText.caption.copyWith(color: HyfaeColors.textDim),
+                    style: HyfaeText.caption.copyWith(
+                      color: HyfaeColors.textDim,
+                    ),
                   ),
                 )
               else
@@ -321,15 +410,31 @@ class _ImproveSheetState extends ConsumerState<ImproveSheet> {
               block: block,
               initialVote: block.myVote,
             ),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
+          if (!forkable)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(
+                l10n.improveForkUnavailable,
+                style: HyfaeText.caption.copyWith(color: HyfaeColors.textDim),
+              ),
+            ),
+          Wrap(
+            alignment: WrapAlignment.end,
+            spacing: 4,
             children: <Widget>[
-              if (!forkable)
-                Expanded(
-                  child: Text(
-                    l10n.improveForkUnavailable,
-                    style: HyfaeText.caption.copyWith(color: HyfaeColors.textDim),
+              if (ownAttachment)
+                TextButton.icon(
+                  style: TextButton.styleFrom(
+                    foregroundColor: HyfaeTokens.textPrimary,
+                    minimumSize: const Size(48, 48),
                   ),
+                  onPressed: _submitting ? null : _detachMine,
+                  icon: const Icon(
+                    Icons.link_off_outlined,
+                    size: 18,
+                    color: HyfaeColors.red,
+                  ),
+                  label: Text(l10n.postDetachContext),
                 ),
               TextButton.icon(
                 onPressed: forkable ? () => _fork(block) : null,
@@ -349,13 +454,15 @@ class _ImproveSheetState extends ConsumerState<ImproveSheet> {
     final String? me = ref.watch(identityProvider).value?['pubkey'] as String?;
     final List<WikiBlock> blocks =
         ref.watch(postWikiContextProvider(widget.postId)).value ??
-            const <WikiBlock>[];
+        const <WikiBlock>[];
     // My own row belongs to the Yours section, not the community list -
     // one slot per attacher, so at most one of these is mine.
-    final List<WikiBlock> mine =
-        blocks.where((b) => me != null && b.attacher == me).toList();
-    final List<WikiBlock> theirs =
-        blocks.where((b) => me == null || b.attacher != me).toList();
+    final List<WikiBlock> mine = blocks
+        .where((b) => b.attachedByViewer || (me != null && b.attacher == me))
+        .toList();
+    final List<WikiBlock> theirs = blocks
+        .where((b) => !b.attachedByViewer && (me == null || b.attacher != me))
+        .toList();
 
     return Padding(
       padding: EdgeInsets.only(
@@ -373,7 +480,9 @@ class _ImproveSheetState extends ConsumerState<ImproveSheet> {
               children: <Widget>[
                 Text(
                   l10n.improveSheetTitle,
-                  style: HyfaeText.title.copyWith(color: HyfaeTokens.textPrimary),
+                  style: HyfaeText.title.copyWith(
+                    color: HyfaeTokens.textPrimary,
+                  ),
                 ),
                 const Spacer(),
                 IconButton(
@@ -419,14 +528,44 @@ class _ImproveSheetState extends ConsumerState<ImproveSheet> {
                 l10n.improveYoursEmpty,
                 style: HyfaeText.caption.copyWith(color: HyfaeColors.textDim),
               ),
+            if (_detachFeedback != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                // Page SnackBars are behind the modal barrier. Keep this
+                // operation's outcome in the sheet the reader can still see.
+                child: Semantics(
+                  key: const ValueKey('detach-context-feedback'),
+                  liveRegion: true,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      const Icon(
+                        Icons.info_outline,
+                        size: 18,
+                        color: HyfaeTokens.textSecondary,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          _detachFeedback!,
+                          style: HyfaeText.caption.copyWith(
+                            color: HyfaeTokens.textPrimary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             const SizedBox(height: 12),
             if (mine.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Text(
                   l10n.improveReplaceSentence,
-                  style: HyfaeText.caption
-                      .copyWith(color: HyfaeTokens.textSecondary),
+                  style: HyfaeText.caption.copyWith(
+                    color: HyfaeTokens.textSecondary,
+                  ),
                 ),
               ),
             TextField(
@@ -462,12 +601,15 @@ class _ImproveSheetState extends ConsumerState<ImproveSheet> {
                         Expanded(
                           child: Text(
                             article.title,
-                            style: HyfaeText.heading
-                                .copyWith(color: HyfaeTokens.textPrimary),
+                            style: HyfaeText.heading.copyWith(
+                              color: HyfaeTokens.textPrimary,
+                            ),
                           ),
                         ),
                         TextButton(
-                          onPressed: _submitting ? null : () => _attachMine(article),
+                          onPressed: _submitting
+                              ? null
+                              : () => _attachMine(article),
                           child: Text(l10n.improveAttach),
                         ),
                       ],

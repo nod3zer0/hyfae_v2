@@ -860,6 +860,38 @@
   "@postDeleteFailed": {
     "description": "Snackbar, když engine odmítl smazání vlastního příspěvku (post-lifecycle ticket 02)."
   },
+  "postDetachContext": "Odebrat mé připojení",
+  "@postDetachContext": {
+    "description": "Own-row action in the Improve sheet that detaches the viewer's wiki article from the post, without deleting either one."
+  },
+  "postDetachContextConfirmTitle": "Odebrat mé připojení?",
+  "@postDetachContextConfirmTitle": {
+    "description": "Title of the confirmation dialog before removing only the viewer's wiki-to-post attachment."
+  },
+  "postDetachContextConfirmBody": "Tímto odeberete jen vaše propojení tohoto příspěvku s článkem. Příspěvek, článek i připojení ostatních zůstanou zachována. Relay, které obdrží žádost o smazání, mohou odebrat také své kopie.",
+  "@postDetachContextConfirmBody": {
+    "description": "Scope and best-effort deletion explanation in the own-attachment removal confirmation."
+  },
+  "postDetachContextConfirmAction": "Odebrat mé připojení",
+  "@postDetachContextConfirmAction": {
+    "description": "Destructive confirmation action for removing only the viewer's attachment."
+  },
+  "postDetachContextPublished": "Vaše připojení bylo odebráno a žádost o jeho smazání byla publikována.",
+  "@postDetachContextPublished": {
+    "description": "Success feedback after local own-attachment removal and successful deletion-request publication."
+  },
+  "postDetachContextLocalOnly": "Vaše připojení bylo odebráno z tohoto zařízení, ale žádost o jeho smazání se nepodařilo publikovat.",
+  "@postDetachContextLocalOnly": {
+    "description": "Honest feedback after local own-attachment removal when publishing the deletion request failed."
+  },
+  "postDetachContextFailed": "Vaše připojení se nepodařilo odebrat",
+  "@postDetachContextFailed": {
+    "description": "Error feedback when the engine rejects the own-attachment removal command."
+  },
+  "postDetachContextNotDetached": "Žádné dřívější připojení nebylo odebráno. Zobrazený kontext byl obnoven.",
+  "@postDetachContextNotDetached": {
+    "description": "Feedback when a stale attachment disappeared or was replaced between display and removal; local deletion affected no stored row."
+  },
   "subscriptionsTitle": "Odběry",
   "subscriptionsTagsHeader": "Sledované štítky",
   "subscriptionsAggregatesHeader": "Agregace",

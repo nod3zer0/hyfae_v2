@@ -3977,6 +3977,38 @@
   "@postDeleteFailed": {
     "description": "Snackbar when the own-post delete was rejected by the engine (post-lifecycle ticket 02)."
   },
+  "postDetachContext": "Remove my attachment",
+  "@postDetachContext": {
+    "description": "Own-row action in the Improve sheet that detaches the viewer's wiki article from the post, without deleting either one."
+  },
+  "postDetachContextConfirmTitle": "Remove my attachment?",
+  "@postDetachContextConfirmTitle": {
+    "description": "Title of the confirmation dialog before removing only the viewer's wiki-to-post attachment."
+  },
+  "postDetachContextConfirmBody": "This removes only your connection between this post and the article. The post, the article, and other people''s attachments remain. Relays that receive the deletion request may remove their copies too.",
+  "@postDetachContextConfirmBody": {
+    "description": "Scope and best-effort deletion explanation in the own-attachment removal confirmation."
+  },
+  "postDetachContextConfirmAction": "Remove my attachment",
+  "@postDetachContextConfirmAction": {
+    "description": "Destructive confirmation action for removing only the viewer's attachment."
+  },
+  "postDetachContextPublished": "Your attachment was removed and its deletion request was published.",
+  "@postDetachContextPublished": {
+    "description": "Success feedback after local own-attachment removal and successful deletion-request publication."
+  },
+  "postDetachContextLocalOnly": "Your attachment was removed on this device, but the deletion request was not published.",
+  "@postDetachContextLocalOnly": {
+    "description": "Honest feedback after local own-attachment removal when publishing the deletion request failed."
+  },
+  "postDetachContextFailed": "Could not remove your attachment",
+  "@postDetachContextFailed": {
+    "description": "Error feedback when the engine rejects the own-attachment removal command."
+  },
+  "postDetachContextNotDetached": "No older attachment was removed. The displayed context has been refreshed.",
+  "@postDetachContextNotDetached": {
+    "description": "Feedback when a stale attachment disappeared or was replaced between display and removal; local deletion affected no stored row."
+  },
   "wikiAutocompleteHeading": "Link to an article",
   "@wikiAutocompleteHeading": {
     "description": "Heading of the [[ autocomplete overlay in the wiki editor: locally-held articles matching the typed label."

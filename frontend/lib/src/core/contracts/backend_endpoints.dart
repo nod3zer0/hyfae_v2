@@ -53,6 +53,7 @@ abstract final class BackendEndpoints {
 
   // Cross-module (post module's wiki-context pair, ticket 27)
   static const String postAttachWikiContext = 'attachContext';
+  static const String postDetachWikiContext = 'detachContext';
   static const String postGetWikiContext = 'getContext';
 
   // shelf-mentions: author shelf (story 2/3), related rail (story 4-8),

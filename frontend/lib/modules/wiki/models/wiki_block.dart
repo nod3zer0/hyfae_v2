@@ -27,6 +27,7 @@ class WikiBlock {
     this.dTag,
     this.attacher,
     this.tier,
+    this.attachedByViewer = false,
     this.myVote,
   });
 
@@ -61,6 +62,11 @@ class WikiBlock {
   final String? tier;
   final bool? myVote;
 
+  /// The viewer has an attachment to this article even if one-card-per-
+  /// article collapsing chose another attendee's recommendation for the
+  /// visible [attacher]. This is the ownership fact for the remove control.
+  final bool attachedByViewer;
+
   WikiBlock copyWith({
     String? id,
     String? author,
@@ -73,6 +79,7 @@ class WikiBlock {
     String? attacher,
     String? tier,
     bool? myVote,
+    bool? attachedByViewer,
   }) {
     return WikiBlock(
       id: id ?? this.id,
@@ -86,6 +93,7 @@ class WikiBlock {
       attacher: attacher ?? this.attacher,
       tier: tier ?? this.tier,
       myVote: myVote ?? this.myVote,
+      attachedByViewer: attachedByViewer ?? this.attachedByViewer,
     );
   }
 }
