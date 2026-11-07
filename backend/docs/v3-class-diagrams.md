@@ -748,15 +748,9 @@ outside — `startWebrtcTier` passes `Conn: netConn` into `relayleg.Deps`, and t
 leg calls `Subscribe` and `Fulfill` on it — and its Bitswap path touches no
 network type at all, because it hangs off the swarm module's host.
 
-Two honest gaps, both verified rather than assumed:
+One remaining historical gap:
 
-- **The peer plane is unshipped.** `PeerManager`, `SourceSelector` and
-  `DirectFetcher` implement fetching a note directly from a peer over
-  `PeerConn`, and `Backfill.SetDirectFetcher` is the seam — but none of the
-  three is constructed anywhere outside their own tests, so the two-layer fetch
-  in the diagram above is relay-query then nothing. `Mirror` and `Signaler`, and
-  with them `Subscriber`'s `SetMirror` and `SetStore`, are in the same state.
-- **Serving is not trust-gated in production.** `NewFulfiller` takes a
+- **Serving was not trust-gated when this diagram was written.** `NewFulfiller` takes a
   `TrustOracle` and a minimum trust, and the composition root passes `nil, 0`.
   The mechanism exists and is exercised in tests; the running engine answers
   every fetch from anyone.
@@ -771,7 +765,7 @@ subscriber, fulfiller, backfill, healer, queue, convergence, then
 <!-- @src pkg/v3/network/connection_manager.go ConnectionManager NewConnectionManager RegisterDialer Publish Query Subscribe Fulfill Connect Disconnect Plan Mirror -->
 <!-- @src pkg/v3/network/enginepublisher.go EnginePublisher Conn -->
 <!-- @src pkg/v3/network/subscriber.go Subscriber NewSubscriber Drain SetFulfiller SetRequester Requester -->
-<!-- @src pkg/v3/network/backfill.go Backfill NewBackfill RecordHave RecordReject RecordMarker RequestReplies RequestByID RequestProfile SetDirectFetcher -->
+<!-- @src pkg/v3/network/backfill.go Backfill NewBackfill RecordHave RecordReject RecordMarker RequestReplies RequestByID RequestProfile -->
 <!-- @src pkg/v3/network/fulfiller.go Fulfiller NewFulfiller OnDiscovery OnFetch SetNameSearcher SetDTagSearcher -->
 <!-- @src pkg/v3/network/delivery_queue.go DeliveryQueue NewDeliveryQueue Enqueue -->
 <!-- @src pkg/v3/network/healer.go Healer NewHealer -->
@@ -783,9 +777,6 @@ subscriber, fulfiller, backfill, healer, queue, convergence, then
 <!-- @src pkg/v3/network/dispatchsink.go DispatchSink Put Keep ReferencesNote -->
 <!-- @src pkg/v3/network/repobridge/repobridge.go Source New -->
 <!-- @src pkg/v3/social/follows.go FollowGraph NewFollowGraph Follow Unfollow Following Followers -->
-<!-- @src pkg/v3/network/peermanager.go PeerManager NotHeldError -->
-<!-- @src pkg/v3/network/sourceselector.go SourceSelector -->
-<!-- @src pkg/v3/network/directfetch.go DirectFetcher ErrNoDirectSource -->
 <!-- @src pkg/v3/network/mirror.go Mirror NewMirror -->
 <!-- @src pkg/v3/network/signaler.go Signaler NewSignaler -->
 <!-- @src pkg/v3/modules/relay/relay.go HostID Host View Conn Provision -->

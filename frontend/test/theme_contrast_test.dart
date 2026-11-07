@@ -152,18 +152,19 @@ void main() {
       final double bg = _ratio(_c('bg'), accent);
       final double whiteOnAccent = _ratio(white, accent);
       final double lightLabel = _ratio(HyfaeTokens.chipLabelSelected, accent);
-      final double darkOnAccentDim = _ratio(
-        _c('bg'),
-        HyfaeTokens.accentDim,
+      final double darkOnAccentDim = _ratio(_c('bg'), HyfaeTokens.accentDim);
+      // ignore: avoid_print
+      print(
+        'label on a full accent fill: bg ${bg.toStringAsFixed(2)}:1, '
+        'Material white ${whiteOnAccent.toStringAsFixed(2)}:1, '
+        'chipLabelSelected ${lightLabel.toStringAsFixed(2)}:1',
       );
       // ignore: avoid_print
-      print('label on a full accent fill: bg ${bg.toStringAsFixed(2)}:1, '
-          'Material white ${whiteOnAccent.toStringAsFixed(2)}:1, '
-          'chipLabelSelected ${lightLabel.toStringAsFixed(2)}:1');
-      // ignore: avoid_print
-      print('and the reverse case, bg on accentDim: '
-          '${darkOnAccentDim.toStringAsFixed(2)}:1 '
-          '(the selected chip needs the LIGHT label, the opposite of this)');
+      print(
+        'and the reverse case, bg on accentDim: '
+        '${darkOnAccentDim.toStringAsFixed(2)}:1 '
+        '(the selected chip needs the LIGHT label, the opposite of this)',
+      );
       expect(bg, greaterThanOrEqualTo(4.5), reason: 'measured $bg:1');
       expect(
         whiteOnAccent,
@@ -193,43 +194,51 @@ void main() {
     // label printed the decoration tier on a 12% tint of the decoration tier:
     // the composite is barely darker than the text, and the sentence "here is
     // what people you trust say" rendered at a fifth of the contrast it needs.
-    test('a trusted-label badge: the word is measured on the tint, not the card',
-        () {
-      for (final MapEntry<String, Color> hue in <String, Color>{
-        'warning (amber)': HyfaeTokens.amber,
-        'appreciation (accent)': HyfaeTokens.accent,
-        'neutral (outlineActive)': HyfaeTokens.outlineActive,
-      }.entries) {
-        final Color tint = _over(hue.value.withValues(alpha: 0.12), _c(
-          'surfaceHigh',
-        ));
-        final double now = _ratio(HyfaeTokens.textPrimary, tint);
-        // ignore: avoid_print
-        print('${hue.key} at 12% over a card blends to ${_hex(tint)}; '
-            'the word in textPrimary measures ${now.toStringAsFixed(2)}:1');
-        expect(
-          now,
-          greaterThanOrEqualTo(4.5),
-          reason: '${hue.key}: a label a reader must be able to read',
+    test(
+      'a trusted-label badge: the word is measured on the tint, not the card',
+      () {
+        for (final MapEntry<String, Color> hue in <String, Color>{
+          'warning (amber)': HyfaeTokens.amber,
+          'appreciation (accent)': HyfaeTokens.accent,
+          'neutral (outlineActive)': HyfaeTokens.outlineActive,
+        }.entries) {
+          final Color tint = _over(
+            hue.value.withValues(alpha: 0.12),
+            _c('surfaceHigh'),
+          );
+          final double now = _ratio(HyfaeTokens.textPrimary, tint);
+          // ignore: avoid_print
+          print(
+            '${hue.key} at 12% over a card blends to ${_hex(tint)}; '
+            'the word in textPrimary measures ${now.toStringAsFixed(2)}:1',
+          );
+          expect(
+            now,
+            greaterThanOrEqualTo(4.5),
+            reason: '${hue.key}: a label a reader must be able to read',
+          );
+        }
+        // The shipped pairing for the neutral case: textTertiary for both the
+        // tint and the word. Printed and pinned below AA, because "it is only a
+        // neutral badge" is how a sub-visible label survives a review pass.
+        final Color neutralTint = _over(
+          HyfaeTokens.textTertiary.withValues(alpha: 0.12),
+          _c('surfaceHigh'),
         );
-      }
-      // The shipped pairing for the neutral case: textTertiary for both the
-      // tint and the word. Printed and pinned below AA, because "it is only a
-      // neutral badge" is how a sub-visible label survives a review pass.
-      final Color neutralTint = _over(
-        HyfaeTokens.textTertiary.withValues(alpha: 0.12),
-        _c('surfaceHigh'),
-      );
-      final double shipped = _ratio(HyfaeTokens.textTertiary, neutralTint);
-      // ignore: avoid_print
-      print('as shipped (decoration tier on a tint of itself, '
-          '${_hex(neutralTint)}): ${shipped.toStringAsFixed(2)}:1');
-      expect(
-        shipped,
-        lessThan(4.5),
-        reason: 'the pairing the badge shipped with stays measured, not remembered',
-      );
-    });
+        final double shipped = _ratio(HyfaeTokens.textTertiary, neutralTint);
+        // ignore: avoid_print
+        print(
+          'as shipped (decoration tier on a tint of itself, '
+          '${_hex(neutralTint)}): ${shipped.toStringAsFixed(2)}:1',
+        );
+        expect(
+          shipped,
+          lessThan(4.5),
+          reason:
+              'the pairing the badge shipped with stays measured, not remembered',
+        );
+      },
+    );
 
     // (The notification center's preview line, which the first screenshot
     // pass found wearing textMuted on an accentGlow band, is the `surface`
@@ -493,28 +502,6 @@ void main() {
       expect(
         _ratio(HyfaeTokens.textSecondary, HyfaeTokens.surface),
         greaterThanOrEqualTo(4.5),
-      );
-    });
-
-    // THE PEER-PLANE MARK (relays-as-trackers ticket 10): the 13px hub
-    // glyph a post card wears when its author announced running hyfae. It
-    // is meaning-carrying graphics (the tooltip repeats the meaning in
-    // words; the glyph is the at-a-glance signal), so its floor is WCAG's
-    // 3:1 for non-text content, not the 4.5:1 of the words around it - and
-    // it sits on the card fill, which is `surfaceHigh`.
-    test('the peer-plane mark glyph on the post-card fill', () {
-      final double r = _ratio(HyfaeTokens.accent, HyfaeTokens.surfaceHigh);
-      // ignore: avoid_print
-      print(
-        'peer-plane mark glyph on surfaceHigh: '
-        '${r.toStringAsFixed(2)}:1 (floor 3.0 - graphics, not text)',
-      );
-      expect(
-        r,
-        greaterThanOrEqualTo(3.0),
-        reason:
-            'a mark that cannot be seen carries no meaning, and this mark '
-            'is the only at-a-glance form of the claim',
       );
     });
   });
@@ -788,9 +775,11 @@ void main() {
       final double material = _ratio(materialRed, _c('surfaceHigh'));
       final double tokenOnCard = _ratio(HyfaeTokens.red, _c('surfaceHigh'));
       // ignore: avoid_print
-      print('Material redAccent on a card: ${material.toStringAsFixed(2)}:1 '
-          'vs the token red ${tokenOnCard.toStringAsFixed(2)}:1 - '
-          'the Material red passed, which is why it survived');
+      print(
+        'Material redAccent on a card: ${material.toStringAsFixed(2)}:1 '
+        'vs the token red ${tokenOnCard.toStringAsFixed(2)}:1 - '
+        'the Material red passed, which is why it survived',
+      );
       expect(
         material,
         greaterThanOrEqualTo(4.5),
@@ -855,10 +844,16 @@ void main() {
         // The two that carry words must keep carrying them. If either falls,
         // every amber verdict label and every accent tag line in the app just
         // became unreadable, and that is a palette decision, not a tweak.
-        expect(amber, greaterThanOrEqualTo(4.5),
-            reason: 'amber is the verdict/status WORD on Corrections');
-        expect(accent, greaterThanOrEqualTo(4.5),
-            reason: 'accent is the tag line, the selected chip, the tab label');
+        expect(
+          amber,
+          greaterThanOrEqualTo(4.5),
+          reason: 'amber is the verdict/status WORD on Corrections',
+        );
+        expect(
+          accent,
+          greaterThanOrEqualTo(4.5),
+          reason: 'accent is the tag line, the selected chip, the tab label',
+        );
       }
       // Red, recorded rather than asserted-at-4.5: it cannot reach it, and a
       // `lessThan` here is the honest form — it fails loudly the day someone
@@ -867,7 +862,8 @@ void main() {
       expect(
         _ratio(HyfaeTokens.red, _c('surfaceHigh')),
         lessThan(4.5),
-        reason: 'red on a card is 3.41:1. If this has changed, the palette '
+        reason:
+            'red on a card is 3.41:1. If this has changed, the palette '
             'gained a text-capable red: say so in the doctrine ledger, '
             'migrate the red WORDS onto it, and delete this assertion.',
       );
@@ -929,16 +925,15 @@ void main() {
       // `filledButtonTheme` cannot quietly hand the button back to a pair
       // nobody measured either.
       final ColorScheme scheme = theme.colorScheme;
-      Color? ink(WidgetStateProperty<Color?>? p) => p?.resolve(
-            const <WidgetState>{},
-          );
+      Color? ink(WidgetStateProperty<Color?>? p) =>
+          p?.resolve(const <WidgetState>{});
 
-      final ButtonStyle filled = theme.filledButtonTheme.style ??
-          const ButtonStyle();
-      final ButtonStyle outlined = theme.outlinedButtonTheme.style ??
-          const ButtonStyle();
-      final ButtonStyle text = theme.textButtonTheme.style ??
-          const ButtonStyle();
+      final ButtonStyle filled =
+          theme.filledButtonTheme.style ?? const ButtonStyle();
+      final ButtonStyle outlined =
+          theme.outlinedButtonTheme.style ?? const ButtonStyle();
+      final ButtonStyle text =
+          theme.textButtonTheme.style ?? const ButtonStyle();
 
       // The page these sit on: Outlined/Text buttons paint no fill, so their
       // ground is the screen behind them, which is the scaffold (`bg`) on the
@@ -974,36 +969,48 @@ void main() {
       composed.forEach((String who, List<Color> pair) {
         final double ratio = _ratio(pair[0], pair[1]);
         // ignore: avoid_print
-        print('$who: ${_hex(pair[0])} on ${_hex(pair[1])} = '
-            '${ratio.toStringAsFixed(2)}:1');
-        expect(ratio, greaterThanOrEqualTo(4.5),
-            reason:
-                '$who paints this pair in every screen that does not name '
-                'its own colors, so it is app-wide copy, not a token idea');
+        print(
+          '$who: ${_hex(pair[0])} on ${_hex(pair[1])} = '
+          '${ratio.toStringAsFixed(2)}:1',
+        );
+        expect(
+          ratio,
+          greaterThanOrEqualTo(4.5),
+          reason:
+              '$who paints this pair in every screen that does not name '
+              'its own colors, so it is app-wide copy, not a token idea',
+        );
       });
 
       // The scheme link, asserted on its own so the fallback is also safe.
       expect(
         _ratio(scheme.onPrimaryContainer, scheme.primaryContainer),
         greaterThanOrEqualTo(4.5),
-        reason: 'if the component theme goes away, the scheme is next, and '
+        reason:
+            'if the component theme goes away, the scheme is next, and '
             'it must not be the 2.17:1 pair this pass found there',
       );
       // The shadow itself, pinned: a test that only measures the effective
       // pair would pass if someone re-typed accentDim here while ALSO fixing
       // the scheme, i.e. the regression would be invisible until the theme
       // entry was deleted.
-      expect(ink(filled.backgroundColor), isNot(HyfaeTokens.accentDim),
-          reason: 'a hue behind a darker copy of itself is 2.17:1 whatever '
-              'the scheme says; the filled button keeps the bright ground');
+      expect(
+        ink(filled.backgroundColor),
+        isNot(HyfaeTokens.accentDim),
+        reason:
+            'a hue behind a darker copy of itself is 2.17:1 whatever '
+            'the scheme says; the filled button keeps the bright ground',
+      );
 
       // The direction the palette cannot fix, printed every run: bg on red is
       // 2.62 and text on red is 3.53, so `onError` shipped the better of two
       // failures. See the "status hue worn as text" group for the rule that
       // follows from this (red stays on glyphs; red words wear a text tier).
       // ignore: avoid_print
-      print('onError on error: ${_ratio(scheme.onError, scheme.error).toStringAsFixed(2)}:1 '
-          '(the better direction; neither reaches AA)');
+      print(
+        'onError on error: ${_ratio(scheme.onError, scheme.error).toStringAsFixed(2)}:1 '
+        '(the better direction; neither reaches AA)',
+      );
     });
 
     test('the navigation bar and rail wear the content tier unselected', () {

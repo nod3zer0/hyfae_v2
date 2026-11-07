@@ -853,8 +853,8 @@ func (f *Fulfiller) serves(requester string) bool {
 //
 // With none installed the legacy numeric threshold answers, dressed as a
 // Decision so that both postures travel one path: a yes becomes trusted with an
-// uncapped content allowance and locations open (legacyServing, shared with
-// DirectServer so the two serve paths cannot spell "no gate" differently),
+// uncapped content allowance and locations open (legacyServing describes the
+// no-policy posture),
 // because the pre-ticket node had no byte cap for anybody and never gated a
 // hint — turning its yes into a capped, silent yes would be a behaviour change
 // hidden inside a refactor. A no becomes

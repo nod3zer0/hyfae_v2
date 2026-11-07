@@ -141,11 +141,9 @@ func wireRelayReferrer(ful *network.Fulfiller, store repository.Store) {
 //     ledger's requester hook, and is seeded here from the rows an earlier
 //     session wrote.
 //
-// The peer ranker is deliberately not installed on anything yet: its consumer is
-// SourceSelector, which nothing in this binary constructs until ticket 04's
-// direct-fetch work. Measuring before anything asks a peer directly is what lets
-// that ticket inherit an ordering instead of inventing one. Until then no code
-// reads the ranker, so this leg records without deciding anything.
+// The peer ranker supplies measured contribution credit to relay serving policy.
+// It does not select or dial direct event sessions; that transport is retired
+// (ADR 0051).
 func wireUsefulness(view *network.NetworkView, b *network.Backfill, state *network.NetState, ledger repository.ContributionRepository, follows *social.FollowGraph, self string) *network.PeerRanker {
 	if view == nil || b == nil {
 		return nil // a boot that never built the network layer has nothing to rank
@@ -294,14 +292,8 @@ func wireServePolicy(ful *network.Fulfiller, state *network.NetState, follows *s
 	in, reader := servingInputs(follows, rank, wotStore, self)
 	gate := network.NewTrustGated(in)
 	ful.SetServing(gate, gate.Welcome())
-	// The same two objects, recorded for the peer plane's DirectServer
-	// (relayleg.PeerServe). This is the line that makes the welcome window one
-	// window: a peer who asks over the relay plane and then over a data channel
-	// spends the same allowance rather than two, which is the failure
-	// PeerDeps.Serve names explicitly. A gate that was never installed leaves
-	// both nil, and both rungs serve everyone — the same posture, not a
-	// disagreement.
-	netServe.policy, netServe.meter = gate, gate.Welcome()
+	// The same allowance supplies relay serving and its diagnostics; there is no
+	// second direct-event server with its own spending window.
 	if state != nil {
 		state.SetWelcomeMeter(gate.Welcome())
 	}

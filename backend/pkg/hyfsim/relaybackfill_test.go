@@ -26,8 +26,8 @@ import (
 // hub 0 for alice's kind-1, and his control REQ (kinds-only, graph-planned
 // to hub 1) delivers carol's kind-1111 comment under it. The parent is
 // gap-detectable and unfillable from bob's own read set: Layer 1's by-id
-// query plans bob's hub, which does not hold it; only a peer fetch —
-// FetchRequest on bob's hub, carol's Fulfiller answering verbatim into
+// query plans bob's hub, which does not hold it; only the relay fetch-request
+// layer — FetchRequest on bob's hub, carol's Fulfiller answering verbatim into
 // that same hub, the next sweep's Layer 1 finding what the delivery
 // dropped there — can close it. The follow/unfollow test rides the same
 // fabric to pin the other half of the user-visible contract: follow edges

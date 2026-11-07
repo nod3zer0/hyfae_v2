@@ -1,7 +1,9 @@
 # Peer discovery is a published claim, not a probe
 
 Date: 2026-11-01
-Status: accepted
+Status: retired by ADR 0051 (2026-11-07). This document records the historical
+kind-11003 direct-event discovery design, not live behavior. Kind 11003 and
+kind 21008 are retired and their numbers are reserved against silent reuse.
 Number: 0046 — filed as 0041, renumbered 2026-11-04 when a code-quality
     review found the key-custody line had already claimed 0041 four days
     earlier. Earlier text citing "ADR 0041" about peer discovery/capability

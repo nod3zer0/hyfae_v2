@@ -140,7 +140,7 @@ func (c *memConn) Query(f Filter) ([]Note, error) {
 	}
 	return c.relay.query(f), nil
 }
-func (c *memConn) Close() error                   { return nil }
+func (c *memConn) Close() error { return nil }
 func (c *memConn) Subscribe(_ Filter) (<-chan Note, func(), error) {
 	s, cancel := c.relay.subscribe()
 	return s.ch, cancel, nil
@@ -301,7 +301,7 @@ func TestE2E_KnownIDFetchAcrossNodes(t *testing.T) {
 	time.Sleep(20 * time.Millisecond)
 
 	assert.Eventually(t, func() bool {
-		alice.back.sweep() // detects the dangling n9 gap and issues a direct fetch
+		alice.back.sweep() // detects the dangling n9 gap and issues a fetch request by id
 		return alice.store.Has("n9")
 	}, 2*time.Second, 20*time.Millisecond, "named missing id fetched directly, no discovery")
 

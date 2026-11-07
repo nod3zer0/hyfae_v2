@@ -526,11 +526,8 @@ func (c *ConnectionManager) runQueryRound(endpoints []Endpoint, filter Filter, s
 // which for ticket 32's kinds-only ingestion pump would mean silently
 // receiving no events at all. The fallback only ever applies to a plan that
 // would be empty, so every already-selectable filter keeps exactly its
-// previous result. The choice is readPlan's, not this method's, and StandRelays
-// answers from the same function: a node advertising where it reads (kind 11003)
-// is asked the same question this method answers by dialling, and two copies of
-// that answer are two chances for an announcement to name a relay it does not
-// actually listen on.
+// previous result. StandRelays reads the same plan for callers that need relay
+// identities without opening another subscription.
 //
 // Dial-and-subscribe fans out concurrently, which is what this method's share
 // of boot cost consisted of: the ingestion pump stands three subscriptions,

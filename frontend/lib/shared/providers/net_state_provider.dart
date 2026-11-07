@@ -80,7 +80,6 @@ class NetStateSnapshot {
     required this.ownListRelays,
     this.ownListPublishedAt,
     required this.heldAuthors,
-    required this.hyfaePeers,
   });
 
   /// The payload exactly as the op answered it (JSON text), so the copy
@@ -119,7 +118,6 @@ class NetStateSnapshot {
   final List<String> ownListRelays;
   final DateTime? ownListPublishedAt;
   final int heldAuthors;
-  final int hyfaePeers;
 }
 
 int _intOf(Object? v) => v is num ? v.toInt() : 0;
@@ -244,12 +242,10 @@ final netStateProvider = FutureProvider<NetStateSnapshot>((ref) async {
     ],
     ownListPublishedAt: _timeOf(ownList['publishedAt']),
     heldAuthors: _intOf(indexing['heldAuthors']),
-    hyfaePeers: _intOf(indexing['hyfaePeers']),
   );
 }, retry: (_, _) => null);
 
-/// The poll cadence behind [netStateProvider]. A static the way
-/// peer_book_provider's refresh is one: a widget test's fake clock would
+/// The poll cadence behind [netStateProvider]. A widget test's fake clock would
 /// otherwise leak a pending timer past its own teardown.
 @visibleForTesting
 Duration netStateRefresh = const Duration(seconds: 45);

@@ -313,16 +313,11 @@ type ServePolicy interface {
 // before this file existed (ReasonTrustGate — so a host that has not migrated
 // stays visible as that reason rather than as a claim in a changelog).
 //
-// It lives here rather than inside fulfiller.go's ask because both serve paths
-// need the same spelling: the fulfiller's when its host installed no policy,
-// and DirectServer's for the same reason. Two files inventing their own
-// "no gate installed" answer is how one plane ends up uncapped while the
-// other refuses, with nothing in either file saying so.
+// It lives here rather than inside fulfiller.go's ask so the no-policy posture is
+// explicit and independently testable.
 //
 // The caller supplies the verdict for the *negative* half: this function only
-// answers yes, because what a no looks like is host-specific (the fulfiller
-// refuses on a numeric trust threshold; DirectServer has no such number and
-// simply asks its policy).
+// answers yes. The fulfiller refuses below its numeric trust threshold.
 func legacyServing(what RequestClass) Decision {
 	d := Decision{Verdict: VerdictTrusted, Reason: ReasonTrustGate, Locations: true}
 	if what == AskContent {

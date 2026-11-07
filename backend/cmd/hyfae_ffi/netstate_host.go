@@ -40,7 +40,6 @@ func (netStateHost) HyfaeModule() module.ModuleInfo {
 func (netStateHost) Operations() []module.Operation {
 	return []module.Operation{
 		module.Op("state", handleNetState),
-		module.Op("peers", handlePeerBook),
 		module.Op("cancelRequest", handleCancelRequest),
 	}
 }
@@ -82,44 +81,6 @@ func handleCancelRequest(_ context.Context, req cancelRequestArgs) (struct{}, er
 // a true statement, instead of an error banner over a working app.
 func handleNetState(ctx context.Context, _ struct{}) (network.CoordSnapshot, error) {
 	return netState.Snapshot(ctx), nil
-}
-
-// peerBookRow is the wire shape of one announced address. The words are set
-// here rather than inherited from network.PeerAddr, whose fields carry no
-// json tags (Go names would leak across the ABI) and whose Transport is an
-// int — the payload words are the transport's own String, which is the same
-// vocabulary the wire kinds use.
-type peerBookRow struct {
-	Peer      string `json:"peer"`
-	Transport string `json:"transport"`
-	Addr      string `json:"addr"`
-}
-
-type peerBookAnswer struct {
-	Peers []peerBookRow `json:"peers"`
-}
-
-// handlePeerBook answers the peer plane's address book (relays-as-trackers
-// tickets 04d/10) as this node's dialer would read it — AnnouncedPeers over
-// this init cycle's view, via NetState.PeerBook, so the author-row mark and
-// the node-status panel cannot say anything a fetch would not actually act
-// on. Self is excluded by that read's own rule: the question here is "who
-// could I ask", and a list that includes the asker answers a different one.
-//
-// The empty case is the true case, same rule as handleNetState: a node with
-// the peer plane off — or with no announcement still inside the freshness
-// floor — answers an empty list, not an error, and the key is present
-// either way so a client never rereads an ack-as-no-data as loading.
-func handlePeerBook(_ context.Context, _ struct{}) (peerBookAnswer, error) {
-	rows := []peerBookRow{}
-	for _, a := range netState.PeerBook(network.PeerID(selfPubkey)) {
-		rows = append(rows, peerBookRow{
-			Peer:      string(a.Peer),
-			Transport: a.Transport.String(),
-			Addr:      a.Addr,
-		})
-	}
-	return peerBookAnswer{Peers: rows}, nil
 }
 
 // storeIndexReader is the durability half of the Indexing panel: what the

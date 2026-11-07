@@ -37,8 +37,7 @@ const maxTotalServe = 8
 // way to second-guess which signals its host should have shown it).
 //
 // This is the BLOB plane — one session per blob, opened by a who-has
-// ladder. peer.go's PeerService is the peer plane (one session per peer,
-// opened on demand) and shares this file's codec, bounds and answer pump.
+// ladder. Nostr events use the relay want-list protocol instead (ADR 0051).
 //
 // A Manager is safe for concurrent Ingest; Fetch may run concurrently
 // with itself and with serving.

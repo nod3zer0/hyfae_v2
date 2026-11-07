@@ -9,17 +9,9 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
 )
 
-// What a node says about where it listens (kind 11003) has to be the answer to the
-// same question Subscribe answers by dialling. These pin the read half of that —
-// and specifically the peer leg's filter shape, graph-scoped and p-tagged, whose
-// plan is the one the announcement quotes.
-
-// peerLegFilter is the relayleg subscription's shape as the announcement quotes
-// it. Built through SignalFilter rather than spelled out, because the whole value
-// of StandRelays is that the publisher and the socket ask about the same filter —
-// a test with its own copy would pass while the two drifted apart.
-func peerLegFilter(self string) Filter {
-	return SignalFilter(self, KindMediaSignal, KindPeerSignal)
+// The media leg's listen set must agree with the relays Subscribe actually dials.
+func mediaLegFilter(self string) Filter {
+	return SignalFilter(self, KindMediaSignal)
 }
 
 func seedIDs() []string {
@@ -30,16 +22,16 @@ func seedIDs() []string {
 	return out
 }
 
-// TestStandRelays_ADayZeroPlanNamesTheBootstrapSeeds is the mechanism the discovery
-// kind depends on: a node with no pins and no graph still reads coordination kinds
-// somewhere, because Subscribe refuses to stand a subscription on nothing. Naming
-// those relays is therefore true — and it is why joining CoordinationKinds() buys
-// peer discovery without a new connection.
+// TestStandRelays_ADayZeroPlanNamesTheBootstrapSeeds guards the media leg's
+// day-zero read set: a node with no pins and no graph still reads signaling
+// somewhere, because Subscribe refuses to stand a subscription on nothing.
+// The media who-has opener therefore has relay candidates without a discovery
+// announcement or a new connection.
 func TestStandRelays_ADayZeroPlanNamesTheBootstrapSeeds(t *testing.T) {
 	view := NewNetworkView()
 	conn := NewConnectionManager(NewRendezvous(view, "self", nil), view)
 
-	assert.Equal(t, seedIDs(), conn.StandRelays(peerLegFilter("self")),
+	assert.Equal(t, seedIDs(), conn.StandRelays(mediaLegFilter("self")),
 		"a graph-scoped filter with no graph falls to the same fallback Subscribe dials")
 }
 
@@ -54,7 +46,7 @@ func TestStandRelays_APinJoinsThePlanAndIsNamedOnce(t *testing.T) {
 	view.PinRelay(Relay{ID: seed.ID, Addresses: seed.Addresses, Type: RelayTemp})
 
 	conn := NewConnectionManager(NewRendezvous(view, "self", nil), view)
-	got := conn.StandRelays(peerLegFilter("self"))
+	got := conn.StandRelays(mediaLegFilter("self"))
 
 	require.Contains(t, got, "wss://home.example")
 	seen := map[string]int{}
@@ -82,7 +74,7 @@ func TestStandRelays_OmitsARelayItCouldNotDial(t *testing.T) {
 	})
 
 	conn := NewConnectionManager(NewRendezvous(view, "self", follows), view)
-	got := conn.StandRelays(peerLegFilter("self"))
+	got := conn.StandRelays(mediaLegFilter("self"))
 
 	require.Contains(t, got, "wss://reachable.example")
 	assert.NotContains(t, got, "wss://known.example",
@@ -94,8 +86,8 @@ func TestStandRelays_OmitsARelayItCouldNotDial(t *testing.T) {
 // "cannot say".
 func TestStandRelays_WithoutAPlannerSaysNothing(t *testing.T) {
 	var conn *ConnectionManager
-	assert.Nil(t, conn.StandRelays(peerLegFilter("self")))
+	assert.Nil(t, conn.StandRelays(mediaLegFilter("self")))
 
 	view := NewNetworkView()
-	assert.Nil(t, NewConnectionManager(nil, view).StandRelays(peerLegFilter("self")))
+	assert.Nil(t, NewConnectionManager(nil, view).StandRelays(mediaLegFilter("self")))
 }

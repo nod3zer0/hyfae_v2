@@ -42,19 +42,6 @@ const (
 	// protocol to be wrong, and therefore the place to keep the least traffic.
 	BudgetReferralsPerWant = 3
 
-	// BudgetCapabilityRelays caps the relays one kind-11003 announcement may
-	// name, in both directions by construction: NormalizeListen applies it to
-	// what we publish about ourselves and to what we keep about anyone else
-	// (relays-as-trackers ticket 04d).
-	//
-	// The same arithmetic as BudgetReferralsPerWant, and the same reason to keep
-	// it small: these are relays a dialler might connect to in order to deliver
-	// one offer, so the number is the ceiling on how many stranger relays one
-	// peer's announcement can make this node dial per dialled peer. Three is
-	// also the point where the announcement stops being information and starts
-	// being a routing instruction written by someone else.
-	BudgetCapabilityRelays = 3
-
 	// BudgetCoverageRelays caps how many relays the greedy set-cover may
 	// pick to carry one audience: the graph-read plan, the publish plan,
 	// the mirror plan and Convergence's MaxRelays default all read it, so
@@ -122,27 +109,6 @@ const (
 	// cannot become three numbers that disagree.
 	BudgetHaveAnswersPerWantPerRelay = 8
 
-	// BudgetSignalingOffersPerFetch is the peer plane's amplification bound
-	// per fetch, and it has one name because the two things it caps are one
-	// thing: every attempt the direct fetcher makes at a peer costs exactly
-	// one signaling offer (the who-has handshake of ticket 04's leg —
-	// connected sessions cost no offer, but their ask rides the same attempt
-	// counter), so the attempt ceiling and the offer ceiling move together or
-	// one of them is lying.
-	//
-	// It is DirectFetcher.MaxHops's production default. The field stays
-	// settable — tests shrink it to make small scenarios legible — but no
-	// constructor literal may disagree with this symbol; budgets_test.go is
-	// the ratchet that reads it.
-	//
-	// Three is BudgetCapabilityRelays's arithmetic meeting a dearer
-	// operation: an offer is a relay round trip plus ICE before one byte of
-	// content can move, the answer may still be "not held", and the address
-	// book behind a fetch is every announcement this node has ever kept. A
-	// miss here is the most a hint can cost in this protocol, which is
-	// exactly where the smallest budget belongs.
-	BudgetSignalingOffersPerFetch = 3
-
 	// ReferralFreshnessFloor is how old the kind-10002 behind a referral may
 	// be. Measured against the edition's own stamp (the relay list's version
 	// anchor), never against when this node happened to store it: a list
@@ -181,11 +147,10 @@ const (
 	// tally would let measured history outrank the tiers below.
 	UsefulnessCredit = 8.0
 
-	// PeerTierServed and PeerTierFollows are the decades a direct-fetch
-	// candidate starts in: a peer that has served us outranks a peer we
-	// merely follow, which outranks a stranger (relays-as-trackers ticket
-	// 03). The decade is ten wide and UsefulnessCredit is eight, so measured
-	// history can reorder candidates *within* a tier and never across one.
+	// PeerTierServed and PeerTierFollows are contribution tiers for relay
+	// serving and ranking: prior service is stronger evidence than a follow,
+	// which is stronger than a stranger. They do not permit a direct event
+	// session; all event retrieval goes through relays (ADR 0051).
 	PeerTierServed  = 20.0
 	PeerTierFollows = 10.0
 

@@ -5,10 +5,10 @@ import (
 	"time"
 )
 
-// PeerTier is why a direct-fetch candidate ranks where it does. The tiers are
-// decades, not increments: a peer that has served us is a different *kind* of
-// bet than a stranger, and no amount of strangeness-specific evidence is
-// supposed to close that gap.
+// PeerTier describes measured contribution used by relay serving policy. The
+// tiers are decades rather than increments: prior service is stronger evidence
+// than a follow relationship, and either is stronger than a stranger. It is not
+// permission to open a direct event session (ADR 0051).
 //
 // The order of this const block is the order of preference, and peerTierTable
 // below is the same order — the two must be edited together.
@@ -67,14 +67,9 @@ func (t PeerTier) base() float64 {
 	return peerTierTable[t].base
 }
 
-// PeerRanker ranks peers for direct asks: whom should this node ask first when
-// it can talk to a peer without going through a relay at all.
-//
-// Before this, SourceSelector.Score fell back to DefaultPeerScore — every
-// connected peer equal, order decided by pubkey, with a "smarter logic later"
-// comment on it (sourceselector.go). Later is now: the ledger already knows
-// which peers answered our fetches, and a peer that has delivered is a better
-// bet than one that has not (relays-as-trackers ticket 03, acceptance 3).
+// PeerRanker records measured peer contributions for relay serving and
+// follow-aware policy. Direct event retrieval is retired (ADR 0051); relay
+// retrieval has its own RelayRanker.
 //
 // Two inputs, deliberately: measured serving (the tiers' PeerServed) and the
 // follow graph (PeerFollows). Serving is evidence about *this node's* wants, so

@@ -28,12 +28,9 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
 )
 
-// signalBuffer is how many unsigned emissions one plane's pump may hold before
-// drops start. It is the same number for both planes because it measures the same
-// thing on both — a host whose wire layer is keeping up drains a few dozen signals
-// in a burst — and one name because a peer-plane burst (offer plus every gathered
-// candidate) arriving during a media transfer is exactly the interleaving a
-// shared, untuned buffer would get wrong.
+// signalBuffer is how many unsigned emissions the media pump may hold before
+// drops start: a host whose wire layer is keeping up drains a few dozen signals
+// in a burst.
 //
 // Overflow drops a signal rather than blocking a session: a stalled SDP exchange
 // costs a session, while the ephemeral fan-out this plane speaks already tolerates
@@ -73,24 +70,14 @@ type Deps struct {
 	CandidateLimit int        // 0 = DefaultCandidateLimit
 
 	// ManagerFactory exists for harnesses that stand a Manager with test
-	// timings (the peerDialer pattern); nil = rtc.New. A fabric test
-	// pins loopback ICE this way without a production config knob that
-	// could ever ship flipped.
+	// timings; nil = rtc.New. A fabric test pins loopback ICE this way without
+	// a production config knob that could ever ship flipped.
 	ManagerFactory func(cfg rtc.Config, self func() string, opener rtc.BlobOpener, out chan<- rtc.Signal) *rtc.Manager
-
-	// Peers, when non-nil, stands the PEER plane (kind 21008, one session per
-	// peer) on this leg's own subscription — see PeerDeps. nil is this node
-	// running no peer plane at all, which is what every host stood before
-	// relays-as-trackers ticket 04 and still stands when the config flag is off.
-	Peers *PeerDeps
 }
 
-// Leg is one node's standing signaling half: the subscription, the
-// services behind it (the blob plane's Manager, and the peer plane's
-// PeerService when the host asked for one), and the pump goroutines
-// between them — one inbound router and one outbound pump per plane
-// standing. Stand returns immediately — the plan dials asynchronously,
-// on purpose (see Stand).
+// Leg is one node's media signaling half: the subscription, the blob plane's
+// Manager, and the pump goroutines between them. Stand returns immediately —
+// the plan dials asynchronously, on purpose (see Stand).
 type Leg struct {
 	deps  Deps
 	mgr   *rtc.Manager
@@ -98,29 +85,9 @@ type Leg struct {
 	self  social.Contact
 	limit int
 
-	// peers is nil when Deps.Peers was nil, and this node then speaks 21006 and
-	// nothing else. peerOut is its independent back channel: the two planes
-	// transfer at different rates (a media pull is one bulk stream; a peer
-	// session's signals are a handshake burst then near-silence for its whole
-	// life) and a full channel drops a signal rather than blocking a session, so
-	// a shared channel would let a media burst strand a stranger's ICE candidates
-	// — the one loss that cannot be re-sent, since trickle has no retransmit.
-	peers   *rtc.PeerService
-	peerOut chan rtc.Signal
-
-	// ctx is the leg's own, cancelled by Stop, and its job is the handshake rather
-	// than the session: network.PeerDialer.Dial takes no context, so this is what
-	// bounds a dial in flight and makes one attempted after Stop fail at once
-	// instead of standing up a session on a leg that has stopped listening. It is
-	// NOT what ends a session that already connected — those are the peer plane's
-	// to retire, and Stop closes them through PeerService.Close (see Stop). Blob
-	// sessions do not use it: each is bounded by FetchCap/ServeTTL already.
-	ctx    context.Context
-	cancel context.CancelFunc
-
 	mu      sync.Mutex
 	sub     *network.Subscription
-	stopCh  chan struct{} // closed by Stop, read by both pumps
+	stopCh  chan struct{} // closed by Stop, read by the pump
 	doneCh  chan struct{} // closed when the stand goroutine ends (sub settled or refused)
 	stopped bool
 }
@@ -140,14 +107,11 @@ type Leg struct {
 // is who-has riding the fallback fleet exactly as the wantlist
 // broadcast does.
 func Stand(deps Deps) *Leg {
-	ctx, cancel := context.WithCancel(context.Background())
 	l := &Leg{
-		deps:   deps,
-		out:    make(chan rtc.Signal, signalBuffer),
-		self:   social.Contact{Node: social.NewNode(deps.SelfPubkey, "")},
-		limit:  deps.CandidateLimit,
-		ctx:    ctx,
-		cancel: cancel,
+		deps:  deps,
+		out:   make(chan rtc.Signal, signalBuffer),
+		self:  social.Contact{Node: social.NewNode(deps.SelfPubkey, "")},
+		limit: deps.CandidateLimit,
 	}
 	if l.limit <= 0 {
 		l.limit = DefaultCandidateLimit
@@ -165,24 +129,6 @@ func Stand(deps Deps) *Leg {
 		deps.Config = cfg
 	}
 	l.mgr = factory(deps.Config, func() string { return deps.SelfPubkey }, deps.Media.OpenServe, l.out)
-
-	// The peer plane rides the same rtc.Config on purpose: ICE posture, chunk
-	// size and the two deadlines are properties of this node's network, not of
-	// which payload a session happens to carry, and a second knob set would
-	// mostly create the option of a node with a loopback media tier and an
-	// ordinary peer one.
-	//
-	// It is stood up before the subscription exists, like the Manager: the
-	// service knows nothing about relays and needs nothing from the plan.
-	if deps.Peers != nil {
-		l.peerOut = make(chan rtc.Signal, signalBuffer)
-		l.peers = rtc.NewPeerService(deps.Config, func() string { return deps.SelfPubkey }, deps.Peers.Serve, l.peerOut)
-		// Installed at construction rather than at stand(): the hook fires when a
-		// peer's data channel opens, which can be as soon as the subscription
-		// exists, and a pool wired a moment later would miss the first session of
-		// the session.
-		installAcceptHook(l.peers, deps.Peers.Pool)
-	}
 
 	// The ladder slot: candidates capped for the wire, and one
 	// diagnostics entry per failed attempt — ADR 0038's promise that
@@ -208,25 +154,10 @@ func Stand(deps Deps) *Leg {
 	return l
 }
 
-// dialPeer stands (or returns the live) peer session with peer, for the dialer in
-// peerconn.go. It states ErrNoPeerPlane rather than returning nil, because the one
-// way to reach it with no peer plane is a wiring bug and a wiring bug should say so.
-func (l *Leg) dialPeer(ctx context.Context, peer string) (*rtc.PeerSession, error) {
-	l.mu.Lock()
-	peers := l.peers
-	l.mu.Unlock()
-	if peers == nil {
-		return nil, ErrNoPeerPlane
-	}
-	return peers.Dial(ctx, peer)
-}
-
 func (l *Leg) stand() {
 	defer close(l.doneCh)
-	// The filter is network.SignalFilter's because the kind-11003 announcement
-	// says "I read signaling on the relays this filter plans" — the publisher
-	// asks StandRelays about the same value this call passes, so the
-	// announcement cannot outlive a change to the subscription it describes.
+	// SignalFilter keeps media handshakes p-tagged to this node and graph-scoped
+	// through the same relay planner as other standing subscriptions.
 	sub, err := l.deps.Conn.Subscribe(network.SignalFilter(l.deps.SelfPubkey, l.subscriptionKinds()...))
 	l.mu.Lock()
 	if l.stopped {
@@ -253,20 +184,10 @@ func (l *Leg) stand() {
 	// already refused what it could not verify upstream of here.
 	go l.routeInbound(sub, stop)
 
-	// Outbound: signals → signed ephemeral events, one pump per plane over one
-	// implementation. A reply rides the relays its request arrived on (the NIP-HR
-	// anti-reflection rule the services already carry in Signal.SeenOn); a
-	// conversation starter, which saw nothing yet, fans to this leg's own
-	// subscription relays — the relays where an answer could possibly come back
-	// from. No relays at all means no session, said per signal because a dropped
-	// opener is a declined fetch, not a mystery.
-	//
-	// Two pumps, one loop body, because the planes' channels are separate on
-	// purpose (see Leg.peerOut) and their fan-out rules genuinely differ (see
-	// peerFallbackRelays for the argument). What is deliberately NOT duplicated is
-	// the sign-and-publish sequence and its three log lines: a second copy of
-	// those is where a fix to "unsigned emissions must not be retried" would land
-	// on one plane and not the other.
+	// Outbound: media signals become signed ephemeral events. A reply rides the
+	// relays its request arrived on (the anti-reflection rule carried by
+	// Signal.SeenOn); a conversation starter fans to this leg's own subscription
+	// relays. No relays at all means no session, logged per dropped signal.
 	go l.pumpPlane(plane{
 		name:  "Media signal",
 		ch:    l.out,
@@ -275,32 +196,16 @@ func (l *Leg) stand() {
 			return signalTo(s).SignedNote(l.deps.Signer, l.self, time.Now())
 		},
 	}, sub, stop)
-	if l.peers != nil {
-		go l.pumpPlane(plane{
-			name:  "Peer signal",
-			ch:    l.peerOut,
-			where: peerFallbackRelays,
-			sign: func(s rtc.Signal) (network.Note, error) {
-				return peerSignalTo(s).SignedNote(l.deps.Signer, l.self, time.Now())
-			},
-		}, sub, stop)
-	}
 }
 
-// subscriptionKinds is the leg's kind list: 21006 always, and 21008 only for a
-// host that asked for the peer plane. A host that did not is not merely
-// uninterested in these events — it is not listening for them, which is what
-// makes a peer-plane offer unable to summon anything on it.
+// subscriptionKinds lists the media signaling kind after the event peer
+// plane's retirement; media ticket 05 owns any future swarming vocabulary.
 func (l *Leg) subscriptionKinds() []int {
-	if l.peers == nil {
-		return []int{network.KindMediaSignal}
-	}
-	return []int{network.KindMediaSignal, network.KindPeerSignal}
+	return []int{network.KindMediaSignal}
 }
 
-// routeInbound drains the subscription until the leg stops or the subscription
-// closes. One router for both kinds rather than two subscriptions: see peerleg.go
-// for the cost that decision is paying for.
+// routeInbound drains the media signaling subscription until the leg stops or
+// the subscription closes.
 func (l *Leg) routeInbound(sub *network.Subscription, stop <-chan struct{}) {
 	for {
 		select {
@@ -315,12 +220,8 @@ func (l *Leg) routeInbound(sub *network.Subscription, stop <-chan struct{}) {
 	}
 }
 
-// dispatch hands one note to the service that speaks its kind. The kind is the
-// only thing on the wire that says which vocabulary the payload uses, and the two
-// vocabularies are closed and disjoint (media_signal.go and peer_signal.go each
-// refuse the other's ops), so routing on it is total: no payload can be valid
-// under both parsers, and a note of a kind this leg never asked for is dropped
-// rather than guessed at.
+// dispatch accepts only the media signaling vocabulary subscribed by this leg.
+// Other kinds and malformed payloads are ignored rather than guessed at.
 func (l *Leg) dispatch(note network.Note) {
 	switch note.Kind {
 	case network.KindMediaSignal:
@@ -329,21 +230,11 @@ func (l *Leg) dispatch(note network.Note) {
 			return
 		}
 		l.mgr.Ingest(signalFrom(ms, note.SeenOn))
-	case network.KindPeerSignal:
-		if l.peers == nil {
-			return
-		}
-		ps, valid := network.ParsePeerSignal(note)
-		if !valid {
-			return
-		}
-		l.peers.Ingest(peerSignalFrom(ps, note.SeenOn))
 	}
 }
 
-// plane is one plane's outbound direction: the channel to drain, how a signal on
-// it becomes a signed note, where an emission may be published, and the word a
-// dropped emission is logged under.
+// plane is the media leg's outbound direction: its signal channel, signer,
+// publish-set selection, and logging label.
 type plane struct {
 	name  string
 	ch    <-chan rtc.Signal
@@ -351,7 +242,7 @@ type plane struct {
 	sign  func(rtc.Signal) (network.Note, error)
 }
 
-// pumpPlane is that direction for both planes. sub is read per emission and not
+// pumpPlane publishes media signals. sub is read per emission and not
 // captured once: Subscription.Relays changes over the leg's life as the plan
 // changes, and a fan-out set snapshotted at stand time would keep publishing
 // openers to relays this node stopped listening on.
@@ -399,30 +290,10 @@ func (l *Leg) Stop() {
 	l.stopped = true
 	close(l.stopCh)
 	sub := l.sub
-	peers := l.peers
 	l.mu.Unlock()
 	if sub != nil {
 		sub.Cancel()
 	}
-	// The peer plane needs an explicit Close where the blob plane does not, and
-	// the difference is in what a session IS there: every Manager session ends
-	// inside ServeTTL or FetchCap, which is why this function can leave in-flight
-	// transfers to their own deadlines — but a peer session we dialled has no
-	// deadline at all, because outliving its first ask is its whole purpose. A
-	// leg that stopped without saying so would leave pion engines and their UDP
-	// sockets held by a node that no longer has ears to answer them.
-	if peers != nil {
-		_ = peers.Close()
-	}
-	// The cancel above is not what ended those sessions. Close is, and it ends the
-	// dialer's sessions too: PeerService.Dial registers a session before its
-	// handshake completes, so a session is in that pool from the moment it is
-	// dialled — including one whose answer never arrives, whose <-done arm returns
-	// the same way. What the context still does is narrower and worth its bytes: a
-	// handshake in flight at this instant dies with the leg rather than completing
-	// into a node that has stopped listening, and a dial attempted from now on
-	// fails immediately instead of earning a session nothing will ever signal.
-	l.cancel()
 }
 
 // fallbackRelays decides where one outbound signal may be published.

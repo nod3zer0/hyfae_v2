@@ -24,11 +24,9 @@ import (
 // It is deliberately not a Have. A Have is a promise of bytes, and folding
 // "I don't hold this" into it recreates the ambiguity Bitswap had to split
 // back into HAVE/DONT_HAVE; it would also give the hint no budget of its
-// own and no parser that could refuse a malformed one. The shape mirrors
-// the peer plane's NotHeldError.Suggest (directfetch.go) — author,
-// relays, when we saw it, how long that is worth — so a referral from a
-// relay-plane peer and a suggestion from a direct peer feed the same
-// targeting code.
+// own and no parser that could refuse a malformed one. It reports the author's
+// relays, the observation time and how long that knowledge remains fresh; it
+// never invites a direct event session.
 //
 // A referral grants nothing and proves nothing on its own. It carries the
 // stamp of the list it came from so the receiver can age it (SeenAt +

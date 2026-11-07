@@ -1381,44 +1381,6 @@
   "@nodeStatusRelayIntelligence": {
     "description": "Section header over the follow-coverage summary (which relays cover which followed authors)."
   },
-  "nodeStatusPeerPlane": "Peer Plane",
-  "@nodeStatusPeerPlane": {
-    "description": "Section header over the list of peers whose kind-11003 announcements this node holds (the direct-fetch address book)."
-  },
-  "nodeStatusPeerPlaneEmpty": "No peer announcements yet. Nodes that run hyfae announce themselves; their posts can then be fetched from them directly.",
-  "@nodeStatusPeerPlaneEmpty": {
-    "description": "Empty state of the peer-plane section: no kind-11003 announcement inside the freshness floor. The second sentence is the honest scope statement - announcement is the only door into the list, and fetchability is what membership means."
-  },
-  "nodeStatusPeerPlaneLead": "These peers announced running hyfae; their posts can be fetched from them directly.",
-  "@nodeStatusPeerPlaneLead": {
-    "description": "Lead line inside the populated peer-plane section, stating what membership means so the list below it is not read as a contact list. The sentence is the honest scope: announced + fresh, direct fetch as the consequence."
-  },
-  "nodeStatusPeerPlaneError": "Peer list unavailable: {error}",
-  "@nodeStatusPeerPlaneError": {
-    "description": "Load error inside the peer-plane section, shown with a retry affordance.",
-    "placeholders": {
-      "error": {
-        "type": "String"
-      }
-    }
-  },
-  "nodeStatusPeerAnnouncesOn": "announces on {relays}",
-  "@nodeStatusPeerAnnouncesOn": {
-    "description": "Peer-row subtitle listing the relays the peer's announcement names, in the order the peer published them. Lowercase lead because it completes the row under the name.",
-    "placeholders": {
-      "relays": {
-        "type": "String"
-      }
-    }
-  },
-  "nodeStatusPeerAnnouncesNone": "announces with no relay named",
-  "@nodeStatusPeerAnnouncesNone": {
-    "description": "Peer-row subtitle when the announcement named no listen relay (the bare claim case): on this transport the pubkey itself is the rendezvous, so the row is reachable, not broken - the subtitle says what the silence means."
-  },
-  "postCardPeerMark": "This author runs hyfae; their posts can be fetched from them directly.",
-  "@postCardPeerMark": {
-    "description": "Tooltip and semantics label of the small hub mark beside an author's name on a post card, shown only when the author's kind-11003 announcement is in the peer book. A positive claim only: there is no negative form of this mark."
-  },
   "nodeStatusNoRelays": "No connected relays found natively.",
   "@nodeStatusNoRelays": {
     "description": "Empty state of the connected-relay list."
@@ -5440,12 +5402,11 @@
   "@diagnosticsNetworkOwnListNone": {
     "description": "The own-list line before any list has been published - a true statement, the way no-relays-known is one."
   },
-  "diagnosticsNetworkHeld": "{authors, plural, =0{No authors held} =1{1 author held} other{{authors} authors held}}; {peers, plural, =0{no peers} =1{1 peer} other{{peers} peers}} on the peer plane.",
+  "diagnosticsNetworkHeld": "{authors, plural, =0{No authors held} =1{1 author held} other{{authors} authors held}}.",
   "@diagnosticsNetworkHeld": {
-    "description": "The held-side pair the ticketing defines: authors whose content this node holds and the peer-plane count. Both show because they answer different questions (am I holding anything for anyone / am I on the plane at all).",
+    "description": "Count of authors whose content this node holds.",
     "placeholders": {
-      "authors": {"type": "int"},
-      "peers": {"type": "int"}
+      "authors": {"type": "int"}
     }
   },
   "diagnosticsNetworkError": "Network state unavailable: {err}",

@@ -238,7 +238,7 @@ func TestCanary_WipedVerdictSinksRelayRank(t *testing.T) {
 // TestCanary_IdentityKindWipedIndependentlyOfGeneralNote proves ticket 17's
 // core case: a relay that still serves the author's newest ordinary note
 // (so the general loop sees nothing wrong) but has silently dropped a
-// profile, follow-list, relay-list, or peer-capability event still fires
+// profile, follow-list, or relay-list event still fires
 // the verdict hook, once per kind, independent of the general note target.
 func TestCanary_IdentityKindWipedIndependentlyOfGeneralNote(t *testing.T) {
 	for _, kind := range CanaryIdentityKinds {
@@ -350,8 +350,6 @@ func kindLabel(kind int) string {
 		return "follow-list"
 	case 10002:
 		return "relay-list"
-	case 11003:
-		return "peer-capability"
 	default:
 		return "unknown"
 	}

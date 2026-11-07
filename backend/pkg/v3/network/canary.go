@@ -39,12 +39,10 @@ type identityMissKey struct {
 // dedicated per-relay freshness target, independent of the general
 // newest-publish target above (relays-as-trackers ticket 17): low publish
 // frequency, high loss cost if dropped, and no other recovery mechanism.
-// Profile (0), follow-list (3), relay-list (10002), and this project's own
-// peer-capability announcement (11003) -- confirmed the complete set by
-// the design review that added this list; nothing else in the custom-kind
-// registry shares this risk profile (this node doesn't even publish a
-// Blossom BUD-03 server list, so that candidate was moot).
-var CanaryIdentityKinds = []int{0, 3, 10002, 11003}
+// Profile (0), follow-list (3), and relay-list (10002) -- the complete set
+// of low-frequency identity-critical kinds this node publishes. A retired
+// direct-event capability announcement is deliberately not tracked.
+var CanaryIdentityKinds = []int{0, 3, 10002}
 
 // isCanaryIdentityKind reports whether kind is one of CanaryIdentityKinds.
 func isCanaryIdentityKind(kind int) bool {
@@ -130,9 +128,8 @@ func (h *Healer) TickCanary() {
 	// The identity-critical kinds (ticket 17) get their own dedicated
 	// per-relay freshness target, independent of the general loop above:
 	// a relay can keep serving the author's newest ordinary note while
-	// silently dropping just their profile, follow-list, relay-list, or
-	// peer-capability announcement, and the general loop's target would
-	// never notice. This loop deliberately does NOT touch
+	// silently dropping just their profile, follow-list, or relay-list, and
+	// the general loop's target would never notice. This loop deliberately does NOT touch
 	// MarkWiped/ClearWiped/WipedForMe -- that single relay-level flag
 	// keeps meaning exactly what it already means (the general note
 	// target is missing); an identity-kind miss fires the same healing

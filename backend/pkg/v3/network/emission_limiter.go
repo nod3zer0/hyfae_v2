@@ -17,8 +17,8 @@ package network
 // which of its own kinds; this file only does the counting.
 //
 // Trust classification deliberately does NOT route through
-// ServePolicy/TrustGated — those are wired only onto Fulfiller and
-// DirectServer in the composition root (cmd/hyfae_ffi), and threading
+// ServePolicy/TrustGated — those are wired onto Fulfiller in the
+// composition root (cmd/hyfae_ffi), and threading
 // a live ServePolicy into every feature module would need new
 // composition-root plumbing this ticket does not add. Instead,
 // ClassifyTrust (serve_policy.go) reuses ServePolicy's own

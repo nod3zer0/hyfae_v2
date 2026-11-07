@@ -1,7 +1,7 @@
 # 04: retire the peer-plane (WebRTC for events), fix the protocol boundary
 
 Type: task
-Status: open
+Status: resolved
 
 ## Context
 
@@ -88,3 +88,48 @@ Full backend test suite passes with `directfetch.go` and the peer-plane
 files gone. Repo-wide grep confirms no leftover references to
 `DirectFetcher`, `PeerSession`, `hyfae-peer/1`, or kind 21008's ask-side
 wiring outside historical docs/ADR prose.
+
+## Resolution (2026-11-07)
+
+Removed the direct-event fetcher, server, session pool, source selection,
+signaling/discovery vocabulary, configuration switches, diagnostics and their
+frontend readouts. Relay want-list retrieval remains the only event retrieval
+path. The media `rtc.Manager`, kind 21006 signaling, STUN configuration,
+transfer limits and HTTP fallback remain, as do relay serving policy and
+contribution accounting. The separate libp2p media swarm was not changed into
+an event transport.
+
+ADR 0051 records the binding boundary. ADR 0017 and the former discovery ADR
+are marked historical/retired, and the kind registry reserves retired 21008
+and 11003 against silent reuse. Media swarming and any new media vocabulary
+remain ticket 05's scope.
+
+### Verification
+
+- `go -C backend test -count=1 -p 1 -timeout 5m -tags sqlite_fts5 ./...` passed.
+  This includes the FFI integration tests that failed/timed out in the earlier
+  unbounded full run and then passed in a focused rerun.
+- `go -C backend test -count=1 -timeout 2m -tags sqlite_fts5 ./pkg/v3/network
+  ./pkg/v3/modules/rendezvous ./pkg/rtc/...` passed after the final comment and
+  architecture-diagram cleanup.
+- `flutter test` passed all 755 tests. `flutter gen-l10n` completed after the
+  retired localization strings were removed.
+- ERD and architecture-documentation freshness checks passed; affected-package
+  `go vet` passed. API manifests were regenerated with no resulting change.
+- The `nowebrtc` FFI package compiled, but that invocation ran no matching
+  tests (`[no tests to run]`); it is not claimed as a runtime media test.
+- Active Go/Dart sources and the current architecture diagram have no remaining
+  retired transport symbols. Remaining named references are historical ADR or
+  protocol-retirement text.
+- `flutter analyze` reported four unrelated pre-existing lint infos in the
+  generated bindings and `secret_store_io_test.dart`, with no errors.
+
+A supplemental focused `go test -race` run was **not green**. It reported races
+between connection establishment and `Close` inside `go-nostr v0.52.3`, reached
+by existing real-WSS tests; `pkg/rtc`, `pkg/rtc/relayleg` and rendezvous passed.
+The ordinary complete backend suite above is green. No race-clean claim is made
+for the WSS test suite.
+
+No browser/render, fresh live-wasm or live-fabric validation was performed;
+unit and integration tests do not establish visual presentation or responsive
+layout.

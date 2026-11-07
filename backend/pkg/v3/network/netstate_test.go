@@ -85,7 +85,6 @@ func TestNetState_CountersAreTheSingleSource(t *testing.T) {
 	// its own test because the recorder's documented rule is that an unknown kind
 	// string is DROPPED — so the guard that a new kind reached the screen is
 	// exactly "the tally the snapshot reports moved".
-	state.RecordEmitted("peerCapability")
 	state.RecordReceived("discovery")
 	state.RecordReceived("relayList")
 	state.RecordAnswered("have")
@@ -101,7 +100,7 @@ func TestNetState_CountersAreTheSingleSource(t *testing.T) {
 
 	snap := state.Snapshot(context.Background())
 
-	assert.Equal(t, RequestCounts{Discovery: 3, Fetch: 1, PeerCapabilities: 1}, snap.Counters.Emitted,
+	assert.Equal(t, RequestCounts{Discovery: 3, Fetch: 1}, snap.Counters.Emitted,
 		"what we sent is what was recorded, nothing else")
 	assert.Equal(t, RequestCounts{Discovery: 1, RelayLists: 1}, snap.Providing.WantsReceived)
 	assert.Equal(t, RequestCounts{Have: 1}, snap.Providing.Answered)
@@ -163,46 +162,6 @@ func TestNetState_OwnRelayListAndIndexReader(t *testing.T) {
 	snap = state.Snapshot(context.Background())
 	assert.Zero(t, snap.Indexing.NodeRelayRows)
 	assert.True(t, snap.Indexing.OwnList.Published, "our own published list is not the store's to lose")
-}
-
-// TestNetState_HyfaePeersIsReadOffTheView pins where the address book's one figure
-// on the panel comes from (relays-as-trackers ticket 04d): the count is taken from
-// the view after whichever index panel won, so a store read that fails — the case
-// the test above covers — still says how many peers this node can ask directly. A
-// number that vanished along with the store would read as "nobody is out there",
-// which is the difference between a panel and a lie.
-func TestNetState_HyfaePeersIsReadOffTheView(t *testing.T) {
-	view := NewNetworkView()
-	now := time.Now().UTC()
-	view.SetPeerCapability(PeerCapability{From: "aa", Version: 1, Listen: []string{"wss://hub.example"}}, now)
-	view.SetPeerCapability(PeerCapability{From: "bb", Version: 1}, now)
-	// Past the freshness floor: the announcement is still held and is no longer
-	// acted on, so counting it would promise a dial the reader refuses.
-	view.SetPeerCapability(PeerCapability{From: "cc", Version: 1}, now.Add(-ReferralFreshnessFloor-time.Hour))
-
-	state := NewNetState(view, nil)
-	state.SetIndexReader(indexReaderFunc(func(ctx context.Context, now time.Time) (IndexingPanel, error) {
-		return IndexingPanel{}, assert.AnError
-	}))
-	assert.Equal(t, 2, state.Snapshot(context.Background()).Indexing.HyfaePeers,
-		"fresh announcements count, stale ones do not, and a dead store costs neither")
-
-	// The same figure when the store read SUCCEEDS, which is the case that makes
-	// the read's position load-bearing: a working reader replaces the whole
-	// panel, and a peer count taken before that merge is quietly overwritten by
-	// the store's zero. Only one test can tell those two placements apart, and a
-	// mutation run found this sentence the hard way.
-	state.SetIndexReader(indexReaderFunc(func(ctx context.Context, now time.Time) (IndexingPanel, error) {
-		return IndexingPanel{NodeRelayRows: 9}, nil
-	}))
-	snap := state.Snapshot(context.Background())
-	assert.Equal(t, 9, snap.Indexing.NodeRelayRows, "the store panel still arrives")
-	assert.Equal(t, 2, snap.Indexing.HyfaePeers,
-		"the store's zero must not overwrite what the view says about peers")
-
-	// A node with no view answers zero rather than a guess, as the rest of the
-	// panel does.
-	assert.Zero(t, NewNetState(nil, nil).Snapshot(context.Background()).Indexing.HyfaePeers)
 }
 
 func TestBackfill_PendingIsOrderedAndReadOnly(t *testing.T) {

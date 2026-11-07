@@ -642,10 +642,7 @@ class _NetworkSection extends ConsumerWidget {
                   style: line,
                 ),
                 Text(
-                  l10n.diagnosticsNetworkHeld(
-                    snap.heldAuthors,
-                    snap.hyfaePeers,
-                  ),
+                  l10n.diagnosticsNetworkHeld(snap.heldAuthors),
                   style: line,
                 ),
               ],
@@ -723,7 +720,8 @@ class _NetworkRelayRow extends StatelessWidget {
             // status word says whose act it was, the icon must not shout.
             color: ok
                 ? HyfaeTokens.accent
-                : !relay.userDisabled && (relay.lastError != null || relay.wipedForMe)
+                : !relay.userDisabled &&
+                      (relay.lastError != null || relay.wipedForMe)
                 ? HyfaeTokens.red
                 : HyfaeTokens.textSecondary,
           ),

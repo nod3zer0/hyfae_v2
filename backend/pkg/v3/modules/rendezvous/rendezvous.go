@@ -111,51 +111,6 @@ type Rendezvous struct {
 	relayListQueued   string
 	relayListQueuedAt time.Time
 	relayListTrigger  chan struct{}
-
-	// Own capability publication (relays-as-trackers ticket 04d): the canonical
-	// body of the kind-11003 edition handed to the delivery queue this session
-	// (the dedupe record, content-addressed for the same reason the relay
-	// list's is), when it went in (zero ⇒ never), and the mutex over the two.
-	// A separate mutex from relayListMu because they guard independent state;
-	// neither is ever held while taking the other, so there is no order to
-	// document.
-	peerCapMu       sync.Mutex
-	peerCapQueued   string
-	peerCapQueuedAt time.Time
-
-	// peerPlaneEnabled is the composition root's word that the peer plane
-	// stands (config.mediaWebrtc.peerPlane, ticket 04d). Uninstalled means
-	// publish nothing, and uninstalled-means-nothing is the point: the
-	// announcement is a public disclosure (ADR 0046) whose promise is "dial me
-	// and I will answer", so only a node whose answering half is actually stood
-	// may make it — and it has to be revocable by the same switch that enabled
-	// it.
-	//
-	// Guarded, and installed through SetPeerPlaneEnabled, rather than left a
-	// plain field because of the boot order this module lives inside: the leg
-	// that reads the answer starts with engine.New, while the composition root
-	// stands the WebRTC tier later in the same boot. A field written after that
-	// would be a race the race detector would find and no comment would
-	// prevent.
-	peerPlaneMu      sync.Mutex
-	peerPlaneEnabled func() bool
-}
-
-// SetPeerPlaneEnabled installs the switch that decides whether this node
-// announces its capability (kind 11003). Passing nil withdraws the announcement:
-// the edition already published ages out at the freshness floor (ADR 0046's
-// revocation-by-expiry), and nothing further goes out.
-func (r *Rendezvous) SetPeerPlaneEnabled(on func() bool) {
-	r.peerPlaneMu.Lock()
-	defer r.peerPlaneMu.Unlock()
-	r.peerPlaneEnabled = on
-}
-
-// peerPlaneOn is the module's own read of that switch.
-func (r *Rendezvous) peerPlaneOn() bool {
-	r.peerPlaneMu.Lock()
-	defer r.peerPlaneMu.Unlock()
-	return r.peerPlaneEnabled != nil && r.peerPlaneEnabled()
 }
 
 func init() {

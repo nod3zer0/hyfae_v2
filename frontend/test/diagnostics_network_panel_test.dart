@@ -99,7 +99,6 @@ Map<String, Object?> _populatedState() {
         'publishedAt': '2026-11-01T14:00:00Z',
       },
       'heldAuthors': 1,
-      'hyfaePeers': 2,
     },
     'counters': <String, Object?>{'emitted': 0, 'dropped': 0, 'truncated': 0},
   };
@@ -135,9 +134,7 @@ void main() {
     await pumpLocalizedApp(
       tester,
       const DiagnosticsScreen(),
-      responses: <String, Map<String, Object?>>{
-        'net.state': _populatedState(),
-      },
+      responses: <String, Map<String, Object?>>{'net.state': _populatedState()},
     );
     await tester.pump();
     await tester.pump();
@@ -153,7 +150,8 @@ void main() {
     // relay names who switched it off and what it last complained about.
     expect(find.text('wss://rendezvous.hub'), findsOneWidget);
     expect(
-      find.textContaining('connected · 3 subscriptions'), findsOneWidget,
+      find.textContaining('connected · 3 subscriptions'),
+      findsOneWidget,
       reason: 'status words, not a health grade, and the sub count earned',
     );
     expect(find.textContaining('usefulness 2.5'), findsOneWidget);
@@ -170,9 +168,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.text(
-        '7 wants received, 4 answered, 9 items served.',
-      ),
+      find.text('7 wants received, 4 answered, 9 items served.'),
       findsOneWidget,
       reason:
           'totals across the per-kind tallies: 5+2 received, 4 answered - '
@@ -193,10 +189,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.textContaining('Own list: 1 relay, published'), findsOneWidget);
-    expect(
-      find.textContaining('1 author held; 2 peers on the peer plane.'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('1 author held'), findsOneWidget);
   });
 
   testWidgets('the empty reading is a true statement, not a complaint', (
@@ -281,9 +274,7 @@ void main() {
     await pumpLocalizedApp(
       tester,
       const DiagnosticsScreen(),
-      responses: <String, Map<String, Object?>>{
-        'net.state': _populatedState(),
-      },
+      responses: <String, Map<String, Object?>>{'net.state': _populatedState()},
     );
     await tester.pump();
     await tester.pump();
@@ -318,9 +309,7 @@ void main() {
     await pumpLocalizedApp(
       tester,
       const DiagnosticsScreen(),
-      responses: <String, Map<String, Object?>>{
-        'net.state': _populatedState(),
-      },
+      responses: <String, Map<String, Object?>>{'net.state': _populatedState()},
     );
     // No pump yet: the future has not resolved, the button must not invite a
     // copy of nothing.
@@ -330,7 +319,8 @@ void main() {
     expect(
       button.onPressed,
       isNull,
-      reason: 'non-negotiable 3: the paste pastes the wire truth, so there '
+      reason:
+          'non-negotiable 3: the paste pastes the wire truth, so there '
           'is no button to press before the truth arrived',
     );
 

@@ -1,9 +1,10 @@
 # Relays as trackers, Blossom as custodian, direct p2p as an accelerator
 
 Date: 2026-10-31
-Status: accepted (retroactive — written 2026-11-04 from
-`.scratch/relays-as-trackers/spec.md`, which this project's own code-shape
-rule already called ADR-worthy and shipped without one; see Context)
+Status: accepted with the direct-event tier retired by ADR 0051 on 2026-11-07
+(retroactive — written 2026-11-04 from `.scratch/relays-as-trackers/spec.md`,
+which this project's own code-shape rule already called ADR-worthy and shipped
+without one; see Context)
 
 ## Context
 
@@ -40,14 +41,12 @@ every rung, never the only path.** The Yggdrasil overlay is demoted from
 kept for a parked future capability (ephemeral relays) rather than deleted.
 No role in this design requires a mesh.
 
-**Referrals are a new coordination kind, not a `Have` variant.**
-`KindReferral = 21007` (`pkg/v3/network/events.go:59`) grants a verifiable
-location hint, never bytes — a responder who cannot serve content tells the
-requester where else to look, mirroring `NotHeldError.Suggest`
-(`directfetch.go`) so relay-plane and peer-plane referrals stay
-interchangeable. `KindPeerSignal = 21008` is the separate direct-session
-signaling leg (offer/answer/choose/end) this backbone rides on, not the
-referral itself.
+**Referrals are a coordination kind, not a `Have` variant.**
+`KindReferral = 21007` grants a verifiable location hint, never bytes: a
+responder that cannot serve content can tell the requester where else to
+query. Event responses themselves travel over relays. The direct-event
+signaling and discovery kinds 21008 and 11003 are retired by ADR 0051; media
+uses its separate kind 21006 handshake.
 
 **Serving is trust-gated by one policy, consulted once.**
 `pkg/v3/network/serve_policy.go`'s `ServePolicy` returns a `Decision{Content
@@ -63,6 +62,10 @@ whatever a time-boxed welcome allowance still holds
 `BudgetWelcomeWindow = 1h`) — bounded per pubkey, not a location hint, since
 a rate limit a requester can step around by asking for the cheaper thing
 instead is not a rate limit. A config escape hatch can restore serve-everyone.
+
+**Transport boundary (ADR 0051).** Relays are the only transport for Nostr
+events. Relay-signaled WebRTC carries media blob bytes only; it does not offer
+an alternate route for the event requests described in this backbone.
 The fulfiller and the referral path both call this one policy, so "what may
 I say to this pubkey" has exactly one author.
 

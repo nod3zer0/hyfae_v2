@@ -1,5 +1,26 @@
-# NIP-HR delivery model: SeenOn-only, plus direct mode to known peers
+# Retired: direct mode fetches Nostr events from known peers
 
-Responses to a want/fetch request are never sent to a destination named in the request payload — they go only to (a) the relay the responder itself saw the request on (`SeenOn`), or (b) an authenticated direct session. A Nostr relay list is self-asserted and replaceable, so trusting a requester-named inbox would let an attacker name an arbitrary victim as their own inbox; `SeenOn` and session-binding are the only non-spoofable anchors.
+Date: 2026-11-07 (retirement; original decision predates it)
+Superseded by: ADR 0051
 
-Direct mode — answering over an already-authenticated Yggdrasil/libp2p session to a specific known peer — is in scope, reversing an earlier out-of-scope call made before `pkg/swarm` was known to be real production infrastructure (ADR 0012). Direct mode carries none of the amplification risk NIP-HR's budget/tier/jitter apparatus defends against, since a direct session cannot be redirected at a third party; that apparatus stays out of scope regardless. Any connected peer holding matching content may answer in direct mode, not only the content's specific author — the same Fulfiller logic already used for relay mode, applied over a direct transport. Source selection (relay want/fetch vs. asking a connected friend directly) is a standing capability of rendezvous/the connection manager, scoring relay social-proximity, live connections, and device capability, built as an extensible seam rather than hardcoded logic — the app's ambition is to scale well beyond the least-viable product's ten users, so this seam must not need tearing out later.
+## Status
+
+Retired. Direct event transfer is no longer part of the protocol.
+
+## Historical decision and why it changed
+
+The original decision allowed a responder to return requested events over an
+authenticated connection to a known peer instead of publishing them to the
+relay where it had seen the request. That avoided reflecting traffic at a
+requester-named third party and reused the existing serve policy.
+
+The WebRTC implementation later grew `DirectFetcher`, `PeerManager`,
+`SourceSelector`, peer sessions (`hyfae-peer/1`), kind-21008 signaling and
+kind-11003 discovery. This second event fabric duplicated the want-list and
+relay fetch protocol (ADR 0015), while violating the intended transport
+boundary: WebRTC exists to move media blob bytes, not Nostr events.
+
+ADR 0051 therefore makes relay `SeenOn` provenance the only response routing
+for event requests. Relay serving and its trust/budget policy remain. The
+historical `transport` negotiation in early NIP-HR drafts must not be read as
+a live direct-event capability.

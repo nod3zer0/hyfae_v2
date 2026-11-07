@@ -281,18 +281,10 @@ func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork
 	// Fake mode keeps the stock registry instance: nothing hooks it.
 	var followMod *follow.Follow
 	// The rendezvous instance is prebuilt for every relay-fabric persona
-	// (the same override pattern follow uses), not only for peerPlane
-	// ones: its relay-list publish leg counts through a recorder the
-	// catchup installs below, which is the FFI root's
-	// wire_coordination.go SetCoordRecorder parity. The first milestone
-	// world run (relays-as-trackers ticket 07, 2026-11-02) read
-	// indexing.hyfaePeers live for every persona while
-	// counters.emitted.peerCapabilities sat at zero — ingestion the view
-	// could see, emission the recorder never saw, exactly the
-	// two-accountings drift the shared snapshot exists to forbid. The
-	// sim's composition root owes the module the same install the app
-	// root performs. The recorder itself is built below, ahead of
-	// engine.New, so the module's boot editions count too.
+	// (the same override pattern follow uses): its relay-list publish leg counts
+	// through a recorder the catchup installs below, matching the FFI root's
+	// wire_coordination.go SetCoordRecorder wiring. The recorder is built below,
+	// ahead of engine.New, so the module's boot editions count too.
 	var rendezvousMod *rendezvous.Rendezvous
 	var netState *network.NetState
 	if stack != nil {
@@ -302,14 +294,6 @@ func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork
 		modules["follow"] = fInfo
 
 		rendezvousMod = &rendezvous.Rendezvous{}
-		// A persona flagged PeerPlane announces itself before anything
-		// else can: the prebuild hands the registry entry's New the same
-		// pointer, so the module's boot relay-list leg runs with the
-		// switch already installed — the same call the FFI root makes on
-		// its own instance at engine.go's startWebrtcTier call site.
-		if cfg.Personas[idx].PeerPlane {
-			rendezvousMod.SetPeerPlaneEnabled(func() bool { return true })
-		}
 		rInfo := modules["rendezvous"]
 		rInfo.New = func() module.Module { return rendezvousMod }
 		modules["rendezvous"] = rInfo
@@ -318,7 +302,7 @@ func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork
 		// rendezvous boot legs publish inside module start, so a
 		// post-boot install counts nothing of the boot edition — which
 		// is exactly how the first milestone run (ticket 07, 2026-11-02)
-		// read live address books next to zero capability emissions.
+		// read live address books next to a zero coordination-event count.
 		// The catchup adopts this same state below (its fulfiller and
 		// backfill count into it too), so the whole persona reads one
 		// accounting, the FFI root's wire_coordination.go parity.

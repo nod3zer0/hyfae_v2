@@ -10,7 +10,7 @@ erDiagram
     %% when this file and the schema disagree, the same way pkg/v3/API.md is
     %% gated against the module registry.
     %%
-    %% 53 tables, 9 enforced foreign keys, 22 soft references.
+    %% 54 tables, 9 enforced foreign keys, 22 soft references.
     %%
     %% Schema: pkg/v3/repository/sql/schema.sql, opened by pkg/v3/repository/sql.
     %% This is the only database the engine has now. It was one of two until
@@ -251,6 +251,18 @@ erDiagram
         string note_ids "JSON array of the served ids"
         float weight "attestation weight (1.0 = own observation)"
         int served_at
+    }
+    %% One-off flags and small host-side values keyed by string (kv). The composition root uses it
+    %% for one-time migrations like the firehose purge marker; a dedicated column per flag on some
+    %% existing table would imply a per-flag migration instead of a row. PRIVATE impact-digest
+    %% memory (transparency-and-confidence ticket 03). One local row per exact contribution, not a
+    %% public counter or a wire fact. Counts decrease after retractions without notifying; a later
+    %% increase can then be reported again against the lowered baseline.
+
+    ImpactDigestSnapshots {
+        string for_pubkey PK
+        string contribution_key PK
+        int last_notified_count
     }
 
     %% === Interactions with a note ===
@@ -775,9 +787,6 @@ erDiagram
         int created_at
         int read_at
     }
-    %% One-off flags and small host-side values keyed by string (kv). The composition root uses it
-    %% for one-time migrations like the firehose purge marker; a dedicated column per flag on some
-    %% existing table would imply a per-flag migration instead of a row.
 
     Settings {
         string key PK

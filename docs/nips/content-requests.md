@@ -2,6 +2,13 @@
 
 `draft` `optional`
 
+> **Hyfae implementation status (ADR 0051):** direct event sessions and their
+> kind-21008/11003 vocabulary are retired. Implemented discovery and fetch
+> responses are relay events published to the responder's `SeenOn` relays;
+> WebRTC carries media blob bytes only. The general transport-negotiation text
+> below is a historical draft, not a claim that Hyfae supports direct event
+> transfer.
+
 A **two-phase** protocol that lets a client reconstruct content it is missing —
 at its simplest *"does anyone have the replies to this note?"* — and lets other
 clients answer by **re-publishing the original events verbatim**.

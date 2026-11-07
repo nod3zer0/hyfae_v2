@@ -25,7 +25,7 @@ One indexed answer to "which event kinds are Hyfae's own?" The reuse-NIP-by-defa
 | 30117 | —                    | —                | **Retired** (ADR 0050): the friendship protocol is gone. The number is not reused. |
 | 8821  | `pkg/v3/modules/dm`  | `Kind`           | One direct message rumor, gift-wrapped (ADR 0025).    |
 
-**Ephemeral coordination kinds** — the backfill/direct-mode machinery's transient wire vocabulary (ADR 0015/0017): replaceable/ephemeral by design, never stored as content.
+**Ephemeral coordination kinds** — transient relay coordination and media signaling (ADR 0015/0038): replaceable/ephemeral by design, never stored as content. Direct event transport is retired by ADR 0051.
 
 | Kind  | Package          | Constant                | What one event is                                  |
 | ----- | ---------------- | ----------------------- | -------------------------------------------------- |
@@ -36,14 +36,14 @@ One indexed answer to "which event kinds are Hyfae's own?" The reuse-NIP-by-defa
 | 21005 | `pkg/v3/network` | `KindFetchReject`       | A transport-only reject naming the transports the responder can serve. |
 | 21006 | `pkg/v3/network` | `KindMediaSignal`       | One WebRTC signaling message for one blob transfer, `p`-tagged to its recipients (ADR 0038). |
 | 21007 | `pkg/v3/network` | `KindReferral`          | "I do not hold this; its author was last seen publishing on these relays" (relays-as-trackers 02). Grants no bytes, which is why it is not a `Have` variant. |
-| 21008 | `pkg/v3/network` | `KindPeerSignal`        | One WebRTC signaling message for one *peer* session — offer/answer/ice/end, `p`-tagged to exactly one recipient (relays-as-trackers 04). |
+| 21008 | — | — (was `KindPeerSignal`) | **Retired** (ADR 0051): direct WebRTC event sessions duplicated relay want-list retrieval. The event-ask payload is retired with it; the number is not reused for media or any other payload. |
 
 **Public, regular replaceable** — NIP-01's 10000-19999 space, where one current event per (kind, author) *is* the wanted semantics: a statement about the author's own infrastructure, superseded rather than accumulated. Numbers are taken above the NIP-assigned 10002-10006 block and clear of Blossom BUD-03's 10063 server list; both rows below were missing until 2026-11-01, when reserving 11003 is what put 11002 next to the constants.
 
 | Kind  | Package          | Constant             | What one event is                                                |
 | ----- | ---------------- | -------------------- | ---------------------------------------------------------------- |
 | 11002 | `pkg/v3/network` | `KindRelayMigration` | The author retired one of its own relays in favour of another, naming the replacement's addresses — the healer's relay-rotation signal, signed. |
-| 11003 | `pkg/v3/network` | `KindPeerCapability` | The author runs hyfae and answers direct event asks, naming the relays it reads 21008 on (relays-as-trackers 04d, ADR 0041). Content is `{v, listen}`; `listen` is capped at `network.BudgetCapabilityRelays` in both directions. |
+| 11003 | — | — (was `KindPeerCapability`) | **Retired** (ADR 0051): announced willingness to serve direct event sessions over the retired kind 21008. The number is not reused; it is not media-peer discovery. |
 
 Reused-but-loaded kinds that belong on the same map even though a NIP owns them: `kind:1` (posts), `kind:6` (reposts), `kind:1111` (comments), `kind:30002` (ticket 10's topic→relay signaling, per ADR 0013), and `kind:1985` (ticket 14's three-namespace flag scheme per ADR 0022 as amended — NIP-32 labels on `ugc`/`annotation`/`appreciation`).
 
@@ -60,6 +60,6 @@ Renumbering note: `KindMergeResponse` shipped as 8821 without a row here and sil
 
 The same read, the same day, found a fourth: `KindRelayMigration` (11002) had been in `pkg/v3/network/events.go` since the healer shipped with no row anywhere, and would still be there had 11003 not needed a neighbour. No collision came of it — the replaceable range has room and nothing else in this tree takes a number in it — which is exactly why the omission survived: the table's absence costs nothing until the day someone reserves the number next to it.
 
-**Retired** (relays-as-trackers ticket 13): the seeder module's own announcement kinds — `KindSeederAnnouncement` (20094), `KindPeerAddress` (10094) and `KindSeedingReport` (30094), formerly in `pkg/v3/network/p2p/swarm/events.go` — were deleted outright rather than classified. A design review traced all three end to end and found the whole announcement/discovery layer dead in production (no reachable publisher, no reachable subscriber); the swarm's actual Bitswap block-exchange machinery is unaffected and remains live. If swarm-peer-discovery is ever needed again, it should extend the proven kind-11003 `PeerCapability` pattern rather than revive these — numbers not reused.
+**Retired** (relays-as-trackers ticket 13): the seeder module's own announcement kinds — `KindSeederAnnouncement` (20094), `KindPeerAddress` (10094) and `KindSeedingReport` (30094), formerly in `pkg/v3/network/p2p/swarm/events.go` — were deleted outright rather than classified. A design review traced all three end to end and found the whole announcement/discovery layer dead in production (no reachable publisher, no reachable subscriber); the swarm's actual Bitswap block-exchange machinery is unaffected and remains live. If swarm-peer-discovery is ever needed again, it needs a fresh protocol review; the historical kind-11003 direct-event pattern is retired by ADR 0051 — numbers not reused.
 
 Future custom kinds: add a row here, don't write a new ADR per module. A kind graduates off this table only if a NIP absorbs it, at which point the module's constant points at the NIP and the row moves to the reused-but-loaded list.

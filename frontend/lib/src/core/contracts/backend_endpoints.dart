@@ -408,7 +408,7 @@ abstract final class BackendEndpoints {
   // ticket 29: tags are flat and global with no server-side registry, and
   // settings like pinned tags live in device-local storage instead.)
 
-  // ── net (the peer-capability book, relays-as-trackers ticket 10) ─────────
+  // ── net (relay coordination diagnostics) ────────────────────────────────
 
   /// Composition-root sibling, same exemption as the storeModel note on
   /// postSuggestTags: the net module is registered by the FFI root
@@ -417,11 +417,7 @@ abstract final class BackendEndpoints {
   /// site still needs the constant, because the freehand-literal rule does
   /// not exempt siblings.
   ///
-  /// peers answers the peer plane's address book as the dialer reads it
-  /// (AnnouncedPeers over the view net.state counts): pubkeys whose 11003
-  /// announces "hyfae here, fetch me directly", self and stale excluded.
   static const String netModule = 'net';
-  static const String netPeers = 'peers';
 
   /// state answers the coordination snapshot (relays-as-trackers ticket
   /// 08): counters, reasons and liveness over reading/serving/index, no
@@ -432,7 +428,7 @@ abstract final class BackendEndpoints {
   /// cancelRequest abandons one outstanding on-demand request named by
   /// {kind, id} (relays-as-trackers ticket 14) - the standing-requests
   /// screen's "stop waiting on this" action. Same host, same exclusion
-  /// from moduleOps as netPeers/netState above.
+  /// from moduleOps as netState above.
   static const String netCancelRequest = 'cancelRequest';
 
   // ── the canonical pairing ──────────────────────────────────────────────

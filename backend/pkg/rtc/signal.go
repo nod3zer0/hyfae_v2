@@ -71,22 +71,8 @@ type Signal struct {
 // at OPEN (re-verify across the eviction window).
 type BlobOpener func(ctx context.Context, sha256 string) (io.ReadCloser, int64, error)
 
-// PeerAsk is the same posture one plane over: answer the peer's ask for one
-// event by id, or error (not held, refused, store down). It names the
-// *requester* alongside the id because the answer depends on both — the same
-// bytes are full service to a peer we follow and a stranger's welcome
-// allowance (relays-as-trackers ticket 05), and the layer that owns that
-// decision is the one installing this closure.
-//
-// Called once per OPEN frame, never speculatively: the accept path has
-// already paid for the session by the time an ask arrives, so refusal is
-// stated as an ERR frame and not as a silent drop (doctrine 2: a client that
-// asked correctly gets an answer, and "no" is an answer).
-type PeerAsk func(ctx context.Context, requester, id string) (io.ReadCloser, int64, error)
-
-// emitter is the only writer of a service's outbound signal channel, shared
-// by the blob Manager and the peer PeerService. Two rules make it a type
-// rather than two copies of a channel send: every signal leaves stamped with
+// emitter is the only writer of the media Manager's outbound signal channel.
+// Every signal leaves stamped with
 // the local identity (From is never taken from a caller's idea of who is
 // sending — the same NIP-HR identity rule the inbound path enforces against
 // payload lies), and sending never blocks a session — a full channel means

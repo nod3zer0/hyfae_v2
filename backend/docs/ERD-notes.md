@@ -46,6 +46,7 @@ comment copied through verbatim, for the reason a reference stays soft.
 @table ratings
 @table co_ratings
 @table contribution_ledger
+@table impact_digest_snapshots
 
 @group Interactions with a note
 @table post_mentions

@@ -1,8 +1,7 @@
 // Package rtc is the relay-signaled WebRTC session layer: a pion session
 // manager plus the hyfae-media/1 frame codec, per ADR 0038 and
-// docs/nips/webrtc-signaling.md. It runs two planes over that one codec —
-// Manager for media blobs (one session per blob) and PeerService for event
-// asks (one session per peer, relays-as-trackers ticket 04).
+// docs/nips/webrtc-signaling.md. Manager serves media blobs, one session per
+// blob; Nostr events travel exclusively through relays (ADR 0051).
 //
 // Deliberate constraints that shape the package:
 //

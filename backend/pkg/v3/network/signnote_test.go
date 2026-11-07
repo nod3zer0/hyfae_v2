@@ -21,9 +21,20 @@ func (s testSigner) Sign(evt *nostr.Event) error {
 // depends on: the signed Raw verifies under the author's own key (so a
 // khatru relay accepts it), the Note.ID becomes the event id (so
 // SeenOn-scoped reads and Fulfill correlation address the right event),
-// and parseAndVerifyEvent — the direct-mode ingestion gate — accepts
-// the round trip. The pre-signature family failed exactly this: Raw was
-// nil, and the dialer refused the note (signedcoord_test.go's gap).
+// decodeSignedEvent checks the same ID and signature a relay checks before
+// accepting a coordination event.
+func decodeSignedEvent(id string, data []byte) (nostr.Event, bool) {
+	var evt nostr.Event
+	if err := json.Unmarshal(data, &evt); err != nil {
+		return nostr.Event{}, false
+	}
+	if evt.ID != id || !evt.CheckID() {
+		return nostr.Event{}, false
+	}
+	ok, err := evt.CheckSignature()
+	return evt, err == nil && ok
+}
+
 func TestSignNoteWireShape(t *testing.T) {
 	priv := nostr.GeneratePrivateKey()
 	pub, err := nostr.GetPublicKey(priv)
@@ -43,7 +54,7 @@ func TestSignNoteWireShape(t *testing.T) {
 	if signed.ID == "" {
 		t.Fatal("signed note carries no ID")
 	}
-	evt, ok := parseAndVerifyEvent(signed.ID, signed.Raw)
+	evt, ok := decodeSignedEvent(signed.ID, signed.Raw)
 	if !ok {
 		t.Fatalf("round trip through the ingestion gate failed for %s", signed.Raw)
 	}

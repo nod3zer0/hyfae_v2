@@ -94,24 +94,7 @@ var (
 	// the rendezvous module report into it, and net.state reads it. Nil
 	// before the network publisher is built and after shutdown, which the
 	// op answers as an empty snapshot rather than an error.
-	netState *network.NetState
-	// netServe is the content this node serves, with the two decisions that gate
-	// it, as the RELAY plane's Fulfiller was handed them (startBackfill builds the
-	// source, wireServePolicy installs the gate). The peer plane reads them here
-	// rather than being given fresh ones, because one requester's welcome window
-	// is one window: two DirectServers with two meters is a limit a stranger can
-	// spend twice for identical bytes, which is the rule PeerDeps.Serve states. An
-	// ungated boot — "trustGating": {"enabled": false} — leaves policy and meter
-	// nil, which is the serve-everyone posture on both rungs rather than a
-	// mismatch between them.
-	netServe servePair
-	// netPeerRank is ticket 03's measured usefulness, built inside startBackfill
-	// because its inputs are the contribution ledger and the backfill's own
-	// emissions. The direct fetcher ranks its candidates by it, and a fetch order
-	// that disagrees with the number the diagnostics panel reports is the drift the
-	// panel exists to make visible — so the ranking is read from here rather than
-	// assembled a second time.
-	netPeerRank *network.PeerRanker
+	netState    *network.NetState
 	reqQueue    chan string
 	done        chan struct{}
 	netPumpDone chan struct{}
@@ -542,24 +525,8 @@ func InitEngine(configJSON string) error {
 	// the wantlist responder), and its candidate view is the swarm
 	// module's live friend addresses — nil under nop2p, where the rung
 	// then declines unseen and the media walk never notices it exists.
-	// The peer plane's word is installed whether or not the tier stands, and it is
-	// the same answer the leg is given: the rendezvous module publishes this node's
-	// kind-11003 only when it is told the plane stands, because the announcement is
-	// an invitation to spend a hop and a node that cannot answer a dial has no
-	// business asking for one (ADR 0046). Read through a closure rather than a
-	// value because the leg that would answer a dial starts inside the tier below,
-	// after the module's own Run has begun — a plain field would be a data race
-	// between those two goroutines.
-	peerPlaneOn := peerPlaneEnabled(config)
-	rendezvousMod.SetPeerPlaneEnabled(func() bool { return peerPlaneOn })
 	if webrtcOn {
-		startWebrtcTier(id.Signer, id.Signer.Pubkey(), mediaMod, webrtcSource, webrtcCandidates, config, peerPlaneSpec{
-			enabled:  peerPlaneOn,
-			serving:  netServe,
-			view:     netView,
-			rank:     netPeerRank,
-			backfill: netBackfill,
-		})
+		startWebrtcTier(id.Signer, id.Signer.Pubkey(), mediaMod, webrtcSource, webrtcCandidates, config)
 	}
 
 	purgeFirehose(id.Signer.Pubkey())
@@ -1846,13 +1813,6 @@ type engineConfigSpec struct {
 	// writing). A -tags nowebrtc build excludes the tier outright and says
 	// so once in the boot log rather than obeying the flag.
 	//
-	// peerPlane, the section's other flag, is the direct event-fetch plane
-	// (relays-as-trackers ticket 04): this node answering "may I have this event"
-	// over a WebRTC data channel, and asking strangers the same. Default ON, and
-	// off when the tier itself is off, because it rides the same signaling leg.
-	// Switching it off also silences this node's kind-11003 announcement — the
-	// event that invites a stranger to dial — which is the reason the flag exists
-	// rather than the plane simply being always-on.
 	MediaWebrtc *mediaWebrtcSpec `json:"mediaWebrtc"`
 	// TrustGating is relays-as-trackers ticket 05's serving gate: whether this
 	// node answers a peer it has no evidence about at all, and how many bytes it
@@ -1945,49 +1905,11 @@ type engineConfigSpec struct {
 }
 
 // mediaWebrtcSpec is the MediaWebrtc config section: three-state on/
-// off (nil = default on) plus a STUN list override, plus the peerPlane
-// sub-flag that stands the direct event-fetch plane on the same leg. Field docs
-// live on the config struct entry above.
+// off (nil = default on) plus a STUN list override. WebRTC is exclusively
+// the media-blob transport; event requests use relays.
 type mediaWebrtcSpec struct {
 	Enabled  *bool    `json:"enabled"`
 	StunUrls []string `json:"stunUrls"`
-	// PeerPlane is relays-as-trackers ticket 04d's sub-flag: nil means the
-	// default, which is ON. It is a sub-flag rather than the same switch as
-	// Enabled because the two answer different questions — Enabled is about the
-	// media ladder a user watches, PeerPlane about whether this node answers a
-	// stranger's request to fetch one event — and because a user who wants the
-	// video tier and not the serving has to be able to say so. What it cannot be
-	// is an independent ON: the plane rides the same leg, so
-	// enabled=false turns it off whatever this says (peerPlaneEnabled says so in
-	// code, and the kind-11003 announcement follows it into silence).
-	PeerPlane *bool `json:"peerPlane"`
-}
-
-// servePair is one serve rung's three values: what to answer from, who to answer
-// at all, and how much of each. It exists so the peer plane is handed the Fulfiller's
-// own three rather than a second set (see netServe for the cost of getting that
-// wrong), and it is declared here rather than in the build-tagged wire_webrtc.go
-// because both startWebrtcTier twins take it.
-type servePair struct {
-	source network.ContentSource
-	policy network.ServePolicy
-	meter  network.ContentMeter
-}
-
-// peerPlaneSpec is what startWebrtcTier needs beyond the media tier to stand the
-// peer plane (relays-as-trackers ticket 04d): the config's answer, the serve
-// values above, the address book a kind-11003 lands in, and the Backfill the
-// direct fetcher installs on.
-//
-// Untagged, for the same reason as servePair: the nowebrtc twin must accept it and
-// ignore it, because the honest answer to "stand the peer plane" in a binary with no
-// pion is "no" rather than a build failure at the call site.
-type peerPlaneSpec struct {
-	enabled  bool
-	serving  servePair
-	view     *network.NetworkView
-	rank     *network.PeerRanker
-	backfill *network.Backfill
 }
 
 // trustGatingSpec is the TrustGating config section: three-state on/off, nil
@@ -2049,7 +1971,7 @@ func newNetworkPublisher(self string) network.EnginePublisher {
 
 	// The single outbound publish path with retry (DeliveryQueue's own
 	// contract) that the rendezvous module's wantlist.broadcast sends
-	// through, and the backfill's peer fetches re-use.
+	// through, and the backfill's relay-coordination fetch requests re-use.
 	queue := network.NewDeliveryQueue(conn)
 	netQueue = queue
 	if err := queue.Start(); err != nil {
@@ -2137,11 +2059,8 @@ func (s savedArticleSource) HasRevision(ctx context.Context, authorPubkey, dTag 
 
 func startBackfill(self social.Contact, store repository.Store, signer network.SignerOfEvents, config engineConfigSpec) *network.Backfill {
 	source := network.NewMultiSource(repobridge.New(store), netNotes)
-	// Recorded for the peer plane, which has to serve from THIS source: a second
-	// MultiSource over the same store would answer a peer's direct ask from a
-	// different view of what this node holds than the relay plane's Fulfiller
-	// gives, and the two would disagree invisibly.
-	netServe.source = source
+	// One source answers every relay request, so serving and fetching observe the
+	// same view of what this node holds.
 	// The engine is built after this function runs, so the delivery leg
 	// reads the global at dispatch time, not capture time — a fetched
 	// note can only arrive once a relay connection exists, which is well
@@ -2157,7 +2076,7 @@ func startBackfill(self social.Contact, store repository.Store, signer network.S
 	b := network.NewBackfill(netConn, source, sink, self, netQueue)
 	// The coordination events this node sends (want-lists, fetch requests)
 	// are nostr events like any other: unsigned, the WSS publish path
-	// refuses them and every peer-fetch dies before it leaves the process.
+	// refuses them and every relay-coordination request dies before it leaves the process.
 	// Same device identity as every event this node signs — the From an
 	// answering peer stamps is the verified signer.
 	b.Signer = signer
@@ -2194,7 +2113,6 @@ func startBackfill(self social.Contact, store repository.Store, signer network.S
 	// alone — the responder side below files our own serving under our own
 	// pubkey, which says nothing about a peer we might ask.
 	peerRank := wireUsefulness(netView, b, netState, store.Contributions(), netFollows, self.Node.Pubkey)
-	netPeerRank = peerRank
 	b.SetServedRecorder(func(peer string, ids []string) {
 		recordContribution(peer, ids)
 		peerRank.RecordServed(network.PeerID(peer), ids)
@@ -2422,14 +2340,6 @@ func startRelayRobustness(self string, store repository.Store,
 		if note, ok := rendezvousMod.CurrentRelayList(context.Background()); ok {
 			revisions = append(revisions, note)
 		}
-		// And our own capability announcement (relays-as-trackers ticket 04d):
-		// a wiped relay loses the row that says this node can be asked
-		// directly, so peers that learned it fall back to guessing — the one
-		// failure mode ADR 0046 exists to prevent. Answers false, and pushes
-		// nothing, when the peer plane is not stood.
-		if note, ok := rendezvousMod.CurrentPeerCapability(); ok {
-			revisions = append(revisions, note)
-		}
 		return revisions
 	})
 
@@ -2585,8 +2495,6 @@ func shutdownLocked() {
 	// for: the next cycle's tier must not hand a fresh leg a pool-sized window from
 	// an identity that logged out, nor rank candidates by a previous cycle's
 	// ledger.
-	netServe = servePair{}
-	netPeerRank = nil
 	// The recorder goes with the network it recorded: after logout, net.state
 	// answers the empty snapshot rather than a previous identity's counters.
 	netState = nil

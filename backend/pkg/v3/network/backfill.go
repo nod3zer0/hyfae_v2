@@ -103,9 +103,9 @@ func refIDs(n Note) []string {
 //
 //   - Layer 1 (relay-first): a historical Query by id/author, paginating older
 //     via a shrinking Until, results merged into the store;
-//   - Layer 2 (peer fetch): for ids still missing after Layer 1 — ids we can name —
-//     a FetchRequest (kind 21004) asks WoT peers to deliver them verbatim over one
-//     of our preferred transports.
+//   - Layer 2 (relay fetch request): for ids still missing after Layer 1 — ids we
+//     can name — a FetchRequest (kind 21004) asks WoT peers to publish them
+//     verbatim onto an agreed relay.
 //
 // Reply discovery — "does anyone have replies to this?" — is not gap-detectable
 // (we do not know the reply ids), so it is triggered explicitly via RequestReplies,
@@ -115,12 +115,11 @@ func refIDs(n Note) []string {
 // FetchReject (kind 21005); RecordReject re-issues the fetch over a transport it
 // does support.
 type Backfill struct {
-	conn   *ConnectionManager
-	store  ContentSource
-	sink   NoteSink // where relay-fetched notes land; see NoteSink's own doc comment
-	self   social.Contact
-	queue  *DeliveryQueue // outbound request publish path
-	direct *DirectFetcher // optional; see SetDirectFetcher
+	conn  *ConnectionManager
+	store ContentSource
+	sink  NoteSink // where relay-fetched notes land; see NoteSink's own doc comment
+	self  social.Contact
+	queue *DeliveryQueue // outbound request publish path
 
 	// Signer signs the coordination notes this component emits. nil
 	// leaves them unsigned — a test posture: eventNote-built notes carry
@@ -325,8 +324,7 @@ type RequestHistoryStore interface {
 // detects any other (relays-as-trackers ticket 19). A narrow,
 // primitive-typed seam rather than a dependency on the wiki/repository
 // packages — network imports neither — resolved as an optional sibling
-// the composition root wires in, the same shape as SetDirectFetcher/
-// SetRelayRanker.
+// the composition root wires in, the same shape as SetRelayRanker.
 type SavedArticleSource interface {
 	// ListSavedArticles returns every article the local user has saved,
 	// whoever authored it, with HasRevision true when this node already
@@ -751,9 +749,9 @@ func (b *Backfill) RecordHave(note Note) {
 // The hint is a lead, not knowledge, and it is treated as one: it goes into
 // memory and never into the store, it is never re-published (the Subscriber
 // returns before the mirror sees a referral, so a hint dies with the node that
-// heard it — the reason this plane needs no hop counter, unlike DirectFetcher's
-// suggestion walk, which acts by asking the next peer), and acting on it costs
-// one historical query whose results still have to verify.
+// heard it — this path does not walk a suggestion by opening another direct
+// session), and acting on it costs one historical query whose results still have
+// to verify.
 //
 // The exposure is real and bounded rather than absent: a hint's relay strings
 // reach Filter.RelayHints, and GetHistoricalRelays dials a hint it cannot
@@ -1252,29 +1250,6 @@ func (b *Backfill) signEmit(note Note) (Note, bool) {
 	return signed, true
 }
 
-// SetDirectFetcher wires in the direct-mode fetch path (ticket 16)
-// RequestByID tries before falling back to relay-based backfill — the
-// one shared decision point ADR 0017 and ticket 16 call for, rather than
-// each feature choosing relay vs. direct for itself. Nil (the default,
-// and what a Backfill has if this is never called) skips straight to
-// relay mode, matching ticket 13's original behavior exactly. Safe to
-// call concurrently with RequestByID (e.g. wiring direct mode in after
-// Backfill has already started serving requests): guarded by the same
-// mutex as every other piece of Backfill's mutable state.
-func (b *Backfill) SetDirectFetcher(d *DirectFetcher) {
-	b.mu.Lock()
-	b.direct = d
-	b.mu.Unlock()
-}
-
-// directFetcher returns the currently-configured DirectFetcher, if any,
-// under the same lock SetDirectFetcher writes it with.
-func (b *Backfill) directFetcher() *DirectFetcher {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.direct
-}
-
 // SetServedRecorder wires the contribution ledger's requester-side
 // attribution hook (ticket 05's fn:contribution axis): record fires with
 // the peer that served one of our fetches and the ids that fetch asked
@@ -1333,26 +1308,12 @@ func (b *Backfill) RecordMarker(note Note) {
 // sweep's periodic, unannounced background fetching. A no-op if id is
 // already held.
 //
-// If a DirectFetcher is configured (SetDirectFetcher), it is tried
-// first: asking an already-connected peer directly is faster than a
-// relay round trip when it works. Only on its failure (no connected
-// peer held it, or none is configured at all) does RequestByID fall
-// back to the relay-based fetch ticket 13 built — the same fallback
-// path, unchanged, so direct mode is strictly additive.
-//
-// The id is marked pending until IsPending next observes it held or
-// PendingTTL elapses, for a caller to render a "still loading" state —
-// covering however long the relay-mode fallback (if reached) takes,
-// since a successful direct fetch resolves before pending is ever set.
+// The id is marked pending until IsPending next observes it held or PendingTTL
+// elapses, for a caller to render a "still loading" state. Missing events use
+// the existing relay fetch path; events do not use a WebRTC transport.
 func (b *Backfill) RequestByID(id string) {
 	if id == "" || b.store.Has(id) {
 		return
-	}
-	if direct := b.directFetcher(); direct != nil {
-		if note, err := direct.Fetch(id); err == nil {
-			b.sink.Put(note)
-			return
-		}
 	}
 	b.mu.Lock()
 	b.pendingIDs[id] = b.now()
