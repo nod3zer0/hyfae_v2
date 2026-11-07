@@ -578,6 +578,8 @@ func (m *Moderation) Operations() []module.Operation {
 		module.Op("hiddenLog", m.handleHiddenLog),
 		module.Op("flagPerson", m.handleFlagPerson),
 		module.Op("personFlags", m.handlePersonFlags),
+		module.Op("flagMedia", m.handleFlagMedia),
+		module.Op("mediaFlags", m.handleMediaFlags),
 		// Identity state (ADR 0041): the compromise alarm, the migration
 		// claim and its attestations, and the per-viewer derivation of all
 		// three. See identity_state.go.
@@ -1575,13 +1577,13 @@ func (m *Moderation) Subscriptions() []module.Subscription {
 						return nil // over budget: an open-vocabulary label value must not let one pubkey concentrate unbounded rows on one post
 					}
 				}
-				// Block-and-report ticket 02's routing: a p-targeted
-				// label is a person label (person_labels); an
-				// e-targeted one is a post label (post_labels). Parse
-				// resolves a both-targets event to the post target
-				// (the e-wins rule, recorded there), so exactly one
-				// branch ever fires per event — one parse feeds both.
+				// One parse routes an x target to media_labels, p to
+				// person_labels, or e to post_labels. Parse's last-target-wins
+				// rule guarantees exactly one route for a multi-target event.
 				parsed := labels.Parse(*evt)
+				if media, ok := ingestedMediaLabel(parsed); ok {
+					return ctx.Store.Notes().SaveMediaLabel(ctx, media)
+				}
 				if pl, ok := ingestedPersonLabel(parsed); ok {
 					return ctx.Store.Notes().SavePersonLabel(ctx, pl)
 				}

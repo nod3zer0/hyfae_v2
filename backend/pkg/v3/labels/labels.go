@@ -51,8 +51,11 @@ type Label struct {
 	TargetID string
 	// TargetPubkey is the labelled person's pubkey (a profile label,
 	// NIP-32's p-tag form — block-and-report ticket 02). Empty for an
-	// event label.
+	// event or media label.
 	TargetPubkey string
+	// TargetSHA256 is the labelled attachment's content hash, NIP-92 imeta's
+	// x field. Empty for event and profile labels.
+	TargetSHA256 string
 	// LabelerPubkey is the label's author.
 	LabelerPubkey string
 	// Namespace is "ugc", "annotation", or "appreciation".
@@ -101,6 +104,23 @@ func BuildForProfile(pubkey, subjectPubkey, namespace, value, reason string, cre
 	}
 }
 
+// BuildForMedia constructs the unsigned kind:1985 event carrying one
+// attachment label (media-flags ticket 01). NIP-92 imeta's x field names the
+// content hash; the L/l pair and vocabulary are unchanged.
+func BuildForMedia(pubkey, sha256, namespace, value, reason string, createdAt time.Time) nostr.Event {
+	return nostr.Event{
+		PubKey:    pubkey,
+		Kind:      Kind,
+		Content:   reason,
+		CreatedAt: nostr.Timestamp(createdAt.Unix()),
+		Tags: nostr.Tags{
+			{"x", sha256},
+			{"L", namespace},
+			{"l", value, namespace},
+		},
+	}
+}
+
 // Parse extracts the Label a kind:1985 event carries. Resolved via a
 // full loop rather than nostr.Tags.Find: a third-party client's event
 // could carry more than one occurrence of a tag, and Find would silently
@@ -108,46 +128,40 @@ func BuildForProfile(pubkey, subjectPubkey, namespace, value, reason string, cre
 // be absent; the corresponding field stays empty and the caller's own
 // validity check decides what to do with it.
 //
-// A label carrying both an e and a p tag is the poster's ambiguity,
-// resolved as post-target-wins: TargetPubkey stays empty so the label
-// routes to the event-targeted half (post_labels), never both stores —
-// one event is one label, not two. Recorded here because the ticket's
-// routing decision names this rule.
+// Multiple target tags are the poster's ambiguity. The last e, p, or x tag
+// wins and clears both other targets, so exactly one ingest route fires. This
+// is deliberately the same last-occurrence rule as the other repeated tags.
 func Parse(evt nostr.Event) Label {
-	var target, targetPubkey, namespace, value string
+	var target, targetPubkey, targetSHA256, namespace, value string
 	for _, tag := range evt.Tags {
 		if len(tag) < 2 {
 			continue
 		}
 		switch tag[0] {
 		case "e":
-			// Post-target-wins: a later e tag clears the p target, so a
-			// both-targets event resolves entirely to the event-targeted
-			// half (mirrors the last-wins resolve every other branch
-			// already runs).
 			target = tag[1]
 			targetPubkey = ""
+			targetSHA256 = ""
 		case "p":
-			// Only when no e tag was seen — the post-target-wins rule
-			// above. A p tag preceding an e tag holds, an e tag after it
-			// clears it.
-			if target == "" {
-				targetPubkey = tag[1]
-			}
+			target = ""
+			targetPubkey = tag[1]
+			targetSHA256 = ""
+		case "x":
+			target = ""
+			targetPubkey = ""
+			targetSHA256 = tag[1]
 		case "L":
 			namespace = tag[1]
 		case "l":
 			// A bare l value without its namespace annotation still names
 			// a label; the L tag decides which namespace it belongs to.
-			// Unconditional assignment, not a first-write-wins guard, so a
-			// repeated l tag resolves the same last-wins way the e and L
-			// branches above do.
 			value = tag[1]
 		}
 	}
 	return Label{
 		TargetID:      target,
 		TargetPubkey:  targetPubkey,
+		TargetSHA256:  targetSHA256,
 		LabelerPubkey: evt.PubKey,
 		Namespace:     namespace,
 		Value:         value,

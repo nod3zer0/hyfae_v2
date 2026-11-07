@@ -326,6 +326,15 @@ type NoteRepository interface {
 	// one exact string.
 	ListPersonLabelsWithValue(ctx context.Context, value string) ([]PersonLabel, error)
 
+	// --- Media labels (media-flags ticket 01) ---
+
+	// SaveMediaLabel records labeler's current label on one attachment hash,
+	// with the same latest-per-key upsert and stale-replay guard as SaveLabel.
+	SaveMediaLabel(ctx context.Context, l MediaLabel) error
+	// ListMediaLabels returns every labeler's current label on one hash, oldest
+	// first. Trust weighting belongs to the caller, not SQL.
+	ListMediaLabels(ctx context.Context, sha256 string) ([]MediaLabel, error)
+
 	// --- Post wiki context (ticket 27) ---
 
 	// SavePostContext records attacher's current wiki-context reference
@@ -563,6 +572,17 @@ type PersonLabel struct {
 	Reason    string `json:"reason"`
 	// CreatedAt is unix seconds.
 	CreatedAt int64 `json:"createdAt"`
+}
+
+// MediaLabel is one labeler's current kind:1985 label on one content-addressed
+// attachment. The target is NIP-92 imeta's x hash, independent of note or author.
+type MediaLabel struct {
+	SHA256        string `json:"sha256"`
+	LabelerPubkey string `json:"labelerPubkey"`
+	Namespace     string `json:"namespace"`
+	Value         string `json:"value"`
+	Reason        string `json:"reason"`
+	CreatedAt     int64  `json:"createdAt"`
 }
 
 // WoTRepository persists Web-of-Trust evidence.

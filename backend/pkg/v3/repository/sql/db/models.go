@@ -82,6 +82,15 @@ type MediaBlob struct {
 	LastAccess int64
 }
 
+type MediaLabel struct {
+	Sha256        string
+	LabelerPubkey string
+	Namespace     string
+	Value         string
+	Reason        string
+	CreatedAt     int64
+}
+
 type MuteListVersion struct {
 	Owner     string
 	UpdatedAt int64

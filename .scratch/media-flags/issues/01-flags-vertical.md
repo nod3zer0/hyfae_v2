@@ -1,7 +1,7 @@
 # 01: Media flags vertical — x-target labels, storage, ops, render, report sheet
 
 Type: task
-Status: open
+Status: resolved 2026-11-07
 Blocked by: (none — spec confirmed by the user)
 
 Implements `.scratch/media-flags/spec.md` ticket 1: the whole
@@ -109,3 +109,36 @@ Automation: trusted-flag tag-feed exclusion (spam/off-topic),
 suggested-tag surfacing. The storage shape already carries what
 ticket 02 needs (the value holds the tag; the namespace decides
 the effect).
+
+## Resolution (2026-11-07)
+
+Implemented the complete flags vertical:
+
+- NIP-32 `x` targets, `BuildForMedia`, and three-way last-target-wins
+  parsing across every `e`/`p`/`x` ordering.
+- Orphan-tolerant `media_labels` SQL storage with the latest-per-key
+  stale-replay guard, ingest routing, `moderation.flagMedia`, and the
+  trusted/untrusted `moderation.mediaFlags` read.
+- One report operation per checked author/post/media target, explicit
+  per-attachment picking for multi-media posts, direct targeting of a
+  single attachment, and a shared-reason vocabulary restricted to the
+  intersection valid for every selected target.
+- Per-hash trusted `nsfw`/`cw-*` warning rendering with reveal state
+  isolated from prose and sibling attachments. Untrusted rows have no
+  acting effect.
+- English and Czech copy, regenerated API contracts, and an updated ERD.
+
+Verification:
+
+- `go -C backend test -tags sqlite_fts5 ./pkg/v3/...` passed, including
+  generated API/ERD freshness checks.
+- `flutter test test/media_flags_test.dart` passed all 10 tests: all
+  seven nonempty target combinations, multi-attachment selection, and
+  the trusted/untrusted per-attachment cases.
+- Focused `flutter analyze` over every edited Dart source and the new
+  tests reported no issues.
+- The complete `flutter test` suite passed all 755 tests.
+
+Rendered appearance, responsive layout, accessibility presentation, and
+tap-target geometry were not measured. Widget tests and the browser-free
+theme/design guards are not visual review.

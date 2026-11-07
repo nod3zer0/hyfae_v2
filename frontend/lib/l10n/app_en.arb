@@ -939,6 +939,40 @@
       }
     }
   },
+  "moderationTargetAuthor": "Author",
+  "@moderationTargetAuthor": {
+    "description": "Checkbox selecting the post's author as one report target."
+  },
+  "moderationTargetPost": "Post",
+  "@moderationTargetPost": {
+    "description": "Checkbox selecting the post as one report target."
+  },
+  "moderationTargetMedia": "Media",
+  "@moderationTargetMedia": {
+    "description": "Checkbox selecting one or more attachments as report targets."
+  },
+  "moderationAttachmentLabel": "Attachment {index}",
+  "@moderationAttachmentLabel": {
+    "description": "Checkbox label identifying one selectable attachment in the report sheet.",
+    "placeholders": {
+      "index": {
+        "type": "int"
+      }
+    }
+  },
+  "moderationPickMedia": "Choose at least one attachment to report.",
+  "@moderationPickMedia": {
+    "description": "Validation message when Media is checked but no attachment is selected."
+  },
+  "mediaContentWarning": "Content warning: {value}. Show attachment",
+  "@mediaContentWarning": {
+    "description": "Button over a trusted flagged attachment; names the warning and reveals only that attachment when tapped.",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
   "moderationGroupWarnings": "Warnings",
   "@moderationGroupWarnings": {
     "description": "Group heading over the warning-severity reasons in the report sheet."

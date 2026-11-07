@@ -4,8 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../../../shared/engine/engine_helper.dart';
 import '../../../shared/engine_provider.dart';
+import '../../../shared/models/post.dart';
 import '../../../shared/providers/blocked_tags_provider.dart';
 import '../../../shared/providers/pinned_tags_provider.dart';
+import '../../../shared/providers/media_labels_provider.dart';
 import '../../../shared/providers/person_labels_provider.dart';
 import '../../../shared/providers/post_labels_provider.dart';
 import '../../../shared/providers/tag_counts_provider.dart';
@@ -39,6 +41,8 @@ class ModerationSheet extends ConsumerStatefulWidget {
     this.subjectPubkey,
     required this.authorNickname,
     this.postTags = const <String>[],
+    this.postAuthorPubkey,
+    this.media = const <MediaAttachment>[],
   }) : assert(
          (postId == null) != (subjectPubkey == null),
          'exactly one target: postId (a post report) or subjectPubkey (a person report)',
@@ -57,12 +61,19 @@ class ModerationSheet extends ConsumerStatefulWidget {
   /// value is sent as `off-topic/<tag>`). Always empty in person mode.
   final List<String> postTags;
 
+  /// The independently selectable author target in post mode. Person mode uses
+  /// [subjectPubkey] and has no post target, preserving its original flow.
+  final String? postAuthorPubkey;
+  final List<MediaAttachment> media;
+
   static Future<void> show(
     BuildContext context, {
     String? postId,
     String? subjectPubkey,
     required String authorNickname,
     List<String> postTags = const <String>[],
+    String? postAuthorPubkey,
+    List<MediaAttachment> media = const <MediaAttachment>[],
   }) {
     return showModalBottomSheet<void>(
       context: context,
@@ -73,6 +84,8 @@ class ModerationSheet extends ConsumerStatefulWidget {
         subjectPubkey: subjectPubkey,
         authorNickname: authorNickname,
         postTags: postTags,
+        postAuthorPubkey: postAuthorPubkey,
+        media: media,
       ),
     );
   }
@@ -166,6 +179,52 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
   bool _submitting = false;
   bool _blocking = false;
 
+  // Post mode permits any combination of the three targets. Starting with the
+  // post selected preserves the old one-reason/one-post flow; media attachments
+  // beyond the first still require an explicit per-item selection.
+  bool _reportAuthor = false;
+  bool _reportPost = true;
+  bool _reportMedia = false;
+  final Set<String> _selectedMediaHashes = <String>{};
+
+  List<MediaAttachment> get _addressableMedia => widget.media
+      .where((item) => (item.sha256 ?? '').isNotEmpty)
+      .toList(growable: false);
+
+  bool _reasonAllowed(_ReasonOption option) {
+    if (widget.subjectPubkey != null) return true;
+    if (_reportMedia &&
+        option.value != 'spam' &&
+        option.value != 'nsfw' &&
+        !option.value.startsWith('cw-')) {
+      return false;
+    }
+    if (_reportAuthor) {
+      return !option.value.startsWith('off-topic') &&
+          option.value != 'nsfw' &&
+          !option.value.startsWith('cw-');
+    }
+    return true;
+  }
+
+  void _setTarget(String target, bool selected) {
+    setState(() {
+      switch (target) {
+        case 'author':
+          _reportAuthor = selected;
+        case 'post':
+          _reportPost = selected;
+        case 'media':
+          _reportMedia = selected;
+          if (selected) _customValueController.clear();
+      }
+      if (_selected != null && !_reasonAllowed(_selected!)) {
+        _selected = null;
+        _customValueController.clear();
+      }
+    });
+  }
+
   /// Blocks one of the post's tags: the backend purges held content
   /// (own posts excepted) and arms the ingest gate. On success the
   /// sheet closes — the post the user was looking at is usually one of
@@ -230,40 +289,77 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
       ).showSnackBar(SnackBar(content: Text(l10n.moderationPickOffTopicTag)));
       return;
     }
-    final String value = _resolvedValue;
     final bool personReport = widget.subjectPubkey != null;
+    final List<MediaAttachment> addressable = _addressableMedia;
+    final List<String> mediaHashes = !personReport && _reportMedia
+        ? (addressable.length == 1
+              ? <String>[addressable.single.sha256!]
+              : _selectedMediaHashes.toList(growable: false))
+        : const <String>[];
+    if (!personReport && !_reportAuthor && !_reportPost && !_reportMedia) {
+      return;
+    }
+    if (_reportMedia && !personReport && mediaHashes.isEmpty) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(l10n.moderationPickMedia)));
+      return;
+    }
+    final String value = _resolvedValue;
     setState(() => _submitting = true);
     try {
-      await EngineHelper.sendCommand(
-        engine: ref.read(engineProvider),
-        module: BackendEndpoints.moderationModule,
-        // The person variant routes through flagPerson (block-and-report
-        // ticket 02): same namespace/value vocabulary, a p-tag wire
-        // target instead of an e tag.
-        operation: personReport
-            ? BackendEndpoints.moderationFlagPerson
-            : BackendEndpoints.moderationFlag,
-        payload: <String, Object?>{
-          if (personReport)
-            'pubkey': widget.subjectPubkey
-          else
-            'postId': widget.postId,
-          'namespace': selected.namespace,
-          'value': value,
-          'reason': _reasonController.text.trim(),
-        },
-        // The off-topic self-label rule: the author flagging their own
-        // post off-topic is rejected by the backend (the untag is their
-        // own mechanism), so the sheet never sends it — but the local
-        // copy explains the distinction for the values that do apply.
-        // (No person-mode counterpart: the off-topic value is filtered
-        // out of the person vocabulary below.)
-      );
-      // The viewer's own label is trusted outright on the next read.
+      final requests = <({String operation, Map<String, Object?> payload})>[];
       if (personReport) {
-        ref.invalidate(personFlagsProvider(widget.subjectPubkey!));
+        requests.add((
+          operation: BackendEndpoints.moderationFlagPerson,
+          payload: <String, Object?>{'pubkey': widget.subjectPubkey},
+        ));
       } else {
+        if (_reportAuthor) {
+          requests.add((
+            operation: BackendEndpoints.moderationFlagPerson,
+            payload: <String, Object?>{'pubkey': widget.postAuthorPubkey},
+          ));
+        }
+        if (_reportPost) {
+          requests.add((
+            operation: BackendEndpoints.moderationFlag,
+            payload: <String, Object?>{'postId': widget.postId},
+          ));
+        }
+        for (final hash in mediaHashes) {
+          requests.add((
+            operation: BackendEndpoints.moderationFlagMedia,
+            payload: <String, Object?>{'sha256': hash},
+          ));
+        }
+      }
+      for (final request in requests) {
+        await EngineHelper.sendCommand(
+          engine: ref.read(engineProvider),
+          module: BackendEndpoints.moderationModule,
+          operation: request.operation,
+          payload: <String, Object?>{
+            ...request.payload,
+            'namespace': selected.namespace,
+            'value': value,
+            'reason': _reasonController.text.trim(),
+          },
+        );
+      }
+      // The viewer's own labels are trusted outright on their next reads.
+      if (personReport || _reportAuthor) {
+        ref.invalidate(
+          personFlagsProvider(
+            personReport ? widget.subjectPubkey! : widget.postAuthorPubkey!,
+          ),
+        );
+      }
+      if (!personReport && _reportPost) {
         ref.invalidate(postLabelsProvider(widget.postId!));
+      }
+      for (final hash in mediaHashes) {
+        ref.invalidate(mediaFlagsProvider(hash));
       }
       if (mounted) {
         Navigator.of(context).pop();
@@ -312,6 +408,18 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
           )
           .where(((String, List<_ReasonOption>) group) => group.$2.isNotEmpty)
           .toList();
+    } else {
+      // One submit sends the same namespace/value to every checked target, so
+      // offer only the intersection those targets can honestly carry.
+      vocabulary = vocabulary
+          .map(
+            (group) => (
+              group.$1,
+              group.$2.where(_reasonAllowed).toList(growable: false),
+            ),
+          )
+          .where((group) => group.$2.isNotEmpty)
+          .toList(growable: false);
     }
     final double keyboard = MediaQuery.of(context).viewInsets.bottom;
 
@@ -365,6 +473,74 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
             ),
             const SizedBox(height: HyfaeTokens.space3),
 
+            if (!personReport) ...<Widget>[
+              CheckboxListTile(
+                value: _reportAuthor,
+                onChanged: widget.postAuthorPubkey == null
+                    ? null
+                    : (value) => _setTarget('author', value ?? false),
+                title: Text(l10n.moderationTargetAuthor, style: HyfaeText.body),
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+              ),
+              CheckboxListTile(
+                value: _reportPost,
+                onChanged: (value) => _setTarget('post', value ?? false),
+                title: Text(l10n.moderationTargetPost, style: HyfaeText.body),
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+              ),
+              CheckboxListTile(
+                value: _reportMedia,
+                onChanged: _addressableMedia.isEmpty
+                    ? null
+                    : (value) => _setTarget('media', value ?? false),
+                title: Text(l10n.moderationTargetMedia, style: HyfaeText.body),
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+              ),
+              if (_reportMedia && _addressableMedia.length > 1)
+                for (var index = 0; index < _addressableMedia.length; index++)
+                  Builder(
+                    builder: (context) {
+                      final item = _addressableMedia[index];
+                      final hash = item.sha256!;
+                      return CheckboxListTile(
+                        value: _selectedMediaHashes.contains(hash),
+                        onChanged: (selected) => setState(() {
+                          if (selected ?? false) {
+                            _selectedMediaHashes.add(hash);
+                          } else {
+                            _selectedMediaHashes.remove(hash);
+                          }
+                        }),
+                        title: Text(
+                          l10n.moderationAttachmentLabel(index + 1),
+                          style: HyfaeText.body,
+                        ),
+                        secondary: SizedBox(
+                          width: 48,
+                          height: 48,
+                          child: item.url == null
+                              ? const Icon(Icons.attachment)
+                              : Image.network(
+                                  item.url!,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, _, _) =>
+                                      const Icon(Icons.attachment),
+                                ),
+                        ),
+                        contentPadding: EdgeInsets.zero,
+                        controlAffinity: ListTileControlAffinity.leading,
+                      );
+                    },
+                  ),
+              const SizedBox(height: HyfaeTokens.space2),
+            ],
+
             for (final (String group, List<_ReasonOption> options)
                 in vocabulary) ...<Widget>[
               Padding(
@@ -416,14 +592,15 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
             ],
 
             // Custom value: the vocabulary is open, not a closed enum.
-            TextField(
-              controller: _customValueController,
-              style: HyfaeText.body,
-              decoration: InputDecoration(
-                hintText: l10n.moderationCustomValueHint,
-                isDense: true,
+            if (personReport || !_reportMedia)
+              TextField(
+                controller: _customValueController,
+                style: HyfaeText.body,
+                decoration: InputDecoration(
+                  hintText: l10n.moderationCustomValueHint,
+                  isDense: true,
+                ),
               ),
-            ),
             const SizedBox(height: HyfaeTokens.space3),
 
             TextField(
@@ -469,7 +646,15 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
-                onPressed: _selected == null || _submitting ? null : _submit,
+                onPressed:
+                    _selected == null ||
+                        _submitting ||
+                        (!personReport &&
+                            !_reportAuthor &&
+                            !_reportPost &&
+                            !_reportMedia)
+                    ? null
+                    : _submit,
                 icon: _submitting
                     ? const SizedBox(
                         width: 14,

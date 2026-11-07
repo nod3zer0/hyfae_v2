@@ -10,7 +10,7 @@ erDiagram
     %% when this file and the schema disagree, the same way pkg/v3/API.md is
     %% gated against the module registry.
     %%
-    %% 52 tables, 9 enforced foreign keys, 22 soft references.
+    %% 53 tables, 9 enforced foreign keys, 22 soft references.
     %%
     %% Schema: pkg/v3/repository/sql/schema.sql, opened by pkg/v3/repository/sql.
     %% This is the only database the engine has now. It was one of two until
@@ -507,6 +507,23 @@ erDiagram
 
     PersonLabels {
         string subject_pubkey PK
+        string labeler_pubkey PK
+        string namespace PK
+        string value PK
+        string reason
+        int created_at
+    }
+    %% Media labels (media-flags ticket 01): one labeler's current kind:1985 label on one
+    %% attachment, targeted by NIP-92 imeta's x content hash. Like post_labels and person_labels
+    %% there is deliberately no foreign key: a label can arrive before the media or its wrapping
+    %% post, and an orphan is harmless. The hash identifies bytes, not a notes row or their author.
+    %%
+    %% NIP-32 x-target labels address an attachment by its SHA-256, not its wrapping note. No
+    %% foreign key is intentional: labels may arrive before the media or post, so ingest retains
+    %% them for the later per-hash read.
+
+    MediaLabels {
+        string sha256 PK
         string labeler_pubkey PK
         string namespace PK
         string value PK

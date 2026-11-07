@@ -403,6 +403,24 @@ _None._
 | `label` | `repository.PostLabel` |
 | `published` | `bool` |
 
+### moderation.flagMedia
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `sha256` | `string` |
+| `namespace` | `string` |
+| `value` | `string` |
+| `reason` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `label` | `repository.MediaLabel` |
+| `published` | `bool` |
+
 ### moderation.flagPerson
 
 **Request**
@@ -474,6 +492,21 @@ _None._
 | `compromised` | `bool` |
 | `continues` | `[]moderation.Migration` |
 | `succeededBy` | `[]moderation.Migration` |
+
+### moderation.mediaFlags
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `sha256` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `trusted` | `[]moderation.TrustedMediaLabel` |
+| `untrusted` | `[]moderation.TrustedMediaLabel` |
 
 ### moderation.mute
 

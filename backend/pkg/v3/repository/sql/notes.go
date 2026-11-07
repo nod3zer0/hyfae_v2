@@ -644,6 +644,38 @@ func postLabelsFromRows(rows []db.PostLabel) []repository.PostLabel {
 	return out
 }
 
+// --- media labels (media-flags ticket 01) ---
+
+func (r *sqlNoteRepo) SaveMediaLabel(ctx context.Context, l repository.MediaLabel) error {
+	return r.q.UpsertMediaLabel(ctx, db.UpsertMediaLabelParams{
+		Sha256:        l.SHA256,
+		LabelerPubkey: l.LabelerPubkey,
+		Namespace:     l.Namespace,
+		Value:         l.Value,
+		Reason:        l.Reason,
+		CreatedAt:     l.CreatedAt,
+	})
+}
+
+func (r *sqlNoteRepo) ListMediaLabels(ctx context.Context, sha256 string) ([]repository.MediaLabel, error) {
+	rows, err := r.q.ListMediaLabels(ctx, sha256)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]repository.MediaLabel, len(rows))
+	for i, row := range rows {
+		out[i] = repository.MediaLabel{
+			SHA256:        row.Sha256,
+			LabelerPubkey: row.LabelerPubkey,
+			Namespace:     row.Namespace,
+			Value:         row.Value,
+			Reason:        row.Reason,
+			CreatedAt:     row.CreatedAt,
+		}
+	}
+	return out, nil
+}
+
 // ─── mentions (shelf-mentions) ────────────────────────────────────────────────
 
 func (r *sqlNoteRepo) SaveMention(ctx context.Context, mentioningID, mentionedID string) error {

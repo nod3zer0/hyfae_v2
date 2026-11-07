@@ -11,6 +11,7 @@ import '../../../shared/models/post.dart';
 import '../../../shared/models/profile.dart';
 import '../../../shared/providers/post_editions_provider.dart';
 import '../../../shared/utils/npub.dart' as npub;
+import '../../../shared/providers/media_labels_provider.dart';
 import '../../../shared/providers/media_provider.dart';
 import '../../../shared/providers/peer_book_provider.dart';
 import '../../../src/core/ffi/media_bytes_seam.dart';
@@ -111,6 +112,10 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
   /// effect (wayfinder ticket 02) — the reveal. The label still shows
   /// as a badge; only the acting effect is lifted.
   bool _revealed = false;
+
+  /// Per-attachment reveal is independent: a warning on one image never
+  /// reveals or blurs its siblings, and cannot be conflated with prose reveal.
+  final Set<String> _revealedMedia = <String>{};
 
   /// Set when the viewer answers or dismisses the middle tier's
   /// agree/disagree prompt: answering casts the vote (the provider
@@ -993,38 +998,88 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
     double? width,
     double? height,
   }) {
-    final content = _buildMediaImage(media, width: width, height: height);
-
-    if (media.isVideo) {
-      return Stack(
-        children: [
-          content,
-          Positioned(
-            top: 4,
-            right: 4,
-            child: GestureDetector(
-              onTap: () => _openMediaViewer(index),
-              child: Container(
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.45),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  Icons.fullscreen,
-                  color: Colors.white,
-                  size: 16,
+    return Consumer(
+      builder: (context, ref, _) {
+        final hash = media.sha256;
+        final warning = hash == null || hash.isEmpty
+            ? null
+            : ref
+                  .watch(mediaFlagsProvider(hash))
+                  .maybeWhen(
+                    data: (view) => view.contentWarning,
+                    orElse: () => null,
+                  );
+        final effectsEnabled =
+            ref
+                .read(postLabelsProvider(widget.post.id))
+                .value
+                ?.effectsEnabled ??
+            true;
+        var content = _buildMediaImage(media, width: width, height: height);
+        if (warning != null &&
+            effectsEnabled &&
+            hash != null &&
+            !_revealedMedia.contains(hash)) {
+          content = Stack(
+            fit: StackFit.passthrough,
+            children: <Widget>[
+              ImageFiltered(
+                imageFilter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                child: content,
+              ),
+              Positioned.fill(
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(HyfaeTokens.space2),
+                    child: FilledButton.icon(
+                      onPressed: () => setState(() => _revealedMedia.add(hash)),
+                      icon: const Icon(Icons.visibility_outlined, size: 16),
+                      label: Text(
+                        AppLocalizations.of(
+                          context,
+                        ).mediaContentWarning(warning.value),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
-        ],
-      );
-    }
+            ],
+          );
+        }
 
-    return GestureDetector(
-      onTap: () => _openMediaViewer(index),
-      child: content,
+        if (media.isVideo) {
+          return Stack(
+            children: [
+              content,
+              Positioned(
+                top: 4,
+                right: 4,
+                child: GestureDetector(
+                  onTap: () => _openMediaViewer(index),
+                  child: Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.45),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.fullscreen,
+                      color: Colors.white,
+                      size: 16,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        }
+
+        return GestureDetector(
+          onTap: () => _openMediaViewer(index),
+          child: content,
+        );
+      },
     );
   }
 
@@ -1176,6 +1231,8 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                   postId: widget.post.id,
                   authorNickname: widget.post.author.nickname ?? 'anon',
                   postTags: widget.post.tags,
+                  postAuthorPubkey: widget.post.author.pubkey,
+                  media: widget.post.media,
                 );
               },
             ),

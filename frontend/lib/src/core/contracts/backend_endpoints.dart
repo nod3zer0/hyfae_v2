@@ -340,6 +340,10 @@ abstract final class BackendEndpoints {
   static const String moderationFlagPerson = 'flagPerson';
   static const String moderationPersonFlags = 'personFlags';
 
+  // media-flags ticket 01: x-targeted NIP-32 labels on one attachment hash.
+  static const String moderationFlagMedia = 'flagMedia';
+  static const String moderationMediaFlags = 'mediaFlags';
+
   // ── moderation, key-custody ticket 04/05 (compromise and migration) ─────
   //
   // All three statements are kind:1985 profile labels in the `annotation`

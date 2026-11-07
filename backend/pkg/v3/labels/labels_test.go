@@ -107,24 +107,39 @@ func TestProfileBuildParseRoundTrip(t *testing.T) {
 	}
 }
 
-// TestBothTargetsResolveAsPost pins the ambiguity rule
-// (block-and-report ticket 02): a label carrying both an e and a p
-// tag is the poster's ambiguity, resolved as post-target-wins — in
-// both tag orders, since Parse resolves last-wins.
-func TestBothTargetsResolveAsPost(t *testing.T) {
-	cases := []nostr.Tags{
-		{{"p", "person"}, {"e", "event"}},
-		{{"e", "event"}, {"p", "person"}},
-	}
-	for i, tags := range cases {
+// TestLastTargetWins pins every ordering of the three target kinds: one event
+// is one label, and the final target tag selects the one non-empty field.
+func TestLastTargetWins(t *testing.T) {
+	targetTags := []nostr.Tag{{"e", "event"}, {"p", "person"}, {"x", "hash"}}
+	orders := [][]int{{0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}}
+	for _, order := range orders {
 		evt := nostr.Event{PubKey: "labeler", Kind: Kind}
-		evt.Tags = append(tags, nostr.Tag{"L", "ugc"}, nostr.Tag{"l", "spam", "ugc"})
+		for _, index := range order {
+			evt.Tags = append(evt.Tags, targetTags[index])
+		}
+		evt.Tags = append(evt.Tags, nostr.Tag{"L", "ugc"}, nostr.Tag{"l", "spam", "ugc"})
 		parsed := Parse(evt)
-		if parsed.TargetID != "event" {
-			t.Fatalf("case %d: target id = %q, want the e target to win", i, parsed.TargetID)
+		last := order[len(order)-1]
+		got := []string{parsed.TargetID, parsed.TargetPubkey, parsed.TargetSHA256}
+		for targetKind, value := range got {
+			if targetKind == last && value == "" {
+				t.Fatalf("order %v: final target disappeared: %+v", order, parsed)
+			}
+			if targetKind != last && value != "" {
+				t.Fatalf("order %v: earlier target survived: %+v", order, parsed)
+			}
 		}
-		if parsed.TargetPubkey != "" {
-			t.Fatalf("case %d: target pubkey = %q, want empty (post-target-wins, never both)", i, parsed.TargetPubkey)
-		}
+	}
+}
+
+func TestMediaBuildParseRoundTrip(t *testing.T) {
+	const hash = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	evt := BuildForMedia("labeler", hash, NamespaceAnnotation, "nsfw", "warning", time.Unix(1000, 0))
+	parsed := Parse(evt)
+	if parsed.TargetSHA256 != hash || parsed.TargetID != "" || parsed.TargetPubkey != "" {
+		t.Fatalf("media target parsed incorrectly: %+v", parsed)
+	}
+	if parsed.Namespace != NamespaceAnnotation || parsed.Value != "nsfw" || parsed.Reason != "warning" {
+		t.Fatalf("media label fields parsed incorrectly: %+v", parsed)
 	}
 }

@@ -441,6 +441,23 @@ CREATE INDEX IF NOT EXISTS idx_person_labels_labeler ON person_labels(labeler_pu
 -- next boot exactly the way the table itself does.
 CREATE INDEX IF NOT EXISTS idx_person_labels_value ON person_labels(value);
 
+-- Media labels (media-flags ticket 01): one labeler's current kind:1985
+-- label on one attachment, targeted by NIP-92 imeta's x content hash. Like
+-- post_labels and person_labels there is deliberately no foreign key: a label
+-- can arrive before the media or its wrapping post, and an orphan is harmless.
+-- The hash identifies bytes, not a notes row or their author.
+CREATE TABLE IF NOT EXISTS media_labels (
+    sha256         TEXT NOT NULL,
+    labeler_pubkey TEXT NOT NULL,
+    namespace      TEXT NOT NULL CHECK(namespace IN ('ugc', 'annotation', 'appreciation')),
+    value          TEXT NOT NULL,
+    reason         TEXT NOT NULL DEFAULT '',
+    created_at     INTEGER NOT NULL,
+    PRIMARY KEY (sha256, labeler_pubkey, namespace, value)
+);
+
+CREATE INDEX IF NOT EXISTS idx_media_labels_labeler ON media_labels(labeler_pubkey);
+
 -- A post's attached wiki context (ticket 27): one attacher's current
 -- article-as-context reference on one post. The article is named by the
 -- pair (author_pubkey, d_tag), ADR 0016's article identity, plus the
