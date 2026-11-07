@@ -134,8 +134,8 @@ func CoordinationKinds() []int {
 }
 
 // CongestionNotice says "the relay CrowdedRelay is too busy for Tag; use
-// SuggestedRelay instead". It is advisory and expires — receivers apply a
-// temporary ranking penalty, they do not drop the relay outright.
+// SuggestedRelay instead". It is advisory and expires — while current, receivers
+// exclude it from plans with a healthy alternative; otherwise it is a last resort.
 type CongestionNotice struct {
 	From           string    `json:"from"`            // sender pubkey
 	CrowdedRelay   string    `json:"crowded_relay"`   // relay ID that is overloaded

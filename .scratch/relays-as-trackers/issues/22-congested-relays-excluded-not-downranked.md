@@ -1,7 +1,7 @@
 # 22: a confirmed-congested relay is excluded from selection, not just down-ranked
 
 Type: task
-Status: open
+Status: resolved 2026-11-07 (fresh fabric/net.state validation remains in 11)
 Fixes: 11-reads-starve-behind-one-congested-pinned-hub.md (Q1, the open
 question ticket 20 could not close within its own scope)
 
@@ -86,5 +86,60 @@ raw evidence. It reappears in candidate sets once un-excluded per whatever
 recovery rule gets decided. A filter whose only possible source is a
 congested relay still gets that relay as a last resort, not zero
 candidates — unless the design questions above settle on starving over
-including, in which case this inverts; the decision made above governs
 which behavior the test actually asserts.
+
+## Resolution (2026-11-07)
+
+The two open policy questions are settled as follows, without introducing a
+second timer or a separate admission cache:
+
+- **Recovery is symmetric with the existing congestion state.** Clearing the
+  local detector's verdict re-admits the relay on the next plan. Expiry of the
+  last trusted peer report does the same. There is no new pause or health
+  hysteresis beyond Healer's existing detection cadence.
+- **Last-resort delivery wins.** Congested relays are excluded when a usable,
+  uncongested candidate exists. If every candidate is congested, the ordinary
+  ranked congested candidates remain available. User-disabled relays never
+  re-enter through this override.
+
+### Implementation
+
+- `rankEndpoints` partitions resolvable, enabled candidates into ordinary and
+  congested-fallback groups. It returns ranked healthy candidates when any
+  exist, otherwise ranked fallbacks. Membership is dynamic: no new state has to
+  be reconciled separately on restart.
+- `RelaysByTagActivity` applies that preference before its per-tag cap, so
+  high-activity congested relays cannot consume the entire budget and hide a
+  less active healthy relay. `selectByCoverageLocked` similarly uses congested
+  coverage only when no healthy coverage candidate exists.
+- `RecordCongestion` no longer copies an expiring trusted peer report into the
+  persistent local `RelayHealth.Congested` verdict. The two states remain
+  separate and are folded by the existing `CongestionPenalty` read. Without
+  this small correction, peer-report recovery could never occur.
+- `BestAlternative` excludes both locally congested and currently
+  peer-reported alternatives. `net.state`'s existing `congested` field still
+  reflects either source through the combined read, rather than concealing
+  peer reports after separating their storage.
+- Ticket 20's subscription-redirect implementation is unchanged. Its tested
+  re-plan path now omits the congested relay and installs a fresh subscription
+  against the alternative. The shared planner also affects historical,
+  publish and mirror plans. The pre-existing trusted-congestion publish test
+  was updated for that shared contract; no independent Healer publish
+  migration change or broader publish validation was added.
+
+### Verification
+
+- `go test -tags sqlite_fts5 ./pkg/v3/network`: passed.
+- `go vet -tags sqlite_fts5 ./pkg/v3/network`: passed.
+- Focused `-race` run over the new planner, recovery, coverage and redirect
+  tests: passed.
+- `go test -tags sqlite_fts5 ./pkg/v3/...`: passed, exit 0.
+- The seven new regression tests cover local exclusion and re-admission on
+  clearing, tag-budget replacement, congested-only fallback without reviving a
+  user-disabled relay, trusted-report expiry, coverage recovery/fallback,
+  alternative selection after report expiry, and an actual ticket-20
+  subscriber redirect caused solely by a local congestion verdict.
+- A fresh fabric/live-wasm `net.state` reproduction was **not** available in
+  this offline pass. Ticket 11 remains open for that live redistribution
+  check; the deterministic test is not claimed as a substitute for it.
+

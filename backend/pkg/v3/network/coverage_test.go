@@ -355,7 +355,7 @@ func TestRankEndpoints_HealthOrdering(t *testing.T) {
 	assert.Equal(t, []string{"r-alive", "r-unknown", "r-dead"}, ids)
 }
 
-func TestRankEndpoints_TrustedCongestionDemotesCrowded(t *testing.T) {
+func TestRankEndpoints_TrustedCongestionExcludesCrowded(t *testing.T) {
 	view := NewNetworkView()
 	view.SetRelayList("self", []Relay{relayA("rA", RelayOutbox), relayA("rB", RelayOutbox)})
 
@@ -366,7 +366,7 @@ func TestRankEndpoints_TrustedCongestionDemotesCrowded(t *testing.T) {
 
 	r := NewRendezvous(view, "self", nil)
 	ids := endpointIDs(r.GetPublishRelays(Note{}))
-	assert.Equal(t, []string{"rB", "rA"}, ids, "crowded relay sinks below the uncrowded one")
+	assert.Equal(t, []string{"rB"}, ids, "the shared planner excludes a crowded relay while rB remains usable")
 }
 
 func TestRecordCongestion_UntrustedIgnored(t *testing.T) {

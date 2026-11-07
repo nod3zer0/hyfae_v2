@@ -264,9 +264,15 @@ func (r *Rendezvous) GetMirrorRelays(note Note) []Endpoint {
 // transport for each, dropping duplicates, and ranking by observed health. This
 // is the single place transport preference, liveness and congestion are folded
 // together: live, low-latency, uncrowded relays sort first.
+//
+// Confirmed congestion controls membership, not just order. A congested relay
+// remains a fallback only when every usable source in this plan is congested.
+// Clearing local congestion or expiring the last trusted peer report therefore
+// re-admits it on the next plan, without a second recovery state machine.
 func (r *Rendezvous) rankEndpoints(relays []Relay) []Endpoint {
 	seen := make(map[string]struct{}, len(relays))
 	out := make([]Endpoint, 0, len(relays))
+	fallback := make([]Endpoint, 0, len(relays))
 	for _, relay := range relays {
 		if _, dup := seen[relay.ID]; dup {
 			continue
@@ -288,14 +294,25 @@ func (r *Rendezvous) rankEndpoints(relays []Relay) []Endpoint {
 			continue
 		}
 		seen[relay.ID] = struct{}{}
+		if r.view.CongestionPenalty(relay.ID) > 0 {
+			fallback = append(fallback, ep)
+			continue
+		}
 		out = append(out, ep)
 	}
-	// Stable sort by score desc so equal-score relays keep their append order
-	// (outbox, coverage, tags, recipients, hints).
-	sort.SliceStable(out, func(i, j int) bool {
-		return r.score(out[i].Relay.ID) > r.score(out[j].Relay.ID)
-	})
-	return out
+	byScore := func(out []Endpoint) {
+		// Stable sort by score desc so equal-score relays keep their append
+		// order (outbox, coverage, tags, recipients, hints).
+		sort.SliceStable(out, func(i, j int) bool {
+			return r.score(out[i].Relay.ID) > r.score(out[j].Relay.ID)
+		})
+	}
+	byScore(out)
+	if len(out) > 0 {
+		return out
+	}
+	byScore(fallback)
+	return fallback
 }
 
 // score rates a relay for ranking: higher is better. Liveness dominates (a known

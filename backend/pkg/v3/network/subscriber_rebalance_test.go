@@ -20,23 +20,10 @@ func registerTagRelays(view *NetworkView, ids ...string) {
 	view.SetRelayList("registrar", relays)
 }
 
-// TestSubscriber_RebalanceReadsRedirectsWhenReplanExcludesRelay proves the
-// core mechanism ticket 20 adds: offered a (congested, alternative) pair,
-// RebalanceReads only tears down and replaces a subscription whose OWN
-// filter, re-planned right now, genuinely no longer includes the congested
-// relay — not an assumption that Healer's single alternative pick applies
-// to every affected subscription.
-//
-// Honesty note (recorded in the ticket's Comments too): today's ranking
-// pipeline (RelaysByTagActivity, selectByCoverageLocked, rankEndpoints)
-// never excludes a relay purely for being Congested — only reorders it —
-// so this scenario drives the exclusion through a tag-activity shift
-// instead, which is a real, production code path that DOES exclude by
-// recomputing membership. It exercises the exact mechanics (replan, skip-
-// or-redirect, watermark carryover, old-cancelled/new-live swap) that will
-// also be what fires the day something (a future, separate change) makes
-// sustained congestion a hard-exclusion criterion the way IsUserDisabled
-// already is.
+// This historical tag-activity shift drives membership independently of the
+// congestion exclusion added in ticket 22. It exercises the redirect mechanics:
+// watermark carryover and replacing the old subscription with the fresh plan.
+// Ticket 22 has a separate test that drives the same path with SetCongested.
 func TestSubscriber_RebalanceReadsRedirectsWhenReplanExcludesRelay(t *testing.T) {
 	view := NewNetworkView()
 	view.SetTransportUsable(TransportWSS, true)
@@ -114,12 +101,9 @@ func TestSubscriber_RebalanceReadsRedirectsWhenReplanExcludesRelay(t *testing.T)
 
 // TestSubscriber_RebalanceReadsLeavesAloneWithNoBetterAlternative proves the
 // ticket's other half: when re-planning the subscription's own filter still
-// includes the "congested" relay (the common case today, since nothing in
-// the ranking pipeline excludes on congestion alone — see the sibling
-// test's honesty note), RebalanceReads must not tear anything down. Tearing
-// down a subscription that has nowhere better to go trades "slow" for
-// "nothing", which is exactly what the ticket's "only act when a materially
-// better alternative exists" rule exists to prevent.
+// includes the relay without a congestion verdict, RebalanceReads leaves the
+// original subscription untouched. A slow-only source gets the same protection
+// through ticket 22's last-resort fallback, separately tested at the planner.
 func TestSubscriber_RebalanceReadsLeavesAloneWithNoBetterAlternative(t *testing.T) {
 	view := NewNetworkView()
 	view.SetTransportUsable(TransportWSS, true)

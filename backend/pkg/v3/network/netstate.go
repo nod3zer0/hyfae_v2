@@ -591,7 +591,7 @@ func (s *NetState) relayReadouts() []RelayReadout {
 			UserDisabled:  s.view.IsUserDisabled(id),
 			Subscriptions: h.SubCount,
 			LatencyMS:     h.LatencyMS,
-			Congested:     h.Congested,
+			Congested:     s.view.CongestionPenalty(id) > 0,
 			WipedForMe:    h.WipedForMe,
 			WipedAt:       h.WipedAt,
 			LastError:     h.LastErr,

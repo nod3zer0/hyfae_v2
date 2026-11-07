@@ -173,8 +173,8 @@ type RelayHealth struct {
 	// SubCount is how many live subscriptions we currently hold on the relay — a
 	// local proxy for how hard we are leaning on it.
 	SubCount int
-	// Congested is set when the relay is locally observed to be overloaded or a
-	// trusted peer reported it crowded. It feeds the ranking penalty.
+	// Congested is the local detector's overload verdict. Expiring trusted peer
+	// reports stay in peerCongestion; CongestionPenalty combines both sources.
 	Congested bool
 	// WipedForMe is the canary's wiped verdict (main-functions ticket
 	// 06): this node's recently-published content has vanished from the
@@ -774,11 +774,14 @@ func (v *NetworkView) RecordTagActivity(tag, relayID string) {
 
 // RelaysByTagActivity returns up to max relays where tag is most active, most
 // active first. Relays whose addresses are unknown are returned as bare IDs.
+// Congested relays are omitted while the tag has a healthy source, so they
+// cannot consume the selection budget and hide a less active healthy relay.
+// If every source is congested, activity order is retained as a last resort.
 func (v *NetworkView) RelaysByTagActivity(tag string, max int) []Relay {
 	v.mu.RLock()
-	defer v.mu.RUnlock()
 	counts := v.tagActivity[tag]
 	if len(counts) == 0 {
+		v.mu.RUnlock()
 		return nil
 	}
 	ids := make([]string, 0, len(counts))
@@ -792,12 +795,27 @@ func (v *NetworkView) RelaysByTagActivity(tag string, max int) []Relay {
 		}
 		return ids[i] < ids[j]
 	})
-	if max > 0 && len(ids) > max {
-		ids = ids[:max]
-	}
-	out := make([]Relay, 0, len(ids))
+	relays := make([]Relay, 0, len(ids))
 	for _, id := range ids {
-		out = append(out, v.relayByID(id))
+		relays = append(relays, v.relayByID(id))
+	}
+	v.mu.RUnlock()
+
+	healthy := make([]Relay, 0, len(relays))
+	congested := make([]Relay, 0, len(relays))
+	for _, relay := range relays {
+		if v.CongestionPenalty(relay.ID) > 0 {
+			congested = append(congested, relay)
+		} else {
+			healthy = append(healthy, relay)
+		}
+	}
+	out := healthy
+	if len(out) == 0 {
+		out = congested
+	}
+	if max > 0 && len(out) > max {
+		out = out[:max]
 	}
 	return out
 }
@@ -869,6 +887,9 @@ func (v *NetworkView) selectByCoverageLocked(audience []string, max int, weight 
 	// coverage plan runs (Convergence.targetRelaysFor), and the verdict is not
 	// permanent — the canary clears it on its next hit, so a relay that had one
 	// bad week comes back with nobody editing a setting.
+	// Congested relays likewise stay out while any healthy candidate remains.
+	// They are all admitted when that is the only coverage available; returning
+	// no source would otherwise discard even congested-but-present delivery.
 	coverage := make(map[string]map[string]struct{})
 	for _, member := range audience {
 		for _, r := range v.relayLists[member] {
@@ -888,6 +909,21 @@ func (v *NetworkView) selectByCoverageLocked(audience []string, max int, weight 
 	}
 	if len(coverage) == 0 {
 		return nil
+	}
+	healthy := false
+	now := time.Now()
+	for id := range coverage {
+		if !v.congestedLocked(id, now) {
+			healthy = true
+			break
+		}
+	}
+	if healthy {
+		for id := range coverage {
+			if v.congestedLocked(id, now) {
+				delete(coverage, id)
+			}
+		}
 	}
 
 	weightOf := func(pubkey string) float64 {
@@ -970,8 +1006,10 @@ func (v *NetworkView) trusted(pubkey string) bool {
 }
 
 // RecordCongestion applies a peer's congestion notice: if the sender is trusted
-// and the notice has not expired, the crowded relay is penalised in ranking and
-// its suggested alternative is remembered. Returns false when gated or expired.
+// and the notice has not expired, the crowded relay is excluded while a healthy
+// alternative exists and its suggested alternative is remembered. The report is
+// kept separate from the local detector's verdict so its expiry can re-admit the
+// relay. Returns false when gated or expired.
 func (v *NetworkView) RecordCongestion(n CongestionNotice) bool {
 	v.mu.Lock()
 	defer v.mu.Unlock()
@@ -989,9 +1027,6 @@ func (v *NetworkView) RecordCongestion(n CongestionNotice) bool {
 		tag:       n.Tag,
 		expiresAt: n.ExpiresAt,
 	})
-	h := v.liveness[n.CrowdedRelay]
-	h.Congested = true
-	v.liveness[n.CrowdedRelay] = h
 	return true
 }
 
@@ -1032,6 +1067,20 @@ func (v *NetworkView) applyMigrationLocked(m RelayMigration) {
 	next = append(next, newRelay)
 	v.relayLists[m.From] = next
 	v.registry[m.NewRelay] = newRelay
+}
+
+// congestedLocked combines local congestion with trusted peer reports that
+// have not expired at now. Callers hold at least the read lock.
+func (v *NetworkView) congestedLocked(relayID string, now time.Time) bool {
+	if v.liveness[relayID].Congested {
+		return true
+	}
+	for _, entry := range v.peerCongestion[relayID] {
+		if entry.expiresAt.IsZero() || entry.expiresAt.After(now) {
+			return true
+		}
+	}
+	return false
 }
 
 // CongestionPenalty returns a non-negative ranking penalty for a relay, folding
@@ -1081,14 +1130,12 @@ func (v *NetworkView) BestAlternative(exclude string) (Relay, bool) {
 	best := Relay{}
 	bestLatency := 0
 	found := false
+	now := time.Now()
 	for id, r := range v.registry {
-		if id == exclude {
+		if id == exclude || v.congestedLocked(id, now) {
 			continue
 		}
 		h := v.liveness[id]
-		if h.Congested {
-			continue
-		}
 		if !found || h.LatencyMS < bestLatency {
 			best = r
 			bestLatency = h.LatencyMS
