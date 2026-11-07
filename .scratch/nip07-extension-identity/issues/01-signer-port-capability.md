@@ -1,6 +1,6 @@
 # 01: Signer port asks for capabilities, not key material
 
-Status: claimed (2026-10-14)
+Status: done (verified 2026-11-07)
 Type: task
 ADR: 0027
 Landed: same jj change as ticket 02 (the port fix is ticket 02's
@@ -31,3 +31,19 @@ package and stays untouched.
   prove the refactor is behavior-neutral.
 - signer_test.go: the symmetric-conversation-key test becomes a
   symmetric-encrypt/decrypt round-trip test through the new methods.
+
+## Verification (2026-11-07)
+
+The interface exposes `Encrypt` and `Decrypt`; `conversationKey` is unexported
+on `LocalSigner`, and no exported `ConversationKey` remains under `pkg/v3` or
+`cmd/hyfae_ffi`. `messaging.sealer` delegates to the signer capabilities rather
+than asking for key material. `Identity.Signer` is interface-typed so the JS
+remote signer can substitute for `LocalSigner`, and `signer_test.go` contains
+both bidirectional round trips and a second implementation satisfying the port.
+
+- `go -C backend build ./...` passed.
+- `go -C backend test -tags sqlite_fts5 -count=1 ./pkg/v3/identity ./pkg/v3/messaging ./pkg/v3/engine` passed.
+
+This closes the port refactor and its stated acceptance. It is not the
+interactive nos2x live-browser round trip required by ticket 02, which remains
+separate and open.
