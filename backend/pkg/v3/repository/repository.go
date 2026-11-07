@@ -1621,6 +1621,22 @@ type ContributionRepository interface {
 	PruneContributions(ctx context.Context, olderThan int64) error
 }
 
+// RequestHistoryRepository persists successful standing-request completions.
+// It uses network's readout type directly rather than adding a duplicate domain
+// model; repository already imports network for Note and its other store types.
+type RequestHistoryRepository interface {
+	RecordRequestSatisfaction(ctx context.Context, entry network.CompletedRequest, retention int) error
+	ListRequestHistory(ctx context.Context, limit int) ([]network.CompletedRequest, error)
+}
+
+// RequestHistoryStore is an optional capability of Store. It is deliberately
+// not added to Store itself: lightweight module fakes must not grow a history
+// implementation they never use. The production composition root discovers it
+// with a type assertion and installs the repository in network.Backfill.
+type RequestHistoryStore interface {
+	RequestHistory() RequestHistoryRepository
+}
+
 // P2PBlock is one row of the swarm blockstore's index (v2-retirement
 // ticket 03): every block this node holds, file roots and UnixFS chunk
 // leaves alike — unlike MediaBlob, which is one row per file.

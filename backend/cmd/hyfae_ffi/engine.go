@@ -2166,6 +2166,12 @@ func startBackfill(self social.Contact, store repository.Store, signer network.S
 	// saved is chased the same way a dangling thread reference is,
 	// instead of waiting for a cold on-read widen.
 	b.SetSavedArticles(savedArticleSource{wiki: store.Wiki()})
+	// Completed requests persist beside the content that satisfied them. The
+	// optional capability assertion keeps repository.Store's test fakes narrow;
+	// the production SQLStore exposes RequestHistoryStore explicitly.
+	if historyStore, ok := store.(repository.RequestHistoryStore); ok {
+		b.SetRequestHistory(historyStore.RequestHistory())
+	}
 	if err := b.Start(); err != nil {
 		log.Printf("Failed to start backfill: %v\n", err)
 	}

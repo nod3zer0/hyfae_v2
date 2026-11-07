@@ -10,7 +10,7 @@ erDiagram
     %% when this file and the schema disagree, the same way pkg/v3/API.md is
     %% gated against the module registry.
     %%
-    %% 51 tables, 9 enforced foreign keys, 22 soft references.
+    %% 52 tables, 9 enforced foreign keys, 22 soft references.
     %%
     %% Schema: pkg/v3/repository/sql/schema.sql, opened by pkg/v3/repository/sql.
     %% This is the only database the engine has now. It was one of two until
@@ -606,6 +606,23 @@ erDiagram
         int size_bytes
         int pinned
         int last_access
+    }
+    %% Completed standing requests (relays-as-trackers ticket 23). One row per successful local
+    %% satisfaction, never per cancellation or timeout. The target is an opaque id, pubkey, or
+    %% saved-article d-tag; kind carries both the readout type and whether the request was
+    %% user-created or automatic. No content FK is intentional: this diagnostic history outlives
+    %% pruning of the content that satisfied it. RequestHistoryRetention bounds row count.
+    %%
+    %% The completed half of the standing-requests screen (relays-as-trackers ticket 23): the
+    %% network layer records only successful satisfaction, and the repository trims the ledger to
+    %% its documented count bound after every write.
+    %% (no PRIMARY KEY: a rowid table, so rows are distinct by rowid alone)
+
+    RequestHistory {
+        string target_id
+        string kind
+        int requested_at
+        int satisfied_at
     }
 
     %% === P2P swarm ===

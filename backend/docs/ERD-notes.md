@@ -80,6 +80,8 @@ comment copied through verbatim, for the reason a reference stays soft.
 @table node_relay_lists
 @table node_relay_list_versions
 @table media_blobs
+@table request_history
+@note request_history The completed half of the standing-requests screen (relays-as-trackers ticket 23): the network layer records only successful satisfaction, and the repository trims the ledger to its documented count bound after every write.
 
 @group P2P swarm
 @table p2p_identity

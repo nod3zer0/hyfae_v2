@@ -290,6 +290,13 @@ type Relay struct {
 	UserDisabled int64
 }
 
+type RequestHistory struct {
+	TargetID    string
+	Kind        string
+	RequestedAt int64
+	SatisfiedAt int64
+}
+
 type Setting struct {
 	Key   string
 	Value string

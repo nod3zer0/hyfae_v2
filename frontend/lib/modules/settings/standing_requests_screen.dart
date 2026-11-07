@@ -19,9 +19,9 @@ import '../../shared/widgets/relative_timestamp.dart';
 /// debug panel. Both read the same `net.state` op; this is a second parse
 /// of that one payload, not a second network read.
 ///
-/// History (a tab over PAST, completed requests) is deliberately absent —
-/// phased as a follow-up ticket, since no requested-at/satisfied-at log
-/// exists anywhere in the backend yet (see the ticket's own notes).
+/// The Outstanding tab retains ticket 14's live/cancel behavior. History adds
+/// the persistent completed half (ticket 23): successful satisfactions only,
+/// with request and completion ages, never cancellations or timeouts.
 class StandingRequestsScreen extends ConsumerWidget {
   const StandingRequestsScreen({super.key});
 
@@ -32,54 +32,114 @@ class StandingRequestsScreen extends ConsumerWidget {
       standingRequestsProvider,
     );
 
-    return Scaffold(
-      backgroundColor: HyfaeColors.surface,
-      appBar: AppBar(
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
         backgroundColor: HyfaeColors.surface,
-        title: Text(l10n.standingRequestsTitle),
-      ),
-      body: snapshotAsync.when(
-        loading: () => const Center(
-          child: CircularProgressIndicator(color: HyfaeColors.accent),
-        ),
-        error: (Object error, StackTrace _) => _Message(text: '$error'),
-        data: (StandingRequestsSnapshot snapshot) => RefreshIndicator(
-          color: HyfaeColors.accent,
-          onRefresh: () => ref.refresh(standingRequestsProvider.future),
-          child: ListView(
-            padding: const EdgeInsets.all(HyfaeTokens.space4),
-            children: <Widget>[
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: HyfaeTokens.space1,
-                ),
-                child: Text(
-                  l10n.standingRequestsIntro,
-                  style: HyfaeText.bodySmall.copyWith(
-                    color: HyfaeColors.textDim,
-                  ),
-                ),
-              ),
-              const SizedBox(height: HyfaeTokens.space4),
-              if (snapshot.isEmpty)
-                _Message(text: l10n.standingRequestsEmpty)
-              else ...<Widget>[
-                if (snapshot.userCreated.isNotEmpty) ...<Widget>[
-                  _SectionHeader(l10n.standingRequestsSectionUserCreated),
-                  for (final StandingRequestEntry entry
-                      in snapshot.userCreated)
-                    _RequestRow(entry: entry),
-                  const SizedBox(height: HyfaeTokens.space3),
-                ],
-                if (snapshot.automatic.isNotEmpty) ...<Widget>[
-                  _SectionHeader(l10n.standingRequestsSectionAutomatic),
-                  for (final StandingRequestEntry entry in snapshot.automatic)
-                    _RequestRow(entry: entry),
-                ],
-              ],
+        appBar: AppBar(
+          backgroundColor: HyfaeColors.surface,
+          title: Text(l10n.standingRequestsTitle),
+          bottom: TabBar(
+            tabs: <Widget>[
+              Tab(text: l10n.standingRequestsOutstandingTab),
+              Tab(text: l10n.standingRequestsHistoryTab),
             ],
           ),
         ),
+        body: snapshotAsync.when(
+          loading: () => const Center(
+            child: CircularProgressIndicator(color: HyfaeColors.accent),
+          ),
+          error: (Object error, StackTrace _) => _Message(text: '$error'),
+          data: (StandingRequestsSnapshot snapshot) => TabBarView(
+            children: <Widget>[
+              _OutstandingRequests(snapshot: snapshot),
+              _RequestHistory(entries: snapshot.history),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _OutstandingRequests extends ConsumerWidget {
+  const _OutstandingRequests({required this.snapshot});
+
+  final StandingRequestsSnapshot snapshot;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    return RefreshIndicator(
+      color: HyfaeColors.accent,
+      onRefresh: () => ref.refresh(standingRequestsProvider.future),
+      child: ListView(
+        padding: const EdgeInsets.all(HyfaeTokens.space4),
+        children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: HyfaeTokens.space1),
+            child: Text(
+              l10n.standingRequestsIntro,
+              style: HyfaeText.bodySmall.copyWith(color: HyfaeColors.textDim),
+            ),
+          ),
+          const SizedBox(height: HyfaeTokens.space4),
+          if (snapshot.isEmpty)
+            _Message(text: l10n.standingRequestsEmpty)
+          else ...<Widget>[
+            if (snapshot.userCreated.isNotEmpty) ...<Widget>[
+              _SectionHeader(l10n.standingRequestsSectionUserCreated),
+              for (final StandingRequestEntry entry in snapshot.userCreated)
+                _RequestRow(entry: entry),
+              const SizedBox(height: HyfaeTokens.space3),
+            ],
+            if (snapshot.automatic.isNotEmpty) ...<Widget>[
+              _SectionHeader(l10n.standingRequestsSectionAutomatic),
+              for (final StandingRequestEntry entry in snapshot.automatic)
+                _RequestRow(entry: entry),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _RequestHistory extends ConsumerWidget {
+  const _RequestHistory({required this.entries});
+
+  final List<CompletedStandingRequestEntry> entries;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final List<CompletedStandingRequestEntry> userCreated = entries
+        .where((entry) => entry.userCreated)
+        .toList(growable: false);
+    final List<CompletedStandingRequestEntry> automatic = entries
+        .where((entry) => !entry.userCreated)
+        .toList(growable: false);
+    return RefreshIndicator(
+      color: HyfaeColors.accent,
+      onRefresh: () => ref.refresh(standingRequestsProvider.future),
+      child: ListView(
+        padding: const EdgeInsets.all(HyfaeTokens.space4),
+        children: <Widget>[
+          if (entries.isEmpty)
+            _Message(text: l10n.standingRequestsHistoryEmpty)
+          else ...<Widget>[
+            if (userCreated.isNotEmpty) ...<Widget>[
+              _SectionHeader(l10n.standingRequestsSectionUserCreated),
+              for (final entry in userCreated) _HistoryRow(entry: entry),
+              const SizedBox(height: HyfaeTokens.space3),
+            ],
+            if (automatic.isNotEmpty) ...<Widget>[
+              _SectionHeader(l10n.standingRequestsSectionAutomatic),
+              for (final entry in automatic) _HistoryRow(entry: entry),
+            ],
+          ],
+        ],
       ),
     );
   }
@@ -91,9 +151,62 @@ String _kindLabel(AppLocalizations l10n, StandingRequestKind kind) =>
       StandingRequestKind.replies => l10n.standingRequestsKindReplies,
       StandingRequestKind.id => l10n.standingRequestsKindPost,
       StandingRequestKind.wantedId => l10n.standingRequestsKindWanted,
-      StandingRequestKind.savedArticle =>
-        l10n.standingRequestsKindSavedArticle,
+      StandingRequestKind.savedArticle => l10n.standingRequestsKindSavedArticle,
     };
+
+/// A successful request's complete lifetime. This row deliberately shares the
+/// pending card's shape and kind vocabulary but has no cancellation action.
+class _HistoryRow extends StatelessWidget {
+  const _HistoryRow({required this.entry});
+
+  final CompletedStandingRequestEntry entry;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final String shortId = entry.id.length > 12
+        ? '${entry.id.substring(0, 12)}…'
+        : entry.id;
+    final TextStyle timestampStyle = HyfaeText.caption.copyWith(
+      color: HyfaeColors.textDim,
+    );
+    return Container(
+      margin: const EdgeInsets.only(bottom: HyfaeTokens.space2),
+      padding: const EdgeInsets.all(HyfaeTokens.space3),
+      decoration: BoxDecoration(
+        color: HyfaeColors.card,
+        borderRadius: BorderRadius.circular(HyfaeTokens.radiusMd),
+        border: Border.all(color: HyfaeColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            '${_kindLabel(l10n, entry.kind)}: $shortId',
+            style: HyfaeText.body,
+          ),
+          const SizedBox(height: HyfaeTokens.space1),
+          Wrap(
+            spacing: HyfaeTokens.space1,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: <Widget>[
+              Text(l10n.standingRequestsRequested, style: timestampStyle),
+              RelativeTimestamp(when: entry.requestedAt, style: timestampStyle),
+            ],
+          ),
+          Wrap(
+            spacing: HyfaeTokens.space1,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: <Widget>[
+              Text(l10n.standingRequestsSatisfied, style: timestampStyle),
+              RelativeTimestamp(when: entry.satisfiedAt, style: timestampStyle),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 /// One outstanding request: what it is (kind + a shortened id, never the
 /// full 64-char hex — this is a status row, not a lookup tool), how long
@@ -131,9 +244,7 @@ class _RequestRow extends ConsumerWidget {
                 const SizedBox(height: HyfaeTokens.space1),
                 RelativeTimestamp(
                   when: entry.requestedAt,
-                  style: HyfaeText.caption.copyWith(
-                    color: HyfaeColors.textDim,
-                  ),
+                  style: HyfaeText.caption.copyWith(color: HyfaeColors.textDim),
                 ),
               ],
             ),

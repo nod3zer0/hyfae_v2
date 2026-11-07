@@ -44,10 +44,11 @@ type SQLStore struct {
 	// postReads is the per-viewer read state (ADR 0031); pool is nil in
 	// the tx store, same shape as follows — the feed's ReadSet runs
 	// outside transactions in practice.
-	postReads *sqlPostReadRepo
-	settings  *sqlSettingsRepo
-	contribs  *sqlContributionRepo
-	p2p       *sqlP2PRepo
+	postReads      *sqlPostReadRepo
+	settings       *sqlSettingsRepo
+	contribs       *sqlContributionRepo
+	requestHistory *sqlRequestHistoryRepo
+	p2p            *sqlP2PRepo
 }
 
 // NewStore opens (or creates) the SQLite database at dsn and applies the
@@ -346,6 +347,7 @@ func newStore(pool *sql.DB, q *db.Queries) *SQLStore {
 	s.postReads = &sqlPostReadRepo{pool: pool, q: q}
 	s.settings = &sqlSettingsRepo{q: q}
 	s.contribs = &sqlContributionRepo{q: q}
+	s.requestHistory = &sqlRequestHistoryRepo{q: q}
 	s.p2p = &sqlP2PRepo{q: q}
 	return s
 }
@@ -373,6 +375,7 @@ func newTxStore(pool *sql.DB, q *db.Queries) *SQLStore {
 	s.postReads = &sqlPostReadRepo{pool: nil, q: q}
 	s.settings = &sqlSettingsRepo{q: q}
 	s.contribs = &sqlContributionRepo{q: q}
+	s.requestHistory = &sqlRequestHistoryRepo{q: q}
 	s.p2p = &sqlP2PRepo{q: q}
 	return s
 }
@@ -396,6 +399,15 @@ func (s *SQLStore) PostReads() repository.PostReadRepository           { return 
 
 // Contributions returns the contribution ledger (wayfinder ticket 05).
 func (s *SQLStore) Contributions() repository.ContributionRepository { return s.contribs }
+
+// RequestHistory returns the optional completed standing-request ledger.
+// Keeping it outside Store lets module fakes remain small; startBackfill
+// discovers this capability on the concrete SQL store.
+func (s *SQLStore) RequestHistory() repository.RequestHistoryRepository {
+	return s.requestHistory
+}
+
+var _ repository.RequestHistoryStore = (*SQLStore)(nil)
 
 // P2P returns the libp2p swarm plane's storage (v2-retirement ticket 03).
 func (s *SQLStore) P2P() repository.P2PRepository { return s.p2p }

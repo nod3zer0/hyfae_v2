@@ -51,6 +51,30 @@ class StandingRequestEntry {
   };
 }
 
+/// One completed standing request: both timestamps and the same kind used by
+/// the live screen. Unlike a live row it is never cancelable; the content has
+/// already arrived. The two automatic kinds still identify background work.
+class CompletedStandingRequestEntry {
+  const CompletedStandingRequestEntry({
+    required this.id,
+    required this.kind,
+    required this.requestedAt,
+    required this.satisfiedAt,
+  });
+
+  final String id;
+  final StandingRequestKind kind;
+  final DateTime requestedAt;
+  final DateTime satisfiedAt;
+
+  bool get userCreated => switch (kind) {
+    StandingRequestKind.id ||
+    StandingRequestKind.profile ||
+    StandingRequestKind.replies => true,
+    StandingRequestKind.wantedId || StandingRequestKind.savedArticle => false,
+  };
+}
+
 /// The two halves of what this node is currently chasing over the network:
 /// requests the user themselves asked for (profiles, replies, specific
 /// missing posts), and requests the background gap scanner issued on its
@@ -62,10 +86,12 @@ class StandingRequestsSnapshot {
   const StandingRequestsSnapshot({
     required this.userCreated,
     required this.automatic,
+    this.history = const <CompletedStandingRequestEntry>[],
   });
 
   final List<StandingRequestEntry> userCreated;
   final List<StandingRequestEntry> automatic;
+  final List<CompletedStandingRequestEntry> history;
 
   bool get isEmpty => userCreated.isEmpty && automatic.isEmpty;
 }
@@ -81,6 +107,43 @@ List<StandingRequestEntry> _parseRows(Object? raw, StandingRequestKind kind) {
         ? (DateTime.tryParse(at) ?? DateTime.now())
         : DateTime.now();
     out.add(StandingRequestEntry(id: id, requestedAt: when, kind: kind));
+  }
+  return out;
+}
+
+List<CompletedStandingRequestEntry> _parseHistoryRows(Object? raw) {
+  final List<CompletedStandingRequestEntry> out =
+      <CompletedStandingRequestEntry>[];
+  for (final Object? row in raw as List<Object?>? ?? const <Object?>[]) {
+    if (row is! Map) continue;
+    final Object? id = row['id'];
+    if (id is! String || id.isEmpty) continue;
+    final StandingRequestKind? kind = switch (row['kind']) {
+      'id' => StandingRequestKind.id,
+      'profile' => StandingRequestKind.profile,
+      'replies' => StandingRequestKind.replies,
+      'wantedId' => StandingRequestKind.wantedId,
+      'savedArticle' => StandingRequestKind.savedArticle,
+      _ => null,
+    };
+    if (kind == null) continue;
+    final Object? requestedAt = row['requestedAt'];
+    final Object? satisfiedAt = row['satisfiedAt'];
+    if (requestedAt is! String || satisfiedAt is! String) continue;
+    final DateTime? requested = DateTime.tryParse(requestedAt);
+    final DateTime? satisfied = DateTime.tryParse(satisfiedAt);
+    // A completion without either half of its persisted lifetime is not a
+    // trustworthy history row. Unlike live timestamps, there is no meaningful
+    // "now" fallback to invent.
+    if (requested == null || satisfied == null) continue;
+    out.add(
+      CompletedStandingRequestEntry(
+        id: id,
+        kind: kind,
+        requestedAt: requested,
+        satisfiedAt: satisfied,
+      ),
+    );
   }
   return out;
 }
@@ -108,33 +171,30 @@ final standingRequestsProvider = FutureProvider<StandingRequestsSnapshot>((
       reading['pending'] as Map<dynamic, dynamic>? ??
       const <dynamic, dynamic>{};
 
-  final List<StandingRequestEntry> userCreated =
-      <StandingRequestEntry>[
-          ..._parseRows(pending['onDemandIds'], StandingRequestKind.id),
-          ..._parseRows(
-            pending['onDemandProfiles'],
-            StandingRequestKind.profile,
-          ),
-          ..._parseRows(
-            pending['onDemandReplies'],
-            StandingRequestKind.replies,
-          ),
-        ]
-        ..sort((a, b) => a.requestedAt.compareTo(b.requestedAt));
+  final List<StandingRequestEntry> userCreated = <StandingRequestEntry>[
+    ..._parseRows(pending['onDemandIds'], StandingRequestKind.id),
+    ..._parseRows(pending['onDemandProfiles'], StandingRequestKind.profile),
+    ..._parseRows(pending['onDemandReplies'], StandingRequestKind.replies),
+  ]..sort((a, b) => a.requestedAt.compareTo(b.requestedAt));
 
-  final List<StandingRequestEntry> automatic =
-      <StandingRequestEntry>[
-          ..._parseRows(pending['wantedIdList'], StandingRequestKind.wantedId),
-          ..._parseRows(
-            pending['closedDiscoveryWants'],
-            StandingRequestKind.savedArticle,
-          ),
-        ]
-        ..sort((a, b) => a.requestedAt.compareTo(b.requestedAt));
+  final List<StandingRequestEntry> automatic = <StandingRequestEntry>[
+    ..._parseRows(pending['wantedIdList'], StandingRequestKind.wantedId),
+    ..._parseRows(
+      pending['closedDiscoveryWants'],
+      StandingRequestKind.savedArticle,
+    ),
+  ]..sort((a, b) => a.requestedAt.compareTo(b.requestedAt));
+
+  final List<CompletedStandingRequestEntry> history =
+      _parseHistoryRows(pending['history'])..sort((a, b) {
+        final int bySatisfaction = b.satisfiedAt.compareTo(a.satisfiedAt);
+        return bySatisfaction != 0 ? bySatisfaction : a.id.compareTo(b.id);
+      });
 
   return StandingRequestsSnapshot(
     userCreated: userCreated,
     automatic: automatic,
+    history: history,
   );
 }, retry: (_, _) => null);
 

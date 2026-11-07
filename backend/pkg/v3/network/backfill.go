@@ -162,6 +162,12 @@ type Backfill struct {
 	// unchanged. Set via SetSavedArticles.
 	savedArticles SavedArticleSource
 
+	// requestHistory is the optional durable completion ledger (ticket 23).
+	// Nil preserves all live behavior while making history unavailable, the same
+	// optional-dependency posture as savedArticles. The composition root wires
+	// the SQL implementation without this package importing repository.
+	requestHistory RequestHistoryStore
+
 	// MaxPages caps how many older pages Layer 1 fetches per author gap.
 	MaxPages int
 	// SweepInterval is the Loop's tick period. Zero (the default, and what
@@ -299,6 +305,21 @@ type closedWant struct {
 	requestedAt time.Time
 }
 
+// RequestHistoryRetention is the completed-request ledger's count bound. The
+// screen is a small diagnostic window, not an analytics warehouse: 200 rows
+// cover 100 closed two-id wants or a long sequence of on-demand reads while
+// keeping startup schema, writes, and every net.state read predictably small.
+// Oldest completions are removed on write; no unbounded cleanup scan is needed.
+const RequestHistoryRetention = 200
+
+// RequestHistoryStore is the narrow SQL seam for completed standing requests.
+// Primitive/network-owned values keep network below the repository package.
+// RecordRequestSatisfaction must apply retention as part of the write path.
+type RequestHistoryStore interface {
+	RecordRequestSatisfaction(ctx context.Context, entry CompletedRequest, retention int) error
+	ListRequestHistory(ctx context.Context, limit int) ([]CompletedRequest, error)
+}
+
 // SavedArticleSource lists the local wiki library's saved entries so
 // Backfill can detect a missing-revision gap for one the same way it
 // detects any other (relays-as-trackers ticket 19). A narrow,
@@ -416,6 +437,7 @@ func (b *Backfill) Loop() {
 // sweep detects gaps and fills each one, then fetches ids peers have announced
 // (via Have) that we still lack. Exposed-by-name for deterministic tests.
 func (b *Backfill) sweep() {
+	b.checkIDsReady()
 	b.prunePending()
 	b.retractSatisfiedWants()
 	for _, gap := range DetectGaps(b.store) {
@@ -477,6 +499,32 @@ func (b *Backfill) SetSavedArticles(src SavedArticleSource) {
 	b.mu.Unlock()
 }
 
+// SetRequestHistory wires the persistent completion ledger. Nil keeps the
+// pre-ticket-23 behavior: pending requests work normally but no history exists.
+func (b *Backfill) SetRequestHistory(store RequestHistoryStore) {
+	b.mu.Lock()
+	b.requestHistory = store
+	b.mu.Unlock()
+}
+
+// recordSatisfaction appends a completion without holding b.mu over SQL I/O.
+// History is diagnostic and best-effort: a failed write must never undo the
+// already-satisfied content or change which pending entries are cleared.
+func (b *Backfill) recordSatisfaction(entry CompletedRequest) {
+	if b == nil {
+		return
+	}
+	b.mu.Lock()
+	store := b.requestHistory
+	b.mu.Unlock()
+	if store == nil {
+		return
+	}
+	if err := store.RecordRequestSatisfaction(context.Background(), entry, RequestHistoryRetention); err != nil {
+		log.Printf("network: standing-request history: %v", err)
+	}
+}
+
 // retractSatisfiedWants supersedes every tracked closed want whose ids are
 // now all held with a Retracted marker at the same Handle/d-tag (relays-as-
 // trackers ticket 12), so a fulfiller that sees it later — including one
@@ -508,6 +556,23 @@ func (b *Backfill) retractSatisfiedWants() {
 	}
 	b.mu.Unlock()
 
+	for _, handle := range satisfied {
+		cw := snapshot[handle]
+		satisfiedAt := b.now()
+		if cw.dTag != "" {
+			b.recordSatisfaction(CompletedRequest{
+				ID: cw.dTag, Kind: RequestKindSavedArticle,
+				RequestedAt: cw.requestedAt, SatisfiedAt: satisfiedAt,
+			})
+		} else {
+			for _, id := range cw.ids {
+				b.recordSatisfaction(CompletedRequest{
+					ID: id, Kind: RequestKindWantedID,
+					RequestedAt: cw.requestedAt, SatisfiedAt: satisfiedAt,
+				})
+			}
+		}
+	}
 	for _, handle := range satisfied {
 		retraction := WantList{Handle: handle, Retracted: true}
 		if signed, ok := b.signEmit(retraction.ToNote(b.self)); ok {
@@ -570,6 +635,7 @@ func (b *Backfill) fill(gap Gap) {
 // single fetch, clearing them from the wanted set.
 func (b *Backfill) fetchWanted() {
 	b.mu.Lock()
+	requested := maps.Clone(b.wanted)
 	ids := make([]string, 0, len(b.wanted))
 	for id := range b.wanted {
 		ids = append(ids, id)
@@ -578,6 +644,14 @@ func (b *Backfill) fetchWanted() {
 	b.mu.Unlock()
 
 	slices.Sort(ids) // deterministic request order
+	for _, id := range ids {
+		if b.store.Has(id) {
+			b.recordSatisfaction(CompletedRequest{
+				ID: id, Kind: RequestKindWantedID,
+				RequestedAt: requested[id], SatisfiedAt: b.now(),
+			})
+		}
+	}
 	if ids = b.unheld(ids); len(ids) > 0 {
 		b.issueFetch(ids, b.Transports, nil)
 	}
@@ -1089,11 +1163,18 @@ func (b *Backfill) checkRepliesReady() {
 	if len(ready) == 0 {
 		return
 	}
+	slices.Sort(ready)
 	b.mu.Lock()
 	for _, parentID := range ready {
 		delete(b.pendingReplies, parentID)
 	}
 	b.mu.Unlock()
+	for _, parentID := range ready {
+		b.recordSatisfaction(CompletedRequest{
+			ID: parentID, Kind: RequestKindReplies,
+			RequestedAt: snapshot[parentID].requestedAt, SatisfiedAt: b.now(),
+		})
+	}
 	if notify == nil {
 		return
 	}
@@ -1285,9 +1366,7 @@ func (b *Backfill) RequestByID(id string) {
 // separate "fetch completed" (or "gave up") callback to stop polling.
 func (b *Backfill) IsPending(id string) bool {
 	if b.store.Has(id) {
-		b.mu.Lock()
-		delete(b.pendingIDs, id)
-		b.mu.Unlock()
+		b.completePendingID(id)
 		return false
 	}
 	b.mu.Lock()
@@ -1303,6 +1382,44 @@ func (b *Backfill) IsPending(id string) bool {
 	return true
 }
 
+// checkIDsReady is the sweep-side sibling of IsPending's lazy completion path.
+// Most content arrives through ingestion, not through a caller polling
+// IsPending, so completion must not depend on a foreground read happening.
+// Running before prunePending also prevents an already-arrived id from being
+// mislabeled as a timeout when the sweep notices it after PendingTTL.
+func (b *Backfill) checkIDsReady() {
+	b.mu.Lock()
+	ids := make([]string, 0, len(b.pendingIDs))
+	for id := range b.pendingIDs {
+		ids = append(ids, id)
+	}
+	b.mu.Unlock()
+	slices.Sort(ids)
+	for _, id := range ids {
+		if b.store.Has(id) {
+			b.completePendingID(id)
+		}
+	}
+}
+
+// completePendingID atomically removes only a request still outstanding. A
+// cancellation or timeout winning the race means no completion is recorded.
+func (b *Backfill) completePendingID(id string) {
+	var request CompletedRequest
+	b.mu.Lock()
+	if requestedAt, ok := b.pendingIDs[id]; ok {
+		request = CompletedRequest{
+			ID: id, Kind: RequestKindID,
+			RequestedAt: requestedAt, SatisfiedAt: b.now(),
+		}
+		delete(b.pendingIDs, id)
+	}
+	b.mu.Unlock()
+	if !request.SatisfiedAt.IsZero() {
+		b.recordSatisfaction(request)
+	}
+}
+
 // Pending reports the backfill's outstanding work for the diagnostics
 // snapshot (ticket 08). Read-only by design: unlike IsPending it clears
 // nothing, because a screen being polled must not change what the next sweep
@@ -1310,11 +1427,17 @@ func (b *Backfill) IsPending(id string) bool {
 // runs with the sweep, and "still listed but stale" is what the age field is
 // for a reader to notice.
 func (b *Backfill) Pending() PendingReadout {
+	return b.PendingContext(context.Background())
+}
+
+// PendingContext is Pending with the caller's deadline for the optional SQL
+// history read. It holds b.mu only while copying live memory, never over I/O.
+func (b *Backfill) PendingContext(ctx context.Context) PendingReadout {
 	if b == nil {
 		return PendingReadout{}
 	}
 	b.mu.Lock()
-	defer b.mu.Unlock()
+	historyStore := b.requestHistory
 	out := PendingReadout{
 		WantedIDs:       len(b.wanted),
 		InFlightFetches: len(b.fetches),
@@ -1370,6 +1493,15 @@ func (b *Backfill) Pending() PendingReadout {
 	slices.SortFunc(out.OnDemandReplies, byAge)
 	slices.SortFunc(out.WantedIDList, byAge)
 	slices.SortFunc(out.ClosedDiscoveryWants, byAge)
+	b.mu.Unlock()
+
+	// A missing or failing history store costs only history. The outstanding
+	// rows above are the same live in-memory answers the pre-ticket API returned.
+	if historyStore != nil {
+		if history, err := historyStore.ListRequestHistory(ctx, RequestHistoryRetention); err == nil {
+			out.History = history
+		}
+	}
 	return out
 }
 
@@ -1433,14 +1565,22 @@ func (b *Backfill) RequestProfile(pubkey string, until time.Time) {
 		defer b.wg.Done()
 		defer func() {
 			b.mu.Lock()
+			_, stillPending := b.pendingProfiles[pubkey]
 			delete(b.pendingProfiles, pubkey)
 			notify := b.onProfileReady
 			b.mu.Unlock()
+			satisfied := b.countByAuthor(pubkey) > baseline
+			if stillPending && satisfied {
+				b.recordSatisfaction(CompletedRequest{
+					ID: pubkey, Kind: RequestKindProfile,
+					RequestedAt: requestedAt, SatisfiedAt: b.now(),
+				})
+			}
 			// ticket 21: fire the completion notifier only on an actual
 			// rise — a goroutine that merely finished (nothing found, or
 			// Stop cancelled it mid-walk) is not a promise this
 			// notification makes.
-			if notify != nil && b.countByAuthor(pubkey) > baseline {
+			if notify != nil && satisfied {
 				notify(pubkey, requestedAt)
 			}
 		}()

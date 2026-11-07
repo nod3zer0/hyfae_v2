@@ -730,6 +730,21 @@ CREATE TABLE IF NOT EXISTS contribution_ledger (
 );
 CREATE INDEX IF NOT EXISTS idx_contribution_peer ON contribution_ledger(peer);
 
+-- Completed standing requests (relays-as-trackers ticket 23). One row per
+-- successful local satisfaction, never per cancellation or timeout. The
+-- target is an opaque id, pubkey, or saved-article d-tag; kind carries both
+-- the readout type and whether the request was user-created or automatic.
+-- No content FK is intentional: this diagnostic history outlives pruning of
+-- the content that satisfied it. RequestHistoryRetention bounds row count.
+CREATE TABLE IF NOT EXISTS request_history (
+    target_id    TEXT NOT NULL,
+    kind         TEXT NOT NULL,
+    requested_at INTEGER NOT NULL,
+    satisfied_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_request_history_satisfied
+    ON request_history(satisfied_at DESC);
+
 -- Relay provenance for notes (i18n ticket 08): one row per (note,
 -- relay) this node observed serving that note. The note's content is
 -- stored whole in notes.raw_event, but WHICH relay served it is local

@@ -112,6 +112,32 @@ type PendingReadout struct {
 	// next sweep just re-detects regardless.
 	WantedIDList         []RequestReadout `json:"wantedIdList,omitempty"`
 	ClosedDiscoveryWants []RequestReadout `json:"closedDiscoveryWants,omitempty"`
+	// History is the persistent completed-request ledger (ticket 23), newest
+	// satisfaction first. It shares this read so the requests screen needs no
+	// second API or polling path. A store read failure degrades only this field;
+	// the live pending rows above remain available.
+	History []CompletedRequest `json:"history,omitempty"`
+}
+
+// RequestKind identifies one standing-request readout and, through the
+// user-created versus automatic split, its section on the requests screen.
+// Persisted in request_history, so these wire values are compatibility surface.
+const (
+	RequestKindID           = "id"
+	RequestKindProfile      = "profile"
+	RequestKindReplies      = "replies"
+	RequestKindWantedID     = "wantedId"
+	RequestKindSavedArticle = "savedArticle"
+)
+
+// CompletedRequest is one successfully satisfied standing request with its full
+// lifetime. Cancellation, timeout, and a profile walk that found nothing never
+// produce this row: completion promises new local content, not merely teardown.
+type CompletedRequest struct {
+	ID          string    `json:"id"`
+	Kind        string    `json:"kind"`
+	RequestedAt time.Time `json:"requestedAt"`
+	SatisfiedAt time.Time `json:"satisfiedAt"`
 }
 
 // RequestReadout is one on-demand request: what is being chased and since when.
@@ -503,7 +529,7 @@ func (s *NetState) Snapshot(ctx context.Context) CoordSnapshot {
 	s.mu.Unlock()
 
 	snap.Reading.Relays = s.relayReadouts()
-	snap.Reading.Pending = s.backfill.Pending()
+	snap.Reading.Pending = s.backfill.PendingContext(ctx)
 	// The welcome rows come off the meter's own lock rather than s.mu, after the
 	// unlock above: it is another object's state, and reading it must not prune,
 	// expire or otherwise spend a window (WelcomeAllowance.Readout's rule).

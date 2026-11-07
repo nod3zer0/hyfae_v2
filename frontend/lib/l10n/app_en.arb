@@ -4950,6 +4950,26 @@
   "@standingRequestsCancelled": {
     "description": "Snackbar confirmation shown after cancelling a request."
   },
+  "standingRequestsOutstandingTab": "Outstanding",
+  "@standingRequestsOutstandingTab": {
+    "description": "Tab showing live requests still waiting for content."
+  },
+  "standingRequestsHistoryTab": "History",
+  "@standingRequestsHistoryTab": {
+    "description": "Tab showing the bounded history of successfully completed requests."
+  },
+  "standingRequestsHistoryEmpty": "No completed requests yet.",
+  "@standingRequestsHistoryEmpty": {
+    "description": "History-tab empty state. Only successful completions appear; cancellations and timeouts do not."
+  },
+  "standingRequestsRequested": "Requested",
+  "@standingRequestsRequested": {
+    "description": "Label before the localized relative request-start timestamp on a completed history row."
+  },
+  "standingRequestsSatisfied": "Satisfied",
+  "@standingRequestsSatisfied": {
+    "description": "Label before the localized relative completion timestamp on a completed history row."
+  },
   "diagnosticsTitle": "Diagnostics",
   "@diagnosticsTitle": {
     "description": "App bar title of the diagnostics screen (Settings - Diagnostics)."
