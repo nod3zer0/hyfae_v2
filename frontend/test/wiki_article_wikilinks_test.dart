@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/modules/wiki/wiki_article_screen.dart';
 import 'package:frontend/modules/wiki/wiki_providers.dart';
 import 'package:frontend/modules/wiki/widgets/wiki_link_preview.dart';
+import 'package:plugin_platform_interface/plugin_platform_interface.dart';
+import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 
 import 'localized_app_harness.dart';
 
@@ -15,57 +17,73 @@ import 'localized_app_harness.dart';
 /// href forms route differently: a bare slug link opens the by-d-tag
 /// search screen; an id link ([[Title@<hex>]]) resolves wiki.get and
 /// opens the named article directly.
+class RecordingUrlLauncher extends Fake
+    with MockPlatformInterfaceMixin
+    implements UrlLauncherPlatform {
+  final List<String> urls = <String>[];
+
+  @override
+  Future<bool> launchUrl(String url, LaunchOptions options) async {
+    urls.add(url);
+    return true;
+  }
+}
+
 void main() {
   final String author = 'a' * 64;
   final String targetId = 'c' * 64;
 
-  Map<String, Map<String, Object?>> responses({bool holdsTarget = true}) =>
-      <String, Map<String, Object?>>{
-        'comment.list': <String, Object?>{'comments': <Object?>[]},
-        'moderation.postLabels': <String, Object?>{
-          'trusted': <Object?>[],
-          'untrusted': <Object?>[],
-        },
-        'wiki.backlinks': <String, Object?>{'backlinks': <Object?>[]},
-        'wiki.listRevisions': <String, Object?>{
-          'revisions': <Object?>[
-            <String, Object?>{
-              'id': 'rev-1',
-              'dTag': 'mycology-101',
-              'title': 'Mycology 101',
-              'content':
-                  'intro text, see [[Mushroom Identification]], '
+  Map<String, Map<String, Object?>> responses({
+    bool holdsTarget = true,
+    String? content,
+  }) => <String, Map<String, Object?>>{
+    'comment.list': <String, Object?>{'comments': <Object?>[]},
+    'moderation.postLabels': <String, Object?>{
+      'trusted': <Object?>[],
+      'untrusted': <Object?>[],
+    },
+    'wiki.backlinks': <String, Object?>{'backlinks': <Object?>[]},
+    'wiki.listRevisions': <String, Object?>{
+      'revisions': <Object?>[
+        <String, Object?>{
+          'id': 'rev-1',
+          'dTag': 'mycology-101',
+          'title': 'Mycology 101',
+          'content':
+              content ??
+              'intro text, see [[Mushroom Identification]], '
                   'and the pinned one [[Mushroom Identification@$targetId]].',
-              'authorPubkey': author,
-              'createdAt': 1770000000,
-            },
-          ],
+          'authorPubkey': author,
+          'createdAt': 1770000000,
         },
-        'wiki.byDTag': <String, Object?>{'revisions': <Object?>[]},
-        'wiki.get': <String, Object?>{
-          'revision': holdsTarget
-              ? <String, Object?>{
-                  'id': targetId,
-                  'dTag': 'mushroom-identification',
-                  'title': 'Mushroom Identification',
-                  'content': 'the target article',
-                  'authorPubkey': 'b' * 64,
-                  'createdAt': 1770000001,
-                }
-              : null,
-        },
-      };
+      ],
+    },
+    'wiki.byDTag': <String, Object?>{'revisions': <Object?>[]},
+    'wiki.get': <String, Object?>{
+      'revision': holdsTarget
+          ? <String, Object?>{
+              'id': targetId,
+              'dTag': 'mushroom-identification',
+              'title': 'Mushroom Identification',
+              'content': 'the target article',
+              'authorPubkey': 'b' * 64,
+              'createdAt': 1770000001,
+            }
+          : null,
+    },
+  };
 
   Future<void> pumpArticle(
     WidgetTester tester, {
     bool holdsTarget = true,
+    String? content,
   }) async {
     await pumpLocalizedApp(
       tester,
       WikiArticleScreen(
         article: WikiArticleRef(authorPubkey: author, dTag: 'mycology-101'),
       ),
-      responses: responses(holdsTarget: holdsTarget),
+      responses: responses(holdsTarget: holdsTarget, content: content),
     );
     await tester.pumpAndSettle();
   }
@@ -75,6 +93,24 @@ void main() {
   /// RichText, invisible to find.text(); the span's tap zone is reached
   /// by resolving the caret offset for the link text's start through
   /// the RenderParagraph and tapping 30px into the word.
+
+  testWidgets('tapping an HTTPS link dispatches it to the platform launcher', (
+    WidgetTester tester,
+  ) async {
+    final UrlLauncherPlatform original = UrlLauncherPlatform.instance;
+    final RecordingUrlLauncher launcher = RecordingUrlLauncher();
+    UrlLauncherPlatform.instance = launcher;
+    addTearDown(() => UrlLauncherPlatform.instance = original);
+
+    await pumpArticle(
+      tester,
+      content: 'Source: [Project documentation](https://example.com/wiki).',
+    );
+    await tester.tap(find.text('Project documentation'));
+    await tester.pumpAndSettle();
+
+    expect(launcher.urls, <String>['https://example.com/wiki']);
+  });
 
   testWidgets('a published wikilink renders as a link, not literal brackets', (
     WidgetTester tester,
