@@ -215,3 +215,26 @@ The relay a responder itself received a request on — the only non-spoofable re
 **Direct mode**:
 Answering a fetch over an already-authenticated connection (Yggdrasil/libp2p) to a specific known peer, instead of over a relay. Any connected friend holding the content may answer, not only the content's author.
 _Avoid_: relay mode (the other delivery path, chosen by source selection, not by the requester naming a destination)
+
+### Local data
+
+**Refetchable cache**:
+Foreign content, evidence and media plus rebuildable artifacts that the active account can discard locally with later rediscovery possible. Rediscovery is not guaranteed. Refetchable-cache usage is distinct from protected records and from unrelated accounts on the same device.
+_Avoid_: disposable database (logical objects and physical disk overhead have different accounting)
+
+**Protected local state**:
+The active account's identity/device state, authored history, curated choices and evidence needed to preserve them, local read/navigation state, and explicitly retained media. It remains visible in physical storage accounting but is not eligible for generic cache purge or eviction.
+_Avoid_: cache trash (being stored locally does not make every record disposable)
+
+**Retention scope**:
+A global default or an explicitly configured person, exact-tag or accepted-alias-group retention choice for refetchable cache. Age means the content's authored age; a count means unique logical objects. When several explicit scopes apply to one object, any admitting scope preserves it. Media-byte ceilings govern unpinned media rather than implicit lifetime limits on protected media.
+
+**Cache purge**:
+A local, whole-object removal of currently held refetchable cache after preview of unique objects and shared effects. Ordinary subscriptions or explicit requests may repopulate it. Never an unsubscribe, unfollow, block, unalias, moderation verdict or relay deletion.
+_Avoid_: delete everywhere, permanent block
+
+**Orphan annotation**:
+An annotation whose referenced content is not currently held. It may be retained within a bounded buffer and expire or be evicted early, but it cannot establish that its missing root was locally held or verified. Protected own annotations remain protected independently of a foreign root's availability.
+
+**Physical storage usage**:
+Actual on-device file/page consumption for the active account, separately identifying media, database content, indexes, reusable free pages and write-ahead/temp files where measurable. It is not the sum of logical per-person or per-tag attributions and does not necessarily fall by the nominal size of purged content until space is reused or compacted.
