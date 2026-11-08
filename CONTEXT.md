@@ -180,7 +180,7 @@ The in-app, author-aware alert that something happened to you specifically (a co
 ### Tags
 
 **Tag**:
-A flat, global topic-community. Posts, comments, and wiki articles all carry tags; a piece of content may carry several and is visible through each independently. Not hierarchical — relatedness between tags comes from co-occurrence, never a declared parent.
+A flat, global topic-community. Posts, comments, and wiki articles all carry tags; a piece of content may carry several and is visible through each independently. Not hierarchical — relatedness between tags comes from co-occurrence or a viewer-accepted equality declaration, never a declared parent.
 _Avoid_: Topic-as-node, category, subreddit (as an owned entity — a tag has no owner)
 
 **Space** *(future, unbuilt)*:
@@ -190,8 +190,16 @@ A view aggregating several tags together. Mechanics undecided — whether persis
 A standing declaration of interest in a specific article, thread, or tag, distinct from following a person. Drives automatic backfill; content outside a subscription is only backfilled on demand when opened. Created either explicitly by the user or implicitly by reading/interacting with a tag enough to strengthen or create one — one editable list either way, not two parallel interest-tracking mechanisms.
 _Avoid_: follow (person-scoped, not content-scoped)
 
-**Alias**:
-A social, trust-weighted declaration that two tags name the same community (e.g. `#bio` ↔ `#biology`), surfaced to users via similarity search. Same shape as tag-repair, applied to the tag itself rather than to a post's tags.
+**Alias declaration**:
+An identity's public, signed statement that two tag spellings name the same community (e.g. `#bio` and `#biology`). A declaration has an attributable author and remains a historical fact; it is neither ownerless canon nor a change to somebody else's view.
+_Avoid_: canonical tag, rename, merge (there is no naming authority and signed posts are not rewritten)
+
+**Accepted alias group**:
+A reader-local, reversible grouping formed by the symmetric, transitive closure of alias declarations that reader accepts. It joins matching, trust presentation and local tag moderation without erasing the original spellings. Suggestions do not join until accepted. Removing an accepted declaration recomputes the remaining groups; it does not delete another identity's declaration.
+_Avoid_: global alias table, permanent merge
+
+**Alias withdrawal**:
+A declarer's signed statement withdrawing one of their earlier alias declarations. Other readers may use it to recompute their local groups. It is not deletion of the historical declaration and gives the declarer no veto over other declarations.
 
 ### NIP-HR (content backfill protocol)
 

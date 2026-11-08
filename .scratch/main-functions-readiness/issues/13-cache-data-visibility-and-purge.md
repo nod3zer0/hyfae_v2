@@ -1,7 +1,7 @@
 # 13: Cache visibility, storage budgets and purge controls
 
 Type: grilling
-Status: open
+Status: claimed
 Blocked by: (none)
 
 ## Owner request (2026-11-08)
