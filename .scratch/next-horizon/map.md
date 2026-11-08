@@ -83,6 +83,7 @@ queue — the same job common-vision did once already.
 - [Trust-weighted flagging](issues/04-trust-weighted-flagging.md): absorbed — re-charted as main-functions-readiness issue 02 (the vote-tally gap is ship-blocking).
 - [Escalation tail](issues/05-escalation-tail.md): absorbed — re-charted unblocked as main-functions-readiness issue 07.
 - [Media deferral register](issues/06-media-deferral-register.md): absorbed — stays a register; rides as input to the readiness map's media verdict (media ruled ready-by-evidence).
+- [Key custody UX](issues/07-key-custody-ux.md): resolved 2026-11-08 — fresh recovery authentication, NIP-49 re-export and encrypted QR, public-WoT restoration, manifest-as-API without pre-release compatibility promises, and reconciled NIP-46 triggers. Delivery is key-custody-and-recovery 06–10.
 
 ## Fog
 
@@ -94,7 +95,7 @@ queue — the same job common-vision did once already.
 ## Status
 
 This effort is dormant (2026-09-29): the planning frame moved to
-`.scratch/main-functions-readiness/`. The one open ticket kept here is
-[key custody UX](issues/07-key-custody-ux.md), untouched and claimable.
-All other tickets are superseded or absorbed; their answers point at
-the readiness map.
+`.scratch/main-functions-readiness/`. Its final open ticket,
+[key custody UX](issues/07-key-custody-ux.md), was resolved on 2026-11-08;
+the other tickets are superseded or absorbed. All answers point at the
+readiness map or a concrete delivery effort.
