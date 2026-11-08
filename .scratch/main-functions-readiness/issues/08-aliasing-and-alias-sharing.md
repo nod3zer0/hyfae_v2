@@ -47,4 +47,26 @@ loop hard-fails on a missing alias — but it is design debt that
 compounds with every new use of names, and the user flagged it
 before the compounding gets worse.
 
+## Owner direction for tag aliases (2026-11-08, offered early)
+
+The owner described the intended shared-tag model before this ticket's formal
+interview:
+
+- Select one tag and another, then declare that they are equal.
+- Present the aliased tags as one in the trust table and tag tabs. Removing an
+  alias must be possible, so the implementation cannot irreversibly collapse
+  the underlying per-tag records.
+- Allow the local user to remove aliases.
+- Publish alias declarations to relays.
+- Another client may apply a declaration automatically when it trusts the
+  declarer's aliasing skill. Otherwise, surface a feed suggestion along the
+  lines of "Several people are saying these tags are equal. Alias?". Accepting
+  the suggestion saves the alias in the local alias table.
+
+This is owner direction for the tag-string branch, not yet the complete shared
+understanding. The interview still needs to settle acceptance versus rejection,
+removal/retraction propagation, transitive groups, conflicts, display naming,
+how trust values combine and separate again, the suggestion threshold and its
+declarer independence, and how suggestions avoid becoming notification noise.
+
 ## Comments
