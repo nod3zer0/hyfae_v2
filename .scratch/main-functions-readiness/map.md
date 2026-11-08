@@ -85,6 +85,8 @@ deliverables.
 
 - [Load-more buttons and explicit history retrieval](issues/09-load-more-wantlist-buttons.md): owner-confirmed shared contract after fourteen decisions and one final confirmation (2026-11-07). One rich, cursor-paginated Shelf for own and other identities, older author/tag/kind-1 wants with same-second inclusive rediscovery and event-ID deduplication, and root-reference comment retrieval. Locally held pages reveal immediately but do not count as network arrivals. Pending asks keep their range/query/baseline; rapid taps coalesce and honest bounded waits retain content with a retryable network-specific timeout message. Consent is per action type (Shelf, comments, search, wiki), signed-in identity, and app session for initial and trailing explicit wants; the old global persisted affirmative no longer bypasses it. This map remains design-only: delivery belongs to [load-more-retrieval](../../load-more-retrieval/issues/01-load-more-shelf-and-comments.md), preserving `post.shelf` compatibility.
 
+- [Escalation-tail leftovers](issues/07-escalation-tail-leftovers.md): resolved 2026-11-08 — reject a claim/moment content taxonomy, heuristic classifier and class-based filtering; tags carry subject while quality can evaluate wording, images, enjoyment or craft in any post. Add only a same-root contribution nudge that always permits independent articles and declares no global canonical winner. Delivery is [post-improve-flow 07](../../post-improve-flow/issues/07-existing-article-contribution-nudge.md).
+
 ## Not yet specified
 
 - The moderation-expertise / seed-leech axis's combination rule with
