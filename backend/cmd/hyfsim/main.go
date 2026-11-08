@@ -40,13 +40,19 @@ func main() {
 		cmdResume(os.Args[2:])
 	case "serve":
 		cmdServe(os.Args[2:])
+	case "trace":
+		cmdTrace(os.Args[2:])
+	case "annotations":
+		cmdAnnotations(os.Args[2:])
+	case "compare":
+		cmdCompare(os.Args[2:])
 	default:
 		usage()
 	}
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: hyfsim run <config.(yaml|json)> [--rundir DIR] [--max-turns N] [--mcp]\n       hyfsim resume <rundir> [--max-turns N]\n       hyfsim serve <rundir>")
+	fmt.Fprintln(os.Stderr, "usage: hyfsim run <config.(yaml|json)> [--rundir DIR] [--max-turns N] [--mcp]\n       hyfsim resume <rundir> [--max-turns N]\n       hyfsim serve <rundir>\n       hyfsim trace <rundir>\n       hyfsim annotations <rundir> [--out FILE]\n       hyfsim compare <control-rundir> <treatment-rundir> [--out DIR]")
 	os.Exit(2)
 }
 
@@ -95,12 +101,12 @@ func cmdRun(args []string) {
 	defer hyfsim.ShutdownRun(world, log)
 
 	if *mcpMode {
-		turns := runWithOverseer(world, driver, log, cfg, dir, false)
+		turns := runWithOverseer(world, driver, log, dir, false)
 		fmt.Fprintf(os.Stderr, "hyfsim: run finished after %d turns; state in %s\n", turns, dir)
 		return
 	}
 	turns := driver.Run(signalCtx())
-	writeReport(world, cfg, dir)
+	writeReport(world, driver.Config(), dir)
 	fmt.Printf("hyfsim: run finished after %d turns; state in %s\n", turns, dir)
 }
 
@@ -139,7 +145,7 @@ func cmdServe(args []string) {
 	}
 	defer hyfsim.ShutdownRun(world, log)
 
-	turns := runWithOverseer(world, driver, log, cfg, dir, true)
+	turns := runWithOverseer(world, driver, log, dir, true)
 	fmt.Fprintf(os.Stderr, "hyfsim: run finished after %d total turns; state in %s\n", turns, dir)
 }
 
@@ -148,14 +154,14 @@ func cmdServe(args []string) {
 // so every human-facing message goes to stderr. When autoPause is set
 // the run starts paused (serve's inspect-first contract); the overseer
 // resumes it with resume_run. The server dies with the run's context.
-func runWithOverseer(world *hyfsim.World, driver *hyfsim.Driver, log *hyfsim.EventLog, cfg *hyfsim.Config, dir string, autoPause bool) int64 {
+func runWithOverseer(world *hyfsim.World, driver *hyfsim.Driver, log *hyfsim.EventLog, dir string, autoPause bool) int64 {
 	ctx, cancel := context.WithCancel(signalCtx())
 	defer cancel()
 	if autoPause {
 		driver.Pause()
 	}
 	srv := hyfsim.NewOverseerServer(hyfsim.OverseerDeps{
-		World: world, Driver: driver, Config: cfg, RunDir: dir,
+		World: world, Driver: driver, Config: driver.Config(), RunDir: dir,
 	})
 	go func() {
 		if err := srv.Run(ctx, &mcp.StdioTransport{}); err != nil && ctx.Err() == nil {
@@ -164,7 +170,7 @@ func runWithOverseer(world *hyfsim.World, driver *hyfsim.Driver, log *hyfsim.Eve
 	}()
 	turns := driver.Run(ctx)
 	cancel()
-	writeReport(world, cfg, dir)
+	writeReport(world, driver.Config(), dir)
 	return turns
 }
 
@@ -202,7 +208,7 @@ func cmdResume(args []string) {
 	defer hyfsim.ShutdownRun(world, log)
 
 	turns := driver.Run(signalCtx())
-	writeReport(world, cfg, dir)
+	writeReport(world, driver.Config(), dir)
 	fmt.Printf("hyfsim: run resumed and finished after %d total turns; state in %s\n", turns, dir)
 }
 
@@ -216,8 +222,14 @@ func cmdResume(args []string) {
 func writeReport(world *hyfsim.World, cfg *hyfsim.Config, dir string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 	defer cancel()
-	if err := hyfsim.WriteReport(ctx, world, cfg, dir); err != nil {
-		fmt.Fprintf(os.Stderr, "hyfsim: warning: report: %v\n", err)
+	reportErr := hyfsim.WriteReport(ctx, world, cfg, dir)
+	if reportErr != nil {
+		fmt.Fprintf(os.Stderr, "hyfsim: warning: report: %v\n", reportErr)
+	}
+	// Relay traces use the report's measured hub topology to translate
+	// ephemeral loopback ports into stable hub indices on replay.
+	if err := hyfsim.WriteReplayTrace(dir); err != nil {
+		fmt.Fprintf(os.Stderr, "hyfsim: warning: replay trace: %v\n", err)
 	}
 }
 

@@ -10,6 +10,66 @@ import (
 	"time"
 )
 
+// attachedCheckEvidence is the attached article exactly as one viewer's feed
+// rendered it. A hidden tier is evidence too: the feed still exposes the
+// attachment's presence, while the viewer's own tally hides its verdict.
+type attachedCheckEvidence struct {
+	AuthorPubkey string `json:"authorPubkey"`
+	DTag         string `json:"dTag"`
+	Tier         string `json:"tier,omitempty"`
+	RevisedAt    int64  `json:"revisedAt,omitempty"`
+}
+
+// moderationEvidence preserves the per-viewer verdict inputs available when a
+// feed card was observed. In particular, it must not be reconstructed from the
+// viewer's possibly different trust graph at report time.
+type moderationEvidence struct {
+	Applied []struct {
+		Value string  `json:"value"`
+		Tally float64 `json:"tally"`
+	} `json:"applied"`
+	Prompt []struct {
+		Value     string `json:"value"`
+		FlagCount int    `json:"flagCount"`
+	} `json:"prompt"`
+	Trusted []struct {
+		Value          string  `json:"value"`
+		LabelerPubkey string  `json:"labelerPubkey"`
+		Weight        float64 `json:"weight"`
+	} `json:"trusted"`
+	Untrusted []struct {
+		Value          string  `json:"value"`
+		LabelerPubkey string  `json:"labelerPubkey"`
+		Weight        float64 `json:"weight"`
+	} `json:"untrusted"`
+}
+
+// feedEntryEvidence is one contemporaneous (post, viewer, observation) row.
+// FeedTopIDs remains beside it for old-run and other report readers; new reach
+// calculations require the matching row here rather than inferring evidence
+// from the post's current state.
+type feedEntryEvidence struct {
+	PostID          string                 `json:"postId"`
+	Blurred         bool                   `json:"blurred"`
+	AttachedCheck   *attachedCheckEvidence `json:"attachedCheck,omitempty"`
+	Moderation      *moderationEvidence    `json:"moderation,omitempty"`
+	ModerationError string                 `json:"moderationError,omitempty"`
+}
+
+// captureFeedEntryEvidence supplements a feed card with the same per-viewer
+// moderation verdict the brain renders. A failed verdict read is explicit and
+// never turns into an empty (and therefore apparently negative) verdict.
+func captureFeedEntryEvidence(ctx context.Context, p *Persona, postID string, blurred bool, check *attachedCheckEvidence) feedEntryEvidence {
+	entry := feedEntryEvidence{PostID: postID, Blurred: blurred, AttachedCheck: check}
+	var labels moderationEvidence
+	if err := p.ActJSON(ctx, "moderation", "postLabels", map[string]any{"postId": postID}, &labels); err != nil {
+		entry.ModerationError = err.Error()
+	} else {
+		entry.Moderation = &labels
+	}
+	return entry
+}
+
 // writeSnapshot captures the world at a turn boundary: per persona,
 // the top feed page, a compact trust summary, and the unread
 // notification backlog, written as one JSON file per snapshot under
@@ -26,9 +86,13 @@ func (d *Driver) writeSnapshot(ctx context.Context) error {
 		FeedTopIDs []string `json:"feedTopIds"`
 		// FeedBlurredIDs names the feedTopIds whose cards this viewer's
 		// walk renders blurred (an applied cw-*, ADR 0030) — the
-		// honored-warning evidence over time. Absent (older snapshots)
-		// reads as "none blurred", the honest zero for pre-change runs.
+		// honored-warning evidence over time. FeedEntries is the authoritative
+		// per-impression record; old snapshots without it have no blur evidence.
 		FeedBlurredIDs []string `json:"feedBlurredIds,omitempty"`
+		// FeedEntries is non-nil (including an explicit empty array) in new
+		// snapshots. A missing row for a legacy FeedTopIDs impression makes
+		// that impression unmeasured; it is not evidence that no check existed.
+		FeedEntries []feedEntryEvidence `json:"feedEntries"`
 		// ComposedTag is the interest tag the feed page was composed
 		// over (ADR 0033); absent means the default recency feed — the
 		// persona had no tag history yet. FeedTopIds across personas
@@ -52,10 +116,11 @@ func (d *Driver) writeSnapshot(ctx context.Context) error {
 		Turn     int64         `json:"turn"`
 		Time     time.Time     `json:"time"`
 		Personas []personaSnap `json:"personas"`
-	}{Turn: d.turns.load(), Time: time.Now()}
+	}{Turn: d.turns.load(), Time: d.now()}
 
 	for _, p := range d.world.Personas() {
-		ps := personaSnap{Name: p.Name, LastAction: p.LastAction(), TrustTop: p.trustTop(10)}
+		ps := personaSnap{Name: p.Name, LastAction: p.LastAction(), TrustTop: p.trustTop(10),
+			FeedEntries: make([]feedEntryEvidence, 0)}
 		if sum := p.peerTrustSummary(10); sum.Senders > 0 {
 			ps.PeerTrust = &sum
 		}
@@ -65,7 +130,13 @@ func (d *Driver) writeSnapshot(ctx context.Context) error {
 				Note struct {
 					ID string `json:"id"`
 				} `json:"note"`
-				Blurred bool `json:"blurred"`
+				Blurred      bool `json:"blurred"`
+				AttachedCheck *struct {
+					AuthorPubkey string `json:"authorPubkey"`
+					DTag         string `json:"dTag"`
+					Tier         string `json:"tier"`
+					RevisedAt    int64  `json:"revisedAt"`
+				} `json:"attachedCheck"`
 			} `json:"posts"`
 		}
 		// The composed viewport (ADR 0033): the snapshot reads the same
@@ -87,10 +158,19 @@ func (d *Driver) writeSnapshot(ctx context.Context) error {
 				if post.Blurred {
 					ps.FeedBlurredIDs = append(ps.FeedBlurredIDs, post.Note.ID)
 				}
+				var check *attachedCheckEvidence
+				if post.AttachedCheck != nil {
+					check = &attachedCheckEvidence{AuthorPubkey: post.AttachedCheck.AuthorPubkey,
+						DTag: post.AttachedCheck.DTag, Tier: post.AttachedCheck.Tier,
+						RevisedAt: post.AttachedCheck.RevisedAt}
+				}
+				ps.FeedEntries = append(ps.FeedEntries,
+					captureFeedEntryEvidence(ctx, p, post.Note.ID, post.Blurred, check))
 			}
 			_ = d.log.Append(Event{Kind: EventObserve, Turn: snap.Turn, Persona: p.Name,
 				Module: "post", Op: "feed",
-				Detail: mustJSON(map[string]any{"snapshot": true, "posts": len(feed.Posts)})})
+				Detail: mustJSON(map[string]any{"snapshot": true, "posts": len(feed.Posts),
+					"feedEntries": ps.FeedEntries})})
 		}
 		if n, err := p.Store().Notifications().List(ctx, p.Pubkey(), true, 1000); err == nil {
 			ps.NotificationBacklog = len(n)

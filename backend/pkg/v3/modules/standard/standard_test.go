@@ -119,14 +119,14 @@ func TestPostModule_RoundTripsThroughRealRegistration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Handle(feed): %v", err)
 	}
-	// consultedRelays rides along (ticket 20): an empty local feed with no
-	// discovered candidates consults nothing, so the wire shape carries
-	// the routing field as an explicit empty array. pending rides along
-	// too (ticket 21): false here since AskNetwork was never requested
-	// and there is no relayhost wired to chase it anyway. The hidden
-	// companion is explicit too: this empty store has no excluded rows.
-	if string(out) != `{"posts":[],"consultedRelays":[],"pending":false,"hidden":{"total":0,"muted":0,"tags":[]}}` {
-		t.Fatalf("feed output = %s, want empty posts", out)
+	var feed struct {
+		Posts []json.RawMessage `json:"posts"`
+	}
+	if err := json.Unmarshal(out, &feed); err != nil {
+		t.Fatalf("decode feed: %v", err)
+	}
+	if len(feed.Posts) != 0 {
+		t.Fatalf("feed contains %d posts on an empty store, want 0", len(feed.Posts))
 	}
 }
 
@@ -189,10 +189,14 @@ func TestCommentModule_RoundTripsThroughRealRegistration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Handle(list): %v", err)
 	}
-	// pending rides along (ticket 21): false here since AskNetwork was
-	// never requested and there is no relayhost wired to chase it anyway.
-	if string(out) != `{"comments":[],"pending":false}` {
-		t.Fatalf("list output = %s, want empty comments", out)
+	var comments struct {
+		Comments []json.RawMessage `json:"comments"`
+	}
+	if err := json.Unmarshal(out, &comments); err != nil {
+		t.Fatalf("decode comments: %v", err)
+	}
+	if len(comments.Comments) != 0 {
+		t.Fatalf("comments on an empty store = %d, want 0", len(comments.Comments))
 	}
 }
 

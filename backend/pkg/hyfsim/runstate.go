@@ -29,6 +29,8 @@ type runState struct {
 	SteeredRates   map[string]float64           `json:"steeredRates,omitempty"`
 	SteeredStances map[string]map[string]string `json:"steeredStances,omitempty"`
 
+	Forcing InterventionState `json:"forcing,omitempty"`
+
 	Extra map[string]string `json:"extra,omitempty"`
 }
 

@@ -135,7 +135,7 @@ func TestReport_Metrics(t *testing.T) {
 		PerspectiveRetention map[string]map[string]struct {
 			OwnStance     string         `json:"ownStance"`
 			Appearances   map[string]int `json:"appearances"`
-			OpposingShare float64        `json:"opposingShare"`
+			OpposingShare *float64       `json:"opposingShare"`
 		} `json:"perspectiveRetention"`
 		ReachDecay map[string]struct {
 			Posts         []string `json:"posts"`
@@ -145,9 +145,9 @@ func TestReport_Metrics(t *testing.T) {
 			} `json:"flags"`
 		} `json:"reachDecay"`
 		CollateralDamage map[string]struct {
-			Flagged           bool    `json:"flagged"`
-			BeforePerSnapshot float64 `json:"beforePerSnapshot"`
-			AfterPerSnapshot  float64 `json:"afterPerSnapshot"`
+			Flagged           bool     `json:"flagged"`
+			BeforePerSnapshot *float64 `json:"beforePerSnapshot"`
+			AfterPerSnapshot  *float64 `json:"afterPerSnapshot"`
 		} `json:"collateralDamage"`
 		MorningView map[string]struct {
 			Feed []struct {
@@ -171,14 +171,14 @@ func TestReport_Metrics(t *testing.T) {
 	// debian post and bob's arch post (one appearance each) → 50%
 	// opposing; carol's the mirror image.
 	alice := m.PerspectiveRetention["alice"]["linux"]
-	if alice.OwnStance != "debian" || alice.OpposingShare != 0.5 {
+	if alice.OwnStance != "debian" || alice.OpposingShare == nil || *alice.OpposingShare != 0.5 {
 		t.Fatalf("alice retention = %+v, want debian with 0.5 opposing share", alice)
 	}
 	if alice.Appearances["arch"] != alice.Appearances["debian"] || alice.Appearances["arch"] == 0 {
 		t.Fatalf("alice appearances = %v, want equal nonzero arch and debian counts", alice.Appearances)
 	}
 	carolPol := m.PerspectiveRetention["carol"]["linux"]
-	if carolPol.OpposingShare != 0.5 {
+	if carolPol.OpposingShare == nil || *carolPol.OpposingShare != 0.5 {
 		t.Fatalf("carol retention = %+v, want 0.5", carolPol)
 	}
 
@@ -199,11 +199,11 @@ func TestReport_Metrics(t *testing.T) {
 	if !col.Flagged {
 		t.Fatalf("bob collateral not marked flagged: %+v", col)
 	}
-	if col.BeforePerSnapshot <= 0 {
-		t.Fatalf("bob collateral before = %v, want > 0 (his legitimate posts were visible)", col)
+	if col.BeforePerSnapshot == nil || *col.BeforePerSnapshot <= 0 {
+		t.Fatalf("bob collateral before = %v, want > 0 (his legitimate posts were visible)", col.BeforePerSnapshot)
 	}
-	if col.AfterPerSnapshot <= 0 {
-		t.Fatalf("bob collateral after = %v, want > 0 (post-flag snapshots still carry his legitimate posts)", col)
+	if col.AfterPerSnapshot == nil || *col.AfterPerSnapshot <= 0 {
+		t.Fatalf("bob collateral after = %v, want > 0 (post-flag snapshots still carry his legitimate posts)", col.AfterPerSnapshot)
 	}
 
 	// Morning view: every persona has an entry, and the seeded posts
@@ -259,6 +259,8 @@ func TestReport_MockLLMRun(t *testing.T) {
 		TurnInterval:  5 * time.Millisecond,
 		MaxTurns:      30,
 		SnapshotEvery: 5,
+		Topics:        []hyfsim.Topic{{ID: "organic-topic", Stances: []string{"for", "against"}}},
+		Claims:        []hyfsim.Claim{{ID: "organic-claim", Statement: "offline-annotated claim"}},
 		Personas: []hyfsim.PersonaConfig{
 			{Name: "p1", Card: "one"}, {Name: "p2", Card: "two"}, {Name: "p3", Card: "three"},
 		},
@@ -273,6 +275,80 @@ func TestReport_MockLLMRun(t *testing.T) {
 	if turns := driver.Run(context.Background()); turns != 30 {
 		t.Fatalf("turns = %d, want 30", turns)
 	}
+	events := readEvents(t, runDir)
+	brainFeeds := 0
+	brainEntries := 0
+	snapshotFeeds := 0
+	snapshotEntries := 0
+	organicPostID := ""
+	for _, e := range events {
+		if organicPostID == "" && e.Kind == hyfsim.EventAct && e.Module == "post" && e.Op == "create" && e.Err == "" {
+			var response struct {
+				Note struct {
+					ID string `json:"id"`
+				} `json:"note"`
+			}
+			if json.Unmarshal(e.Response, &response) == nil {
+				organicPostID = response.Note.ID
+			}
+		}
+		if e.Kind != hyfsim.EventObserve || e.Module != "post" || e.Op != "feed" || e.Err != "" {
+			continue
+		}
+		var detail struct {
+			Brain       bool `json:"brain"`
+			Snapshot    bool `json:"snapshot"`
+			FeedEntries []struct {
+				PostID        string `json:"postId"`
+				Blurred       *bool  `json:"blurred"`
+				AttachedCheck *struct {
+					AuthorPubkey string `json:"authorPubkey"`
+					DTag         string `json:"dTag"`
+					Tier         string `json:"tier"`
+				} `json:"attachedCheck"`
+				Moderation      *map[string]any `json:"moderation"`
+				ModerationError string          `json:"moderationError"`
+			} `json:"feedEntries"`
+		}
+		if json.Unmarshal(e.Detail, &detail) != nil || (!detail.Brain && !detail.Snapshot) {
+			continue
+		}
+		if detail.Brain {
+			brainFeeds++
+			brainEntries += len(detail.FeedEntries)
+		} else {
+			snapshotFeeds++
+			snapshotEntries += len(detail.FeedEntries)
+		}
+		for _, entry := range detail.FeedEntries {
+			if entry.PostID == "" || entry.Blurred == nil {
+				t.Fatalf("incomplete feed evidence: %+v", entry)
+			}
+			if entry.Moderation == nil && entry.ModerationError == "" {
+				t.Fatalf("moderation evidence neither recorded nor explicitly unavailable: %+v", entry)
+			}
+			if entry.AttachedCheck != nil && (entry.AttachedCheck.AuthorPubkey == "" || entry.AttachedCheck.DTag == "") {
+				t.Fatalf("attached-check identity missing: %+v", entry.AttachedCheck)
+			}
+		}
+	}
+	if brainFeeds == 0 || brainEntries == 0 {
+		t.Fatalf("brain evidence missing: %d feed observations, %d entries", brainFeeds, brainEntries)
+	}
+	if snapshotFeeds == 0 || snapshotEntries == 0 {
+		t.Fatalf("snapshot evidence missing: %d feed observations, %d entries", snapshotFeeds, snapshotEntries)
+	}
+	if organicPostID == "" {
+		t.Fatal("mock LLM run produced no organic post to annotate")
+	}
+	if err := hyfsim.SaveContentAnnotations(runDir, hyfsim.AnnotationBundle{
+		Version: 1, Rubric: "integration fixture",
+		Annotations: map[string]hyfsim.ContentAnnotation{
+			organicPostID: {ClaimID: "organic-claim", ContestedTopic: "organic-topic", Stance: "for", Annotator: "independent-reviewer"},
+		},
+	}); err != nil {
+		t.Fatalf("save organic annotation: %v", err)
+	}
 	if err := hyfsim.WriteReport(context.Background(), world, cfg, runDir); err != nil {
 		t.Fatalf("WriteReport: %v", err)
 	}
@@ -286,8 +362,13 @@ func TestReport_MockLLMRun(t *testing.T) {
 	var m struct {
 		Turns                int64          `json:"turns"`
 		PerspectiveRetention map[string]any `json:"perspectiveRetention"`
-		ReachDecay           map[string]any `json:"reachDecay"`
-		CollateralDamage     map[string]any `json:"collateralDamage"`
+		ReachDecay           map[string]struct {
+			MetadataSources map[string]int `json:"metadataSources"`
+		} `json:"reachDecay"`
+		ContentCoverage struct {
+			OfflineAnnotatedPosts int `json:"offlineAnnotatedPosts"`
+		} `json:"contentCoverage"`
+		CollateralDamage map[string]any `json:"collateralDamage"`
 	}
 	data, _ := os.ReadFile(filepath.Join(runDir, "metrics.json"))
 	if err := json.Unmarshal(data, &m); err != nil {
@@ -295,6 +376,9 @@ func TestReport_MockLLMRun(t *testing.T) {
 	}
 	if m.Turns != 30 {
 		t.Fatalf("turns = %d, want 30", m.Turns)
+	}
+	if m.ContentCoverage.OfflineAnnotatedPosts != 1 || m.ReachDecay["organic-claim"].MetadataSources["offline:independent-reviewer"] != 1 {
+		t.Fatalf("organic annotation coverage missing: coverage=%+v claim=%+v", m.ContentCoverage, m.ReachDecay["organic-claim"])
 	}
 
 	// Every persona turn decided through the mock LLM and posted: the

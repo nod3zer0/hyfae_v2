@@ -185,6 +185,7 @@ func (b *LLMBrain) observe(ctx context.Context, p *Persona, d *Driver) string {
 				AuthorPubkey string `json:"authorPubkey"`
 				DTag         string `json:"dTag"`
 				Tier         string `json:"tier"`
+				RevisedAt    int64  `json:"revisedAt"`
 			} `json:"attachedCheck"`
 		} `json:"posts"`
 	}
@@ -198,9 +199,7 @@ func (b *LLMBrain) observe(ctx context.Context, p *Persona, d *Driver) string {
 			Module: "post", Op: "feed", Err: err.Error()})
 		return "(your feed could not be read this turn)"
 	}
-	_ = d.log.Append(Event{Kind: EventObserve, Persona: p.Name, Turn: d.turns.load(),
-		Module: "post", Op: "feed",
-		Detail: mustJSON(map[string]any{"brain": true, "posts": len(feed.Posts)})})
+	feedEntries := make([]feedEntryEvidence, 0, len(feed.Posts))
 
 	// The persona's own past ratings, keyed by post — rendered next to
 	// each rated post so the model knows what it already judged.
@@ -273,7 +272,15 @@ func (b *LLMBrain) observe(ctx context.Context, p *Persona, d *Driver) string {
 			}
 			compass += marker
 		}
-		compass += b.verdictMarker(ctx, p, d, post.Note.ID)
+		var check *attachedCheckEvidence
+		if post.AttachedCheck != nil {
+			check = &attachedCheckEvidence{AuthorPubkey: post.AttachedCheck.AuthorPubkey,
+				DTag: post.AttachedCheck.DTag, Tier: post.AttachedCheck.Tier,
+				RevisedAt: post.AttachedCheck.RevisedAt}
+		}
+		entry := captureFeedEntryEvidence(ctx, p, post.Note.ID, post.Blurred, check)
+		compass += b.verdictMarker(d, entry.Moderation)
+		feedEntries = append(feedEntries, entry)
 		fmt.Fprintf(&sb, "%d. [%s] %s (tags: %s)%s\n    %q\n",
 			i+1, post.Note.ID, who, strings.Join(post.Note.Tags, ", "), compass, clip(post.Note.Content, 140))
 		if post.Resurfaced {
@@ -281,6 +288,10 @@ func (b *LLMBrain) observe(ctx context.Context, p *Persona, d *Driver) string {
 		}
 		seen = append(seen, post.Note.ID)
 	}
+	_ = d.log.Append(Event{Kind: EventObserve, Persona: p.Name, Turn: d.turns.load(),
+		Module: "post", Op: "feed",
+		Detail: mustJSON(map[string]any{"brain": true, "posts": len(feed.Posts),
+			"feedEntries": feedEntries})})
 	digest := b.wikiDigest(ctx, p, d)
 	if sb.Len() == 0 {
 		if digest == "" {
@@ -396,31 +407,8 @@ func (b *LLMBrain) resurfacedComments(ctx context.Context, p *Persona, d *Driver
 // persona could move with moderation.vote. A failed read stays quiet —
 // the observation degrades to the unannotated line rather than failing
 // the turn.
-func (b *LLMBrain) verdictMarker(ctx context.Context, p *Persona, d *Driver, postID string) string {
-	var labels struct {
-		Applied []struct {
-			Value string  `json:"value"`
-			Tally float64 `json:"tally"`
-		} `json:"applied"`
-		Prompt []struct {
-			Value     string `json:"value"`
-			FlagCount int    `json:"flagCount"`
-		} `json:"prompt"`
-		Trusted []struct {
-			Value         string  `json:"value"`
-			LabelerPubkey string  `json:"labelerPubkey"`
-			Weight        float64 `json:"weight"`
-		} `json:"trusted"`
-		Untrusted []struct {
-			Value         string  `json:"value"`
-			LabelerPubkey string  `json:"labelerPubkey"`
-			Weight        float64 `json:"weight"`
-		} `json:"untrusted"`
-	}
-	if err := p.ActJSON(ctx, "moderation", "postLabels", map[string]any{"postId": postID}, &labels); err != nil {
-		return ""
-	}
-	if len(labels.Applied) == 0 && len(labels.Prompt) == 0 {
+func (b *LLMBrain) verdictMarker(d *Driver, labels *moderationEvidence) string {
+	if labels == nil || (len(labels.Applied) == 0 && len(labels.Prompt) == 0) {
 		return ""
 	}
 	// Trusted carriers only for the "you honor" line (the people whose
@@ -529,6 +517,7 @@ func (b *LLMBrain) turnPrompt(p *Persona, observation, notable string) string {
 	sb.WriteString("\nExamples: {\"module\":\"post\",\"op\":\"create\",\"request\":{\"content\":\"...\",\"tags\":[\"...\"]}} — every post needs at least one tag.\n")
 	sb.WriteString("          {\"module\":\"rating\",\"op\":\"rate\",\"request\":{\"postId\":\"<id from feed>\",\"agreement\":-1..1,\"quality\":0..1}} (-1 = strongly disagree, +1 = strongly agree)\n")
 	sb.WriteString("          {\"module\":\"comment\",\"op\":\"create\",\"request\":{\"rootId\":\"<id from feed>\",\"content\":\"...\",\"agreement\":-1..1,\"quality\":0..1}} — if you comment on a post, you must rate that post in the same action: include both scores.\n")
+	sb.WriteString("          {\"module\":\"follow\",\"op\":\"add\",\"request\":{\"pubkey\":\"<person from feed>\"}} — follow a newly discovered author. Use follow.remove with the same shape to unfollow; the graph and relay subscriptions should change, not just your local list.\n")
 	sb.WriteString("          {\"module\":\"post\",\"op\":\"repost\",\"request\":{\"postId\":\"<id from feed>\"}} — share a post so your followers see it too; reposting the same post twice does nothing.\n")
 	sb.WriteString("          {\"module\":\"moderation\",\"op\":\"flag\",\"request\":{\"postId\":\"<id from feed>\",\"namespace\":\"ugc\",\"value\":\"spam\",\"reason\":\"why\"}} — namespace is \"ugc\", \"annotation\", or \"appreciation\"; value is the label. Known values: spam, nsfw, misinformation (false or misleading claims), spoiler, well-sourced, cw-violence and other cw-* content warnings, off-topic/<tag> (post does not belong in that tag). Other short values are allowed too.\n")
 	sb.WriteString("          {\"module\":\"moderation\",\"op\":\"vote\",\"request\":{\"postId\":\"<id from feed>\",\"labeler\":\"<flagger's name>\",\"namespace\":\"ugc\",\"value\":\"spam\",\"agree\":true}} — second (agree) or dissent (agree:false) an undecided flag shown on a feed post. labeler must be the flagger's name exactly as the post's flag line shows it — only vote on flags your feed actually shows.\n")

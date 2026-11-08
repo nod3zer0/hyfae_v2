@@ -30,6 +30,14 @@ type RunConfig struct {
 // the original start so beat offsets remain meaningful.
 func PrepareRun(rc RunConfig) (*World, *Driver, *EventLog, error) {
 	cfg := rc.Config
+	var replay *ReplayTrace
+	var err error
+	if cfg.ReplayFrom != "" {
+		cfg, replay, err = resolveReplayConfig(cfg)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+	}
 	runDir := rc.RunDir
 
 	// Config validation runs here as well as in LoadConfig: library
@@ -104,6 +112,22 @@ func PrepareRun(rc RunConfig) (*World, *Driver, *EventLog, error) {
 	}
 
 	driver := NewDriver(world, cfg, log, state)
+	if replay != nil {
+		if err := remapReplayRelayURLs(world, replay); err != nil {
+			world.Shutdown()
+			_ = log.Close()
+			return nil, nil, nil, err
+		}
+		driver.SetReplay(replay)
+	}
+	if driver.virtualTime() {
+		log.SetNowFunc(driver.now)
+	}
+	if err := applyExperimentControls(context.Background(), world, cfg, log); err != nil {
+		world.Shutdown()
+		_ = log.Close()
+		return nil, nil, nil, err
+	}
 	// Logged once, fresh or resumed, before anything draws from rng():
 	// a run worth replaying exactly needs its seed on record, not just
 	// in Config.Seed when the operator remembered to set one.
@@ -153,6 +177,21 @@ func PrepareRun(rc RunConfig) (*World, *Driver, *EventLog, error) {
 		}
 	}
 
+	mode := "fresh"
+	if replay != nil {
+		mode = "replay"
+	}
+	if state != nil {
+		mode = "resume"
+		if replay != nil {
+			mode = "replay-resume"
+		}
+	}
+	if err := RecordRunSegment(cfg, runDir, mode); err != nil {
+		world.Shutdown()
+		_ = log.Close()
+		return nil, nil, nil, fmt.Errorf("hyfsim: record provenance: %w", err)
+	}
 	return world, driver, log, nil
 }
 

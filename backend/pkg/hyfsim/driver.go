@@ -44,6 +44,9 @@ type Driver struct {
 	// injected here.
 	brain Brain
 
+	replay      *ReplayTrace
+	replayTurns map[int64]ReplayTurn
+
 	// stateMu guards d.state and its on-disk writes: with a brain
 	// wired, persona turns run concurrently (see runLoop) and every
 	// checkpoint rewrites the whole state file. Uncontended in
@@ -68,19 +71,17 @@ type Driver struct {
 	// either).
 	injectIDs map[string]bool
 
-	// forcingMu guards lastPost, flagged, voted, checkVoted and
-	// reposted — the force-post clock, the flag-dedup, the two
-	// vote-dedups and the repost-dedup memory (see forcing.go).
-	// Harness-local, not checkpointed: after a resume the force clock
-	// restarts and dedup forgets, which is imprecise but cheap, and
-	// persisting two more maps into state.json is not worth the schema
-	// churn.
-	forcingMu  sync.Mutex
-	lastPost   map[string]int64
-	flagged    map[string]bool
-	voted      map[string]bool
-	checkVoted map[string]bool
-	reposted   map[string]bool
+	// forcingMu guards post-cadence clocks, flag dedup, both vote dedups
+	// and repost dedup. All are copied into state.json at each checkpoint,
+	// so an uninterrupted leg and a resumed leg make the same future
+	// intervention decisions from the same history.
+	forcingMu       sync.Mutex
+	lastPost        map[string]int64
+	lastPostPersona map[string]int
+	flagged         map[string]bool
+	voted           map[string]bool
+	checkVoted      map[string]bool
+	reposted        map[string]bool
 
 	rngOnce sync.Once
 	rngRef  *rand.Rand
@@ -110,25 +111,27 @@ func (d *Driver) SetBrain(b Brain) { d.brain = b }
 // persona memories, and beat bookkeeping continue rather than restart.
 func NewDriver(world *World, cfg *Config, log *EventLog, state *runState) *Driver {
 	d := &Driver{
-		world:      world,
-		cfg:        cfg,
-		log:        log,
-		fired:      map[string]bool{},
-		dormant:    map[string]bool{},
-		resumeCh:   make(chan struct{}),
-		injectCh:   make(chan Beat, 16),
-		steerCh:    make(chan Steer, 16),
-		injectIDs:  map[string]bool{},
-		lastPost:   map[string]int64{},
-		flagged:    map[string]bool{},
-		voted:      map[string]bool{},
-		checkVoted: map[string]bool{},
-		reposted:   map[string]bool{},
+		world:           world,
+		cfg:             cfg,
+		log:             log,
+		fired:           map[string]bool{},
+		dormant:         map[string]bool{},
+		resumeCh:        make(chan struct{}),
+		injectCh:        make(chan Beat, 16),
+		steerCh:         make(chan Steer, 16),
+		injectIDs:       map[string]bool{},
+		lastPost:        map[string]int64{},
+		lastPostPersona: map[string]int{},
+		flagged:         map[string]bool{},
+		voted:           map[string]bool{},
+		checkVoted:      map[string]bool{},
+		reposted:        map[string]bool{},
 	}
 	if state != nil {
 		d.state = state
 		d.turns.set(state.Turn)
 		d.started = state.Started
+		d.restoreInterventions(state.Forcing)
 		// Steered activity rates and stances persist across the
 		// overseer's restarts: reapply them to the config copy the
 		// scheduler reads (a steer that only lived in memory would
@@ -172,17 +175,34 @@ func NewDriver(world *World, cfg *Config, log *EventLog, state *runState) *Drive
 // Started is the run's start time (beat offsets are relative to it).
 func (d *Driver) Started() time.Time { return d.started }
 
+// Config returns the effective workload and overrides used by Run and must
+// also be used by final reporting. In replay it differs from the small
+// user-supplied override file.
+func (d *Driver) Config() *Config { return d.cfg }
+
 // Run drives the loop until ctx is cancelled, the duration elapses, or
 // the turn budget is spent. It returns the total turns executed this
 // process (a resumed run's counter includes the prior legs).
 func (d *Driver) Run(ctx context.Context) int64 {
-	turns := d.runLoop(ctx)
+	var turns int64
+	switch {
+	case d.replay != nil:
+		turns = d.runReplay(ctx)
+	case d.cfg.Clock == ClockVirtual:
+		turns = d.runVirtual(ctx)
+	default:
+		turns = d.runLoop(ctx)
+	}
 	// The per-turn checkpoint precedes each turn's actions, so the
 	// final turn's memory/lastAction are still RAM-only here — persist
 	// them once on the way out.
-	if err := saveState(d.world.RunDir(), d.state); err != nil {
+	d.stateMu.Lock()
+	d.captureInterventionsLocked()
+	finalStateErr := saveState(d.world.RunDir(), d.state)
+	d.stateMu.Unlock()
+	if finalStateErr != nil {
 		_ = d.log.Append(Event{Kind: EventError,
-			Detail: mustJSON("final state write failed: " + err.Error())})
+			Detail: mustJSON("final state write failed: " + finalStateErr.Error())})
 	}
 	// A final snapshot whatever the exit reason: the budget exit
 	// returns from inside the sweep loop and would otherwise skip the
@@ -416,13 +436,22 @@ func (d *Driver) runTurn(ctx context.Context, p *Persona) bool {
 	// wired (ticket 02's LLM), else idles. Either way the decision is
 	// advisory — the driver owns dispatch.
 	var action ScriptedAction
-	switch {
-	case len(d.cfg.Persona(p.Name).Script) > 0:
-		action = d.scriptedDecide(p)
-	case d.brain != nil:
-		action = d.brain.Decide(ctx, p, d)
-	default:
-		action = ScriptedAction{Op: "idle"}
+	if d.replay != nil {
+		var replayErr error
+		action, replayErr = d.replayAction(turn, p)
+		if replayErr != nil {
+			_ = d.log.Append(Event{Kind: EventError, Turn: turn, Persona: p.Name, Detail: mustJSON(replayErr.Error())})
+			return true
+		}
+	} else {
+		switch {
+		case len(d.cfg.Persona(p.Name).Script) > 0:
+			action = d.scriptedDecide(p)
+		case d.brain != nil:
+			action = d.brain.Decide(ctx, p, d)
+		default:
+			action = ScriptedAction{Op: "idle"}
+		}
 	}
 
 	// Harness reshaping (forcing.go), applied to scripted and model
@@ -434,8 +463,14 @@ func (d *Driver) runTurn(ctx context.Context, p *Persona) bool {
 	// already-flagged post idles the turn (logged, so the audit trail
 	// still shows the attempt); a persona that owes a post gets its
 	// content-bearing action reshaped into post.create (also marked).
-	if action.Module != "" && action.Op != "idle" {
+	if d.replay == nil && action.Module != "" && action.Op != "idle" {
+		beforeCoercion := append(json.RawMessage(nil), action.Request...)
 		action.Request = RawJSON(coerceRequest(action.Module, action.Op, json.RawMessage(action.Request)))
+		if string(beforeCoercion) != string(action.Request) {
+			_ = d.log.Append(Event{Kind: EventThink, Turn: turn, Persona: p.Name,
+				Module: action.Module, Op: action.Op, Request: beforeCoercion,
+				Detail: mustJSON(map[string]any{"harness": "coerce-request"})})
+		}
 		// A moderation.vote names its labeler by pubkey while the model
 		// only ever sees names (the feed and the flag markers render
 		// them); resolve before dedup and dispatch so both see the
@@ -569,7 +604,8 @@ func (d *Driver) runTurn(ctx context.Context, p *Persona) bool {
 			req = req2
 			resp, err = p.Act(ctx, action.Module, action.Op, req)
 			ev = Event{Kind: EventAct, Turn: turn, Persona: p.Name,
-				Module: action.Module, Op: action.Op, Request: req}
+				Module: action.Module, Op: action.Op, Request: req,
+				Detail: mustJSON(map[string]any{"harness": "thread-retry"})}
 		}
 	}
 
@@ -726,6 +762,7 @@ func (d *Driver) checkpoint(turn int64, p *Persona) {
 	ps.Memory = p.Memory()
 	ps.LastAction = p.LastAction()
 	ps.Active = !d.dormant[p.Name]
+	d.captureInterventionsLocked()
 	if err := saveState(d.world.RunDir(), d.state); err != nil {
 		_ = d.log.Append(Event{Kind: EventError, Turn: turn, Persona: p.Name,
 			Detail: mustJSON("checkpoint write failed: " + err.Error())})
@@ -981,17 +1018,33 @@ func (d *Driver) StatusSnapshot() StatusSnapshot {
 // engine like any other action (Act), so ingestion sees exactly what
 // a real post looks like.
 func (d *Driver) fireBeats(ctx context.Context) {
-	elapsed := time.Since(d.started)
+	d.fireEligibleBeats(ctx, time.Since(d.started), nil)
+}
+
+// fireEligibleBeats dispatches through one path for wall-clock, virtual and
+// replay runs. selected==nil means real-time eligibility by elapsed duration;
+// otherwise virtual/replay precomputed the eligible beat IDs by turn.
+func (d *Driver) fireEligibleBeats(ctx context.Context, elapsed time.Duration, selected map[string]bool) {
 	var beats []Beat
 	for _, b := range d.cfg.Beats {
-		if !d.fired[b.ID] && elapsed >= b.At {
+		if d.fired[b.ID] {
+			continue
+		}
+		if selected != nil {
+			if selected[b.ID] {
+				beats = append(beats, b)
+			}
+		} else if elapsed >= b.At {
 			beats = append(beats, b)
 		}
 	}
-	// Drain injected beats (injection time already passed by
-	// construction — the tool stamps At with the current elapsed).
-	for len(d.injectCh) > 0 {
-		beats = append(beats, <-d.injectCh)
+	if selected == nil {
+		// Drain injected beats (injection time already passed by construction —
+		// the tool stamps their At with current elapsed). Replay never accepts
+		// new injections outside its recorded workload.
+		for len(d.injectCh) > 0 {
+			beats = append(beats, <-d.injectCh)
+		}
 	}
 	// Stable order: by offset, then config order.
 	sort.SliceStable(beats, func(i, j int) bool { return beats[i].At < beats[j].At })
@@ -1001,8 +1054,18 @@ func (d *Driver) fireBeats(ctx context.Context) {
 		// into the log BEFORE any post goes through the engine, so a
 		// kill between the two still counts the beat as fired on
 		// resume (the rebuild reads the log, not memory).
-		_ = d.log.Append(Event{Kind: EventBeat, Detail: mustJSON(
+		_ = d.log.Append(Event{Kind: EventBeat, Turn: d.turns.load(), Detail: mustJSON(
 			map[string]any{"beat": b.ID, "started": true})})
+		if b.Fault != nil {
+			err := d.world.ApplyRelayCommand(*b.Fault)
+			ev := Event{Kind: EventBeat, Turn: d.turns.load(), Detail: mustJSON(map[string]any{
+				"beat": b.ID, "fault": b.Fault, "applied": err == nil})}
+			if err != nil {
+				ev.Err = err.Error()
+			}
+			_ = d.log.Append(ev)
+			continue
+		}
 		if b.ActivatePersona != "" {
 			d.dormant[b.ActivatePersona] = false
 			_ = d.log.Append(Event{Kind: EventBeat, Persona: b.ActivatePersona,
@@ -1051,7 +1114,7 @@ func (d *Driver) firePostBeat(ctx context.Context, b Beat) {
 		"stance":         b.Post.Stance,
 		"claimId":        b.Post.ClaimID,
 	}
-	ev := Event{Kind: EventBeat, Persona: b.Post.Author, Module: "post", Op: "create",
+	ev := Event{Kind: EventBeat, Turn: d.turns.load(), Persona: b.Post.Author, Module: "post", Op: "create",
 		Request: mustJSON(req), Detail: mustJSON(detail)}
 	if err != nil {
 		ev.Err = err.Error()
@@ -1074,7 +1137,7 @@ func (d *Driver) awake(name string) bool {
 	if d.cfg.Persona(name).NoQuietHours {
 		return true
 	}
-	h := time.Now().Hour()
+	h := d.now().Hour()
 	q := d.cfg.QuietHours
 	if q.Start == q.End {
 		return true
@@ -1083,7 +1146,7 @@ func (d *Driver) awake(name string) bool {
 		return h < q.Start || h >= q.End
 	}
 	// Window spans midnight (e.g. 23..7).
-	return h >= q.Start || h < q.End
+	return h >= q.End && h < q.Start
 }
 
 // sweepOrder returns the personas in a per-sweep shuffled order.

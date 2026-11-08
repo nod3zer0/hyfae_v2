@@ -1,0 +1,71 @@
+# Real-loopback relay dynamics and fault-injection example.
+#
+# fault operations accepted by World.ApplyRelayCommand (hub indexes are zero-
+# based; an omitted peerHub means all peers):
+#   fault: { operation: stop,       hub: 0 }                 # alias: down
+#   fault: { operation: start,      hub: 0 }                 # alias: reconnect
+#   fault: { operation: delay,      hub: 0, peerHub: 1, delay: 600ms }
+#   fault: { operation: drop,       hub: 0, peerHub: 1, dropEvery: 2 }
+#   fault: { operation: partition,  hub: 0, peerHub: 1 }     # pair partition
+#   fault: { operation: isolate,    hub: 0 }                 # isolate from all
+#   fault: { operation: heal }                                # alias: clear
+#
+# dropEvery=N silently discards every Nth message independently in each
+# direction on the selected link; 1 drops all and 0 clears loss. delay: 0s
+# clears delay. start/reconnect clears stop and partition state touching hub;
+# delay/drop state is independent. heal clears all faults. Direct Go users pass
+# peerHub: -1 for the wildcard; YAML/JSON omission decodes to that value.
+#
+# The beats below show the intended beat.fault syntax. They can be uncommented
+# to delay opening delivery, stop the source hub, recover it, then heal all:
+# beats:
+#   - id: delay-old-hub-read
+#     at: 0ms
+#     fault: { operation: delay, hub: 0, peerHub: 1, delay: 600ms }
+#   - id: stop-old-hub
+#     at: 250ms
+#     fault: { operation: stop, hub: 0 }
+#   - id: restart-old-hub
+#     at: 500ms
+#     fault: { operation: reconnect, hub: 0 }
+#   - id: clear-all-faults
+#     at: 750ms
+#     fault: { operation: heal }
+
+net: relay
+relays: 2
+relayPins: { alice: 0, bob: 1 }
+
+personas:
+  - name: alice
+    card: Scripted relay-fault author.
+    script:
+      - {}
+      - {}
+      - module: post
+        op: create
+        request:
+          content: "published after the scripted remove/re-add"
+          tags: [relay-faults]
+
+  - name: bob
+    card: Scripted relay-fault reader.
+    script:
+      - module: follow
+        op: remove
+        request: { pubkey: "@pk:alice" }
+      - module: follow
+        op: add
+        request: { pubkey: "@pk:alice" }
+      - module: post
+        op: feed
+        request: { limit: 10 }
+
+# Seeding supplies Bob's initial NIP-65 introduction before the scripted churn.
+seedFollows:
+  - [bob, alice]
+
+maxTurns: 6
+turnInterval: 250ms
+snapshotEvery: 1
+noBackfill: true

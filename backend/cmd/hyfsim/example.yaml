@@ -79,6 +79,29 @@ maxTurns: 16
 turnInterval: 100ms
 snapshotEvery: 5
 
+# A fresh virtual run keeps maxTurns, uses sequential turns, and prefers
+# atTurn on beats. The default clock is real (wall-clock soak scheduling).
+# clock: virtual
+
+# Model sampling inputs belong under the llm section below and are recorded
+# in provenance.jsonl: temperature: 0.0, seed: 42.
+
+# After a run, replay requires only these keys plus the intended overrides.
+# Keep control and treatment directories separate, then use hyfsim compare.
+# replayFrom: runs/<source-run>/trace.json
+# controls:
+#   moderationEffects: false
+
+# Standardized per-persona posting workload (independent of cast size):
+# set postEveryTurns on a persona. Leave zero for unforced behavior.
+# per-persona post clocks are checkpointed across resume.
+
+# For an independent content-labeling pass, run:
+#   go run ./cmd/hyfsim annotations <run-dir>
+# translate the catalog to annotations.json, then regenerate the report.
+# Regeneration preserves the original artifacts.
+
+
 # Ticket 02: LLM personas. Uncomment to have every persona without a
 # script (here: everyone but the scripted intro turns) decide through
 # the CERIT OpenAI-compatible API. The token rides the

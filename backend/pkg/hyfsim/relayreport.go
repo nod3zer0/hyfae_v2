@@ -46,6 +46,12 @@ type RelayFabric struct {
 	// grows to the hubs the persona's followed authors publish to.
 	ControlPlan map[string][]string `json:"controlPlan"`
 
+	// PostPlan is the companion author-scoped kind:1/6/7 subscription
+	// plan. During relay migration it proves which outboxes a reader now
+	// reads; together with the per-hub post counts it distinguishes
+	// selective replication from publishing every post to every hub.
+	PostPlan map[string][]string `json:"postPlan"`
+
 	// ForeignAttachments: per viewing persona — context rows (ADR 0035
 	// kind:30007) they hold that someone else attached, split by
 	// whether the attacher shares their hub. CrossHub > 0 is the
@@ -93,6 +99,7 @@ func buildRelayMetrics(ctx context.Context, world *World, events []Event, snaps 
 	rf := &RelayFabric{
 		Coverage:           map[string]rendezvous.CoverageResponse{},
 		ControlPlan:        map[string][]string{},
+		PostPlan:           map[string][]string{},
 		ForeignAttachments: map[string]ForeignAttach{},
 	}
 
@@ -123,8 +130,9 @@ func buildRelayMetrics(ctx context.Context, world *World, events []Event, snaps 
 			// The relays the pump's control sub is actually on, from the
 			// pump itself: an empty entry would mean the sub never stood,
 			// which the stderr log already says loudly.
-			control, _ := p.stack.plan()
+			control, posts := p.stack.plan()
 			rf.ControlPlan[p.Name] = control
+			rf.PostPlan[p.Name] = posts
 		}
 	}
 
@@ -273,6 +281,11 @@ func renderRelay(m *Metrics) string {
 		sort.Ints(counts)
 		fmt.Fprintf(&sb, "  hubs per node: min %d, median %d, max %d — a kinds-only plan without the graph directive is 1 (the pin)\n",
 			counts[0], counts[len(counts)/2], counts[len(counts)-1])
+	}
+	sb.WriteString("post-plane fan-out (hubs each persona's author-scoped REQ reads):\n")
+	for _, name := range sortedKeys(m.Relay.PostPlan) {
+		plan := m.Relay.PostPlan[name]
+		fmt.Fprintf(&sb, "  %s: %d %v\n", name, len(plan), plan)
 	}
 
 	crossed, unseen := 0, 0

@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"sync"
 	"time"
 )
 
@@ -23,6 +24,12 @@ type LLMRunConfig struct {
 
 	// Model is the model alias, e.g. "mini" (gpt-oss-120b on CERIT).
 	Model string `yaml:"model" json:"model"`
+
+	// Temperature and Seed are explicit sampling inputs. Zero temperature is
+	// sent rather than omitted; zero seed leaves provider selection unset and
+	// is recorded as such. Provider-returned model identity is logged.
+	Temperature float64 `yaml:"temperature" json:"temperature"`
+	Seed        *int64  `yaml:"seed,omitempty" json:"seed,omitempty"`
 
 	// APIKeyEnv names the environment variable holding the bearer
 	// token (default E_INFRA_API_TOKEN). Empty value = no
@@ -76,6 +83,9 @@ type LLMClient struct {
 	cfg LLMRunConfig
 	hc  *http.Client
 	sem chan struct{}
+
+	modelMu       sync.RWMutex
+	resolvedModel string
 }
 
 // NewLLMClient builds a client from the run config (defaults filled).
@@ -109,8 +119,16 @@ func NewLLMClient(cfg LLMRunConfig) *LLMClient {
 	}
 }
 
-// Model is the configured model alias (for logging).
-func (c *LLMClient) Model() string { return c.cfg.Model }
+// Model returns the provider-returned model identity after the first
+// successful response, or the configured alias before then.
+func (c *LLMClient) Model() string {
+	c.modelMu.RLock()
+	defer c.modelMu.RUnlock()
+	if c.resolvedModel != "" {
+		return c.resolvedModel
+	}
+	return c.cfg.Model
+}
 
 // llmAttempts is the per-request retry budget: one try plus retries
 // for transient failures (5xx, 429, network).
@@ -124,10 +142,15 @@ const llmAttempts = 3
 // retries because the throttle was still in effect on wake-up.
 func (c *LLMClient) Complete(ctx context.Context, msgs []Message) (string, Usage, error) {
 	var total Usage
-	body, err := json.Marshal(map[string]any{
-		"model":    c.cfg.Model,
-		"messages": msgs,
-	})
+	bodyMap := map[string]any{
+		"model":       c.cfg.Model,
+		"messages":    msgs,
+		"temperature": c.cfg.Temperature,
+	}
+	if c.cfg.Seed != nil {
+		bodyMap["seed"] = *c.cfg.Seed
+	}
+	body, err := json.Marshal(bodyMap)
 	if err != nil {
 		return "", total, fmt.Errorf("hyfsim: encode llm request: %w", err)
 	}
@@ -206,6 +229,7 @@ func (c *LLMClient) attempt(ctx context.Context, body []byte) (string, Usage, er
 	}
 
 	var out struct {
+		Model   string `json:"model"`
 		Choices []struct {
 			Message struct {
 				Content string `json:"content"`
@@ -221,6 +245,11 @@ func (c *LLMClient) attempt(ctx context.Context, body []byte) (string, Usage, er
 	}
 	if len(out.Choices) == 0 {
 		return "", Usage{}, fmt.Errorf("hyfsim: llm response has no choices")
+	}
+	if out.Model != "" {
+		c.modelMu.Lock()
+		c.resolvedModel = out.Model
+		c.modelMu.Unlock()
 	}
 	return out.Choices[0].Message.Content, Usage{
 		PromptTokens:     out.Usage.PromptTokens,

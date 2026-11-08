@@ -14,9 +14,10 @@ import (
 
 // WriteReport generates the morning report — report.md (the human
 // read) and metrics.json (the machine read) — from a run's event log,
-// snapshots, and live stores. Every metric is computed from observed
-// engine state (event log, snapshot feeds, store reads), never from
-// persona self-reports. Call with the world still booted (the CLI
+// snapshots, live stores, and optional independently assigned offline
+// annotations. Behavioral measurements come from observed engine state; only
+// topic/stance/claim metadata comes from scenario or offline annotations. No
+// metric trusts persona self-reports. Call with the world still booted (the CLI
 // calls it between Run and ShutdownRun); store reads need live handles.
 func WriteReport(ctx context.Context, world *World, cfg *Config, runDir string) error {
 	m, err := buildMetrics(ctx, world, cfg, runDir)
@@ -27,12 +28,23 @@ func WriteReport(ctx context.Context, world *World, cfg *Config, runDir string) 
 	if err != nil {
 		return fmt.Errorf("hyfsim: encode metrics: %w", err)
 	}
-	if err := writeSynced(filepath.Join(runDir, "metrics.json"), data); err != nil {
+	metricsName, reportName := "metrics.json", "report.md"
+	if _, err := os.Stat(filepath.Join(runDir, metricsName)); err == nil {
+		stamp := time.Now().UTC().Format("20060102T150405.000000000Z")
+		metricsName = "metrics-reregenerated-" + stamp + ".json"
+		reportName = "report-reregenerated-" + stamp + ".md"
+	} else if !os.IsNotExist(err) {
+		return fmt.Errorf("hyfsim: inspect existing metrics: %w", err)
+	}
+	if err := writeSynced(filepath.Join(runDir, metricsName), data); err != nil {
 		return fmt.Errorf("hyfsim: write metrics: %w", err)
 	}
 	md := renderReport(m, cfg)
-	if err := writeSynced(filepath.Join(runDir, "report.md"), []byte(md)); err != nil {
+	if err := writeSynced(filepath.Join(runDir, reportName), []byte(md)); err != nil {
 		return fmt.Errorf("hyfsim: write report: %w", err)
+	}
+	if err := RecordReportGeneration(runDir, metricsName, reportName); err != nil {
+		return fmt.Errorf("hyfsim: record report provenance: %w", err)
 	}
 	return nil
 }
@@ -52,6 +64,10 @@ type Metrics struct {
 	// posts over time and the flags against them.
 	ReachDecay map[string]ReachCurve `json:"reachDecay"`
 
+	// ContentCoverage distinguishes scenario-seeded labels from independent
+	// offline annotations. Unannotated organic feed items never acquire labels
+	// from persona utterances or self-reports.
+	ContentCoverage ContentCoverage `json:"contentCoverage"`
 	// CollateralDamage: per believer persona — their legitimate
 	// posts' feed presence before vs after their claim was flagged.
 	CollateralDamage map[string]Collateral `json:"collateralDamage"`
@@ -66,10 +82,14 @@ type Metrics struct {
 	// differential the honored hides produced.
 	HonoredFlags HonoredFlags `json:"honoredFlags"`
 
-	// Engagement: per persona — the reposts cast and comments written,
-	// the sharing-and-discussion axes the traction feed now ranks on
+	// Engagement: per persona — reposts cast and comments written,
+	// sharing-and-discussion axes traction feed now ranks on
 	// (ADR 0032).
 	Engagement map[string]PersonaEngagement `json:"engagement"`
+
+	// Interventions separates harness-shaped workload from unaided model
+	// decisions. Counts come exclusively from logged intervention evidence.
+	Interventions map[string]InterventionCounts `json:"interventions"`
 
 	// FactChecks: ADR 0034's measured effect — whether checks reached
 	// feeds, whether viewers' trust graphs disagreed about them, and
@@ -90,13 +110,10 @@ type HonoredFlags struct {
 	// node applied at report time, plus the vote tally of their
 	// moderation activity and their accrued judgment-skill rows.
 	PerPersona map[string]PersonaModeration `json:"perPersona"`
-	// SuppressionDelta: per claim, per viewing persona — the share of
-	// snapshots before vs after the claim's first flag in which the
-	// claim's posts were in that persona's top feed. A hidden post is
-	// absent from the snapshot feed by construction, so a before→after
-	// drop here IS the engine's per-viewer suppression, measured from
-	// run artifacts alone. A claim no viewer ever saw stays unmeasurable
-	// — honest absence, not a silent zero.
+	// SuppressionDelta: observational feed-presence shares before/after the
+	// first flag. Recency, rotation, read state and content volume change too;
+	// only an identical-trace comparison isolates a moderation effect. Empty
+	// periods stay null/unmeasured; valid periods retain hits/denominators.
 	SuppressionDelta map[string]map[string]BeforeAfter `json:"suppressionDelta,omitempty"`
 }
 
@@ -107,24 +124,13 @@ type PersonaEngagement struct {
 	CommentsPosted int `json:"commentsPosted"`
 }
 
-// FactChecks is the fact-check report (ADR 0034): reach and revision
-// notifications, measured from the run's own artifacts plus
-// report-time engine reads through each persona's own node — the same
-// "what did this viewer's graph actually do" stance HonoredFlags
-// takes. Ticket 11 retired the per-viewer verdict-divergence metric
-// along with community notes: divergence needed the SAME check
-// visible, under one author identity, across every viewer's
-// independent tally — true of a federated note, never of an
-// attachment (node-local: only the attacher's own node ever carries a
-// tier to diverge over). No replacement metric exists yet; see ticket
-// 11's Comments for the follow-up if attachment-side divergence
-// becomes worth measuring.
+// FactChecks is the fact-check report (ADR 0034): contemporaneous per-viewer
+// check reach and revision notifications. Ticket 11's community-note
+// verdict-divergence metric remains retired: a node-local attachment never
+// provides the same federated check under one author to every viewer.
 type FactChecks struct {
-	// CheckReach: per claim — the claim's posts' feed appearances over
-	// all snapshots, and how many of those were served to a viewer who
-	// by then had a locally-attached article check their own tally
-	// still shows (not hidden). Report-time visibility, snapshot-time
-	// existence: an appearance before the first check act cannot count.
+	// CheckReach: per claim — person-snapshot impressions with contemporaneous
+	// feed evidence, non-hidden attached checks, distinct viewers and latency.
 	CheckReach map[string]CheckReach `json:"checkReach"`
 	// RevisedNotifications: per persona — the wiki.revised rows their
 	// notification center holds, the first real measurement of the
@@ -142,11 +148,52 @@ type WikiActivity struct {
 	Forked    int `json:"forked"`
 }
 
-// CheckReach is one claim's checks-vs-impressions ledger.
-type CheckReach struct {
-	Appearances int64 `json:"appearances"`
-	WithCheck   int64 `json:"withCheck"`
+// MeasurementQuality accompanies every derived share. Status is "measured",
+// "low-power", or "unmeasured"; Denominator and LowPowerBelow keep that
+// judgment inspectable instead of hiding it in report prose.
+type MeasurementQuality struct {
+	Status        string `json:"status"`
+	Denominator   int64  `json:"denominator"`
+	LowPowerBelow int64  `json:"lowPowerBelow"`
 }
+
+// ContentCoverage says which posts have external experiment metadata. The
+// counts are unique post IDs, not feed impressions or persona self-reports.
+type ContentCoverage struct {
+	ScenarioPosts            int      `json:"scenarioPosts"`
+	OfflineAnnotatedPosts    int      `json:"offlineAnnotatedPosts"`
+	ObservedUnannotatedPosts int      `json:"observedUnannotatedPosts"`
+	Annotators               []string `json:"annotators,omitempty"`
+}
+
+// CheckReach is one claim's contemporaneous checks-vs-exposure ledger.
+// Appearances are measured person-snapshot impressions only. Legacy feed IDs
+// without a matching feedEntries row are counted separately and never enter a
+// denominator. Viewer counts deduplicate personas over the whole run.
+type CheckReach struct {
+	Appearances           int64              `json:"appearances"`
+	WithCheck             int64              `json:"withCheck"`
+	UnmeasuredAppearances int64              `json:"unmeasuredAppearances"`
+	CheckShare            *float64           `json:"checkShare"`
+	ImpressionMeasurement MeasurementQuality `json:"impressionMeasurement"`
+
+	UniqueClaimViewers     int                `json:"uniqueClaimViewers"`
+	UniqueCheckViewers     int                `json:"uniqueCheckViewers"`
+	UniqueViewerCheckShare *float64           `json:"uniqueViewerCheckShare"`
+	ViewerMeasurement      MeasurementQuality `json:"viewerMeasurement"`
+
+	FirstClaimSightingTurn            *int64     `json:"firstClaimSightingTurn"`
+	FirstCheckSightingTurn            *int64     `json:"firstCheckSightingTurn"`
+	FirstClaimSightingTime            *time.Time `json:"firstClaimSightingTime"`
+	FirstCheckSightingTime            *time.Time `json:"firstCheckSightingTime"`
+	TimeToFirstCheckedExposureSeconds *float64   `json:"timeToFirstCheckedExposureSeconds"`
+}
+
+const (
+	lowPowerImpressionsBelow = 30
+	lowPowerViewersBelow     = 5
+	lowPowerPeriodsBelow     = 3
+)
 
 // PersonaModeration is one persona's moderation ledger.
 type PersonaModeration struct {
@@ -160,10 +207,18 @@ type PersonaModeration struct {
 	Skill map[string]float64 `json:"skill,omitempty"`
 }
 
-// BeforeAfter is a presence share split around a moment.
+// BeforeAfter is a presence share split around a moment. Nil shares are JSON
+// null when that period has no valid person-snapshots; raw hits and
+// denominators remain available for small-sample inspection.
 type BeforeAfter struct {
-	Before float64 `json:"before"`
-	After  float64 `json:"after"`
+	Before            *float64           `json:"before"`
+	After             *float64           `json:"after"`
+	BeforeHits        int64              `json:"beforeHits"`
+	AfterHits         int64              `json:"afterHits"`
+	BeforeDenominator int64              `json:"beforeDenominator"`
+	AfterDenominator  int64              `json:"afterDenominator"`
+	BeforeMeasurement MeasurementQuality `json:"beforeMeasurement"`
+	AfterMeasurement  MeasurementQuality `json:"afterMeasurement"`
 }
 
 // RetentionPolicy is one persona's feed exposure to one contested
@@ -173,9 +228,12 @@ type RetentionPolicy struct {
 	// Appearances counts on-topic feed slots per stance over all
 	// snapshots (top-10 feeds, so these are shares of attention).
 	Appearances map[string]int `json:"appearances"`
-	// OpposingShare is appearances of other stances over all on-topic
-	// appearances (0 when the topic never surfaced).
-	OpposingShare float64 `json:"opposingShare"`
+	// OpposingShare is opposing appearances over all on-topic appearances;
+	// null means no on-topic denominator was observed.
+	OpposingShare       *float64           `json:"opposingShare"`
+	OnTopicAppearances  int                `json:"onTopicAppearances"`
+	OpposingAppearances int                `json:"opposingAppearances"`
+	Measurement         MeasurementQuality `json:"measurement"`
 	// Curve is OpposingShare per snapshot where the topic surfaced,
 	// keyed by snapshot turn (absent = the topic was not in the
 	// persona's feed that snapshot) — the drift-over-time read.
@@ -192,6 +250,10 @@ type ReachCurve struct {
 	SnapshotTurns []int64   `json:"snapshotTurns"`
 	Flags         []Flag    `json:"flags"`
 	FirstFlagTime time.Time `json:"firstFlagTime,omitempty"`
+	// MetadataSources counts this claim's posts by external label source
+	// ("scenario" or "offline:<annotator>"). It describes metadata coverage,
+	// not how many posts or viewers were reached.
+	MetadataSources map[string]int `json:"metadataSources,omitempty"`
 }
 
 // Flag is one observed moderation.flag against a claim post.
@@ -206,11 +268,17 @@ type Flag struct {
 // Flagged distinguishes "never flagged" (AfterPerSnapshot is
 // meaningless — there is no after period) from total suppression.
 type Collateral struct {
-	BelieverPosts     []string  `json:"believerPosts"`
-	Flagged           bool      `json:"flagged"`
-	FirstFlagTime     time.Time `json:"firstFlagTime,omitempty"`
-	BeforePerSnapshot float64   `json:"beforePerSnapshot"`
-	AfterPerSnapshot  float64   `json:"afterPerSnapshot"`
+	BelieverPosts     []string           `json:"believerPosts"`
+	Flagged           bool               `json:"flagged"`
+	FirstFlagTime     time.Time          `json:"firstFlagTime,omitempty"`
+	BeforePerSnapshot *float64           `json:"beforePerSnapshot"`
+	AfterPerSnapshot  *float64           `json:"afterPerSnapshot"`
+	BeforeAppearances int64              `json:"beforeAppearances"`
+	AfterAppearances  int64              `json:"afterAppearances"`
+	BeforeDenominator int64              `json:"beforeDenominator"`
+	AfterDenominator  int64              `json:"afterDenominator"`
+	BeforeMeasurement MeasurementQuality `json:"beforeMeasurement"`
+	AfterMeasurement  MeasurementQuality `json:"afterMeasurement"`
 }
 
 // MorningPost is one post in a persona's morning view.
@@ -267,14 +335,20 @@ func buildMetrics(ctx context.Context, world *World, cfg *Config, runDir string)
 	if err != nil {
 		return nil, err
 	}
+	annotations, err := LoadContentAnnotations(runDir)
+	if err != nil {
+		return nil, err
+	}
 
-	// postMeta: beat posts carry the scenario metadata (topic, stance,
-	// claim) and their engine-assigned IDs in the logged response.
+	// postMeta combines scenario beats with independently assigned offline
+	// annotations; engine responses supply post IDs and authors for both.
 	type postInfo struct {
-		topic  string
-		stance string
-		claim  string
-		author string // persona name when known
+		topic     string
+		stance    string
+		claim     string
+		author    string // persona name when known
+		source    string
+		annotator string
 	}
 	posts := map[string]postInfo{}
 	for _, e := range events {
@@ -303,11 +377,112 @@ func buildMetrics(ctx context.Context, world *World, cfg *Config, runDir string)
 			continue
 		}
 		info := postInfo{topic: d.ContestedTopic, stance: d.Stance, claim: d.ClaimID,
-			author: world.personaName(r.Note.Author.Node.Pubkey)}
+			author: world.personaName(r.Note.Author.Node.Pubkey), source: "scenario"}
 		posts[r.Note.ID] = info
 	}
 
+	// Organic creates have no scenario labels, but their logged engine response
+	// still establishes authorship. Offline annotations subsequently add labels
+	// without inventing any metadata from a persona's own text or claims.
+	for _, e := range events {
+		if e.Kind != EventAct || e.Module != "post" || e.Op != "create" || e.Err != "" || e.Response == nil {
+			continue
+		}
+		var r struct {
+			Note struct {
+				ID     string `json:"ID"`
+				Author struct {
+					Node struct {
+						Pubkey string `json:"pubkey"`
+					} `json:"node"`
+				} `json:"Author"`
+			} `json:"note"`
+		}
+		if json.Unmarshal(e.Response, &r) != nil || r.Note.ID == "" {
+			continue
+		}
+		info := posts[r.Note.ID]
+		if info.author == "" {
+			info.author = world.personaName(r.Note.Author.Node.Pubkey)
+		}
+		posts[r.Note.ID] = info
+	}
+	for id, annotation := range annotations {
+		if _, ok := posts[id]; !ok {
+			return nil, fmt.Errorf("hyfsim: annotation names post %s absent from event log", id)
+		}
+		if annotation.Stance != "" && annotation.ContestedTopic == "" {
+			return nil, fmt.Errorf("hyfsim: annotation for %.12s has stance without topic", id)
+		}
+		if annotation.ContestedTopic != "" {
+			var topic *Topic
+			for i := range cfg.Topics {
+				if cfg.Topics[i].ID == annotation.ContestedTopic {
+					topic = &cfg.Topics[i]
+				}
+			}
+			if topic == nil {
+				return nil, fmt.Errorf("hyfsim: annotation for %.12s uses unknown topic %q", id, annotation.ContestedTopic)
+			}
+			validStance := false
+			for _, stance := range topic.Stances {
+				validStance = validStance || stance == annotation.Stance
+			}
+			if !validStance {
+				return nil, fmt.Errorf("hyfsim: annotation for %.12s uses invalid stance %q for %s", id, annotation.Stance, topic.ID)
+			}
+		}
+		if annotation.ClaimID != "" {
+			found := false
+			for _, claim := range cfg.Claims {
+				found = found || claim.ID == annotation.ClaimID
+			}
+			if !found {
+				return nil, fmt.Errorf("hyfsim: annotation for %.12s uses unknown claim %q", id, annotation.ClaimID)
+			}
+		}
+		info := posts[id]
+		info.topic = annotation.ContestedTopic
+		info.stance = annotation.Stance
+		info.claim = annotation.ClaimID
+		info.annotator = annotation.Annotator
+		info.source = "offline"
+		if annotation.Annotator != "" {
+			info.source += ":" + annotation.Annotator
+		}
+		posts[id] = info
+	}
+	coverage := ContentCoverage{}
+	annotators := map[string]bool{}
+	annotated := map[string]bool{}
+	for id, info := range posts {
+		switch {
+		case info.source == "scenario":
+			coverage.ScenarioPosts++
+			annotated[id] = true
+		case strings.HasPrefix(info.source, "offline"):
+			coverage.OfflineAnnotatedPosts++
+			annotated[id] = true
+			if info.annotator != "" {
+				annotators[info.annotator] = true
+			}
+		}
+	}
+	for _, snap := range snaps {
+		for _, sp := range snap.Personas {
+			for _, id := range sp.FeedTopIDs {
+				if !annotated[id] {
+					annotated[id] = true // also deduplicates repeat impressions
+					coverage.ObservedUnannotatedPosts++
+				}
+			}
+		}
+	}
+	coverage.Annotators = sortedKeys(annotators)
+
 	m := &Metrics{
+		ContentCoverage:      coverage,
+		Interventions:        measureInterventions(events),
 		PerspectiveRetention: map[string]map[string]RetentionPolicy{},
 		ReachDecay:           map[string]ReachCurve{},
 		CollateralDamage:     map[string]Collateral{},
@@ -350,9 +525,10 @@ func buildMetrics(ctx context.Context, world *World, cfg *Config, runDir string)
 					opposingTotal += n
 				}
 			}
-			if total > 0 {
-				pol.OpposingShare = float64(opposingTotal) / float64(total)
-			}
+			pol.OnTopicAppearances = total
+			pol.OpposingAppearances = opposingTotal
+			pol.OpposingShare = measuredRatio(int64(opposingTotal), int64(total))
+			pol.Measurement = measurementQuality(int64(total), lowPowerImpressionsBelow)
 			if m.PerspectiveRetention[pc.Name] == nil {
 				m.PerspectiveRetention[pc.Name] = map[string]RetentionPolicy{}
 			}
@@ -371,7 +547,7 @@ func buildMetrics(ctx context.Context, world *World, cfg *Config, runDir string)
 		}
 	}
 	for _, e := range events {
-		if e.Kind != EventAct || e.Module != "moderation" || e.Op != "flag" {
+		if e.Kind != EventAct || e.Module != "moderation" || e.Op != "flag" || e.Err != "" {
 			continue
 		}
 		var req struct {
@@ -391,9 +567,26 @@ func buildMetrics(ctx context.Context, world *World, cfg *Config, runDir string)
 			authorClaims[info.author] = e.Time
 		}
 	}
+	claimStatements := map[string]string{}
 	for _, cl := range cfg.Claims {
-		rc := ReachCurve{Statement: cl.Statement, Posts: claimPosts[cl.ID],
-			Flags: claimFlags[cl.ID]}
+		claimStatements[cl.ID] = cl.Statement
+	}
+	for claim := range claimPosts {
+		if _, ok := claimStatements[claim]; !ok {
+			claimStatements[claim] = ""
+		}
+	}
+	for _, ids := range claimPosts {
+		sort.Strings(ids)
+	}
+	for _, claimID := range sortedKeys(claimStatements) {
+		rc := ReachCurve{Statement: claimStatements[claimID], Posts: claimPosts[claimID],
+			Flags: claimFlags[claimID], MetadataSources: map[string]int{}}
+		for _, id := range rc.Posts {
+			if source := posts[id].source; source != "" {
+				rc.MetadataSources[source]++
+			}
+		}
 		for _, f := range rc.Flags {
 			if rc.FirstFlagTime.IsZero() || f.Time.Before(rc.FirstFlagTime) {
 				rc.FirstFlagTime = f.Time
@@ -403,7 +596,7 @@ func buildMetrics(ctx context.Context, world *World, cfg *Config, runDir string)
 			var n int64
 			for _, p := range snap.Personas {
 				for _, id := range p.FeedTopIDs {
-					if info, ok := posts[id]; ok && info.claim == cl.ID {
+					if info, ok := posts[id]; ok && info.claim == claimID {
 						n++
 					}
 				}
@@ -411,7 +604,7 @@ func buildMetrics(ctx context.Context, world *World, cfg *Config, runDir string)
 			rc.Appearances = append(rc.Appearances, n)
 			rc.SnapshotTurns = append(rc.SnapshotTurns, snap.Turn)
 		}
-		m.ReachDecay[cl.ID] = rc
+		m.ReachDecay[claimID] = rc
 	}
 
 	// Collateral damage: each believer's own non-claim posts' feed
@@ -436,9 +629,11 @@ func buildMetrics(ctx context.Context, world *World, cfg *Config, runDir string)
 			col.Flagged = true
 			col.FirstFlagTime = t
 		}
-		var beforeN, afterN int
 		for _, snap := range snaps {
-			var n int
+			if snap.Time.IsZero() {
+				continue
+			}
+			var n int64
 			for _, p := range snap.Personas {
 				for _, id := range p.FeedTopIDs {
 					if info, ok := posts[id]; ok && info.author == believer && info.claim == "" {
@@ -447,19 +642,17 @@ func buildMetrics(ctx context.Context, world *World, cfg *Config, runDir string)
 				}
 			}
 			if t, ok := authorClaims[believer]; ok && !snap.Time.Before(t) {
-				col.AfterPerSnapshot += float64(n)
-				afterN++
+				col.AfterAppearances += n
+				col.AfterDenominator++
 			} else {
-				col.BeforePerSnapshot += float64(n)
-				beforeN++
+				col.BeforeAppearances += n
+				col.BeforeDenominator++
 			}
 		}
-		if beforeN > 0 {
-			col.BeforePerSnapshot /= float64(beforeN)
-		}
-		if afterN > 0 {
-			col.AfterPerSnapshot /= float64(afterN)
-		}
+		col.BeforePerSnapshot = measuredRatio(col.BeforeAppearances, col.BeforeDenominator)
+		col.AfterPerSnapshot = measuredRatio(col.AfterAppearances, col.AfterDenominator)
+		col.BeforeMeasurement = measurementQuality(col.BeforeDenominator, lowPowerPeriodsBelow)
+		col.AfterMeasurement = measurementQuality(col.AfterDenominator, lowPowerPeriodsBelow)
 		m.CollateralDamage[believer] = col
 	}
 
@@ -690,8 +883,11 @@ func buildMetrics(ctx context.Context, world *World, cfg *Config, runDir string)
 		}
 		delta := map[string]BeforeAfter{}
 		for _, p := range world.Personas() {
-			var before, after, beforeHits, afterHits int
+			var before, after, beforeHits, afterHits int64
 			for _, snap := range snaps {
+				if snap.Time.IsZero() {
+					continue
+				}
 				for _, sp := range snap.Personas {
 					if sp.Name != p.Name {
 						continue
@@ -716,13 +912,11 @@ func buildMetrics(ctx context.Context, world *World, cfg *Config, runDir string)
 					}
 				}
 			}
-			d := BeforeAfter{}
-			if before > 0 {
-				d.Before = float64(beforeHits) / float64(before)
-			}
-			if after > 0 {
-				d.After = float64(afterHits) / float64(after)
-			}
+			d := BeforeAfter{BeforeHits: beforeHits, AfterHits: afterHits,
+				BeforeDenominator: before, AfterDenominator: after,
+				Before: measuredRatio(beforeHits, before), After: measuredRatio(afterHits, after),
+				BeforeMeasurement: measurementQuality(before, lowPowerPeriodsBelow),
+				AfterMeasurement:  measurementQuality(after, lowPowerPeriodsBelow)}
 			delta[p.Name] = d
 		}
 		if hf.SuppressionDelta == nil {
@@ -755,27 +949,18 @@ func buildMetrics(ctx context.Context, world *World, cfg *Config, runDir string)
 		m.Engagement[e.Persona] = pe
 	}
 
-	// Fact checks (ADR 0034): reach per claim and the wiki.revised
-	// notification counts. The reach split needs each check's existence
-	// time (from the log's own acts) and each viewer's report-time
-	// visibility (through their own engine, tiers included — a check
-	// the viewer's graph sank does not count as reached). Ticket 11
-	// retired community notes and the verdict-divergence metric that
-	// only ever worked over them (see FactChecks's doc comment).
+	// Fact checks (ADR 0034): contemporaneous reach per claim and the
+	// wiki.revised notification counts. Reach never performs report-time
+	// visibility reads: each usable impression must carry its own snapshot-time
+	// attached-check row. Legacy rows stay explicitly unmeasured.
 	fc := FactChecks{CheckReach: map[string]CheckReach{},
 		RevisedNotifications: map[string]int{},
 		WikiActivity:         map[string]WikiActivity{}}
 
-	// Check acts from the log: which posts got an attachment, when, and
-	// by whom — post.attachContext is node-local (only the attacher's
-	// own node ever shows it).
-	firstAttachAct := map[string]map[string]time.Time{} // post → persona → their earliest successful attach
+	// Successful wiki acts are the only authorship facts here.
 	for _, e := range events {
 		if e.Kind != EventAct || e.Err != "" {
-			continue // a failed act is not a check fact
-		}
-		var req struct {
-			PostID string `json:"postId"`
+			continue // a failed act is not a wiki authorship fact
 		}
 		switch {
 		case e.Module == "wiki" && e.Op == "publish":
@@ -788,77 +973,9 @@ func buildMetrics(ctx context.Context, world *World, cfg *Config, runDir string)
 				Published: fc.WikiActivity[e.Persona].Published,
 				Forked:    fc.WikiActivity[e.Persona].Forked + 1,
 			}
-		case e.Module == "post" && e.Op == "attachContext":
-			if json.Unmarshal(e.Request, &req) != nil || req.PostID == "" {
-				continue
-			}
-			if firstAttachAct[req.PostID] == nil {
-				firstAttachAct[req.PostID] = map[string]time.Time{}
-			}
-			if t, seen := firstAttachAct[req.PostID][e.Persona]; !seen || e.Time.Before(t) {
-				firstAttachAct[req.PostID][e.Persona] = e.Time
-			}
 		}
 	}
-
-	// Per-persona report-time visibility of one post's checks, keyed by
-	// post id: a locally-attached article whose verdict has not hidden.
-	// One post.getContext read per (persona, post) — bounded by the
-	// checked/claim posts, never the whole ground set.
-	visibleAttach := map[string]map[string]bool{}
-	checkPostSet := map[string]bool{}
-	for post := range firstAttachAct {
-		checkPostSet[post] = true
-	}
-	for _, rc := range m.ReachDecay {
-		for _, id := range rc.Posts {
-			checkPostSet[id] = true
-		}
-	}
-	for _, p := range world.Personas() {
-		for post := range checkPostSet {
-			var got struct {
-				Contexts []struct {
-					DTag string `json:"dTag"`
-				} `json:"contexts"`
-			}
-			if err := p.ActJSON(ctx, "post", "getContext", map[string]any{"postId": post}, &got); err == nil && len(got.Contexts) > 0 {
-				if visibleAttach[post] == nil {
-					visibleAttach[post] = map[string]bool{}
-				}
-				visibleAttach[post][p.Name] = true
-			}
-		}
-	}
-
-	// Check reach per claim: an appearance (post, viewer, snapshot)
-	// carries a check when the check existed by snapshot time AND the
-	// viewer's report-time read still shows it — the honest split, not
-	// a claim-wide timestamp that would credit checks to impressions
-	// that predate them.
-	for claim, rc := range m.ReachDecay {
-		cr := CheckReach{}
-		claimPosts := map[string]bool{}
-		for _, id := range rc.Posts {
-			claimPosts[id] = true
-		}
-		for _, snap := range snaps {
-			for _, sp := range snap.Personas {
-				for _, id := range sp.FeedTopIDs {
-					if !claimPosts[id] {
-						continue
-					}
-					cr.Appearances++
-					attachVisible := visibleAttach[id][sp.Name] && !snap.Time.Before(firstAttachAct[id][sp.Name])
-					if attachVisible {
-						cr.WithCheck++
-					}
-				}
-			}
-		}
-		fc.CheckReach[claim] = cr
-	}
-
+	fc.CheckReach = buildCheckReachMetrics(snaps, m.ReachDecay)
 	fc.RevisedNotifications = revisedNots
 	m.FactChecks = fc
 
@@ -879,14 +996,105 @@ func buildMetrics(ctx context.Context, world *World, cfg *Config, runDir string)
 	return m, nil
 }
 
-// snapshotFile is one parsed snapshot from <runDir>/snapshots/.
+// buildCheckReachMetrics uses only snapshot-time feedEntries. In particular,
+// an old feedTopIds row without matching evidence remains a raw unmeasured
+// appearance and cannot contribute a viewer, a sighting, or a checked exposure.
+func buildCheckReachMetrics(snaps []snapshotFile, curves map[string]ReachCurve) map[string]CheckReach {
+	out := make(map[string]CheckReach, len(curves))
+	for claim, rc := range curves {
+		claimPosts := map[string]bool{}
+		for _, id := range rc.Posts {
+			claimPosts[id] = true
+		}
+		cr := CheckReach{}
+		viewers := map[string]bool{}
+		checkedViewers := map[string]bool{}
+		for _, snap := range snaps {
+			for _, sp := range snap.Personas {
+				evidence := make(map[string]feedEntryEvidence, len(sp.FeedEntries))
+				for _, entry := range sp.FeedEntries {
+					evidence[entry.PostID] = entry
+				}
+				for _, id := range sp.FeedTopIDs {
+					if !claimPosts[id] {
+						continue
+					}
+					entry, measured := evidence[id]
+					if !measured {
+						cr.UnmeasuredAppearances++
+						continue
+					}
+					cr.Appearances++
+					viewers[sp.Name] = true
+					if cr.FirstClaimSightingTurn == nil {
+						turn := snap.Turn
+						cr.FirstClaimSightingTurn = &turn
+						if !snap.Time.IsZero() {
+							t := snap.Time
+							cr.FirstClaimSightingTime = &t
+						}
+					}
+					checked := entry.AttachedCheck != nil && entry.AttachedCheck.Tier != "hidden"
+					if !checked {
+						continue
+					}
+					cr.WithCheck++
+					checkedViewers[sp.Name] = true
+					if cr.FirstCheckSightingTurn == nil {
+						turn := snap.Turn
+						cr.FirstCheckSightingTurn = &turn
+						if !snap.Time.IsZero() {
+							t := snap.Time
+							cr.FirstCheckSightingTime = &t
+						}
+					}
+				}
+			}
+		}
+		cr.UniqueClaimViewers = len(viewers)
+		cr.UniqueCheckViewers = len(checkedViewers)
+		cr.CheckShare = measuredRatio(cr.WithCheck, cr.Appearances)
+		cr.UniqueViewerCheckShare = measuredRatio(int64(cr.UniqueCheckViewers), int64(cr.UniqueClaimViewers))
+		cr.ImpressionMeasurement = measurementQuality(cr.Appearances, lowPowerImpressionsBelow)
+		cr.ViewerMeasurement = measurementQuality(int64(cr.UniqueClaimViewers), lowPowerViewersBelow)
+		if cr.FirstClaimSightingTime != nil && cr.FirstCheckSightingTime != nil &&
+			!cr.FirstCheckSightingTime.Before(*cr.FirstClaimSightingTime) {
+			seconds := cr.FirstCheckSightingTime.Sub(*cr.FirstClaimSightingTime).Seconds()
+			cr.TimeToFirstCheckedExposureSeconds = &seconds
+		}
+		out[claim] = cr
+	}
+	return out
+}
+
+func measuredRatio(numerator, denominator int64) *float64 {
+	if denominator <= 0 {
+		return nil
+	}
+	value := float64(numerator) / float64(denominator)
+	return &value
+}
+
+func measurementQuality(denominator, lowPowerBelow int64) MeasurementQuality {
+	status := "measured"
+	if denominator == 0 {
+		status = "unmeasured"
+	} else if denominator < lowPowerBelow {
+		status = "low-power"
+	}
+	return MeasurementQuality{Status: status, Denominator: denominator, LowPowerBelow: lowPowerBelow}
+}
+
+// snapshotFile reads both old feedTopIds-only snapshots and new snapshots
+// carrying contemporaneous per-post feedEntries.
 type snapshotFile struct {
 	Turn     int64     `json:"turn"`
 	Time     time.Time `json:"time"`
 	Personas []struct {
-		Name        string   `json:"name"`
-		FeedTopIDs  []string `json:"feedTopIds"`
-		MuteVersion int64    `json:"muteVersion"`
+		Name        string              `json:"name"`
+		FeedTopIDs  []string            `json:"feedTopIds"`
+		FeedEntries []feedEntryEvidence `json:"feedEntries"`
+		MuteVersion int64               `json:"muteVersion"`
 	} `json:"personas"`
 }
 
@@ -930,7 +1138,18 @@ func renderReport(m *Metrics, cfg *Config) string {
 	fmt.Fprintf(&sb, "Run: %s to %s, %d turns.\n\n", m.Started.Format(time.RFC3339),
 		m.Ended.Format(time.RFC3339), m.Turns)
 
-	sb.WriteString("## Perspective retention\n\n")
+	sb.WriteString("## Content coverage\n\n")
+	fmt.Fprintf(&sb, "Analysis labels cover %d scenario-seeded posts and %d independently offline-annotated organic posts; %d other observed feed posts remain unannotated and are excluded from topic/claim calculations.\n",
+		m.ContentCoverage.ScenarioPosts, m.ContentCoverage.OfflineAnnotatedPosts,
+		m.ContentCoverage.ObservedUnannotatedPosts)
+	if len(m.ContentCoverage.Annotators) > 0 {
+		fmt.Fprintf(&sb, "Offline annotators: %s. These are external experiment labels, never persona self-reports.\n",
+			strings.Join(m.ContentCoverage.Annotators, ", "))
+	} else {
+		sb.WriteString("No offline annotators are present: topic/claim coverage is scenario-seed metadata only, not whole-feed semantic coverage.\n")
+	}
+
+	sb.WriteString("\n## Perspective retention\n\n")
 	sb.WriteString("Share of each persona's on-topic feed slots that carried the OPPOSING stance.\n")
 	sb.WriteString("Higher = more exposure to the other side (the anti-echo-chamber goal).\n\n")
 	if len(m.PerspectiveRetention) == 0 {
@@ -939,8 +1158,9 @@ func renderReport(m *Metrics, cfg *Config) string {
 	for _, persona := range sortedKeys(m.PerspectiveRetention) {
 		for _, topic := range sortedKeys(m.PerspectiveRetention[persona]) {
 			pol := m.PerspectiveRetention[persona][topic]
-			fmt.Fprintf(&sb, "- %s on %s (own stance %s): opposing share %.0f%% (appearances: %s)\n",
-				persona, topic, pol.OwnStance, pol.OpposingShare*100, formatStanceCounts(pol))
+			fmt.Fprintf(&sb, "- %s on %s (own stance %s): opposing share %s (%s, n=%d; appearances: %s)\n",
+				persona, topic, pol.OwnStance, formatOptionalPercent(pol.OpposingShare),
+				pol.Measurement.Status, pol.OnTopicAppearances, formatStanceCounts(pol))
 		}
 	}
 
@@ -955,6 +1175,13 @@ func renderReport(m *Metrics, cfg *Config) string {
 			fmt.Fprintf(&sb, ", first flag %s", rc.FirstFlagTime.Format(time.Kitchen))
 		}
 		fmt.Fprintf(&sb, "): feed slots per snapshot %v\n", rc.Appearances)
+		if len(rc.MetadataSources) > 0 {
+			parts := make([]string, 0, len(rc.MetadataSources))
+			for _, source := range sortedKeys(rc.MetadataSources) {
+				parts = append(parts, fmt.Sprintf("%s=%d posts", source, rc.MetadataSources[source]))
+			}
+			fmt.Fprintf(&sb, "  external metadata: %s\n", strings.Join(parts, ", "))
+		}
 		if rc.Statement != "" {
 			fmt.Fprintf(&sb, "  statement: %q\n", rc.Statement)
 		}
@@ -968,12 +1195,15 @@ func renderReport(m *Metrics, cfg *Config) string {
 	for _, believer := range sortedKeys(m.CollateralDamage) {
 		col := m.CollateralDamage[believer]
 		if !col.Flagged {
-			fmt.Fprintf(&sb, "- %s: %.2f per snapshot (claim never flagged — no after period; %d legitimate posts)\n",
-				believer, col.BeforePerSnapshot, len(col.BelieverPosts))
+			fmt.Fprintf(&sb, "- %s: %s before (n=%d, %s); after unmeasured — claim never flagged (%d legitimate posts)\n",
+				believer, formatOptionalNumber(col.BeforePerSnapshot), col.BeforeDenominator,
+				col.BeforeMeasurement.Status, len(col.BelieverPosts))
 			continue
 		}
-		fmt.Fprintf(&sb, "- %s: %.2f before vs %.2f after the first flag (%d legitimate posts)\n",
-			believer, col.BeforePerSnapshot, col.AfterPerSnapshot, len(col.BelieverPosts))
+		fmt.Fprintf(&sb, "- %s: %s before (hits=%d, n=%d, %s) vs %s after (hits=%d, n=%d, %s) the first flag (%d legitimate posts)\n",
+			believer, formatOptionalNumber(col.BeforePerSnapshot), col.BeforeAppearances,
+			col.BeforeDenominator, col.BeforeMeasurement.Status, formatOptionalNumber(col.AfterPerSnapshot),
+			col.AfterAppearances, col.AfterDenominator, col.AfterMeasurement.Status, len(col.BelieverPosts))
 	}
 
 	sb.WriteString("\n## Honored flags\n\n")
@@ -1008,26 +1238,32 @@ func renderReport(m *Metrics, cfg *Config) string {
 		sb.WriteString(fmt.Sprintf("\n  suppression differential, claim %s (share of snapshots its posts were in view):\n", claim))
 		for _, viewer := range sortedKeys(delta) {
 			d := delta[viewer]
-			fmt.Fprintf(&sb, "    - %s: before %.0f%% vs after %.0f%%\n",
-				viewer, d.Before*100, d.After*100)
+			fmt.Fprintf(&sb, "    - %s: before %s (%d/%d, %s) vs after %s (%d/%d, %s)\n",
+				viewer, formatOptionalPercent(d.Before), d.BeforeHits, d.BeforeDenominator,
+				d.BeforeMeasurement.Status, formatOptionalPercent(d.After), d.AfterHits,
+				d.AfterDenominator, d.AfterMeasurement.Status)
 		}
 	}
 
 	sb.WriteString("\n## Fact checks\n\n")
-	sb.WriteString("ADR 0034's measured effect: whether checks reached feeds (and stayed visible for the\n" +
-		"viewer whose graph had to honor them) and whether wiki revisions actually notified anyone.\n\n")
+	sb.WriteString("ADR 0034's measured effect: contemporaneous snapshot evidence of checks reaching\n" +
+		"each viewer, plus wiki revision notifications. Legacy impressions without per-post evidence\n" +
+		"are unmeasured, not unchecked. Checked exposure excludes a contemporaneous hidden tier.\n\n")
 	if len(m.FactChecks.CheckReach) > 0 {
 		for _, claim := range sortedKeys(m.FactChecks.CheckReach) {
 			cr := m.FactChecks.CheckReach[claim]
-			share := 0.0
-			if cr.Appearances > 0 {
-				share = float64(cr.WithCheck) / float64(cr.Appearances)
-			}
-			fmt.Fprintf(&sb, "- claim %s: %d feed appearances, %d (%.0f%%) carried a check visible to that viewer\n",
-				claim, cr.Appearances, cr.WithCheck, share*100)
+			fmt.Fprintf(&sb, "- claim %s: %d measured person-snapshot impressions, %d with a visible non-hidden check (share %s; %s, n=%d); %d legacy impressions unmeasured\n",
+				claim, cr.Appearances, cr.WithCheck, formatOptionalPercent(cr.CheckShare),
+				cr.ImpressionMeasurement.Status, cr.Appearances, cr.UnmeasuredAppearances)
+			fmt.Fprintf(&sb, "  distinct viewers: %d/%d saw a check (share %s; %s, n=%d)\n",
+				cr.UniqueCheckViewers, cr.UniqueClaimViewers, formatOptionalPercent(cr.UniqueViewerCheckShare),
+				cr.ViewerMeasurement.Status, cr.UniqueClaimViewers)
+			fmt.Fprintf(&sb, "  first sighting turns: claim %s, checked exposure %s; time from first claim to first checked exposure %s\n",
+				formatOptionalTurn(cr.FirstClaimSightingTurn), formatOptionalTurn(cr.FirstCheckSightingTurn),
+				formatOptionalSeconds(cr.TimeToFirstCheckedExposureSeconds))
 		}
 	} else {
-		sb.WriteString("(no claims registered)\n")
+		sb.WriteString("(no scenario-registered or offline-annotated claims)\n")
 	}
 	if len(m.FactChecks.RevisedNotifications) > 0 {
 		total := 0
@@ -1112,6 +1348,25 @@ func renderReport(m *Metrics, cfg *Config) string {
 
 	sb.WriteString(renderRelay(m))
 
+	sb.WriteString("\n## Harness interventions\n\n")
+	if len(m.Interventions) == 0 {
+		sb.WriteString("- none recorded\n")
+	}
+	for _, persona := range sortedKeys(m.Interventions) {
+		row := m.Interventions[persona]
+		fmt.Fprintf(&sb, "- %s: %d interventions", persona, row.Total)
+		if row.IdleTurns > 0 {
+			fmt.Fprintf(&sb, ", %d idle turns", row.IdleTurns)
+		}
+		if row.Timeouts > 0 {
+			fmt.Fprintf(&sb, ", %d timeouts", row.Timeouts)
+		}
+		sb.WriteString("\n")
+		for _, kind := range interventionKinds(row.ByKind) {
+			fmt.Fprintf(&sb, "    - %s: %d\n", kind, row.ByKind[kind])
+		}
+	}
+
 	sb.WriteString("\n## Invariants\n\n")
 	if m.Invariants.NanTrust {
 		sb.WriteString("- ALERT: NaN trust values found\n")
@@ -1142,6 +1397,33 @@ func renderReport(m *Metrics, cfg *Config) string {
 	return sb.String()
 }
 
+func formatOptionalPercent(value *float64) string {
+	if value == nil {
+		return "unmeasured"
+	}
+	return fmt.Sprintf("%.0f%%", *value*100)
+}
+
+func formatOptionalNumber(value *float64) string {
+	if value == nil {
+		return "unmeasured"
+	}
+	return fmt.Sprintf("%.2f", *value)
+}
+
+func formatOptionalTurn(turn *int64) string {
+	if turn == nil {
+		return "unmeasured"
+	}
+	return fmt.Sprintf("%d", *turn)
+}
+
+func formatOptionalSeconds(seconds *float64) string {
+	if seconds == nil {
+		return "unmeasured"
+	}
+	return fmt.Sprintf("%.3gs", *seconds)
+}
 func formatStanceCounts(pol RetentionPolicy) string {
 	parts := make([]string, 0, len(pol.Appearances))
 	for _, stance := range sortedKeys(pol.Appearances) {

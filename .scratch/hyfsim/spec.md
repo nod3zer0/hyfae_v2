@@ -67,11 +67,56 @@ a Claude instance (the overseer) inspect and steer the running world.
    JSONL event log, snapshots, report. Reproducible given the config and
    model outputs.
 
+## Evaluation modes and evidence boundaries (2026-11-08)
+
+The harness now separates workload generation from controlled comparison:
+
+- **Real-time** (`clock: real`, the default): concurrent LLM turns and
+  wall-clock beats. This is the soak/integration mode; API latency and relay
+  background services intentionally remain part of the experiment.
+- **Virtual-time** (`clock: virtual`): sequential turns with `maxTurns` and
+  `atTurn` beat timing. A fresh virtual run requires an explicit turn bound;
+  wall-clock `duration` is not its stop condition.
+- **Replay** (`replayFrom: <run-or-trace>`): the last dispatched action of each
+  source turn, source identities and scenario beats run sequentially in their
+  recorded global-turn order. Replay never makes an LLM call and never applies
+  forcing/deduplication a second time. `trace.json` is written at run end or by
+  `hyfsim trace <rundir>`.
+
+A replay override can set `controls.moderationEffects` or the relay transport.
+The control is a real engine operation. `hyfsim compare <control> <treatment>`
+requires byte-equivalent turn and beat traces and writes paired matched-turn
+metrics into a separate directory; independently generated LLM runs are not
+accepted as counterfactual controls. Before/after flag splits without such a
+comparison remain observational and confounded by age, rotation and read state.
+
+Every panel keeps its read evidence at that instant: attached-check identity
+and tier, blur, and per-viewer moderation verdicts. New check reach is derived
+only from these contemporaneous `feedEntries`; legacy top-ID-only observations
+are `unmeasuredAppearances`, never inferred positives. Reports distinguish
+impression and unique-viewer reach and include sighting/checked-exposure turns.
+Empty or underpowered shares are null/low-power rather than numerical zero.
+
+Organic posts can enter the same metrics only through independent review.
+`hyfsim annotations <rundir>` exports organic creates; a reviewed version 1
+`annotations.json` sidecar supplies topic/stance/claim IDs, annotator and
+rubric. The report validates IDs against the scenario registries and preserves
+scenario/offline provenance. Persona-authored self-classification is not used.
+
+`provenance.jsonl` records source/config identity, clock, replay mode and
+sampling parameters for each execution leg. LLM response events carry the
+provider-returned model identity when supplied. Checkpoints include forcing
+cadences and flag/vote/repost histories, and the report's intervention census
+breaks forced/coerced/deduplicated workload down by persona. Regeneration never
+replaces an existing report: timestamped `*-reregenerated-*` pairs plus
+`reports.jsonl` identify every generator version and output.
+
 ## Out of scope
 
-- Real relays / TCP transport (FakeNetwork is the wire; algorithms never
-  touch the network layer beyond Publish).
-- Real-time/streaming frontend rendering of personas.
-- Public counters or leaderboards of any kind inside the simulation.
-- The v1 testbench (`backend/pkg/testbench`, `backend/cmd/testbench`) — it
-  stays dead and is not a dependency of this effort.
+These experiments do not establish human behaviour, persuasion, moderation
+correctness or UI usability. They do not yet exercise the Flutter client,
+public-internet relay conditions, or the full Bitswap/P2P media tier. Relay
+runs use the real loopback WebSocket stack; separately controlled relay
+scenarios cover selected faults and migration without claiming internet scale.
+External noncompliant peers require their own protocol/security fixtures.
+

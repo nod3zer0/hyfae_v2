@@ -70,6 +70,8 @@ _None._
 |---|---|
 | `comments` | `[]network.Note` |
 | `pending` | `bool` |
+| `queryId` | `string` |
+| `askIssued` | `bool` |
 
 ## community
 
@@ -790,6 +792,21 @@ _None._
 | `notesGone` | `int` |
 | `published` | `bool` |
 
+### post.detachContext
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `postId` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `detached` | `bool` |
+| `published` | `bool` |
+
 ### post.discoveryFeed
 
 **Request**
@@ -806,7 +823,11 @@ _None._
 | `posts` | `[]post.PostWithEngagement` |
 | `consultedRelays` | `[]string` |
 | `pending` | `bool` |
+| `queryId` | `string` |
+| `askIssued` | `bool` |
 | `hidden` | `post.FeedHidden` |
+| `hasMore` | `bool` |
+| `nextCursor` | `post.FeedCursor` |
 
 ### post.editions
 
@@ -838,6 +859,7 @@ _None._
 | `widen` | `bool` |
 | `includeRead` | `bool` |
 | `askNetwork` | `bool` |
+| `before` | `post.FeedCursor` |
 
 **Response**
 
@@ -846,7 +868,11 @@ _None._
 | `posts` | `[]post.PostWithEngagement` |
 | `consultedRelays` | `[]string` |
 | `pending` | `bool` |
+| `queryId` | `string` |
+| `askIssued` | `bool` |
 | `hidden` | `post.FeedHidden` |
+| `hasMore` | `bool` |
+| `nextCursor` | `post.FeedCursor` |
 
 ### post.fetchById
 

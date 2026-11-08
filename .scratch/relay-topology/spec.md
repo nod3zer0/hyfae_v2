@@ -56,9 +56,23 @@ scale.
   sighting), wantlist/backfill traffic, and — the ADR 0035 loop closing —
   whether kind:30007 attachments reach non-attacher readers across
   relays.
-- **D6 — Partition/chaos is fog.** Killing a relay mid-run needs sim
-  lifecycle hooks that don't exist; recorded as an open question, not
-  scheduled.
+- **D6 — Deterministic relay faults.** `relayfault.go` decorates the real
+  WSS dial/connection boundary. Scenario beats support stop/start, delay,
+  deterministic per-direction drop, partition/isolation and heal. Hubs retain
+  their stores, so reconnect tests exercise history recovery rather than a
+  fresh empty relay. An omitted `peerHub` is the wildcard; hub indexes refer
+  to configured relay order. See `relayfault_test.go` and
+  `cmd/hyfsim/relayfaults.yaml`.
+
+- **D8 — Relay-set migration is content migration too.** `relay.add` pins and
+  connects the destination, then targeted redeliver copies the author's own
+  recent signed history only to that destination. `relay.remove` completes
+  the cutover; readers learn the replacement NIP-65 list through the ordinary
+  pump and recover old posts through historical reads/backfill. The migration
+  scenario separately asserts original, destination and unrelated hub stores,
+  proving this is not publish-everything-everywhere. `RelayFabric.PostPlan`
+  records the measured author-scoped read topology alongside hub ledgers.
+  Dynamic scripted `follow.add`/`follow.remove` exercises actual replan.
 - **D7 — The fabric must be able to *fail* a subscription.** Ticket 04's
   run turned the sim's most valuable output into a negative result: the
   control-plane REQ planned nothing, so every node read only its own hub.

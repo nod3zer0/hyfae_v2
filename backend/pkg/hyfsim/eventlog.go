@@ -58,7 +58,8 @@ const (
 	EventObserve  = "observe"
 	EventLLM      = "llm" // one brain round trip: model, attempt, token usage
 	EventBeat     = "beat"
-	EventSteer    = "steer" // an overseer adjustment: activity rate, memory note
+	EventSteer    = "steer"   // an overseer adjustment: activity rate, memory note
+	EventControl  = "control" // an implementation variant applied before turns
 	EventSeed     = "seed"
 	EventRNGSeed  = "rng-seed" // the driver's random source seed, logged once at run start (hyfsim seed, not EventSeed's follow seeding)
 	EventError    = "error"
@@ -82,7 +83,12 @@ type EventLog struct {
 	w    *bufio.Writer
 	seq  int64
 	path string
+	now  func() time.Time
 }
+
+// SetNowFunc selects the event timestamp source before Run starts. Existing
+// timestamps, including resumed history and explicit test fixtures, are kept.
+func (l *EventLog) SetNowFunc(now func() time.Time) { l.now = now }
 
 // OpenEventLog opens (creating if needed) the run's events.jsonl.
 func OpenEventLog(runDir string) (*EventLog, error) {
@@ -91,7 +97,7 @@ func OpenEventLog(runDir string) (*EventLog, error) {
 	if err != nil {
 		return nil, fmt.Errorf("hyfsim: open event log: %w", err)
 	}
-	return &EventLog{f: f, w: bufio.NewWriter(f), path: path}, nil
+	return &EventLog{f: f, w: bufio.NewWriter(f), path: path, now: time.Now}, nil
 }
 
 // Append writes one event, assigning Seq and Time. Detail/Request/
@@ -102,7 +108,11 @@ func (l *EventLog) Append(e Event) error {
 	l.seq++
 	e.Seq = l.seq
 	if e.Time.IsZero() {
-		e.Time = time.Now()
+		if l.now != nil {
+			e.Time = l.now()
+		} else {
+			e.Time = time.Now()
+		}
 	}
 	line, err := json.Marshal(e)
 	if err != nil {

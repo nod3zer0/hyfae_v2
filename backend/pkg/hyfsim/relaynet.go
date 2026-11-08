@@ -10,6 +10,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/follow"
 	v3post "nod3zer0/hyfae-v2/backend/pkg/v3/modules/post"
+	v3relay "nod3zer0/hyfae-v2/backend/pkg/v3/modules/relay"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
 )
@@ -42,6 +43,7 @@ const (
 type relayFabric struct {
 	live   []*localrelay.LocalRelay
 	relays []network.Relay
+	faults *relayFaults
 }
 
 func startRelayFabric(n int) (*relayFabric, error) {
@@ -58,6 +60,7 @@ func startRelayFabric(n int) (*relayFabric, error) {
 			Addresses: []network.Address{{Transport: network.TransportWSS, Addr: lr.URL}},
 		})
 	}
+	f.faults = newRelayFaults(f.relays)
 	return f, nil
 }
 
@@ -73,6 +76,9 @@ func (f *relayFabric) homeFor(cfg *Config, name string, idx int) network.Relay {
 // Close stops every hub. Idempotent — World.Shutdown and the
 // boot-failure path both call it.
 func (f *relayFabric) Close() {
+	if f.faults != nil {
+		f.faults.close()
+	}
 	for _, lr := range f.live {
 		_ = lr.Stop()
 	}
@@ -137,7 +143,7 @@ func (s *relayStack) plan() (control, posts []string) {
 	return s.controlRelays, s.postRelays
 }
 
-func newRelayStack(self string, home network.Relay) (*relayStack, error) {
+func newRelayStack(self string, home network.Relay, faults *relayFaults) (*relayStack, error) {
 	view := network.NewNetworkView()
 	view.SetTransportUsable(network.TransportWSS, true)
 	view.PinRelay(home)
@@ -145,7 +151,11 @@ func newRelayStack(self string, home network.Relay) (*relayStack, error) {
 
 	follows := social.NewFollowGraph()
 	conn := network.NewConnectionManager(network.NewRendezvous(view, self, follows), view)
-	conn.RegisterDialer(&network.WSSDialer{})
+	dialer := network.Dialer(&network.WSSDialer{})
+	if faults != nil {
+		dialer = &relayFaultDialer{inner: dialer, faults: faults, from: faults.hubIndex(home.ID)}
+	}
+	conn.RegisterDialer(dialer)
 
 	queue := network.NewDeliveryQueue(conn)
 	if err := queue.Start(); err != nil {
@@ -212,7 +222,7 @@ func withRelayType(r network.Relay, t network.RelayType) network.Relay {
 // does, and teardown precedes re-stand so two live pumps never share the
 // dedup map. Every relay here is an in-process loopback hub, so a rebuild
 // costs milliseconds and the sim rebuilds per signal where the app debounces.
-func startSimPump(eng *engine.Engine, stack *relayStack, followMod *follow.Follow, self string) (ingest *simIngest, stop func()) {
+func startSimPump(eng *engine.Engine, stack *relayStack, followMod *follow.Follow, relayMod *v3relay.Relay, self string) (ingest *simIngest, stop func()) {
 	var postKinds, otherKinds []int
 	for _, k := range eng.SubscriptionFilters() {
 		switch k {
@@ -298,6 +308,13 @@ func startSimPump(eng *engine.Engine, stack *relayStack, followMod *follow.Follo
 	}
 	replan()
 	unhook := followMod.OnFollowsChanged(replan)
+	unhookPins := func() {}
+	if relayMod != nil {
+		// relay.add/remove changes both the standing read plan and the
+		// author's write set. World registers rendezvous.RelayListChanged
+		// first, so this listener always plans against the fresh self list.
+		unhookPins = relayMod.OnPinsChanged(replan)
+	}
 	// ADR 0036's second trigger, hooked here as well as in the app: a
 	// followed author's kind:10002 arriving after the last follow change
 	// grows the graph's hub set with no follow-set event at all, and
@@ -312,6 +329,7 @@ func startSimPump(eng *engine.Engine, stack *relayStack, followMod *follow.Follo
 	return ingest, func() {
 		once.Do(func() {
 			unhook()
+			unhookPins()
 			unhookConvergence()
 			replanMu.Lock()
 			defer replanMu.Unlock()

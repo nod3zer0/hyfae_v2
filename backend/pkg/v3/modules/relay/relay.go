@@ -30,6 +30,7 @@ import (
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network/repobridge"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 )
 
@@ -49,6 +50,12 @@ type Relay struct {
 	view   *network.NetworkView
 	conn   *network.ConnectionManager
 	relays repository.RelayRepository
+
+	// redeliverer re-seeds a newly added outbox with this node's own
+	// recent signed history. migrationMu serializes Redeliver's cooldown
+	// ledger when several relay.add calls finish together.
+	redeliverer *network.Redeliverer
+	migrationMu sync.Mutex
 
 	// pinsMu guards pinsListeners; firePinsChanged runs callbacks without
 	// holding it (a re-subscribing host may itself call back into the view).
@@ -140,6 +147,16 @@ func (r *Relay) Provision(ctx module.Context) error {
 	}
 	r.view = host.View()
 	r.conn = host.Conn()
+	r.redeliverer = nil
+	if ctx.Store != nil && ctx.Identity != nil {
+		// Adding a write relay is a migration, not just a subscription
+		// change: without this copy, replacing the old outbox would make
+		// recent pre-migration posts disappear from the new topology even
+		// though the author still holds their signed bytes locally.
+		r.redeliverer = network.NewRedeliverer(
+			r.conn, repobridge.New(ctx.Store), ctx.Identity.Pubkey(), nil,
+		)
+	}
 
 	if ctx.Store != nil {
 		r.relays = ctx.Store.Relay()
@@ -608,6 +625,19 @@ func (r *Relay) handleAdd(ctx context.Context, req AddRequest) (AddResponse, err
 	// host) and nothing in this response depends on it having completed —
 	// the pin itself is already durable and connected above.
 	go r.firePinsChanged()
+	if r.redeliverer != nil && rt != network.RelayInbox {
+		// Fulfill is targeted at the new relay only. It preserves the
+		// original signed events and does not fan history out to unrelated
+		// hubs. Failure leaves the durable pin intact; the canary/redelivery
+		// path can retry later, exactly like the initial connect policy.
+		go func() {
+			r.migrationMu.Lock()
+			defer r.migrationMu.Unlock()
+			if err := r.redeliverer.Redeliver(url); err != nil {
+				log.Printf("relay: migrate own history to %s: %v", url, err)
+			}
+		}()
+	}
 	return AddResponse{OK: true}, nil
 }
 

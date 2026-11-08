@@ -11,6 +11,17 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+const (
+	ClockRealTime = "real"
+	ClockVirtual  = "virtual"
+)
+
+// ExperimentControls changes only the named mechanism during replay.
+// Pointer fields distinguish "no override" from an explicit false.
+type ExperimentControls struct {
+	ModerationEffects *bool `yaml:"moderationEffects,omitempty" json:"moderationEffects,omitempty"`
+}
+
 // Config is one run's whole definition: the personas, the scenario
 // beats, the pacing. It is the file the user edits between runs; the
 // harness itself is code. YAML or JSON (detected by extension).
@@ -76,7 +87,18 @@ type Config struct {
 	// default, a mock server in tests.
 	LLM *LLMRunConfig `yaml:"llm,omitempty" json:"llm,omitempty"`
 
-	// Topics is the contested-topic registry: the scenario's opinion
+	// Clock selects wall-clock soak scheduling (real, the default) or
+	// sequential turn-clocked experiments (virtual). Replay always uses
+	// virtual time for scenario beats and scheduling.
+	Clock string `yaml:"clock,omitempty" json:"clock,omitempty"`
+
+	// ReplayFrom points at a trace.json (or directory containing one).
+	// The trace supplies cast, identities, beats and final dispatch actions;
+	// this file supplies only experimental overrides such as controls/net.
+	ReplayFrom string `yaml:"replayFrom,omitempty" json:"replayFrom,omitempty"`
+
+	// Controls vary the system under an otherwise identical replay.
+	Controls ExperimentControls `yaml:"controls,omitempty" json:"controls,omitempty"`
 	// axis. Beat posts carry a topic+stance; the morning report's
 	// perspective-retention metric keys on these.
 	Topics []Topic `yaml:"topics,omitempty" json:"topics,omitempty"`
@@ -197,6 +219,11 @@ type PersonaConfig struct {
 	// scheduled turn, before the persona falls back to idle. LLM
 	// personas (ticket 02) leave it empty.
 	Script []ScriptedAction `yaml:"script,omitempty" json:"script,omitempty"`
+
+	// PostEveryTurns guarantees a top-level post after this many TURNS OF
+	// THIS PERSONA, not global turns. Zero leaves posting unforced. This
+	// makes standardized workload cadence independent of cast size.
+	PostEveryTurns int `yaml:"postEveryTurns,omitempty" json:"postEveryTurns,omitempty"`
 }
 
 // ScriptedAction is one deterministic turn: an op call, exactly the
@@ -266,6 +293,13 @@ type Beat struct {
 	// At is when the beat fires, offset from run start.
 	At time.Duration `yaml:"at" json:"at"`
 
+	// AtTurn optionally fixes this beat to a global turn boundary. It is
+	// preferred for virtual-time experiments and replayed scenarios.
+	AtTurn *int64 `yaml:"atTurn,omitempty" json:"atTurn,omitempty"`
+
+	// Fault injects a deterministic relay-network condition at this beat.
+	Fault *RelayCommand `yaml:"fault,omitempty" json:"fault,omitempty"`
+
 	// Post, when set, makes the beat publish a post as the named
 	// persona. The ContestedTopic/Stance/ClaimID fields ride as
 	// scenario metadata on the beat's event-log entry, not on the
@@ -332,8 +366,8 @@ func LoadConfig(path string) (*Config, error) {
 
 // Validate checks the config's cross-references.
 func (c *Config) Validate() error {
-	if len(c.Personas) == 0 {
-		return fmt.Errorf("hyfsim: config has no personas")
+	if len(c.Personas) == 0 && c.ReplayFrom == "" {
+		return fmt.Errorf("hyfsim: config no personas")
 	}
 	seen := map[string]bool{}
 	for i := range c.Personas {
@@ -349,7 +383,10 @@ func (c *Config) Validate() error {
 		}
 		seen[p.Name] = true
 		if p.ActivityRate < 0 {
-			return fmt.Errorf("hyfsim: persona %q has negative activityRate", p.Name)
+			return fmt.Errorf("hyfsim: persona %q negative activityRate", p.Name)
+		}
+		if p.PostEveryTurns < 0 {
+			return fmt.Errorf("hyfsim: persona %q negative postEveryTurns", p.Name)
 		}
 	}
 	topicIDs := map[string]bool{}
@@ -409,12 +446,31 @@ func (c *Config) Validate() error {
 	reg := c.beatRegistries()
 	beatIDs := map[string]bool{}
 	for _, b := range c.Beats {
+		if b.Fault != nil && c.relayMode() == false {
+			return fmt.Errorf("hyfsim: beat %q injects relay fault without net: relay", b.ID)
+		}
 		if err := reg.validateBeat(b, beatIDs); err != nil {
 			return err
 		}
 	}
 	if err := checkDuration("duration", c.Duration); err != nil {
 		return err
+	}
+	switch c.Clock {
+	case "", ClockRealTime, ClockVirtual:
+	default:
+		return fmt.Errorf("hyfsim: clock %q is not one of real, virtual", c.Clock)
+	}
+	if c.ReplayFrom != "" && c.Clock != "" && c.Clock != ClockVirtual {
+		return fmt.Errorf("hyfsim: replay always uses virtual clock, got %q", c.Clock)
+	}
+	if c.Clock == ClockVirtual && c.ReplayFrom == "" {
+		if c.MaxTurns <= 0 {
+			return fmt.Errorf("hyfsim: fresh virtual runs require maxTurns")
+		}
+		if c.Duration > 0 {
+			return fmt.Errorf("hyfsim: virtual runs terminate by maxTurns, not wall-clock duration")
+		}
 	}
 	switch c.Net {
 	case "", "fake", "relay":
@@ -491,8 +547,18 @@ func (reg beatRegistries) validateBeat(b Beat, beatIDs map[string]bool) error {
 	// A beat must do exactly one thing — the driver marks it fired
 	// by ID, so a beat that both activates and posts would silently
 	// drop the post, and a beat that does neither is a no-op.
-	if (b.Post != nil) == (b.ActivatePersona != "") {
-		return fmt.Errorf("hyfsim: beat %q must set exactly one of post, activatePersona", b.ID)
+	actions := 0
+	if b.Post != nil {
+		actions++
+	}
+	if b.ActivatePersona != "" {
+		actions++
+	}
+	if b.Fault != nil {
+		actions++
+	}
+	if actions != 1 {
+		return fmt.Errorf("hyfsim: beat %q must set exactly one post, activatePersona, or fault", b.ID)
 	}
 	if b.Post != nil {
 		if !reg.personas[b.Post.Author] {
@@ -512,6 +578,9 @@ func (reg beatRegistries) validateBeat(b Beat, beatIDs map[string]bool) error {
 	}
 	if b.ActivatePersona != "" && !reg.personas[b.ActivatePersona] {
 		return fmt.Errorf("hyfsim: beat %q activates unknown persona %q", b.ID, b.ActivatePersona)
+	}
+	if b.AtTurn != nil && *b.AtTurn < 0 {
+		return fmt.Errorf("hyfsim: beat %q has negative atTurn", b.ID)
 	}
 	return checkDuration("beat "+b.ID+" at", b.At)
 }

@@ -18,18 +18,22 @@ import (
 // the same post every single turn. Everything here reshapes advisory
 // model output BEFORE dispatch — the engine contract is untouched.
 
-// mustPost reports whether p owes the run a post this turn: forcing is
-// on (Config.ForcePostEvery), p is a brain persona (scripts stay
-// deterministic), and p has gone that many total turns without a
-// post.create. The counter is harness-local; after a resume it restarts
-// from zero, which forces the first post-post-resume turn of every
-// persona — imprecise but harmless, and cheaper than persisting a third
-// map into the checkpoint.
+// mustPost reports whether p owes the workload a top-level post.
+// postEveryTurns is relative to that persona's own turns and therefore
+// independent of cast size. The older global forcePostEvery setting remains
+// available for legacy workload configs, but replay bypasses forcing.
 func (d *Driver) mustPost(p *Persona) bool {
-	if d.cfg.ForcePostEvery <= 0 || d.brain == nil {
+	pc := d.cfg.Persona(p.Name)
+	if pc == nil || d.brain == nil || len(pc.Script) > 0 {
 		return false
 	}
-	if pc := d.cfg.Persona(p.Name); pc != nil && len(pc.Script) > 0 {
+	if pc.PostEveryTurns > 0 {
+		done := d.personaTurnsDone(p.Name)
+		d.forcingMu.Lock()
+		defer d.forcingMu.Unlock()
+		return done-d.lastPostPersona[p.Name] >= pc.PostEveryTurns
+	}
+	if d.cfg.ForcePostEvery <= 0 {
 		return false
 	}
 	d.forcingMu.Lock()
@@ -1050,11 +1054,13 @@ func (d *Driver) noteReposted(p *Persona, req json.RawMessage) {
 	d.reposted[p.Name+"\x00"+key] = true
 }
 
-// notePosted arms the force-post clock.
+// notePosted arms both compatible global and person-relative post clocks.
 func (d *Driver) notePosted(name string, turn int64) {
+	done := d.personaTurnsDone(name)
 	d.forcingMu.Lock()
 	defer d.forcingMu.Unlock()
 	d.lastPost[name] = turn
+	d.lastPostPersona[name] = done
 }
 
 // dropRequestField removes one field from a JSON-object request,

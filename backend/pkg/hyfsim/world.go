@@ -227,7 +227,7 @@ func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork
 	follows := social.NewFollowGraph()
 	if fabric != nil {
 		home = fabric.homeFor(cfg, name, idx)
-		stack, err = newRelayStack(id.Signer.Pubkey(), home)
+		stack, err = newRelayStack(id.Signer.Pubkey(), home, fabric.faults)
 		if err != nil {
 			store.Close()
 			return nil, fmt.Errorf("hyfsim: persona %s: relay stack: %w", name, err)
@@ -280,6 +280,7 @@ func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork
 	// (prebuild, hand the registry entry's New the same pointer).
 	// Fake mode keeps the stock registry instance: nothing hooks it.
 	var followMod *follow.Follow
+	var relayMod *v3relay.Relay
 	// The rendezvous instance is prebuilt for every relay-fabric persona
 	// (the same override pattern follow uses): its relay-list publish leg counts
 	// through a recorder the catchup installs below, matching the FFI root's
@@ -292,6 +293,11 @@ func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork
 		fInfo := modules["follow"]
 		fInfo.New = func() module.Module { return followMod }
 		modules["follow"] = fInfo
+
+		relayMod = &v3relay.Relay{}
+		relayInfo := modules["relay"]
+		relayInfo.New = func() module.Module { return relayMod }
+		modules["relay"] = relayInfo
 
 		rendezvousMod = &rendezvous.Rendezvous{}
 		rInfo := modules["rendezvous"]
@@ -365,10 +371,14 @@ func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork
 	var stopNet func()
 	var catchup *simCatchup
 	if stack != nil {
-		ingest, pumpStop := startSimPump(eng, stack, followMod, id.Signer.Pubkey())
+		// Match the FFI listener order: refresh self's advertised outbox
+		// before the pump replans, or relay.remove re-adds the removed hub.
+		unhookOwnRelayList := relayMod.OnPinsChanged(rendezvousMod.RelayListChanged)
+		ingest, pumpStop := startSimPump(eng, stack, followMod, relayMod, id.Signer.Pubkey())
 		if !cfg.NoBackfill {
 			catchup, err = standSimCatchup(ingest, stack, store, id.Signer.Pubkey(), id.Signer, cfg, netState)
 			if err != nil {
+				unhookOwnRelayList()
 				pumpStop()
 				stack.stop()
 				_ = eng.Shutdown(context.Background())
@@ -390,6 +400,7 @@ func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork
 			if catchup != nil {
 				catchup.stop()
 			}
+			unhookOwnRelayList()
 			pumpStop()
 			stack.stop()
 		}
