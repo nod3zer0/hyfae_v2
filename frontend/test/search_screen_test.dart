@@ -170,9 +170,13 @@ void main() {
       expect(find.text('Refresh local results'), findsOneWidget);
 
       final SharedPreferences prefs = await SharedPreferences.getInstance();
-      expect(prefs.getBool('network_ask_consent_given'), isTrue);
+      expect(
+        prefs.containsKey('network_ask_consent_given'),
+        isFalse,
+        reason: 'session consent never writes the retired persisted grant',
+      );
 
-      // The stored affirmative answer applies to subsequent actions too.
+      // This session's action-scoped affirmative applies to the next tap.
       await tester.tap(find.text('Ask the network'));
       await tester.pumpAndSettle(const Duration(seconds: 1));
       expect(find.text('Send this public request?'), findsNothing);

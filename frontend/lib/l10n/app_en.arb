@@ -2028,13 +2028,45 @@
   "@profileNoPostsFromNode": {
     "description": "Empty state of another author's posts on their profile."
   },
-  "profileAskNetwork": "Ask network",
-  "@profileAskNetwork": {
-    "description": "Button shown under an empty other-author profile (relays-as-trackers ticket 21): fires Backfill.RequestProfile, the two-phase want-list path, so peers can answer even if this node's relays hold nothing."
+  "networkLoadOlderPosts": "Load older posts",
+  "@networkLoadOlderPosts": {
+    "description": "Explicit optional Shelf action. Reveals held older pages and requests matching network history without removing the current posts."
   },
-  "profileAskingNetwork": "Asking the network for more…",
-  "@profileAskingNetwork": {
-    "description": "Loading state shown after tapping profileAskNetwork, while the on-demand RequestProfile ask is still outstanding (ticket 21)."
+  "networkAskingOlderPosts": "Asking for older posts",
+  "@networkAskingOlderPosts": {
+    "description": "The Shelf request was accepted locally; it does not mean a peer responded."
+  },
+  "networkShelfArrived": "New matching posts arrived",
+  "@networkShelfArrived": {
+    "description": "Readiness signal for newly stored posts matching the explicit Shelf query."
+  },
+  "networkAskFailed": "Network request could not be started. Try again.",
+  "@networkAskFailed": {
+    "description": "An explicit network request command failed; previously held content remains visible."
+  },
+  "networkAskRetry": "Try again",
+  "@networkAskRetry": {
+    "description": "Retry action after a failed request or a bounded wait with no matching arrival."
+  },
+  "networkNoResultYet": "Nothing new arrived from the network yet; try again later",
+  "@networkNoResultYet": {
+    "description": "The bounded local content wait ended with no newly stored match; it does not prove remote exhaustion."
+  },
+  "networkLoadNewerReplies": "Load newer replies",
+  "@networkLoadNewerReplies": {
+    "description": "Optional request for later content in the current root thread; preserves the entire held thread."
+  },
+  "networkAskingNewerReplies": "Asking for newer replies",
+  "@networkAskingNewerReplies": {
+    "description": "The thread request was accepted locally; it does not mean a peer responded."
+  },
+  "networkRepliesStillRunning": "The earlier network request is still running; no new request was sent",
+  "@networkRepliesStillRunning": {
+    "description": "The explicit retry rejoined an outstanding backend query after its visible wait settled; no additional want was issued."
+  },
+  "networkRepliesArrived": "New matching replies arrived",
+  "@networkRepliesArrived": {
+    "description": "Readiness signal for newly stored replies matching the explicit root-thread query."
   },
   "profileMessageTooltip": "Message",
   "@profileMessageTooltip": {
@@ -4171,6 +4203,19 @@
   "notificationsRepliesReady": "new replies are ready",
   "@notificationsRepliesReady": {
     "description": "Title of a content.requestReady notification row, replies kind: an on-demand RequestReplies ask (the 'ask network' button on an exhausted thread) has turned up new replies (relays-as-trackers ticket 21)."
+  },
+  "notificationsShelfReady": "new Shelf posts are ready",
+  "@notificationsShelfReady": {
+    "description": "Title of a content.requestReady notification for newly held posts matching an explicit author Shelf request."
+  },
+  "notificationsReadyQuery": "Request {queryId}",
+  "@notificationsReadyQuery": {
+    "description": "Exact query correlation label on a content.requestReady notification row.",
+    "placeholders": {
+      "queryId": {
+        "type": "String"
+      }
+    }
   },
   "compassDragHint": "Drag the dot to where this post sits for you, then release to submit.",
   "@compassDragHint": {

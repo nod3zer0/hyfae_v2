@@ -17,6 +17,7 @@ import '../../shared/widgets/network_ask_consent.dart';
 import '../../shared/widgets/tag_chip.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../../shared/engine/engine_helper.dart';
+import '../../shared/providers/backfill_status_provider.dart';
 import '../../shared/providers/blocked_tags_provider.dart';
 import '../../shared/providers/tag_counts_provider.dart';
 import '../../shared/engine_provider.dart';
@@ -26,6 +27,7 @@ import '../settings/hidden_content_log_screen.dart';
 import 'widgets/friend_split_badge.dart';
 import 'widgets/tag_repair_sheet.dart';
 import 'widgets/twitter_post_card.dart';
+import 'twitter_feed_provider.dart';
 
 /// How far (in nesting levels) reply indentation grows visually before it's capped —
 /// deep threads stay readable instead of marching off-screen. Purely cosmetic; the
@@ -62,10 +64,9 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
   List<Post> _replies = [];
   List<dynamic> _tagRepairs = [];
   bool _loading = true;
-  // _networkPending mirrors comment.list's `pending` field (relays-as-
-  // trackers ticket 21): true while an on-demand RequestReplies ask —
-  // the "ask network" button's own fire — is outstanding.
-  bool _networkPending = false;
+  ShelfAskPhase _retrievalPhase = ShelfAskPhase.idle;
+  String? _retrievalQueryId;
+  bool _askStarting = false;
   bool _showIntent = false;
   double _intentX = 0.0;
   double _intentY = 0.0;
@@ -86,6 +87,10 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
   @override
   void initState() {
     super.initState();
+    ref.listenManual<Map<String, BackfillQueryStatus>>(
+      backfillStatusProvider,
+      (_, next) => _observeRequestStatus(next),
+    );
     _fetchPostAndReplies();
     if (widget.autoFocusReply) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -95,10 +100,114 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
   }
 
   Future<void> _askNetwork() async {
-    // Approval must precede _fetchPostAndReplies: that method changes loading
-    // and error state immediately, which a refused request must not disturb.
-    if (!await confirmNetworkAsk(context, ref) || !mounted) return;
-    await _fetchPostAndReplies(askNetwork: true);
+    // Suppress duplicate taps before awaiting an identity and dialog.
+    if (_askStarting || _retrievalPhase == ShelfAskPhase.waiting) return;
+    _askStarting = true;
+    try {
+      // Approval must precede _fetchPostAndReplies: that method changes loading
+      // and error state immediately, which a refused request must not disturb.
+      if (!await confirmNetworkAsk(
+            context,
+            ref,
+            action: NetworkAskAction.comments,
+          ) ||
+          !mounted) {
+        return;
+      }
+      await _fetchPostAndReplies(askNetwork: true);
+    } finally {
+      _askStarting = false;
+    }
+  }
+
+  void _observeRequestStatus(Map<String, BackfillQueryStatus> statuses) {
+    final queryId = _retrievalQueryId;
+    final observing =
+        _retrievalPhase == ShelfAskPhase.waiting ||
+        _retrievalPhase == ShelfAskPhase.coalesced;
+    if (queryId == null || !observing) return;
+    final status = statuses[queryId];
+    if (status?.state == BackfillState.completed) {
+      _retrievalQueryId = null;
+      _retrievalPhase = ShelfAskPhase.arrived;
+      if (mounted) setState(() {});
+      unawaited(_fetchPostAndReplies());
+    } else if (_retrievalPhase == ShelfAskPhase.waiting &&
+        (status?.state == BackfillState.settled ||
+            status?.state == BackfillState.timeout)) {
+      _retrievalQueryId = null;
+      _retrievalPhase = ShelfAskPhase.noResult;
+      if (mounted) setState(() {});
+    }
+  }
+
+  void _rejoinRequest(String queryId, {required bool askIssued}) {
+    _retrievalQueryId = queryId;
+    _retrievalPhase = ShelfAskPhase.waiting;
+    final status = ref.read(backfillStatusProvider)[queryId];
+    if (status == null) {
+      if (askIssued) {
+        ref.read(backfillStatusProvider.notifier).markStarted(queryId);
+      } else {
+        _retrievalPhase = ShelfAskPhase.coalesced;
+      }
+    } else if (status.state == BackfillState.completed) {
+      _retrievalQueryId = null;
+      _retrievalPhase = ShelfAskPhase.arrived;
+    } else if (status.state == BackfillState.settled ||
+        status.state == BackfillState.timeout) {
+      if (askIssued) {
+        _retrievalQueryId = null;
+        _retrievalPhase = ShelfAskPhase.noResult;
+      } else {
+        // The visible 30-second wait ended, but the backend can retain the
+        // original want for much longer. Keep observing its exact query ID
+        // without restarting the timer or claiming another want was issued.
+        _retrievalPhase = ShelfAskPhase.coalesced;
+      }
+    }
+  }
+
+  Widget _retrievalControls(AppLocalizations l10n) {
+    final message = switch (_retrievalPhase) {
+      ShelfAskPhase.waiting => l10n.networkAskingNewerReplies,
+      ShelfAskPhase.coalesced => l10n.networkRepliesStillRunning,
+      ShelfAskPhase.arrived => l10n.networkRepliesArrived,
+      ShelfAskPhase.noResult => l10n.networkNoResultYet,
+      ShelfAskPhase.failed => l10n.networkAskFailed,
+      ShelfAskPhase.idle => null,
+    };
+    final waiting = _retrievalPhase == ShelfAskPhase.waiting;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        if (message != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Text(
+              message,
+              style: HyfaeText.bodySmall.copyWith(
+                color: HyfaeTokens.textSecondary,
+              ),
+            ),
+          ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            key: const ValueKey<String>('thread-load-more'),
+            style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+            onPressed: waiting || _askStarting ? null : _askNetwork,
+            icon: const Icon(Icons.expand_more, size: 18),
+            label: Text(
+              _retrievalPhase == ShelfAskPhase.failed ||
+                      _retrievalPhase == ShelfAskPhase.noResult
+                  ? l10n.networkAskRetry
+                  : l10n.networkLoadNewerReplies,
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   /// post.get for the root, comment.list for the thread's replies
@@ -107,8 +216,11 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
   /// comment.list returns bare network.Notes.
   Future<void> _fetchPostAndReplies({bool askNetwork = false}) async {
     setState(() {
-      _loading = true;
+      _loading = _rootPost == null && _replies.isEmpty;
       _error = null;
+      if (askNetwork) {
+        _retrievalPhase = ShelfAskPhase.waiting;
+      }
     });
 
     try {
@@ -161,7 +273,21 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
         if (repairsPayload['disputes'] != null) {
           _tagRepairs = repairsPayload['disputes'] as List<dynamic>;
         }
-        _networkPending = repliesPayload['pending'] as bool? ?? false;
+        if (repliesPayload['pending'] == true) {
+          final queryId = repliesPayload['queryId']?.toString() ?? '';
+          if (queryId.isEmpty) {
+            _retrievalQueryId = null;
+            _retrievalPhase = ShelfAskPhase.failed;
+          } else {
+            _rejoinRequest(
+              queryId,
+              askIssued: repliesPayload['askIssued'] == true,
+            );
+          }
+        } else if (askNetwork) {
+          _retrievalQueryId = null;
+          _retrievalPhase = ShelfAskPhase.failed;
+        }
         _loading = false;
       });
       // Author name/avatar backfill (kind-0-profiles ticket 03): the
@@ -193,7 +319,12 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
         return;
       }
       setState(() {
-        _error = e;
+        if (askNetwork) {
+          _retrievalQueryId = null;
+          _retrievalPhase = ShelfAskPhase.failed;
+        } else {
+          _error = e;
+        }
         _loading = false;
       });
     }
@@ -729,46 +860,29 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
             const Divider(height: 1),
           ],
           Expanded(
-            child: _loading
+            child: _loading && _replies.isEmpty
                 ? const Center(
                     child: CircularProgressIndicator(color: HyfaeColors.accent),
                   )
-                : _replies.isEmpty
-                ? Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        Text(
-                          l10n.threadNoReplies,
-                          style: const TextStyle(color: HyfaeColors.textDim),
-                        ),
-                        const SizedBox(height: 12),
-                        // The "ask network" affordance (relays-as-
-                        // trackers ticket 21): user-initiated, not an
-                        // automatic ask on every open — the worst-case
-                        // "relays lost it, ask peers" recovery path for
-                        // a thread this node's own relays hold nothing
-                        // for.
-                        if (_networkPending)
-                          Text(
-                            l10n.threadAskingNetwork,
-                            style: const TextStyle(
-                              color: HyfaeColors.textDim,
-                              fontSize: 12,
-                            ),
-                          )
-                        else
-                          TextButton.icon(
-                            onPressed: _askNetwork,
-                            icon: const Icon(Icons.wifi_find, size: 16),
-                            label: Text(l10n.threadAskNetwork),
-                          ),
-                      ],
-                    ),
-                  )
                 : ListView(
                     padding: const EdgeInsets.symmetric(vertical: 4),
-                    children: _buildReplyTree(widget.postId, childrenOf, 1),
+                    children: <Widget>[
+                      if (_replies.isEmpty)
+                        Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Text(
+                              l10n.threadNoReplies,
+                              style: const TextStyle(
+                                color: HyfaeColors.textDim,
+                              ),
+                            ),
+                          ),
+                        )
+                      else
+                        ..._buildReplyTree(widget.postId, childrenOf, 1),
+                      _retrievalControls(l10n),
+                    ],
                   ),
           ),
 

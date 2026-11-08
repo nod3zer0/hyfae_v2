@@ -552,7 +552,14 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   Future<void> _askNetwork() async {
     final String query = _textController.text.trim();
     if (query.isEmpty) return;
-    if (!await confirmNetworkAsk(context, ref) || !mounted) return;
+    if (!await confirmNetworkAsk(
+          context,
+          ref,
+          action: NetworkAskAction.search,
+        ) ||
+        !mounted) {
+      return;
+    }
     final bool sent = await ref.read(searchProvider.notifier).askNetwork(query);
     if (!sent || !mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(

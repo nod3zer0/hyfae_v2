@@ -331,12 +331,23 @@ func InitEngine(configJSON string) error {
 			Payload: map[string]any{"kind": "profile", "target": pubkey, "requestedAt": requestedAt},
 		})
 	})
-	netBackfill.SetRepliesReadyNotifier(func(parentID string, requestedAt time.Time) {
+	netBackfill.SetShelfReadyNotifierWithScope(func(queryID, author, tag string, requestedAt time.Time) {
+		_ = requestReadyNotifier.Notify(context.Background(), module.Notification{
+			Module: "network",
+			Type:   "content.requestReady",
+			For:    id.Signer.Pubkey(),
+			Payload: map[string]any{
+				"kind": "shelf", "target": author, "tag": tag,
+				"queryId": queryID, "requestedAt": requestedAt,
+			},
+		})
+	})
+	netBackfill.SetRepliesReadyNotifierWithQuery(func(queryID, parentID string, requestedAt time.Time) {
 		_ = requestReadyNotifier.Notify(context.Background(), module.Notification{
 			Module:  "network",
 			Type:    "content.requestReady",
 			For:     id.Signer.Pubkey(),
-			Payload: map[string]any{"kind": "replies", "target": parentID, "requestedAt": requestedAt},
+			Payload: map[string]any{"kind": "replies", "target": parentID, "queryId": queryID, "requestedAt": requestedAt},
 		})
 	})
 

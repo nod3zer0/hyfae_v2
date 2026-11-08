@@ -8,18 +8,11 @@ import '../../src/core/contracts/backend_contracts.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../../src/core/ffi/hyfae_engine.dart';
 
-/// Mirrors the Go core's backfill_status state machine (pkg/rendezvous/wantlist.go):
-/// started -> receiving (zero or more times, as matching events/refs arrive) ->
-/// completed, or timeout if nothing arrives within the backend's deterministic window.
-///
-/// Gap (ticket 24): no v3 code emits a `rendezvous`/`backfill_status` push yet —
-/// `wantlist.broadcast` publishes the want-list and returns a queryId/handle,
-/// but the receiving/completed/timeout transitions need the engine's push
-/// delivery (ticket 32). Until then, markStarted rows age into [BackfillState.settled]
-/// after [BackfillStatusNotifier.markStarted]'s window: the fetch continues in
-/// the background (the want-list is on the wire), but the bar stops promising
-/// a visible transition that no push will ever deliver. A future push emitter
-/// overwrites the row unchanged — the same key, the same states.
+/// Mirrors the legacy backfill_status state machine. Explicit v3 Shelf and
+/// reply requests instead emit network/content.requestReady once matching
+/// content is newly stored. That event is exact arrival evidence; settling a
+/// local 30-second timer only ends the visible bounded wait. Neither local
+/// pagination nor local command acceptance is treated as a network response.
 enum BackfillState { started, receiving, completed, timeout, settled }
 
 class BackfillQueryStatus {
@@ -42,10 +35,11 @@ class BackfillQueryStatus {
 /// a specific query it triggered.
 final backfillStatusProvider =
     NotifierProvider<BackfillStatusNotifier, Map<String, BackfillQueryStatus>>(
-  BackfillStatusNotifier.new,
-);
+      BackfillStatusNotifier.new,
+    );
 
-class BackfillStatusNotifier extends Notifier<Map<String, BackfillQueryStatus>> {
+class BackfillStatusNotifier
+    extends Notifier<Map<String, BackfillQueryStatus>> {
   StreamSubscription<EngineEvent>? _subscription;
 
   /// The settle timers markStarted schedules, by query id — cancelled
@@ -53,12 +47,9 @@ class BackfillStatusNotifier extends Notifier<Map<String, BackfillQueryStatus>> 
   /// never leaks a pending timer past the tree it belonged to.
   final Map<String, Timer> _settleTimers = <String, Timer>{};
 
-  /// How long a markStarted row stays in the querying state before it
-  /// degrades to settled. The v2 backend's own deterministic window was
-  /// shorter than this; v3 has no push at all yet, so the exact number
-  /// only needs to outlast a healthy fetch (peers answering within
-  /// seconds) while not leaving the user staring at a spinner that no
-  /// event will ever resolve.
+  /// How long a markStarted row stays in its querying state without a
+  /// content.requestReady event before it ends as retryable no-result UI.
+  /// This bounds screen state only; the open want and backend ingestion remain.
   static const Duration _settleWindow = Duration(seconds: 30);
 
   @override
@@ -75,9 +66,28 @@ class BackfillStatusNotifier extends Notifier<Map<String, BackfillQueryStatus>> 
   }
 
   void _onEvent(EngineEvent event) {
-    // The Go side emits this with the raw operation name (not a query/command
-    // result), matching the "push event" convention used elsewhere (e.g.
-    // twitter's event.new) rather than the request/response convention.
+    if (event.module == 'network' &&
+        event.operation == 'content.requestReady') {
+      final nested = event.payload['payload'];
+      final payload = nested is Map
+          ? nested.cast<String, Object?>()
+          : event.payload;
+      final queryId = payload['queryId']?.toString();
+      if (queryId == null || queryId.isEmpty) return;
+      _settleTimers.remove(queryId)?.cancel();
+      final updated = Map<String, BackfillQueryStatus>.from(state);
+      updated[queryId] = BackfillQueryStatus(
+        queryId: queryId,
+        state: BackfillState.completed,
+        // v3's readiness signal proves at least one new matching item, but
+        // does not pretend to know an exact arrival count it did not carry.
+        newItemsCount: 0,
+        hasMore: false,
+      );
+      state = updated;
+      return;
+    }
+    // Legacy generic want-list pushes retain their existing public contract.
     if (event.module != 'rendezvous' || event.operation != 'backfill_status') {
       return;
     }
@@ -109,7 +119,7 @@ class BackfillStatusNotifier extends Notifier<Map<String, BackfillQueryStatus>> 
           ((event.payload['new_items_count'] ?? event.payload['newItemsCount'])
                   as num?)
               ?.toInt() ??
-              0,
+          0,
       hasMore: (event.payload['has_more'] ?? event.payload['hasMore']) == true,
     );
     state = updated;
@@ -119,22 +129,14 @@ class BackfillStatusNotifier extends Notifier<Map<String, BackfillQueryStatus>> 
   /// map from growing unbounded across a long session of scrolling/searching.
   void clear(String queryId) {
     if (!state.containsKey(queryId)) return;
-    final updated = Map<String, BackfillQueryStatus>.from(state)..remove(queryId);
+    final updated = Map<String, BackfillQueryStatus>.from(state)
+      ..remove(queryId);
     state = updated;
   }
 
-  /// Registers a locally-launched query as started. No v3 code emits
-  /// the `rendezvous`/`backfill_status` push (the provider's own header
-  /// documents the gap), so without this the map stays empty forever
-  /// and the notification center's "fetching in progress" section
-  /// would report nothing even while a want-list is on the wire. The
-  /// queryId is the same key the backend's transitions would use, so
-  /// a future push emitter simply overwrites the row.
-  ///
-  /// Because no push will actually come, the row also schedules its own
-  /// degrade to [BackfillState.settled] after [_settleWindow] — the
-  /// fetch keeps running backend-side, but the bar stops promising a
-  /// transition that will never arrive.
+  /// Registers a locally-launched query as started until an exact-query
+  /// readiness event or the bounded no-result settlement. The query ID is
+  /// shared with both v3 readiness delivery and the legacy subscriber.
   void markStarted(String queryId) {
     final updated = Map<String, BackfillQueryStatus>.from(state);
     updated[queryId] = BackfillQueryStatus(
@@ -172,13 +174,22 @@ class WantlistBroadcaster {
 
   final HyfaeEngine engine;
 
-  Future<String> tagRange({required String tag, int since = 0, required int until}) async {
+  Future<String> tagRange({
+    required String tag,
+    int since = 0,
+    required int until,
+  }) async {
     final queryId = 'tag-range:$tag:$since:$until';
     await EngineHelper.sendCommand(
       engine: engine,
       module: BackendEndpoints.rendezvousModule,
       operation: BackendEndpoints.rendezvousWantlistBroadcast,
-      payload: {'type': 'tag-range', 'tag': tag, 'since': since, 'until': until},
+      payload: {
+        'type': 'tag-range',
+        'tag': tag,
+        'since': since,
+        'until': until,
+      },
     );
     return queryId;
   }

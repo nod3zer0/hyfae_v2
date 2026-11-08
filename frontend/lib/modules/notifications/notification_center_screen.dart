@@ -154,13 +154,9 @@ class _SectionHeader extends StatelessWidget {
   }
 }
 
-/// "Fetching in progress" — every wantlist query the frontend launched
-/// this session that has not resolved. Rows come from the backfill
-/// status map: locally-launched queries are marked started by their
-/// call sites (no v3 push emitter exists yet, the provider's header
-/// records the gap), and any future backend transitions overwrite the
-/// same key. Resolved queries (completed/timeout) show as their
-/// terminal state until dismissed.
+/// Recent explicit and legacy query rows, keyed by exact query identity.
+/// Stored-content readiness marks a scoped row completed. Settling a
+/// bounded local wait is never evidence that content arrived.
 class _FetchingSection extends ConsumerWidget {
   const _FetchingSection();
 
@@ -458,7 +454,9 @@ Object? _tapTarget(AppNotification n) {
     final String target = n.payload['target']?.toString() ?? '';
     if (target.isEmpty) return null;
     if (kind == 'replies') return target;
-    if (kind == 'profile') return _ProfileRequestRef(target);
+    if (kind == 'profile' || kind == 'shelf') {
+      return _ProfileRequestRef(target);
+    }
   }
   return null;
 }
@@ -523,12 +521,19 @@ _NotificationSpec _specFor(AppNotification n, AppLocalizations l10n) {
       // on-demand profile/thread backfill the reader explicitly
       // requested has landed.
       final kind = p['kind']?.toString() ?? '';
+      final queryId = p['queryId']?.toString() ?? '';
       return _NotificationSpec(
-        kind == 'profile' ? Icons.person_search : Icons.forum_outlined,
-        kind == 'profile'
+        kind == 'shelf'
+            ? Icons.history_edu_outlined
+            : kind == 'profile'
+            ? Icons.person_search
+            : Icons.forum_outlined,
+        kind == 'shelf'
+            ? l10n.notificationsShelfReady
+            : kind == 'profile'
             ? l10n.notificationsProfileReady
             : l10n.notificationsRepliesReady,
-        null,
+        queryId.isEmpty ? null : l10n.notificationsReadyQuery(queryId),
       );
     case 'impact.adopted':
       final count = (p['trustedAdopters'] as num?)?.toInt() ?? 0;

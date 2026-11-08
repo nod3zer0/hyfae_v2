@@ -13,35 +13,51 @@ import '../profile/profile_service.dart';
 import 'feed_page_size.dart';
 import 'hidden_feed_summary.dart';
 
+enum ShelfAskPhase { idle, waiting, coalesced, arrived, noResult, failed }
+
+class ShelfRetrievalState {
+  const ShelfRetrievalState({
+    this.phase = ShelfAskPhase.idle,
+    this.hasMore = false,
+    this.nextCursor,
+  });
+
+  final ShelfAskPhase phase;
+  final bool hasMore;
+  final Map<String, Object?>? nextCursor;
+}
+
 class TwitterFeedState {
   const TwitterFeedState({
     this.posts = const <Post>[],
     this.loading = false,
     this.networkPending = false,
     this.hidden = const HiddenFeedSummary(),
+    this.shelf = const ShelfRetrievalState(),
   });
 
   final List<Post> posts;
   final bool loading;
-  // networkPending mirrors post.feed's `pending` field (relays-as-
-  // trackers ticket 21): true while an on-demand RequestProfile ask —
-  // the "ask network" button's own fire — is outstanding. False (the
-  // default) for every feed that never sets askNetwork, which is every
-  // feed but AuthorPostsController's single-author one.
+  // Mirror of post.feed's locally accepted bounded wait. It says nothing
+  // about peer receipt, network response, or arrival; readiness has its own
+  // exact-query observer. False for ordinary feeds never asking explicitly.
   final bool networkPending;
   final HiddenFeedSummary hidden;
+  final ShelfRetrievalState shelf;
 
   TwitterFeedState copyWith({
     List<Post>? posts,
     bool? loading,
     bool? networkPending,
     HiddenFeedSummary? hidden,
+    ShelfRetrievalState? shelf,
   }) {
     return TwitterFeedState(
       posts: posts ?? this.posts,
       loading: loading ?? this.loading,
       networkPending: networkPending ?? this.networkPending,
       hidden: hidden ?? this.hidden,
+      shelf: shelf ?? this.shelf,
     );
   }
 }

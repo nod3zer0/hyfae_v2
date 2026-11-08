@@ -856,6 +856,33 @@ func TestBackfill_RequestRepliesFiresReadyNotifierOnceReplyCountRises(t *testing
 	assert.Equal(t, []string{"E"}, fired, "a resolved ask fires its notification exactly once")
 }
 
+// The exact root request's bounded wait observes new held replies itself;
+// a two-minute periodic sweep cannot satisfy the 30-second UI contract.
+func TestBackfill_RequestRepliesNotifiesWithinContentWait(t *testing.T) {
+	view := NewNetworkView()
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	store := NewNoteStore(8)
+	q := NewDeliveryQueueFunc(func(Note) error { return nil })
+	b := NewBackfill(mgr, store, store, contact("self"), q)
+	defer b.Stop()
+
+	store.Put(Note{ID: "held", Author: contact("alice"), ReplyTo: &NoteRef{ID: "root", Root: "root"}})
+	ready := make(chan string, 1)
+	b.SetRepliesReadyNotifierWithQuery(func(queryID, parentID string, _ time.Time) {
+		ready <- queryID + ":" + parentID
+	})
+	status := b.RequestReplies(Note{ID: "root", Kind: KindTextNote})
+	require.True(t, status.Pending)
+	store.Put(Note{ID: "new", Author: contact("bob"), ReplyTo: &NoteRef{ID: "root", Root: "root"}})
+
+	select {
+	case got := <-ready:
+		require.Equal(t, status.QueryID+":root", got)
+	case <-time.After(time.Second):
+		t.Fatal("new held reply did not resolve the root request without a sweep")
+	}
+}
+
 // TestBackfill_RequestRepliesPendingTimesOutSilently is the open-want
 // completion signal's negative case: a reply ask that never resolves
 // ages out via PendingTTL like every other on-demand request, and

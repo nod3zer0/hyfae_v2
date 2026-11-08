@@ -569,7 +569,14 @@ class _GhostNodeWidget extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return GestureDetector(
       onTap: () async {
-        if (!await confirmNetworkAsk(context, ref) || !context.mounted) return;
+        if (!await confirmNetworkAsk(
+              context,
+              ref,
+              action: NetworkAskAction.wiki,
+            ) ||
+            !context.mounted) {
+          return;
+        }
         // Kind 8818: a wiki revision is a custom non-replaceable kind
         // (ADR 0016), not the broadcaster's default 30818 — a want
         // for the base-article kind never matches a revision.

@@ -199,11 +199,12 @@ type ListRequest struct {
 // ListResponse carries the whole thread, oldest first.
 type ListResponse struct {
 	Comments []network.Note `json:"comments"`
-	// Pending is true while an on-demand ask for this thread's replies
-	// is outstanding (ticket 21) — the loading state for the ask-network
-	// button, true whether this call just started the ask or a previous
-	// one is still in flight.
-	Pending bool `json:"pending"`
+	// Pending is the bounded local content wait, not peer completion or an
+	// exhaustion claim. QueryID is shared with the actual root-reference want
+	// and its readiness notification. AskIssued is false for a coalesced ask.
+	Pending   bool   `json:"pending"`
+	QueryID   string `json:"queryId,omitempty"`
+	AskIssued bool   `json:"askIssued"`
 }
 
 func (c *Comment) Operations() []module.Operation {
@@ -380,16 +381,18 @@ func (c *Comment) handleList(ctx context.Context, req ListRequest) (ListResponse
 	// note/revision is resolved through resolveRoot so a wiki-rooted
 	// thread's RefEvents want carries the right Kind, the same lookup
 	// handleCreate already trusts for the identical reason.
-	var pending bool
+	var ask network.ShelfHistoryStatus
 	if c.backfill != nil {
 		if req.AskNetwork {
 			if root, err := c.resolveRoot(ctx, req.RootID); err == nil {
-				c.backfill.RequestReplies(root)
+				ask = c.backfill.RequestReplies(root)
 			}
+		} else {
+			ask = c.backfill.RepliesStatus(req.RootID)
 		}
-		pending = c.backfill.IsRepliesPending(req.RootID)
+		ask.Pending = c.backfill.IsRepliesPending(req.RootID)
 	}
-	return ListResponse{Comments: comments, Pending: pending}, nil
+	return ListResponse{Comments: comments, Pending: ask.Pending, QueryID: ask.QueryID, AskIssued: ask.Issued}, nil
 }
 
 // Subscriptions ingests kind:1111 comments this node's engine sees — its

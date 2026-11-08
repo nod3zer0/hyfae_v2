@@ -29,7 +29,6 @@ import '../twitter/twitter_friends_feed_provider.dart';
 import '../twitter/edition_display.dart';
 import '../twitter/widgets/twitter_post_card.dart';
 import '../twitter/twitter_post_screen.dart';
-import '../../shared/widgets/shelf_list.dart';
 import '../../shared/widgets/network_ask_consent.dart';
 
 /// The profile screen owns its [TabController] (not a
@@ -770,23 +769,6 @@ class _PostsTab extends ConsumerWidget {
           // expertise cloud's chip tap (sketch-gaps ticket 02) narrows
           // this list to one tag.
           _AuthorPostsSection(authorPubkey: authorPubkey),
-
-          // The shelf (shelf-mentions): the same author's posts but flat
-          // and filtered by one tag when set — story 2/3 on the profile
-          // surface.
-          if (identityState.value != null || authorPubkey != null)
-            ShelfList(
-              author:
-                  authorPubkey ??
-                  (identityState.value!['pubkey'] as String? ?? ''),
-              onOpenPost: (post) {
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => TwitterPostScreen(postId: post.id),
-                  ),
-                );
-              },
-            ),
 
           const SizedBox(height: 80), // FAB clearance
         ],
@@ -1669,43 +1651,9 @@ class _AuthorPostsSection extends ConsumerWidget {
                       fontSize: 12,
                     ),
                   ),
-                  // The "ask network" affordance (relays-as-trackers
-                  // ticket 21): own profile has nothing to ask the
-                  // network for (it's this device's own authorship), so
-                  // the button only appears for someone else's thin
-                  // profile — the worst-case "relays lost it, ask
-                  // peers" recovery path, user-initiated rather than an
-                  // automatic query on every open.
-                  if (authorPubkey != null && selectedTag == null) ...<Widget>[
-                    const SizedBox(height: 12),
-                    if (posts.networkPending)
-                      Text(
-                        l10n.profileAskingNetwork,
-                        style: const TextStyle(
-                          color: HyfaeColors.textDim,
-                          fontSize: 12,
-                        ),
-                      )
-                    else
-                      TextButton.icon(
-                        onPressed: () async {
-                          if (!await confirmNetworkAsk(context, ref) ||
-                              !context.mounted) {
-                            return;
-                          }
-                          await ref
-                              .read(
-                                authorPostsProvider((
-                                  author: authorPubkey,
-                                  tag: selectedTag,
-                                )).notifier,
-                              )
-                              .askNetwork();
-                        },
-                        icon: const Icon(Icons.wifi_find, size: 16),
-                        label: Text(l10n.profileAskNetwork),
-                      ),
-                  ],
+                  // The explicit initial or trailing network retrieval is
+                  // provided by _ShelfNetworkControls below, for both own and
+                  // other authors and with any active tag filter preserved.
                 ],
               ),
             ),
@@ -1725,7 +1673,94 @@ class _AuthorPostsSection extends ConsumerWidget {
                 ),
               ),
             ),
+        _ShelfNetworkControls(
+          authorPubkey: authorPubkey,
+          selectedTag: selectedTag,
+          posts: posts,
+        ),
       ],
+    );
+  }
+}
+
+class _ShelfNetworkControls extends ConsumerWidget {
+  const _ShelfNetworkControls({
+    required this.authorPubkey,
+    required this.selectedTag,
+    required this.posts,
+  });
+
+  final String? authorPubkey;
+  final String? selectedTag;
+  final TwitterFeedState posts;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (posts.loading) return const SizedBox.shrink();
+    final l10n = AppLocalizations.of(context);
+    final identity = ref.watch(identityProvider).value;
+    final signedInPubkey = identity?['pubkey'] as String?;
+    final waiting = posts.shelf.phase == ShelfAskPhase.waiting;
+    final canAct =
+        signedInPubkey?.isNotEmpty == true && (!waiting || posts.shelf.hasMore);
+    final message = switch (posts.shelf.phase) {
+      ShelfAskPhase.waiting => l10n.networkAskingOlderPosts,
+      // Only threads coalesce this way; a Shelf still exposes held pages while
+      // its original request remains open.
+      ShelfAskPhase.coalesced => null,
+      ShelfAskPhase.arrived => l10n.networkShelfArrived,
+      ShelfAskPhase.noResult => l10n.networkNoResultYet,
+      ShelfAskPhase.failed => l10n.networkAskFailed,
+      ShelfAskPhase.idle => null,
+    };
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          if (message != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(
+                message,
+                style: HyfaeText.bodySmall.copyWith(
+                  color: HyfaeTokens.textSecondary,
+                ),
+              ),
+            ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              onPressed: canAct
+                  ? () => ref
+                        .read(
+                          authorPostsProvider((
+                            author: authorPubkey,
+                            tag: selectedTag,
+                          )).notifier,
+                        )
+                        .loadMore(
+                          signedInPubkey: signedInPubkey!,
+                          confirm: () => confirmNetworkAsk(
+                            context,
+                            ref,
+                            action: NetworkAskAction.shelf,
+                          ),
+                        )
+                  : null,
+              icon: const Icon(Icons.expand_more, size: 18),
+              label: Text(
+                posts.shelf.phase == ShelfAskPhase.failed ||
+                        posts.shelf.phase == ShelfAskPhase.noResult
+                    ? l10n.networkAskRetry
+                    : l10n.networkLoadOlderPosts,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

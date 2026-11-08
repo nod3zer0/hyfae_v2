@@ -1,78 +1,112 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../l10n/generated/app_localizations.dart';
+import '../../src/core/identity/identity_provider.dart';
 import '../theme/app_theme.dart';
 
-/// Device-local authorization for explicit actions that publish a want-list.
+/// The independent kinds of explicit actions that publish a want-list.
+enum NetworkAskAction { shelf, comments, search, wiki }
+
+/// One in-memory grant, bound to both the signed-in identity and action type.
+@immutable
+class NetworkAskConsentGrant {
+  const NetworkAskConsentGrant({
+    required this.identityPubkey,
+    required this.action,
+  });
+
+  final String identityPubkey;
+  final NetworkAskAction action;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is NetworkAskConsentGrant &&
+          identityPubkey == other.identityPubkey &&
+          action == other.action;
+
+  @override
+  int get hashCode => Object.hash(identityPubkey, action);
+}
+
+/// Session-local authorization for explicit actions that publish a want-list.
 ///
-/// Null means the preference is still loading, not that the reader consented.
-/// Only an affirmative answer is persisted: cancelling publishes nothing and
-/// the next explicit action asks again rather than treating an earlier refusal
-/// as either consent or a permanent refusal.
+/// The state deliberately has no persistence or asynchronous load. A new app
+/// process starts empty, and the legacy network_ask_consent_given preference is
+/// never imported as consent. Cancelling stores no refusal or approval.
 final networkAskConsentProvider =
-    NotifierProvider<NetworkAskConsentController, bool?>(
+    NotifierProvider<NetworkAskConsentController, Set<NetworkAskConsentGrant>>(
       NetworkAskConsentController.new,
     );
 
-class NetworkAskConsentController extends Notifier<bool?> {
-  static const String _storageKey = 'network_ask_consent_given';
-
-  int _answers = 0;
-
-  @visibleForTesting
-  Future<void>? pendingLoad;
-
+class NetworkAskConsentController
+    extends Notifier<Set<NetworkAskConsentGrant>> {
   @override
-  bool? build() {
-    pendingLoad = _load();
+  Set<NetworkAskConsentGrant> build() => const <NetworkAskConsentGrant>{};
+
+  bool isGranted({
+    required String identityPubkey,
+    required NetworkAskAction action,
+  }) {
+    if (identityPubkey.trim().isEmpty) return false;
+    return state.contains(
+      NetworkAskConsentGrant(identityPubkey: identityPubkey, action: action),
+    );
+  }
+
+  void accept({
+    required String identityPubkey,
+    required NetworkAskAction action,
+  }) {
+    if (identityPubkey.trim().isEmpty) return;
+    final NetworkAskConsentGrant grant = NetworkAskConsentGrant(
+      identityPubkey: identityPubkey,
+      action: action,
+    );
+    if (state.contains(grant)) return;
+    state = Set<NetworkAskConsentGrant>.unmodifiable(<NetworkAskConsentGrant>{
+      ...state,
+      grant,
+    });
+  }
+}
+
+Future<String?> _signedInIdentityPubkey(WidgetRef ref) async {
+  try {
+    final Map<String, dynamic> identity = await ref.read(
+      identityProvider.future,
+    );
+    final Object? pubkey = identity['pubkey'];
+    if (pubkey is! String || pubkey.trim().isEmpty) return null;
+    return pubkey;
+  } on Exception catch (error) {
+    // An unknown identity must never inherit another account's authorization.
+    debugPrint('network-ask consent identity resolution failed: $error');
     return null;
-  }
-
-  Future<void> _load() async {
-    final int answersAtStart = _answers;
-    try {
-      final SharedPreferences prefs = await SharedPreferences.getInstance();
-      if (answersAtStart != _answers) return;
-      state = prefs.getBool(_storageKey) ?? false;
-    } on Exception catch (e) {
-      // A preference-store failure must not silently authorize a public query.
-      debugPrint('network-ask consent load failed: $e');
-      if (answersAtStart != _answers) return;
-      state = false;
-    }
-  }
-
-  void accept() {
-    _answers++;
-    state = true;
-    _persist();
-  }
-
-  Future<void> _persist() async {
-    try {
-      final SharedPreferences prefs = await SharedPreferences.getInstance();
-      await prefs.setBool(_storageKey, true);
-    } on Exception catch (e) {
-      // The in-memory answer remains valid for this run. A failed write only
-      // means the reader is asked once more after a restart.
-      debugPrint('network-ask consent persist failed: $e');
-    }
   }
 }
 
 /// Confirms an explicit, user-initiated network ask before its caller changes
-/// loading state or publishes anything. A stored affirmative answer skips the
-/// dialog. Every other answer, including dismissal and pref-load failure,
-/// returns false without authorizing the action.
-Future<bool> confirmNetworkAsk(BuildContext context, WidgetRef ref) async {
+/// loading state or publishes anything. Approval skips later dialogs only for
+/// the same action type, signed-in identity, and app session. Every other
+/// answer, including dismissal and identity resolution failure, returns false.
+///
+/// [action] defaults to Shelf so the existing two-argument Shelf call remains
+/// source-compatible. Other callers name their action explicitly.
+Future<bool> confirmNetworkAsk(
+  BuildContext context,
+  WidgetRef ref, {
+  NetworkAskAction action = NetworkAskAction.shelf,
+}) async {
   final NetworkAskConsentController controller = ref.read(
     networkAskConsentProvider.notifier,
   );
-  await controller.pendingLoad;
-  if (!context.mounted) return false;
-  if (ref.read(networkAskConsentProvider) == true) return true;
+  final String? identityPubkey = await _signedInIdentityPubkey(ref);
+  if (!context.mounted || identityPubkey == null) return false;
+  if (controller.isGranted(identityPubkey: identityPubkey, action: action)) {
+    return true;
+  }
 
   final AppLocalizations l10n = AppLocalizations.of(context);
   final bool accepted =
@@ -96,7 +130,15 @@ Future<bool> confirmNetworkAsk(BuildContext context, WidgetRef ref) async {
         ),
       ) ??
       false;
-  if (!accepted) return false;
-  controller.accept();
+  if (!accepted || !context.mounted) return false;
+
+  // Approval belongs to the identity that opened the dialog. If the account
+  // changed while it was open, discard that answer rather than letting the new
+  // account publish under the old account's consent.
+  final String? confirmedIdentityPubkey = await _signedInIdentityPubkey(ref);
+  if (!context.mounted || confirmedIdentityPubkey != identityPubkey) {
+    return false;
+  }
+  controller.accept(identityPubkey: identityPubkey, action: action);
   return true;
 }

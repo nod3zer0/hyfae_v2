@@ -544,6 +544,18 @@ type FeedRequest struct {
 	// multi-author feed (home/tag feeds): there is no single "whose
 	// profile is this" subject for RequestProfile to chase.
 	AskNetwork bool `json:"askNetwork"`
+	// Before is an older-page boundary for the author-filtered Shelf read.
+	// Its timestamp alone is not a cursor: events sharing a second are
+	// tie-broken by event ID, so moving older never skips that cohort.
+	Before *FeedCursor `json:"before,omitempty"`
+}
+
+// FeedCursor identifies the last post in a held page. The read is ordered by
+// timestamp descending, then event ID descending, so the same pair also forms
+// an exclusive and stable lower boundary when newer content arrives.
+type FeedCursor struct {
+	CreatedAt int64  `json:"createdAt"`
+	EventID   string `json:"eventId"`
 }
 
 // FeedRankParams is the feed builder's composition config
@@ -661,13 +673,20 @@ type FeedResponse struct {
 	// local storage alone (which is the case for every feed until a
 	// trusted kind:30002 signal adopts a relay for the tag).
 	ConsultedRelays []string `json:"consultedRelays"`
-	// Pending is true while an on-demand RequestProfile ask for a
-	// single-author feed is outstanding (ticket 21) — the loading state
-	// for the ask-network button. Always false for a multi-author feed.
-	Pending bool `json:"pending"`
+	// Pending reports the bounded local content wait for a Shelf ask, not
+	// peer receipt or remote exhaustion. QueryID is the discovery handle the
+	// notification center observes. AskIssued distinguishes a new queue
+	// acceptance from an immediate duplicate that reused an outstanding ask.
+	Pending   bool   `json:"pending"`
+	QueryID   string `json:"queryId,omitempty"`
+	AskIssued bool   `json:"askIssued"`
 	// Hidden accounts for this local read's standing mute and blocked-tag
 	// exclusions. It never claims knowledge of unheld remote content.
 	Hidden FeedHidden `json:"hidden"`
+	// HasMore reports another held page in the current Shelf scope, not an
+	// exhaustion claim about any peer or relay. NextCursor is its lower bound.
+	HasMore    bool        `json:"hasMore"`
+	NextCursor *FeedCursor `json:"nextCursor,omitempty"`
 }
 
 // TrendingTagsRequest scopes the trending read (feed tailoring): how
@@ -2135,10 +2154,8 @@ func (p *Post) isMuted(ctx context.Context, author string) bool {
 }
 
 // listAuthorFeedNotes lists every kind-Kind post by an unmuted member of
-// authors, tag-filtered when tag is non-empty, newest first. Shared by
-// handleFeed's author-filtered path before and after a widen (code-quality
-// review 2026-11-04: the two call sites ran identical logic, once before
-// and once after the widen's re-read).
+// authors, tag-filtered when tag is non-empty, newest first. The event ID
+// tie-break keeps a same-second cohort stable across older-page reads.
 func (p *Post) listAuthorFeedNotes(ctx context.Context, authors map[string]struct{}, tag string) (repository.ObservedNotes, error) {
 	var observed repository.ObservedNotes
 	for author := range authors {
@@ -2161,7 +2178,12 @@ func (p *Post) listAuthorFeedNotes(ctx context.Context, authors map[string]struc
 			observed.Notes = append(observed.Notes, note)
 		}
 	}
-	sort.Slice(observed.Notes, func(i, j int) bool { return observed.Notes[i].Timestamp.After(observed.Notes[j].Timestamp) })
+	sort.Slice(observed.Notes, func(i, j int) bool {
+		if observed.Notes[i].Timestamp.Equal(observed.Notes[j].Timestamp) {
+			return observed.Notes[i].ID > observed.Notes[j].ID
+		}
+		return observed.Notes[i].Timestamp.After(observed.Notes[j].Timestamp)
+	})
 	return observed, nil
 }
 
@@ -2233,14 +2255,35 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 			notes = observed.Notes
 		}
 		notes, blurred := p.detachOffTopic(ctx, notes, tag)
-		// ADR 0032's blend, then the read filter (ADR 0031) — both at
-		// the same pre-cap seam: hot posts earn slots past their
-		// recency moment, and an already-read post never spends a
-		// visible slot ahead of an unread one in the follow feed
-		// either.
-		notes = p.orderFeed(ctx, notes)
+		if req.Before != nil {
+			if req.Before.EventID == "" {
+				return FeedResponse{}, fmt.Errorf("post: older-page cursor requires an event ID")
+			}
+			boundary := time.Unix(req.Before.CreatedAt, 0)
+			older := make([]network.Note, 0, len(notes))
+			for _, note := range notes {
+				if note.Timestamp.Before(boundary) ||
+					(note.Timestamp.Equal(boundary) && note.ID < req.Before.EventID) {
+					older = append(older, note)
+				}
+			}
+			notes = older
+		}
+		// A single-author full-history Shelf keeps the chronological ordering
+		// supplied by listAuthorFeedNotes: hot-post interleaving would move a
+		// row across the tuple cursor and could skip it on the next page. Other
+		// author feeds retain ADR 0032's blend and ADR 0031's read filtering.
+		if len(authors) != 1 || !req.IncludeRead {
+			notes = p.orderFeed(ctx, notes)
+		}
 		notes, readSet, resurfaced := p.readPass(ctx, notes, req.Limit, req.IncludeRead)
+		hasMore := len(notes) > feedLimit(req.Limit)
 		notes = capFeed(notes, req.Limit)
+		var nextCursor *FeedCursor
+		if hasMore && len(notes) > 0 {
+			last := notes[len(notes)-1]
+			nextCursor = &FeedCursor{CreatedAt: last.Timestamp.Unix(), EventID: last.ID}
+		}
 		engaged, err := p.attachEngagement(ctx, notes)
 		if err != nil {
 			return FeedResponse{}, err
@@ -2249,21 +2292,28 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		stampRead(engaged, readSet)
 		stampResurfaced(engaged, resurfaced)
 
-		// The on-demand leg (ticket 21): single-author only — a
-		// multi-author feed has no one subject for RequestProfile to
-		// chase, and widenAuthorFeed above already covers the
-		// direct-relay-query half for any author count. Fired only on
-		// AskNetwork (the client's own "this looks exhausted" verdict),
-		// never on every ordinary feed read.
-		var pending bool
+		// An explicit Shelf ask is a scoped retrieval action. The ordinary
+		// held-page read never becomes a discovery ask, and a same-second
+		// duplicate retains the original handle and immutable content baseline.
+		var ask network.ShelfHistoryStatus
 		if p.backfill != nil && len(req.Authors) == 1 {
 			author := req.Authors[0]
 			if req.AskNetwork {
-				p.backfill.RequestProfile(author, time.Now())
+				var until time.Time
+				if req.Before != nil {
+					until = time.Unix(req.Before.CreatedAt, 0)
+				}
+				ask = p.backfill.RequestShelfHistory(author, req.Tag, until)
+			} else {
+				ask = p.backfill.ShelfStatus(author, req.Tag)
 			}
-			pending = p.backfill.IsProfilePending(author)
+			ask.Pending = p.backfill.IsShelfPending(author, req.Tag)
 		}
-		return FeedResponse{Posts: engaged, ConsultedRelays: consulted, Pending: pending, Hidden: hidden.response()}, nil
+		return FeedResponse{
+			Posts: engaged, ConsultedRelays: consulted, Pending: ask.Pending,
+			QueryID: ask.QueryID, AskIssued: ask.Issued,
+			Hidden: hidden.response(), HasMore: hasMore, NextCursor: nextCursor,
+		}, nil
 	}
 
 	// The tag set (main-functions ticket 04's answer 8): Tag alone is

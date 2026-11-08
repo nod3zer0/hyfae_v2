@@ -27,6 +27,12 @@ type Gap struct {
 	// RelayHints are thread-home relays to prefer when fetching, taken from where
 	// the notes that referenced the gap were seen.
 	RelayHints []string
+	// Explicit Shelf asks preserve kind and tag scope. IncludeCursorSecond opts
+	// into the contract that rediscovery includes the entire same-second cohort;
+	// automatic profile paging retains its legacy older-than behavior.
+	Kinds               []int
+	Tags                []string
+	IncludeCursorSecond bool
 }
 
 // toFilter turns a gap into a historical query.
@@ -34,6 +40,8 @@ func (g Gap) toFilter() Filter {
 	return Filter{
 		IDs:        g.IDs,
 		Authors:    g.Authors,
+		Kinds:      g.Kinds,
+		Tags:       g.Tags,
 		Until:      g.Until,
 		RelayHints: g.RelayHints,
 		Mode:       QueryHistorical,
@@ -225,10 +233,13 @@ type Backfill struct {
 	// pendingProfiles: parent id -> when asked and how many replies to it
 	// were already held then. RequestReplies' own want is open and never
 	// reaches a satisfied state on its own (see emitWant's doc comment),
-	// so a rise in the reply count past the baseline — checked once per
-	// sweep by checkRepliesReady — is the only place "did this actually
-	// work" gets decided.
+	// so a rise in the reply count past the baseline decides whether the
+	// root request actually turned up newly held content. Explicit requests
+	// poll this within their bounded wait in addition to ordinary sweeps.
 	pendingReplies map[string]replyWait
+	// pendingShelves retains the exact author/tag/boundary and original held
+	// baseline of each explicit scoped Shelf ask. Coalesced asks reuse these.
+	pendingShelves map[shelfScope][]shelfWait
 	// onProfileReady and onRepliesReady fire once an on-demand request
 	// (RequestProfile/RequestReplies) actually turns up new content —
 	// "notify the user so they can return to it" (ticket 21). Nil (the
@@ -237,7 +248,10 @@ type Backfill struct {
 	// fires these: a notification promises something arrived, and a
 	// false promise is worse than silence.
 	onProfileReady func(pubkey string, requestedAt time.Time)
-	onRepliesReady func(parentID string, requestedAt time.Time)
+	onRepliesReady func(queryID, parentID string, requestedAt time.Time)
+	// onShelfReady carries the query ID and author/tag navigation scope of the
+	// explicit want whose original held baseline rose.
+	onShelfReady func(queryID, author, tag string, requestedAt time.Time)
 	// PendingTTL bounds how long pendingIDs/pendingProfiles entries survive
 	// without resolving — the same aging-out Fulfiller's own coordination
 	// state gets via ServeTTL/prune. Checked both lazily (IsPending/
@@ -285,6 +299,7 @@ type relayHint struct {
 // count above that is unambiguously new content, not a re-count of the
 // same replies that were already there.
 type replyWait struct {
+	queryID     string
 	requestedAt time.Time
 	baseline    int
 }
@@ -379,6 +394,7 @@ func NewBackfill(conn *ConnectionManager, store ContentSource, sink NoteSink, se
 		pendingIDs:      make(map[string]time.Time),
 		pendingProfiles: make(map[string]time.Time),
 		pendingReplies:  make(map[string]replyWait),
+		pendingShelves:  make(map[shelfScope][]shelfWait),
 		PendingTTL:      10 * time.Minute,
 		now:             time.Now,
 		done:            make(chan struct{}),
@@ -436,6 +452,7 @@ func (b *Backfill) Loop() {
 // (via Have) that we still lack. Exposed-by-name for deterministic tests.
 func (b *Backfill) sweep() {
 	b.checkIDsReady()
+	b.checkShelfReady()
 	b.prunePending()
 	b.retractSatisfiedWants()
 	for _, gap := range DetectGaps(b.store) {
@@ -981,7 +998,10 @@ func (b *Backfill) paginate(gap Gap) {
 			return // Stop was called; don't start another page's network call
 		default:
 		}
-		filter := Filter{Authors: gap.Authors, Until: until, Mode: QueryHistorical, RelayHints: hints}
+		filter := Filter{
+			Authors: gap.Authors, Kinds: gap.Kinds, Tags: gap.Tags,
+			Until: until, Mode: QueryHistorical, RelayHints: hints,
+		}
 		notes, err := b.conn.Query(filter)
 		if err != nil || len(notes) == 0 {
 			return
@@ -1000,7 +1020,7 @@ func (b *Backfill) paginate(gap Gap) {
 			// already held, so this drops no history — only the
 			// indistinguishable same-second tail. (Zero cursor = an
 			// unbounded profile pull with no boundary, unchanged.)
-			if !b.store.Has(n.ID) && (gap.Until.IsZero() || n.Timestamp.Before(gap.Until)) {
+			if !b.store.Has(n.ID) && (gap.IncludeCursorSecond || gap.Until.IsZero() || n.Timestamp.Before(gap.Until)) {
 				b.sink.Put(n)
 				b.recordRelayServing(n)
 			}
@@ -1080,13 +1100,25 @@ func (b *Backfill) RequestContentSearch(query string, kind int, limit int) {
 // baseline reply count before the want is even emitted, so
 // checkRepliesReady has something to compare a later count against —
 // see replyWait.
-func (b *Backfill) RequestReplies(parent Note) {
+func (b *Backfill) RequestReplies(parent Note) ShelfHistoryStatus {
 	if b.queue == nil || parent.ID == "" {
-		return
+		return ShelfHistoryStatus{}
 	}
 	baseline := b.replyCount(parent.ID)
 	b.mu.Lock()
-	b.pendingReplies[parent.ID] = replyWait{requestedAt: b.now(), baseline: baseline}
+	if wait, ok := b.pendingReplies[parent.ID]; ok {
+		ttl := b.PendingTTL
+		if ttl <= 0 {
+			ttl = ShelfContentWait
+		}
+		if b.now().Sub(wait.requestedAt) < ttl {
+			b.mu.Unlock()
+			return ShelfHistoryStatus{QueryID: wait.queryID, Pending: true}
+		}
+		delete(b.pendingReplies, parent.ID)
+	}
+	queryID := b.newHandle()
+	b.pendingReplies[parent.ID] = replyWait{queryID: queryID, requestedAt: b.now(), baseline: baseline}
 	b.mu.Unlock()
 	// The root's kind is not the reply's kind: unified comments are
 	// kind 1111 whether their root is a post or a wiki revision. Keep
@@ -1096,11 +1128,35 @@ func (b *Backfill) RequestReplies(parent Note) {
 	if parent.Kind != KindComment {
 		kinds = append(kinds, KindComment)
 	}
-	b.emitWant(WantList{
-		Handle:    b.newHandle(),
-		Kinds:     kinds,
-		RefEvents: []string{parent.ID},
-	})
+	b.emitWant(WantList{Handle: queryID, Kinds: kinds, RefEvents: []string{parent.ID}})
+	b.wg.Add(1)
+	go func() {
+		defer b.wg.Done()
+		ttl := b.PendingTTL
+		if ttl <= 0 {
+			ttl = ShelfContentWait
+		}
+		timer := time.NewTimer(ttl)
+		defer timer.Stop()
+		ticker := time.NewTicker(100 * time.Millisecond)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-timer.C:
+				// The visible wait is bounded, but the open root want and
+				// subsequent local ingestion deliberately survive.
+				return
+			case <-ticker.C:
+				b.checkRepliesReady()
+				if !b.IsRepliesPending(parent.ID) {
+					return
+				}
+			case <-b.done:
+				return
+			}
+		}
+	}()
+	return ShelfHistoryStatus{QueryID: queryID, Issued: true, Pending: true}
 }
 
 // replyCount counts notes in the store that reply to parentID, directly
@@ -1129,6 +1185,16 @@ func (b *Backfill) countByAuthor(pubkey string) int {
 	return count
 }
 
+// RepliesStatus lets a full held-thread read rejoin its outstanding query.
+func (b *Backfill) RepliesStatus(parentID string) ShelfHistoryStatus {
+	if !b.IsRepliesPending(parentID) {
+		return ShelfHistoryStatus{}
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return ShelfHistoryStatus{QueryID: b.pendingReplies[parentID].queryID, Pending: true}
+}
+
 // IsRepliesPending reports whether a RequestReplies ask for parentID is
 // still outstanding and not past PendingTTL — IsProfilePending's
 // thread-view sibling.
@@ -1139,7 +1205,11 @@ func (b *Backfill) IsRepliesPending(parentID string) bool {
 	if !ok {
 		return false
 	}
-	if b.PendingTTL > 0 && b.now().Sub(w.requestedAt) >= b.PendingTTL {
+	ttl := b.PendingTTL
+	if ttl <= 0 {
+		ttl = ShelfContentWait
+	}
+	if b.now().Sub(w.requestedAt) >= ttl {
 		delete(b.pendingReplies, parentID)
 		return false
 	}
@@ -1148,10 +1218,8 @@ func (b *Backfill) IsRepliesPending(parentID string) bool {
 
 // checkRepliesReady fires the completion notifier for any outstanding
 // RequestReplies ask whose reply count has risen past its baseline —
-// the only point "did this open want actually work" gets decided, run
-// once per sweep (the same cadence retractSatisfiedWants/prunePending
-// already run on). A timeout is handled by prunePending, silently —
-// this never fires for one.
+// once per sweep and during each explicit ask's bounded content wait.
+// A timeout is handled by prunePending, silently; the open root want stays.
 func (b *Backfill) checkRepliesReady() {
 	b.mu.Lock()
 	snapshot := maps.Clone(b.pendingReplies)
@@ -1185,7 +1253,8 @@ func (b *Backfill) checkRepliesReady() {
 		return
 	}
 	for _, parentID := range ready {
-		notify(parentID, snapshot[parentID].requestedAt)
+		wait := snapshot[parentID]
+		notify(wait.queryID, parentID, wait.requestedAt)
 	}
 }
 
@@ -1202,6 +1271,18 @@ func (b *Backfill) SetProfileReadyNotifier(fn func(pubkey string, requestedAt ti
 // checkRepliesReady fires once a RequestReplies ask's reply count
 // actually rises (ticket 21). Nil (the default) means no notification.
 func (b *Backfill) SetRepliesReadyNotifier(fn func(parentID string, requestedAt time.Time)) {
+	if fn == nil {
+		b.SetRepliesReadyNotifierWithQuery(nil)
+		return
+	}
+	b.SetRepliesReadyNotifierWithQuery(func(_, parentID string, requestedAt time.Time) {
+		fn(parentID, requestedAt)
+	})
+}
+
+// SetRepliesReadyNotifierWithQuery includes the exact want-list handle, so a
+// readiness notification and the initiating comment.list ask share identity.
+func (b *Backfill) SetRepliesReadyNotifierWithQuery(fn func(queryID, parentID string, requestedAt time.Time)) {
 	b.mu.Lock()
 	b.onRepliesReady = fn
 	b.mu.Unlock()

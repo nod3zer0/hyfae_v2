@@ -1225,7 +1225,99 @@ func contains(list []string, want string) bool {
 	return false
 }
 
-// TestPost_FeedFiltersByAuthors pins the follow-feed's query shape
+// TestPost_AuthorShelfOlderCursorKeepsSameSecondPosts exercises the public
+// post.feed read a Shelf uses to reveal another held page. The cursor is
+// returned by the read rather than calculated by the client from a timestamp
+// alone: posts sharing a second must be ordered by event ID as well.
+func TestPost_AuthorShelfOlderCursorKeepsSameSecondPosts(t *testing.T) {
+	alice := newUser(t, &enginetest.FakeNetwork{})
+	author := social.Contact{Node: social.NewNode(alice.pubkey(), "")}
+	for _, note := range []network.Note{
+		{ID: "same-b", Kind: post.Kind, Timestamp: time.Unix(200, 0), Author: author, Tags: []string{"kept"}},
+		{ID: "same-a", Kind: post.Kind, Timestamp: time.Unix(200, 0), Author: author, Tags: []string{"kept"}},
+		{ID: "older", Kind: post.Kind, Timestamp: time.Unix(100, 0), Author: author, Tags: []string{"kept"}},
+		{ID: "other-tag", Kind: post.Kind, Timestamp: time.Unix(500, 0), Author: author, Tags: []string{"other"}},
+		{ID: "comment", Kind: network.KindComment, Timestamp: time.Unix(400, 0), Author: author, Tags: []string{"kept"}},
+	} {
+		if err := alice.store.Notes().Save(context.Background(), note); err != nil {
+			t.Fatalf("save %s: %v", note.ID, err)
+		}
+	}
+
+	var first post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{
+		Authors: []string{alice.pubkey()}, Tag: "kept", Limit: 2, IncludeRead: true,
+	}, &first)
+	if len(first.Posts) != 2 || first.Posts[0].Note.ID != "same-b" || first.Posts[1].Note.ID != "same-a" {
+		t.Fatalf("first held page = %+v, want the timestamp/event-ID-ordered same-second posts", first.Posts)
+	}
+	if !first.HasMore || first.NextCursor == nil {
+		t.Fatalf("first page hasMore=%v nextCursor=%+v, want a cursor for the held older post", first.HasMore, first.NextCursor)
+	}
+	if first.NextCursor.CreatedAt != 200 || first.NextCursor.EventID != "same-a" {
+		t.Fatalf("cursor = %+v, want the full boundary of same-a at second 200", first.NextCursor)
+	}
+
+	var second post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{
+		Authors: []string{alice.pubkey()}, Tag: "kept", Limit: 2, IncludeRead: true,
+		Before: first.NextCursor,
+	}, &second)
+	if len(second.Posts) != 1 || second.Posts[0].Note.ID != "older" {
+		t.Fatalf("older page = %+v, want only the held older post without losing or repeating a same-second row", second.Posts)
+	}
+	if second.HasMore || second.NextCursor != nil {
+		t.Fatalf("older page hasMore=%v nextCursor=%+v, want no fictitious further held page", second.HasMore, second.NextCursor)
+	}
+}
+
+// TestPost_AuthorShelfCursorIncludesAlreadyReadPosts keeps the public Shelf
+// page contract independent of the personalized unread-first follow feed.
+func TestPost_AuthorShelfCursorIncludesAlreadyReadPosts(t *testing.T) {
+	alice := newUser(t, &enginetest.FakeNetwork{})
+	base := timeNow() - 3600
+	for i := 0; i < 30; i++ {
+		seedPost(t, alice, fmt.Sprintf("post-%02d", i), alice.pubkey(), base+int64(i), "kept")
+	}
+	for i := 15; i < 30; i++ {
+		reportRead(t, alice, fmt.Sprintf("post-%02d", i))
+	}
+	// A hot oldest post would otherwise jump into the first page, ahead of
+	// newer posts whose timestamps are then on the wrong side of its cursor.
+	for i := 0; i < 2; i++ {
+		reply := network.Note{
+			ID: fmt.Sprintf("hot-reply-%d", i), Kind: network.KindComment,
+			Timestamp: time.Unix(base+100, 0), Author: social.Contact{Node: social.NewNode("reader", "")},
+			ReplyTo: &network.NoteRef{ID: "post-00", Root: "post-00"},
+		}
+		if err := alice.store.Notes().Save(context.Background(), reply); err != nil {
+			t.Fatalf("save hot reply: %v", err)
+		}
+	}
+
+	var first post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{
+		Authors: []string{alice.pubkey()}, Limit: 15, IncludeRead: true,
+	}, &first)
+	if len(first.Posts) != 15 || first.Posts[0].Note.ID != "post-29" || first.Posts[14].Note.ID != "post-15" {
+		t.Fatalf("first Shelf page = %+v, want the newest 15 posts in chronological order", first.Posts)
+	}
+	if !first.HasMore || first.NextCursor == nil || first.NextCursor.EventID != "post-15" {
+		t.Fatalf("first page hasMore=%v cursor=%+v, want an older-page boundary after post-15", first.HasMore, first.NextCursor)
+	}
+
+	var second post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{
+		Authors: []string{alice.pubkey()}, Limit: 15, IncludeRead: true, Before: first.NextCursor,
+	}, &second)
+	if len(second.Posts) != 15 || second.Posts[0].Note.ID != "post-14" || second.Posts[14].Note.ID != "post-00" {
+		t.Fatalf("second Shelf page = %+v, want the remaining 15 older posts without skipping read rows", second.Posts)
+	}
+	if second.HasMore || second.NextCursor != nil {
+		t.Fatalf("second page hasMore=%v cursor=%+v, want the end of held history", second.HasMore, second.NextCursor)
+	}
+}
+
 // (ticket 25): authors limits the feed to posts by the followed set,
 // tag still intersects when present, comments stay out (kind-scoped),
 // and an empty authors list is no filter at all — the pre-ticket-25
@@ -2472,12 +2564,11 @@ func TestPost_GetContextHidesMutedAttachments(t *testing.T) {
 
 // ─── on-demand profile backfill (relays-as-trackers ticket 21) ─────────────
 
-// TestPost_AskNetworkFiresRequestProfileForSingleAuthorFeed confirms the
-// explicit "ask network" affordance on a profile-screen-shaped feed
-// (Authors naming exactly one author) reaches Backfill.RequestProfile —
-// the two-phase want-list path, not merely the existing one-shot Widen
-// query — and that Pending reflects the outstanding ask.
-func TestPost_AskNetworkFiresRequestProfileForSingleAuthorFeed(t *testing.T) {
+// TestPost_AskNetworkIssuesScopedShelfWant is the public feed seam for an
+// explicit Shelf ask. It observes the serialized discovery request, and checks
+// that an immediate duplicate shares both query ID and status without emitting
+// another want. A changed tag is a different request, never the same ask.
+func TestPost_AskNetworkIssuesScopedShelfWant(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	id, err := identity.Generate()
 	if err != nil {
@@ -2495,9 +2586,10 @@ func TestPost_AskNetworkFiresRequestProfileForSingleAuthorFeed(t *testing.T) {
 	conn.RegisterDialer(&scriptedDialer{conn: &scriptedConn{}}) // no remote content: proves the ASK fired, not that it found anything
 
 	noteStore := network.NewNoteStore(8)
-	var publishedWants []network.Note
-	queue := network.NewDeliveryQueueFunc(func(n network.Note) error { publishedWants = append(publishedWants, n); return nil })
+	var publishedWants = make(chan network.Note, 3)
+	queue := network.NewDeliveryQueueFunc(func(n network.Note) error { publishedWants <- n; return nil })
 	backfill := network.NewBackfill(conn, noteStore, noteStore, social.Contact{Node: social.NewNode(id.Signer.Pubkey(), "")}, queue)
+	defer backfill.Stop()
 
 	e, err := engine.New(map[string]module.ModuleInfo{
 		"relayhost": (&feedHost{view: view, conn: conn, backfill: backfill}).HyfaeModule(),
@@ -2520,12 +2612,67 @@ func TestPost_AskNetworkFiresRequestProfileForSingleAuthorFeed(t *testing.T) {
 		t.Fatal("Pending must be false before AskNetwork is ever requested")
 	}
 
-	u.handle(t, "feed", post.FeedRequest{Authors: []string{"alice"}, AskNetwork: true}, &resp)
-	if !resp.Pending {
-		t.Fatal("Pending should be true immediately: RequestProfile marks pending synchronously before its goroutine runs")
+	req := post.FeedRequest{
+		Authors: []string{"alice"}, Tag: " GOLANG ", AskNetwork: true,
+		Before: &post.FeedCursor{CreatedAt: 200, EventID: "same-b"},
 	}
-	if !backfill.IsProfilePending("alice") {
-		t.Fatal("AskNetwork must reach Backfill.RequestProfile, not just the existing one-shot Widen query")
+	u.handle(t, "feed", req, &resp)
+	if !resp.Pending || !resp.AskIssued || resp.QueryID == "" {
+		t.Fatalf("ask status = issued %v, pending %v, query %q; the queue must accept one distinct ask", resp.AskIssued, resp.Pending, resp.QueryID)
+	}
+	firstQuery := resp.QueryID
+	select {
+	case note := <-publishedWants:
+		want, ok := network.ParseWantList(note)
+		if !ok {
+			t.Fatal("explicit Shelf ask did not publish a want-list")
+		}
+		if want.Handle != resp.QueryID || want.Until != time.Unix(200, 0) ||
+			len(want.Authors) != 1 || want.Authors[0] != "alice" ||
+			len(want.Tags) != 1 || want.Tags[0] != "golang" ||
+			len(want.Kinds) != 1 || want.Kinds[0] != network.KindTextNote {
+			t.Fatalf("want = %+v; author, tag, kind, cursor and query ID must share the public Shelf request", want)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("AskNetwork must reach Backfill.RequestShelfHistory")
+	}
+
+	req.Tag = "golang"
+	req.Before.EventID = "same-a"
+	u.handle(t, "feed", req, &resp)
+	if !resp.Pending || resp.AskIssued || resp.QueryID != firstQuery {
+		t.Fatalf("duplicate status = %+v; it must reuse the original query without claiming another want", resp)
+	}
+	select {
+	case note := <-publishedWants:
+		t.Fatalf("duplicate emitted another want: %s", note.ID)
+	default:
+	}
+
+	req.Tag = "other"
+	u.handle(t, "feed", req, &resp)
+	if !resp.AskIssued {
+		t.Fatal("a changed tag is a different Shelf ask, not a duplicate")
+	}
+	select {
+	case note := <-publishedWants:
+		want, ok := network.ParseWantList(note)
+		if !ok || want.Handle != resp.QueryID || len(want.Tags) != 1 || want.Tags[0] != "other" {
+			t.Fatalf("changed-tag want = %+v, query %q", want, resp.QueryID)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("changed-tag ask did not publish its own want")
+	}
+
+	var multi post.FeedResponse
+	u.handle(t, "feed", post.FeedRequest{Authors: []string{"alice", "bob"}, AskNetwork: true}, &multi)
+	if multi.Pending || multi.AskIssued || multi.QueryID != "" {
+		t.Fatalf("multi-author explicit status = %+v; no single Shelf subject exists", multi)
+	}
+	select {
+	case note := <-publishedWants:
+		t.Fatalf("multi-author feed emitted a Shelf want: %s", note.ID)
+	default:
 	}
 }
 

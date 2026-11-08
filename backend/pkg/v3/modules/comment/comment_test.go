@@ -6,6 +6,7 @@ import (
 	"errors"
 	"math"
 	"testing"
+	"time"
 
 	"github.com/nbd-wtf/go-nostr"
 	"github.com/stretchr/testify/require"
@@ -772,7 +773,7 @@ func (h *backfillOnlyHost) Backfill() *network.Backfill { return h.backfill }
 // newUserWithBackfill is newUser plus a relayhost pseudo-module carrying
 // a real *network.Backfill, wired to a scripted no-remote-content dialer
 // — the fixture ticket 21's AskNetwork tests build on.
-func newUserWithBackfill(t *testing.T, net *enginetest.FakeNetwork) (*user, *network.Backfill) {
+func newUserWithBackfill(t *testing.T, net *enginetest.FakeNetwork) (*user, *network.Backfill, <-chan network.Note) {
 	t.Helper()
 	id, err := identity.Generate()
 	if err != nil {
@@ -786,9 +787,14 @@ func newUserWithBackfill(t *testing.T, net *enginetest.FakeNetwork) (*user, *net
 
 	view := network.NewNetworkView()
 	noteStore := network.NewNoteStore(8)
-	queue := network.NewDeliveryQueueFunc(func(network.Note) error { return nil })
+	published := make(chan network.Note, 3)
+	queue := network.NewDeliveryQueueFunc(func(note network.Note) error {
+		published <- note
+		return nil
+	})
 	mgr := network.NewConnectionManager(network.NewRendezvous(view, id.Signer.Pubkey(), nil), view)
 	backfill := network.NewBackfill(mgr, noteStore, noteStore, social.Contact{Node: social.NewNode(id.Signer.Pubkey(), "")}, queue)
+	t.Cleanup(func() { _ = backfill.Stop() })
 
 	e, err := engine.New(map[string]module.ModuleInfo{
 		"relayhost": (&backfillOnlyHost{backfill: backfill}).HyfaeModule(),
@@ -807,35 +813,56 @@ func newUserWithBackfill(t *testing.T, net *enginetest.FakeNetwork) (*user, *net
 	t.Cleanup(func() { e.Shutdown(context.Background()) })
 	net.Register(e)
 
-	return &user{id: id, store: store, engine: e}, backfill
+	return &user{id: id, store: store, engine: e}, backfill, published
 }
 
-// TestComment_AskNetworkFiresRequestRepliesAndTracksPending confirms the
-// explicit "ask network"/"load more" affordance reaches
-// Backfill.RequestReplies — the two-phase want-list path — and that
-// Pending reflects the outstanding ask, while an ordinary list read
-// (AskNetwork false) never fires it.
+// TestComment_AskNetworkFiresRequestRepliesAndTracksPending is the public
+// comment.list seam for explicit trailing retrieval. Both held comments remain
+// visible while the root-reference want is in flight, and an immediate repeat
+// reuses the query ID instead of claiming that another want was issued.
 func TestComment_AskNetworkFiresRequestRepliesAndTracksPending(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
-	alice, backfill := newUserWithBackfill(t, net)
+	alice, backfill, published := newUserWithBackfill(t, net)
 
 	var created post.CreateResponse
 	alice.handle(t, "post", "create", post.CreateRequest{Content: "hi", Tags: []string{"golang"}}, &created)
+	for _, content := range []string{"first held reply", "second held reply"} {
+		var reply comment.CreateResponse
+		alice.handle(t, "comment", "create", comment.CreateRequest{RootID: created.Note.ID, Content: content}, &reply)
+	}
 
 	var list comment.ListResponse
 	alice.handle(t, "comment", "list", comment.ListRequest{RootID: created.Note.ID}, &list)
-	if list.Pending {
-		t.Fatal("Pending must be false before AskNetwork is ever requested")
+	if list.Pending || len(list.Comments) != 2 {
+		t.Fatalf("ordinary thread = pending %v, comments %d; want false and two", list.Pending, len(list.Comments))
 	}
 	if backfill.IsRepliesPending(created.Note.ID) {
 		t.Fatal("an ordinary list read must never fire RequestReplies")
 	}
 
-	alice.handle(t, "comment", "list", comment.ListRequest{RootID: created.Note.ID, AskNetwork: true}, &list)
-	if !list.Pending {
-		t.Fatal("Pending should be true immediately after AskNetwork")
+	req := comment.ListRequest{RootID: created.Note.ID, AskNetwork: true}
+	alice.handle(t, "comment", "list", req, &list)
+	if !list.Pending || !list.AskIssued || list.QueryID == "" || len(list.Comments) != 2 {
+		t.Fatalf("explicit thread = %+v; the queue must accept the ask without truncating the held thread", list)
 	}
-	if !backfill.IsRepliesPending(created.Note.ID) {
-		t.Fatal("AskNetwork must reach Backfill.RequestReplies")
+	firstQuery := list.QueryID
+	select {
+	case note := <-published:
+		want, ok := network.ParseWantList(note)
+		if !ok || want.Handle != firstQuery || len(want.RefEvents) != 1 || want.RefEvents[0] != created.Note.ID {
+			t.Fatalf("trailing want = %+v; its handle and thread root must match comment.list", want)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("trailing thread ask must publish a want")
+	}
+
+	alice.handle(t, "comment", "list", req, &list)
+	if !list.Pending || list.AskIssued || list.QueryID != firstQuery || len(list.Comments) != 2 {
+		t.Fatalf("duplicate thread = %+v; it must retain both the original query and its full held thread", list)
+	}
+	select {
+	case note := <-published:
+		t.Fatalf("duplicate thread ask emitted another want: %s", note.ID)
+	default:
 	}
 }

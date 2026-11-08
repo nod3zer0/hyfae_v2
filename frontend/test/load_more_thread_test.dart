@@ -1,0 +1,188 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:frontend/modules/twitter/twitter_post_screen.dart';
+import 'package:frontend/src/core/contracts/backend_contracts.dart';
+
+import 'localized_app_harness.dart';
+
+void main() {
+  setUp(() => WidgetController.hitTestWarningShouldBeFatal = true);
+  tearDown(() => WidgetController.hitTestWarningShouldBeFatal = false);
+
+  testWidgets('a thread keeps its held replies through ask, readiness and retry', (
+    WidgetTester tester,
+  ) async {
+    final responses = <String, Map<String, Object?>>{
+      'identity.whoami': <String, Object?>{
+        'pubkey': 'signed-in',
+        'npub': 'npub1signedin',
+      },
+      'post.get': <String, Object?>{'note': _note('root', null)},
+      'comment.list': <String, Object?>{
+        'comments': <Object>[_note('reply-1', 'root')],
+      },
+      'post.tombstone': <String, Object?>{'found': false},
+      'rating.disputesFor': <String, Object?>{'disputes': <Object>[]},
+    };
+    final failures = <String, Map<String, Object?>>{};
+    final asks = <EngineRequest>[];
+    final engine = await pumpLocalizedApp(
+      tester,
+      const TwitterPostScreen(postId: 'root'),
+      responses: responses,
+      failures: failures,
+      onSend: (request) {
+        if (request.module == 'comment' && request.operation == 'list') {
+          if (request.payload['askNetwork'] != true) return;
+          final index = asks.length;
+          asks.add(request);
+          responses['comment.list'] = <String, Object?>{
+            'comments': <Object>[_note('reply-1', 'root')],
+            'pending': true,
+            'askIssued': index != 2,
+            'queryId': index == 2
+                ? 'thread-query-2'
+                : 'thread-query-${index + 1}',
+          };
+        }
+      },
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Load newer replies'), findsOneWidget);
+    expect(find.text('A held reply.'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Load newer replies'));
+    await tester.pump();
+    await tester.tap(find.text('Load newer replies'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('No'));
+    await tester.pumpAndSettle();
+    expect(asks, isEmpty);
+
+    await tester.tap(find.text('Load newer replies'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Yes'));
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(asks, hasLength(1));
+    expect(asks.single.payload['rootId'], 'root');
+    expect(find.text('Asking for newer replies'), findsOneWidget);
+    expect(find.text('A held reply.'), findsOneWidget);
+
+    final waitingButton = tester.widget<TextButton>(
+      find.byKey(const ValueKey<String>('thread-load-more')),
+    );
+    expect(waitingButton.onPressed, isNull);
+
+    // Exact-query stored-content evidence, not completion of the local call.
+    engine.emit(
+      const EngineEvent(
+        type: 'notification',
+        module: 'network',
+        operation: 'content.requestReady',
+        payload: <String, Object?>{
+          'payload': <String, Object?>{
+            'kind': 'replies',
+            'target': 'root',
+            'queryId': 'thread-query-1',
+          },
+        },
+      ),
+    );
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.text('New matching replies arrived'), findsOneWidget);
+    expect(find.text('A held reply.'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Load newer replies'));
+    await tester.pump();
+    await tester.tap(find.text('Load newer replies'));
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(asks, hasLength(2));
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pump();
+    expect(
+      find.text('Nothing new arrived from the network yet; try again later'),
+      findsOneWidget,
+    );
+    expect(find.text('A held reply.'), findsOneWidget);
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(asks, hasLength(3));
+    expect(asks.last.payload['rootId'], 'root');
+    expect(
+      find.text(
+        'The earlier network request is still running; no new request was sent',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('A held reply.'), findsOneWidget);
+
+    // A settled UI timer must not restart for the reused query.
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pump();
+    expect(
+      find.text(
+        'The earlier network request is still running; no new request was sent',
+      ),
+      findsOneWidget,
+    );
+
+    // The backend has now cleared the old pending request, so this attempt
+    // receives a fresh query and a new bounded display window.
+    await tester.tap(find.text('Load newer replies'));
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(asks, hasLength(4));
+    expect(find.text('Asking for newer replies'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pump();
+    expect(
+      find.text('Nothing new arrived from the network yet; try again later'),
+      findsOneWidget,
+    );
+
+    // A later command rejection cannot erase the already-held thread.
+    responses['comment.list'] = <String, Object?>{};
+    failures['comment.list'] = <String, Object?>{'error': 'forced failure'};
+    await tester.tap(find.text('Try again'));
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    expect(
+      asks,
+      hasLength(5),
+      reason: 'the fifth command reaches the forced failure',
+    );
+    expect(find.text('A held reply.'), findsOneWidget);
+    expect(
+      find.text('Network request could not be started. Try again.'),
+      findsOneWidget,
+    );
+  });
+}
+
+Map<String, Object?> _note(String id, String? parentId) => <String, Object?>{
+  'ID': id,
+  'Content': id == 'root' ? 'The root post.' : 'A held reply.',
+  'Kind': parentId == null ? 1 : 1111,
+  'Timestamp': '2026-01-01T00:00:00Z',
+  'Tags': <Object>[
+    if (parentId != null) <String>['e', parentId, '', 'root'],
+    if (parentId != null) <String>['e', parentId, '', 'reply'],
+  ],
+  if (parentId != null)
+    'ReplyTo': <String, Object?>{'ID': parentId, 'Root': parentId},
+  'Author': <String, Object?>{
+    'Node': <String, Object?>{
+      'Pubkey':
+          'a4311d4f0b1b7bd8d3a8a1d1f6a4b0c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f708',
+      'Name': 'author name',
+    },
+  },
+};
