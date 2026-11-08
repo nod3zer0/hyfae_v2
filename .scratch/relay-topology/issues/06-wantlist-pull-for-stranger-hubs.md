@@ -1,6 +1,6 @@
 # 06 — Pull path: what a stranger hub holds that no push will ever reach
 
-Status: open
+Status: claimed
 
 Blocked by: 05
 
@@ -66,6 +66,89 @@ rather than a new protocol:
   reader's graph, whose check must become visible after a pull — while the
   push-side assertion in that same test keeps failing closed, so widening
   the pull cannot quietly re-widen the push.
+
+## Current-code fact check (2026-11-08)
+
+- This ticket's protocol constants are stale. `KindWantList` is 30008 in
+  `backend/pkg/v3/network/events.go`; Have, FetchRequest and FetchReject retain
+  the 21003-21005 family. The implementation is still the NIP-HR
+  Want/Have/Fetch machinery; no new protocol is required.
+- Historical filters already accept `RelayHints`, and `GetHistoricalRelays`
+  prioritizes them. Persisted origins also exist, but current thread/post
+  assembly does not expose them to Flutter; origin plumbing is part of delivery,
+  not an existing client capability.
+- Ordinary opening of a thread performs local reads. Existing explicit wants
+  require action-type- and signed-in-identity-scoped, per-app-session consent;
+  this ticket cannot make those existing Shelf/comment actions implicit.
+  Backfill pending state, immutable request baselines and readiness sinking can
+  be reused, but there is no settled per-root requester budget.
+- `relayfanout_test.go` is a real loopback-WSS fabric with generated identities
+  and a stranger publisher. It already asserts zero pre-pull stranger context
+  and unchanged graph-scoped control planning, and can be extended to assert
+  Want -> Have -> Fetch plus `post.getContext` visibility after the chosen pull.
+  No user password or external publishing is needed.
+
+## Owner decisions
+
+- 2026-11-08: buffer ratings for missing root posts consistently with community
+  notes, wiki context and labels. Deduplicate and bound this retained set with a
+  documented expiry/retention limit; never present a buffered annotation as
+  evidence that its unavailable root post was locally verified.
+- 2026-11-08: requesting a stranger row grants no authenticity or WoT-quality
+  bonus. Record request provenance for diagnostics and genuine user-interest
+  signals, but derive trust from the signer and the viewer's WoT exactly as for
+  a pushed row.
+
+- 2026-11-08: pulled stranger annotations enter ordinary thread/context views
+  immediately under existing signature, WoT and display rules. There is no
+  separate approval queue, request bonus or stranger penalty; provenance stays
+  inspectable.
+- 2026-11-08: pulling requires an explicit Find more context action on the
+  thread, never feed rendering, ordinary thread opening or a background timer.
+  This is a new thread-context action type for the existing per-identity,
+  per-app-session consent policy. Later explicit actions reuse that grant;
+  cancellation publishes nothing.
+- 2026-11-08: target a bounded, ranked set of the root's persisted SeenOn
+  origins first, then its author's declared outboxes only as a cold-start
+  fallback. Never broadcast to every known relay. No known source is an honest
+  local state; it does not justify widening scope or promising discovery on an
+  unlearnable hub.
+- 2026-11-08: coalesce identical in-flight requests under their immutable query
+  ID and baseline. Suppress empty-result retries for five minutes per root,
+  without a permanent retry ban or autonomous repolling. Navigation and the
+  display wait do not cancel ingestion.
+- 2026-11-08: one coordinated pull covers all supported root-referencing
+  context kinds rather than separate per-kind controls. Ordinary signature
+  checks and WoT ranking apply after arrival. Wiki-body retrieval beyond the
+  attachment itself remains a dependent decision.
+
+- 2026-11-08: the owner explicitly chose to include full wiki revisions directly
+  referenced by returned context attachments in the Find more context action,
+  rather than waiting for a separate open/wiki-retrieval action. That is one
+  bounded referenced-body wave, not recursive retrieval of everything a revision
+  itself cites.
+- 2026-11-08: expose inline waiting, reused-pending, new-arrival, empty-result,
+  retryable-failure and no-known-source states. Report only matching network
+  arrivals and never equate a display timeout with global absence or cancelled
+  ingestion. CRITICAL OWNER CORRECTION: refreshing an open thread must not move
+  what the user is reading. Preserve the reading anchor across newly inserted or
+  ranked rows; never force scrolling or let a refresh reposition the visible
+  content. Verify this with rendered geometry, not only widget presence.
+
+## Answer
+
+The owner confirmed the complete pull design on 2026-11-08. Every owner decision
+above is part of the contract: explicit consented retrieval; bounded origin/
+outbox targets; all root-referencing kinds plus directly referenced wiki bodies;
+in-flight coalescing and five-minute empty-retry suppression; consistent bounded
+orphan buffering; ordinary trust and rendering; truthful inline states; and
+strict preservation of the reader's visible anchor during updates.
+
+Delivery stays in this claimed ticket. This is NOT an implementation-complete or
+network-verified resolution. Claimed completion remains owed against the real
+loopback-WSS fabric, including unchanged pre-pull/push absence, actual Want ->
+Have -> Fetch evidence, public-context and referenced-revision visibility,
+request bounds, orphan replay/expiry, and rendered no-jump geometry.
 
 ## Comments
 
