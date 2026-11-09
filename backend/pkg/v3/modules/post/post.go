@@ -9,6 +9,7 @@ package post
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"math"
@@ -63,11 +64,12 @@ const KindContextAttach = 30007
 // Post is the module. All state is captured once, at Provision, from
 // module.Context — nothing here is constructed or resolved on its own.
 type Post struct {
-	publish messaging.Publisher
-	notify  module.Notifier
-	notes   repository.NoteRepository
-	reposts repository.RepostRepository
-	ratings repository.RatingRepository
+	publish    messaging.Publisher
+	notify     module.Notifier
+	notes      repository.NoteRepository
+	ownerStore repository.Store
+	reposts    repository.RepostRepository
+	ratings    repository.RatingRepository
 	// profiles is the nodes table behind the author name/avatar
 	// enrichment (kind-0-profiles ticket 03): the profile module
 	// writes it, this read side only reads. Nil in the storeless test
@@ -293,6 +295,7 @@ var (
 func (p *Post) Provision(ctx module.Context) error {
 	p.publish = ctx.Publish
 	p.notify = ctx.Notify
+	p.ownerStore = ctx.Store
 	p.notes = nil
 	p.reposts = nil
 	p.ratings = nil
@@ -1601,6 +1604,10 @@ func (p *Post) handleTagCounts(ctx context.Context, req TagCountsRequest) (TagCo
 	if err != nil {
 		return TagCountsResponse{}, fmt.Errorf("post: tag census: %w", err)
 	}
+	tags, err = p.mergeAcceptedTagCounts(ctx, tags)
+	if err != nil {
+		return TagCountsResponse{}, fmt.Errorf("post: accepted tag groups: %w", err)
+	}
 	blocked, err := p.notes.ListBlockedTags(ctx)
 	if err != nil {
 		return TagCountsResponse{}, fmt.Errorf("post: tag census: read blocked tags: %w", err)
@@ -1615,6 +1622,11 @@ func (p *Post) handleTagCounts(ctx context.Context, req TagCountsRequest) (TagCo
 	for i := range tags {
 		if _, ok := blockedSet[tags[i].Tag]; ok {
 			tags[i].Blocked = true
+		}
+		for _, member := range tags[i].Members {
+			if _, ok := blockedSet[member]; ok {
+				tags[i].Blocked = true
+			}
 		}
 	}
 	return TagCountsResponse{Tags: tags, Blocked: blocked}, nil
@@ -1698,8 +1710,11 @@ type FetchByIdRequest struct {
 // connections) is not an error: the caller renders the honest
 // "nothing came back" state, the same shape a cold wantlist read has.
 type FetchByIdResponse struct {
-	Note  network.Note `json:"note"`
-	Found bool         `json:"found"`
+	Note          network.Note `json:"note"`
+	Found         bool         `json:"found"`
+	Kept          bool         `json:"kept"`
+	Transient     bool         `json:"transient"`
+	NotKeptReason string       `json:"notKeptReason,omitempty"`
 }
 
 func (p *Post) handleBlockTag(ctx context.Context, req BlockTagRequest) (BlockTagResponse, error) {
@@ -1707,9 +1722,17 @@ func (p *Post) handleBlockTag(ctx context.Context, req BlockTagRequest) (BlockTa
 	if tag == "" {
 		return BlockTagResponse{}, fmt.Errorf("post: block tag: tag is required")
 	}
-	purged, err := p.notes.BlockTag(ctx, tag)
+	group, err := p.acceptedAliases(ctx, tag)
 	if err != nil {
-		return BlockTagResponse{}, fmt.Errorf("post: block tag %q: %w", tag, err)
+		return BlockTagResponse{}, err
+	}
+	purged := 0
+	for _, member := range group {
+		count, err := p.notes.BlockTag(ctx, member)
+		if err != nil {
+			return BlockTagResponse{}, fmt.Errorf("post: block tag %q: %w", member, err)
+		}
+		purged += count
 	}
 	return BlockTagResponse{Purged: purged}, nil
 }
@@ -1765,9 +1788,24 @@ func (p *Post) handleTombstone(ctx context.Context, req TombstoneRequest) (Tombs
 	return TombstoneResponse{Found: true, Tag: tag, StillBlocked: still}, nil
 }
 
+func (p *Post) retentionController() repository.RetentionController {
+	if holder, ok := any(p.ownerStore).(repository.RetentionControllerStore); ok {
+		return holder.RetentionController()
+	}
+	return nil
+}
+
 func (p *Post) handleFetchById(ctx context.Context, req FetchByIdRequest) (FetchByIdResponse, error) {
 	if strings.TrimSpace(req.ID) == "" {
 		return FetchByIdResponse{}, fmt.Errorf("post: fetch by id: id is required")
+	}
+	if note, err := p.notes.Get(ctx, req.ID); err == nil {
+		return FetchByIdResponse{Note: note, Found: true, Kept: true}, nil
+	}
+	if controller := p.retentionController(); controller != nil {
+		if note, reason, found := controller.TransientNote(req.ID); found {
+			return FetchByIdResponse{Note: note, Found: true, Kept: false, Transient: true, NotKeptReason: reason}, nil
+		}
 	}
 	// No local connection manager (the module-test setups): the honest
 	// not-found, never a failed op.
@@ -1800,6 +1838,17 @@ func (p *Post) handleFetchById(ctx context.Context, req FetchByIdRequest) (Fetch
 	// like any other non-own content: the fetch exception does not
 	// outlive the stored copy.
 	if err := p.notes.SaveIgnoringBlock(ctx, note); err != nil {
+		if repository.IsRetainSkip(err) {
+			reason := "cache-limit"
+			var skip *repository.RetainSkipError
+			if errors.As(err, &skip) && skip.Reason != "" {
+				reason = skip.Reason
+			}
+			if controller := p.retentionController(); controller != nil {
+				controller.StoreTransientNote(note, reason)
+			}
+			return FetchByIdResponse{Note: note, Found: true, Kept: false, Transient: true, NotKeptReason: reason}, nil
+		}
 		return FetchByIdResponse{}, fmt.Errorf("post: fetch by id: store note: %w", err)
 	}
 	if err := p.notes.ClearTombstone(ctx, note.ID); err != nil {
@@ -1816,7 +1865,7 @@ func (p *Post) handleFetchById(ctx context.Context, req FetchByIdRequest) (Fetch
 	// root's dangling parent references). Deliberately not duplicated
 	// here: a tree walk over the network is a wantlist query, not a
 	// point fetch.
-	return FetchByIdResponse{Note: note, Found: true}, nil
+	return FetchByIdResponse{Note: note, Found: true, Kept: true}, nil
 }
 
 // maxFeedLimit is the hard ceiling on any feed request's limit
@@ -2158,6 +2207,14 @@ func (p *Post) isMuted(ctx context.Context, author string) bool {
 // tie-break keeps a same-second cohort stable across older-page reads.
 func (p *Post) listAuthorFeedNotes(ctx context.Context, authors map[string]struct{}, tag string) (repository.ObservedNotes, error) {
 	var observed repository.ObservedNotes
+	group := []string{tag}
+	if tag != "" {
+		var err error
+		group, err = p.acceptedAliases(ctx, tag)
+		if err != nil {
+			return repository.ObservedNotes{}, err
+		}
+	}
 	for author := range authors {
 		written, err := p.notes.ListByAuthor(ctx, author)
 		if err != nil {
@@ -2168,7 +2225,11 @@ func (p *Post) listAuthorFeedNotes(ctx context.Context, authors map[string]struc
 			if note.Kind != Kind {
 				continue
 			}
-			if tag != "" && !containsTag(note.Tags, tag) {
+			matchesTag := tag == ""
+			for _, member := range group {
+				matchesTag = matchesTag || containsTag(note.Tags, member)
+			}
+			if !matchesTag {
 				continue
 			}
 			if muted {
@@ -2203,7 +2264,11 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		tag := normalizeTag(req.Tag)
 		hiddenTags := []string(nil)
 		if tag != "" {
-			hiddenTags = []string{tag}
+			resolved, resolveErr := p.acceptedAliases(ctx, tag)
+			if resolveErr != nil {
+				return FeedResponse{}, resolveErr
+			}
+			hiddenTags = resolved
 		}
 		hidden, err := p.newFeedHidden(ctx, hiddenTags)
 		if err != nil {
@@ -2429,7 +2494,11 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 	// on any member revoked (the note's whole membership is the match),
 	// any-of keeps the note as long as one member it matched still
 	// stands (detaching #a must not evict the note from #b's slice too).
-	notes, blurred := p.detachOffTopicSet(ctx, notes, tagSet, req.MatchAll)
+	expandedTagSet, err := p.expandAcceptedTagSet(ctx, tagSet)
+	if err != nil {
+		return FeedResponse{}, err
+	}
+	notes, blurred := p.detachOffTopicSet(ctx, notes, expandedTagSet, req.MatchAll)
 	// ADR 0032's blend rides the same seam, but only on the default
 	// (recency) path: a Rank request asks the builder for the composed
 	// experience, whose own window/pool/quota ordering is the point —
@@ -2446,7 +2515,7 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		// The feed builder (main-functions ticket 04): the tag feed's
 		// composed default experience. Window + rank + pools, per the
 		// answer's shape; the builder caps internally.
-		notes = p.buildFeed(ctx, notes, *req.Rank, tagSet, req.Limit)
+		notes = p.buildFeed(ctx, notes, *req.Rank, expandedTagSet, req.Limit)
 		engaged, err := p.attachEngagement(ctx, notes)
 		if err != nil {
 			return FeedResponse{}, err
@@ -2642,13 +2711,23 @@ func (p *Post) detachOffTopic(ctx context.Context, notes []network.Note, tag str
 		return notes, blurred
 	}
 	mediaSpam, mediaDetached := p.mediaTagVerdicts(ctx, notes)
+	group := []string{tag}
+	if tag != "" {
+		if resolved, err := p.acceptedAliases(ctx, tag); err == nil {
+			group = resolved
+		}
+	}
 	out := notes[:0]
 	for _, n := range notes {
 		hidden, blur, detached := p.noteEffects(ctx, n.ID)
 		if hidden || mediaSpam[n.ID] {
 			continue
 		}
-		if tag != "" && (detached[tag] || mediaDetached[n.ID][tag]) {
+		detachedFromFeed := false
+		for _, member := range group {
+			detachedFromFeed = detachedFromFeed || detached[member] || mediaDetached[n.ID][member]
+		}
+		if tag != "" && detachedFromFeed {
 			continue
 		}
 		if blur {
@@ -2750,12 +2829,36 @@ func (p *Post) notesByTagSet(ctx context.Context, tagSet []string, matchAll bool
 		}
 	}
 	for _, tag := range tagSet {
-		matched, err := p.listByTagObserved(ctx, tag, Kind)
+		group, err := p.acceptedAliases(ctx, tag)
 		if err != nil {
 			return repository.ObservedNotes{}, err
 		}
-		merge(matched.Notes, &observed.Notes, seenVisible)
-		merge(matched.MutedNotes, &observed.MutedNotes, seenMuted)
+		// One requested tag contributes at most one all-of match even when a
+		// post carries several accepted spellings. Union members per concept;
+		// deduplicate event ids globally while retaining original tags.
+		groupVisible, groupMuted := map[string]network.Note{}, map[string]network.Note{}
+		for _, member := range group {
+			matched, err := p.listByTagObserved(ctx, member, Kind)
+			if err != nil {
+				return repository.ObservedNotes{}, err
+			}
+			for _, n := range matched.Notes {
+				groupVisible[n.ID] = n
+			}
+			for _, n := range matched.MutedNotes {
+				groupMuted[n.ID] = n
+			}
+		}
+		visible := make([]network.Note, 0, len(groupVisible))
+		for _, n := range groupVisible {
+			visible = append(visible, n)
+		}
+		muted := make([]network.Note, 0, len(groupMuted))
+		for _, n := range groupMuted {
+			muted = append(muted, n)
+		}
+		merge(visible, &observed.Notes, seenVisible)
+		merge(muted, &observed.MutedNotes, seenMuted)
 	}
 	filter := func(notes []network.Note) []network.Note {
 		out := notes[:0]
@@ -2883,6 +2986,28 @@ func (p *Post) tagFeedIsStale(notes []network.Note) bool {
 }
 
 func (p *Post) widenThinTagFeed(ctx context.Context, tag string, local []network.Note) ([]string, error) {
+	group, err := p.acceptedAliases(ctx, tag)
+	if err != nil {
+		return nil, err
+	}
+	consulted := []string{}
+	seen := map[string]bool{}
+	for _, member := range group {
+		ids, err := p.widenThinLiteralTagFeed(ctx, member, local)
+		if err != nil {
+			return consulted, err
+		}
+		for _, id := range ids {
+			if !seen[id] {
+				seen[id] = true
+				consulted = append(consulted, id)
+			}
+		}
+	}
+	return consulted, nil
+}
+
+func (p *Post) widenThinLiteralTagFeed(ctx context.Context, tag string, local []network.Note) ([]string, error) {
 	// The gate was checked by the caller (empty, forced, or stale) —
 	// re-deriving it here would drop the forced-reopen path, whose
 	// whole point is widening a feed that is fresh.
@@ -2952,7 +3077,7 @@ func (p *Post) widenThinTagFeed(ctx context.Context, tag string, local []network
 				continue // not a wire event we can re-derive; skip
 			}
 			if err := p.notes.Save(ctx, noteFromEvent(evt)); err != nil {
-				if repository.IsStandingVerdict(err) {
+				if repository.IsIngestSkip(err) {
 					continue // the user's standing verdict, not a feed failure
 				}
 				return nil, fmt.Errorf("post: ingest fetched tag feed: %w", err)
@@ -2960,7 +3085,7 @@ func (p *Post) widenThinTagFeed(ctx context.Context, tag string, local []network
 			continue
 		}
 		if err := p.notes.Save(ctx, notes[i]); err != nil {
-			if repository.IsStandingVerdict(err) {
+			if repository.IsIngestSkip(err) {
 				continue // the user's standing verdict, not a feed failure
 			}
 			return nil, fmt.Errorf("post: ingest fetched tag feed: %w", err)
@@ -3003,7 +3128,14 @@ func (p *Post) widenAuthorFeed(ctx context.Context, authors map[string]struct{},
 		Limit: maxFeedLimit,
 	}
 	if tag != "" {
-		filter.Tags = []string{tag}
+		group, err := p.acceptedAliases(ctx, tag)
+		if err == nil {
+			filter.Tags = group
+		} else {
+			// Literal fallback is explicit rather than silently broadening or
+			// aborting the ordinary author feed on an unavailable resolver.
+			filter.Tags = []string{tag}
+		}
 	}
 	notes, err := p.conn.Query(filter)
 	if err != nil {
@@ -3027,7 +3159,7 @@ func (p *Post) widenAuthorFeed(ctx context.Context, authors map[string]struct{},
 				continue // not a wire event we can re-derive; skip
 			}
 			if err := p.notes.Save(ctx, noteFromEvent(evt)); err != nil {
-				if repository.IsStandingVerdict(err) {
+				if repository.IsIngestSkip(err) {
 					continue
 				}
 				// The tag widen's own discipline: a storage failure is
@@ -3041,7 +3173,7 @@ func (p *Post) widenAuthorFeed(ctx context.Context, authors map[string]struct{},
 			continue
 		}
 		if err := p.notes.Save(ctx, notes[i]); err != nil {
-			if repository.IsStandingVerdict(err) {
+			if repository.IsIngestSkip(err) {
 				continue
 			}
 			slog.Error("post: ingest fetched author feed", "error", err)
@@ -3419,7 +3551,7 @@ func (p *Post) Subscriptions() []module.Subscription {
 					// already recorded the tombstone. Returning the
 					// error would log it as a handler error on every
 					// delivery of a gated post.
-					if repository.IsStandingVerdict(err) {
+					if repository.IsIngestSkip(err) {
 						return nil
 					}
 					return err

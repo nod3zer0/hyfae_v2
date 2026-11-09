@@ -1,7 +1,7 @@
 # 17: Storage overview and scoped management UI
 
 Type: task
-Status: open
+Status: claimed
 Blocked by: 14, 15, 16
 Follow-up integration: 18
 

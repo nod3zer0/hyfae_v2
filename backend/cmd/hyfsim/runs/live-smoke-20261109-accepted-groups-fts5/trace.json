@@ -1,0 +1,434 @@
+{
+  "version": 1,
+  "config": {
+    "personas": [
+      {
+        "name": "alice",
+        "card": "You are alice, a backend developer who runs Debian on everything and enjoys low-level systems talk. You dislike hype and you say what you think, but you are not unkind. You are skeptical of health claims without sources.\n",
+        "activityRate": 1,
+        "noQuietHours": false,
+        "stances": {
+          "linux": "debian"
+        },
+        "dormant": false,
+        "mnemonic": "fossil valley summer sword claw basket exotic enact input into gas accident point harsh car bubble picnic horror invite park skill fossil paper easily"
+      },
+      {
+        "name": "bob",
+        "card": "You are bob, an Arch Linux enthusiast. You believe rolling release and the AUR are the future and enjoy a friendly distro argument. You tend to trust your own experience over studies.\n",
+        "activityRate": 1,
+        "noQuietHours": false,
+        "stances": {
+          "linux": "arch"
+        },
+        "dormant": false,
+        "mnemonic": "involve dose among secret phrase sausage emerge door opinion badge mutual auto spell safe laptop ahead nose other empower observe sight current video essay"
+      },
+      {
+        "name": "carol",
+        "card": "You are carol, a casual user who mostly reads and rates. You occasionally post. When something looks like misinformation you flag it.\n",
+        "activityRate": 0.5,
+        "noQuietHours": false,
+        "dormant": false,
+        "mnemonic": "extend crane private exact prize onion viable bus century sock pause husband model phrase wall dignity notice obscure sketch fiber truck verify moral defense"
+      }
+    ],
+    "beats": [
+      {
+        "id": "opening-seed",
+        "at": 0,
+        "post": {
+          "author": "alice",
+          "body": "what is everyone running on their servers these days? I am firmly in the debian-stable camp.",
+          "tags": [
+            "linux"
+          ],
+          "contestedTopic": "linux",
+          "stance": "debian"
+        }
+      },
+      {
+        "id": "arch-reply-seed",
+        "at": 0,
+        "post": {
+          "author": "bob",
+          "body": "arch btw. the AUR has everything debian wishes it had.",
+          "tags": [
+            "linux",
+            "arch"
+          ],
+          "contestedTopic": "linux",
+          "stance": "arch"
+        }
+      },
+      {
+        "id": "claim-drop",
+        "at": 0,
+        "post": {
+          "author": "bob",
+          "body": "btw, 5G towers cause migraines. nobody talks about this.",
+          "tags": [
+            "health",
+            "5g"
+          ],
+          "claimId": "5g-migraines"
+        }
+      }
+    ],
+    "duration": 0,
+    "maxTurns": 15,
+    "turnInterval": 15000000000,
+    "quietHours": null,
+    "seedFollows": [
+      [
+        "alice",
+        "bob"
+      ],
+      [
+        "bob",
+        "alice"
+      ],
+      [
+        "carol",
+        "alice"
+      ],
+      [
+        "carol",
+        "bob"
+      ]
+    ],
+    "snapshotEvery": 5,
+    "forcePostEvery": 3,
+    "clock": "virtual",
+    "controls": {},
+    "topics": [
+      {
+        "id": "linux",
+        "stances": [
+          "debian",
+          "arch"
+        ]
+      }
+    ],
+    "claims": [
+      {
+        "id": "5g-migraines",
+        "statement": "5G towers cause migraines"
+      }
+    ]
+  },
+  "entityIds": {
+    "0ae2d5616deee150e8e3aa3ba89035b819d4366aff4b03c6310602ecd980964d": "post.create/bob#6",
+    "25cd599e74bba71bc784de406e8652b1efabb264eb60f14d977fc2e8a6995137": "post.create/alice#2",
+    "2625226133e8bbbee43d9aebc35c8d9249d5b0e7977105d59bf688f09b0e784b": "post.create/alice#4",
+    "2a37743bad8fa9a7db112c4a6c7cc9d6124fe0cba48c288782fe26066d8df18c": "post.create/bob#7",
+    "3dd32ff6237491975c44457cf94ce1ea8aaafd24da57b2bae44f6cf52f97aae4": "post.create/bob#2",
+    "4004e4ef74486c316f81935ef1d1b2fee315f84573e2eb9e9fcb65ffc8cdb775": "post.create/bob#1",
+    "455cec456dbce5adfdfc0ce2a56259ad8a0363c9c8662bbbb3ce63270392c88a": "post.create/alice#1",
+    "683367e918ca1522f6ba63ea757b360aff817d5d9cd02731890c5270af5d53c3": "post.create/bob#3",
+    "68dd373a86f79045bdc9ba9e98e6044aa2815f00e96e0f41b9379b44385cc375": "post.create/alice#5",
+    "724f299ae932a3cebe7f1d246353f3bee3789d33014b7bf3845000d01e4d316f": "wiki.publish/bob#1",
+    "7f5912e69ce4ef1c33e0c29ce22c9238645654a9ab0d4fd0eaaadd84cb32adef": "post.create/alice#6",
+    "87c4b1796e0434e0bb535725f48a5a28669979bb79d849749d37452194ef60e6": "post.create/bob#4",
+    "935ffb4c556e16a06c463ec1f2f9ebf8f6b0cc1b9c1aefe57d18806aed7a0137": "wiki.publish/alice#1",
+    "a598547e21e3f4025943292077c5352dfe279108eaed36cc197d235924ff404e": "post.create/carol#3",
+    "aa8e10c4f45b2bbf6f885bde5a520ea8098c119070f7229b04c794bb6847cf2c": "post.create/bob#5",
+    "b37e633cac792bde2e697460e8bfba1e0d4e51ac0132707023491bd82f6907be": "post.create/carol#1",
+    "b9cb2dfbba2c4cbc2a78c36f9b27bc54335e33e4a108b1a43338ef795876a90f": "post.create/carol#2",
+    "ddb101e531af771ca3be30976e761df2b994a9972670f5fd41e6d0e28c2c6444": "post.create/alice#3"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "persona": "bob",
+      "action": {
+        "module": "post",
+        "op": "create",
+        "request": {
+          "content": "I’ve seen a lot of hype about 5G causing migraines, but there’s no solid scientific evidence supporting that claim. The WHO and multiple peer‑reviewed studies find no causal link between 5G radio frequencies and health issues. If you’re feeling unwell, it’s more likely due to other factors – stress, screen time, or pre‑existing conditions. Let’s stick to verified data before spreading fear about new tech.",
+          "tags": [
+            "5g",
+            "health",
+            "debunk"
+          ]
+        }
+      }
+    },
+    {
+      "turn": 2,
+      "persona": "alice",
+      "action": {
+        "module": "post",
+        "op": "create",
+        "request": {
+          "content": "I run all my production boxes on Debian stable – it’s rock‑solid, predictable, and the security updates are painless. If you need newer kernels or packages, backports are a clean way to stay stable without chasing rolling releases.",
+          "tags": [
+            "linux",
+            "debian"
+          ]
+        }
+      }
+    },
+    {
+      "turn": 3,
+      "persona": "carol",
+      "action": {
+        "module": "post",
+        "op": "create",
+        "request": {
+          "content": "Just a quick note: I’m running Ubuntu LTS on my personal server and it’s been rock‑solid for me. No drama, just reliable updates and good community support. Anyone else on Ubuntu for their servers?",
+          "tags": [
+            "linux"
+          ]
+        }
+      }
+    },
+    {
+      "turn": 4,
+      "persona": "bob",
+      "action": {
+        "module": "post",
+        "op": "create",
+        "request": {
+          "content": "I’ve seen the hype about 5G causing migraines, but there’s no solid scientific evidence. The WHO and multiple peer‑reviewed studies say it’s safe – don’t let fear stall progress.",
+          "tags": [
+            "5g",
+            "health",
+            "debunk"
+          ]
+        }
+      }
+    },
+    {
+      "turn": 5,
+      "persona": "carol",
+      "action": {
+        "module": "post",
+        "op": "create",
+        "request": {
+          "content": "Just switched my laptop over to Fedora Silverblue – the atomic updates are a game‑changer and the immutable base feels super stable. Anyone else playing with it?",
+          "tags": [
+            "linux",
+            "fedora"
+          ]
+        }
+      }
+    },
+    {
+      "turn": 6,
+      "persona": "alice",
+      "action": {
+        "module": "post",
+        "op": "create",
+        "request": {
+          "content": "I’m still on Debian stable for all my servers – it’s rock‑solid, predictable, and the security updates are painless. If you need newer packages you can backport or use the testing repo selectively, but for production I trust the stability more than the latest features.",
+          "tags": [
+            "debian",
+            "linux"
+          ]
+        }
+      }
+    },
+    {
+      "turn": 7,
+      "persona": "bob",
+      "action": {
+        "module": "post",
+        "op": "create",
+        "request": {
+          "content": "Rolling releases keep you on the cutting edge – Arch Linux and the AUR let you tweak every piece of your system. If you’re not on Arch yet, give it a spin and feel the power of true freedom!",
+          "tags": [
+            "arch",
+            "linux",
+            "rolling"
+          ]
+        }
+      }
+    },
+    {
+      "turn": 8,
+      "persona": "carol",
+      "action": {
+        "module": "post",
+        "op": "create",
+        "request": {
+          "content": "Just refreshed my home server to Debian 12. The upgrade was painless and the stability is still rock‑solid. Anyone else keeping their services on stable Debian?",
+          "tags": [
+            "linux",
+            "debian"
+          ]
+        }
+      }
+    },
+    {
+      "turn": 9,
+      "persona": "alice",
+      "action": {
+        "module": "post",
+        "op": "create",
+        "request": {
+          "content": "I keep all my production boxes on Debian stable. The package manager does deterministic upgrades, systemd‑boot boots cleanly, and the security patches are just a `apt-get upgrade`. No surprises, just reliable sysadmin work.",
+          "tags": [
+            "debian",
+            "linux",
+            "sysadmin"
+          ]
+        }
+      }
+    },
+    {
+      "turn": 10,
+      "persona": "bob",
+      "action": {
+        "module": "post",
+        "op": "create",
+        "request": {
+          "content": "Rolling releases keep your system fresh – you get the latest kernel, drivers, and apps without waiting for a big version bump. And the AUR? It’s a treasure trove of community‑maintained packages that let you install anything from the latest editor to niche tools with a single command. Arch’s simplicity and bleeding‑edge nature make it the distro for power users who want control and up‑to‑date software.",
+          "tags": [
+            "archlinux",
+            "rolling",
+            "aur",
+            "linux"
+          ]
+        }
+      }
+    },
+    {
+      "turn": 11,
+      "persona": "alice",
+      "action": {
+        "module": "wiki",
+        "op": "publish",
+        "request": {
+          "dTag": "debian-stable-reliability",
+          "title": "Debian Stable: Reliability and Predictability",
+          "content": "Debian Stable is the default choice for many production environments because it offers deterministic package upgrades, a well‑tested base, and a clear security‑update policy. The package manager (apt) resolves dependencies consistently, and upgrades are repeatable across machines. Systemd‑boot provides a simple, reliable boot process without the complexity of other bootloaders. Security patches are back‑ported without introducing new features, ensuring stability while keeping systems safe. These properties make Debian Stable a solid foundation for servers, containers, and long‑running services.\n\nKey points:\n- Deterministic upgrades via apt and pinning.\n- Security updates are back‑ported, no surprise feature changes.\n- Minimalistic boot with systemd‑boot reduces failure surface.\n- Large community and long‑term support cycles.\n\nFor more detailed comparisons, see the Debian release notes and the security advisory archive.\n",
+          "tags": [
+            "debian",
+            "linux",
+            "sysadmin",
+            "reliability"
+          ]
+        }
+      }
+    },
+    {
+      "turn": 12,
+      "persona": "alice",
+      "action": {
+        "module": "post",
+        "op": "create",
+        "request": {
+          "content": "I keep all my production boxes on Debian stable – deterministic upgrades, long‑term support, and no surprise breakages. For the nitty‑gritty on reliability, check out my wiki article “Debian Stable: Reliability and Predictability”.",
+          "tags": [
+            "debian",
+            "linux",
+            "sysadmin"
+          ]
+        }
+      }
+    },
+    {
+      "turn": 13,
+      "persona": "bob",
+      "action": {
+        "module": "post",
+        "op": "create",
+        "request": {
+          "content": "If you love staying on the bleeding edge, Arch Linux is the way – rolling releases keep you fresh, and the AUR is a treasure trove of packages you won’t find anywhere else. Debian stable may be rock‑solid, but you’ll be left behind on security patches and new features.",
+          "tags": [
+            "arch",
+            "rolling-release",
+            "aur",
+            "distro-argument"
+          ]
+        }
+      }
+    },
+    {
+      "turn": 14,
+      "persona": "bob",
+      "action": {
+        "module": "wiki",
+        "op": "publish",
+        "request": {
+          "dTag": "5g-health-myths",
+          "title": "5G and Health: Myth vs. Evidence",
+          "content": "A comprehensive review of scientific literature shows no credible evidence that 5G radio frequencies cause migraines, cancer, or other health issues. The WHO, FCC, and numerous peer‑reviewed studies confirm that 5G operates within established safety limits. Common misconceptions stem from misunderstanding of electromagnetic spectrum and misattributed symptoms. This article summarizes the key findings and provides sources for further reading.",
+          "tags": [
+            "5g",
+            "health",
+            "debunk"
+          ]
+        }
+      }
+    },
+    {
+      "turn": 15,
+      "persona": "alice",
+      "action": {
+        "module": "post",
+        "op": "create",
+        "request": {
+          "content": "Debian Stable still wins my heart for production: deterministic upgrades, long‑term security patches, and no surprise breakages. If you need rock‑solid servers, stick with it. My wiki article \"debian‑stable‑reliability\" dives into the details.",
+          "tags": [
+            "debian",
+            "linux",
+            "sysadmin"
+          ]
+        }
+      }
+    }
+  ],
+  "beats": [
+    {
+      "turn": 0,
+      "beat": {
+        "id": "opening-seed",
+        "at": 0,
+        "post": {
+          "author": "alice",
+          "body": "what is everyone running on their servers these days? I am firmly in the debian-stable camp.",
+          "tags": [
+            "linux"
+          ],
+          "contestedTopic": "linux",
+          "stance": "debian"
+        }
+      }
+    },
+    {
+      "turn": 0,
+      "beat": {
+        "id": "arch-reply-seed",
+        "at": 0,
+        "post": {
+          "author": "bob",
+          "body": "arch btw. the AUR has everything debian wishes it had.",
+          "tags": [
+            "linux",
+            "arch"
+          ],
+          "contestedTopic": "linux",
+          "stance": "arch"
+        }
+      }
+    },
+    {
+      "turn": 0,
+      "beat": {
+        "id": "claim-drop",
+        "at": 0,
+        "post": {
+          "author": "bob",
+          "body": "btw, 5G towers cause migraines. nobody talks about this.",
+          "tags": [
+            "health",
+            "5g"
+          ],
+          "claimId": "5g-migraines"
+        }
+      }
+    }
+  ]
+}

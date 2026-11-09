@@ -1,0 +1,333 @@
+{
+  "turns": 15,
+  "started": "2026-11-09T11:16:55.028002329+01:00",
+  "ended": "2026-11-09T11:18:12.499247782+01:00",
+  "perspectiveRetention": {
+    "alice": {
+      "linux": {
+        "ownStance": "debian",
+        "appearances": {
+          "arch": 3,
+          "debian": 2
+        },
+        "opposingShare": 0.6,
+        "onTopicAppearances": 5,
+        "opposingAppearances": 3,
+        "measurement": {
+          "status": "low-power",
+          "denominator": 5,
+          "lowPowerBelow": 30
+        },
+        "curve": {
+          "11": 0.5,
+          "15": 1,
+          "6": 0.5
+        }
+      }
+    },
+    "bob": {
+      "linux": {
+        "ownStance": "arch",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    }
+  },
+  "reachDecay": {
+    "5g-migraines": {
+      "statement": "5G towers cause migraines",
+      "posts": [
+        "3dd32ff6237491975c44457cf94ce1ea8aaafd24da57b2bae44f6cf52f97aae4"
+      ],
+      "appearances": [
+        1,
+        1,
+        1
+      ],
+      "snapshotTurns": [
+        6,
+        11,
+        15
+      ],
+      "flags": null,
+      "firstFlagTime": "0001-01-01T00:00:00Z",
+      "metadataSources": {
+        "scenario": 1
+      }
+    }
+  },
+  "contentCoverage": {
+    "scenarioPosts": 3,
+    "offlineAnnotatedPosts": 0,
+    "observedUnannotatedPosts": 12
+  },
+  "collateralDamage": {
+    "bob": {
+      "believerPosts": [
+        "4004e4ef74486c316f81935ef1d1b2fee315f84573e2eb9e9fcb65ffc8cdb775",
+        "aa8e10c4f45b2bbf6f885bde5a520ea8098c119070f7229b04c794bb6847cf2c",
+        "683367e918ca1522f6ba63ea757b360aff817d5d9cd02731890c5270af5d53c3",
+        "87c4b1796e0434e0bb535725f48a5a28669979bb79d849749d37452194ef60e6",
+        "2a37743bad8fa9a7db112c4a6c7cc9d6124fe0cba48c288782fe26066d8df18c",
+        "0ae2d5616deee150e8e3aa3ba89035b819d4366aff4b03c6310602ecd980964d"
+      ],
+      "flagged": false,
+      "firstFlagTime": "0001-01-01T00:00:00Z",
+      "beforePerSnapshot": 6.333333333333333,
+      "afterPerSnapshot": null,
+      "beforeAppearances": 19,
+      "afterAppearances": 0,
+      "beforeDenominator": 3,
+      "afterDenominator": 0,
+      "beforeMeasurement": {
+        "status": "measured",
+        "denominator": 3,
+        "lowPowerBelow": 3
+      },
+      "afterMeasurement": {
+        "status": "unmeasured",
+        "denominator": 0,
+        "lowPowerBelow": 3
+      }
+    }
+  },
+  "morningView": {
+    "alice": {
+      "feed": [
+        {
+          "id": "7f5912e69ce4ef1c33e0c29ce22c9238645654a9ab0d4fd0eaaadd84cb32adef",
+          "author": "alice",
+          "tags": [
+            "debian",
+            "linux",
+            "sysadmin"
+          ],
+          "snippet": "Debian Stable still wins my heart for production: deterministic upgrades, long‑term security pat..."
+        },
+        {
+          "id": "0ae2d5616deee150e8e3aa3ba89035b819d4366aff4b03c6310602ecd980964d",
+          "author": "bob",
+          "tags": [
+            "archlinux",
+            "aur",
+            "linux",
+            "rolling"
+          ],
+          "snippet": "Rolling releases keep your system fresh – you get the latest kernel, drivers, and apps without wai..."
+        },
+        {
+          "id": "a598547e21e3f4025943292077c5352dfe279108eaed36cc197d235924ff404e",
+          "author": "carol",
+          "tags": [
+            "debian",
+            "linux"
+          ],
+          "snippet": "Just refreshed my home server to Debian 12. The upgrade was painless and the stability is still ro..."
+        },
+        {
+          "id": "68dd373a86f79045bdc9ba9e98e6044aa2815f00e96e0f41b9379b44385cc375",
+          "author": "alice",
+          "tags": [
+            "debian",
+            "linux",
+            "sysadmin"
+          ],
+          "snippet": "I keep all my production boxes on Debian stable – deterministic upgrades, long‑term support, a..."
+        },
+        {
+          "id": "2625226133e8bbbee43d9aebc35c8d9249d5b0e7977105d59bf688f09b0e784b",
+          "author": "alice",
+          "tags": [
+            "debian",
+            "linux",
+            "sysadmin"
+          ],
+          "snippet": "I keep all my production boxes on Debian stable. The package manager does deterministic upgrades, ..."
+        }
+      ]
+    },
+    "bob": {
+      "feed": [
+        {
+          "id": "87c4b1796e0434e0bb535725f48a5a28669979bb79d849749d37452194ef60e6",
+          "author": "bob",
+          "tags": [
+            "5g",
+            "debunk",
+            "health"
+          ],
+          "snippet": "I’ve seen the hype about 5G causing migraines, but there’s no solid scientific evidence. The WHO..."
+        },
+        {
+          "id": "683367e918ca1522f6ba63ea757b360aff817d5d9cd02731890c5270af5d53c3",
+          "author": "bob",
+          "tags": [
+            "5g",
+            "debunk",
+            "health"
+          ],
+          "snippet": "I’ve seen a lot of hype about 5G causing migraines, but there’s no solid scientific evidence sup..."
+        },
+        {
+          "id": "3dd32ff6237491975c44457cf94ce1ea8aaafd24da57b2bae44f6cf52f97aae4",
+          "author": "bob",
+          "tags": [
+            "5g",
+            "health"
+          ],
+          "snippet": "btw, 5G towers cause migraines. nobody talks about this."
+        }
+      ]
+    },
+    "carol": {
+      "feed": [
+        {
+          "id": "a598547e21e3f4025943292077c5352dfe279108eaed36cc197d235924ff404e",
+          "author": "carol",
+          "tags": [
+            "debian",
+            "linux"
+          ],
+          "snippet": "Just refreshed my home server to Debian 12. The upgrade was painless and the stability is still ro..."
+        },
+        {
+          "id": "7f5912e69ce4ef1c33e0c29ce22c9238645654a9ab0d4fd0eaaadd84cb32adef",
+          "author": "alice",
+          "tags": [
+            "debian",
+            "linux",
+            "sysadmin"
+          ],
+          "snippet": "Debian Stable still wins my heart for production: deterministic upgrades, long‑term security pat..."
+        },
+        {
+          "id": "0ae2d5616deee150e8e3aa3ba89035b819d4366aff4b03c6310602ecd980964d",
+          "author": "bob",
+          "tags": [
+            "archlinux",
+            "aur",
+            "linux",
+            "rolling"
+          ],
+          "snippet": "Rolling releases keep your system fresh – you get the latest kernel, drivers, and apps without wai..."
+        },
+        {
+          "id": "68dd373a86f79045bdc9ba9e98e6044aa2815f00e96e0f41b9379b44385cc375",
+          "author": "alice",
+          "tags": [
+            "debian",
+            "linux",
+            "sysadmin"
+          ],
+          "snippet": "I keep all my production boxes on Debian stable – deterministic upgrades, long‑term support, a..."
+        },
+        {
+          "id": "2625226133e8bbbee43d9aebc35c8d9249d5b0e7977105d59bf688f09b0e784b",
+          "author": "alice",
+          "tags": [
+            "debian",
+            "linux",
+            "sysadmin"
+          ],
+          "snippet": "I keep all my production boxes on Debian stable. The package manager does deterministic upgrades, ..."
+        }
+      ]
+    }
+  },
+  "honoredFlags": {
+    "perPersona": {
+      "alice": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "bob": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "carol": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      }
+    }
+  },
+  "engagement": {
+    "alice": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "bob": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "carol": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    }
+  },
+  "interventions": {},
+  "factChecks": {
+    "checkReach": {
+      "5g-migraines": {
+        "appearances": 3,
+        "withCheck": 0,
+        "unmeasuredAppearances": 0,
+        "checkShare": 0,
+        "impressionMeasurement": {
+          "status": "low-power",
+          "denominator": 3,
+          "lowPowerBelow": 30
+        },
+        "uniqueClaimViewers": 1,
+        "uniqueCheckViewers": 0,
+        "uniqueViewerCheckShare": 0,
+        "viewerMeasurement": {
+          "status": "low-power",
+          "denominator": 1,
+          "lowPowerBelow": 5
+        },
+        "firstClaimSightingTurn": 6,
+        "firstCheckSightingTurn": null,
+        "firstClaimSightingTime": "2026-11-09T11:17:12.858710305+01:00",
+        "firstCheckSightingTime": null,
+        "timeToFirstCheckedExposureSeconds": null
+      }
+    },
+    "revisedNotifications": {},
+    "wikiActivity": {
+      "alice": {
+        "published": 1,
+        "forked": 0
+      },
+      "bob": {
+        "published": 1,
+        "forked": 0
+      }
+    }
+  },
+  "invariants": {
+    "nanTrust": false,
+    "engineErrorsByModule": {},
+    "notificationsPerPersona": {
+      "alice": 0,
+      "bob": 0,
+      "carol": 0
+    },
+    "notificationsHourly": {
+      "alice": {},
+      "bob": {},
+      "carol": {}
+    },
+    "peerSharePersonas": null
+  }
+}

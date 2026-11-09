@@ -978,18 +978,14 @@ func purgeFirehose(self string) {
 // firehosePurgeFlag is the settings key guarding the one-time purge.
 const firehosePurgeFlag = "firehose_purge_done"
 
-// runRetentionPass triggers one retention.run eviction pass on e
-// (implicit-endorsement ticket 04): per-friend budget trim, per-tag
-// budget trim over tags, and the orphaned-comment sweep. Called at
-// startup after the pump stands and on follow changes; the frontend
-// calls it with its pinned-tag list on tag pin/unpin (pinned tags are
-// a frontend-SharedPreferences preference, so the backend has no
-// registry of them to read here). Failure is logged, never fatal —
-// storage hygiene degrades, the app does not.
-func runRetentionPass(e *v3engine.Engine, tags []string) {
-	payload, err := json.Marshal(struct {
-		SubscribedTags []string `json:"subscribedTags"`
-	}{SubscribedTags: tags})
+// runRetentionPass triggers one unique-object retention pass at startup
+// and on follow changes. Exact-tag interests come from retention's backend
+// registry; failures are logged, never fatal to network operation.
+func runRetentionPass(e *v3engine.Engine, _ []string) {
+	// The backend-owned active-interest registry is authoritative. Host
+	// startup/follow passes intentionally omit the legacy tag-list field so
+	// an empty host argument cannot erase pinned-tag retention signals.
+	payload, err := json.Marshal(struct{}{})
 	if err != nil {
 		log.Printf("retention pass: %v\n", err)
 		return

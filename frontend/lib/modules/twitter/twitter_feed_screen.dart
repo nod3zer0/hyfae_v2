@@ -13,12 +13,14 @@ import '../../shared/providers/tag_counts_provider.dart';
 import '../../shared/providers/topic_candidates_provider.dart';
 import '../../shared/providers/topic_provider.dart';
 import '../../shared/providers/backfill_status_provider.dart';
+import '../../shared/providers/aliases_provider.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/backfill_status_bar.dart';
 import '../../shared/widgets/empty_state_placeholder.dart';
 import '../../shared/widgets/menu_sheet.dart';
 import '../notifications/notification_bell.dart';
 import '../search/search_screen.dart';
+import '../settings/storage_scope_screen.dart';
 import '../profile/profile_screen.dart';
 import '../wiki/wiki_article_screen.dart';
 import '../wiki/wiki_providers.dart';
@@ -45,6 +47,7 @@ import 'widgets/interest_picker_sheet.dart';
 import 'widgets/hidden_feed_affordance.dart';
 import 'widgets/tag_activity_card.dart';
 import 'widgets/tag_subscriptions_sheet.dart';
+import 'widgets/tag_alias_sheet.dart';
 import 'wiki_teaser_provider.dart';
 import 'widgets/twitter_post_card.dart';
 import 'widgets/wiki_article_teaser_card.dart';
@@ -269,6 +272,16 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
     final String? activeTag = _slice is _TagSlice
         ? (_slice as _TagSlice).tag
         : null;
+    final AliasOverview? activeAliases = activeTag == null
+        ? null
+        : ref.watch(aliasOverviewProvider(activeTag)).value;
+    final AliasGroup? activeAliasGroup = activeAliases?.groupFor(activeTag!);
+    final String? activeTagLabel = activeTag == null
+        ? null
+        : compactAliasLabel(
+            activeAliasGroup?.members ?? <String>[activeTag],
+            displayTag: activeAliasGroup?.displayTag,
+          );
     final pinnedTags = ref.watch(pinnedTagsProvider);
     // The census behind the rail's counts (ticket 10): a count is entry
     // into the idea space, never a moderation statement.
@@ -432,7 +445,7 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
                         ),
                       ),
                       Text(
-                        '#$activeTag',
+                        activeTagLabel ?? '#$activeTag',
                         style: HyfaeText.title.copyWith(
                           color: HyfaeTokens.accent,
                         ),
@@ -470,6 +483,7 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
               pinnedTags: pinnedTags,
               tagCounts: tagCounts,
               activeTag: activeTag,
+              activeTagLabel: activeTagLabel,
               friendsActive: _slice is _FriendsSlice,
               discoveryActive: _slice is _DiscoverySlice,
               homeActive: _slice is _HomeSlice,
@@ -499,6 +513,8 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
               onAddTag: _showTagBrowser,
             ),
           ),
+          if (activeTag != null)
+            SliverToBoxAdapter(child: TagAliasSuggestionCard(tag: activeTag)),
           if (_slice is _TagSlice)
             SliverToBoxAdapter(
               child: BackfillStatusBar(queryId: _activeBackfillQueryId),
@@ -1084,6 +1100,7 @@ class _TagRail extends StatelessWidget {
     required this.pinnedTags,
     required this.tagCounts,
     required this.activeTag,
+    required this.activeTagLabel,
     required this.friendsActive,
     required this.discoveryActive,
     required this.homeActive,
@@ -1103,6 +1120,7 @@ class _TagRail extends StatelessWidget {
   /// Subscriptions chip's new-activity tally, not by any rail label.
   final Map<String, int> tagCounts;
   final String? activeTag;
+  final String? activeTagLabel;
   final bool friendsActive;
   final bool discoveryActive;
   final bool homeActive;
@@ -1155,9 +1173,12 @@ class _TagRail extends StatelessWidget {
             // alone).
             if (activeTag != null) ...<Widget>[
               _railChip(
-                label: '#$activeTag',
+                label: activeTagLabel ?? '#$activeTag',
                 active: true,
                 onTap: () => onTag(activeTag!),
+                onLongPress: () =>
+                    TagAliasSheet.show(context, seedTag: activeTag!),
+                longPressTooltip: l10n.tagAliasManageEntry,
                 onDelete: onHome,
                 deleteTooltip: l10n.feedRailLeaveTag,
               ),
@@ -1226,6 +1247,7 @@ class _TagRail extends StatelessWidget {
     /// says "you are here" and offers no way back.
     VoidCallback? onDelete,
     String? deleteTooltip,
+    String? longPressTooltip,
   }) {
     // The chip's exit, built once so the labelled and unlabelled shapes
     // cannot drift: an icon-only control without a name is unlabeled to
@@ -1250,33 +1272,42 @@ class _TagRail extends StatelessWidget {
         : deleteTooltip == null
         ? deleteTarget
         : Tooltip(message: deleteTooltip, child: deleteTarget);
-    return GestureDetector(
-      onTap: onTap,
+    return Semantics(
+      button: onLongPress != null,
+      label: onLongPress == null
+          ? null
+          : '$label: ${longPressTooltip ?? label}',
       onLongPress: onLongPress,
-      child: Container(
-        padding: const EdgeInsets.symmetric(
-          horizontal: HyfaeTokens.space3,
-          vertical: HyfaeTokens.space1,
-        ),
-        decoration: BoxDecoration(
-          color: active ? HyfaeTokens.accentGlow : HyfaeTokens.spore,
-          borderRadius: BorderRadius.circular(HyfaeTokens.radiusFull),
-          border: Border.all(
-            color: active ? HyfaeTokens.outlineActive : HyfaeTokens.outline,
-            width: 0.5,
+      child: GestureDetector(
+        onTap: onTap,
+        onLongPress: onLongPress,
+        child: Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: HyfaeTokens.space3,
+            vertical: HyfaeTokens.space1,
           ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Text(
-              label,
-              style: HyfaeText.label.copyWith(
-                color: active ? HyfaeTokens.accent : HyfaeTokens.textSecondary,
-              ),
+          decoration: BoxDecoration(
+            color: active ? HyfaeTokens.accentGlow : HyfaeTokens.spore,
+            borderRadius: BorderRadius.circular(HyfaeTokens.radiusFull),
+            border: Border.all(
+              color: active ? HyfaeTokens.outlineActive : HyfaeTokens.outline,
+              width: 0.5,
             ),
-            if (deleteControl != null) deleteControl,
-          ],
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Text(
+                label,
+                style: HyfaeText.label.copyWith(
+                  color: active
+                      ? HyfaeTokens.accent
+                      : HyfaeTokens.textSecondary,
+                ),
+              ),
+              if (deleteControl != null) deleteControl,
+            ],
+          ),
         ),
       ),
     );
@@ -1333,9 +1364,10 @@ class _TagBrowserSheetState extends ConsumerState<_TagBrowserSheet> {
       for (final TagCountView c in census.value ?? const <TagCountView>[])
         c.tag: c.count,
     };
-    final List<String> discovered = counts.keys
-        .where((String t) => !blocked.contains(t))
-        .toList(growable: false);
+    final List<TagCountView> discovered =
+        (census.value ?? const <TagCountView>[])
+            .where((TagCountView view) => !blocked.contains(view.tag))
+            .toList(growable: false);
     final List<String> recents = recentTags
         .where((String t) => normalizedQuery.isEmpty && !counts.containsKey(t))
         .toList(growable: false);
@@ -1444,6 +1476,28 @@ class _TagBrowserSheetState extends ConsumerState<_TagBrowserSheet> {
                           builder: (_) => const InterestPickerSheet(),
                         ),
                       ),
+                    ListTile(
+                      dense: true,
+                      visualDensity: VisualDensity.compact,
+                      leading: const Icon(
+                        Icons.link,
+                        size: 16,
+                        color: HyfaeTokens.accent,
+                      ),
+                      title: Text(
+                        l10n.tagAliasManageEntry,
+                        style: HyfaeText.body.copyWith(
+                          color: HyfaeTokens.accent,
+                        ),
+                      ),
+                      trailing: const Icon(
+                        Icons.chevron_right,
+                        size: 16,
+                        color: HyfaeTokens.textSecondary,
+                      ),
+                      onTap: () =>
+                          TagAliasSheet.show(context, seedTag: normalizedQuery),
+                    ),
                     if (queryIsNew)
                       ListTile(
                         dense: true,
@@ -1484,10 +1538,18 @@ class _TagBrowserSheetState extends ConsumerState<_TagBrowserSheet> {
                         Icons.tag,
                       ),
                       ...discovered.map(
-                        (tag) => _tagTile(l10n, tag, counts[tag]!, pinned),
+                        (TagCountView view) =>
+                            _tagTile(l10n, view, view.count, pinned),
                       ),
                     ],
-                    ...recents.map((tag) => _tagTile(l10n, tag, null, pinned)),
+                    ...recents.map(
+                      (tag) => _tagTile(
+                        l10n,
+                        TagCountView(tag: tag, count: 0),
+                        null,
+                        pinned,
+                      ),
+                    ),
                     // The blocked list's home (wayfinder ticket 03):
                     // struck-through rows with an unblock action, shown
                     // only when the verdict list is non-empty and the
@@ -1602,10 +1664,12 @@ class _TagBrowserSheetState extends ConsumerState<_TagBrowserSheet> {
 
   Widget _tagTile(
     AppLocalizations l10n,
-    String tag,
+    TagCountView view,
     int? count,
     Set<String> pinned,
   ) {
+    if (view.merged) return _mergedTagTile(l10n, view, pinned);
+    final String tag = view.tag;
     final bool isPinned = pinned.contains(tag);
     return ListTile(
       dense: true,
@@ -1621,21 +1685,136 @@ class _TagBrowserSheetState extends ConsumerState<_TagBrowserSheet> {
           color: isPinned ? HyfaeTokens.accent : HyfaeTokens.textPrimary,
         ),
       ),
-      // The count is held posts carrying the tag — the idea space's own
-      // size, never a moderation statement (the map's tags rule).
       subtitle: count == null
           ? null
           : Text(l10n.tagBrowserPostCount(count), style: HyfaeText.caption),
-      trailing: isPinned
-          ? TextButton(
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          IconButton(
+            tooltip: l10n.storageExactTagControl,
+            icon: const Icon(Icons.storage_outlined, size: 20),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                settings: RouteSettings(name: 'storage-tag-$tag'),
+                builder: (_) => StorageScopeScreen.tag(tag),
+              ),
+            ),
+          ),
+          if (isPinned)
+            TextButton(
               onPressed: () => widget.onUnpin(tag),
               child: Text(l10n.tagBrowserLeave),
             )
-          : TextButton(
+          else
+            TextButton(
               onPressed: () => widget.onPin(tag),
               child: Text(l10n.tagBrowserJoin),
             ),
+        ],
+      ),
     );
+  }
+
+  Widget _mergedTagTile(
+    AppLocalizations l10n,
+    TagCountView view,
+    Set<String> pinned,
+  ) {
+    final List<String> members = view.exactMembers;
+    final bool allPinned = members.every(pinned.contains);
+    return ExpansionTile(
+      leading: const Icon(Icons.link, size: 16, color: HyfaeTokens.accent),
+      title: Text(
+        compactAliasLabel(members, displayTag: view.displayTag),
+        style: HyfaeText.body,
+      ),
+      subtitle: Text(
+        '${l10n.tagBrowserPostCount(view.count)} · '
+        '${l10n.tagAliasAllMembers(members.length)}',
+        style: HyfaeText.caption,
+      ),
+      childrenPadding: const EdgeInsets.symmetric(
+        horizontal: HyfaeTokens.space3,
+      ),
+      children: <Widget>[
+        for (final String member in members)
+          ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(
+              pinned.contains(member) ? Icons.push_pin : Icons.tag,
+              size: 16,
+            ),
+            title: Text('#$member', style: HyfaeText.bodySmall),
+            trailing: TextButton(
+              onPressed: () => pinned.contains(member)
+                  ? ref.read(pinnedTagsProvider.notifier).unpinTag(member)
+                  : ref.read(pinnedTagsProvider.notifier).pinTag(member),
+              child: Text(
+                pinned.contains(member)
+                    ? l10n.tagBrowserLeave
+                    : l10n.tagBrowserJoin,
+              ),
+            ),
+          ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: () => _confirmMergedPin(l10n, members, !allPinned),
+            icon: const Icon(Icons.push_pin_outlined, size: 16),
+            label: Text(
+              allPinned ? l10n.tagAliasUnpinAll : l10n.tagAliasPinAll,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _confirmMergedPin(
+    AppLocalizations l10n,
+    List<String> members,
+    bool pin,
+  ) async {
+    final String tags = members.map((String tag) => '#$tag').join(', ');
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        title: Text(
+          pin
+              ? l10n.tagAliasPinConfirmTitle(tags)
+              : l10n.tagAliasUnpinConfirmTitle(tags),
+        ),
+        content: Text(
+          pin ? l10n.tagAliasPinConfirmBody : l10n.tagAliasUnpinConfirmBody,
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(l10n.commonCancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(pin ? l10n.tagAliasPinAll : l10n.tagAliasUnpinAll),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    for (final String member in members) {
+      final bool saved = pin
+          ? await ref.read(pinnedTagsProvider.notifier).pinTag(member)
+          : await ref.read(pinnedTagsProvider.notifier).unpinTag(member);
+      if (!saved) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(l10n.tagAliasActionFailed(member))),
+          );
+        }
+        return;
+      }
+    }
   }
 
   /// One blocked-tag row: struck through, with the unblock action

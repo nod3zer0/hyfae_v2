@@ -10,7 +10,7 @@ erDiagram
     %% when this file and the schema disagree, the same way pkg/v3/API.md is
     %% gated against the module registry.
     %%
-    %% 54 tables, 9 enforced foreign keys, 22 soft references.
+    %% 62 tables, 5 enforced foreign keys, 22 soft references.
     %%
     %% Schema: pkg/v3/repository/sql/schema.sql, opened by pkg/v3/repository/sql.
     %% This is the only database the engine has now. It was one of two until
@@ -151,6 +151,8 @@ erDiagram
         string tag PK
     }
     %% Tag-repair: a claim that tag is irrelevant to post_id (ADR 0008).
+    %%
+    %% Same bounded orphan policy as ratings, rather than incidental cascade.
 
     TagDisputes {
         string post_id PK
@@ -174,6 +176,54 @@ erDiagram
         string tag_b PK
         string declarer_pubkey PK
         int created_at
+    }
+    %% Shared tag aliasing: immutable signed declarations, same-signer withdrawals, and separate
+    %% viewer-local decisions. Redelivery never overwrites local state.
+    %%
+    %% Immutable event-addressed kind-8804 history with lexical pair normalization, withdrawal
+    %% projection and own/foreign publication provenance.
+
+    TagAliasDeclarations {
+        string event_id PK
+        string tag_a
+        string tag_b
+        string declarer_pubkey
+        int created_at
+        string withdrawn_by
+        int withdrawn_at
+        string publication_status
+    }
+    %% Immutable kind-8805 history, including out-of-order withdrawals; application to a
+    %% declaration additionally requires the same signer and repeated pair.
+
+    TagAliasWithdrawals {
+        string event_id PK
+        string original_event_id
+        string tag_a
+        string tag_b
+        string withdrawer_pubkey
+        int created_at
+        string publication_status
+    }
+    %% Viewer-local accepted, dismissed and removed choices kept separate from signed history so
+    %% relay redelivery cannot reverse a local action.
+
+    TagAliasLocalStates {
+        string event_id PK
+        string state
+        string previous_state
+        int updated_at
+    }
+    %% Exact membership identity, not a preferred spelling. A split or regroup gets a new identity
+    %% and cannot accidentally inherit a different group's display.
+    %%
+    %% Explicit local display spelling keyed by exact accepted membership, never by lexical
+    %% leadership or a foreign preferred spelling.
+
+    TagAliasDisplays {
+        string group_key PK
+        string replacement
+        int updated_at
     }
 
     %% === Trust and ratings ===
@@ -205,6 +255,10 @@ erDiagram
     }
     %% One rater's two-axis judgement of one post (ADR 0008). A rater has at most one rating per
     %% post; quality is what person-trust aggregates from, agreement never is (ADR 0009).
+    %%
+    %% FK-less deliberately: a missing local root is not proof that the signed rating is absent
+    %% from the network. Orphans remain bounded/evictable and never make a root held/verified; own
+    %% roots are protected at write time.
     %%
     %% The wire event a derived row (source repost/reaction) came from: what a NIP-09 kind:5
     %% deletion of that event must reference to retract the derived signal. NULL for compass rows.
@@ -353,13 +407,16 @@ erDiagram
     }
     %% A proposal that the article identified by (target_author_pubkey, target_d_tag) adopt
     %% proposed_revision_id as a new revision of its own.
+    %%
+    %% Proposals are signed/foreign annotations in the bounded orphan model; deleting a locally
+    %% held revision must not cascade-delete them.
 
     WikiMergeRequests {
         string id PK
         string target_author_pubkey
         string target_d_tag
-        string base_revision_id FK
-        string proposed_revision_id FK
+        string base_revision_id
+        string proposed_revision_id
         string message
         string proposer_pubkey
         int created_at
@@ -636,6 +693,58 @@ erDiagram
         int pinned
         int last_access
     }
+    %% Public attachment evidence outlives wrapping notes on purpose. Without these rows, deleting
+    %% a post would erase the author/exact-tag scopes needed to later evaluate its still-held
+    %% media. They are bookkeeping evidence, not an FK-owned copy of the blob, and never imply pin
+    %% state or authorship of the bytes.
+    %%
+    %% Durable author/attachment/exact-tag evidence for cache accounting after a wrapping note is
+    %% purged. Retained references never prove authorship of media bytes or pin state.
+
+    MediaAttachments {
+        string reference_id PK
+        string sha256 PK
+        string cid
+        string author_pubkey
+        string tags_json
+        int created_at
+    }
+    %% One manifest-to-leaf membership, unique per root and chunk. Shared chunk bytes are measured
+    %% once globally and attributed to every applicable scope.
+    %%
+    %% Root-manifest membership for shared chunk files, kept outside note cascades so valid
+    %% remaining manifests prevent physical chunk deletion.
+
+    MediaChunkReferences {
+        string root_cid PK
+        string chunk_cid PK
+    }
+    %% Backend-owned active-interest signals. These are local cache-priority facts, not relay
+    %% subscriptions, moderation verdicts, or accepted-tag groups.
+    %%
+    %% Backend-owned exact-tag/person signals used by eviction priority and previews; they do not
+    %% replace network subscriptions or moderation state.
+
+    RetentionActiveInterests {
+        string scope PK
+        string kind
+        string value
+        int subscribed
+        int updated_at
+        int last_activity
+    }
+    %% Sanitized bounded cache-limit and retain-skip outcomes reported with current policy
+    %% decisions, never fabricated as successful deletions or claim refetch is guaranteed.
+
+    RetentionDiagnostics {
+        int id PK
+        string kind
+        string object_id
+        string scope
+        string reason
+        string detail
+        int created_at
+    }
     %% Completed standing requests (relays-as-trackers ticket 23). One row per successful local
     %% satisfaction, never per cancellation or timeout. The target is an opaque id, pubkey, or
     %% saved-article d-tag; kind carries both the readout type and whether the request was
@@ -805,14 +914,6 @@ erDiagram
     Notes ||--o{ PostEditions : "original_id"
 
     Notes ||--o{ PostMentions : "mentioned_id"
-
-    Notes ||--o{ Ratings : "post_id"
-
-    Notes ||--o{ TagDisputes : "post_id"
-
-    WikiRevisions ||--o{ WikiMergeRequests : "base_revision_id"
-
-    WikiRevisions ||--o{ WikiMergeRequests : "proposed_revision_id"
 
     WikiRevisions ||--o{ WikiRevisionTags : "revision_id"
 

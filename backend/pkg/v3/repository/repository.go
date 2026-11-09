@@ -156,8 +156,9 @@ type NoteRepository interface {
 	// (comments authored by ownPubkey survive — the user's own words
 	// are theirs even under a deleted root), and its edition-direction
 	// edges (post_editions rows whose edition_id it is; the
-	// original_id direction cascades in SQL). Ratings, tags, and other
-	// note-FK rows cascade with the note per the schema. post_reposts
+	// original_id direction cascades in SQL). Tags and other derived
+	// note-FK rows cascade with the note. Ratings and comparable signed
+	// annotations instead stay in the bounded orphan model. post_reposts
 	// rows deliberately survive: no FK exists there, and a repost
 	// counter over a gone post is read-join noise, not data (the
 	// caller passes ownPubkey = the local user, spec D3 — NOT the
@@ -514,6 +515,10 @@ type TagCount struct {
 	Tag     string `json:"tag"`
 	Count   int    `json:"count"`
 	Blocked bool   `json:"blocked"`
+	// Members is present on accepted-group aggregate rows. Tag remains the
+	// exact row key (lexical first member, not preferred display spelling).
+	Members    []string `json:"members,omitempty"`
+	DisplayTag string   `json:"displayTag,omitempty"`
 }
 
 // CheckVote is one voter's current verdict on whether one attached
@@ -523,7 +528,7 @@ type TagCount struct {
 // coordinates. The vote answers exactly one question — does this
 // check belong here? — and never has any post-level effect: flags
 // stay the one post-moderation concept.
-// FlagVote is one voter's current verdict (kind:8805) on one flag of one
+// FlagVote is one voter's current verdict (kind:8825) on one flag one
 // post — the flag identified by (post, labeler, namespace, value)
 // (subjective-logic ticket 14). Latest-per-(flag, voter): a re-vote
 // replaces, a stale replay of an older one is ignored.
@@ -1034,6 +1039,9 @@ type RatingRepository interface {
 	// recompute sites decay each rating's mass from its own timestamp,
 	// so the pooled average is no longer enough. Ordered oldest first.
 	QualityHistoryForAuthorTag(ctx context.Context, rater, author, tag string) ([]QualityPoint, error)
+	// MergedQualityHistoryForAuthor pools raw ratings across accepted tag
+	// members with DISTINCT post ids, before (never after) trust calculation.
+	MergedQualityHistoryForAuthor(ctx context.Context, rater, author string, tags []string) ([]QualityPoint, error)
 	// SummaryForPosts returns the batched per-post compass aggregates the
 	// feed needs (ticket 18): how many raters interacted, and the averages
 	// over whatever ratings this node has actually seen. A post nobody has
@@ -1121,6 +1129,50 @@ type RatingRepository interface {
 	// each row still naming its declarer — trust weighting/discarding is
 	// the caller's read-side computation, never a filter here.
 	ListAliases(ctx context.Context, tag string) ([]TagAlias, error)
+
+	// SaveAliasDeclaration inserts one immutable signed declaration. Replays
+	// are no-ops; viewer-local state and raw withdrawal history live apart so
+	// redelivery can never silently reverse an explicit local choice.
+	SaveAliasDeclaration(ctx context.Context, a TagAlias) error
+	AliasDeclaration(ctx context.Context, eventID string) (TagAlias, error)
+	ListAliasDeclarations(ctx context.Context) ([]TagAlias, error)
+	SetAliasPublication(ctx context.Context, eventID, status string) error
+	SetAliasLocalState(ctx context.Context, eventID, state string) error
+	ListAliasLocalStates(ctx context.Context) (map[string]TagAliasLocalState, error)
+	SaveAliasWithdrawal(ctx context.Context, w TagAliasWithdrawal) error
+	SetAliasWithdrawalPublication(ctx context.Context, eventID, status string) error
+	ListAliasWithdrawals(ctx context.Context) ([]TagAliasWithdrawal, error)
+	SetAliasDisplay(ctx context.Context, groupKey, replacement string) error
+	ListAliasDisplays(ctx context.Context) (map[string]string, error)
+}
+
+const (
+	AliasStatePending   = "pending"
+	AliasStateAccepted  = "accepted"
+	AliasStateDismissed = "dismissed"
+	AliasStateRemoved   = "removed"
+)
+
+// TagAliasLocalState is the viewer's reversible treatment of one signed
+// declaration. PreviousState makes removal/dismissal undo honest across replay.
+type TagAliasLocalState struct {
+	EventID       string `json:"eventId"`
+	State         string `json:"localState"`
+	PreviousState string `json:"previousState,omitempty"`
+	UpdatedAt     int64  `json:"updatedAt"`
+}
+
+// TagAliasWithdrawal retains every valid same-signer kind-8805 withdrawal,
+// including one arriving before its declaration. It is a signed historical
+// record, never a request to delete the declaration.
+type TagAliasWithdrawal struct {
+	EventID           string `json:"eventId"`
+	OriginalEventID   string `json:"originalEventId"`
+	TagA              string `json:"tagA"`
+	TagB              string `json:"tagB"`
+	WithdrawerPubkey  string `json:"withdrawerPubkey"`
+	CreatedAt         int64  `json:"createdAt"`
+	PublicationStatus string `json:"publicationStatus"`
 }
 
 // TagAlias is one declarer's soft claim that two tags name the same
@@ -1129,11 +1181,22 @@ type RatingRepository interface {
 // status — unlike a tag dispute a declaration is never adjudicated,
 // it is weighted by the reader's trust in DeclarerPubkey at read time.
 type TagAlias struct {
-	TagA           string `json:"tagA"`
-	TagB           string `json:"tagB"`
-	DeclarerPubkey string `json:"declarerPubkey"`
-	// CreatedAt is unix seconds.
-	CreatedAt int64 `json:"createdAt"`
+	// EventID is the immutable signed kind-8804 identity. Legacy rows migrated
+	// before event ids were retained have a stable legacy: identifier and can
+	// still be read, but cannot be signed-withdrawn until redeclared.
+	EventID           string `json:"eventId"`
+	TagA              string `json:"tagA"`
+	TagB              string `json:"tagB"`
+	DeclarerPubkey    string `json:"declarerPubkey"`
+	CreatedAt         int64  `json:"createdAt"`
+	WithdrawnBy       string `json:"withdrawnBy,omitempty"`
+	WithdrawnAt       int64  `json:"withdrawnAt,omitempty"`
+	LocalState        string `json:"localState"`
+	PreviousState     string `json:"previousState,omitempty"`
+	PublicationStatus string `json:"publicationStatus"`
+	// Read-side evidence for suggestion ranking; not persisted with the event.
+	AliasingScore  float64            `json:"aliasingScore"`
+	EndpointScores map[string]float64 `json:"endpointScores,omitempty"`
 }
 
 // EndorserAlignment is one doubly-judged post from

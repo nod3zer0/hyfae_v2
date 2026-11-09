@@ -1,7 +1,7 @@
 # 16: Scoped cache purge and measured compaction
 
 Type: task
-Status: open
+Status: implemented
 Blocked by: 14
 Follow-up integration: 18
 

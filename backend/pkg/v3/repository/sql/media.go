@@ -2,13 +2,16 @@ package sql
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql/db"
 )
 
 type sqlMediaRepo struct {
-	q *db.Queries
+	pool *sql.DB
+	q    *db.Queries
 }
 
 // Put records a blob. The generated upsert refreshes identity columns
@@ -29,6 +32,9 @@ func (r *sqlMediaRepo) Put(ctx context.Context, b repository.MediaBlob) error {
 
 func (r *sqlMediaRepo) Get(ctx context.Context, cid string) (repository.MediaBlob, error) {
 	row, err := r.q.GetMediaBlob(ctx, cid)
+	if errors.Is(err, sql.ErrNoRows) {
+		return repository.MediaBlob{}, repository.ErrNotFound
+	}
 	if err != nil {
 		return repository.MediaBlob{}, err
 	}
@@ -37,6 +43,9 @@ func (r *sqlMediaRepo) Get(ctx context.Context, cid string) (repository.MediaBlo
 
 func (r *sqlMediaRepo) GetBySHA256(ctx context.Context, sha256 string) (repository.MediaBlob, error) {
 	row, err := r.q.GetMediaBlobBySHA256(ctx, sha256)
+	if errors.Is(err, sql.ErrNoRows) {
+		return repository.MediaBlob{}, repository.ErrNotFound
+	}
 	if err != nil {
 		return repository.MediaBlob{}, err
 	}

@@ -8,17 +8,16 @@ import '../../src/core/contracts/backend_endpoints.dart';
 import '../engine/engine_helper.dart';
 import '../engine_provider.dart';
 
-/// Pinned feed-tab tags. A personal-view preference, not network state: the
-/// v3 design has nothing that would sync them between devices, so they live
-/// in device-local storage (SharedPreferences). If syncing is ever wanted,
-/// it becomes a signed preference event of its own — not core.config, which
-/// ticket 29 retired.
+/// Backend-owned exact-tag active interests, used for both feed tabs and
+/// retention prioritization. SharedPreferences is consulted only once to
+/// migrate the former frontend-only list; it is not a second source of truth.
 final pinnedTagsProvider = NotifierProvider<PinnedTagsController, List<String>>(
   PinnedTagsController.new,
 );
 
 class PinnedTagsController extends Notifier<List<String>> {
-  static const String _storageKey = 'pinned_feed_tags';
+  static const String _legacyStorageKey = 'pinned_feed_tags';
+  int _revision = 0;
 
   @override
   List<String> build() {
@@ -26,68 +25,86 @@ class PinnedTagsController extends Notifier<List<String>> {
     return const <String>[];
   }
 
+  Future<List<String>> _readBackend() async {
+    final Map<String, Object?> response = await EngineHelper.sendQuery(
+      engine: ref.read(engineProvider),
+      module: BackendEndpoints.retentionModule,
+      operation: BackendEndpoints.retentionInterestGet,
+    );
+    final List<Object?> rows =
+        (response['rows'] as List<Object?>? ?? const <Object?>[]);
+    return rows
+        .whereType<Map<Object?, Object?>>()
+        .where(
+          (Map<Object?, Object?> row) =>
+              row['kind'] == 'exact-tag' && row['subscribed'] == true,
+        )
+        .map((Map<Object?, Object?> row) => row['value']?.toString() ?? '')
+        .where((String tag) => tag.isNotEmpty)
+        .toList(growable: false);
+  }
+
+  Future<void> _writeBackend(List<String> tags) async {
+    await EngineHelper.sendQuery(
+      engine: ref.read(engineProvider),
+      module: BackendEndpoints.retentionModule,
+      operation: BackendEndpoints.retentionInterestSet,
+      payload: <String, Object?>{'tags': tags},
+    );
+  }
+
   Future<void> _load() async {
+    final int startedAtRevision = _revision;
     try {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
-      // State is only written after the await (build calls this).
-      state = prefs.getStringList(_storageKey) ?? const <String>[];
+      final List<String>? legacy = prefs.getStringList(_legacyStorageKey);
+      List<String> tags = await _readBackend();
+      if (_revision != startedAtRevision) return;
+      if (legacy != null && legacy.isNotEmpty && tags.isEmpty) {
+        tags = List<String>.unmodifiable(legacy);
+        await _writeBackend(tags);
+      }
+      if (_revision != startedAtRevision) return;
+      await prefs.remove(_legacyStorageKey);
+      state = tags;
     } on Exception catch (e) {
-      // A failed read leaves the tabs at All + Friends; pinning again
-      // rewrites the stored list.
-      debugPrint('pinned-tags load failed: $e');
+      // A failed read leaves the current state visible; the next pin/unpin or
+      // provider restart retries backend migration rather than inventing data.
+      debugPrint('backend active-interest load failed: $e');
     }
   }
 
-  Future<void> _persist() async {
-    final SharedPreferences prefs = await SharedPreferences.getInstance();
-    await prefs.setStringList(_storageKey, state);
-  }
-
-  /// Pin/unpin update the UI optimistically but revert on a failed write,
-  /// so storage and the tab strip never silently diverge. A successful
-  /// pin/unpin also triggers a retention run with the new tag list —
-  /// a scope change is one of the eviction pass's triggers, and the
-  /// tag list lives here, frontend-side (the backend keeps no
-  /// registry of it; its own startup pass runs with no tags).
-  Future<void> pinTag(String tag) async {
-    if (state.contains(tag)) return;
+  Future<bool> pinTag(String tag) async {
+    if (state.contains(tag)) return true;
     final List<String> previous = state;
-    state = <String>[...state, tag];
+    _revision += 1;
+    final List<String> next = <String>[...state, tag];
+    state = next;
     try {
-      await _persist();
-      unawaited(_runRetention());
+      await _writeBackend(next);
+      return true;
     } on Exception catch (e) {
       state = previous;
-      debugPrint('pinned-tags persist failed: $e');
+      debugPrint('active-interest pin failed: $e');
+      return false;
     }
   }
 
-  Future<void> unpinTag(String tag) async {
+  Future<bool> unpinTag(String tag) async {
+    if (!state.contains(tag)) return true;
     final List<String> previous = state;
-    state = state.where((t) => t != tag).toList();
+    _revision += 1;
+    final List<String> next = state
+        .where((String current) => current != tag)
+        .toList();
+    state = next;
     try {
-      await _persist();
-      unawaited(_runRetention());
+      await _writeBackend(next);
+      return true;
     } on Exception catch (e) {
       state = previous;
-      debugPrint('pinned-tags persist failed: $e');
-    }
-  }
-
-  /// One retention.run with the current tag list. Fire-and-forget by
-  /// design: eviction is backend hygiene, not something the tab strip
-  /// should wait on, and a failed run only means the trim happens at
-  /// the next trigger.
-  Future<void> _runRetention() async {
-    try {
-      await EngineHelper.sendQuery(
-        engine: ref.read(engineProvider),
-        module: BackendEndpoints.retentionModule,
-        operation: BackendEndpoints.retentionRun,
-        payload: <String, Object?>{'subscribedTags': state},
-      );
-    } on Exception catch (e) {
-      debugPrint('retention run after tag change failed: $e');
+      debugPrint('active-interest unpin failed: $e');
+      return false;
     }
   }
 }

@@ -6,7 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../engine_provider.dart';
 import '../engine/engine_helper.dart';
-import 'swarm_provider.dart';
+import 'storage_provider.dart';
 import '../models/post.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../../src/core/ffi/hyfae_engine.dart';
@@ -21,11 +21,11 @@ import '../../src/core/ffi/media_bytes_seam.dart';
 final mediaPlaneProvider = Provider<MediaPlane>((ref) {
   return MediaPlane(
     ref.read(engineProvider),
-    // A successful put lands in the local media cache the cached-media
-    // screen lists (swarm.media.cached), so the list must re-query instead
+    // A successful put lands in the local media cache the Cached Media
+    // screen reads through storage.media, so the inventory must re-query instead
     // of waiting for an app restart (live-app-fixes ticket 03). The backend
     // emits no push event for cache changes, so the mutation invalidates.
-    onCachedMediaChanged: () => ref.invalidate(swarmCachedMediaProvider),
+    onCachedMediaChanged: () => invalidateStorage(ref),
   );
 });
 
@@ -50,6 +50,7 @@ class MediaPlane {
   final LinkedHashMap<String, ResolvedMedia> _resolved =
       LinkedHashMap<String, ResolvedMedia>();
   int _resolvedBytes = 0;
+  final Map<String, String> _notKeptReasons = <String, String>{};
 
   /// The byte door behind a resolved path — seam-injected, overridable
   /// in tests (on the VM the seam's native tier returns null, so the
@@ -131,6 +132,13 @@ class MediaPlane {
         },
         timeout: const Duration(seconds: 60),
       );
+      final key = attachment.cid ?? attachment.sha256 ?? attachment.url ?? '';
+      if (payload['transient'] == true) {
+        _notKeptReasons[key] =
+            payload['notKeptReason']?.toString() ?? 'cache-limit';
+      } else {
+        _notKeptReasons.remove(key);
+      }
       return payload['path']?.toString();
     } on Exception {
       // No source could supply it — an honest miss, not an error state.
@@ -153,7 +161,13 @@ class MediaPlane {
     final String? path = await resolve(attachment);
     if (path == null) return null;
     final Uint8List? bytes = await readMedia(path);
-    final ResolvedMedia media = ResolvedMedia(path: path, bytes: bytes);
+    final reason = _notKeptReasons[key];
+    final ResolvedMedia media = ResolvedMedia(
+      path: path,
+      bytes: bytes,
+      transient: reason != null,
+      notKeptReason: reason,
+    );
     if (bytes == null && media.path == null) return null;
     _remember(key, media, bytes?.length ?? 0);
     return media;

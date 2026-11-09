@@ -205,6 +205,10 @@ func TestPost_RelatedExpandsMatchingThroughATrustedAlias(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	if err := u.store.Ratings().SetAliasLocalState(context.Background(),
+		"legacy:trusted-declarer:dune:dune-herbert", repository.AliasStateAccepted); err != nil {
+		t.Fatal(err)
+	}
 	seedTrust(t, u, "", "trusted-declarer", 0.7)
 
 	seedTrust(t, u, "dune", "bob", 0.6)

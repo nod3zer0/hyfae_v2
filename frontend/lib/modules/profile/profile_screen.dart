@@ -9,6 +9,7 @@ import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/avatar_widget.dart';
 import '../../shared/widgets/radar_chart.dart';
 import '../settings/settings_screen.dart';
+import '../settings/storage_scope_screen.dart';
 import '../trust/rating_source.dart';
 import '../trust/rating_service.dart';
 import 'expertise_provider.dart';
@@ -69,6 +70,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
     final identityState = ref.watch(identityProvider);
     final bool viewingOther = authorPubkey != null;
     final AppLocalizations l10n = AppLocalizations.of(context);
+    final String? localDataPubkey =
+        authorPubkey ?? identityState.value?['pubkey']?.toString();
 
     return Scaffold(
       appBar: AppBar(
@@ -114,6 +117,22 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
               tooltip: l10n.profileAuthorActionsTooltip,
               onPressed: () =>
                   _AuthorActionsSheet.show(context, authorPubkey: authorPubkey),
+            ),
+          if (localDataPubkey != null)
+            IconButton(
+              icon: const Icon(Icons.storage_outlined),
+              tooltip: l10n.storageProfileLocalData,
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    settings: const RouteSettings(name: 'profile-local-data'),
+                    builder: (_) => StorageScopeScreen.person(
+                      localDataPubkey,
+                      showOwnProtection: !viewingOther,
+                    ),
+                  ),
+                );
+              },
             ),
           IconButton(
             icon: const Icon(Icons.settings_outlined),

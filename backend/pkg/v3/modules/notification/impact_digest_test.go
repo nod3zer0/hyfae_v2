@@ -22,6 +22,22 @@ type impactUser struct {
 	handle func(t *testing.T, moduleID, op string, req, resp any)
 }
 
+// quietNotification suppresses only the startup/daily worker in this
+// operation-focused fixture. A real worker can consume the fixture's new rows
+// between seed and explicit refresh, making the returned count timing-dependent.
+type quietNotification struct{ notification.Notification }
+
+func (*quietNotification) HyfaeModule() module.ModuleInfo {
+	return module.ModuleInfo{
+		ID: "notification",
+		New: func() module.Module {
+			return &quietNotification{}
+		},
+	}
+}
+
+func (*quietNotification) Run(context.Context) error { return nil }
+
 func newImpactUser(t *testing.T) *impactUser {
 	t.Helper()
 	id, err := identity.Generate()
@@ -34,7 +50,7 @@ func newImpactUser(t *testing.T) *impactUser {
 	}
 	t.Cleanup(func() { store.Close() })
 	e, err := engine.New(map[string]module.ModuleInfo{
-		"notification": (&notification.Notification{}).HyfaeModule(),
+		"notification": (&quietNotification{}).HyfaeModule(),
 		"rating":       (&rating.Rating{}).HyfaeModule(),
 		"wiki":         (&wiki.Wiki{}).HyfaeModule(),
 	}, engine.WithSigner(id.Signer), engine.WithPublisher(&enginetest.FakeNetwork{}), engine.WithStore(store))

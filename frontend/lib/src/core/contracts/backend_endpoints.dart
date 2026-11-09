@@ -30,6 +30,7 @@ abstract final class BackendEndpoints {
   static const String notificationModule = 'notification';
   static const String moderationModule = 'moderation';
   static const String retentionModule = 'retention';
+  static const String storageModule = 'storage';
   static const String communityModule = 'community';
   static const String profileModule = 'profile';
 
@@ -159,6 +160,8 @@ abstract final class BackendEndpoints {
   // tag-chip expertise numbers; friendTrustOf is the compatibility-named
   // own-profile radar (how admitted public peers report trusting self).
   static const String ratingTrustForPerson = 'trustForPerson';
+  static const String ratingTrust = 'trust';
+  static const String ratingSetTrust = 'setTrust';
   static const String ratingFriendTrustOf = 'friendTrustOf';
 
   // The trust-breakdown sheet's read (rating.trustBreakdown): the
@@ -167,11 +170,21 @@ abstract final class BackendEndpoints {
   // contribution, fused total - for the "why this number" map.
   static const String ratingTrustBreakdown = 'trustBreakdown';
 
-  // shelf-mentions: trust-weighted tag-alias declarations (story 9-11). The
-  // related op consumes these server-side for the candidate pool; the UI uses
-  // aliasesFor to render the "spelling group" tooltip under a filter.
+  // Shared reversible tag-alias declarations, trust-ranked previews, local
+  // acceptance/dismissal/removal, signed own withdrawals, and display choice.
+  // aliasesFor remains the raw-declaration compatibility read; management
+  // uses aliasOverview so foreign declarations never imply acceptance.
   static const String ratingDeclareAlias = 'declareAlias';
   static const String ratingAliasesFor = 'aliasesFor';
+  static const String ratingAliasOverview = 'aliasOverview';
+  static const String ratingAliasPreview = 'aliasPreview';
+  static const String ratingAcceptAliases = 'acceptAliases';
+  static const String ratingDismissAliases = 'dismissAliases';
+  static const String ratingUndoDismissAlias = 'undoDismissAlias';
+  static const String ratingRemoveAliases = 'removeAliases';
+  static const String ratingUndoRemoveAliases = 'undoRemoveAliases';
+  static const String ratingWithdrawAlias = 'withdrawAlias';
+  static const String ratingSetAliasDisplay = 'setAliasDisplay';
 
   // ── follow ──────────────────────────────────────────────────────────────
 
@@ -374,6 +387,27 @@ abstract final class BackendEndpoints {
   static const String retentionGet = 'get';
   static const String retentionSet = 'set';
   static const String retentionRun = 'run';
+  static const String retentionPreview = 'preview';
+  static const String retentionApply = 'apply';
+  static const String retentionCancel = 'cancel';
+  static const String retentionDiagnostics = 'diagnostics';
+  static const String retentionGroupPolicies = 'groupPolicies';
+  static const String retentionInterestGet = 'interest.get';
+  static const String retentionInterestSet = 'interest.set';
+  static const String retentionInterestTouch = 'interest.touch';
+
+  // Active-account storage accounting, scoped local cleanup and compaction.
+  static const String storageSummary = 'summary';
+  static const String storagePeople = 'people';
+  static const String storageTags = 'tags';
+  static const String storageCategories = 'categories';
+  static const String storageMedia = 'media';
+  static const String storageRebuildable = 'rebuildable';
+  static const String storageProtected = 'protected';
+  static const String storageOrphans = 'orphans';
+  static const String storagePurgePreview = 'purgePreview';
+  static const String storagePurgeExecute = 'purgeExecute';
+  static const String storageCompact = 'compact';
 
   // ── community (fact-check votes on attached articles, ADR 0034) ─────────
   //
@@ -497,7 +531,18 @@ abstract final class BackendEndpoints {
       ratingHistory,
       ratingDeclareAlias,
       ratingAliasesFor,
+      ratingAliasOverview,
+      ratingAliasPreview,
+      ratingAcceptAliases,
+      ratingDismissAliases,
+      ratingUndoDismissAlias,
+      ratingRemoveAliases,
+      ratingUndoRemoveAliases,
+      ratingWithdrawAlias,
+      ratingSetAliasDisplay,
       ratingTrustForPerson,
+      ratingTrust,
+      ratingSetTrust,
       ratingFriendTrustOf,
       ratingTrustBreakdown,
     ],
@@ -565,11 +610,35 @@ abstract final class BackendEndpoints {
       moderationAttestMigration,
       moderationIdentityStatus,
     ],
-    // Retention (implicit-endorsement ticket 04): RetroShare-style cache
-    // budgets. get/set power the Storage settings section; run fires on
-    // tag pin/unpin (a scope change) with the pinned-tag list, which
-    // lives frontend-side.
-    retentionModule: [retentionGet, retentionSet, retentionRun],
+    // Composite retention policy. Preview/apply/cancel implement confirmed
+    // tightening; active-interest signals are backend-persisted after one-time
+    // migration of the legacy SharedPreferences pinned-tag list.
+    retentionModule: [
+      retentionGet,
+      retentionSet,
+      retentionPreview,
+      retentionApply,
+      retentionCancel,
+      retentionRun,
+      retentionDiagnostics,
+      retentionGroupPolicies,
+      retentionInterestGet,
+      retentionInterestSet,
+      retentionInterestTouch,
+    ],
+    storageModule: <String>[
+      storageSummary,
+      storagePeople,
+      storageTags,
+      storageCategories,
+      storageMedia,
+      storageRebuildable,
+      storageProtected,
+      storageOrphans,
+      storagePurgePreview,
+      storagePurgeExecute,
+      storageCompact,
+    ],
     communityModule: [communityVote],
   };
 }

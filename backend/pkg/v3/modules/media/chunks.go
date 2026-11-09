@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"path/filepath"
 	"sync"
 
@@ -13,6 +14,7 @@ import (
 
 	"nod3zer0/hyfae-v2/backend/pkg/blobfile"
 	"nod3zer0/hyfae-v2/backend/pkg/chunking"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 )
 
 // ChunkManifest is the media-plane description of a blob's canonical UnixFS
@@ -70,7 +72,7 @@ func (s *ChunkStore) manifestPath(root string) string {
 // SaveManifest records the negotiation metadata before any leaf arrives. Only
 // a locally verified piece can subsequently be read; the metadata is not a
 // possession claim for blocks that have not arrived.
-func (s *ChunkStore) SaveManifest(_ context.Context, manifest ChunkManifest) error {
+func (s *ChunkStore) SaveManifest(ctx context.Context, manifest ChunkManifest) error {
 	if err := validateManifest(manifest); err != nil {
 		return err
 	}
@@ -81,7 +83,19 @@ func (s *ChunkStore) SaveManifest(_ context.Context, manifest ChunkManifest) err
 	if err := blobfile.MkdirAll(s.dir(manifest.Root)); err != nil {
 		return err
 	}
-	return blobfile.WriteFile(s.manifestPath(manifest.Root), body)
+	if err := blobfile.WriteFile(s.manifestPath(manifest.Root), body); err != nil {
+		return err
+	}
+	if attribution, ok := s.media.store.(repository.MediaAttributionRepository); ok {
+		chunks := make([]string, len(manifest.Pieces))
+		for i, piece := range manifest.Pieces {
+			chunks[i] = piece.CID
+		}
+		if err := attribution.RecordChunkReferences(ctx, manifest.Root, chunks); err != nil {
+			return fmt.Errorf("media: record chunk references: %w", err)
+		}
+	}
+	return nil
 }
 
 func validateManifest(manifest ChunkManifest) error {
@@ -245,14 +259,55 @@ func (s *ChunkStore) ReadChunk(ctx context.Context, piece chunking.Piece) (io.Re
 // files stay until the last local manifest lets them go. The native Bitswap
 // blockstore has its own pinning and lifetime: evicting a media row must not
 // delete blocks that another native root may reference.
-func (s *ChunkStore) Release(_ context.Context, rootCID string) {
+func (s *ChunkStore) Release(ctx context.Context, rootCID string) {
 	for _, piece := range s.releasedPieces(rootCID) {
 		if !s.referencedElsewhere(rootCID, piece.CID) {
 			_ = blobfile.Remove(s.blockPath(piece.CID))
 		}
 	}
 	_ = blobfile.Remove(s.manifestPath(rootCID))
-	_ = blobfile.Remove(s.dir(rootCID)) // removes the native empty root directory too
+	_ = blobfile.Remove(s.dir(rootCID)) // removes native empty root directory too
+	if attribution, ok := s.media.store.(repository.MediaAttributionRepository); ok {
+		_ = attribution.ReleaseChunkReferences(ctx, rootCID)
+	}
+}
+
+// ReleaseForPurge is the error-reporting counterpart of best-effort LRU
+// eviction. It keeps the root manifest/reference rows after a failure so a
+// repeated purge can finish exactly the remaining work. Shared pieces with a
+// valid remaining manifest are never removed.
+func (s *ChunkStore) ReleaseForPurge(ctx context.Context, rootCID string) error {
+	var failures []error
+	for _, piece := range s.releasedPieces(rootCID) {
+		referenced := s.referencedElsewhere(rootCID, piece.CID)
+		if lookup, ok := s.media.store.(repository.ChunkReferenceLookup); ok {
+			durable, err := lookup.ChunkReferencedElsewhere(ctx, rootCID, piece.CID)
+			if err != nil {
+				failures = append(failures, err)
+				continue
+			}
+			referenced = referenced || durable
+		}
+		if referenced {
+			continue
+		}
+		if err := blobfile.Remove(s.blockPath(piece.CID)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			failures = append(failures, err)
+		}
+	}
+	if len(failures) > 0 {
+		return errors.Join(failures...)
+	}
+	if err := blobfile.Remove(s.manifestPath(rootCID)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	_ = blobfile.Remove(s.dir(rootCID)) // an empty directory has no measured payload
+	if attribution, ok := s.media.store.(repository.MediaAttributionRepository); ok {
+		if err := attribution.ReleaseChunkReferences(ctx, rootCID); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *ChunkStore) releasedPieces(rootCID string) []chunking.Piece {

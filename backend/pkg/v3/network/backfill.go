@@ -191,6 +191,10 @@ type Backfill struct {
 	// tests get deterministic handles. Defaults to a random hex token.
 	newHandle func() string
 
+	// tagExpander resolves viewer-accepted tag groups immediately before
+	// emission so live subscriptions and later regrouping are both honored.
+	tagExpander func(context.Context, string) ([]string, error)
+
 	mu sync.Mutex
 	// wanted are ids peers have announced (via Have) that we do not yet hold; the
 	// next sweep issues a fetch for them. Value is when the id was first
@@ -401,6 +405,15 @@ func NewBackfill(conn *ConnectionManager, store ContentSource, sink NoteSink, se
 		// The counting zero, not a nil interface: see CoordRecorder.
 		coord: (*NetState)(nil),
 	}
+}
+
+// SetTagExpander installs the viewer-local accepted-group resolver. It is
+// called on every outgoing tag-scoped want, never for non-tag requests. Passing
+// nil restores literal-only behavior. Resolver errors retain literal tags.
+func (b *Backfill) SetTagExpander(expander func(context.Context, string) ([]string, error)) {
+	b.mu.Lock()
+	b.tagExpander = expander
+	b.mu.Unlock()
 }
 
 // SetCoordRecorder installs the node's diagnostics recorder (ticket 08):
@@ -966,6 +979,16 @@ func firstUntried(supported []Transport, tried map[Transport]struct{}) []Transpo
 // note's SeenOn union; live subscriptions remain the provenance refresh
 // path, and the backfill's job is learning things it did not know.
 func (b *Backfill) fetch(filter Filter) int {
+	stored := 0
+	for _, want := range b.expandAcceptedTagWants(WantList{Tags: filter.Tags}) {
+		expanded := filter
+		expanded.Tags = want.Tags
+		stored += b.fetchLiteral(expanded)
+	}
+	return stored
+}
+
+func (b *Backfill) fetchLiteral(filter Filter) int {
 	notes, err := b.conn.Query(filter)
 	if err != nil {
 		return 0
@@ -985,6 +1008,14 @@ func (b *Backfill) fetch(filter Filter) int {
 // paginate walks an author's older history, shrinking Until past the oldest note
 // each page, until a page adds nothing or the page budget is hit.
 func (b *Backfill) paginate(gap Gap) {
+	for _, want := range b.expandAcceptedTagWants(WantList{Tags: gap.Tags}) {
+		expanded := gap
+		expanded.Tags = want.Tags
+		b.paginateLiteral(expanded)
+	}
+}
+
+func (b *Backfill) paginateLiteral(gap Gap) {
 	until := gap.Until
 	// Where peers said this author publishes (kind 21007, relays-as-trackers
 	// ticket 02) joins the author's own known outboxes for the read. The case a
@@ -1089,6 +1120,18 @@ func (b *Backfill) RequestContentSearch(query string, kind int, limit int) {
 		Query:  query,
 		Limit:  limit,
 	})
+}
+
+// RequestTagSearch publishes an explicit tag-scoped content discovery want.
+// The ordinary emission path expands accepted members and splits large groups.
+func (b *Backfill) RequestTagSearch(tags []string, kind int, limit int) {
+	if b.queue == nil || len(tags) == 0 {
+		return
+	}
+	if limit < 0 {
+		limit = 0
+	}
+	b.emitWant(WantList{Handle: b.newHandle(), Kinds: []int{kind}, Tags: append([]string(nil), tags...), Limit: limit})
 }
 
 // RequestReplies publishes a discovery want-list (kind 30008) asking peers which
@@ -1300,6 +1343,12 @@ func (b *Backfill) SetRepliesReadyNotifierWithQuery(fn func(queryID, parentID st
 // node is not itself — the gap ticket 12 closes is bystander cost on every
 // OTHER subscriber of the coordination plane.
 func (b *Backfill) emitWant(w WantList) {
+	for _, expanded := range b.expandAcceptedTagWants(w) {
+		b.emitWantLiteral(expanded)
+	}
+}
+
+func (b *Backfill) emitWantLiteral(w WantList) {
 	if b.queue == nil {
 		return
 	}

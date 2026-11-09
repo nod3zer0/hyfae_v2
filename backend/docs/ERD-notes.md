@@ -38,6 +38,14 @@ comment copied through verbatim, for the reason a reference stays soft.
 @table tag_disputes
 @table tag_aliases
 @note tag_aliases A signed declaration that two tags name the same community, not a hierarchy: ADR 0010 keeps tags flat, so relatedness comes from co-occurrence (note_tags) or from a declaration like this one, never from a parent column.
+@table tag_alias_declarations
+@note tag_alias_declarations Immutable event-addressed kind-8804 history with lexical pair normalization, withdrawal projection and own/foreign publication provenance.
+@table tag_alias_withdrawals
+@note tag_alias_withdrawals Immutable kind-8805 history, including out-of-order withdrawals; application to a declaration additionally requires the same signer and repeated pair.
+@table tag_alias_local_states
+@note tag_alias_local_states Viewer-local accepted, dismissed and removed choices kept separate from signed history so relay redelivery cannot reverse a local action.
+@table tag_alias_displays
+@note tag_alias_displays Explicit local display spelling keyed by exact accepted membership, never by lexical leadership or a foreign preferred spelling.
 
 @group Trust and ratings
 @table wot_self
@@ -83,6 +91,14 @@ comment copied through verbatim, for the reason a reference stays soft.
 @table node_relay_lists
 @table node_relay_list_versions
 @table media_blobs
+@table media_attachments
+@note media_attachments Durable author/attachment/exact-tag evidence for cache accounting after a wrapping note is purged. Retained references never prove authorship of media bytes or pin state.
+@table media_chunk_references
+@note media_chunk_references Root-manifest membership for shared chunk files, kept outside note cascades so valid remaining manifests prevent physical chunk deletion.
+@table retention_active_interests
+@note retention_active_interests Backend-owned exact-tag/person signals used by eviction priority and previews; they do not replace network subscriptions or moderation state.
+@table retention_diagnostics
+@note retention_diagnostics Sanitized bounded cache-limit and retain-skip outcomes reported with current policy decisions, never fabricated as successful deletions or claim refetch is guaranteed.
 @table request_history
 @note request_history The completed half of the standing-requests screen (relays-as-trackers ticket 23): the network layer records only successful satisfaction, and the repository trims the ledger to its documented count bound after every write.
 

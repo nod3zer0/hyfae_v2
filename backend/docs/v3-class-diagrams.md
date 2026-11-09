@@ -802,7 +802,7 @@ panicking on a duplicate ID — and checks each capability cell against interfac
 satisfaction on a freshly constructed instance, so a module that gains or drops
 a `Worker` shows up here as a test failure rather than as a quietly wrong table.
 
-The 19 IDs are also the operation namespaces in `pkg/v3/API.md`, which is
+The 20 IDs are also the operation namespaces in `pkg/v3/API.md`, which is
 generated from the same registry.
 
 <!-- @module-census -->
@@ -822,8 +822,9 @@ generated from the same registry.
 | rating | yes | yes | yes | yes | yes | - |
 | relay | yes | yes | yes | - | - | - |
 | rendezvous | yes | yes | yes | yes | yes | - |
-| retention | yes | - | yes | - | - | - |
+| retention | yes | - | yes | - | yes | - |
 | search | yes | yes | yes | - | - | - |
+| storage | yes | yes | yes | - | - | - |
 | swarm | yes | - | yes | - | yes | yes |
 | topic | yes | yes | yes | yes | - | - |
 | wiki | yes | yes | yes | yes | - | - |

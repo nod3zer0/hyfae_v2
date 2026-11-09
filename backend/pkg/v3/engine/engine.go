@@ -20,6 +20,7 @@ import (
 
 	"github.com/nbd-wtf/go-nostr"
 
+	"nod3zer0/hyfae-v2/backend/pkg/v3/acceptedgroup"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/messaging"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
@@ -235,6 +236,8 @@ func New(infos map[string]module.ModuleInfo, opts ...Option) (*Engine, error) {
 		provisioned = append(provisioned, id)
 	}
 
+	e.wireAcceptedGroupStorage()
+
 	for _, id := range order {
 		if v, ok := e.instances[id].(module.Validator); ok {
 			if err := v.Validate(); err != nil {
@@ -254,6 +257,31 @@ func New(infos map[string]module.ModuleInfo, opts ...Option) (*Engine, error) {
 	}
 
 	return e, nil
+}
+
+// wireAcceptedGroupStorage is the only rating-to-storage integration point.
+// Modules remain independently testable and lightweight fixtures omitting one
+// side retain literal-tag behavior.
+func (e *Engine) wireAcceptedGroupStorage() {
+	resolver, ok := e.instances["rating"].(acceptedgroup.Resolver)
+	if !ok {
+		return
+	}
+	if target, ok := e.instances["storage"].(interface{ SetAliasGroupResolver(acceptedgroup.Resolver) }); ok {
+		target.SetAliasGroupResolver(resolver)
+	}
+	if target, ok := e.instances["retention"].(interface{ SetAliasGroupResolver(acceptedgroup.Resolver) }); ok {
+		target.SetAliasGroupResolver(resolver)
+		if reconciler, ok := target.(interface {
+			AcceptedAliasGroupsChanged(context.Context, [][]string, [][]string) error
+		}); ok {
+			if source, ok := e.instances["rating"].(interface {
+				SetAliasGroupChangeHook(func(context.Context, [][]string, [][]string) error)
+			}); ok {
+				source.SetAliasGroupChangeHook(reconciler.AcceptedAliasGroupsChanged)
+			}
+		}
+	}
 }
 
 // contextFor builds the module.Context handed to a specific module. A
@@ -488,12 +516,16 @@ func (e *Engine) SubscriptionTagFilters() map[int][]nostr.TagMap {
 				if len(out[kind]) == 1 && len(out[kind][0]) == 0 {
 					continue
 				}
-				key := fmt.Sprintf("%d/%s", kind, wire)
-				if _, duplicate := seen[key]; duplicate {
-					continue
+				alternatives := e.expandAcceptedTagFilters(filter.Tags)
+				for _, tags := range alternatives {
+					wire, _ = json.Marshal(tags)
+					key := fmt.Sprintf("%d/%s", kind, wire)
+					if _, duplicate := seen[key]; duplicate {
+						continue
+					}
+					seen[key] = struct{}{}
+					out[kind] = append(out[kind], tags)
 				}
-				seen[key] = struct{}{}
-				out[kind] = append(out[kind], filter.Tags)
 			}
 		}
 	}

@@ -18,7 +18,9 @@ import (
 // at one engine in fifty (the radek finding — a comment whose parent post
 // this node never subscribed to, and a ratings trail that FK-drops against
 // it), rebuilt deliberately on the real substrate and then required to
-// heal through the two-layer path ADR 0015 specifies.
+// heal through the two-layer path ADR 0015 specifies. Early ratings now remain
+// bounded foreign orphans: retained, explicitly root-missing and adopted on
+// root arrival rather than mistaken for verified or complete trust evidence.
 //
 // The topology is the minimum that forces the two layers apart: alice
 // authors on hub 0; bob is homed on hub 1, follows carol (also hub 1) and
@@ -103,14 +105,75 @@ func holdsPost(t *testing.T, p *Persona, postID string) bool {
 	return err == nil
 }
 
-// ratedHere asks the rating repository directly: Save is the call the FK
-// refuses against a missing post row, so the row's presence is proof the
-// persona's rating ingest ACCEPTED that rater's rating — not merely that
-// a cache held the event.
+// ratedHere asks the rating repository directly: a row proves rating ingest
+// retained the rater's annotation, not that its target root is held or verified.
+// requireRatingOrphan distinguishes that pending state from later root adoption.
 func ratedHere(t *testing.T, p *Persona, postID, raterPubkey string) bool {
 	t.Helper()
 	_, err := p.store.Ratings().Get(context.Background(), postID, raterPubkey)
 	return err == nil
+}
+
+// pendingRatingOrphan reads the same public inventory as the adoption proof.
+// It never treats relay storage, transport delivery, or a raw cache as evidence
+// that this persona's rating module has adopted the pending annotation.
+func pendingRatingOrphan(t *testing.T, p *Persona, postID, raterPubkey string) bool {
+	t.Helper()
+	if !ratedHere(t, p, postID, raterPubkey) { return false }
+	var response struct {
+		Rows []struct {
+			Kind         string `json:"kind"`
+			ReferenceID  string `json:"referenceId"`
+			MissingRoot  bool   `json:"missingRoot"`
+			RootState    string `json:"rootState"`
+			NetworkState string `json:"networkState"`
+			Protected    bool   `json:"protected"`
+		} `json:"rows"`
+	}
+	if err := p.ActJSON(context.Background(), "storage", "orphans", map[string]any{}, &response); err != nil { return false }
+	wantID := postID + ":" + raterPubkey
+	for _, row := range response.Rows {
+		if row.Kind == "orphan:rating" && row.ReferenceID == wantID {
+			return row.MissingRoot && row.RootState == "missing-locally" && row.NetworkState == "unknown" && !row.Protected
+		}
+	}
+	return false
+}
+
+// requireRatingOrphan uses the public storage inventory to prove whether the
+// retained rating is pending behind a missing local root. Missing locally never
+// means absent from the network, verified locally, or complete per-tag evidence.
+func requireRatingOrphan(t *testing.T, p *Persona, postID, raterPubkey string, wantMissing bool) {
+	t.Helper()
+	var response struct {
+		Rows []struct {
+			Kind         string `json:"kind"`
+			ReferenceID  string `json:"referenceId"`
+			MissingRoot  bool   `json:"missingRoot"`
+			RootState    string `json:"rootState"`
+			NetworkState string `json:"networkState"`
+			Protected    bool   `json:"protected"`
+		} `json:"rows"`
+	}
+	if err := p.ActJSON(context.Background(), "storage", "orphans", map[string]any{}, &response); err != nil {
+		t.Fatalf("%s storage.orphans: %v", p.Name, err)
+	}
+	wantID := postID + ":" + raterPubkey
+	for _, row := range response.Rows {
+		if row.Kind != "orphan:rating" || row.ReferenceID != wantID {
+			continue
+		}
+		if !wantMissing {
+			t.Fatalf("%s kept %s marked as root-missing after root adoption: %+v", p.Name, wantID, row)
+		}
+		if !row.MissingRoot || row.RootState != "missing-locally" || row.NetworkState != "unknown" || row.Protected {
+			t.Fatalf("%s retained rating masquerades as verified/protected evidence: %+v", p.Name, row)
+		}
+		return
+	}
+	if wantMissing {
+		t.Fatalf("%s has no pending foreign-orphan inventory row for %s", p.Name, wantID)
+	}
 }
 
 // commentIDs lists the comment ids the persona's comment module holds for
@@ -237,9 +300,8 @@ func TestRelayBackfillHealsDanglingThread(t *testing.T) {
 		t.Fatalf("carol comment.create: %v", err)
 	}
 	// radek's OTHER half: a rating, which lands on bob like the comment
-	// does (kind 8801 crosses his hub) and FK-drops against the missing
-	// post row — the class the live relay run dropped by the thousand
-	// until the replay grew to cover rating refs.
+	// does (kind 8801 crosses his hub) before the missing post row exists.
+	// It remains bounded pending evidence rather than the retired FK-drop.
 	if err := carol.ActJSON(ctx, "rating", "rate",
 		map[string]any{"postId": rootID, "agreement": 0.6, "quality": 0.8}, &json.RawMessage{}); err != nil {
 		t.Fatalf("carol rating.rate: %v", err)
@@ -247,18 +309,22 @@ func TestRelayBackfillHealsDanglingThread(t *testing.T) {
 
 	// The radek shape, reproduced: bob's control REQ delivers the comment's
 	// event (it is a control kind) while the parent stays unreachable — so
-	// the comment module refuses the row and bob's store shows neither
-	// half. Checked just after the publish, before a fetch round (two sweep
-	// intervals, a responder jitter, two relay hops) could conceivably have
-	// completed: this is the absence the positive assertions overturn, and
-	// the NoBackfill control below is its timed half.
-	time.Sleep(300 * time.Millisecond)
+	// the comment module refuses the row. Bob has neither the root nor its
+	// comment, while the rating is present only as pending foreign-orphan
+	// evidence. Checked just after publish, before a fetch round (two sweep
+	// intervals, responder jitter and relay hops) could complete: root/comment
+	// adoption is the positive proof, and NoBackfill is the timed control.
+	if !waitFor(10*time.Second, func() bool { return pendingRatingOrphan(t, bob, rootID, carol.Pubkey()) }) {
+		t.Fatalf("carol's kind-8801 rating did not become bounded pending root-missing evidence (held rating=%t root=%t comments=%d)",
+			ratedHere(t, bob, rootID, carol.Pubkey()), holdsPost(t, bob, rootID), len(commentIDs(t, bob, rootID)))
+	}
 	if holdsPost(t, bob, rootID) || len(commentIDs(t, bob, rootID)) > 0 {
 		t.Fatal("bob holds the thread from the start — the topology failed to reproduce the dangling shape")
 	}
-	if ratedHere(t, bob, rootID, carol.Pubkey()) {
-		t.Fatal("bob's rating module held carol's rating before the post existed — the FK refusal is not happening")
+	if !ratedHere(t, bob, rootID, carol.Pubkey()) {
+		t.Fatal("carol's foreign rating was not retained as bounded pending evidence before its root existed")
 	}
+	requireRatingOrphan(t, bob, rootID, carol.Pubkey(), true)
 
 	// The heal, end to end: the fetched root landing in bob's repository is
 	// Layer 2's completion (carol's Fulfiller answering his FetchRequest by
@@ -273,8 +339,9 @@ func TestRelayBackfillHealsDanglingThread(t *testing.T) {
 		t.Fatal("bob got the root but the refused comment never reattached — the delivery-cache replay is not healing modules")
 	}
 	if !waitFor(15*time.Second, func() bool { return ratedHere(t, bob, rootID, carol.Pubkey()) }) {
-		t.Fatal("the root healed but carol's rating never reached bob's rating module — the replay is not covering rating refs")
+		t.Fatal("the root healed but carol's rating is no longer held by bob's rating module")
 	}
+	requireRatingOrphan(t, bob, rootID, carol.Pubkey(), false)
 
 	// Protocol evidence, so the heal is proven to have taken the Layer-2
 	// route rather than some widened subscription. The coordination kinds
@@ -345,9 +412,10 @@ func TestRelayBackfillControlStaysBroken(t *testing.T) {
 	if len(commentIDs(t, bob, rootID)) > 0 {
 		t.Fatal("bob's comment module holds the orphaned comment with NoBackfill set — the FK-refused row is not being refused")
 	}
-	if ratedHere(t, bob, rootID, carol.Pubkey()) {
-		t.Fatal("bob's rating module holds carol's rating with NoBackfill set — the replay healed without the backfill")
+	if !ratedHere(t, bob, rootID, carol.Pubkey()) {
+		t.Fatal("NoBackfill discarded the bounded foreign rating instead of retaining it as pending evidence")
 	}
+	requireRatingOrphan(t, bob, rootID, carol.Pubkey(), true)
 }
 
 // TestRelayFollowUnfollowCutOver is follows/unfollows on the live fabric:

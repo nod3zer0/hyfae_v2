@@ -4,252 +4,334 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../shared/l10n/locale_provider.dart';
 import '../../shared/l10n/relative_time.dart';
+import '../../shared/models/storage_models.dart';
+import '../../shared/providers/retention_provider.dart';
+import '../../shared/providers/storage_provider.dart';
 import '../../shared/theme/app_theme.dart';
-import '../../shared/providers/swarm_provider.dart';
+import 'storage_actions.dart';
+import 'storage_subscriptions.dart';
 
-/// Shows the actual file-level content this node currently has stored and
-/// is serving to other peers over Bitswap — pinned (this device's own
-/// uploads) and cached (fetched from someone else) — so it's possible to
-/// see concretely what's being cached/provided instead of just aggregate
-/// byte counters.
-class CachedMediaScreen extends ConsumerWidget {
+/// Complete media.stats and storage.media facts, with targeted local actions.
+class CachedMediaScreen extends ConsumerStatefulWidget {
   const CachedMediaScreen({super.key});
 
-  String _formatBytes(int bytes) {
-    if (bytes < 1024) return '$bytes B';
-    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
-    if (bytes < 1024 * 1024 * 1024) {
-      return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
-    }
-    return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(2)} GB';
+  @override
+  ConsumerState<CachedMediaScreen> createState() => _CachedMediaScreenState();
+}
+
+class _CachedMediaScreenState extends ConsumerState<CachedMediaScreen> {
+  PurgeResult? _result;
+
+  Future<void> _delete(StoredMediaItem item) async {
+    final result = await showStoragePurgeDialog(
+      context,
+      request: PurgeRequest(
+        scope: 'media-item',
+        cid: item.cid,
+        sha256: item.sha256,
+      ),
+      allowSharedMedia: true,
+      allowPinnedMedia: item.pinned,
+    );
+    if (result != null && mounted) setState(() => _result = result);
   }
 
-  String _formatAge(int createdAtEpochSeconds, String languageCode) {
-    if (createdAtEpochSeconds <= 0) return '';
-    // The shared localized formatter rather than a private `2d ago`:
-    // this is the third hand-rolled English relative-time formatter the
-    // screenshot pass turned up (post cards, wiki teasers, here), and
-    // each one rendered English ages on the Czech build.
-    return formatRelative(
-      DateTime.fromMillisecondsSinceEpoch(createdAtEpochSeconds * 1000),
-      languageCode: languageCode,
-    );
+  Future<void> _pin(StoredMediaItem item, bool pinned) async {
+    final l10n = AppLocalizations.of(context);
+    try {
+      await ref.read(storageServiceProvider).setMediaPinned(item, pinned);
+      if (mounted) {
+        invalidateStorage(ref);
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(l10n.storagePinChanged)));
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.storageActionFailed(error.toString()))),
+        );
+      }
+    }
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final mediaAsync = ref.watch(swarmCachedMediaProvider);
-    final AppLocalizations l10n = AppLocalizations.of(context);
-    final String ageLocale = ref.watch(effectiveLocaleProvider).languageCode;
-
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final languageCode = ref.watch(effectiveLocaleProvider).languageCode;
+    final media = ref.watch(storageMediaProvider);
+    final stats = ref.watch(mediaStatsProvider);
     return Scaffold(
       appBar: AppBar(
         title: Text(l10n.cachedMediaTitle),
-        actions: [
+        actions: <Widget>[
           IconButton(
-            icon: const Icon(Icons.refresh, size: 20),
-            onPressed: () => ref.invalidate(swarmCachedMediaProvider),
+            tooltip: l10n.storageMediaCacheSettings,
+            icon: const Icon(Icons.tune),
+            onPressed: () async {
+              await showRetentionLimitsDialog(
+                context,
+                defaultKind: RetentionDefaultKind.global,
+                current: ref.read(retentionProvider).value?.global,
+                title: l10n.storageMediaCacheSettings,
+                onManageSubscriptions: () => showStorageSubscriptions(context),
+              );
+              invalidateStorage(ref);
+            },
+          ),
+          IconButton(
+            tooltip: l10n.storageRefreshTooltip,
+            onPressed: () => invalidateStorage(ref),
+            icon: const Icon(Icons.refresh),
           ),
         ],
       ),
-      body: mediaAsync.when(
-        data: (items) {
-          if (items.isEmpty) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text(
-                  l10n.cachedMediaEmpty,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: HyfaeColors.textMuted,
-                    fontSize: 12,
-                  ),
-                ),
-              ),
-            );
-          }
-
-          final pinnedCount = items.where((m) => m.pinned).length;
-          final totalBytes = items.fold<int>(0, (sum, m) => sum + m.sizeBytes);
-
-          return ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: HyfaeColors.card,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: HyfaeColors.border, width: 0.5),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceAround,
-                  children: [
-                    _SummaryStat(
-                      label: l10n.cachedMediaItems,
-                      value: '${items.length}',
-                    ),
-                    _SummaryStat(
-                      label: l10n.cachedMediaOwnUploads,
-                      value: '$pinnedCount',
-                    ),
-                    _SummaryStat(
-                      label: l10n.cachedMediaFromPeers,
-                      value: '${items.length - pinnedCount}',
-                    ),
-                    _SummaryStat(
-                      label: l10n.cachedMediaTotal,
-                      value: _formatBytes(totalBytes),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-              Container(
-                decoration: BoxDecoration(
-                  color: HyfaeColors.card,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: HyfaeColors.border, width: 0.5),
-                ),
-                child: Column(
-                  children: [
-                    for (int i = 0; i < items.length; i++) ...[
-                      if (i > 0) const Divider(height: 1),
-                      _MediaRow(
-                        item: items[i],
-                        formatBytes: _formatBytes,
-                        formatAge: (int seconds) => _formatAge(
-                          seconds,
-                          ageLocale,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ],
-          );
+      body: RefreshIndicator(
+        onRefresh: () async {
+          invalidateStorage(ref);
+          await ref.read(storageMediaProvider.future);
         },
-        loading: () => const Center(
-          child: CircularProgressIndicator(color: HyfaeColors.accent),
-        ),
-        error: (err, _) => Center(
-          child: Text(
-            l10n.swarmLoadError('$err'),
-            style: const TextStyle(color: Colors.redAccent, fontSize: 12),
-          ),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(HyfaeTokens.space4),
+          children: <Widget>[
+            stats.when(
+              loading: () => StorageLoading(label: l10n.storagePreviewLoading),
+              error: (error, _) => StorageErrorPanel(
+                message: l10n.storageActionFailed(error.toString()),
+                onRetry: () => ref.invalidate(mediaStatsProvider),
+              ),
+              data: (value) => _Stats(stats: value, languageCode: languageCode),
+            ),
+            const SizedBox(height: HyfaeTokens.space3),
+            Text(l10n.storagePinProvenance, style: HyfaeText.bodySmall),
+            if (_result != null) ...<Widget>[
+              const SizedBox(height: HyfaeTokens.space3),
+              PurgeResultPanel(result: _result!),
+            ],
+            const SizedBox(height: HyfaeTokens.space3),
+            media.when(
+              loading: () => StorageLoading(label: l10n.storagePreviewLoading),
+              error: (error, _) => StorageErrorPanel(
+                message: l10n.storageActionFailed(error.toString()),
+                onRetry: () => ref.invalidate(storageMediaProvider),
+              ),
+              data: (page) {
+                if (page.items.isEmpty) {
+                  return Padding(
+                    padding: const EdgeInsets.all(HyfaeTokens.space5),
+                    child: Text(
+                      l10n.cachedMediaEmpty,
+                      textAlign: TextAlign.center,
+                      style: HyfaeText.body,
+                    ),
+                  );
+                }
+                return Column(
+                  children: <Widget>[
+                    for (final item in page.items)
+                      _StoredMediaCard(
+                        item: item,
+                        languageCode: languageCode,
+                        onDelete: () => _delete(item),
+                        onPin: () => _pin(item, !item.pinned),
+                      ),
+                  ],
+                );
+              },
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-class _SummaryStat extends StatelessWidget {
-  const _SummaryStat({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
+class _Stats extends StatelessWidget {
+  const _Stats({required this.stats, required this.languageCode});
+  final MediaStats stats;
+  final String languageCode;
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Text(
-          value,
-          style: const TextStyle(
-            color: HyfaeColors.text,
-            fontSize: 15,
-            fontWeight: FontWeight.bold,
-          ),
+    final l10n = AppLocalizations.of(context);
+    final time = stats.latestLastAccessUnix > 0
+        ? formatRelative(
+            DateTime.fromMillisecondsSinceEpoch(
+              stats.latestLastAccessUnix * 1000,
+            ),
+            languageCode: languageCode,
+          )
+        : l10n.storageNeverAccessed;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(HyfaeTokens.space4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(l10n.storageActualPayloadUsage, style: HyfaeText.label),
+            const SizedBox(height: HyfaeTokens.space1),
+            Text(
+              measurementText(stats.physical.payloadBytes, l10n, languageCode),
+              style: HyfaeText.title,
+            ),
+            const SizedBox(height: HyfaeTokens.space3),
+            _StatLine(l10n.storageUniqueLogicalMedia, '${stats.totalCount}'),
+            _StatLine(
+              l10n.storagePinnedCount,
+              '${stats.pinnedCount} · ${formatStorageBytes(stats.pinnedBytes, languageCode)}',
+            ),
+            _StatLine(l10n.storageUnpinnedCount, '${stats.cacheCount}'),
+            _StatLine(
+              l10n.storageActualPayloadUsage,
+              measurementText(stats.physical.payloadBytes, l10n, languageCode),
+            ),
+            _StatLine(l10n.storageLastAccessed, time),
+            Text(
+              l10n.storageLogicalBytes(
+                formatStorageBytes(stats.totalBytes, languageCode),
+              ),
+              style: HyfaeText.bodySmall,
+            ),
+          ],
         ),
-        Text(
-          label,
-          style: const TextStyle(color: HyfaeColors.textDim, fontSize: 10),
-        ),
-      ],
+      ),
     );
   }
 }
 
-class _MediaRow extends StatelessWidget {
-  const _MediaRow({
+class _StatLine extends StatelessWidget {
+  const _StatLine(this.label, this.value);
+  final String label;
+  final String value;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: HyfaeTokens.space1),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Expanded(child: Text(label, style: HyfaeText.bodySmall)),
+        const SizedBox(width: HyfaeTokens.space3),
+        Flexible(
+          child: Text(
+            value,
+            textAlign: TextAlign.end,
+            style: HyfaeText.bodySmall,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _StoredMediaCard extends StatelessWidget {
+  const _StoredMediaCard({
     required this.item,
-    required this.formatBytes,
-    required this.formatAge,
+    required this.languageCode,
+    required this.onDelete,
+    required this.onPin,
   });
-
-  final CachedMediaItem item;
-  final String Function(int) formatBytes;
-  final String Function(int) formatAge;
-
+  final StoredMediaItem item;
+  final String languageCode;
+  final VoidCallback onDelete;
+  final VoidCallback onPin;
   @override
   Widget build(BuildContext context) {
-    final shaShort = item.sha256.length > 8
-        ? item.sha256.substring(0, 8)
-        : item.sha256;
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      child: Row(
-        children: [
-          const Icon(Icons.insert_drive_file_outlined,
-              color: HyfaeColors.accent, size: 20),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
+    final l10n = AppLocalizations.of(context);
+    final identity = item.sha256.isNotEmpty ? item.sha256 : item.cid;
+    final short = identity.length > 16
+        ? '${identity.substring(0, 12)}…${identity.substring(identity.length - 6)}'
+        : identity;
+    final accessed = item.lastAccessUnix > 0
+        ? formatRelative(
+            DateTime.fromMillisecondsSinceEpoch(item.lastAccessUnix * 1000),
+            languageCode: languageCode,
+          )
+        : l10n.storageNeverAccessed;
+    return Card(
+      margin: const EdgeInsets.only(bottom: HyfaeTokens.space3),
+      child: Padding(
+        padding: const EdgeInsets.all(HyfaeTokens.space3),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Row(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  shaShort,
-                  style: const TextStyle(
-                    color: HyfaeColors.text,
-                    fontSize: 12,
-                    fontFamily: 'monospace',
+              children: <Widget>[
+                const Icon(
+                  Icons.insert_drive_file_outlined,
+                  color: HyfaeTokens.accent,
+                ),
+                const SizedBox(width: HyfaeTokens.space2),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(short, style: HyfaeText.body),
+                      Text(
+                        '${measurementText(item.actualBytes, l10n, languageCode)} · ${l10n.storageLastAccessed}: $accessed',
+                        style: HyfaeText.bodySmall,
+                      ),
+                    ],
                   ),
                 ),
-                Text(
-                  formatBytes(item.sizeBytes) +
-                      (item.createdAt > 0
-                          ? '  |  ${formatAge(item.createdAt)}'
-                          : ''),
-                  style: const TextStyle(
-                    color: HyfaeColors.textMuted,
-                    fontSize: 10,
+                PopupMenuButton<String>(
+                  tooltip: l10n.storageExactTagControl,
+                  onSelected: (value) =>
+                      value == 'delete' ? onDelete() : onPin(),
+                  itemBuilder: (_) => <PopupMenuEntry<String>>[
+                    PopupMenuItem<String>(
+                      value: 'pin',
+                      child: Text(
+                        item.pinned
+                            ? l10n.storageUnpinAction
+                            : l10n.storagePinAction,
+                      ),
+                    ),
+                    PopupMenuItem<String>(
+                      value: 'delete',
+                      child: Text(
+                        l10n.storageDeleteMediaItem,
+                        style: const TextStyle(color: HyfaeTokens.red),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            const SizedBox(height: HyfaeTokens.space2),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Icon(
+                  item.pinned ? Icons.push_pin : Icons.push_pin_outlined,
+                  size: 16,
+                  color: item.pinned
+                      ? HyfaeTokens.accent
+                      : HyfaeTokens.textSecondary,
+                ),
+                const SizedBox(width: HyfaeTokens.space2),
+                Expanded(
+                  child: Text(
+                    item.pinned ? l10n.storagePinned : l10n.storageUnpinned,
+                    style: HyfaeText.bodySmall,
                   ),
                 ),
               ],
             ),
-          ),
-          _PinBadge(pinned: item.pinned),
-        ],
-      ),
-    );
-  }
-}
-
-class _PinBadge extends StatelessWidget {
-  const _PinBadge({required this.pinned});
-
-  final bool pinned;
-
-  @override
-  Widget build(BuildContext context) {
-    final AppLocalizations l10n = AppLocalizations.of(context);
-    final color = pinned ? HyfaeColors.accent : HyfaeColors.amber;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(4),
-        border: Border.all(color: color.withValues(alpha: 0.4), width: 0.5),
-      ),
-      child: Text(
-        pinned ? l10n.cachedMediaMineBadge : l10n.cachedMediaBadge,
-        style: TextStyle(
-          color: color,
-          fontSize: 9,
-          fontWeight: FontWeight.bold,
+            const SizedBox(height: HyfaeTokens.space2),
+            Text(l10n.storageAttachmentAttributions, style: HyfaeText.label),
+            if (item.attributions.isEmpty)
+              Text(l10n.storageNoAttributions, style: HyfaeText.bodySmall)
+            else
+              for (final attribution in item.attributions)
+                Text(
+                  <String>[
+                    if (attribution.author.isNotEmpty) attribution.author,
+                    ...attribution.exactTags.map((tag) => '#$tag'),
+                  ].join(' · '),
+                  style: HyfaeText.bodySmall,
+                ),
+          ],
         ),
       ),
     );

@@ -389,7 +389,7 @@ func TestModeration_WeightedTallyTiers(t *testing.T) {
 
 // TestModeration_VoteAgreeAppliesAndAccrues proves the agree vote: the
 // label applies for the voter (their own label row, a full assertion),
-// the vote is a published kind:8805 event, and the flagger's
+// the vote is a published kind:8825 event, and the flagger's
 // flagging-trust accrues real evidence — one unit per agree, the
 // ticket-05 Dirichlet curve instead of the old 0.2 lean steps: one
 // endorsement lifts bob's next flag only to the prompt tier (P = 5/9),
@@ -417,7 +417,7 @@ func TestModeration_VoteAgreeAppliesAndAccrues(t *testing.T) {
 	}
 	events := net.OfKind(moderation.KindVote)
 	if len(events) != 1 {
-		t.Fatalf("kind:8805 events on the wire = %d, want 1", len(events))
+		t.Fatalf("kind:8825 events on the wire = %d, want 1", len(events))
 	}
 	evt := events[0]
 	if evt.PubKey != alice.pubkey() {

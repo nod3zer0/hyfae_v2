@@ -11,7 +11,8 @@ import (
 )
 
 type sqlRatingRepo struct {
-	q *db.Queries
+	q       *db.Queries
+	aliasDB aliasQueryDB
 }
 
 func (r *sqlRatingRepo) Save(ctx context.Context, rt repository.Rating) error {
@@ -287,7 +288,7 @@ func (r *sqlRatingRepo) AvgAgreementByAuthor(ctx context.Context, rater string) 
 // SaveAlias persists the declaration as given: canonical (sorted) pair
 // order is the module's responsibility, the repo treats rows verbatim
 // the way every other sql*Repo maps domain onto rows without re-judging.
-func (r *sqlRatingRepo) SaveAlias(ctx context.Context, a repository.TagAlias) error {
+func (r *sqlRatingRepo) saveLegacyAlias(ctx context.Context, a repository.TagAlias) error {
 	return r.q.SaveTagAlias(ctx, db.SaveTagAliasParams{
 		TagA:           a.TagA,
 		TagB:           a.TagB,
@@ -299,7 +300,7 @@ func (r *sqlRatingRepo) SaveAlias(ctx context.Context, a repository.TagAlias) er
 // ListAliases returns every declaration touching tag, newest first. The
 // row set is deliberately not trust-filtered: the reader weights or
 // discards by its own view of each declarer.
-func (r *sqlRatingRepo) ListAliases(ctx context.Context, tag string) ([]repository.TagAlias, error) {
+func (r *sqlRatingRepo) listLegacyAliases(ctx context.Context, tag string) ([]repository.TagAlias, error) {
 	rows, err := r.q.ListTagAliasesFor(ctx, db.ListTagAliasesForParams{TagA: tag, TagB: tag})
 	if err != nil {
 		return nil, err

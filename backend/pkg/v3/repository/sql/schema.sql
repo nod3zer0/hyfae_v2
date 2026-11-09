@@ -117,7 +117,10 @@ DROP TABLE IF EXISTS friendships;
 -- most one rating per post; quality is what person-trust aggregates from,
 -- agreement never is (ADR 0009).
 CREATE TABLE IF NOT EXISTS ratings (
-    post_id       TEXT    NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+    -- FK-less deliberately: a missing local root is not proof that the signed
+    -- rating is absent from the network. Orphans remain bounded/evictable and
+    -- never make a root held/verified; own roots are protected at write time.
+    post_id TEXT NOT NULL,
     rater_pubkey  TEXT    NOT NULL,
     author_pubkey TEXT    NOT NULL,
     agreement     REAL    NOT NULL,
@@ -197,7 +200,8 @@ CREATE INDEX IF NOT EXISTS idx_post_editions_original ON post_editions(original_
 
 -- Tag-repair: a claim that tag is irrelevant to post_id (ADR 0008).
 CREATE TABLE IF NOT EXISTS tag_disputes (
-    post_id         TEXT    NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+    -- Same bounded orphan policy as ratings, rather than incidental cascade.
+    post_id TEXT NOT NULL,
     tag             TEXT    NOT NULL,
     disputer_pubkey TEXT    NOT NULL,
     status          TEXT    NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'valid', 'invalid')),
@@ -221,6 +225,50 @@ CREATE TABLE IF NOT EXISTS tag_aliases (
 
 CREATE INDEX IF NOT EXISTS idx_tag_aliases_a ON tag_aliases(tag_a);
 CREATE INDEX IF NOT EXISTS idx_tag_aliases_b ON tag_aliases(tag_b);
+
+-- Shared tag aliasing: immutable signed declarations, same-signer withdrawals,
+-- and separate viewer-local decisions. Redelivery never overwrites local state.
+CREATE TABLE IF NOT EXISTS tag_alias_declarations (
+    event_id           TEXT PRIMARY KEY,
+    tag_a              TEXT NOT NULL,
+    tag_b              TEXT NOT NULL,
+    declarer_pubkey    TEXT NOT NULL,
+    created_at         INTEGER NOT NULL,
+    withdrawn_by       TEXT NOT NULL DEFAULT '',
+    withdrawn_at       INTEGER NOT NULL DEFAULT 0,
+    publication_status TEXT NOT NULL DEFAULT 'received'
+);
+CREATE INDEX IF NOT EXISTS idx_tag_alias_declarations_pair
+    ON tag_alias_declarations(tag_a, tag_b, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_tag_alias_declarations_declarer
+    ON tag_alias_declarations(declarer_pubkey, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS tag_alias_withdrawals (
+    event_id          TEXT PRIMARY KEY,
+    original_event_id TEXT NOT NULL,
+    tag_a             TEXT NOT NULL,
+    tag_b             TEXT NOT NULL,
+    withdrawer_pubkey TEXT NOT NULL,
+    created_at        INTEGER NOT NULL,
+    publication_status TEXT NOT NULL DEFAULT 'received'
+);
+CREATE INDEX IF NOT EXISTS idx_tag_alias_withdrawals_original
+    ON tag_alias_withdrawals(original_event_id);
+
+CREATE TABLE IF NOT EXISTS tag_alias_local_states (
+    event_id       TEXT PRIMARY KEY,
+    state          TEXT NOT NULL CHECK (state IN ('pending', 'accepted', 'dismissed', 'removed')),
+    previous_state TEXT NOT NULL DEFAULT '',
+    updated_at     INTEGER NOT NULL
+);
+
+-- Exact membership identity, not a preferred spelling. A split or regroup gets
+-- a new identity and cannot accidentally inherit a different group's display.
+CREATE TABLE IF NOT EXISTS tag_alias_displays (
+    group_key   TEXT PRIMARY KEY,
+    replacement TEXT NOT NULL,
+    updated_at  INTEGER NOT NULL
+);
 
 -- One immutable wiki article revision (ADR 0016 - a non-replaceable kind,
 -- not NIP-33, so publishing a new revision never destroys an old one).
@@ -259,8 +307,10 @@ CREATE TABLE IF NOT EXISTS wiki_merge_requests (
     id                   TEXT    PRIMARY KEY,
     target_author_pubkey TEXT    NOT NULL,
     target_d_tag         TEXT    NOT NULL,
-    base_revision_id     TEXT    NOT NULL REFERENCES wiki_revisions(id) ON DELETE CASCADE,
-    proposed_revision_id TEXT    NOT NULL REFERENCES wiki_revisions(id) ON DELETE CASCADE,
+    -- Proposals are signed/foreign annotations in the bounded orphan model;
+    -- deleting a locally held revision must not cascade-delete them.
+    base_revision_id     TEXT    NOT NULL,
+    proposed_revision_id TEXT    NOT NULL,
     message              TEXT    NOT NULL,
     proposer_pubkey      TEXT    NOT NULL,
     created_at           INTEGER NOT NULL
@@ -568,6 +618,31 @@ CREATE TABLE IF NOT EXISTS media_blobs (
 );
 
 CREATE INDEX IF NOT EXISTS idx_media_blobs_pinned ON media_blobs(pinned, last_access);
+
+-- Public attachment evidence outlives wrapping notes on purpose. Without these
+-- rows, deleting a post would erase the author/exact-tag scopes needed to later
+-- evaluate its still-held media. They are bookkeeping evidence, not an FK-owned
+-- copy of the blob, and never imply pin state or authorship of the bytes.
+CREATE TABLE IF NOT EXISTS media_attachments (
+    reference_id TEXT NOT NULL,
+    sha256 TEXT NOT NULL,
+    cid TEXT NOT NULL DEFAULT '',
+    author_pubkey TEXT NOT NULL,
+    tags_json TEXT NOT NULL DEFAULT '[]',
+    created_at INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(reference_id, sha256)
+);
+CREATE INDEX IF NOT EXISTS idx_media_attachments_sha ON media_attachments(sha256);
+CREATE INDEX IF NOT EXISTS idx_media_attachments_cid ON media_attachments(cid);
+
+-- One manifest-to-leaf membership, unique per root and chunk. Shared chunk
+-- bytes are measured once globally and attributed to every applicable scope.
+CREATE TABLE IF NOT EXISTS media_chunk_references (
+    root_cid TEXT NOT NULL,
+    chunk_cid TEXT NOT NULL,
+    PRIMARY KEY(root_cid, chunk_cid)
+);
+CREATE INDEX IF NOT EXISTS idx_media_chunk_references_chunk ON media_chunk_references(chunk_cid);
 
 -- Follow lists (ticket 25). A follow is a one-way public declaration
 -- of interest (NIP-02 kind-3 on the wire); the whole list is the unit
@@ -924,3 +999,25 @@ CREATE TABLE IF NOT EXISTS p2p_peer_addr (
     updated_at   INTEGER NOT NULL DEFAULT (unixepoch()),
     expires_at   INTEGER NOT NULL DEFAULT 0
 );
+
+-- Backend-owned active-interest signals. These are local cache-priority facts,
+-- not relay subscriptions, moderation verdicts, or accepted-tag groups.
+CREATE TABLE IF NOT EXISTS retention_active_interests (
+scope TEXT PRIMARY KEY,
+kind TEXT NOT NULL CHECK(kind IN ('exact-tag', 'person')),
+value TEXT NOT NULL,
+subscribed INTEGER NOT NULL DEFAULT 1,
+updated_at INTEGER NOT NULL,
+last_activity INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS retention_diagnostics (
+id INTEGER PRIMARY KEY AUTOINCREMENT,
+kind TEXT NOT NULL,
+object_id TEXT NOT NULL,
+scope TEXT NOT NULL DEFAULT '',
+reason TEXT NOT NULL,
+detail TEXT NOT NULL DEFAULT '',
+created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_retention_diagnostics_time
+ON retention_diagnostics(created_at DESC, id DESC);

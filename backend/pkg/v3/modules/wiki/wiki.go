@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -162,6 +163,7 @@ type Wiki struct {
 	// the write through rating keeps exactly one live trust engine and
 	// one broadcast pipeline rather than two that could drift.
 	ratingAccept func(ctx context.Context, target string, score float64) error
+	aliases      acceptedAliasGroupResolver
 	// trust is rating's live tagged-evidence accrual seam (ticket 13,
 	// subjective-logic), resolved as a sibling the same way community.go's
 	// identically-shaped trustSharer is: endorse/debunk accrual moves the
@@ -239,6 +241,7 @@ func (w *Wiki) Provision(ctx module.Context) error {
 	// Validate, and an engine with no rating module still works, just
 	// without a live recalculation for the wiki-side trust bump.
 	w.wotStore, w.ratingAccept, w.trust = nil, nil, nil
+	w.aliases = nil
 	if ctx.Store != nil {
 		w.wotStore = ctx.Store.WoT()
 	}
@@ -248,6 +251,9 @@ func (w *Wiki) Provision(ctx module.Context) error {
 		}
 		if t, ok := anyMod.(trustSharer); ok {
 			w.trust = t
+		}
+		if resolver, ok := anyMod.(acceptedAliasGroupResolver); ok {
+			w.aliases = resolver
 		}
 	}
 	return nil
@@ -953,10 +959,31 @@ func (w *Wiki) widenThinArticle(ctx context.Context, authorPubkey, dTag string) 
 }
 
 func (w *Wiki) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, error) {
-	revs, err := w.wiki.ListByTag(ctx, normalizeTag(req.Tag))
+	tag := normalizeTag(req.Tag)
+	group, err := w.acceptedTagGroup(ctx, tag)
 	if err != nil {
 		return FeedResponse{}, err
 	}
+	seen := map[string]bool{}
+	revs := []repository.WikiRevision{}
+	for _, member := range group {
+		found, err := w.wiki.ListByTag(ctx, member)
+		if err != nil {
+			return FeedResponse{}, err
+		}
+		for _, rev := range found {
+			if !seen[rev.ID] {
+				seen[rev.ID] = true
+				revs = append(revs, rev)
+			}
+		}
+	}
+	sort.Slice(revs, func(i, j int) bool {
+		if revs[i].CreatedAt == revs[j].CreatedAt {
+			return revs[i].ID > revs[j].ID
+		}
+		return revs[i].CreatedAt > revs[j].CreatedAt
+	})
 	return FeedResponse{Revisions: revs}, nil
 }
 
@@ -1087,6 +1114,28 @@ func (w *Wiki) widenThinSearch(ctx context.Context, query string, local []reposi
 // (the routing decision — attempted — is the observable; the local
 // results stand), while storage failures of ingested revisions surface.
 func (w *Wiki) widenFromDiscovered(ctx context.Context, tag string, kind int) ([]string, error) {
+	group, err := w.acceptedTagGroup(ctx, tag)
+	if err != nil {
+		return nil, err
+	}
+	seen := map[string]bool{}
+	consulted := []string{}
+	for _, member := range group {
+		ids, err := w.widenFromLiteralDiscovered(ctx, member, kind)
+		if err != nil {
+			return consulted, err
+		}
+		for _, id := range ids {
+			if !seen[id] {
+				seen[id] = true
+				consulted = append(consulted, id)
+			}
+		}
+	}
+	return consulted, nil
+}
+
+func (w *Wiki) widenFromLiteralDiscovered(ctx context.Context, tag string, kind int) ([]string, error) {
 	consulted := w.consultedRelayIDs(tag)
 	if len(consulted) == 0 {
 		return nil, nil
@@ -1112,6 +1161,9 @@ func (w *Wiki) widenFromDiscovered(ctx context.Context, tag string, kind int) ([
 			continue
 		}
 		if err := w.wiki.SaveRevision(ctx, rev); err != nil {
+			if repository.IsRetainSkip(err) {
+				continue
+			}
 			return nil, fmt.Errorf("wiki: ingest fetched revisions: %w", err)
 		}
 	}
@@ -2212,6 +2264,9 @@ func ingestRevision(ctx module.Context, evt *nostr.Event) error {
 		return nil // no article identity, nothing usable to record
 	}
 	if err := ctx.Store.Wiki().SaveRevision(ctx, rev); err != nil {
+		if repository.IsRetainSkip(err) {
+			return nil
+		}
 		return err
 	}
 	// wiki.revised (ADR 0034): the local user hears about a revision of

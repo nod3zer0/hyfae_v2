@@ -1,7 +1,7 @@
 # 18: Accepted-alias-group storage integration
 
 Type: task
-Status: open
+Status: claimed
 Blocked by: 12, 14, 15, 16, 17
 
 ## Contract
@@ -55,3 +55,10 @@ multi-tag/shared-media objects; localize and render narrow group/member/previews
 Widget tests alone cannot prove shared-group state: use the ticket-12 real
 loopback-relay fixture for its part. Run affected Go and full Flutter suites;
 format only edited Dart files and write Go test output to files.
+
+## Comments
+- 2026-11-09: Public alias membership now drives accounting, retention scope identity, policy conflicts and accepted-group purge previews/execution. Exact-member overrides stay separate; shared content and accepted alias evidence retain their specified protection.
+- Merged trust reads now retain an owner-trusted sender's overall evidence under each accepted member tag for admission and scoring. This repairs valid peer-share ingestion in the projected read engine without creating admission for unknown senders.
+- Full `GOFLAGS=-tags=sqlite_fts5 go test ./...` passed; output: `/tmp/hyfae-backend-final-verification-3.log`. Exact-account load-sensitive relay and threshold cases also passed separately (`TestRelayRemovalWhileSupersededPumpIsDialing`, `TestPinnedRelayJoinsPumpWithoutRestart`, `TestRendezvousModuleFFIRoundTrip`, five moderated flag-trust iterations).
+- Full `flutter test` passed with 798 tests; output: `/tmp/hyfae-flutter-final-confirmed.log`. Accepted-group tests exercise lazy conflict/member navigation and the Czech preview's canonical identity. The explicit transient read now clears its masking tombstone only after retrieval succeeds.
+- Live simulator: `GOFLAGS=-tags=sqlite_fts5 go run ./cmd/hyfsim run cmd/hyfsim/live-smoke.yaml --rundir cmd/hyfsim/runs/live-smoke-20261109-accepted-groups-fts5`, with the supplied key mapped to `E_INFRA_API_TOKEN`. Completed 15 turns in 82.7 seconds, generating 12 organic posts alongside three seeded posts and no reported engine errors or NaNs. `report.md` reports zero flags and alerts that this short run did not observe peer trust-share ingestion; it must not be cited as a positive trust-propagation measurement.

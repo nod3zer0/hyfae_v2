@@ -9,14 +9,15 @@ One indexed answer to "which event kinds are Hyfae's own?" The reuse-NIP-by-defa
 | 8801  | `pkg/v3/rating` | `KindRating`       | One user's quality/agreement judgement of one note.  |
 | 8802  | `pkg/v3/rating` | `KindDispute`      | One user's tag-repair claim that a tag is irrelevant to a post — not a disagreement with another rating. |
 | 8803  | `pkg/v3/rating` | `KindTrustShare`   | One public signed self-vector trust update (ADR 0050); no audience tags or wrapping. |
-| 8804  | `pkg/v3/rating` | `KindAlias`        | One user's declared alias for a tag — a permanent historical fact, never superseded. |
-| 8805  | `pkg/v3/moderation` | `KindVote`     | One published agree/disagree verdict on one flagger's label (continues rating's 8801-8804 local-signal family). |
+| 8804 | `pkg/v3/rating` | `KindAlias` | One user's signed declaration that two literal tag spellings name the same community. Immutable attributable history: two `t` tags; lexical pair order is storage normalization, never a preferred spelling. Foreign declarations become viewer suggestions only and never auto-merge. |
+| 8805 | `pkg/v3/rating` | `KindAliasWithdrawal` | One original declarer's signed withdrawal of exactly one kind-8804 declaration: `e` names its original event ID and both `t` tags repeat the pair. The declaration remains raw history; different-signer/pair withdrawals are invalid. |
 | 8818  | `pkg/v3/wiki`   | `KindRevision`     | One immutable revision of a wiki article (ADR 0016). |
 | 8819  | `pkg/v3/wiki`   | `KindMergeRequest` | One merge proposal against a target article (0016).  |
 | 8820  | `pkg/v3/wiki`   | `KindEndorsement`  | One user's endorsement of a wiki revision (ticket 19 Group B). |
 | 8822  | `pkg/v3/wiki`   | `KindResolution`   | One user's currently honored revision of one article (ADR 0034). |
 | 8823  | `community`     | `KindCheckVote`   | One user's vote on whether a fact check belongs to a post (ADR 0034). |
 | 8824  | `pkg/v3/wiki`   | `KindMergeResponse` | One signed accept/decline of a merge request (ticket 27). |
+| 8825 | `pkg/v3/moderation` | `KindVote` | One published agree/disagree verdict on one flagger's label. Moved from 8805, which now belongs to same-signer tag-alias withdrawals. |
 
 **Sealed-message kinds** — only ever seen gift-wrapped, so they need to be unique only across this node's own rumor kinds (the same reasoning post gives for its own kind); collision with another Hyfae sealed kind is what matters, not with the public space.
 

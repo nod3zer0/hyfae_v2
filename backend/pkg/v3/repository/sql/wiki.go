@@ -11,8 +11,9 @@ import (
 )
 
 type sqlWikiRepo struct {
-	pool *sql.DB
-	q    *db.Queries
+	pool      *sql.DB
+	q         *db.Queries
+	retention repository.RetentionController
 }
 
 // SaveRevision persists rev and its tags in one transaction, the same
@@ -25,6 +26,15 @@ type sqlWikiRepo struct {
 // correct, if this were ever called twice for one ID with a different tag
 // set.
 func (r *sqlWikiRepo) SaveRevision(ctx context.Context, rev repository.WikiRevision) error {
+	if r.retention != nil {
+		decision, err := r.retention.AdmitWikiRevision(ctx, rev, repository.AdmissionBackground)
+		if err != nil {
+			return err
+		}
+		if !decision.Allowed {
+			return &repository.RetainSkipError{Reason: decision.Reason, Scope: decision.Scope}
+		}
+	}
 	var forkOf sql.NullString
 	if rev.ForkOf != "" {
 		forkOf = sql.NullString{String: rev.ForkOf, Valid: true}

@@ -22,6 +22,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../../shared/engine/engine_helper.dart';
 import '../../shared/engine_provider.dart';
 import '../../shared/providers/backfill_status_provider.dart';
+import '../../shared/providers/aliases_provider.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/utils/npub.dart' as npub;
 import '../../shared/widgets/avatar_widget.dart';
@@ -59,15 +60,28 @@ class PersonHit {
 /// One tags-section row: the tag and its held-post count.
 @immutable
 class TagHit {
-  const TagHit({required this.tag, required this.count});
+  const TagHit({
+    required this.tag,
+    required this.count,
+    this.members = const <String>[],
+    this.displayTag,
+  });
 
   factory TagHit.fromWire(Map<String, Object?> m) => TagHit(
     tag: m['tag']?.toString() ?? '',
     count: (m['count'] as num?)?.toInt() ?? 0,
+    members:
+        (m['members'] as List?)?.whereType<String>().toList(growable: false) ??
+        const <String>[],
+    displayTag: m['displayTag'] as String?,
   );
 
   final String tag;
   final int count;
+  final List<String> members;
+  final String? displayTag;
+
+  List<String> get exactMembers => members.isEmpty ? <String>[tag] : members;
 }
 
 /// One articles-section row: the article identity (author, d-tag)
@@ -700,27 +714,46 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
   Widget _tagTile(TagHit hit) {
     final AppLocalizations l10n = AppLocalizations.of(context);
+    final List<String> members = hit.exactMembers;
+    void openFeed() => Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => TwitterFeedScreen(initialTag: hit.tag),
+      ),
+    );
+    final Widget title = Text(
+      compactAliasLabel(members, displayTag: hit.displayTag),
+      style: const TextStyle(
+        color: HyfaeColors.text,
+        fontWeight: FontWeight.w500,
+      ),
+    );
+    final Widget subtitle = Text(
+      l10n.searchHeldPosts(hit.count),
+      style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 12),
+    );
+    if (members.length > 1 || hit.displayTag?.isNotEmpty == true) {
+      return ExpansionTile(
+        leading: const Icon(Icons.link, color: HyfaeColors.accent, size: 20),
+        title: InkWell(onTap: openFeed, child: title),
+        subtitle: subtitle,
+        children: <Widget>[
+          for (final String member in members)
+            ListTile(
+              dense: true,
+              title: Text('#$member', style: HyfaeText.bodySmall),
+              trailing: const Icon(Icons.arrow_forward, size: 16),
+              onTap: openFeed,
+            ),
+        ],
+      );
+    }
     return ListTile(
       leading: const Icon(Icons.tag, color: HyfaeColors.accent, size: 20),
-      title: Text(
-        '#${hit.tag}',
-        style: const TextStyle(
-          color: HyfaeColors.text,
-          fontWeight: FontWeight.w500,
-        ),
-      ),
-      subtitle: Text(
-        l10n.searchHeldPosts(hit.count),
-        style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 12),
-      ),
-      // A tag feed is a slice of the feed screen, not its own route:
-      // push the feed opened straight into that tag (the same slice
-      // tapping a post's tag chip selects).
-      onTap: () => Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => TwitterFeedScreen(initialTag: hit.tag),
-        ),
-      ),
+      title: title,
+      subtitle: subtitle,
+      // A tag feed slice opens the literal anchor; the backend expands its
+      // accepted group while preserving the query's other filters.
+      onTap: openFeed,
     );
   }
 

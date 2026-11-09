@@ -60,6 +60,13 @@ func (a *feedHiddenAccumulator) response() FeedHidden {
 // current blocked-tag tombstone accounts for an exclusion from storage.
 func (p *Post) newFeedHidden(ctx context.Context, tagSet []string) (*feedHiddenAccumulator, error) {
 	out := newFeedHiddenAccumulator()
+	if len(tagSet) > 0 {
+		expanded, err := p.expandAcceptedTagSet(ctx, tagSet)
+		if err != nil {
+			return nil, err
+		}
+		tagSet = expanded
+	}
 	verdicts, ok := p.notes.(repository.HiddenVerdictRepository)
 	if !ok {
 		return out, nil

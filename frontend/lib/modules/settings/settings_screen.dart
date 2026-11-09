@@ -15,6 +15,7 @@ import '../../src/core/contracts/backend_endpoints.dart';
 import '../profile/profile_editor_screen.dart';
 import '../twitter/understood_languages_provider.dart';
 import '../twitter/widgets/language_picker_section.dart';
+import 'cached_media_screen.dart';
 import 'diagnostics_screen.dart';
 import 'hidden_content_log_screen.dart';
 import 'node_status_screen.dart';
@@ -49,7 +50,10 @@ class SettingsScreen extends StatelessWidget {
             title: l10n.settingsSectionNetwork,
             children: <Widget>[
               ListTile(
-                leading: const Icon(Icons.hub_outlined, color: HyfaeColors.accent),
+                leading: const Icon(
+                  Icons.hub_outlined,
+                  color: HyfaeColors.accent,
+                ),
                 title: Text(l10n.settingsRelaysPeersTitle),
                 subtitle: Text(l10n.settingsRelaysPeersSubtitle),
                 trailing: const Icon(Icons.chevron_right),
@@ -98,16 +102,18 @@ class SettingsScreen extends StatelessWidget {
               // user preference. The real media settings live with the
               // swarm/cache screens below.)
               ListTile(
-                leading: const Icon(Icons.perm_media_outlined,
-                    color: HyfaeColors.accent),
+                leading: const Icon(
+                  Icons.perm_media_outlined,
+                  color: HyfaeColors.accent,
+                ),
                 title: Text(l10n.cachedMediaTitle),
                 subtitle: Text(l10n.settingsCachedMediaSubtitle),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () {
                   Navigator.of(context).push(
                     MaterialPageRoute<void>(
-                      settings: const RouteSettings(name: 'swarm-settings'),
-                      builder: (_) => const SwarmSettingsScreen(),
+                      settings: const RouteSettings(name: 'cached-media'),
+                      builder: (_) => const CachedMediaScreen(),
                     ),
                   );
                 },
@@ -115,8 +121,10 @@ class SettingsScreen extends StatelessWidget {
               // Cache budgets (implicit-endorsement ticket 04): how many
               // notes to keep per followed author and per subscribed tag.
               ListTile(
-                leading: const Icon(Icons.storage_outlined,
-                    color: HyfaeColors.accent),
+                leading: const Icon(
+                  Icons.storage_outlined,
+                  color: HyfaeColors.accent,
+                ),
                 title: Text(l10n.storageTitle),
                 subtitle: Text(l10n.settingsStorageSubtitle),
                 trailing: const Icon(Icons.chevron_right),
@@ -143,7 +151,10 @@ class SettingsScreen extends StatelessWidget {
               // time, and applied it to whichever launch came next - including
               // one where somebody had typed a passphrase instead.
               ListTile(
-                leading: const Icon(Icons.vpn_key_outlined, color: HyfaeColors.accent),
+                leading: const Icon(
+                  Icons.vpn_key_outlined,
+                  color: HyfaeColors.accent,
+                ),
                 title: Text(l10n.settingsKeysSecurityTitle),
                 subtitle: Text(l10n.settingsKeysSecuritySubtitle),
                 trailing: const Icon(Icons.chevron_right),
@@ -154,7 +165,10 @@ class SettingsScreen extends StatelessWidget {
                 },
               ),
               ListTile(
-                leading: const Icon(Icons.account_circle_outlined, color: HyfaeColors.accent),
+                leading: const Icon(
+                  Icons.account_circle_outlined,
+                  color: HyfaeColors.accent,
+                ),
                 title: Text(l10n.settingsProfileDetailsTitle),
                 subtitle: Text(l10n.settingsProfileDetailsSubtitle),
                 trailing: const Icon(Icons.chevron_right),
@@ -179,18 +193,25 @@ class SettingsScreen extends StatelessWidget {
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text(l10n.settingsTrustThresholdsComingSoon)),
+                    SnackBar(
+                      content: Text(l10n.settingsTrustThresholdsComingSoon),
+                    ),
                   );
                 },
               ),
               ListTile(
-                leading: const Icon(Icons.people_outline, color: HyfaeColors.accent),
+                leading: const Icon(
+                  Icons.people_outline,
+                  color: HyfaeColors.accent,
+                ),
                 title: Text(l10n.settingsTrustedContactsTitle),
                 subtitle: Text(l10n.settingsTrustedContactsSubtitle),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text(l10n.settingsTrustedContactsComingSoon)),
+                    SnackBar(
+                      content: Text(l10n.settingsTrustedContactsComingSoon),
+                    ),
                   );
                 },
               ),
@@ -214,7 +235,10 @@ class SettingsScreen extends StatelessWidget {
               // that looks like right now".
               const _StandingRequestsTile(),
               ListTile(
-                leading: const Icon(Icons.info_outline, color: HyfaeColors.textDim),
+                leading: const Icon(
+                  Icons.info_outline,
+                  color: HyfaeColors.textDim,
+                ),
                 title: Text(l10n.settingsVersionTitle),
                 // The version string itself is data, not copy: it must
                 // render byte-identically in every locale (release notes,
@@ -228,15 +252,18 @@ class SettingsScreen extends StatelessWidget {
                   children: <Widget>[
                     FutureBuilder<PackageInfo>(
                       future: PackageInfo.fromPlatform(),
-                      builder: (BuildContext context,
-                          AsyncSnapshot<PackageInfo> snapshot) {
-                        final PackageInfo? info = snapshot.data;
-                        return Text(
-                          info == null
-                              ? '...'
-                              : 'v${info.version}+${info.buildNumber}',
-                        );
-                      },
+                      builder:
+                          (
+                            BuildContext context,
+                            AsyncSnapshot<PackageInfo> snapshot,
+                          ) {
+                            final PackageInfo? info = snapshot.data;
+                            return Text(
+                              info == null
+                                  ? '...'
+                                  : 'v${info.version}+${info.buildNumber}',
+                            );
+                          },
                     ),
                     // Ticket 09: the stamp this binary was BUILT FROM, so a
                     // tester answers "which build are you on?" by reading a
@@ -301,7 +328,10 @@ class _DiagnosticsTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
     return ListTile(
-      leading: const Icon(Icons.monitor_heart_outlined, color: HyfaeColors.accent),
+      leading: const Icon(
+        Icons.monitor_heart_outlined,
+        color: HyfaeColors.accent,
+      ),
       title: Text(l10n.settingsDiagnosticsTitle),
       subtitle: Text(l10n.settingsDiagnosticsSubtitle),
       trailing: const Icon(Icons.chevron_right),
@@ -406,9 +436,10 @@ class _LanguagePickerTile extends ConsumerWidget {
               // full-height radio tiles would otherwise dominate the screen.
               dense: true,
               contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-              title: Text(entry.value,
-                  style: const TextStyle(
-                      color: HyfaeColors.text, fontSize: 14)),
+              title: Text(
+                entry.value,
+                style: const TextStyle(color: HyfaeColors.text, fontSize: 14),
+              ),
             ),
         ],
       ),
@@ -435,9 +466,11 @@ class _UnderstoodLanguagesTile extends ConsumerWidget {
     return ListTile(
       leading: const Icon(Icons.translate, color: HyfaeColors.accent),
       title: Text(l10n.settingsUnderstoodLanguagesTitle),
-      subtitle: Text(understood.isEmpty
-          ? l10n.settingsUnderstoodLanguagesSubtitle
-          : understood.join(', ')),
+      subtitle: Text(
+        understood.isEmpty
+            ? l10n.settingsUnderstoodLanguagesSubtitle
+            : understood.join(', '),
+      ),
       trailing: const Icon(Icons.chevron_right),
       onTap: () => showModalBottomSheet<void>(
         context: context,
@@ -448,8 +481,10 @@ class _UnderstoodLanguagesTile extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Text(l10n.settingsUnderstoodLanguagesTitle,
-                      style: HyfaeText.title),
+                  Text(
+                    l10n.settingsUnderstoodLanguagesTitle,
+                    style: HyfaeText.title,
+                  ),
                   const SizedBox(height: 16),
                   const LanguagePickerSection(),
                 ],
@@ -527,7 +562,8 @@ class _ModerationEffectsTile extends ConsumerStatefulWidget {
       _ModerationEffectsTileState();
 }
 
-class _ModerationEffectsTileState extends ConsumerState<_ModerationEffectsTile> {
+class _ModerationEffectsTileState
+    extends ConsumerState<_ModerationEffectsTile> {
   bool? _enabled;
   bool _writing = false;
 
@@ -578,8 +614,10 @@ class _ModerationEffectsTileState extends ConsumerState<_ModerationEffectsTile> 
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
     return SwitchListTile(
-      secondary: const Icon(Icons.visibility_off_outlined,
-          color: HyfaeColors.accent),
+      secondary: const Icon(
+        Icons.visibility_off_outlined,
+        color: HyfaeColors.accent,
+      ),
       title: Text(l10n.settingsLabelEffectsTitle),
       subtitle: Text(l10n.settingsLabelEffectsSubtitle),
       value: _enabled ?? true,
@@ -587,4 +625,3 @@ class _ModerationEffectsTileState extends ConsumerState<_ModerationEffectsTile> 
     );
   }
 }
-

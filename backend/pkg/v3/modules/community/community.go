@@ -632,7 +632,7 @@ func (c *Community) AttachmentVerdictsForPosts(ctx context.Context, postIDs []st
 }
 
 // voteVerdict is the kind:8823 event's whole content — the same
-// minimal shape moderation's kind:8805 votes carry.
+// minimal shape moderation's kind:8825 votes carry.
 type voteVerdict struct {
 	Agree bool `json:"agree"`
 }
@@ -747,4 +747,3 @@ func checkVoteEvidenceFor(agree bool) wot.Evidence {
 	}
 	return wot.Evidence{W: checkVoteEvidenceMass}
 }
-

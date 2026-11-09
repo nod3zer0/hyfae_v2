@@ -1725,10 +1725,13 @@ class _PlaneResolvedMediaState extends ConsumerState<_PlaneResolvedMedia> {
         // means a blob: URL with a lifetime it cannot revoke — the
         // recorded follow-up, so this arm shows the honest placeholder.
         if (resolved.bytes != null) return _placeholder();
-        return FeedVideoPlayer(
-          url: 'file://${resolved.path}',
-          width: widget.width,
-          height: widget.height ?? 300,
+        return _withNotKeptNotice(
+          FeedVideoPlayer(
+            url: 'file://${resolved.path}',
+            width: widget.width,
+            height: widget.height ?? 300,
+          ),
+          resolved,
         );
       }
       if (resolved.bytes != null) {
@@ -1736,23 +1739,57 @@ class _PlaneResolvedMediaState extends ConsumerState<_PlaneResolvedMedia> {
         // store (ADR 0038's byte door). MemoryImage keys on byte
         // identity, which is why MediaPlane hands out one memoized
         // Uint8List per blob and scroll recycling never re-decodes.
-        return Image.memory(
-          resolved.bytes!,
+        return _withNotKeptNotice(
+          Image.memory(
+            resolved.bytes!,
+            fit: BoxFit.cover,
+            width: widget.width ?? double.infinity,
+            height: widget.height,
+            errorBuilder: (_, __, ___) => _placeholder(),
+          ),
+          resolved,
+        );
+      }
+      return _withNotKeptNotice(
+        Image.file(
+          File(resolved.path!),
           fit: BoxFit.cover,
           width: widget.width ?? double.infinity,
           height: widget.height,
           errorBuilder: (_, __, ___) => _placeholder(),
-        );
-      }
-      return Image.file(
-        File(resolved.path!),
-        fit: BoxFit.cover,
-        width: widget.width ?? double.infinity,
-        height: widget.height,
-        errorBuilder: (_, __, ___) => _placeholder(),
+        ),
+        resolved,
       );
     }
     return _placeholder(resolving: !_resolved);
+  }
+
+  Widget _withNotKeptNotice(Widget child, ResolvedMedia resolved) {
+    if (!resolved.transient || resolved.notKeptReason?.isNotEmpty != true)
+      return child;
+    return Stack(
+      children: <Widget>[
+        child,
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: Semantics(
+            liveRegion: true,
+            child: ColoredBox(
+              color: HyfaeTokens.surface,
+              child: Padding(
+                padding: const EdgeInsets.all(HyfaeTokens.space2),
+                child: Text(
+                  AppLocalizations.of(context).storageNotKept,
+                  style: HyfaeText.caption,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   Widget _placeholder({bool resolving = false}) {

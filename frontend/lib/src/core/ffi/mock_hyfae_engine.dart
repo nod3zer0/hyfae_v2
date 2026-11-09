@@ -8,11 +8,19 @@ class MockHyfaeEngine implements HyfaeEngine {
     Map<String, Map<String, Object?>>? responses,
     Map<String, Map<String, Object?>>? failures,
     void Function(EngineRequest request)? onSend,
+    List<String> activeInterests = const <String>[],
   })  : _responses = responses ?? const {},
         _failures = failures ?? const {},
-        _onSend = onSend;
+        _onSend = onSend,
+        _activeInterests = List<String>.of(activeInterests);
 
   final Map<String, Map<String, Object?>> _responses;
+  final List<String> _activeInterests;
+
+  /// Persisted only by this fake backend instance. Reusing the instance across
+  /// provider containers models an application restart without making
+  /// SharedPreferences a second subscription store.
+  List<String> get activeInterests => List<String>.unmodifiable(_activeInterests);
 
   /// Requests to fail: keyed `'module.operation'`, the value is the
   /// error event's payload. Without this the mock could only ever
@@ -66,7 +74,31 @@ class MockHyfaeEngine implements HyfaeEngine {
       return 0;
     }
 
-    final response = _responses[key];
+    Map<String, Object?>? response = _responses[key];
+    if (key == 'retention.interest.set') {
+      _activeInterests
+        ..clear()
+        ..addAll(List<Object?>.from(request.payload['tags'] as List<Object?>? ?? const <Object?>[])
+            .map((Object? tag) => tag.toString()));
+      response ??= <String, Object?>{
+        'tags': activeInterests,
+        'planId': 'mock-retention-plan',
+      };
+    } else if (key == 'retention.interest.get') {
+      response ??= <String, Object?>{
+        'rows': _activeInterests
+            .map((String tag) => <String, Object?>{
+                  'scope': 'exact-tag:$tag',
+                  'kind': 'exact-tag',
+                  'value': tag,
+                  'subscribed': true,
+                  'updatedAt': 1,
+                  'lastActivity': 1,
+                })
+            .toList(growable: false),
+        'sources': 'mock backend active-interest registry',
+      };
+    }
 
     if (response != null) {
       _controller.add(

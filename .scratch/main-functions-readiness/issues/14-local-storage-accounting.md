@@ -1,7 +1,7 @@
 # 14: Active-account local-storage accounting
 
 Type: task
-Status: open
+Status: implemented
 Blocked by: (none)
 Follow-up integration: 18
 
@@ -59,3 +59,40 @@ Regenerate manifests, run focused SQLite (`-tags=sqlite_fts5` where needed) and
 race tests, and run affected suites with output directly to files. No purge or
 retention behavior may be claimed from this read-only task unless actually added
 and tested in its owning ticket.
+
+## Implementation notes (2026-11-09)
+
+Source registers `storage` in `modules/standard`, with `summary`, `people`,
+`tags`, `categories`, `media`, `rebuildable`, `protected` and `orphans`.
+`media.stats` additionally carries complete counts, latest real last-access and
+actual physical media measurements. Public request types contain no account,
+key, DSN or path selector. Typed operation models and all measurement/reason
+fields are the generator input; regenerate API docs/Flutter public contracts
+centrally after integration. New raw accounting queries do not require a new
+sqlc query wrapper; schema additions will be included by the normal sqlc run.
+
+SQLite adds non-cascading `media_attachments` and `media_chunk_references`.
+Attachment evidence includes signed authorship/exact tags and survives wrapper
+removal; pins remain retention flags. Accepted/dismissed/removed alias choices,
+display replacements and the foreign declaration/withdrawal evidence needed to
+interpret them are protected. Both old and new declaration tables are counted.
+
+Physical file accounting uses real main DB/WAL/SHM/media/chunk/manifest/custody
+file sizes with globally deduplicated paths. PRAGMAs supply page/freelist facts;
+`dbstat` supplies index pages when supported. Temp inventory and per-row shared
+page allocation are explicit unavailable states. Partial states expose only a
+measured subset. Browser-specific public-operation coverage asserts unavailable,
+not zero. Shared means one chunk CID referenced by multiple retained manifests.
+
+`TagGroupResolver`/`TagScope`, with `LiteralTagResolver` as default, is the only
+accepted-group replacement seam. Ticket 18 can supply accepted groups without
+changing aggregate deduplication. Main integration must connect that resolver
+and account for concurrent shared-aliasing registration changes.
+
+Tests added for in-memory author/tag/media dedup, wrapper deletion, pinned
+foreign media, real last access, protected/rebuildable/orphan rows, accepted
+resolver dedup, alias evidence, active-account isolation and non-disclosure;
+real file-backed independent DB/page/media/mutation and shared-chunk checks;
+and a `js` public summary unavailable-browser case. Tests/builds/formatters and
+manifest regeneration were not run by this implementation worker. No purge,
+retention or disk-reclamation behavior is implemented or claimed.

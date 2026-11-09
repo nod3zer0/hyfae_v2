@@ -32,7 +32,7 @@
 // mute is this device's reading choice (the spec's whole framing),
 // never a wire-visible verdict about the muted person.
 //
-// Votes are published kind:8805 events, never device-local: agreeing
+// Votes are published kind:8825 events, never device-local: agreeing
 // casts a signed vote that applies the label for the voter AND raises
 // the flagger's flagging-trust; disagreeing lowers both — which is
 // also the undo semantics, distributed rather than client-local (the
@@ -96,10 +96,9 @@ const KindLabel = labels.Kind
 
 // KindVote is the flag-vote kind (wayfinder ticket 02): a published
 // agree/disagree verdict on one flagger's label, the distributed
-// collaborative-scoring half of the vote tally. 8805 continues rating's
-// 8801-8804 local-signal family — a vote is this node's own trust
-// signal, never a network-wide moderation act.
-const KindVote = 8805
+// collaborative-scoring half of the vote tally. It moved to 8825 when shared
+// tag aliasing claimed 8805 for declaration-specific signed withdrawals.
+const KindVote = 8825
 
 // The three namespaces a flag carries (the mechanism-level severity,
 // ADR 0022 as amended): a warning, a neutral note, or a positive
@@ -1105,7 +1104,7 @@ func (m *Moderation) handleFriendFlags(ctx context.Context, req FriendFlagsReque
 }
 
 // handleVote answers the middle tier's question (wayfinder ticket 02):
-// a signed, published kind:8805 agree/disagree verdict on one flagger's
+// a signed, published kind:8825 agree/disagree verdict on one flagger's
 // label. Agreeing also applies the label for this voter — their own
 // label row is written locally, which the tally then counts at weight 1
 // (a self label) — and raises the flagger's flagging-trust on both axes;
@@ -1176,7 +1175,7 @@ func (m *Moderation) handleVote(ctx context.Context, req VoteRequest) (VoteRespo
 	return VoteResponse{Published: true, FlaggerTrust: m.currentFlagTrust(ctx, req.Labeler)}, nil
 }
 
-// voteVerdict is the kind:8805 event's content JSON.
+// voteVerdict is the kind:8825 event's content JSON.
 type voteVerdict struct {
 	Agree bool `json:"agree"`
 }
@@ -1542,7 +1541,7 @@ func (m *Moderation) DetachedTags(ctx context.Context, postID string) map[string
 // into local storage, latest-per-(post, labeler) for e-targeted labels
 // and latest-per-(subject, labeler) for p-targeted person labels
 // (block-and-report ticket 02's routing, ingestedPersonLabel); and
-// every kind:8805 vote, whose trust accrual applies only when this
+// every kind:8825 vote, whose trust accrual applies only when this
 // node trusts the voter (see applyVote's doc comment for the gate's
 // reasoning).
 //

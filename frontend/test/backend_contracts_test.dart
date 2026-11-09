@@ -18,7 +18,7 @@ void main() {
     // Regression test: handlers like swarm's mediaCached/statsCommunity
     // return a bare JSON array (json.Marshal([]map[string]any{...})) rather
     // than an object. Without unwrapping this into 'result', every consumer
-    // reading event.payload['result'] (e.g. swarmCachedMediaProvider) always
+    // reading event.payload['result'] (e.g. result-list consumers) always
     // got null and silently rendered as an empty list — identical in
     // appearance to a genuinely empty cache.
     test('bare array payload is wrapped under result', () {

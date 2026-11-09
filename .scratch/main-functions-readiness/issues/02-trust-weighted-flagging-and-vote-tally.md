@@ -108,7 +108,7 @@ tally in moderation (labelWeight = max(overall WoT, flagging-trust
 axis) + `flag:<value>` axis, plus graph-distance benefit of the doubt
 at 0.03/distance for unscored in-graph flaggers, clamped [0,1]);
 apply tier = any trusted carrier OR tally >= 0.1 OR self-label,
-prompt tier = tally >= 0.03 with the agree/disagree row; kind:8805
+prompt tier = tally >= 0.03 with the agree/disagree row; kind:8825
 vote events (tags e/p/L/l, content `{"agree":bool}`) with trust
 accrual ±0.2 on both axes persisted in the WoT self vector
 (SaveSelfRating), foreign votes gatekept on the voter's WoT score >=

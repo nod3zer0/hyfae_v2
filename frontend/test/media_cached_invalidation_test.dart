@@ -4,7 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/shared/engine_provider.dart';
 import 'package:frontend/shared/providers/media_provider.dart';
-import 'package:frontend/shared/providers/swarm_provider.dart';
+import 'package:frontend/shared/models/storage_models.dart';
+import 'package:frontend/shared/providers/storage_provider.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 import 'package:frontend/src/core/ffi/hyfae_engine.dart';
 
@@ -12,7 +13,7 @@ import 'package:frontend/src/core/ffi/hyfae_engine.dart';
 /// not show it until I restart the app." The backend emits no push event
 /// when the media cache changes, so the mutation itself must invalidate
 /// the list provider. This pins that wiring: a successful media.put
-/// triggers one new swarm.media.cached fetch whose result is observable.
+/// triggers one new storage.media fetch whose result is observable.
 void main() {
   test('a successful media.put refetches the cached-media list', () async {
     final engine = _PutThenListEngine();
@@ -23,11 +24,11 @@ void main() {
     // Keep the list provider alive across the put, like the open
     // cached-media screen does (autoDispose would otherwise drop it
     // between reads and any refetch would look like a fresh build).
-    final sub = container.listen(swarmCachedMediaProvider, (_, _) {});
+    final sub = container.listen(storageMediaProvider, (_, _) {});
     addTearDown(sub.close);
 
-    final first = await container.read(swarmCachedMediaProvider.future);
-    expect(first, isEmpty);
+    final first = await container.read(storageMediaProvider.future);
+    expect(first.items, isEmpty);
     expect(engine.mediaCachedCalls, 1);
 
     await container.read(mediaPlaneProvider).put('/tmp/photo.png');
@@ -38,9 +39,10 @@ void main() {
     }
     expect(engine.mediaCachedCalls, 2);
     expect(
-      container.read(swarmCachedMediaProvider).value,
-      contains(isA<CachedMediaItem>()
-          .having((m) => m.sha256, 'sha256', 'deadbeef')),
+      container.read(storageMediaProvider).value?.items,
+      contains(
+        isA<StoredMediaItem>().having((m) => m.sha256, 'sha256', 'deadbeef'),
+      ),
     );
   });
 
@@ -50,9 +52,9 @@ void main() {
       overrides: [engineProvider.overrideWithValue(engine)],
     );
     addTearDown(container.dispose);
-    final sub = container.listen(swarmCachedMediaProvider, (_, _) {});
+    final sub = container.listen(storageMediaProvider, (_, _) {});
     addTearDown(sub.close);
-    await container.read(swarmCachedMediaProvider.future);
+    await container.read(storageMediaProvider.future);
 
     await expectLater(
       container.read(mediaPlaneProvider).put('/tmp/photo.png'),
@@ -67,7 +69,7 @@ void main() {
 }
 
 /// Answers media.put with an attachment identity (or an error), and
-/// swarm.media.cached with an empty list until a put has landed — after
+/// storage.media with an empty list until a put has landed — after
 /// which the posted blob is cached, mirroring the backend.
 class _PutThenListEngine implements HyfaeEngine {
   final _controller = StreamController<EngineEvent>.broadcast();
@@ -110,18 +112,25 @@ class _PutThenListEngine implements HyfaeEngine {
         module: request.module,
         operation: request.operation,
         requestId: request.requestId,
-        payload: {
-          'result': _putLanded
-              ? [
-                  {
+        payload: <String, Object?>{
+          'items': _putLanded
+              ? <Object>[
+                  <String, Object?>{
                     'cid': 'bafy-posted',
                     'sha256': 'deadbeef',
-                    'sizeBytes': 1234,
+                    'logicalBytes': 1234,
+                    'actualBytes': <String, Object?>{
+                      'state': 'available',
+                      'bytes': 1234,
+                    },
                     'pinned': true,
-                    'createdAt': 1700000000,
+                    'lastAccessUnix': 1700000000,
+                    'attributions': <Object>[],
                   },
                 ]
-              : <Object?>[],
+              : <Object>[],
+          'totalCount': _putLanded ? 1 : 0,
+          'total': <String, Object?>{},
         },
       );
     }

@@ -25,7 +25,12 @@ import 'media_bytes_none.dart'
 /// where resolved media is a file, bytes on the tier where it is not.
 /// Exactly one arm is ever set; a null resolve stays a null resolve.
 class ResolvedMedia {
-  const ResolvedMedia({this.path, this.bytes});
+  const ResolvedMedia({
+    this.path,
+    this.bytes,
+    this.transient = false,
+    this.notKeptReason,
+  });
 
   /// Absolute path on the native tiers — what `Image.file` takes.
   final String? path;
@@ -35,6 +40,10 @@ class ResolvedMedia {
   /// because MediaPlane memoizes: Uint8List has no value equality, and
   /// `MemoryImage` keys on byte identity.
   final Uint8List? bytes;
+
+  /// Explicit read admitted for this view only, never durable cache.
+  final bool transient;
+  final String? notKeptReason;
 }
 
 /// The bytes behind a resolved media path, or null when this tier has

@@ -31,7 +31,14 @@ void main() {
     await pumpLocalizedApp(
       tester,
       const SearchScreen(),
-      responses: responses,
+      responses: <String, Map<String, Object?>>{
+        'retention.interest.get': <String, Object?>{
+          'rows': <Object?>[],
+          'sources':
+              'backend exact-tag registry plus live followed-author edges',
+        },
+        ...responses,
+      },
       onSend: sent.add,
     );
     return sent;
@@ -378,4 +385,48 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(WikiArticleScreen), findsOneWidget);
   });
+
+  testWidgets(
+    'merged tag hits use compact +N labels and disclose every member',
+    (WidgetTester tester) async {
+      await pumpSearch(
+        tester,
+        responses: <String, Map<String, Object?>>{
+          'identity.whoami': <String, Object?>{
+            'success': true,
+            'pubkey': 'localkey',
+            'npub': 'npub1localidentity0000000000000000000000',
+          },
+          'follow.list': <String, Object?>{
+            'success': true,
+            'pubkeys': <String>[],
+          },
+          'search.query': <String, Object?>{
+            'success': true,
+            'people': <Object?>[],
+            'posts': <Object?>[],
+            'articles': <Object?>[],
+            'tags': <Object?>[
+              <String, Object?>{
+                'tag': 'go',
+                'count': 3,
+                'members': <String>['go', 'golang', 'go-news'],
+              },
+            ],
+          },
+        },
+      );
+      await tester.enterText(find.byType(TextField), 'go');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+
+      expect(find.text('#go + #golang +1'), findsOneWidget);
+      expect(find.text('#go-news'), findsNothing);
+      await tester.tap(find.text('3 held posts'));
+      await tester.pumpAndSettle();
+      expect(find.text('#go'), findsOneWidget);
+      expect(find.text('#golang'), findsOneWidget);
+      expect(find.text('#go-news'), findsOneWidget);
+    },
+  );
 }

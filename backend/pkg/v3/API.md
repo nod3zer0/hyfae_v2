@@ -267,6 +267,11 @@ _None._
 | `sha256` | `string` |
 | `url` | `string` |
 | `fallback` | `string` |
+| `expectedSize` | `int64` |
+| `author` | `string` |
+| `tags` | `[]string` |
+| `authoredAt` | `int64` |
+| `background` | `bool` |
 
 **Response**
 
@@ -276,6 +281,9 @@ _None._
 | `path` | `string` |
 | `sha256` | `string` |
 | `cid` | `string` |
+| `kept` | `bool` |
+| `transient` | `bool` |
+| `notKeptReason` | `string` |
 
 ### media.pin
 
@@ -322,6 +330,11 @@ _None._
 | `pinnedBytes` | `int64` |
 | `pinnedCount` | `int` |
 | `cacheCount` | `int` |
+| `totalCount` | `int` |
+| `latestLastAccessUnix` | `int64` |
+| `physical` | `repository.MediaPhysicalUsage` |
+| `physicalSemantics` | `string` |
+| `authorshipSemantics` | `string` |
 
 ### media.unpin
 
@@ -888,6 +901,9 @@ _None._
 |---|---|
 | `note` | `network.Note` |
 | `found` | `bool` |
+| `kept` | `bool` |
+| `transient` | `bool` |
+| `notKeptReason` | `string` |
 
 ### post.get
 
@@ -1112,6 +1128,59 @@ _None._
 
 ## rating
 
+### rating.acceptAliases
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `eventIds` | `[]string` |
+| `pinnedTags` | `[]string` |
+| `confirmGroupKey` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `accepted` | `bool` |
+| `conflicts` | `[]rating.AliasConflict` |
+
+### rating.aliasOverview
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `tag` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `declarations` | `[]repository.TagAlias` |
+| `suggestions` | `[]rating.AliasSuggestion` |
+| `dismissed` | `[]rating.AliasSuggestion` |
+| `groups` | `[]rating.AliasGroup` |
+| `withdrawals` | `[]repository.TagAliasWithdrawal` |
+
+### rating.aliasPreview
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `eventIds` | `[]string` |
+| `pinnedTags` | `[]string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `groups` | `[]rating.AliasGroup` |
+| `conflicts` | `[]rating.AliasConflict` |
+| `wantTags` | `[]string` |
+| `key` | `string` |
+
 ### rating.aliasesFor
 
 **Request**
@@ -1141,6 +1210,18 @@ _None._
 |---|---|
 | `alias` | `repository.TagAlias` |
 | `published` | `bool` |
+
+### rating.dismissAliases
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `eventIds` | `[]string` |
+
+**Response**
+
+_None._
 
 ### rating.dispute
 
@@ -1249,6 +1330,18 @@ _None._
 | `updatedTrust` | `map[string]float64` |
 | `published` | `bool` |
 
+### rating.removeAliases
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `eventIds` | `[]string` |
+
+**Response**
+
+_None._
+
 ### rating.resolveDispute
 
 **Request**
@@ -1265,6 +1358,19 @@ _None._
 | Field | Type |
 |---|---|
 | `dispute` | `repository.TagDispute` |
+
+### rating.setAliasDisplay
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `members` | `[]string` |
+| `displayTag` | `string` |
+
+**Response**
+
+_None._
 
 ### rating.setTrust
 
@@ -1290,6 +1396,7 @@ _None._
 |---|---|
 | `tag` | `string` |
 | `person` | `string` |
+| `literal` | `bool` |
 
 **Response**
 
@@ -1321,12 +1428,53 @@ _None._
 |---|---|
 | `person` | `string` |
 | `tags` | `[]string` |
+| `literal` | `bool` |
 
 **Response**
 
 | Field | Type |
 |---|---|
 | `trust` | `map[string]float64` |
+
+### rating.undoDismissAlias
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `tagA` | `string` |
+| `tagB` | `string` |
+
+**Response**
+
+_None._
+
+### rating.undoRemoveAliases
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `eventIds` | `[]string` |
+
+**Response**
+
+_None._
+
+### rating.withdrawAlias
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `eventId` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `declaration` | `repository.TagAlias` |
+| `published` | `bool` |
 
 ## relay
 
@@ -1531,6 +1679,69 @@ _None._
 
 ## retention
 
+### retention.apply
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `planId` | `string` |
+| `confirm` | `bool` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `planId` | `string` |
+| `status` | `string` |
+| `preparedAt` | `int64` |
+| `proposedConfig` | `repository.RetentionConfig` |
+| `requiresConfirmation` | `bool` |
+| `selected` | `[]retention.Candidate` |
+| `removed` | `[]retention.Candidate` |
+| `reported` | `[]retention.Candidate` |
+| `retainSkips` | `[]repository.RetainSkip` |
+| `scopes` | `[]retention.ScopeStatus` |
+| `uniqueCandidateCount` | `int` |
+| `excessUniqueItems` | `int` |
+| `currentEvictableMediaBytes` | `int64` |
+| `targetEvictableMediaBytes` | `int64` |
+| `excessEvictableMediaBytes` | `int64` |
+| `mediaSelected` | `[]repository.MediaEviction` |
+| `mediaState` | `string` |
+| `execution` | `repository.EvictionExecution` |
+| `mediaRemovedBytes` | `int64` |
+
+### retention.cancel
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `planId` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `cancelled` | `bool` |
+| `config` | `repository.RetentionConfig` |
+
+### retention.diagnostics
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `limit` | `int` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `rows` | `[]repository.RetentionDiagnostic` |
+| `semantics` | `string` |
+
 ### retention.get
 
 **Request**
@@ -1541,8 +1752,103 @@ _None._
 
 | Field | Type |
 |---|---|
-| `config` | `retention.RetentionConfig` |
+| `config` | `repository.RetentionConfig` |
 | `storedPosts` | `int` |
+| `pending` | `retention.Plan` |
+| `activeInterests` | `[]repository.ActiveInterest` |
+| `groupPolicies` | `[]retention.GroupPolicyStatus` |
+| `groupPoliciesError` | `string` |
+
+### retention.groupPolicies
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `policies` | `[]retention.GroupPolicyStatus` |
+| `resolutionErrors` | `[]string` |
+
+### retention.interest.get
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `rows` | `[]repository.ActiveInterest` |
+| `sources` | `string` |
+
+### retention.interest.set
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `tags` | `[]string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `tags` | `[]string` |
+| `planId` | `string` |
+
+### retention.interest.touch
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `scope` | `string` |
+
+**Response**
+
+_None._
+
+### retention.preview
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `config` | `repository.RetentionConfig` |
+| `scope` | `string` |
+| `count` | `int` |
+| `limits` | `repository.RetentionLimits` |
+| `removeScope` | `bool` |
+| `planId` | `string` |
+| `confirm` | `bool` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `planId` | `string` |
+| `status` | `string` |
+| `preparedAt` | `int64` |
+| `proposedConfig` | `repository.RetentionConfig` |
+| `requiresConfirmation` | `bool` |
+| `selected` | `[]retention.Candidate` |
+| `removed` | `[]retention.Candidate` |
+| `reported` | `[]retention.Candidate` |
+| `retainSkips` | `[]repository.RetainSkip` |
+| `scopes` | `[]retention.ScopeStatus` |
+| `uniqueCandidateCount` | `int` |
+| `excessUniqueItems` | `int` |
+| `currentEvictableMediaBytes` | `int64` |
+| `targetEvictableMediaBytes` | `int64` |
+| `excessEvictableMediaBytes` | `int64` |
+| `mediaSelected` | `[]repository.MediaEviction` |
+| `mediaState` | `string` |
+| `execution` | `repository.EvictionExecution` |
+| `mediaRemovedBytes` | `int64` |
 
 ### retention.run
 
@@ -1557,6 +1863,9 @@ _None._
 | Field | Type |
 |---|---|
 | `evicted` | `int64` |
+| `mediaBytesRemoved` | `int64` |
+| `status` | `string` |
+| `plan` | `retention.Plan` |
 
 ### retention.set
 
@@ -1564,13 +1873,21 @@ _None._
 
 | Field | Type |
 |---|---|
-| `config` | `retention.RetentionConfig` |
+| `config` | `repository.RetentionConfig` |
 | `scope` | `string` |
 | `count` | `int` |
+| `limits` | `repository.RetentionLimits` |
+| `removeScope` | `bool` |
+| `planId` | `string` |
+| `confirm` | `bool` |
 
 **Response**
 
-_None._
+| Field | Type |
+|---|---|
+| `status` | `string` |
+| `config` | `repository.RetentionConfig` |
+| `plan` | `retention.Plan` |
 
 ## search
 
@@ -1593,6 +1910,218 @@ _None._
 | `tags` | `[]search.TagHit` |
 | `articles` | `[]search.ArticleHit` |
 | `posts` | `[]search.PostHit` |
+
+## storage
+
+### storage.categories
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `AttributionRows` | `storage.AttributionRows` |
+| `categories` | `[]storage.CategoryUsage` |
+
+### storage.compact
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `supported` | `bool` |
+| `state` | `string` |
+| `progress` | `[]storage.CompactProgress` |
+| `workingSpaceEstimate` | `repository.ByteMeasurement` |
+| `workingSpaceSemantics` | `string` |
+| `walCheckpointed` | `bool` |
+| `physicalBefore` | `repository.PhysicalStorageUsage` |
+| `physicalAfter` | `repository.PhysicalStorageUsage` |
+| `physicalBytesReclaimed` | `repository.ByteMeasurement` |
+| `reducedPhysicalUsage` | `bool` |
+| `errors` | `[]storage.PurgeOperationError` |
+| `automaticallyTriggered` | `bool` |
+
+### storage.media
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `limit` | `int` |
+| `offset` | `int` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `items` | `[]storage.MediaInstance` |
+| `totalCount` | `int` |
+| `total` | `repository.MediaPhysicalUsage` |
+| `nonAdditiveAttribution` | `bool` |
+
+### storage.orphans
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `rows` | `[]storage.OrphanRow` |
+
+### storage.people
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `AttributionRows` | `storage.AttributionRows` |
+| `people` | `[]storage.PersonUsage` |
+
+### storage.protected
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `rows` | `[]storage.ProtectedInventoryRow` |
+| `mediaPayloadBytes` | `repository.ByteMeasurement` |
+| `semantics` | `string` |
+
+### storage.purgeExecute
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `scope` | `storage.PurgeScope` |
+| `part` | `storage.PurgePart` |
+| `pubkey` | `string` |
+| `tag` | `string` |
+| `groupKey` | `string` |
+| `displayTag` | `string` |
+| `cid` | `string` |
+| `sha256` | `string` |
+| `includeSharedMedia` | `bool` |
+| `deletePinnedMedia` | `bool` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `activeAccountRechecked` | `bool` |
+| `complete` | `bool` |
+| `partial` | `bool` |
+| `uniqueObjectsRemoved` | `int64` |
+| `logicalContentBytesRemoved` | `int64` |
+| `uniqueMediaItemsRemoved` | `int64` |
+| `mediaLogicalBytesRemoved` | `int64` |
+| `databaseReusablePagesBefore` | `int64` |
+| `databaseReusablePagesAfter` | `int64` |
+| `databasePagesNewlyReusable` | `int64` |
+| `physicalBefore` | `repository.PhysicalStorageUsage` |
+| `physicalAfter` | `repository.PhysicalStorageUsage` |
+| `physicalBytesReclaimed` | `repository.ByteMeasurement` |
+| `errors` | `[]storage.PurgeOperationError` |
+| `autoCompacted` | `bool` |
+| `rediscoveryGuaranteed` | `bool` |
+| `rediscoverySemantics` | `string` |
+
+### storage.purgePreview
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `scope` | `storage.PurgeScope` |
+| `part` | `storage.PurgePart` |
+| `pubkey` | `string` |
+| `tag` | `string` |
+| `groupKey` | `string` |
+| `displayTag` | `string` |
+| `cid` | `string` |
+| `sha256` | `string` |
+| `includeSharedMedia` | `bool` |
+| `deletePinnedMedia` | `bool` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `scope` | `storage.PurgeScope` |
+| `part` | `storage.PurgePart` |
+| `activeAccountRechecked` | `bool` |
+| `objects` | `[]storage.PurgeObjectPreview` |
+| `media` | `[]storage.PurgeMediaPreview` |
+| `uniqueObjectCount` | `int64` |
+| `uniqueLogicalContentBytes` | `int64` |
+| `uniqueMediaItemCount` | `int64` |
+| `uniqueMediaLogicalBytes` | `int64` |
+| `multiTagObjectCount` | `int64` |
+| `sharedMediaItemCount` | `int64` |
+| `sharedMediaLogicalBytes` | `int64` |
+| `protectedExclusions` | `[]storage.PurgeExclusion` |
+| `likelyRefetchObjectCount` | `int64` |
+| `likelyRefetchMediaCount` | `int64` |
+| `rediscoveryGuaranteed` | `bool` |
+| `rediscoverySemantics` | `string` |
+
+### storage.rebuildable
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `rows` | `[]storage.RebuildableRow` |
+
+### storage.summary
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `logical` | `storage.LogicalSummary` |
+| `physical` | `repository.PhysicalStorageUsage` |
+| `includes` | `string` |
+
+### storage.tags
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `AttributionRows` | `storage.AttributionRows` |
+| `tags` | `[]storage.TagUsage` |
 
 ## swarm
 

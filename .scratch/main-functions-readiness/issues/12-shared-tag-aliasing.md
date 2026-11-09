@@ -1,7 +1,7 @@
 # 12: Implement shared tag aliasing
 
 Type: task
-Status: open
+Status: implemented
 Blocked by: (none)
 
 ## Prerequisite

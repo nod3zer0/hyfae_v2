@@ -25,6 +25,7 @@ type sqlNoteRepo struct {
 	// without one: the gate is then inert (nothing is ever blocked),
 	// which keeps the module-test setups unchanged.
 	localPubkey string
+	retention   repository.RetentionController
 }
 
 // Save upserts the note and replaces its tag set atomically: the old tags
@@ -60,6 +61,11 @@ func (r *sqlNoteRepo) Save(ctx context.Context, note network.Note) error {
 	if r.mutedAuthor(ctx, note.Author.Node.Pubkey) {
 		return repository.ErrMutedAuthor
 	}
+	if decision, err := r.admit(ctx, note, repository.AdmissionBackground); err != nil {
+		return err
+	} else if !decision.Allowed {
+		return &repository.RetainSkipError{Reason: decision.Reason, Scope: decision.Scope, Transient: false}
+	}
 	return r.saveUngated(ctx, note)
 }
 
@@ -81,7 +87,19 @@ func (r *sqlNoteRepo) SaveIgnoringBlock(ctx context.Context, note network.Note) 
 	if r.mutedAuthor(ctx, note.Author.Node.Pubkey) {
 		return repository.ErrMutedAuthor
 	}
+	if decision, err := r.admit(ctx, note, repository.AdmissionExplicit); err != nil {
+		return err
+	} else if !decision.Allowed {
+		return &repository.RetainSkipError{Reason: decision.Reason, Scope: decision.Scope, Transient: true}
+	}
 	return r.saveUngated(ctx, note)
+}
+
+func (r *sqlNoteRepo) admit(ctx context.Context, note network.Note, purpose repository.AdmissionPurpose) (repository.AdmissionDecision, error) {
+	if r.retention == nil {
+		return repository.AdmissionDecision{Allowed: true}, nil
+	}
+	return r.retention.AdmitNote(ctx, note, purpose)
 }
 
 // saveUngated is Save's storage body, shared by both entry points so
@@ -1007,6 +1025,7 @@ func (r *sqlNoteRepo) EditionGroup(ctx context.Context, id string) ([]network.No
 			return err
 		}
 		seen := map[string]bool{id: true}
+		originalsByEdition := map[string][]string{}
 		queue := []string{id}
 		var members []editionMember
 		members = append(members, editionMember{note: noteFromRow(start), ts: start.Timestamp})
@@ -1021,6 +1040,7 @@ func (r *sqlNoteRepo) EditionGroup(ctx context.Context, id string) ([]network.No
 				return err
 			}
 			for _, row := range editions {
+				originalsByEdition[row.EditionID] = append(originalsByEdition[row.EditionID], current)
 				if seen[row.EditionID] {
 					continue
 				}
@@ -1055,6 +1075,7 @@ func (r *sqlNoteRepo) EditionGroup(ctx context.Context, id string) ([]network.No
 				return err
 			}
 			for _, original := range originals {
+				originalsByEdition[current] = append(originalsByEdition[current], original)
 				if seen[original] {
 					continue
 				}
@@ -1078,8 +1099,44 @@ func (r *sqlNoteRepo) EditionGroup(ctx context.Context, id string) ([]network.No
 			}
 		}
 
-		// Oldest first, the order the ticket names.
-		sort.Slice(members, func(i, j int) bool { return members[i].ts < members[j].ts })
+		// Oldest first. Equal-second timestamps use distance from originals so
+		// parent/child chains retain their actual order, independent of which member
+		// started the walk and independent of event-ID hashes.
+		levels := map[string]int{}
+		var level func(string, map[string]bool) int
+		level = func(noteID string, visiting map[string]bool) int {
+			if known, ok := levels[noteID]; ok {
+				return known
+			}
+			if visiting[noteID] {
+				return 0 // malformed cycles fall back to the ID tie-break below
+			}
+			visiting[noteID] = true
+			defer delete(visiting, noteID)
+			result := 0
+			for _, original := range originalsByEdition[noteID] {
+				if !seen[original] {
+					continue
+				}
+				if candidate := level(original, visiting) + 1; candidate > result {
+					result = candidate
+				}
+			}
+			levels[noteID] = result
+			return result
+		}
+		for _, member := range members {
+			level(member.note.ID, map[string]bool{})
+		}
+		sort.Slice(members, func(i, j int) bool {
+			if members[i].ts != members[j].ts {
+				return members[i].ts < members[j].ts
+			}
+			if levels[members[i].note.ID] != levels[members[j].note.ID] {
+				return levels[members[i].note.ID] < levels[members[j].note.ID]
+			}
+			return members[i].note.ID < members[j].note.ID
+		})
 		for _, m := range members {
 			out = append(out, m.note)
 		}

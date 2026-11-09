@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -367,9 +368,9 @@ func TestMedia_EvictionRespectsBudget(t *testing.T) {
 func TestMedia_PrecacheFetchesFeedAttachments(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	fx := newFixture(t, "an attachment worth seeding")
-	var fetched []string
+	var fetched atomic.Int32
 	srv := media.NewSourceFunc("mirror", func(ctx context.Context, q media.FetchQuery) (string, error) {
-		fetched = append(fetched, q.SHA256)
+		fetched.Add(1)
 		p := filepath.Join(t.TempDir(), "served")
 		if err := blobfile.WriteFile(p, fx.Bytes); err != nil {
 			return "", err
@@ -395,11 +396,11 @@ func TestMedia_PrecacheFetchesFeedAttachments(t *testing.T) {
 	}
 	deadline := time.Now().Add(budget)
 	for {
-		if len(fetched) >= 1 {
+		if fetched.Load() >= 1 {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("precache never fetched the attachment (fetches: %v)", fetched)
+			t.Fatalf("precache never fetched the attachment (fetches: %d)", fetched.Load())
 		}
 		// Re-publish each pass: the engine starts Run() in a
 		// goroutine, and the subscription handler documents that an

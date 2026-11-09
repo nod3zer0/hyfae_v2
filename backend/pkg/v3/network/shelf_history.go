@@ -190,6 +190,14 @@ func (b *Backfill) checkShelfReady() {
 }
 
 func (b *Backfill) countShelf(scope shelfScope, until time.Time) int {
+	acceptedMembers := map[string]bool{}
+	if scope.tag != "" {
+		for _, chunk := range b.expandAcceptedTagWants(WantList{Tags: []string{scope.tag}}) {
+			for _, tag := range chunk.Tags {
+				acceptedMembers[tag] = true
+			}
+		}
+	}
 	count := 0
 	for _, note := range b.store.Snapshot() {
 		if note.Kind != KindTextNote || note.Author.Node.Pubkey != scope.author {
@@ -201,7 +209,7 @@ func (b *Backfill) countShelf(scope shelfScope, until time.Time) int {
 		if scope.tag != "" {
 			matched := false
 			for _, tag := range note.Tags {
-				if tag == scope.tag {
+				if acceptedMembers[tag] {
 					matched = true
 					break
 				}

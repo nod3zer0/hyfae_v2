@@ -61,6 +61,7 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
   final FocusNode _replyFocusNode = FocusNode();
   bool _submitting = false;
   Post? _rootPost;
+  String? _notKeptReason;
   List<Post> _replies = [];
   List<dynamic> _tagRepairs = [];
   bool _loading = true;
@@ -265,6 +266,7 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
 
       setState(() {
         _rootPost = PostSerializer.fromJson(postPayload);
+        _notKeptReason = null;
         if (repliesPayload['comments'] != null) {
           _replies = PostSerializer.fromNoteList(
             repliesPayload['comments'] as List,
@@ -361,20 +363,38 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
     final String? tag = unblockTag;
     setState(() {
       _loading = true;
-      _blockedTag = null;
+      // Keep the tombstone and both recovery/deep-link actions mounted until
+      // retrieval actually succeeds. A failed fetch is not evidence that the
+      // standing verdict disappeared.
     });
     try {
       if (tag != null) {
         await ref.read(blockedTagsProvider.notifier).unblockTag(tag);
         ref.invalidate(tagCountsProvider);
       }
-      await EngineHelper.sendCommand(
+      final response = await EngineHelper.sendQuery(
         engine: ref.read(engineProvider),
         module: BackendEndpoints.postModule,
         operation: BackendEndpoints.postFetchById,
         payload: <String, Object?>{'id': widget.postId},
       );
-      await _fetchPostAndReplies();
+      if (response['found'] == true && response['transient'] == true) {
+        if (!mounted) return;
+        setState(() {
+          _rootPost = PostSerializer.fromNote(
+            (response['note'] as Map).cast<String, Object?>(),
+          );
+          _blockedTag = null;
+          _notKeptReason = response['notKeptReason']?.toString();
+          _loading = false;
+          _error = null;
+        });
+        // Do not immediately re-read a transient object through durable
+        // post.get: that would erase the current content and can create a
+        // fetch/render/evict loop. The explicit read is already on screen.
+      } else {
+        await _fetchPostAndReplies();
+      }
     } on Exception catch (e) {
       if (mounted) {
         setState(() {
@@ -676,6 +696,30 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
               ),
             )
           else if (_rootPost != null) ...[
+            if (_notKeptReason?.isNotEmpty == true)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                child: Semantics(
+                  liveRegion: true,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      const Icon(
+                        Icons.info_outline,
+                        size: 18,
+                        color: HyfaeTokens.amber,
+                      ),
+                      const SizedBox(width: HyfaeTokens.space2),
+                      Expanded(
+                        child: Text(
+                          l10n.storageNotKept,
+                          style: HyfaeText.bodySmall,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             Builder(
               builder: (BuildContext context) {
                 final Post root = _rootPost!;

@@ -7,14 +7,13 @@ import (
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
-	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 )
 
 // ShelfRequest asks for one author's posts — their public activity page
-// (shelf-mentions). Tag optionally scopes to one literal tag: alias
-// expansion is deliberately NOT applied here (the shelf matches the tag
-// as named; synonyms are related's concern).
+// (shelf-mentions). Tag optionally scopes the shelf; an accepted alias
+// group expands local matching and outbound history wants while signed
+// posts and literal author/tag filters otherwise keep their original form.
 type ShelfRequest struct {
 	Author string `json:"author"`
 	Tag    string `json:"tag"`
@@ -89,7 +88,7 @@ func (p *Post) handleMentions(ctx context.Context, req MentionsRequest) (Mention
 // to this locally-declared interface instead. Always returns a non-nil
 // slice (an error is reported, not disguised as "no aliases").
 type aliasQuerier interface {
-	QueryAliasesFor(ctx context.Context, tag string) ([]repository.TagAlias, error)
+	ResolveAliasGroup(ctx context.Context, tag string) ([]string, error)
 }
 
 // handleShelf lists a specific author's kind:1 posts, optionally tag-
@@ -106,11 +105,30 @@ func (p *Post) handleShelf(ctx context.Context, req ShelfRequest) (ShelfResponse
 
 	var notes []network.Note
 	if tag != "" {
-		found, err := p.notes.ListByAuthorAndTag(ctx, req.Author, tag, Kind)
+		group, err := p.acceptedAliases(ctx, tag)
 		if err != nil {
 			return ShelfResponse{}, err
 		}
-		notes = found
+		seen := map[string]bool{}
+		notes = []network.Note{}
+		for _, member := range group {
+			found, err := p.notes.ListByAuthorAndTag(ctx, req.Author, member, Kind)
+			if err != nil {
+				return ShelfResponse{}, err
+			}
+			for _, note := range found {
+				if !seen[note.ID] {
+					seen[note.ID] = true
+					notes = append(notes, note)
+				}
+			}
+		}
+		sort.Slice(notes, func(i, j int) bool {
+			if notes[i].Timestamp.Equal(notes[j].Timestamp) {
+				return notes[i].ID > notes[j].ID
+			}
+			return notes[i].Timestamp.After(notes[j].Timestamp)
+		})
 	} else {
 		written, err := p.notes.ListByAuthor(ctx, req.Author)
 		if err != nil {
@@ -181,10 +199,21 @@ func (p *Post) handleRelated(ctx context.Context, req RelatedRequest) (RelatedRe
 		scoreTag  string
 	}
 	matches := make([]match, 0, len(input)+4)
+	seenMatch := map[string]bool{}
 	for _, tag := range input {
-		matches = append(matches, match{searchTag: tag, scoreTag: tag})
-		for _, alias := range p.trustedAliases(ctx, engine, tag) {
-			matches = append(matches, match{searchTag: alias, scoreTag: tag})
+		group, err := p.acceptedAliases(ctx, tag)
+		if err != nil {
+			return RelatedResponse{}, err
+		}
+		if len(group) == 0 {
+			group = []string{tag}
+		}
+		for _, member := range group {
+			key := member + "\x00" + tag
+			if !seenMatch[key] {
+				seenMatch[key] = true
+				matches = append(matches, match{searchTag: member, scoreTag: tag})
+			}
 		}
 	}
 
@@ -235,29 +264,11 @@ func (p *Post) handleRelated(ctx context.Context, req RelatedRequest) (RelatedRe
 // declarer), person-trust off any tag axis — is > 0; a stranger's or
 // distrusted declarer's claim must not expand matching (spec user
 // story 11). An engine without the rating module resolves no aliases.
-func (p *Post) trustedAliases(ctx context.Context, engine *wot.WoTEngine, tag string) []string {
+func (p *Post) acceptedAliases(ctx context.Context, tag string) ([]string, error) {
 	if p.aliases == nil {
-		return nil
+		return []string{tag}, nil
 	}
-	decls, err := p.aliases.QueryAliasesFor(ctx, tag)
-	if err != nil {
-		return nil
-	}
-	out := make([]string, 0, len(decls))
-	for _, d := range decls {
-		other := d.TagA
-		if other == tag {
-			other = d.TagB
-		}
-		if other == "" || other == tag {
-			continue
-		}
-		if score, ok := engine.GetScore("", d.DeclarerPubkey); !ok || score <= 0 {
-			continue
-		}
-		out = append(out, other)
-	}
-	return out
+	return p.aliases.ResolveAliasGroup(ctx, tag)
 }
 
 // ensure the package's module import is anchored — Provision (post.go)

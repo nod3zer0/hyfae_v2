@@ -114,17 +114,24 @@ const SourceLocal = "local"
 // is why they (unlike sources/precache/cacheBudget) sit outside m.mu's
 // protection.
 type Media struct {
-	mu      sync.Mutex
-	store   repository.MediaRepository
-	dataDir string
-	sources []Source
+	mu          sync.Mutex
+	admissionMu sync.Mutex
+	purgeMu     sync.Mutex
+	purgeRemove func(string) error
+	store       repository.MediaRepository
+	ownerStore  repository.Store
+	selfPubkey  string
+	dataDir     string
+	sources     []Source
 	// cacheBudget is the byte cap on unpinned blobs; 0 means unlimited
 	// (the default until a policy is applied).
 	cacheBudget int64
 	// now is the module-context clock Provision captured, so timestamp
 	// reads (Touch on access) are controllable rather than wall-clock.
-	now    func() time.Time
-	chunks *ChunkStore
+	now       func() time.Time
+	chunks    *ChunkStore
+	transient map[string]*transientMedia
+	denied    map[string]time.Time
 
 	// precache queues attachment fetches the subscription enqueues and
 	// the Worker drains. Nil until Run starts; the subscription is
@@ -142,7 +149,11 @@ type Media struct {
 // imported (modules never import each other's packages) — kind:1 is
 // NIP-standard, not post's invention, so a shared constant is a fact
 // about the wire, not a dependency on a sibling.
-const kindPost = 1
+const (
+	kindPost         = 1
+	kindComment      = 1111
+	kindWikiRevision = 8818
+)
 
 func (*Media) HyfaeModule() module.ModuleInfo {
 	return module.ModuleInfo{
@@ -170,16 +181,20 @@ func (m *Media) Subscriptions() []module.Subscription {
 		{
 			Name: "precache",
 			Filter: func(module.Context) nostr.Filter {
-				return nostr.Filter{Kinds: []int{kindPost}}
+				return nostr.Filter{Kinds: []int{kindPost, kindComment, kindWikiRevision}}
 			},
 			Handle: func(ctx module.Context, evt *nostr.Event) error {
+				attachments := network.MediaFromEvent(evt)
+				if err := m.recordAttachmentEvidence(ctx, evt, attachments); err != nil {
+					return err
+				}
 				m.mu.Lock()
 				q := m.precache
 				m.mu.Unlock()
 				if q == nil {
-					return nil // worker not running (tests without it); nothing to enqueue into
+					return nil // durable attribution still landed when no worker is running
 				}
-				for _, att := range network.MediaFromEvent(evt) {
+				for _, att := range attachments {
 					if att.SHA256 == "" && att.CID == "" {
 						continue // no fetchable address on the tag
 					}
@@ -190,7 +205,8 @@ func (m *Media) Subscriptions() []module.Subscription {
 						continue
 					}
 					select {
-					case q <- GetRequest{CID: att.CID, SHA256: att.SHA256, URL: att.URL, Fallback: att.FallbackURL}:
+					case q <- GetRequest{CID: att.CID, SHA256: att.SHA256, URL: att.URL, Fallback: att.FallbackURL,
+						Author: evt.PubKey, Tags: mediaEventTags(evt), AuthoredAt: int64(evt.CreatedAt), Background: true}:
 					default: // queue full: this post's media waits for read-time; dropping is the documented fallback
 					}
 				}
@@ -232,6 +248,11 @@ func (m *Media) Run(ctx context.Context) error {
 	q := m.precache
 	m.mu.Unlock()
 
+	if controller := m.retentionController(); controller != nil {
+		controller.SetMediaEnforcer(m.enforceRetention)
+	}
+	ticker := time.NewTicker(time.Minute)
+	defer ticker.Stop()
 	for {
 		select {
 		case <-ctx.Done():
@@ -239,10 +260,15 @@ func (m *Media) Run(ctx context.Context) error {
 			m.precache = nil
 			m.mu.Unlock()
 			return nil
+		case <-ticker.C:
+			m.purgeMediaTransients()
+			if _, err := m.enforceRetention(ctx); err != nil {
+				slog.Default().Warn("media: retention pass", "err", err)
+			}
 		case req := <-q:
 			_, err := m.handleGet(ctx, req)
 			if err != nil {
-				continue // read-time is the fallback for anything this pass missed
+				continue // explicit read-time is the fallback for background misses and cache-limit skips
 			}
 		}
 	}
@@ -261,7 +287,14 @@ func (m *Media) Provision(ctx module.Context) error {
 	defer m.mu.Unlock()
 	m.dataDir = ctx.DataDir
 	m.chunks = newChunkStore(m)
+	m.transient = map[string]*transientMedia{}
+	m.denied = map[string]time.Time{}
 	m.store = nil
+	m.ownerStore = ctx.Store
+	m.selfPubkey = ""
+	if ctx.Identity != nil {
+		m.selfPubkey = ctx.Identity.Pubkey()
+	}
 	if ctx.Store != nil {
 		m.store = ctx.Store.Media()
 	}
@@ -350,19 +383,27 @@ type PutResponse struct {
 // Hyfae fallback mirror). At least one identifier must be set; the
 // hints are optional and only consulted by sources that speak HTTP.
 type GetRequest struct {
-	CID      string `json:"cid,omitempty"`
-	SHA256   string `json:"sha256,omitempty"`
-	URL      string `json:"url,omitempty"`
-	Fallback string `json:"fallback,omitempty"`
+	CID          string   `json:"cid,omitempty"`
+	SHA256       string   `json:"sha256,omitempty"`
+	URL          string   `json:"url,omitempty"`
+	Fallback     string   `json:"fallback,omitempty"`
+	ExpectedSize int64    `json:"expectedSize,omitempty"`
+	Author       string   `json:"author,omitempty"`
+	Tags         []string `json:"tags,omitempty"`
+	AuthoredAt   int64    `json:"authoredAt,omitempty"`
+	Background   bool     `json:"background,omitempty"`
 }
 
 // GetResponse is a resolved blob: where the bytes came from, where they
 // are now, and the verified identity.
 type GetResponse struct {
-	Source string `json:"source"`
-	Path   string `json:"path"`
-	SHA256 string `json:"sha256"`
-	CID    string `json:"cid,omitempty"`
+	Source        string `json:"source"`
+	Path          string `json:"path"`
+	SHA256        string `json:"sha256"`
+	CID           string `json:"cid,omitempty"`
+	Kept          bool   `json:"kept"`
+	Transient     bool   `json:"transient"`
+	NotKeptReason string `json:"notKeptReason,omitempty"`
 }
 
 // PinRequest names a blob by CID for pin/unpin.
@@ -375,10 +416,15 @@ type StatsRequest struct{}
 
 // StatsResponse is the store's footprint and provenance counters.
 type StatsResponse struct {
-	TotalBytes  int64 `json:"totalBytes"`
-	PinnedBytes int64 `json:"pinnedBytes"`
-	PinnedCount int   `json:"pinnedCount"`
-	CacheCount  int   `json:"cacheCount"`
+	TotalBytes           int64                         `json:"totalBytes"`
+	PinnedBytes          int64                         `json:"pinnedBytes"`
+	PinnedCount          int                           `json:"pinnedCount"`
+	CacheCount           int                           `json:"cacheCount"`
+	TotalCount           int                           `json:"totalCount"`
+	LatestLastAccessUnix int64                         `json:"latestLastAccessUnix"`
+	Physical             repository.MediaPhysicalUsage `json:"physical"`
+	PhysicalSemantics    string                        `json:"physicalSemantics"`
+	AuthorshipSemantics  string                        `json:"authorshipSemantics"`
 }
 
 func (m *Media) Operations() []module.Operation {
@@ -522,7 +568,24 @@ func (m *Media) handleGet(ctx context.Context, req GetRequest) (GetResponse, err
 			// delay the row's next eviction sweep — the read above it
 			// already succeeded regardless.
 			_ = m.store.Touch(ctx, blob.CID, m.nowUnix())
-			return GetResponse{Source: SourceLocal, Path: blob.DataPath, SHA256: blob.SHA256, CID: blob.CID}, nil
+			return GetResponse{Source: SourceLocal, Path: blob.DataPath, SHA256: blob.SHA256, CID: blob.CID, Kept: true}, nil
+		}
+	}
+
+	if response, found := m.transientGet(req); found {
+		return response, nil
+	}
+	if m.backgroundDenied(req) {
+		return GetResponse{}, fmt.Errorf("media: recent background retain-skip: %w", repository.ErrRetentionLimit)
+	}
+	if req.Background && req.ExpectedSize > 0 && m.retentionController() != nil {
+		decision, err := m.admission(ctx, req, req.ExpectedSize)
+		if err != nil {
+			return GetResponse{}, err
+		}
+		if !decision.Allowed {
+			m.denyBackground(req)
+			return GetResponse{}, fmt.Errorf("media: %s: %w", decision.Reason, repository.ErrRetentionLimit)
 		}
 	}
 
@@ -564,23 +627,65 @@ func (m *Media) handleGet(ctx context.Context, req GetRequest) (GetResponse, err
 			blobfile.Remove(path) // wrong bytes; not even the temp copy stays
 			continue              // try the next source
 		}
-		stored, blobCID, size, err := m.adoptBlob(path, requestedCID)
-		// The source's copy is dead weight the moment the bytes are stored
-		// — successful or not, the temp file never outlives this iteration (a
-		// day of feed browsing otherwise strands a full copy of every fetched
-		// blob in the temp dir forever).
+		file, statErr := blobfile.Open(path)
+		if statErr != nil {
+			blobfile.Remove(path)
+			continue
+		}
+		info, statErr := file.Stat()
+		file.Close()
+		if statErr != nil {
+			blobfile.Remove(path)
+			continue
+		}
+		m.admissionMu.Lock()
+		decision, admissionErr := m.admission(ctx, req, info.Size())
+		if admissionErr != nil {
+			m.admissionMu.Unlock()
+			blobfile.Remove(path)
+			return GetResponse{}, admissionErr
+		}
+		if !decision.Allowed {
+			if req.Background {
+				m.admissionMu.Unlock()
+				blobfile.Remove(path)
+				m.denyBackground(req)
+				return GetResponse{}, fmt.Errorf("media: %s: %w", decision.Reason, repository.ErrRetentionLimit)
+			}
+			stored, blobCID, _, transientErr := m.adoptTransientBlob(path, requestedCID, req.SHA256)
+			m.admissionMu.Unlock()
+			blobfile.Remove(path)
+			if transientErr != nil {
+				continue
+			}
+			return GetResponse{Source: src.Kind(), Path: stored, SHA256: req.SHA256, CID: blobCID,
+				Kept: false, Transient: true, NotKeptReason: decision.Reason}, nil
+		}
+		if err := m.makeRoom(ctx, decision.SelectedMedia); err != nil {
+			m.admissionMu.Unlock()
+			blobfile.Remove(path)
+			return GetResponse{}, err
+		}
+		stored, blobCID, size, adoptErr := m.adoptBlob(path, requestedCID)
 		blobfile.Remove(path)
-		if err != nil {
+		if adoptErr != nil {
+			m.admissionMu.Unlock()
 			continue
 		}
 		if err := m.store.Put(ctx, repository.MediaBlob{
 			CID: blobCID, SHA256: req.SHA256, DataPath: stored, Size: size,
 		}); err != nil {
+			m.admissionMu.Unlock()
+			_ = blobfile.Remove(stored)
 			continue
 		}
 		_ = m.store.Touch(ctx, blobCID, m.nowUnix())
-		m.evictOverBudget(ctx)
-		return GetResponse{Source: src.Kind(), Path: stored, SHA256: req.SHA256, CID: blobCID}, nil
+		controlled := m.retentionController() != nil
+		m.admissionMu.Unlock()
+		if !controlled {
+			m.evictOverBudget(ctx)
+		}
+		return GetResponse{Source: src.Kind(), Path: stored, SHA256: req.SHA256, CID: blobCID, Kept: true}, nil
 	}
 	return GetResponse{}, fmt.Errorf("media: no source could supply %s", req.CID)
 }
@@ -663,12 +768,31 @@ func (m *Media) handleStats(ctx context.Context, _ StatsRequest) (StatsResponse,
 	if err != nil {
 		return StatsResponse{}, err
 	}
-	return StatsResponse{
-		TotalBytes:  stats.Total,
-		PinnedBytes: stats.Pinned,
-		PinnedCount: len(pinned),
-		CacheCount:  len(evictable),
-	}, nil
+	response := StatsResponse{
+		TotalBytes:          stats.Total,
+		PinnedBytes:         stats.Pinned,
+		PinnedCount:         len(pinned),
+		CacheCount:          len(evictable),
+		TotalCount:          len(pinned) + len(evictable),
+		PhysicalSemantics:   "Physical fields measure actual unique files, not size_bytes sums or a returned media page.",
+		AuthorshipSemantics: "Pinned is an explicit retention flag and does not prove local authorship; use signed attachment attribution separately.",
+	}
+	unavailable := repository.ByteMeasurement{State: repository.MeasurementUnavailable, Reason: "physical accounting is unavailable for this media repository"}
+	response.Physical = repository.MediaPhysicalUsage{
+		PayloadBytes: unavailable, PinnedPayloadBytes: unavailable, UnpinnedPayloadBytes: unavailable,
+		UnsharedChunkBytes: unavailable, SharedChunkBytes: unavailable, ManifestBytes: unavailable,
+	}
+	if snapshot, ok, err := m.accountingSnapshot(ctx); err != nil {
+		return StatsResponse{}, err
+	} else if ok {
+		response.Physical = snapshot.Physical.Media
+		for _, media := range snapshot.Media {
+			if media.LastAccess > response.LatestLastAccessUnix {
+				response.LatestLastAccessUnix = media.LastAccess
+			}
+		}
+	}
+	return response, nil
 }
 
 // resolveLocal finds a held blob by either key, preferring the CID. A
@@ -678,8 +802,12 @@ func (m *Media) handleStats(ctx context.Context, _ StatsRequest) (StatsResponse,
 // so both are consulted, exactly like heldBy's dedup check.
 func (m *Media) resolveLocal(ctx context.Context, req GetRequest) (repository.MediaBlob, error) {
 	if req.CID != "" {
-		if b, err := m.store.Get(ctx, req.CID); err == nil {
+		b, err := m.store.Get(ctx, req.CID)
+		if err == nil {
 			return b, nil
+		}
+		if !errors.Is(err, repository.ErrNotFound) && !errors.Is(err, os.ErrNotExist) {
+			return repository.MediaBlob{}, err
 		}
 	}
 	if req.SHA256 != "" {
@@ -749,6 +877,14 @@ func (m *Media) storeBlob(cidStr string, src io.Reader) (string, error) {
 // deleting blobs until the cache fits the budget. Pinned blobs are
 // never on the list, so no budget can ever claim them.
 func (m *Media) evictOverBudget(ctx context.Context) {
+	if m.retentionController() != nil {
+		if _, err := m.enforceRetention(ctx); err != nil {
+			slog.Default().Warn("media: retention enforcement", "err", err)
+		}
+		return
+	}
+	m.purgeMu.Lock()
+	defer m.purgeMu.Unlock()
 	m.mu.Lock()
 	budget := m.cacheBudget
 	m.mu.Unlock()

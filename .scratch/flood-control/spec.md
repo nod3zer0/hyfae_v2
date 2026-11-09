@@ -54,8 +54,9 @@ limiters:
   shape), distrusted senders get zero. Reuses the trust gate that already
   exists rather than inventing a second one.
 - First rollout scoped to this project's own custom kinds only: ratings
-  (8801), disputes (8802), moderation labels (1985) and votes (8805), wiki
-  events (8818-8824), context-attach (30007), congestion (21002), relay
+  (8801), disputes (8802), tag-alias declarations/withdrawals (8804/8805),
+  moderation labels (1985) and votes (8825), wiki events (8818-8824),
+  context-attach (30007), congestion (21002), relay
   migration (11002), and want-lists (21000). Standard reused kinds
   (`kind:1` posts, `kind:1111` comments, `kind:6` reposts) are explicitly
   out of scope for this pass — they already sit under different anti-spam

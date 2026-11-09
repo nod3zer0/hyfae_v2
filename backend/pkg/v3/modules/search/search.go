@@ -32,11 +32,16 @@ func init() {
 // Search is the module. All state is captured once, at Provision,
 // from module.Context -- nothing here is constructed or resolved on
 // its own.
+type acceptedAliasSearchResolver interface {
+	ResolveAliasGroup(context.Context, string) ([]string, error)
+}
+
 type Search struct {
 	nodes    repository.NodeRepository
 	notes    repository.NoteRepository
 	wiki     repository.WikiRepository
 	backfill *network.Backfill
+	aliases  acceptedAliasSearchResolver
 }
 
 // backfillHost is the optional relay-host widening that exposes the
@@ -61,6 +66,12 @@ func (*Search) HyfaeModule() module.ModuleInfo {
 func (s *Search) Provision(ctx module.Context) error {
 	s.nodes, s.notes, s.wiki = nil, nil, nil
 	s.backfill = nil
+	s.aliases = nil
+	if anyMod, err := ctx.Module("rating"); err == nil {
+		if resolver, ok := anyMod.(acceptedAliasSearchResolver); ok {
+			s.aliases = resolver
+		}
+	}
 	if ctx.Store != nil {
 		s.nodes = ctx.Store.Nodes()
 		s.notes = ctx.Store.Notes()
@@ -117,8 +128,10 @@ type PersonHit struct {
 // carry it -- the same count the chip rail shows, a count of held
 // notes and never a moderation statement.
 type TagHit struct {
-	Tag   string `json:"tag"`
-	Count int    `json:"count"`
+	Tag        string   `json:"tag"`
+	Count      int      `json:"count"`
+	Members    []string `json:"members,omitempty"`
+	DisplayTag string   `json:"displayTag,omitempty"`
 }
 
 // ArticleHit is one articles-section row: the newest revision per
@@ -221,13 +234,9 @@ func (s *Search) handleQuery(ctx context.Context, req QueryRequest) (QueryRespon
 				blocked[t] = struct{}{}
 			}
 		}
-		for _, c := range counts {
-			if blocked != nil {
-				if _, ok := blocked[c.Tag]; ok {
-					continue
-				}
-			}
-			out.Tags = append(out.Tags, TagHit{Tag: c.Tag, Count: c.Count})
+		out.Tags, err = s.mergedTagHits(ctx, counts, blocked)
+		if err != nil {
+			return QueryResponse{}, err
 		}
 	}
 

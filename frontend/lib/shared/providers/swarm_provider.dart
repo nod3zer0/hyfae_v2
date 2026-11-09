@@ -45,35 +45,6 @@ class SwarmLocalStats {
   });
 }
 
-// The media.cached payload. v2-retirement ticket 03 shrank it to these
-// five fields: mimeType/url/authorPub came from the legacy post_media
-// table, which the media plane had already stopped writing before the
-// cutover, and the v3 media catalog (media_blobs) carries no per-author
-// or per-mime columns to recover them from.
-class CachedMediaItem {
-  final String cid;
-  final String sha256;
-  final int sizeBytes;
-  final bool pinned;
-  final int createdAt;
-
-  const CachedMediaItem({
-    required this.cid,
-    required this.sha256,
-    this.sizeBytes = 0,
-    this.pinned = false,
-    this.createdAt = 0,
-  });
-
-  factory CachedMediaItem.fromJson(Map map) => CachedMediaItem(
-    cid: map['cid']?.toString() ?? '',
-    sha256: map['sha256']?.toString() ?? '',
-    sizeBytes: (map['sizeBytes'] as num?)?.toInt() ?? 0,
-    pinned: map['pinned'] == true,
-    createdAt: (map['createdAt'] as num?)?.toInt() ?? 0,
-  );
-}
-
 class CommunityMember {
   final String nostrPub;
   final int bytesServed;
@@ -114,9 +85,8 @@ class SwarmNotifier extends AsyncNotifier<SwarmState> {
       p2pAvailable: status['p2p'] == true,
       peerId: status['peerId']?.toString(),
       connectedPeers: (status['connectedPeers'] as num?)?.toInt() ?? 0,
-      listenAddrs: (status['listenAddrs'] as List?)
-              ?.map((e) => e.toString())
-              .toList() ??
+      listenAddrs:
+          (status['listenAddrs'] as List?)?.map((e) => e.toString()).toList() ??
           [],
       port: config['port']?.toString() ?? '4001',
       role: config['role']?.toString() ?? 'desktop',
@@ -165,8 +135,7 @@ class SwarmNotifier extends AsyncNotifier<SwarmState> {
   }
 }
 
-final swarmLocalStatsProvider =
-    FutureProvider<SwarmLocalStats>((ref) async {
+final swarmLocalStatsProvider = FutureProvider<SwarmLocalStats>((ref) async {
   final engine = ref.watch(engineProvider);
 
   final data = await EngineHelper.sendQuery(
@@ -185,8 +154,9 @@ final swarmLocalStatsProvider =
   );
 });
 
-final swarmCommunityProvider =
-    FutureProvider<List<CommunityMember>>((ref) async {
+final swarmCommunityProvider = FutureProvider<List<CommunityMember>>((
+  ref,
+) async {
   final engine = ref.watch(engineProvider);
 
   final event = await EngineHelper.sendRequest(
@@ -208,9 +178,7 @@ final swarmCommunityProvider =
 
   final list = event.payload['result'];
   if (list is! List) {
-    return (event.payload.entries)
-        .where((e) => e.value is Map)
-        .map((e) {
+    return (event.payload.entries).where((e) => e.value is Map).map((e) {
       final m = e.value as Map;
       return CommunityMember(
         nostrPub: m['nostrPub']?.toString() ?? '',
@@ -230,36 +198,4 @@ final swarmCommunityProvider =
       attesters: (map['attesters'] as num?)?.toInt() ?? 0,
     );
   }).toList();
-});
-
-// What this node is actually caching/serving right now (pkg/swarm's
-// "media.cached" op) — pinned (own uploads) and fetched-from-peer content,
-// for the P2P Swarm screen to show concretely rather than just counters.
-final swarmCachedMediaProvider =
-    FutureProvider<List<CachedMediaItem>>((ref) async {
-  final engine = ref.watch(engineProvider);
-
-  final event = await EngineHelper.sendRequest(
-    engine: engine,
-    module: BackendEndpoints.swarmModule,
-    operation: BackendEndpoints.swarmMediaCached,
-    type: EngineOperationType.query,
-  );
-
-  // Surface backend errors (e.g. an unknown "media.cached" op on a build
-  // that predates it) instead of silently rendering as "nothing cached" —
-  // that swallowed error looked identical to a genuinely empty cache.
-  if (event.type == 'error') {
-    throw Exception(event.payload['message']?.toString() ?? 'media.cached failed');
-  }
-
-  final list = event.payload['result'];
-  if (list is! List) {
-    return event.payload.entries
-        .where((e) => e.value is Map)
-        .map((e) => CachedMediaItem.fromJson(e.value as Map))
-        .toList();
-  }
-
-  return list.map((m) => CachedMediaItem.fromJson(m as Map)).toList();
 });

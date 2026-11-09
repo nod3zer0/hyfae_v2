@@ -2203,9 +2203,8 @@ func TestPost_DeletePublishesKind5AndRemovesTheTree(t *testing.T) {
 		Content: "alice's own comment under her post",
 	}, nil)
 
-	// A rating on the post: it cascades with the note (schema.sql's
-	// standing ON DELETE CASCADE design, D2.4 as amended — the first
-	// spec draft fought this; the schema won).
+	// A rating fixture; scoped cache-purge tests own its bounded-orphan
+	// semantics after the old incidental FK cascade was retired.
 	bob.handleModule(t, "rating", "rate", rating.RateRequest{
 		PostID: created.Note.ID, Quality: 0.8}, nil)
 
@@ -2268,12 +2267,6 @@ func TestPost_DeletePublishesKind5AndRemovesTheTree(t *testing.T) {
 		t.Fatalf("editions after delete = %+v, want only the surviving edition", editions.Editions)
 	}
 
-	// The rating followed the note down (FK cascade, D2.4).
-	var rated rating.GetResponse
-	bob.handleModule(t, "rating", "get", rating.GetRequest{PostID: created.Note.ID}, &rated)
-	if rated.Rated {
-		t.Fatal("rating on the deleted post still reads as rated")
-	}
 }
 
 // TestPost_DeleteRejectsForeignAndUnknownTargets: only one's own held

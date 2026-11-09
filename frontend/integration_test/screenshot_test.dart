@@ -32,7 +32,10 @@ import 'package:frontend/modules/profile/network_map_screen.dart';
 import 'package:frontend/modules/profile/profile_editor_screen.dart';
 import 'package:frontend/modules/profile/profile_screen.dart';
 import 'package:frontend/modules/settings/diagnostics_screen.dart';
+import 'package:frontend/modules/settings/cached_media_screen.dart';
 import 'package:frontend/modules/settings/settings_screen.dart';
+import 'package:frontend/modules/settings/storage_scope_screen.dart';
+import 'package:frontend/modules/settings/storage_settings_screen.dart';
 import 'package:frontend/modules/twitter/twitter_compose_screen.dart';
 import 'package:frontend/modules/twitter/twitter_feed_screen.dart';
 import 'package:frontend/modules/twitter/twitter_post_screen.dart';
@@ -50,6 +53,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../test/localized_app_harness.dart';
+import '../test/storage_test_fixtures.dart';
 
 /// Wraps the pumped app so the capture boundary sees routes pushed on
 /// top of home (the tag browser's modal sheet) in the same image.
@@ -139,6 +143,12 @@ Map<String, Map<String, Object?>> _responses({
 }) {
   final List<Object> notes = notifications ?? _notificationItems();
   return <String, Map<String, Object?>>{
+    ...storageResponses(),
+    'retention.get': retentionGetJson(),
+    'retention.preview': retentionPlanJson(),
+    'storage.purgePreview': purgePreviewJson(),
+    'storage.purgeExecute': purgeResultJson(),
+    'storage.compact': compactResultJson(),
     'identity.whoami': <String, Object?>{
       'success': true,
       'pubkey': _selfPubkey,
@@ -2543,6 +2553,59 @@ void main() {
           'overflow the map chrome at 390',
     );
     await _capture(tester, 'trust_breakdown_sheet_cs');
+  });
+
+  testWidgets('storage overview, local profile data, media and purge preview', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    Future<void> pumpStorage(Widget screen) => pumpLocalizedApp(
+      tester,
+      screen,
+      responses: _responses(),
+      appTheme: true,
+      outerWrap: (Widget app) => RepaintBoundary(key: _shotRootKey, child: app),
+    );
+
+    await pumpStorage(const StorageSettingsScreen());
+    await _settle(tester);
+    expect(find.text('Active account only'), findsOneWidget);
+    expect(find.text('4 KiB'), findsOneWidget);
+    await _capture(tester, 'storage_overview');
+
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    await _settle(tester);
+    expect(tester.takeException(), isNull);
+    await _capture(tester, 'storage_overview_320');
+
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    await pumpStorage(
+      StorageScopeScreen.person(alice, showOwnProtection: true),
+    );
+    await _settle(tester);
+    expect(find.textContaining('Local data:'), findsOneWidget);
+    expect(
+      find.textContaining('Your authored usage is visible'),
+      findsOneWidget,
+    );
+    await _capture(tester, 'profile_local_data');
+
+    await pumpStorage(const CachedMediaScreen());
+    await _settle(tester);
+    expect(find.textContaining('A pin is a retention flag'), findsOneWidget);
+    expect(
+      find.text('Pinned: protected from automatic eviction'),
+      findsOneWidget,
+    );
+    await _capture(tester, 'cached_media_storage');
+
+    await pumpStorage(StorageScopeScreen.tag('music'));
+    await _settle(tester);
+    await tester.tap(find.text('Clean up database and media'));
+    await _settle(tester);
+    expect(find.text('Preview local cleanup'), findsOneWidget);
+    expect(find.textContaining('self-authored-record'), findsOneWidget);
+    await _capture(tester, 'storage_tag_purge_preview');
   });
 
   testWidgets('render-error surface: the state a thrown widget leaves', (

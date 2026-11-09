@@ -55,7 +55,8 @@ The client half:
 The protocol half:
 - Library: `nbd-wtf/go-nostr` v0.52.3; NIPs 01, 02, 10, 12, 18, 22, 32, 44, 59, 65, 92 in use.
 - Custom kinds registry: `docs/adr/0023-custom-kinds-registry.md` — 8801 rating, 8802
-  dispute, 8803 trust-share, 8804 alias, 8805 moderation vote, 8818 revision, 8819 merge
+  dispute, 8803 trust-share, 8804 alias declaration, 8805 alias withdrawal,
+  8825 moderation vote, 8818 revision, 8819 merge
   request, 8820 endorsement, 8821 merge response, 30117 friendship, 30002 topic→relay,
   21000–21002 P2P-only. (Do NOT carry the old tex's 30100–30107 or TECHNICAL_OVERVIEW's
   30001–30003 forward — both are dead ranges; only the 88xx set is live.)
@@ -183,7 +184,7 @@ mechanism end to end and a review pass fixed three bugs in it.
   axis; benefit of the doubt 0.03/distance for unscored in-graph flaggers; clamped [0,1];
   apply tier = any trusted carrier OR tally ≥ 0.1 OR self-label; prompt tier = tally ≥ 0.03
   rendered as the agree/disagree row. In `modules/moderation/moderation.go`.
-- **Collaborative votes**: kind:8805 (tags e/p/L/l, content `{"agree":bool}`). Agreeing
+- **Collaborative votes**: kind:8825 (tags e/p/L/l, content `{"agree":bool}`). Agreeing
   applies the label for the voter AND accrues the flagger's trust-for-flagging and
   trust-in-flagged-tags (+0.2 both axes, persisted via SaveSelfRating); disagreeing lowers
   both. Foreign votes gatekept on voter WoT ≥ flag threshold.

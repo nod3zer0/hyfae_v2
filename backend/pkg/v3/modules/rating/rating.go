@@ -116,13 +116,18 @@ type state struct {
 	// quarantine is moderation's frozen-vouching predicate, resolved as a
 	// sibling seam (see quarantine.go). Nil in an engine without moderation,
 	// where the freeze is inert.
-	quarantine quarantineChecker
+	quarantine    quarantineChecker
+	aliasBackfill *network.Backfill
 }
 
 // Rating is the module. All configuration lives in state, replaced
 // wholesale by Provision and read through snapshot — never accessed as
 // individual struct fields, so a Restart mid-request can't be observed as
 // a partially-updated module.
+type aliasBackfillHost interface {
+	Backfill() *network.Backfill
+}
+
 type Rating struct {
 	mu sync.RWMutex
 	st state
@@ -134,7 +139,8 @@ type Rating struct {
 	// pre-update value and the later write would silently clobber the
 	// earlier one — a lost update. Trust mutation is not a hot path, so
 	// coarse serialization costs nothing that matters here.
-	mutateMu sync.Mutex
+	mutateMu       sync.Mutex
+	aliasGroupHook func(context.Context, [][]string, [][]string) error
 
 	// trigger signals Run's debounce loop that a broadcast is needed.
 	// Buffered(1) and only ever sent to non-blockingly: a pending signal
@@ -211,6 +217,14 @@ func (r *Rating) Provision(ctx module.Context) error {
 		st.engine = engine
 	}
 
+	if host, err := ctx.Module("relayhost"); err == nil {
+		if h, ok := host.(aliasBackfillHost); ok {
+			st.aliasBackfill = h.Backfill()
+			if st.aliasBackfill != nil {
+				st.aliasBackfill.SetTagExpander(r.ResolveAliasGroup)
+			}
+		}
+	}
 	r.mu.Lock()
 	r.st = st
 	r.mu.Unlock()
@@ -288,6 +302,9 @@ func (r *Rating) Run(ctx context.Context) error {
 	// which happens-before this goroutine is spawned) is race-free without
 	// needing a mutex around a var production code never mutates at all.
 	debounce := TrustShareDebounce
+	if backfill := r.snapshot().aliasBackfill; backfill != nil {
+		backfill.RequestKindsBackfill([]int{KindAlias, KindAliasWithdrawal}, 500)
+	}
 
 	var timer *time.Timer
 	var deadline <-chan time.Time
@@ -411,8 +428,9 @@ type SetTrustResponse struct {
 
 // TrustRequest asks this node's current trust in person under tag.
 type TrustRequest struct {
-	Tag    string `json:"tag"`
-	Person string `json:"person"`
+	Tag     string `json:"tag"`
+	Person  string `json:"person"`
+	Literal bool   `json:"literal,omitempty"`
 }
 
 // TrustResponse carries the looked-up trust. Found is false when person
@@ -427,8 +445,9 @@ type TrustResponse struct {
 // the post card's tag-chip expertise numbers need (one op, not one
 // rating.trust per tag).
 type TrustForPersonRequest struct {
-	Person string   `json:"person"`
-	Tags   []string `json:"tags"`
+	Person  string   `json:"person"`
+	Tags    []string `json:"tags"`
+	Literal bool     `json:"literal,omitempty"`
 }
 
 // TrustForPersonResponse is one entry per requested tag. A tag this
@@ -623,6 +642,25 @@ func (r *Rating) Operations() []module.Operation {
 		module.Op("disputesFor", r.handleDisputesForPost),
 		module.Op("declareAlias", r.handleDeclareAlias),
 		module.Op("aliasesFor", r.handleAliasesFor),
+		module.Op("aliasOverview", r.handleAliasOverview),
+		module.Op("aliasPreview", r.handleAliasPreview),
+		module.Op("acceptAliases", r.handleAcceptAliases),
+		module.Op("dismissAliases", func(ctx context.Context, req AliasPairActionRequest) (struct{}, error) {
+			return struct{}{}, r.handleDismissAliases(ctx, req)
+		}),
+		module.Op("undoDismissAlias", func(ctx context.Context, req AliasPairDismissUndoRequest) (struct{}, error) {
+			return struct{}{}, r.handleUndoDismissAlias(ctx, req)
+		}),
+		module.Op("removeAliases", func(ctx context.Context, req AliasPairActionRequest) (struct{}, error) {
+			return struct{}{}, r.handleRemoveAliases(ctx, req)
+		}),
+		module.Op("undoRemoveAliases", func(ctx context.Context, req AliasPairActionRequest) (struct{}, error) {
+			return struct{}{}, r.handleUndoRemoveAliases(ctx, req)
+		}),
+		module.Op("withdrawAlias", r.handleWithdrawAlias),
+		module.Op("setAliasDisplay", func(ctx context.Context, req SetAliasDisplayRequest) (struct{}, error) {
+			return struct{}{}, r.handleSetAliasDisplay(ctx, req)
+		}),
 		module.Op("history", r.handleHistory),
 		module.Op("get", r.handleGet),
 		module.Op("trustForPerson", r.handleTrustForPerson),
@@ -929,14 +967,27 @@ func (r *Rating) handleRate(ctx context.Context, req RateRequest) (RateResponse,
 // handleTrustForPerson is the batched per-tag read the profile radar
 // and the post card's tag-chip expertise numbers call: one request,
 // every tag at once, straight off the materialised score cache.
-func (r *Rating) handleTrustForPerson(_ context.Context, req TrustForPersonRequest) (TrustForPersonResponse, error) {
+func (r *Rating) handleTrustForPerson(ctx context.Context, req TrustForPersonRequest) (TrustForPersonResponse, error) {
 	if req.Person == "" {
 		return TrustForPersonResponse{}, fmt.Errorf("rating: person is required")
 	}
-	st := r.snapshot()
+	if req.Literal {
+		st := r.snapshot()
+		trust := make(map[string]float64, len(req.Tags))
+		for _, tag := range req.Tags {
+			if score, found := st.engine.GetScore(tag, req.Person); found {
+				trust[tag] = score
+			}
+		}
+		return TrustForPersonResponse{Trust: trust}, nil
+	}
+	engine, representatives, err := r.mergedTrustRead(ctx, req.Tags)
+	if err != nil {
+		return TrustForPersonResponse{}, err
+	}
 	trust := make(map[string]float64, len(req.Tags))
 	for _, tag := range req.Tags {
-		if score, found := st.engine.GetScore(tag, req.Person); found {
+		if score, found := engine.GetScore(representatives[tag], req.Person); found {
 			trust[tag] = score
 		}
 	}
@@ -957,6 +1008,10 @@ func (r *Rating) handleTrustBreakdown(ctx context.Context, req TrustBreakdownReq
 	}
 	st := r.snapshot()
 	st.engine.RecalculateScores()
+	mergedEngine, representatives, err := r.mergedTrustRead(ctx, req.Tags)
+	if err != nil {
+		return TrustBreakdownResponse{}, err
+	}
 	followedSet := make(map[string]struct{})
 	if st.follows != nil {
 		if followed, err := st.follows.List(ctx, st.self); err == nil {
@@ -967,7 +1022,7 @@ func (r *Rating) handleTrustBreakdown(ctx context.Context, req TrustBreakdownReq
 	}
 	out := make(map[string]TrustBreakdownTag, len(req.Tags))
 	for _, tag := range req.Tags {
-		ex, explained := st.engine.ExplainScore(tag, req.Person)
+		ex, explained := mergedEngine.ExplainScore(representatives[tag], req.Person)
 		if !explained {
 			out[tag] = TrustBreakdownTag{Peers: []TrustBreakdownPeer{}}
 			continue
@@ -1103,9 +1158,16 @@ func (r *Rating) ApplyTaggedEvidence(ctx context.Context, tag, target string, ev
 	return r.applyTrust(ctx, st, tag, target, ev)
 }
 
-func (r *Rating) handleTrust(_ context.Context, req TrustRequest) (TrustResponse, error) {
-	st := r.snapshot()
-	score, found := st.engine.GetScore(req.Tag, req.Person)
+func (r *Rating) handleTrust(ctx context.Context, req TrustRequest) (TrustResponse, error) {
+	if req.Literal {
+		score, found := r.snapshot().engine.GetScore(req.Tag, req.Person)
+		return TrustResponse{Score: score, Found: found}, nil
+	}
+	engine, representatives, err := r.mergedTrustRead(ctx, []string{req.Tag})
+	if err != nil {
+		return TrustResponse{}, err
+	}
+	score, found := engine.GetScore(representatives[req.Tag], req.Person)
 	return TrustResponse{Score: score, Found: found}, nil
 }
 
@@ -1242,6 +1304,20 @@ func (r *Rating) Subscriptions() []module.Subscription {
 				return nostr.Filter{Kinds: []int{KindTrustShare}}
 			},
 			Handle: r.ingestTrustShare,
+		},
+		{
+			Name: "alias-declarations",
+			Filter: func(module.Context) nostr.Filter {
+				return nostr.Filter{Kinds: []int{KindAlias}}
+			},
+			Handle: r.ingestAlias,
+		},
+		{
+			Name: "alias-withdrawals",
+			Filter: func(module.Context) nostr.Filter {
+				return nostr.Filter{Kinds: []int{KindAliasWithdrawal}}
+			},
+			Handle: r.ingestAliasWithdrawal,
 		},
 	}
 	return append(subs, r.endorsements()...)

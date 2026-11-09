@@ -497,7 +497,7 @@ func ingestComment(ctx module.Context, evt *nostr.Event) error {
 		// The tag verdict's tombstone is already recorded; the
 		// notification below is suppressed either way (no alert for
 		// content the user has blocked).
-		if repository.IsStandingVerdict(err) {
+		if repository.IsIngestSkip(err) {
 			return nil
 		}
 		return err

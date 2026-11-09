@@ -22,18 +22,23 @@ var schema string
 
 // SQLStore is the SQLite implementation of repository.Store.
 type SQLStore struct {
-	pool     *sql.DB
-	q        *db.Queries
-	nodes    *sqlNodeRepo
-	notes    *sqlNoteRepo
-	wot      *sqlWoTRepo
-	ratings  *sqlRatingRepo
-	reposts  *sqlRepostRepo
-	disputes *sqlDisputeRepo
-	wiki     *sqlWikiRepo
-	relay    *sqlRelayRepo
-	media    *sqlMediaRepo
-	follows  *sqlFollowRepo
+	pool                *sql.DB
+	q                   *db.Queries
+	nodes               *sqlNodeRepo
+	notes               *sqlNoteRepo
+	wot                 *sqlWoTRepo
+	ratings             *sqlRatingRepo
+	reposts             *sqlRepostRepo
+	disputes            *sqlDisputeRepo
+	wiki                *sqlWikiRepo
+	relay               *sqlRelayRepo
+	media               *sqlMediaRepo
+	accounting          *sqlAccountingRepo
+	retention           *sqlRetentionRepo
+	purge               *sqlCachePurgeRepo
+	compaction          *sqlCompactionRepo
+	retentionController repository.RetentionController
+	follows             *sqlFollowRepo
 	// nodeRelays persists peers' advertised NIP-65 relay lists
 	// (network-map-v2 ticket 01); pool is nil in the tx store, same
 	// as follows, so ReplaceAll reuses the tx's Queries.
@@ -104,9 +109,17 @@ func NewStore(dsn string, opts ...StoreOption) (*SQLStore, error) {
 		pool.Close()
 		return nil, fmt.Errorf("rebuild wot tables as evidence: %w", err)
 	}
+	if err := ensureAnnotationOrphanPolicy(context.Background(), pool); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("migrate annotation orphan policy: %w", err)
+	}
 	if _, err = pool.Exec(schema); err != nil {
 		pool.Close()
 		return nil, fmt.Errorf("apply schema: %w", err)
+	}
+	if err := ensureTagAliasHistory(pool); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("migrate tag alias history: %w", err)
 	}
 	if err := ensureFullTextSearch(pool); err != nil {
 		pool.Close()
@@ -328,17 +341,42 @@ func ensureColumns(pool *sql.DB, table string, columns ...columnDef) error {
 // build-tag pair: see foreign_keys' per-connection-session semantics in
 // dsn_other.go and the ncruces _pragma equivalent in dsn_js.go.
 
+// ensureTagAliasHistory carries pre-sharing rows forward without inventing a
+// wire withdrawal target or a viewer choice. Their old upsert semantics mean
+// at most one legacy row per pair and signer exists.
+func ensureTagAliasHistory(pool *sql.DB) error {
+	if err := ensureColumns(pool, "tag_alias_withdrawals", columnDef{"publication_status", "TEXT NOT NULL DEFAULT 'received'"}); err != nil {
+		return err
+	}
+	_, err := pool.Exec(`INSERT OR IGNORE INTO tag_alias_declarations
+		(event_id, tag_a, tag_b, declarer_pubkey, created_at, publication_status)
+		SELECT 'legacy:' || declarer_pubkey || ':' || tag_a || ':' || tag_b,
+		       tag_a, tag_b, declarer_pubkey, created_at, 'unpublished'
+		FROM tag_aliases`)
+	return err
+}
+
+type aliasQueryDB interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}
+
 func newStore(pool *sql.DB, q *db.Queries) *SQLStore {
 	s := &SQLStore{pool: pool, q: q}
 	s.nodes = &sqlNodeRepo{q: q}
 	s.notes = &sqlNoteRepo{pool: pool, q: q}
 	s.wot = &sqlWoTRepo{pool: pool, q: q}
-	s.ratings = &sqlRatingRepo{q: q}
+	s.ratings = &sqlRatingRepo{q: q, aliasDB: pool}
 	s.reposts = &sqlRepostRepo{q: q}
 	s.disputes = &sqlDisputeRepo{q: q}
 	s.wiki = &sqlWikiRepo{pool: pool, q: q}
 	s.relay = &sqlRelayRepo{q: q}
-	s.media = &sqlMediaRepo{q: q}
+	s.media = &sqlMediaRepo{pool: pool, q: q}
+	s.accounting = &sqlAccountingRepo{pool: pool}
+	s.retention = &sqlRetentionRepo{pool: pool}
+	s.purge = &sqlCachePurgeRepo{pool: pool}
+	s.compaction = &sqlCompactionRepo{pool: pool}
 	s.follows = &sqlFollowRepo{pool: pool, q: q}
 	s.nodeRelays = &sqlNodeRelayListRepo{pool: pool, q: q}
 	s.dms = &sqlDMRepo{q: q}
@@ -356,17 +394,21 @@ func newStore(pool *sql.DB, q *db.Queries) *SQLStore {
 // notes.pool, wot.pool, wiki.pool, and follows.pool are nil so their
 // own internal transactions reuse the tx's Queries directly instead of
 // starting a nested one.
-func newTxStore(pool *sql.DB, q *db.Queries) *SQLStore {
+func newTxStore(pool *sql.DB, q *db.Queries, aliasDB aliasQueryDB) *SQLStore {
 	s := &SQLStore{pool: pool, q: q}
 	s.nodes = &sqlNodeRepo{q: q}
 	s.notes = &sqlNoteRepo{pool: nil, q: q}
 	s.wot = &sqlWoTRepo{pool: nil, q: q}
-	s.ratings = &sqlRatingRepo{q: q}
+	s.ratings = &sqlRatingRepo{q: q, aliasDB: aliasDB}
 	s.reposts = &sqlRepostRepo{q: q}
 	s.disputes = &sqlDisputeRepo{q: q}
 	s.wiki = &sqlWikiRepo{pool: nil, q: q}
 	s.relay = &sqlRelayRepo{q: q}
-	s.media = &sqlMediaRepo{q: q}
+	s.media = &sqlMediaRepo{pool: nil, q: q}
+	s.accounting = &sqlAccountingRepo{pool: nil}
+	s.retention = &sqlRetentionRepo{pool: nil}
+	s.purge = &sqlCachePurgeRepo{pool: nil}
+	s.compaction = &sqlCompactionRepo{pool: nil}
 	s.follows = &sqlFollowRepo{pool: nil, q: q}
 	s.nodeRelays = &sqlNodeRelayListRepo{pool: nil, q: q}
 	s.dms = &sqlDMRepo{q: q}
@@ -380,15 +422,32 @@ func newTxStore(pool *sql.DB, q *db.Queries) *SQLStore {
 	return s
 }
 
-func (s *SQLStore) Nodes() repository.NodeRepository                   { return s.nodes }
-func (s *SQLStore) Notes() repository.NoteRepository                   { return s.notes }
-func (s *SQLStore) WoT() repository.WoTRepository                      { return s.wot }
-func (s *SQLStore) Ratings() repository.RatingRepository               { return s.ratings }
-func (s *SQLStore) Reposts() repository.RepostRepository               { return s.reposts }
-func (s *SQLStore) Disputes() repository.DisputeRepository             { return s.disputes }
-func (s *SQLStore) Wiki() repository.WikiRepository                    { return s.wiki }
-func (s *SQLStore) Relay() repository.RelayRepository                  { return s.relay }
-func (s *SQLStore) Media() repository.MediaRepository                  { return s.media }
+func (s *SQLStore) Nodes() repository.NodeRepository       { return s.nodes }
+func (s *SQLStore) Notes() repository.NoteRepository       { return s.notes }
+func (s *SQLStore) WoT() repository.WoTRepository          { return s.wot }
+func (s *SQLStore) Ratings() repository.RatingRepository   { return s.ratings }
+func (s *SQLStore) Reposts() repository.RepostRepository   { return s.reposts }
+func (s *SQLStore) Disputes() repository.DisputeRepository { return s.disputes }
+func (s *SQLStore) Wiki() repository.WikiRepository        { return s.wiki }
+func (s *SQLStore) Relay() repository.RelayRepository      { return s.relay }
+func (s *SQLStore) Media() repository.MediaRepository      { return s.media }
+func (s *SQLStore) StorageAccounting() repository.StorageAccountingRepository {
+	return s.accounting
+}
+func (s *SQLStore) Retention() repository.RetentionRepository                   { return s.retention }
+func (s *SQLStore) CachePurge() repository.CachePurgeRepository                 { return s.purge }
+func (s *SQLStore) DatabaseCompaction() repository.DatabaseCompactionRepository { return s.compaction }
+
+var _ repository.CachePurgeStore = (*SQLStore)(nil)
+
+func (s *SQLStore) SetRetentionController(controller repository.RetentionController) {
+	s.retentionController = controller
+	s.notes.retention = controller
+	s.wiki.retention = controller
+}
+func (s *SQLStore) RetentionController() repository.RetentionController {
+	return s.retentionController
+}
 func (s *SQLStore) Follows() repository.FollowRepository               { return s.follows }
 func (s *SQLStore) NodeRelayLists() repository.NodeRelayListRepository { return s.nodeRelays }
 func (s *SQLStore) DMs() repository.DMRepository                       { return s.dms }
@@ -420,7 +479,7 @@ func (s *SQLStore) WithTx(ctx context.Context, fn func(repository.Store) error) 
 	if err != nil {
 		return fmt.Errorf("begin tx: %w", err)
 	}
-	txStore := newTxStore(s.pool, db.New(tx))
+	txStore := newTxStore(s.pool, db.New(tx), tx)
 	if err := fn(txStore); err != nil {
 		_ = tx.Rollback()
 		return err
