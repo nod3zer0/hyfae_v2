@@ -36,6 +36,13 @@ func castEntries() []castEntry {
 		{name: "elm", mnemonic: "theory effort kitchen family tonight wood attend female marriage drop smart odor minor food melt disorder tortoise bonus lock slight taxi auto mule joke"},          // Eli Spore — flagger
 		{name: "fay", mnemonic: "talent cat ceiling devote motion wreck section sniff ivory giant future space desert tenant method target evil creek canvas crew grid gun powder nice"},             // Faye Cap — follow-only rater, commenter, DM partner
 		{name: "gus", mnemonic: "again circle enact crystal claim symbol street process siege shallow movie sunny cook balance tower eager drill sudden poet loud insane eager miracle wedding"},     // Gus Brine — spam persona, carries the person label
+		{name: "hal", mnemonic: "twelve budget boil olive celery sadness inside ability laundry reward emotion where slogan suffer know host flip coin river science marine bicycle forest bicycle"}, // Henri Vale — bikes, baking, and workshop projects
+		{name: "ivy", mnemonic: "penalty energy earn miracle supreme notable picnic suffer unaware bacon empty filter rice city syrup concert tenant swap joy ship onion cat lake pony"},             // Iris Fen — gardening, cooking, and her cat
+		{name: "jo", mnemonic: "february there easy helmet switch palm diagram youth canvas marble echo timber duck vibrant project produce tip impose select height cruel shield disease skill"},    // June Park — rehearsals, records, and rainy commutes
+		{name: "kit", mnemonic: "capable home era input weekend tank cry spin return above strong romance moment bird fault pupil nasty deny foot sadness spray biology armor artwork"},              // Kit Rowan — pets, repairing things, and early mornings
+		{name: "liv", mnemonic: "move opinion hammer mixed report pipe old utility box submit claim glimpse once margin fine since merit electric again twin push table buffalo expand"},             // Liv Hart — ceramics, libraries, and swimming
+		{name: "noa", mnemonic: "hood lecture rate float prevent three stuff sphere noise someone twice away used sick bread blame opinion duty rate thank domain muscle virtual wrist"},             // Noa Brooks — trains, travel, and family meals
+		{name: "ren", mnemonic: "legal wave wool spatial taste trap betray bus test caution sample lecture quit mouse reopen hat doctor recall deer coast artist enable dwarf assume"},               // Ren Ellis — work, climbing, and weekend cooking
 	}
 }
 
@@ -69,7 +76,7 @@ func DemoMnemonic() string {
 // because bare @by:/@wiki: refs resolve to the author's newest entry
 // - inserting before an existing ref would silently retarget it.
 func scenario() []Batch {
-	return []Batch{
+	batches := []Batch{
 		{
 			DayOffset: -14,
 			Acts: []Act{
@@ -471,6 +478,476 @@ func scenario() []Batch {
 			},
 		},
 	}
+
+	// The social chapter is deliberately one final day-zero batch. Appending
+	// it keeps every ordinal reference in the original trust story stable:
+	// demo#0/#1, art#0/#1, dee#0..#3, and bee's attached revision all retain
+	// their original meanings. None of these ordinary posts is rated or
+	// reposted by demo, so the established history and trust narrative stand.
+	batches = append(batches, Batch{DayOffset: 0, Acts: socialAndCollaborativeActs()})
+	return batches
+}
+
+// socialAndCollaborativeActs gives the demo the ordinary density of a lived
+// social network and makes two wiki articles genuinely collaborative. All
+// content is emitted through public engine operations; in particular, forks
+// carry competing line edits, comments root at immutable revision event IDs,
+// and endorsements apply only to whole revisions.
+func socialAndCollaborativeActs() []Act {
+	acts := []Act{
+		// Names for the seven new members of the fifteen-person cast.
+		{Who: "hal", Module: "profile", Op: "set", Request: map[string]any{"name": "Henri Vale"}},
+		{Who: "ivy", Module: "profile", Op: "set", Request: map[string]any{"name": "Iris Fen"}},
+		{Who: "jo", Module: "profile", Op: "set", Request: map[string]any{"name": "June Park"}},
+		{Who: "kit", Module: "profile", Op: "set", Request: map[string]any{"name": "Kit Rowan"}},
+		{Who: "liv", Module: "profile", Op: "set", Request: map[string]any{"name": "Liv Hart"}},
+		{Who: "noa", Module: "profile", Op: "set", Request: map[string]any{"name": "Noa Brooks"}},
+		{Who: "ren", Module: "profile", Op: "set", Request: map[string]any{"name": "Ren Ellis"}},
+
+		// Forty ordinary posts. Meals, pets, music, weather, bikes, travel,
+		// work, and making things are the main timeline rather than a frame
+		// around the fact-checking fixtures.
+		{Who: "hal", Module: "post", Op: "create", Request: map[string]any{
+			"content": "Rain started halfway through my ride, so the long way home became the underpass way home. At least the new brake pads are finally quiet.",
+			"tags":    []any{"cycling", "weather"},
+		}},
+		{Who: "hal", Module: "post", Op: "create", Request: map[string]any{
+			"content": "Saturday sourdough came out pale and a little flat, but the crumb smelled wonderful. Toasted with too much butter, nobody here is complaining.",
+			"tags":    []any{"baking", "food"},
+		}},
+		{Who: "hal", Module: "post", Op: "create", Request: map[string]any{
+			"content": "Turned a battered brass desk lamp into a workbench light. New cable, recycled shade, and just enough patina left to prove it had a first life.",
+			"tags":    []any{"making", "repair"},
+		}},
+		{Who: "ivy", Module: "post", Op: "create", Request: map[string]any{
+			"content": "The windowsill tomatoes survived their first cold night indoors. One tiny green fruit is still hanging on, so I have moved the whole pot into the best patch of sun.",
+			"tags":    []any{"gardening", "weather"},
+		}},
+		{Who: "ivy", Module: "post", Op: "create", Request: map[string]any{
+			"content": "Miso has decided the basil pot is her afternoon bed. I rescued the plant; she relocated to my clean laundry with exactly zero remorse.",
+			"tags":    []any{"pets", "gardening"},
+		}},
+		{Who: "ivy", Module: "post", Op: "create", Request: map[string]any{
+			"content": "Lunch is barley soup with carrots, leeks, and the last spoonful of pesto. The grey sky makes an excellent excuse for a second bowl.",
+			"tags":    []any{"food", "cooking"},
+		}},
+		{Who: "jo", Module: "post", Op: "create", Request: map[string]any{
+			"content": "Rehearsal finally clicked on the bridge we have been avoiding all month. We played it four more times just to hear that little harmony land.",
+			"tags":    []any{"music", "band"},
+		}},
+		{Who: "jo", Module: "post", Op: "create", Request: map[string]any{
+			"content": "Wet tram windows, headphones on, and a delayed connection across town. Not every commute needs to be productive; this one gets the whole side two.",
+			"tags":    []any{"travel", "weather", "music"},
+		}},
+		{Who: "jo", Module: "post", Op: "create", Request: map[string]any{
+			"content": "Found a scratched old soul record with an immaculate B side. The shop dog supervised while I brushed off fifty years of attic dust.",
+			"tags":    []any{"music", "records"},
+		}},
+		{Who: "kit", Module: "post", Op: "create", Request: map[string]any{
+			"content": "Took Biscuit on the muddy trail by the reservoir. She found every puddle, then fell asleep on my foot before I could finish my tea.",
+			"tags":    []any{"pets", "outdoors"},
+		}},
+		{Who: "kit", Module: "post", Op: "create", Request: map[string]any{
+			"content": "Replaced the torn shoulder strap on my old backpack instead of buying another. The stitching is visibly amateur, but it survived a fully loaded trip to the shops.",
+			"tags":    []any{"repair", "making"},
+		}},
+		{Who: "kit", Module: "post", Op: "create", Request: map[string]any{
+			"content": "Balcony coffee just after sunrise: cold fingers, pink clouds, and three sparrows arguing over the feeder. Worth setting the alarm for once.",
+			"tags":    []any{"morning", "birds", "weather"},
+		}},
+		{Who: "liv", Module: "post", Op: "create", Request: map[string]any{
+			"content": "Opened the test kiln to six blue-green bowls and one dramatic mystery blob. The good ones are already holding tonight's noodle soup.",
+			"tags":    []any{"ceramics", "making"},
+		}},
+		{Who: "liv", Module: "post", Op: "create", Request: map[string]any{
+			"content": "Claimed the quiet corner of the library for an afternoon of sketching. Rain on the tall windows made better background music than my playlist.",
+			"tags":    []any{"reading", "weather", "making"},
+		}},
+		{Who: "liv", Module: "post", Op: "create", Request: map[string]any{
+			"content": "First lake swim of the season was brief, freezing, and completely brilliant. Hot chocolate afterwards may have been the actual training plan.",
+			"tags":    []any{"swimming", "outdoors"},
+		}},
+		{Who: "noa", Module: "post", Op: "create", Request: map[string]any{
+			"content": "The night train stopped somewhere outside Brno for forty minutes with no announcement. Shared biscuits with the couple opposite me; arrived tired but with two new friends.",
+			"tags":    []any{"travel", "trains"},
+		}},
+		{Who: "noa", Module: "post", Op: "create", Request: map[string]any{
+			"content": "Cycled the coastal road before the holiday traffic woke up. Salt on my sunglasses, a tailwind home, and peaches from a roadside honesty box.",
+			"tags":    []any{"cycling", "travel", "food"},
+		}},
+		{Who: "noa", Module: "post", Op: "create", Request: map[string]any{
+			"content": "My aunt taught me her dumpling folding method today. Mine looked like little pillows beside her perfect crescents, but all thirty disappeared at dinner.",
+			"tags":    []any{"cooking", "family", "food"},
+		}},
+		{Who: "ren", Module: "post", Op: "create", Request: map[string]any{
+			"content": "A quiet production deploy, a useful code review, and out of the office before dark. Some good workdays are pleasantly uneventful.",
+			"tags":    []any{"work", "programming"},
+		}},
+		{Who: "ren", Module: "post", Op: "create", Request: map[string]any{
+			"content": "Bouldering after work: finally stopped muscling the green route and used my feet like everyone kept telling me. Felt easier almost immediately.",
+			"tags":    []any{"climbing", "hobbies"},
+		}},
+		{Who: "ren", Module: "post", Op: "create", Request: map[string]any{
+			"content": "Made blueberry pancakes for a slow Sunday breakfast. The first was a mess as tradition demands; the rest got berries in every bite.",
+			"tags":    []any{"cooking", "breakfast"},
+		}},
+		{Who: "art", Module: "post", Op: "create", Request: map[string]any{
+			"content": "Rode to the bakery before work and came home with flour on my handlebar bag and two still-warm rolls. Small errands are better by bike.",
+			"tags":    []any{"cycling", "food"},
+		}},
+		{Who: "art", Module: "post", Op: "create", Request: map[string]any{
+			"content": "The plant on my desk has put out a new leaf directly toward the monitor. Apparently even it wants a second screen.",
+			"tags":    []any{"work", "plants"},
+		}},
+		{Who: "bee", Module: "post", Op: "create", Request: map[string]any{
+			"content": "Late-night radio played a jazz version of a song my grandmother used to hum. I sat in the kitchen until it finished instead of washing the dishes.",
+			"tags":    []any{"music", "home"},
+		}},
+		{Who: "bee", Module: "post", Op: "create", Request: map[string]any{
+			"content": "A neighbour left a bag of plums by my door with no note. Turned half into compote and left a jar where the bag had been; the exchange continues.",
+			"tags":    []any{"food", "neighbours"},
+		}},
+		{Who: "cay", Module: "post", Op: "create", Request: map[string]any{
+			"content": "The bus was late, the sun came out, and everybody at the stop pretended they had not been complaining about the rain five minutes earlier.",
+			"tags":    []any{"weather", "commute"},
+		}},
+		{Who: "dee", Module: "post", Op: "create", Request: map[string]any{
+			"content": "Quick river swim after work with towels still warm from the radiator. We lasted twelve minutes and then bought chips on the walk home.",
+			"tags":    []any{"swimming", "evening"},
+		}},
+		{Who: demoName, Module: "post", Op: "create", Request: map[string]any{
+			"content": "Dinner was crispy potatoes, fried eggs, and a very serious amount of dill. Simple food on a busy night is hard to beat.",
+			"tags":    []any{"cooking", "dinner"},
+		}},
+		{Who: demoName, Module: "post", Op: "create", Request: map[string]any{
+			"content": "Cleaned and oiled the bike chain on the balcony. Ten small maintenance minutes now instead of another expensive squeak in a month.",
+			"tags":    []any{"cycling", "repair"},
+		}},
+		{Who: "elm", Module: "post", Op: "create", Request: map[string]any{
+			"content": "My sourdough starter doubled before breakfast and then collapsed all over the jar. Baking is partly chemistry and partly cleaning a very sticky counter.",
+			"tags":    []any{"baking", "home"},
+		}},
+		{Who: "elm", Module: "post", Op: "create", Request: map[string]any{
+			"content": "Went to the tiny cinema for an old noir double bill. Half the audience stayed to argue about the ending over paper cups of tea.",
+			"tags":    []any{"film", "hobbies"},
+		}},
+		{Who: "fay", Module: "post", Op: "create", Request: map[string]any{
+			"content": "Pegged the laundry outside between two showers and every sheet dried just in time. The forecast deserves cautious applause.",
+			"tags":    []any{"home", "weather"},
+		}},
+		{Who: "fay", Module: "post", Op: "create", Request: map[string]any{
+			"content": "Practised the same eight piano bars until my hands finally remembered them. The neighbour's cat listened from the windowsill for the whole performance.",
+			"tags":    []any{"music", "piano", "pets"},
+		}},
+		{Who: "bee", Module: "post", Op: "create", Request: map[string]any{
+			"content": "Bruno dragged a branch the size of a small tree onto the porch, then barked until I admired it. Good dog; questionable landscaping assistant.",
+			"tags":    []any{"pets", "home"},
+		}},
+		{Who: "hal", Module: "post", Op: "create", Request: map[string]any{
+			"content": "Led the slow Sunday ride and nobody checked their average speed once. Coffee at the lock took longer than the first ten kilometres, exactly as planned.",
+			"tags":    []any{"cycling", "community"},
+		}},
+		{Who: "ivy", Module: "post", Op: "create", Request: map[string]any{
+			"content": "Toasted cheese and pickle sandwich at my desk, apple on the side, fifteen quiet minutes before meetings restart. Today's small luxury.",
+			"tags":    []any{"food", "work", "lunch"},
+		}},
+		{Who: "jo", Module: "post", Op: "create", Request: map[string]any{
+			"content": "The cat slept directly on the score I needed to annotate. I worked on the other page and accepted that this is how rehearsals happen now.",
+			"tags":    []any{"music", "pets"},
+		}},
+		{Who: "kit", Module: "post", Op: "create", Request: map[string]any{
+			"content": "Thunder rattled the windows just as the kettle boiled. Tea, a blanket, and one unimpressed dog watching the lightning from a safe hallway.",
+			"tags":    []any{"weather", "pets", "home"},
+		}},
+		{Who: "liv", Module: "post", Op: "create", Request: map[string]any{
+			"content": "Bought armfuls of late dahlias at the Saturday market and spent breakfast moving them from vase to vase around the flat.",
+			"tags":    []any{"flowers", "market", "weekend"},
+		}},
+		{Who: "noa", Module: "post", Op: "create", Request: map[string]any{
+			"content": "Built a narrow hallway shelf from an offcut and three brackets. It is level, the books fit, and the drill has earned its weekend rest.",
+			"tags":    []any{"making", "woodworking", "home"},
+		}},
+
+		// Nineteen replies spread over everyday cards. These roots never
+		// belong to demo, keeping the original seven-notification narrative
+		// independent from the extra social activity.
+		{Who: "jo", Module: "comment", Op: "create", Request: map[string]any{
+			"rootId": "@by:hal#0", "content": "Quiet brakes make even a soggy ride feel like an upgrade. Did you adjust them yourself?",
+		}},
+		{Who: "ivy", Module: "comment", Op: "create", Request: map[string]any{
+			"rootId": "@by:hal#0", "content": "The underpass has rescued my commute more than once this week.",
+		}},
+		{Who: "kit", Module: "comment", Op: "create", Request: map[string]any{
+			"rootId": "@by:hal#1", "content": "Flat sourdough still makes the best toast. What hydration did you use?",
+		}},
+		{Who: "liv", Module: "comment", Op: "create", Request: map[string]any{
+			"rootId": "@by:hal#2", "content": "Keeping the patina was the right call; this sounds much warmer than a new lamp.",
+		}},
+		{Who: "noa", Module: "comment", Op: "create", Request: map[string]any{
+			"rootId": "@by:ivy#1", "content": "Miso has correctly identified the two softest places in the flat. How is the basil recovering?",
+		}},
+		{Who: "ren", Module: "comment", Op: "create", Request: map[string]any{
+			"rootId": "@by:ivy#2", "content": "Barley and pesto is a combination I am stealing for tomorrow's lunch.",
+		}},
+		{Who: demoName, Module: "comment", Op: "create", Request: map[string]any{
+			"rootId": "@by:jo#0", "content": "That feeling when a difficult bridge finally lands is the best part of playing together.",
+		}},
+		{Who: "art", Module: "comment", Op: "create", Request: map[string]any{
+			"rootId": "@by:jo#2", "content": "An immaculate B side is such a good find. Which record was it?",
+		}},
+		{Who: "bee", Module: "comment", Op: "create", Request: map[string]any{
+			"rootId": "@by:kit#0", "content": "Biscuit and my branch-collecting dog need a very muddy play date.",
+		}},
+		{Who: "cay", Module: "comment", Op: "create", Request: map[string]any{
+			"rootId": "@by:kit#1", "content": "Visible amateur stitches are proof of repair. Mine never look tidy either.",
+		}},
+		{Who: "dee", Module: "comment", Op: "create", Request: map[string]any{
+			"rootId": "@by:liv#0", "content": "Mystery blobs make the useful bowls feel even more victorious. Any glaze photos?",
+		}},
+		{Who: "elm", Module: "comment", Op: "create", Request: map[string]any{
+			"rootId": "@by:liv#3", "content": "Late dahlias are worth rearranging a whole flat for.",
+		}},
+		{Who: "fay", Module: "comment", Op: "create", Request: map[string]any{
+			"rootId": "@by:noa#1", "content": "Roadside peaches and a tailwind sounds like the ideal ride home.",
+		}},
+		{Who: "hal", Module: "comment", Op: "create", Request: map[string]any{
+			"rootId": "@by:noa#2", "content": "Dumpling geometry is always defeated by dinner. The shape matters much less than the filling.",
+		}},
+		{Who: "ivy", Module: "comment", Op: "create", Request: map[string]any{
+			"rootId": "@by:ren#0", "content": "A quiet deploy is definitely something to celebrate. What did the review catch?",
+		}},
+		{Who: "jo", Module: "comment", Op: "create", Request: map[string]any{
+			"rootId": "@by:ren#2", "content": "The sacrificial first pancake is a rule I have never managed to escape either.",
+		}},
+		{Who: "kit", Module: "comment", Op: "create", Request: map[string]any{
+			"rootId": "@by:art#2", "content": "Warm rolls and a bike ride are a very persuasive reason to run errands early.",
+		}},
+		{Who: "liv", Module: "comment", Op: "create", Request: map[string]any{
+			"rootId": "@by:elm#1", "content": "An audience staying to argue about the ending is half the reason to see an old film in a cinema.",
+		}},
+		{Who: "noa", Module: "comment", Op: "create", Request: map[string]any{
+			"rootId": "@by:fay#2", "content": "The narrow dry window between showers is a real household victory.",
+		}},
+
+		// Reposts surface eight more ordinary cards; none targets a demo
+		// post, so demo's one self-repost and derived history row are intact.
+		{Who: "ivy", Module: "post", Op: "repost", Request: map[string]any{"postId": "@by:hal#0"}},
+		{Who: "jo", Module: "post", Op: "repost", Request: map[string]any{"postId": "@by:ivy#1"}},
+		{Who: "kit", Module: "post", Op: "repost", Request: map[string]any{"postId": "@by:jo#2"}},
+		{Who: "liv", Module: "post", Op: "repost", Request: map[string]any{"postId": "@by:kit#0"}},
+		{Who: "noa", Module: "post", Op: "repost", Request: map[string]any{"postId": "@by:liv#0"}},
+		{Who: "ren", Module: "post", Op: "repost", Request: map[string]any{"postId": "@by:noa#2"}},
+		{Who: "hal", Module: "post", Op: "repost", Request: map[string]any{"postId": "@by:ren#1"}},
+		{Who: "bee", Module: "post", Op: "repost", Request: map[string]any{"postId": "@by:art#2"}},
+	}
+
+	// Four contributors fork the same immutable pasteurization revision.
+	// Their disagreement is in concrete method lines, not invented metadata:
+	// art narrows the hot range, ivy preserves the broader cautious range,
+	// noa prefers the cold road, and ren adds a cooling-and-draining line.
+	acts = append(acts, []Act{
+		{Who: "art", Module: "wiki", Op: "fork", Request: map[string]any{
+			"sourceRevisionId": "@wiki:bee#1",
+			"dTag":             pasteDTag,
+			"title":            "Substrate pasteurization: measured hot bath",
+			"content":          "Two valid roads: hold hydrated straw at 65-70 C for ninety minutes, measured in the centre rather than the water near the heater, or cold-pasteurize with hydrated lime at pH 12 for sixteen hours. Never boil the straw; after either treatment, drain until no more than a few drops emerge from a firm squeeze before bagging.",
+			"tags":             []any{"cultivation", "substrate"},
+		}},
+		{Who: "ivy", Module: "wiki", Op: "fork", Request: map[string]any{
+			"sourceRevisionId": "@wiki:bee#1",
+			"dTag":             pasteDTag,
+			"title":            "Substrate pasteurization: home-kitchen margins",
+			"content":          "Two valid roads: hold hydrated straw between 60 and 75 C for at least ninety minutes, allowing extra time when a packed cooler warms slowly, or cold-pasteurize with hydrated lime at pH 12 for sixteen hours. Do not boil. Keep a second thermometer in the middle bag and spread hot straw thinly so it cools without staying wet.",
+			"tags":             []any{"cultivation", "substrate"},
+		}},
+		{Who: "noa", Module: "wiki", Op: "fork", Request: map[string]any{
+			"sourceRevisionId": "@wiki:bee#1",
+			"dTag":             pasteDTag,
+			"title":            "Substrate pasteurization: the cold-lime road",
+			"content":          "For a kitchen without a large hot-water bath, use the cold road: hydrated lime at pH 12 for sixteen hours, clean gloves, and a covered bucket. The hot alternative remains 60-80 C for ninety minutes, but do not describe an unheated bleach dunk as equivalent. Drain lime-treated straw thoroughly and let its surface stop dripping before inoculation.",
+			"tags":             []any{"cultivation", "substrate"},
+		}},
+		{Who: "ren", Module: "wiki", Op: "fork", Request: map[string]any{
+			"sourceRevisionId": "@wiki:bee#1",
+			"dTag":             pasteDTag,
+			"title":            "Substrate pasteurization: cooling and drainage",
+			"content":          "Two valid roads: hold hydrated straw at 60-80 C for ninety minutes, or cold-pasteurize with hydrated lime at pH 12 for sixteen hours. Never boil. The missing practical step is what happens next: lift the straw into a clean rack, cool it below 30 C, and inoculate only when a hard squeeze releases drops rather than a stream.",
+			"tags":             []any{"cultivation", "substrate"},
+		}},
+		{Who: "art", Module: "wiki", Op: "proposeMerge", Request: map[string]any{
+			"targetAuthorPubkey": "@pk:bee", "targetDTag": pasteDTag,
+			"baseRevisionId": "@wiki:bee#1", "proposedRevisionId": "@wiki:art#0",
+			"message": "Narrows the hot range to the centre-of-straw measurement I used and adds the field-capacity drainage test.",
+		}},
+		{Who: "ivy", Module: "wiki", Op: "proposeMerge", Request: map[string]any{
+			"targetAuthorPubkey": "@pk:bee", "targetDTag": pasteDTag,
+			"baseRevisionId": "@wiki:bee#1", "proposedRevisionId": "@wiki:ivy#0",
+			"message": "Keeps the wider range but explains slow cooler warm-up and why two thermometers prevent a false centre reading.",
+		}},
+		{Who: "noa", Module: "wiki", Op: "proposeMerge", Request: map[string]any{
+			"targetAuthorPubkey": "@pk:bee", "targetDTag": pasteDTag,
+			"baseRevisionId": "@wiki:bee#1", "proposedRevisionId": "@wiki:noa#0",
+			"message": "Prioritizes cold lime for kitchens without a large heater while explicitly ruling out an unheated bleach substitute.",
+		}},
+		{Who: "ren", Module: "wiki", Op: "proposeMerge", Request: map[string]any{
+			"targetAuthorPubkey": "@pk:bee", "targetDTag": pasteDTag,
+			"baseRevisionId": "@wiki:bee#1", "proposedRevisionId": "@wiki:ren#0",
+			"message": "Focuses on cooling below inoculation temperature and draining to drops rather than a stream.",
+		}},
+
+		// Bee's mainline now visibly synthesizes the useful parts of that
+		// debate. Demo saved this article earlier, so this is one additional
+		// genuine wiki.revised notification rather than a fabricated badge.
+		{Who: "bee", Module: "wiki", Op: "publish", Request: map[string]any{
+			"dTag":    pasteDTag,
+			"title":   "Substrate pasteurization",
+			"content": "Use either hot water or cold lime, never an unheated bleach dunk. For hot pasteurization, hold hydrated straw at 65-75 C for ninety minutes and verify the temperature in the centre of a packed bag. For cold pasteurization, use hydrated lime at pH 12 for sixteen hours with gloves and a covered bucket. After either road, cool below 30 C and drain in a clean rack until a hard squeeze yields drops, not a stream; never boil the straw.",
+			"tags":    []any{"cultivation", "substrate"},
+		}},
+
+		// Four different people edit the coffee-ground article's ratio,
+		// clumping, moisture, and particle-size lines. Same-dTag forks make
+		// comparable article lineages; merge requests expose each choice to
+		// demo instead of overwriting somebody else's immutable revision.
+		{Who: "dee", Module: "wiki", Op: "fork", Request: map[string]any{
+			"sourceRevisionId": "@wiki:demo#0",
+			"dTag":             coffeeDTag,
+			"title":            "Oysters on spent coffee grounds: looser mix",
+			"content":          "Spent espresso grounds can supplement sawdust, but do not let them become the dense core of the block. Use one part squeezed grounds to three parts hydrated sawdust by loose volume, breaking every cake apart with a clean fork. A pure-ground block compacts and turns anaerobic before the mycelium crosses it; if the mix smells sour rather than like coffee, discard it.",
+			"tags":             []any{"cultivation"},
+		}},
+		{Who: "fay", Module: "wiki", Op: "fork", Request: map[string]any{
+			"sourceRevisionId": "@wiki:demo#0",
+			"dTag":             coffeeDTag,
+			"title":            "Oysters on spent coffee grounds: small batches",
+			"content":          "Use fresh espresso grounds within a day and no more than one part grounds to four parts hydrated sawdust. Freeze is not a substitute for cleanliness: brew the grounds fresh or pasteurize the mixed substrate, then cool it before spawning. Break up pucks completely and keep trial bags shallow; a fist-thick layer colonizes more reliably than a compact bucket.",
+			"tags":             []any{"cultivation"},
+		}},
+		{Who: "kit", Module: "wiki", Op: "fork", Request: map[string]any{
+			"sourceRevisionId": "@wiki:demo#0",
+			"dTag":             coffeeDTag,
+			"title":            "Oysters on spent coffee grounds: moisture test",
+			"content":          "Fold one part espresso grounds into two parts hydrated sawdust, then judge the mixture by hand rather than by the brew's appearance. At field capacity a firm squeeze leaves the palm damp and releases only a drop or two. Break all compressed grounds into individual grains; dark compact pockets hold water, exclude air, and sour before white mycelium arrives.",
+			"tags":             []any{"cultivation"},
+		}},
+		{Who: "liv", Module: "wiki", Op: "fork", Request: map[string]any{
+			"sourceRevisionId": "@wiki:demo#0",
+			"dTag":             coffeeDTag,
+			"title":            "Oysters on spent coffee grounds: coarse structure",
+			"content":          "Keep spent grounds to one quarter of the loose mix and combine them with coarse hardwood fuel pellets as well as fine sawdust. The coarse particles leave air paths that fine espresso alone cannot. Sieve out clumps larger than a pea, hydrate to a damp-but-not-streaming squeeze, and use bags no thicker than a spread hand until pinning begins.",
+			"tags":             []any{"cultivation"},
+		}},
+		{Who: "dee", Module: "wiki", Op: "proposeMerge", Request: map[string]any{
+			"targetAuthorPubkey": "@pk:demo", "targetDTag": coffeeDTag,
+			"baseRevisionId": "@wiki:demo#0", "proposedRevisionId": "@wiki:dee#1",
+			"message": "Lowers grounds to 1:3, specifies loose volume, and adds a smell test for anaerobic cores.",
+		}},
+		{Who: "fay", Module: "wiki", Op: "proposeMerge", Request: map[string]any{
+			"targetAuthorPubkey": "@pk:demo", "targetDTag": coffeeDTag,
+			"baseRevisionId": "@wiki:demo#0", "proposedRevisionId": "@wiki:fay#1",
+			"message": "Uses smaller 1:4 trial bags and replaces the assumption that spent grounds are ready-made clean substrate.",
+		}},
+		{Who: "kit", Module: "wiki", Op: "proposeMerge", Request: map[string]any{
+			"targetAuthorPubkey": "@pk:demo", "targetDTag": coffeeDTag,
+			"baseRevisionId": "@wiki:demo#0", "proposedRevisionId": "@wiki:kit#0",
+			"message": "Keeps the original ratio but makes the handful squeeze test and clump size actionable.",
+		}},
+		{Who: "liv", Module: "wiki", Op: "proposeMerge", Request: map[string]any{
+			"targetAuthorPubkey": "@pk:demo", "targetDTag": coffeeDTag,
+			"baseRevisionId": "@wiki:demo#0", "proposedRevisionId": "@wiki:liv#0",
+			"message": "Adds coarse hardwood structure rather than treating fine sawdust and espresso as interchangeable textures.",
+		}},
+		{Who: demoName, Module: "wiki", Op: "publish", Request: map[string]any{
+			"dTag":    coffeeDTag,
+			"title":   "Oysters on spent coffee grounds",
+			"content": "Start with shallow trial bags, not a bucket. Use one part fresh espresso grounds to three parts hydrated coarse sawdust by loose volume, breaking every cake into grains smaller than a pea. Pasteurize the mixture rather than assuming yesterday's grounds are clean, cool it, then squeeze firmly: a damp palm and a drop or two is right, a stream means drain longer. Discard sour-smelling pockets; fine grounds without coarse structure compact and go anaerobic before mycelium crosses the block.",
+			"tags":    []any{"cultivation"},
+		}},
+
+		// Revision-rooted NIP-22 debate. Every rootId resolves to an
+		// immutable signed event ID, including roots on competing forks;
+		// no comment.address or synthetic discussion event is involved.
+		{Who: "cay", Module: "comment", Op: "create", Request: map[string]any{
+			"rootId": "@wiki:bee#1", "quote": "60-80 C",
+			"content": "That range is wide enough to hide a cold centre in a packed bag. Are you measuring the bath or the straw itself?",
+		}},
+		{Who: "elm", Module: "comment", Op: "create", Request: map[string]any{
+			"rootId": "@wiki:art#0", "quote": "65-70 C",
+			"content": "The centre measurement is useful, but I would not make 70 C an upper limit for every cooler; mine drops several degrees during loading.",
+		}},
+		{Who: "fay", Module: "comment", Op: "create", Request: map[string]any{
+			"rootId": "@wiki:ivy#0", "quote": "second thermometer",
+			"content": "This is the line that made me change my setup. My bath thermometer looked steady while the centre bag was still below 60 C.",
+		}},
+		{Who: "jo", Module: "comment", Op: "create", Request: map[string]any{
+			"rootId": "@wiki:noa#0", "quote": "unheated bleach dunk",
+			"content": "Thank you for separating cold lime from bleach. The two were being used interchangeably in a beginner group I read.",
+		}},
+		{Who: demoName, Module: "comment", Op: "create", Request: map[string]any{
+			"rootId": "@wiki:ren#0", "quote": "cool it below 30 C",
+			"content": "That cooling threshold belongs in the main article. Warm substrate is an easy way to damage spawn even after a correct bath.",
+		}},
+		{Who: "hal", Module: "comment", Op: "create", Request: map[string]any{
+			"rootId": "@wiki:noa#0", "content": "Do you use pH strips or a meter at the end of the soak? Starting at 12 does not tell me whether the finished batch stayed there.",
+		}},
+		{Who: "kit", Module: "comment", Op: "create", Request: map[string]any{
+			"rootId": "@wiki:ivy#0", "content": "The extra-time sentence explains why my small kettle batch and a packed cooler should not share one timer.",
+		}},
+
+		{Who: "art", Module: "comment", Op: "create", Request: map[string]any{
+			"rootId": "@wiki:demo#0", "quote": "no more than one part grounds to two",
+			"content": "Even 1:2 became a brick in my narrow jar. The loose-volume ratio needs the clump warning beside it, not several sentences later.",
+		}},
+		{Who: "bee", Module: "comment", Op: "create", Request: map[string]any{
+			"rootId": "@wiki:demo#0", "quote": "arrive pre-pasteurized",
+			"content": "Fresh out of the machine is not the same as clean on the following day. I would replace this phrase with a freshness-and-pasteurization instruction.",
+		}},
+		{Who: "hal", Module: "comment", Op: "create", Request: map[string]any{
+			"rootId": "@wiki:demo#1", "quote": "coarse sawdust",
+			"content": "Coarse fuel pellets worked for me when pure fine grounds sealed the top layer. Did anyone compare coarse sawdust alone with the pellet mix?",
+		}},
+		{Who: "ren", Module: "comment", Op: "create", Request: map[string]any{
+			"rootId": "@wiki:demo#1", "quote": "shallow trial bags",
+			"content": "The shallow-bag limit is more useful than a precise bucket mass. Could the next version give the spread-hand depth as a visual check?",
+		}},
+		{Who: "cay", Module: "comment", Op: "create", Request: map[string]any{
+			"rootId": "@wiki:dee#1", "quote": "three parts hydrated sawdust",
+			"content": "1:3 is safer than my first pure-ground attempt, but coarse versus fine sawdust changed drainage more than the ratio did.",
+		}},
+		{Who: "elm", Module: "comment", Op: "create", Request: map[string]any{
+			"rootId": "@wiki:fay#1", "quote": "Freeze is not a substitute for cleanliness",
+			"content": "Agreed. My frozen grounds smelled clean after thawing and still grew green first; the shallow-bag advice is worth merging too.",
+		}},
+		{Who: "ivy", Module: "comment", Op: "create", Request: map[string]any{
+			"rootId": "@wiki:kit#0", "quote": "only a drop or two",
+			"content": "This squeeze test reconciles ratios that look different by volume. Wet grounds otherwise make a 1:2 mix behave much wetter than a dry 1:2 mix.",
+		}},
+		{Who: "noa", Module: "comment", Op: "create", Request: map[string]any{
+			"rootId": "@wiki:liv#0", "quote": "coarse hardwood fuel pellets",
+			"content": "This explains why my fine-sawdust version stalled at the centre. Did you soak the pellets before weighing the quarter-grounds portion?",
+		}},
+
+		// Existing wiki.endorse is the complete endorsement model. Each
+		// verdict names one whole immutable revision; there is deliberately
+		// no span endorsement field or partial-endorsement operation here.
+		{Who: demoName, Module: "wiki", Op: "endorse", Request: map[string]any{
+			"revisionId": "@wiki:art#0", "verdict": "endorse",
+			"reason": "Endorse the centre-temperature measurement and drops-not-a-stream drainage test in this full revision.",
+		}},
+		{Who: demoName, Module: "wiki", Op: "endorse", Request: map[string]any{
+			"revisionId": "@wiki:ren#0", "verdict": "endorse",
+			"reason": "Endorse the complete cooling-before-inoculation edit.",
+		}},
+		{Who: demoName, Module: "wiki", Op: "endorse", Request: map[string]any{
+			"revisionId": "@wiki:dee#1", "verdict": "endorse",
+			"reason": "Endorse this loose-volume ratio, clump warning, and sour-smell discard rule as one revision.",
+		}},
+		{Who: demoName, Module: "wiki", Op: "endorse", Request: map[string]any{
+			"revisionId": "@wiki:liv#0", "verdict": "endorse",
+			"reason": "Endorse the whole coarse-structure version for readers whose fine-ground blocks compacted.",
+		}},
+	}...)
+	return acts
 }
 
 // expectShareSenders names every persona whose kind-8803 self-vector trust
@@ -478,7 +955,9 @@ func scenario() []Batch {
 // and no longer depends on a friend or follow audience; the demo's trust
 // threshold still decides which testimony the peer matrix honors.
 func expectShareSenders(cast map[string]*persona) []string {
-	names := []string{"art", "dee", "fay", "cay"}
+	// Dee's stated neutral quality is not directional reputation, so it
+	// neither creates a trust vector to share nor lowers uncertainty.
+	names := []string{"art", "fay", "cay"}
 	out := make([]string, 0, len(names))
 	for _, n := range names {
 		if p := cast[n]; p != nil {

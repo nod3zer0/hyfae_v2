@@ -12,6 +12,7 @@ import '../../src/core/identity/identity_provider.dart';
 import '../engine/engine_helper.dart';
 import '../engine_provider.dart';
 import '../theme/app_theme.dart';
+import 'copyable_error_text.dart';
 import '../utils/npub.dart';
 import 'attachment_vote_row.dart';
 import 'post_preview_widget.dart';
@@ -152,7 +153,7 @@ class _ImproveSheetState extends ConsumerState<ImproveSheet> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(l10n.contextNotLinked('$e')),
+            content: CopyableErrorText(l10n.contextNotLinked('$e')),
             backgroundColor: HyfaeColors.red,
           ),
         );
@@ -200,7 +201,7 @@ class _ImproveSheetState extends ConsumerState<ImproveSheet> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(l10n.improveDraftFailed('$e')),
+            content: CopyableErrorText(l10n.improveDraftFailed('$e')),
             backgroundColor: HyfaeColors.red,
           ),
         );

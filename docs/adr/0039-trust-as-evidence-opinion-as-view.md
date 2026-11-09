@@ -55,6 +55,18 @@ is the arithmetic inside. The book's own remark that a long referral
 chain's reliability product "quickly becomes useless" (Table 14.2,
 p.261) is the citation for keeping that bound.
 
+## Neutral quality is abstention, not certainty (2026-11-09)
+
+A rating quality `q` expresses direction and confidence separately. It is not a Bernoulli observation mass by itself. For every rated row with scale factor `m`, the directional conversion is:
+
+- for `q > 0.5`: `r = (2q − 1)·m`, `w = 0`;
+- for `q < 0.5`: `r = 0`, `w = (1 − 2q)·m`;
+- for `q = 0.5`: `r = w = 0`, retaining maximum uncertainty.
+
+The prior `r = q·m`, `w = (1 − q)·m` conversion incorrectly treated every midpoint rating as one unit of balanced testimony and reduced uncertainty in response to "I do not know." That conversion is removed, including its unused pooled-average helper. The per-row decay history is retained, so strong positive and negative judgments both remain evidence rather than cancelling through averaging.
+
+The `OverrideMass` scale factor still scales confidence for a manual override; it does not promise the historical full four-unit mass for intermediate values. Binary moderation votes and explicit Dirichlet accrual keep their provided evidence values. Endorser-prediction accuracy is a separate Bernoulli match statistic and must not be passed through the quality-direction conversion.
+
 ## Consequences
 
 - **u exists now.** Every surface that wants to say "we're not sure

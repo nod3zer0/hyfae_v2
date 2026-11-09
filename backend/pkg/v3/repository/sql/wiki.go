@@ -452,11 +452,36 @@ func (r *sqlWikiRepo) SaveEndorsement(ctx context.Context, e repository.WikiEndo
 		LabelerPubkey: e.LabelerPubkey,
 		Verdict:       e.Verdict,
 		Reason:        e.Reason,
+		StartLine:     int64(e.StartLine),
+		EndLine:       int64(e.EndLine),
 		CreatedAt:     e.CreatedAt,
 	})
 }
 
-// EndorsementCounts tallies the current verdicts on one revision.
+// Endorsement returns one current verdict including its durable line scope.
+func (r *sqlWikiRepo) Endorsement(ctx context.Context, revisionID, labelerPubkey string) (repository.WikiEndorsement, error) {
+	row, err := r.q.GetWikiEndorsement(ctx, db.GetWikiEndorsementParams{
+		RevisionID:    revisionID,
+		LabelerPubkey: labelerPubkey,
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return repository.WikiEndorsement{}, repository.ErrNotFound
+	}
+	if err != nil {
+		return repository.WikiEndorsement{}, err
+	}
+	return repository.WikiEndorsement{
+		RevisionID:    row.RevisionID,
+		LabelerPubkey: row.LabelerPubkey,
+		Verdict:       row.Verdict,
+		Reason:        row.Reason,
+		StartLine:     int(row.StartLine),
+		EndLine:       int(row.EndLine),
+		CreatedAt:     row.CreatedAt,
+	}, nil
+}
+
+// EndorsementCounts tallies the current whole-revision verdicts on one revision.
 func (r *sqlWikiRepo) EndorsementCounts(ctx context.Context, revisionID string) (repository.WikiEndorsementCounts, error) {
 	row, err := r.q.CountWikiEndorsements(ctx, revisionID)
 	if err != nil {
@@ -489,6 +514,8 @@ func (r *sqlWikiRepo) ListEndorsementsByArticle(ctx context.Context, authorPubke
 			LabelerPubkey: row.LabelerPubkey,
 			Verdict:       row.Verdict,
 			Reason:        row.Reason,
+			StartLine:     int(row.StartLine),
+			EndLine:       int(row.EndLine),
 			CreatedAt:     row.CreatedAt,
 		})
 	}

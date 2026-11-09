@@ -17,16 +17,31 @@ import (
 // evidence unit per rating of quality q (r += q, w += 1−q).
 
 // One rating of 0.8: r = 0.8, w = 0.2, mass 1 — so u = 2/3, P = 0.6.
+func TestEvidence_QualityCarriesConfidenceNotCertaintyAtNeutral(t *testing.T) {
+	neutral := FromLean(0.5, 1)
+	assert.Equal(t, Evidence{}, neutral, "0.5 says no positive or negative judgment")
+	_, _, uncertainty := neutral.Opinion()
+	assert.InDelta(t, 1.0, uncertainty, eps, "neutral must stay maximally uncertain")
+
+	assert.Equal(t, Evidence{R: 0.5}, FromLean(0.75, 1))
+	assert.Equal(t, Evidence{W: 0.5}, FromLean(0.25, 1))
+	assert.Equal(t, Evidence{R: 2}, FromLean(1, 2))
+	assert.Equal(t, Evidence{W: 2}, FromLean(0, 2))
+
+	conflicted := FromLean(1, 1).Add(FromLean(0, 1))
+	assert.Equal(t, Evidence{R: 1, W: 1}, conflicted, "strong contrary judgments must not cancel into neutral")
+}
+
 func TestEvidence_OneRatingKeepsMostlyUncertainty(t *testing.T) {
-	ev := FromQualitySummary(0.8, 1)
-	assert.InDelta(t, 0.8, ev.R, eps)
-	assert.InDelta(t, 0.2, ev.W, eps)
+	ev := FromLean(0.8, 1)
+	assert.InDelta(t, 0.6, ev.R, eps)
+	assert.InDelta(t, 0.0, ev.W, eps)
 
 	b, d, u := ev.Opinion()
-	assert.InDelta(t, 0.8/3, b, eps)
-	assert.InDelta(t, 0.2/3, d, eps)
-	assert.InDelta(t, 2.0/3, u, eps, "one rating: u = W/(1+W) = 2/3")
-	assert.InDelta(t, 0.6, ev.P(), eps, "P = (0.8 + a·W)/(1+W) = 1.8/3")
+	assert.InDelta(t, 0.6/2.6, b, eps)
+	assert.InDelta(t, 0.0, d, eps)
+	assert.InDelta(t, 2.0/2.6, u, eps)
+	assert.InDelta(t, 8.0/13, ev.P(), eps, "P = b + a·u under the unchanged prior")
 }
 
 // Forty ratings of 0.8: same lean, but u collapses to 2/42 and P
@@ -34,16 +49,16 @@ func TestEvidence_OneRatingKeepsMostlyUncertainty(t *testing.T) {
 // pretends to be certain after one sample, and no longer pretends to be
 // uncertain after forty.
 func TestEvidence_FortyRatingsConvergeToTheLean(t *testing.T) {
-	ev := FromQualitySummary(0.8, 40)
+	ev := FromLean(0.8, 40)
 	b, d, u := ev.Opinion()
-	assert.InDelta(t, 32.0/42, b, eps)
-	assert.InDelta(t, 8.0/42, d, eps)
-	assert.InDelta(t, 2.0/42, u, eps, "forty ratings: u = W/(40+W) ≈ 0.048")
-	assert.InDelta(t, 33.0/42, ev.P(), eps)
+	assert.InDelta(t, 24.0/26, b, eps)
+	assert.InDelta(t, 0.0, d, eps)
+	assert.InDelta(t, 2.0/26, u, eps, "forty ratings of directional confidence 0.6 carry mass 24")
+	assert.InDelta(t, 25.0/26, ev.P(), eps)
 
-	// Both histories share the same lean r/(r+w) = 0.8 — what differs is
-	// how sure we are of it, which only u carries.
-	assert.InDelta(t, 0.8, ev.R/ev.Mass(), eps)
+	// These judgments are all on the positive side. Decay must preserve
+	// that direction, not preserve the raw quality control's numeric value.
+	assert.InDelta(t, 1.0, ev.R/ev.Mass(), eps)
 }
 
 // The vacuous case: P = a = ½ exactly — and a genuinely balanced history
@@ -68,8 +83,8 @@ func TestEvidence_VacuousEqualsBaseRateOnlyViaU(t *testing.T) {
 // independent testimonies adds their counts, identical to one combined
 // history.
 func TestEvidence_AddIsTheoremTwelveTwo(t *testing.T) {
-	fused := FromQualitySummary(0.8, 25).Add(FromQualitySummary(0.6, 15))
-	whole := FromQualitySummary((0.8*25+0.6*15)/40, 40)
+	fused := FromLean(0.8, 25).Add(FromLean(0.6, 15))
+	whole := FromLean((0.8*25+0.6*15)/40, 40)
 	assert.InDelta(t, whole.R, fused.R, eps)
 	assert.InDelta(t, whole.W, fused.W, eps)
 	assert.InDelta(t, whole.P(), fused.P(), eps)
@@ -77,12 +92,12 @@ func TestEvidence_AddIsTheoremTwelveTwo(t *testing.T) {
 
 // A manual override is pseudo-evidence at strength E = 4 (ADR 0039):
 // trust t writes r = t·E, w = (1−t)·E.
-func TestEvidence_OverrideMassIsTwoPriors(t *testing.T) {
+func TestEvidence_ManualOverrideKeepsDirectionalConfidence(t *testing.T) {
 	ev := FromLean(0.75, OverrideMass)
-	assert.InDelta(t, 3.0, ev.R, eps)
-	assert.InDelta(t, 1.0, ev.W, eps)
-	assert.InDelta(t, OverrideMass, ev.Mass(), eps)
-	assert.InDelta(t, (3.0+1)/(4.0+2), ev.P(), eps)
+	assert.InDelta(t, 2.0, ev.R, eps)
+	assert.InDelta(t, 0.0, ev.W, eps)
+	assert.InDelta(t, 2.0, ev.Mass(), eps)
+	assert.InDelta(t, (2.0+1)/(2.0+2), ev.P(), eps)
 }
 
 // Forgetting acts on mass (Eq 16.5-16.6, p.293): scaling the counts
@@ -91,7 +106,7 @@ func TestEvidence_OverrideMassIsTwoPriors(t *testing.T) {
 func TestEvidence_ScaleRegressesTowardBaseRate(t *testing.T) {
 	ev := FromLean(0.8, 40)
 	decayed := ev.Scale(0.5)
-	assert.InDelta(t, 0.8, decayed.R/decayed.Mass(), eps, "lean survives decay")
+	assert.InDelta(t, 1.0, decayed.R/decayed.Mass(), eps, "positive direction survives decay")
 	assert.Greater(t, decayed.Mass(), 0.0)
 	assert.Less(t, decayed.Mass(), ev.Mass())
 	_, _, u := decayed.Opinion()
@@ -134,18 +149,18 @@ func TestEngine_GetOpinionReadSide(t *testing.T) {
 
 	p, u, found := e.GetOpinion("go", "bob")
 	require.True(t, found)
-	assert.InDelta(t, 0.6, p, eps)
-	assert.InDelta(t, 2.0/3, u, eps)
+	assert.InDelta(t, 8.0/13, p, eps)
+	assert.InDelta(t, 10.0/13, u, eps)
 
-	// Trust ⟨0.8/3, 0.2/3, 2/3⟩ discounts bob's report ⟨0.6, 0.2, 0.2⟩
-	// to b′ = 0.16, d′ = 0.16/3, u′ = 2.36/3; dave fuses alone →
-	// P = b′+½u′, u = u′. (Ticket 02's interim reported u = 1 here.)
+	// Trust ⟨0.6/2.6, 0, 2/2.6⟩ discounts bob's report ⟨0.6, 0.2, 0.2⟩
+	// to b′ = 9/65, d′ = 3/65, u′ = 53/65; dave fuses alone →
+	// P = 71/130, u = 53/65.
 	e.IngestBulk("bob", map[string]BulkUpdate{"go": {"dave": leanEv(0.7)}})
 	e.RecalculateScores()
 	p, u, found = e.GetOpinion("go", "dave")
 	require.True(t, found)
-	assert.InDelta(t, 0.16+(2.36/3)/2, p, eps)
-	assert.InDelta(t, 2.36/3, u, eps)
+	assert.InDelta(t, 71.0/130, p, eps)
+	assert.InDelta(t, 53.0/65, u, eps)
 
 	_, _, found = e.GetOpinion("go", "nobody")
 	assert.False(t, found, "an unknown node has no opinion at all")
@@ -155,29 +170,12 @@ func TestEngine_GetOpinionReadSide(t *testing.T) {
 // summary IS the sum — recomputing it (after a re-rating replaced the
 // row) cannot double-count a post.
 func TestEvidence_SummaryRecomputeIsIdempotent(t *testing.T) {
-	first := FromQualitySummary(0.8, 3)
+	first := FromLean(0.8, 3)
 	// Author re-rated every one of the 3 posts at 0.2 instead.
-	after := FromQualitySummary(0.2, 3)
-	assert.InDelta(t, 3.0, first.Mass(), eps)
-	assert.InDelta(t, 3.0, after.Mass(), eps)
-	assert.InDelta(t, (2.4+1)/5, first.P(), eps)
-	assert.InDelta(t, (0.6+1)/5, after.P(), eps)
+	after := FromLean(0.2, 3)
+	assert.InDelta(t, 1.8, first.Mass(), eps)
+	assert.InDelta(t, 1.8, after.Mass(), eps)
+	assert.InDelta(t, (1.8+1)/3.8, first.P(), eps)
+	assert.InDelta(t, 1.0/3.8, after.P(), eps)
 }
 
-// Backfill parity, by hand: three compass ratings of the same author in
-// one tag — qualities 1.0, 0.5, 0.0 — mean r = 1.5, w = 1.5, exactly
-// what replaying the rows one by one produces, so a corpus backfill and
-// a live accrual land on the same position.
-func TestEvidence_RatingReplayMatchesSummary(t *testing.T) {
-	qualities := []float64{1.0, 0.5, 0.0}
-	sum, n := 0.0, 0
-	replayed := Evidence{}
-	for _, q := range qualities {
-		sum += q
-		n++
-		replayed = replayed.Add(FromLean(q, 1))
-	}
-	summarised := FromQualitySummary(sum/float64(n), n)
-	require.InDelta(t, summarised.R, replayed.R, eps)
-	require.InDelta(t, summarised.W, replayed.W, eps)
-}

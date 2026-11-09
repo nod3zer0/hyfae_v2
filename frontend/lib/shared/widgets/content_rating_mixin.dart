@@ -15,6 +15,7 @@ import '../engine_provider.dart';
 import '../models/post.dart';
 import '../models/trust_compass_result.dart';
 import '../theme/app_theme.dart';
+import 'copyable_error_text.dart';
 import 'compass_education.dart';
 import 'compass_grid.dart';
 import 'compass_toggle_button.dart';
@@ -132,7 +133,7 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(l10n.ratingSubmitFailed('$e')),
+            content: CopyableErrorText(l10n.ratingSubmitFailed('$e')),
             backgroundColor: HyfaeColors.red,
           ),
         );
@@ -268,7 +269,7 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(l10n.repostFailed('$e')),
+            content: CopyableErrorText(l10n.repostFailed('$e')),
             backgroundColor: HyfaeColors.red,
           ),
         );

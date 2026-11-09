@@ -1,6 +1,9 @@
 import 'dart:async';
 
+// ignore: depend_on_referenced_packages
+import 'package:riverpod/misc.dart' show Override;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:frontend/modules/twitter/post_wiki_context_provider.dart';
@@ -35,6 +38,35 @@ Map<String, Object?> _revisionJson(
   'forkOf': forkOf,
   'rawEvent': '',
 };
+
+class _DelayedLibrarySaveEngine extends MockHyfaeEngine {
+  _DelayedLibrarySaveEngine()
+    : super(
+        responses: <String, Map<String, Object?>>{
+          'wiki.library': <String, Object?>{
+            'authored': <Object>[],
+            'saved': <Object>[
+              <String, Object?>{
+                'authorPubkey': _author,
+                'dTag': 'mycology-101',
+                'savedAt': 1770000000,
+              },
+            ],
+          },
+        },
+      );
+
+  bool delaySave = false;
+  final Completer<void> allowSave = Completer<void>();
+
+  @override
+  Future<int> send(EngineRequest request) async {
+    if (delaySave && request.module == 'wiki' && request.operation == 'save') {
+      await allowSave.future;
+    }
+    return super.send(request);
+  }
+}
 
 void main() {
   // The article controller now consults the my-version pin provider
@@ -949,6 +981,35 @@ void main() {
       expect(listReqs.length, greaterThanOrEqualTo(2));
     });
   });
+
+    testWidgets('saving survives an unwatched library controller', (tester) async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      final engine = _DelayedLibrarySaveEngine();
+      await engine.initialize();
+      addTearDown(engine.shutdown);
+      final container = ProviderContainer(
+        overrides: <Override>[engineProvider.overrideWithValue(engine)],
+      );
+      addTearDown(container.dispose);
+
+      // The article reader uses ref.read(wikiLibraryProvider.notifier),
+      // without watching the Saved tab. A mocked instant engine hides the
+      // provider's auto-dispose window; a delayed delivery exposes it.
+      final controller = container.read(wikiLibraryProvider.notifier);
+      engine.delaySave = true;
+      final Future<void> saving = controller.save(_author, 'mycology-101');
+      await tester.pump();
+      engine.allowSave.complete();
+      await saving.timeout(const Duration(seconds: 2));
+
+      expect(controller.state.saved, hasLength(1));
+      expect(controller.state.saved.single.authorPubkey, _author);
+      expect(controller.state.saved.single.dTag, 'mycology-101');
+      expect(controller.state.loading, isFalse);
+      await tester.pumpAndSettle();
+      container.dispose();
+      await tester.pump();
+    });
 
   group('WikiMergeRequestsController', () {
     test('mergeInbox splits into the two directions', () async {

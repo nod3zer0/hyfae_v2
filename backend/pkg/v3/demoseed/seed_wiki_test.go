@@ -1,9 +1,8 @@
 package demoseed
 
-// The wiki surface: the article's two-revision history (the revision
-// detail screen's data), the demo's saved-article library row, and
-// the notification that fired when bee revised what the demo had
-// staked on.
+// The wiki surface: the article's three-revision mainline history (the
+// revision detail screen's data), the demo's saved-article library row, and
+// the notification that fired when bee revised what the demo had staked on.
 
 import (
 	"context"
@@ -33,13 +32,18 @@ func TestSeededWikiCarriesRevisionsAndLibrary(t *testing.T) {
 	if err := json.Unmarshal(out, &revs); err != nil {
 		t.Fatalf("read listRevisions: %v", err)
 	}
-	if len(revs.Revisions) != 2 {
-		t.Fatalf("revisions = %d, want the original and bee's day -2 rewrite", len(revs.Revisions))
+	if len(revs.Revisions) != 3 {
+		t.Fatalf("revisions = %d, want original, day -2 rewrite, and collaborative synthesis", len(revs.Revisions))
 	}
 	// The rewrite is a real correction, not a typo fix: the lime
 	// alternative the attached check already hedged with.
 	if want := "cold-pasteurize"; !strings.Contains(revs.Revisions[1].Content, want) {
 		t.Fatalf("second revision does not carry the %q correction: %q", want, revs.Revisions[1].Content)
+	}
+	if want := "never an unheated bleach dunk"; !strings.Contains(revs.Revisions[2].Content, want) ||
+		!strings.Contains(revs.Revisions[2].Content, "65-75 C") ||
+		!strings.Contains(revs.Revisions[2].Content, "drops, not a stream") {
+		t.Fatalf("third revision does not synthesize the temperature, safety, and drainage edits: %q", revs.Revisions[2].Content)
 	}
 
 	// The demo's library holds the saved article - the reading list
@@ -129,19 +133,33 @@ func TestSeededWikiFillsHomeSurfaces(t *testing.T) {
 	if err := json.Unmarshal(out, &trend); err != nil {
 		t.Fatalf("read wiki.trending: %v", err)
 	}
-	if len(trend.Articles) != 4 {
-		t.Fatalf("trending articles = %d, want bee's plus ticket 07's three: %+v", len(trend.Articles), trend.Articles)
+	if len(trend.Articles) != 12 {
+		t.Fatalf("trending articles = %d, want four originals plus eight competing contributor forks: %+v", len(trend.Articles), trend.Articles)
 	}
-	seen := map[string]bool{}
+	seen := map[string]map[string]bool{}
 	for _, a := range trend.Articles {
 		if a.Revision.Title == "" || a.Revision.Content == "" {
 			t.Fatalf("article %q renders an empty card (no title or body): %+v", a.DTag, a)
 		}
-		seen[a.DTag] = true
+		if seen[a.DTag] == nil {
+			seen[a.DTag] = map[string]bool{}
+		}
+		seen[a.DTag][a.AuthorPubkey] = true
 	}
-	for _, want := range []string{pasteDTag, coffeeDTag, brineDTag, chickenDTag} {
-		if !seen[want] {
-			t.Fatalf("trending dTags = %v, missing %q", seen, want)
+	wantAuthors := map[string][]string{
+		pasteDTag:   {"bee", "art", "ivy", "noa", "ren"},
+		coffeeDTag:  {"demo", "dee", "fay", "kit", "liv"},
+		brineDTag:   {"fay"},
+		chickenDTag: {"dee"},
+	}
+	for dTag, names := range wantAuthors {
+		if len(seen[dTag]) != len(names) {
+			t.Fatalf("trending %q authors = %v, want exactly %d", dTag, seen[dTag], len(names))
+		}
+		for _, name := range names {
+			if !seen[dTag][castPubkey(t, name)] {
+				t.Fatalf("trending %q authors = %v, missing contributor %q", dTag, seen[dTag], name)
+			}
 		}
 	}
 }

@@ -535,6 +535,101 @@ func TestModeration_VoteDisagreeLowersTrust(t *testing.T) {
 	}
 }
 
+// TestModeration_AppliedFlagVoteCanReverseAndPersist drives the complete
+// consumer lifecycle through the public operations: an agreed label has
+// reached the applied tier, then the same voter disagrees and agrees again.
+// The latest delivered verdict must be visible on a fresh labels read, and
+// dissent must still price the flagger and accrue the voter's practice.
+func TestModeration_AppliedFlagVoteCanReverseAndPersist(t *testing.T) {
+	net := enginetest.NewRecordingNet()
+	alice := newUser(t, net, true, true)
+	bob := newUser(t, net, true, true)
+
+	var created post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "a post", Tags: []string{"golang"}}, &created)
+	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "ugc", Value: "misinformation"}, nil)
+
+	readVote := func() (bool, bool) {
+		t.Helper()
+		var summary moderation.PostLabelsResponse
+		alice.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: created.Note.ID}, &summary)
+		// Agreeing creates this voter's own trusted carrier. The original
+		// flagger need not gain overall trust, so its originating carrier
+		// remains inspectable (and reversible) on the untrusted side.
+		for _, bucket := range [][]moderation.TrustedLabel{summary.Trusted, summary.Untrusted} {
+			for _, label := range bucket {
+				if label.LabelerPubkey != bob.pubkey() || label.Value != "misinformation" {
+					continue
+				}
+				if !label.VoteEligible {
+					t.Fatal("the original flag cannot be voted on after application")
+				}
+				if label.ViewerVote == nil {
+					t.Fatal("labels read omitted the viewer's persisted verdict")
+				}
+				return *label.ViewerVote, findApplied(summary, "misinformation") != nil
+			}
+		}
+		t.Fatalf("bob's flag missing from labels read: %+v", summary)
+		return false, false
+	}
+
+	var afterAgree moderation.VoteResponse
+	alice.handle(t, "moderation", "vote", moderation.VoteRequest{PostID: created.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "misinformation", Agree: true}, &afterAgree)
+	if math.Abs(afterAgree.FlaggerTrust-2.0/3.0) > 1e-9 {
+		t.Fatalf("flagger trust after agree = %v, want 2/3", afterAgree.FlaggerTrust)
+	}
+	agree, applied := readVote()
+	if !agree || !applied {
+		t.Fatalf("fresh read after agree = (agree %v, applied %v), want (true, true)", agree, applied)
+	}
+
+	var afterDisagree moderation.VoteResponse
+	alice.handle(t, "moderation", "vote", moderation.VoteRequest{PostID: created.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "misinformation", Agree: false}, &afterDisagree)
+	if math.Abs(afterDisagree.FlaggerTrust-0.5) > 1e-9 {
+		t.Fatalf("flagger trust after applied agree -> disagree = %v, want 0.5", afterDisagree.FlaggerTrust)
+	}
+	agree, applied = readVote()
+	if agree || !applied {
+		t.Fatalf("fresh read after disagree = (agree %v, applied %v), want (false, true): disagreement is not fake event deletion", agree, applied)
+	}
+	if got := selfVector(t, alice)["flag"][alice.pubkey()]; math.Abs(got-2.0/3.0) > 1e-9 {
+		t.Fatalf("voter skill after agree -> disagree = %v, want positive practice P({r: 1}) = 2/3", got)
+	}
+
+	var afterSecondAgree moderation.VoteResponse
+	alice.handle(t, "moderation", "vote", moderation.VoteRequest{PostID: created.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "misinformation", Agree: true}, &afterSecondAgree)
+	if math.Abs(afterSecondAgree.FlaggerTrust-0.6) > 1e-9 {
+		t.Fatalf("flagger trust after disagree -> agree = %v, want 0.6", afterSecondAgree.FlaggerTrust)
+	}
+	agree, applied = readVote()
+	if !agree || !applied {
+		t.Fatalf("fresh read after second agree = (agree %v, applied %v), want (true, true)", agree, applied)
+	}
+
+	events := net.OfKind(moderation.KindVote)
+	if len(events) != 3 {
+		t.Fatalf("published verdict events = %d, want all three signed votes", len(events))
+	}
+	for i := 1; i < len(events); i++ {
+		if events[i].CreatedAt <= events[i-1].CreatedAt {
+			t.Fatalf("vote timestamps not strictly increasing at %d: %d then %d", i, events[i-1].CreatedAt, events[i].CreatedAt)
+		}
+	}
+	if events[2].ID == "" || events[2].Sig == "" {
+		t.Fatalf("latest verdict is not a signed event: %+v", events[2])
+	}
+	var latest struct {
+		Agree bool `json:"agree"`
+	}
+	if err := json.Unmarshal([]byte(events[2].Content), &latest); err != nil {
+		t.Fatalf("decode latest signed verdict: %v", err)
+	}
+	if !latest.Agree {
+		t.Fatalf("latest delivered verdict = %+v, want agree", latest)
+	}
+}
+
 // TestModeration_ForeignVoteGatedOnVoterTrust proves the distributed
 // half: another node's vote event adjusts this node's flagging-trust
 // for the flagger only through the lens of this node's trust in the

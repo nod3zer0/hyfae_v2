@@ -40,7 +40,7 @@ func reverseWikiRevisions(revisions []repository.WikiRevision) {
 	}
 }
 
-// readAllRevisions preserves resolveCurrent and merge-lineage correctness:
+// readAllRevisions preserves resolveCurrent, blame, and merge-lineage correctness:
 // those algorithms need every row, so they consume bounded newest-first pages
 // instead of treating a display page as a complete history. This deliberately
 // bounds each SQL result, not the total work of resolving an adversarially

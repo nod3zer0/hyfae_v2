@@ -33,10 +33,10 @@ var Now = time.Now
 
 // decayedQualityEvidence pools one (rater, author, tag) compass history
 // into mechanism-B evidence, each rating decayed from its own commit
-// time: r += q·f_i, w += (1−q)·f_i with f_i the half-life factor. With
-// all rows sharing one timestamp this is exactly the old
-// (average, count) recompute — fresh-history equivalence is what keeps
-// every pre-ticket-08 golden honest.
+// time. A directional quality contributes only its asserted side, scaled
+// by distance from neutral: r += (2q−1)·f_i above 0.5 and
+// w += (1−2q)·f_i below it. Exactly neutral quality is an abstention,
+// not a unit whose base-rate prior is arbitrarily split into r and w.
 func decayedQualityEvidence(points []repository.QualityPoint, now time.Time) wot.Evidence {
 	ev := wot.Evidence{}
 	for _, p := range points {
@@ -50,6 +50,11 @@ func decayedQualityEvidence(points []repository.QualityPoint, now time.Time) wot
 // pair's newer half was committed (endorsement and verdict become a
 // Bernoulli trial only once both exist).
 func pairEvidenceAt(p repository.EndorserAlignment, now time.Time) (mass, matched float64) {
+	// A neutral prediction or truth has no side to agree or disagree
+	// with. It is not a mismatched trial, and must not manufacture w.
+	if p.EndorserAgreement == 0 || p.SelfQuality == 0.5 {
+		return 0, 0
+	}
 	m := implicitPairMass
 	if p.EndorserSource == repository.RatingSourceCompass {
 		m = implicitCompassPairMass

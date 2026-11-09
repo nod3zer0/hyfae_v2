@@ -9,10 +9,10 @@ import '../engine_provider.dart';
 ///
 /// The backend splits a post's labels by whether the viewer's WoT trusts
 /// the labeler (score >= 0.1, the engine's own negligible-edge threshold);
-/// untrusted labels exist but never affect what this viewer sees rendered
-/// (ADR 0022: a stranger's flag has no effect). This model carries both
-/// sides so a surface can choose to show the split — the post card badge
-/// reads trusted only.
+/// untrusted labels remain inspectable and voteable but carry no positive
+/// evidence into this viewer's tally (ADR 0022: a stranger's flag has no
+/// effect). This model carries both sides so a surface can choose to show
+/// the split — the post card's verdict review resolves exact carriers from both.
 class PostLabelView {
   const PostLabelView({
     required this.namespace,
@@ -21,6 +21,8 @@ class PostLabelView {
     required this.labelerPubkey,
     required this.flaggerTrust,
     required this.weight,
+    this.voteEligible = false,
+    this.viewerVote,
   });
 
   factory PostLabelView.fromJson(Map<String, Object?> row) {
@@ -40,6 +42,8 @@ class PostLabelView {
       flaggerTrust: ((row['flaggerTrust'] ?? row['FlaggerTrust']) as num? ?? 0)
           .toDouble(),
       weight: ((row['weight'] ?? row['Weight']) as num? ?? 0).toDouble(),
+      voteEligible: row['voteEligible'] as bool? ?? false,
+      viewerVote: row['viewerVote'] as bool?,
     );
   }
 
@@ -62,6 +66,15 @@ class PostLabelView {
   /// trust, accrued flagging-trust, and the follow graph's benefit of
   /// the doubt.
   final double weight;
+
+  /// Whether moderation.vote accepts this carrier as a target. False for
+  /// the viewer's own persisted label; application never clears another
+  /// flagger's eligibility.
+  final bool voteEligible;
+
+  /// Latest persisted signed verdict on this exact flag: true = agree,
+  /// false = disagree, null = not voted. Never a local dismissal marker.
+  final bool? viewerVote;
 
   bool get isWarning => namespace == 'ugc';
   bool get isPositive => namespace == 'appreciation';
@@ -180,6 +193,33 @@ class PostLabelsView {
   final List<AppliedLabelView> prompt;
   final bool effectsEnabled;
 
+  /// Carriers behind one applied/prompt tally. The review sheet votes on
+  /// these exact rows rather than guessing a labeler from the first match.
+  List<PostLabelView> carriersFor(AppliedLabelView label) {
+    return <PostLabelView>[
+      for (final PostLabelView row in trusted)
+        if (row.namespace == label.namespace && row.value == label.value) row,
+      for (final PostLabelView row in untrusted)
+        if (row.namespace == label.namespace && row.value == label.value) row,
+    ];
+  }
+
+  /// Current effective tally after a provider refresh, whichever tier it
+  /// now occupies. Null is explicit when it has fallen below both tiers.
+  AppliedLabelView? currentTallyFor(AppliedLabelView label) {
+    for (final AppliedLabelView row in applied) {
+      if (row.namespace == label.namespace && row.value == label.value) {
+        return row;
+      }
+    }
+    for (final AppliedLabelView row in prompt) {
+      if (row.namespace == label.namespace && row.value == label.value) {
+        return row;
+      }
+    }
+    return null;
+  }
+
   /// The first applied label with the given acting effect, or null —
   /// the post card's blur/hide checks.
   AppliedLabelView? firstAppliedWithEffect(ModerationEffect effect) {
@@ -209,10 +249,12 @@ final postLabelsProvider = FutureProvider.autoDispose
   return PostLabelsView.fromJson(payload);
 });
 
-/// moderation.vote: the middle tier's answer. Agreeing casts a signed
-/// kind:8805 event that applies the label for this viewer and raises
-/// the flagger's flagging-trust; disagreeing lowers it (the distributed
-/// undo). Callers invalidate [postLabelsProvider] on completion.
+/// moderation.vote: a reversible verdict on one carrier's flag. Each call
+/// publishes signed kind:8825, including after the label has applied. Agree
+/// also writes the viewer's label; disagree lowers the original flagger's
+/// trust without deleting signed history. Callers invalidate
+/// [postLabelsProvider] so the selected verdict and tally come from a fresh
+/// delivered-state read rather than local toggle state.
 Future<void> castModerationVote(
   HyfaeEngine engine, {
   required String postId,

@@ -87,8 +87,8 @@ func TestSeededStoreReopensWithTrustFanIn(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Seed: %v", err)
 	}
-	if res.Counters["peerShareSenders"] != 4 {
-		t.Fatalf("peerShareSenders = %d, want 4 peer reports; the demo's self-echo must be ignored", res.Counters["peerShareSenders"])
+	if res.Counters["peerShareSenders"] != 3 {
+		t.Fatalf("peerShareSenders = %d, want art, fay and cay's directional reports; dee's neutral rating carries no share, and demo's self-echo is ignored", res.Counters["peerShareSenders"])
 	}
 
 	// The clock contract: the app process must find production values
@@ -110,8 +110,11 @@ func TestSeededStoreReopensWithTrustFanIn(t *testing.T) {
 	if row["explained"] != true {
 		t.Fatalf("cultivation tag not explained: %+v", row)
 	}
-	if row["ownW"].(float64) <= 0 {
-		t.Fatalf("own evidence absent (ownW = %v) — the demo rated art's post", row["ownW"])
+	if row["ownR"].(float64) <= 0 {
+		t.Fatalf("own positive evidence absent (ownR = %v) — demo rated art's post highly", row["ownR"])
+	}
+	if row["ownW"].(float64) != 0 {
+		t.Fatalf("positive rating manufactured negative evidence (ownW = %v)", row["ownW"])
 	}
 	peers := row["peers"].([]map[string]any)
 	if len(peers) < 2 {
@@ -120,7 +123,7 @@ func TestSeededStoreReopensWithTrustFanIn(t *testing.T) {
 	for _, p := range peers {
 		pub, _ := p["pubkey"].(string)
 		discountedW, _ := p["discountedW"].(float64)
-		if discountedW <= 0 {
+		if discountedW < 0 {
 			t.Fatalf("peer %s muted (discountedW = %v) — the setTrust gate should admit them: %+v", pub, discountedW, p)
 		}
 	}

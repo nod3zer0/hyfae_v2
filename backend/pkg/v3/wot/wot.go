@@ -41,9 +41,10 @@ type Evidence struct {
 	W float64 `json:"w"`
 }
 
-// FromLean builds mass units of evidence leaning lean ∈ [0,1] positive —
-// one rating of quality q is FromLean(q, 1); a manual override of t is
-// FromLean(t, OverrideMass). Lean is clamped to [0,1].
+// FromLean converts a directional quality judgment into evidence. The
+// distance from neutral measures confidence: 0.5 is abstention and carries
+// no evidence, 1 and 0 are fully positive and negative. [mass] scales that
+// directional evidence without paying both sides for a neutral judgment.
 func FromLean(lean, mass float64) Evidence {
 	if lean < 0 {
 		lean = 0
@@ -51,28 +52,10 @@ func FromLean(lean, mass float64) Evidence {
 	if lean > 1 {
 		lean = 1
 	}
-	return Evidence{R: lean * mass, W: (1 - lean) * mass}
-}
-
-// FromQualitySummary converts a ratings table's (average quality, sample
-// count) summary into evidence: each of the n samples contributed q to r
-// and (1−q) to w (sources.md §2: one evidence unit per rating), so the
-// whole history is r = avg·n, w = n−r. Recomputing from the summary —
-// rather than accumulating per rating — keeps a re-rated post honest:
-// the table holds one row per post, so the sum can never double-count.
-func FromQualitySummary(avg float64, n int) Evidence {
-	if n <= 0 {
-		return Evidence{}
+	if lean < 0.5 {
+		return Evidence{W: (1 - 2*lean) * mass}
 	}
-	r := avg * float64(n)
-	mass := float64(n)
-	if r < 0 {
-		r = 0
-	}
-	if r > mass {
-		r = mass
-	}
-	return Evidence{R: r, W: mass - r}
+	return Evidence{R: (2*lean - 1) * mass}
 }
 
 // Mass is the total testimony behind the position. Mass 0 is honest

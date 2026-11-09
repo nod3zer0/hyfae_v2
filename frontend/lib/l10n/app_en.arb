@@ -816,6 +816,38 @@
   "@postFlagDisagree": {
     "description": "Button on the moderation prompt row that casts a disagreeing vote (lowers the flagger's flagging-trust)."
   },
+  "postFlagReview": "Review flag",
+  "@postFlagReview": {
+    "description": "Tooltip on an applied moderation badge that opens the reversible verdict controls."
+  },
+  "postFlagReviewTitle": "{value} flag",
+  "@postFlagReviewTitle": {
+    "description": "Title of the applied flag review sheet.",
+    "placeholders": {"value": {"type": "String"}}
+  },
+  "postFlagReviewExplainer": "Signed votes are append-only. Your latest verdict is the one used here.",
+  "@postFlagReviewExplainer": {
+    "description": "Explains that disagreement reverses the current verdict without deleting earlier signed votes."
+  },
+  "postFlagReviewTally": "Current label tally {tally}",
+  "@postFlagReviewTally": {
+    "description": "Effective per-viewer tally after the latest labels refresh. The value is formatted to two decimals.",
+    "placeholders": {"tally": {"type": "String"}}
+  },
+  "postFlagVoteFailed": "Vote not saved: {error}",
+  "@postFlagVoteFailed": {
+    "description": "Snack-bar error when a moderation verdict cannot be persisted.",
+    "placeholders": {"error": {"type": "String"}}
+  },
+  "postFlagLoadFailed": "Flag details not loaded: {error}",
+  "@postFlagLoadFailed": {
+    "description": "Retryable load error inside the applied flag review sheet.",
+    "placeholders": {"error": {"type": "String"}}
+  },
+  "postFlagNoEligibleCarrier": "No flagger verdict is available to change.",
+  "@postFlagNoEligibleCarrier": {
+    "description": "Empty state when an applied label contains only the viewer's own label and has no vote target."
+  },
   "postMediaResolving": "resolving…",
   "@postMediaResolving": {
     "description": "Placeholder caption while the media plane resolves an attachment by its content hash."

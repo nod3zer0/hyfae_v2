@@ -83,6 +83,37 @@ func TestEndorsement_RepostFromFollowedAuthorDerivesTrust(t *testing.T) {
 	}
 }
 
+func TestEndorsement_NeutralPredictionOrTruthCreatesNoAlignmentEvidence(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+	carol := newUser(t, net)
+	follow(t, bob, carol)
+
+	created := createPost(t, alice, "neutral alignment", "golang")
+	bob.handle(t, "rating", "rate", rating.RateRequest{PostID: created.ID, Quality: 0.5}, nil)
+	evt := &nostr.Event{Kind: rating.KindRepost, Content: string(created.Raw), CreatedAt: nostr.Now()}
+	evt.Tags = append(evt.Tags, nostr.Tag{"e", created.ID}, nostr.Tag{"p", alice.pubkey()})
+	signedEndorsement(t, carol, evt)
+	deliver(t, bob, evt)
+
+	if trust := trustOf(t, bob, "golang", carol.pubkey()); trust.Found {
+		t.Fatalf("endorsement against neutral truth = %+v, want no mismatch evidence", trust)
+	}
+
+	// Replace the derived row with a quality-only compass rating. Its
+	// agreement=0 is no directional prediction either, so even after bob
+	// supplies a directional truth it must not become negative evidence.
+	carol.handle(t, "rating", "rate", rating.RateRequest{PostID: created.ID, Quality: 1}, nil)
+	bob.handle(t, "rating", "rate", rating.RateRequest{PostID: created.ID, Quality: 1}, nil)
+	if trust := trustOf(t, bob, "golang", carol.pubkey()); trust.Found {
+		t.Fatalf("quality-only co-rating = %+v, want neutral prediction to abstain", trust)
+	}
+	if ev, found := selfEvidence(t, bob, "golang", carol.pubkey()); found || ev.Mass() != 0 {
+		t.Fatalf("neutral alignment evidence = %+v found=%v, want zero mass", ev, found)
+	}
+}
+
 // TestEndorsement_RepostFromStrangerDerivesNothing proves Q3's scoping:
 // a repost from someone bob does not follow changes nothing.
 func TestEndorsement_RepostFromStrangerDerivesNothing(t *testing.T) {
@@ -574,11 +605,11 @@ func TestEndorsement_AstroturfRingStaysWeightless(t *testing.T) {
 	}
 
 	// The ring's campaign moved nothing about the author: alice's trust
-	// stays exactly what self's own eight low ratings built —
-	// {r:0.8, w:7.2} → P = 0.18 on each tag.
+	// stays exactly what self's own eight low ratings built. Each q=0.1
+	// contributes W=(1−2q)=0.8 only, so W=6.4 and P=1/(6.4+2)=5/42.
 	for _, tag := range []string{"golang", "rust"} {
-		if tr := trustOf(t, bob, tag, alice.pubkey()); !approxEq(tr.Score, 0.18) {
-			t.Fatalf("trust(%s, alice) = %v, want P = 0.18 (ring endorsement volume touches nothing of the author)", tag, tr.Score)
+		if tr := trustOf(t, bob, tag, alice.pubkey()); !approxEq(tr.Score, 5.0/42.0) {
+			t.Fatalf("trust(%s, alice) = %v, want P = 5/42 (ring endorsement volume touches nothing of the author)", tag, tr.Score)
 		}
 	}
 
@@ -619,7 +650,7 @@ func TestEndorsement_AstroturfRingStaysWeightless(t *testing.T) {
 //     under the 0.6 asymptote even as volume grows.
 //  2. A single compass rating RECEIVED (self rates the reposter's own
 //     post) carries more trust than the whole twenty-repost history
-//     did — the mass asymmetry, absolute: +0.0446 vs +0.0429.
+//     did — the projected gain is larger: +0.0469 vs +0.0429.
 //  3. A single compass rating the reposter GIVES (a stated judgement
 //     matching self's verdict on a doubly-judged post) is one full
 //     evidence unit where each repost was 0.25 — one rating outweighs
@@ -669,38 +700,37 @@ func TestEndorsement_HeavyHonestReposterEarnsModestStanding(t *testing.T) {
 	}
 
 	// Phase 2 — one compass rating RECEIVED outweighs the season: bob
-	// rates carol's own post 0.9 — a single full-mass unit at lean 0.9,
-	// mechanism B — fused with the alignment slice (not clobbered by
-	// the next endorsement) → {r:3.7, w:2.3} → P = 4.7/8 = 0.5875.
+	// rates carol's own post 0.9, contributing directional {r:0.8,w:0}
+	// through mechanism B. Fused with alignment {r:2.8,w:2.2}, this is
+	// {r:3.6,w:2.2} → P=(3.6+1)/(5.8+2)=23/39 ≈ 0.5897.
 	own := createPost(t, carol, "own work", "golang")
 	bob.handle(t, "rating", "rate", rating.RateRequest{PostID: own.ID, Quality: 0.9}, nil)
 	pFused := trustOf(t, bob, "golang", carol.pubkey())
-	if !approxEq(pFused.Score, 4.7/8.0) {
-		t.Fatalf("phase 2 trust(golang, carol) = %v, want P = 4.7/8 = 0.5875 (compass slice fused with the repost history)", pFused.Score)
+	if !approxEq(pFused.Score, 23.0/39.0) {
+		t.Fatalf("phase 2 trust(golang, carol) = %v, want P = 23/39 (directional compass slice fused with the repost history)", pFused.Score)
 	}
-	if gained1, gained20 := 4.7/8.0-3.8/7.0, 3.8/7.0-0.5; gained1 <= gained20 {
+	if gained1, gained20 := 23.0/39.0-3.8/7.0, 3.8/7.0-0.5; gained1 <= gained20 {
 		t.Fatalf("mass asymmetry: one compass rating moved P by %v, want more than the whole twenty-repost season's %v", gained1, gained20)
 	}
 
 	// Phase 3 — one compass rating GIVEN outweighs four clicks: carol
 	// states a matching verdict on the last good post. The alignment
 	// slice re-derives: matched mass 16·0.25+1 = 5 of 6 → lean 17/30 →
-	// {r:3.4, w:2.6}, fused with the compass slice {r:0.9, w:0.1} →
-	// {r:4.3, w:2.7} → P = 5.3/9.
+	// {r:3.4,w:2.6}. The directional received compass slice is {r:0.8,w:0},
+	// giving {r:4.2,w:2.6} and P=(4.2+1)/(6.8+2)=13/22.
 	carol.handle(t, "rating", "rate", rating.RateRequest{PostID: good[16].ID, Agreement: 0.9, Quality: 1.0}, nil)
 	pFinal := trustOf(t, bob, "golang", carol.pubkey())
-	if !approxEq(pFinal.Score, 5.3/9.0) {
-		t.Fatalf("phase 3 trust(golang, carol) = %v, want P = 5.3/9 ≈ 0.5889 (one full-mass compass pair fused)", pFinal.Score)
+	if !approxEq(pFinal.Score, 13.0/22.0) {
+		t.Fatalf("phase 3 trust(golang, carol) = %v, want P = 13/22 ≈ 0.5909 (one full-mass compass pair fused)", pFinal.Score)
 	}
-	if ev, ok := selfEvidence(t, bob, "golang", carol.pubkey()); !ok || !approxEq(ev.R, 4.3) || !approxEq(ev.W, 2.7) {
-		t.Fatalf("phase 3 selfEvidence(golang, carol) = %+v found=%v, want {r:4.3, w:2.7}", ev, ok)
+	if ev, ok := selfEvidence(t, bob, "golang", carol.pubkey()); !ok || !approxEq(ev.R, 4.2) || !approxEq(ev.W, 2.6) {
+		t.Fatalf("phase 3 selfEvidence(golang, carol) = %+v found=%v, want {r:4.2, w:2.6}", ev, ok)
 	}
-	// The structural pin behind "outweighs four clicks": of the 7.0
-	// evidence mass, 1.0 is the single stated judgement — exactly four
-	// repost-equivalents — and 1.0 is the compass rating received; the
-	// other 5.0 took twenty reposts to build.
-	if mass := 4.3 + 2.7; !approxEq(mass, 7.0) {
-		t.Fatalf("phase 3 evidence mass = %v, want 7.0 (1.0 given + 1.0 received + 5.0 from twenty clicks)", mass)
+	// Alignment still carries its full 6.0 trial mass (5.0 from twenty
+	// reposts plus 1.0 from the stated judgement); the independently
+	// directional received rating adds 0.8, for total mass 6.8.
+	if mass := 4.2 + 2.6; !approxEq(mass, 6.8) {
+		t.Fatalf("phase 3 mass = %v, want 6.8 (6.0 alignment trials + 0.8 directional compass confidence)", mass)
 	}
 }
 

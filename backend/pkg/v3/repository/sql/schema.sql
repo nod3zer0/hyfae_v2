@@ -380,6 +380,8 @@ CREATE TABLE IF NOT EXISTS wiki_endorsements (
     labeler_pubkey TEXT  NOT NULL,
     verdict      TEXT    NOT NULL CHECK(verdict IN ('endorse', 'debunk')),
     reason       TEXT    NOT NULL DEFAULT '',
+    start_line   INTEGER NOT NULL DEFAULT 0,
+    end_line     INTEGER NOT NULL DEFAULT 0,
     created_at   INTEGER NOT NULL,
     PRIMARY KEY (revision_id, labeler_pubkey)
 );

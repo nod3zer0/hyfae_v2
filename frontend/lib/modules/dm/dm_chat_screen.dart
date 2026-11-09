@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../../shared/theme/app_theme.dart';
+import '../../shared/widgets/copyable_error_text.dart';
 import '../../src/core/identity/identity_provider.dart';
 import 'dm_provider.dart';
 
@@ -47,7 +48,7 @@ class _DmChatScreenState extends ConsumerState<DmChatScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(l10n.dmSendFailed(e.toString()))),
+          SnackBar(content: CopyableErrorText(l10n.dmSendFailed(e.toString()))),
         );
       }
     } finally {

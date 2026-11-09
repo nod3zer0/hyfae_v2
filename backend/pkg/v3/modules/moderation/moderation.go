@@ -438,6 +438,15 @@ type TrustedLabel struct {
 	// overall trust, the accrued flagging-trust axes, and the follow
 	// graph's benefit of the doubt. The raw material behind the tally.
 	Weight float64 `json:"weight"`
+	// VoteEligible is false for the viewer's own label (including the
+	// local label written by an earlier agree vote). The original flagger's
+	// row remains eligible after application, so a verdict can be reversed.
+	VoteEligible bool `json:"voteEligible"`
+	// ViewerVote is this viewer's latest persisted verdict on this exact
+	// flag: true = agree, false = disagree, nil = no verdict. It comes from
+	// the append-only signed vote history's latest-per-voter projection,
+	// never from local UI dismissal state.
+	ViewerVote *bool `json:"viewerVote,omitempty"`
 }
 
 // AppliedLabel is one (namespace, value) tally as this viewer sees it:
@@ -760,6 +769,12 @@ func (m *Moderation) handlePostLabels(ctx context.Context, req PostLabelsRequest
 	if err != nil {
 		return PostLabelsResponse{}, err
 	}
+	if err := m.attachViewerVotes(ctx, trusted); err != nil {
+		return PostLabelsResponse{}, err
+	}
+	if err := m.attachViewerVotes(ctx, untrusted); err != nil {
+		return PostLabelsResponse{}, err
+	}
 	out := PostLabelsResponse{
 		Trusted:        trusted,
 		Untrusted:      untrusted,
@@ -775,6 +790,32 @@ func (m *Moderation) handlePostLabels(ctx context.Context, req PostLabelsRequest
 		}
 	}
 	return out, nil
+}
+
+// attachViewerVotes decorates only the detailed postLabels consumer read.
+// FeedEffects and postLabelsBatch share tallyLabelsWith and deliberately do
+// not pay one local vote lookup per carrier: they need tiers, not controls.
+func (m *Moderation) attachViewerVotes(ctx context.Context, labels []TrustedLabel) error {
+	for i := range labels {
+		label := &labels[i]
+		label.VoteEligible = label.LabelerPubkey != m.self
+		if !label.VoteEligible {
+			continue
+		}
+		votes, err := m.notes.ListFlagVotes(ctx, label.PostID, label.LabelerPubkey, label.Namespace, label.Value)
+		if err != nil {
+			return fmt.Errorf("moderation: list viewer flag votes: %w", err)
+		}
+		for _, vote := range votes {
+			if vote.VoterPubkey != m.self {
+				continue
+			}
+			verdict := vote.Agree
+			label.ViewerVote = &verdict
+			break
+		}
+	}
+	return nil
 }
 
 // handlePostLabelsBatch classifies many posts' labels in one call: the
@@ -1141,6 +1182,22 @@ func (m *Moderation) handleVote(ctx context.Context, req VoteRequest) (VoteRespo
 		return VoteResponse{}, fmt.Errorf("moderation: no current %q label by that labeler on this post", req.Value)
 	}
 
+	// Nostr timestamps have one-second resolution while a voter can reverse
+	// twice in one second. SaveFlagVote correctly rejects stale events with
+	// a strict created_at comparison, so make each new signed local verdict
+	// strictly newer than the persisted one. This also survives a restart:
+	// the ordering cursor is the delivered signed state, not a memory toggle.
+	createdAt := m.now().Unix()
+	priorVotes, err := m.notes.ListFlagVotes(ctx, req.PostID, req.Labeler, req.Namespace, req.Value)
+	if err != nil {
+		return VoteResponse{}, fmt.Errorf("moderation: list prior flag votes: %w", err)
+	}
+	for _, vote := range priorVotes {
+		if vote.VoterPubkey == m.self && vote.CreatedAt >= createdAt {
+			createdAt = vote.CreatedAt + 1
+		}
+	}
+
 	payload, err := json.Marshal(voteVerdict{Agree: req.Agree})
 	if err != nil {
 		return VoteResponse{}, fmt.Errorf("moderation: marshal vote: %w", err)
@@ -1149,7 +1206,7 @@ func (m *Moderation) handleVote(ctx context.Context, req VoteRequest) (VoteRespo
 		PubKey:    m.self,
 		Kind:      KindVote,
 		Content:   string(payload),
-		CreatedAt: nostr.Timestamp(time.Now().Unix()),
+		CreatedAt: nostr.Timestamp(createdAt),
 		Tags: nostr.Tags{
 			{"e", req.PostID},
 			{"p", req.Labeler},

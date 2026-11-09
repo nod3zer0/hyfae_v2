@@ -8,6 +8,7 @@ import '../../shared/models/storage_models.dart';
 import '../../shared/providers/retention_provider.dart';
 import '../../shared/providers/storage_provider.dart';
 import '../../shared/theme/app_theme.dart';
+import '../../shared/widgets/copyable_error_text.dart';
 import 'storage_actions.dart';
 import 'storage_subscriptions.dart';
 
@@ -49,7 +50,7 @@ class _CachedMediaScreenState extends ConsumerState<CachedMediaScreen> {
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(l10n.storageActionFailed(error.toString()))),
+          SnackBar(content: CopyableErrorText(l10n.storageActionFailed(error.toString()))),
         );
       }
     }

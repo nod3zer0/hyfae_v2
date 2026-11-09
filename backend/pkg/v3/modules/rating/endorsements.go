@@ -321,9 +321,10 @@ func (r *Rating) recomputeEndorserTrust(ctx context.Context, st state, endorser 
 }
 
 // alignmentEvidence maps the (prediction, truth) pairs onto mechanism-A
-// evidence: each pair is a Bernoulli trial — matched when the endorser's
-// lean and self's quality verdict land on the same side of neutral —
-// massed by source (stated compass judgements full, derived clicks
+// evidence: each directional pair is a Bernoulli trial — matched when
+// the endorser's lean and self's quality verdict land on the same side
+// of neutral; a neutral side abstains rather than recording a mismatch.
+// Trials are massed by source (stated compass judgements full, derived clicks
 // scrap) and DECAYED from when the pair's newer half was committed
 // (ticket 08: ancient predictions fade; the lean's match fraction is
 // computed over the decayed weights, so a stale record shifts its
@@ -346,7 +347,12 @@ func alignmentEvidence(pairs []repository.EndorserAlignment, now time.Time) wot.
 	if lean > 0.5 {
 		lean = 0.5 + implicitRewardSlope*(lean-0.5)
 	}
-	return wot.FromLean(lean, mass)
+	// Unlike a compass quality, this lean is a remapped matched/total
+	// trial statistic. Preserve every trial's mass across both outcomes:
+	// an exactly balanced record is conflicting evidence, not abstention.
+	// FromLean would discard the neutral half and eventually prune real
+	// alignment testimony merely because it lacked directional confidence.
+	return wot.Evidence{R: lean * mass, W: (1 - lean) * mass}
 }
 
 // ingestDeletion retracts the derived row whose wire event a NIP-09

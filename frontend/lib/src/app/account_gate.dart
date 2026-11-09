@@ -268,7 +268,17 @@ class _AccountGateState extends ConsumerState<AccountGate> {
   void _resolveDemoOffered() {
     () async {
       final bool offered = await demoAccountAvailable();
-      if (mounted) setState(() => _demoOffered = offered);
+      if (!mounted) return;
+      setState(() {
+        _demoOffered = offered;
+        // A demo is a selectable account even though it has no stored
+        // slot yet. Do not force a fresh device through account creation
+        // first just because the initial `no-account` reason chose create.
+        if (offered && widget.failure.reason == AccountReasons.noAccount) {
+          _mode = AccountGateMode.picker;
+          _modeReady = true;
+        }
+      });
     }();
   }
 

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/providers/swarm_provider.dart';
+import '../../shared/widgets/copyable_error_text.dart';
 import 'cached_media_screen.dart';
 import 'swarm_stats_screen.dart';
 
@@ -46,7 +47,7 @@ class _SwarmSettingsScreenState extends ConsumerState<SwarmSettingsScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(l10n.swarmToggleFailed('$e')),
+            content: CopyableErrorText(l10n.swarmToggleFailed('$e')),
             backgroundColor: HyfaeColors.red,
           ),
         );

@@ -145,13 +145,13 @@ func TestWoT_ManualOverrideRelaxesTowardBaseRate(t *testing.T) {
 
 	p, u, found := e.GetOpinion("rust", "bob")
 	require.True(t, found)
-	assert.InDelta(t, 0.7, p, 1e-12, "P = (3.2+1)/6")
-	assert.InDelta(t, 2.0/6.0, u, 1e-12)
+	assert.InDelta(t, 17.0/22, p, 1e-12, "P = (2.4+1)/4.4")
+	assert.InDelta(t, 5.0/11, u, 1e-12)
 
 	*clk = days(180) // {1.6, 0.4}, mass 2
 	p, u, _ = e.GetOpinion("rust", "bob")
-	assert.InDelta(t, 0.65, p, 1e-12, "P = (1.6+1)/4")
-	assert.InDelta(t, 0.5, u, 1e-12, "u = 2/4")
+	assert.InDelta(t, 11.0/16, p, 1e-12, "P = (1.2+1)/3.2")
+	assert.InDelta(t, 5.0/8, u, 1e-12, "u = 2/3.2")
 }
 
 // TestWoT_DecayThenAddIsTheWriteDiscipline walks the accumulation path
@@ -166,8 +166,8 @@ func TestWoT_DecayThenAddIsTheWriteDiscipline(t *testing.T) {
 	*clk = days(180) // one half-life on the override
 	cur, ok := e.GetSelfEvidence("rust", "bob")
 	require.True(t, ok)
-	assert.InDelta(t, 1.6, cur.R, 1e-12, "the write-side read already sees the decayed cell")
-	assert.InDelta(t, 0.4, cur.W, 1e-12)
+	assert.InDelta(t, 1.2, cur.R, 1e-12, "the write-side read already sees the decayed cell")
+	assert.InDelta(t, 0.0, cur.W, 1e-12)
 
 	e.SetSelf("rust", "bob", cur.Add(Evidence{R: 0, W: 1})) // {1.6, 1.4} restamped at day 180
 	e.RecalculateScores()
@@ -175,8 +175,8 @@ func TestWoT_DecayThenAddIsTheWriteDiscipline(t *testing.T) {
 	*clk = days(360) // another half-life on {1.6, 1.4}
 	after, ok := e.GetSelfEvidence("rust", "bob")
 	require.True(t, ok)
-	assert.InDelta(t, 0.8, after.R, 1e-12)
-	assert.InDelta(t, 0.7, after.W, 1e-12)
+	assert.InDelta(t, 0.6, after.R, 1e-12)
+	assert.InDelta(t, 0.5, after.W, 1e-12)
 }
 
 // stampedFakeStore feeds Rehydrate with persisted cells and stamps.

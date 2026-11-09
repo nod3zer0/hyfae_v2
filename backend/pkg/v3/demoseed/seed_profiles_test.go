@@ -31,6 +31,13 @@ func TestSeededProfilesCarryNamesAndFollows(t *testing.T) {
 		"elm":  "Eli Spore",
 		"fay":  "Faye Cap",
 		"gus":  "Gus Brine",
+		"hal":  "Henri Vale",
+		"ivy":  "Iris Fen",
+		"jo":   "June Park",
+		"kit":  "Kit Rowan",
+		"liv":  "Liv Hart",
+		"noa":  "Noa Brooks",
+		"ren":  "Ren Ellis",
 	}
 	for who, want := range wantNames {
 		payload, err := json.Marshal(map[string]any{"pubkey": castPubkey(t, who)})

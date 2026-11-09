@@ -79,6 +79,15 @@ type ImpactDigestSnapshot struct {
 	LastNotifiedCount int64
 }
 
+type MediaAttachment struct {
+	ReferenceID  string
+	Sha256       string
+	Cid          string
+	AuthorPubkey string
+	TagsJson     string
+	CreatedAt    int64
+}
+
 type MediaBlob struct {
 	Cid        string
 	Sha256     string
@@ -86,6 +95,11 @@ type MediaBlob struct {
 	SizeBytes  int64
 	Pinned     int64
 	LastAccess int64
+}
+
+type MediaChunkReference struct {
+	RootCid  string
+	ChunkCid string
 }
 
 type MediaLabel struct {
@@ -312,6 +326,25 @@ type RequestHistory struct {
 	SatisfiedAt int64
 }
 
+type RetentionActiveInterest struct {
+	Scope        string
+	Kind         string
+	Value        string
+	Subscribed   int64
+	UpdatedAt    int64
+	LastActivity int64
+}
+
+type RetentionDiagnostic struct {
+	ID        int64
+	Kind      string
+	ObjectID  string
+	Scope     string
+	Reason    string
+	Detail    string
+	CreatedAt int64
+}
+
 type Setting struct {
 	Key   string
 	Value string
@@ -322,6 +355,40 @@ type TagAlias struct {
 	TagB           string
 	DeclarerPubkey string
 	CreatedAt      int64
+}
+
+type TagAliasDeclaration struct {
+	EventID           string
+	TagA              string
+	TagB              string
+	DeclarerPubkey    string
+	CreatedAt         int64
+	WithdrawnBy       string
+	WithdrawnAt       int64
+	PublicationStatus string
+}
+
+type TagAliasDisplay struct {
+	GroupKey    string
+	Replacement string
+	UpdatedAt   int64
+}
+
+type TagAliasLocalState struct {
+	EventID       string
+	State         string
+	PreviousState string
+	UpdatedAt     int64
+}
+
+type TagAliasWithdrawal struct {
+	EventID           string
+	OriginalEventID   string
+	TagA              string
+	TagB              string
+	WithdrawerPubkey  string
+	CreatedAt         int64
+	PublicationStatus string
 }
 
 type TagDispute struct {
@@ -337,6 +404,8 @@ type WikiEndorsement struct {
 	LabelerPubkey string
 	Verdict       string
 	Reason        string
+	StartLine     int64
+	EndLine       int64
 	CreatedAt     int64
 }
 

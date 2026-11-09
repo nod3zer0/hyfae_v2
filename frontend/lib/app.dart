@@ -348,7 +348,10 @@ class _HyfaeMaterialApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final identityState = ref.watch(identityProvider);
+    // A failed real engine is backed only by an inert mock. Do not ask it
+    // for an identity while the blocking boot gate decides what the user
+    // must do next; doing so produces bogus no-data diagnostics.
+    final identityState = initFailure == null ? ref.watch(identityProvider) : null;
     // One locale mechanism, deliberately: `locale:` is driven by the provider
     // (System → platform language when we ship strings for it, else English)
     // and there is NO `localeResolutionCallback`. Setting both would make the
@@ -446,7 +449,7 @@ class _HyfaeMaterialApp extends ConsumerWidget {
           // phrase is not.
           : awaitingName
           ? AccountNameScreen(onDone: onNamed)
-          : identityState.when(
+          : identityState!.when(
               data: (identity) => _afterIdentity(ref),
               loading: () => const BootWaitingScreen(),
               error: (err, st) => Builder(

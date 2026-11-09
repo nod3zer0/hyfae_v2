@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/avatar_widget.dart';
+import '../../shared/widgets/copyable_error_text.dart';
 import '../../shared/widgets/radar_chart.dart';
 import '../settings/settings_screen.dart';
 import '../settings/storage_scope_screen.dart';
@@ -318,7 +319,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                       final identity = identityState.value;
                       if (identity == null) {
                         ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text(l10n.profileNoLocalIdentity)),
+                          SnackBar(content: CopyableErrorText(l10n.profileNoLocalIdentity)),
                         );
                         return;
                       }
@@ -332,10 +333,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                       if (targetPubkey == null) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
-                            content: Text(
-                              l10n.profileInvalidPubkey,
-                              style: const TextStyle(color: HyfaeColors.red),
-                            ),
+                            content: CopyableErrorText(l10n.profileInvalidPubkey),
                           ),
                         );
                         return;
@@ -343,10 +341,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                       if (targetPubkey == identity['pubkey']) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
-                            content: Text(
-                              l10n.profileOwnKeyNotAFollow,
-                              style: const TextStyle(color: HyfaeColors.red),
-                            ),
+                            content: CopyableErrorText(l10n.profileOwnKeyNotAFollow),
                           ),
                         );
                         return;
@@ -376,9 +371,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                         if (context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
-                              content: Text(
+                              content: CopyableErrorText(
                                 l10n.commonFollowFailed(e.toString()),
-                                style: const TextStyle(color: HyfaeColors.red),
                               ),
                             ),
                           );
@@ -761,10 +755,9 @@ class _PostsTab extends ConsumerWidget {
                                 if (context.mounted) {
                                   ScaffoldMessenger.of(context).showSnackBar(
                                     SnackBar(
-                                      content: Text(
-                                        l10n.commonUnfollowFailed(e.toString()),
-                                        style: const TextStyle(
-                                          color: HyfaeColors.red,
+                                      content: CopyableErrorText(
+                                        l10n.commonUnfollowFailed(
+                                          e.toString(),
                                         ),
                                       ),
                                     ),
@@ -900,11 +893,10 @@ class _FollowAuthorButton extends ConsumerWidget {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(
+            content: CopyableErrorText(
               following
                   ? l10n.commonUnfollowFailed(e.toString())
                   : l10n.commonFollowFailed(e.toString()),
-              style: const TextStyle(color: HyfaeColors.red),
             ),
           ),
         );
@@ -2037,14 +2029,15 @@ class _AuthorActionsSheet extends ConsumerWidget {
     } catch (e) {
       if (parentContext.mounted) {
         ScaffoldMessenger.of(parentContext).showSnackBar(
-          // No text style: this SnackBar wears the theme's own
-          // `contentTextStyle` (textPrimary on [HyfaeTokens.surfaceHigh]). The
-          // override here said the failure in a red instead — and a failure
-          // message is the one sentence on screen that must be readable, since
-          // it is the only thing telling the user the mute did NOT happen. The
-          // words carry the failure; the hue cannot carry it legibly on this
-          // fill, and it was a second red besides.
-          SnackBar(content: Text(l10n.profileMuteFailed(e.toString()))),
+          // CopyableErrorText keeps the theme's own `contentTextStyle`
+          // (textPrimary on [HyfaeTokens.surfaceHigh]). The former override
+          // said the failure in red instead — and a failure message is the one
+          // sentence on screen that must be readable, since it is the only
+          // thing telling the user the mute did NOT happen. The words carry
+          // the failure; the hue cannot carry it legibly on this fill.
+          SnackBar(
+            content: CopyableErrorText(l10n.profileMuteFailed(e.toString())),
+          ),
         );
       }
     }

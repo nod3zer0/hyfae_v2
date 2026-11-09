@@ -70,6 +70,7 @@ void main() {
     WidgetTester tester, {
     List<AccountSlot> slots = const <AccountSlot>[_work],
     bool offered = true,
+    String reason = AccountReasons.chooseAccount,
   }) async {
     demoAccountAvailable = () async => offered;
     final List<BootRequest> booted = <BootRequest>[];
@@ -78,7 +79,7 @@ void main() {
       AccountGate(
         failure: EngineInitException(
           stage: 'identity',
-          reason: AccountReasons.chooseAccount,
+          reason: reason,
           message: 'engine prose for a bug report',
         ),
         onBoot: (BootRequest account) async {
@@ -101,6 +102,19 @@ void main() {
     await tester.pump();
     return booted;
   }
+
+  testWidgets('a fresh device can open the demo instead of creating an account', (
+    WidgetTester tester,
+  ) async {
+    await pumpGate(
+      tester,
+      slots: const <AccountSlot>[],
+      reason: AccountReasons.noAccount,
+    );
+
+    expect(find.text(l10n.accountGateDemoRow), findsOneWidget);
+    expect(find.byType(TextFormField), findsNothing);
+  });
 
   testWidgets('the demo row seeds, then boots the public-phrase account', (
     WidgetTester tester,

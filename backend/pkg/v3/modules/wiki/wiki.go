@@ -105,9 +105,9 @@ const endorsementEvidenceMass = 1.0
 // rationale for not sharing moderation's flag constants, applied here).
 const wikiEditingAxis = "wiki-editing"
 
-// wikiEditingEvidenceMass is the testimony one endorse/debunk adds to the
-// revision author's wiki-editing standing — a separate concern from
-// endorsementEvidenceMass above even though it starts at the same value:
+// wikiEditingEvidenceMass is the testimony one endorse/debunk distributes
+// across the current-line contributors' wiki-editing standing — a separate
+// concern from endorsementEvidenceMass above even though it starts at the same value:
 // that constant weighs resolveCurrent's per-viewer fusion tally (picking
 // which revision to show), this one is Dirichlet accrual onto a
 // persisted trust axis (community.go's checkVoteEvidenceMass shape,
@@ -119,7 +119,7 @@ const wikiEditingEvidenceMass = 1.0
 // adds to the ENDORSER's own wiki-editing standing, positive-only —
 // community's checkVoteSkillMass shape, re-cut: endorsing is practice,
 // and practice earns; the penalty side of a verdict stays on the
-// revision author.
+// content contributors.
 const wikiEditingSkillMass = 0.5
 
 // Wiki is the module. All state is captured once, at Provision, from
@@ -610,18 +610,32 @@ type MutesResponse struct {
 }
 
 // EndorseRequest labels one revision endorse or debunk (ticket 19
-// group B). Verdict is "endorse" or "debunk"; Reason is optional. A
-// labeler's latest verdict is the only one that counts — re-endorsement
-// with a different verdict replaces the old one, never double-counts.
+// group B). Verdict is "endorse" or "debunk"; Reason is optional. StartLine
+// and EndLine select an inclusive one-based passage; their zero defaults vote
+// on the whole revision. A labeler's latest verdict and scope are the only ones
+// that count — a newer vote replaces both, never double-counting.
 type EndorseRequest struct {
 	RevisionID string `json:"revisionId"`
 	Verdict    string `json:"verdict"`
 	Reason     string `json:"reason"`
+	StartLine  int    `json:"startLine,omitempty"`
+	EndLine    int    `json:"endLine,omitempty"`
 }
 
 type EndorseResponse struct {
 	Endorsement repository.WikiEndorsement `json:"endorsement"`
 	Published   bool                       `json:"published"`
+}
+
+// ViewerEndorsementRequest reads this node's latest delivered verdict on the
+// immutable revision, including a passage scope when one was selected.
+type ViewerEndorsementRequest struct {
+	RevisionID string `json:"revisionId"`
+}
+
+type ViewerEndorsementResponse struct {
+	Found       bool                          `json:"found"`
+	Endorsement *repository.WikiEndorsement `json:"endorsement,omitempty"`
 }
 
 // BacklinksRequest asks which articles reference the article
@@ -764,6 +778,7 @@ func (w *Wiki) Operations() []module.Operation {
 		module.Op("publish", w.handlePublish),
 		module.Op("fork", w.handleFork),
 		module.Op("get", w.handleGet),
+		module.Op("blame", w.handleBlame),
 		module.Op("listRevisions", w.handleListRevisions),
 		module.Op("feed", w.handleFeed),
 		module.Op("proposeMerge", w.handleProposeMerge),
@@ -775,6 +790,7 @@ func (w *Wiki) Operations() []module.Operation {
 		module.Op("unsave", w.handleUnsave),
 		module.Op("library", w.handleLibrary),
 		module.Op("endorse", w.handleEndorse),
+		module.Op("viewerEndorsement", w.handleViewerEndorsement),
 		module.Op("backlinks", w.handleBacklinks),
 		module.Op("dag", w.handleDag),
 		module.Op("acceptVersion", w.handleAcceptVersion),
@@ -1259,8 +1275,21 @@ func (w *Wiki) handleEndorse(ctx context.Context, req EndorseRequest) (EndorseRe
 	if err != nil {
 		return EndorseResponse{}, fmt.Errorf("wiki: look up revision %q: %w", req.RevisionID, err)
 	}
+	blame, err := BlameRevision(ctx, w.wiki, req.RevisionID, req.StartLine, req.EndLine)
+	if err != nil {
+		return EndorseResponse{}, fmt.Errorf("wiki: validate endorsement scope: %w", err)
+	}
+	if !blame.Complete {
+		return EndorseResponse{}, fmt.Errorf("wiki: endorsement requires complete revision ancestry")
+	}
+	if (req.StartLine != 0 || req.EndLine != 0) && len(blame.Lines) == 0 {
+		return EndorseResponse{}, fmt.Errorf("wiki: endorsement passage must select at least one line")
+	}
 
-	payload, err := json.Marshal(wireEndorsement{Verdict: req.Verdict, Reason: req.Reason})
+	payload, err := json.Marshal(wireEndorsement{
+		Verdict: req.Verdict, Reason: req.Reason,
+		StartLine: req.StartLine, EndLine: req.EndLine,
+	})
 	if err != nil {
 		return EndorseResponse{}, fmt.Errorf("wiki: marshal endorsement: %w", err)
 	}
@@ -1288,10 +1317,24 @@ func (w *Wiki) handleEndorse(ctx context.Context, req EndorseRequest) (EndorseRe
 	return EndorseResponse{Endorsement: e, Published: true}, nil
 }
 
+func (w *Wiki) handleViewerEndorsement(ctx context.Context, req ViewerEndorsementRequest) (ViewerEndorsementResponse, error) {
+	if req.RevisionID == "" {
+		return ViewerEndorsementResponse{}, fmt.Errorf("wiki: revisionId is required")
+	}
+	e, err := w.wiki.Endorsement(ctx, req.RevisionID, w.self)
+	if errors.Is(err, repository.ErrNotFound) {
+		return ViewerEndorsementResponse{Found: false}, nil
+	}
+	if err != nil {
+		return ViewerEndorsementResponse{}, err
+	}
+	return ViewerEndorsementResponse{Found: true, Endorsement: &e}, nil
+}
+
 // applyEndorsementAccrual applies one endorse/debunk event's effects
-// locally (ticket 13, subjective-logic): the revision author's
-// wiki-editing standing accrues on the global axis and, when the
-// article carries a tag, the per-tag axis — community.go's
+// locally (ticket 13, subjective-logic): current-line contributors'
+// wiki-editing standing accrues proportionally on the global axis and,
+// when the article carries a tag, the per-tag axis — community.go's
 // applyCheckVote/adjustCheckTrust shape, ported. delta is the evidence
 // this node credits the endorsement with: full unit mass for this
 // node's own endorsement (handleEndorse), discounted by this node's
@@ -1299,7 +1342,7 @@ func (w *Wiki) handleEndorse(ctx context.Context, req EndorseRequest) (EndorseRe
 // wiki-endorsements subscription below). On the endorser's own node the
 // endorser also accrues wikiEditingSkillMass of positive testimony
 // (endorsing is practice; the penalty side of a verdict stays on the
-// revision author). resolveCurrent is never touched by this — it reads
+// content contributors). resolveCurrent is never touched by this — it reads
 // the endorsement rows directly and stays a pure read, per design.
 //
 // A revision this node doesn't hold yet (the same backfill-ordering gap
@@ -1320,16 +1363,34 @@ func (w *Wiki) applyEndorsementAccrual(ctx context.Context, evt nostr.Event, del
 
 	articleTag := primaryTag(rev.Tags)
 	globalTag, perTagTag := wot.ExpertiseTags(wikiEditingAxis, articleTag)
-	if err := w.adjustEditingTrust(ctx, rev.AuthorPubkey, globalTag, delta); err != nil {
+	blame, err := BlameRevision(ctx, w.wiki, rev.ID, e.StartLine, e.EndLine)
+	if errors.Is(err, repository.ErrNotFound) {
+		return nil // the target disappeared between the lookup and blame
+	}
+	if errors.Is(err, errInvalidBlameRange) {
+		return nil // retain delivery, but never accrue an invalid foreign passage
+	}
+	if err != nil {
 		return err
 	}
-	if articleTag != "" {
-		if err := w.adjustEditingTrust(ctx, rev.AuthorPubkey, perTagTag, delta); err != nil {
-			return err
+	// Incomplete ancestry cannot support an honest contributor split. Withhold
+	// the content verdict rather than attributing inherited work to the latest
+	// signer; casting the verdict still counts as the endorser's own practice.
+	if blame.Complete && len(blame.Lines) > 0 {
+		for _, contribution := range lineContributions(blame.Lines) {
+			share := delta.Scale(float64(contribution.lines) / float64(len(blame.Lines)))
+			if err := w.adjustEditingTrust(ctx, contribution.authorPubkey, globalTag, share); err != nil {
+				return err
+			}
+			if articleTag != "" {
+				if err := w.adjustEditingTrust(ctx, contribution.authorPubkey, perTagTag, share); err != nil {
+					return err
+				}
+			}
 		}
 	}
 	// The endorser's own accrual, on the endorser's node only — a
-	// foreign node records what it thinks of the revision author, never
+	// foreign node records what it thinks of the content contributors, never
 	// skill on the endorser's behalf.
 	if evt.PubKey == w.self {
 		skill := wot.Evidence{R: wikiEditingSkillMass}
@@ -1370,7 +1431,7 @@ func (w *Wiki) adjustEditingTrust(ctx context.Context, target, tag string, delta
 }
 
 // wikiEditingEvidenceFor is one endorse/debunk's testimony shape:
-// endorsing is r-evidence on the revision author, debunking is
+// endorsing is r-evidence on the content contributors, debunking is
 // w-evidence to the same mass — community.go's checkVoteEvidenceFor
 // shape, re-cut with wiki's own constant.
 func wikiEditingEvidenceFor(verdict string) wot.Evidence {
@@ -2401,8 +2462,17 @@ func validateMergeLineage(ctx context.Context, wiki repository.WikiRepository, t
 
 // wireEndorsement is a kind:8820 event's content payload.
 type wireEndorsement struct {
-	Verdict string `json:"verdict"`
-	Reason  string `json:"reason"`
+	Verdict   string `json:"verdict"`
+	Reason    string `json:"reason"`
+	StartLine int    `json:"startLine,omitempty"`
+	EndLine   int    `json:"endLine,omitempty"`
+}
+
+func validEndorsementScope(startLine, endLine int) bool {
+	if startLine == 0 || endLine == 0 {
+		return startLine == 0 && endLine == 0
+	}
+	return startLine > 0 && startLine <= endLine
 }
 
 // endorsementFromEvent builds the local storage representation of a
@@ -2428,10 +2498,11 @@ func endorsementFromEvent(evt nostr.Event) repository.WikiEndorsement {
 	if err := json.Unmarshal([]byte(evt.Content), &wire); err != nil {
 		return e
 	}
-	if target == "" || (wire.Verdict != "endorse" && wire.Verdict != "debunk") {
+	if target == "" || (wire.Verdict != "endorse" && wire.Verdict != "debunk") || !validEndorsementScope(wire.StartLine, wire.EndLine) {
 		return e
 	}
 	e.RevisionID, e.Verdict, e.Reason = target, wire.Verdict, wire.Reason
+	e.StartLine, e.EndLine = wire.StartLine, wire.EndLine
 	return e
 }
 

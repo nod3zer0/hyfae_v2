@@ -95,7 +95,10 @@ class _AttachmentVoteRowState extends ConsumerState<AttachmentVoteRow> {
       return;
     }
     if (mounted) {
-      setState(() => _voted = agree);
+      setState(() {
+        _sending = false;
+        _voted = agree;
+      });
       // The vote changed this row's tally: re-read rather than waiting
       // for the next cold load.
       ref.invalidate(postWikiContextProvider(widget.postId));

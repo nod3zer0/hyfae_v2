@@ -23,9 +23,21 @@ The numerical post-score formula is implemented in
 
 A viewer's ratings provide quality evidence about an author. The WoT engine
 turns that evidence into a projected opinion `P` about the author on each
-relevant topic axis. Feed construction stores this as `builderNote.trust`.
+relevant topic axis. Feed construction stores the selected value as
+`builderNote.trust`.
 
-Within a **rated** pool, the default order uses:
+**Author-trust selection is not an average across tags.** The current feed
+builder (`feed_builder.go:160-198`) uses:
+
+1. the highest `P` among the selected tag set (any-of semantics: the strongest
+   matching context should rank);
+2. otherwise the engine's overall author score;
+3. otherwise zero for an in-graph author with no positive score;
+4. otherwise 0.5, meaning absent/unknown rather than distrusted.
+
+If no engine is configured at all, the neutral score is 0.5 for everyone.
+
+Within a rated pool, the default order uses:
 
 ```text
 score(post) = (1 − trustShare)·avgQuality

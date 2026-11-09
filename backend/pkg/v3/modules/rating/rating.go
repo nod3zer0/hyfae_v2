@@ -389,7 +389,8 @@ func (r *Rating) broadcastTrustShare(ctx context.Context) {
 
 // RateRequest rates a post on both axes at once. Quality must be in
 // [0,1] and Agreement in [-1,1] — the ranges wot.WoTEngine's selfVector
-// and the domain model both assume.
+// and the domain model both assume. Quality 0.5 records a neutral
+// judgment but abstains from author-trust evidence.
 type RateRequest struct {
 	PostID    string  `json:"postId"`
 	Agreement float64 `json:"agreement"`
@@ -401,8 +402,8 @@ type RateRequest struct {
 type RateResponse struct {
 	Rating repository.Rating `json:"rating"`
 	// UpdatedTrust maps each of the post's tags to the author's new
-	// per-tag trust (the average of every quality rating this rater has
-	// given that author under that tag, including this one).
+	// per-tag projected trust from all non-neutral quality evidence this
+	// rater has given that author under that tag, including this one.
 	UpdatedTrust map[string]float64 `json:"updatedTrust"`
 	// Published is false when the rating was saved locally but the
 	// network send failed — the rating still exists and already updated
@@ -421,7 +422,7 @@ type SetTrustRequest struct {
 	Score  float64 `json:"score"`
 }
 
-// SetTrustResponse echoes the score now in effect.
+// SetTrustResponse echoes the requested directional trust lean.
 type SetTrustResponse struct {
 	Score float64 `json:"score"`
 }
@@ -433,8 +434,9 @@ type TrustRequest struct {
 	Literal bool   `json:"literal,omitempty"`
 }
 
-// TrustResponse carries the looked-up trust. Found is false when person
-// has never been rated or overridden under tag.
+// TrustResponse carries the looked-up projected trust. Found is false
+// when no current evidence survives pruning under tag, including a
+// history containing only neutral-quality abstentions.
 type TrustResponse struct {
 	Score float64 `json:"score"`
 	Found bool    `json:"found"`
@@ -450,9 +452,9 @@ type TrustForPersonRequest struct {
 	Literal bool     `json:"literal,omitempty"`
 }
 
-// TrustForPersonResponse is one entry per requested tag. A tag this
-// node never rated the person under is absent from the map — the radar
-// renders a missing axis, not a fake zero spoke.
+// TrustForPersonResponse is one entry per requested tag with current
+// evidence. Neutral-only or fully decayed history is absent from the map —
+// the radar renders a missing axis, not a fake zero spoke.
 type TrustForPersonResponse struct {
 	Trust map[string]float64 `json:"trust"`
 }
@@ -916,8 +918,9 @@ func (r *Rating) handleRate(ctx context.Context, req RateRequest) (RateResponse,
 				return nil, fmt.Errorf("rating: recompute trust for tag %q: %w", tag, err)
 			}
 			// ADR 0039: trust is stored as evidence, not a score — each
-			// rating of quality q adds q to r and (1−q) to w, decayed
-			// per row from its own commit time (ticket 08: the recompute
+			// directional quality adds only its asserted side, with mass
+			// proportional to distance from neutral; q = 0.5 abstains.
+			// Evidence decays per row from its own commit time (ticket 08: the recompute
 			// sums the AGED history, then applyTrust stamps now, and the
 			// lazy-decay equivalence theorem is what makes that loop
 			// exact). Ticket 06: the cell fuses this compass slice with
@@ -1093,10 +1096,10 @@ func (r *Rating) handleSetTrust(ctx context.Context, req SetTrustRequest) (SetTr
 		return SetTrustResponse{}, fmt.Errorf("rating: score must be in [0,1], got %v", req.Score)
 	}
 	st := r.snapshot()
-	// ADR 0039: a manual trust setting is pseudo-evidence at the override
-	// strength E — lean t carried by OverrideMass units of testimony.
-	// t = 0 is stated absence (zero mass prunes), matching the old
-	// scalar model where a sub-threshold score wrote nothing.
+	// ADR 0039: a manual trust setting is directional pseudo-evidence
+	// capped by the override strength E. Distance from neutral determines
+	// the realized mass; t = 0.5 abstains. t = 0 is also stated absence
+	// for this setter rather than a request to assert maximal distrust.
 	ev := wot.FromLean(req.Score, wot.OverrideMass)
 	if req.Score <= 0 {
 		ev = wot.Evidence{}

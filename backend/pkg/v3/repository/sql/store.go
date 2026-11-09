@@ -86,6 +86,10 @@ func NewStore(dsn string, opts ...StoreOption) (*SQLStore, error) {
 		pool.Close()
 		return nil, fmt.Errorf("ensure wiki_revisions columns: %w", err)
 	}
+	if err := ensureWikiEndorsementColumns(pool); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("ensure wiki_endorsements columns: %w", err)
+	}
 	if err := ensureRelayColumns(pool); err != nil {
 		pool.Close()
 		return nil, fmt.Errorf("ensure relays columns: %w", err)
@@ -173,6 +177,16 @@ func ensureNoteColumns(pool *sql.DB) error {
 // reasoning and mechanism as ensureNoteThreadColumns.
 func ensureWikiRevisionColumns(pool *sql.DB) error {
 	return ensureColumns(pool, "wiki_revisions", columnDef{"raw_event", "BLOB"})
+}
+
+// ensureWikiEndorsementColumns preserves every legacy current verdict and
+// interprets its absent line range as the whole revision. The migration runs
+// before CREATE INDEX so a legacy table receives the columns used by queries.
+func ensureWikiEndorsementColumns(pool *sql.DB) error {
+	return ensureColumns(pool, "wiki_endorsements",
+		columnDef{"start_line", "INTEGER NOT NULL DEFAULT 0"},
+		columnDef{"end_line", "INTEGER NOT NULL DEFAULT 0"},
+	)
 }
 
 // ensureRelayColumns adds lvp-finishing ticket 02's user_disabled flag to

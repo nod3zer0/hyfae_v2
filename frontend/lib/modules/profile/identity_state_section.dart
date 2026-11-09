@@ -7,6 +7,7 @@ import '../../shared/engine_provider.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../../shared/providers/identity_status_provider.dart';
 import '../../shared/theme/app_theme.dart';
+import '../../shared/widgets/copyable_error_text.dart';
 import '../../shared/utils/npub.dart';
 
 /// The identity-state surface of a profile: what *this device* can say about the
@@ -213,11 +214,11 @@ class _MigrationCardState extends ConsumerState<_MigrationCard> {
       // the person waiting to be believed.
       messenger.showSnackBar(
         SnackBar(
-          content: Text(
-            payload['published'] == true
-                ? l10n.profileVouchSent
-                : l10n.accountCompromisedStoredNotPublished,
-          ),
+          content: payload['published'] == true
+              ? Text(l10n.profileVouchSent)
+              : CopyableErrorText(
+                  l10n.accountCompromisedStoredNotPublished,
+                ),
         ),
       );
       // The tally on this card is the receipt: it re-derives with this viewer's
@@ -228,7 +229,7 @@ class _MigrationCardState extends ConsumerState<_MigrationCard> {
     } on Object catch (err) {
       if (!mounted) return;
       messenger.showSnackBar(
-        SnackBar(content: Text(l10n.profileVouchFailed('$err'))),
+        SnackBar(content: CopyableErrorText(l10n.profileVouchFailed('$err'))),
       );
     } finally {
       if (mounted) setState(() => _busy = false);

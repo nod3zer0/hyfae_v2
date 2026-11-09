@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../providers/comment_thread_provider.dart';
 import '../theme/app_theme.dart';
+import 'copyable_error_text.dart';
 import 'relative_timestamp.dart';
 
 /// A reusable "discuss this" thread: flat list of top-level comments (each optionally
@@ -51,9 +52,8 @@ class _CommentThreadWidgetState extends ConsumerState<CommentThreadWidget> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(
+            content: CopyableErrorText(
               AppLocalizations.of(context).commentPostFailed(e.toString()),
-              style: const TextStyle(color: HyfaeColors.red),
             ),
           ),
         );

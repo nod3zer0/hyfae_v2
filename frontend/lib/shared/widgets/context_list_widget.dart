@@ -5,7 +5,6 @@ import '../../modules/wiki/models/wiki_block.dart';
 import '../../modules/wiki/widgets/wiki_paragraph_block.dart';
 import '../theme/app_theme.dart';
 import 'attachment_vote_row.dart';
-import 'compass_rating_sheet.dart';
 
 /// Renders a list of attached federated wiki blocks below a post.
 ///
@@ -57,14 +56,6 @@ class ContextListWidget extends StatelessWidget {
                 WikiParagraphBlock(
                   key: ValueKey(block.id),
                   block: block,
-                  onTap: () {
-                    CompassRatingSheet.show(
-                      context,
-                      targetId: block.id,
-                      targetNickname: block.author,
-                      targetContent: block.content,
-                    );
-                  },
                 ),
                 if (postId != null &&
                     (block.dTag?.isNotEmpty ?? false) &&

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
+import '../../shared/widgets/copyable_error_text.dart';
 import 'bazaar_module.dart';
 
 class BazaarHomeScreen extends ConsumerStatefulWidget {
@@ -67,7 +68,7 @@ class _BazaarHomeScreenState extends ConsumerState<BazaarHomeScreen> with Single
       floatingActionButton: FloatingActionButton.extended(
         heroTag: 'bazaar_fab',
         onPressed: () {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.bazaarListingToolUnavailable)));
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: CopyableErrorText(l10n.bazaarListingToolUnavailable)));
         },
         backgroundColor: Colors.green.shade800,
         foregroundColor: Colors.white,

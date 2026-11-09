@@ -27,7 +27,7 @@ relays and users may be fake.
 ## Architecture
 
 - `pkg/v3/demoseed`: library `Seed(ctx, Options) (Result, error)`.
-  Composes 8 engines (demo + 7 scripted personas) on one FakeNetwork
+  Composes 15 engines (demo + 14 scripted personas) on one FakeNetwork
   following the `newPersona` wiring in `pkg/hyfsim/world.go` (with the
   three small unexported pieces copied: storeNotifier, simRelayHost,
   preSeedSwarmDisabled — cited to world.go; production must not import

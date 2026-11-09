@@ -51,9 +51,9 @@ func setClockDay(base time.Time, off int) {
 // ref target (hyfsim's World.notePost/resolvePostRef pattern,
 // forcing.go:411/455): a script cannot know a post id ahead of time,
 // it names posts by author and ordinal in creation order. wikis does
-// the same for wiki.publish revision ids (@wiki:name[#N]) — the
-// attachContext act needs the revision id of the article it hangs a
-// check off.
+// the same for wiki.publish and wiki.fork revision ids (@wiki:name[#N]) —
+// attachContext, merge proposals, whole-revision endorsements, and immutable
+// revision-rooted comments all need those signed event IDs.
 type registry struct {
 	posts map[string][]string
 	wikis map[string][]string
@@ -155,7 +155,7 @@ func (r *registry) resolveRefs(cast map[string]*persona, v any) (any, error) {
 // createResponse mirrors post.CreateResponse just far enough to fish
 // the created note's id out of an op response (network.Note serializes
 // with Go field names — there are no json tags on it). publishResponse
-// does the same for wiki.publish's revision id.
+// does the same for the revision id shared by wiki.publish and wiki.fork.
 type createResponse struct {
 	Note struct {
 		ID string
@@ -201,13 +201,13 @@ func runBatch(ctx context.Context, cast map[string]*persona, reg *registry, b Ba
 			}
 			reg.notePost(p.name, resp.Note.ID)
 		}
-		if a.Module == "wiki" && a.Op == "publish" && len(out) > 0 {
+		if a.Module == "wiki" && (a.Op == "publish" || a.Op == "fork") && len(out) > 0 {
 			var resp publishResponse
 			if err := json.Unmarshal(out, &resp); err != nil {
-				return fmt.Errorf("demoseed: act %d (day %+d): read publish response: %w", i, b.DayOffset, err)
+				return fmt.Errorf("demoseed: act %d (day %+d): read %s response: %w", i, b.DayOffset, a.Op, err)
 			}
 			if resp.Revision.ID == "" {
-				return fmt.Errorf("demoseed: act %d (day %+d): wiki.publish returned no revision id", i, b.DayOffset)
+				return fmt.Errorf("demoseed: act %d (day %+d): wiki.%s returned no revision id", i, b.DayOffset, a.Op)
 			}
 			reg.wikis[strings.ToLower(p.name)] = append(reg.wikis[strings.ToLower(p.name)], resp.Revision.ID)
 		}

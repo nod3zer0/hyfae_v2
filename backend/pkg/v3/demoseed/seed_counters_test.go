@@ -12,15 +12,15 @@ import (
 func TestSeededCountersMatchScript(t *testing.T) {
 	_, res := seedAndBoot(t)
 	want := map[string]int{
-		"peerShareSenders": 4,  // art, dee, fay, and cay; the demo's self-echo is ignored
-		"notifications":    7,  // dm, commented, mentioned, rated x3, wiki.revised
-		"feedRows":         12, // the original seven posts, ticket 07's four radar posts, ticket 09's ceps post
-		"reposts":          2,  // dee + fay resurfaced the showcase post
-		"repostedBySelf":   1,  // demo resurfaced dee's find
-		"labeledPosts":     2,  // cay's misinformation (applied), gus's spam (prompt)
+		"peerShareSenders": 4,  // art, dee, fay, and cay; ordinary posts and demo's wiki endorsements add no sender
+		"notifications":    16, // original 7 + 4 coffee merge requests + 4 coffee comments + bee's third revision
+		"feedRows":         52, // the original 12 scenario cards plus 40 distinct ordinary social posts
+		"reposts":          10, // original showcase/find cards plus eight reposted everyday cards
+		"repostedBySelf":   1,  // still only demo's repost of dee's original find
+		"labeledPosts":     2,  // cay's original misinformation post and gus's original spam post
 		"dmConversations":  1,  // the fay thread
-		"wikiRevisions":    2,  // bee's original + rewrite (the counter is that one article's history)
-		"attachedChecks":   2,  // bee's article on the showcase post, dee's own on her foraging find (ticket 11)
+		"wikiRevisions":    3,  // bee's original, rewrite, and collaborative synthesis
+		"attachedChecks":   2,  // immutable attached check cards remain the original two
 	}
 	for k, v := range want {
 		if got := res.Counters[k]; got != v {

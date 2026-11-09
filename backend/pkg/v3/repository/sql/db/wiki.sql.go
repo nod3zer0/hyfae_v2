@@ -31,6 +31,7 @@ SELECT
     COALESCE(SUM(CASE WHEN verdict = 'debunk' THEN 1 ELSE 0 END), 0) AS debunk_count
 FROM wiki_endorsements
 WHERE revision_id = ?
+  AND start_line = 0 AND end_line = 0
 `
 
 type CountWikiEndorsementsRow struct {
@@ -83,6 +84,32 @@ DELETE FROM wiki_revision_tags WHERE revision_id = ?
 func (q *Queries) DeleteWikiRevisionTags(ctx context.Context, revisionID string) error {
 	_, err := q.db.ExecContext(ctx, deleteWikiRevisionTags, revisionID)
 	return err
+}
+
+const getWikiEndorsement = `-- name: GetWikiEndorsement :one
+SELECT revision_id, labeler_pubkey, verdict, reason, start_line, end_line, created_at
+FROM wiki_endorsements
+WHERE revision_id = ? AND labeler_pubkey = ?
+`
+
+type GetWikiEndorsementParams struct {
+	RevisionID    string
+	LabelerPubkey string
+}
+
+func (q *Queries) GetWikiEndorsement(ctx context.Context, arg GetWikiEndorsementParams) (WikiEndorsement, error) {
+	row := q.db.QueryRowContext(ctx, getWikiEndorsement, arg.RevisionID, arg.LabelerPubkey)
+	var i WikiEndorsement
+	err := row.Scan(
+		&i.RevisionID,
+		&i.LabelerPubkey,
+		&i.Verdict,
+		&i.Reason,
+		&i.StartLine,
+		&i.EndLine,
+		&i.CreatedAt,
+	)
+	return i, err
 }
 
 const getWikiLatestRevisionForArticle = `-- name: GetWikiLatestRevisionForArticle :one
@@ -464,11 +491,13 @@ const listWikiEndorsementAdoptions = `-- name: ListWikiEndorsementAdoptions :man
 SELECT e.revision_id, e.labeler_pubkey
 FROM wiki_endorsements e
 WHERE e.verdict = 'endorse'
+  AND e.start_line = 0 AND e.end_line = 0
   AND EXISTS (
       SELECT 1 FROM wiki_endorsements own
       WHERE own.revision_id = e.revision_id
         AND own.labeler_pubkey = ?
         AND own.verdict = 'endorse'
+        AND own.start_line = 0 AND own.end_line = 0
   )
 ORDER BY e.revision_id, e.labeler_pubkey
 `
@@ -502,10 +531,11 @@ func (q *Queries) ListWikiEndorsementAdoptions(ctx context.Context, labelerPubke
 }
 
 const listWikiEndorsementsByArticle = `-- name: ListWikiEndorsementsByArticle :many
-SELECT e.revision_id, e.labeler_pubkey, e.verdict, e.reason, e.created_at
+SELECT e.revision_id, e.labeler_pubkey, e.verdict, e.reason, e.start_line, e.end_line, e.created_at
 FROM wiki_endorsements e
 JOIN wiki_revisions r ON r.id = e.revision_id
 WHERE r.author_pubkey = ?1 AND r.d_tag = ?2
+  AND e.start_line = 0 AND e.end_line = 0
 ORDER BY e.created_at ASC, e.rowid ASC
 LIMIT ?3 OFFSET ?4
 `
@@ -517,8 +547,9 @@ type ListWikiEndorsementsByArticleParams struct {
 	Offset       int64
 }
 
-// Current endorsement verdicts for every revision of one article -
-// resolveCurrent's read (ADR 0034): the resolver needs WHO endorsed,
+// Current whole-revision verdicts for every revision of one article -
+// resolveCurrent's read (ADR 0034): passages never elect versions, and
+// the resolver needs WHO endorsed,
 // not just how many, to weigh each labeler in the viewer's trust
 // graph. UpsertWikiEndorsement's guard keeps the table at one current
 // verdict per (revision, labeler), so no latest-per-labeler reduction
@@ -542,6 +573,8 @@ func (q *Queries) ListWikiEndorsementsByArticle(ctx context.Context, arg ListWik
 			&i.LabelerPubkey,
 			&i.Verdict,
 			&i.Reason,
+			&i.StartLine,
+			&i.EndLine,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err
@@ -1224,11 +1257,13 @@ func (q *Queries) SaveWikiRevision(ctx context.Context, arg SaveWikiRevisionPara
 }
 
 const upsertWikiEndorsement = `-- name: UpsertWikiEndorsement :exec
-INSERT INTO wiki_endorsements (revision_id, labeler_pubkey, verdict, reason, created_at)
-VALUES (?, ?, ?, ?, ?)
+INSERT INTO wiki_endorsements (revision_id, labeler_pubkey, verdict, reason, start_line, end_line, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(revision_id, labeler_pubkey) DO UPDATE SET
     verdict = excluded.verdict,
     reason = excluded.reason,
+    start_line = excluded.start_line,
+    end_line = excluded.end_line,
     created_at = excluded.created_at
 WHERE excluded.created_at > wiki_endorsements.created_at
 `
@@ -1238,6 +1273,8 @@ type UpsertWikiEndorsementParams struct {
 	LabelerPubkey string
 	Verdict       string
 	Reason        string
+	StartLine     int64
+	EndLine       int64
 	CreatedAt     int64
 }
 
@@ -1247,6 +1284,8 @@ func (q *Queries) UpsertWikiEndorsement(ctx context.Context, arg UpsertWikiEndor
 		arg.LabelerPubkey,
 		arg.Verdict,
 		arg.Reason,
+		arg.StartLine,
+		arg.EndLine,
 		arg.CreatedAt,
 	)
 	return err

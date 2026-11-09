@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/utils/npub.dart';
+import '../../shared/widgets/copyable_error_text.dart';
 import '../../shared/widgets/relative_timestamp.dart';
 import 'hidden_content_log_provider.dart';
 
@@ -207,7 +208,7 @@ class _VerdictCard extends StatelessWidget {
               } catch (_) {
                 if (!context.mounted) return;
                 messenger.showSnackBar(
-                  SnackBar(content: Text(l10n.hiddenContentUndoFailed)),
+                  SnackBar(content: CopyableErrorText(l10n.hiddenContentUndoFailed)),
                 );
               }
             },

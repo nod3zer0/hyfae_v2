@@ -24,6 +24,7 @@ import '../../../shared/widgets/action_button.dart';
 import '../../../shared/widgets/improve_sheet.dart';
 import '../../../shared/widgets/relative_timestamp.dart';
 import 'moderation_sheet.dart';
+import 'moderation_vote_sheet.dart';
 import 'community_tag_dialog.dart';
 import '../../profile/profile_service.dart';
 import 'tag_repair_sheet.dart';
@@ -702,7 +703,10 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                               children: <Widget>[
                                 for (final AppliedLabelView label
                                     in view.applied)
-                                  _TrustedLabelBadge(label: label),
+                                  _TrustedLabelBadge(
+                                    label: label,
+                                    postId: widget.post.id,
+                                  ),
                               ],
                             ),
                           ),
@@ -1436,18 +1440,18 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
 
 /// One applied label rendered as a compact badge on a post card: the
 /// namespace severity picks the color (warning amber, neutral outline,
-/// positive green), the open-vocabulary value is the text. Passively
-/// informational — the acting effects (blur, hide, detach) apply where
-/// they act, not here; what a viewer does with flags is their WoT's
-/// business, not this badge's (ADR 0022: the module never hides
-/// anything on its own).
-class _TrustedLabelBadge extends StatelessWidget {
-  const _TrustedLabelBadge({required this.label});
+/// positive green), the open-vocabulary value is the text. Acting effects
+/// (blur, hide, detach) apply where they act, not here. Whenever an original
+/// flagger remains a legal vote target, selecting the badge opens persisted
+/// verdict controls: application never locks an agreed vote irreversibly.
+class _TrustedLabelBadge extends ConsumerWidget {
+  const _TrustedLabelBadge({required this.label, required this.postId});
 
   final AppliedLabelView label;
+  final String postId;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final Color fg;
     final Color bg;
     if (label.namespace == 'ugc') {
@@ -1460,7 +1464,7 @@ class _TrustedLabelBadge extends StatelessWidget {
       fg = HyfaeTokens.textSecondary;
       bg = HyfaeTokens.surface;
     }
-    return Container(
+    final Widget badge = Container(
       padding: const EdgeInsets.symmetric(
         horizontal: HyfaeTokens.space2,
         vertical: 2,
@@ -1473,6 +1477,25 @@ class _TrustedLabelBadge extends StatelessWidget {
       child: Text(
         label.selfLabel ? '${label.value} (self)' : label.value,
         style: HyfaeText.label.copyWith(color: fg, fontSize: 10),
+      ),
+    );
+    final bool canReview = ref.watch(postLabelsProvider(postId)).maybeWhen(
+      data: (PostLabelsView view) => view
+          .carriersFor(label)
+          .any((PostLabelView row) => row.voteEligible),
+      orElse: () => false,
+    );
+    if (!canReview) return badge;
+    return Tooltip(
+      message: AppLocalizations.of(context).postFlagReview,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(HyfaeTokens.radiusFull),
+        onTap: () => ModerationVoteSheet.show(
+          context,
+          postId: postId,
+          label: label,
+        ),
+        child: badge,
       ),
     );
   }

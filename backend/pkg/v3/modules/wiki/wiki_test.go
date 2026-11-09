@@ -1071,6 +1071,100 @@ func TestWiki_EndorsePublishesAndCounts(t *testing.T) {
 	}
 }
 
+func TestWiki_EndorseRejectsInvalidOrUnattributablePassagesBeforeSaving(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+	var pub wiki.PublishResponse
+	alice.handle(t, "publish", wiki.PublishRequest{Title: "One line", Content: "only line"}, &pub)
+
+	for _, tc := range []struct {
+		name               string
+		startLine, endLine int
+	}{
+		{name: "zero start", startLine: 0, endLine: 1},
+		{name: "zero end", startLine: 1, endLine: 0},
+		{name: "negative", startLine: -1, endLine: 1},
+		{name: "inverted", startLine: 2, endLine: 1},
+		{name: "start out of range", startLine: 2, endLine: 2},
+		{name: "end out of range", startLine: 1, endLine: 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req, _ := json.Marshal(wiki.EndorseRequest{RevisionID: pub.Revision.ID, Verdict: "endorse", StartLine: tc.startLine, EndLine: tc.endLine})
+			if _, err := alice.engine.Handle(context.Background(), "wiki", "endorse", req); err == nil {
+				t.Fatal("endorse accepted invalid passage")
+			}
+			if _, err := alice.store.Wiki().Endorsement(context.Background(), pub.Revision.ID, alice.pubkey()); !errors.Is(err, repository.ErrNotFound) {
+				t.Fatalf("invalid passage left a saved verdict: %v", err)
+			}
+		})
+	}
+
+	malformed := []byte(`{"revisionId":"` + pub.Revision.ID + `","verdict":"endorse","startLine":1.5,"endLine":2}`)
+	if _, err := alice.engine.Handle(context.Background(), "wiki", "endorse", malformed); err == nil {
+		t.Fatal("endorse accepted a non-integer line bound")
+	}
+
+	orphan := repository.WikiRevision{ID: "orphan", DTag: "orphan", AuthorPubkey: alice.pubkey(), Content: "unknown origin", ForkOf: "not-held"}
+	if err := alice.store.Wiki().SaveRevision(context.Background(), orphan); err != nil {
+		t.Fatal(err)
+	}
+	req, _ := json.Marshal(wiki.EndorseRequest{RevisionID: orphan.ID, Verdict: "endorse", StartLine: 1, EndLine: 1})
+	if _, err := alice.engine.Handle(context.Background(), "wiki", "endorse", req); err == nil {
+		t.Fatal("endorse accepted incomplete signed ancestry")
+	}
+	if _, err := alice.store.Wiki().Endorsement(context.Background(), orphan.ID, alice.pubkey()); !errors.Is(err, repository.ErrNotFound) {
+		t.Fatalf("incomplete ancestry left a saved verdict: %v", err)
+	}
+
+	payload, _ := json.Marshal(map[string]any{"verdict": "endorse", "startLine": 0, "endLine": 2})
+	evt := nostr.Event{PubKey: bob.pubkey(), Kind: wiki.KindEndorsement, Content: string(payload), CreatedAt: nostr.Now(), Tags: nostr.Tags{{"e", pub.Revision.ID}}}
+	if err := bob.id.Signer.Sign(&evt); err != nil {
+		t.Fatal(err)
+	}
+	if err := net.Publish(context.Background(), evt); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := alice.store.Wiki().Endorsement(context.Background(), pub.Revision.ID, bob.pubkey()); !errors.Is(err, repository.ErrNotFound) {
+		t.Fatalf("malformed peer scope was persisted: %v", err)
+	}
+}
+
+func TestWiki_ViewerEndorsementTracksWholeToPassageDisagreement(t *testing.T) {
+	alice := newUser(t, &enginetest.FakeNetwork{})
+	var pub wiki.PublishResponse
+	alice.handle(t, "publish", wiki.PublishRequest{Title: "Two lines", Content: "first\nsecond"}, &pub)
+	view := func() wiki.ViewerEndorsementResponse {
+		t.Helper()
+		var response wiki.ViewerEndorsementResponse
+		alice.handle(t, "viewerEndorsement", wiki.ViewerEndorsementRequest{RevisionID: pub.Revision.ID}, &response)
+		return response
+	}
+	if got := view(); got.Found || got.Endorsement != nil {
+		t.Fatalf("unendorsed readback = %+v, want found:false without endorsement", got)
+	}
+
+	var endorsed wiki.EndorseResponse
+	alice.handle(t, "endorse", wiki.EndorseRequest{RevisionID: pub.Revision.ID, Verdict: "endorse"}, &endorsed)
+	if got := view(); !got.Found || got.Endorsement.Verdict != "endorse" || got.Endorsement.StartLine != 0 || got.Endorsement.EndLine != 0 {
+		t.Fatalf("whole-version readback = %+v, want zero-scope endorse", got)
+	}
+
+	time.Sleep(1100 * time.Millisecond)
+	alice.handle(t, "endorse", wiki.EndorseRequest{RevisionID: pub.Revision.ID, Verdict: "debunk", StartLine: 2, EndLine: 2}, &endorsed)
+	got := view()
+	if !got.Found || got.Endorsement.Verdict != "debunk" || got.Endorsement.StartLine != 2 || got.Endorsement.EndLine != 2 {
+		t.Fatalf("passage disagreement readback = %+v, want line-2 debunk", got)
+	}
+	counts, err := alice.store.Wiki().EndorsementCounts(context.Background(), pub.Revision.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if counts.Endorse != 0 || counts.Debunk != 0 {
+		t.Fatalf("passage-only verdict entered headline counts: %+v", counts)
+	}
+}
+
 // selfEvidence reads one user's own persisted WoT evidence for (tag,
 // target) — the community_test.go pattern (hardcoded "fn:fact-checking"
 // there), applied to wiki's own "fn:wiki-editing" axis.
@@ -1685,6 +1779,31 @@ func trustFrom(t *testing.T, u *user, target string, score float64) {
 	t.Helper()
 	if err := u.store.WoT().SaveSelfRating(context.Background(), "", target, wot.FromLean(score, wot.OverrideMass), time.Now()); err != nil {
 		t.Fatalf("SaveSelfRating: %v", err)
+	}
+}
+
+func TestWiki_ResolveCurrentIgnoresPassageOnlyVerdicts(t *testing.T) {
+	author := newUser(t, &enginetest.FakeNetwork{})
+	var rev1, rev2 wiki.PublishResponse
+	author.handle(t, "publish", wiki.PublishRequest{Title: "Scoped", Content: "old"}, &rev1)
+	author.handle(t, "publish", wiki.PublishRequest{DTag: rev1.Revision.DTag, Title: "Scoped", Content: "new"}, &rev2)
+	resolve := func() wiki.ResolveCurrentResponse {
+		t.Helper()
+		var response wiki.ResolveCurrentResponse
+		author.handle(t, "resolveCurrent", wiki.ResolveCurrentRequest{AuthorPubkey: author.pubkey(), DTag: rev1.Revision.DTag}, &response)
+		return response
+	}
+
+	var verdict wiki.EndorseResponse
+	author.handle(t, "endorse", wiki.EndorseRequest{RevisionID: rev1.Revision.ID, Verdict: "endorse", StartLine: 1, EndLine: 1}, &verdict)
+	if got := resolve(); got.Revision.ID != rev2.Revision.ID || got.Basis != "newest" {
+		t.Fatalf("passage endorsement elected a version: revision %q basis %q", got.Revision.ID, got.Basis)
+	}
+
+	time.Sleep(1100 * time.Millisecond)
+	author.handle(t, "endorse", wiki.EndorseRequest{RevisionID: rev1.Revision.ID, Verdict: "endorse"}, &verdict)
+	if got := resolve(); got.Revision.ID != rev1.Revision.ID || got.Basis != "trusted-endorsement" {
+		t.Fatalf("zero-scope replacement did not elect a version: revision %q basis %q", got.Revision.ID, got.Basis)
 	}
 }
 

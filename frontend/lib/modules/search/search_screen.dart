@@ -26,6 +26,7 @@ import '../../shared/providers/aliases_provider.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/utils/npub.dart' as npub;
 import '../../shared/widgets/avatar_widget.dart';
+import '../../shared/widgets/copyable_error_text.dart';
 import '../../shared/widgets/network_ask_consent.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../profile/network_provider.dart';
@@ -820,9 +821,8 @@ class _SearchFollowButton extends ConsumerWidget {
           if (context.mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                content: Text(
+                content: CopyableErrorText(
                   l10n.searchFollowFailed(e.toString()),
-                  style: const TextStyle(color: Colors.redAccent),
                 ),
                 backgroundColor: HyfaeColors.card,
               ),

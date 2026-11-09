@@ -95,6 +95,8 @@ accrue a stranger's skill on the viewer's node
 consumer is the ordinary self-vector share: skill travels ADR 0028's
 gossip, gated by each receiver's own price of the voter.
 
+**An applied verdict stays reversible.** `moderation.vote` remains legal after the label crosses the apply threshold: Agree → Disagree → Agree publishes each new signed kind:8825 verdict and accrues the corresponding flagger evidence, while every vote (including dissent) accrues positive voter practice. `moderation.postLabels` annotates each carrier with `voteEligible` and the viewer's latest persisted `viewerVote`; an applied badge therefore opens the same verdict controls instead of becoming an irreversible lock. Disagreement is not event deletion: the viewer's earlier agreed label and all signed votes remain in history, and the fresh per-viewer tally is recomputed on read rather than pretending the flag was globally removed.
+
 **All accrual rides rating's live seam.** `adjustFlagTrust` writes
 through rating's exported `ApplyTaggedTrust` when the rating module is
 provisioned — live engine, store, recalculation, and the debounced

@@ -45,8 +45,9 @@ func TestFriendAgreements_SplitBadgeSeparatesConflictFromSilence(t *testing.T) {
 	dave.handle(t, "post", "create", post.CreateRequest{Content: "silence", Tags: []string{"golang"}}, &silence)
 	dave.handle(t, "post", "create", post.CreateRequest{Content: "pile-on", Tags: []string{"golang"}}, &pileOn)
 
-	// Balanced conflict at equal trust: P = 7/10 each (the 0.8-lean
-	// override at mass 4) -> b = d = 7/34, u = 10/17 — ratio 1, split.
+	// Each 0.8-lean override is R=2.4 and projects to P=17/22. Each
+	// full-strength agreement horn is discounted by that P, so balanced
+	// conflict has R=W=17/22 and b=d=(17/22)/(2+34/22)=17/78.
 	fay.handle(t, "rating", "rate", rating.RateRequest{PostID: debate.Note.ID, Agreement: 1, Quality: 0.5}, nil)
 	guy.handle(t, "rating", "rate", rating.RateRequest{PostID: debate.Note.ID, Agreement: -1, Quality: 0.5}, nil)
 	self.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "golang", Person: fay.pubkey(), Score: 0.8}, nil)
@@ -56,8 +57,8 @@ func TestFriendAgreements_SplitBadgeSeparatesConflictFromSilence(t *testing.T) {
 	if got.Split.State != rating.FriendSplitSplit {
 		t.Errorf("debate badge = %q, want split (two trusted friends on opposite sides)", got.Split.State)
 	}
-	if !approxEq(got.Split.Belief, 7.0/34.0) || !approxEq(got.Split.Disbelief, 7.0/34.0) {
-		t.Errorf("debate (b, d) = (%v, %v), want (7/34, 7/34)", got.Split.Belief, got.Split.Disbelief)
+	if !approxEq(got.Split.Belief, 17.0/78.0) || !approxEq(got.Split.Disbelief, 17.0/78.0) {
+		t.Errorf("debate (b, d) = (%v, %v), want (17/78, 17/78)", got.Split.Belief, got.Split.Disbelief)
 	}
 	if len(got.Agreements) != 2 {
 		t.Errorf("the list beside the badge = %d entries, want fay and guy, untouched", len(got.Agreements))
@@ -76,16 +77,18 @@ func TestFriendAgreements_SplitBadgeSeparatesConflictFromSilence(t *testing.T) {
 	if got.Split.State != rating.FriendSplitConsensus {
 		t.Errorf("pile-on badge = %q, want consensus", got.Split.State)
 	}
-	if !approxEq(got.Split.Belief, 7.0/17.0) {
-		t.Errorf("pile-on b = %v, want 7/17 (two full independent voices)", got.Split.Belief)
+	// Two independent voices have R=34/22=17/11, so
+	// b=(17/11)/(17/11+2)=17/39.
+	if !approxEq(got.Split.Belief, 17.0/39.0) {
+		t.Errorf("pile-on b = %v, want 17/39 (two full independent voices)", got.Split.Belief)
 	}
 }
 
 // TestFriendAgreements_DependenceDiscountMakesClonesCountOnce pins the
 // dis() discount end to end: two friends who never disagree across
 // their co-rated history praise like ~one voice, not like two — the
-// b pins are exact (91/311 with the discount vs 7/27 solo vs 7/17 for
-// an independent pair).
+// b pins are exact (221/705 with the discount vs 17/61 solo vs 17/39
+// for an independent pair).
 func TestFriendAgreements_DependenceDiscountMakesClonesCountOnce(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	self := newUser(t, net)
@@ -117,11 +120,14 @@ func TestFriendAgreements_DependenceDiscountMakesClonesCountOnce(t *testing.T) {
 
 	pair := agreementsOn(t, self, target.Note.ID)
 	soloBadge := agreementsOn(t, self, solo.Note.ID)
-	if !approxEq(soloBadge.Split.Belief, 7.0/27.0) {
-		t.Fatalf("solo voice b = %v, want 7/27 (one trusted voice)", soloBadge.Split.Belief)
+	// One discounted voice has R=17/22, so b=17/(17+44)=17/61.
+	if !approxEq(soloBadge.Split.Belief, 17.0/61.0) {
+		t.Fatalf("solo voice b = %v, want 17/61 (one trusted voice)", soloBadge.Split.Belief)
 	}
-	if !approxEq(pair.Split.Belief, 91.0/311.0) {
-		t.Errorf("clone pair b = %v, want 91/311 ~= 0.2926 — like ~one voice (0.2593), not two (7/17 = 0.4118)", pair.Split.Belief)
+	// The clone's second voice has independence weight 2/11, giving
+	// R=(17/22)(1+2/11)=221/242 and b=221/(221+484)=221/705.
+	if !approxEq(pair.Split.Belief, 221.0/705.0) {
+		t.Errorf("clone pair b = %v, want 221/705 ~= 0.3135 — like ~one voice (17/61 ~= 0.2787), not two (17/39 ~= 0.4359)", pair.Split.Belief)
 	}
 }
 

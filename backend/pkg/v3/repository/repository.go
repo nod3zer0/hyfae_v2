@@ -1496,11 +1496,15 @@ type WikiRepository interface {
 	// one, and a stale replay of an older one is ignored (ticket 19
 	// group B).
 	SaveEndorsement(ctx context.Context, e WikiEndorsement) error
-	// EndorsementCounts returns how many distinct labelers currently
-	// endorse vs debunk revision — 0/0 for a revision nobody has labeled.
+	// Endorsement returns one labeler's current verdict and scope on a
+	// revision. ErrNotFound means that labeler has delivered no verdict.
+	Endorsement(ctx context.Context, revisionID, labelerPubkey string) (WikiEndorsement, error)
+	// EndorsementCounts returns how many distinct labelers currently endorse
+	// vs debunk a whole revision (zero scope only) — 0/0 when nobody has.
 	EndorsementCounts(ctx context.Context, revisionID string) (WikiEndorsementCounts, error)
-	// ListEndorsementsByArticle returns one page of current endorsement
-	// verdicts on revisions of the article (authorPubkey, dTag), oldest first —
+	// ListEndorsementsByArticle returns one page of current whole-revision
+	// verdicts (both scope values zero) on revisions of the article
+	// (authorPubkey, dTag), oldest first —
 	// the resolveCurrent read (ADR 0034). Unlike EndorsementCounts it carries
 	// the labeler, because the resolver weighs each endorser in the
 	// viewer's trust graph rather than counting heads. Latest-per-
@@ -1589,9 +1593,13 @@ type WikiEndorsement struct {
 	RevisionID    string `json:"revisionId"`
 	LabelerPubkey string `json:"labelerPubkey"`
 	// Verdict is "endorse" or "debunk".
-	Verdict   string `json:"verdict"`
-	Reason    string `json:"reason"`
-	CreatedAt int64  `json:"createdAt"`
+	Verdict string `json:"verdict"`
+	Reason  string `json:"reason"`
+	// StartLine and EndLine are an inclusive, one-based passage scope.
+	// Both zero denote endorsement of the whole immutable revision.
+	StartLine int `json:"startLine"`
+	EndLine   int `json:"endLine"`
+	CreatedAt int64 `json:"createdAt"`
 }
 
 // WikiEndorsementCounts is the per-revision tally of current verdicts.

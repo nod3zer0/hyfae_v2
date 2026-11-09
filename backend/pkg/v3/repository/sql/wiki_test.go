@@ -2,10 +2,13 @@ package sql_test
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"path/filepath"
 	"testing"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
+	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
 )
 
 func testRevision(id, author, dTag string, createdAt int64, tags ...string) repository.WikiRevision {
@@ -577,6 +580,93 @@ func TestWiki_EndorsementLatestVerdictPerLabelerWins(t *testing.T) {
 	}
 	if counts.Endorse != 1 || counts.Debunk != 1 {
 		t.Fatalf("counts after stale = %+v, want unchanged 1/1", counts)
+	}
+}
+
+func TestWiki_EndorsementScopeSurvivesReopenAndLatestReplacement(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "wiki.db")
+	store, err := sqlstore.NewStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if err := store.Wiki().SaveEndorsement(ctx, repository.WikiEndorsement{
+		RevisionID: "r1", LabelerPubkey: "bob", Verdict: "endorse", CreatedAt: 100,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	passage := repository.WikiEndorsement{
+		RevisionID: "r1", LabelerPubkey: "bob", Verdict: "debunk", Reason: "line two", StartLine: 2, EndLine: 3, CreatedAt: 200,
+	}
+	if err := store.Wiki().SaveEndorsement(ctx, passage); err != nil {
+		t.Fatal(err)
+	}
+	// A stale whole-version replay cannot displace the newer scoped judgment.
+	if err := store.Wiki().SaveEndorsement(ctx, repository.WikiEndorsement{
+		RevisionID: "r1", LabelerPubkey: "bob", Verdict: "endorse", CreatedAt: 150,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	store, err = sqlstore.NewStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	got, err := store.Wiki().Endorsement(ctx, "r1", "bob")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Verdict != "debunk" || got.StartLine != 2 || got.EndLine != 3 || got.CreatedAt != 200 {
+		t.Fatalf("reopened endorsement = %+v, want line 2..3 debunk at t=200", got)
+	}
+	counts, err := store.Wiki().EndorsementCounts(ctx, "r1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if counts.Endorse != 0 || counts.Debunk != 0 {
+		t.Fatalf("passage entered whole-version tally: %+v", counts)
+	}
+}
+
+func TestWiki_EndorsementLegacyRowsMigrateAsWholeVersionWithoutDataLoss(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "legacy.db")
+	legacy, err := sql.Open("sqlite3", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = legacy.Exec(`CREATE TABLE wiki_endorsements (
+		revision_id TEXT NOT NULL,
+		labeler_pubkey TEXT NOT NULL,
+		verdict TEXT NOT NULL CHECK(verdict IN ('endorse', 'debunk')),
+		reason TEXT NOT NULL DEFAULT '',
+		created_at INTEGER NOT NULL,
+		PRIMARY KEY (revision_id, labeler_pubkey)
+	);
+	INSERT INTO wiki_endorsements (revision_id, labeler_pubkey, verdict, reason, created_at)
+	VALUES ('legacy-revision', 'legacy-labeler', 'endorse', 'keep this reason', 123);`)
+	if err != nil {
+		legacy.Close()
+		t.Fatal(err)
+	}
+	if err := legacy.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	store, err := sqlstore.NewStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	got, err := store.Wiki().Endorsement(context.Background(), "legacy-revision", "legacy-labeler")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Verdict != "endorse" || got.Reason != "keep this reason" || got.CreatedAt != 123 || got.StartLine != 0 || got.EndLine != 0 {
+		t.Fatalf("migrated legacy endorsement = %+v, want original row with zero scope", got)
 	}
 }
 

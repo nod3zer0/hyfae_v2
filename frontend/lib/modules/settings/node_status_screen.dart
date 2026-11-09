@@ -4,6 +4,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/providers/relay_list_provider.dart';
 import '../../shared/providers/coverage_provider.dart';
+import '../../shared/widgets/copyable_error_text.dart';
 
 class NodeStatusScreen extends ConsumerWidget {
   const NodeStatusScreen({super.key});
@@ -85,7 +86,9 @@ class _ActiveRelayListState extends ConsumerState<_ActiveRelayList> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(l10n.nodeStatusMutateFailed(actionLabel(l10n), '$e')),
+          content: CopyableErrorText(
+            l10n.nodeStatusMutateFailed(actionLabel(l10n), '$e'),
+          ),
         ),
       );
     }

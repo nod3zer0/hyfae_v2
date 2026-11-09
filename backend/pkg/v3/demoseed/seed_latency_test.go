@@ -14,7 +14,7 @@ import (
 
 // seedTimeBudget is the hard ceiling. The measured figure on a dev
 // machine is a small number of seconds; the ceiling is set at half a
-// minute so a loaded CI runner with eight engines booting sequentially
+// minute so a loaded CI runner with fifteen engines booting sequentially
 // does not flake — the failure this test exists to catch is an order of
 // magnitude (a sleep-based drain, a per-act engine rebuild), not a few
 // slow seconds.
@@ -25,7 +25,7 @@ func TestSeedFinishesInInteractiveTime(t *testing.T) {
 	res := seedInto(t)
 	elapsed := time.Since(start)
 
-	t.Logf("full 8-persona seed finished in %s (budget %s; %d feed rows, %d notifications)",
+	t.Logf("full 15-persona seed finished in %s (budget %s; %d feed rows, %d notifications)",
 		elapsed, seedTimeBudget, res.Counters["feedRows"], res.Counters["notifications"])
 
 	if elapsed > seedTimeBudget {

@@ -160,7 +160,14 @@ void main() {
       // gets the mock plus its banner; an engine that loaded and refused to
       // BOOT gets a screen and NO banner, because the banner's sentence
       // ("native library failed to load") is a different, wrong story.
-      final MockHyfaeEngine engine = MockHyfaeEngine();
+      int whoamiRequests = 0;
+      final MockHyfaeEngine engine = MockHyfaeEngine(
+        onSend: (request) {
+          if (request.module == 'identity' && request.operation == 'whoami') {
+            whoamiRequests++;
+          }
+        },
+      );
       await engine.initialize();
       addTearDown(engine.shutdown);
 
@@ -174,13 +181,15 @@ void main() {
           ),
         ),
       );
-      // Bounded pump, not pumpAndSettle: the identity request the blocked tree
-      // still fires is answered with an ack the provider reads as pending, and
-      // a spinner that never resolves turns settle into a timeout with no
-      // assertion in it (design-doctrine ledger).
+      await tester.pump();
       await tester.pump();
 
       expect(find.text(l10n.engineFailedTitle), findsOneWidget);
+      expect(
+        whoamiRequests,
+        0,
+        reason: 'a failed real engine must never serve mock identity traffic',
+      );
       expect(find.text(l10n.mockEngineBanner), findsNothing);
       expect(find.byIcon(Icons.dynamic_feed_outlined), findsNothing);
     },
