@@ -50,6 +50,18 @@ blended, ADR 0009), moderation vote machinery (`moderation.go:136-168`:
 sections `sec:trust-calculation` / `sec:multi-dimensional-system` in
 `diplomka/Fithesis4-diplomka/fi-pdflatex.tex`.
 
+## Correction: neutral quality means abstention (2026-11-09)
+
+The earlier interpretation `r += quality`, `w += 1-quality` made a neutral `0.5` carry a complete unit of balanced certainty and reduce uncertainty. The user reproduced and rejected this result. Direction is now converted separately from certainty:
+
+- `q > 0.5`: `r = (2q − 1)·mass`, `w = 0`;
+- `q < 0.5`: `r = 0`, `w = (1 − 2q)·mass`;
+- `q = 0.5`: `r = w = 0` and uncertainty is unchanged.
+
+Each rated row carries that conversion, so opposed strong judgments do not erase each other through a pooled mean. Binary moderation votes and other explicitly provided Dirichlet masses keep their supplied meaning. Endorser-prediction matching retains its separate Bernoulli-trial mass and is not interpreted as a quality-direction judgment. `OverrideMass` scales confidence; it no longer implies two-sided evidence for intermediate judgments. The unused `FromQualitySummary` path and its old aggregate-only assertions are removed, rather than maintained as a second convention.
+
+Focused verification: `GOFLAGS=-tags=sqlite_fts5 go test ./pkg/v3/wot ./pkg/v3/modules/rating -count=1` passed. This correction changes confidence and propagation weights but not base rate, decay, subjective-logic discounting, or the prohibition on fusing first-person agreement. Downstream seeds are updated to require directional shares only; neutral hints are not treated as reputation.
+
 ## Decisions (user, grilling 2026-10-25)
 
 1. **Scope (c): build it.** Uncertainty dimension, discounting

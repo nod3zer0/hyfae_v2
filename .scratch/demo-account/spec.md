@@ -67,6 +67,12 @@ The constant buys zero-friction re-entry at zero custody cost.
 - Trust shares are timer-debounced; the seeder waits on store-row
   counters, never on sleeps.
 
+## Richer social and collaborative scenario (2026-11-09)
+
+The scripted scenario now contains 15 named people and 40 additional ordinary social posts alongside the original moderation/trust story. Feed reading returns 52 posts. Everyday content includes meals, pets, music, weather, bikes, travel, work, crafts, and home life rather than making every card a contested factual claim. It also includes ordinary comments and reposts.
+
+Two existing articles now carry collaborative histories across ten editors, including competing signed forks, mainline synthesis revisions, merge proposals, reasoned whole-version endorsements, and 15 ordinary comments rooted at immutable revision events. These are generated through real operations and signed events, not UI-only fixture objects. When `q = 0.5`, the seed is an abstention: it does not produce a trust-share row merely to satisfy the old balanced-evidence fan-in count.
+
 ## Tickets
 
 - `issues/01-demoseed-package.md` — the runner.
