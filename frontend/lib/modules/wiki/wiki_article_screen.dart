@@ -10,6 +10,7 @@ import '../../shared/engine_provider.dart';
 import '../../shared/models/wiki_version.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/avatar_widget.dart';
+import '../../shared/widgets/copyable_error_text.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../../src/core/identity/identity_provider.dart';
 import '../../shared/utils/wiki_link_opener.dart';
@@ -17,6 +18,7 @@ import '../../shared/utils/wikilink_parser.dart';
 import 'revision_context_provider.dart';
 import 'wiki_anchors.dart';
 import 'wiki_backlinks_panel.dart';
+import 'wiki_collaboration_provider.dart';
 import 'wiki_diff_screen.dart';
 import 'wiki_edit_screen.dart';
 import 'wiki_graph_screen.dart';
@@ -26,10 +28,12 @@ import 'wiki_providers.dart';
 import 'wiki_revision_screen.dart';
 import 'wiki_tag_feed_screen.dart';
 import 'widgets/anchored_notes_sheet.dart';
-import 'widgets/attach_context_sheet.dart';
 import 'widgets/wiki_alternate_versions_sheet.dart';
+import 'widgets/wiki_debate_view.dart';
 import 'widgets/wiki_highlighted_prose.dart';
 import 'widgets/wiki_label_badges.dart';
+import 'widgets/wiki_line_authors_view.dart';
+import 'widgets/wiki_revision_endorsement_actions.dart';
 import 'widgets/wiki_link_preview.dart';
 
 /// The article reader (ui-rework ticket 04). An article is
@@ -63,24 +67,19 @@ class WikiArticleScreen extends ConsumerWidget {
         ? const <AnchoredNote>[]
         : reAnchorNotes(contextState.notes, selected.content);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(article.dTag, style: HyfaeText.title),
-        actions: <Widget>[
-          IconButton(
-            tooltip: l10n.wikiAttachContextOrLabelTooltip,
-            onPressed: selected == null
-                ? null
-                : () {
-                    AttachContextSheet.show(
-                      context,
-                      article: article,
-                      revisionId: selected.id,
-                      authorNickname: selected.authorNickname,
-                    );
-                  },
-            icon: const Icon(Icons.add_comment_outlined),
+    return DefaultTabController(
+      length: 3,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(article.dTag, style: HyfaeText.title),
+          bottom: TabBar(
+            tabs: <Widget>[
+              Tab(text: l10n.wikiArticleTab),
+              Tab(text: l10n.wikiDebateTab),
+              Tab(text: l10n.wikiLineAuthorsTab),
+            ],
           ),
+          actions: <Widget>[
           IconButton(
             tooltip: l10n.wikiRevisionHistoryTooltip,
             onPressed: () {
@@ -122,7 +121,7 @@ class WikiArticleScreen extends ConsumerWidget {
                 if (!context.mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
-                    content: Text(l10n.wikiSaveFailed('$e')),
+                    content: CopyableErrorText(l10n.wikiSaveFailed('$e')),
                     backgroundColor: HyfaeColors.red,
                   ),
                 );
@@ -200,13 +199,7 @@ class WikiArticleScreen extends ConsumerWidget {
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: HyfaeTokens.space3),
-                    Text(
-                      '${articleState.error}',
-                      style: HyfaeText.caption.copyWith(
-                        color: HyfaeTokens.textSecondary,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
+                    CopyableErrorText('${articleState.error}'),
                     const SizedBox(height: HyfaeTokens.space4),
                     OutlinedButton.icon(
                       onPressed: () => ref
@@ -219,11 +212,14 @@ class WikiArticleScreen extends ConsumerWidget {
                 ),
               ),
             )
-          : SingleChildScrollView(
-              padding: const EdgeInsets.all(HyfaeTokens.space4),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
+          : TabBarView(
+              children: <Widget>[
+                SingleChildScrollView(
+                  primary: false,
+                  padding: const EdgeInsets.all(HyfaeTokens.space4),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
                   // Header: title, version picker, author/revision meta.
                   Text(
                     selected?.title.isNotEmpty == true
@@ -282,9 +278,24 @@ class WikiArticleScreen extends ConsumerWidget {
                     SizedBox(height: HyfaeTokens.space3),
                   ],
 
-                  // Stats row + version picker + rating entry.
                   _ArticleStatsRow(article: article, selected: selected),
                   SizedBox(height: HyfaeTokens.space2),
+                  if (selected != null) ...<Widget>[
+                    WikiRevisionEndorsementActions(
+                      revision: selected,
+                      onImprove: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => WikiEditScreen(
+                            article: article,
+                            initialTitle: selected.title,
+                            initialContent: selected.content,
+                            initialTags: selected.tags,
+                          ),
+                        ),
+                      ),
+                    ),
+                    SizedBox(height: HyfaeTokens.space2),
+                  ],
 
                   // The changed-since-last-read badge (fact-checks
                   // ticket 09): the resolved revision differs from
@@ -320,10 +331,8 @@ class WikiArticleScreen extends ConsumerWidget {
                     // what this viewer sees).
                     WikiLabelBadges(revisionId: selected.id),
                     SizedBox(height: HyfaeTokens.space3),
-                    // The reading surface: prose with disputed spans
-                    // highlighted, stale notes parked below. Selectable
-                    // so a span can be picked for the attach sheet
-                    // (ticket 09's selection flow).
+                    // Existing anchored notes remain visible; a selected
+                    // passage can be endorsed at its exact line scope.
                     _SelectableProse(
                       article: article,
                       revision: selected,
@@ -334,19 +343,46 @@ class WikiArticleScreen extends ConsumerWidget {
                   ],
                 ],
               ),
+                ),
+                selected == null
+                    ? _RevisionUnavailableTab(
+                        message: l10n.wikiSelectRevisionForDebate,
+                      )
+                    : WikiDebateView(revisionId: selected.id),
+                selected == null
+                    ? _RevisionUnavailableTab(
+                        message: l10n.wikiSelectRevisionForBlame,
+                      )
+                    : WikiLineAuthorsView(
+                        revision: selected,
+                        availableRevisions: articleState.revisions,
+                      ),
+              ],
             ),
+      ),
     );
   }
 }
 
-/// Stats row (the sketch's agreedment/forks/saved-by strip) + the
-/// subjective-view version picker + this node's endorse/debunk verdict on
-/// the rendered revision.
-///
-/// The rating entry is NOT the post compass: rating.rate roots at notes
-/// only, and a wiki revision is not a note. The wiki domain's own verdict
-/// op is wiki.endorse (endorse/debunk, kind 8820) — already registered,
-/// wired here through the article state's verdict path.
+class _RevisionUnavailableTab extends StatelessWidget {
+  const _RevisionUnavailableTab({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(HyfaeTokens.space4),
+        child: Text(message, style: HyfaeText.body, textAlign: TextAlign.center),
+      ),
+    );
+  }
+}
+
+/// Aggregate verdict counts and the subjective-view version picker.
+/// Reader actions live separately so their immutable revision or passage
+/// scope is explicit before anything is published.
 class _ArticleStatsRow extends ConsumerWidget {
   const _ArticleStatsRow({required this.article, required this.selected});
 
@@ -434,7 +470,6 @@ class _ArticleStatsRow extends ConsumerWidget {
                 ),
               ),
               const Spacer(),
-              _VerdictButtons(article: article, revisionId: selected?.id),
             ],
           ),
           SizedBox(height: HyfaeTokens.space2),
@@ -502,7 +537,7 @@ class _ArticleStatsRow extends ConsumerWidget {
           if (context.mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                content: Text(l10n.wikiSwitchVersionFailed('$e')),
+                content: CopyableErrorText(l10n.wikiSwitchVersionFailed('$e')),
                 backgroundColor: HyfaeColors.red,
               ),
             );
@@ -581,15 +616,11 @@ class _ArticleStatsRow extends ConsumerWidget {
   }
 }
 
-/// The selectable reading surface (ticket 09's selection flow): the
-/// highlighted prose wrapped in a SelectionArea whose context menu
-/// carries an "attach context" button alongside copy. A SelectionArea
-/// reports only the selected string, not offsets — the anchor's span
-/// is recovered by matching the selection back into the revision's
-/// markdown ([findSelectionRange]), tolerant of the markup runs the
-/// renderer strips (`==` wrappers, emphasis) but honest about the rest:
-/// a selection that cannot be matched anchors nothing rather than
-/// creating a note that parks stale on arrival.
+/// Existing anchored notes still render as highlights, while selection
+/// actions endorse an exact line passage or open the existing Improve editor.
+/// SelectionArea reports plain text rather than offsets, so the original
+/// markdown range is recovered with [findSelectionRange] before any scoped
+/// endorsement is offered.
 ///
 /// Tapping a highlighted span (no selection active) opens the notes
 /// anchored there instead.
@@ -611,38 +642,38 @@ class _SelectableProse extends ConsumerStatefulWidget {
 class _SelectableProseState extends ConsumerState<_SelectableProse> {
   String? _selection;
 
-  void _openAttachSheet([WikiAnchor? preAnchor]) {
-    AttachContextSheet.show(
-      context,
-      article: widget.article,
-      revisionId: widget.revision.id,
-      authorNickname: widget.revision.authorNickname,
-      preAnchor: preAnchor,
-    );
-  }
-
-  /// The "attach context" toolbar button: resolve the selection into a
-  /// markdown span and open the sheet pre-anchored. An unmatchable
-  /// selection still opens the sheet, un-anchored — attaching context
-  /// to the revision is better than failing the reader's intent, and
-  /// the note simply rides as a root-level comment.
-  void _handleAttach(SelectableRegionState region) {
+  void _handleEndorseSelection(SelectableRegionState region) {
     final String? selection = _selection;
     region.clearSelection();
-    if (selection == null || selection.trim().isEmpty) {
-      _openAttachSheet();
+    final TextRange? range = selection == null
+        ? null
+        : findSelectionRange(selection, widget.revision.content);
+    final (int, int)? lineRange = range == null
+        ? null
+        : wikiSelectionLineRange(
+            widget.revision.content,
+            range.start,
+            range.end,
+          );
+    if (selection == null || lineRange == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: CopyableErrorText(
+            AppLocalizations.of(context).wikiSelectionUnavailable,
+          ),
+        ),
+      );
       return;
     }
-    final TextRange? range = findSelectionRange(
-      selection,
-      widget.revision.content,
-    );
-    if (range == null) {
-      _openAttachSheet();
-      return;
-    }
-    _openAttachSheet(
-      buildAnchor(widget.revision.content, range.start, range.end),
+    unawaited(
+      showWikiPassageEndorsement(
+        context,
+        ref,
+        revision: widget.revision,
+        selectedText: selection,
+        startLine: lineRange.$1,
+        endLine: lineRange.$2,
+      ),
     );
   }
 
@@ -653,8 +684,7 @@ class _SelectableProseState extends ConsumerState<_SelectableProse> {
   /// chains the merge request into their inbox); a plain new revision
   /// of the local user's own. The selection is a focus convenience
   /// only — nothing is derived from it, and an unmatchable selection
-  /// still opens the editor (the honest degrade, same policy as
-  /// _handleAttach).
+  /// still opens the editor without inventing a passage range.
   Future<void> _handleSuggestFix(SelectableRegionState region) async {
     final String? selection = _selection;
     region.clearSelection();
@@ -827,7 +857,7 @@ class _SelectableProseState extends ConsumerState<_SelectableProse> {
       },
       contextMenuBuilder:
           (BuildContext context, SelectableRegionState selectableRegionState) {
-            final bool canAttach =
+            final bool hasSelection =
                 _selection != null && _selection!.trim().isNotEmpty;
             return AdaptiveTextSelectionToolbar.buttonItems(
               anchors: selectableRegionState.contextMenuAnchors,
@@ -836,11 +866,11 @@ class _SelectableProseState extends ConsumerState<_SelectableProse> {
                 ContextMenuButtonItem(
                   label: AppLocalizations.of(
                     context,
-                  ).wikiSelectionMenuAttachContext,
-                  onPressed: canAttach
+                  ).wikiSelectionMenuEndorse,
+                  onPressed: hasSelection
                       ? () {
                           ContextMenuController.removeAny();
-                          _handleAttach(selectableRegionState);
+                          _handleEndorseSelection(selectableRegionState);
                         }
                       : null,
                 ),
@@ -848,7 +878,7 @@ class _SelectableProseState extends ConsumerState<_SelectableProse> {
                   label: AppLocalizations.of(
                     context,
                   ).wikiSelectionMenuSuggestFix,
-                  onPressed: canAttach
+                  onPressed: hasSelection
                       ? () {
                           ContextMenuController.removeAny();
                           _handleSuggestFix(selectableRegionState);
@@ -878,126 +908,6 @@ class _SelectableProseState extends ConsumerState<_SelectableProse> {
           if (notes.isEmpty) return;
           AnchoredNotesSheet.show(context, notes: notes);
         },
-      ),
-    );
-  }
-}
-
-/// The endorse/debunk verdict buttons — the wiki domain's rating entry
-/// (rating.rate roots at notes only; wiki.endorse is the revision-rooted
-/// verdict, ticket 19 group B). Compass behavior untouched: this is not
-/// the two-axis post compass.
-class _VerdictButtons extends ConsumerWidget {
-  const _VerdictButtons({required this.article, required this.revisionId});
-
-  final WikiArticleRef article;
-  final String? revisionId;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    if (revisionId == null) return const SizedBox.shrink();
-    final AppLocalizations l10n = AppLocalizations.of(context);
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        _VerdictButton(
-          label: l10n.wikiVerdictEndorse,
-          color: HyfaeTokens.accent,
-          dim: HyfaeTokens.accentGlow,
-          icon: Icons.thumb_up_outlined,
-          onPressed: () => _submit(context, ref, 'endorse'),
-        ),
-        SizedBox(width: HyfaeTokens.space2),
-        _VerdictButton(
-          label: l10n.wikiVerdictDebunk,
-          color: HyfaeTokens.red,
-          dim: HyfaeTokens.redDim,
-          icon: Icons.thumb_down_outlined,
-          onPressed: () => _submit(context, ref, 'debunk'),
-        ),
-      ],
-    );
-  }
-
-  Future<void> _submit(
-    BuildContext context,
-    WidgetRef ref,
-    String verdict,
-  ) async {
-    final AppLocalizations l10n = AppLocalizations.of(context);
-    try {
-      await EngineHelper.sendCommand(
-        engine: ref.read(engineProvider),
-        module: BackendEndpoints.wikiModule,
-        operation: BackendEndpoints.wikiEndorse,
-        payload: <String, Object?>{
-          'revisionId': revisionId,
-          'verdict': verdict,
-          'reason': '',
-        },
-      );
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              verdict == 'endorse'
-                  ? l10n.wikiRevisionEndorsed
-                  : l10n.wikiRevisionDebunked,
-            ),
-            duration: const Duration(seconds: 2),
-          ),
-        );
-      }
-    } on Exception catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(l10n.wikiVerdictFailed('$e')),
-            backgroundColor: HyfaeColors.red,
-          ),
-        );
-      }
-    }
-  }
-}
-
-class _VerdictButton extends StatelessWidget {
-  const _VerdictButton({
-    required this.label,
-    required this.color,
-    required this.dim,
-    required this.icon,
-    required this.onPressed,
-  });
-
-  final String label;
-  final Color color;
-  final Color dim;
-  final IconData icon;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onPressed,
-      borderRadius: BorderRadius.circular(HyfaeTokens.radiusSm),
-      child: Container(
-        padding: const EdgeInsets.symmetric(
-          horizontal: HyfaeTokens.space2,
-          vertical: HyfaeTokens.space1,
-        ),
-        decoration: BoxDecoration(
-          color: dim,
-          borderRadius: BorderRadius.circular(HyfaeTokens.radiusSm),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Icon(icon, size: 14, color: color),
-            SizedBox(width: HyfaeTokens.space1),
-            Text(label, style: HyfaeText.label.copyWith(color: color)),
-          ],
-        ),
       ),
     );
   }
@@ -1234,7 +1144,7 @@ class _WikiMuteSheet extends ConsumerWidget {
         final AppLocalizations l10n = AppLocalizations.of(context);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(l10n.wikiMuteFailed('$e')),
+            content: CopyableErrorText(l10n.wikiMuteFailed('$e')),
             backgroundColor: HyfaeColors.red,
           ),
         );
@@ -1264,11 +1174,7 @@ class WikiDTagSearchScreen extends ConsumerWidget {
           child: CircularProgressIndicator(color: HyfaeColors.accent),
         ),
         error: (Object e, StackTrace _) => Center(
-          child: Text(
-            l10n.wikiTagSearchFailed('$e'),
-            style: const TextStyle(color: HyfaeColors.textMuted),
-            textAlign: TextAlign.center,
-          ),
+          child: CopyableErrorText(l10n.wikiTagSearchFailed('$e')),
         ),
         data: (List<WikiArticleSummary> articles) => articles.isEmpty
             ? Center(

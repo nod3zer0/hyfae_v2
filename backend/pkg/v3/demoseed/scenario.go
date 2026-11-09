@@ -955,9 +955,9 @@ func socialAndCollaborativeActs() []Act {
 // and no longer depends on a friend or follow audience; the demo's trust
 // threshold still decides which testimony the peer matrix honors.
 func expectShareSenders(cast map[string]*persona) []string {
-	// Dee's stated neutral quality is not directional reputation, so it
-	// neither creates a trust vector to share nor lowers uncertainty.
-	names := []string{"art", "fay", "cay"}
+	// Cato's only current direct rating is neutral, so his self vector is empty.
+	// Bea, art, dee and fay supply the directional testimony expected here.
+	names := []string{"art", "bee", "dee", "fay"}
 	out := make([]string, 0, len(names))
 	for _, n := range names {
 		if p := cast[n]; p != nil {

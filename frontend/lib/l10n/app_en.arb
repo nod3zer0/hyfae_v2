@@ -3497,10 +3497,58 @@
   "@filterLanguagesAdd": {
     "description": "Button adding the typed language code to the understood list. Deliberately lowercase in the current design; keep the casing the source uses."
   },
-  "wikiAttachContextOrLabelTooltip": "Attach context or label",
-  "@wikiAttachContextOrLabelTooltip": {
-    "description": "Tooltip of the article-screen app-bar button that opens the attach-context/label sheet."
-  },
+  "wikiArticleTab": "Article",
+  "wikiDebateTab": "Debate",
+  "wikiLineAuthorsTab": "Line authors",
+  "wikiSelectRevisionForDebate": "Select a revision to read its debate.",
+  "wikiSelectRevisionForBlame": "Select a revision to inspect its line authors.",
+  "wikiDebateForRevision": "Ordinary comments and replies rooted at revision {revisionId}",
+  "@wikiDebateForRevision": {"placeholders": {"revisionId": {"type": "String"}}},
+  "wikiUnknownAuthor": "Unknown author",
+  "wikiCommentPosted": "Comment posted",
+  "wikiCommentPostFailed": "Comment was not posted: {error}",
+  "@wikiCommentPostFailed": {"placeholders": {"error": {"type": "String"}}},
+  "wikiDebateLoadFailed": "Could not load this revision's debate: {error}",
+  "@wikiDebateLoadFailed": {"placeholders": {"error": {"type": "String"}}},
+  "wikiDebateEmpty": "No comments on this revision yet. Start the debate with a top-level comment.",
+  "wikiReplyingTo": "Replying to comment {commentId}",
+  "@wikiReplyingTo": {"placeholders": {"commentId": {"type": "String"}}},
+  "wikiCancelReply": "Cancel reply",
+  "wikiDebateComposerHint": "Comment on this immutable revision…",
+  "wikiReplyComposerHint": "Write a reply…",
+  "wikiBlameForRevision": "Content and origin for every line in revision {revisionId}",
+  "@wikiBlameForRevision": {"placeholders": {"revisionId": {"type": "String"}}},
+  "wikiBlameLoadFailed": "Could not load line authors: {error}",
+  "@wikiBlameLoadFailed": {"placeholders": {"error": {"type": "String"}}},
+  "wikiBlamePartialHistory": "Local history is incomplete. Some lines may have an earlier origin that this node cannot resolve, so this is not complete attribution.",
+  "wikiBlameEmpty": "The backend returned no line attribution for this revision.",
+  "wikiBlameUnknownOrigin": "Origin unknown from the locally available history.",
+  "wikiBlameAttribution": "{author} introduced this line in revision {revisionId}",
+  "@wikiBlameAttribution": {"placeholders": {"author": {"type": "String"}, "revisionId": {"type": "String"}}},
+  "wikiBlameCompareOrigin": "Compare with current",
+  "wikiBlameOriginNotHeld": "The origin revision is not available locally for comparison.",
+  "wikiBlameCurrentOrigin": "This line originated in the displayed revision.",
+  "wikiBlameOriginLabel": "Origin revision {revisionId}",
+  "@wikiBlameOriginLabel": {"placeholders": {"revisionId": {"type": "String"}}},
+  "wikiBlameCurrentLabel": "Displayed revision {revisionId}",
+  "@wikiBlameCurrentLabel": {"placeholders": {"revisionId": {"type": "String"}}},
+  "wikiExactRevisionApproval": "Approval applies only to this immutable revision",
+  "wikiEndorseWholeRevision": "Endorse this revision",
+  "wikiImproveRevision": "Improve",
+  "wikiOwnVerdictLoading": "Loading your recorded verdict…",
+  "wikiOwnVerdictLoadFailed": "Could not load your recorded verdict: {error}",
+  "@wikiOwnVerdictLoadFailed": {"placeholders": {"error": {"type": "String"}}},
+  "wikiOwnVerdictNone": "You have no recorded verdict on this immutable revision. Doing nothing records nothing.",
+  "wikiOwnWholeVerdict": "Your recorded whole-revision verdict: {verdict}",
+  "@wikiOwnWholeVerdict": {"placeholders": {"verdict": {"type": "String"}}},
+  "wikiOwnRangeVerdict": "Your recorded verdict on lines {startLine}–{endLine}: {verdict}",
+  "@wikiOwnRangeVerdict": {"placeholders": {"verdict": {"type": "String"}, "startLine": {"type": "int"}, "endLine": {"type": "int"}}},
+  "wikiEndorseSelectedPassage": "Endorse this exact passage?",
+  "wikiEndorseLineScope": "Inclusive lines {startLine}–{endLine} in the immutable revision below",
+  "@wikiEndorseLineScope": {"placeholders": {"startLine": {"type": "int"}, "endLine": {"type": "int"}}},
+  "wikiConfirmPassageEndorsement": "Endorse selected lines",
+  "wikiPassageEndorsed": "Passage endorsement submitted",
+  "wikiSelectionUnavailable": "The selected text could not be mapped to lines in this immutable revision. No endorsement was sent.",
   "wikiRevisionHistoryTooltip": "Revision history",
   "@wikiRevisionHistoryTooltip": {
     "description": "Tooltip of the article-screen app-bar button that opens the revision DAG inspector."
@@ -3614,11 +3662,8 @@
   "@wikiYourCurrentVersion": {
     "description": "Label of the primary side in the diff opened by the alternate-versions sheet's Compare action."
   },
-  "wikiSelectionMenuAttachContext": "attach context",
-  "@wikiSelectionMenuAttachContext": {
-    "description": "Label of the text-selection context-menu button that opens the attach-context sheet for the selected span."
-  },
-  "wikiSelectionMenuSuggestFix": "suggest a fix",
+  "wikiSelectionMenuEndorse": "endorse selected lines",
+  "wikiSelectionMenuSuggestFix": "Improve",
   "@wikiSelectionMenuSuggestFix": {
     "description": "Label of the text-selection context-menu button that opens the wiki editor on the selected passage: a fork with a merge proposal for someone else's article, a new revision for the reader's own."
   },
@@ -3628,9 +3673,9 @@
   },
   "wikiVerdictDebunk": "debunk",
   "@wikiVerdictDebunk": {
-    "description": "Label of the debunk verdict button on the article stats row."
+    "description": "Readable label for a legacy remote debunk verdict returned by viewerEndorsement; no reader action publishes debunk."
   },
-  "wikiRevisionEndorsed": "revision endorse",
+  "wikiRevisionEndorsed": "Revision endorsement submitted",
   "@wikiRevisionEndorsed": {
     "description": "Snack-bar confirmation after submitting an endorse verdict on a revision."
   },
@@ -4146,105 +4191,6 @@
         "type": "int"
       }
     }
-  },
-  "wikiContextNoteAttached": "Context note attached",
-  "@wikiContextNoteAttached": {
-    "description": "Snack-bar confirmation after posting a context note anchored to a revision."
-  },
-  "wikiNoteNotAttached": "Note not attached: {error}",
-  "@wikiNoteNotAttached": {
-    "description": "Snack-bar shown when posting a context note failed.",
-    "placeholders": {
-      "error": {
-        "type": "String"
-      }
-    }
-  },
-  "wikiLabelAttached": "Label attached",
-  "@wikiLabelAttached": {
-    "description": "Snack-bar confirmation after attaching a label to a revision."
-  },
-  "wikiLabelNotAttached": "Label not attached: {error}",
-  "@wikiLabelNotAttached": {
-    "description": "Snack-bar shown when attaching a label failed.",
-    "placeholders": {
-      "error": {
-        "type": "String"
-      }
-    }
-  },
-  "wikiAttachToRevision": "Attach to {author}''s revision",
-  "@wikiAttachToRevision": {
-    "description": "Title of the attach-context sheet, naming the revision's author. The doubled apostrophe is ICU escaping for a literal single quote.",
-    "placeholders": {
-      "author": {
-        "type": "String"
-      }
-    }
-  },
-  "wikiAnchoredToSpan": "anchored to span",
-  "@wikiAnchoredToSpan": {
-    "description": "Caption above the quoted span the context note will anchor to."
-  },
-  "wikiContextNoteLabel": "Context note",
-  "@wikiContextNoteLabel": {
-    "description": "Section label of the context-note half of the attach sheet."
-  },
-  "wikiContextNoteHint": "What context does this text need?",
-  "@wikiContextNoteHint": {
-    "description": "Hint of the context-note input in the attach sheet."
-  },
-  "wikiAttachContextNote": "Attach context note",
-  "@wikiAttachContextNote": {
-    "description": "Submit-button label of the context-note half of the attach sheet."
-  },
-  "wikiLabelThisRevision": "Label this revision",
-  "@wikiLabelThisRevision": {
-    "description": "Section label of the label half of the attach sheet."
-  },
-  "wikiCustomValueHint": "Custom value (optional, open vocabulary)",
-  "@wikiCustomValueHint": {
-    "description": "Hint of the optional custom label-value input in the attach sheet."
-  },
-  "wikiAttachLabel": "Attach label",
-  "@wikiAttachLabel": {
-    "description": "Submit-button label of the label half of the attach sheet."
-  },
-  "wikiLabelGroupNotes": "Notes",
-  "@wikiLabelGroupNotes": {
-    "description": "Group header of the annotation label options in the attach sheet."
-  },
-  "wikiLabelGroupWarnings": "Warnings",
-  "@wikiLabelGroupWarnings": {
-    "description": "Group header of the warning label options in the attach sheet."
-  },
-  "wikiLabelGroupPositive": "Positive",
-  "@wikiLabelGroupPositive": {
-    "description": "Group header of the positive label options in the attach sheet."
-  },
-  "wikiLabelMissingSource": "Missing source",
-  "@wikiLabelMissingSource": {
-    "description": "Annotation label option: the claim lacks a source."
-  },
-  "wikiLabelOutdated": "Outdated",
-  "@wikiLabelOutdated": {
-    "description": "Annotation label option: the content is outdated."
-  },
-  "wikiLabelNeedsCitation": "Needs citation",
-  "@wikiLabelNeedsCitation": {
-    "description": "Annotation label option: a citation is needed."
-  },
-  "wikiLabelMisinformation": "Misinformation",
-  "@wikiLabelMisinformation": {
-    "description": "Warning label option: the content is misinformation."
-  },
-  "wikiLabelWellSourced": "Well sourced",
-  "@wikiLabelWellSourced": {
-    "description": "Positive label option: the content is well sourced."
-  },
-  "wikiLabelGoodFaith": "Good faith",
-  "@wikiLabelGoodFaith": {
-    "description": "Positive label option: the author argues in good faith."
   },
   "composerLanguageLabel": "Language",
   "@composerLanguageLabel": {

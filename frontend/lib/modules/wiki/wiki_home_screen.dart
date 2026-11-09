@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../../shared/theme/app_theme.dart';
+import '../../shared/widgets/copyable_error_text.dart';
 import 'wiki_article_screen.dart';
 import 'wiki_edit_screen.dart';
 import 'wiki_providers.dart';
@@ -132,11 +133,8 @@ class _DiscoverTab extends ConsumerWidget {
                 )
               : discover.error != null && discover.articles.isEmpty
                   ? Center(
-                      child: Text(
+                      child: CopyableErrorText(
                         l10n.wikiLoadFailed('${discover.error}'),
-                        style: const TextStyle(
-                            color: HyfaeColors.textMuted, fontSize: 12),
-                        textAlign: TextAlign.center,
                       ),
                     )
                   : discover.articles.isEmpty
@@ -202,11 +200,7 @@ class _LibraryTab extends ConsumerWidget {
     }
     if (library.error != null && entries.isEmpty) {
       return Center(
-        child: Text(
-          l10n.wikiLoadFailed('${library.error}'),
-          style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 12),
-          textAlign: TextAlign.center,
-        ),
+        child: CopyableErrorText(l10n.wikiLoadFailed('${library.error}')),
       );
     }
     if (entries.isEmpty) {

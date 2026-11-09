@@ -87,8 +87,8 @@ func TestSeededStoreReopensWithTrustFanIn(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Seed: %v", err)
 	}
-	if res.Counters["peerShareSenders"] != 3 {
-		t.Fatalf("peerShareSenders = %d, want art, fay and cay's directional reports; dee's neutral rating carries no share, and demo's self-echo is ignored", res.Counters["peerShareSenders"])
+	if res.Counters["peerShareSenders"] != 4 {
+		t.Fatalf("peerShareSenders = %d, want art, bee, dee and fay's directional reports; cato's neutral vector is empty, and demo's self-echo is ignored", res.Counters["peerShareSenders"])
 	}
 
 	// The clock contract: the app process must find production values

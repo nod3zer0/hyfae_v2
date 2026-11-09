@@ -6,6 +6,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../../shared/engine_provider.dart';
 import '../../shared/providers/backfill_status_provider.dart';
 import '../../shared/theme/app_theme.dart';
+import '../../shared/widgets/copyable_error_text.dart';
 import '../../shared/widgets/network_ask_consent.dart';
 import '../../src/core/ffi/hyfae_engine.dart';
 import '../../src/core/identity/identity_provider.dart';
@@ -84,10 +85,8 @@ class WikiRevisionScreen extends ConsumerWidget {
             )
           : dag.error != null
           ? Center(
-              child: Text(
+              child: CopyableErrorText(
                 l10n.wikiDagLoadFailed('${dag.error}'),
-                style: const TextStyle(color: HyfaeColors.textMuted),
-                textAlign: TextAlign.center,
               ),
             )
           : dag.nodes.isEmpty
@@ -327,7 +326,7 @@ Future<void> _showNodeActions(
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text(l10n.wikiSwitchVersionFailed('$e')),
+              content: CopyableErrorText(l10n.wikiSwitchVersionFailed('$e')),
               backgroundColor: HyfaeColors.red,
             ),
           );

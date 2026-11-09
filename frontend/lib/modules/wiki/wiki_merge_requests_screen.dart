@@ -5,6 +5,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../../shared/providers/comment_thread_provider.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/comment_thread_widget.dart';
+import '../../shared/widgets/copyable_error_text.dart';
 import 'wiki_diff_screen.dart';
 import 'wiki_edit_screen.dart';
 import 'wiki_providers.dart';
@@ -269,7 +270,7 @@ class _MergeRequestDetailScreen extends ConsumerWidget {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(l10n.wikiRespondFailed('$e')),
+            content: CopyableErrorText(l10n.wikiRespondFailed('$e')),
             backgroundColor: HyfaeColors.red,
           ),
         );

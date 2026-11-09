@@ -44,20 +44,22 @@ Future<MockHyfaeEngine> pumpLocalizedApp(
   Map<String, Map<String, Object?>>? responses,
   Map<String, Map<String, Object?>>? failures,
   void Function(EngineRequest request)? onSend,
+  MockHyfaeEngine? engine,
   Widget Function(Widget app)? outerWrap,
   bool appTheme = false,
   List<Override> overrides = const <Override>[],
 }) async {
-  final MockHyfaeEngine engine = MockHyfaeEngine(
-    responses: responses,
-    failures: failures,
-    onSend: onSend,
-  );
-  await engine.initialize();
-  addTearDown(engine.shutdown);
+  final MockHyfaeEngine injectedEngine = engine ??
+      MockHyfaeEngine(
+        responses: responses,
+        failures: failures,
+        onSend: onSend,
+      );
+  await injectedEngine.initialize();
+  addTearDown(injectedEngine.shutdown);
   Widget app = ProviderScope(
     overrides: [
-      engineProvider.overrideWithValue(engine),
+      engineProvider.overrideWithValue(injectedEngine),
       // The caller's, after the engine's: this is the root scope, so it is the
       // only one whose overrides riverpod reads.
       ...overrides,
@@ -94,7 +96,7 @@ Future<MockHyfaeEngine> pumpLocalizedApp(
     app = outerWrap(app);
   }
   await tester.pumpWidget(app);
-  return engine;
+  return injectedEngine;
 }
 
 /// Drives the composer's tag flow: opens the tag field ("Add tags"),

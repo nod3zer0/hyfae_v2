@@ -126,7 +126,9 @@ abstract final class BackendEndpoints {
   static const String wikiMergeInbox = 'mergeInbox';
   static const String wikiAcceptVersion = 'acceptVersion';
   static const String wikiSeedFromPost = 'seedFromPost';
+  static const String wikiBlame = 'blame';
   static const String wikiEndorse = 'endorse';
+  static const String wikiViewerEndorsement = 'viewerEndorsement';
   static const String wikiBacklinks = 'backlinks';
   static const String wikiDag = 'dag';
 
@@ -514,7 +516,9 @@ abstract final class BackendEndpoints {
       wikiMergeInbox,
       wikiAcceptVersion,
       wikiSeedFromPost,
+      wikiBlame,
       wikiEndorse,
+      wikiViewerEndorsement,
       wikiBacklinks,
       wikiDag,
       wikiResolveCurrent,

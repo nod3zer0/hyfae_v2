@@ -12,6 +12,7 @@ import '../../src/core/contracts/backend_endpoints.dart';
 import '../../src/core/identity/identity_provider.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/utils/wikilink_parser.dart';
+import '../../shared/widgets/copyable_error_text.dart';
 import '../../shared/widgets/post_preview_widget.dart';
 import '../twitter/post_wiki_context_provider.dart';
 import 'models/wiki_block.dart';
@@ -355,7 +356,7 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
               if (context.mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
-                    content: Text(l10n.wikiAttachBackFailed('$e')),
+                    content: CopyableErrorText(l10n.wikiAttachBackFailed('$e')),
                     backgroundColor: HyfaeColors.red,
                   ),
                 );
@@ -383,7 +384,7 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
               if (context.mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
-                    content: Text(l10n.wikiProposalFailed('$e')),
+                    content: CopyableErrorText(l10n.wikiProposalFailed('$e')),
                     backgroundColor: HyfaeColors.red,
                   ),
                 );
@@ -396,7 +397,7 @@ class _WikiEditScreenState extends ConsumerState<WikiEditScreen> {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(l10n.wikiPublishFailed('$e')),
+          content: CopyableErrorText(l10n.wikiPublishFailed('$e')),
           backgroundColor: HyfaeColors.red,
         ),
       );

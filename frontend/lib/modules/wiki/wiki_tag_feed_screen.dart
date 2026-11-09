@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../../shared/theme/app_theme.dart';
+import '../../shared/widgets/copyable_error_text.dart';
 import 'wiki_article_screen.dart';
 import 'wiki_providers.dart';
 
@@ -28,11 +29,7 @@ class WikiTagFeedScreen extends ConsumerWidget {
           child: CircularProgressIndicator(color: HyfaeColors.accent),
         ),
         error: (Object e, StackTrace _) => Center(
-          child: Text(
-            l10n.wikiTagFeedFailed('$e'),
-            style: const TextStyle(color: HyfaeColors.textMuted),
-            textAlign: TextAlign.center,
-          ),
+          child: CopyableErrorText(l10n.wikiTagFeedFailed('$e')),
         ),
         data: (List<WikiRevision> revisions) => revisions.isEmpty
             ? Center(
