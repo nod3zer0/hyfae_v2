@@ -73,8 +73,9 @@ type Rendezvous struct {
 	// list subscription then degrades to view-only learning and the
 	// graph read honestly reports no relay edges.
 	nodeRelays repository.NodeRelayListRepository
-	// followRepo and ratings feed the graph read's people half: follows,
-	// trust targets, and self's own agreement averages. Nil without a store.
+	// followRepo and ratings feed the graph read's people half: direct
+	// and second-hop follows, rated authors, and self's agreement averages.
+	// Nil without a store.
 	followRepo repository.FollowRepository
 	ratings    repository.RatingRepository
 	// nodeRepo and relayRepo feed the graph read's label and self-
@@ -1141,9 +1142,9 @@ func (r *Rendezvous) ingestRelayList(ctx context.Context, evt *nostr.Event) erro
 }
 
 // RelayListFetchRequest names whose kind-10002 lists to fetch from
-// the network. An empty list means "the people the map shows" — self
-// plus follows plus trust targets — so the boot-time backfill and the
-// follow-change hook need no caller-side bookkeeping.
+// the network. An empty list means "the people the map shows" — the
+// evidenced people set, excluding self — so boot-time backfill and
+// follow changes need no caller-side bookkeeping.
 type RelayListFetchRequest struct {
 	Pubkeys []string `json:"pubkeys"`
 }
@@ -1211,9 +1212,9 @@ func (r *Rendezvous) handleRelayListFetch(ctx context.Context, req RelayListFetc
 
 // ─── network graph read (network-map-v2 ticket 01) ───────────────────────────
 
-// GraphPerson is one node of the network map: someone this node knows
-// (follows, or holds a trust value about), with the axes the map and
-// its filters slice on.
+// GraphPerson is one node of the network map: someone this node has
+// social evidence about (a direct or second-hop follow, a rated author,
+// or a trust target), with the axes the map and its filters slice on.
 type GraphPerson struct {
 	// Pubkey is the person's node identity.
 	Pubkey string `json:"pubkey"`
@@ -1254,14 +1255,14 @@ type GraphRelay struct {
 }
 
 // GraphResponse is `rendezvous.graph`'s payload: the whole
-// self-perspective network map in one read — the people (follows
-// union trust targets), their relay edges, and self's own relays.
-// Zero people is a valid answer (day-zero), not an error.
+// self-perspective network map in one read — the evidenced people,
+// their advertised relay edges, and self's own relays. Zero people is
+// a valid answer (day-zero), not an error.
 type GraphResponse struct {
 	// Self is the local node's pubkey ("" in a store-less host).
 	Self string `json:"self"`
-	// People is every pubkey self follows or holds a trust value
-	// about, sorted by pubkey for deterministic rendering.
+	// People is every directly or indirectly followed, explicitly rated,
+	// or trusted pubkey, sorted by pubkey for deterministic rendering.
 	People []GraphPerson `json:"people"`
 	// Relays is every relay any person advertises.
 	Relays []GraphRelay `json:"relays"`
@@ -1282,32 +1283,49 @@ type GraphSelfRelay struct {
 	Disabled bool `json:"disabled"`
 }
 
-// peopleSet derives the map's people set: self's follows plus the
-// self trust vector's targets, self excluded ("direct follows and
-// people who we have some trust value about", the user's own phrase).
-// One derivation shared by the graph read and relayList.fetch's empty
-// request — two copies of this rule would drift apart the first time
-// one of them learns a new source. Callers with no store get a
-// best-effort subset (follows from the live view); the error is
-// non-nil only when both store-backed legs fail to read.
+// peopleSet derives the map's people set from evidence this node holds:
+// direct follows, one further hop through those people's stored follow
+// lists, self's explicitly rated authors, and self trust-vector targets.
+// Self is excluded. One derivation is shared by the graph read and
+// relayList.fetch's empty request so both learn the same people's relay
+// lists. Callers with no store get a best-effort subset (direct follows
+// from the live view).
 func (r *Rendezvous) peopleSet(ctx context.Context) (map[string]struct{}, error) {
 	people := make(map[string]struct{})
+	var direct []string
 	if r.followRepo != nil {
 		if follows, err := r.followRepo.List(ctx, r.self); err == nil {
-			for _, pk := range follows {
-				people[pk] = struct{}{}
-			}
+			direct = follows
 		} else if r.follows != nil {
 			// Best-effort fallback (the fetch path's tolerance): the
 			// store read failed, the live view still knows the follows.
-			for _, pk := range r.follows.Following(r.self) {
-				people[pk] = struct{}{}
-			}
+			direct = r.follows.Following(r.self)
 		} else {
 			return nil, fmt.Errorf("rendezvous: list follows: %w", err)
 		}
 	} else if r.follows != nil {
-		for _, pk := range r.follows.Following(r.self) {
+		direct = r.follows.Following(r.self)
+	}
+	for _, pk := range direct {
+		people[pk] = struct{}{}
+	}
+	if r.followRepo != nil {
+		for _, pk := range direct {
+			secondHop, err := r.followRepo.List(ctx, pk)
+			if err != nil {
+				continue // one unavailable list must not hide every other person
+			}
+			for _, second := range secondHop {
+				people[second] = struct{}{}
+			}
+		}
+	}
+	if r.ratings != nil {
+		agreement, err := r.ratings.AvgAgreementByAuthor(ctx, r.self)
+		if err != nil {
+			return nil, fmt.Errorf("rendezvous: load rated authors: %w", err)
+		}
+		for pk := range agreement {
 			people[pk] = struct{}{}
 		}
 	}
@@ -1318,13 +1336,11 @@ func (r *Rendezvous) peopleSet(ctx context.Context) (map[string]struct{}, error)
 		}
 		for _, targets := range vec {
 			for target := range targets {
-				if target == r.self {
-					continue // self renders as its own node, never a person row
-				}
 				people[target] = struct{}{}
 			}
 		}
 	}
+	delete(people, r.self)
 	return people, nil
 }
 
@@ -1361,11 +1377,9 @@ func (r *Rendezvous) handleGraph(ctx context.Context) (GraphResponse, error) {
 	return resp, nil
 }
 
-// graphPeople builds handleGraph's People list: the people set (follows
-// UNION trust targets, the user's own phrase "direct follows and people
-// who we have some trust value about" — the shared derivation the fetch
-// op's empty request also uses, so the two can never drift), joined
-// against follow/follower/friend/agreement/name state. Split out from
+// graphPeople builds handleGraph's People list from the shared evidence
+// set (direct and second-hop follows, rated authors, and trust targets),
+// joined against follow/follower/agreement/name state. Split out from
 // handleGraph (code-quality review 2026-11-04) since it reads and writes
 // nothing the Relays/SelfRelays sections below touch.
 //

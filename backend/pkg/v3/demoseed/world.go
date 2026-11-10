@@ -24,6 +24,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/nbd-wtf/go-nostr"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine/enginetest"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
@@ -193,6 +194,13 @@ func bootPersona(name, mnemonic, dir string, net *enginetest.FakeNetwork) (*pers
 		store.Close()
 		return nil, fmt.Errorf("demoseed: persona %s: pre-seed swarm config: %w", name, err)
 	}
+	// The durable and in-memory views describe the same deterministic
+	// relay advertisement. Seeding the row directly avoids dialing the
+	// deliberately unreachable endpoint through relay.add.
+	if err := store.Relay().Upsert(context.Background(), repository.RelayConfig{URL: unreachableRelayID}); err != nil {
+		store.Close()
+		return nil, fmt.Errorf("demoseed: persona %s: pre-seed relay config: %w", name, err)
+	}
 
 	follows := social.NewFollowGraph()
 	view := network.NewNetworkView()
@@ -202,11 +210,16 @@ func bootPersona(name, mnemonic, dir string, net *enginetest.FakeNetwork) (*pers
 		Addresses: []network.Address{{Transport: network.TransportWSS, Addr: unreachableRelayID}},
 	})
 	conn := network.NewConnectionManager(network.NewRendezvous(view, id.Signer.Pubkey(), follows), view)
-	// The DeliveryQueue rendezvous.Validate demands. Unstarted on
-	// purpose (world.go's own words): a Start would arm the retry Loop,
-	// and with WSS unusable nothing this queue enqueues can leave the
-	// process anyway — the FakeNetwork publisher is the actual wire.
-	queue := network.NewDeliveryQueue(conn)
+	// Relay-list publication uses the DeliveryQueue rather than the
+	// engine publisher. Adapt its already-signed note onto the same fake
+	// wire as every other seeded module; no retry Loop or real WSS dial.
+	queue := network.NewDeliveryQueueFunc(func(note network.Note) error {
+		var evt nostr.Event
+		if err := json.Unmarshal(note.Raw, &evt); err != nil {
+			return fmt.Errorf("demoseed: decode queued note: %w", err)
+		}
+		return net.Publish(context.Background(), evt)
+	})
 
 	modules := module.Registered()
 	modules[v3relay.HostID] = host{view: view, conn: conn, follows: follows, queue: queue}.HyfaeModule()

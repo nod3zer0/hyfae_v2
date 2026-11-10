@@ -30,8 +30,8 @@ import 'edition_display.dart';
 import 'understood_languages_provider.dart';
 import 'feed_page_size.dart';
 import 'twitter_compose_screen.dart';
-import 'twitter_discovery_feed_provider.dart';
 import 'twitter_feed_provider.dart';
+import 'twitter_home_feed_provider.dart';
 import 'twitter_friends_feed_provider.dart';
 import 'twitter_multi_tag_feed_provider.dart';
 import 'twitter_post_screen.dart';
@@ -143,11 +143,11 @@ class _AggregateSlice extends _FeedSlice {
   }
 }
 
-/// The Home slice (pinned-tags overhaul ticket 11, change C): all
-/// subscribed tags' new posts merged into one feed. With nothing
-/// subscribed the screen falls back to the All feed's own provider —
-/// Home with no subscriptions IS All, and hiding that collapse would
-/// be a lie of omission.
+/// Home is the union slice: posts from followed people plus posts
+/// carrying any subscribed tag. Friends remains the follow-only
+/// surface, so Home is where the two interests merge. With no follows
+/// and no subscribed tags, the Home provider falls back to the All
+/// feed so a cold account still has something to read.
 class _HomeSlice extends _FeedSlice {
   const _HomeSlice();
 }
@@ -166,11 +166,10 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
   // set.
   FeedTuningPrompt? _currentTuningPrompt;
 
-  // Home is the default slice (feed tailoring): the tailored answer to
-  // "where do I look" — the user's subscribed tags merged and ranked by
-  // their interest profile. All remains one chip away, unpersonalized
-  // chronological; the empty cold start is the interest picker's job,
-  // not a reason to open on All.
+  // Home is the default slice: followed people plus subscribed tags,
+  // the tailored answer to "where do I look". All remains one chip
+  // away, unpersonalized chronological; the empty cold start is the
+  // interest picker's job, not a reason to open on All.
   _FeedSlice _slice = const _HomeSlice();
 
   @override
@@ -197,7 +196,12 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
     final int pageSize = feedPageSizeOf(context);
     ref.read(twitterFeedProvider.notifier).setPageSize(pageSize);
     ref.read(twitterFriendsFeedProvider.notifier).setPageSize(pageSize);
-    ref.read(twitterDiscoveryFeedProvider.notifier).setPageSize(pageSize);
+    final List<String> homeTags = ref
+        .read(tagAggregatesProvider.notifier)
+        .subscribedUnion(ref.read(pinnedTagsProvider));
+    ref
+        .read(twitterHomeFeedProvider(MultiTagFeedKey(homeTags)).notifier)
+        .setPageSize(pageSize);
     if (_slice is _TagSlice) {
       ref
           .read(twitterTagFeedProvider((_slice as _TagSlice).tag).notifier)
@@ -228,16 +232,6 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
     if (!_scrollController.hasClients) return;
     final pos = _scrollController.position;
     if (pos.pixels < pos.maxScrollExtent - 200) return;
-
-    // The Discovery slice pages the ring by offset (the user's live
-    // report: "when I scroll down it's not updated with new posts" —
-    // the head page is all the feed fetched, so the scroll reached
-    // nothing new). The controller's own guards (loading, exhausted)
-    // keep this from firing per scroll tick past the end.
-    if (_slice is _DiscoverySlice) {
-      unawaited(ref.read(twitterDiscoveryFeedProvider.notifier).loadMore());
-      return;
-    }
 
     final tag = _slice is _TagSlice ? (_slice as _TagSlice).tag : null;
     if (tag == null) return;
@@ -303,17 +297,13 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
       case _AllSlice():
         feedState = ref.watch(twitterFeedProvider);
       case _HomeSlice():
-        // Home with no subscriptions IS All — the same provider read,
-        // not a hidden empty state (the ticket's own rule).
-        feedState = subscribed.isEmpty
-            ? ref.watch(twitterFeedProvider)
-            : ref.watch(
-                twitterMultiTagFeedProvider(MultiTagFeedKey(subscribed)),
-              );
+        feedState = ref.watch(
+          twitterHomeFeedProvider(MultiTagFeedKey(subscribed)),
+        );
       case _FriendsSlice():
         feedState = ref.watch(twitterFriendsFeedProvider);
       case _DiscoverySlice():
-        feedState = ref.watch(twitterDiscoveryFeedProvider);
+        feedState = ref.watch(twitterFeedProvider);
       case _TagSlice(:final tag):
         feedState = ref.watch(twitterTagFeedProvider(tag));
       case _AggregateSlice(:final tags):
@@ -395,25 +385,18 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
                   ref.invalidate(twitterTagFeedProvider(tag));
                 case _AllSlice():
                   ref.read(twitterFeedProvider.notifier).refreshFeed();
-                // Home with no subscriptions IS All; with some it is
-                // the multi-tag family — either way the All provider's
-                // refresh (empty set) or a family invalidation covers
-                // it.
                 case _HomeSlice():
-                  ref.read(twitterFeedProvider.notifier).refreshFeed();
                   ref.invalidate(
-                    twitterMultiTagFeedProvider(MultiTagFeedKey(subscribed)),
+                    twitterHomeFeedProvider(MultiTagFeedKey(subscribed)),
                   );
                 case _AggregateSlice(:final tags):
                   ref.invalidate(
                     twitterMultiTagFeedProvider(MultiTagFeedKey(tags)),
                   );
                 case _FriendsSlice():
-                  // The friends provider has no public refresh: an
-                  // invalidate rebuilds it (build() re-fetches).
                   ref.invalidate(twitterFriendsFeedProvider);
                 case _DiscoverySlice():
-                  ref.read(twitterDiscoveryFeedProvider.notifier).refresh();
+                  ref.read(twitterFeedProvider.notifier).refreshFeed();
               }
               // Hold the spinner until the slice's first result lands,
               // bounded: a stuck spinner is worse than an early release.
@@ -851,9 +834,8 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
     switch (_slice) {
       case _AllSlice():
         return l10n.feedEmptyAll;
-      // Home with nothing subscribed IS All (the same provider read)
-      // — its empty copy is All's own. With subscriptions it names
-      // the merge that has not filled yet.
+      // Home falls back to the All feed only when the viewer has no
+      // subscriptions. Preserve the established cold-start wording.
       case _HomeSlice():
         final List<String> homeSubscribed = ref
             .read(tagAggregatesProvider.notifier)

@@ -85,6 +85,19 @@ func scenario() []Batch {
 				{Who: demoName, Module: "follow", Op: "add", Request: map[string]any{"pubkey": "@pk:art"}},
 				{Who: demoName, Module: "follow", Op: "add", Request: map[string]any{"pubkey": "@pk:fay"}},
 				{Who: demoName, Module: "follow", Op: "add", Request: map[string]any{"pubkey": "@pk:dee"}},
+				// Direct follows publish real kind-3 lists, giving the map a
+				// second social hop to existing content authors. Their NIP-65
+				// advertisements use the same deterministic unreachable relay;
+				// this describes routing metadata, never physical connectivity.
+				{Who: "art", Module: "follow", Op: "add", Request: map[string]any{"pubkey": "@pk:bee"}},
+				{Who: "art", Module: "follow", Op: "add", Request: map[string]any{"pubkey": "@pk:hal"}},
+				{Who: "fay", Module: "follow", Op: "add", Request: map[string]any{"pubkey": "@pk:ivy"}},
+				{Who: "fay", Module: "follow", Op: "add", Request: map[string]any{"pubkey": "@pk:jo"}},
+				{Who: "dee", Module: "follow", Op: "add", Request: map[string]any{"pubkey": "@pk:kit"}},
+				{Who: "dee", Module: "follow", Op: "add", Request: map[string]any{"pubkey": "@pk:liv"}},
+				{Who: "art", Module: "rendezvous", Op: "relayList.publish", Request: map[string]any{}},
+				{Who: "fay", Module: "rendezvous", Op: "relayList.publish", Request: map[string]any{}},
+				{Who: "dee", Module: "rendezvous", Op: "relayList.publish", Request: map[string]any{}},
 
 				{Who: demoName, Module: "post", Op: "create", Request: map[string]any{
 					"content": "First oyster pins on the coffee-ground block this morning. Four days from soak, right on schedule.",
@@ -516,8 +529,8 @@ func socialAndCollaborativeActs() []Act {
 			"tags":    []any{"baking", "food"},
 		}},
 		{Who: "hal", Module: "post", Op: "create", Request: map[string]any{
-			"content": "Turned a battered brass desk lamp into a workbench light. New cable, recycled shade, and just enough patina left to prove it had a first life.",
-			"tags":    []any{"making", "repair"},
+			"content": "Rescued a ten-year-old laptop with Debian and a lightweight window manager. It is quiet, quick enough for writing, and finally back in use instead of in a drawer.",
+			"tags":    []any{"linux", "repair"},
 		}},
 		{Who: "ivy", Module: "post", Op: "create", Request: map[string]any{
 			"content": "The windowsill tomatoes survived their first cold night indoors. One tiny green fruit is still hanging on, so I have moved the whole pot into the best patch of sun.",
@@ -528,8 +541,8 @@ func socialAndCollaborativeActs() []Act {
 			"tags":    []any{"pets", "gardening"},
 		}},
 		{Who: "ivy", Module: "post", Op: "create", Request: map[string]any{
-			"content": "Lunch is barley soup with carrots, leeks, and the last spoonful of pesto. The grey sky makes an excellent excuse for a second bowl.",
-			"tags":    []any{"food", "cooking"},
+			"content": "Sunday badminton was three close games and one impossible dive that actually returned the shuttle. My legs have already filed a complaint.",
+			"tags":    []any{"sports", "badminton"},
 		}},
 		{Who: "jo", Module: "post", Op: "create", Request: map[string]any{
 			"content": "Rehearsal finally clicked on the bridge we have been avoiding all month. We played it four more times just to hear that little harmony land.",
@@ -560,8 +573,8 @@ func socialAndCollaborativeActs() []Act {
 			"tags":    []any{"ceramics", "making"},
 		}},
 		{Who: "liv", Module: "post", Op: "create", Request: map[string]any{
-			"content": "Claimed the quiet corner of the library for an afternoon of sketching. Rain on the tall windows made better background music than my playlist.",
-			"tags":    []any{"reading", "weather", "making"},
+			"content": "Five-a-side in the park turned into a slippery 4-4 draw. Nobody kept track after the third argument about whether the ball crossed the bag.",
+			"tags":    []any{"sports", "football"},
 		}},
 		{Who: "liv", Module: "post", Op: "create", Request: map[string]any{
 			"content": "First lake swim of the season was brief, freezing, and completely brilliant. Hot chocolate afterwards may have been the actual training plan.",
@@ -596,8 +609,8 @@ func socialAndCollaborativeActs() []Act {
 			"tags":    []any{"cycling", "food"},
 		}},
 		{Who: "art", Module: "post", Op: "create", Request: map[string]any{
-			"content": "The plant on my desk has put out a new leaf directly toward the monitor. Apparently even it wants a second screen.",
-			"tags":    []any{"work", "plants"},
+			"content": "Sent a folder of workshop photos straight from my laptop to a friend's phone over the local network. No upload, no account, and done before the coffee arrived.",
+			"tags":    []any{"p2p", "photography"},
 		}},
 		{Who: "bee", Module: "post", Op: "create", Request: map[string]any{
 			"content": "Late-night radio played a jazz version of a song my grandmother used to hum. I sat in the kitchen until it finished instead of washing the dishes.",
@@ -616,24 +629,28 @@ func socialAndCollaborativeActs() []Act {
 			"tags":    []any{"swimming", "evening"},
 		}},
 		{Who: demoName, Module: "post", Op: "create", Request: map[string]any{
-			"content": "Dinner was crispy potatoes, fried eggs, and a very serious amount of dill. Simple food on a busy night is hard to beat.",
-			"tags":    []any{"cooking", "dinner"},
+			"content": "Finally got the home server running NixOS. One rollback, two new services, zero regrets.",
+			"tags":    []any{"linux", "selfhosting"},
 		}},
 		{Who: demoName, Module: "post", Op: "create", Request: map[string]any{
-			"content": "Cleaned and oiled the bike chain on the balcony. Ten small maintenance minutes now instead of another expensive squeak in a month.",
-			"tags":    []any{"cycling", "repair"},
+			"content": "Local peer-to-peer sync finally works between the laptop and the old tower. Same folder, no cloud, one very smug cable.",
+			"tags":    []any{"p2p", "networking"},
+		}},
+		{Who: demoName, Module: "post", Op: "create", Request: map[string]any{
+			"content": "Five-a-side football tonight: one goal, two assists, and a very serious debate about who buys the drinks.",
+			"tags":    []any{"sports", "football"},
 		}},
 		{Who: "elm", Module: "post", Op: "create", Request: map[string]any{
-			"content": "My sourdough starter doubled before breakfast and then collapsed all over the jar. Baking is partly chemistry and partly cleaning a very sticky counter.",
-			"tags":    []any{"baking", "home"},
+			"content": "Sunday-league football in horizontal rain: lost 2-1, made one decent save, and discovered my gloves were not waterproof. Soup has never tasted better.",
+			"tags":    []any{"sports", "football"},
 		}},
 		{Who: "elm", Module: "post", Op: "create", Request: map[string]any{
 			"content": "Went to the tiny cinema for an old noir double bill. Half the audience stayed to argue about the ending over paper cups of tea.",
 			"tags":    []any{"film", "hobbies"},
 		}},
 		{Who: "fay", Module: "post", Op: "create", Request: map[string]any{
-			"content": "Pegged the laundry outside between two showers and every sheet dried just in time. The forecast deserves cautious applause.",
-			"tags":    []any{"home", "weather"},
+			"content": "The festival had no usable signal, so three of us swapped photos directly between our phones on the bus home. Peer-to-peer sharing for the win.",
+			"tags":    []any{"p2p", "photos", "friends"},
 		}},
 		{Who: "fay", Module: "post", Op: "create", Request: map[string]any{
 			"content": "Practised the same eight piano bars until my hands finally remembered them. The neighbour's cat listened from the windowsill for the whole performance.",
@@ -681,13 +698,13 @@ func socialAndCollaborativeActs() []Act {
 			"rootId": "@by:hal#1", "content": "Flat sourdough still makes the best toast. What hydration did you use?",
 		}},
 		{Who: "liv", Module: "comment", Op: "create", Request: map[string]any{
-			"rootId": "@by:hal#2", "content": "Keeping the patina was the right call; this sounds much warmer than a new lamp.",
+			"rootId": "@by:hal#2", "content": "A lightweight distro is such a good way to keep an old laptop useful. Which window manager did you pick?",
 		}},
 		{Who: "noa", Module: "comment", Op: "create", Request: map[string]any{
 			"rootId": "@by:ivy#1", "content": "Miso has correctly identified the two softest places in the flat. How is the basil recovering?",
 		}},
 		{Who: "ren", Module: "comment", Op: "create", Request: map[string]any{
-			"rootId": "@by:ivy#2", "content": "Barley and pesto is a combination I am stealing for tomorrow's lunch.",
+			"rootId": "@by:ivy#2", "content": "The dives that work are worth every complaint from your legs the next morning.",
 		}},
 		{Who: demoName, Module: "comment", Op: "create", Request: map[string]any{
 			"rootId": "@by:jo#0", "content": "That feeling when a difficult bridge finally lands is the best part of playing together.",
@@ -726,7 +743,7 @@ func socialAndCollaborativeActs() []Act {
 			"rootId": "@by:elm#1", "content": "An audience staying to argue about the ending is half the reason to see an old film in a cinema.",
 		}},
 		{Who: "noa", Module: "comment", Op: "create", Request: map[string]any{
-			"rootId": "@by:fay#2", "content": "The narrow dry window between showers is a real household victory.",
+			"rootId": "@by:fay#2", "content": "Direct phone-to-phone transfer is perfect for a crowded festival with no signal.",
 		}},
 
 		// Reposts surface eight more ordinary cards; none targets a demo

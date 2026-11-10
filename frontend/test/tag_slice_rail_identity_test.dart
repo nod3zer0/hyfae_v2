@@ -73,6 +73,7 @@ void main() {
           'pubkey': 'localkey',
           'npub': 'npub1localidentity0000000000000000000000',
         },
+        'follow.list': <String, Object?>{'success': true, 'pubkeys': <String>[]},
         'post.feed': <String, Object?>{
           'posts': <Object>[
             _postRow('a', <String>['cultivation']),
@@ -99,6 +100,12 @@ void main() {
           matching: find.text('#cultivation'),
         )
         .first;
+    debugDumpApp();
+    print(
+      'cards=${find.byType(TwitterPostCard).evaluate().length}, '
+      'tags=${find.text('#cultivation').evaluate().length}, '
+      'chips=${chip.evaluate().length}',
+    );
     await tester.tap(chip);
     await _settle(tester);
 

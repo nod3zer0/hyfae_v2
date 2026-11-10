@@ -37,8 +37,15 @@ func relayListEvent(t *testing.T, author string, relays [][2]string, createdAt i
 // replacement), the live view (write-through), and the next graph
 // read's relay edges.
 func TestGraph_IngestsRelayLists(t *testing.T) {
-	we, _, store := watermarkSetup(t)
+	we, id, store := watermarkSetup(t)
 	ctx := context.Background()
+
+	// Alice is a direct follow and bob is her follow, so both relay
+	// advertisers are people in the map. Their relay edges must connect
+	// those people; self's separately stored relay rows are not a
+	// substitute for peers' advertised relay use.
+	require.NoError(t, store.Follows().ReplaceAll(ctx, id.Signer.Pubkey(), []string{"alice"}, 100))
+	require.NoError(t, store.Follows().ReplaceAll(ctx, "alice", []string{"bob"}, 100))
 
 	// alice advertises an outbox and an inbox relay; bob shares
 	// alice's outbox.
@@ -61,6 +68,9 @@ func TestGraph_IngestsRelayLists(t *testing.T) {
 	// Graph read: relay edges grouped per relay, kind resolved from
 	// the union of advertised roles, users sorted.
 	var resp struct {
+		People []struct {
+			Pubkey string `json:"pubkey"`
+		} `json:"people"`
 		Relays []struct {
 			URL   string   `json:"url"`
 			Kind  string   `json:"kind"`
@@ -68,6 +78,12 @@ func TestGraph_IngestsRelayLists(t *testing.T) {
 		} `json:"relays"`
 	}
 	require.NoError(t, json.Unmarshal(invoke(t, we.e, "graph", struct{}{}), &resp))
+	people := make([]string, 0, len(resp.People))
+	for _, person := range resp.People {
+		people = append(people, person.Pubkey)
+	}
+	assert.Equal(t, []string{"alice", "bob"}, people,
+		"the direct follow and their follow must both have relay edges available to the renderer")
 	byURL := map[string]struct {
 		Kind  string
 		Users []string
@@ -201,6 +217,55 @@ func TestGraph_PeopleUnionAndAxes(t *testing.T) {
 		"a follower who is neither followed nor trusted is not one of the people we know")
 }
 
+// TestGraph_RatedAndTwoHopPeople reproduces the network map's missing
+// people: a rated author is evidence even without a follow or explicit
+// trust override, and a stored second-hop follow is in scope while a
+// third hop and an unrelated follower are not.
+func TestGraph_RatedAndTwoHopPeople(t *testing.T) {
+	we, id, store := watermarkSetup(t)
+	self := id.Signer.Pubkey()
+	ctx := context.Background()
+
+	require.NoError(t, store.Follows().ReplaceAll(ctx, self, []string{"alice"}, 100))
+	require.NoError(t, store.Follows().ReplaceAll(ctx, "alice", []string{"bob"}, 100))
+	require.NoError(t, store.Follows().ReplaceAll(ctx, "bob", []string{"carol"}, 100))
+	require.NoError(t, store.Follows().ReplaceAll(ctx, "erin", []string{self}, 100))
+
+	require.NoError(t, store.Notes().Save(ctx, network.Note{
+		ID: "rated-post", Content: "rated without following", Timestamp: time.Unix(1, 0).UTC(),
+		Author: social.Contact{Node: social.NewNode("dave", "")}, Kind: 1,
+	}))
+	require.NoError(t, store.Ratings().Save(ctx, repository.Rating{
+		PostID: "rated-post", RaterPubkey: self, AuthorPubkey: "dave",
+		Agreement: 0.4, Quality: 0.8, CreatedAt: 1, Source: repository.RatingSourceCompass,
+	}))
+
+	var resp struct {
+		People []struct {
+			Pubkey         string `json:"pubkey"`
+			Followed       bool   `json:"followed"`
+			TrustFound     bool   `json:"trustFound"`
+			AgreementFound bool   `json:"agreementFound"`
+		} `json:"people"`
+	}
+	require.NoError(t, json.Unmarshal(invoke(t, we.e, "graph", struct{}{}), &resp))
+	byPK := make(map[string]bool, len(resp.People))
+	for _, person := range resp.People {
+		byPK[person.Pubkey] = true
+		switch person.Pubkey {
+		case "bob":
+			assert.False(t, person.Followed, "second-hop membership must not be misreported as a direct follow")
+			assert.False(t, person.TrustFound, "a follow edge is not a trust assertion")
+			assert.False(t, person.AgreementFound, "an unrated second hop has no agreement axis")
+		case "dave":
+			assert.False(t, person.TrustFound, "a post rating is not an explicit trust override")
+			assert.True(t, person.AgreementFound, "the rating that admitted dave supplies his agreement axis")
+		}
+	}
+	assert.Equal(t, map[string]bool{"alice": true, "bob": true, "dave": true}, byPK,
+		"want direct follows, one stored follow hop beyond them, and rated authors only")
+}
+
 // TestGraph_SelfNeverARow pins the self-exclusion rule: self renders
 // as its own node, never a person row.
 func TestGraph_SelfNeverARow(t *testing.T) {
@@ -283,10 +348,10 @@ func (d *servingDialer) Dial(addr network.Address) (network.Conn, error) {
 }
 
 // TestGraph_RelayListFetch pins the history leg (network-map-v2 ticket
-// 04): a kind-10002 published before this session never arrives on
-// the pump's since-cutoff live tail, so relayList.fetch owns it — an
-// empty request derives the people set itself (follows + trust
-// targets), queries the network, and feeds results through the same
+// 04): a kind-10002 published before this session never arrives on the
+// pump's since-cutoff live tail, so relayList.fetch owns it — an
+// empty request derives the evidenced people set itself, queries the
+// network, and feeds results through the same
 // ingest the subscription uses.
 func TestGraph_RelayListFetch(t *testing.T) {
 	we, id, store := watermarkSetup(t)

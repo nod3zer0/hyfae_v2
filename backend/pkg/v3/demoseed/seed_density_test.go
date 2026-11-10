@@ -6,14 +6,14 @@ import (
 )
 
 // The timeline is a social account, not a rack of moderation fixtures. These
-// forty authored moments are the consumer-visible contract: every named
+// forty-one authored moments are the consumer-visible contract: every named
 // author and excerpt must survive seeding through post.feed, and each one
 // must carry one of its authored topic tags.
-func TestSeededTimelineContainsFortyAuthoredEverydayPosts(t *testing.T) {
+func TestSeededTimelineContainsFortyOneAuthoredEverydayPosts(t *testing.T) {
 	demo, _ := seedAndBoot(t)
 	rows := feedOf(t, demo)
-	if len(rows) != 52 {
-		t.Fatalf("feed rows = %d, want 12 narrative cards plus 40 everyday posts", len(rows))
+	if len(rows) != 53 {
+		t.Fatalf("feed rows = %d, want 12 narrative cards plus 41 everyday posts", len(rows))
 	}
 
 	fixtures := []struct {
@@ -23,10 +23,10 @@ func TestSeededTimelineContainsFortyAuthoredEverydayPosts(t *testing.T) {
 	}{
 		{"hal", "Rain started halfway through my ride", "cycling"},
 		{"hal", "Saturday sourdough came out pale", "baking"},
-		{"hal", "battered brass desk lamp", "repair"},
+		{"hal", "ten-year-old laptop with Debian", "linux"},
 		{"ivy", "windowsill tomatoes survived", "gardening"},
 		{"ivy", "basil pot is her afternoon bed", "pets"},
-		{"ivy", "Lunch is barley soup", "food"},
+		{"ivy", "Sunday badminton was three close games", "badminton"},
 		{"jo", "Rehearsal finally clicked on the bridge", "music"},
 		{"jo", "Wet tram windows", "travel"},
 		{"jo", "scratched old soul record", "records"},
@@ -34,7 +34,7 @@ func TestSeededTimelineContainsFortyAuthoredEverydayPosts(t *testing.T) {
 		{"kit", "Replaced the torn shoulder strap", "repair"},
 		{"kit", "Balcony coffee just after sunrise", "birds"},
 		{"liv", "six blue-green bowls", "ceramics"},
-		{"liv", "quiet corner of the library", "reading"},
+		{"liv", "Five-a-side in the park", "sports"},
 		{"liv", "First lake swim of the season", "swimming"},
 		{"noa", "night train stopped somewhere outside Brno", "trains"},
 		{"noa", "Cycled the coastal road", "cycling"},
@@ -43,16 +43,17 @@ func TestSeededTimelineContainsFortyAuthoredEverydayPosts(t *testing.T) {
 		{"ren", "Bouldering after work", "climbing"},
 		{"ren", "Made blueberry pancakes", "breakfast"},
 		{"art", "Rode to the bakery before work", "cycling"},
-		{"art", "plant on my desk", "plants"},
+		{"art", "workshop photos straight from my laptop", "p2p"},
 		{"bee", "Late-night radio played a jazz version", "music"},
 		{"bee", "neighbour left a bag of plums", "neighbours"},
 		{"cay", "The bus was late, the sun came out", "weather"},
 		{"dee", "Quick river swim after work", "swimming"},
-		{"demo", "Dinner was crispy potatoes", "cooking"},
-		{"demo", "Cleaned and oiled the bike chain", "repair"},
-		{"elm", "sourdough starter doubled before breakfast", "baking"},
+		{"demo", "Finally got the home server running NixOS", "linux"},
+		{"demo", "Local peer-to-peer sync finally works", "p2p"},
+		{"demo", "Five-a-side football tonight", "sports"},
+		{"elm", "Sunday-league football in horizontal rain", "football"},
 		{"elm", "old noir double bill", "film"},
-		{"fay", "Pegged the laundry outside", "home"},
+		{"fay", "festival had no usable signal", "p2p"},
 		{"fay", "same eight piano bars", "piano"},
 		{"bee", "Bruno dragged a branch", "pets"},
 		{"hal", "Led the slow Sunday ride", "community"},
@@ -82,8 +83,8 @@ func TestSeededTimelineContainsFortyAuthoredEverydayPosts(t *testing.T) {
 			t.Errorf("ordinary post %q does not carry its authored %q tag: %v", fixture.excerpt, fixture.tag, row.Tags)
 		}
 	}
-	if len(ordinaryIDs) != 40 {
-		t.Fatalf("ordinary signed posts = %d, want exactly 40", len(ordinaryIDs))
+	if len(ordinaryIDs) != 41 {
+		t.Fatalf("ordinary signed posts = %d, want exactly 41", len(ordinaryIDs))
 	}
 	if len(ordinaryAuthors) != 14 {
 		t.Fatalf("ordinary-post authors = %d, want 14 (everyone except dedicated spam fixture gus)", len(ordinaryAuthors))

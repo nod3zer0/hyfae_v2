@@ -14,7 +14,7 @@ func TestSeededCountersMatchScript(t *testing.T) {
 	want := map[string]int{
 		"peerShareSenders": 4,  // art, dee, fay, and cay; ordinary posts and demo's wiki endorsements add no sender
 		"notifications":    16, // original 7 + 4 coffee merge requests + 4 coffee comments + bee's third revision
-		"feedRows":         52, // the original 12 scenario cards plus 40 distinct ordinary social posts
+		"feedRows":         53, // the original 12 scenario cards plus 41 distinct ordinary social posts
 		"reposts":          10, // original showcase/find cards plus eight reposted everyday cards
 		"repostedBySelf":   1,  // still only demo's repost of dee's original find
 		"labeledPosts":     2,  // cay's original misinformation post and gus's original spam post
