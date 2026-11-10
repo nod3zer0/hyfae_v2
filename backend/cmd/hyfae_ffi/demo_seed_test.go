@@ -56,8 +56,8 @@ func TestDemoSeedCreatesBootableIdempotentSlot(t *testing.T) {
 	if resp.Pubkey != demoPubkey(t) {
 		t.Fatalf("seeded pubkey %s != the pinned demo identity %s", resp.Pubkey, demoPubkey(t))
 	}
-	if resp.Counters["feedRows"] != 12 {
-		t.Fatalf("counters.feedRows = %d, want the scripted 12 posts: %v", resp.Counters["feedRows"], resp.Counters)
+	if resp.Counters["feedRows"] != 52 {
+		t.Fatalf("counters.feedRows = %d, want 12 narrative posts plus 40 ordinary social posts: %v", resp.Counters["feedRows"], resp.Counters)
 	}
 
 	// The picker lists exactly the demo slot, in demo mode.
@@ -91,8 +91,8 @@ func TestDemoSeedCreatesBootableIdempotentSlot(t *testing.T) {
 	}
 
 	// The constant passphrase boots the slot, and the engine the boot
-	// stands up reads the seeded store: the feed answers the scripted
-	// seven posts over the same request envelope a screen would use.
+	// stands up reads the seeded store: the feed answers all 52 scripted
+	// posts over the same request envelope a screen would use.
 	config, err := json.Marshal(map[string]any{
 		"dataDir":       dataDir,
 		"password":      demoPassphrase,
@@ -124,8 +124,8 @@ func TestDemoSeedCreatesBootableIdempotentSlot(t *testing.T) {
 	if err := json.Unmarshal(waitForRequest(t, ch, 1, 10e9).Payload, &feed); err != nil {
 		t.Fatalf("parse feed response: %v", err)
 	}
-	if len(feed.Posts) != 12 {
-		t.Fatalf("booted feed rows = %d, want the seeded 12", len(feed.Posts))
+	if len(feed.Posts) != 52 {
+		t.Fatalf("booted feed rows = %d, want the seeded 52", len(feed.Posts))
 	}
 	ShutdownEngine()
 
@@ -150,8 +150,8 @@ func TestDemoSeedCreatesBootableIdempotentSlot(t *testing.T) {
 	if !forced.Reseeded {
 		t.Fatal("forced re-seed does not report reseeded")
 	}
-	if forced.Counters["feedRows"] != 12 {
-		t.Fatalf("forced re-seed counters.feedRows = %d, want 12: %v", forced.Counters["feedRows"], forced.Counters)
+	if forced.Counters["feedRows"] != 52 {
+		t.Fatalf("forced re-seed counters.feedRows = %d, want 52: %v", forced.Counters["feedRows"], forced.Counters)
 	}
 }
 
@@ -227,6 +227,27 @@ func TestDemoSeedCleansAFailedFreshSlot(t *testing.T) {
 	}
 	if _, err := os.Stat(slotDir); !os.IsNotExist(err) {
 		t.Fatalf("failed fresh seed left %s behind (stat error %v); the next attempt would hit a false collision", slotDir, err)
+	}
+}
+
+func TestDemoSeedNeverReclaimsAKeyEnvelopeWithoutARecord(t *testing.T) {
+	dataDir := t.TempDir()
+	p8 := slotKey(demoPubkey(t))
+	slotDir := filepath.Join(dataDir, p8)
+	if err := os.MkdirAll(slotDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	envelope := filepath.Join(slotDir, sealedKeyFileName)
+	if err := os.WriteFile(envelope, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	resp := seedDemo(t, dataDir, false)
+	if resp.Ok || resp.Error == "" {
+		t.Fatalf("a key envelope without its slot record was reclaimed: %+v", resp)
+	}
+	if _, err := os.Stat(envelope); err != nil {
+		t.Fatalf("the real key envelope was touched during the refused demo seed: %v", err)
 	}
 }
 

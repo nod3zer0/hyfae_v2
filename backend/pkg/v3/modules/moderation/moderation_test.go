@@ -633,11 +633,10 @@ func TestModeration_AppliedFlagVoteCanReverseAndPersist(t *testing.T) {
 // TestModeration_ForeignVoteGatedOnVoterTrust proves the distributed
 // half: another node's vote event adjusts this node's flagging-trust
 // for the flagger only through the lens of this node's trust in the
-// voter — discounted evidence now (ticket 05), not a gated scaled
-// step: a 0.9-trusted voter's agree lands r = 0.5 on the flagger's
-// axes (their unit assertion ⟨1/3, 0, 2/3⟩ discounted by ⟨0.6, 1/15,
-// 1/3⟩: b′ = 0.2, u′ = 0.8 ⇒ r′ = 0.5), a stranger's vote lands
-// nothing, and two trusted votes carry exactly twice a stranger-free
+// voter — discounted evidence (ticket 05), not a gated scaled step.
+// Under directional overrides a 0.9-trusted voter is {r:3.2}, whose
+// opinion ⟨8/13,0,5/13⟩ discounts a unit agree to r = 16/31. A stranger
+// lands nothing, and two trusted votes carry twice that stranger-free
 // mass — the prompt-tier tally pins all three claims at once.
 func TestModeration_ForeignVoteGatedOnVoterTrust(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
@@ -657,13 +656,12 @@ func TestModeration_ForeignVoteGatedOnVoterTrust(t *testing.T) {
 	gail.handle(t, "moderation", "vote", moderation.VoteRequest{PostID: created.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "spam", Agree: true}, nil)
 	dan.handle(t, "moderation", "vote", moderation.VoteRequest{PostID: created.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "spam", Agree: true}, nil)
 
-	// Bob's flag / flag:spam / flag:tag/golang axes at alice now hold
-	// {r: 1} — two discounted half-units from the trusted voters, zero
-	// from dan. Bob's fresh flag discounts by that standing (bT = 1/3)
-	// to r′ = 1/4, fused P = 1.25/2.25 = 5/9: the prompt tier. The mass
-	// is the gate's proof: dan's vote would have made it {r: 1.5} and
-	// P = 4/7 ≠ 5/9; one vote alone would leave {r: 0.5} and a tally
-	// of 8/15, below the prompt floor.
+	// Bob's axes at alice hold {r:32/31} — two 16/31 units from the
+	// trusted voters, zero from dan. That standing discounts Bob's next
+	// unit flag to r = 32/125. Its projection is
+	// (32/125 + 1)/(32/125 + 2) = 157/282. Dan's excluded vote would
+	// change both masses; this number is therefore proof of the gate,
+	// not just another scalar to match.
 	var second post.CreateResponse
 	alice.handle(t, "post", "create", post.CreateRequest{Content: "another post", Tags: []string{"golang"}}, &second)
 	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: second.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
@@ -676,8 +674,8 @@ func TestModeration_ForeignVoteGatedOnVoterTrust(t *testing.T) {
 	if prompted == nil {
 		t.Fatalf("the trusted voters' endorsements never accrued: %+v", summary)
 	}
-	if want := 5.0 / 9.0; math.Abs(prompted.Tally-want) > 1e-9 {
-		t.Fatalf("prompt tally = %v, want the fused two-half-unit 5/9 (%v) — the gate kept dan's vote out", prompted.Tally, want)
+	if want := 157.0 / 282.0; math.Abs(prompted.Tally-want) > 1e-9 {
+		t.Fatalf("prompt tally = %v, want the fused directional two-vote 157/282 (%v) — the gate kept dan's vote out", prompted.Tally, want)
 	}
 }
 
@@ -1255,9 +1253,9 @@ func TestModeration_DomainAxisIsolatesJudgment(t *testing.T) {
 // overall (one agree on a third post, so neither tally below carries
 // her own label), then made her domain views explicit: sharp about
 // rust (0.9), discredited about golang (0.1). The opinion mix prices
-// bob's identical spam flags — the rust post prompts at the fused
-// 26/45, the golang post reads 8/15 and stays invisible — skill and
-// not reputation, made arithmetical.
+// bob's identical spam flags — the rust post prompts at 271/468 while
+// the golang post reads 247/468 and stays below the prompt floor — skill
+// and not reputation, made arithmetical.
 func TestModeration_DomainStandingRepricesTheSameFlagger(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	alice := newUser(t, net, true, true)
@@ -1280,16 +1278,13 @@ func TestModeration_DomainStandingRepricesTheSameFlagger(t *testing.T) {
 	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: golangPost.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
 	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: rustPost.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
 
-	// The blended trust opinion then discounts bob's unit flag once:
-	// with 0.1-rated golang judgment the opinion mixes to ⟨0.2, 0.3,
-	// 0.5⟩ and the discounted flag fuses to P = 8/15 ≈ 0.533 — below
-	// the prompt floor, invisible — while 0.9-rated rust judgment mixes
-	// to ⟨7/15, 1/30, 1/2⟩ and reads P = 26/45 ≈ 0.578, the prompt
-	// tier. Ticket-05 verdict note: both used to APPLY at 0.2667 and
-	// 0.5333 tallies on the weighted-vote rule; under fusion the same
-	// history is one thin discounted flag each, honestly below the
-	// apply cut — corroboration, not standing alone, is what pushes a
-	// label to apply now.
+	// The own vote gives the general/value position {r:1}. Blending that
+	// equally with rust's {r:3.2} gives ⟨37/78,0,41/78⟩ and discounts
+	// the flag to {r:74/197}, P = 271/468. Golang's {w:3.2} instead
+	// mixes to ⟨1/6,4/13,41/78⟩, discounts to {r:26/221}, and reads
+	// P = 247/468 < the prompt floor. Standing alone still stays below
+	// the apply cut; corroboration, not belief in the flagger by itself,
+	// is what pushes a label to apply.
 	var gSummary, rSummary moderation.PostLabelsResponse
 	alice.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: golangPost.Note.ID}, &gSummary)
 	alice.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: rustPost.Note.ID}, &rSummary)
@@ -1300,8 +1295,8 @@ func TestModeration_DomainStandingRepricesTheSameFlagger(t *testing.T) {
 	if prompted == nil {
 		t.Fatalf("the rust-sharp flagger's same flag never prompted: %+v", rSummary)
 	}
-	if want := 26.0 / 45.0; math.Abs(prompted.Tally-want) > 1e-9 {
-		t.Fatalf("rust tally = %v, want the fused 26/45 (%v)", prompted.Tally, want)
+	if want := 271.0 / 468.0; math.Abs(prompted.Tally-want) > 1e-9 {
+		t.Fatalf("rust tally = %v, want the directionally discounted 271/468 (%v)", prompted.Tally, want)
 	}
 }
 

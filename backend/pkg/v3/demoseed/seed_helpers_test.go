@@ -206,19 +206,6 @@ func postByTag(t *testing.T, rows []feedPost, name, tag string) feedPost {
 	return feedPost{}
 }
 
-// indexOf returns the row's feed position.
-func indexOf(t *testing.T, rows []feedPost, name string) int {
-	t.Helper()
-	pub := castPubkey(t, name)
-	for i, r := range rows {
-		if r.Author == pub {
-			return i
-		}
-	}
-	t.Fatalf("feed has no post by %q", name)
-	return -1
-}
-
 // breakdownTag reads rating.trustBreakdown for one person under one
 // tag — the fan-in map's per-tag cell (own evidence plus discounted
 // peer reports). Same wire shape trustBreakdown in demoseed_test.go

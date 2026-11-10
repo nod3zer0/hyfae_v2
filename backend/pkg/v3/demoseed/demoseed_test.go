@@ -117,15 +117,19 @@ func TestSeededStoreReopensWithTrustFanIn(t *testing.T) {
 		t.Fatalf("positive rating manufactured negative evidence (ownW = %v)", row["ownW"])
 	}
 	peers := row["peers"].([]map[string]any)
-	if len(peers) < 2 {
-		t.Fatalf("peers = %d, want at least dee and fay: %+v", len(peers), peers)
+	// fay's 0.9 rating is the directional fan-in behind art. dee's former
+	// 0.5 row is now an honest abstention and must not reappear as balanced
+	// certainty merely to make this list longer.
+	if len(peers) != 1 {
+		t.Fatalf("peers = %d, want fay's directional report alone: %+v", len(peers), peers)
 	}
-	for _, p := range peers {
-		pub, _ := p["pubkey"].(string)
-		discountedW, _ := p["discountedW"].(float64)
-		if discountedW < 0 {
-			t.Fatalf("peer %s muted (discountedW = %v) — the setTrust gate should admit them: %+v", pub, discountedW, p)
-		}
+	peer := peers[0]
+	if pub, _ := peer["pubkey"].(string); pub != castPubkey(t, "fay") {
+		t.Fatalf("fan-in peer = %s, want fay (dee's neutral row contributes nothing): %+v", pub, peer)
+	}
+	discountedR, _ := peer["discountedR"].(float64)
+	if discountedR <= 0 {
+		t.Fatalf("fay's positive report did not reach the fused pot: %+v", peer)
 	}
 }
 

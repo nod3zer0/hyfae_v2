@@ -1,0 +1,171 @@
+{
+  "turn": 15,
+  "time": "2026-11-10T18:03:54.048550906+01:00",
+  "personas": [
+    {
+      "name": "alice",
+      "feedTopIds": [
+        "316f2bceb338cfd116adbd58ef3d145a4dda934e5326b624d49ee34b90e4635a",
+        "c730a86fc9bbd50a6b91ac73280a6646dcdd782dfcf1baca5c8201df5128f8bd"
+      ],
+      "feedEntries": [
+        {
+          "postId": "316f2bceb338cfd116adbd58ef3d145a4dda934e5326b624d49ee34b90e4635a",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "c730a86fc9bbd50a6b91ac73280a6646dcdd782dfcf1baca5c8201df5128f8bd",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "arch",
+      "trustTop": {
+        "bfda5982ab6208d995f3a7832836cc0d0a5047d43aed99f7dff5ce13f85785fd": 0.6153846153846154
+      },
+      "notificationBacklog": 0,
+      "lastAction": "post.create"
+    },
+    {
+      "name": "bob",
+      "feedTopIds": [
+        "16a00971e90d5ba6237ef680be2ce25ef6c7a4bd57e921b4200cdb62487b40ab",
+        "5c8cf43953c18364e51a6b7ea0ac3a4ee6ce0ad550eab58fe53e93e823563c9b",
+        "30ad7e1886440002eb109e01f713fcea7fe986392be463f4e5d65649cd2c2db7",
+        "55c15a984d7fa33a0a699010462050b0eb9d728a2064bd8308c5b6db81ef21fd"
+      ],
+      "feedEntries": [
+        {
+          "postId": "16a00971e90d5ba6237ef680be2ce25ef6c7a4bd57e921b4200cdb62487b40ab",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "5c8cf43953c18364e51a6b7ea0ac3a4ee6ce0ad550eab58fe53e93e823563c9b",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "30ad7e1886440002eb109e01f713fcea7fe986392be463f4e5d65649cd2c2db7",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "55c15a984d7fa33a0a699010462050b0eb9d728a2064bd8308c5b6db81ef21fd",
+          "blurred": false,
+          "moderation": {
+            "applied": [
+              {
+                "value": "misinformation",
+                "tally": 0.6666666666666666
+              }
+            ],
+            "prompt": [],
+            "trusted": [
+              {
+                "value": "misinformation",
+                "labelerPubkey": "bfda5982ab6208d995f3a7832836cc0d0a5047d43aed99f7dff5ce13f85785fd",
+                "weight": 1
+              }
+            ],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "5g",
+      "notificationBacklog": 5,
+      "lastAction": "moderation.flag"
+    },
+    {
+      "name": "carol",
+      "feedTopIds": [
+        "5c8cf43953c18364e51a6b7ea0ac3a4ee6ce0ad550eab58fe53e93e823563c9b",
+        "16a00971e90d5ba6237ef680be2ce25ef6c7a4bd57e921b4200cdb62487b40ab",
+        "30ad7e1886440002eb109e01f713fcea7fe986392be463f4e5d65649cd2c2db7",
+        "55c15a984d7fa33a0a699010462050b0eb9d728a2064bd8308c5b6db81ef21fd"
+      ],
+      "feedEntries": [
+        {
+          "postId": "5c8cf43953c18364e51a6b7ea0ac3a4ee6ce0ad550eab58fe53e93e823563c9b",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "16a00971e90d5ba6237ef680be2ce25ef6c7a4bd57e921b4200cdb62487b40ab",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "30ad7e1886440002eb109e01f713fcea7fe986392be463f4e5d65649cd2c2db7",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "55c15a984d7fa33a0a699010462050b0eb9d728a2064bd8308c5b6db81ef21fd",
+          "blurred": false,
+          "moderation": {
+            "applied": [
+              {
+                "value": "misinformation",
+                "tally": 0.6666666666666666
+              }
+            ],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": [
+              {
+                "value": "misinformation",
+                "labelerPubkey": "bfda5982ab6208d995f3a7832836cc0d0a5047d43aed99f7dff5ce13f85785fd",
+                "weight": 1
+              }
+            ]
+          }
+        }
+      ],
+      "composedTag": "5g",
+      "notificationBacklog": 0,
+      "lastAction": "post.create"
+    }
+  ]
+}

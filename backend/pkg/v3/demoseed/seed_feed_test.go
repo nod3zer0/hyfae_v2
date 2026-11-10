@@ -51,10 +51,16 @@ func TestSeededFeedShowsEngagementTrustAndCheck(t *testing.T) {
 
 	// Trust ordering: the well-rated author sits above the
 	// negatively-rated one in the feed (orderFeed's trust axis). Both
-	// of art's posts rank above cay's bleach post — the comparison
-	// uses the showcase row by id, since indexOf would return
-	// whichever art card sorts first.
-	showIdx, cayIdx := -1, indexOf(t, rows, "cay")
+	// of art's posts rank above cay's original bleach post. Pin that card
+	// by tag too: the ordinary-social chapter added an unrelated cay post,
+	// so the first author-match is no longer necessarily the fixture.
+	cay := postByTag(t, rows, "cay", "cultivation")
+	showIdx, cayIdx := -1, -1
+	for i, row := range rows {
+		if row.ID == cay.ID {
+			cayIdx = i
+		}
+	}
 	for i, r := range rows {
 		if r.ID == art.ID {
 			showIdx = i

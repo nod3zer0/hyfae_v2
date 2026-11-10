@@ -20,6 +20,7 @@ import (
 	topic "nod3zer0/hyfae-v2/backend/pkg/v3/modules/topic"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 )
 
 // recordingNet wraps FakeNetwork with a capture of everything published,
@@ -202,9 +203,9 @@ func TestTopic_TrustedSignalBecomesACandidateAndConnects(t *testing.T) {
 
 	require.Len(t, resp.Candidates, 1)
 	assert.Equal(t, "wss://topic.example", resp.Candidates[0].Relay)
-	// trustIn stores lean 0.8 at OverrideMass 4; the weight reads back
-	// the projection P = (0.8·4+1)/6.
-	assert.InDelta(t, (0.8*4+1)/6, resp.Candidates[0].Weight, 1e-9,
+	// trustIn stores {r:2.4, w:0} at OverrideMass 4; the weight is
+	// that directional opinion's projection P = 3.4/4.4 = 17/22.
+	assert.InDelta(t, wot.FromLean(0.8, wot.OverrideMass).P(), resp.Candidates[0].Weight, 1e-9,
 		"the weight is the reader's own trust in the signaler, not a count")
 	assert.Equal(t, []string{alice.pubkey()}, resp.Candidates[0].Signalers)
 
@@ -244,7 +245,10 @@ func TestTopic_ConflictingSignalsResolveByTrust(t *testing.T) {
 	carol := newUser(t, net)
 
 	trustIn(t, bob, "mycology", alice.pubkey(), 0.9)
-	trustIn(t, bob, "mycology", carol.pubkey(), 0.5)
+	// Carol's former 0.5 fixture now means abstention and writes no trust
+	// position at all. A mildly positive 0.6 keeps two actual candidates,
+	// preserving this test's trust-ordering purpose under the new contract.
+	trustIn(t, bob, "mycology", carol.pubkey(), 0.6)
 	alice.handle(t, "topic", "signal", topic.SignalRequest{Tag: "mycology", Relay: "wss://alice-pick.example"}, nil)
 	carol.handle(t, "topic", "signal", topic.SignalRequest{Tag: "mycology", Relay: "wss://carol-pick.example"}, nil)
 
@@ -253,9 +257,9 @@ func TestTopic_ConflictingSignalsResolveByTrust(t *testing.T) {
 
 	require.Len(t, resp.Candidates, 2)
 	assert.Equal(t, "wss://alice-pick.example", resp.Candidates[0].Relay)
-	assert.InDelta(t, (0.9*4+1)/6, resp.Candidates[0].Weight, 1e-9) // lean 0.9, projected
+	assert.InDelta(t, wot.FromLean(0.9, wot.OverrideMass).P(), resp.Candidates[0].Weight, 1e-9)
 	assert.Equal(t, "wss://carol-pick.example", resp.Candidates[1].Relay)
-	assert.InDelta(t, 0.5, resp.Candidates[1].Weight, 1e-9) // the base-rate lean projects to itself
+	assert.InDelta(t, wot.FromLean(0.6, wot.OverrideMass).P(), resp.Candidates[1].Weight, 1e-9)
 }
 
 // TestTopic_RevokedTrustRemovesTheCandidate proves the weight is

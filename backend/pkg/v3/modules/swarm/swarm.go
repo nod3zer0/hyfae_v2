@@ -153,32 +153,26 @@ func (s *Swarm) Operations() []module.Operation {
 	return ops
 }
 
-// Run starts the P2P subsystem exactly the way the old engine's boot
-// goroutine did — svc.Handle("start", nil), skipped if the user has
-// persisted swarm.enabled=false (the same config key and semantics the old
-// engine's own auto-start check used) — then blocks until told to stop,
-// then stops whichever Service instance it itself started (captured once,
-// not re-read later, so a Restart replacing s.svc — which Provision
-// guards against anyway — could never cause this to stop the wrong
-// instance). A start failure is reported through the Worker contract's own
-// error-logging path instead of a bare log.Printf, but is otherwise
-// non-fatal, matching the old engine's behavior of continuing to boot
-// regardless. A caller may still invoke "start"/"stop" operations manually
-// at any time — Service's own idempotency guards (`already_running` /
-// `not_running`) make that safe either way.
+// Run auto-starts the P2P subsystem only after explicit opt-in through
+// swarm.enabled=true. Fresh desktop and browser installs stay relay-only;
+// missing, false, or unreadable settings never open Yggdrasil/libp2p sockets.
+// The start operation remains available as an explicit session-scoped opt-in.
+// Once running, the worker waits for shutdown and stops the same Service
+// instance it owns (captured once, so a later restart cannot make it stop
+// the wrong instance), whether startup came from the setting or the start op.
+// Start failure remains non-fatal through the Worker error-logging path.
 func (s *Swarm) Run(ctx context.Context) error {
 	s.mu.RLock()
 	svc, store := s.svc, s.store
 	s.mu.RUnlock()
 
-	if enabled, err := store.Settings().Get(ctx, "swarm.enabled"); err == nil && enabled == "false" {
-		<-ctx.Done()
-		return nil
+	if enabled, err := store.Settings().Get(ctx, "swarm.enabled"); err == nil && enabled == "true" {
+		if _, err := svc.Handle("start", nil); err != nil {
+			return fmt.Errorf("swarm: start: %w", err)
+		}
 	}
-
-	if _, err := svc.Handle("start", nil); err != nil {
-		return fmt.Errorf("swarm: start: %w", err)
-	}
+	// Stay until shutdown even when autostart was skipped: an explicit
+	// session-scoped start must still be torn down with this engine.
 	<-ctx.Done()
 	if _, err := svc.Handle("stop", nil); err != nil {
 		return fmt.Errorf("swarm: stop: %w", err)

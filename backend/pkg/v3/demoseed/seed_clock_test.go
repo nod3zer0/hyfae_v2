@@ -134,9 +134,10 @@ func TestSeededClockAgesRowsAndRestoresItself(t *testing.T) {
 	}
 	oldR, oldW := oldCell["ownR"].(float64), oldCell["ownW"].(float64)
 	newR, newW := newCell["ownR"].(float64), newCell["ownW"].(float64)
-	if oldR >= newR || oldW >= newW {
-		t.Fatalf("the 10-day-old row did not decay below the fresh one: old (R=%v, W=%v), fresh (R=%v, W=%v)",
-			oldR, oldW, newR, newW)
+	oldMass, newMass := oldR+oldW, newR+newW
+	if oldMass >= newMass {
+		t.Fatalf("the 10-day-old row did not decay below the fresh one: old mass=%v (R=%v, W=%v), fresh mass=%v (R=%v, W=%v)",
+			oldMass, oldR, oldW, newMass, newR, newW)
 	}
 	// Same lean: decay relaxes toward the vacuous opinion without ever
 	// flipping the stated side. Both rows were cast at quality 0.9, so

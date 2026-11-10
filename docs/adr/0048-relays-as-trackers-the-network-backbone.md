@@ -69,6 +69,14 @@ an alternate route for the event requests described in this backbone.
 The fulfiller and the referral path both call this one policy, so "what may
 I say to this pubkey" has exactly one author.
 
+**Desktop and browser P2P startup is explicitly opt-in (2026-11-10).**
+`swarm.Run` starts Yggdrasil/libp2p only when `swarm.enabled=true`; a missing,
+false, or unreadable setting leaves fresh installs relay-only. The explicit
+`swarm.start` operation remains available for a session-scoped opt-in, and the
+P2P package's integration tests continue to exercise the listener/Bitswap
+paths. This supersedes the earlier decision to defer the `nop2p` desktop
+default flip; production startup no longer depends on changing build tags.
+
 **Every emission rate is a named constant in `pkg/v3/network/budgets.go`,
 never a literal at the call site**, so a protocol change that moves a rate
 moves one symbol and the test that reads it, and two components can no
@@ -96,10 +104,6 @@ discovered in review.
 
 ## Deferred, not decided here
 
-- The `nop2p` build-tag default flip (making relay-signaled transport the
-  desktop default) waits until the rungs above are proven in production —
-  flipping it before the replacement exists in practice would be untestable
-  in place.
 - Want-broadcast privacy (wants are visible to every subscribed hub peer,
   which is today's public-network status quo) waits on a parked,
   RetroShare-style "circles" scoping mechanism — no speculative wire fields
@@ -116,6 +120,6 @@ discovered in review.
 - The budget constants are a claim someone can quote and measure against a
   named sim run; they are also now the one place a future ticket must touch
   to change amplification behavior, which is the point, not a cost.
-- Yggdrasil's demotion to build-tagged-optional means the P2P code path is
-  exercised less by default than it was when it was "the" p2p stack — its
-  own tests still run, but production traffic no longer proves it live.
+- Yggdrasil/libp2p is now both build-tagged-optional and runtime opt-in.
+  Production boots create no overlay listener by default; explicit starts and
+  the P2P package's own tests remain the exercised paths.

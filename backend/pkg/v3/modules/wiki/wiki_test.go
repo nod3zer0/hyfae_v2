@@ -1859,14 +1859,12 @@ func TestWiki_ResolveCurrentHonorsTrustedEndorser(t *testing.T) {
 // TestWiki_ResolveCurrentSelfEndorsementOutranksStrangerVolume is the
 // ticket-07 rewrite of what the retired global-fallback test pinned.
 // dave (the viewer) endorses rev2 himself — a full undiscounted
-// assertion, {r:1} → P = 2/3; bob, whom dave trusts at 0.2, endorses
-// rev1 — discounted to {r:0.093} → P ≈ 0.522; eve the stranger's
-// endorsement of rev1 is not testimony at all. Two belief-backed
-// candidates within each other's uncertainty → "contested" with the
-// viewer's own choice on top (was: rev1 by raw net 2-vs-1 on the
-// "global-endorsement" basis, the fifty-strangers-clicks defect this
-// ticket retires — stranger volume now weighs exactly zero, and a
-// 0.2-trusted word is heard in proportion, not floored out).
+// assertion, {r:1} → P = 2/3. Bob gets the former fixture's weak-positive
+// role at 0.6: under directional evidence 0.2 is distrust, while 0.6 is
+// {r:0.4} and discounts his endorsement to {r:2/17}, P = 19/36. Eve the
+// stranger contributes no testimony. Two belief-backed candidates within
+// each other's uncertainty stay contested with the viewer's own choice on
+// top (was: rev1 by raw net 2-vs-1, the fifty-strangers-clicks defect).
 func TestWiki_ResolveCurrentSelfEndorsementOutranksStrangerVolume(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	author := newUser(t, net)
@@ -1884,9 +1882,9 @@ func TestWiki_ResolveCurrentSelfEndorsementOutranksStrangerVolume(t *testing.T) 
 	eve.handle(t, "endorse", wiki.EndorseRequest{RevisionID: rev1.Revision.ID, Verdict: "endorse"}, &end)
 	dave.handle(t, "endorse", wiki.EndorseRequest{RevisionID: rev2.Revision.ID, Verdict: "endorse"}, &end)
 
-	// dave trusts bob at 0.2 — below the retired floor, but the
-	// discount has no cliff: bob's endorsement is heard at his belief.
-	trustFrom(t, dave, bob.pubkey(), 0.2)
+	// A weak but positive directional trust is heard without the retired
+	// floor; 0.5 would be abstention and remove Bob's contest entirely.
+	trustFrom(t, dave, bob.pubkey(), 0.6)
 
 	var res wiki.ResolveCurrentResponse
 	dave.handle(t, "resolveCurrent", wiki.ResolveCurrentRequest{AuthorPubkey: author.pubkey(), DTag: rev1.Revision.DTag}, &res)
@@ -1951,12 +1949,12 @@ func TestWiki_ResolveCurrentSkipsDebunkedNewest(t *testing.T) {
 // TestWiki_ResolveCurrentWeakEndorserDoesNotOutrankStrongOnes pins
 // ticket 07's first acceptance case: one barely-over-floor endorser
 // of the NEWER revision silently outranked four strong-trust
-// endorsers of the older one under the existential floor; under fused
-// ranking the four are the top candidate (hand-computed: rev1 fuses
-// 4 × 0.9-trust endorsements to {r:2} → P = 0.75, rev2's single
-// 0.5-trust endorsement to {r:0.25} → P = 5/9 ≈ 0.556) — and the
-// residual contest surfaces honestly instead of the weak endorsement
-// vanishing (P gap 0.194 within the combined uncertainty: contested).
+// endorsers of the older one under the existential floor. Each 0.9
+// override is now {r:3.2} and discounts an endorsement to r = 16/31:
+// rev1's four fuse to {r:64/31}, P = 95/126. The weak-positive 0.6
+// endorser contributes {r:2/17} to rev2, P = 19/36. Rev1 wins on
+// projection while remaining contested within combined uncertainty;
+// neutral 0.5 would contribute no second candidate at all.
 func TestWiki_ResolveCurrentWeakEndorserDoesNotOutrankStrongOnes(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	author := newUser(t, net)
@@ -1977,10 +1975,11 @@ func TestWiki_ResolveCurrentWeakEndorserDoesNotOutrankStrongOnes(t *testing.T) {
 		s.handle(t, "endorse", wiki.EndorseRequest{RevisionID: rev1.Revision.ID, Verdict: "endorse"}, &end)
 		trustFrom(t, viewer, s.pubkey(), 0.9)
 	}
-	// The weak endorser champions the newer revision: exactly the old
-	// floor-existential's outrank scenario.
+	// The weak-positive endorser champions the newer revision: exactly
+	// the old floor-existential's outrank scenario, without mistaking the
+	// new 0.5 abstention for a source of belief mass.
 	weak.handle(t, "endorse", wiki.EndorseRequest{RevisionID: rev2.Revision.ID, Verdict: "endorse"}, &end)
-	trustFrom(t, viewer, weak.pubkey(), 0.5)
+	trustFrom(t, viewer, weak.pubkey(), 0.6)
 
 	var res wiki.ResolveCurrentResponse
 	viewer.handle(t, "resolveCurrent", wiki.ResolveCurrentRequest{AuthorPubkey: author.pubkey(), DTag: rev1.Revision.DTag}, &res)

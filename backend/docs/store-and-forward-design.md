@@ -31,8 +31,9 @@ without leaning on Blossom as the only durable fallback.
   no opt-in required. Mobile peers default to leaf (never proactive relay).
 - A settings toggle lets a user override in either direction (e.g. a desktop user on a metered
   connection opts out; a power user on a tablet opts in). This is an **opt-out** model for
-  desktop/server, not opt-in — matches the existing pattern where P2P swarm itself is on by
-  default (see `pkg/v3/network/p2p/swarm/service.go` `configGet` — `swarm.enabled` defaults to `"true"`).
+  desktop/server, not opt-in. This proposed role default is distinct from the P2P transport
+  default: `modules/swarm` now auto-starts Yggdrasil/libp2p only when `swarm.enabled` is
+  explicitly `"true"`, and a future role policy must not silently turn that listener on.
 
 ## Schema sketch (future migration)
 

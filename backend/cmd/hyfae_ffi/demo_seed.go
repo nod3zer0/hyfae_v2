@@ -12,6 +12,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 
@@ -28,6 +29,29 @@ type demoSeedRequest struct {
 	Force   bool   `json:"force"`
 }
 
+// emptyNativePartialSlot distinguishes an unkeyed directory left by an
+// interrupted seed from an actual account. A record or an envelope is always
+// enough to refuse: even when corrupt or incomplete, it is evidence of an
+// intentional slot and the demo must not delete it. Only a directory with
+// neither may be reclaimed; its seed database/scratch files belong to no
+// unlockable account.
+func emptyNativePartialSlot(store *fileKeyStore, p8 string) (bool, error) {
+	if _, err := store.readRecord(p8); err == nil {
+		return false, nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return false, err
+	}
+	if _, err := os.Stat(store.envelopePath(p8)); err == nil {
+		// Presence, not non-empty contents: an interrupted or corrupt write
+		// may leave a zero-byte envelope, and deleting it would still erase
+		// the user's only key rather than an anonymous seed scratch file.
+		return false, nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return false, err
+	}
+	return true, nil
+}
+
 // demoSeedJSON is the implementation behind the //export in main.go:
 // seed the demo account into <dataDir>/<pubkey8>/, seal its envelope
 // under the public passphrase, and write the slot record with mode
@@ -38,7 +62,7 @@ type demoSeedRequest struct {
 // Call it with no engine booted for this account: the seed writes the
 // slot's database directly, and a live engine holding the same sqlite
 // file would be reading a store that is being rewritten under it.
-func demoSeedJSON(requestJSON string) string {
+func demoSeedJSON(requestJSON string) (result string) {
 	fail := demoSeedFail
 
 	var req demoSeedRequest
@@ -60,13 +84,35 @@ func demoSeedJSON(requestJSON string) string {
 	store := newFileKeyStore(req.DataDir).(*fileKeyStore)
 	slotDir := store.slotDir(p8)
 
+	cleanupPartial := false
+	seedFinished := false
+	defer func() {
+		if !cleanupPartial || seedFinished {
+			return
+		}
+		if err := os.RemoveAll(slotDir); err != nil {
+			result = fail("hyfae: cannot clean the partial demo slot: %v (before cleanup: %s)", err, result)
+		}
+	}()
+
 	slots, err := store.Slots()
 	if err != nil {
 		return fail("hyfae: cannot read the stored accounts: %v", err)
 	}
 	existing, err := findSlot(slots, pubkey, p8)
 	if err != nil {
-		return fail("hyfae: %v", err)
+		recoverable, recoveryErr := emptyNativePartialSlot(store, p8)
+		if recoveryErr != nil {
+			return fail("hyfae: cannot inspect the partial demo slot: %v", recoveryErr)
+		}
+		if !recoverable {
+			return fail("hyfae: %v", err)
+		}
+		// findSlot conservatively calls every unknown directory another
+		// account. The native inspection above has now proved this one has
+		// neither a slot record nor an envelope, so reclaiming it cannot
+		// delete an identity the user could unlock.
+		existing = nil
 	}
 	hadDemoSlot := false
 	if existing != nil {
@@ -90,6 +136,9 @@ func demoSeedJSON(requestJSON string) string {
 		}
 	}
 
+	// From here on the attempt owns only a new demo slot or a forced
+	// re-seed of a proven demo slot. Never arm cleanup before those checks.
+	cleanupPartial = true
 	if err := os.MkdirAll(slotDir, 0o700); err != nil {
 		return fail("hyfae: cannot create the demo slot: %v", err)
 	}
@@ -137,5 +186,6 @@ func demoSeedJSON(requestJSON string) string {
 		Reseeded: hadDemoSlot,
 		Counters: res.Counters,
 	})
+	seedFinished = true
 	return string(out)
 }
