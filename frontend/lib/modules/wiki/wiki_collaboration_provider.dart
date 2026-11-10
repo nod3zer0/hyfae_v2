@@ -37,7 +37,8 @@ class WikiDebateComment {
       authorPubkey: pubkey,
       authorNickname: nickname,
       content: note['Content']?.toString() ?? '',
-      createdAt: DateTime.tryParse(note['Timestamp']?.toString() ?? '') ??
+      createdAt:
+          DateTime.tryParse(note['Timestamp']?.toString() ?? '') ??
           DateTime.fromMillisecondsSinceEpoch(0),
     );
   }
@@ -73,8 +74,8 @@ class WikiDebateState {
 /// cannot reuse comments, pending loads, or a reply target from another root.
 final wikiDebateProvider = NotifierProvider.autoDispose
     .family<WikiDebateController, WikiDebateState, String>(
-  WikiDebateController.new,
-);
+      WikiDebateController.new,
+    );
 
 class WikiDebateController extends Notifier<WikiDebateState> {
   WikiDebateController(this.revisionId);
@@ -107,6 +108,7 @@ class WikiDebateController extends Notifier<WikiDebateState> {
             .whereType<Map<dynamic, dynamic>>()
             .map(WikiDebateComment.fromWire)
             .toList(growable: false),
+        loading: false,
       );
     } catch (error) {
       if (!ref.mounted || generation != _generation) return;
@@ -185,8 +187,8 @@ class WikiBlameState {
 
 final wikiBlameProvider = NotifierProvider.autoDispose
     .family<WikiBlameController, WikiBlameState, String>(
-  WikiBlameController.new,
-);
+      WikiBlameController.new,
+    );
 
 class WikiBlameController extends Notifier<WikiBlameState> {
   WikiBlameController(this.revisionId);
@@ -261,7 +263,7 @@ class WikiViewerEndorsement {
       createdAt: created is num
           ? DateTime.fromMillisecondsSinceEpoch(created.toInt() * 1000)
           : DateTime.tryParse(created?.toString() ?? '') ??
-              DateTime.fromMillisecondsSinceEpoch(0),
+                DateTime.fromMillisecondsSinceEpoch(0),
       startLine: (value['startLine'] as num?)?.toInt() ?? 0,
       endLine: (value['endLine'] as num?)?.toInt() ?? 0,
     );
@@ -304,9 +306,11 @@ class WikiViewerEndorsementState {
 }
 
 final wikiViewerEndorsementProvider = NotifierProvider.autoDispose
-    .family<WikiViewerEndorsementController, WikiViewerEndorsementState, String>(
-  WikiViewerEndorsementController.new,
-);
+    .family<
+      WikiViewerEndorsementController,
+      WikiViewerEndorsementState,
+      String
+    >(WikiViewerEndorsementController.new);
 
 class WikiViewerEndorsementController
     extends Notifier<WikiViewerEndorsementState> {
@@ -334,9 +338,7 @@ class WikiViewerEndorsementController
       final Object? raw = payload['endorsement'];
       final bool found = payload['found'] == true && raw is Map;
       state = state.copyWith(
-        endorsement: found
-            ? WikiViewerEndorsement.fromWire(raw as Map<dynamic, dynamic>)
-            : null,
+        endorsement: found ? WikiViewerEndorsement.fromWire(raw) : null,
         loading: false,
         error: null,
       );
@@ -350,7 +352,8 @@ class WikiViewerEndorsementController
   /// revision scope; a passage always includes both inclusive, one-based keys.
   Future<void> endorse({int? startLine, int? endLine}) async {
     final bool whole = startLine == null && endLine == null;
-    final bool passage = startLine != null &&
+    final bool passage =
+        startLine != null &&
         endLine != null &&
         startLine > 0 &&
         startLine <= endLine;
@@ -378,9 +381,8 @@ class WikiViewerEndorsementController
   }
 }
 
-Map<String, Object?> _map(Object? value) => value is Map
-    ? value.cast<String, Object?>()
-    : const <String, Object?>{};
+Map<String, Object?> _map(Object? value) =>
+    value is Map ? value.cast<String, Object?>() : const <String, Object?>{};
 
 /// Converts a real text-selection range into the inclusive content-line scope
 /// understood by wiki.endorse. A trailing selected newline does not elect the

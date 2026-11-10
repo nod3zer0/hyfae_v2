@@ -3,9 +3,14 @@ import 'package:frontend/modules/wiki/wiki_article_screen.dart';
 import 'package:frontend/modules/wiki/wiki_diff_screen.dart';
 import 'package:frontend/modules/wiki/wiki_providers.dart';
 
+import 'package:shared_preferences/shared_preferences.dart';
 import 'localized_app_harness.dart';
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+  });
+
   final String author = 'a' * 64;
   final String rivalAuthor = 'b' * 64;
   final WikiArticleRef article = WikiArticleRef(

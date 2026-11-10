@@ -52,8 +52,12 @@ class WikiMyVersionController extends Notifier<Map<String, String>> {
   }
 
   /// The pinned revision for an article, null when the reader hasn't
-  /// pinned (latest-by-default applies).
-  String? pinnedRevisionId(WikiArticleRef article) => state[_key(article)];
+  /// pinned (latest-by-default applies). Awaiting startup loading makes
+  /// this true on the first fresh read too, not only after the cache settles.
+  Future<String?> pinnedRevisionId(WikiArticleRef article) async {
+    await _loadFuture;
+    return state[_key(article)];
+  }
 
   String _key(WikiArticleRef article) =>
       '${article.authorPubkey}:${article.dTag}';
@@ -79,5 +83,5 @@ class WikiMyVersionController extends Notifier<Map<String, String>> {
 
 final wikiMyVersionProvider =
     NotifierProvider<WikiMyVersionController, Map<String, String>>(
-  WikiMyVersionController.new,
-);
+      WikiMyVersionController.new,
+    );

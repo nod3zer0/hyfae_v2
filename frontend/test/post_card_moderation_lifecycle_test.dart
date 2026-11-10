@@ -4,7 +4,6 @@ import 'package:frontend/modules/twitter/widgets/twitter_post_card.dart';
 import 'package:frontend/shared/models/post.dart';
 import 'package:frontend/shared/models/profile.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
-import 'package:frontend/src/core/ffi/mock_hyfae_engine.dart';
 
 import 'localized_app_harness.dart';
 
@@ -83,8 +82,7 @@ void main() {
               request.operation == 'postLabels') {
             labelReads++;
           }
-          if (request.module != 'moderation' ||
-              request.operation != 'vote') {
+          if (request.module != 'moderation' || request.operation != 'vote') {
             return;
           }
           votes.add(request);
@@ -99,10 +97,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      SegmentedButton<bool> voteButtons() =>
-          tester.widget<SegmentedButton<bool>>(
-            find.byType(SegmentedButton<bool>),
-          );
+      SegmentedButton<bool> voteButtons() => tester
+          .widget<SegmentedButton<bool>>(find.byType(SegmentedButton<bool>));
 
       expect(find.text('Agree'), findsNothing);
       await tester.tap(find.text('misinformation'));
@@ -126,7 +122,7 @@ void main() {
       expect(find.text('Current label tally 0.70'), findsOneWidget);
       expect(labelReads, greaterThanOrEqualTo(3));
 
-      await tester.tap(find.text('Close'));
+      await tester.tap(find.byTooltip('Close'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('misinformation'));
       await tester.pumpAndSettle();
@@ -134,7 +130,8 @@ void main() {
       expect(
         voteButtons().selected,
         <bool>{true},
-        reason: 'reopening must reread delivered state, not reset a local toggle',
+        reason:
+            'reopening must reread delivered state, not reset a local toggle',
       );
       expect(votes, hasLength(2));
       expect(votes[0].payload, <String, Object?>{

@@ -1357,11 +1357,11 @@ func TestWiki_AcceptVersionBumpsAuthorTrust(t *testing.T) {
 	if !trust.Found {
 		t.Fatal("acceptVersion did not record trust for the revision's author")
 	}
-	// score 4 of 5 maps to (4-1)/4 = 0.75, matching the pre-v3
-	// WotRatingValue slider's semantics. The write stores that lean at
-	// OverrideMass 4, so the read projects to P = (0.75·4+1)/6 = 4/6.
-	if want := 4.0 / 6.0; trust.Score < want-1e-9 || trust.Score > want+1e-9 {
-		t.Fatalf("trust score = %v, want the projected 4/6 of the 0.75 lean", trust.Score)
+	// Score 4 of 5 maps to the lean 0.75. At OverrideMass 4 that writes
+	// {r:2, w:0}, whose projection P = 3/4 happens to equal the lean.
+	want := wot.FromLean(0.75, wot.OverrideMass).P()
+	if trust.Score < want-1e-9 || trust.Score > want+1e-9 {
+		t.Fatalf("trust score = %v, want directional projection %v of the 0.75 lean", trust.Score, want)
 	}
 }
 

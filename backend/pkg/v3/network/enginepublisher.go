@@ -3,17 +3,26 @@ package network
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"time"
 
 	"github.com/nbd-wtf/go-nostr"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
 )
 
-// EnginePublisher adapts a *ConnectionManager to satisfy
+// publishRequestTimeout stays below the frontend's four-second command
+// deadline. ConnectionManager's per-relay budgets are not a request budget:
+// fan-out still publishes serially, so several wedged relays could otherwise
+// leave a saved post or article without any response long after the UI timed
+// out.
+const publishRequestTimeout = 3 * time.Second
+
+// EnginePublisher adapts *ConnectionManager to satisfy
 // messaging.Publisher — structurally; this package does not import
-// pkg/v3/messaging for one method signature — so a module.Context.Publish
+// pkg/v3/messaging for one method signature — so module.Context.Publish
 // backed by real relay connectivity can be built directly from this
-// package's own existing, already-tested Publish path (ticket 17: the
+// package's own existing, already-tested Publish path (ticket 17:
 // module system had never been wired to a real network before).
 type EnginePublisher struct {
 	Conn *ConnectionManager
@@ -37,7 +46,7 @@ type EnginePublisher struct {
 // exact "nostr.Event -> Note" conversion) already accepts, rather than
 // this generic network-layer adapter guessing a kind-specific
 // convention that really belongs to the originating module.
-func (p EnginePublisher) Publish(_ context.Context, evt nostr.Event) error {
+func (p EnginePublisher) Publish(ctx context.Context, evt nostr.Event) error {
 	raw, err := json.Marshal(evt)
 	if err != nil {
 		return err
@@ -61,5 +70,19 @@ func (p EnginePublisher) Publish(_ context.Context, evt nostr.Event) error {
 			note.Mentions = append(note.Mentions, tag[1])
 		}
 	}
-	return p.Conn.Publish(note)
+	ctx, cancel := context.WithTimeout(ctx, publishRequestTimeout)
+	defer cancel()
+	published := make(chan error, 1)
+	go func() { published <- p.Conn.Publish(note) }()
+	select {
+	case err := <-published:
+		return err
+	case <-ctx.Done():
+		// The module has already persisted the signed event. Reporting this
+		// as an error lets it answer Published:false promptly; a relay call
+		// already in flight retains its own transport deadline and cannot
+		// strand the command here. The buffered result channel releases the
+		// worker when that transport call eventually returns.
+		return fmt.Errorf("network: publish did not complete before the request deadline: %w", ctx.Err())
+	}
 }

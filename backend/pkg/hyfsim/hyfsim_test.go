@@ -209,10 +209,10 @@ func TestDriver_RatingIngestedByAuthor(t *testing.T) {
 		t.Fatalf("bob rating.rate: %v", err)
 	}
 	// The response surfaces the opinion's projected probability: one
-	// 0.9-quality rating is evidence (r=0.9, w=0.1), P = 1.9/3 — the
-	// base-rate regression while mass is thin (ADR 0039).
-	if got := rateResp.UpdatedTrust["intro"]; got < 1.9/3-1e-9 || got > 1.9/3+1e-9 {
-		t.Fatalf("bob's UpdatedTrust[intro] = %v, want P = 1.9/3", rateResp.UpdatedTrust)
+	// 0.9-quality rating is evidence {r:0.8, w:0}, P = 1.8/2.8 = 9/14 —
+	// the base-rate regression while directional mass is thin (ADR 0039).
+	if got := rateResp.UpdatedTrust["intro"]; got < 9.0/14.0-1e-9 || got > 9.0/14.0+1e-9 {
+		t.Fatalf("bob's UpdatedTrust[intro] = %v, want P = 9/14", rateResp.UpdatedTrust)
 	}
 
 	// Alice's engine ingested bob's rating event: the kind:8801 lands

@@ -80,210 +80,83 @@ class WikiArticleScreen extends ConsumerWidget {
             ],
           ),
           actions: <Widget>[
-          IconButton(
-            tooltip: l10n.wikiRevisionHistoryTooltip,
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => WikiRevisionScreen(article: article),
-                ),
-              );
-            },
-            icon: const Icon(Icons.history_outlined),
-          ),
-          IconButton(
-            tooltip: l10n.wikiLocalGraphTooltip,
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => WikiGraphScreen(article: article),
-                ),
-              );
-            },
-            icon: const Icon(Icons.hub_outlined),
-          ),
-          IconButton(
-            tooltip: l10n.wikiSaveToLibraryTooltip,
-            onPressed: () async {
-              final AppLocalizations l10n = AppLocalizations.of(context);
-              try {
-                await ref
-                    .read(wikiLibraryProvider.notifier)
-                    .save(article.authorPubkey, article.dTag);
-                if (!context.mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(l10n.wikiSavedToLibrary),
-                    duration: const Duration(seconds: 2),
+            IconButton(
+              tooltip: l10n.wikiRevisionHistoryTooltip,
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => WikiRevisionScreen(article: article),
                   ),
                 );
-              } on Exception catch (e) {
-                if (!context.mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: CopyableErrorText(l10n.wikiSaveFailed('$e')),
-                    backgroundColor: HyfaeColors.red,
+              },
+              icon: const Icon(Icons.history_outlined),
+            ),
+            IconButton(
+              tooltip: l10n.wikiLocalGraphTooltip,
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => WikiGraphScreen(article: article),
                   ),
                 );
-              }
-            },
-            icon: const Icon(Icons.bookmark_add_outlined),
-          ),
-          IconButton(
-            tooltip: l10n.wikiMergeRequestsTooltip,
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => WikiMergeRequestsScreen(article: article),
-                ),
-              );
-            },
-            icon: const Icon(Icons.call_merge),
-          ),
-          // The two node-local mute switches (fact-checks ticket 05):
-          // revision-notification mute and hide-attachments.
-          IconButton(
-            tooltip: l10n.wikiMuteTooltip,
-            onPressed: () => _showMuteSheet(context, article),
-            icon: const Icon(Icons.volume_off_outlined),
-          ),
-          IconButton(
-            tooltip: l10n.wikiEditArticleTooltip,
-            onPressed: selected == null
-                ? null
-                : () {
-                    // Editing someone else's article is a fork (this node
-                    // publishes under its own pubkey); editing your own is a
-                    // new revision of it. WikiEditScreen decides from the
-                    // revision's author.
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => WikiEditScreen(
-                          article: article,
-                          initialTitle: selected.title,
-                          initialContent: selected.content,
-                          initialTags: selected.tags,
-                        ),
-                      ),
-                    );
-                  },
-            icon: const Icon(Icons.edit_outlined),
-          ),
-        ],
-      ),
-      body: articleState.loading && selected == null
-          ? const Center(
-              child: CircularProgressIndicator(color: HyfaeColors.accent),
-            )
-          : articleState.error != null && selected == null
-          ? Center(
-              // A failed load is a door, not a dead end. The human
-              // line leads; the raw engine error (a machine string
-              // like "wiki.listRevisions returned no data (type:
-              // ack) - is the real engine loaded?") drops to a
-              // secondary caption - worth reading when reporting a
-              // bug, not worth reading first; and Retry re-runs
-              // the load instead of stranding the reader. The
-              // screenshot pass photographed the old version: one
-              // line of exception text centered in a void.
-              child: Padding(
-                padding: const EdgeInsets.all(HyfaeTokens.space5),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Text(
-                      l10n.wikiArticleLoadFailed,
-                      style: HyfaeText.body.copyWith(
-                        color: HyfaeTokens.textPrimary,
-                      ),
-                      textAlign: TextAlign.center,
+              },
+              icon: const Icon(Icons.hub_outlined),
+            ),
+            IconButton(
+              tooltip: l10n.wikiSaveToLibraryTooltip,
+              onPressed: () async {
+                final AppLocalizations l10n = AppLocalizations.of(context);
+                try {
+                  await ref
+                      .read(wikiLibraryProvider.notifier)
+                      .save(article.authorPubkey, article.dTag);
+                  if (!context.mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(l10n.wikiSavedToLibrary),
+                      duration: const Duration(seconds: 2),
                     ),
-                    const SizedBox(height: HyfaeTokens.space3),
-                    CopyableErrorText('${articleState.error}'),
-                    const SizedBox(height: HyfaeTokens.space4),
-                    OutlinedButton.icon(
-                      onPressed: () => ref
-                          .read(wikiArticleProvider(article).notifier)
-                          .refresh(),
-                      icon: const Icon(Icons.refresh, size: 16),
-                      label: Text(l10n.commonRetry),
+                  );
+                } on Exception catch (e) {
+                  if (!context.mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: CopyableErrorText(l10n.wikiSaveFailed('$e')),
+                      backgroundColor: HyfaeColors.red,
                     ),
-                  ],
-                ),
-              ),
-            )
-          : TabBarView(
-              children: <Widget>[
-                SingleChildScrollView(
-                  primary: false,
-                  padding: const EdgeInsets.all(HyfaeTokens.space4),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                  // Header: title, version picker, author/revision meta.
-                  Text(
-                    selected?.title.isNotEmpty == true
-                        ? selected!.title
-                        : article.dTag,
-                    style: HyfaeText.display,
+                  );
+                }
+              },
+              icon: const Icon(Icons.bookmark_add_outlined),
+            ),
+            IconButton(
+              tooltip: l10n.wikiMergeRequestsTooltip,
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => WikiMergeRequestsScreen(article: article),
                   ),
-                  SizedBox(height: HyfaeTokens.space2),
-                  if (selected != null)
-                    Row(
-                      children: <Widget>[
-                        // This call site passed the WHOLE nickname as the
-                        // "initials" — a 15-character string in a 20px circle
-                        // paints straight out of it and over the text beside it.
-                        // `name:` is the parameter that cannot be misused that
-                        // way: it takes a name and draws one character.
-                        AvatarWidget(radius: 10, name: selected.authorNickname),
-                        SizedBox(width: HyfaeTokens.space2),
-                        Expanded(
-                          child: Text(
-                            '${selected.authorPubkey} · '
-                            '${l10n.wikiAuthorCount(articleState.authorCount)} · '
-                            '${l10n.wikiRevisionCount(articleState.revisions.length)}',
-                            style: HyfaeText.caption,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ],
-                    ),
-                  SizedBox(height: HyfaeTokens.space3),
-
-                  // Topic tags on this revision (t-tags on the kind 8818
-                  // event): what the article is about, per its author.
-                  // Tapping opens the local tag feed — articles this
-                  // node holds under the same tag.
-                  if (selected != null && selected.tags.isNotEmpty) ...<Widget>[
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 4,
-                      children: <Widget>[
-                        for (final String tag in selected.tags)
-                          ActionChip(
-                            label: Text(
-                              '#$tag',
-                              style: const TextStyle(fontSize: 11),
-                            ),
-                            visualDensity: VisualDensity.compact,
-                            onPressed: () => Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => WikiTagFeedScreen(tag: tag),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                    SizedBox(height: HyfaeTokens.space3),
-                  ],
-
-                  _ArticleStatsRow(article: article, selected: selected),
-                  SizedBox(height: HyfaeTokens.space2),
-                  if (selected != null) ...<Widget>[
-                    WikiRevisionEndorsementActions(
-                      revision: selected,
-                      onImprove: () => Navigator.of(context).push(
+                );
+              },
+              icon: const Icon(Icons.call_merge),
+            ),
+            // The two node-local mute switches (fact-checks ticket 05):
+            // revision-notification mute and hide-attachments.
+            IconButton(
+              tooltip: l10n.wikiMuteTooltip,
+              onPressed: () => _showMuteSheet(context, article),
+              icon: const Icon(Icons.volume_off_outlined),
+            ),
+            IconButton(
+              tooltip: l10n.wikiEditArticleTooltip,
+              onPressed: selected == null
+                  ? null
+                  : () {
+                      // Editing someone else's article is a fork (this node
+                      // publishes under its own pubkey); editing your own is a
+                      // new revision of it. WikiEditScreen decides from the
+                      // revision's author.
+                      Navigator.of(context).push(
                         MaterialPageRoute<void>(
                           builder: (_) => WikiEditScreen(
                             article: article,
@@ -292,73 +165,207 @@ class WikiArticleScreen extends ConsumerWidget {
                             initialTags: selected.tags,
                           ),
                         ),
-                      ),
-                    ),
-                    SizedBox(height: HyfaeTokens.space2),
-                  ],
-
-                  // The changed-since-last-read badge (fact-checks
-                  // ticket 09): the resolved revision differs from
-                  // the one this reader last read — resolveCurrent
-                  // computed it, only a read erases it. Tapping
-                  // opens the diff against what was last read;
-                  // when that revision is no longer held locally
-                  // the badge stays informative but inert (there
-                  // is no honest "from" content to diff against).
-                  if (selected != null && articleState.changedSinceRead)
-                    _ChangedSinceReadBadge(
-                      article: article,
-                      selected: selected,
-                      lastRead: articleState.lastReadRevision,
-                    ),
-                  SizedBox(height: HyfaeTokens.space4),
-
-                  if (selected == null)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 20),
-                      child: Center(
-                        child: Text(
-                          articleState.error == null
-                              ? l10n.wikiNoRevisionsYet
-                              : l10n.wikiTryAgainReachable,
-                          style: const TextStyle(color: HyfaeColors.textMuted),
+                      );
+                    },
+              icon: const Icon(Icons.edit_outlined),
+            ),
+          ],
+        ),
+        body: articleState.loading && selected == null
+            ? const Center(
+                child: CircularProgressIndicator(color: HyfaeColors.accent),
+              )
+            : articleState.error != null && selected == null
+            ? Center(
+                // A failed load is a door, not a dead end. The human
+                // line leads; the raw engine error (a machine string
+                // like "wiki.listRevisions returned no data (type:
+                // ack) - is the real engine loaded?") drops to a
+                // secondary caption - worth reading when reporting a
+                // bug, not worth reading first; and Retry re-runs
+                // the load instead of stranding the reader. The
+                // screenshot pass photographed the old version: one
+                // line of exception text centered in a void.
+                child: Padding(
+                  padding: const EdgeInsets.all(HyfaeTokens.space5),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Text(
+                        l10n.wikiArticleLoadFailed,
+                        style: HyfaeText.body.copyWith(
+                          color: HyfaeTokens.textPrimary,
                         ),
+                        textAlign: TextAlign.center,
                       ),
-                    )
-                  else ...<Widget>[
-                    // Labels on this revision (trusted side only —
-                    // ADR 0022: a stranger's label has no effect on
-                    // what this viewer sees).
-                    WikiLabelBadges(revisionId: selected.id),
-                    SizedBox(height: HyfaeTokens.space3),
-                    // Existing anchored notes remain visible; a selected
-                    // passage can be endorsed at its exact line scope.
-                    _SelectableProse(
-                      article: article,
-                      revision: selected,
-                      reAnchored: reAnchored,
+                      const SizedBox(height: HyfaeTokens.space3),
+                      CopyableErrorText('${articleState.error}'),
+                      const SizedBox(height: HyfaeTokens.space4),
+                      OutlinedButton.icon(
+                        onPressed: () => ref
+                            .read(wikiArticleProvider(article).notifier)
+                            .refresh(),
+                        icon: const Icon(Icons.refresh, size: 16),
+                        label: Text(l10n.commonRetry),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            : TabBarView(
+                children: <Widget>[
+                  SingleChildScrollView(
+                    primary: false,
+                    padding: const EdgeInsets.all(HyfaeTokens.space4),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        // Header: title, version picker, author/revision meta.
+                        Text(
+                          selected?.title.isNotEmpty == true
+                              ? selected!.title
+                              : article.dTag,
+                          style: HyfaeText.display,
+                        ),
+                        SizedBox(height: HyfaeTokens.space2),
+                        if (selected != null)
+                          Row(
+                            children: <Widget>[
+                              // This call site passed the WHOLE nickname as the
+                              // "initials" — a 15-character string in a 20px circle
+                              // paints straight out of it and over the text beside it.
+                              // `name:` is the parameter that cannot be misused that
+                              // way: it takes a name and draws one character.
+                              AvatarWidget(
+                                radius: 10,
+                                name: selected.authorNickname,
+                              ),
+                              SizedBox(width: HyfaeTokens.space2),
+                              Expanded(
+                                child: Text(
+                                  '${selected.authorPubkey} · '
+                                  '${l10n.wikiAuthorCount(articleState.authorCount)} · '
+                                  '${l10n.wikiRevisionCount(articleState.revisions.length)}',
+                                  style: HyfaeText.caption,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ),
+                        SizedBox(height: HyfaeTokens.space3),
+
+                        // Topic tags on this revision (t-tags on the kind 8818
+                        // event): what the article is about, per its author.
+                        // Tapping opens the local tag feed — articles this
+                        // node holds under the same tag.
+                        if (selected != null &&
+                            selected.tags.isNotEmpty) ...<Widget>[
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            children: <Widget>[
+                              for (final String tag in selected.tags)
+                                ActionChip(
+                                  label: Text(
+                                    '#$tag',
+                                    style: const TextStyle(fontSize: 11),
+                                  ),
+                                  visualDensity: VisualDensity.compact,
+                                  onPressed: () => Navigator.of(context).push(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) =>
+                                          WikiTagFeedScreen(tag: tag),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                          SizedBox(height: HyfaeTokens.space3),
+                        ],
+
+                        _ArticleStatsRow(article: article, selected: selected),
+                        SizedBox(height: HyfaeTokens.space2),
+                        if (selected != null) ...<Widget>[
+                          WikiRevisionEndorsementActions(
+                            revision: selected,
+                            onImprove: () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => WikiEditScreen(
+                                  article: article,
+                                  initialTitle: selected.title,
+                                  initialContent: selected.content,
+                                  initialTags: selected.tags,
+                                ),
+                              ),
+                            ),
+                          ),
+                          SizedBox(height: HyfaeTokens.space2),
+                        ],
+
+                        // The changed-since-last-read badge (fact-checks
+                        // ticket 09): the resolved revision differs from
+                        // the one this reader last read — resolveCurrent
+                        // computed it, only a read erases it. Tapping
+                        // opens the diff against what was last read;
+                        // when that revision is no longer held locally
+                        // the badge stays informative but inert (there
+                        // is no honest "from" content to diff against).
+                        if (selected != null && articleState.changedSinceRead)
+                          _ChangedSinceReadBadge(
+                            article: article,
+                            selected: selected,
+                            lastRead: articleState.lastReadRevision,
+                          ),
+                        SizedBox(height: HyfaeTokens.space4),
+
+                        if (selected == null)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 20),
+                            child: Center(
+                              child: Text(
+                                articleState.error == null
+                                    ? l10n.wikiNoRevisionsYet
+                                    : l10n.wikiTryAgainReachable,
+                                style: const TextStyle(
+                                  color: HyfaeColors.textMuted,
+                                ),
+                              ),
+                            ),
+                          )
+                        else ...<Widget>[
+                          // Labels on this revision (trusted side only —
+                          // ADR 0022: a stranger's label has no effect on
+                          // what this viewer sees).
+                          WikiLabelBadges(revisionId: selected.id),
+                          SizedBox(height: HyfaeTokens.space3),
+                          // Existing anchored notes remain visible; a selected
+                          // passage can be endorsed at its exact line scope.
+                          _SelectableProse(
+                            article: article,
+                            revision: selected,
+                            reAnchored: reAnchored,
+                          ),
+                          SizedBox(height: HyfaeTokens.space4),
+                          WikiBacklinksPanel(article: article),
+                        ],
+                      ],
                     ),
-                    SizedBox(height: HyfaeTokens.space4),
-                    WikiBacklinksPanel(article: article),
-                  ],
+                  ),
+                  selected == null
+                      ? _RevisionUnavailableTab(
+                          message: l10n.wikiSelectRevisionForDebate,
+                        )
+                      : WikiDebateView(revisionId: selected.id),
+                  selected == null
+                      ? _RevisionUnavailableTab(
+                          message: l10n.wikiSelectRevisionForBlame,
+                        )
+                      : WikiLineAuthorsView(
+                          revision: selected,
+                          availableRevisions: articleState.revisions,
+                        ),
                 ],
               ),
-                ),
-                selected == null
-                    ? _RevisionUnavailableTab(
-                        message: l10n.wikiSelectRevisionForDebate,
-                      )
-                    : WikiDebateView(revisionId: selected.id),
-                selected == null
-                    ? _RevisionUnavailableTab(
-                        message: l10n.wikiSelectRevisionForBlame,
-                      )
-                    : WikiLineAuthorsView(
-                        revision: selected,
-                        availableRevisions: articleState.revisions,
-                      ),
-              ],
-            ),
       ),
     );
   }
@@ -374,7 +381,11 @@ class _RevisionUnavailableTab extends StatelessWidget {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(HyfaeTokens.space4),
-        child: Text(message, style: HyfaeText.body, textAlign: TextAlign.center),
+        child: Text(
+          message,
+          style: HyfaeText.body,
+          textAlign: TextAlign.center,
+        ),
       ),
     );
   }
@@ -642,6 +653,15 @@ class _SelectableProse extends ConsumerStatefulWidget {
 class _SelectableProseState extends ConsumerState<_SelectableProse> {
   String? _selection;
 
+  @override
+  void didUpdateWidget(covariant _SelectableProse oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.revision.id != widget.revision.id) {
+      _selection = null;
+      ContextMenuController.removeAny();
+    }
+  }
+
   void _handleEndorseSelection(SelectableRegionState region) {
     final String? selection = _selection;
     region.clearSelection();
@@ -864,9 +884,7 @@ class _SelectableProseState extends ConsumerState<_SelectableProse> {
               buttonItems: <ContextMenuButtonItem>[
                 ...selectableRegionState.contextMenuButtonItems,
                 ContextMenuButtonItem(
-                  label: AppLocalizations.of(
-                    context,
-                  ).wikiSelectionMenuEndorse,
+                  label: AppLocalizations.of(context).wikiSelectionMenuEndorse,
                   onPressed: hasSelection
                       ? () {
                           ContextMenuController.removeAny();
@@ -1173,9 +1191,8 @@ class WikiDTagSearchScreen extends ConsumerWidget {
         loading: () => const Center(
           child: CircularProgressIndicator(color: HyfaeColors.accent),
         ),
-        error: (Object e, StackTrace _) => Center(
-          child: CopyableErrorText(l10n.wikiTagSearchFailed('$e')),
-        ),
+        error: (Object e, StackTrace _) =>
+            Center(child: CopyableErrorText(l10n.wikiTagSearchFailed('$e'))),
         data: (List<WikiArticleSummary> articles) => articles.isEmpty
             ? Center(
                 child: Text(

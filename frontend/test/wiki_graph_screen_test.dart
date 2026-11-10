@@ -4,6 +4,7 @@ import 'package:frontend/modules/wiki/wiki_graph_screen.dart';
 import 'package:frontend/modules/wiki/wiki_providers.dart';
 import 'package:frontend/modules/wiki/wiki_revision_screen.dart';
 
+import 'package:shared_preferences/shared_preferences.dart';
 import 'localized_app_harness.dart';
 
 /// The local graph's fork handling (live-testing audit): a fork KEEPS
@@ -14,6 +15,10 @@ import 'localized_app_harness.dart';
 /// and tapping it opens that article directly (a backlink knows its
 /// author, unlike an outbound wikilink).
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+  });
+
   final String author = 'a' * 64;
   final String other = 'b' * 64;
 

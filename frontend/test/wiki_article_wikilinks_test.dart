@@ -6,6 +6,7 @@ import 'package:frontend/modules/wiki/wiki_article_screen.dart';
 import 'package:frontend/modules/wiki/wiki_providers.dart';
 import 'package:frontend/modules/wiki/widgets/wiki_link_preview.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 
 import 'localized_app_harness.dart';
@@ -30,6 +31,10 @@ class RecordingUrlLauncher extends Fake
 }
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+  });
+
   final String author = 'a' * 64;
   final String targetId = 'c' * 64;
 
@@ -235,9 +240,9 @@ void main() {
       expect(find.byType(WikilinkPreviewCard), findsOneWidget);
       expect(find.byType(WikiArticleScreen), findsOneWidget);
 
-      // A tap elsewhere in the prose dismisses the card.
-      final Offset prose = await linkCenter(tester);
-      await tester.tapAt(prose + const Offset(0, 60));
+      // Dismiss through a real in-app hit. Moving 60px below the link lands
+      // outside TapRegionSurface in the default 800x600 test viewport.
+      await tester.tapAt(const Offset(4, 4));
       await tester.pumpAndSettle();
       expect(find.byType(WikilinkPreviewCard), findsNothing);
     },

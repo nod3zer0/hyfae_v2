@@ -12,28 +12,26 @@ import 'package:frontend/shared/models/post.dart';
 import 'package:frontend/shared/models/serializers/post_serializer.dart';
 import 'package:frontend/src/core/ffi/mock_hyfae_engine.dart';
 
+import 'package:shared_preferences/shared_preferences.dart';
 import 'localized_app_harness.dart';
 
 final String _checkAuthor = 'c' * 64;
 
 Map<String, Object?> _noteJson() => <String, Object?>{
-      'ID': 'post1',
-      'Content': 'a checked post',
-      'Author': <String, Object?>{
-        'Node': <String, Object?>{'Pubkey': 'authorpk'},
-      },
-      'Timestamp': '2026-01-01T00:00:00Z',
-    };
+  'ID': 'post1',
+  'Content': 'a checked post',
+  'Author': <String, Object?>{
+    'Node': <String, Object?>{'Pubkey': 'authorpk'},
+  },
+  'Timestamp': '2026-01-01T00:00:00Z',
+};
 
 Post _postWithCheck(Map<String, Object?>? attachedCheck) {
-  return PostSerializer.fromEngagement(
-    _noteJson(),
-    <String, Object?>{
-      'repostCount': 0,
-      'numRaters': 0,
-      if (attachedCheck != null) 'attachedCheck': attachedCheck,
-    },
-  );
+  return PostSerializer.fromEngagement(_noteJson(), <String, Object?>{
+    'repostCount': 0,
+    'numRaters': 0,
+    if (attachedCheck != null) 'attachedCheck': attachedCheck,
+  });
 }
 
 Future<MockHyfaeEngine> _pumpCard(WidgetTester tester, Post post) async {
@@ -46,9 +44,7 @@ Future<MockHyfaeEngine> _pumpCard(WidgetTester tester, Post post) async {
     // settles fast and honestly ("no revisions yet") without a
     // forever-spinning progress indicator.
     responses: <String, Map<String, Object?>>{
-      'wiki.listRevisions': <String, Object?>{
-        'revisions': <Object>[],
-      },
+      'wiki.listRevisions': <String, Object?>{'revisions': <Object>[]},
     },
   );
   await tester.pumpAndSettle();
@@ -56,6 +52,10 @@ Future<MockHyfaeEngine> _pumpCard(WidgetTester tester, Post post) async {
 }
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+  });
+
   test('attachedCheck parses the wire marker', () {
     final Post post = _postWithCheck(<String, Object?>{
       'authorPubkey': _checkAuthor,
@@ -74,8 +74,9 @@ void main() {
     expect(_postWithCheck(null).attachedCheck, isNull);
   });
 
-  testWidgets('a prominent check renders the marker and opens the article',
-      (WidgetTester tester) async {
+  testWidgets('a prominent check renders the marker and opens the article', (
+    WidgetTester tester,
+  ) async {
     await _pumpCard(
       tester,
       _postWithCheck(<String, Object?>{
@@ -112,8 +113,9 @@ void main() {
     expect(find.text('well supported'), findsNothing);
   });
 
-  testWidgets('a post without an attachment renders no marker',
-      (WidgetTester tester) async {
+  testWidgets('a post without an attachment renders no marker', (
+    WidgetTester tester,
+  ) async {
     await _pumpCard(tester, _postWithCheck(null));
     expect(find.textContaining('checked by'), findsNothing);
   });

@@ -868,6 +868,7 @@
   "wikiDiscoverEmpty": "Zatím žádné články.\nPublikuj nějaký tlačítkem +.",
   "wikiLibraryEmptyAuthored": "Zatím jsi nenapsal žádné články.",
   "wikiLibraryEmptySaved": "Ulož si článek a vybuduj si čtenářskou knihovnu.",
+  "wikiRemoveFromLibraryFailed": "Odebrání z knihovny se nezdařilo: {error}",
   "wikiRemoveFromLibrary": "Odebrat z knihovny",
   "wikiNetworkAccuracy": "přesnost sítě",
   "wikiUnrated": "neohodnoceno",

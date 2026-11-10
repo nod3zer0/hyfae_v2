@@ -14,8 +14,7 @@ import 'account_slots_provider.dart';
 import 'keep_signed_in_provider.dart';
 import 'nip07_provider.dart';
 
-export 'account_gate_policy.dart'
-    show AccountGateMode, kMinPassphraseLength;
+export 'account_gate_policy.dart' show AccountGateMode, kMinPassphraseLength;
 
 /// The screen in front of an app whose account is not open
 /// (user-testing ticket 05).
@@ -274,7 +273,10 @@ class _AccountGateState extends ConsumerState<AccountGate> {
         // A demo is a selectable account even though it has no stored
         // slot yet. Do not force a fresh device through account creation
         // first just because the initial `no-account` reason chose create.
-        if (offered && widget.failure.reason == AccountReasons.noAccount) {
+        if (offered &&
+            (widget.failure.reason == AccountReasons.noAccount ||
+                (widget.failure.reason == AccountReasons.locked &&
+                    _slots.isEmpty))) {
           _mode = AccountGateMode.picker;
           _modeReady = true;
         }

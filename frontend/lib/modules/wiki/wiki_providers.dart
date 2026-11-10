@@ -601,7 +601,7 @@ class WikiArticleController extends Notifier<WikiArticleState> {
       // revision wins over the resolution. A pin for a revision this
       // node no longer has falls back to the resolution — an honest
       // degrade, not a crash on a stale local preference.
-      final String? pinned = ref
+      final String? pinned = await ref
           .read(wikiMyVersionProvider.notifier)
           .pinnedRevisionId(article);
       int index = 0;

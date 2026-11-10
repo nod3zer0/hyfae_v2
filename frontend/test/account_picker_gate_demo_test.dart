@@ -103,13 +103,27 @@ void main() {
     return booted;
   }
 
-  testWidgets('a fresh device can open the demo instead of creating an account', (
+  testWidgets(
+    'a fresh device can open the demo instead of creating an account',
+    (WidgetTester tester) async {
+      await pumpGate(
+        tester,
+        slots: const <AccountSlot>[],
+        reason: AccountReasons.noAccount,
+      );
+
+      expect(find.text(l10n.accountGateDemoRow), findsOneWidget);
+      expect(find.byType(TextFormField), findsNothing);
+    },
+  );
+
+  testWidgets('a fresh locked gate can still offer the demo', (
     WidgetTester tester,
   ) async {
     await pumpGate(
       tester,
       slots: const <AccountSlot>[],
-      reason: AccountReasons.noAccount,
+      reason: AccountReasons.locked,
     );
 
     expect(find.text(l10n.accountGateDemoRow), findsOneWidget);

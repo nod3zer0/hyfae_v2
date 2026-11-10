@@ -70,7 +70,8 @@ class _ModerationVoteSheetState extends ConsumerState<ModerationVoteSheet> {
     // A refresh failure stays an ordinary provider error with Retry; the vote
     // itself already succeeded and must not be reported as rejected.
     try {
-      await ref.refresh(postLabelsProvider(widget.postId).future);
+      ref.invalidate(postLabelsProvider(widget.postId));
+      await ref.read(postLabelsProvider(widget.postId).future);
     } catch (_) {
       // AsyncError rendered below owns the retry path.
     }
@@ -88,8 +89,7 @@ class _ModerationVoteSheetState extends ConsumerState<ModerationVoteSheet> {
         padding: EdgeInsets.only(
           left: HyfaeTokens.space4,
           right: HyfaeTokens.space4,
-          bottom:
-              MediaQuery.viewInsetsOf(context).bottom + HyfaeTokens.space4,
+          bottom: MediaQuery.viewInsetsOf(context).bottom + HyfaeTokens.space4,
         ),
         child: labels.when(
           loading: () => const SizedBox(
@@ -102,9 +102,7 @@ class _ModerationVoteSheetState extends ConsumerState<ModerationVoteSheet> {
             children: <Widget>[
               Text(
                 l10n.postFlagLoadFailed('$error'),
-                style: HyfaeText.body.copyWith(
-                  color: HyfaeTokens.textPrimary,
-                ),
+                style: HyfaeText.body.copyWith(color: HyfaeTokens.textPrimary),
               ),
               Align(
                 alignment: Alignment.centerLeft,
@@ -211,11 +209,10 @@ class _ModerationVoteSheetState extends ConsumerState<ModerationVoteSheet> {
                                 selected: row.viewerVote == null
                                     ? <bool>{}
                                     : <bool>{row.viewerVote!},
-                                onSelectionChanged:
-                                    _sendingLabeler == null
-                                        ? (Set<bool> selection) =>
-                                              _vote(row, selection.single)
-                                        : null,
+                                onSelectionChanged: _sendingLabeler == null
+                                    ? (Set<bool> selection) =>
+                                          _vote(row, selection.single)
+                                    : null,
                               ),
                             ],
                           ),

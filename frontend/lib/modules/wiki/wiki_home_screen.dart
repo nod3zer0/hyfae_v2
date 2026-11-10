@@ -36,7 +36,10 @@ class _WikiHomeScreenState extends ConsumerState<WikiHomeScreen> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: HyfaeColors.card,
-        title: Text(l10n.wikiNewArticle, style: const TextStyle(color: HyfaeColors.text)),
+        title: Text(
+          l10n.wikiNewArticle,
+          style: const TextStyle(color: HyfaeColors.text),
+        ),
         content: TextField(
           controller: titleController,
           autofocus: true,
@@ -50,7 +53,8 @@ class _WikiHomeScreenState extends ConsumerState<WikiHomeScreen> {
             child: Text(l10n.commonCancel),
           ),
           FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(titleController.text),
+            onPressed: () =>
+                Navigator.of(dialogContext).pop(titleController.text),
             child: Text(l10n.wikiCreate),
           ),
         ],
@@ -62,10 +66,8 @@ class _WikiHomeScreenState extends ConsumerState<WikiHomeScreen> {
 
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => WikiEditScreen(
-          initialTitle: title.trim(),
-          isNewArticle: true,
-        ),
+        builder: (_) =>
+            WikiEditScreen(initialTitle: title.trim(), isNewArticle: true),
       ),
     );
   }
@@ -128,53 +130,48 @@ class _DiscoverTab extends ConsumerWidget {
         Expanded(
           child: discover.loading && discover.articles.isEmpty
               ? const Center(
-                  child:
-                      CircularProgressIndicator(color: HyfaeColors.accent),
+                  child: CircularProgressIndicator(color: HyfaeColors.accent),
                 )
               : discover.error != null && discover.articles.isEmpty
-                  ? Center(
-                      child: CopyableErrorText(
-                        l10n.wikiLoadFailed('${discover.error}'),
-                      ),
-                    )
-                  : discover.articles.isEmpty
-                      ? Center(
-                          child: Text(
-                            l10n.wikiDiscoverEmpty,
-                            style: const TextStyle(
-                                color: HyfaeColors.textMuted),
-                            textAlign: TextAlign.center,
-                          ),
-                        )
-                      : RefreshIndicator(
-                          onRefresh:
-                              ref.read(wikiTrendingProvider.notifier).refresh,
-                          child: ListView.builder(
-                            padding:
-                                const EdgeInsets.symmetric(horizontal: 10),
-                            itemCount: discover.articles.length,
-                            itemBuilder: (BuildContext context, int index) {
-                              final WikiArticleSummary article =
-                                  discover.articles[index];
-                              return _WikiCard(
-                                title: article.revision.title.isEmpty
-                                    ? article.dTag
-                                    : article.revision.title,
-                                subtitle: article.revision.content,
-                                wotScore: article.wotScore,
-                                showAccuracy: true,
-                                onTap: () => Navigator.of(context).push(
-                                  MaterialPageRoute<void>(
-                                    builder: (_) => WikiArticleScreen(
-                                      article:
-                                          WikiArticleRef.fromSummary(article),
-                                    ),
-                                  ),
-                                ),
-                              );
-                            },
+              ? Center(
+                  child: CopyableErrorText(
+                    l10n.wikiLoadFailed('${discover.error}'),
+                  ),
+                )
+              : discover.articles.isEmpty
+              ? Center(
+                  child: Text(
+                    l10n.wikiDiscoverEmpty,
+                    style: const TextStyle(color: HyfaeColors.textMuted),
+                    textAlign: TextAlign.center,
+                  ),
+                )
+              : RefreshIndicator(
+                  onRefresh: ref.read(wikiTrendingProvider.notifier).refresh,
+                  child: ListView.builder(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    itemCount: discover.articles.length,
+                    itemBuilder: (BuildContext context, int index) {
+                      final WikiArticleSummary article =
+                          discover.articles[index];
+                      return _WikiCard(
+                        title: article.revision.title.isEmpty
+                            ? article.dTag
+                            : article.revision.title,
+                        subtitle: article.revision.content,
+                        wotScore: article.wotScore,
+                        showAccuracy: true,
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => WikiArticleScreen(
+                              article: WikiArticleRef.fromSummary(article),
+                            ),
                           ),
                         ),
+                      );
+                    },
+                  ),
+                ),
         ),
       ],
     );
@@ -192,11 +189,14 @@ class _LibraryTab extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final WikiLibraryState library = ref.watch(wikiLibraryProvider);
-    final List<WikiLibraryEntry> entries =
-        section == _LibrarySection.authored ? library.authored : library.saved;
+    final List<WikiLibraryEntry> entries = section == _LibrarySection.authored
+        ? library.authored
+        : library.saved;
 
     if (library.loading && entries.isEmpty) {
-      return const Center(child: CircularProgressIndicator(color: HyfaeColors.accent));
+      return const Center(
+        child: CircularProgressIndicator(color: HyfaeColors.accent),
+      );
     }
     if (library.error != null && entries.isEmpty) {
       return Center(
@@ -237,11 +237,27 @@ class _LibraryTab extends ConsumerWidget {
           trailing: section == _LibrarySection.saved
               ? IconButton(
                   tooltip: l10n.wikiRemoveFromLibrary,
-                  icon: const Icon(Icons.bookmark_remove_outlined,
-                      color: HyfaeColors.textMuted, size: 18),
-                  onPressed: () => ref
-                      .read(wikiLibraryProvider.notifier)
-                      .unsave(entry.authorPubkey, entry.dTag),
+                  icon: const Icon(
+                    Icons.bookmark_remove_outlined,
+                    color: HyfaeColors.textMuted,
+                    size: 18,
+                  ),
+                  onPressed: () async {
+                    try {
+                      await ref
+                          .read(wikiLibraryProvider.notifier)
+                          .unsave(entry.authorPubkey, entry.dTag);
+                    } catch (error) {
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: CopyableErrorText(
+                            l10n.wikiRemoveFromLibraryFailed('$error'),
+                          ),
+                        ),
+                      );
+                    }
+                  },
                 )
               : null,
         );
@@ -310,20 +326,27 @@ class _WikiCard extends StatelessWidget {
                 children: <Widget>[
                   Text(
                     l10n.wikiNetworkAccuracy,
-                    style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 10),
+                    style: const TextStyle(
+                      color: HyfaeColors.textMuted,
+                      fontSize: 10,
+                    ),
                   ),
                   const Spacer(),
                   if (wotScore == null)
                     Text(
                       l10n.wikiUnrated,
                       style: const TextStyle(
-                          color: HyfaeColors.textMuted, fontSize: 10),
+                        color: HyfaeColors.textMuted,
+                        fontSize: 10,
+                      ),
                     )
                   else
                     Text(
                       '${wotScore!.toStringAsFixed(1)} / 5',
-                      style:
-                          TextStyle(color: _barColor(wotScore!), fontSize: 10),
+                      style: TextStyle(
+                        color: _barColor(wotScore!),
+                        fontSize: 10,
+                      ),
                     ),
                 ],
               ),
@@ -365,6 +388,6 @@ class _WikiCard extends StatelessWidget {
   static Color _barColor(double wotScore) => wotScore >= 4
       ? HyfaeColors.accent
       : wotScore >= 3
-          ? HyfaeColors.amber
-          : HyfaeColors.red;
+      ? HyfaeColors.amber
+      : HyfaeColors.red;
 }

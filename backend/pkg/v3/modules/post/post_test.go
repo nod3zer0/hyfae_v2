@@ -2009,10 +2009,10 @@ func TestPost_FeedCarriesAuthorTrustPerTag(t *testing.T) {
 	alice.handle(t, "create", post.CreateRequest{Content: "rust things", Tags: []string{"rust"}}, &rustPost)
 	alice.handle(t, "create", post.CreateRequest{Content: "something else", Tags: []string{"unrated"}}, &unratedPost)
 
-	// Bob rates the golang post at quality 0.8: his evidence for alice
-	// under golang and nostr becomes (0.8, 0.2) — projected P = 1.8/3 —
-	// through the rating module so the wot store gets the self-vector
-	// rows the feed read rehydrates.
+	// Bob rates the golang post at quality 0.8: directional evidence
+	// {r: 0.6, w: 0} for alice under golang and nostr. Its projection
+	// is P = 1.6/2.6 = 8/13; neutral quality no longer adds two-sided
+	// certainty (ADR 0039).
 	bob.handleModule(t, "rating", "rate", rating.RateRequest{
 		PostID: golangPost.Note.ID, Quality: 0.8}, nil)
 	bob.handleModule(t, "rating", "rate", rating.RateRequest{
@@ -2021,6 +2021,7 @@ func TestPost_FeedCarriesAuthorTrustPerTag(t *testing.T) {
 	// AuthorTrust is the *viewer's* trust in the author, so the feed
 	// read happens on bob's engine (alice's own view of herself is
 	// unrated by definition — self-rating is a separate mechanism).
+	wantTrust := wot.FromLean(0.8, 1).P()
 	var feed post.FeedResponse
 	bob.handle(t, "feed", post.FeedRequest{}, &feed)
 	if len(feed.Posts) != 3 {
@@ -2030,14 +2031,14 @@ func TestPost_FeedCarriesAuthorTrustPerTag(t *testing.T) {
 		switch p.Note.ID {
 		case golangPost.Note.ID:
 			if len(p.AuthorTrust) != 2 ||
-				math.Abs(p.AuthorTrust["golang"]-1.8/3) > 1e-9 || math.Abs(p.AuthorTrust["nostr"]-1.8/3) > 1e-9 {
-				t.Fatalf("golang post AuthorTrust = %v, want golang:0.6 nostr:0.6 (every tag the post carries, P of one 0.8 rating)", p.AuthorTrust)
+				math.Abs(p.AuthorTrust["golang"]-wantTrust) > 1e-9 || math.Abs(p.AuthorTrust["nostr"]-wantTrust) > 1e-9 {
+				t.Fatalf("golang post AuthorTrust = %v, want both tags at P=8/13 (every tag carries the one 0.8 rating)", p.AuthorTrust)
 			}
 		case rustPost.Note.ID:
 			// Disjoint tag sets on two rated posts exercise both memo
 			// orders: whichever comes first must not hide the other's tag.
-			if len(p.AuthorTrust) != 1 || math.Abs(p.AuthorTrust["rust"]-1.8/3) > 1e-9 {
-				t.Fatalf("rust post AuthorTrust = %v, want rust:0.6", p.AuthorTrust)
+			if len(p.AuthorTrust) != 1 || math.Abs(p.AuthorTrust["rust"]-wantTrust) > 1e-9 {
+				t.Fatalf("rust post AuthorTrust = %v, want rust at P=8/13", p.AuthorTrust)
 			}
 		case unratedPost.Note.ID:
 			if _, ok := p.AuthorTrust["unrated"]; ok {

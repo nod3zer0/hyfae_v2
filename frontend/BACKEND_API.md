@@ -2360,6 +2360,22 @@ _Unknown — this operation was not built via module.Op, so no request/response 
 |---|---|
 | `backlinks` | `[]repository.WikiBacklink` |
 
+### wiki.blame
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `revisionId` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `revisionId` | `string` |
+| `lines` | `[]wiki.BlameLine` |
+| `complete` | `bool` |
+
 ### wiki.byDTag
 
 **Request**
@@ -2409,6 +2425,8 @@ _Unknown — this operation was not built via module.Op, so no request/response 
 | `revisionId` | `string` |
 | `verdict` | `string` |
 | `reason` | `string` |
+| `startLine` | `int` |
+| `endLine` | `int` |
 
 **Response**
 
@@ -2731,4 +2749,19 @@ _None._
 | Field | Type |
 |---|---|
 | `saved` | `bool` |
+
+### wiki.viewerEndorsement
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `revisionId` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `found` | `bool` |
+| `endorsement` | `repository.WikiEndorsement` |
 

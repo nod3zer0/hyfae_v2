@@ -3508,7 +3508,7 @@
   "wikiCommentPosted": "Comment posted",
   "wikiCommentPostFailed": "Comment was not posted: {error}",
   "@wikiCommentPostFailed": {"placeholders": {"error": {"type": "String"}}},
-  "wikiDebateLoadFailed": "Could not load this revision's debate: {error}",
+  "wikiDebateLoadFailed": "Could not load this revision''s debate: {error}",
   "@wikiDebateLoadFailed": {"placeholders": {"error": {"type": "String"}}},
   "wikiDebateEmpty": "No comments on this revision yet. Start the debate with a top-level comment.",
   "wikiReplyingTo": "Replying to comment {commentId}",
@@ -3549,6 +3549,87 @@
   "wikiConfirmPassageEndorsement": "Endorse selected lines",
   "wikiPassageEndorsed": "Passage endorsement submitted",
   "wikiSelectionUnavailable": "The selected text could not be mapped to lines in this immutable revision. No endorsement was sent.",
+  "@wikiArticleTab": {
+    "description": "Main reading tab on an immutable wiki article."
+  },
+  "@wikiDebateTab": {
+    "description": "Tab listing ordinary comments and replies about the selected immutable revision."
+  },
+  "@wikiLineAuthorsTab": {
+    "description": "Tab for per-line attribution and originating revisions of an article."
+  },
+  "@wikiSelectRevisionForDebate": {
+    "description": "Empty debate shown before the reader has picked a revision."
+  },
+  "@wikiSelectRevisionForBlame": {
+    "description": "Empty line-authors view shown before the reader has picked a revision."
+  },
+  "@wikiUnknownAuthor": {
+    "description": "Fallback name for a commenter whose identity is not locally available."
+  },
+  "@wikiCommentPosted": {
+    "description": "Success message after publishing a debate comment or reply."
+  },
+  "@wikiDebateEmpty": {
+    "description": "Empty state inviting the first top-level comment on a revision."
+  },
+  "@wikiCancelReply": {
+    "description": "Button that cancels replying to an existing debate comment."
+  },
+  "@wikiDebateComposerHint": {
+    "description": "Placeholder for a new top-level debate comment."
+  },
+  "@wikiReplyComposerHint": {
+    "description": "Placeholder for a reply to an existing debate comment."
+  },
+  "@wikiBlamePartialHistory": {
+    "description": "Warning that line attribution is incomplete because some source revisions are unavailable."
+  },
+  "@wikiBlameEmpty": {
+    "description": "Message explaining that the backend returned no line attribution for this revision."
+  },
+  "@wikiBlameUnknownOrigin": {
+    "description": "Fallback provenance label when the originating revision cannot be deduced locally."
+  },
+  "@wikiBlameCompareOrigin": {
+    "description": "Button comparing a line's originating revision with the currently displayed revision."
+  },
+  "@wikiBlameOriginNotHeld": {
+    "description": "Notice that the originating revision needed for a comparison is unavailable locally."
+  },
+  "@wikiBlameCurrentOrigin": {
+    "description": "Label applied to a line when its text originated in the revision currently being viewed."
+  },
+  "@wikiExactRevisionApproval": {
+    "description": "Heading clarifying that an endorsement applies only to the selected immutable revision."
+  },
+  "@wikiEndorseWholeRevision": {
+    "description": "Technical action endorsing the whole displayed revision, not the entire article lineage."
+  },
+  "@wikiImproveRevision": {
+    "description": "Action opening the existing edit or fork flow to improve this revision."
+  },
+  "@wikiOwnVerdictLoading": {
+    "description": "Loading state while the reader's persisted endorsement is fetched."
+  },
+  "@wikiOwnVerdictNone": {
+    "description": "Honest state saying that the reader has no recorded verdict and has not taken an endorsement action."
+  },
+  "@wikiSelectionMenuEndorse": {
+    "description": "Selection toolbar command to endorse the currently selected passage rather than a whole revision."
+  },
+  "@wikiEndorseSelectedPassage": {
+    "description": "Dialog title asking for confirmation of endorsement of the exact selected passage."
+  },
+  "@wikiConfirmPassageEndorsement": {
+    "description": "Confirmation button applying an endorsement to the selected line range."
+  },
+  "@wikiPassageEndorsed": {
+    "description": "Success message after a passage endorsement is submitted."
+  },
+  "@wikiSelectionUnavailable": {
+    "description": "Error used when selected text cannot be mapped to valid revision line boundaries, so no endorsement is sent."
+  },
   "wikiRevisionHistoryTooltip": "Revision history",
   "@wikiRevisionHistoryTooltip": {
     "description": "Tooltip of the article-screen app-bar button that opens the revision DAG inspector."
@@ -3933,6 +4014,8 @@
   "@wikiLibraryEmptySaved": {
     "description": "Empty state of the Saved library tab."
   },
+  "wikiRemoveFromLibraryFailed": "Failed to remove from library: {error}",
+  "@wikiRemoveFromLibraryFailed": {"placeholders": {"error": {"type": "String"}}},
   "wikiRemoveFromLibrary": "Remove from library",
   "@wikiRemoveFromLibrary": {
     "description": "Tooltip of the unsave button on a saved-library row."

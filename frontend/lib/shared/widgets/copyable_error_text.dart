@@ -17,31 +17,30 @@ class CopyableErrorText extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-    final TextStyle textStyle = theme.snackBarTheme.contentTextStyle ??
+    final TextStyle textStyle =
+        theme.snackBarTheme.contentTextStyle ??
         HyfaeText.bodySmall.copyWith(color: HyfaeTokens.textPrimary);
     final Color foreground = textStyle.color ?? theme.colorScheme.onSurface;
+    void copy() {
+      Clipboard.setData(ClipboardData(text: message));
+    }
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Expanded(
-          child: SelectableText(
-            message,
-            style: textStyle,
-          ),
-        ),
+        Expanded(child: SelectableText(message, style: textStyle)),
         const SizedBox(width: HyfaeTokens.space1),
         Semantics(
           label: AppLocalizations.of(context).engineFailedCopy,
           button: true,
+          enabled: true,
           container: true,
-          explicitChildNodes: true,
+          onTap: copy,
+          excludeSemantics: true,
           child: IconButton(
             tooltip: AppLocalizations.of(context).engineFailedCopy,
             color: foreground,
-            onPressed: () {
-              Clipboard.setData(ClipboardData(text: message));
-            },
+            onPressed: copy,
             icon: const Icon(Icons.copy_outlined),
           ),
         ),

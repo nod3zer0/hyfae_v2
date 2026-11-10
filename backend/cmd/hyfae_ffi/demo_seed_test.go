@@ -187,6 +187,49 @@ func TestDemoSeedRefusesToTouchNonDemoSlots(t *testing.T) {
 	}
 }
 
+func TestDemoSeedRecoversAnEmptyPartialSlot(t *testing.T) {
+	dataDir := t.TempDir()
+	p8 := slotKey(demoPubkey(t))
+	if err := os.MkdirAll(filepath.Join(dataDir, p8), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	resp := seedDemo(t, dataDir, false)
+	if !resp.Ok || resp.Error != "" {
+		t.Fatalf("an empty directory left by a failed seed blocked recovery: %+v", resp)
+	}
+	slots, err := newFileKeyStore(dataDir).Slots()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(slots) != 1 || slots[0].Mode != SlotModeDemo || slots[0].Pubkey != resp.Pubkey {
+		t.Fatalf("slots after recovery = %+v, want the recovered demo account", slots)
+	}
+}
+
+func TestDemoSeedCleansAFailedFreshSlot(t *testing.T) {
+	dataDir := t.TempDir()
+	p8 := slotKey(demoPubkey(t))
+	slotDir := filepath.Join(dataDir, p8)
+	if err := os.MkdirAll(slotDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	// Seed's first non-demo persona needs <slot>/seed-work/stores/art.
+	// A file where that directory belongs fails Seed after the native
+	// wrapper has already created the slot.
+	if err := os.WriteFile(filepath.Join(slotDir, "seed-work"), []byte("interrupt the scratch workspace"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	resp := seedDemo(t, dataDir, false)
+	if resp.Ok || resp.Error == "" {
+		t.Fatalf("the induced seed failure did not surface: %+v", resp)
+	}
+	if _, err := os.Stat(slotDir); !os.IsNotExist(err) {
+		t.Fatalf("failed fresh seed left %s behind (stat error %v); the next attempt would hit a false collision", slotDir, err)
+	}
+}
+
 // listDirNames is the small read these tests need over os.ReadDir.
 func listDirNames(dir string) ([]string, error) {
 	entries, err := os.ReadDir(dir)

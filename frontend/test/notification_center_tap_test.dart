@@ -6,6 +6,7 @@ import 'package:frontend/modules/wiki/wiki_article_screen.dart';
 import 'package:frontend/shared/theme/hyfae_tokens.dart';
 import 'package:frontend/shared/widgets/relative_timestamp.dart';
 
+import 'package:shared_preferences/shared_preferences.dart';
 import 'localized_app_harness.dart';
 
 /// A pubkey the npub encoder accepts (64 hex chars).
@@ -20,6 +21,10 @@ const String _hexPubkey =
 /// the tap pushes TwitterPostScreen with the ROOT id, and a
 /// post.rated row (which does use postId) still works beside it.
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+  });
+
   testWidgets('tapping a comment notification opens the commented-on post', (
     WidgetTester tester,
   ) async {

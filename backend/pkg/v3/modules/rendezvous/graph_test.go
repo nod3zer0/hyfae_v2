@@ -182,10 +182,10 @@ func TestGraph_PeopleUnionAndAxes(t *testing.T) {
 	assert.True(t, alice.Followed)
 	assert.False(t, alice.Follower)
 	assert.True(t, alice.TrustFound)
-	// The seeds are leans stored at OverrideMass 4 (FromLean); the read
-	// projects to P = (lean·4+1)/6.
-	assert.InDelta(t, (0.7*4+1)/6, alice.Trust, 1e-9)
-	assert.InDelta(t, (0.9*4+1)/6, alice.TrustTags["rust"], 1e-9)
+	// OverrideMass scales only the evidence on the stated side: positive
+	// leans project as (r+1)/(r+2), not as the retired two-sided mean.
+	assert.InDelta(t, wot.FromLean(0.7, wot.OverrideMass).P(), alice.Trust, 1e-9)
+	assert.InDelta(t, wot.FromLean(0.9, wot.OverrideMass).P(), alice.TrustTags["rust"], 1e-9)
 	assert.True(t, alice.AgreementFound)
 	assert.InDelta(t, 0.5, alice.Agreement, 1e-9)
 
@@ -193,7 +193,7 @@ func TestGraph_PeopleUnionAndAxes(t *testing.T) {
 	assert.False(t, bob.Followed)
 	assert.True(t, bob.Follower, "bob follows self — the flag reads KnownFollowers")
 	assert.True(t, bob.TrustFound)
-	assert.InDelta(t, (0.3*4+1)/6, bob.Trust, 1e-9)
+	assert.InDelta(t, wot.FromLean(0.3, wot.OverrideMass).P(), bob.Trust, 1e-9)
 	assert.False(t, bob.AgreementFound)
 
 	_, carolPresent := byPK["carol"]

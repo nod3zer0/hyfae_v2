@@ -1,6 +1,82 @@
 # 07: Explicit targeted profile/history retrieval beyond the coverage budget
 
-Status: research and open design questions (2026-11-10), not approved implementation.
+Status: retrieval design approved; assisted-discovery notification scope still being finalized (2026-11-10). Implementation is separate and must not claim these refinements are already verified.
+
+## Additional owner requirement: assisted discovery for common follows
+
+The system should have two complementary retrieval intents:
+
+- **Any Nostr client (reactive or user-selected):** explicit profile/thread/history
+  requests use bounded ordinary outbox/target queries even with zero WantList
+  support. Returning data does not depend on altruistic fulfiller relays.
+- **Hyfae-aware assisted reconciliation:** peer nodes may share compact
+  availability/provenance hints across their common-follow graph: which signed
+  event ID arrived at which relay, at what time and from which author. This
+  lets another client skip redundant candidate-path probes instead of checking
+  dozens of relays itself.
+
+The hint is an availability/seen source, not a social recommendation, factual
+validation, viewport history or a full queued repost. It should be delivered by a
+normal named coordination mechanism with bounded freshness, submission budget,
+normalized (author,event,-origin) deduplication, and only **actually observed**
+availability. Non-responsive users should not compete to emit the same hints.
+
+The goal is for one peer's successful lookup to become a cheap lead for another,
+not for every peer to mirror every event. A hint recipient still fetches and
+verifies the original signed content through normal Nostr requests and bounded
+fulfillment. A peer-aware discovery must not broadcast every user's entire follow
+list or activity profile to all contacts, friends-of-friends or relays.
+
+The main remaining design choice is whether assisted discovery consists of
+minimal availability hints (preferred for mobile cost) or whole-event replicas.
+When the hint cannot be answered, the independent plain-Nostr query path always
+remains mandatory. Return to it without misdescribing silence as confirmed absence
+or author nonexistence.
+
+
+## Owner decisions (round 3)
+
+- **Retry policy:** try diverse candidate sources before any identical retry.
+  Apply bounded backoff and an approximately five-minute cooldown per normalized
+  target/query shape for identical empty/no-result responses. Fresh handles may not
+  bypass deduplication or amplify a root’s memory lessly after root noise.
+- **Navigation + refresh:** the display wait may finish, but accepted retrieval may
+  continue and contribute signed events. Reader position must never jump when
+  metadata or later history arrives.
+- **Freshness / migrations:** take the newest valid outbox declaration for future
+  reads, retaining previously served origins as fallbacks. Keep valid signed
+  history visible as last seen rather than purging it on source conflict/outage.
+- **Acceptance evidence:** require an actual loopback WSS experiment with the
+  target beyond the default greedy-four coverage plan and no WantList-capable peer.
+  The target metadata and first history page must arrive through bounded ordinary
+  Nostr requests with explicit outcome distinctions, while source failure is
+  distinguishable from unknown author/content, and reader anchor is preserved.
+
+
+## Owner decisions (round 1)
+
+- **Completion:** profile metadata + a bounded first Shelf/history page, not implicit
+  full author-history harvesting.
+- **Source order:** actually-served origins first, then author outboxes, then a
+  bounded index/discovery fallback as necessary.
+- **Work model:** few persistent connections combined with on-demand, short-lived
+  targeted lookups. Do not expand the ordinary convergence plan by default to 100
+  standing connections. Exact per-mode concurrency still requires an owner decision.
+## Owner decisions (round 2)
+
+- **Cadence:** automatic reconciliation is event-driven (startup, follow/outbox
+  changes) plus bounded recovery checks, not full-history scans each convergence
+  cycle. New-history reads should use incremental contours/watermarks, not redownload.
+- **Connection ownership:** a shared bounded connection manager is used by the
+  persistent rendezvous and temporary target lookups. A lookup does not by itself
+  authorize a second separate subscription fleet or a changed long-term plan.
+- **Fallback sources:** after origins and outboxes fail, use a limited metadata /
+  index fallback, not an unlimited relay fan-out.
+- **Outcomes and cached state:** valid cached content stays visible with an
+  explicit last-seen source/freshness state. Offline now is not equivalent to no
+  author, no posts, or an empty archive.
+
+
 
 This is **not** ticket 06. Ticket 06 is the explicit, consented Find-more-context /
 reference pull wave, with bounded SeenOn → outbox targets, request coalescence,
