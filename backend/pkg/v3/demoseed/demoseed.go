@@ -123,6 +123,9 @@ func Seed(ctx context.Context, opts Options) (Result, error) {
 	setClockDay(anchor, 0)
 
 	demo := cast[demoName]
+	if err := seedDiscoveryRing(ctx, demo, cast); err != nil {
+		return Result{}, err
+	}
 	if err := drainTrustShares(ctx, demo, expectShareSenders(cast)); err != nil {
 		return Result{}, err
 	}

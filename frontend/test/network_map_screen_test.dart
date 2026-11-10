@@ -21,12 +21,14 @@ const String _selfPubkey =
 
 Map<String, Object?> _graphResponse({
   List<Map<String, Object?>> people = const <Map<String, Object?>>[],
+  List<Map<String, Object?>> follows = const <Map<String, Object?>>[],
   List<Map<String, Object?>> relays = const <Map<String, Object?>>[],
   List<Map<String, Object?>> selfRelays = const <Map<String, Object?>>[],
 }) {
   return <String, Object?>{
     'self': _selfPubkey,
     'people': people,
+    'follows': follows,
     'relays': relays,
     'selfRelays': selfRelays,
   };
@@ -118,6 +120,72 @@ void main() {
       expect(find.text('person-b'), findsOneWidget);
       expect(find.text('relay.example'), findsOneWidget);
       expect(find.text('own.relay.example'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'people name direct follows and second hops keep their real parent',
+    (WidgetTester tester) async {
+      Map<String, Object?> person(String pubkey, String name, bool followed) =>
+          <String, Object?>{
+            'pubkey': pubkey,
+            'name': name,
+            'followed': followed,
+            'follower': false,
+            'trust': 0,
+            'trustFound': false,
+            'trustTags': <String, double>{},
+            'agreement': 0,
+            'agreementFound': false,
+          };
+
+      await tester.binding.setSurfaceSize(const Size(400, 2000));
+      await pumpLocalizedApp(
+        tester,
+        const NetworkMapScreen(),
+        responses: <String, Map<String, Object?>>{
+          ..._baseResponses,
+          'rendezvous.graph': _graphResponse(
+            people: <Map<String, Object?>>[
+              person('alice-pubkey', 'Alice', true),
+              person('bob-pubkey', 'Bob', false),
+              person('carol-pubkey', 'Carol', false),
+            ],
+            follows: <Map<String, Object?>>[
+              <String, Object?>{'from': _selfPubkey, 'to': 'alice-pubkey'},
+              <String, Object?>{'from': 'alice-pubkey', 'to': 'bob-pubkey'},
+            ],
+          ),
+        },
+      );
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+
+      expect(find.text('Following'), findsOneWidget);
+      expect(find.text('Via Alice'), findsOneWidget);
+      expect(find.text('Not followed'), findsOneWidget);
+
+      final GraphView graphView = tester.widget<GraphView>(
+        find.byType(GraphView),
+      );
+      final Set<String> visibleFollowEdges = graphView.graph.edges
+          .where((Edge edge) => edge.paint?.strokeWidth != 0)
+          .where((Edge edge) {
+            final String source = edge.source.key!.value.toString();
+            return source == 'self' || source.startsWith('person:');
+          })
+          .where(
+            (Edge edge) =>
+                edge.destination.key!.value.toString().startsWith('person:'),
+          )
+          .map(
+            (Edge edge) =>
+                '${edge.source.key!.value}:${edge.destination.key!.value}',
+          )
+          .toSet();
+      expect(visibleFollowEdges, <String>{
+        'self:person:alice-pubkey',
+        'person:alice-pubkey:person:bob-pubkey',
+      });
     },
   );
 
@@ -398,16 +466,16 @@ void main() {
   // TimeoutException ("Future not complete"). A timeout is a handled
   // state with its own sentence; everything else keeps its detail for
   // bug reports.
-  test('error copy: timeouts speak a sentence, other errors keep detail',
-      () {
+  test('error copy: timeouts speak a sentence, other errors keep detail', () {
     final AppLocalizations l10n = AppLocalizationsEn();
 
     expect(
-      networkMapErrorCopy(
-          l10n, TimeoutException('Future not completed')),
+      networkMapErrorCopy(l10n, TimeoutException('Future not completed')),
       l10n.networkMapLoadTimedOut,
     );
-    expect(networkMapErrorCopy(l10n, Exception('unknown module')),
-        contains('unknown module'));
+    expect(
+      networkMapErrorCopy(l10n, Exception('unknown module')),
+      contains('unknown module'),
+    );
   });
 }

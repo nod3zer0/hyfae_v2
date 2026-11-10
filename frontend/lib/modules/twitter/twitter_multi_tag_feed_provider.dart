@@ -15,9 +15,10 @@ import 'interest_profile_provider.dart';
 import 'twitter_feed_provider.dart';
 
 /// The multi-tag feed (pinned-tags overhaul ticket 11, changes B and
-/// C): the aggregate tabs and the Home slice — both are a post.feed
-/// over a SET of tags (any-of), the backend's day-one Tags/MatchAll
-/// shape. Kept beside the tag feed provider, its family sibling: the
+/// C): the aggregate tabs' `post.feed` over a SET of tags (any-of),
+/// the backend's day-one Tags/MatchAll shape. Home has its own
+/// provider because it unions followed authors with subscribed tags.
+/// Kept beside the tag feed provider, its family sibling: the
 /// single-tag controller is keyed by the tag string, this one is
 /// keyed by the tag set itself (aggregates by their member list, so
 /// editing members changes the family key and the feed rebuilds

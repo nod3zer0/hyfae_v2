@@ -30,6 +30,7 @@ import 'edition_display.dart';
 import 'understood_languages_provider.dart';
 import 'feed_page_size.dart';
 import 'twitter_compose_screen.dart';
+import 'twitter_discovery_feed_provider.dart';
 import 'twitter_feed_provider.dart';
 import 'twitter_home_feed_provider.dart';
 import 'twitter_friends_feed_provider.dart';
@@ -202,6 +203,9 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
     ref
         .read(twitterHomeFeedProvider(MultiTagFeedKey(homeTags)).notifier)
         .setPageSize(pageSize);
+    if (_slice is _DiscoverySlice) {
+      ref.read(twitterDiscoveryFeedProvider.notifier).setPageSize(pageSize);
+    }
     if (_slice is _TagSlice) {
       ref
           .read(twitterTagFeedProvider((_slice as _TagSlice).tag).notifier)
@@ -232,6 +236,10 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
     if (!_scrollController.hasClients) return;
     final pos = _scrollController.position;
     if (pos.pixels < pos.maxScrollExtent - 200) return;
+    if (_slice is _DiscoverySlice) {
+      ref.read(twitterDiscoveryFeedProvider.notifier).loadMore();
+      return;
+    }
 
     final tag = _slice is _TagSlice ? (_slice as _TagSlice).tag : null;
     if (tag == null) return;
@@ -303,7 +311,8 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
       case _FriendsSlice():
         feedState = ref.watch(twitterFriendsFeedProvider);
       case _DiscoverySlice():
-        feedState = ref.watch(twitterFeedProvider);
+        // Stranger-only, locally sampled posts from post.discoveryFeed.
+        feedState = ref.watch(twitterDiscoveryFeedProvider);
       case _TagSlice(:final tag):
         feedState = ref.watch(twitterTagFeedProvider(tag));
       case _AggregateSlice(:final tags):
@@ -396,7 +405,7 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
                 case _FriendsSlice():
                   ref.invalidate(twitterFriendsFeedProvider);
                 case _DiscoverySlice():
-                  ref.read(twitterFeedProvider.notifier).refreshFeed();
+                  ref.read(twitterDiscoveryFeedProvider.notifier).refresh();
               }
               // Hold the spinner until the slice's first result lands,
               // bounded: a stuck spinner is worse than an early release.
@@ -834,8 +843,8 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
     switch (_slice) {
       case _AllSlice():
         return l10n.feedEmptyAll;
-      // Home falls back to the All feed only when the viewer has no
-      // subscriptions. Preserve the established cold-start wording.
+      // Home preserves the established All-feed cold-start wording
+      // when no tags are subscribed; subscribed tags name Home.
       case _HomeSlice():
         final List<String> homeSubscribed = ref
             .read(tagAggregatesProvider.notifier)

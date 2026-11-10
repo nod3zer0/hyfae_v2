@@ -49,6 +49,7 @@ NetworkGraph _graph(
   return NetworkGraph(
     self: _selfPubkey,
     people: people,
+    follows: const <NetworkGraphFollow>[],
     relays: relays,
     selfRelays: selfRelays,
   );

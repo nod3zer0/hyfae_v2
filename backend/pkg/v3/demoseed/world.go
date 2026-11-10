@@ -253,3 +253,62 @@ func (p *persona) close(ctx context.Context) {
 	_ = p.eng.Shutdown(ctx)
 	p.store.Close()
 }
+
+// The FFI pump's cold-start stream never runs in this in-memory network, but
+// its storage arm is reusable: it parses a signed kind-1 note with
+// NoteFromEvent and calls SaveDiscoveryNote for an unfollowed author. Persist
+// those exact inputs without a FakeNetwork publish, which would route the
+// same notes into every persona's ordinary post subscription instead.
+func seedDiscoveryRing(ctx context.Context, demo *persona, cast map[string]*persona) error {
+	followed, err := demo.store.Follows().List(ctx, demo.pubkey())
+	if err != nil {
+		return fmt.Errorf("demoseed: verify discovery strangers: %w", err)
+	}
+	samples := []struct {
+		who     string
+		content string
+		tags    []string
+	}{
+		{
+			who:     "kit",
+			content: "An old compact camera found in a charity shop: every cat photograph is blurry and every street photograph is accidental art.",
+			tags:    []string{"photography", "cats"},
+		},
+		{
+			who:     "liv",
+			content: "Repair café today: one radio, two lamps, and a kettle saved from the tip. The owner stayed to learn how the kettle switch works.",
+			tags:    []string{"repair", "diy"},
+		},
+	}
+	for i, sample := range samples {
+		author := cast[sample.who]
+		if author == nil || author.pubkey() == demo.pubkey() {
+			return fmt.Errorf("demoseed: discovery author %q is not a stranger", sample.who)
+		}
+		for _, follow := range followed {
+			if follow == author.pubkey() {
+				return fmt.Errorf("demoseed: discovery author %q became a direct follow", sample.who)
+			}
+		}
+		evt := nostr.Event{
+			PubKey:    author.pubkey(),
+			Kind:      1,
+			Content:   sample.content,
+			CreatedAt: nostr.Timestamp(time.Now().Add(time.Duration(i) * time.Second).Unix()),
+		}
+		for _, tag := range sample.tags {
+			evt.Tags = append(evt.Tags, nostr.Tag{"t", tag})
+		}
+		if err := author.id.Signer.Sign(&evt); err != nil {
+			return fmt.Errorf("demoseed: sign discovery sample: %w", err)
+		}
+		note := network.NoteFromEvent(evt)
+		if len(note.Raw) == 0 {
+			return fmt.Errorf("demoseed: discovery sample has no signed bytes")
+		}
+		if err := demo.store.Notes().SaveDiscoveryNote(ctx, note); err != nil {
+			return fmt.Errorf("demoseed: persist discovery sample: %w", err)
+		}
+	}
+	return nil
+}

@@ -29,10 +29,12 @@ import 'profile_screen.dart';
 /// reference the user named survives in the chrome around it:
 /// pan/zoom via InteractiveViewer, person nodes tinted by trust,
 /// relay nodes shaped apart from people, self visually prominent.
-/// Person-to-person edges are deliberately NOT drawn: the read is
-/// self-perspective only (followed/follower flags render as node
-/// badges instead), and a hairball of third-party relationships the
-/// node cannot actually see would be theater.
+/// Direct and second-hop person edges reproduce stored follow lists.
+/// Person nodes name the direct relationship and, for a second hop,
+/// the direct follow(s) leading to it. A rating or trust target without
+/// a stored follow still appears, but only through an invisible layout
+/// edge: the map never claims that knowing about someone means following
+/// them or that trust is transitive.
 /// The copy the error branch speaks (live-app-fixes ticket 04): a
 /// TimeoutException is a handled state — "Future not completed" rendered as
 /// prose is the bug the user reported — so it gets its own sentence;
@@ -319,6 +321,16 @@ class _NetworkGraphViewState extends State<_NetworkGraphView> {
       peopleById[id] = person;
       view.addNode(Node.Id(id));
     }
+    final Map<String, List<String>> viaByPubkey = <String, List<String>>{};
+    for (final NetworkGraphFollow edge in graph.follows) {
+      final NetworkGraphPerson? parent = peopleById['person:${edge.from}'];
+      if (parent != null && peopleById.containsKey('person:${edge.to}')) {
+        viaByPubkey.putIfAbsent(edge.to, () => <String>[]).add(parent.label);
+      }
+    }
+    for (final List<String> parents in viaByPubkey.values) {
+      parents.sort();
+    }
     final Map<String, NetworkGraphRelay> relaysById =
         <String, NetworkGraphRelay>{};
     for (final NetworkGraphRelay relay in graph.relays) {
@@ -343,20 +355,34 @@ class _NetworkGraphViewState extends State<_NetworkGraphView> {
       }
     }
     view.addNode(Node.Id('self'));
-    // Self knows every person in the people set — that IS the set's
-    // definition (follow or held trust) — so every person gets a
-    // self edge. This is also a graphview 1.5.1 constraint:
-    // getVisibleGraphOnly() builds its layout graph from edges only,
-    // so a node with no edge is never positioned (and an all-isolated
-    // graph crashes positionCluster on an empty cluster list). A
-    // relay-less person stays on the map through their self edge.
+    for (final NetworkGraphFollow edge in graph.follows) {
+      final String fromId = edge.from == graph.self
+          ? 'self'
+          : 'person:${edge.from}';
+      final String toId = 'person:${edge.to}';
+      if ((fromId == 'self' || peopleById.containsKey(fromId)) &&
+          peopleById.containsKey(toId)) {
+        view.addEdge(
+          Node.Id(fromId),
+          Node.Id(toId),
+          paint: Paint()
+            ..color = HyfaeColors.accent
+            ..strokeWidth = 1.4
+            ..style = PaintingStyle.stroke,
+        );
+      }
+    }
+    // graphview's radial layout includes only nodes with an edge. Persons
+    // admitted solely by a rating or trust value have no follow to draw;
+    // their zero-width self edge is structural layout, never a social
+    // connection the map claims to know.
     for (final String id in peopleById.keys) {
       view.addEdge(
         Node.Id('self'),
         Node.Id(id),
         paint: Paint()
           ..color = HyfaeColors.border
-          ..strokeWidth = 1
+          ..strokeWidth = 0.0
           ..style = PaintingStyle.stroke,
       );
     }
@@ -420,7 +446,15 @@ class _NetworkGraphViewState extends State<_NetworkGraphView> {
             return _RelayNode(url: relay.url, disabled: false, isSelf: false);
           }
           final NetworkGraphPerson person = peopleById[id]!;
-          return _PersonNode(person: person);
+          final AppLocalizations l10n = AppLocalizations.of(context);
+          final List<String> parents =
+              viaByPubkey[person.pubkey] ?? const <String>[];
+          final String relationship = person.followed
+              ? l10n.networkMapFollowing
+              : parents.isEmpty
+              ? l10n.networkMapNotFollowed
+              : l10n.networkMapFollowedVia(parents.join(', '));
+          return _PersonNode(person: person, relationship: relationship);
         },
       ),
     );
@@ -684,9 +718,10 @@ class _SelfNode extends StatelessWidget {
 /// trust is not a zero trust — no tint for the merely-known), the
 /// follow/follower badges the op reports, tap-through to the profile.
 class _PersonNode extends StatelessWidget {
-  const _PersonNode({required this.person});
+  const _PersonNode({required this.person, required this.relationship});
 
   final NetworkGraphPerson person;
+  final String relationship;
 
   @override
   Widget build(BuildContext context) {
@@ -741,25 +776,23 @@ class _PersonNode extends StatelessWidget {
                 fontWeight: FontWeight.w500,
               ),
             ),
-            if (person.followed || person.follower) const SizedBox(height: 3),
-            if (person.followed || person.follower)
-              Row(
+            const SizedBox(height: 3),
+            Text(
+              relationship,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: HyfaeColors.textDim, fontSize: 11),
+            ),
+            if (person.follower) ...<Widget>[
+              const SizedBox(height: 3),
+              const Row(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
-                  if (person.followed)
-                    const Icon(
-                      Icons.arrow_outward,
-                      size: 9,
-                      color: HyfaeColors.textDim,
-                    ),
-                  if (person.follower)
-                    const Icon(
-                      Icons.arrow_back,
-                      size: 9,
-                      color: HyfaeColors.textDim,
-                    ),
+                  Icon(Icons.arrow_back, size: 9, color: HyfaeColors.textDim),
                 ],
               ),
+            ],
           ],
         ),
       ),
@@ -922,13 +955,10 @@ class _NetworkMapLegendSheet extends StatelessWidget {
               ),
               l10n.networkMapLegendTrustedRow,
             ),
-            // The three badge glyphs, at their node size and tiers.
+            // Relationship words are on every person card, not solely
+            // in this legend; the still-existing inbound arrow names followers.
             _row(
-              const Icon(
-                Icons.arrow_outward,
-                size: 13,
-                color: HyfaeColors.textDim,
-              ),
+              Text(l10n.networkMapFollowing, style: HyfaeText.caption),
               l10n.networkMapLegendFollowRow,
             ),
             _row(
@@ -938,6 +968,10 @@ class _NetworkMapLegendSheet extends StatelessWidget {
                 color: HyfaeColors.textDim,
               ),
               l10n.networkMapLegendFollowerRow,
+            ),
+            _row(
+              Container(width: 36, height: 2, color: HyfaeColors.accent),
+              l10n.networkMapLegendFollowEdgeRow,
             ),
             // The two relay edge colours, as edge-width strokes.
             _row(

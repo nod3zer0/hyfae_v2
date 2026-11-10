@@ -93,10 +93,11 @@ class TwitterHomeFeedController extends Notifier<TwitterFeedState> {
           );
           if (!_stillCurrent(generation)) return;
           posts.addAll(_parsePosts(payload));
-          hidden = _widerHidden(
-            hidden,
-            HiddenFeedSummary.fromJson(payload['hidden']),
-          );
+          if (tags.isEmpty) {
+            hidden = HiddenFeedSummary.fromJson(payload['hidden']);
+          }
+          // With both scopes, their hidden sets can overlap, so neither
+          // response's count is a truthfully scoped Home total.
         }
         if (tags.isNotEmpty) {
           final Map<String, Object?> payload = await EngineHelper.sendQuery(
@@ -111,10 +112,9 @@ class TwitterHomeFeedController extends Notifier<TwitterFeedState> {
           );
           if (!_stillCurrent(generation)) return;
           posts.addAll(_parsePosts(payload));
-          hidden = _widerHidden(
-            hidden,
-            HiddenFeedSummary.fromJson(payload['hidden']),
-          );
+          if (authors.isEmpty) {
+            hidden = HiddenFeedSummary.fromJson(payload['hidden']);
+          }
         }
       }
 
@@ -154,12 +154,5 @@ class TwitterHomeFeedController extends Notifier<TwitterFeedState> {
         return b.id.compareTo(a.id);
       });
     return merged;
-  }
-
-  static HiddenFeedSummary _widerHidden(
-    HiddenFeedSummary current,
-    HiddenFeedSummary candidate,
-  ) {
-    return candidate.total > current.total ? candidate : current;
   }
 }

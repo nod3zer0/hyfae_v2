@@ -103,4 +103,40 @@ void main() {
       );
     },
   );
+
+  testWidgets('Discover reads the stranger ring, not the All feed', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final List<String> operations = <String>[];
+    await tester.binding.setSurfaceSize(const Size(400, 2000));
+    await pumpLocalizedApp(
+      tester,
+      const TwitterFeedScreen(),
+      responses: <String, Map<String, Object?>>{
+        'follow.list': <String, Object?>{
+          'success': true,
+          'pubkeys': <String>[],
+        },
+        'post.feed': <String, Object?>{'posts': <Object>[]},
+        'post.discoveryFeed': <String, Object?>{
+          'posts': <Object>[_postRow('stranger-ring')],
+        },
+      },
+      onSend: (EngineRequest request) {
+        operations.add('${request.module}.${request.operation}');
+      },
+    );
+    for (int i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+
+    await tester.tap(find.text('Discover'));
+    for (int i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+
+    expect(operations, contains('post.discoveryFeed'));
+    expect(find.text('home slice row stranger-ring'), findsOneWidget);
+  });
 }

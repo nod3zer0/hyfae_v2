@@ -1591,6 +1591,7 @@ _None._
 |---|---|
 | `self` | `string` |
 | `people` | `[]rendezvous.GraphPerson` |
+| `follows` | `[]rendezvous.GraphFollowEdge` — stored direct and second-hop follows, with a real `from` and `to` for each relationship |
 | `relays` | `[]rendezvous.GraphRelay` |
 | `selfRelays` | `[]rendezvous.GraphSelfRelay` |
 

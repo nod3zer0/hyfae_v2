@@ -53,6 +53,14 @@ class NetworkGraphPerson {
   }
 }
 
+/// A stored follow relation: from follows to.
+class NetworkGraphFollow {
+  const NetworkGraphFollow({required this.from, required this.to});
+
+  final String from;
+  final String to;
+}
+
 /// One relay node in the network map: a relay some known person
 /// advertises, with who advertises it and the union of roles given.
 class NetworkGraphRelay {
@@ -121,12 +129,14 @@ class NetworkGraph {
   const NetworkGraph({
     required this.self,
     required this.people,
+    required this.follows,
     required this.relays,
     required this.selfRelays,
   });
 
   final String self;
   final List<NetworkGraphPerson> people;
+  final List<NetworkGraphFollow> follows;
   final List<NetworkGraphRelay> relays;
   final List<NetworkGraphSelfRelay> selfRelays;
 
@@ -250,9 +260,24 @@ class NetworkGraphController extends Notifier<AsyncValue<NetworkGraph>> {
       }
     }
 
+    final List<NetworkGraphFollow> follows = <NetworkGraphFollow>[];
+    final Object? followsRaw = payload['follows'];
+    if (followsRaw is List) {
+      for (final dynamic raw in followsRaw) {
+        if (raw is Map) {
+          final String from = raw['from']?.toString() ?? '';
+          final String to = raw['to']?.toString() ?? '';
+          if (from.isNotEmpty && to.isNotEmpty) {
+            follows.add(NetworkGraphFollow(from: from, to: to));
+          }
+        }
+      }
+    }
+
     return NetworkGraph(
       self: payload['self']?.toString() ?? '',
       people: people,
+      follows: follows,
       relays: relays,
       selfRelays: selfRelays,
     );

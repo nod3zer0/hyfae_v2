@@ -266,6 +266,42 @@ func TestGraph_RatedAndTwoHopPeople(t *testing.T) {
 		"want direct follows, one stored follow hop beyond them, and rated authors only")
 }
 
+func TestGraph_FollowEdgesPreserveActualParents(t *testing.T) {
+	we, id, store := watermarkSetup(t)
+	self := id.Signer.Pubkey()
+	ctx := context.Background()
+
+	require.NoError(t, store.Follows().ReplaceAll(ctx, self, []string{"alice"}, 100))
+	require.NoError(t, store.Follows().ReplaceAll(ctx, "alice", []string{"bob", "carol"}, 100))
+	require.NoError(t, store.Follows().ReplaceAll(ctx, "bob", []string{"dave"}, 100))
+	require.NoError(t, store.Follows().ReplaceAll(ctx, "erin", []string{self}, 100))
+
+	var resp struct {
+		People []struct {
+			Pubkey string `json:"pubkey"`
+		} `json:"people"`
+		Follows []struct {
+			From string `json:"from"`
+			To   string `json:"to"`
+		} `json:"follows"`
+	}
+	require.NoError(t, json.Unmarshal(invoke(t, we.e, "graph", struct{}{}), &resp))
+	edges := make([]string, 0, len(resp.Follows))
+	for _, edge := range resp.Follows {
+		edges = append(edges, edge.From+":"+edge.To)
+	}
+	assert.ElementsMatch(t, []string{
+		self + ":alice",
+		"alice:bob",
+		"alice:carol",
+	}, edges, "the second hop ends at bob and carol; third-hop dave and unrelated erin must not appear")
+	present := make([]string, 0, len(resp.People))
+	for _, person := range resp.People {
+		present = append(present, person.Pubkey)
+	}
+	assert.ElementsMatch(t, []string{"alice", "bob", "carol"}, present)
+}
+
 // TestGraph_SelfNeverARow pins the self-exclusion rule: self renders
 // as its own node, never a person row.
 func TestGraph_SelfNeverARow(t *testing.T) {

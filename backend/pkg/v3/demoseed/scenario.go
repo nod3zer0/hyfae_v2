@@ -517,9 +517,10 @@ func socialAndCollaborativeActs() []Act {
 		{Who: "noa", Module: "profile", Op: "set", Request: map[string]any{"name": "Noa Brooks"}},
 		{Who: "ren", Module: "profile", Op: "set", Request: map[string]any{"name": "Ren Ellis"}},
 
-		// Forty ordinary posts. Meals, pets, music, weather, bikes, travel,
-		// work, and making things are the main timeline rather than a frame
-		// around the fact-checking fixtures.
+		// Forty-one ordinary posts. Meals, pets, music, weather, bikes,
+		// travel, Linux, peer-to-peer sharing, team sports, and making things
+		// are the main timeline rather than a frame around the twelve
+		// fact-checking fixtures.
 		{Who: "hal", Module: "post", Op: "create", Request: map[string]any{
 			"content": "Rain started halfway through my ride, so the long way home became the underpass way home. At least the new brake pads are finally quiet.",
 			"tags":    []any{"cycling", "weather"},

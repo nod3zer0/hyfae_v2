@@ -73,7 +73,10 @@ void main() {
           'pubkey': 'localkey',
           'npub': 'npub1localidentity0000000000000000000000',
         },
-        'follow.list': <String, Object?>{'success': true, 'pubkeys': <String>[]},
+        'follow.list': <String, Object?>{
+          'success': true,
+          'pubkeys': <String>[],
+        },
         'post.feed': <String, Object?>{
           'posts': <Object>[
             _postRow('a', <String>['cultivation']),
@@ -94,17 +97,12 @@ void main() {
     expect(_railShowingTag('cultivation'), findsNothing);
     expect(find.text('Reading tag'), findsNothing);
 
-    final Finder chip = find
-        .descendant(
-          of: find.byType(TwitterPostCard).first,
-          matching: find.text('#cultivation'),
-        )
-        .first;
-    debugDumpApp();
-    print(
-      'cards=${find.byType(TwitterPostCard).evaluate().length}, '
-      'tags=${find.text('#cultivation').evaluate().length}, '
-      'chips=${chip.evaluate().length}',
+    final Finder chip = find.descendant(
+      of: find.ancestor(
+        of: find.text('#cultivation'),
+        matching: find.byType(TwitterPostCard),
+      ),
+      matching: find.text('#cultivation'),
     );
     await tester.tap(chip);
     await _settle(tester);

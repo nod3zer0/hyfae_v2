@@ -4557,6 +4557,25 @@
   "@compassDragHint": {
     "description": "Caption under the post card's inline rating compass. The panel has no submit button - releasing the drag IS the submission - so the panel says so, or the grid reads as a decoration with a dot on it."
   },
+  "networkMapFollowing": "Following",
+  "@networkMapFollowing": {
+    "description": "Visible person-node label: this device directly follows the person."
+  },
+  "networkMapNotFollowed": "Not followed",
+  "@networkMapNotFollowed": {
+    "description": "Visible person-node label: this device does not directly follow this rated or trusted person."
+  },
+  "networkMapFollowedVia": "Via {people}",
+  "@networkMapFollowedVia": {
+    "placeholders": {
+      "people": {}
+    },
+    "description": "Visible person-node label naming the direct follow(s) whose stored follow list leads to this second-hop person."
+  },
+  "networkMapLegendFollowEdgeRow": "A real direct or second-hop follow",
+  "@networkMapLegendFollowEdgeRow": {
+    "description": "Legend row for an edge that represents a stored person-to-person follow."
+  },
   "networkMapLegendTooltip": "What the marks mean",
   "@networkMapLegendTooltip": {
     "description": "Tooltip of the info icon in the network map's app bar, opening the legend sheet."

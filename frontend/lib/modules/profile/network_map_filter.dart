@@ -138,6 +138,11 @@ class NetworkMapFilter {
     return NetworkGraph(
       self: graph.self,
       people: people,
+      follows: graph.follows.where((NetworkGraphFollow edge) {
+        final bool fromShown =
+            edge.from == graph.self || shownPubkeys.contains(edge.from);
+        return fromShown && shownPubkeys.contains(edge.to);
+      }).toList(),
       relays: relays,
       selfRelays: selfRelays,
     );

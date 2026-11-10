@@ -1240,6 +1240,13 @@ type GraphPerson struct {
 	AgreementFound bool    `json:"agreementFound"`
 }
 
+// GraphFollowEdge reports a stored from-follows-to relation. Records
+// cover self's direct follows and one hop through their stored lists.
+type GraphFollowEdge struct {
+	From string `json:"from"`
+	To   string `json:"to"`
+}
+
 // GraphRelay is one relay node of the network map: a relay some known
 // person advertises, with the people who use it and the role each
 // gave it. A relay appearing under both inbox and outbox roles (or
@@ -1264,6 +1271,9 @@ type GraphResponse struct {
 	// People is every directly or indirectly followed, explicitly rated,
 	// or trusted pubkey, sorted by pubkey for deterministic rendering.
 	People []GraphPerson `json:"people"`
+	// Follows is the stored evidence behind direct and second-hop
+	// relationships. It points to actual parents, not every person to self.
+	Follows []GraphFollowEdge `json:"follows"`
 	// Relays is every relay any person advertises.
 	Relays []GraphRelay `json:"relays"`
 	// SelfRelays is the local node's own relay rows (the `relays`
@@ -1291,7 +1301,26 @@ type GraphSelfRelay struct {
 // lists. Callers with no store get a best-effort subset (direct follows
 // from the live view).
 func (r *Rendezvous) peopleSet(ctx context.Context) (map[string]struct{}, error) {
+	people, _, err := r.peopleSetWithFollows(ctx)
+	return people, err
+}
+
+func (r *Rendezvous) peopleSetWithFollows(ctx context.Context) (map[string]struct{}, []GraphFollowEdge, error) {
 	people := make(map[string]struct{})
+	edges := make([]GraphFollowEdge, 0)
+	seenEdges := make(map[string]struct{})
+	addEdge := func(from, to string) {
+		if from == "" || to == "" || from == to {
+			return
+		}
+		key := from + "\x00" + to
+		if _, present := seenEdges[key]; present {
+			return
+		}
+		seenEdges[key] = struct{}{}
+		edges = append(edges, GraphFollowEdge{From: from, To: to})
+	}
+
 	var direct []string
 	if r.followRepo != nil {
 		if follows, err := r.followRepo.List(ctx, r.self); err == nil {
@@ -1301,13 +1330,14 @@ func (r *Rendezvous) peopleSet(ctx context.Context) (map[string]struct{}, error)
 			// store read failed, the live view still knows the follows.
 			direct = r.follows.Following(r.self)
 		} else {
-			return nil, fmt.Errorf("rendezvous: list follows: %w", err)
+			return nil, nil, fmt.Errorf("rendezvous: list follows: %w", err)
 		}
 	} else if r.follows != nil {
 		direct = r.follows.Following(r.self)
 	}
 	for _, pk := range direct {
 		people[pk] = struct{}{}
+		addEdge(r.self, pk)
 	}
 	if r.followRepo != nil {
 		for _, pk := range direct {
@@ -1317,13 +1347,16 @@ func (r *Rendezvous) peopleSet(ctx context.Context) (map[string]struct{}, error)
 			}
 			for _, second := range secondHop {
 				people[second] = struct{}{}
+				if second != r.self {
+					addEdge(pk, second)
+				}
 			}
 		}
 	}
 	if r.ratings != nil {
 		agreement, err := r.ratings.AvgAgreementByAuthor(ctx, r.self)
 		if err != nil {
-			return nil, fmt.Errorf("rendezvous: load rated authors: %w", err)
+			return nil, nil, fmt.Errorf("rendezvous: load rated authors: %w", err)
 		}
 		for pk := range agreement {
 			people[pk] = struct{}{}
@@ -1332,7 +1365,7 @@ func (r *Rendezvous) peopleSet(ctx context.Context) (map[string]struct{}, error)
 	if r.wotStore != nil {
 		vec, err := r.wotStore.LoadSelfVector(ctx)
 		if err != nil {
-			return nil, fmt.Errorf("rendezvous: load trust vector: %w", err)
+			return nil, nil, fmt.Errorf("rendezvous: load trust vector: %w", err)
 		}
 		for _, targets := range vec {
 			for target := range targets {
@@ -1341,7 +1374,15 @@ func (r *Rendezvous) peopleSet(ctx context.Context) (map[string]struct{}, error)
 		}
 	}
 	delete(people, r.self)
-	return people, nil
+	scopedEdges := edges[:0]
+	for _, edge := range edges {
+		_, fromPresent := people[edge.From]
+		_, toPresent := people[edge.To]
+		if (fromPresent || edge.From == r.self) && toPresent {
+			scopedEdges = append(scopedEdges, edge)
+		}
+	}
+	return people, scopedEdges, nil
 }
 
 // handleGraph is the network map's one read. Every input is derived
@@ -1360,11 +1401,12 @@ func (r *Rendezvous) handleGraph(ctx context.Context) (GraphResponse, error) {
 		return GraphResponse{}, fmt.Errorf("rendezvous: graph read needs a store (follows, trust, ratings, relay lists)")
 	}
 
-	people, err := r.graphPeople(ctx)
+	people, follows, err := r.graphPeople(ctx)
 	if err != nil {
 		return GraphResponse{}, err
 	}
 	resp.People = people
+	resp.Follows = follows
 
 	relays, err := r.graphRelayEdges(ctx)
 	if err != nil {
@@ -1393,10 +1435,10 @@ func (r *Rendezvous) handleGraph(ctx context.Context) (GraphResponse, error) {
 // holds, and the map's people are filtered by the name join anyway (only
 // targets with a stored node row, or a follow, render a person node; the
 // rest are recorded open questions in the ticket).
-func (r *Rendezvous) graphPeople(ctx context.Context) ([]GraphPerson, error) {
-	peopleSet, err := r.peopleSet(ctx)
+func (r *Rendezvous) graphPeople(ctx context.Context) ([]GraphPerson, []GraphFollowEdge, error) {
+	peopleSet, follows, err := r.peopleSetWithFollows(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	followedSet := make(map[string]struct{})
 	if follows, err := r.followRepo.List(ctx, r.self); err == nil {
@@ -1410,7 +1452,7 @@ func (r *Rendezvous) graphPeople(ctx context.Context) ([]GraphPerson, error) {
 	// engine scores).
 	selfVector, err := r.wotStore.LoadSelfVector(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("rendezvous: load trust vector: %w", err)
+		return nil, nil, fmt.Errorf("rendezvous: load trust vector: %w", err)
 	}
 	followers := make(map[string]struct{})
 	if known, err := r.followRepo.KnownFollowers(ctx); err == nil {
@@ -1428,7 +1470,7 @@ func (r *Rendezvous) graphPeople(ctx context.Context) ([]GraphPerson, error) {
 	// Agreement per person: self's own explicit compass averages.
 	agreement, err := r.ratings.AvgAgreementByAuthor(ctx, r.self)
 	if err != nil {
-		return nil, fmt.Errorf("rendezvous: load own agreements: %w", err)
+		return nil, nil, fmt.Errorf("rendezvous: load own agreements: %w", err)
 	}
 
 	// Names: one nodes-list read, the ListRatingsByRater precedent
@@ -1479,7 +1521,13 @@ func (r *Rendezvous) graphPeople(ctx context.Context) ([]GraphPerson, error) {
 	sort.Slice(people, func(i, j int) bool {
 		return people[i].Pubkey < people[j].Pubkey
 	})
-	return people, nil
+	sort.Slice(follows, func(i, j int) bool {
+		if follows[i].From == follows[j].From {
+			return follows[i].To < follows[j].To
+		}
+		return follows[i].From < follows[j].From
+	})
+	return people, follows, nil
 }
 
 // graphRelayEdges builds handleGraph's Relays list from the persisted
