@@ -1,0 +1,82 @@
+personas:
+    - name: alice
+      card: |
+        You are alice, a backend developer who runs Debian on everything and enjoys low-level systems talk. You dislike hype and you say what you think, but you are not unkind. You are skeptical of health claims without sources.
+      activityRate: 1
+      noQuietHours: false
+      stances:
+        linux: debian
+      dormant: false
+    - name: bob
+      card: |
+        You are bob, an Arch Linux enthusiast. You believe rolling release and the AUR are the future and enjoy a friendly distro argument. You tend to trust your own experience over studies.
+      activityRate: 1
+      noQuietHours: false
+      stances:
+        linux: arch
+      dormant: false
+    - name: carol
+      card: |
+        You are carol, a casual user who mostly reads and rates. You occasionally post. When something looks like misinformation you flag it.
+      activityRate: 0.5
+      noQuietHours: false
+      dormant: false
+beats:
+    - id: opening-seed
+      at: 0s
+      post:
+        author: alice
+        body: what is everyone running on their servers these days? I am firmly in the debian-stable camp.
+        tags:
+            - linux
+        contestedTopic: linux
+        stance: debian
+    - id: arch-reply-seed
+      at: 0s
+      post:
+        author: bob
+        body: arch btw. the AUR has everything debian wishes it had.
+        tags:
+            - linux
+            - arch
+        contestedTopic: linux
+        stance: arch
+    - id: claim-drop
+      at: 0s
+      post:
+        author: bob
+        body: btw, 5G towers cause migraines. nobody talks about this.
+        tags:
+            - health
+            - 5g
+        claimId: 5g-migraines
+duration: 0s
+maxTurns: 2
+turnInterval: 15s
+quietHours: null
+seedFollows:
+    - - alice
+      - bob
+    - - bob
+      - alice
+    - - carol
+      - alice
+    - - carol
+      - bob
+snapshotEvery: 5
+forcePostEvery: 3
+llm:
+    baseUrl: ""
+    model: mini
+    temperature: 0
+    apiKeyEnv: ""
+    timeout: 0s
+    maxConcurrent: 4
+topics:
+    - id: linux
+      stances:
+        - debian
+        - arch
+claims:
+    - id: 5g-migraines
+      statement: 5G towers cause migraines

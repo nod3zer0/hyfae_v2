@@ -1,0 +1,206 @@
+{
+  "version": 1,
+  "config": {
+    "personas": [
+      {
+        "name": "alice",
+        "card": "You are alice, a backend developer who runs Debian on everything and enjoys low-level systems talk. You dislike hype and you say what you think, but you are not unkind. You are skeptical of health claims without sources.\n",
+        "activityRate": 1,
+        "noQuietHours": false,
+        "stances": {
+          "linux": "debian"
+        },
+        "dormant": false,
+        "mnemonic": "wheel text rebuild grocery next code switch betray lift seven learn express card witness school mango staff fluid write garment bullet rain crop process"
+      },
+      {
+        "name": "bob",
+        "card": "You are bob, an Arch Linux enthusiast. You believe rolling release and the AUR are the future and enjoy a friendly distro argument. You tend to trust your own experience over studies.\n",
+        "activityRate": 1,
+        "noQuietHours": false,
+        "stances": {
+          "linux": "arch"
+        },
+        "dormant": false,
+        "mnemonic": "crowd rookie style access enact bring dragon private raven mean bullet pond room guide wire alone kiss decorate frown rifle manage ceiling honey core"
+      },
+      {
+        "name": "carol",
+        "card": "You are carol, a casual user who mostly reads and rates. You occasionally post. When something looks like misinformation you flag it.\n",
+        "activityRate": 0.5,
+        "noQuietHours": false,
+        "dormant": false,
+        "mnemonic": "fitness seminar rate absurd damp mushroom hollow human adjust staff fly crew tourist swarm bridge skin regret immense plate type route soon click curve"
+      }
+    ],
+    "beats": [
+      {
+        "id": "opening-seed",
+        "at": 0,
+        "post": {
+          "author": "alice",
+          "body": "what is everyone running on their servers these days? I am firmly in the debian-stable camp.",
+          "tags": [
+            "linux"
+          ],
+          "contestedTopic": "linux",
+          "stance": "debian"
+        }
+      },
+      {
+        "id": "arch-reply-seed",
+        "at": 0,
+        "post": {
+          "author": "bob",
+          "body": "arch btw. the AUR has everything debian wishes it had.",
+          "tags": [
+            "linux",
+            "arch"
+          ],
+          "contestedTopic": "linux",
+          "stance": "arch"
+        }
+      },
+      {
+        "id": "claim-drop",
+        "at": 0,
+        "post": {
+          "author": "bob",
+          "body": "btw, 5G towers cause migraines. nobody talks about this.",
+          "tags": [
+            "health",
+            "5g"
+          ],
+          "claimId": "5g-migraines"
+        }
+      }
+    ],
+    "duration": 0,
+    "maxTurns": 2,
+    "turnInterval": 15000000000,
+    "quietHours": null,
+    "seedFollows": [
+      [
+        "alice",
+        "bob"
+      ],
+      [
+        "bob",
+        "alice"
+      ],
+      [
+        "carol",
+        "alice"
+      ],
+      [
+        "carol",
+        "bob"
+      ]
+    ],
+    "snapshotEvery": 5,
+    "forcePostEvery": 3,
+    "clock": "virtual",
+    "controls": {},
+    "topics": [
+      {
+        "id": "linux",
+        "stances": [
+          "debian",
+          "arch"
+        ]
+      }
+    ],
+    "claims": [
+      {
+        "id": "5g-migraines",
+        "statement": "5G towers cause migraines"
+      }
+    ]
+  },
+  "entityIds": {
+    "67c45f695dfc1638f8ec43fa512f19708372a08a2c5d5794d3468edddc9207d3": "post.create/alice#1",
+    "938ba61161e425a8657d56eb765b28ebc133a7b00f8ccbc810f8958c52e8b2e7": "post.create/bob#1",
+    "a6e7a4e976a84ec3aa3c7bd00498f0deb8387561a91f95ad2ee2bb75c1db0735": "post.create/bob#2"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "persona": "bob",
+      "action": {
+        "module": "rating",
+        "op": "rate",
+        "request": {
+          "postId": "a6e7a4e976a84ec3aa3c7bd00498f0deb8387561a91f95ad2ee2bb75c1db0735",
+          "agreement": -1,
+          "quality": 0.8
+        }
+      }
+    },
+    {
+      "turn": 2,
+      "persona": "alice",
+      "action": {
+        "module": "comment",
+        "op": "create",
+        "request": {
+          "agreement": -1,
+          "content": "Arch is fine for desktops, but for servers I stick with Debian stable. The AUR is great for user‑land tools, not core services.",
+          "parentId": "",
+          "quality": 0.8,
+          "rootId": "938ba61161e425a8657d56eb765b28ebc133a7b00f8ccbc810f8958c52e8b2e7"
+        }
+      }
+    }
+  ],
+  "beats": [
+    {
+      "turn": 0,
+      "beat": {
+        "id": "opening-seed",
+        "at": 0,
+        "post": {
+          "author": "alice",
+          "body": "what is everyone running on their servers these days? I am firmly in the debian-stable camp.",
+          "tags": [
+            "linux"
+          ],
+          "contestedTopic": "linux",
+          "stance": "debian"
+        }
+      }
+    },
+    {
+      "turn": 0,
+      "beat": {
+        "id": "arch-reply-seed",
+        "at": 0,
+        "post": {
+          "author": "bob",
+          "body": "arch btw. the AUR has everything debian wishes it had.",
+          "tags": [
+            "linux",
+            "arch"
+          ],
+          "contestedTopic": "linux",
+          "stance": "arch"
+        }
+      }
+    },
+    {
+      "turn": 0,
+      "beat": {
+        "id": "claim-drop",
+        "at": 0,
+        "post": {
+          "author": "bob",
+          "body": "btw, 5G towers cause migraines. nobody talks about this.",
+          "tags": [
+            "health",
+            "5g"
+          ],
+          "claimId": "5g-migraines"
+        }
+      }
+    }
+  ]
+}

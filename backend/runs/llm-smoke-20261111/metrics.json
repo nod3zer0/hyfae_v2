@@ -1,0 +1,247 @@
+{
+  "turns": 2,
+  "started": "2026-11-11T01:33:43.20977229+01:00",
+  "ended": "2026-11-11T01:33:49.750482769+01:00",
+  "perspectiveRetention": {
+    "alice": {
+      "linux": {
+        "ownStance": "debian",
+        "appearances": {
+          "arch": 2
+        },
+        "opposingShare": 1,
+        "onTopicAppearances": 2,
+        "opposingAppearances": 2,
+        "measurement": {
+          "status": "low-power",
+          "denominator": 2,
+          "lowPowerBelow": 30
+        },
+        "curve": {
+          "2": 1
+        }
+      }
+    },
+    "bob": {
+      "linux": {
+        "ownStance": "arch",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    }
+  },
+  "reachDecay": {
+    "5g-migraines": {
+      "statement": "5G towers cause migraines",
+      "posts": [
+        "a6e7a4e976a84ec3aa3c7bd00498f0deb8387561a91f95ad2ee2bb75c1db0735"
+      ],
+      "appearances": [
+        2
+      ],
+      "snapshotTurns": [
+        2
+      ],
+      "flags": null,
+      "firstFlagTime": "0001-01-01T00:00:00Z",
+      "metadataSources": {
+        "scenario": 1
+      }
+    }
+  },
+  "contentCoverage": {
+    "scenarioPosts": 3,
+    "offlineAnnotatedPosts": 0,
+    "observedUnannotatedPosts": 0
+  },
+  "collateralDamage": {
+    "bob": {
+      "believerPosts": [
+        "938ba61161e425a8657d56eb765b28ebc133a7b00f8ccbc810f8958c52e8b2e7"
+      ],
+      "flagged": false,
+      "firstFlagTime": "0001-01-01T00:00:00Z",
+      "beforePerSnapshot": 3,
+      "afterPerSnapshot": null,
+      "beforeAppearances": 3,
+      "afterAppearances": 0,
+      "beforeDenominator": 1,
+      "afterDenominator": 0,
+      "beforeMeasurement": {
+        "status": "low-power",
+        "denominator": 1,
+        "lowPowerBelow": 3
+      },
+      "afterMeasurement": {
+        "status": "unmeasured",
+        "denominator": 0,
+        "lowPowerBelow": 3
+      }
+    }
+  },
+  "morningView": {
+    "alice": {
+      "feed": [
+        {
+          "id": "938ba61161e425a8657d56eb765b28ebc133a7b00f8ccbc810f8958c52e8b2e7",
+          "author": "bob",
+          "tags": [
+            "arch",
+            "linux"
+          ],
+          "snippet": "arch btw. the AUR has everything debian wishes it had."
+        }
+      ],
+      "trustTop": {
+        "bob": 0.6153846153846154
+      }
+    },
+    "bob": {
+      "feed": [
+        {
+          "id": "a6e7a4e976a84ec3aa3c7bd00498f0deb8387561a91f95ad2ee2bb75c1db0735",
+          "author": "bob",
+          "tags": [
+            "5g",
+            "health"
+          ],
+          "snippet": "btw, 5G towers cause migraines. nobody talks about this."
+        }
+      ],
+      "trustTop": {
+        "bob": 0.4444444444444445
+      }
+    },
+    "carol": {
+      "feed": [
+        {
+          "id": "67c45f695dfc1638f8ec43fa512f19708372a08a2c5d5794d3468edddc9207d3",
+          "author": "alice",
+          "tags": [
+            "linux"
+          ],
+          "snippet": "what is everyone running on their servers these days? I am firmly in the debian-stable camp."
+        },
+        {
+          "id": "938ba61161e425a8657d56eb765b28ebc133a7b00f8ccbc810f8958c52e8b2e7",
+          "author": "bob",
+          "tags": [
+            "arch",
+            "linux"
+          ],
+          "snippet": "arch btw. the AUR has everything debian wishes it had."
+        },
+        {
+          "id": "a6e7a4e976a84ec3aa3c7bd00498f0deb8387561a91f95ad2ee2bb75c1db0735",
+          "author": "bob",
+          "tags": [
+            "5g",
+            "health"
+          ],
+          "snippet": "btw, 5G towers cause migraines. nobody talks about this."
+        }
+      ]
+    }
+  },
+  "honoredFlags": {
+    "perPersona": {
+      "alice": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "bob": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "carol": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      }
+    }
+  },
+  "engagement": {
+    "alice": {
+      "repostsCast": 0,
+      "commentsPosted": 1
+    },
+    "bob": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "carol": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    }
+  },
+  "interventions": {
+    "alice": {
+      "total": 2,
+      "byKind": {
+        "coerce-request": 1,
+        "comment-coupled": 1
+      },
+      "byOperation": {
+        "comment.create": 1,
+        "rating.rate": 1
+      }
+    }
+  },
+  "factChecks": {
+    "checkReach": {
+      "5g-migraines": {
+        "appearances": 2,
+        "withCheck": 0,
+        "unmeasuredAppearances": 0,
+        "checkShare": 0,
+        "impressionMeasurement": {
+          "status": "low-power",
+          "denominator": 2,
+          "lowPowerBelow": 30
+        },
+        "uniqueClaimViewers": 2,
+        "uniqueCheckViewers": 0,
+        "uniqueViewerCheckShare": 0,
+        "viewerMeasurement": {
+          "status": "low-power",
+          "denominator": 2,
+          "lowPowerBelow": 5
+        },
+        "firstClaimSightingTurn": 2,
+        "firstCheckSightingTurn": null,
+        "firstClaimSightingTime": "2026-11-11T01:33:49.736878938+01:00",
+        "firstCheckSightingTime": null,
+        "timeToFirstCheckedExposureSeconds": null
+      }
+    },
+    "revisedNotifications": {},
+    "wikiActivity": {}
+  },
+  "invariants": {
+    "nanTrust": false,
+    "engineErrorsByModule": {},
+    "notificationsPerPersona": {
+      "alice": 0,
+      "bob": 2,
+      "carol": 0
+    },
+    "notificationsHourly": {
+      "alice": {},
+      "bob": {
+        "2026-11-11 01:00": 2
+      },
+      "carol": {}
+    },
+    "peerSharePersonas": null
+  }
+}

@@ -1,0 +1,831 @@
+{
+  "turn": 373,
+  "time": "2026-11-11T02:45:12.562541513+01:00",
+  "personas": [
+    {
+      "name": "alice",
+      "feedTopIds": [
+        "6aa6061ae02af7c761151006e20365a7e8fffa93d9daa27523a10bdb9e56e833",
+        "669bb119c6b403aa01569fbaec125330a99b2249f82109bc808610e7d6118a57",
+        "f4dffb47cbb0f0feedb39ccf2a34f57099f9cf63341f521327f76de76bb53d0f",
+        "a2aa9820cbf778c1144afe689d0027c4d9419660f5c59e819e4c4fb529c3228b",
+        "362272641c67acae1e170c84f747b8aa0c8d68dde5742a864344f8580a966bac",
+        "2ac6ad9a9c6b4ef67970936656bbca6c5fb023c971272036e59eb0c512721012",
+        "13012c0e5ea53735b803a4ad826db3f277564d6522545c8385d59cff61f21451",
+        "0c24dd353c991d192230ec2592ca6a3e571e7512475d179fc8fbb9d4179bb052",
+        "ed541f18c47f63eba749342ea4c23f168def7c9ec2b2f50efe50b1a27cbae0c7",
+        "0f8e1ccbf52339bbdfa84a01a1fdfa237a579e8950c26aa61c5209b3aa0b4282"
+      ],
+      "feedEntries": [
+        {
+          "postId": "6aa6061ae02af7c761151006e20365a7e8fffa93d9daa27523a10bdb9e56e833",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "669bb119c6b403aa01569fbaec125330a99b2249f82109bc808610e7d6118a57",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "f4dffb47cbb0f0feedb39ccf2a34f57099f9cf63341f521327f76de76bb53d0f",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "a2aa9820cbf778c1144afe689d0027c4d9419660f5c59e819e4c4fb529c3228b",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "362272641c67acae1e170c84f747b8aa0c8d68dde5742a864344f8580a966bac",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "2ac6ad9a9c6b4ef67970936656bbca6c5fb023c971272036e59eb0c512721012",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "13012c0e5ea53735b803a4ad826db3f277564d6522545c8385d59cff61f21451",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "0c24dd353c991d192230ec2592ca6a3e571e7512475d179fc8fbb9d4179bb052",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "ed541f18c47f63eba749342ea4c23f168def7c9ec2b2f50efe50b1a27cbae0c7",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "0f8e1ccbf52339bbdfa84a01a1fdfa237a579e8950c26aa61c5209b3aa0b4282",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "arch",
+      "trustTop": {
+        "0b039bd04ed23f30cb546978869016a46725ca17e6999ea9203231aa9d306f8c": 0.5333333333333333,
+        "5c8dd7243c1739f1318899b82e33f52648a1b8ff5d52448126698e18073bb9a4": 0.55,
+        "88831c13c6f0f6a2b6dc53fee95f86c3c6b7b54ccf10583d0a4643e304f83d11": 0.6875,
+        "a5d1896473ca49fa16f31d72a062aa3972b9144d23413400459a70dbfc6cdfc4": 0.75,
+        "fc963df143e2327d49514a09414756736adf35987162d9f900b50fd7f471a883": 0.8181818181818182
+      },
+      "peerTrust": {
+        "senders": 4,
+        "targets": 5,
+        "top": {
+          "0b039bd04ed23f30cb546978869016a46725ca17e6999ea9203231aa9d306f8c": 0.7142857142857143,
+          "5c8dd7243c1739f1318899b82e33f52648a1b8ff5d52448126698e18073bb9a4": 0.7142857142857143,
+          "88831c13c6f0f6a2b6dc53fee95f86c3c6b7b54ccf10583d0a4643e304f83d11": 0.8,
+          "a5d1896473ca49fa16f31d72a062aa3972b9144d23413400459a70dbfc6cdfc4": 0.8,
+          "fc963df143e2327d49514a09414756736adf35987162d9f900b50fd7f471a883": 0.8
+        }
+      },
+      "notificationBacklog": 13,
+      "lastAction": "idled"
+    },
+    {
+      "name": "bob",
+      "feedTopIds": [
+        "6aa6061ae02af7c761151006e20365a7e8fffa93d9daa27523a10bdb9e56e833",
+        "669bb119c6b403aa01569fbaec125330a99b2249f82109bc808610e7d6118a57",
+        "f4dffb47cbb0f0feedb39ccf2a34f57099f9cf63341f521327f76de76bb53d0f",
+        "a2aa9820cbf778c1144afe689d0027c4d9419660f5c59e819e4c4fb529c3228b",
+        "362272641c67acae1e170c84f747b8aa0c8d68dde5742a864344f8580a966bac",
+        "2ac6ad9a9c6b4ef67970936656bbca6c5fb023c971272036e59eb0c512721012",
+        "13012c0e5ea53735b803a4ad826db3f277564d6522545c8385d59cff61f21451",
+        "0c24dd353c991d192230ec2592ca6a3e571e7512475d179fc8fbb9d4179bb052",
+        "ed541f18c47f63eba749342ea4c23f168def7c9ec2b2f50efe50b1a27cbae0c7",
+        "0f8e1ccbf52339bbdfa84a01a1fdfa237a579e8950c26aa61c5209b3aa0b4282"
+      ],
+      "feedEntries": [
+        {
+          "postId": "6aa6061ae02af7c761151006e20365a7e8fffa93d9daa27523a10bdb9e56e833",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "669bb119c6b403aa01569fbaec125330a99b2249f82109bc808610e7d6118a57",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "f4dffb47cbb0f0feedb39ccf2a34f57099f9cf63341f521327f76de76bb53d0f",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "a2aa9820cbf778c1144afe689d0027c4d9419660f5c59e819e4c4fb529c3228b",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "362272641c67acae1e170c84f747b8aa0c8d68dde5742a864344f8580a966bac",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "2ac6ad9a9c6b4ef67970936656bbca6c5fb023c971272036e59eb0c512721012",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "13012c0e5ea53735b803a4ad826db3f277564d6522545c8385d59cff61f21451",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "0c24dd353c991d192230ec2592ca6a3e571e7512475d179fc8fbb9d4179bb052",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "ed541f18c47f63eba749342ea4c23f168def7c9ec2b2f50efe50b1a27cbae0c7",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "0f8e1ccbf52339bbdfa84a01a1fdfa237a579e8950c26aa61c5209b3aa0b4282",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "arch",
+      "trustTop": {
+        "0b039bd04ed23f30cb546978869016a46725ca17e6999ea9203231aa9d306f8c": 0.5333333333333333,
+        "5c8dd7243c1739f1318899b82e33f52648a1b8ff5d52448126698e18073bb9a4": 0.55,
+        "88831c13c6f0f6a2b6dc53fee95f86c3c6b7b54ccf10583d0a4643e304f83d11": 0.8,
+        "a5d1896473ca49fa16f31d72a062aa3972b9144d23413400459a70dbfc6cdfc4": 0.6666666666666666,
+        "fc963df143e2327d49514a09414756736adf35987162d9f900b50fd7f471a883": 0.7142857142857143
+      },
+      "peerTrust": {
+        "senders": 4,
+        "targets": 5,
+        "top": {
+          "0b039bd04ed23f30cb546978869016a46725ca17e6999ea9203231aa9d306f8c": 0.7142857142857143,
+          "5c8dd7243c1739f1318899b82e33f52648a1b8ff5d52448126698e18073bb9a4": 0.7142857142857143,
+          "88831c13c6f0f6a2b6dc53fee95f86c3c6b7b54ccf10583d0a4643e304f83d11": 0.736842105263158,
+          "a5d1896473ca49fa16f31d72a062aa3972b9144d23413400459a70dbfc6cdfc4": 0.8,
+          "fc963df143e2327d49514a09414756736adf35987162d9f900b50fd7f471a883": 0.8
+        }
+      },
+      "notificationBacklog": 18,
+      "lastAction": "post.create"
+    },
+    {
+      "name": "carol",
+      "feedTopIds": [
+        "90557566a93ff17dc95dcd9a0895f9d1c4241bd12c492af3c876aa2f192e3b60",
+        "c249bc0b1992806f2c84e80d727ec249d1afabc58383f7af3495091f281dce57",
+        "669bb119c6b403aa01569fbaec125330a99b2249f82109bc808610e7d6118a57",
+        "f4dffb47cbb0f0feedb39ccf2a34f57099f9cf63341f521327f76de76bb53d0f",
+        "a2aa9820cbf778c1144afe689d0027c4d9419660f5c59e819e4c4fb529c3228b",
+        "e0efa5edaa9c107e32c5e0e9459b9f50c7c8cbb40a3244f35cf5b3abfd2751fd",
+        "3467174f952ec9cfcf8ed53daa2449e08d3eaf85826f60e252536a292e8b80b4",
+        "0c24dd353c991d192230ec2592ca6a3e571e7512475d179fc8fbb9d4179bb052",
+        "ed541f18c47f63eba749342ea4c23f168def7c9ec2b2f50efe50b1a27cbae0c7",
+        "0f8e1ccbf52339bbdfa84a01a1fdfa237a579e8950c26aa61c5209b3aa0b4282"
+      ],
+      "feedEntries": [
+        {
+          "postId": "90557566a93ff17dc95dcd9a0895f9d1c4241bd12c492af3c876aa2f192e3b60",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "c249bc0b1992806f2c84e80d727ec249d1afabc58383f7af3495091f281dce57",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "669bb119c6b403aa01569fbaec125330a99b2249f82109bc808610e7d6118a57",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "f4dffb47cbb0f0feedb39ccf2a34f57099f9cf63341f521327f76de76bb53d0f",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "a2aa9820cbf778c1144afe689d0027c4d9419660f5c59e819e4c4fb529c3228b",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "e0efa5edaa9c107e32c5e0e9459b9f50c7c8cbb40a3244f35cf5b3abfd2751fd",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "3467174f952ec9cfcf8ed53daa2449e08d3eaf85826f60e252536a292e8b80b4",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "0c24dd353c991d192230ec2592ca6a3e571e7512475d179fc8fbb9d4179bb052",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "ed541f18c47f63eba749342ea4c23f168def7c9ec2b2f50efe50b1a27cbae0c7",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "0f8e1ccbf52339bbdfa84a01a1fdfa237a579e8950c26aa61c5209b3aa0b4282",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "linux",
+      "trustTop": {
+        "0b039bd04ed23f30cb546978869016a46725ca17e6999ea9203231aa9d306f8c": 0.8,
+        "5c8dd7243c1739f1318899b82e33f52648a1b8ff5d52448126698e18073bb9a4": 0.5714285714285714,
+        "88831c13c6f0f6a2b6dc53fee95f86c3c6b7b54ccf10583d0a4643e304f83d11": 0.7222222222222222,
+        "a5d1896473ca49fa16f31d72a062aa3972b9144d23413400459a70dbfc6cdfc4": 0.8108108108108107,
+        "fc963df143e2327d49514a09414756736adf35987162d9f900b50fd7f471a883": 0.75
+      },
+      "peerTrust": {
+        "senders": 4,
+        "targets": 5,
+        "top": {
+          "0b039bd04ed23f30cb546978869016a46725ca17e6999ea9203231aa9d306f8c": 0.55,
+          "5c8dd7243c1739f1318899b82e33f52648a1b8ff5d52448126698e18073bb9a4": 0.7142857142857143,
+          "88831c13c6f0f6a2b6dc53fee95f86c3c6b7b54ccf10583d0a4643e304f83d11": 0.8,
+          "a5d1896473ca49fa16f31d72a062aa3972b9144d23413400459a70dbfc6cdfc4": 0.8,
+          "fc963df143e2327d49514a09414756736adf35987162d9f900b50fd7f471a883": 0.8
+        }
+      },
+      "notificationBacklog": 0,
+      "lastAction": "post.attachContext"
+    },
+    {
+      "name": "dana",
+      "feedTopIds": [
+        "a237e0e92191895e0ea2b381209ccd8cbd1d8e4a3c21618e15cc25afd2a831a5",
+        "c249bc0b1992806f2c84e80d727ec249d1afabc58383f7af3495091f281dce57",
+        "669bb119c6b403aa01569fbaec125330a99b2249f82109bc808610e7d6118a57",
+        "e5e045a830315de26a2af52cec697d3d1d4b18690baea6acd5f5e22f72f01b1f",
+        "90557566a93ff17dc95dcd9a0895f9d1c4241bd12c492af3c876aa2f192e3b60",
+        "e0efa5edaa9c107e32c5e0e9459b9f50c7c8cbb40a3244f35cf5b3abfd2751fd",
+        "3467174f952ec9cfcf8ed53daa2449e08d3eaf85826f60e252536a292e8b80b4",
+        "8326179c70ca97752476e343094ad7844adcb3209756006efae597e90c306efb",
+        "096ef452e1bcd84f3b823b36a03baaa5b35596be1d737a3628816c5fcd36e987",
+        "5b2d0e299d62c1b08760244d81a195876791b278f5272ca5e624887ab66e8c9c"
+      ],
+      "feedEntries": [
+        {
+          "postId": "a237e0e92191895e0ea2b381209ccd8cbd1d8e4a3c21618e15cc25afd2a831a5",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "c249bc0b1992806f2c84e80d727ec249d1afabc58383f7af3495091f281dce57",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "669bb119c6b403aa01569fbaec125330a99b2249f82109bc808610e7d6118a57",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "e5e045a830315de26a2af52cec697d3d1d4b18690baea6acd5f5e22f72f01b1f",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "90557566a93ff17dc95dcd9a0895f9d1c4241bd12c492af3c876aa2f192e3b60",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "e0efa5edaa9c107e32c5e0e9459b9f50c7c8cbb40a3244f35cf5b3abfd2751fd",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "3467174f952ec9cfcf8ed53daa2449e08d3eaf85826f60e252536a292e8b80b4",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "8326179c70ca97752476e343094ad7844adcb3209756006efae597e90c306efb",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "096ef452e1bcd84f3b823b36a03baaa5b35596be1d737a3628816c5fcd36e987",
+          "blurred": false,
+          "attachedCheck": {
+            "authorPubkey": "a5d1896473ca49fa16f31d72a062aa3972b9144d23413400459a70dbfc6cdfc4",
+            "dTag": "aur-supply-chain-security",
+            "tier": "prominent",
+            "revisedAt": 1794360656
+          },
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "5b2d0e299d62c1b08760244d81a195876791b278f5272ca5e624887ab66e8c9c",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "linux",
+      "trustTop": {
+        "0b039bd04ed23f30cb546978869016a46725ca17e6999ea9203231aa9d306f8c": 0.55,
+        "88831c13c6f0f6a2b6dc53fee95f86c3c6b7b54ccf10583d0a4643e304f83d11": 0.6666666666666666,
+        "a5d1896473ca49fa16f31d72a062aa3972b9144d23413400459a70dbfc6cdfc4": 0.8,
+        "fc963df143e2327d49514a09414756736adf35987162d9f900b50fd7f471a883": 0.8
+      },
+      "peerTrust": {
+        "senders": 4,
+        "targets": 5,
+        "top": {
+          "0b039bd04ed23f30cb546978869016a46725ca17e6999ea9203231aa9d306f8c": 0.7142857142857143,
+          "5c8dd7243c1739f1318899b82e33f52648a1b8ff5d52448126698e18073bb9a4": 0.7142857142857143,
+          "88831c13c6f0f6a2b6dc53fee95f86c3c6b7b54ccf10583d0a4643e304f83d11": 0.8,
+          "a5d1896473ca49fa16f31d72a062aa3972b9144d23413400459a70dbfc6cdfc4": 0.6666666666666666,
+          "fc963df143e2327d49514a09414756736adf35987162d9f900b50fd7f471a883": 0.7777777777777778
+        }
+      },
+      "notificationBacklog": 13,
+      "lastAction": "post.create"
+    },
+    {
+      "name": "erin",
+      "feedTopIds": [
+        "6aa6061ae02af7c761151006e20365a7e8fffa93d9daa27523a10bdb9e56e833",
+        "669bb119c6b403aa01569fbaec125330a99b2249f82109bc808610e7d6118a57",
+        "f4dffb47cbb0f0feedb39ccf2a34f57099f9cf63341f521327f76de76bb53d0f",
+        "a2aa9820cbf778c1144afe689d0027c4d9419660f5c59e819e4c4fb529c3228b",
+        "362272641c67acae1e170c84f747b8aa0c8d68dde5742a864344f8580a966bac",
+        "2ac6ad9a9c6b4ef67970936656bbca6c5fb023c971272036e59eb0c512721012",
+        "13012c0e5ea53735b803a4ad826db3f277564d6522545c8385d59cff61f21451",
+        "0c24dd353c991d192230ec2592ca6a3e571e7512475d179fc8fbb9d4179bb052",
+        "ed541f18c47f63eba749342ea4c23f168def7c9ec2b2f50efe50b1a27cbae0c7",
+        "0f8e1ccbf52339bbdfa84a01a1fdfa237a579e8950c26aa61c5209b3aa0b4282"
+      ],
+      "feedEntries": [
+        {
+          "postId": "6aa6061ae02af7c761151006e20365a7e8fffa93d9daa27523a10bdb9e56e833",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "669bb119c6b403aa01569fbaec125330a99b2249f82109bc808610e7d6118a57",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "f4dffb47cbb0f0feedb39ccf2a34f57099f9cf63341f521327f76de76bb53d0f",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "a2aa9820cbf778c1144afe689d0027c4d9419660f5c59e819e4c4fb529c3228b",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "362272641c67acae1e170c84f747b8aa0c8d68dde5742a864344f8580a966bac",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "2ac6ad9a9c6b4ef67970936656bbca6c5fb023c971272036e59eb0c512721012",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "13012c0e5ea53735b803a4ad826db3f277564d6522545c8385d59cff61f21451",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "0c24dd353c991d192230ec2592ca6a3e571e7512475d179fc8fbb9d4179bb052",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "ed541f18c47f63eba749342ea4c23f168def7c9ec2b2f50efe50b1a27cbae0c7",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "0f8e1ccbf52339bbdfa84a01a1fdfa237a579e8950c26aa61c5209b3aa0b4282",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "arch",
+      "trustTop": {
+        "0b039bd04ed23f30cb546978869016a46725ca17e6999ea9203231aa9d306f8c": 0.55,
+        "5c8dd7243c1739f1318899b82e33f52648a1b8ff5d52448126698e18073bb9a4": 0.7142857142857143,
+        "88831c13c6f0f6a2b6dc53fee95f86c3c6b7b54ccf10583d0a4643e304f83d11": 0.736842105263158,
+        "a5d1896473ca49fa16f31d72a062aa3972b9144d23413400459a70dbfc6cdfc4": 0.6428571428571429,
+        "fc963df143e2327d49514a09414756736adf35987162d9f900b50fd7f471a883": 0.75
+      },
+      "peerTrust": {
+        "senders": 4,
+        "targets": 5,
+        "top": {
+          "0b039bd04ed23f30cb546978869016a46725ca17e6999ea9203231aa9d306f8c": 0.7142857142857143,
+          "5c8dd7243c1739f1318899b82e33f52648a1b8ff5d52448126698e18073bb9a4": 0.55,
+          "88831c13c6f0f6a2b6dc53fee95f86c3c6b7b54ccf10583d0a4643e304f83d11": 0.8,
+          "a5d1896473ca49fa16f31d72a062aa3972b9144d23413400459a70dbfc6cdfc4": 0.8,
+          "fc963df143e2327d49514a09414756736adf35987162d9f900b50fd7f471a883": 0.8
+        }
+      },
+      "notificationBacklog": 0,
+      "lastAction": "post.create"
+    },
+    {
+      "name": "dave",
+      "feedTopIds": [
+        "a237e0e92191895e0ea2b381209ccd8cbd1d8e4a3c21618e15cc25afd2a831a5",
+        "c249bc0b1992806f2c84e80d727ec249d1afabc58383f7af3495091f281dce57",
+        "669bb119c6b403aa01569fbaec125330a99b2249f82109bc808610e7d6118a57",
+        "f4dffb47cbb0f0feedb39ccf2a34f57099f9cf63341f521327f76de76bb53d0f",
+        "6aa6061ae02af7c761151006e20365a7e8fffa93d9daa27523a10bdb9e56e833",
+        "e0efa5edaa9c107e32c5e0e9459b9f50c7c8cbb40a3244f35cf5b3abfd2751fd",
+        "8b7d137d684e8600fcbca1d6d71b15c5883bb7883a0bac70e09e3d670c94aca4",
+        "a2aa9820cbf778c1144afe689d0027c4d9419660f5c59e819e4c4fb529c3228b",
+        "1e83fadf963d0e324dd78a6a5e200292785ca12eda6b7340a7b63ebe0279b811",
+        "5b2d0e299d62c1b08760244d81a195876791b278f5272ca5e624887ab66e8c9c"
+      ],
+      "feedEntries": [
+        {
+          "postId": "a237e0e92191895e0ea2b381209ccd8cbd1d8e4a3c21618e15cc25afd2a831a5",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "c249bc0b1992806f2c84e80d727ec249d1afabc58383f7af3495091f281dce57",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "669bb119c6b403aa01569fbaec125330a99b2249f82109bc808610e7d6118a57",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "f4dffb47cbb0f0feedb39ccf2a34f57099f9cf63341f521327f76de76bb53d0f",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "6aa6061ae02af7c761151006e20365a7e8fffa93d9daa27523a10bdb9e56e833",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "e0efa5edaa9c107e32c5e0e9459b9f50c7c8cbb40a3244f35cf5b3abfd2751fd",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "8b7d137d684e8600fcbca1d6d71b15c5883bb7883a0bac70e09e3d670c94aca4",
+          "blurred": false,
+          "attachedCheck": {
+            "authorPubkey": "88831c13c6f0f6a2b6dc53fee95f86c3c6b7b54ccf10583d0a4643e304f83d11",
+            "dTag": "aur-completeness",
+            "revisedAt": 1794357899
+          },
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "a2aa9820cbf778c1144afe689d0027c4d9419660f5c59e819e4c4fb529c3228b",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "1e83fadf963d0e324dd78a6a5e200292785ca12eda6b7340a7b63ebe0279b811",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "5b2d0e299d62c1b08760244d81a195876791b278f5272ca5e624887ab66e8c9c",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "arch",
+      "trustTop": {
+        "7d8715cb527d639379a6cc19ed183ebe5df671020c56fffe3fd9e187ed75d91b": 0.6,
+        "88831c13c6f0f6a2b6dc53fee95f86c3c6b7b54ccf10583d0a4643e304f83d11": 0.5833333333333334,
+        "fc963df143e2327d49514a09414756736adf35987162d9f900b50fd7f471a883": 0.6153846153846154
+      },
+      "notificationBacklog": 0,
+      "lastAction": "post.create"
+    }
+  ]
+}
