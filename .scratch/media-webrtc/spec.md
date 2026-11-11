@@ -165,3 +165,16 @@ in ticket 01's `## Answer`.
 - @peertube/p2p-media-loader (npm): https://www.npmjs.com/package/@peertube/p2p-media-loader
 - WebTorrent tracker model (for the wss-tracker precedent Peertube names):
   https://github.com/webtorrent/bittorrent-tracker
+
+## Current transport status (2026-11-11)
+
+- Bitswap over Yggdrasil still exists on native builds; it was not removed
+  in favor of WebRTC. What was retired in ticket 04 was the peer-plane
+  event-fetch over WebRTC, not the media blob plane.
+- The current media source ladder remains local → Bitswap → WebRTC → HTTP.
+- WebRTC now serves media in UnixFS chunks with the same CID vocabulary as
+  Bitswap, using a bounded manifest and per-chunk verification. See
+  `research.md` and `docs/nips/webrtc-signaling.md`.
+- A remaining availability gap is that composer-created attachments carry
+  no external HTTP URL. The proposed Blossom upload and `imeta` URL are
+  filed in `issues/06-blossom-upload-and-imeta-url.md`.
