@@ -38,10 +38,12 @@ type CoRating struct {
 }
 
 type ContributionLedger struct {
-	Peer     string
-	NoteIds  string
-	Weight   float64
-	ServedAt int64
+	Peer      string
+	NoteIds   string
+	Weight    float64
+	ServedAt  int64
+	Kind      string
+	Requester string
 }
 
 type DmMessage struct {

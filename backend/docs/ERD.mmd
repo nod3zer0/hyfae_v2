@@ -302,9 +302,11 @@ erDiagram
 
     ContributionLedger {
         string peer "whose serving this row records"
-        string note_ids "JSON array of the served ids"
+        string note_ids "JSON array of the served ids (event) or the served sha256 (blob)"
         float weight "attestation weight (1.0 = own observation)"
         int served_at
+        string kind "event (relay want-list fetch) | blob (WebRTC media fetch, ticket 09)"
+        string requester "responder-side rows: the peer who asked"
     }
     %% One-off flags and small host-side values keyed by string (kv). The composition root uses it
     %% for one-time migrations like the firehose purge marker; a dedicated column per flag on some

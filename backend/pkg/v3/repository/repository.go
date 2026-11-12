@@ -1597,8 +1597,8 @@ type WikiEndorsement struct {
 	Reason  string `json:"reason"`
 	// StartLine and EndLine are an inclusive, one-based passage scope.
 	// Both zero denote endorsement of the whole immutable revision.
-	StartLine int `json:"startLine"`
-	EndLine   int `json:"endLine"`
+	StartLine int   `json:"startLine"`
+	EndLine   int   `json:"endLine"`
 	CreatedAt int64 `json:"createdAt"`
 }
 
@@ -1716,17 +1716,33 @@ type WikiLibraryEntry struct {
 	Revision     *WikiRevision `json:"revision,omitempty"`
 }
 
+// ContributionKindEvent and ContributionKindBlob discriminate the two
+// planes one ledger now records (media-webrtc ticket 09). Rows written
+// before the column existed read back as events: a blob row is always
+// written by code that knows it served WebRTC bytes.
+const (
+	ContributionKindEvent = "event"
+	ContributionKindBlob  = "blob"
+)
+
 // ContributionEntry is one observed serving in the contribution
 // ledger (main-functions ticket 05, the fn:contribution axis's
 // own-experience anchor): a peer (or this node itself) served a
 // fetch, matched to a want this node expressed or answered. NoteIDs
 // carries the served ids as stored (a JSON array in SQL); the
-// module-side read counts ids, not bytes.
+// module-side read counts ids, not bytes. For blob rows NoteIDs
+// carries the served sha256 (one fetch session = one row = one
+// item, both planes meaning the same thing by the same word).
+// Requester is set only on responder-side rows (this node served
+// someone): who asked. It is empty on requester-side rows, where
+// Peer already names the server.
 type ContributionEntry struct {
-	Peer     string  `json:"peer"`
-	NoteIDs  string  `json:"noteIds"`
-	Weight   float64 `json:"weight"`
-	ServedAt int64   `json:"servedAt"`
+	Peer      string  `json:"peer"`
+	NoteIDs   string  `json:"noteIds"`
+	Weight    float64 `json:"weight"`
+	ServedAt  int64   `json:"servedAt"`
+	Kind      string  `json:"kind,omitempty"`
+	Requester string  `json:"requester,omitempty"`
 }
 
 // ContributionRepository is the contribution ledger (ticket 05):

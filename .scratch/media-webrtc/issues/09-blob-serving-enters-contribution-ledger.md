@@ -1,8 +1,6 @@
 # 09: Blob-plane serving enters the contribution ledger and panel
 
-Type: task
-
-Status: open
+Status: done 2026-11-12
 
 Blocked by: none
 
@@ -70,3 +68,46 @@ count. A "you served" story that silently omits the dominant traffic
 
 The digest itself (ticket 10), byte counting (counts stay id/item
 based), any frontend surface.
+
+## Done (2026-11-12)
+
+- `repository.ContributionEntry` gained `Kind` (`event`|`blob`, constants
+  `ContributionKindEvent`/`ContributionKindBlob`) and `Requester`;
+  `contribution_ledger` gained `kind` (default `event`) and `requester`
+  (default `''`) columns via schema.sql + `ensureContributionColumns`
+  (the same data-preserving PRAGMA convention as every other ensure
+  helper); sqlc queries and mapping extended; `docs/ERD.mmd` regenerated.
+- `rtc.Manager.SetServeRecorder` fires once per served session via a
+  `serveSession.served` guard: first verified chunk out in the chunk
+  dialect, completed `streamAnswered` in the whole-file dialect.
+  Denied/failed sessions never fire. `relayleg.Leg.SetServeRecorder`
+  exposes it at the composition seam.
+- `InitEngine` wires it exactly as the event plane does: own-pubkey
+  `kind=blob` row with the served sha256 as its one item plus the
+  requester, and a `netState.RecordServed` panel count on the same
+  callback. The event-plane responder row now also records its
+  requester (was discarded) — the ticket-10 digest's "served N peers"
+  counts distinct requesters on both planes.
+- Fixed en passant: the `nowebrtc` build had been broken since the
+  serve-policy ticket — `wire_coordination.go` referenced
+  `netWebrtcLeg` with no stub declaration; `wire_webrtc_stub.go` now
+  declares the always-nil variable so the build shape is green again.
+
+Verification:
+
+- `pkg/rtc` `TestServeRecorder_FiresOncePerServedSession` (two sources,
+  both fire exactly once with fetcher + sha) and
+  `TestServeRecorder_RefusedSessionNeverFires` (gate-denied source
+  fires nothing, willing source once).
+- `repository/sql` `TestContributions_KindAndRequesterRoundTrip`
+  (blob row round-trips kind+requester; legacy shape reads back as
+  `event` with no requester).
+- `hyfsim` `TestWebrtcFabricFetchAndPScoping` extended with the persona
+  assertion: after the fabric fetch, the holder's ledger carries
+  exactly one `kind=blob` row naming the fetcher and the sha256, and
+  her `Providing` panel shows the served item and peer. The fabric's
+  `standLeg` wires the same recorder shape the engine root wires.
+- Full backend suite `go test -tags sqlite_fts5 ./... -p 1 -count=1`
+  green (after regenerating ERD/API doc freshness gates — the API.md
+  staleness was from an earlier commit, not this change);
+  `make wasmtest` green; `go build -tags nowebrtc ./...` green.

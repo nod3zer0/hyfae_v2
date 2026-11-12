@@ -138,6 +138,7 @@ func (b *memoryBlockStore) HashOnRead(bool) {}
 
 type swarmHarness struct {
 	fetcher    *Manager
+	servers    []*Manager // seed-side managers, in creation order
 	store      *swarmMemoryStore
 	served     []atomic.Int64
 	verifiedMu sync.Mutex
@@ -183,6 +184,7 @@ func newSwarmHarness(t *testing.T, data []byte, sha string, seedCount int, mutat
 		out := make(chan Signal, 1024)
 		// No whole-file opener: only the native-style blockstore can serve.
 		manager := New(sc, func() string { return pub }, nil, out)
+		h.servers = append(h.servers, manager)
 		peers[pub], outputs[pub] = manager, out
 	}
 	for pub, out := range outputs {

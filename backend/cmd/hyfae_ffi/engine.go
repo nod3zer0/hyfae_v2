@@ -2102,14 +2102,14 @@ func startBackfill(self social.Contact, store repository.Store, signer network.S
 		log.Printf("Failed to start backfill: %v\n", err)
 	}
 
-	recordContribution := func(peer string, ids []string) {
+	recordContribution := func(peer string, ids []string, kind string, requester string) {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		raw, err := json.Marshal(ids)
 		if err != nil {
 			return
 		}
-		entry := repository.ContributionEntry{Peer: peer, NoteIDs: string(raw), Weight: 1}
+		entry := repository.ContributionEntry{Peer: peer, NoteIDs: string(raw), Weight: 1, Kind: kind, Requester: requester}
 		if err := store.Contributions().RecordContribution(ctx, entry); err != nil {
 			log.Printf("Contribution ledger write: %v\n", err)
 		}
@@ -2121,7 +2121,7 @@ func startBackfill(self social.Contact, store repository.Store, signer network.S
 	// pubkey, which says nothing about a peer we might ask.
 	peerRank := wireUsefulness(netView, b, netState, store.Contributions(), netFollows, self.Node.Pubkey)
 	b.SetServedRecorder(func(peer string, ids []string) {
-		recordContribution(peer, ids)
+		recordContribution(peer, ids, repository.ContributionKindEvent, "")
 		peerRank.RecordServed(network.PeerID(peer), ids)
 	})
 	// The same reason the ledger gets a recorder: this component's emissions
@@ -2213,12 +2213,26 @@ func startBackfill(self social.Contact, store repository.Store, signer network.S
 	// "trustGating": {"enabled": false} installs nothing and leaves the node
 	// serving every peer that asks, as it did before the ticket.
 	wireServePolicy(ful, netState, netFollows, peerRank, store.WoT(), self.Node.Pubkey, config)
-	// The responder-side ledger row: this node served a peer's fetch, so
-	// the row carries the local identity's own pubkey — the "own serving"
-	// the visible contribution summary counts.
+	// responder-side ledger row: node served peer's fetch, so the row
+	// carries the local identity's own pubkey — "own serving" is what the
+	// visible contribution summary counts — and, since ticket 09, the
+	// requester who asked (the digest's "served N peers" is a count of
+	// distinct requesters, both planes).
 	ful.SetServeRecorder(func(requester string, ids []string) {
-		recordContribution(self.Node.Pubkey, ids)
+		recordContribution(self.Node.Pubkey, ids, repository.ContributionKindEvent, requester)
 	})
+	// blob-plane twin (media-webrtc ticket 09): one WebRTC fetch session
+	// served — first verified chunk out or a completed whole-file stream
+	// — files the same own-pubkey row with kind=blob, the served sha256
+	// as its one item, and the requesting peer. The panel count rides
+	// the same callback so the diagnostics ledger and the durable ledger
+	// cannot disagree about what this node served.
+	if netWebrtcLeg != nil {
+		netWebrtcLeg.SetServeRecorder(func(requester string, sha256 string) {
+			recordContribution(self.Node.Pubkey, []string{sha256}, repository.ContributionKindBlob, requester)
+			netState.RecordServed(requester, 1)
+		})
+	}
 	// The serving panel of net.state: wants received, answers sent, and the
 	// reason for every refusal (ticket 08).
 	ful.SetCoordRecorder(netState)

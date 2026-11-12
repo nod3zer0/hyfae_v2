@@ -2,14 +2,14 @@
 -- One row per observed serving. Appended, never updated: the decay
 -- lives in the read (a weighted sum with exponential aging), not in
 -- a rewrite.
-INSERT INTO contribution_ledger (peer, note_ids, weight, served_at)
-VALUES (?, ?, ?, ?);
+INSERT INTO contribution_ledger (peer, note_ids, weight, served_at, kind, requester)
+VALUES (?, ?, ?, ?, ?, ?);
 
 -- name: ListContributions :many
 -- Every row for every peer, oldest first -- the raw material the
 -- module-side decay folds. Bounded by pruning (PruneContributions),
 -- not by the query.
-SELECT peer, note_ids, weight, served_at FROM contribution_ledger
+SELECT peer, note_ids, weight, served_at, kind, requester FROM contribution_ledger
 ORDER BY served_at ASC;
 
 -- name: PruneContributions :exec

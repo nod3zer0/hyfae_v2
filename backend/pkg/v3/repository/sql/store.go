@@ -101,6 +101,10 @@ func NewStore(dsn string, opts ...StoreOption) (*SQLStore, error) {
 		pool.Close()
 		return nil, fmt.Errorf("ensure ratings columns: %w", err)
 	}
+	if err := ensureContributionColumns(pool); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("ensure contribution_ledger columns: %w", err)
+	}
 	if err := ensureLabelMultiplicityKey(pool); err != nil {
 		pool.Close()
 		return nil, fmt.Errorf("rebuild post_labels for value multiplicity: %w", err)
@@ -204,6 +208,19 @@ func ensureRatingColumns(pool *sql.DB) error {
 	return ensureColumns(pool, "ratings",
 		columnDef{"source", "TEXT NOT NULL DEFAULT 'compass'"},
 		columnDef{"source_event_id", "TEXT"},
+	)
+}
+
+// ensureContributionColumns adds media-webrtc ticket 09's plane and
+// requester columns to a contribution_ledger created by a build
+// predating them -- same data-preserving PRAGMA convention as
+// ensureNoteColumns. Existing rows are all event-plane relay fetches,
+// which is what the kind default asserts; their writers recorded no
+// requester, which is what the empty default asserts.
+func ensureContributionColumns(pool *sql.DB) error {
+	return ensureColumns(pool, "contribution_ledger",
+		columnDef{"kind", "TEXT NOT NULL DEFAULT 'event'"},
+		columnDef{"requester", "TEXT NOT NULL DEFAULT ''"},
 	)
 }
 

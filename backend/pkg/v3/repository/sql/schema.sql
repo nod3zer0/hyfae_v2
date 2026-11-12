@@ -829,9 +829,11 @@ CREATE TABLE IF NOT EXISTS note_tombstones (
 -- deletion job.
 CREATE TABLE IF NOT EXISTS contribution_ledger (
     peer      TEXT NOT NULL, -- whose serving this row records
-    note_ids  TEXT NOT NULL, -- JSON array of the served ids
+    note_ids  TEXT NOT NULL, -- JSON array of the served ids (event) or the served sha256 (blob)
     weight    REAL NOT NULL DEFAULT 1.0, -- attestation weight (1.0 = own observation)
-    served_at INTEGER NOT NULL DEFAULT (unixepoch())
+    served_at INTEGER NOT NULL DEFAULT (unixepoch()),
+    kind      TEXT NOT NULL DEFAULT 'event', -- event (relay want-list fetch) | blob (WebRTC media fetch, ticket 09)
+    requester TEXT NOT NULL DEFAULT '' -- responder-side rows: the peer who asked
 );
 CREATE INDEX IF NOT EXISTS idx_contribution_peer ON contribution_ledger(peer);
 
@@ -895,8 +897,9 @@ CREATE TABLE IF NOT EXISTS post_reads (
 -- non-merges with neighbours above: p2p_block is per-block (PutFileChunked's
 -- DAG leaves are each a row), media_blobs is per-file - unification is its
 -- own ticket; p2p_ledger/p2p_reputation are Bitswap byte accounting on the
--- swarm plane, contribution_ledger is note-fetch serving on the relay
--- plane - same honour-the-tally instinct, different wires.
+-- swarm plane, contribution_ledger is fetch serving on the relay and
+-- WebRTC planes (event rows and blob rows, media-webrtc ticket 09) - same
+-- honour-the-tally instinct, different wires.
 -- Two legacy tables are deliberately not here, having no live reader
 -- anywhere (census in the ticket): p2p_upload (cooperative upload, flow
 -- deleted with the legacy engine) and wantlist_cache (sole reader was

@@ -46,9 +46,14 @@ const maxTotalServe = 8
 // with itself and with serving.
 type Manager struct {
 	cfg       Config
-	emitter              // local pubkey + the host's out channel; see emitter's two rules
+	emitter              // local pubkey + host's out channel; see emitter's two rules
 	opener    BlobOpener // nil ⇒ this node never serves (announce-only posture)
 	chunkGate ServeChunks
+	// serveRecorder is the contribution ledger's blob-plane writer
+	// (media-webrtc ticket 09), fired once per served fetch session.
+	// Composition-time assignment like the fulfiller's recordServing:
+	// set before sessions exist, never mutated mid-run.
+	serveRecorder func(requester, sha256 string)
 
 	mu         sync.Mutex
 	fetches    map[string]*fetchSession        // ours, by handle
@@ -81,6 +86,29 @@ func (m *Manager) SetServeChunks(gate ServeChunks) {
 	m.mu.Lock()
 	m.chunkGate = gate
 	m.mu.Unlock()
+}
+
+// SetServeRecorder wires the contribution ledger's blob-plane writer
+// (media-webrtc ticket 09): fired exactly once per served fetch
+// session — when the first verified chunk goes out in the chunk
+// dialect, or the whole-file stream completes — with the requesting
+// peer and the blob's sha256. A session denied by policy, or one that
+// never moves content, fires nothing: a refused or failed transfer is
+// not a contribution, same rule the event plane's fulfiller applies.
+// Pass nil to stop recording.
+func (m *Manager) SetServeRecorder(record func(requester, sha256 string)) {
+	m.serveRecorder = record
+}
+
+// recordServed fires the recorder once per session. Both call sites
+// run in serveTransfer's goroutine, so the plain flag is race-free;
+// the lock is not taken because nothing else reads it.
+func (m *Manager) recordServed(ss *serveSession) {
+	if m.serveRecorder == nil || ss.served {
+		return
+	}
+	ss.served = true
+	m.serveRecorder(ss.claim.fetcher, ss.claim.sha256)
 }
 
 func (m *Manager) allowChunk(peer string, bytes int64) bool {
@@ -597,6 +625,11 @@ func (m *Manager) streamBlob(ctx context.Context, ss *serveSession, dc *webrtc.D
 	if err := streamAnswered(ctx, dc, m.cfg.ChunkSize, ss.claim.sha256, size, rc, ss.end); err != nil {
 		return err
 	}
+	// The whole-file dialect's one contribution record: only a
+	// completed stream is a served fetch here — a truncated delivery
+	// is a failed transfer, not a contribution, same rule the event
+	// plane's fulfiller applies to its own failed sends.
+	m.recordServed(ss)
 	// Stay until the fetcher closes it out (end done) or ServeTTL wins —
 	// closing the pc right after END would race the last DATA flush.
 	select {
@@ -671,6 +704,11 @@ func (m *Manager) streamChunkRequests(ctx context.Context, ss *serveSession, dc 
 		if !sendFrame(dc, EncodeChunk(*matched, data)) {
 			return errChannelClosed
 		}
+		// First content out is the session's one contribution record
+		// (ticket 09): a peer who takes 12 of 40 chunks still helped
+		// one fetch, and a session that only ever sent ERRs helped
+		// none.
+		m.recordServed(ss)
 	}
 }
 
@@ -729,6 +767,11 @@ type serveSession struct {
 
 	pc     *webrtc.PeerConnection
 	closed chan struct{}
+
+	// served records that this session already fired the contribution
+	// recorder (ticket 09): a chunked fetch asks many pieces, but it
+	// is still one served fetch session, one row, one item.
+	served bool
 }
 
 // drainServerCandidates feeds ICE candidates into pion for the whole

@@ -1591,6 +1591,7 @@ _None._
 |---|---|
 | `self` | `string` |
 | `people` | `[]rendezvous.GraphPerson` |
+| `follows` | `[]rendezvous.GraphFollowEdge` |
 | `relays` | `[]rendezvous.GraphRelay` |
 | `selfRelays` | `[]rendezvous.GraphSelfRelay` |
 

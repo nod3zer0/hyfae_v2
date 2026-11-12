@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -20,6 +21,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/rtc"
 	"nod3zer0/hyfae-v2/backend/pkg/rtc/relayleg"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 )
 
 // webrtc_test.go is ADR 0038's fabric proof: two personas on different
@@ -114,6 +116,28 @@ func standLeg(t *testing.T, p *Persona, candidates func(context.Context, string)
 		Source:     p.webrtcSrc,
 		Candidates: candidates,
 		Config:     fabricRTC(),
+	})
+	// The serve recorder mirrors engine.go's blob-plane wiring
+	// (media-webrtc ticket 09): own-pubkey kind=blob row naming the
+	// requester, one panel count on the same netState the wire budget
+	// assertions read. The two wirings must stay the same shape — if
+	// one changes, change both (see InitEngine's SetServeRecorder
+	// block beside ful.SetServeRecorder).
+	leg.SetServeRecorder(func(requester, sha256 string) {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		raw, err := json.Marshal([]string{sha256})
+		if err != nil {
+			return
+		}
+		entry := repository.ContributionEntry{Peer: p.Pubkey(), NoteIDs: string(raw), Weight: 1,
+			Kind: repository.ContributionKindBlob, Requester: requester}
+		if err := p.store.Contributions().RecordContribution(ctx, entry); err != nil {
+			t.Logf("contribution ledger write: %v", err)
+		}
+		if p.netState != nil {
+			p.netState.RecordServed(requester, 1)
+		}
 	})
 	t.Cleanup(leg.Stop)
 	return leg
@@ -226,6 +250,42 @@ func TestWebrtcFabricFetchAndPScoping(t *testing.T) {
 	}
 	if onDisk, err := os.ReadFile(got.Path); err != nil || !bytes.Equal(onDisk, data) {
 		t.Fatalf("stored bytes differ from served bytes (err %v)", err)
+	}
+
+	// Media-webrtc ticket 09's persona assertion: the served fetch
+	// session left the blob-plane contribution trail on the holder —
+	// exactly one kind=blob row on mira's own ledger naming ivo and
+	// the served sha256 (one session, one row, one item), and the same
+	// fact visible on her coordination panel.
+	ledgerRows, err := mira.Store().Contributions().ListContributions(ctx)
+	if err != nil {
+		t.Fatalf("mira contribution ledger: %v", err)
+	}
+	blob := 0
+	for _, row := range ledgerRows {
+		if row.Kind != repository.ContributionKindBlob {
+			continue
+		}
+		blob++
+		if row.Peer != mira.Pubkey() {
+			t.Fatalf("blob row names peer %s, want the holder's own pubkey (own serving)", row.Peer)
+		}
+		if row.Requester != ivo.Pubkey() {
+			t.Fatalf("blob row names requester %s, want the fetcher %s", row.Requester, ivo.Pubkey())
+		}
+		if !strings.Contains(row.NoteIDs, sum) {
+			t.Fatalf("blob row ids %s, want the served sha256 %s", row.NoteIDs, sum[:12])
+		}
+	}
+	if blob != 1 {
+		t.Fatalf("holder recorded %d blob rows after one served fetch, want exactly 1", blob)
+	}
+	if mira.netState == nil {
+		t.Fatal("holder netState not stood — the relay fabric sets one, so this is a harness regression")
+	}
+	panel := mira.netState.Snapshot(ctx).Providing
+	if panel.ServedItems < 1 || panel.ServedPeers < 1 {
+		t.Fatalf("holder panel shows %d items to %d peers after the served fetch, want at least 1 each", panel.ServedItems, panel.ServedPeers)
 	}
 
 	// The p-scoping verdict, read off the watchers:

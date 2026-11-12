@@ -57,3 +57,10 @@ func (l *Leg) ServeChunks(policy network.ServePolicy, meter network.ContentMeter
 	}
 	l.mgr.SetServeChunks(gate)
 }
+
+// SetServeRecorder installs the blob-plane contribution recorder on the
+// standing Manager (media-webrtc ticket 09). Composition-time, one
+// writer, same posture as ServeChunks above.
+func (l *Leg) SetServeRecorder(record func(requester, sha256 string)) {
+	l.mgr.SetServeRecorder(record)
+}

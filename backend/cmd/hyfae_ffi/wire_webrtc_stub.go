@@ -6,9 +6,16 @@ import (
 	"context"
 	"log"
 
+	"nod3zer0/hyfae-v2/backend/pkg/rtc/relayleg"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/media"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 )
+
+// netWebrtcLeg mirrors wire_webrtc.go's declaration for this build:
+// always nil, because startWebrtcTier is inert here. wire_coordination
+// and the composition root read it build-neutrally, so the variable
+// must exist in both shapes.
+var netWebrtcLeg *relayleg.Leg
 
 // The nowebrtc twin of wire_webrtc.go: the tier is absent, not disabled.
 // webrtcTierEnabled answers false whatever the config asks, so the

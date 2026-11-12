@@ -39,6 +39,40 @@ func TestContributions_RecordThenListRoundTrips(t *testing.T) {
 	}
 }
 
+// TestContributions_KindAndRequesterRoundTrip pins media-webrtc ticket
+// 09's two new columns: a blob row keeps its plane and its requester,
+// and a row written the old way (no kind) reads back as an event —
+// rows from before the column existed must not change meaning.
+func TestContributions_KindAndRequesterRoundTrip(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+
+	rows := []repository.ContributionEntry{
+		{Peer: "alice", NoteIDs: `["n1","n2"]`, Weight: 1, ServedAt: 100}, // legacy shape, kind unset
+		{Peer: "alice", NoteIDs: `["deadbeef"]`, Weight: 1, ServedAt: 200,
+			Kind: repository.ContributionKindBlob, Requester: "charlie"},
+	}
+	for _, e := range rows {
+		if err := store.Contributions().RecordContribution(ctx, e); err != nil {
+			t.Fatalf("RecordContribution: %v", err)
+		}
+	}
+
+	got, err := store.Contributions().ListContributions(ctx)
+	if err != nil {
+		t.Fatalf("ListContributions: %v", err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("got %d rows, want 2", len(got))
+	}
+	if got[0].Kind != repository.ContributionKindEvent || got[0].Requester != "" {
+		t.Fatalf("legacy row = kind %q requester %q, want event with no requester", got[0].Kind, got[0].Requester)
+	}
+	if got[1].Kind != repository.ContributionKindBlob || got[1].Requester != "charlie" {
+		t.Fatalf("blob row = kind %q requester %q, want blob from charlie", got[1].Kind, got[1].Requester)
+	}
+}
+
 // TestContributions_PruneDropsOldRows proves the size bound: entries
 // older than the horizon disappear, newer ones survive.
 func TestContributions_PruneDropsOldRows(t *testing.T) {

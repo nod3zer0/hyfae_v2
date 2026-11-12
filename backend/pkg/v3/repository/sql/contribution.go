@@ -22,11 +22,17 @@ type sqlContributionRepo struct {
 var _ repository.ContributionRepository = (*sqlContributionRepo)(nil)
 
 func (r *sqlContributionRepo) RecordContribution(ctx context.Context, entry repository.ContributionEntry) error {
+	kind := entry.Kind
+	if kind == "" {
+		kind = repository.ContributionKindEvent // rows written before the column existed read as events
+	}
 	return r.q.RecordContribution(ctx, db.RecordContributionParams{
-		Peer:     entry.Peer,
-		NoteIds:  entry.NoteIDs,
-		Weight:   entry.Weight,
-		ServedAt: entry.ServedAt,
+		Peer:      entry.Peer,
+		NoteIds:   entry.NoteIDs,
+		Weight:    entry.Weight,
+		ServedAt:  entry.ServedAt,
+		Kind:      kind,
+		Requester: entry.Requester,
 	})
 }
 
@@ -37,11 +43,17 @@ func (r *sqlContributionRepo) ListContributions(ctx context.Context) ([]reposito
 	}
 	out := make([]repository.ContributionEntry, len(rows))
 	for i, row := range rows {
+		kind := row.Kind
+		if kind == "" {
+			kind = repository.ContributionKindEvent
+		}
 		out[i] = repository.ContributionEntry{
-			Peer:     row.Peer,
-			NoteIDs:  row.NoteIds,
-			Weight:   row.Weight,
-			ServedAt: row.ServedAt,
+			Peer:      row.Peer,
+			NoteIDs:   row.NoteIds,
+			Weight:    row.Weight,
+			ServedAt:  row.ServedAt,
+			Kind:      kind,
+			Requester: row.Requester,
 		}
 	}
 	return out, nil

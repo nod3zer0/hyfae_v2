@@ -10,7 +10,7 @@ import (
 )
 
 const listContributions = `-- name: ListContributions :many
-SELECT peer, note_ids, weight, served_at FROM contribution_ledger
+SELECT peer, note_ids, weight, served_at, kind, requester FROM contribution_ledger
 ORDER BY served_at ASC
 `
 
@@ -31,6 +31,8 @@ func (q *Queries) ListContributions(ctx context.Context) ([]ContributionLedger, 
 			&i.NoteIds,
 			&i.Weight,
 			&i.ServedAt,
+			&i.Kind,
+			&i.Requester,
 		); err != nil {
 			return nil, err
 		}
@@ -58,15 +60,17 @@ func (q *Queries) PruneContributions(ctx context.Context, servedAt int64) error 
 }
 
 const recordContribution = `-- name: RecordContribution :exec
-INSERT INTO contribution_ledger (peer, note_ids, weight, served_at)
-VALUES (?, ?, ?, ?)
+INSERT INTO contribution_ledger (peer, note_ids, weight, served_at, kind, requester)
+VALUES (?, ?, ?, ?, ?, ?)
 `
 
 type RecordContributionParams struct {
-	Peer     string
-	NoteIds  string
-	Weight   float64
-	ServedAt int64
+	Peer      string
+	NoteIds   string
+	Weight    float64
+	ServedAt  int64
+	Kind      string
+	Requester string
 }
 
 // One row per observed serving. Appended, never updated: the decay
@@ -78,6 +82,8 @@ func (q *Queries) RecordContribution(ctx context.Context, arg RecordContribution
 		arg.NoteIds,
 		arg.Weight,
 		arg.ServedAt,
+		arg.Kind,
+		arg.Requester,
 	)
 	return err
 }
