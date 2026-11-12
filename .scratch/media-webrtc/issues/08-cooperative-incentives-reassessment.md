@@ -95,13 +95,15 @@ the third family. Under that lens, evaluating what exists:
    non-holders decline cheaply instead of going silent ("treat silence as
    retry-wider" is exactly the ambiguity that wastes goodwill budget).
    Peer-quality observations should feed ranking only.
-5. **Trust-from-service is attractive but dangerous — park it.** Letting
-   good serving accrue WoT evidence would close the "earn your way in"
-   loop, but it is farmable (Sybil serves Sybil to mint trust). ADR 0043's
-   permissive-membership posture and ADR 0008's separation of content
-   trust from person trust both argue against; only revisit if the
-   network shows chronic under-supply from strangers, and then only as a
-   capped, rate-limited weak signal.
+5. **Trust-from-service is already built — this item was written in
+   error and is superseded by the 2026-11-12 grilling session.** The
+   `fn:contribution` axis (`rendezvous.handleContribution`, main-functions
+   ticket 05) already publishes decayed per-peer serving scores into the
+   WoT self-vector, with the anti-gaming matched-to-want rule (volume
+   counts only wants this node actually saw) and the self-row exclusion.
+   The farmed-trust concern is answered by that rule plus per-peer
+   top-scorer normalization, not by abstaining. The axis is already
+   surfaced in the Dart trust breakdown sheet.
 
 **Net:** the ticket state has converged on the cooperative-incentive design
 more than the original recommendation list assumed — ability (TURN, Blossom
@@ -110,3 +112,20 @@ remaining work is visibility (gap 1), durable memory (gap 2), and honest
 docs (drift list above). None of the eight original recommendations is
 invalidated; two are partially built, one (TURN) was decided in the opposite
 direction to the original NIP text and that text now needs the update.
+
+## Session outcome (grilling, 2026-11-12)
+
+A grilling session on implementing the cooperative-incentives
+recommendations settled every branch; the gaps narrow to **blob-plane
+ledger rows + a serving digest + week framing** (trust-from-service and
+durable reciprocity already existed, per gaps 2 and 5 above). Four
+tickets carry the outcome:
+
+- **09** — blob-plane serving enters the contribution ledger and panel
+- **10** — `contribution.served` digest notification (blocked by 09)
+- **11** — measure silence-cost in hyfsim; `DontHave` only on evidence
+- **12** — doc drift: TURN/ladder texts (blocked by 07's implementation)
+
+Round 1 also settled: two parallel digests (resource and judgment) in
+one presentation family, never merged; both planes counted in v1; both
+directions shown, aggregates only; per-peer detail stays diagnostics.
