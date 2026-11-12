@@ -44,12 +44,16 @@ long tail; theirs suits stable services).
    propose NIP-HR/21006 upstream, frame it as the complete specific
    protocol — signaling + frame dialect + per-leaf verification —
    never as a generic signaling layer; generic ones do not merge.
-3. **The community independently wanted our retired peer plane.**
-   bu5hm4nn (2023) proposed gossiping relays and publishing each
-   other's notes over WebRTC pools; tekknolagi (2024) proposed
-   browser-relay-over-WebRTC. We built that leg and retired it with
-   evidence (ADR 0051: events stay on relays, WebRTC carries media
-   bytes). Quotable context if the peer plane is ever tempted back.
+3. **The community independently wanted our retired peer plane — and
+   the retirement was scope-sizing, not a forever-verdict.** bu5hm4nn
+   (2023) proposed gossiping relays and publishing each other's notes
+   over WebRTC pools; tekknolagi (2024) proposed
+   browser-relay-over-WebRTC. Owner context (2026-11-12): we retired
+   the peer plane because two signaling axes was too much for the
+   thesis — but it "theoretically would and will make sense when we
+   add temp relays." So ADR 0051's boundary is a thesis-scope
+   decision; the community's interest is the evidence that reopening
+   it (via temp relays, ADR 0014) is a real direction, not a dead one.
 4. **Interop requires wire-level compatibility first.** NIP-100 sat
    unmerged partly on 0xchat shipping a custom incompatible variant.
    Our coordination kinds cannot even be parsed by a generic client

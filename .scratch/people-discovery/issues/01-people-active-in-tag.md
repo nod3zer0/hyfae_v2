@@ -41,15 +41,14 @@ trust-from-service on the display path).
 
 ## Candidate sources
 
-- Posts and comments carrying the tag (kind 1/1111, `t` tag).
-- Wiki edits to articles tagged X (kind 8818 revisions).
-- Want-list `Have` answers for tag-shaped wants — observable
-  cooperation, weighted highest.
-- Kind-0 profiles of authors surfaced by the above.
+## Settled in round 2 (2026-11-12)
 
-## Still open (round 2 of the grilling)
+- **Decay half-life constant lives in `pkg/v3/network/budgets.go`** —
+  the house rule (one symbol and the test that reads it), and it
+  will interact with tag-activity/relay routing scoring, where two
+  constant homes would drift invisibly.
+- **Evidence persists in the same durable atlas
+  network-resilience/02 builds**, as (tag, peer) rows beside its
+  (tag, relay) rows: one durability mechanism, two readers (routing
+  and people), never two sources of truth.
 
-- Ranking formula details: where the decay half-life constant lives
-  (`budgets.go` convention vs a new named constant home), and whether
-  the activity evidence cache persists in the same durable atlas
-  network-resilience/02 builds for relay routing or a separate table.
