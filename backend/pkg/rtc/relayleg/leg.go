@@ -226,11 +226,19 @@ func (l *Leg) routeInbound(sub *network.Subscription, stop <-chan struct{}) {
 func (l *Leg) dispatch(note network.Note) {
 	switch note.Kind {
 	case network.KindMediaSignal:
-		ms, valid := network.ParseMediaSignal(note)
+		// Ticket 14's decrypt: the 1-1 ops arrive as NIP-44 ciphertext.
+		// Undecryptable (wrong key, a plaintext reader on an encrypted
+		// event) is the spec's ignore-never-error posture.
+		dec, _ := l.deps.Signer.(network.SignalEncryptor)
+		plain, ok := network.DecryptMediaSignal(dec, note)
+		if !ok {
+			return
+		}
+		ms, valid := network.ParseMediaSignal(plain)
 		if !valid {
 			return
 		}
-		l.mgr.Ingest(signalFrom(ms, note.SeenOn))
+		l.mgr.Ingest(signalFrom(ms, plain.SeenOn))
 	}
 }
 

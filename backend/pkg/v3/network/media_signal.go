@@ -29,10 +29,32 @@ import (
 // subscription names them, and they are garbage within seconds.
 const KindMediaSignal = 21006
 
+// encTag marks a signaling event whose content is NIP-44 ciphertext for
+// its single named recipient (media-webrtc ticket 14). Only the 1-1 ops
+// carry it — a who-has fans out to a candidate set and stays plaintext
+// by construction (its x sha256 is already known to the asker, and the
+// correlatable id must stay subscribable). A relay and any observer still
+// learn what they always could — that two pubkeys are signaling about a
+// named sha256 — but no longer the SDP, ICE candidates, manifests, or
+// coordination detail inside.
+const encTag = "nip44"
+
 // signalOps is the closed op vocabulary; an event naming anything else
-// is not a signaling event, full stop (relays cannot be configured for
-// this kind, so parse-time strictness is the only gate).
+// is not a signaling event, full stop (relays cannot be configured per
+// kind, so parse-time strictness is the only gate).
 var signalOps = []string{"who-has", "have", "choose", "offer", "answer", "ice", "end"}
+
+// SignalEncryptor is the optional 1-1 content-encryption seam
+// (media-webrtc ticket 14). pkg/v3/identity's Signer satisfies it
+// structurally; the interface lives here for the same reason
+// SignerOfEvents does — the network package imports no identity.
+// A signer without the capability emits plaintext 1-1 ops (a test
+// signer, a host with a bare signing key): the wire tolerates both,
+// and a mixed population degrades by silence, not by failure.
+type SignalEncryptor interface {
+	Encrypt(otherPub, plaintext string) (string, error)
+	Decrypt(otherPub, ciphertext string) (string, error)
+}
 
 // SignalCandidate is one trickle ICE candidate in wire shape — the
 // JSON the ice op embeds. It mirrors what an RTCPeerConnection
@@ -105,6 +127,26 @@ func (s MediaSignal) SignedNote(signer SignerOfEvents, author social.Contact, at
 	}
 	s.From = author.Node.Pubkey // stamped, same value the signature will certify
 
+	// The 1-1 ops encrypt their content for the single named recipient
+	// (media-webrtc ticket 14) when the signer carries the capability —
+	// the owner's rule that 1-1 messages can be encrypted, applied to
+	// the SDP/ICE/manifest detail a relay would otherwise read. who-has
+	// stays plaintext by construction: it fans out, and its sha256 is
+	// public to the asker anyway. A signer without the seam (a test
+	// signer, a bare signing key) emits plaintext — the wire tolerates
+	// both populations, and a plaintext reader ignores what it cannot
+	// decrypt rather than failing.
+	content := string(mustJSON(s))
+	if s.Op != "who-has" {
+		if enc, ok := signer.(SignalEncryptor); ok {
+			ciphertext, err := enc.Encrypt(s.Recipients[0], content)
+			if err != nil {
+				return Note{}, fmt.Errorf("network: encrypt media signal %s: %w", s.Op, err)
+			}
+			content = ciphertext
+		}
+	}
+
 	tags := nostr.Tags{}
 	for _, r := range s.Recipients {
 		tags = append(tags, nostr.Tag{"p", r})
@@ -114,10 +156,13 @@ func (s MediaSignal) SignedNote(signer SignerOfEvents, author social.Contact, at
 		nostr.Tag{"h", s.Handle},
 		nostr.Tag{"expiration", fmt.Sprintf("%d", at.Add(SignalExpirationTTL).Unix())},
 	)
+	if content != string(mustJSON(s)) {
+		tags = append(tags, nostr.Tag{"enc", encTag})
+	}
 	evt := nostr.Event{
 		PubKey:    author.Node.Pubkey,
 		Kind:      KindMediaSignal,
-		Content:   string(mustJSON(s)),
+		Content:   content,
 		CreatedAt: nostr.Timestamp(at.Unix()),
 		Tags:      tags,
 	}
@@ -134,6 +179,7 @@ func (s MediaSignal) SignedNote(signer SignerOfEvents, author social.Contact, at
 		Kind:      KindMediaSignal,
 		Content:   evt.Content,
 		Mentions:  append([]string(nil), s.Recipients...),
+		ExtraTags: tags,
 		Timestamp: at,
 		Raw:       raw,
 	}, nil
@@ -159,6 +205,36 @@ func ParseMediaSignal(note Note) (MediaSignal, bool) {
 	}
 	ms.Recipients = note.Mentions
 	return ms, true
+}
+
+// DecryptMediaSignal returns note with its content decrypted for the
+// local key when the note carries the enc tag (media-webrtc ticket 14);
+// a plaintext note passes through unchanged, so a mixed population
+// needs no negotiation. The decrypting key is derived against the note
+// author's pubkey — the same two-party conversation key NIP-44 uses
+// everywhere. False means the note is encrypted and could not be
+// decrypted: the caller's posture is the spec's unknown-shape rule,
+// ignore, never error.
+func DecryptMediaSignal(dec SignalEncryptor, note Note) (Note, bool) {
+	encrypted := false
+	for _, tag := range note.ExtraTags {
+		if len(tag) == 2 && tag[0] == "enc" && tag[1] == encTag {
+			encrypted = true
+			break
+		}
+	}
+	if !encrypted {
+		return note, true
+	}
+	if dec == nil {
+		return note, false
+	}
+	plaintext, err := dec.Decrypt(note.Author.Node.Pubkey, note.Content)
+	if err != nil {
+		return note, false
+	}
+	note.Content = plaintext
+	return note, true
 }
 
 // isHex64 guards the x-tag/payload sha256 shape: 64 hex chars, the same

@@ -58,6 +58,7 @@ func (p EnginePublisher) Publish(ctx context.Context, evt nostr.Event) error {
 		Author:    social.Contact{Node: social.NewNode(evt.PubKey, "")},
 		Kind:      evt.Kind,
 		Raw:       raw,
+		ExtraTags: evt.Tags,
 	}
 	for _, tag := range evt.Tags {
 		if len(tag) < 2 {

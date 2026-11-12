@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/nbd-wtf/go-nostr"
+	"github.com/nbd-wtf/go-nostr/nip44"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
 )
@@ -176,5 +177,112 @@ func TestTransportWebRCTCToken(t *testing.T) {
 		if tr == TransportWebRTC {
 			t.Fatal("TransportWebRTC in allTransports — FetchReject would offer event delivery over it")
 		}
+	}
+}
+
+// encryptingSigner is a test signer with ticket 14's 1-1 seam: real
+// NIP-44 via go-nostr (the same primitive identity.LocalSigner wraps),
+// built here because the network package imports no identity.
+type encryptingSigner struct {
+	priv string
+}
+
+func (s encryptingSigner) Sign(evt *nostr.Event) error { return evt.Sign(s.priv) }
+
+func (s encryptingSigner) Encrypt(otherPub, plaintext string) (string, error) {
+	key, err := nip44.GenerateConversationKey(otherPub, s.priv)
+	if err != nil {
+		return "", err
+	}
+	return nip44.Encrypt(plaintext, key)
+}
+
+func (s encryptingSigner) Decrypt(otherPub, ciphertext string) (string, error) {
+	key, err := nip44.GenerateConversationKey(otherPub, s.priv)
+	if err != nil {
+		return "", err
+	}
+	return nip44.Decrypt(ciphertext, key)
+}
+
+// TestMediaSignalOneToOneOpsEncrypt pins media-webrtc ticket 14: with a
+// signer that carries the encryption capability, every 1-1 op's content
+// is NIP-44 ciphertext for the named recipient and carries the enc tag;
+// who-has stays plaintext (fan-out, already-public sha256); a signer
+// without the capability emits plaintext with no enc tag; and the
+// round-trip decrypt → parse reconstructs the signal.
+func TestMediaSignalOneToOneOpsEncrypt(t *testing.T) {
+	senderPriv := nostr.GeneratePrivateKey()
+	senderPub, err := nostr.GetPublicKey(senderPriv)
+	if err != nil {
+		t.Fatalf("sender pubkey: %v", err)
+	}
+	receiverPriv := nostr.GeneratePrivateKey()
+	receiverPub, err := nostr.GetPublicKey(receiverPriv)
+	if err != nil {
+		t.Fatalf("receiver pubkey: %v", err)
+	}
+	sender := social.Contact{Node: social.NewNode(senderPub, "")}
+
+	offer := MediaSignal{Op: "offer", Handle: "h1", SHA256: strings.Repeat("a", 64),
+		SDP: "v=0 sensitive-offer-body", Recipients: []string{receiverPub}}
+	note, err := offer.SignedNote(encryptingSigner{senderPriv}, sender, time.Now())
+	if err != nil {
+		t.Fatalf("SignedNote: %v", err)
+	}
+	if strings.HasPrefix(note.Content, "{") {
+		t.Fatal("offer content is plaintext JSON — the 1-1 op was not encrypted")
+	}
+	hasEnc := false
+	for _, tag := range note.ExtraTags {
+		if len(tag) == 2 && tag[0] == "enc" && tag[1] == "nip44" {
+			hasEnc = true
+		}
+	}
+	if !hasEnc {
+		t.Fatal("encrypted signal carries no enc tag — receivers cannot tell ciphertext from plaintext")
+	}
+
+	// Round trip: the receiver decrypts with the sender's author pubkey
+	// and parses.
+	plain, ok := DecryptMediaSignal(encryptingSigner{receiverPriv}, note)
+	if !ok {
+		t.Fatal("receiver could not decrypt the offer")
+	}
+	ms, valid := ParseMediaSignal(plain)
+	if !valid || ms.Op != "offer" || ms.SDP != "v=0 sensitive-offer-body" || ms.Handle != "h1" {
+		t.Fatalf("decrypted offer drifted: %+v valid=%v", ms, valid)
+	}
+
+	// A third party cannot decrypt: the ignore-never-error posture.
+	if _, ok := DecryptMediaSignal(encryptingSigner{nostr.GeneratePrivateKey()}, note); ok {
+		t.Fatal("an unrelated key decrypted the 1-1 content")
+	}
+
+	// who-has stays plaintext even with the capability present.
+	who := MediaSignal{Op: "who-has", Handle: "h2", SHA256: strings.Repeat("b", 64),
+		Recipients: []string{receiverPub}}
+	whoNote, err := who.SignedNote(encryptingSigner{senderPriv}, sender, time.Now())
+	if err != nil {
+		t.Fatalf("SignedNote who-has: %v", err)
+	}
+	if !strings.HasPrefix(whoNote.Content, "{") {
+		t.Fatal("who-has content encrypted — the fan-out op must stay plaintext")
+	}
+	if _, ok := DecryptMediaSignal(encryptingSigner{receiverPriv}, whoNote); !ok {
+		t.Fatal("plaintext note failed the decrypt pass-through")
+	}
+
+	// A signer without the capability (the test signer, a bare key)
+	// emits plaintext 1-1 ops with no enc tag — the mixed population.
+	bare, err := offer.SignedNote(testSigner{senderPriv}, sender, time.Now())
+	if err != nil {
+		t.Fatalf("SignedNote bare: %v", err)
+	}
+	if !strings.HasPrefix(bare.Content, "{") {
+		t.Fatal("bare signer produced ciphertext it cannot decrypt")
+	}
+	if _, ok := ParseMediaSignal(bare); !ok {
+		t.Fatal("plaintext 1-1 op no longer parses")
 	}
 }

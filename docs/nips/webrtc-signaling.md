@@ -53,11 +53,26 @@ the payload (`From` is stamped, payload `from` is display only).
 
 ### Content
 
-JSON in `content` (the established encoding for this kind family):
+`who-has` is JSON in `content` (the established encoding for this kind
+family):
 
 ```json
 { "op": "who-has", "from": "<stamped>", "handle": "H", "sha256": "<hex>", "cid": "bafy…" }
 ```
+
+Every 1-1 op (`have`, `choose`, `offer`, `answer`, `ice`, `end`) carries
+**NIP-44 ciphertext** for its single named recipient instead, marked by
+an `enc` tag (`["enc","nip44"]`) — media-webrtc ticket 14, following the
+project rule that 1-1 messages can be encrypted. What this hides from
+relays and passive observers: the SDP, ICE candidates (IPs/ports), the
+chunk manifests, and the choose/end coordination. What it does not hide:
+that two pubkeys are signaling about a named sha256 — the `p` tag is
+delivery routing and required, and (per riccardobl's reasoning on the
+NIP-100 discussion) the correlatable id must stay subscribable before
+participants are known. A mixed population degrades by silence: a
+plaintext reader that cannot decrypt an `enc`-tagged event ignores it,
+never errors. `who-has` stays plaintext by construction: it fans out to
+a candidate set, and its `x` sha256 is already known to the asker.
 
 | op | sent by | adds | meaning |
 |----|---------|------|---------|

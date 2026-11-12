@@ -2,7 +2,7 @@
 
 Type: task
 
-Status: open
+Status: done 2026-11-12
 
 Blocked by: none
 
@@ -58,3 +58,35 @@ NIP-59 gift-wrap is the heavier form — deliberately not this ticket.
 2. who-has shape unchanged on the wire (no encryption, no new tags).
 3. The WebRTC e2e suite passes against NIP-44-encrypted signaling
    events.
+
+## Done (2026-11-12)
+
+- `network.SignalEncryptor` (new optional seam: `Encrypt`/`Decrypt`
+  against a counterparty pubkey — `identity.Signer` satisfies it
+  structurally, keeping the network package's no-identity-import
+  rule). `MediaSignal.SignedNote` type-asserts it: with the capability
+  present, every 1-1 op's content becomes NIP-44 ciphertext for the
+  single named recipient and the event carries an
+  `["enc","nip44"]` tag; `who-has` stays plaintext.
+- Inbound: `DecryptMediaSignal` decrypts through the conversation key
+  derived against the note author; `relayleg.Leg.dispatch` runs it
+  before `ParseMediaSignal`. Undecryptable (wrong key, plaintext
+  reader) → ignore, never error — the spec's unknown-shape posture.
+  The pump-side event→note conversion now carries `ExtraTags` so the
+  enc tag reaches the decrypt on both conversion paths.
+- The NIP's Content section documents the split (what is hidden, what
+  deliberately is not, and why who-has must stay subscribable).
+
+Verification:
+
+- `TestMediaSignalOneToOneOpsEncrypt`: offer encrypts (content is not
+  JSON, enc tag present), receiver round-trips decrypt→parse, an
+  unrelated key cannot decrypt, who-has stays plaintext with the
+  capability present, and a bare signer (no seam) still emits parseable
+  plaintext — the mixed population.
+- The hyfsim fabric e2e (`TestWebrtcFabricFetchAndPScoping`,
+  `TestWebrtcNoResponderFallsThroughToHTTP`) now runs with live
+  encryption end-to-end (its personas use real `identity.Signer`s), so
+  the whole who-has→have→choose→offer→answer→ice→end sequence is
+  proven over NIP-44 on real relays — the one-cohort transition cost
+  the ticket named, paid and green.
