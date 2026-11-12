@@ -32,8 +32,12 @@ type Notification struct {
 	notes    repository.NoteRepository
 	wiki     repository.WikiRepository
 	wotStore repository.WoTRepository
-	now      func() time.Time
-	digestMu sync.Mutex
+	// contributions feeds the resource-serving digest (media-webrtc
+	// ticket 10): the same ledger the contribution summary folds, read
+	// — never written — by the digest.
+	contributions repository.ContributionRepository
+	now           func() time.Time
+	digestMu      sync.Mutex
 }
 
 func (*Notification) HyfaeModule() module.ModuleInfo {
@@ -59,11 +63,13 @@ func (n *Notification) Provision(ctx module.Context) error {
 	n.notes = nil
 	n.wiki = nil
 	n.wotStore = nil
+	n.contributions = nil
 	if ctx.Store != nil {
 		n.nots = ctx.Store.Notifications()
 		n.notes = ctx.Store.Notes()
 		n.wiki = ctx.Store.Wiki()
 		n.wotStore = ctx.Store.WoT()
+		n.contributions = ctx.Store.Contributions()
 	}
 	n.now = ctx.Now
 	if n.now == nil {
@@ -143,6 +149,7 @@ func (n *Notification) Operations() []module.Operation {
 		module.Op("markRead", n.handleMarkRead),
 		module.Op("raise", n.handleRaise),
 		module.Op("refreshImpact", n.refreshImpact),
+		module.Op("refreshContribution", n.refreshContribution),
 	}
 }
 

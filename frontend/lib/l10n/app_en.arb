@@ -455,6 +455,20 @@
     "description": "Private impact digest count. Counts only people trusted by the viewer, never a public counter.",
     "placeholders": {"count": {"type": "int"}}
   },
+  "notificationsContributionServed": "Your sharing this week",
+  "@notificationsContributionServed": {
+    "description": "Resource-serving digest notification title: what this node shared for others in the last 7 days. Local-only visibility, never a public score."
+  },
+  "notificationsContributionServedLine": "You served {servedPeers} peers ({servedItems}); {servedByPeers} peers served you ({servedByItems})",
+  "@notificationsContributionServedLine": {
+    "description": "Resource-serving digest summary line, both directions, counts only — never bytes, never per-peer names.",
+    "placeholders": {
+      "servedPeers": {"type": "int"},
+      "servedItems": {"type": "int"},
+      "servedByPeers": {"type": "int"},
+      "servedByItems": {"type": "int"}
+    }
+  },
   "ratingNudgeLowQualityDisagree": "Low quality & disagree",
   "@ratingNudgeLowQualityDisagree": {
     "description": "Nudge snackbar text when the rating was both low quality and disagreeing."

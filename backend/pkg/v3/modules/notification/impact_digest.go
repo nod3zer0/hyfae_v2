@@ -40,6 +40,7 @@ type impactContribution struct {
 // makes the same pass deterministic for tests and on-demand hosts.
 func (n *Notification) Run(ctx context.Context) error {
 	_, _ = n.runImpactDigest(ctx)
+	_, _ = n.runContributionServedDigest(ctx)
 	ticker := time.NewTicker(impactDigestInterval)
 	defer ticker.Stop()
 	for {
@@ -48,6 +49,7 @@ func (n *Notification) Run(ctx context.Context) error {
 			return nil
 		case <-ticker.C:
 			_, _ = n.runImpactDigest(ctx)
+			_, _ = n.runContributionServedDigest(ctx)
 		}
 	}
 }

@@ -542,6 +542,20 @@ _NotificationSpec _specFor(AppNotification n, AppLocalizations l10n) {
         l10n.notificationsImpactAdopted,
         count > 0 ? l10n.notificationsImpactAdopters(count) : null,
       );
+    case 'contribution.served':
+      // media-webrtc ticket 10: the resource-serving digest line —
+      // both directions, counts only, no per-peer names. The payload
+      // is local presentation data, never a public score.
+      return _NotificationSpec(
+        Icons.volunteer_activism,
+        l10n.notificationsContributionServed,
+        l10n.notificationsContributionServedLine(
+          (p['servedPeers'] as num?)?.toInt() ?? 0,
+          (p['servedItems'] as num?)?.toInt() ?? 0,
+          (p['servedByPeers'] as num?)?.toInt() ?? 0,
+          (p['servedByItems'] as num?)?.toInt() ?? 0,
+        ),
+      );
     case 'action.failed':
       // Filed by the optimistic follow/unfollow rollback path
       // (ActionFailureNotifier): an engine command failed, the UI state

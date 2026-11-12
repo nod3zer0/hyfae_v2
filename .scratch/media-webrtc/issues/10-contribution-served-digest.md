@@ -2,7 +2,7 @@
 
 Type: task
 
-Status: open
+Status: done 2026-11-12
 
 Blocked by: 09
 
@@ -67,3 +67,46 @@ outcome): the digest (felt), the trust breakdown sheet's
 `fn:contribution` axis (trust), and `ProvidingPanel` diagnostics
 (debug) already cover the three audiences. Revisit only on user
 demand.
+
+## Done (2026-11-12)
+
+- `modules/notification/contribution_digest.go`:
+  `runContributionServedDigest` folds the contribution ledger over a
+  7-day sliding window into
+  `ContributionServedPayload{servedPeers, servedItems, servedByPeers,
+  servedByItems}` — both directions, counts only, ids counted the same
+  way the contribution summary counts them (blob row = one sha256 =
+  one item). Pre-ticket-09 responder rows count items but cannot name
+  a peer (no requester then).
+- Change-gate: a watermark (unix time of newest accounted row) stored
+  under `contribution.served.watermark` in the existing impact-digest
+  snapshot table — reused so the gate survives restarts with no new
+  table; never moves backward. Zero-serving and aged-out-only weeks
+  stay silent.
+- Rides the notification module's existing machinery verbatim: `Run`
+  calls it on open and on the daily tick beside the impact digest, and
+  a new `refreshContribution` op mirrors `refreshImpact` for
+  deterministic tests and on-demand hosts. Emitted through
+  `handleRaise` as notification type `contribution.served`.
+- Frontend: `case 'contribution.served'` in the notification center's
+  `_specFor` (`Icons.volunteer_activism`), l10n keys
+  `notificationsContributionServed{,Line}` in en + cs arb files.
+
+Verification:
+
+- `TestNotification_ContributionDigestCountsWindowAndBothDirections`:
+  day-8 row counts zero, both directions populated
+  (1/1 served, 2/3 served-by), re-run on unchanged ledger raises
+  nothing (the restart-persistence gate — same store, same watermark),
+  fresh serving raises exactly one new digest carrying the whole
+  current window.
+- `TestNotification_ContributionDigestZeroWeekStaysSilent`: fresh
+  account and aged-out-only history file nothing.
+- Widget test pumps the real `NotificationCenterScreen` over a mocked
+  `notification.list` and asserts the rendered row ("Your sharing
+  this week" / "You served 2 peers (3); 1 peers served you (5)") —
+  the repo's visual-check convention for screens, per the canvas
+  rendering doctrine.
+- Notification suite + API freshness gates green (API.md regenerated
+  for the new op); frontend notification suites green; full backend
+  suite re-run green.

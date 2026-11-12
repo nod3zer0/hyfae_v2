@@ -88,6 +88,8 @@
   "ratingTrustUpdated": "Aktualizována tvoje důvěra v {author} u {tags}",
   "notificationsImpactAdopted": "Tvůj příspěvek se ujal",
   "notificationsImpactAdopters": "{count, plural, one{Jeden člověk, kterému důvěřuješ, se připojil} few{{count} lidé, kterým důvěřuješ, se připojili} many{{count} lidí, kterým důvěřuješ, se připojilo} other{{count} lidí, kterým důvěřuješ, se připojilo}}",
+  "notificationsContributionServed": "Tvé sdílení tento týden",
+  "notificationsContributionServedLine": "Pomohl jsi {servedPeers} lidem ({servedItems}); {servedByPeers} z nich pomohlo tobě ({servedByItems})",
   "ratingNudgeLowQualityDisagree": "Nízká kvalita a nesouhlas",
   "ratingNudgeLowQuality": "Ohodnoceno jako nízká kvalita",
   "ratingNudgeDisagree": "Ohodnoceno nesouhlasem",

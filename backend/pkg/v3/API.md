@@ -723,6 +723,18 @@ _None._
 |---|---|
 | `id` | `string` |
 
+### notification.refreshContribution
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `raised` | `int` |
+
 ### notification.refreshImpact
 
 **Request**

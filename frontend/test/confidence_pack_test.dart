@@ -145,6 +145,43 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets(
+    'contribution served digest row shows both directions, counts only',
+    (WidgetTester tester) async {
+      await pumpLocalizedApp(
+        tester,
+        const NotificationCenterScreen(),
+        responses: <String, Map<String, Object?>>{
+          'notification.list': <String, Object?>{
+            'items': <Object>[
+              <String, Object?>{
+                'id': 'serving-1',
+                'module': 'notification',
+                'type': 'contribution.served',
+                'payload': <String, Object?>{
+                  'servedPeers': 2,
+                  'servedItems': 3,
+                  'servedByPeers': 1,
+                  'servedByItems': 5,
+                },
+                'createdAt': 300,
+                'read': false,
+              },
+            ],
+            'unreadCount': 1,
+          },
+        },
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Your sharing this week'), findsOneWidget);
+      expect(
+        find.text('You served 2 peers (3); 1 peers served you (5)'),
+        findsOneWidget,
+      );
+    },
+  );
 }
 
 class _RatingHost extends ConsumerStatefulWidget {
