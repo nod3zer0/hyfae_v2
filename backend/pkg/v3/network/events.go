@@ -3,10 +3,10 @@ package network
 import (
 	"encoding/json"
 	"fmt"
-	"slices"
-	"time"
-
 	"github.com/nbd-wtf/go-nostr"
+	"slices"
+	"strconv"
+	"time"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
 )
@@ -231,7 +231,50 @@ func (w WantList) ToNote(author social.Contact) Note {
 	}
 	note := eventNote(author, KindWantList, w)
 	note.DTag = w.Handle
+	note.ExtraTags = w.filterTags()
 	return note
+}
+
+// filterTags is the want-list's generic-client projection (relays-as-
+// trackers ticket 25): the NIP-documented tag grammar a relay can
+// filter on (#k, #e, #p, #t, #i, #d) and a client that does not
+// understand the content JSON can read — every constraint field
+// except Query, which has no tag form and stays content-only. Hyfae's
+// own parser reads the content JSON (full semantics: RefEvents vs
+// RefPubkeys vs IDs distinctions that one-letter tags cannot carry);
+// the tags are the projection, not the source of truth. If the two
+// disagree on a received note, the content wins and the tags are
+// advisory — they were authored by the same signer either way.
+func (w WantList) filterTags() nostr.Tags {
+	var tags nostr.Tags
+	for _, k := range w.Kinds {
+		tags = append(tags, nostr.Tag{"k", strconv.Itoa(k)})
+	}
+	for _, id := range w.RefEvents {
+		tags = append(tags, nostr.Tag{"e", id})
+	}
+	for _, pk := range w.RefPubkeys {
+		tags = append(tags, nostr.Tag{"p", pk})
+	}
+	for _, t := range w.Tags {
+		tags = append(tags, nostr.Tag{"t", t})
+	}
+	for _, id := range w.IDs {
+		tags = append(tags, nostr.Tag{"i", id})
+	}
+	if !w.Since.IsZero() {
+		tags = append(tags, nostr.Tag{"since", strconv.FormatInt(w.Since.Unix(), 10)})
+	}
+	if !w.Until.IsZero() {
+		tags = append(tags, nostr.Tag{"until", strconv.FormatInt(w.Until.Unix(), 10)})
+	}
+	if w.Limit > 0 {
+		tags = append(tags, nostr.Tag{"limit", strconv.Itoa(w.Limit)})
+	}
+	if w.Handle != "" {
+		tags = append(tags, nostr.Tag{"handle", w.Handle})
+	}
+	return tags
 }
 
 func (w *WantList) stampFrom(pubkey string) { w.From = pubkey }
@@ -242,9 +285,69 @@ func (w *WantList) stampFrom(pubkey string) { w.From = pubkey }
 // retraction is deliberately that shape and is let through on Retracted
 // alone). From is taken from the note author.
 func ParseWantList(note Note) (WantList, bool) {
-	return parseEvent[WantList](note, KindWantList, func(w WantList) bool {
+	if w, ok := parseEvent[WantList](note, KindWantList, func(w WantList) bool {
 		return w.Retracted || !w.isEmpty()
-	})
+	}); ok {
+		return w, true
+	}
+	// Ticket 25's fallback: a want that carries only the NIP-documented
+	// tag grammar — written by a client that never spoke the content
+	// JSON — still parses. Content wins when both are present (it
+	// carries the richer semantics: Query, and the IDs-vs-RefEvents
+	// distinction one-letter tags cannot); this path serves the
+	// generic client whose note never had content at all.
+	return parseWantListTags(note)
+}
+
+// parseWantListTags reconstructs a want from bare tags, the mirror of
+// filterTags. The d-tag fills the handle when no explicit handle tag
+// rode along — both address the same replaceable row.
+func parseWantListTags(note Note) (WantList, bool) {
+	if note.Kind != KindWantList {
+		return WantList{}, false
+	}
+	var w WantList
+	for _, tag := range note.ExtraTags {
+		if len(tag) < 2 || tag[1] == "" {
+			continue
+		}
+		switch tag[0] {
+		case "k":
+			if k, err := strconv.Atoi(tag[1]); err == nil {
+				w.Kinds = append(w.Kinds, k)
+			}
+		case "e":
+			w.RefEvents = append(w.RefEvents, tag[1])
+		case "p":
+			w.RefPubkeys = append(w.RefPubkeys, tag[1])
+		case "t":
+			w.Tags = append(w.Tags, tag[1])
+		case "i":
+			w.IDs = append(w.IDs, tag[1])
+		case "since":
+			if v, err := strconv.ParseInt(tag[1], 10, 64); err == nil {
+				w.Since = time.Unix(v, 0)
+			}
+		case "until":
+			if v, err := strconv.ParseInt(tag[1], 10, 64); err == nil {
+				w.Until = time.Unix(v, 0)
+			}
+		case "limit":
+			if v, err := strconv.Atoi(tag[1]); err == nil && v > 0 {
+				w.Limit = v
+			}
+		case "handle":
+			w.Handle = tag[1]
+		}
+	}
+	w.From = note.Author.Node.Pubkey
+	if w.Handle == "" {
+		w.Handle = note.DTag
+	}
+	if w.isEmpty() {
+		return WantList{}, false
+	}
+	return w, true
 }
 
 // isEmpty reports whether the want-list carries no selective constraint. Such a
@@ -532,8 +635,12 @@ func SignNote(signer SignerOfEvents, note Note) (Note, error) {
 		CreatedAt: nostr.Timestamp(at.Unix()),
 	}
 	if note.DTag != "" {
-		evt.Tags = nostr.Tags{{"d", note.DTag}}
+		evt.Tags = append(evt.Tags, nostr.Tag{"d", note.DTag})
 	}
+	// ExtraTags ride along verbatim (ticket 25's projection): the
+	// signature covers them like any tag, so a relay can filter on
+	// them and a generic client can read them.
+	evt.Tags = append(evt.Tags, note.ExtraTags...)
 	if err := signer.Sign(&evt); err != nil {
 		return Note{}, fmt.Errorf("network: sign kind %d: %w", note.Kind, err)
 	}

@@ -32,12 +32,24 @@ type Note struct {
 	// identifier addressing one article/channel/etc. across its author's
 	// revisions (e.g. a NIP-54 wiki article). The (kind, DTag, author) triple
 	// is how a peer asks for a revision it doesn't hold, so WantList's d-tag
-	// search matches against this field.
+	// search matches against that field.
 	DTag string
 
-	// SeenOn records the relay IDs where this client received the note. It is
-	// transient provenance — populated on ingest, never serialised to the wire —
-	// and is what lets a reply be delivered back to the relay the parent lives on.
+	// ExtraTags carries the note's full Nostr tag array beyond the
+	// fields above (everything that is not a t-tag or the d-tag) —
+	// the raw, ordered pairs exactly as received or as built. It is
+	// transient like SeenOn: populated at conversion and never a wire
+	// field of its own, but unlike SeenOn it round-trips through
+	// SignNote, because the coordination family's filterable
+	// projection rides it (a want-list's k/e/p/t/i/since/until/
+	// limit/handle tags — the grammar a generic relay client can
+	// filter on without understanding the content JSON,
+	// relays-as-trackers ticket 25).
+	ExtraTags nostr.Tags
+
+	// SeenOn records the relay IDs where the client received the note. It is
+	// transient provenance — populated on ingest, never serialized on the wire —
+	// and lets a reply be delivered back to the relay the parent lives on.
 	SeenOn []string
 
 	// Raw is the original signed wire form of the note, exactly as received. When
@@ -109,6 +121,7 @@ func NoteFromEvent(evt nostr.Event) Note {
 		Author:    social.Contact{Node: social.NewNode(evt.PubKey, "")},
 		Kind:      evt.Kind,
 		Tags:      normalizeTags(tags),
+		ExtraTags: evt.Tags,
 		Raw:       raw,
 		Media:     MediaFromEvent(&evt),
 	}

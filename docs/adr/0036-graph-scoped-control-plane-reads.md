@@ -107,7 +107,8 @@ to replan onto.
 the reader is connected to publishes still delivers nothing to that reader, so a
 stranger's check sitting on an unrelated relay stays invisible. That is a
 deliberate limit of a push design, and closing it is the pull path — the NIP-HR
-want-list/Have/Fetch exchange (kinds 21000-21005) the rendezvous module already
+want-list/Have/Fetch exchange (kinds 21000-21005 — the want-list itself
+moved to 30008 by the relays-as-trackers work after this ADR) the rendezvous module already
 speaks — recorded as relay-topology ticket 06 rather than absorbed here.
 
 **Nothing on the wire changes.** No new event kind, no REQ shape change, no

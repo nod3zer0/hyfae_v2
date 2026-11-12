@@ -2,7 +2,7 @@
 
 Type: task
 
-Status: open
+Status: done 2026-11-12
 
 Blocked by: none
 
@@ -53,3 +53,31 @@ work on relays), with the ephemeral 2100x family following.
 3. A generic Nostr client can construct the discovery request's
    filter from the event's actual tags (or the NIP documents
    JSON-in-content, if (b) is chosen).
+
+## Done (2026-11-12)
+
+Decision: **(a) for kind 30008, (b)-honest for the 2100x family** — the
+dual encoding the ticket's recommendation pointed at:
+
+- `WantList.ToNote` emits the NIP-documented tag projection
+  (`k`/`e`/`p`/`t`/`i`/`since`/`until`/`limit`/`handle`, plus the
+  existing `d`) alongside the content JSON. `Note.ExtraTags` (new,
+  transient like Raw) carries the full tag array in both directions;
+  `SignNote` projects it into the signed event.
+- `ParseWantList` gains a tag-only fallback: a note with no content
+  JSON but the tag grammar parses (the generic-client path). Content
+  JSON remains the source of truth when present — it carries `query`
+  and the ids-vs-ref-events distinction one-letter tags cannot.
+- The 2100x family (Have/fetch/marker/reject/referral) stays
+  JSON-in-content, now **documented** as such instead of aspirational
+  tag tables; the NIP's examples were rewritten to the real payload
+  shapes from `events.go`.
+- Doc drift fixed: `21000` references in `content-requests.md`
+  (procedure headings), `compromise-and-migration.md`, and an
+  amendment note in ADR 0036.
+
+Verification: `TestWantListFilterTagsRoundTrip` (projection complete on
+the signed event, content round-trip intact, tag-only note parses,
+empty tag-only note refused); `grep -rn 21000 docs/` clean except the
+ADR's self-describing historical note; full network suite + full
+backend suite green.

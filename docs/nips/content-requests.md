@@ -104,20 +104,37 @@ is specified in `docs/nips/webrtc-signaling.md` (ADR 0038).
 
 > *Which events matching this filter do you hold?*
 
-The wanted filter mirrors the fields of a relay `REQ`. All are optional; a request
-with **no** selective constraint is rejected (it would match the whole store).
+The wanted filter mirrors the fields of a relay `REQ`. All optional; a
+request with **no** selective constraint is rejected (it would match the
+whole store).
+
+The filter rides the event **twice, by design** (relays-as-trackers
+ticket 25):
+
+1. **Tags — the projection.** The NIP-documented tag grammar below is
+   what a generic relay client can filter on (`#k`, `#e`, `#p`, `#t`,
+   `#i`, `#d`) and what a client that does not understand the content
+   JSON can read. `Authors` have no single-letter tag form and stay
+   content-only.
+2. **Content JSON — the source of truth.** Hyfae's own parser reads
+   the richer payload (the free-text `query`, and the exact
+   `ids`-vs-`ref_events` distinction one-letter tags cannot carry).
+   When both are present on a received note, the content wins and the
+   tags are advisory — they were signed by the same key either way.
+   A note carrying **only** the tags is valid and parses: the parser
+   reconstructs the filter from them.
 
 | tag | meaning |
 |-----|---------|
 | `["k", "<kind>"]` | wanted event kind *(repeatable)* |
-| `["e", "<event-id>"]` | events **referencing** this id — e.g. replies/reactions to it *(repeatable)* |
-| `["p", "<pubkey>"]` | events referencing this pubkey *(repeatable)* |
-| `["a", "<pubkey>"]` | wanted authors *(repeatable)* |
+| `["e", "<event-id>"]` | events **referencing** the id — e.g. replies/reactions to it *(repeatable)* |
+| `["p", "<pubkey>"]` | events referencing the pubkey *(repeatable)* |
 | `["t", "<hashtag>"]` | wanted topic tags *(repeatable)* |
+| `["i", "<event-id>"]` | a specific wanted event id — the closed form a retraction retracts *(repeatable)* |
 | `["since", "<unix-seconds>"]` | lower time bound |
-| `["until", "<unix-seconds>"]` | upper time bound (also the pagination cursor) |
+| `["until", "<unix-seconds>"]` | upper time bound (also pagination cursor) |
 | `["limit", "<n>"]` | soft cap on ids to return |
-| `["handle", "<token>"]` | request handle responses key off; defaults to the event `id` |
+| `["handle", "<token>"]` | request handle responses key off; the `d` tag addresses the same replaceable row |
 
 There is **no `deliver` tag** — answers go to the relay the responder saw the
 request on (see [Delivery model](#delivery-model--answers-go-where-the-request-came-from)).
@@ -144,13 +161,18 @@ Example — *"who has replies to note `E`?"*:
 
 > *For request R, I hold these event ids.*
 
-The phase-A response. Answers are **additive**: a responder announces only the ids
-it holds that have **not already been announced** for R (by itself or by peers it
+The phase-A response. Answers are **additive**: a responder announces only ids
+it holds that have **not already been announced** for R (by itself or peers it
 has observed). This delta-suppression lets the id set converge without a cap — each
 peer contributes only what it uniquely adds.
 
+The ephemeral 2100x family (this kind, 21001, 21004, 21005, 21007) rides
+JSON-in-**content** — no tag grammar: a relay stores and forwards them like
+any event, and only the two coordination ends read the content (see the
+resolution note under *Anti-amplification: implementation status*).
+
 ```json
-{ "kind": 21003, "tags": [["e", "R"], ["i", "id1"], ["i", "id2"]], "content": "" }
+{ "kind": 21003, "content": "{\"from\":\"…\",\"request\":\"R\",\"ids\":[\"id1\",\"id2\"]}" }
 ```
 
 A `Have` naming no request, or listing no ids, is ignored.
@@ -164,17 +186,19 @@ asks for the bytes. `transports` lists acceptable delivery transports in prefere
 order; omitting it means relay mode over whatever relay the responder saw the fetch
 on. Naming a connection-oriented transport requests direct mode.
 
-| tag | meaning |
-|-----|---------|
-| `["i", "<event-id>"]` | a specific wanted id *(repeatable; at least one required)* |
-| `["transport", "<name>"]` | acceptable delivery transport, most preferred first *(repeatable)* |
-| `["handle", "<token>"]` | fetch handle responses key off; defaults to the event `id` |
+The payload rides JSON-in-content (the 2100x family's rule above):
+`{"from":"…","handle":"F","ids":["id1"],"transports":["yggdrasil","wss"]}` —
+`transports` lists acceptable delivery transports in preference order
+(empty = any; naming a connection-oriented transport requests direct
+mode), `ids` are the specific wanted ids, and `handle` is the key
+responses correlate on (defaults to the event `id`).
 
-There is **no `deliver` tag**. Relay-mode answers go to the relay the responder saw
-the fetch on; direct-mode answers go over an authenticated session to `From`.
+There is **no `deliver` field**. Relay-mode answers go to the relay the
+responder saw the fetch on; direct-mode answers go over an authenticated
+session to `From`.
 
 ```json
-{ "kind": 21004, "tags": [["i", "id1"], ["transport", "yggdrasil"], ["transport", "wss"], ["handle", "F"]], "content": "" }
+{ "kind": 21004, "content": "{\"from\":\"…\",\"handle\":\"F\",\"ids\":[\"id1\"],\"transports\":[\"yggdrasil\",\"wss\"]}" }
 ```
 
 ### Fulfillment marker — kind `21001`
@@ -186,7 +210,7 @@ handle. Scoped to phase B — discovery has no marker and no cap. Published to t
 relay the fetch was seen on, so still-waiting peers count it.
 
 ```json
-{ "kind": 21001, "tags": [["e", "F"]], "content": "" }
+{ "kind": 21001, "content": "{\"from\":\"…\",\"request\":\"F\"}" }
 ```
 
 ### Fetch reject — kind `21005`
@@ -200,7 +224,7 @@ transport also sets the delivery mode (and its budget — see below), a reject c
 nudge a requester toward the non-reflective direct path.
 
 ```json
-{ "kind": 21005, "tags": [["e", "F"], ["transport", "wss"]], "content": "" }
+{ "kind": 21005, "content": "{\"from\":\"…\",\"request\":\"F\",\"supported\":[\"wss\"]}" }
 ```
 
 ## Responder procedure
@@ -210,7 +234,7 @@ handlers. Both are governed by the [budget](#amplification-abuse--trust): a
 responder that is over its self-emission budget, or that has no budget for this
 requester, stays silent.
 
-### Discovery (kind 21000 → Have 21003)
+### Discovery (kind 30008 → Have 21003)
 
 1. **Match.** Parse R's filter; collect the ids of matching events in its local
    store. If none, ignore R.
@@ -258,7 +282,7 @@ not guaranteed (marker/HAVE propagation has latency).
 ## Requester procedure
 
 1. **Discover** (for content whose ids it cannot name — e.g. replies): publish a
-   discovery request (21000) to relays where an answer is likely (thread-home,
+   discovery request (30008) to relays where an answer is likely (thread-home,
    author outboxes, peer relays) with a `handle`, and **keep a subscription open on
    those relays** — that is where answers arrive.
 2. **Collect** `Have` responses (21003): accumulate the announced ids it does not
@@ -425,9 +449,16 @@ on the `Fulfiller` today:
   `TransportWebRTC` now exists (blob plane, kind `21006`, ADR 0038, public STUN
   only); **TURN does not exist and none is planned** — for restrictive NATs the
   fallback is the HTTP/mirror tier, and that posture is a decision, not a gap.
-- **Wire encoding mismatch (unresolved).** This doc specifies Nostr tag-array
-  encoding (`tags`), but the code JSON-marshals each event struct into
-  `Note.Content` with no `Tags`. These kinds are internal to hyfae v3 today; if they
-  must interop with generic relays the encoding has to move to tags, otherwise the
-  doc's tag tables are aspirational. Flagged, not resolved.
+- **Wire encoding — resolved (relays-as-trackers ticket 25).** The
+  discovery request (30008) now carries the tag projection this doc
+  documents alongside the content JSON: tags are the relay-filterable
+  grammar (`#k`, `#e`, `#p`, `#t`, `#i`, `#d`, plus
+  `since`/`until`/`limit`/`handle`) a generic client can read, the
+  content JSON remains the full-fidelity channel, and a tag-only note
+  parses (see [Discovery request](#discovery-request--kind-30008)).
+  The ephemeral 2100x family (Have, fetch, marker, reject, referral)
+  remains JSON-in-content with no tag grammar: relays store and
+  forward them like any event, and only the two coordination ends read
+  the content — their earlier tag tables in this doc were aspirational
+  and are replaced by this note.
 ```

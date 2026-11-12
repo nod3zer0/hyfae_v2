@@ -158,7 +158,7 @@ otherwise. Two things close the gap, and both already exist:
 
   NIP-01 tag queries match whole values, so this is a precise question rather
   than a scan. It is also exactly what **NIP-HR**'s discovery request (kind
-  `21000`) is for — a *generic* filter, answered with ids, then fetched verbatim
+  `30008`) is for — a *generic* filter, answered with ids, then fetched verbatim
   (`docs/nips/content-requests.md`). A client that missed a claim while offline
   can ask peers who hold it instead of hoping a relay still has it.
 - **A human carries the pointer.** In practice the successor is announced
