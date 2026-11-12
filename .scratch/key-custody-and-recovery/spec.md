@@ -44,6 +44,19 @@ in the backup path waits on the protocol work.
 - **`BACKEND_API.json` grows** with every op added here; the manifest-conformance
   gate fails otherwise.
 
+
+### Rejected alternative: pre-committed rotation (2026-11-12)
+
+Considered and declined during the 2026-11-12 prior-art grilling
+(ATProto-style pre-registered successor keys — publish "key K2 may
+speak for me" while still holding K1). It serves users who prepared in
+advance, but a user who prepares stores their key safely (tickets 01–02,
+NIP-49 + vault) and never needs rotation; the social-attestation path
+exists precisely for users who did not prepare. Adding the stronger
+mechanism serves the empty intersection and adds an advance-setup
+failure mode the low-effort threat model above does not need. Quoted
+here so the decision is discoverable, not re-litigated per ticket.
+
 ## Owner-approved continuation (2026-11-08)
 
 The complete decision record is `next-horizon/issues/07`. It adds the following
