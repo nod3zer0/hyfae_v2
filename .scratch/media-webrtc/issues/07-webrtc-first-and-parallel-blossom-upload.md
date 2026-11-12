@@ -1,6 +1,6 @@
 # 07: WebRTC-first media ladder and parallel Blossom upload for Nostr compatibility
 
-Status: open
+Status: design decided — TURN fallback and parallel Blossom upload; implementation open.
 
 ## Problem
 
@@ -92,35 +92,26 @@ The HTTP upload exists for two reasons:
 7. The read ladder and write fan-out remain separate: the HTTP upload is not
    treated as a read-time fallback.
 
-## Open decision: Yggdrasil fallback vs TURN
+## Resolved decision: TURN, not Yggdrasil
 
-Nostr relays already provide signaling and can continue to do so regardless
-of which fallback transport is chosen. The open question is only about the
-media-byte path when WebRTC cannot connect directly.
+Nostr relays already provide signaling, so the remaining need is only a
+media-byte relay when direct ICE fails.
 
-### Option A — TURN
+Decision:
 
-- Standard WebRTC fallback.
-- Works natively with ICE in the browser.
-- Requires operating a TURN server or using a hosted service.
-- Does not add a second transport stack.
-- Does not provide static overlay addresses for future local relays or
-  device sync.
+- use TURN as the WebRTC fallback;
+- do not use Yggdrasil as the media fallback;
+- keep Yggdrasil out of the media plane.
 
-### Option B — Yggdrasil as a fallback transport
+Rationale:
 
-- Reuses the same overlay planned for future local relays and device sync.
-- Gives browser/mobile users a static address if they join as leaf nodes.
-- Requires a bridge peer for browsers because the page cannot open raw
-  sockets.
-- Adds a second transport stack beside WebRTC.
-- Does not improve WebRTC NAT traversal itself; it bypasses WebRTC when
-  direct ICE fails.
+- TURN serves only the fraction of peers where direct ICE fails;
+- a Yggdrasil bridge would have to support the whole network;
+- the planned local relays are temporary and can be signaled over Nostr, so
+  they do not need persistent overlay addresses;
+- device sync can also be modeled as a WebRTC session discovered through
+  Nostr.
 
-### Recommendation
-
-If the goal is only browser media reliability, TURN is the simpler and more
-direct solution. If Yggdrasil is already planned for local relays and device
-sync and we are willing to operate the bridge peers, then using it as the
-media fallback is reasonable because it reuses infrastructure we already
-intend to have.
+If a future feature needs a persistent, dialable overlay address rather than
+an on-demand WebRTC session, revisit Yggdrasil then. It is not needed for the
+media plane.
