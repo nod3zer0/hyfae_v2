@@ -117,6 +117,27 @@ type PendingReadout struct {
 	// second API or polling path. A store read failure degrades only this field;
 	// the live pending rows above remain available.
 	History []CompletedRequest `json:"history,omitempty"`
+	// WantOutcomes is the silence-cost measurement (media-webrtc
+	// ticket 11, report-only): what fraction of this node's published
+	// wants ever heard a peer, how many aged out silent, how long
+	// those dead ends burned, and how many emissions replaced an
+	// unanswered want for the same target. It prices the DontHave
+	// question — what requesters conflating "nobody has it" with
+	// "nobody is listening" actually costs — before any wire change
+	// is considered.
+	WantOutcomes WantOutcomesReadout `json:"wantOutcomes"`
+}
+
+// WantOutcomesReadout is PendingReadout's want-silence tally
+// (media-webrtc ticket 11, report-only). All counters are cumulative
+// since process start; the dead-end horizon is the Backfill's own
+// PendingTTL.
+type WantOutcomesReadout struct {
+	Published          int `json:"published"`
+	Answered           int `json:"answered"`
+	DeadEnd            int `json:"deadEnd"`
+	DeadEndWaitSeconds int `json:"deadEndWaitSeconds"`
+	Reissued           int `json:"reissued"`
 }
 
 // RequestKind identifies one standing-request readout and, through the

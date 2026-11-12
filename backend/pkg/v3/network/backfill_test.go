@@ -926,3 +926,68 @@ func TestBackfill_PendingReportsOnDemandReplies(t *testing.T) {
 	require.Len(t, readout.OnDemandReplies, 1)
 	assert.Equal(t, "E", readout.OnDemandReplies[0].ID)
 }
+
+// TestBackfill_WantOutcomesMeasuresSilenceCost pins media-webrtc ticket
+// 11's report-only measurement: a want that hears a Have counts as
+// answered, one that ages past the horizon silent counts as a dead end
+// with its wait charged, and an emission replacing an unanswered want
+// for the same target counts as a re-issue. Nothing here may change
+// what the protocol does — the counters are the whole deliverable.
+func TestBackfill_WantOutcomesMeasuresSilenceCost(t *testing.T) {
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	store := NewNoteStore(8)
+
+	var published []Note
+	q := NewDeliveryQueueFunc(func(n Note) error { published = append(published, n); return nil })
+	b := NewBackfill(mgr, store, store, contact("self"), q)
+	b.PendingTTL = time.Minute
+
+	clock := time.Now()
+	b.now = func() time.Time { return clock }
+
+	handleOf := func(i int) string {
+		w, ok := ParseWantList(published[i])
+		require.True(t, ok, "published note %d is a want", i)
+		return w.Handle
+	}
+
+	// Two emissions for the same missing target: the second is a
+	// re-issue by the measurement's own rule (previous want unanswered).
+	b.emitWantLiteral(WantList{IDs: []string{"missing-1"}})
+	b.emitWantLiteral(WantList{IDs: []string{"missing-1"}})
+	// A third want that a peer answers.
+	b.emitWantLiteral(WantList{IDs: []string{"held-1"}})
+	require.Len(t, published, 3)
+	answeredHandle := handleOf(2)
+
+	out := b.Pending()
+	assert.Equal(t, 3, out.WantOutcomes.Published)
+	assert.Equal(t, 0, out.WantOutcomes.Answered)
+	assert.Equal(t, 1, out.WantOutcomes.Reissued, "second emission for the same target is a re-issue")
+	assert.Equal(t, 0, out.WantOutcomes.DeadEnd)
+
+	// A peer's Have names the third want's handle: it is answered —
+	// silence broken, even though we already hold the id it offers.
+	b.RecordHave(Have{From: "peer", Request: answeredHandle, IDs: []string{"held-1"}}.ToNote(contact("peer")))
+	out = b.Pending()
+	assert.Equal(t, 1, out.WantOutcomes.Answered)
+
+	// The horizon passes with the first two wants unheard: both are
+	// dead ends, each charged the full TTL of waiting.
+	clock = clock.Add(2 * time.Minute)
+	b.prunePending()
+	out = b.Pending()
+	assert.Equal(t, 3, out.WantOutcomes.Published, "cumulative published survives the prune")
+	assert.Equal(t, 2, out.WantOutcomes.DeadEnd, "both unanswered emissions are dead ends")
+	assert.Equal(t, 240, out.WantOutcomes.DeadEndWaitSeconds, "two dead ends burned the full TTL each (2 × 120s)")
+	assert.Equal(t, 1, out.WantOutcomes.Answered, "the answered want is not a dead end")
+
+	// Report-only, verified structurally: the dead ends changed no
+	// protocol state — the still-missing id can be wanted again and
+	// the counter still counts.
+	b.emitWantLiteral(WantList{IDs: []string{"missing-1"}})
+	out = b.Pending()
+	assert.Equal(t, 2, out.WantOutcomes.Reissued, "the target freed at the horizon, so the fresh emission is not a re-issue")
+}

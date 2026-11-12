@@ -126,6 +126,24 @@ type Backfill struct {
 	conn  *ConnectionManager
 	store ContentSource
 	sink  NoteSink // where relay-fetched notes land; see NoteSink's own doc comment
+
+	// wantOutcomes is the silence-cost measurement (media-webrtc ticket
+	// 11, report-only — nothing here changes protocol behavior): which
+	// fraction of this node's published wants ever heard a single Have,
+	// how long the silent ones burned before the horizon gave up on
+	// them, and how many emissions replaced an unanswered want for the
+	// same target. The maps key by handle / target key; prunePending
+	// bounds them and converts aged-out unanswered wants into the
+	// cumulative dead-end counters.
+	wantTrackPublished map[string]wantTrack // handle -> target key + published-at
+	wantAnswered       map[string]struct{}  // handles that received at least one Have
+	wantTargetPending  map[string]struct{}  // target key with an unanswered want outstanding
+	wantDeadEnd        int                  // aged out with zero Haves (cumulative)
+	wantDeadEndWait    time.Duration        // total publish→dead-end time burned (cumulative)
+	wantReissued       int                  // emissions that replaced an unanswered want for the same target
+	wantTotalPublished int                  // every emitted want, cumulative (ticket 11)
+	wantTotalAnswered  int                  // every want that ever heard a Have, cumulative (ticket 11)
+
 	self  social.Contact
 	queue *DeliveryQueue // outbound request publish path
 
@@ -288,6 +306,15 @@ type fetchState struct {
 	sent map[Transport]struct{}
 }
 
+// wantTrack is one published want's measurement row (media-webrtc
+// ticket 11): the target key (first wanted id, or a prefixed d/e/p
+// reference) that re-issues are counted against, and when the want
+// went out.
+type wantTrack struct {
+	target      string
+	publishedAt time.Time
+}
+
 // relayHint is one author's referred relays and the instant the referral that
 // named them stops being worth a query: SeenAt plus the referrer's TTL, clipped
 // to ReferralFreshnessFloor when the hint was taken. Storing the deadline rather
@@ -384,24 +411,27 @@ func (h relayHint) alive(now time.Time) bool { return !now.After(h.expiresAt) }
 // while fetched notes still land in sink specifically.
 func NewBackfill(conn *ConnectionManager, store ContentSource, sink NoteSink, self social.Contact, queue *DeliveryQueue) *Backfill {
 	return &Backfill{
-		conn:            conn,
-		store:           store,
-		sink:            sink,
-		self:            self,
-		queue:           queue,
-		MaxPages:        4,
-		newHandle:       randomHandle,
-		wanted:          make(map[string]time.Time),
-		closedWants:     make(map[string]closedWant),
-		authorHints:     make(map[string]relayHint),
-		fetches:         make(map[string]*fetchState),
-		pendingIDs:      make(map[string]time.Time),
-		pendingProfiles: make(map[string]time.Time),
-		pendingReplies:  make(map[string]replyWait),
-		pendingShelves:  make(map[shelfScope][]shelfWait),
-		PendingTTL:      10 * time.Minute,
-		now:             time.Now,
-		done:            make(chan struct{}),
+		conn:               conn,
+		store:              store,
+		sink:               sink,
+		self:               self,
+		queue:              queue,
+		MaxPages:           4,
+		newHandle:          randomHandle,
+		wantTrackPublished: make(map[string]wantTrack),
+		wantAnswered:       make(map[string]struct{}),
+		wantTargetPending:  make(map[string]struct{}),
+		wanted:             make(map[string]time.Time),
+		closedWants:        make(map[string]closedWant),
+		authorHints:        make(map[string]relayHint),
+		fetches:            make(map[string]*fetchState),
+		pendingIDs:         make(map[string]time.Time),
+		pendingProfiles:    make(map[string]time.Time),
+		pendingReplies:     make(map[string]replyWait),
+		pendingShelves:     make(map[shelfScope][]shelfWait),
+		PendingTTL:         10 * time.Minute,
+		now:                time.Now,
+		done:               make(chan struct{}),
 		// The counting zero, not a nil interface: see CoordRecorder.
 		coord: (*NetState)(nil),
 	}
@@ -622,6 +652,20 @@ func (b *Backfill) prunePending() {
 	now := b.now()
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	// Ticket 11's measurement: a published want that aged past the
+	// horizon without a single Have is the silence the ticket prices —
+	// its wait is charged and its target frees for a later re-issue.
+	for handle, wt := range b.wantTrackPublished {
+		if now.Sub(wt.publishedAt) < b.PendingTTL {
+			continue
+		}
+		if _, answered := b.wantAnswered[handle]; !answered {
+			b.wantDeadEnd++
+			b.wantDeadEndWait += now.Sub(wt.publishedAt)
+		}
+		delete(b.wantTrackPublished, handle)
+		delete(b.wantAnswered, handle)
+	}
 	for id, requestedAt := range b.pendingIDs {
 		if now.Sub(requestedAt) >= b.PendingTTL {
 			delete(b.pendingIDs, id)
@@ -751,6 +795,17 @@ func (b *Backfill) RecordHave(note Note) {
 	b.coord.RecordReceived("have")
 	added := 0
 	b.mu.Lock()
+	// Ticket 11's measurement: this want heard a peer — the opposite of
+	// a dead end, even if the peer held nothing new for us.
+	if wt, tracked := b.wantTrackPublished[h.Request]; tracked {
+		if _, seen := b.wantAnswered[h.Request]; !seen {
+			b.wantAnswered[h.Request] = struct{}{}
+			b.wantTotalAnswered++
+		}
+		if wt.target != "" {
+			delete(b.wantTargetPending, wt.target)
+		}
+	}
 	for _, id := range h.IDs {
 		if id != "" && !b.store.Has(id) {
 			b.wanted[id] = b.now()
@@ -1355,6 +1410,16 @@ func (b *Backfill) emitWantLiteral(w WantList) {
 	if w.Handle == "" {
 		w.Handle = b.newHandle()
 	}
+	target := ""
+	if len(w.IDs) > 0 {
+		target = w.IDs[0]
+	} else if w.DTag != "" {
+		target = "d:" + w.DTag
+	} else if len(w.RefEvents) > 0 {
+		target = "e:" + w.RefEvents[0]
+	} else if len(w.RefPubkeys) > 0 {
+		target = "p:" + w.RefPubkeys[0]
+	}
 	if w.closed() {
 		cw := closedWant{ids: append([]string(nil), w.IDs...), requestedAt: b.now()}
 		if len(w.IDs) == 0 && w.DTag != "" {
@@ -1370,6 +1435,18 @@ func (b *Backfill) emitWantLiteral(w WantList) {
 	if signed, ok := b.signEmit(w.ToNote(b.self)); ok {
 		b.coord.RecordEmitted("discovery")
 		b.queue.Enqueue(signed)
+		// Ticket 11's measurement: one published want, plus a reissue
+		// when the same target's previous want is still unanswered.
+		b.mu.Lock()
+		b.wantTrackPublished[w.Handle] = wantTrack{target: target, publishedAt: b.now()}
+		b.wantTotalPublished++
+		if target != "" {
+			if _, pending := b.wantTargetPending[target]; pending {
+				b.wantReissued++
+			}
+			b.wantTargetPending[target] = struct{}{}
+		}
+		b.mu.Unlock()
 	}
 }
 
@@ -1540,6 +1617,16 @@ func (b *Backfill) PendingContext(ctx context.Context) PendingReadout {
 	out := PendingReadout{
 		WantedIDs:       len(b.wanted),
 		InFlightFetches: len(b.fetches),
+		WantOutcomes: WantOutcomesReadout{
+			// Ticket 11's silence-cost measurement, report-only:
+			// cumulative emissions, the still-tracked answered set,
+			// and the dead-end verdicts prune already converted.
+			Published:          b.wantTotalPublished,
+			Answered:           b.wantTotalAnswered,
+			DeadEnd:            b.wantDeadEnd,
+			DeadEndWaitSeconds: int(b.wantDeadEndWait.Seconds()),
+			Reissued:           b.wantReissued,
+		},
 	}
 	// The live referral directory, counted rather than listed: the screen's
 	// question is "is the hint path doing anything at all", and a relay URL is
