@@ -64,4 +64,8 @@ var logSafeConfigStrings = map[string]bool{
 	"IdentityMode":  true,
 	"Pubkey":        true,
 	"AccountPubkey": true,
+	// BlossomServer is a public mirror URL the operator configured and
+	// every peer reading the post's imeta learns anyway (tickets 06/07)
+	// — a locator, not a secret.
+	"BlossomServer": true,
 }

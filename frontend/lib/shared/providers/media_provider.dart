@@ -105,8 +105,17 @@ class MediaPlane {
     if (cid.isEmpty || sha256.isEmpty) {
       throw Exception('media.put returned no attachment identity');
     }
+    final String url = payload['url']?.toString() ?? '';
     _onCachedMediaChanged?.call();
-    return MediaAttachment(cid: cid, sha256: sha256, mimeType: mimeType);
+    // media-webrtc tickets 06/07: the put's Blossom upload (when a
+    // server is configured) returns the mirror URL the composer folds
+    // into imeta — the address a plain Nostr client can still fetch.
+    return MediaAttachment(
+      cid: cid,
+      sha256: sha256,
+      url: url.isEmpty ? null : url,
+      mimeType: mimeType,
+    );
   }
 
   /// Resolves an attachment through the plane's fixed-priority source walk.

@@ -44,6 +44,7 @@ import (
 
 	"nod3zer0/hyfae-v2/backend/pkg/blobfile"
 	"nod3zer0/hyfae-v2/backend/pkg/chunking"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
@@ -143,6 +144,15 @@ type Media struct {
 	// onPut is the put-time fan-out hook — nil until the composition
 	// root binds one via SetOnPut.
 	onPut OnPut
+
+	// blossomServer is the configured BUD-02 mirror (media-webrtc
+	// tickets 06/07): empty means composer-created attachments carry no
+	// HTTP URL and stay P2P-only. The upload itself runs through the
+	// identity signer Provision captured.
+	blossomServer string
+	// identity is the put-time signing port the BUD-02 authorization
+	// event goes through — capability shaped, never key material.
+	identity identity.Signer
 }
 
 // kindPost is the post module's wire kind. Declared here rather than
@@ -292,8 +302,10 @@ func (m *Media) Provision(ctx module.Context) error {
 	m.store = nil
 	m.ownerStore = ctx.Store
 	m.selfPubkey = ""
+	m.identity = nil
 	if ctx.Identity != nil {
 		m.selfPubkey = ctx.Identity.Pubkey()
+		m.identity = ctx.Identity
 	}
 	if ctx.Store != nil {
 		m.store = ctx.Store.Media()
@@ -311,6 +323,17 @@ func (m *Media) Validate() error {
 		return fmt.Errorf("media: no data dir configured")
 	}
 	return nil
+}
+
+// SetBlossomServer configures the BUD-02 mirror composer-created
+// attachments upload to (media-webrtc tickets 06/07). An empty server
+// (the default) leaves puts P2P-only: no HTTP URL in the response, no
+// upload attempt. The composition root owns this — it is a deployment
+// policy, not a per-put choice.
+func (m *Media) SetBlossomServer(server string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.blossomServer = server
 }
 
 // AddSource appends a source at the end of the current priority chain.
@@ -375,6 +398,12 @@ type PutResponse struct {
 	CID    string `json:"cid"`
 	SHA256 string `json:"sha256"`
 	Size   int64  `json:"size"`
+	// URL is the BUD-02 mirror the bytes were uploaded to (media-webrtc
+	// tickets 06/07), when a Blossom server is configured and the upload
+	// succeeded — the `url` the composer folds into imeta so a plain
+	// Nostr client can still fetch the media. Empty means P2P-only:
+	// unconfigured, or the upload failed and the put still succeeded.
+	URL string `json:"url,omitempty"`
 }
 
 // GetRequest names a blob every way a caller might hold it: by CID
@@ -522,6 +551,8 @@ func (m *Media) handlePut(ctx context.Context, req PutRequest) (PutResponse, err
 	m.evictOverBudget(ctx)
 	m.mu.Lock()
 	onPut := m.onPut
+	blossomServer := m.blossomServer
+	signer := m.identity
 	m.mu.Unlock()
 	if onPut != nil {
 		// Fan-out is an availability boost layered on top of local
@@ -531,7 +562,22 @@ func (m *Media) handlePut(ctx context.Context, req PutRequest) (PutResponse, err
 			slog.Default().Warn("media: put fan-out failed", "cid", rootCID, "err", err)
 		}
 	}
-	return PutResponse{CID: rootCID, SHA256: sha256Hex, Size: size}, nil
+	resp := PutResponse{CID: rootCID, SHA256: sha256Hex, Size: size}
+	if blossomServer != "" {
+		// The write fan-out's HTTP leg (media-webrtc tickets 06/07):
+		// the mirror URL rides the response so the composer can fold it
+		// into imeta, which is why this one — unlike the seed above —
+		// is awaited. A failed upload still returns the successful put
+		// with no URL: the post publishes P2P-only, the explicit
+		// fallback both tickets name.
+		url, err := blossomUpload(ctx, signer, blossomServer, sha256Hex, path)
+		if err != nil {
+			slog.Default().Warn("media: blossom upload failed", "cid", rootCID, "err", err)
+		} else {
+			resp.URL = url
+		}
+	}
+	return resp, nil
 }
 
 // handleGet resolves a blob through the fixed priority: the local

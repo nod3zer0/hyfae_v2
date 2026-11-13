@@ -57,6 +57,12 @@ func startWebrtcTier(signer network.SignerOfEvents, selfPub string, mediaMod *me
 	if config.MediaWebrtc != nil && len(config.MediaWebrtc.StunUrls) > 0 {
 		iceServers = config.MediaWebrtc.StunUrls
 	}
+	// Ticket 07's TURN fallback: appended after the STUN list, so ICE
+	// prefers direct paths and only pairs direct ICE cannot serve fall
+	// through to the relay. An empty list is the pre-ticket posture.
+	if config.MediaWebrtc != nil {
+		iceServers = append(append([]string(nil), iceServers...), config.MediaWebrtc.TurnUrls...)
+	}
 	netWebrtcLeg = relayleg.Stand(relayleg.Deps{
 		Conn:           netConn,
 		Signer:         signer,

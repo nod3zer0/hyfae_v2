@@ -11,9 +11,10 @@ import "github.com/pion/webrtc/v4"
 // meaning here and is silently absent, which is exactly right: the
 // browser gathers what the browser gathers, and the FirstByteCap +
 // HTTP fallthrough is the posture that protects it, same as native.
-// TURN URLs never reach the shim: withDefaults filters them out on both
-// builds, so the no-TURN owner decision is enforced by us, not only by
-// the platform's rejection.
+// TURN URLs ride through to the browser's own RTCPeerConnection when
+// the host configures them (ticket 07): the browser handles turn:/
+// turns: schemes natively, and withDefaults only filters out
+// non-ICE schemes. Unconfigured (the default) stays STUN-only.
 func newPeerConnection(cfg Config) (*webrtc.PeerConnection, error) {
 	return webrtc.NewPeerConnection(configuration(cfg))
 }

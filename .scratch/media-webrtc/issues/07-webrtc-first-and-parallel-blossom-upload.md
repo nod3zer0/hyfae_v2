@@ -115,3 +115,25 @@ Rationale:
 If a future feature needs a persistent, dialable overlay address rather than
 an on-demand WebRTC session, revisit Yggdrasil then. It is not needed for the
 media plane.
+
+## Done (2026-11-13)
+
+- Read ladder reordered at the composition root (`engine.go`):
+  local → WebRTC → Bitswap/Yggdrasil → HTTP; the browser ladder
+  (local → WebRTC → HTTP) is unchanged by construction.
+- TURN: `mediaWebrtc.turnUrls` config appends a host-operated TURN
+  relay after the STUN list; `withDefaults` now keeps all four ICE
+  schemes (a stray non-ICE scheme still goes); the default list stays
+  STUN-only; the js shim passes configured TURN URLs to the browser's
+  own RTCPeerConnection. `TestWithDefaultsFiltersIceSchemes` pins the
+  new contract.
+- Upload fan-out: ticket 06's half (Blossom client, URL in
+  PutResponse, composer fold) — see 06's Done section.
+- Docs: ticket 12 rode along (NIP TURN/ladder texts, ADR 0038
+  amendment naming both superseded positions).
+
+Acceptance: 1–6 hold — the ladder order is the registration order in
+engine.go, a plain Nostr client reads `url` from imeta, and the local
+store, swarm seed, and Blossom upload all describe the same bytes under
+the same cid/sha256 (one `storeBlob` path). Full backend suite green;
+`nowebrtc` build green.

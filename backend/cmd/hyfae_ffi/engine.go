@@ -456,21 +456,30 @@ func InitEngine(configJSON string) error {
 	// walk falls straight through to HTTP.
 	bitswapSource := &media.BitswapSource{}
 	mediaMod := &media.Media{}
-	mediaMod.AddSource(bitswapSource)
-	// ADR 0038's direct-peer rung slots between Bitswap and HTTP: the
-	// routed P2P path outranks a fresh ICE negotiation, a peer one STUN
-	// round away outranks a hub round-trip, and HTTP stays where it has
-	// always been — every webrtc decline is that same silent walk on.
-	// Default ON for cohort builds; config.mediaWebrtc.enabled=false, or
-	// a -tags nowebrtc build (whose webrtcTierEnabled answers false
-	// whatever the config says), leaves the chain the pre-feature two
-	// rungs — absent, not disabled.
+	// Ticket 07's ladder order: local → WebRTC → Bitswap/Yggdrasil →
+	// HTTP. WebRTC is the first network rung on native because it needs
+	// no bridge peer, connects directly once ICE succeeds, already
+	// carries chunked verified media, and is the same path the browser
+	// tier uses — the native tier no longer sits on a transport the
+	// browser tier cannot share. Yggdrasil/Bitswap becomes the fallback
+	// (and stays absent entirely under nop2p, where BitswapSource fails
+	// fast and the walk is local → WebRTC → HTTP, the browser ladder
+	// unchanged). Every webrtc decline is still the same silent walk on.
 	webrtcOn := webrtcTierEnabled(config)
 	webrtcSource := &media.WebRTCSource{}
 	if webrtcOn {
 		mediaMod.AddSource(webrtcSource)
 	}
+	mediaMod.AddSource(bitswapSource)
 	mediaMod.AddSource(media.HTTPSource{})
+	// The write fan-out's HTTP leg (media-webrtc tickets 06/07): a
+	// configured BUD-02 mirror receives composer-created attachments and
+	// the resulting URL rides media.put's response into the post's
+	// imeta — the plain-Nostr-compatibility path. Unconfigured stays
+	// P2P-only, byte-for-byte the pre-ticket behavior.
+	if config.BlossomServer != "" {
+		mediaMod.SetBlossomServer(config.BlossomServer)
+	}
 	// The eviction budget is a composition decision the module stays
 	// out of (SetCacheBudget exists exactly for this): without a wired
 	// budget the cache tier is unbounded, and the LRU eviction the
@@ -1780,7 +1789,12 @@ type engineConfigSpec struct {
 	// (the unpinned blob tier's byte cap). 0 keeps the built-in
 	// default; negative disables eviction entirely (unbounded cache —
 	// the disk-class tier's explicit choice).
-	MediaCacheBudgetMB int64 `json:"mediaCacheBudgetMB"`
+	// BlossomServer is the BUD-02 mirror composer-created attachments
+	// upload to in the put fan-out (media-webrtc tickets 06/07). Empty
+	// (the default) keeps puts P2P-only: no HTTP URL in the post's
+	// imeta, no upload attempt.
+	BlossomServer      string `json:"blossomServer"`
+	MediaCacheBudgetMB int64  `json:"mediaCacheBudgetMB"`
 	// DbDsn, when set, replaces the default DataDir/hyfae_v3.db store
 	// path. The browser tier's worker passes the OPFS DSN
 	// ("file:hyfae_v3.db?vfs=opfs" — the VFS the js build's driver
@@ -1912,11 +1926,15 @@ type engineConfigSpec struct {
 }
 
 // mediaWebrtcSpec is the MediaWebrtc config section: three-state on/
-// off (nil = default on) plus a STUN list override. WebRTC is exclusively
-// the media-blob transport; event requests use relays.
+// off (nil = default on), a STUN list override, and — ticket 07's
+// resolved decision — an optional TURN relay list for the fraction of
+// peers where direct ICE fails (ADR 0038's no-TURN posture amended:
+// TURN serves only those pairs; HTTP/Blossom remains the final
+// fallback). WebRTC is exclusively the media-blob transport.
 type mediaWebrtcSpec struct {
 	Enabled  *bool    `json:"enabled"`
 	StunUrls []string `json:"stunUrls"`
+	TurnUrls []string `json:"turnUrls"`
 }
 
 // trustGatingSpec is the TrustGating config section: three-state on/off, nil

@@ -146,16 +146,19 @@ func (c Config) withDefaults() Config {
 	if c.SwarmLookAhead <= 0 {
 		c.SwarmLookAhead = 8
 	}
-	// STUN-only enforcement of the no-TURN owner decision: filter into a
-	// fresh slice (never write through the caller's array) and keep only
-	// the STUN schemes — stuns: is the same service over TLS, turn:/
-	// turns: is a relay client and goes.
-	var stun []string
+	// ICE scheme filtering: STUN always, TURN only when the host
+	// configured it (ticket 07 reversed the no-TURN posture — a TURN
+	// URL is a relay client, so it never ships in the default list,
+	// but a configured one is a deliberate fallback for the peers
+	// direct ICE cannot reach). Filtering writes a fresh slice, never
+	// the caller's array.
+	var ice []string
 	for _, u := range c.IceServers {
-		if strings.HasPrefix(u, "stun:") || strings.HasPrefix(u, "stuns:") {
-			stun = append(stun, u)
+		if strings.HasPrefix(u, "stun:") || strings.HasPrefix(u, "stuns:") ||
+			strings.HasPrefix(u, "turn:") || strings.HasPrefix(u, "turns:") {
+			ice = append(ice, u)
 		}
 	}
-	c.IceServers = stun
+	c.IceServers = ice
 	return c
 }

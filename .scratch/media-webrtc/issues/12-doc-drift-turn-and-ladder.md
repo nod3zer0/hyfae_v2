@@ -2,7 +2,7 @@
 
 Type: task
 
-Status: open
+Status: done 2026-11-13
 
 Blocked by: 07
 
@@ -45,3 +45,13 @@ third rung".
 2. The NIP's ladder text names the same order the code walks.
 3. This ticket lands in the same jj change as 07's implementation,
    not before it.
+
+## Done (2026-11-13)
+
+Landed with ticket 07's implementation, per this ticket's own
+acceptance 3: `webrtc-signaling.md`'s fetcher step 4 and the
+implementation-mapping section now state the TURN fallback and the
+reordered ladder (local → webrtc → bitswap/ygg → http), and ADR 0038
+carries a dated Amendment naming both superseded positions and why.
+`grep -i turn` over the NIP shows no sentence contradicting 07's
+decision.

@@ -123,7 +123,10 @@ same fields; there is no second, Dart-side or relay-side manifest protocol.
    first-responder whole-file behavior for this attempt. Unselected claims
    age out at `SERVE_TTL`.
 4. Create each selected `RTCPeerConnection` with the configured ICE server
-   list (public STUN; **no TURN** — pairs that need a relay fall back to HTTP).
+   list (public STUN by default; a host that runs a TURN relay configures
+   `turnUrls` — ticket 07 amended ADR 0038's no-TURN posture: TURN serves
+   only the pairs direct ICE cannot reach, and HTTP remains the final
+   fallback either way).
    Publish `choose`, set local description, publish `offer`, trickle every
    gathered candidate as an `ice` event. Every source has its own answer,
    candidate and frame channels under the same fetch handle.
@@ -281,17 +284,20 @@ SDP, candidates, or bytes at a third party using this protocol.
   per-connection allowance.
 - `pkg/rtc` owns the pion session (`Manager`, frame codec,
   `engine_native.go`/`engine_js.go` build split — the js build drives the
-  browser's own `RTCPeerConnection` through pion's wasm shim and rejects
-  TURN URLs by construction).
-- `media.WebRTCSource` is the ladder's third rung (local → bitswap →
-  **webrtc** → http); `(*media.Media).OpenServe` is the serve-side fact,
-  handed to `pkg/rtc` as a `BlobOpener` at the composition root
-  (`wire_webrtc.go`).
+  browser's own `RTCPeerConnection` through pion's wasm shim, which
+  handles configured TURN URLs natively).
+- `media.WebRTCSource` is the ladder's first network rung (local →
+  **webrtc** → bitswap/yggdrasil → http, ticket 07's reorder — no bridge
+  peer needed, the same path the browser tier uses); `(*media.Media).OpenServe`
+  is the serve-side fact, handed to `pkg/rtc` as a `BlobOpener` at the
+  composition root (`wire_webrtc.go`).
 - Candidate capability: kind 10094 `["webrtc","1"]` tag → `webrtc_cap`
   column; the fetcher's `#p` subscription is `Filter{Kinds:[21006],
   TagValues{"p":[self]}, GraphScoped:true}`.
-- ICE: `stunUrls` config, default public STUN list; **no TURN field, code
-  path, or plan exists** — the HTTP/Blossom tier is the fallback.
+- ICE: `stunUrls` config, default public STUN list; `turnUrls` config
+  (ticket 07) appends a host-operated TURN relay for the pairs direct
+  ICE cannot serve — empty (the default) is the pre-ticket STUN-only
+  posture, and the HTTP/Blossom tier stays the final fallback.
 - The `Transport` enum gains `TransportWebRTC` ("webrtc") for the NIP-HR
   transport vocabulary; the event-path `Fulfiller` does not mark it
   servable, so a `21004` naming it correctly degrades.

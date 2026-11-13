@@ -221,3 +221,25 @@ The claim under measurement is capability for the browser tier and a second
 peer path for the native tiers; the honest failure mode is "it fell through
 to HTTP 9 % of the time at median 340 ms of attempt", and the ticket 01
 table plus the cohort telemetry is where that sentence gets its numbers.
+
+## Amendment (2026-11-13, media-webrtc tickets 07/12)
+
+Two of this ADR's positions were superseded by ticket 07's resolved
+decisions, recorded here so the reader does not have to trust folklore:
+
+1. **TURN is now a config knob, not a forbidden scheme.** The no-TURN
+   posture below ("TURN = an operated server … HTTP fallback covers the
+   failure today") served until the ladder reorder made WebRTC the
+   first network rung — at which point the fraction of pairs direct ICE
+   cannot serve had no intermediate tier at all. `mediaWebrtc.turnUrls`
+   appends a host-operated TURN relay after the STUN list; the default
+   list stays STUN-only, and HTTP/Blossom remains the final fallback.
+2. **The ladder is reordered: local → webrtc → bitswap/ygg → http.**
+   "Nothing here makes WebRTC outrank anything" held while the routed
+   P2P path outranked a fresh ICE negotiation; ticket 07 reversed the
+   call — WebRTC needs no bridge peer, connects directly once ICE
+   succeeds, already carries chunked verified media, and is the same
+   path the browser tier uses, so the native tier no longer sits on a
+   transport the browser tier cannot share. The relays-as-trackers
+   transport boundary (events over relays, media bytes over WebRTC)
+   is untouched by both changes.

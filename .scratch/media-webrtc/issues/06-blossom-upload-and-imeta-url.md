@@ -1,6 +1,6 @@
 # 06: Blossom upload and `imeta` URL for composer-created media
 
-Status: open
+Status: done 2026-11-13
 
 ## Problem
 
@@ -92,3 +92,19 @@ If no self-hosted mirror exists, `fallback` can stay empty.
    `HTTPSource`.
 5. The local store and the native swarm still receive the same bytes under
    the same CID, so the P2P and HTTP paths cannot drift.
+
+## Done (2026-11-13)
+
+Implemented as media-webrtc ticket 07's upload fan-out half (both
+tickets were one cutover): `media/blossom.go` is the BUD-02 client
+(PUT /upload/<sha256>, NIP-98 kind-27235 auth through the identity
+port — capability shaped, never key material, ADR 0027), `Media.SetBlossomServer`
+is the composition seam, `PutResponse.URL` carries the mirror, and the
+frontend's `_attachmentFrom` folds it into the post's imeta — the
+plain-Nostr compatibility path. Open questions resolved: upload
+completes before put returns (the URL rides the response) but never
+fails it; a failed upload publishes P2P-only, the explicit fallback.
+Verified by `TestMedia_PutUploadsToConfiguredBlossomServer` (auth
+event verified: kind 27235, exact u/method/payload tags, signature),
+`TestMedia_PutSucceedsWhenBlossomMirrorFails`, and
+`TestMedia_PutWithoutBlossomServerStaysP2POnly`.
