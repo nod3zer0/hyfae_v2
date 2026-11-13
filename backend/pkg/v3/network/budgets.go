@@ -270,3 +270,20 @@ const (
 	// than a way to buy extra want-lists by changing the query shape.
 	emissionKeyContentSearch = -KindWantList
 )
+
+// PeopleActivityHalfLife is the recency decay applied to a peer's
+// tag-activity observations in the people-in-tag read (people-discovery
+// ticket 01): one half-life for every signal, no per-source tuning —
+// the grilling's settled rule. A week matches the freshness floors the
+// rest of the routing evidence uses, so "active in tag" and "where the
+// tag lives" go stale on the same clock.
+const PeopleActivityHalfLife = 7 * 24 * time.Hour
+
+// PeopleServeWeight is how much more one observed serve (a Have
+// answering a tag-shaped want) counts than one observed post in the
+// people-in-tag read (people-discovery ticket 01). Serving is the
+// scarcer, more honest cooperation signal — anyone can post into a
+// tag, only a peer holding content answers a want — so it carries a
+// named multiplier rather than being counted 1:1 with posting. Five:
+// one serve outweighs a handful of posts, not a month of them.
+const PeopleServeWeight = 5.0

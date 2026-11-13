@@ -51,6 +51,7 @@ import 'widgets/tag_subscriptions_sheet.dart';
 import 'widgets/tag_alias_sheet.dart';
 import 'wiki_teaser_provider.dart';
 import 'widgets/twitter_post_card.dart';
+import 'widgets/tag_people_header.dart';
 import 'widgets/wiki_article_teaser_card.dart';
 
 /// The fill of this screen's modal sheets: [HyfaeTokens.surface], not
@@ -510,6 +511,14 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
           if (_slice is _TagSlice)
             SliverToBoxAdapter(
               child: BackfillStatusBar(queryId: _activeBackfillQueryId),
+            ),
+          // People-discovery ticket 01: the people section atop the tag
+          // feed — the visible community that converts a cold tag into
+          // "follow these people", or the honest empty line when nobody
+          // is known here yet.
+          if (_slice is _TagSlice)
+            SliverToBoxAdapter(
+              child: TagPeopleHeader(tag: (_slice as _TagSlice).tag),
             ),
           if (empty)
             SliverFillRemaining(

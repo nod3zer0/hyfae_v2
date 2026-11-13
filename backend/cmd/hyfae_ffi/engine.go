@@ -1305,6 +1305,12 @@ func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds [
 					// (routed above) never do, and their origins are
 					// never asked for.
 					sink.recordOrigins(n)
+					// People-discovery ticket 01: every delivered
+					// tagged note marks its author as active in that
+					// tag — the posting half of the evidence the people read ranks.
+					for _, tag := range n.Tags {
+						netView.RecordPeerTagActivity(tag, n.Author.Node.Pubkey)
+					}
 					// The pump retains what it delivered (relay-scale
 					// ticket 01): the cache is the backfill's
 					// observed-notes half — gap detection reads a dropped
@@ -2153,6 +2159,10 @@ func startBackfill(self social.Contact, store repository.Store, signer network.S
 		recordContribution(peer, ids, repository.ContributionKindEvent, "")
 		peerRank.RecordServed(network.PeerID(peer), ids)
 	})
+	// People-discovery ticket 01: a Have answering one of this node's
+	// tag-shaped wants records the answering peer as serving that tag
+	// — the evidence the people read outranks plain posting on.
+	b.SetPeerServeRecorder(netView.RecordPeerServe)
 	// The same reason the ledger gets a recorder: this component's emissions
 	// and answers are the "reading" panel of net.state, and nobody else sees
 	// them (ticket 08).

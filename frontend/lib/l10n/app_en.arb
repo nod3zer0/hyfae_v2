@@ -469,6 +469,10 @@
       "servedByItems": {"type": "int"}
     }
   },
+  "feedTagPeopleEmpty": "No one known here yet — try widening",
+  "@feedTagPeopleEmpty": {
+    "description": "People-in-tag section's honest cold-start line: no candidates were fabricated from thin evidence; widening the read is the actual next step (people-discovery ticket 01)."
+  },
   "ratingNudgeLowQualityDisagree": "Low quality & disagree",
   "@ratingNudgeLowQualityDisagree": {
     "description": "Nudge snackbar text when the rating was both low quality and disagreeing."

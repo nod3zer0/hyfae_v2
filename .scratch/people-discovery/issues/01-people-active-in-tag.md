@@ -2,9 +2,9 @@
 
 Type: task
 
-Status: open — unblocked 2026-11-13: the durable atlas it depends on
-(network-resilience/02) is done, `tag_activity(kind='peer')` rows are
-ready for its writers.
+Status: done 2026-11-13
+<!-- The durable atlas dependency (network-resilience/02) landed first;
+     its peer-kind rows are what this ticket's writers filled. -->
 
 Blocked by: none
 
@@ -54,3 +54,44 @@ trust-from-service on the display path).
   (tag, relay) rows: one durability mechanism, two readers (routing
   and people), never two sources of truth.
 
+
+## Done (2026-11-13)
+
+Every settled decision from both grilling rounds, implemented:
+
+- **Evidence writers**: the event pump records (tag, author) for every
+  delivered tagged note — the posting half (`NetworkView.RecordPeerTagActivity`);
+  the backfill records (tag, answering-peer) when one of this node's
+  tag-shaped wants hears a Have (`Backfill.SetPeerServeRecorder` →
+  `RecordPeerServe`, want tags carried in ticket 11's `wantTrack`) —
+  the serving half, the scarcer cooperation signal. Both ride ticket
+  02's write-behind: healer-minute flush into `tag_activity` rows of
+  kind `peer` and `peer-serve`.
+- **Ranking** (`rendezvous.people.activeInTag`): score =
+  (posts + PeopleServeWeight×serves) × 2^(−age/PeopleActivityHalfLife)
+  × (1 + positive WoT mass), one half-life (7d, matching the freshness
+  floors) and one serve multiplier (5), both in `budgets.go` per the
+  settled constant home. Self excluded; distrust is not an exclusion —
+  no positive mass ranks as unknown, the feed's own trust machinery
+  finishes the job; no hard distance cutoff — the prior multiplies.
+- **Surface**: `TagPeopleHeader` atop the tag slice's feed (below the
+  tag rail, above the backfill bar) — a horizontal people row (shared
+  `AvatarWidget`, tap opens the profile), or the honest empty line
+  "No one known here yet — try widening" (en + cs). Quiet on
+  loading/error: the section arrives or it does not.
+- **Cold start**: the backend never fabricates candidates; an unknown
+  tag returns an empty list and the UI says so.
+
+Verification: `TestPeopleInTag_RanksServesDecayAndPrior` (serve
+outranks post, three half-lives sink an equal poster, the trusted
+prior lifts an equal-activity unknown above, self and other-tag
+evidence excluded, serve flag named) and
+`TestPeopleInTag_UnknownTagIsHonestEmpty`; the widget pair pumps the
+real `TwitterFeedScreen` — the people row renders with names, the
+unknown tag renders the honest line, and the cold-start empty state
+below still works (regression guarded by the existing teaser test).
+Full backend suite, wasmtest, API-doc freshness gates green.
+
+Out of scope stays out: the profile-screen "active in" list (deferred,
+round 1's decision — it answers a browsing question, not a discovery
+one).

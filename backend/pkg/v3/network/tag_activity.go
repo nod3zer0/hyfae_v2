@@ -11,8 +11,9 @@ import (
 // observed participating in a tag (the people-discovery follow-up —
 // same atlas, different reader).
 const (
-	TagActivityKindRelay = "relay"
-	TagActivityKindPeer  = "peer"
+	TagActivityKindRelay     = "relay"
+	TagActivityKindPeer      = "peer"
+	TagActivityKindPeerServe = "peer-serve"
 )
 
 // TagActivityEntry is one durable (tag, subject) observation row: how

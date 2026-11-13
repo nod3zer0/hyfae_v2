@@ -143,6 +143,10 @@ type Backfill struct {
 	wantReissued       int                  // emissions that replaced an unanswered want for the same target
 	wantTotalPublished int                  // every emitted want, cumulative (ticket 11)
 	wantTotalAnswered  int                  // every want that ever heard a Have, cumulative (ticket 11)
+	// recordPeerServe is the people-discovery serve-evidence hook
+	// (ticket 01); see SetPeerServeRecorder. Guarded by b.mu like the
+	// other put-time recorders.
+	recordPeerServe func(tag, peer string)
 
 	self  social.Contact
 	queue *DeliveryQueue // outbound request publish path
@@ -312,6 +316,7 @@ type fetchState struct {
 // went out.
 type wantTrack struct {
 	target      string
+	tags        []string
 	publishedAt time.Time
 }
 
@@ -804,6 +809,14 @@ func (b *Backfill) RecordHave(note Note) {
 		}
 		if wt.target != "" {
 			delete(b.wantTargetPending, wt.target)
+		}
+		// People-discovery ticket 01: a Have answering our tag-shaped
+		// want is the serve half of "active in tag" — the scarcer
+		// cooperation signal the people read outranks posting on.
+		if b.recordPeerServe != nil && note.Author.Node.Pubkey != "" {
+			for _, tag := range wt.tags {
+				b.recordPeerServe(tag, note.Author.Node.Pubkey)
+			}
 		}
 	}
 	for _, id := range h.IDs {
@@ -1438,7 +1451,7 @@ func (b *Backfill) emitWantLiteral(w WantList) {
 		// Ticket 11's measurement: one published want, plus a reissue
 		// when the same target's previous want is still unanswered.
 		b.mu.Lock()
-		b.wantTrackPublished[w.Handle] = wantTrack{target: target, publishedAt: b.now()}
+		b.wantTrackPublished[w.Handle] = wantTrack{target: target, tags: append([]string(nil), w.Tags...), publishedAt: b.now()}
 		b.wantTotalPublished++
 		if target != "" {
 			if _, pending := b.wantTargetPending[target]; pending {
@@ -1471,6 +1484,18 @@ func (b *Backfill) signEmit(note Note) (Note, bool) {
 // for. Mirrors Fulfiller.SetServeRecorder for the other side of the same
 // exchange. Nil (the default) means no attribution, matching every
 // pre-ticket-05 behavior exactly.
+// SetPeerServeRecorder wires the people-discovery serve evidence
+// (people-discovery ticket 01): fired when one of this node's
+// tag-shaped wants hears a Have, with each tag the want carried and
+// the answering peer. The composition root points it at the view's
+// RecordPeerServe; nil (tests, hosts without the atlas) records
+// nothing, same posture as every other optional recorder.
+func (b *Backfill) SetPeerServeRecorder(record func(tag, peer string)) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.recordPeerServe = record
+}
+
 func (b *Backfill) SetServedRecorder(record func(peer string, ids []string)) {
 	b.mu.Lock()
 	b.recordServedBy = record

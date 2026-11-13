@@ -212,6 +212,7 @@ abstract final class BackendEndpoints {
   // The visibility screens' design rides with that effort; this records
   // the seam so the op is reachable from Dart.
   static const String rendezvousContribution = 'contribution';
+  static const String rendezvousPeopleActiveInTag = 'people.activeInTag';
 
   // The network map's one read (network-map-v2 ticket 01): the people
   // this node knows (follows union trust targets) with names, trust
@@ -562,7 +563,7 @@ abstract final class BackendEndpoints {
       rendezvousCoverageGet,
       rendezvousWantlistBroadcast,
       rendezvousContribution,
-      rendezvousGraph,
+      rendezvousPeopleActiveInTag,
     ],
     swarmModule: [
       swarmStatus,

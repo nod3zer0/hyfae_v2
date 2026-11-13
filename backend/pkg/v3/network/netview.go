@@ -55,6 +55,17 @@ type NetworkView struct {
 	// where a topic lives. Keyed like tagActivity.
 	tagActivityDeltas map[string]map[string]int
 
+	// tagActivityPeerDeltas and tagActivityServeDeltas are the
+	// people-discovery half (people-discovery ticket 01): who was
+	// observed participating in a tag — posting into it (peer) versus
+	// answering a tag-shaped want with content (serve, the scarcer
+	// cooperation signal that outranks posting in the read). Same
+	// write-behind discipline as the relay deltas: the pump records in
+	// memory, the healer's flush drains them into the atlas's
+	// peer-kind rows.
+	tagActivityPeerDeltas  map[string]map[string]int
+	tagActivityServeDeltas map[string]map[string]int
+
 	// discovered maps a topic tag to the relay set adopted from trusted
 	// peers' kind:30002 signals (ticket 10) — distinct from tagActivity's
 	// own local observation counts: a discovered relay is a WoT-weighted
@@ -180,20 +191,22 @@ type RelayHealth struct {
 // NewNetworkView creates an empty view.
 func NewNetworkView() *NetworkView {
 	return &NetworkView{
-		relayLists:        make(map[string][]Relay),
-		liveness:          make(map[string]RelayHealth),
-		transports:        make(map[Transport]bool),
-		registry:          make(map[string]Relay),
-		tagActivity:       make(map[string]map[string]int),
-		tagActivityDeltas: make(map[string]map[string]int),
-		discovered:        make(map[string][]Relay),
-		peerCongestion:    make(map[string][]congestionEntry),
-		pinned:            make(map[string]Relay),
-		userDisabled:      make(map[string]bool),
-		publishTargets:    make(map[string]publishTarget),
-		identityTargets:   make(map[string]map[int]publishTarget),
-		emission:          NewEmissionLimiter(nil),
-		trustedFriends:    make(map[string]struct{}),
+		relayLists:             make(map[string][]Relay),
+		liveness:               make(map[string]RelayHealth),
+		transports:             make(map[Transport]bool),
+		registry:               make(map[string]Relay),
+		tagActivity:            make(map[string]map[string]int),
+		tagActivityDeltas:      make(map[string]map[string]int),
+		tagActivityPeerDeltas:  make(map[string]map[string]int),
+		tagActivityServeDeltas: make(map[string]map[string]int),
+		discovered:             make(map[string][]Relay),
+		peerCongestion:         make(map[string][]congestionEntry),
+		pinned:                 make(map[string]Relay),
+		userDisabled:           make(map[string]bool),
+		publishTargets:         make(map[string]publishTarget),
+		identityTargets:        make(map[string]map[int]publishTarget),
+		emission:               NewEmissionLimiter(nil),
+		trustedFriends:         make(map[string]struct{}),
 	}
 }
 
@@ -675,6 +688,37 @@ func (v *NetworkView) RecordTagActivity(tag, relayID string) {
 	}
 }
 
+// RecordPeerTagActivity notes that peer published content carrying the
+// tag (people-discovery ticket 01): the posting half of "active in
+// tag". Called by the event pump for every delivered tagged note.
+func (v *NetworkView) RecordPeerTagActivity(tag, peer string) {
+	v.recordPeerDelta(tag, peer, v.tagActivityPeerDeltas)
+}
+
+// RecordPeerServe notes that peer answered a tag-shaped want with
+// content (people-discovery ticket 01): the serving half — the scarcer
+// cooperation signal that outranks posting in the people read. Called
+// by the backfill when its own want hears a Have.
+func (v *NetworkView) RecordPeerServe(tag, peer string) {
+	v.recordPeerDelta(tag, peer, v.tagActivityServeDeltas)
+}
+
+// recordPeerDelta is the two peer-kind recorders' shared write: an
+// in-memory delta only — the people read goes to the durable atlas,
+// never to a hot map, so there is no live count to maintain.
+func (v *NetworkView) recordPeerDelta(tag, peer string, deltas map[string]map[string]int) {
+	if tag == "" || peer == "" {
+		return
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if byPeer := deltas[tag]; byPeer != nil {
+		byPeer[peer]++
+	} else {
+		deltas[tag] = map[string]int{peer: 1}
+	}
+}
+
 // SeedTagActivity loads the durable atlas into the in-memory map
 // (network-resilience ticket 02): the boot half of restart persistence.
 // Called once by the composition root before the first plan reads.
@@ -714,7 +758,11 @@ func (v *NetworkView) FlushTagActivity(ctx context.Context, atlas TagActivityAtl
 	}
 	v.mu.Lock()
 	deltas := v.tagActivityDeltas
+	peerDeltas := v.tagActivityPeerDeltas
+	serveDeltas := v.tagActivityServeDeltas
 	v.tagActivityDeltas = make(map[string]map[string]int)
+	v.tagActivityPeerDeltas = make(map[string]map[string]int)
+	v.tagActivityServeDeltas = make(map[string]map[string]int)
 	v.mu.Unlock()
 
 	nowUnix := now.Unix()
@@ -735,6 +783,29 @@ func (v *NetworkView) FlushTagActivity(ctx context.Context, atlas TagActivityAtl
 					v.tagActivityDeltas[tag] = map[string]int{relayID: count}
 				}
 				v.mu.Unlock()
+			}
+		}
+	}
+	// The people-discovery half (ticket 01): both peer-kind deltas
+	// ride the same flush, the same retry-on-failure discipline as the
+	// relay loop above (a failed row goes back into its delta map).
+	for tag, byPeer := range peerDeltas {
+		for peer, count := range byPeer {
+			entry := TagActivityEntry{Tag: tag, Subject: peer, Kind: TagActivityKindPeer,
+				Observations: count, LastSeen: nowUnix}
+			if err := atlas.RecordTagActivity(ctx, entry); err != nil {
+				log.Printf("network: tag activity flush %s/%s: %v\n", tag, peer, err)
+				v.recordPeerDelta(tag, peer, v.tagActivityPeerDeltas)
+			}
+		}
+	}
+	for tag, byPeer := range serveDeltas {
+		for peer, count := range byPeer {
+			entry := TagActivityEntry{Tag: tag, Subject: peer, Kind: TagActivityKindPeerServe,
+				Observations: count, LastSeen: nowUnix}
+			if err := atlas.RecordTagActivity(ctx, entry); err != nil {
+				log.Printf("network: tag activity flush %s/%s: %v\n", tag, peer, err)
+				v.recordPeerDelta(tag, peer, v.tagActivityServeDeltas)
 			}
 		}
 	}

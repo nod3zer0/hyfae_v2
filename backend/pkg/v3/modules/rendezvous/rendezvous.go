@@ -82,6 +82,10 @@ type Rendezvous struct {
 	// relay halves (network-map-v2 ticket 01).
 	nodeRepo  repository.NodeRepository
 	relayRepo repository.RelayRepository
+	// tagActivity is the durable people-evidence atlas's read side
+	// (people-discovery ticket 01): the people-in-tag read folds its
+	// peer and peer-serve rows with the WoT prior.
+	tagActivity repository.TagActivityRepository
 	// coord is the node's diagnostics recorder (relays-as-trackers ticket
 	// 08): our own published relay list and every peer list we ingest report
 	// there. Nil until the composition root installs one — use recorder(),
@@ -173,6 +177,7 @@ func (r *Rendezvous) Provision(ctx module.Context) error {
 		r.followRepo = ctx.Store.Follows()
 		r.ratings = ctx.Store.Ratings()
 		r.nodeRepo = ctx.Store.Nodes()
+		r.tagActivity = ctx.Store.TagActivity()
 		r.relayRepo = ctx.Store.Relay()
 	}
 	if ctx.Identity != nil {
@@ -771,6 +776,9 @@ func (r *Rendezvous) Operations() []module.Operation {
 			return r.handleContribution(ctx)
 		}),
 		module.Op("watermark.publish", r.handleWatermarkPublish),
+		module.Op("people.activeInTag", func(ctx context.Context, req PeopleInTagRequest) (PeopleInTagResponse, error) {
+			return r.handlePeopleInTag(ctx, req)
+		}),
 		module.Op("watermark.check", r.handleWatermarkCheck),
 		module.Op("graph", func(ctx context.Context, _ struct{}) (GraphResponse, error) {
 			return r.handleGraph(ctx)

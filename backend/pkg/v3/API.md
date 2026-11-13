@@ -1608,6 +1608,21 @@ _None._
 | `relays` | `[]rendezvous.GraphRelay` |
 | `selfRelays` | `[]rendezvous.GraphSelfRelay` |
 
+### rendezvous.people.activeInTag
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `tag` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `tag` | `string` |
+| `people` | `[]rendezvous.ActivePerson` |
+
 ### rendezvous.relayList.fetch
 
 **Request**

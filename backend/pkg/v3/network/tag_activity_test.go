@@ -11,7 +11,7 @@ import (
 // write-behind proof; the SQL store's own contract is pinned in
 // repository/sql/tag_activity_test.go.
 type fakeAtlas struct {
-	rows  map[string]map[string]int // tag -> subject -> observations
+	rows map[string]map[string]int // tag -> subject -> observations
 	fail bool
 }
 
