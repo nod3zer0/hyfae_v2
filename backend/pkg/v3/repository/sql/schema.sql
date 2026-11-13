@@ -852,6 +852,25 @@ CREATE TABLE IF NOT EXISTS request_history (
 CREATE INDEX IF NOT EXISTS idx_request_history_satisfied
     ON request_history(satisfied_at DESC);
 
+-- Durable topic-activity atlas (network-resilience ticket 02): which
+-- relays -- and, for the people-discovery follow-up, which peers -- each
+-- tag is observed on, with raw observation counts and a last-seen stamp.
+-- One table for both subject namespaces, discriminated by kind, because
+-- they are one mechanism (observed evidence, decayed by pruning) read by
+-- two consumers (relay routing at boot, people discovery later). Rows
+-- are upserted: observations increment, last_seen refreshes. Retention
+-- is by age (TagActivityRetention, 30 days), a size bound like every
+-- other evidence table.
+CREATE TABLE IF NOT EXISTS tag_activity (
+    tag          TEXT NOT NULL,
+    subject      TEXT NOT NULL, -- relay ID (kind=relay) or peer pubkey (kind=peer)
+    kind         TEXT NOT NULL, -- 'relay' | 'peer'
+    observations INTEGER NOT NULL DEFAULT 1,
+    last_seen    INTEGER NOT NULL DEFAULT (unixepoch()),
+    PRIMARY KEY (tag, subject, kind)
+);
+CREATE INDEX IF NOT EXISTS idx_tag_activity_last_seen ON tag_activity(last_seen);
+
 -- Relay provenance for notes (i18n ticket 08): one row per (note,
 -- relay) this node observed serving that note. The note's content is
 -- stored whole in notes.raw_event, but WHICH relay served it is local

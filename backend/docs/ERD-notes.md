@@ -101,6 +101,8 @@ comment copied through verbatim, for the reason a reference stays soft.
 @note retention_diagnostics Sanitized bounded cache-limit and retain-skip outcomes reported with current policy decisions, never fabricated as successful deletions or claim refetch is guaranteed.
 @table request_history
 @note request_history The completed half of the standing-requests screen (relays-as-trackers ticket 23): the network layer records only successful satisfaction, and the repository trims the ledger to its documented count bound after every write.
+@table tag_activity
+@note tag_activity The durable topic-activity atlas (network-resilience ticket 02): which relays - and, for the people-discovery follow-up, which peers - each tag is observed on, with raw observation counts and a last-seen stamp. The view flushes deltas in on the healer's minute and seeds its map back at boot, so a restart does not forget where a topic lives.
 
 @group P2P swarm
 @table p2p_identity

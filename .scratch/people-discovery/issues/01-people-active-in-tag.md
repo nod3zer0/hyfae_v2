@@ -2,7 +2,9 @@
 
 Type: task
 
-Status: open
+Status: open — unblocked 2026-11-13: the durable atlas it depends on
+(network-resilience/02) is done, `tag_activity(kind='peer')` rows are
+ready for its writers.
 
 Blocked by: none
 

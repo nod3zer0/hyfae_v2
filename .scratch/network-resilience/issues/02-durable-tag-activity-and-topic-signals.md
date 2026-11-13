@@ -1,6 +1,6 @@
 # 02: Durable tag activity and topic signals for cold-start relay routing
 
-Status: open
+Status: done 2026-11-13
 
 ## Problem
 
@@ -70,3 +70,52 @@ must pass:
 - second open after restart: consults a relay that served the tag before;
 - bounded connections;
 - no full-history scan.
+
+## Done (2026-11-13)
+
+Design answers to the ticket's own questions, then the build:
+
+1. **New table, not a view** — `tag_activity(tag, subject, kind,
+   observations, last_seen)`. A view over `note_tags` × `note_origins`
+   would re-derive observations from stored content, but the evidence
+   being made durable is *observed serving*, including for content
+   this node no longer holds (the refetchable-cache world). The table
+   also carries the `peer` kind, the people-discovery follow-up's rows
+   beside the relay rows (the people-discovery ticket's settled design:
+   one atlas, two readers).
+2. **30002 signals stay in-memory claims** — the atlas records this
+   node's own observations only; a peer's signal is a recommendation,
+   not evidence, and conflating them was the thing the tagActivity vs
+   discovered split already exists to prevent. Persisting signals
+   verbatim would need a separate decision no reader asked for.
+3. **Retention: 30 days**, pruned on every flush — a relay that has not
+   served a tag in a month is no longer where the tag lives, the same
+   month the self-redelivery window uses.
+4. **Both layers, seam-shaped**: the table and repository live in the
+   store; the entry type, kind constants, and `TagActivityAtlas`
+   interface live in `network` (below the store, RequestHistory's own
+   precedent — repository satisfies the seam structurally, compile-time
+   proven).
+5. **Raw counts + last-seen, no half-life**: decay is the reader's
+   decision, never the writer's rewrite — the contribution ledger's
+   rule, applied to its sibling table.
+
+Write-behind, not write-through: `NetworkView.RecordTagActivity` keeps
+its in-memory increment (the hot path stays off disk) and accumulates
+deltas; the healer's one-minute tick drains them via
+`FlushTagActivity` (a store failure keeps the deltas for the next
+tick — evidence is lossy only inside a minute); `SeedTagActivity` at
+boot restores the map before the first plan read. The composition root
+wires both (`wire_tag_activity.go`).
+
+Verification: `TestView_TagActivitySurvivesRestart` (the ticket's
+scenario 2 compressed to the view's two halves: observe → flush →
+fresh view → seed → routes the same relays, most active first),
+`TestView_FlushFailureKeepsDeltas`, `TestView_NilAtlasIsNoOp`, and the
+SQL trio `TestTagActivity_{UpsertIncrementsAndRefreshes,
+ListsMostObservedFirstPerTagAndKindsSeparately,PruneDropsOnlyAgedRows}`
+plus the structural `TestTagActivity_SatisfiesNetworkAtlas`. Full
+backend suite, wasmtest, and both build shapes green. The full
+adversarial scenario suite is ticket 01's own (designed, not
+implemented) — the deterministic view+store tests pin the same
+scenario's mechanics.

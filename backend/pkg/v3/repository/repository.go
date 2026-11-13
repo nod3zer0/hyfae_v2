@@ -1770,6 +1770,27 @@ type RequestHistoryRepository interface {
 	ListRequestHistory(ctx context.Context, limit int) ([]network.CompletedRequest, error)
 }
 
+// TagActivityRepository is the durable topic-activity atlas
+// (network-resilience ticket 02): rows are upserted per observation and
+// read back whole for boot seeding — the restart-persistence half of
+// "a client that previously found #politics on relays A, B and C must
+// not forget that evidence". The entry type and kind constants live in
+// the network package (TagActivityAtlas is the view's own seam over
+// this interface — same pattern as RequestHistoryRepository using
+// network's readout types): network sits below the store, so the shared
+// vocabulary is theirs.
+type TagActivityRepository interface {
+	// RecordTagActivity upserts one observation: existing rows
+	// increment and refresh last_seen, new rows insert.
+	RecordTagActivity(ctx context.Context, entry network.TagActivityEntry) error
+	// ListTagActivity returns every row of one kind, most observed
+	// first within a tag — the boot seed reads it whole.
+	ListTagActivity(ctx context.Context, kind string) ([]network.TagActivityEntry, error)
+	// PruneTagActivity drops rows older than the horizon: a size
+	// bound, not a scoring change.
+	PruneTagActivity(ctx context.Context, olderThan int64) error
+}
+
 // RequestHistoryStore is an optional capability of Store. It is deliberately
 // not added to Store itself: lightweight module fakes must not grow a history
 // implementation they never use. The production composition root discovers it
@@ -2028,7 +2049,11 @@ type Store interface {
 	// P2P returns the libp2p swarm plane's storage (v2-retirement
 	// ticket 03).
 	P2P() P2PRepository
-
+	// TagActivity returns the durable topic-activity atlas
+	// (network-resilience ticket 02): which relays — and, for the
+	// people-discovery follow-up, which peers — each tag is observed
+	// on, so a restart does not forget where a topic lives.
+	TagActivity() TagActivityRepository
 	// WithTx runs fn inside a single atomic transaction.
 	// The Store passed to fn shares the same transaction scope.
 	// fn returning a non-nil error causes a rollback; nil commits.

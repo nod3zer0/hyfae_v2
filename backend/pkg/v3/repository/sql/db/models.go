@@ -352,6 +352,14 @@ type Setting struct {
 	Value string
 }
 
+type TagActivity struct {
+	Tag          string
+	Subject      string
+	Kind         string
+	Observations int64
+	LastSeen     int64
+}
+
 type TagAlias struct {
 	TagA           string
 	TagB           string

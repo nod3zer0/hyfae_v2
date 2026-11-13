@@ -43,11 +43,11 @@ func (r *sqlP2PRepo) PutBlock(ctx context.Context, block repository.P2PBlock) er
 		pinned = 1
 	}
 	return r.q.UpsertP2PBlock(ctx, db.UpsertP2PBlockParams{
-		Cid:       block.CID,
+		Cid:        block.CID,
 		Sha256Hash: block.SHA256,
-		DataPath:  block.DataPath,
-		SizeBytes: block.Size,
-		Pinned:    pinned,
+		DataPath:   block.DataPath,
+		SizeBytes:  block.Size,
+		Pinned:     pinned,
 	})
 }
 

@@ -10,7 +10,7 @@ erDiagram
     %% when this file and the schema disagree, the same way pkg/v3/API.md is
     %% gated against the module registry.
     %%
-    %% 62 tables, 5 enforced foreign keys, 22 soft references.
+    %% 63 tables, 5 enforced foreign keys, 22 soft references.
     %%
     %% Schema: pkg/v3/repository/sql/schema.sql, opened by pkg/v3/repository/sql.
     %% This is the only database the engine has now. It was one of two until
@@ -765,6 +765,26 @@ erDiagram
         string kind
         int requested_at
         int satisfied_at
+    }
+    %% Durable topic-activity atlas (network-resilience ticket 02): which relays -- and, for the
+    %% people-discovery follow-up, which peers -- each tag is observed on, with raw observation
+    %% counts and a last-seen stamp. One table for both subject namespaces, discriminated by kind,
+    %% because they are one mechanism (observed evidence, decayed by pruning) read by two consumers
+    %% (relay routing at boot, people discovery later). Rows are upserted: observations increment,
+    %% last_seen refreshes. Retention is by age (TagActivityRetention, 30 days), a size bound like
+    %% every other evidence table.
+    %%
+    %% The durable topic-activity atlas (network-resilience ticket 02): which relays - and, for the
+    %% people-discovery follow-up, which peers - each tag is observed on, with raw observation
+    %% counts and a last-seen stamp. The view flushes deltas in on the healer's minute and seeds
+    %% its map back at boot, so a restart does not forget where a topic lives.
+
+    TagActivity {
+        string tag PK
+        string subject PK "relay ID (kind=relay) or peer pubkey (kind=peer)"
+        string kind PK "'relay' | 'peer'"
+        int observations
+        int last_seen
     }
 
     %% === P2P swarm ===

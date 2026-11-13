@@ -110,7 +110,7 @@ func TestContributions_PruneKeepsTheBoundaryRow(t *testing.T) {
 	rows := []repository.ContributionEntry{
 		{Peer: "alice", NoteIDs: `["n1"]`, Weight: 1, ServedAt: 499}, // one below the cutoff: gone
 		{Peer: "carol", NoteIDs: `["n2"]`, Weight: 1, ServedAt: 500}, // exactly at: stays
-		{Peer: "bob", NoteIDs: `["n3"]`, Weight: 1, ServedAt: 501}, // fresh: stays
+		{Peer: "bob", NoteIDs: `["n3"]`, Weight: 1, ServedAt: 501},   // fresh: stays
 	}
 	for _, e := range rows {
 		if err := store.Contributions().RecordContribution(ctx, e); err != nil {

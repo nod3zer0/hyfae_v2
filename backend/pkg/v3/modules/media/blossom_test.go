@@ -8,7 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
+	"nod3zer0/hyfae-v2/backend/pkg/blobfile"
 	"sync/atomic"
 	"testing"
 
@@ -39,7 +39,7 @@ func getStored(t *testing.T, u *user, resp media.PutResponse) string {
 	if get.Path == "" {
 		t.Fatal("get returned no path for the stored blob")
 	}
-	b, err := os.ReadFile(get.Path)
+	b, err := blobfile.ReadFile(get.Path)
 	if err != nil {
 		t.Fatalf("read stored blob: %v", err)
 	}

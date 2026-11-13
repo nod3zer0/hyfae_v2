@@ -315,6 +315,7 @@ _None._
 | `cid` | `string` |
 | `sha256` | `string` |
 | `size` | `int64` |
+| `url` | `string` |
 
 ### media.stats
 

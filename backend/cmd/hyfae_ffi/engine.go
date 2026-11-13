@@ -296,7 +296,7 @@ func InitEngine(configJSON string) error {
 	// store it bridges is live) sees it.
 	netNotes = network.NewNoteStore(0)
 
-	publisher := newNetworkPublisher(id.Signer.Pubkey())
+	publisher := newNetworkPublisher(id.Signer.Pubkey(), s)
 
 	// Historical fetch: gaps detected over the merged repo+cache source,
 	// requests published through the delivery queue, as this node's identity.
@@ -1973,7 +1973,7 @@ type trustGatingSpec struct {
 // see its own implementation), so the error check below is a defensive
 // no-op today, kept so a future Start that can genuinely fail doesn't
 // silently pass unnoticed here.
-func newNetworkPublisher(self string) network.EnginePublisher {
+func newNetworkPublisher(self string, store repository.Store) network.EnginePublisher {
 	view := network.NewNetworkView()
 	view.SetTransportUsable(network.TransportWSS, true)
 
@@ -1993,6 +1993,17 @@ func newNetworkPublisher(self string) network.EnginePublisher {
 	// before netStateHost's op can be reached, which is the same instant the
 	// engine map is built.
 	netState = network.NewNetState(view, conn)
+
+	// The durable tag-activity atlas (network-resilience ticket 02): a
+	// client that previously found a tag on relays A, B and C must not
+	// forget that evidence at restart. Seed happens here, at view
+	// creation, before the first plan read; the flush rides the
+	// healer's one-minute tick (wired at its construction below). A
+	// store without the atlas keeps the pre-ticket in-memory-only
+	// behavior.
+	if atlas := tagActivityAtlas(store); atlas != nil {
+		view.SeedTagActivity(context.Background(), atlas)
+	}
 
 	// The single outbound publish path with retry (DeliveryQueue's own
 	// contract) that the rendezvous module's wantlist.broadcast sends
@@ -2387,6 +2398,13 @@ func startRelayRobustness(self string, store repository.Store,
 	// like the backfill's requests: unsigned, the WSS publish path
 	// refuses them and the heal never reaches a peer (finding RL-S 8).
 	healer.Signer = signer
+	// The durable tag-activity flush rides the healer's one-minute tick
+	// (network-resilience ticket 02): one flush cadence, one place a
+	// crash can lose evidence — the minute the store's restart window
+	// is not, which is the ticket's own bounded-lossiness decision.
+	if atlas := tagActivityAtlas(store); atlas != nil {
+		healer.SetTagActivityAtlas(atlas)
+	}
 	// Read-subscription rebalancing (relays-as-trackers ticket 20, fixing
 	// ticket 11): wired through a func adapter, not netSub directly,
 	// because netSub is set by startBackfill's own dial goroutine on a

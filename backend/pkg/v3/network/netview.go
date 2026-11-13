@@ -1,6 +1,8 @@
 package network
 
 import (
+	"context"
+	"log"
 	"sort"
 	"sync"
 	"time"
@@ -43,6 +45,15 @@ type NetworkView struct {
 	// tagActivity maps a topic tag to per-relay observation counts, so we can
 	// route a tag's traffic to the relays where it is most active.
 	tagActivity map[string]map[string]int
+
+	// tagActivityDeltas accumulates observations since the last durable
+	// flush (network-resilience ticket 02): the ingest path stays
+	// in-memory-only (an SQL write per tag per note would put the hot
+	// path on disk), and a background flusher — the healer's one-minute
+	// tick — drains these into the tag_activity table. Seeding at boot
+	// reads the same table back, which is what makes a restart remember
+	// where a topic lives. Keyed like tagActivity.
+	tagActivityDeltas map[string]map[string]int
 
 	// discovered maps a topic tag to the relay set adopted from trusted
 	// peers' kind:30002 signals (ticket 10) — distinct from tagActivity's
@@ -169,19 +180,20 @@ type RelayHealth struct {
 // NewNetworkView creates an empty view.
 func NewNetworkView() *NetworkView {
 	return &NetworkView{
-		relayLists:      make(map[string][]Relay),
-		liveness:        make(map[string]RelayHealth),
-		transports:      make(map[Transport]bool),
-		registry:        make(map[string]Relay),
-		tagActivity:     make(map[string]map[string]int),
-		discovered:      make(map[string][]Relay),
-		peerCongestion:  make(map[string][]congestionEntry),
-		pinned:          make(map[string]Relay),
-		userDisabled:    make(map[string]bool),
-		publishTargets:  make(map[string]publishTarget),
-		identityTargets: make(map[string]map[int]publishTarget),
-		emission:        NewEmissionLimiter(nil),
-		trustedFriends:  make(map[string]struct{}),
+		relayLists:        make(map[string][]Relay),
+		liveness:          make(map[string]RelayHealth),
+		transports:        make(map[Transport]bool),
+		registry:          make(map[string]Relay),
+		tagActivity:       make(map[string]map[string]int),
+		tagActivityDeltas: make(map[string]map[string]int),
+		discovered:        make(map[string][]Relay),
+		peerCongestion:    make(map[string][]congestionEntry),
+		pinned:            make(map[string]Relay),
+		userDisabled:      make(map[string]bool),
+		publishTargets:    make(map[string]publishTarget),
+		identityTargets:   make(map[string]map[int]publishTarget),
+		emission:          NewEmissionLimiter(nil),
+		trustedFriends:    make(map[string]struct{}),
 	}
 }
 
@@ -654,6 +666,81 @@ func (v *NetworkView) RecordTagActivity(tag, relayID string) {
 		v.tagActivity[tag] = byRelay
 	}
 	byRelay[relayID]++
+	// Ticket 02's write-behind: the durable atlas's delta, drained by
+	// the healer's flush.
+	if byDelta := v.tagActivityDeltas[tag]; byDelta != nil {
+		byDelta[relayID]++
+	} else {
+		v.tagActivityDeltas[tag] = map[string]int{relayID: 1}
+	}
+}
+
+// SeedTagActivity loads the durable atlas into the in-memory map
+// (network-resilience ticket 02): the boot half of restart persistence.
+// Called once by the composition root before the first plan reads.
+// Existing in-memory counts win where both exist — fresh observation
+// is strictly better evidence than a row.
+func (v *NetworkView) SeedTagActivity(ctx context.Context, atlas TagActivityAtlas) {
+	if atlas == nil {
+		return
+	}
+	rows, err := atlas.ListTagActivity(ctx, TagActivityKindRelay)
+	if err != nil {
+		log.Printf("network: tag activity seed: %v\n", err)
+		return
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	for _, row := range rows {
+		byRelay := v.tagActivity[row.Tag]
+		if byRelay == nil {
+			byRelay = make(map[string]int)
+			v.tagActivity[row.Tag] = byRelay
+		}
+		if byRelay[row.Subject] == 0 {
+			byRelay[row.Subject] = row.Observations
+		}
+	}
+}
+
+// FlushTagActivity drains the accumulated deltas into the durable
+// atlas and prunes rows past the retention horizon (ticket 02). The
+// healer's one-minute tick calls this; a flush failure logs and keeps
+// the deltas — the next tick retries them, so observation evidence is
+// lossy only when the process dies inside a minute.
+func (v *NetworkView) FlushTagActivity(ctx context.Context, atlas TagActivityAtlas, now time.Time) {
+	if atlas == nil {
+		return
+	}
+	v.mu.Lock()
+	deltas := v.tagActivityDeltas
+	v.tagActivityDeltas = make(map[string]map[string]int)
+	v.mu.Unlock()
+
+	nowUnix := now.Unix()
+	for tag, byRelay := range deltas {
+		for relayID, count := range byRelay {
+			entry := TagActivityEntry{
+				Tag: tag, Subject: relayID, Kind: TagActivityKindRelay,
+				Observations: count, LastSeen: nowUnix,
+			}
+			if err := atlas.RecordTagActivity(ctx, entry); err != nil {
+				log.Printf("network: tag activity flush %s/%s: %v\n", tag, relayID, err)
+				// Keep the delta for the next flush rather than
+				// dropping the evidence on a transient store error.
+				v.mu.Lock()
+				if existing := v.tagActivityDeltas[tag]; existing != nil {
+					existing[relayID] += count
+				} else {
+					v.tagActivityDeltas[tag] = map[string]int{relayID: count}
+				}
+				v.mu.Unlock()
+			}
+		}
+	}
+	if err := atlas.PruneTagActivity(ctx, nowUnix-int64(TagActivityRetention.Seconds())); err != nil {
+		log.Printf("network: tag activity prune: %v\n", err)
+	}
 }
 
 // RelaysByTagActivity returns up to max relays where tag is most active, most

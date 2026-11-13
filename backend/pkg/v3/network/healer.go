@@ -1,6 +1,7 @@
 package network
 
 import (
+	"context"
 	"log"
 	"sync"
 	"time"
@@ -87,6 +88,12 @@ type Healer struct {
 	canaryMu sync.Mutex
 	canary   canary
 
+	// atlas is the durable tag-activity mirror (network-resilience
+	// ticket 02): nil keeps the healer off it entirely, otherwise every
+	// tick drains the view's observation deltas into the store — the
+	// one-minute cadence is the flush cadence, which is what bounds how
+	// much evidence a crash inside the tick window can lose.
+	atlas    TagActivityAtlas
 	tick     <-chan time.Time
 	ticker   *time.Ticker // the handle behind tick, so Stop can release it
 	done     chan struct{}
@@ -121,6 +128,13 @@ func (h *Healer) Start() error {
 	return nil
 }
 
+// SetTagActivityAtlas installs the durable tag-activity mirror
+// (network-resilience ticket 02). Composition-time, one author for the
+// flush cadence — the same seam pattern as the healer's other setters.
+func (h *Healer) SetTagActivityAtlas(atlas TagActivityAtlas) {
+	h.atlas = atlas
+}
+
 // Loop probes relay health on every tick until Stop.
 func (h *Healer) Loop() {
 	defer close(h.loopDone)
@@ -130,6 +144,16 @@ func (h *Healer) Loop() {
 			return
 		case <-h.tick:
 			h.heal()
+			// Ticket 02's flush rides the same minute: the view's
+			// observation deltas drain into the durable atlas here,
+			// after the health pass, so a store failure inside heal
+			// cannot skip it and vice versa. A flush failure logs and
+			// keeps the deltas for the next tick.
+			if h.atlas != nil {
+				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+				h.view.FlushTagActivity(ctx, h.atlas, time.Now())
+				cancel()
+			}
 		}
 	}
 }

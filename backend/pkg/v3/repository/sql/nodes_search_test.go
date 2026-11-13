@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
-	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
 )
 
 func timeUnix(sec int64) time.Time { return time.Unix(sec, 0) }

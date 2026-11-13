@@ -54,6 +54,7 @@ type SQLStore struct {
 	contribs       *sqlContributionRepo
 	requestHistory *sqlRequestHistoryRepo
 	p2p            *sqlP2PRepo
+	tagActivity    *sqlTagActivityRepo
 }
 
 // NewStore opens (or creates) the SQLite database at dsn and applies the
@@ -418,6 +419,7 @@ func newStore(pool *sql.DB, q *db.Queries) *SQLStore {
 	s.contribs = &sqlContributionRepo{q: q}
 	s.requestHistory = &sqlRequestHistoryRepo{q: q}
 	s.p2p = &sqlP2PRepo{q: q}
+	s.tagActivity = &sqlTagActivityRepo{q: q}
 	return s
 }
 
@@ -501,6 +503,10 @@ var _ repository.RequestHistoryStore = (*SQLStore)(nil)
 
 // P2P returns the libp2p swarm plane's storage (v2-retirement ticket 03).
 func (s *SQLStore) P2P() repository.P2PRepository { return s.p2p }
+
+// TagActivity returns the durable topic-activity atlas
+// (network-resilience ticket 02).
+func (s *SQLStore) TagActivity() repository.TagActivityRepository { return s.tagActivity }
 
 // WithTx runs fn inside a single SQLite transaction.
 // All repository calls inside fn share the same *sql.Tx via a new db.Queries
