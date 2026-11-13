@@ -65,7 +65,12 @@ testbuild: engines
 # workflow file is the owner's open call (flagged, not guessed, in the
 # ticket); the checks below are the agreed content either way.
 ci:
-	cd backend && go build ./... && go vet ./... && go test ./...
+	# -tags sqlite_fts5: the repository store requires the FTS5 module,
+	# which modernc's pure-Go driver builds only under that build tag —
+	# the very flag the store's own failure message points at. -p 1:
+	# the sqlite suites share temp-state and race under parallel package
+	# execution.
+	cd backend && go build ./... && go vet ./... && go test -tags sqlite_fts5 -p 1 ./...
 	# Browser-tier gates: the js build constraints must keep compiling
 	# (vet catches dead code the linker would drop), and the packages
 	# whose js twins ARE the browser contract run under the wasm

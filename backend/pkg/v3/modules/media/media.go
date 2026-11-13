@@ -1,12 +1,15 @@
 // Package media is the media plane (ticket 21): the transfer half of
 // media that the post module's imeta tagging deliberately left out.
 // Every attachment is resolvable through a fixed priority of
-// interchangeable sources — local store first, then Bitswap peers, the
-// author's hinted mirror, and other Blossom servers — and every fetch
-// is sha256-verified against the imeta tag, so wrong bytes are a fetch
-// failure, never a silent bad render. Every consumer is by default
-// also a seeder: a fetched blob enters this node's store and is
-// re-servable, within the device's policy caps.
+// interchangeable sources — local store first, then relay-signaled
+// WebRTC peers, then the native Bitswap swarm, then the author's
+// hinted mirror and other Blossom servers (media-webrtc ticket 07's
+// order — the browser tier is the same ladder minus the Bitswap rung
+// it cannot have) — and every fetch is sha256-verified against the
+// imeta tag, so wrong bytes are a fetch failure, never a silent bad
+// render. Every consumer is by default also a seeder: a fetched blob
+// enters this node's store and is re-servable, within the device's
+// policy caps.
 //
 // This module is deliberately not a CID resolver bolted onto the feed:
 // it owns one content-addressed store with one pin flag and one

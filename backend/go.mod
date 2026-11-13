@@ -2,6 +2,9 @@ module nod3zer0/hyfae-v2/backend
 
 go 1.26.0
 
+// Licensed under GNU AGPL v3.0 (zadání); the canonical text is the
+// repo-root LICENSE file. go.mod has no license directive in this
+// toolchain — the module comment is the marker instead.
 require (
 	github.com/btcsuite/btcd/btcutil v1.1.5
 	github.com/danmestas/go-sqlite3-opfs v0.2.0

@@ -2312,6 +2312,7 @@ func startBackfill(self social.Contact, store repository.Store, signer network.S
 		defer lifecycleMu.Unlock()
 		if netConn != connRef {
 			_ = sub.Stop() // superseded or shut down while we dialed
+			_ = ful.Stop() // and the fulfiller it would have owned
 			return
 		}
 		netSub, netFul = sub, ful
@@ -2520,6 +2521,13 @@ func shutdownLocked() {
 	if netSub != nil {
 		netSub.Stop()
 		netSub = nil
+	}
+	// The fulfiller the October review flagged as "written, nil'd, never
+	// stopped": it owns jitter goroutines answering other peers'
+	// want-lists, so shutdown stops it the same instant the subscriber
+	// it rides is stopped.
+	if netFul != nil {
+		_ = netFul.Stop()
 	}
 	netFul = nil
 	// The media signaling leg tears with the other subscriptions: it
