@@ -1166,6 +1166,15 @@
     "description": "Label above the tag picker shown when the off-topic reason is selected."
   },
   "moderationCustomValueHint": "Custom value (optional, open vocabulary)",
+  "settingsCwBlurTitle": "Which warnings blur for you",
+  "@settingsCwBlurTitle": {"description": "Settings tile: the viewer's per-category content-warning blur selection (the CW rework)."},
+  "settingsCwBlurSubtitle": "{count, plural, zero{All warnings blur} one{{count} category unblurred} other{{count} categories unblurred}}",
+  "settingsCwBlurLoading": "Loading warning settings…",
+  "@settingsCwBlurLoading": {"description": "Loading state of the cw blur-selection tile."},
+  "@settingsCwBlurSubtitle": {
+    "description": "How many cw categories the viewer has un-blurred; zero means every warning blurs (the default).",
+    "placeholders": {"count": {"type": "int"}}
+  },
   "@moderationCustomValueHint": {
     "description": "Hint of the custom label-value field in the report sheet."
   },

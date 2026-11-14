@@ -329,6 +329,8 @@ abstract final class BackendEndpoints {
 
   static const String moderationVote = 'vote';
   static const String moderationGetEffects = 'getEffects';
+  static const String moderationCwSettingsGet = 'cwSettings.get';
+  static const String moderationCwSettingsSet = 'cwSettings.set';
   static const String moderationSetEffects = 'setEffects';
 
   // ── moderation, block-and-report ticket 01 (person mute) ────────────────
@@ -601,6 +603,8 @@ abstract final class BackendEndpoints {
       moderationVote,
       moderationGetEffects,
       moderationSetEffects,
+      moderationCwSettingsGet,
+      moderationCwSettingsSet,
       moderationMute,
       moderationUnmute,
       moderationMutes,

@@ -35,6 +35,7 @@ class SettingsScreen extends StatelessWidget {
         children: <Widget>[
           const _HiddenContentLogTile(),
           _ModerationEffectsTile(),
+          _CwBlurTile(),
           // Ticket 01 localized only this section, to prove the machinery
           // end to end (ARB → delegate → widget → rebuild on change); ticket
           // 02's sweep converted the rest. The leftover-literal guard test
@@ -551,6 +552,101 @@ class _HiddenContentLogTile extends StatelessWidget {
           settings: const RouteSettings(name: 'hidden-content-log'),
           builder: (_) => const HiddenContentLogScreen(),
         ),
+      ),
+    );
+  }
+}
+
+/// The viewer's CW blur selection (the CW rework's second half): which
+/// content-warning categories blur for THIS reader. Reads
+/// moderation.cwSettings.get on open, writes the full selection on
+/// every toggle. The starter set is offered as chips; the honest
+/// default (nothing unblurred — every warning blurs) is the pre-rework
+/// behavior, so an unreadable setting never silently undefends.
+class _CwBlurTile extends ConsumerStatefulWidget {
+  const _CwBlurTile();
+
+  @override
+  ConsumerState<_CwBlurTile> createState() => _CwBlurTileState();
+}
+
+class _CwBlurTileState extends ConsumerState<_CwBlurTile> {
+  static const List<String> _starterCategories = <String>[
+    'violence',
+    'gore',
+    'sexual',
+  ];
+
+  Set<String> _unblurred = <String>{};
+  bool _loaded = false;
+  bool _writing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final Map<String, Object?> payload = await EngineHelper.sendQuery(
+        engine: ref.read(engineProvider),
+        module: BackendEndpoints.moderationModule,
+        operation: BackendEndpoints.moderationCwSettingsGet,
+      );
+      _unblurred = (payload['unblurred'] as List<Object?>? ?? <Object?>[])
+          .map((Object? e) => e?.toString() ?? '')
+          .where((String e) => e.isNotEmpty)
+          .toSet();
+      setState(() => _loaded = true);
+    } on Exception {
+      // Unreadable selection reads as the default: every category
+      // blurs — the same fail-open direction the backend chose.
+      setState(() => _loaded = true);
+    }
+  }
+
+  Future<void> _toggle(String category) async {
+    if (_writing) return;
+    setState(() {
+      if (_unblurred.contains(category)) {
+        _unblurred.remove(category);
+      } else {
+        _unblurred.add(category);
+      }
+      _writing = true;
+    });
+    try {
+      await EngineHelper.sendCommand(
+        engine: ref.read(engineProvider),
+        module: BackendEndpoints.moderationModule,
+        operation: BackendEndpoints.moderationCwSettingsSet,
+        payload: <String, Object?>{'unblurred': _unblurred.toList()},
+      );
+    } finally {
+      setState(() => _writing = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    return ListTile(
+      leading: const Icon(Icons.blur_on, color: HyfaeColors.accent),
+      title: Text(l10n.settingsCwBlurTitle),
+      subtitle: _loaded
+          ? Text(l10n.settingsCwBlurSubtitle(_unblurred.length))
+          : Text(l10n.settingsCwBlurLoading),
+      trailing: Wrap(
+        spacing: 4,
+        children: <Widget>[
+          for (final String category in _starterCategories)
+            FilterChip(
+              label: Text(category),
+              selected: _unblurred.contains(category),
+              onSelected: _writing ? null : (_) => _toggle(category),
+            ),
+        ],
       ),
     );
   }

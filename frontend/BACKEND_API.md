@@ -386,6 +386,32 @@ _None._
 | `label` | `repository.PersonLabel` |
 | `published` | `bool` |
 
+### moderation.cwSettings.get
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `unblurred` | `[]string` |
+
+### moderation.cwSettings.set
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `unblurred` | `[]string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `unblurred` | `[]string` |
+
 ### moderation.declareCompromised
 
 **Request**

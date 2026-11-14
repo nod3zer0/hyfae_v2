@@ -250,7 +250,7 @@ func effectFor(value string) string {
 		return EffectDetach
 	case value == "spam", value == "nsfw":
 		return EffectHide
-	case strings.HasPrefix(value, "cw-"):
+	case strings.HasPrefix(value, cwPrefix):
 		return EffectBlur
 	default:
 		return EffectBadge
@@ -581,6 +581,10 @@ func (m *Moderation) Operations() []module.Operation {
 		module.Op("vote", m.handleVote),
 		module.Op("getEffects", m.handleGetEffects),
 		module.Op("setEffects", m.handleSetEffects),
+		// The viewer's cw blur selection (cw.go): which content-warning
+		// categories blur for THIS reader.
+		module.Op("cwSettings.get", m.handleGetCw),
+		module.Op("cwSettings.set", m.handleSetCw),
 		module.Op("mute", m.handleMute),
 		module.Op("unmute", m.handleUnmute),
 		module.Op("mutes", m.handleMutes),
@@ -1563,6 +1567,13 @@ func (m *Moderation) FeedEffects(ctx context.Context, postID string) (hidden, bl
 	if err != nil {
 		return false, false, detached
 	}
+	// The viewer's cw blur selection (moderation.cw settings): read once
+	// per post, consulted only on the blur arm — the one effect the
+	// viewer was always meant to tune (hide and detach are the
+	// community's verdicts about reach; blur is the reader's own
+	// sensitivity choice, the owner's "which CW should be blurred for
+	// you").
+	unblurred := m.cwUnblurred(ctx)
 	for key, row := range tallies {
 		if !appliesTally(row) {
 			continue
@@ -1571,7 +1582,9 @@ func (m *Moderation) FeedEffects(ctx context.Context, postID string) (hidden, bl
 		case EffectHide:
 			hidden = true
 		case EffectBlur:
-			blurred = true
+			if cwBlursFor(unblurred, key[1]) {
+				blurred = true
+			}
 		case EffectDetach:
 			if tag, ok := OffTopicTag(key[1]); ok {
 				detached[tag] = true
