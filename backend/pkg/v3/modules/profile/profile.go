@@ -58,8 +58,8 @@ type Profile struct {
 	// ingest path skipping the event write, never the metadata write
 	// -- the profile this node renders must not depend on the
 	// network-answer half existing.
-	notes  repository.NoteRepository
-	signer identity.Signer
+	notes   repository.NoteRepository
+	signer  identity.Signer
 	publish messaging.Publisher
 	self    string
 	// now is the clock every timestamped write stamps from, the same
@@ -88,6 +88,11 @@ type Profile struct {
 	// panicking or slow hook is the host's own problem the same way a
 	// panicking store Save would be.
 	selfProfileCache func(name, avatarURL string)
+	// notify is the host's notification sink (ADR 0024): the live
+	// profile-updated patch the frontend's shared author-profile cache
+	// consumes. Nil in a store-less test shape — the notification is
+	// presentation, never load-bearing for the module's own reads.
+	notify module.Notifier
 }
 
 var (
@@ -135,6 +140,7 @@ func (p *Profile) Provision(ctx module.Context) error {
 	}
 	p.signer = ctx.Identity
 	p.publish = ctx.Publish
+	p.notify = ctx.Notify
 	p.now = ctx.Now
 	p.self = ""
 	if ctx.Identity != nil {
@@ -477,9 +483,27 @@ func (p *Profile) ingestEvent(ctx module.Context, evt *nostr.Event) error {
 // timestamp is the event's created_at, the same guard input the
 // subscription path uses.
 func (p *Profile) ingestNote(ctx context.Context, n network.Note) error {
-	_, err := p.ingest(ctx, n.Author.Node.Pubkey, n.Content, n.Timestamp.Unix())
+	written, err := p.ingest(ctx, n.Author.Node.Pubkey, n.Content, n.Timestamp.Unix())
 	if err != nil {
 		return err
+	}
+	// The live patch (identity-presentation ticket 02): a kind-0 that
+	// actually wrote a row notifies, and the frontend's shared
+	// author-profile cache patches every visible surface in place —
+	// the "no reopen to see the name" rule. The notification carries
+	// the ingested name/avatar so the reader never re-queries.
+	if written && p.notify != nil {
+		if node, gerr := p.nodes.Get(ctx, n.Author.Node.Pubkey); gerr == nil {
+			_ = p.notify.Notify(ctx, module.Notification{
+				Type: "profile.updated",
+				For:  p.self,
+				Payload: struct {
+					Pubkey    string `json:"pubkey"`
+					Name      string `json:"name"`
+					AvatarURL string `json:"avatarUrl"`
+				}{Pubkey: node.Pubkey, Name: node.Name, AvatarURL: node.AvatarURL},
+			})
+		}
 	}
 	// The servable event: persisted only when the metadata row was
 	// actually written (ingest returning true), so a note row never

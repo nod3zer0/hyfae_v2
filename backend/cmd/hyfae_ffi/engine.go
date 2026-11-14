@@ -882,16 +882,34 @@ type sinkNotifier struct {
 	store       repository.NotificationRepository
 }
 
+// liveOnlyNotifications are the notification types that forward to
+// the app's live event stream but never persist into the notification
+// center: presentation events (cache patches, view refreshes), not
+// alerts about something that happened to you. The identity gate's
+// profile.updated patch (identity-presentation ticket 02) is the
+// founding member — a kind-0 landing is a row refresh, not a bell
+// ring, and a demo-seeded world would fill the center with every
+// profile it ever ingested.
+var liveOnlyNotifications = map[string]bool{
+	"profile.profile.updated": true,
+}
+
 func (s sinkNotifier) Notify(ctx context.Context, n module.Notification) error {
 	if n.For != s.localPubkey {
 		return nil
 	}
+	liveOnly := liveOnlyNotifications[n.Module+"."+n.Type]
 	inner, err := json.Marshal(n.Payload)
 	if err != nil {
 		return err
 	}
 	fresh := true
-	if s.store != nil {
+	if liveOnly {
+		// Presentation events skip the store entirely: forwarded live
+		// (the cache patch is the payload's whole job), never listed,
+		// never counted, never deduped — they are not alerts.
+		fresh = true
+	} else if s.store != nil {
 		// Content-derived id: module + type + the payload bytes mean the
 		// same notification computed twice (a note re-ingested over a
 		// second relay after a restart) stores one row, not two — the

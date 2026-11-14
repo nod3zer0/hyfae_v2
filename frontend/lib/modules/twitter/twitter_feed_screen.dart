@@ -7,6 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../shared/engine_provider.dart';
 import '../../shared/models/post.dart';
+import '../../shared/models/profile.dart';
+import '../../shared/utils/npub.dart' as npub;
 import '../../shared/providers/blocked_tags_provider.dart';
 import '../../shared/providers/pinned_tags_provider.dart';
 import '../../shared/providers/tag_counts_provider.dart';
@@ -51,6 +53,7 @@ import 'widgets/tag_subscriptions_sheet.dart';
 import 'widgets/tag_alias_sheet.dart';
 import 'wiki_teaser_provider.dart';
 import 'widgets/twitter_post_card.dart';
+import '../../../shared/providers/author_profiles_provider.dart';
 import 'widgets/tag_people_header.dart';
 import 'widgets/wiki_article_teaser_card.dart';
 
@@ -222,6 +225,78 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
     super.dispose();
   }
 
+  // The identity gate's fetch-attempt memory: pubkeys whose fetch was
+  // already kicked this session. One attempt per author — a failed
+  // fetch defers the slot (nameless render only in the rare
+  // nothing-named fallthrough), never a retry loop per rebuild.
+  final Set<String> _identityFetched = <String>{};
+
+  /// The identity gate (identity-presentation tickets 01+02). Returns
+  /// the gated post list and whether the page is waiting on identity:
+  ///
+  /// - authors whose profile the shared cache holds: their rows pass;
+  /// - authors it does not hold: one bounded fetch is kicked (deduped
+  ///   by [_identityFetched]); while any is outstanding the page is
+  ///   "loading identity" and the caller shows the loading state —
+  ///   the loading screen the owner chose over an npub wall;
+  /// - once settled: named rows pass, nameless rows defer; if NO row
+  ///   resolved to a name the whole list passes (content beats
+  ///   emptiness — the rare offline cold start).
+  ///
+  /// Watching the version provider happens in build() above (the
+  /// watch that re-runs this on every profile patch); this method is
+  /// pure over the cache's current state plus the fetch side effect.
+  ({List<Post> posts, bool loading}) _identityGate(List<Post> posts) {
+    final cache = ref.read(authorProfilesProvider);
+    // Seed from what the payloads already carry (ticket 02's warm
+    // start): the backend stamps author names it knows onto the wire
+    // notes, so a page's known authors never pay a fetch round-trip.
+    // seed() itself no-ops on already-held entries, so the version
+    // tick only fires when something actually new landed.
+    cache.seed(<String, Profile>{
+      // The serializer's nickname falls back to a shortened key —
+      // that is the npub wall the gate exists to prevent, never a
+      // name. Only a payload that carried a real Name seeds.
+      for (final Post post in posts)
+        if (post.author.pubkey.isNotEmpty &&
+            post.author.nickname != null &&
+            post.author.nickname != npub.shortPubkey(post.author.pubkey))
+          post.author.pubkey: post.author,
+    });
+    final unknown = <String>{};
+    for (final Post post in posts) {
+      final String pk = post.author.pubkey;
+      if (pk.isEmpty || cache.has(pk) || _identityFetched.contains(pk)) {
+        continue;
+      }
+      unknown.add(pk);
+    }
+    if (unknown.isNotEmpty) {
+      _identityFetched.addAll(unknown);
+      unawaited(
+        cache
+            .ensureFetched(unknown)
+            .timeout(const Duration(seconds: 2))
+            .catchError((Object _) {}),
+      );
+    }
+    // Loading = a fetch is actually in flight. A FAILED fetch has
+    // settled: the author is nameless (deferred, or the rare
+    // fallthrough), never eternally "loading" — isFetching is the
+    // between-start-and-settle window, not "no profile held".
+    final bool fetching = _identityFetched.any(cache.isFetching);
+    if (fetching) {
+      return (posts: posts, loading: true);
+    }
+    final List<Post> named = posts
+        .where((Post post) => cache.of(post.author.pubkey).hasName)
+        .toList(growable: false);
+    if (named.isNotEmpty) {
+      return (posts: named, loading: false);
+    }
+    return (posts: posts, loading: false);
+  }
+
   // ~300ms viewport-idle debounce (per pkg/rendezvous/wantlist.go's own trigger
   // guidance) before issuing a backfill want, so fast scrolling doesn't hammer the
   // network with a want per scroll tick.
@@ -328,11 +403,26 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
     // preference passes everything (the filter never engages
     // unbidden); an unspecified lang passes (no language is claimed).
     final List<String> understood = ref.watch(understoodLanguagesProvider);
+    // The identity cache's version tick (identity-presentation ticket
+    // 02): every profile patch re-runs the gate, so deferred rows
+    // appear the moment their name lands — the "no reopen" rule.
+    ref.watch(authorProfilesVersionProvider);
     final List<Post> readablePosts = filterByUnderstoodLanguages(
       feedState.posts,
       understood,
     );
-    final bool loading = feedState.loading && feedState.posts.isEmpty;
+    // The identity gate (identity-presentation ticket 01): a name is
+    // the entry ticket to a feed slot. Authors whose kind-0 this node
+    // has not fetched get one bounded fetch attempt; while any is in
+    // flight the page shows the loading state (never an npub wall);
+    // when they settle, named authors' rows show and nameless ones
+    // defer. If NOTHING resolved to a name (the rare fallthrough:
+    // offline cold start), the full page renders — content beats
+    // emptiness.
+    final gate = _identityGate(readablePosts);
+    final List<Post> gatedPosts = gate.posts;
+    final bool loading =
+        (feedState.loading && feedState.posts.isEmpty) || gate.loading;
     // No readable posts IS the empty state, wiki teasers or not. The
     // teasers are content riding above the list, never a substitute for
     // the state that explains the screen and carries the cold-start
@@ -343,7 +433,7 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
     // no door anywhere (the screenshot pass photographed it). The empty
     // copy names posts ("No posts yet"), so it stays true beside a
     // wiki card.
-    final bool empty = !loading && readablePosts.isEmpty;
+    final bool empty = !loading && gatedPosts.isEmpty;
 
     // The tag feed is COMPOSED by the backend now (main-functions
     // ticket 04): the dials ride post.feed's rank params as
@@ -363,7 +453,7 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
     // O(n^2) sibling scan) and not in each feed provider (the same
     // pass would be copy-pasted four times; this is the single place
     // every slice's posts already flow through).
-    final List<Post> rankedPosts = groupEditions(readablePosts);
+    final List<Post> rankedPosts = groupEditions(gatedPosts);
 
     // Feed tailoring: the synthetic layer — activity cards for
     // not-yet-followed active tags, and at most one tuning prompt —

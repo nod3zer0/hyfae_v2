@@ -1,9 +1,14 @@
+import 'dart:typed_data' show Uint8List;
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../../shared/engine_provider.dart';
 import '../../shared/models/profile.dart';
+import '../../shared/providers/media_provider.dart';
 import '../../shared/widgets/avatar_widget.dart';
 import '../../src/core/identity/identity_provider.dart';
 import 'profile_service.dart';
@@ -25,7 +30,9 @@ class _ProfileEditorScreenState extends ConsumerState<ProfileEditorScreen> {
   late final TextEditingController _avatarController;
   bool _loading = true;
   bool _saving = false;
+  bool _uploadingAvatar = false;
   String? _error;
+  late final ImagePicker _picker = ImagePicker();
 
   @override
   void initState() {
@@ -62,12 +69,67 @@ class _ProfileEditorScreenState extends ConsumerState<ProfileEditorScreen> {
         // dependOnInheritedWidget assertion — the editor crashed on
         // open until this moved behind the mounted guard.
         final AppLocalizations l10n = AppLocalizations.of(context);
-        setState(
-            () => _error = l10n.profileEditorLoadFailed(e.toString()));
+        setState(() => _error = l10n.profileEditorLoadFailed(e.toString()));
       }
     } finally {
       if (mounted) {
         setState(() => _loading = false);
+      }
+    }
+  }
+
+  /// Picks one image for the avatar and uploads it through the media
+  /// plane (identity-presentation ticket 03): the same tier split the
+  /// composer uses — bytes on the browser (the picker's blob: path is
+  /// unreadable otherwise), a path on native. The returned mirror URL
+  /// fills the avatar field; a failed upload leaves the old value and
+  /// says so — the editor never saves a picture that is not held.
+  Future<void> _pickAvatar() async {
+    if (_uploadingAvatar) return;
+    final XFile? photo = await _picker.pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 1024,
+      maxHeight: 1024,
+      imageQuality: 85,
+    );
+    if (photo == null) return;
+    setState(() => _uploadingAvatar = true);
+    try {
+      final plane = ref.read(mediaPlaneProvider);
+      final attachment = kIsWeb
+          ? await plane.putBytes(
+              Uint8List.fromList(await photo.readAsBytes()),
+              mimeType: photo.mimeType,
+            )
+          : await plane.put(photo.path, mimeType: photo.mimeType);
+      if (!mounted) return;
+      final String url = attachment.url ?? '';
+      if (url.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              AppLocalizations.of(context).profileEditorAvatarUploadNoUrl,
+            ),
+          ),
+        );
+        return;
+      }
+      setState(() => _avatarController.text = url);
+    } on Exception catch (err) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              AppLocalizations.of(
+                context,
+              ).profileEditorAvatarUploadFailed(err.toString()),
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _uploadingAvatar = false);
       }
     }
   }
@@ -89,9 +151,9 @@ class _ProfileEditorScreenState extends ConsumerState<ProfileEditorScreen> {
       // Same rule as _loadCurrent: the l10n read sits behind the
       // mounted guard, never before the awaits.
       final AppLocalizations l10n = AppLocalizations.of(context);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l10n.profileEditorSaved)),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(l10n.profileEditorSaved)));
       Navigator.of(context).pop();
     } catch (e) {
       if (mounted) {
@@ -116,20 +178,53 @@ class _ProfileEditorScreenState extends ConsumerState<ProfileEditorScreen> {
               padding: const EdgeInsets.all(16),
               children: <Widget>[
                 Center(
-                  child: AvatarWidget(
-                    url: _avatarController.text.trim().isEmpty
-                        ? null
-                        : _avatarController.text.trim(),
-                    radius: 40,
-                    // The editor's live preview: what the user typed, or — while
-                    // the box is empty — the same "no identity here" glyph the
-                    // profile screen shows an identity that has no name, so the
-                    // preview and the screen it previews agree. It used to draw
-                    // a literal `?` in the circle: a punctuation mark standing
-                    // where the answer will go. Radius 40 is the hero ring,
-                    // which is also what the header now draws — the preview was
-                    // previously a thinner ring than its own subject.
-                    name: _nameController.text.trim(),
+                  // The avatar picker (identity-presentation ticket 03):
+                  // tap the ring (or the badge) to pick one image — it
+                  // uploads through the media plane (the composer's own
+                  // tier split) and the returned mirror URL becomes the
+                  // avatar value save writes into the kind-0.
+                  child: Stack(
+                    children: <Widget>[
+                      AvatarWidget(
+                        url: _avatarController.text.trim().isEmpty
+                            ? null
+                            : _avatarController.text.trim(),
+                        radius: 40,
+                        // The editor's live preview: what the user typed, or
+                        // — while the box is empty — the same "no identity
+                        // here" glyph the profile screen shows an identity
+                        // that has no name, so the preview and the screen it
+                        // previews agree. It used to draw a literal `?` in
+                        // the circle: a punctuation mark standing where the
+                        // answer will go. Radius 40 is the hero ring, which
+                        // is also what the header now draws — the preview
+                        // was previously a thinner ring than its own
+                        // subject.
+                        name: _nameController.text.trim(),
+                      ),
+                      Positioned(
+                        right: 0,
+                        bottom: 0,
+                        child: _uploadingAvatar
+                            ? const SizedBox(
+                                width: 28,
+                                height: 28,
+                                child: Padding(
+                                  padding: EdgeInsets.all(4),
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                ),
+                              )
+                            : IconButton.filledTonal(
+                                iconSize: 18,
+                                constraints: const BoxConstraints(),
+                                padding: const EdgeInsets.all(6),
+                                onPressed: _pickAvatar,
+                                icon: const Icon(Icons.photo_camera),
+                              ),
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 24),
@@ -161,7 +256,9 @@ class _ProfileEditorScreenState extends ConsumerState<ProfileEditorScreen> {
                   const SizedBox(height: 16),
                   Text(
                     _error!,
-                    style: TextStyle(color: Theme.of(context).colorScheme.error),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
                   ),
                 ],
                 const SizedBox(height: 24),

@@ -9,6 +9,7 @@ import '../../../shared/l10n/locale_provider.dart';
 import '../../../shared/l10n/relative_time.dart';
 import '../../../shared/models/post.dart';
 import '../../../shared/models/profile.dart';
+import '../../../shared/providers/author_profiles_provider.dart';
 import '../../../shared/providers/post_editions_provider.dart';
 import '../../../shared/utils/npub.dart' as npub;
 import '../../../shared/providers/media_labels_provider.dart';
@@ -461,15 +462,9 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                       widget.onTapAuthor!(widget.post.author);
                     }
                   },
-                  child: AvatarWidget(
-                    url: widget.post.author.avatarUrl,
-                    radius: 14,
-                    // No name held → the person glyph. The row used to draw the
-                    // first two CHARACTERS of the nickname ("Marta Vosahlova" →
-                    // "MA": a truncation, not initials) and `?? 'AN'` for an
-                    // author with no kind-0 — placeholder letters with no word
-                    // behind them, in the app's most repeated element.
-                    name: widget.post.author.nickname,
+                  child: _LiveAuthorAvatar(
+                    post: widget.post,
+                    onTapAuthor: widget.onTapAuthor,
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -485,10 +480,7 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        Text(
-                          widget.post.author.nickname ?? 'anon',
-                          style: HyfaeText.heading.copyWith(height: 1.2),
-                        ),
+                        _LiveAuthorName(post: widget.post),
                         // The shared, localized timestamp seam - not
                         // `DateTimeUtils.timeAgo`, which hardcoded
                         // `290d ago` in English whatever the UI language
@@ -1479,22 +1471,21 @@ class _TrustedLabelBadge extends ConsumerWidget {
         style: HyfaeText.label.copyWith(color: fg, fontSize: 10),
       ),
     );
-    final bool canReview = ref.watch(postLabelsProvider(postId)).maybeWhen(
-      data: (PostLabelsView view) => view
-          .carriersFor(label)
-          .any((PostLabelView row) => row.voteEligible),
-      orElse: () => false,
-    );
+    final bool canReview = ref
+        .watch(postLabelsProvider(postId))
+        .maybeWhen(
+          data: (PostLabelsView view) => view
+              .carriersFor(label)
+              .any((PostLabelView row) => row.voteEligible),
+          orElse: () => false,
+        );
     if (!canReview) return badge;
     return Tooltip(
       message: AppLocalizations.of(context).postFlagReview,
       child: InkWell(
         borderRadius: BorderRadius.circular(HyfaeTokens.radiusFull),
-        onTap: () => ModerationVoteSheet.show(
-          context,
-          postId: postId,
-          label: label,
-        ),
+        onTap: () =>
+            ModerationVoteSheet.show(context, postId: postId, label: label),
         child: badge,
       ),
     );
@@ -2111,6 +2102,55 @@ class _EditionChip extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The card's avatar, patched live from the shared author-profile
+/// cache (identity-presentation ticket 02): when a kind-0 lands after
+/// the page rendered, the avatar updates in place — no reopen, no
+/// refetch. The cache's value wins when fetched; the post's embedded
+/// profile (the serializer's nodes-table copy) is the warm fallback.
+class _LiveAuthorAvatar extends ConsumerWidget {
+  const _LiveAuthorAvatar({required this.post, this.onTapAuthor});
+
+  final Post post;
+  final void Function(Profile author)? onTapAuthor;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AuthorProfile profile = ref.watch(
+      authorProfileProvider(post.author.pubkey),
+    );
+    return AvatarWidget(
+      url: profile.avatarUrl ?? post.author.avatarUrl,
+      radius: 14,
+      // No name held → the person glyph. The row used to draw the
+      // first two CHARACTERS of the nickname ("Marta Vosahlova" →
+      // "MA": a truncation, not initials) and `?? 'AN'` for an
+      // author with no kind-0 — placeholder letters with no word
+      // behind them, in the app's most repeated element.
+      name: profile.name ?? post.author.nickname,
+    );
+  }
+}
+
+/// The card's author name, the same live-patch rule as the avatar: the
+/// cache's fetched name wins, the embedded copy is the fallback, and a
+/// profile.updated event re-renders this row alone.
+class _LiveAuthorName extends ConsumerWidget {
+  const _LiveAuthorName({required this.post});
+
+  final Post post;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AuthorProfile profile = ref.watch(
+      authorProfileProvider(post.author.pubkey),
+    );
+    return Text(
+      profile.name ?? post.author.nickname ?? 'anon',
+      style: HyfaeText.heading.copyWith(height: 1.2),
     );
   }
 }

@@ -1166,6 +1166,10 @@
     "description": "Label above the tag picker shown when the off-topic reason is selected."
   },
   "moderationCustomValueHint": "Custom value (optional, open vocabulary)",
+  "profileEditorAvatarUploadNoUrl": "Upload returned no mirror URL — picture not set",
+  "@profileEditorAvatarUploadNoUrl": {"description": "Avatar picker uploaded bytes but no mirror URL came back (no Blossom server configured)."},
+  "profileEditorAvatarUploadFailed": "Avatar upload failed: {error}",
+  "@profileEditorAvatarUploadFailed": {"description": "Avatar pick/upload failed; the old avatar stays.", "placeholders": {"error": {"type": "String"}}},
   "settingsCwBlurTitle": "Which warnings blur for you",
   "@settingsCwBlurTitle": {"description": "Settings tile: the viewer's per-category content-warning blur selection (the CW rework)."},
   "settingsCwBlurSubtitle": "{count, plural, zero{All warnings blur} one{{count} category unblurred} other{{count} categories unblurred}}",

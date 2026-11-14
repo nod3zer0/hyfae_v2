@@ -101,6 +101,13 @@ func (s storeNotifier) Notify(ctx context.Context, n module.Notification) error 
 	if n.For != s.pubkey {
 		return nil
 	}
+	// Presentation events never persist (the FFI root's
+	// liveOnlyNotifications rule, the identity gate's profile.updated
+	// patch the founding member): a kind-0 landing is a cache patch,
+	// not a bell ring.
+	if n.Module+"."+n.Type == "profile.profile.updated" {
+		return nil
+	}
 	inner, err := json.Marshal(n.Payload)
 	if err != nil {
 		return err
