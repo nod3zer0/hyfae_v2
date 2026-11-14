@@ -32,3 +32,39 @@ request I don't see it in network requests — seems like an issue."
 Pending wording: "Asking the network…" with the notification center's
 fetching section as the receipt. Genuine empty: "Nobody I can reach
 holds older posts yet" — never silence.
+
+## Answer (2026-11-14)
+
+The path is sound end-to-end; the observation is an architecture
+artifact, not a dropped request:
+
+1. **Frontend leg verified**: `load_more_profile_test.dart` pins the
+   exact sequence — button → consent "Yes" → one `post.feed` with
+   `askNetwork: true` and `authors: [viewed-author]`, and the
+   "Asking for older posts" state renders. The tag feed's
+   scroll-triggered path (`_maybeTriggerBackfill` →
+   `WantlistBroadcaster.tagRange` → `wantlist.broadcast`) fires the
+   same chain on near-bottom scroll, receipted by the notification
+   center's fetching section.
+2. **Backend leg verified**: `post.feed{askNetwork}` →
+   `RequestShelfHistory` (shelf_history.go) → `emitWant` (signed,
+   DeliveryQueue) + `paginate` (relay Layer-1 queries) + the
+   ShelfContentWait watcher. Every leg has standing tests.
+3. **Why "network requests" looked empty**: the `post.feed` ask is an
+   **in-process FFI call** (the engine is linked into the app — no
+   HTTP/WSS request is created for it), and the engine's subsequent
+   relay traffic rides the **already-open WebSocket connections**.
+   Browser devtools' Network list shows only new connections; the
+   want-list publish and relay pagination appear as *frames* on the
+   existing WS entries, invisible unless the WS connection is
+   inspected directly. The request fired; it was never invisible to
+   the network, only to the tab being watched.
+
+**Genuine gap found while verifying** (folded into subscriptions-ui,
+not this ticket): the main tag feed has no explicit load-older
+affordance — only the scroll-trigger + the notification center
+receipt. The profile shelf's button + wording are the model.
+
+**Verdict**: no fix required on this ticket's own legs; the pending
+wording ("Asking the network…" / "Nobody I can reach holds older
+posts yet") already shipped with the profile shelf controls. Closed.
