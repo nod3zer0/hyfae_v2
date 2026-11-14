@@ -1048,6 +1048,12 @@ type RatingRepository interface {
 	// rated is simply absent from the map — the caller treats a missing
 	// key as "no ratings yet", not as a zero-valued post.
 	SummaryForPosts(ctx context.Context, postIDs []string) (map[string]RatingSummary, error)
+	// RatingsForPost returns the per-rater quality rows behind the
+	// crowd summary — the inputs the viewer-specific
+	// confidence-weighted projection folds in Go (subjective-logic
+	// ticket 15). The post author's pubkey rides each row so the
+	// fold can exclude self-ratings without a second lookup.
+	RatingsForPost(ctx context.Context, postID string) ([]QualityRating, error)
 	// ListByRater returns rater's own rating history, newest first
 	// (lvp-finishing ticket 03): the reputation tab's and WoT history
 	// screen's data source. person filters to one ratee; empty means all.
@@ -1262,6 +1268,19 @@ type RatingSummary struct {
 	NumRaters    int     `json:"numRaters"`
 	AvgQuality   float64 `json:"avgQuality"`
 	AvgAgreement float64 `json:"avgAgreement"`
+}
+
+// QualityRating is one rater's direct quality judgment on one post:
+// the raw input the viewer-specific confidence-weighted projection
+// (subjective-logic ticket 15) weights by the viewer's WoT confidence
+// in that rater. Agreement rides along because the same row fetch
+// serves stance-aware pool composition.
+type QualityRating struct {
+	PostID string `json:"postId"`
+	RaterPubkey string `json:"raterPubkey"`
+	AuthorPubkey string `json:"authorPubkey"`
+	Quality float64 `json:"quality"`
+	Agreement float64 `json:"agreement"`
 }
 
 // Repost is one reposter's NIP-18 kind:6 repost of one post. One row per

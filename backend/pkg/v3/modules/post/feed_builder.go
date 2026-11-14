@@ -85,7 +85,15 @@ type builderNote struct {
 	rated   bool
 	quality float64
 	agree   float64
-	inGraph bool
+	// weighted is the viewer-specific confidence-weighted projection
+	// (subjective-logic ticket 15): when the viewer has an engine,
+	// `quality` above IS this projection's P — the crowd mean moved
+	// to crowdQuality for the engagement surface — and weighted says
+	// whether any qualified evidence backed it. With no engine the
+	// pre-ticket crowd behavior stands (quality = crowd mean).
+	weighted     bool
+	crowdQuality float64
+	inGraph      bool
 	// trust is the viewer's trust in the post's author under the feed's
 	// tag set (ADR 0033), resolved once here so the sorts never
 	// re-query the engine. Neutral 0.5 for an author absent from the
@@ -279,7 +287,37 @@ func (p *Post) buildFeed(ctx context.Context, notes []network.Note, req FeedRank
 		if sum, ok := summaries[n.ID]; ok && sum.NumRaters > 0 {
 			b.rated = true
 			b.quality = sum.AvgQuality
+			b.crowdQuality = sum.AvgQuality
 			b.agree = sum.AvgAgreement
+		}
+		// Subjective-logic ticket 15: with a viewer engine, the blend's
+		// quality term becomes the confidence-weighted projection of
+		// the rater rows this viewer's WoT can vouch for — self-ratings
+		// excluded, unknown raters unqualified, honest neutral 0.5 when
+		// no qualified evidence exists. The crowd mean stays on
+		// crowdQuality for the engagement surface; the order tells the
+		// truth about evidence, the chip still tells the crowd's.
+		// Without an engine there is no viewer projection at all and
+		// the pre-ticket crowd behavior stands, named here.
+		if engine != nil && p.ratings != nil && b.rated {
+			if rows, err := p.ratings.RatingsForPost(ctx, n.ID); err == nil {
+				proj := projectQuality(rows, engine, tagSet, n.Author.Node.Pubkey)
+				// Zero qualified raters (the viewer's graph knows
+				// nobody who judged this post) keeps the crowd's whole
+				// behavior — quality, floor, pool — the ticket's own
+				// "keep posts in existing benefit-of-the-doubt/
+				// backfill" rule: a crowd-0.1 post the viewer cannot
+				// personally vouch for is not rescued to neutral by
+				// the viewer's ignorance of its raters. The projection
+				// orders the moment ANY rater is qualified; thin
+				// qualified evidence never falls back to the crowd
+				// mean ("do not silently fall back whenever trusted
+				// coverage weak").
+				if proj.Qualified {
+					b.quality = proj.P
+					b.weighted = true
+				}
+			}
 		}
 		// The viewer's own rating of THIS post (ADR 0033): a point
 		// read per window post, the SummaryForPosts loop precedent —

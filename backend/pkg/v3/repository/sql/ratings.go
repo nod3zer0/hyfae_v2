@@ -108,6 +108,24 @@ func (r *sqlRatingRepo) QualityHistoryForAuthorTag(ctx context.Context, rater, a
 // scale of a single local user's feed (the only consumer), looping is
 // simpler than building a dynamic IN-clause per call — and every query
 // inside the loop is a COUNT/AVG against the same indexed post_id.
+// RatingsForPost returns the per-rater rows behind the crowd summary
+// (subjective-logic ticket 15): the fold happens in Go because the
+// viewer's WoT confidence per rater is not a quantity SQL can see.
+func (r *sqlRatingRepo) RatingsForPost(ctx context.Context, postID string) ([]repository.QualityRating, error) {
+	rows, err := r.q.ListRatingsByPost(ctx, postID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]repository.QualityRating, len(rows))
+	for i, row := range rows {
+		out[i] = repository.QualityRating{
+			PostID: postID, RaterPubkey: row.RaterPubkey,
+			AuthorPubkey: row.AuthorPubkey, Quality: row.Quality,
+		}
+	}
+	return out, nil
+}
+
 func (r *sqlRatingRepo) SummaryForPosts(ctx context.Context, postIDs []string) (map[string]repository.RatingSummary, error) {
 	out := make(map[string]repository.RatingSummary, len(postIDs))
 	for _, id := range postIDs {

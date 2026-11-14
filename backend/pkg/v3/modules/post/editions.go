@@ -11,6 +11,7 @@ import (
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 )
 
 // EditionFetchTimeout bounds the on-demand network pass behind
@@ -57,6 +58,13 @@ type EditionSummary struct {
 	NumRaters    int     `json:"numRaters"`
 	AvgQuality   float64 `json:"avgQuality"`
 	AvgAgreement float64 `json:"avgAgreement"`
+	// WeightedQuality / WeightedRaters are the viewer-specific
+	// confidence-weighted projection (subjective-logic ticket 15),
+	// the same pair the engagement surface carries: crowd mean and
+	// viewer projection are two named answers. Absent when no trust
+	// store is configured.
+	WeightedQuality *float64 `json:"weightedQuality,omitempty"`
+	WeightedRaters  *int     `json:"weightedRaters,omitempty"`
 }
 
 // EditionsResponse lists the group, oldest first, so the caller does
@@ -139,6 +147,15 @@ func (p *Post) handleEditions(ctx context.Context, req EditionsRequest) (Edition
 			return EditionsResponse{}, fmt.Errorf("post: load group rating summaries: %w", err)
 		}
 	}
+	// Subjective-logic ticket 15: one engine per group read, the
+	// engagement batch's own shape — a failed rehydrate degrades the
+	// weighted fields to absent, never the group listing itself.
+	var engine *wot.WoTEngine
+	if p.wotStore != nil {
+		if rehydrated, rerr := wot.Rehydrate(ctx, p.wotStore); rerr == nil {
+			engine = rehydrated
+		}
+	}
 
 	out := make([]EditionSummary, 0, len(notes))
 	for _, n := range notes {
@@ -157,6 +174,20 @@ func (p *Post) handleEditions(ctx context.Context, req EditionsRequest) (Edition
 			summary.NumRaters = s.NumRaters
 			summary.AvgQuality = s.AvgQuality
 			summary.AvgAgreement = s.AvgAgreement
+			// Subjective-logic ticket 15: the viewer's projection
+			// beside the crowd mean, the engagement walk's own shape —
+			// the post's own tags are the topic, one engine per group
+			// read.
+			if engine != nil && p.ratings != nil {
+				if rows, err := p.ratings.RatingsForPost(ctx, n.ID); err == nil {
+					if proj := projectQuality(rows, engine, n.Tags, n.Author.Node.Pubkey); proj.Qualified {
+						weighted := proj.P
+						raters := proj.Raters
+						summary.WeightedQuality = &weighted
+						summary.WeightedRaters = &raters
+					}
+				}
+			}
 		}
 		out = append(out, summary)
 	}
@@ -197,8 +228,8 @@ func (p *Post) fetchEditionSiblings(ctx context.Context, group []network.Note) i
 			// of never asking is never finding a stranger's
 			// translation, which is the entire point of the ticket.
 			FallbackToBootstrap: true,
-			RelayHints:           hints,
-			Limit:                maxEditionFetch,
+			RelayHints:          hints,
+			Limit:               maxEditionFetch,
 		})
 		if err != nil {
 			continue // one member's failed fan-in never fails the op

@@ -303,7 +303,10 @@ func TestPost_ResurfacingReservesAtMostTwoSlots(t *testing.T) {
 		seedPost(t, alice, fmt.Sprintf("fresh-%d", i), bob.pubkey(), base+int64(i), "hotblend")
 	}
 	reportRead(t, alice, "a-lot", "b-some", "c-few")
-	for _, c := range []struct{ id, root string; n int }{
+	for _, c := range []struct {
+		id, root string
+		n        int
+	}{
 		{"a1", "a-lot", 4}, {"a2", "a-lot", 5}, {"a3", "a-lot", 6}, {"a4", "a-lot", 7},
 		{"b1", "b-some", 4}, {"b2", "b-some", 5}, {"b3", "b-some", 6},
 		{"c1", "c-few", 4}, {"c2", "c-few", 5},

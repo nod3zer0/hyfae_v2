@@ -49,6 +49,12 @@ func createAtTime(t *testing.T, u *user, content string, at int64, tags ...strin
 // rateFor saves a rating straight into the store (the feed-builder
 // tests need controlled quality/agreement values, not the rating
 // module's semantic layers).
+// rateFor seeds one rating by a rater the viewer vouches for overall
+// (subjective-logic ticket 15's consequence for these tests: quality
+// ordering now flows through the viewer's confidence in the raters, so
+// a test that pins quality ranks must rate through someone the
+// viewer's WoT knows — the overall-opinion edge qualifies the rater
+// under every tag set, exactly raterConfidence's fallback).
 func rateFor(t *testing.T, u *user, postID, rater string, quality, agreement float64) {
 	t.Helper()
 	if err := u.store.Ratings().Save(context.Background(), repository.Rating{
@@ -56,6 +62,14 @@ func rateFor(t *testing.T, u *user, postID, rater string, quality, agreement flo
 		Quality: quality, Agreement: agreement, CreatedAt: 100,
 	}); err != nil {
 		t.Fatalf("save rating: %v", err)
+	}
+	// Lean 1.0 with mass 18 is a full-trust, high-certainty edge: the
+	// rater's confidence c = 1-u lands near 0.9, so the ratings below
+	// carry real evidence mass rather than the thin u-dominated opinion
+	// OverrideMass (4.0) would leave.
+	if err := u.store.WoT().SaveSelfRating(context.Background(), "", rater,
+		wot.FromLean(1.0, 18.0), time.Now()); err != nil {
+		t.Fatalf("seed rater trust: %v", err)
 	}
 }
 
@@ -147,18 +161,29 @@ func TestPost_FeedBuilderTagWeightsReorderWithinPools(t *testing.T) {
 	alice := newUser(t, net)
 
 	// Rated pair: the LOWER-quality post carries the cared-about tag.
-	// Without weights the 0.9 wins; with {"fav": 1.0} the 0.8 + boost
-	// (0.8 + 0.25 = 1.05 > 0.9) rides above it. Explicit timestamps —
-	// nostr's second granularity makes same-second creation order
-	// undefined, and the BoD pair below keys on which post is newer.
-	// All four posts are alice's own (createAtTime delivers straight
-	// to the author's engine, and the local author is always
-	// in-graph, so the unrated pair lands in the BoD pool).
+	// Without weights the higher projection wins; with {"fav": 1.0} the
+	// small projected gap (0.8 vs 0.9 crowd, both thickly evidenced)
+	// is smaller than the boost and the fav post rides above it.
+	// Explicit timestamps — nostr's second granularity makes
+	// same-second creation order undefined, and the BoD pair below
+	// keys on which post is newer. All four posts are alice's own
+	// (createAtTime delivers straight to the author's engine, and the
+	// local author is always in-graph, so the unrated pair lands in
+	// the BoD pool). Rater count matters now (subjective-logic ticket
+	// 15): the projection's prior compresses quality gaps until
+	// evidence accumulates, so these tests rate through ten trusted
+	// raters — the gap the constants were calibrated for is the
+	// CROWD gap, and thick evidence is what lets the projection
+	// approach it.
 	base := time.Now().Add(-time.Hour).Unix()
 	boring := createAtTime(t, alice, "high quality, not interesting", base, "golang", "other")
-	rateFor(t, alice, boring, "r1", 0.9, 0.0)
+	for i := range 10 {
+		rateFor(t, alice, boring, fmt.Sprintf("r%d", i), 0.9, 0.0)
+	}
 	fav := createAtTime(t, alice, "lower quality, interesting", base+10, "golang", "fav")
-	rateFor(t, alice, fav, "r1", 0.8, 0.0)
+	for i := range 10 {
+		rateFor(t, alice, fav, fmt.Sprintf("r%d", i), 0.8, 0.0)
+	}
 
 	// BoD pair: the OLDER unrated post carries the cared-about tag.
 	// Without weights recency wins; with weights interest-first
@@ -213,9 +238,14 @@ func TestPost_FeedBuilderTagWeightsReorderWithinPools(t *testing.T) {
 	}
 
 	// The bounded-boost guardrail itself: a FULL weight cannot flip a
-	// LARGE quality gap. 0.9 + 0 = 0.9 stays above 0.5 + 0.25 = 0.75.
+	// LARGE quality gap. Ten trusted raters at 0.9 project to ~0.89
+	// (evidence thick enough to approach the crowd's 0.9); the 0.5
+	// quality abstains to exactly 0.5 projection — 0.7·0.39 stays
+	// above 0.7·0.5 + 0.25.
 	gapLow := mustCreateAt(t, alice, "low quality, interesting", "golang", "fav")
-	rateFor(t, alice, gapLow, "r1", 0.5, 0.0)
+	for i := range 10 {
+		rateFor(t, alice, gapLow, fmt.Sprintf("r%d", i), 0.5, 0.0)
+	}
 	alice.handle(t, "feed", post.FeedRequest{
 		Tag: "golang",
 		Rank: &post.FeedRankParams{

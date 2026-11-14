@@ -13,8 +13,8 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine/enginetest"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
-	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/post"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
 )
 
@@ -32,7 +32,7 @@ type recordingDialer struct {
 	conn *recordingConn
 }
 
-func (d *recordingDialer) Transport() network.Transport { return network.TransportWSS }
+func (d *recordingDialer) Transport() network.Transport               { return network.TransportWSS }
 func (d *recordingDialer) Dial(network.Address) (network.Conn, error) { return d.conn, nil }
 
 type recordingConn struct {
@@ -44,9 +44,9 @@ type recordingConn struct {
 	sleep time.Duration
 }
 
-func (c *recordingConn) Endpoint() network.Endpoint       { return network.Endpoint{} }
-func (c *recordingConn) Close() error                      { return nil }
-func (c *recordingConn) Publish(network.Note) error        { return nil }
+func (c *recordingConn) Endpoint() network.Endpoint { return network.Endpoint{} }
+func (c *recordingConn) Close() error               { return nil }
+func (c *recordingConn) Publish(network.Note) error { return nil }
 func (c *recordingConn) Subscribe(network.Filter) (<-chan network.Note, func(), error) {
 	ch := make(chan network.Note)
 	return ch, func() { close(ch) }, nil
@@ -168,7 +168,7 @@ func TestPost_EditionsFetchFindsANeverHeldSibling(t *testing.T) {
 	origEvt := nostr.Event{
 		PubKey: origPub, Kind: 1, Content: "let's go for a beer",
 		CreatedAt: nostr.Timestamp(time.Now().Add(-time.Hour).Unix()),
-		Tags:     nostr.Tags{{"L", "lang"}, {"l", "en", "lang"}},
+		Tags:      nostr.Tags{{"L", "lang"}, {"l", "en", "lang"}},
 	}
 	if err := origEvt.Sign(origPriv); err != nil {
 		t.Fatalf("Sign: %v", err)

@@ -118,3 +118,15 @@ JOIN note_tags nt ON nt.note_id = r.post_id
 WHERE r.rater_pubkey = ? AND r.source = 'compass'
 GROUP BY nt.tag, r.author_pubkey
 ORDER BY nt.tag ASC, r.author_pubkey ASC;
+
+-- name: ListRatingsByPost :many
+-- Per-rater quality rows for one post (subjective-logic ticket 15):
+-- the raw inputs the viewer-specific confidence-weighted projection
+-- folds in Go, because the projection needs the viewer's WoT
+-- confidence per rater, a quantity SQL cannot see. The crowd
+-- aggregates in RatingSummaryForPost stay untouched: crowd mean and
+-- weighted projection are two named answers to two different
+-- questions.
+SELECT rater_pubkey, author_pubkey, quality
+FROM ratings
+WHERE post_id = sqlc.arg('post_id');

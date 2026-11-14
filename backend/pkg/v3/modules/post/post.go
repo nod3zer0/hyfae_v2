@@ -739,6 +739,16 @@ type PostWithEngagement struct {
 	NumRaters    int     `json:"numRaters"`
 	AvgQuality   float64 `json:"avgQuality"`
 	AvgAgreement float64 `json:"avgAgreement"`
+	// WeightedQuality / WeightedRaters are the viewer-specific
+	// confidence-weighted projection (subjective-logic ticket 15):
+	// what the feed's ORDER ranks on, alongside the crowd mean above —
+	// two named answers, never silently interchanged. WeightedQuality
+	// 0.5 with WeightedRaters 0 is the honest "no qualified evidence"
+	// state (unknown raters are unqualified, not distrusted); nil
+	// engine (no trust store) omits both and the crowd mean is the
+	// whole answer, the pre-ticket behavior.
+	WeightedQuality *float64 `json:"weightedQuality,omitempty"`
+	WeightedRaters  *int     `json:"weightedRaters,omitempty"`
 	// AuthorTrust is this node's materialised trust in the post's
 	// author, per tag the post carries — the expertise read the tag
 	// chips render next to each tag and the feed filter's trust axis
@@ -3391,6 +3401,23 @@ func (p *Post) assembleEngagement(
 		eng.NumRaters = s.NumRaters
 		eng.AvgQuality = s.AvgQuality
 		eng.AvgAgreement = s.AvgAgreement
+		// Subjective-logic ticket 15: the viewer's confidence-weighted
+		// projection beside the crowd mean — the order's quality term,
+		// surfaced so the chip's crowd number and the feed's ordering
+		// can never silently disagree. The post's own tags are the
+		// relevant topic here (the engagement walk's convention, not
+		// the feed's queried set); the batch's engine is nil without a
+		// trust store and both fields stay absent.
+		if b.engine != nil && p.ratings != nil {
+			if rows, err := p.ratings.RatingsForPost(ctx, n.ID); err == nil {
+				if proj := projectQuality(rows, b.engine, n.Tags, n.Author.Node.Pubkey); proj.Qualified {
+					weighted := proj.P
+					raters := proj.Raters
+					eng.WeightedQuality = &weighted
+					eng.WeightedRaters = &raters
+				}
+			}
+		}
 	}
 	if b.engine != nil && len(n.Tags) > 0 {
 		pk := n.Author.Node.Pubkey

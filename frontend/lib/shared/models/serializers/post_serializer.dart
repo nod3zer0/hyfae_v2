@@ -122,7 +122,10 @@ class PostSerializer {
       // mirror-bot repost of this post still moves this number.
       likeCount: TypeCasting.asInt(engagement['numRaters']),
       // The badge renders 0-5 stars; avgQuality is 0-1. Unrated is
-      // null (no badge), not a lying zero-star post.
+      // null (no badge), not a lying zero-star post. The viewer's
+      // confidence-weighted projection (subjective-logic ticket 15)
+      // is the ORDER's quality term; the badge shows the crowd mean
+      // it always showed — two named answers, kept distinct here.
       wotScore: TypeCasting.asInt(engagement['numRaters']) == 0
           ? null
           : ((engagement['avgQuality'] as num?)?.toDouble() ?? 0) * 5.0,

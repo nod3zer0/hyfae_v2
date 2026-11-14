@@ -176,6 +176,48 @@ func (q *Queries) HotRatedPosts(ctx context.Context, arg HotRatedPostsParams) ([
 	return items, nil
 }
 
+const listRatingsByPost = `-- name: ListRatingsByPost :many
+SELECT rater_pubkey, author_pubkey, quality
+FROM ratings
+WHERE post_id = ?1
+`
+
+type ListRatingsByPostRow struct {
+	RaterPubkey  string
+	AuthorPubkey string
+	Quality      float64
+}
+
+// Per-rater quality rows for one post (subjective-logic ticket 15):
+// the raw inputs the viewer-specific confidence-weighted projection
+// folds in Go, because the projection needs the viewer's WoT
+// confidence per rater, a quantity SQL cannot see. The crowd
+// aggregates in RatingSummaryForPost stay untouched: crowd mean and
+// weighted projection are two named answers to two different
+// questions.
+func (q *Queries) ListRatingsByPost(ctx context.Context, postID string) ([]ListRatingsByPostRow, error) {
+	rows, err := q.db.QueryContext(ctx, listRatingsByPost, postID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRatingsByPostRow{}
+	for rows.Next() {
+		var i ListRatingsByPostRow
+		if err := rows.Scan(&i.RaterPubkey, &i.AuthorPubkey, &i.Quality); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRatingsByRater = `-- name: ListRatingsByRater :many
 SELECT
     r.post_id,
