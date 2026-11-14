@@ -230,6 +230,12 @@ type feedEffectsProvider interface {
 // feed pass answers the whole page, and moderation answers it with one read.
 type authorQuarantine interface {
 	FeedAuthorsHidden(ctx context.Context, pubkeys []string) map[string]bool
+	// FeedAuthorsFlagBlocked is the person-flag leg (the owner's
+	// "flag that blocks users for people who agree"): persons whose
+	// acting-value person labels (harassment, spam, bot, impersonation)
+	// tallied to the applied tier under THIS viewer's trust. Same
+	// batch, same fail-open, same never-self rule.
+	FeedAuthorsFlagBlocked(ctx context.Context, pubkeys []string) map[string]bool
 }
 
 // mediaTagEffectsProvider is the attachment-label leg of the moderation seam.
@@ -2624,12 +2630,17 @@ func (p *Post) dropFrozenAuthors(ctx context.Context, notes []network.Note) []ne
 		}
 	}
 	frozen := p.authors.FeedAuthorsHidden(ctx, authors)
-	if len(frozen) == 0 {
+	// The person-flag leg rides the same pass (the owner's "flag that
+	// blocks users for people who agree with the flag"): moderation's
+	// trust-weighted person verdict, batched on the same author list —
+	// two reasons to drop an author, one seam, one pass.
+	flagBlocked := p.authors.FeedAuthorsFlagBlocked(ctx, authors)
+	if len(frozen) == 0 && len(flagBlocked) == 0 {
 		return notes
 	}
 	out := notes[:0]
 	for _, n := range notes {
-		if frozen[n.Author.Node.Pubkey] {
+		if frozen[n.Author.Node.Pubkey] || flagBlocked[n.Author.Node.Pubkey] {
 			continue
 		}
 		out = append(out, n)

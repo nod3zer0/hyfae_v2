@@ -1,0 +1,122 @@
+package moderation_test
+
+import (
+	"testing"
+
+	"nod3zer0/hyfae-v2/backend/pkg/v3/engine/enginetest"
+	moderation "nod3zer0/hyfae-v2/backend/pkg/v3/modules/moderation"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/post"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/rating"
+)
+
+// person_block_test.go pins the owner's "flag that blocks users for
+// people who agree with the flag": a strongly trusted flagger's person
+// harassment flag removes the flagged author from the trusting
+// viewer's feed pages; a stranger's identical flag does nothing; a
+// non-acting value stays a badge; the viewer themselves is never
+// blocked.
+
+// blockPage runs one feed-shaped read through the post module so the
+// person-flag leg is exercised exactly where it acts (the author seam
+// the feed pass consults), not just on the moderation method.
+func blockPage(t *testing.T, viewer *user, tag string) []string {
+	t.Helper()
+	var feed post.FeedResponse
+	viewer.handle(t, "post", "feed", post.FeedRequest{Tag: tag}, &feed)
+	ids := make([]string, 0, len(feed.Posts))
+	for _, p := range feed.Posts {
+		ids = append(ids, p.Note.ID)
+	}
+	return ids
+}
+
+func TestPersonFlag_TrustedHarassmentFlagBlocksForTrustingViewer(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net, true, true)
+	bob := newUser(t, net, true, true)
+	carol := newUser(t, net, true, true)
+
+	// Carol posts; bob (whom alice strongly trusts) flags carol as a
+	// harasser — the person-level verdict.
+	var carolPost post.CreateResponse
+	carol.handle(t, "post", "create", post.CreateRequest{Content: "carol's post", Tags: []string{"golang"}}, &carolPost)
+	// Alice's own post stays visible: the flagged leg never removes
+	// the viewer's own content.
+	var alicePost post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "alice's post", Tags: []string{"golang"}}, &alicePost)
+
+	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: bob.pubkey(), Score: 0.9}, nil)
+	bob.handle(t, "moderation", "flagPerson", moderation.FlagPersonRequest{
+		Pubkey: carol.pubkey(), Namespace: "ugc", Value: "harassment", Reason: "pile-on",
+	}, nil)
+
+	ids := blockPage(t, alice, "golang")
+	if len(ids) != 1 || ids[0] != alicePost.Note.ID {
+		t.Fatalf("after a strongly trusted friend's harassment flag, feed = %v, want only alice's own post (carol blocked, alice kept)", ids)
+	}
+}
+
+func TestPersonFlag_StrangerFlagBlocksNobody(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net, true, true)
+	carol := newUser(t, net, true, true)
+
+	var carolPost post.CreateResponse
+	carol.handle(t, "post", "create", post.CreateRequest{Content: "carol's post", Tags: []string{"golang"}}, &carolPost)
+
+	// Dan is a stranger to alice: his identical flag does nothing.
+	dan := newUser(t, net, true, true)
+	dan.handle(t, "moderation", "flagPerson", moderation.FlagPersonRequest{
+		Pubkey: carol.pubkey(), Namespace: "ugc", Value: "harassment", Reason: "i dislike carol",
+	}, nil)
+
+	ids := blockPage(t, alice, "golang")
+	if len(ids) != 1 || ids[0] != carolPost.Note.ID {
+		t.Fatalf("a stranger's flag changed alice's feed: %v, want carol still visible (consensus outside the graph never outranks this node's own reading)", ids)
+	}
+}
+
+func TestPersonFlag_NonActingValueStaysBadge(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net, true, true)
+	bob := newUser(t, net, true, true)
+	carol := newUser(t, net, true, true)
+
+	var carolPost post.CreateResponse
+	carol.handle(t, "post", "create", post.CreateRequest{Content: "carol's post", Tags: []string{"golang"}}, &carolPost)
+
+	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: bob.pubkey(), Score: 0.9}, nil)
+	// "well-sourced" is not in the acting set: whatever the tally, it
+	// stays a badge and never blocks a person.
+	bob.handle(t, "moderation", "flagPerson", moderation.FlagPersonRequest{
+		Pubkey: carol.pubkey(), Namespace: "ugc", Value: "well-sourced", Reason: "no acting effect",
+	}, nil)
+
+	ids := blockPage(t, alice, "golang")
+	if len(ids) != 1 || ids[0] != carolPost.Note.ID {
+		t.Fatalf("a non-acting person-label value blocked a person: %v", ids)
+	}
+}
+
+// TestPersonFlag_ViewersOwnFlagActsOutright: the viewer's own person
+// flag needs no corroboration — their reading of their own feed is
+// the one verdict that never waits for consensus.
+func TestPersonFlag_ViewersOwnFlagActsOutright(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net, true, true)
+	carol := newUser(t, net, true, true)
+
+	var carolPost post.CreateResponse
+	carol.handle(t, "post", "create", post.CreateRequest{Content: "carol's post", Tags: []string{"golang"}}, &carolPost)
+	var alicePost post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "alice's post", Tags: []string{"golang"}}, &alicePost)
+
+	alice.handle(t, "moderation", "flagPerson", moderation.FlagPersonRequest{
+		Pubkey: carol.pubkey(), Namespace: "ugc", Value: "spam", Reason: "obvious bot ring",
+	}, nil)
+
+	ids := blockPage(t, alice, "golang")
+	if len(ids) != 1 || ids[0] != alicePost.Note.ID {
+		t.Fatalf("the viewer's own person flag did not act outright: %v", ids)
+	}
+}
