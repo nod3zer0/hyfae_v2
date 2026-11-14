@@ -38,3 +38,28 @@ cw.go), person flags with the acting set + agree/disagree votes
   "flag bundle" shape?
 - Person-flag inbox ordering: most-trusted-flagger first? Unresolved
   (no agree/disagree vote yet from this viewer) first?
+
+## Settled (grilling 2026-11-14, rounds 1–2)
+
+- **CW picker (01)**: the vocabulary is this node's seen cw-label
+  values (distinct, most-frequent-first, capped 8) with the three
+  starter categories pinned at top — local truth, no global registry.
+  Add-new input normalizes (trim, lowercase, spaces→dashes). On
+  collision with an existing category: **silently auto-select the
+  existing chip** (no "already exists" text — the owner called it
+  redundant); one category never exists twice.
+- **Person-flag inbox (03)**: a **Flags tab in the notification
+  center**. Row: flagger (with viewer's trust), value, standing block
+  state, actions Agree/Disagree (8825 vote) + Mute/Unmute (personal,
+  tally-independent). Order: unresolved-first (no viewer vote yet),
+  then most-trusted flagger. Cap 30 rows. **Vote semantics: one vote
+  per flag, latest wins** — the replaceable-event shape; re-casting
+  flips the evidence, never stacks it; verify the vote ingest honors
+  latest-valid-revision per rater and the row renders its state from
+  it.
+- **Evidence selection (04)**: fan-out, no bundle event. Cap 10
+  selected items. The submit button states the count ("Flag author +
+  4 posts for harassment").
+- **Vocabulary cleanup (02)**: unchanged from the ticket — remove
+  missing-source/outdated/well-sourced/good-faith from the sheet
+  (they remain valid wire values; this is UI grouping).

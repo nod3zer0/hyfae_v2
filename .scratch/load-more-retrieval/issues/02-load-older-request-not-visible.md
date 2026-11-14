@@ -26,3 +26,9 @@ request I don't see it in network requests — seems like an issue."
 - The honest pending state: the button/row says "asking the network"
   while the want is outstanding, and a genuine no-answers state names
   itself rather than silently doing nothing.
+
+## Settled (2026-11-14)
+
+Pending wording: "Asking the network…" with the notification center's
+fetching section as the receipt. Genuine empty: "Nobody I can reach
+holds older posts yet" — never silence.

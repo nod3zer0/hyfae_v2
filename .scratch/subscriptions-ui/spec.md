@@ -46,3 +46,12 @@ Survey the interaction patterns, then grill:
 - Per-subscription activity surfaces: post count since last read?
   People row? Both?
 - How much of the aggregate-tab machinery carries over vs is replaced?
+
+## Settled (2026-11-14)
+
+Research scope: **Boo, Reddit, Twitter/X, Bluesky, Instagram**. The
+deliverable is a written comparison doc (one page per pattern: what it
+does, what we compose from existing assets, what it costs), filed as
+the ticket's research answer — THEN the grill. The
+Home-slice-vs-dedicated-screen question is the grill's first question,
+not the research's.

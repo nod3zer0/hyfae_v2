@@ -43,3 +43,16 @@ is exactly the confusion a new user has:
 - Czech-first or bilingual?
 - Does onboarding interact with the interest picker (the cold-start
   empty state's door) — sequence them how?
+
+## Settled (2026 11-14)
+
+- Format: the **existing first-run page flow rewritten to the three
+  owner topics** (network → posts/compass → tags), one idea per page,
+  skippable, shown once. The compass gets one inline hint the first
+  time it is shown ("this is not a like"), not front-loaded.
+- Sequence: onboarding pages → **interest picker last** (the action
+  the pages just justified).
+- **The name step is part of signup** (the mandatory-name decision,
+  identity-presentation): the onboarding collects the display name
+  before the first post.
+- Czech-first, existing l10n carries English.

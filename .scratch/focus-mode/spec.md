@@ -53,3 +53,11 @@ Owner note, verbatim:
 2. Wiki/community ops answer "unknown module" (the standard error),
    and the frontend hides their entry points.
 3. Without the key, byte-for-byte current behavior.
+
+## Settled (2026-11-14)
+
+How the frontend learns: **registry introspection** — one source of
+truth. The engine exposes its live module registry (a modules.list op
+or the manifest in an init response) and every disabled module's UI
+entry point consults it once at boot; config passthrough would be a
+second copy of the same fact that can drift.
