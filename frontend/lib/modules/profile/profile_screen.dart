@@ -14,6 +14,7 @@ import '../settings/storage_scope_screen.dart';
 import '../trust/rating_source.dart';
 import '../trust/rating_service.dart';
 import 'expertise_provider.dart';
+import '../../shared/models/profile.dart';
 import 'profile_service.dart';
 import '../../shared/utils/npub.dart' as npub;
 import '../wot_history/wot_history_screen.dart';
@@ -319,7 +320,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                       final identity = identityState.value;
                       if (identity == null) {
                         ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: CopyableErrorText(l10n.profileNoLocalIdentity)),
+                          SnackBar(
+                            content: CopyableErrorText(
+                              l10n.profileNoLocalIdentity,
+                            ),
+                          ),
                         );
                         return;
                       }
@@ -333,7 +338,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                       if (targetPubkey == null) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
-                            content: CopyableErrorText(l10n.profileInvalidPubkey),
+                            content: CopyableErrorText(
+                              l10n.profileInvalidPubkey,
+                            ),
                           ),
                         );
                         return;
@@ -341,7 +348,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                       if (targetPubkey == identity['pubkey']) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
-                            content: CopyableErrorText(l10n.profileOwnKeyNotAFollow),
+                            content: CopyableErrorText(
+                              l10n.profileOwnKeyNotAFollow,
+                            ),
                           ),
                         );
                         return;
@@ -686,7 +695,7 @@ class _PostsTab extends ConsumerWidget {
                           // the version where glyph and label cannot disagree,
                           // because they are derived from one value.
                           Expanded(
-                            child: FutureBuilder<({String name, String avatarUrl})>(
+                            child: FutureBuilder<Profile>(
                               future: ProfileService.get(
                                 engine: watchRef.read(engineProvider),
                                 pubkey: follow,
@@ -697,7 +706,8 @@ class _PostsTab extends ConsumerWidget {
                                 // otherwise — the raw hex this row used
                                 // to render read as "some long string"
                                 // (user report).
-                                final String stored = snapshot.data?.name ?? '';
+                                final String stored =
+                                    snapshot.data?.nickname ?? '';
                                 final String label = stored.isNotEmpty
                                     ? stored
                                     : npub.shortPubkey(follow);
@@ -756,9 +766,7 @@ class _PostsTab extends ConsumerWidget {
                                   ScaffoldMessenger.of(context).showSnackBar(
                                     SnackBar(
                                       content: CopyableErrorText(
-                                        l10n.commonUnfollowFailed(
-                                          e.toString(),
-                                        ),
+                                        l10n.commonUnfollowFailed(e.toString()),
                                       ),
                                     ),
                                   );
@@ -923,71 +931,61 @@ class _ProfileIdentityHeader extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final AppLocalizations l10n = AppLocalizations.of(context);
-    return FutureBuilder<({String name, String avatarUrl})>(
+    return FutureBuilder<Profile>(
       future: _load(ref),
-      builder:
-          (
-            BuildContext context,
-            AsyncSnapshot<({String name, String avatarUrl})> snapshot,
-          ) {
-            final String name = snapshot.data?.name ?? '';
-            final String avatarUrl = snapshot.data?.avatarUrl ?? '';
-            final bool loaded =
-                snapshot.connectionState == ConnectionState.done;
-            final String displayName = name.isNotEmpty
-                ? name
-                : (viewingOther
-                      ? npub.shortPubkey(authorPubkey ?? '')
-                      : l10n.profileYou);
-            return Column(
-              children: <Widget>[
-                // The header used to bypass AvatarWidget entirely: a hand-rolled
-                // 72px Container with a 2px accent ring, which made it the only
-                // avatar in the app drawn at hero weight — and the OTHER branch
-                // passed the literal 'U' as its initials, a placeholder letter
-                // shown even though `displayName` two lines below holds a name.
-                // Same widget as everywhere else now; the 2px accent ring is this
-                // radius's own hero rule, so the editor's preview (40) and its
-                // subject (36) finally wear the same ring.
-                //
-                // `name`, not `displayName` — see the rule on the widget: the
-                // fallback in `displayName` is a short npub for another person
-                // and the word "You" for oneself, and neither is a name. A node
-                // keeper who has never published a kind-0 therefore sees the
-                // glyph above the title "You", which is the truth: no name yet.
-                AvatarWidget(
-                  url: avatarUrl.isNotEmpty ? avatarUrl : null,
-                  radius: 36,
-                  name: name,
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  // While the profile loads (and forever, when nothing was
-                  // ever ingested) the old short-key display stands.
-                  loaded ? displayName : (viewingOther ? '…' : l10n.profileYou),
-                  style: const TextStyle(
-                    color: HyfaeColors.text,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  viewingOther
-                      ? l10n.profileExternalNode
-                      : l10n.profileLocalNode,
-                  style: const TextStyle(
-                    color: HyfaeColors.textDim,
-                    fontSize: 13,
-                  ),
-                ),
-              ],
-            );
-          },
+      builder: (BuildContext context, AsyncSnapshot<Profile> snapshot) {
+        final String name = snapshot.data?.nickname ?? '';
+        final String avatarUrl = snapshot.data?.avatarUrl ?? '';
+        final bool loaded = snapshot.connectionState == ConnectionState.done;
+        final String displayName = name.isNotEmpty
+            ? name
+            : (viewingOther
+                  ? npub.shortPubkey(authorPubkey ?? '')
+                  : l10n.profileYou);
+        return Column(
+          children: <Widget>[
+            // The header used to bypass AvatarWidget entirely: a hand-rolled
+            // 72px Container with a 2px accent ring, which made it the only
+            // avatar in the app drawn at hero weight — and the OTHER branch
+            // passed the literal 'U' as its initials, a placeholder letter
+            // shown even though `displayName` two lines below holds a name.
+            // Same widget as everywhere else now; the 2px accent ring is this
+            // radius's own hero rule, so the editor's preview (40) and its
+            // subject (36) finally wear the same ring.
+            //
+            // `name`, not `displayName` — see the rule on the widget: the
+            // fallback in `displayName` is a short npub for another person
+            // and the word "You" for oneself, and neither is a name. A node
+            // keeper who has never published a kind-0 therefore sees the
+            // glyph above the title "You", which is the truth: no name yet.
+            AvatarWidget(
+              url: avatarUrl.isNotEmpty ? avatarUrl : null,
+              radius: 36,
+              name: name,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              // While the profile loads (and forever, when nothing was
+              // ever ingested) the old short-key display stands.
+              loaded ? displayName : (viewingOther ? '…' : l10n.profileYou),
+              style: const TextStyle(
+                color: HyfaeColors.text,
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              viewingOther ? l10n.profileExternalNode : l10n.profileLocalNode,
+              style: const TextStyle(color: HyfaeColors.textDim, fontSize: 13),
+            ),
+          ],
+        );
+      },
     );
   }
 
-  Future<({String name, String avatarUrl})> _load(WidgetRef ref) async {
+  Future<Profile> _load(WidgetRef ref) async {
     final String pubkey = viewingOther
         ? (authorPubkey ?? '')
         : (await ref.read(identityProvider.future))['pubkey'] as String;
@@ -1956,7 +1954,9 @@ class _AuthorActionsSheet extends ConsumerWidget {
                   engine: engine,
                   pubkey: authorPubkey,
                 );
-                if (profile.name.isNotEmpty) nickname = profile.name;
+                if ((profile.nickname ?? '').isNotEmpty) {
+                  nickname = profile.nickname!;
+                }
               } on Exception {
                 // fall back to the short key above
               }

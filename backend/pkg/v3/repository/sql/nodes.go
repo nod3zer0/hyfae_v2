@@ -22,11 +22,13 @@ type sqlNodeRepo struct {
 // success either way, exactly what the ingest path wants.
 func (r *sqlNodeRepo) Save(ctx context.Context, node social.Node) error {
 	return r.q.SaveNode(ctx, db.SaveNodeParams{
-		Pubkey:      node.Pubkey,
-		Description: node.Description,
-		Name:        node.Name,
-		AvatarUrl:   node.AvatarURL,
-		UpdatedAt:   node.UpdatedAt,
+		Pubkey:       node.Pubkey,
+		Description:  node.Description,
+		Name:         node.Name,
+		AvatarUrl:    node.AvatarURL,
+		AvatarCid:    node.AvatarCID,
+		AvatarSha256: node.AvatarSHA256,
+		UpdatedAt:    node.UpdatedAt,
 	})
 }
 
@@ -39,11 +41,13 @@ func (r *sqlNodeRepo) Get(ctx context.Context, pubkey string) (social.Node, erro
 		return social.Node{}, err
 	}
 	return social.Node{
-		Pubkey:      row.Pubkey,
-		Description: row.Description,
-		Name:        row.Name,
-		AvatarURL:   row.AvatarUrl,
-		UpdatedAt:   row.UpdatedAt,
+		Pubkey:       row.Pubkey,
+		Description:  row.Description,
+		Name:         row.Name,
+		AvatarURL:    row.AvatarUrl,
+		AvatarCID:    row.AvatarCid,
+		AvatarSHA256: row.AvatarSha256,
+		UpdatedAt:    row.UpdatedAt,
 	}, nil
 }
 
@@ -59,11 +63,13 @@ func (r *sqlNodeRepo) List(ctx context.Context) ([]social.Node, error) {
 	nodes := make([]social.Node, len(rows))
 	for i, row := range rows {
 		nodes[i] = social.Node{
-			Pubkey:      row.Pubkey,
-			Description: row.Description,
-			Name:        row.Name,
-			AvatarURL:   row.AvatarUrl,
-			UpdatedAt:   row.UpdatedAt,
+			Pubkey:       row.Pubkey,
+			Description:  row.Description,
+			Name:         row.Name,
+			AvatarURL:    row.AvatarUrl,
+			AvatarCID:    row.AvatarCid,
+			AvatarSHA256: row.AvatarSha256,
+			UpdatedAt:    row.UpdatedAt,
 		}
 	}
 	return nodes, nil
@@ -87,11 +93,13 @@ func (r *sqlNodeRepo) Search(ctx context.Context, query string, limit int) ([]so
 	nodes := make([]social.Node, len(rows))
 	for i, row := range rows {
 		nodes[i] = social.Node{
-			Pubkey:      row.Pubkey,
-			Description: row.Description,
-			Name:        row.Name,
-			AvatarURL:   row.AvatarUrl,
-			UpdatedAt:   row.UpdatedAt,
+			Pubkey:       row.Pubkey,
+			Description:  row.Description,
+			Name:         row.Name,
+			AvatarURL:    row.AvatarUrl,
+			AvatarCID:    row.AvatarCid,
+			AvatarSHA256: row.AvatarSha256,
+			UpdatedAt:    row.UpdatedAt,
 		}
 	}
 	return nodes, nil

@@ -14,6 +14,13 @@ type Node struct {
 	Description string
 	Name        string
 	AvatarURL   string
+	// The avatar's P2P identity (identity-presentation ticket 03's
+	// parity fix): the same content-addressed extensions posts carry.
+	// When AvatarURL is empty but AvatarSHA256 is set, the avatar is
+	// resolved through the media plane (local store, P2P, HTTP), the
+	// same ladder post attachments ride.
+	AvatarCID    string
+	AvatarSHA256 string
 	UpdatedAt   int64
 }
 

@@ -28,6 +28,11 @@ class ProfileEditorScreen extends ConsumerStatefulWidget {
 class _ProfileEditorScreenState extends ConsumerState<ProfileEditorScreen> {
   late final TextEditingController _nameController;
   late final TextEditingController _avatarController;
+  // The avatar's P2P identity (ticket 03's parity fix): cid/sha256
+  // always, the Blossom mirror URL only when a server took the
+  // upload. The URL controller stays only as profile.set's channel.
+  String? _avatarCid;
+  String? _avatarSha256;
   bool _loading = true;
   bool _saving = false;
   bool _uploadingAvatar = false;
@@ -59,8 +64,10 @@ class _ProfileEditorScreenState extends ConsumerState<ProfileEditorScreen> {
       if (!mounted) {
         return;
       }
-      _nameController.text = profile.name;
-      _avatarController.text = profile.avatarUrl;
+      _nameController.text = profile.nickname ?? '';
+      _avatarController.text = profile.avatarUrl ?? '';
+      _avatarCid = profile.avatarCid;
+      _avatarSha256 = profile.avatarSha256;
     } catch (e) {
       if (mounted) {
         // l10n is read here, NOT before the awaits: this method runs
@@ -103,18 +110,16 @@ class _ProfileEditorScreenState extends ConsumerState<ProfileEditorScreen> {
             )
           : await plane.put(photo.path, mimeType: photo.mimeType);
       if (!mounted) return;
-      final String url = attachment.url ?? '';
-      if (url.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              AppLocalizations.of(context).profileEditorAvatarUploadNoUrl,
-            ),
-          ),
-        );
-        return;
-      }
-      setState(() => _avatarController.text = url);
+      // The same way posts ride (the owner's rule): the identity is
+      // the attachment — cid/sha256 always, the Blossom mirror URL
+      // only when a server took the upload. A missing URL is not a
+      // failure: the avatar is P2P-resolvable and the kind-0 carries
+      // the extensions.
+      setState(() {
+        _avatarController.text = attachment.url ?? '';
+        _avatarCid = attachment.cid;
+        _avatarSha256 = attachment.sha256;
+      });
     } on Exception catch (err) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -144,6 +149,8 @@ class _ProfileEditorScreenState extends ConsumerState<ProfileEditorScreen> {
         engine: ref.read(engineProvider),
         name: _nameController.text.trim(),
         avatarUrl: _avatarController.text.trim(),
+        avatarCid: _avatarCid,
+        avatarSha256: _avatarSha256,
       );
       if (!mounted) {
         return;
@@ -189,6 +196,8 @@ class _ProfileEditorScreenState extends ConsumerState<ProfileEditorScreen> {
                         url: _avatarController.text.trim().isEmpty
                             ? null
                             : _avatarController.text.trim(),
+                        avatarSha256: _avatarSha256,
+                        avatarCid: _avatarCid,
                         radius: 40,
                         // The editor's live preview: what the user typed, or
                         // — while the box is empty — the same "no identity
@@ -237,16 +246,10 @@ class _ProfileEditorScreenState extends ConsumerState<ProfileEditorScreen> {
                   ),
                   onChanged: (_) => setState(() {}),
                 ),
-                const SizedBox(height: 16),
-                TextField(
-                  controller: _avatarController,
-                  decoration: InputDecoration(
-                    labelText: l10n.profileEditorAvatarLabel,
-                    hintText: l10n.profileEditorAvatarUrlHint,
-                    border: const OutlineInputBorder(),
-                  ),
-                  onChanged: (_) => setState(() {}),
-                ),
+                // The avatar URL field is deliberately gone (the
+                // owner: confusing) — the camera badge on the ring is
+                // the one door, and it carries the full attachment
+                // identity (P2P + the Blossom mirror when configured).
                 const SizedBox(height: 8),
                 Text(
                   l10n.profileEditorKind0Note,
@@ -287,12 +290,16 @@ Future<Profile?> ownProfile(Ref ref) async {
     engine: ref.read(engineProvider),
     pubkey: identity['pubkey'] as String,
   );
-  if (profile.name.isEmpty && profile.avatarUrl.isEmpty) {
+  final String name = profile.nickname ?? '';
+  final String url = profile.avatarUrl ?? '';
+  if (name.isEmpty && url.isEmpty && (profile.avatarSha256 ?? '').isEmpty) {
     return null;
   }
   return Profile(
     pubkey: identity['pubkey'] as String,
-    nickname: profile.name.isEmpty ? null : profile.name,
-    avatarUrl: profile.avatarUrl.isEmpty ? null : profile.avatarUrl,
+    nickname: name.isEmpty ? null : name,
+    avatarUrl: url.isEmpty ? null : url,
+    avatarCid: profile.avatarCid,
+    avatarSha256: profile.avatarSha256,
   );
 }

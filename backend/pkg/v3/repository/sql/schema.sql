@@ -9,6 +9,13 @@ CREATE TABLE IF NOT EXISTS nodes (
     -- is that event's created_at, the stale-replay guard.
     name        TEXT NOT NULL DEFAULT '',
     avatar_url  TEXT NOT NULL DEFAULT '',
+    -- The avatar's P2P identity (identity-presentation ticket 03's
+    -- parity fix): the same imeta extensions posts carry. When the
+    -- Blossom upload succeeded, avatar_url names the mirror and these
+    -- are the fallback; when it did not, these ARE the avatar and
+    -- avatar_url is empty -- the media plane resolves the bytes.
+    avatar_cid    TEXT NOT NULL DEFAULT '',
+    avatar_sha256 TEXT NOT NULL DEFAULT '',
     updated_at  INTEGER NOT NULL DEFAULT 0
 );
 

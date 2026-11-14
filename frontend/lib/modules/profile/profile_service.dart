@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../../shared/engine/engine_helper.dart';
+import '../../../shared/models/profile.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../../src/core/ffi/hyfae_engine.dart';
 
@@ -11,7 +12,7 @@ import '../../src/core/ffi/hyfae_engine.dart';
 class ProfileService {
   /// One author's stored name/avatar, null-shaped when nothing was
   /// ever ingested (the caller falls back to the npub display).
-  static Future<({String name, String avatarUrl})> get({
+  static Future<Profile> get({
     required HyfaeEngine engine,
     required String pubkey,
   }) async {
@@ -21,9 +22,12 @@ class ProfileService {
       operation: BackendEndpoints.profileGet,
       payload: <String, Object?>{'pubkey': pubkey},
     );
-    return (
-      name: payload['name']?.toString() ?? '',
-      avatarUrl: payload['avatarUrl']?.toString() ?? '',
+    return Profile(
+      pubkey: pubkey,
+      nickname: payload['name']?.toString(),
+      avatarUrl: payload['avatarUrl']?.toString(),
+      avatarCid: payload['avatarCid']?.toString(),
+      avatarSha256: payload['avatarSha256']?.toString(),
     );
   }
 
@@ -34,12 +38,20 @@ class ProfileService {
     required HyfaeEngine engine,
     required String name,
     required String avatarUrl,
+    String? avatarCid,
+    String? avatarSha256,
   }) async {
     await EngineHelper.sendCommand(
       engine: engine,
       module: BackendEndpoints.profileModule,
       operation: BackendEndpoints.profileSet,
-      payload: <String, Object?>{'name': name, 'avatarUrl': avatarUrl},
+      payload: <String, Object?>{
+        'name': name,
+        'avatarUrl': avatarUrl,
+        if (avatarCid != null && avatarCid.isNotEmpty) 'avatarCid': avatarCid,
+        if (avatarSha256 != null && avatarSha256.isNotEmpty)
+          'avatarSha256': avatarSha256,
+      },
     );
   }
 

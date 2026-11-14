@@ -175,6 +175,13 @@ type Metadata struct {
 	Name        string `json:"name"`
 	DisplayName string `json:"display_name"`
 	Picture     string `json:"picture"`
+	// The avatar's P2P identity (identity-presentation ticket 03's
+	// parity fix): the same content-addressed extensions post imeta
+	// carries. Standard clients read Picture (the HTTP mirror, when a
+	// Blossom server took the upload); Hyfae resolves the avatar
+	// through the media plane when Picture is empty and these are set.
+	AvatarCID    string `json:"avatar_cid,omitempty"`
+	AvatarSHA256 string `json:"avatar_sha256,omitempty"`
 }
 
 // GetRequest asks for one author's stored profile.
@@ -189,6 +196,10 @@ type GetRequest struct {
 type GetResponse struct {
 	Name      string `json:"name"`
 	AvatarURL string `json:"avatarUrl"`
+	// The P2P identity (identity-presentation ticket 03): set when
+	// the kind-0 carried the extensions and the URL is empty or stale.
+	AvatarCID    string `json:"avatarCid,omitempty"`
+	AvatarSHA256 string `json:"avatarSha256,omitempty"`
 }
 
 // SetRequest sets the *local node's own* profile and publishes the
@@ -197,6 +208,12 @@ type GetResponse struct {
 type SetRequest struct {
 	Name      string `json:"name"`
 	AvatarURL string `json:"avatarUrl"`
+	// The upload fan-out's attachment identity (ticket 03's parity
+	// fix): when the Blossom upload did not happen or failed, the URL
+	// is empty and these carry the avatar -- P2P resolvable, the same
+	// ladder post attachments ride.
+	AvatarCID    string `json:"avatarCid,omitempty"`
+	AvatarSHA256 string `json:"avatarSha256,omitempty"`
 }
 
 // SetResponse echoes the enqueue, the same meaning follow's
@@ -246,7 +263,10 @@ func (p *Profile) handleGet(ctx context.Context, req GetRequest) (GetResponse, e
 		}
 		return GetResponse{}, err
 	}
-	return GetResponse{Name: node.Name, AvatarURL: node.AvatarURL}, nil
+	return GetResponse{
+		Name: node.Name, AvatarURL: node.AvatarURL,
+		AvatarCID: node.AvatarCID, AvatarSHA256: node.AvatarSHA256,
+	}, nil
 }
 
 // handleSet writes self's profile locally first, then signs and
@@ -258,16 +278,23 @@ func (p *Profile) handleGet(ctx context.Context, req GetRequest) (GetResponse, e
 func (p *Profile) handleSet(ctx context.Context, req SetRequest) (SetResponse, error) {
 	name := strings.TrimSpace(req.Name)
 	avatar := strings.TrimSpace(req.AvatarURL)
-	content, err := json.Marshal(Metadata{Name: name, DisplayName: "", Picture: avatar})
+	avatarCID := strings.TrimSpace(req.AvatarCID)
+	avatarSHA := strings.TrimSpace(req.AvatarSHA256)
+	content, err := json.Marshal(Metadata{
+		Name: name, DisplayName: "", Picture: avatar,
+		AvatarCID: avatarCID, AvatarSHA256: avatarSHA,
+	})
 	if err != nil {
 		return SetResponse{}, fmt.Errorf("profile: marshal metadata: %w", err)
 	}
 	createdAt := p.now()
 	if err := p.nodes.Save(ctx, social.Node{
-		Pubkey:    p.self,
-		Name:      name,
-		AvatarURL: avatar,
-		UpdatedAt: createdAt.Unix(),
+		Pubkey:       p.self,
+		Name:         name,
+		AvatarURL:    avatar,
+		AvatarCID:    avatarCID,
+		AvatarSHA256: avatarSHA,
+		UpdatedAt:    createdAt.Unix(),
 	}); err != nil {
 		return SetResponse{}, fmt.Errorf("profile: save own profile: %w", err)
 	}
@@ -325,7 +352,10 @@ func (p *Profile) CurrentMetadata() (nostr.Event, bool) {
 		Kind:      KindMetadata,
 		CreatedAt: nostr.Timestamp(node.UpdatedAt),
 	}
-	content, err := json.Marshal(Metadata{Name: node.Name, DisplayName: "", Picture: node.AvatarURL})
+	content, err := json.Marshal(Metadata{
+		Name: node.Name, DisplayName: "", Picture: node.AvatarURL,
+		AvatarCID: node.AvatarCID, AvatarSHA256: node.AvatarSHA256,
+	})
 	if err != nil {
 		return nostr.Event{}, false
 	}
@@ -498,10 +528,13 @@ func (p *Profile) ingestNote(ctx context.Context, n network.Note) error {
 				Type: "profile.updated",
 				For:  p.self,
 				Payload: struct {
-					Pubkey    string `json:"pubkey"`
-					Name      string `json:"name"`
-					AvatarURL string `json:"avatarUrl"`
-				}{Pubkey: node.Pubkey, Name: node.Name, AvatarURL: node.AvatarURL},
+					Pubkey       string `json:"pubkey"`
+					Name         string `json:"name"`
+					AvatarURL    string `json:"avatarUrl"`
+					AvatarCID    string `json:"avatarCid,omitempty"`
+					AvatarSHA256 string `json:"avatarSha256,omitempty"`
+				}{Pubkey: node.Pubkey, Name: node.Name, AvatarURL: node.AvatarURL,
+					AvatarCID: node.AvatarCID, AvatarSHA256: node.AvatarSHA256},
 			})
 		}
 	}
@@ -536,10 +569,12 @@ func (p *Profile) ingest(ctx context.Context, pubkey, content string, updatedAt 
 		return false, nil // nothing this node reads; not worth a row
 	}
 	if err := p.nodes.Save(ctx, social.Node{
-		Pubkey:    pubkey,
-		Name:      name,
-		AvatarURL: strings.TrimSpace(meta.Picture),
-		UpdatedAt: updatedAt,
+		Pubkey:       pubkey,
+		Name:         name,
+		AvatarURL:    strings.TrimSpace(meta.Picture),
+		AvatarCID:    strings.TrimSpace(meta.AvatarCID),
+		AvatarSHA256: strings.TrimSpace(meta.AvatarSHA256),
+		UpdatedAt:    updatedAt,
 	}); err != nil {
 		return false, fmt.Errorf("profile: ingest kind-0 from %s: %w", pubkey, err)
 	}

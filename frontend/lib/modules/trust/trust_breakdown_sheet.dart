@@ -616,90 +616,84 @@ class _PeerNode extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final AppLocalizations l10n = AppLocalizations.of(context);
-    return FutureBuilder<({String name, String avatarUrl})>(
+    return FutureBuilder<Profile>(
       future: ProfileService.get(
         engine: ref.watch(engineProvider),
         pubkey: peer.pubkey,
       ),
-      builder:
-          (
-            BuildContext context,
-            AsyncSnapshot<({String name, String avatarUrl})> snap,
-          ) {
-            final String name = (snap.hasData && snap.data!.name.isNotEmpty)
-                ? snap.data!.name
-                : npub.shortPubkey(peer.pubkey);
-            // profile.get answers absence with '' - and AvatarWidget
-            // reads any non-null string as an image URL, so '' must be
-            // flattened to null here or it issues a network fetch for
-            // nothing.
-            final String? avatarUrl = (snap.data?.avatarUrl ?? '').isNotEmpty
-                ? snap.data!.avatarUrl
-                : null;
-            return Semantics(
-              button: true,
-              label: name,
-              child: GestureDetector(
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => ProfileScreen(authorPubkey: peer.pubkey),
-                  ),
-                ),
-                child: Container(
-                  constraints: const BoxConstraints(maxWidth: 132),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: HyfaeColors.card,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: HyfaeColors.border, width: 0.5),
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      AvatarWidget(url: avatarUrl, radius: 16, name: name),
-                      const SizedBox(height: 4),
-                      Text(
-                        name,
-                        textAlign: TextAlign.center,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: HyfaeText.label,
-                      ),
-                      if (peer.followed) ...<Widget>[
-                        const SizedBox(height: 3),
-                        Icon(
-                          Icons.arrow_outward,
-                          size: 13,
-                          color: HyfaeColors.textDim,
-                          semanticLabel: l10n.networkMapLegendFollowRow,
-                        ),
-                      ],
-                      // The leg's INPUT numbers (ticket 09 finding 6):
-                      // the trust your end of the edge carries, the
-                      // verdict the peer reported, and how much of it
-                      // the projection counted. Words and figures, all
-                      // on the /5 scale the card chip reads.
-                      const SizedBox(height: 3),
-                      Text(
-                        l10n.trustBreakdownPeerRow(
-                          (peer.trustP * 5).toStringAsFixed(1),
-                          _reportedScore5(peer),
-                        ),
-                        textAlign: TextAlign.center,
-                        style: HyfaeText.caption.copyWith(
-                          color: HyfaeTokens.textSecondary,
-                        ),
-                      ),
-                      _countedShareCaption(l10n, peer),
-                    ],
-                  ),
-                ),
+      builder: (BuildContext context, AsyncSnapshot<Profile> snap) {
+        final String nickname = snap.data?.nickname ?? '';
+        final String name = nickname.isNotEmpty
+            ? nickname
+            : npub.shortPubkey(peer.pubkey);
+        // profile.get answers absence with '' - and AvatarWidget
+        // reads any non-null string as an image URL, so '' must be
+        // flattened to null here or it issues a network fetch for
+        // nothing.
+        final String? avatarUrl = (snap.data?.avatarUrl ?? '').isNotEmpty
+            ? snap.data!.avatarUrl
+            : null;
+        return Semantics(
+          button: true,
+          label: name,
+          child: GestureDetector(
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => ProfileScreen(authorPubkey: peer.pubkey),
               ),
-            );
-          },
+            ),
+            child: Container(
+              constraints: const BoxConstraints(maxWidth: 132),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: HyfaeColors.card,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: HyfaeColors.border, width: 0.5),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  AvatarWidget(url: avatarUrl, radius: 16, name: name),
+                  const SizedBox(height: 4),
+                  Text(
+                    name,
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: HyfaeText.label,
+                  ),
+                  if (peer.followed) ...<Widget>[
+                    const SizedBox(height: 3),
+                    Icon(
+                      Icons.arrow_outward,
+                      size: 13,
+                      color: HyfaeColors.textDim,
+                      semanticLabel: l10n.networkMapLegendFollowRow,
+                    ),
+                  ],
+                  // The leg's INPUT numbers (ticket 09 finding 6):
+                  // the trust your end of the edge carries, the
+                  // verdict the peer reported, and how much of it
+                  // the projection counted. Words and figures, all
+                  // on the /5 scale the card chip reads.
+                  const SizedBox(height: 3),
+                  Text(
+                    l10n.trustBreakdownPeerRow(
+                      (peer.trustP * 5).toStringAsFixed(1),
+                      _reportedScore5(peer),
+                    ),
+                    textAlign: TextAlign.center,
+                    style: HyfaeText.caption.copyWith(
+                      color: HyfaeTokens.textSecondary,
+                    ),
+                  ),
+                  _countedShareCaption(l10n, peer),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

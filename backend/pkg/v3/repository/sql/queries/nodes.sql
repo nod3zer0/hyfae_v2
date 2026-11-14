@@ -3,10 +3,10 @@
 -- updated_at is the winning event's created_at, the guard a stale
 -- replayed edition cannot roll back.
 -- name: GetNode :one
-SELECT pubkey, description, name, avatar_url, updated_at FROM nodes WHERE pubkey = ?;
+SELECT pubkey, description, name, avatar_url, avatar_cid, avatar_sha256, updated_at FROM nodes WHERE pubkey = ?;
 
 -- name: ListNodes :many
-SELECT pubkey, description, name, avatar_url, updated_at FROM nodes ORDER BY pubkey;
+SELECT pubkey, description, name, avatar_url, avatar_cid, avatar_sha256, updated_at FROM nodes ORDER BY pubkey;
 
 -- Timestamp-guarded upsert, the wiki_endorsements/follow shape: a
 -- kind-0 replay older than what the table holds is dropped, so the
@@ -14,12 +14,14 @@ SELECT pubkey, description, name, avatar_url, updated_at FROM nodes ORDER BY pub
 -- fail on conflict (the insert path needs no guard - nothing
 -- pre-exists to be stale against).
 -- name: SaveNode :exec
-INSERT INTO nodes (pubkey, description, name, avatar_url, updated_at)
-VALUES (?, ?, ?, ?, ?)
+INSERT INTO nodes (pubkey, description, name, avatar_url, avatar_cid, avatar_sha256, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(pubkey) DO UPDATE SET
     description = excluded.description,
     name = excluded.name,
     avatar_url = excluded.avatar_url,
+    avatar_cid = excluded.avatar_cid,
+    avatar_sha256 = excluded.avatar_sha256,
     updated_at = excluded.updated_at
 WHERE excluded.updated_at > nodes.updated_at;
 
@@ -37,13 +39,13 @@ DELETE FROM nodes WHERE pubkey = ?;
 -- design, not a hazard.
 -- name: SearchNodes :many
 WITH matched AS (
-  SELECT pubkey, description, name, avatar_url, updated_at,
+  SELECT pubkey, description, name, avatar_url, avatar_cid, avatar_sha256, updated_at,
          (name != '' AND lower(name) LIKE '%' || lower(?) || '%') AS name_match
   FROM nodes
   WHERE (name != '' AND lower(name) LIKE '%' || lower(?) || '%')
      OR (pubkey LIKE ? || '%')
 )
-SELECT pubkey, description, name, avatar_url, updated_at FROM matched
+SELECT pubkey, description, name, avatar_url, avatar_cid, avatar_sha256, updated_at FROM matched
 ORDER BY name_match DESC, name, pubkey
 LIMIT ?;
 

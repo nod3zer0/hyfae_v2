@@ -34,3 +34,25 @@ written into the kind-0 event.
 2. The kind-0 event carries the resulting URL in `picture`; other
    clients render it.
 3. An upload failure leaves the old avatar standing and says so.
+
+## Done (2026-11-14, second pass — the owner's parity correction)
+
+> Uploading profile images did not work ("upload returned no mirror
+> url") and the URL field was confusing.
+
+The avatar now rides **the same ladder post attachments ride** — the
+identity is the attachment (cid/sha256 always; the Blossom mirror URL
+only when a server took the upload):
+
+- **Backend**: `Metadata` (the kind-0 JSON), `SetRequest`,
+  `GetResponse`, `social.Node`, the nodes table (+ensureColumns
+  migration), and the profile.updated live-patch payload all carry
+  `avatar_cid`/`avatar_sha256` alongside `picture`. Ingest parses
+  them, Get returns them, standard clients still read `picture` alone.
+- **Frontend**: `AvatarWidget` gains `avatarSha256`/`avatarCid` — when
+  the URL is empty but the identity is set, the bytes resolve through
+  the media plane (`resolveRenderable`: local → P2P → HTTP), tier-split
+  Image.file/Image.memory, unreachable settles on the person glyph.
+  The editor's picker stores the full identity (never errors on a
+  missing URL); the URL TextField is REMOVED (the owner: confusing) —
+  the camera badge on the ring is the one door.

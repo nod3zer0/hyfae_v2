@@ -1119,7 +1119,7 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
         engine: engine,
         pubkey: tag.addedBy,
       );
-      if (profile.name.isNotEmpty) name = profile.name;
+      if ((profile.nickname ?? '').isNotEmpty) name = profile.nickname!;
     } catch (_) {
       // Profile metadata is best-effort. The contributor's short pubkey is
       // still honest provenance when the profile read is unavailable.

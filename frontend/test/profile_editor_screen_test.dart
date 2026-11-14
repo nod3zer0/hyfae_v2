@@ -30,8 +30,11 @@ void main() {
       },
     );
     await tester.pumpAndSettle();
-    expect(find.byType(TextField), findsNWidgets(2));
-    // The loaded values landed in the fields.
+    // One TextField now (the nickname): the avatar URL field is gone
+    // (the owner's parity-fix direction — the camera badge on the
+    // ring is the one door, carrying the full attachment identity).
+    expect(find.byType(TextField), findsOneWidget);
+    // The loaded values landed in the field.
     expect(find.widgetWithText(TextField, 'nick'), findsOneWidget);
   });
 }

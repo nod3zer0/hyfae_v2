@@ -363,6 +363,17 @@ func InitEngine(configJSON string) error {
 	// module.Registered()'s map is keyed by ID and the per-instance host
 	// below is what holds the live pointers for this Init cycle.
 	modules := module.Registered()
+	// Focus mode (the focus-mode spec's kill-switch): a disabled
+	// module is ABSENT, not disabled — its ops answer "unknown
+	// module", its subscriptions never stand, and the frontend hides
+	// its entry points via the registry introspection the engine
+	// reports. The wiki and fact-check (community) modules are the
+	// owner's focus experiment: proving the microblog flow stands
+	// alone while keeping the module code shippable (the modularity
+	// claim made visible). Default empty = every module stands.
+	for _, id := range config.DisabledModules {
+		delete(modules, id)
+	}
 	modules["relayhost"] = relayHost{}.HyfaeModule()
 	// Tag-suggestion host (tag-suggestion ticket 01/02): always
 	// registered now — Embed lazily loads the disk artifact when one
@@ -1819,6 +1830,13 @@ type engineConfigSpec struct {
 	// imeta, no upload attempt.
 	BlossomServer      string `json:"blossomServer"`
 	MediaCacheBudgetMB int64  `json:"mediaCacheBudgetMB"`
+	// DisabledModules omits modules from the engine entirely (focus
+	// mode): their ops answer "unknown module", their subscriptions
+	// never stand, the frontend hides their entry points via the
+	// registry introspection. The wiki and community (fact-check)
+	// modules are the owner's focus experiment — the microblog flow
+	// standing alone.
+	DisabledModules []string `json:"disabledModules"`
 	// DbDsn, when set, replaces the default DataDir/hyfae_v3.db store
 	// path. The browser tier's worker passes the OPFS DSN
 	// ("file:hyfae_v3.db?vfs=opfs" — the VFS the js build's driver

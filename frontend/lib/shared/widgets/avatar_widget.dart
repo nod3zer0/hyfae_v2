@@ -1,8 +1,14 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'dart:io' show File;
 
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../models/post.dart';
+import '../providers/media_provider.dart';
 import '../theme/app_theme.dart';
+import '../../src/core/ffi/media_bytes_seam.dart' show ResolvedMedia;
 
 class AvatarWidget extends StatelessWidget {
   const AvatarWidget({
@@ -10,10 +16,18 @@ class AvatarWidget extends StatelessWidget {
     this.url,
     this.radius = 14.0,
     this.name,
+    this.avatarSha256,
+    this.avatarCid,
   });
 
   final String? url;
   final double radius;
+  // The avatar's P2P identity (identity-presentation ticket 03's
+  // parity fix): when url is empty and sha256 is set, the bytes
+  // resolve through the media plane — the same ladder post
+  // attachments ride.
+  final String? avatarSha256;
+  final String? avatarCid;
 
   /// Whom this avatar stands for. The fallback mark is derived from it HERE,
   /// and nowhere else.
@@ -120,7 +134,17 @@ class AvatarWidget extends StatelessWidget {
           width: _isHero ? 2 : 1,
         ),
       ),
-      child: url == null
+      child: (url == null || url!.isEmpty) && (avatarSha256 ?? '').isNotEmpty
+          ? ClipOval(
+              child: _ResolvedAvatar(
+                sha256: avatarSha256!,
+                cid: avatarCid,
+                url: url,
+                radius: radius,
+                fallback: _fallback(mark),
+              ),
+            )
+          : url == null
           ? _fallback(mark)
           : ClipOval(
               // The picture is a child, not a DecorationImage, because the
@@ -135,6 +159,63 @@ class AvatarWidget extends StatelessWidget {
                 errorBuilder: (_, _, _) => _fallback(mark),
               ),
             ),
+    );
+  }
+}
+
+/// The P2P-resolved avatar body (identity-presentation ticket 03):
+/// the media plane's ladder answers with a local file (native) or
+/// verified bytes (browser) — Image.file / Image.memory by tier —
+/// and the unreachable case settles on the same fallback the unset
+/// case does, never a blank circle.
+class _ResolvedAvatar extends ConsumerWidget {
+  const _ResolvedAvatar({
+    required this.sha256,
+    this.cid,
+    this.url,
+    required this.radius,
+    required this.fallback,
+  });
+
+  final String sha256;
+  final String? cid;
+  final String? url;
+  final double radius;
+  final Widget fallback;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return FutureBuilder<ResolvedMedia?>(
+      future: ref
+          .read(mediaPlaneProvider)
+          .resolveRenderable(
+            MediaAttachment(sha256: sha256, cid: cid, url: url),
+          ),
+      builder: (BuildContext context, AsyncSnapshot<ResolvedMedia?> snap) {
+        final ResolvedMedia? media = snap.data;
+        if (media == null) {
+          return fallback;
+        }
+        if (media.bytes != null) {
+          return Image.memory(
+            media.bytes!,
+            width: radius * 2,
+            height: radius * 2,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => fallback,
+          );
+        }
+        if (media.path != null) {
+          return Image.file(
+            File(media.path!),
+            width: radius * 2,
+            height: radius * 2,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => fallback,
+          );
+        }
+        return fallback;
+      },
     );
   }
 }

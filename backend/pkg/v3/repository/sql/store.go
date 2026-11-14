@@ -285,6 +285,8 @@ func ensureNodeColumns(pool *sql.DB) error {
 	return ensureColumns(pool, "nodes",
 		columnDef{"name", "TEXT NOT NULL DEFAULT ''"},
 		columnDef{"avatar_url", "TEXT NOT NULL DEFAULT ''"},
+		columnDef{"avatar_cid", "TEXT NOT NULL DEFAULT ''"},
+		columnDef{"avatar_sha256", "TEXT NOT NULL DEFAULT ''"},
 		columnDef{"updated_at", "INTEGER NOT NULL DEFAULT 0"},
 	)
 }

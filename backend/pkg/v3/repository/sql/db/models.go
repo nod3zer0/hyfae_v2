@@ -119,11 +119,13 @@ type MuteListVersion struct {
 }
 
 type Node struct {
-	Pubkey      string
-	Description string
-	Name        string
-	AvatarUrl   string
-	UpdatedAt   int64
+	Pubkey       string
+	Description  string
+	Name         string
+	AvatarUrl    string
+	AvatarCid    string
+	AvatarSha256 string
+	UpdatedAt    int64
 }
 
 type NodeRelayList struct {
