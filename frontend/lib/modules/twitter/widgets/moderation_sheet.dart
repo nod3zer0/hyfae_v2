@@ -13,6 +13,7 @@ import '../../../shared/providers/post_labels_provider.dart';
 import '../../../shared/providers/tag_counts_provider.dart';
 import '../../../shared/theme/app_theme.dart';
 import '../../../src/core/contracts/backend_endpoints.dart';
+import 'content_warning_picker.dart';
 
 /// The report sheet (ui-rework ticket 06, Penpot's "report -> (ataches
 /// label)" board): report a post as a NIP-32 kind:1985 label via
@@ -143,13 +144,9 @@ List<(String, List<_ReasonOption>)> _starterVocabulary(AppLocalizations l10n) {
         // compass / wiki well-sourced axis), not report reasons, and their
         // presence made the flow read like a rating form. Still valid on
         // the wire and reachable via the wiki/check surfaces.
-        _ReasonOption(
-          'annotation',
-          'cw-violence',
-          l10n.moderationReasonCwViolence,
-        ),
-        _ReasonOption('annotation', 'cw-gore', l10n.moderationReasonCwGore),
-        _ReasonOption('annotation', 'cw-sexual', l10n.moderationReasonCwSexual),
+        // CW labels are chosen by ContentWarningPicker below. Keeping
+        // these in generic reasons would let two paths disagree on
+        // normalization and customization.
       ],
     ),
     // The appreciation group (well-sourced / good-faith) is removed from
@@ -162,6 +159,10 @@ List<(String, List<_ReasonOption>)> _starterVocabulary(AppLocalizations l10n) {
 
 class _ModerationSheetState extends ConsumerState<ModerationSheet> {
   _ReasonOption? _selected;
+
+  /// Independent from the optional prose reason. Unlike generic flags,
+  /// a CW must be one fully-normalized wire category at submission.
+  String? _cwCategory;
   String? _offTopicTag;
   final TextEditingController _reasonController = TextEditingController();
   final TextEditingController _customValueController = TextEditingController();
@@ -211,6 +212,7 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
         _selected = null;
         _customValueController.clear();
       }
+      if (_reportAuthor) _cwCategory = null;
     });
   }
 
@@ -255,6 +257,8 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
   /// with its picked tag substituted (`off-topic/<tag>`), else the
   /// custom value, else the option's own value.
   String get _resolvedValue {
+    final String? cw = _cwCategory;
+    if (cw != null) return 'cw-$cw';
     final _ReasonOption? selected = _selected;
     if (selected == null) return '';
     final String custom = _customValueController.text.trim();
@@ -267,11 +271,12 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
 
   Future<void> _submit() async {
     final _ReasonOption? selected = _selected;
-    if (selected == null || _submitting) return;
+    if (_cwCategory == null && (selected == null || _submitting)) return;
+    if (_cwCategory != null && _submitting) return;
     final AppLocalizations l10n = AppLocalizations.of(context);
     // The off-topic option needs a picked tag — a bare off-topic/ with
     // an empty tag names no feed.
-    if (selected.value == 'off-topic/<tag>' &&
+    if (selected?.value == 'off-topic/<tag>' &&
         (_offTopicTag == null || _offTopicTag!.isEmpty)) {
       ScaffoldMessenger.of(
         context,
@@ -330,7 +335,7 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
           operation: request.operation,
           payload: <String, Object?>{
             ...request.payload,
-            'namespace': selected.namespace,
+            'namespace': selected?.namespace ?? 'annotation',
             'value': value,
             'reason': _reasonController.text.trim(),
           },
@@ -530,6 +535,19 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
               const SizedBox(height: HyfaeTokens.space2),
             ],
 
+            if (!personReport && !_reportAuthor) ...<Widget>[
+              ContentWarningPicker(
+                selected: _cwCategory,
+                onSelected: (String? category) => setState(() {
+                  _cwCategory = category;
+                  if (category != null) {
+                    _selected = null;
+                    _customValueController.clear();
+                  }
+                }),
+              ),
+              const SizedBox(height: HyfaeTokens.space2),
+            ],
             for (final (String group, List<_ReasonOption> options)
                 in vocabulary) ...<Widget>[
               Padding(
@@ -546,6 +564,7 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
                       selected: _selected == option,
                       onSelected: (_) => setState(() {
                         _selected = option;
+                        _cwCategory = null;
                         _customValueController.clear();
                       }),
                     ),
@@ -636,7 +655,7 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
               width: double.infinity,
               child: FilledButton.icon(
                 onPressed:
-                    _selected == null ||
+                    (_selected == null && _cwCategory == null) ||
                         _submitting ||
                         (!personReport &&
                             !_reportAuthor &&

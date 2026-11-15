@@ -386,6 +386,18 @@ _None._
 | `label` | `repository.PersonLabel` |
 | `published` | `bool` |
 
+### moderation.cwCategories
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `categories` | `[]moderation.CwCategoryCount` |
+
 ### moderation.cwSettings.get
 
 **Request**

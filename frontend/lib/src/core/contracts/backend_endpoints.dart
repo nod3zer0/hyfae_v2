@@ -330,6 +330,7 @@ abstract final class BackendEndpoints {
   static const String moderationVote = 'vote';
   static const String moderationGetEffects = 'getEffects';
   static const String moderationCwSettingsGet = 'cwSettings.get';
+  static const String moderationCwCategories = 'cwCategories';
   static const String moderationCwSettingsSet = 'cwSettings.set';
   static const String moderationSetEffects = 'setEffects';
 
@@ -608,6 +609,7 @@ abstract final class BackendEndpoints {
       moderationSetEffects,
       moderationCwSettingsGet,
       moderationCwSettingsSet,
+      moderationCwCategories,
       moderationMute,
       moderationUnmute,
       moderationMutes,

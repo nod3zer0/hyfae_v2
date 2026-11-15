@@ -1117,6 +1117,18 @@
   "@moderationOffTopicForWhichTag": {
     "description": "Label above the tag picker shown when the off-topic reason is selected."
   },
+  "moderationCwSection": "Content warning category",
+  "@moderationCwSection": {
+    "description": "Heading for the dedicated CW category picker. One flag carries one CW category, chosen here rather than by reusing the prose reason field."
+  },
+  "moderationCwAdd": "Add custom warning",
+  "@moderationCwAdd": {
+    "description": "Opens/commits the custom CW category input. Existing categories are selected silently, never duplicated."
+  },
+  "moderationCwCustomHint": "New category (spaces become dashes)",
+  "@moderationCwCustomHint": {
+    "description": "Input hint for the add-new CW category. Namespaces normalize to cw-<category> with lowercase dasherized input."
+  },
   "moderationCustomValueHint": "Custom value (optional, open vocabulary)",
   "profileEditorAvatarUploadNoUrl": "Upload returned no mirror URL — picture not set",
   "@profileEditorAvatarUploadNoUrl": {"description": "Avatar picker uploaded bytes but no mirror URL came back (no Blossom server configured)."},

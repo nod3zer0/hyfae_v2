@@ -584,6 +584,7 @@ func (m *Moderation) Operations() []module.Operation {
 		// The viewer's cw blur selection (cw.go): which content-warning
 		// categories blur for THIS reader.
 		module.Op("cwSettings.get", m.handleGetCw),
+		module.Op("cwCategories", m.handleCwCategories),
 		module.Op("cwSettings.set", m.handleSetCw),
 		module.Op("mute", m.handleMute),
 		module.Op("unmute", m.handleUnmute),
