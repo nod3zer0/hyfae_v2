@@ -21,7 +21,7 @@ extern const char *_GoStringPtr(_GoString_ s);
 /* Start of preamble from import "C" comments.  */
 
 
-#line 3 "main.go"
+#line 5 "main.go"
 
 #include <stdlib.h>
 
@@ -96,10 +96,13 @@ extern "C" {
 #endif
 
 extern int hy_init(char* config_json);
+extern char* hy_last_error_json(void);
 extern int hy_send_json(char* json);
 extern int hy_set_event_callback(EventCallback cb);
 extern char* hy_poll_event_json(void);
 extern void hy_free_string(char* ptr);
+extern char* hy_slots_json(char* dataDir);
+extern char* hy_demo_seed(char* request_json);
 extern int hy_shutdown(void);
 
 #ifdef __cplusplus

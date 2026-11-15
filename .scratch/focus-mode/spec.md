@@ -1,63 +1,51 @@
-# Focus mode — disable fact checks and wiki
+# Focus Mode (module switch)
 
-Status: open
-Filed: 2026-11-14.
+Status: shipped (2026-11-15).
 
-Owner note, verbatim:
+Owner direction (2026-11-14): "I am wondering if I could replace wiki and
+search with something else... I want just twitter like app with my fact
+checks. Just few content flows and modules, and I can choose which
+features are part of my app." Confirmed 2026-11-15: "Yeah this is cool.
+Module switch would make sense to have too — settings checkbox
+'minimalist mode'."
 
-> Add ability to disable fact checks and wiki as I am thinking of
-> removing it and focus on the twitter instead.
+## What shipped
 
-## What this is and is not
+1. **Engine gate.** `Config.DisabledModules []string`; InitEngine skips
+   registering any listed module before the engine collects operations
+   and subscriptions — nothing else has to answer for an absent module.
+   Compose-time filtering of this node's own filter union (the "author
+   without wiki" leak) is a non-issue because disabled modules' own ops
+   and subscriptions never exist.
 
-- **Is**: a config-gated kill-switch that omits the wiki and
-  fact-check (community) modules from the engine entirely — their
-  ops, subscriptions, and events never stand; the frontend hides
-  their surfaces.
-- **Is not (yet)**: removal. The owner is *thinking of* removing
-  them; disable-first is the honest middle step — it proves the
-  microblog flow stands alone, keeps the module code shippable for the
-  thesis's "modularity" claim (a module that can be switched off is
-  the module-contract story made visible), and defers the delete
-  decision until the focus experiment has data.
+2. **Registry introspection.** `Engine.ModuleIDs()` lists every standing
+   module; the `net` host grew a `modules` op answering the live
+   registry. One source of truth: a disabled module is absent from the
+   engine, so it is absent from this answer by construction. The
+   frontend consults it once at boot (`activeModulesProvider`), never a
+   config passthrough that could drift.
 
-## Mechanism
+3. **Nav filter.** Each tab names its backing module (`_tabModules`:
+   post/wiki/bazaar/dm/profile); `_NavigationShell` filters the disabled
+   ones and derives screens, telemetry names, and destinations from one
+   `keep` list so they can never disagree. The registry-unreadable case
+   fails OPEN (every tab shows): focus mode is a strictness feature, it
+   must not blind the app when the registry is unavailable.
 
-- Modules self-register via `module.Register` in package init
-  (`wiki.go:39`, `community.go:36`), collected by the standard
-  manifest's blank imports (`standard.go:10,27`). The gate therefore
-  belongs at the **composition root**: `engineConfigSpec` gains a
-  `disabledModules` list (default empty); InitEngine filters the
-  manifest's module map before `engine.New`.
-- Frontend: the routes/tabs that call wiki/community ops get the same
-  config (the engine already reports its module registry — the
-  conformance test machinery can tell Dart what stands, or the config
-  passes through); a hidden module's screen routes render the honest
-  "not available" state rather than dead buttons.
-- Wiki **articles referenced by posts** (imeta attachments) must not
-  break rendering when the module is off: the attachment rendering
-  path already tolerates unresolvable targets — verify, don't assume.
+## Verification
 
-## Risks to check
+- Real-engine test (`module_registry_test.dart`): boots the .so with
+  wiki+community disabled; the registry omits them while the microblog
+  flow (post, moderation, profile) stands. GREEN.
+- Visibility-rule test (`focus_mode_nav_test.dart`): a module absent
+  from the registry is hidden; the sentinel (unreadable registry) fails
+  open; a full registry keeps every tab. GREEN.
 
-- `post.getContext`'s attached-context path (ADR 0034/0035) calls into
-  the community module — the seam must degrade to "no context
-  available", not error.
-- Demoseed/hyfsim compositions that stand these modules unconditionally.
-- The i18n/archdoc gates that enumerate expected modules.
+## Deliberately not done
 
-## Acceptance
-
-1. `"disabledModules": ["wiki", "community"]` boots a fully working
-   microblog: post/comment/feed/tags/trust/notifications all green.
-2. Wiki/community ops answer "unknown module" (the standard error),
-   and the frontend hides their entry points.
-3. Without the key, byte-for-byte current behavior.
-
-## Settled (2026-11-14)
-
-How the frontend learns: **registry introspection** — one source of
-truth. The engine exposes its live module registry (a modules.list op
-or the manifest in an init response) and every disabled module's UI
-entry point consults it once at boot; config passthrough would be a
-second copy of the same fact that can drift.
+- No Settings checkbox surface yet — the config gate is a boot-level
+  switch; exposing it as a live Settings toggle needs a restart
+  (module registration is init-time), which is a separate UX decision.
+- Module switch beyond the nav tab hide: deep internal entry points
+  (reports linked to wiki articles, new-note debates) hide per-surface
+  by the same registry answer when a flow needs it.

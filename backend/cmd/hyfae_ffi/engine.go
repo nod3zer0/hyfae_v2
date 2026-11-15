@@ -538,6 +538,10 @@ func InitEngine(configJSON string) error {
 		return initFailed("engine", err)
 	}
 	eng = e
+	// Focus mode's registry introspection (netstate_host.go's modules
+	// op): the one engine the cycle built — set before any op can be
+	// reached, nil'd by shutdown.
+	moduleListRef = e
 
 	// Relay robustness (main-functions ticket 06), standing after the
 	// engine because the redeliverer's state hook reads the live module
@@ -2593,6 +2597,7 @@ func shutdownLocked() {
 	// historical DisconnectAll-first.
 	if eng != nil {
 		eng.Shutdown(context.Background())
+		moduleListRef = nil
 		eng = nil
 	}
 	if netConn != nil {

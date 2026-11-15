@@ -25,6 +25,7 @@ import (
 	"context"
 	"time"
 
+	v3engine "nod3zer0/hyfae-v2/backend/pkg/v3/engine"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
@@ -41,7 +42,28 @@ func (netStateHost) Operations() []module.Operation {
 	return []module.Operation{
 		module.Op("state", handleNetState),
 		module.Op("cancelRequest", handleCancelRequest),
+		// Focus mode's registry introspection (the focus-mode spec's
+		// settled design): the ONE source of truth for "what is
+		// standing" — the frontend consults this once at boot to hide
+		// disabled modules' entry points; a config passthrough would be
+		// a second copy of the same fact that can drift.
+		module.Op("modules", handleModuleList),
 	}
+}
+
+// moduleListRef is the engine the net host's modules op reads — set by
+// InitEngine the moment the engine is built (before any op can be
+// reached), nil only in a store-less test shape that answers empty.
+var moduleListRef *v3engine.Engine
+
+// handleModuleList answers the engine's standing module IDs — a
+// disabled module (focus mode's disabledModules gate) is absent from
+// the engine, so it is absent from this answer by construction.
+func handleModuleList(_ context.Context, _ struct{}) ([]string, error) {
+	if moduleListRef == nil {
+		return []string{}, nil
+	}
+	return moduleListRef.ModuleIDs(), nil
 }
 
 // cancelRequestArgs names one outstanding on-demand request from

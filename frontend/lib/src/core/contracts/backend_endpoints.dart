@@ -464,6 +464,9 @@ abstract final class BackendEndpoints {
   /// payload - the diagnostics screen's Network section polls it while it
   /// is open, and its copy button pastes the wire truth.
   static const String netState = 'state';
+  // Focus mode's registry introspection: the engine's standing module
+  // IDs, consulted once at boot to hide disabled modules' surfaces.
+  static const String netModules = 'modules';
 
   /// cancelRequest abandons one outstanding on-demand request named by
   /// {kind, id} (relays-as-trackers ticket 14) - the standing-requests

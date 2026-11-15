@@ -25,6 +25,7 @@ import 'src/app/recovery_phrase_screen.dart';
 import 'src/core/contracts/account_reasons.dart';
 import 'src/core/ffi/hyfae_engine.dart';
 import 'src/core/identity/identity_provider.dart';
+import 'src/core/modules/active_modules_provider.dart';
 
 /// The process's one nav observer (ticket 08). It holds no state, so one
 /// instance outliving every Navigator is exactly right.
@@ -351,7 +352,9 @@ class _HyfaeMaterialApp extends ConsumerWidget {
     // A failed real engine is backed only by an inert mock. Do not ask it
     // for an identity while the blocking boot gate decides what the user
     // must do next; doing so produces bogus no-data diagnostics.
-    final identityState = initFailure == null ? ref.watch(identityProvider) : null;
+    final identityState = initFailure == null
+        ? ref.watch(identityProvider)
+        : null;
     // One locale mechanism, deliberately: `locale:` is driven by the provider
     // (System → platform language when we ship strings for it, else English)
     // and there is NO `localeResolutionCallback`. Setting both would make the
@@ -487,16 +490,39 @@ class _HyfaeMaterialApp extends ConsumerWidget {
   }
 }
 
-class _NavigationShell extends StatefulWidget {
+class _NavigationShell extends ConsumerStatefulWidget {
   const _NavigationShell();
 
   @override
-  State<_NavigationShell> createState() => _NavigationShellState();
+  ConsumerState<_NavigationShell> createState() => _NavigationShellState();
 }
 
-class _NavigationShellState extends State<_NavigationShell> {
+class _NavigationShellState extends ConsumerState<_NavigationShell> {
   int _currentIndex = 0;
+  // The visible (post-focus-filter) telemetry names, kept index-aligned
+  // with the shown destinations; _select reads this, not the full list,
+  // so a hidden wiki tab cannot mis-attribute the tab switch.
+  List<String> _visibleTabNames = <String>[
+    'feed',
+    'wiki',
+    'bazaar',
+    'chat',
+    'profile',
+  ];
 
+  // Focus mode (focus-mode spec): each tab carries the module that
+  // backs it; the registry's activeModules answer filters the disabled
+  // ones. feed→post and profile→profile are engine-standing modules
+  // the gate cannot drop, so they always show. The index-aligned lists
+  // are derived in one place (_visibleTabs) so the screens, tab names,
+  // and destinations can never disagree.
+  static const List<String> _tabModules = <String>[
+    'post',
+    'wiki',
+    'bazaar',
+    'dm',
+    'profile',
+  ];
   final List<Widget> _screens = const <Widget>[
     TwitterFeedScreen(),
     WikiHomeScreen(),
@@ -520,11 +546,17 @@ class _NavigationShellState extends State<_NavigationShell> {
   /// feed tab in the UI is not five screen visits.
   void _select(int index) {
     if (index != _currentIndex) {
-      TelemetryService.instance.recordNav(
-        _tabNames[_currentIndex],
-        enter: false,
-      );
-      TelemetryService.instance.recordNav(_tabNames[index], enter: true);
+      if (_currentIndex < _visibleTabNames.length &&
+          index < _visibleTabNames.length) {
+        TelemetryService.instance.recordNav(
+          _visibleTabNames[_currentIndex],
+          enter: false,
+        );
+        TelemetryService.instance.recordNav(
+          _visibleTabNames[index],
+          enter: true,
+        );
+      }
     }
     setState(() {
       _currentIndex = index;
@@ -568,12 +600,30 @@ class _NavigationShellState extends State<_NavigationShell> {
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
         final bool desktop = constraints.maxWidth >= 900;
-        final List<NavigationDestination> destinations = _destinations(
-          AppLocalizations.of(context),
-        );
+        final ModuleVisibility visibility = ref.watch(moduleVisibilityProvider);
+        // The disabled tabs, filtered with their screens and telemetry
+        // names kept index-aligned. With every core tab visible (the
+        // common case and the registry-unknown fail-open) this is a
+        // no-op copy — focus mode hides only what the engine dropped.
+        final List<int> keep = <int>[
+          for (int i = 0; i < _screens.length; i++)
+            if (visibility.visible(_tabModules[i])) i,
+        ];
+        final List<Widget> screens = <Widget>[
+          for (final int i in keep) _screens[i],
+        ];
+        if (_currentIndex >= keep.length) {
+          _currentIndex = keep.isEmpty ? 0 : keep.length - 1;
+        }
+        _visibleTabNames = <String>[for (final int i in keep) _tabNames[i]];
+        final List<NavigationDestination> destinations =
+            <NavigationDestination>[
+              for (final int i in keep)
+                _destinations(AppLocalizations.of(context))[i],
+            ];
         if (!desktop) {
           return Scaffold(
-            body: IndexedStack(index: _currentIndex, children: _screens),
+            body: IndexedStack(index: _currentIndex, children: screens),
             bottomNavigationBar: NavigationBar(
               selectedIndex: _currentIndex,
               onDestinationSelected: _select,
@@ -601,7 +651,7 @@ class _NavigationShellState extends State<_NavigationShell> {
               ),
               const VerticalDivider(width: 1),
               Expanded(
-                child: IndexedStack(index: _currentIndex, children: _screens),
+                child: IndexedStack(index: _currentIndex, children: screens),
               ),
             ],
           ),

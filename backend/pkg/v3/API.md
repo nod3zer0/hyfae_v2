@@ -1149,6 +1149,8 @@ _None._
 |---|---|
 | `name` | `string` |
 | `avatarUrl` | `string` |
+| `avatarCid` | `string` |
+| `avatarSha256` | `string` |
 
 ### profile.set
 
@@ -1158,6 +1160,8 @@ _None._
 |---|---|
 | `name` | `string` |
 | `avatarUrl` | `string` |
+| `avatarCid` | `string` |
+| `avatarSha256` | `string` |
 
 **Response**
 
