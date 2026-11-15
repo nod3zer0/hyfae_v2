@@ -76,6 +76,10 @@ type Comment struct {
 	identity identity.Signer
 	publish  messaging.Publisher
 	notes    repository.NoteRepository
+	// ratings backs each commenter's actual agreement at the parent
+	// they replied to, read fresh when a thread is listed. Nil is only
+	// a store-less test/degraded shape, where no vote is presented.
+	ratings repository.RatingRepository
 	// nodes backs the kind-0 profile enrichment of handleList: a
 	// comment's wire shape carries its author as a bare pubkey, and the
 	// thread UI has nowhere to ask "who is this" — the same name/avatar
@@ -118,10 +122,12 @@ func (c *Comment) Provision(ctx module.Context) error {
 	c.notes = nil
 	c.wiki = nil
 	c.nodes = nil
+	c.ratings = nil
 	if ctx.Store != nil {
 		c.notes = ctx.Store.Notes()
 		c.wiki = ctx.Store.Wiki()
 		c.nodes = ctx.Store.Nodes()
+		c.ratings = ctx.Store.Ratings()
 	}
 	c.identity = ctx.Identity
 	c.self = ""
@@ -171,7 +177,13 @@ type CreateRequest struct {
 	Content  string `json:"content"`
 	Quote    string `json:"quote"`
 	Prefix   string `json:"prefix"`
-	Suffix   string `json:"suffix"`
+	Suffix string `json:"suffix"`
+	// [Owner, 2026-11-15] a social root comment needs an explicit
+	// quality-and-agreement rating of its immediate parent. Nil is
+	// accepted only for the wiki-specific/MR discussion roots that
+	// do not use this social-rating path.
+	Agreement *float64 `json:"agreement,omitempty"`
+	Quality   *float64 `json:"quality,omitempty"`
 }
 
 // CreateResponse echoes the persisted comment.
@@ -199,6 +211,11 @@ type ListRequest struct {
 // ListResponse carries the whole thread, oldest first.
 type ListResponse struct {
 	Comments []network.Note `json:"comments"`
+	// Agreements maps each comment id to its commenter's signed compass
+	// agreement against the immediate parent, only where held locally.
+	// Missing means no explicit vote, never "neutral". Values are -1..1;
+	// the UI supplies without/positive/negative labels afterward.
+	Agreements map[string]float64 `json:"agreements"`
 	// Pending is the bounded local content wait, not peer completion or an
 	// exhaustion claim. QueryID is shared with the actual root-reference want
 	// and its readiness notification. AskIssued is false for a coalesced ask.

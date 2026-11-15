@@ -374,6 +374,11 @@ func InitEngine(configJSON string) error {
 	for _, id := range config.DisabledModules {
 		delete(modules, id)
 	}
+	// Owner 2026-11-15: wiki and fact checks are no longer supported,
+	// independently of focus mode. Their operations are absent, not
+	// hidden-only UI routes; no existing records are deleted.
+	delete(modules, "wiki")
+	delete(modules, "community")
 	modules["relayhost"] = relayHost{}.HyfaeModule()
 	// Tag-suggestion host (tag-suggestion ticket 01/02): always
 	// registered now — Embed lazily loads the disk artifact when one
@@ -451,37 +456,19 @@ func InitEngine(configJSON string) error {
 	rendezvousInfo.New = func() module.Module { return rendezvousMod }
 	modules["rendezvous"] = rendezvousInfo
 
-	// The media module's source chain is a composition decision, not a
-	// module-internal default: replacing the standard manifest's entry
-	// with one whose New() pre-adds the real strategies is how the fixed
-	// priority gets wired without the module knowing about any concrete
-	// source. The Bitswap tier (lvp-finishing ticket 05) comes first:
-	// the source itself is a stable handle, and the actual fetch closure
-	// against the live swarm host is swapped in (and out) through the
-	// swarm module's OnHostChanged hook below — the host comes up inside
-	// the module's Run, long after this composition moment, so the
-	// not-yet-wired state SetManager's doc comment used to record is
-	// resolved by pushing the host to the source instead of the source
-	// polling for it. Until a host exists (swarm off, or not yet
-	// started), the Bitswap tier fails fast with ErrNotExist and the
-	// walk falls straight through to HTTP.
-	bitswapSource := &media.BitswapSource{}
+	// Media source priority is a composition decision, not a module-internal
+	// default: locally held bytes, then relay-signaled WebRTC, then HTTP.
+	// The engine supplies the WebRTC fetch and candidate-discovery closures
+	// after its managers are installed; the source itself remains a stable
+	// module dependency across those configuration changes.
 	mediaMod := &media.Media{}
-	// Ticket 07's ladder order: local → WebRTC → Bitswap/Yggdrasil →
-	// HTTP. WebRTC is the first network rung on native because it needs
-	// no bridge peer, connects directly once ICE succeeds, already
-	// carries chunked verified media, and is the same path the browser
-	// tier uses — the native tier no longer sits on a transport the
-	// browser tier cannot share. Yggdrasil/Bitswap becomes the fallback
-	// (and stays absent entirely under nop2p, where BitswapSource fails
-	// fast and the walk is local → WebRTC → HTTP, the browser ladder
-	// unchanged). Every webrtc decline is still the same silent walk on.
+	// WebRTC is attempted before HTTP when enabled; every decline falls
+	// through to the HTTP source while the file hash remains authoritative.
 	webrtcOn := webrtcTierEnabled(config)
 	webrtcSource := &media.WebRTCSource{}
 	if webrtcOn {
 		mediaMod.AddSource(webrtcSource)
 	}
-	mediaMod.AddSource(bitswapSource)
 	mediaMod.AddSource(media.HTTPSource{})
 	// The write fan-out's HTTP leg (media-webrtc tickets 06/07): a
 	// configured BUD-02 mirror receives composer-created attachments and
@@ -507,13 +494,10 @@ func InitEngine(configJSON string) error {
 	modules["media"] = mediaInfo
 
 	// The swarm module instance and its host wiring are platform-shaped:
-	// the real build registers the live P2P module and swaps the Bitswap
-	// fetch/seed closures as the host comes up and down (see wireSwarm);
-	// a nop2p build (js/wasm browser tier) registers the announcing stub
-	// and wires nothing. Same pre-made-instance pattern as the relay and
-	// follow modules above either way — this exact instance is what the
-	// engine runs.
-	webrtcCandidates := wireSwarm(modules, bitswapSource, mediaMod)
+	// Locally-held chunks are wired AFTER provisioning, so the media
+	// module's chunk store exists. There is no Swarm module, no startup
+	// transport hook, and no alternate listener behind this source view.
+	var webrtcCandidates func(context.Context, string) []string
 
 	e, err := v3engine.New(modules,
 		v3engine.WithSigner(id.Signer),
@@ -537,6 +521,12 @@ func InitEngine(configJSON string) error {
 		forgetAccount()
 		return initFailed("engine", err)
 	}
+	candidates, err := wireMediaChunks(store, id.Signer.Pubkey(), config.DataDir, mediaMod)
+	if err != nil {
+		forgetAccount()
+		return initFailed("media chunks", err)
+	}
+	webrtcCandidates = candidates
 	eng = e
 	// Focus mode's registry introspection (netstate_host.go's modules
 	// op): the one engine the cycle built — set before any op can be
@@ -1837,9 +1827,9 @@ type engineConfigSpec struct {
 	// DisabledModules omits modules from the engine entirely (focus
 	// mode): their ops answer "unknown module", their subscriptions
 	// never stand, the frontend hides their entry points via the
-	// registry introspection. The wiki and community (fact-check)
-	// modules are the owner's focus experiment — the microblog flow
-	// standing alone.
+	// registry introspection. This list disables OTHER optional modules;
+	// wiki and community (fact checks) are always discontinued since
+	// 2026-11-15, not an opt-out via an empty list here.
 	DisabledModules []string `json:"disabledModules"`
 	// DbDsn, when set, replaces the default DataDir/hyfae_v3.db store
 	// path. The browser tier's worker passes the OPFS DSN

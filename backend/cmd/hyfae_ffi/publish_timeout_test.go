@@ -51,7 +51,6 @@ func TestPublishCommandsAnswerBeforeTheFrontendDeadline(t *testing.T) {
 		payload   string
 	}{
 		{name: "post", requestID: 901, module: "post", operation: "create", payload: `{"content":"offline is still saved","tags":["test"]}`},
-		{name: "wiki", requestID: 902, module: "wiki", operation: "publish", payload: `{"title":"Offline article","content":"saved locally"}`},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

@@ -22,9 +22,9 @@ import (
 // is independently checked before ReadChunk can return it.
 type ChunkManifest = chunking.Manifest
 
-// NativeChunks is the composition root's read/write view of the native swarm
-// blockstore. Plan is local-only: a WebRTC who-has must never cause a Bitswap
-// retrieval. File chunks remain available on the browser, where this is nil.
+// NativeChunks is the composition root's local chunk-inventory adapter.
+// Planning and reads never initiate retrieval themselves: relay-signaled
+// WebRTC coordinates the peer transfer only after explicitly asking a peer.
 type NativeChunks interface {
 	Plan(context.Context, cid.Cid) ([]chunking.Piece, error)
 	Read(context.Context, cid.Cid) ([]byte, error)
@@ -33,8 +33,8 @@ type NativeChunks interface {
 
 // ChunkStore retains verified blocks beside the whole-file media store. A
 // downloaded manifest makes pieces serveable immediately; completed and pinned
-// files can always regenerate it from their verified bytes. NativeBitswap, when
-// installed, supplies existing native blocks without requiring a media row.
+// files can always regenerate it from their verified bytes. A local chunk
+// adapter can supply blocks without a corresponding whole-file media row.
 type ChunkStore struct {
 	media  *Media
 	mu     sync.RWMutex
@@ -43,8 +43,8 @@ type ChunkStore struct {
 
 func newChunkStore(m *Media) *ChunkStore { return &ChunkStore{media: m} }
 
-// SetNative installs or replaces the native Bitswap bridge. It is safe to call
-// while a swarm host is being replaced; each request uses one coherent bridge.
+// SetNative installs or replaces the local chunk-inventory adapter. Each
+// request uses one coherent adapter while composition wiring is updated.
 func (s *ChunkStore) SetNative(native NativeChunks) {
 	s.mu.Lock()
 	s.native = native

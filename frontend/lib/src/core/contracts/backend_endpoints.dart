@@ -21,7 +21,6 @@ abstract final class BackendEndpoints {
   static const String followModule = 'follow';
   static const String relayModule = 'relay';
   static const String rendezvousModule = 'rendezvous';
-  static const String swarmModule = 'swarm';
   static const String mediaModule = 'media';
   static const String identityModule = 'identity';
   static const String bazaarModule = 'bazaar';
@@ -230,17 +229,6 @@ abstract final class BackendEndpoints {
   // type "name-search" — same wire op as every other variant.
   static const String searchModule = 'search';
   static const String searchQuery = 'query';
-
-  // ── swarm / P2P ─────────────────────────────────────────────────────────
-
-  static const String swarmStatus = 'status';
-  static const String swarmStart = 'start';
-  static const String swarmStop = 'stop';
-  static const String swarmConfigGet = 'config.get';
-  static const String swarmConfigSet = 'config.set';
-  static const String swarmStatsLocal = 'stats.local';
-  static const String swarmStatsCommunity = 'stats.community';
-  static const String swarmMediaCached = 'media.cached';
 
   // ── media (the v3 media plane, ticket 21 — the old engine's
   // media.config.get/set Blossom-toggle ops are gone; the plane's source
@@ -571,16 +559,7 @@ abstract final class BackendEndpoints {
       rendezvousContribution,
       rendezvousPeopleActiveInTag,
     ],
-    swarmModule: [
-      swarmStatus,
-      swarmStart,
-      swarmStop,
-      swarmConfigGet,
-      swarmConfigSet,
-      swarmStatsLocal,
-      swarmStatsCommunity,
-      swarmMediaCached,
-    ],
+
     mediaModule: [mediaPut, mediaGet, mediaPin, mediaUnpin, mediaStats],
     identityModule: [
       identityWhoami,

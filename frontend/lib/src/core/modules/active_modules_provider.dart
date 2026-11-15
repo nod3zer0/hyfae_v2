@@ -11,8 +11,7 @@ import '../contracts/backend_endpoints.dart';
 /// design): the engine's standing module IDs, consulted ONCE at boot.
 /// A disabled module is absent from the engine (the config gate), so it
 /// is absent from this answer — no config passthrough that could drift.
-final activeModulesProvider =
-    FutureProvider<Set<String>>((Ref ref) async {
+final activeModulesProvider = FutureProvider<Set<String>>((Ref ref) async {
   try {
     final Map<String, Object?> payload = await EngineHelper.sendQuery(
       engine: ref.read(engineProvider),
@@ -47,6 +46,13 @@ final class ModuleVisibility {
 
   bool visible(String moduleId) =>
       active.contains('__registry_unknown__') || active.contains(moduleId);
+
+  /// Wiki + community-backed review UI. Both are discontinued by
+  /// default; only a registry explicitly named both retains these rows.
+  /// Registry-read failure stays fail-open for same reason as the tabs:
+  /// a read/host unavailable in isolated harnesses is not evidence of a
+  /// deliberately discontinued backend.
+  bool get factChecksAvailable => visible('wiki') && visible('community');
 }
 
 final moduleVisibilityProvider = Provider<ModuleVisibility>(

@@ -1,9 +1,7 @@
-// Focus mode's registry introspection (`net.modules`): the engine's
-// standing module IDs, the ONE source of truth the frontend consults
-// to hide disabled modules' surfaces. Boots the REAL engine (the .so
-// ffi_test loads) with wiki and community disabled — the owner's
-// focus experiment — and the op must not name them while the
-// microblog flow stands.
+// Focus mode's registry introspection (`net.modules`) against a real
+// engine: optional module disabling and the 2026-11-15 discontinuation
+// of wiki and fact checks. The registry never advertises dead entries,
+// and a direct backend call to such an entry must reject as unknown.
 import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
@@ -28,68 +26,87 @@ void main() {
   tearDown(() async {
     await _bridge.close();
     _bindings.shutdown();
-    if (tmpDir.existsSync()) {
-      tmpDir.deleteSync(recursive: true);
-    }
+    if (tmpDir.existsSync()) tmpDir.deleteSync(recursive: true);
   });
+
+  void boot([List<String>? disabled]) {
+    _bridge = HyfaeEventBridge(_bindings);
+    // Omitting disabled entirely is material: this is how the discontinued
+    // modules can be proven unavailable independently of focus mode.
+    final config = jsonEncode(<String, Object?>{
+      'dataDir': tmpDir.path,
+      'disableBootstrapRelays': true,
+      'createAccount': true,
+      'password': 'module-registry-test-passphrase',
+      if (disabled != null) 'disabledModules': disabled,
+    });
+    _bindings.init(config);
+    _bridge.start();
+  }
+
+  Future<EngineEvent> ask(
+    String module,
+    String operation,
+    int requestId,
+  ) async {
+    _bindings.sendJson(
+      jsonEncode(
+        EngineRequest(
+          requestId: requestId,
+          module: module,
+          operation: operation,
+          type: EngineOperationType.query,
+        ).toJson(),
+      ),
+    );
+    return _bridge.stream
+        .firstWhere((EngineEvent e) => e.requestId == requestId)
+        .timeout(const Duration(seconds: 10));
+  }
+
+  Future<List<String>> _readModules() async {
+    final event = await ask(
+      BackendEndpoints.netModule,
+      BackendEndpoints.netModules,
+      1,
+    );
+    expect(event.type, 'result');
+    final Object? raw = event.payload['result'];
+    return (raw is List<Object?> ? raw : const <Object?>[])
+        .map((Object? m) => m.toString())
+        .toList(growable: false);
+  }
 
   test(
     'net.modules omits disabled modules, keeps the microblog standing',
     () async {
-      _bridge = HyfaeEventBridge(_bindings);
-      // The focus-mode gate (disabledModules): wiki and community (fact
-      // checks) off — the owner's focus experiment. The same hermetic
-      // flags ffi_test uses: no real relays, a provisioned account.
-      final config = jsonEncode(<String, Object?>{
-        'dataDir': tmpDir.path,
-        'disableBootstrapRelays': true,
-        'createAccount': true,
-        'password': 'module-registry-test-passphrase',
-        'disabledModules': <String>['wiki', 'community'],
-      });
-      _bindings.init(config);
-      _bridge.start();
+      boot(<String>['wiki', 'community']);
+      final List<String> modules = await _readModules();
+      expect(modules, isNot(contains('wiki')));
+      expect(modules, isNot(contains('community')));
+      expect(modules, isNot(contains('swarm')));
+      expect(modules, containsAll(<String>['post', 'moderation', 'profile']));
+    },
+  );
 
-      const req = EngineRequest(
-        requestId: 1,
-        module: BackendEndpoints.netModule,
-        operation: BackendEndpoints.netModules,
-        type: EngineOperationType.query,
-      );
-      _bindings.sendJson(jsonEncode(req.toJson()));
+  test(
+    'discontinued wiki/fact checks are unavailable with no disabled config',
+    () async {
+      boot();
+      final List<String> modules = await _readModules();
+      expect(modules, isNot(contains('wiki')));
+      expect(modules, isNot(contains('community')));
+      expect(modules, isNot(contains('swarm')));
+      expect(modules, containsAll(<String>['post', 'moderation', 'profile']));
 
-      final event = await _bridge.stream
-          .firstWhere((EngineEvent e) => e.requestId == 1)
-          .timeout(const Duration(seconds: 10));
-
-      expect(
-        event.type,
-        'result',
-        reason: 'the modules op must answer, not error',
-      );
-      // The Go op returns a bare []string; the Dart event bridge wraps a
-      // bare-list payload under 'result' (backend_contracts.dart:59 —
-      // the same convention swarm's mediaCached/statsCommunity use).
-      final Object? raw = event.payload['result'];
-      final List<Object?> rows = raw is List ? raw : <Object?>[];
-      final List<String> modules = rows
-          .map((Object? m) => m.toString())
-          .toList(growable: false);
-      expect(
-        modules,
-        isNot(contains('wiki')),
-        reason: 'the disabled wiki module must be absent from the registry',
-      );
-      expect(
-        modules,
-        isNot(contains('community')),
-        reason: 'the disabled community (fact-check) module must be absent',
-      );
-      expect(
-        modules,
-        containsAll(<String>['post', 'moderation', 'profile']),
-        reason: 'the microblog flow must stand alone',
-      );
+      // Absence in a list is not enough: a direct operation must fail rather
+      // than remain reachable behind a hidden tab or an implicit fallback.
+      final EngineEvent wiki = await ask('wiki', 'trending', 2);
+      expect(wiki.type, 'error');
+      expect(wiki.payload['message']?.toString(), contains('unknown module'));
+      final EngineEvent swarm = await ask('swarm', 'status', 3);
+      expect(swarm.type, 'error');
+      expect(swarm.payload['message']?.toString(), contains('unknown module'));
     },
   );
 }

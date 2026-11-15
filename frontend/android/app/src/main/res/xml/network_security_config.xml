@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Allows cleartext HTTP only to loopback. This app's Go backend runs an
-  HTTP gateway bound to 127.0.0.1 (pkg/swarm/gateway.go) for the device's
+  HTTP gateway bound to 127.0.0.1 (the media module) for the device's
   own UI to fetch its own already-cached media — video_player's Android
   backend (ExoPlayer/Media3) enforces Android's cleartext-traffic policy
   (unlike Flutter's own Image.network, which uses dart:io sockets and

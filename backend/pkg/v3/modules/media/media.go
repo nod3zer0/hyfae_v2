@@ -1,15 +1,9 @@
-// Package media is the media plane (ticket 21): the transfer half of
-// media that the post module's imeta tagging deliberately left out.
-// Every attachment is resolvable through a fixed priority of
-// interchangeable sources — local store first, then relay-signaled
-// WebRTC peers, then the native Bitswap swarm, then the author's
-// hinted mirror and other Blossom servers (media-webrtc ticket 07's
-// order — the browser tier is the same ladder minus the Bitswap rung
-// it cannot have) — and every fetch is sha256-verified against the
-// imeta tag, so wrong bytes are a fetch failure, never a silent bad
-// render. Every consumer is by default also a seeder: a fetched blob
-// enters this node's store and is re-servable, within the device's
-// policy caps.
+// Package media owns content-addressed local storage and attachment transfer.
+// Interchangeable sources are consulted in a fixed priority: local store,
+// relay-signaled WebRTC peers, then the author's HTTP mirror and any configured
+// Blossom server. Every fetch is verified against the imeta tag's sha256.
+// Fetched blobs enter the local store and may be served again, within the
+// device's configured retention policy.
 //
 // This module is deliberately not a CID resolver bolted onto the feed:
 // it owns one content-addressed store with one pin flag and one
@@ -71,11 +65,11 @@ type FetchQuery struct {
 
 // Source names the ways a blob's bytes can arrive. The module consults
 // its sources in the fixed priority order the ticket sets (local store,
-// then Bitswap, then hinted mirror, then Blossom) after its own
+// then WebRTC, then the hinted mirror or configured Blossom) after its own
 // local-store check; each implementation reports which kind it is so
 // media.get can tell the caller where bytes actually came from.
 type Source interface {
-	// Kind names the source ("bitswap", "mirror", "blossom") for the
+	// Kind names the source ("webrtc", "mirror", "blossom") for the
 	// response's provenance field.
 	Kind() string
 	// Fetch returns a filesystem path holding the bytes for the query.
@@ -109,7 +103,7 @@ func (s SourceFunc) Fetch(ctx context.Context, q FetchQuery) (string, error) {
 const SourceLocal = "local"
 
 // Media is the module. Sources are added at composition time (the FFI
-// root wires the real Bitswap and Blossom strategies; tests inject
+// root wires the real WebRTC and HTTP strategies; tests inject
 // fakes) — the module itself owns only the store, the priority walk,
 // and the verification.
 //
@@ -363,8 +357,8 @@ func (m *Media) SetOnPut(f OnPut) {
 	m.onPut = f
 }
 
-// Chunks is the persistent block inventory shared by WebRTC and native
-// Bitswap composition wiring. It is nil only before Provision.
+// Chunks is the persistent block inventory for relay-signaled peer transfer.
+// It is nil only before Provision.
 func (m *Media) Chunks() *ChunkStore {
 	m.mu.Lock()
 	defer m.mu.Unlock()

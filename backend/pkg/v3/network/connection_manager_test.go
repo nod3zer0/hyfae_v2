@@ -789,13 +789,13 @@ func TestDial_ConcurrentDialsToTheSameRelayCollapseToOnePooledConnection(t *test
 
 // ─── Transport-aware fulfillment (resolveEndpointsOn / FulfillOn) ─────────────
 
-// multiTransportRelay registers a relay reachable over both WSS and yggdrasil.
+// multiTransportRelay registers a relay reachable over both WSS and direct-peer.
 func multiTransportRelay(view *NetworkView, id string) {
 	view.SetRelayList("owner", []Relay{{
 		ID: id,
 		Addresses: []Address{
 			{Transport: TransportWSS, Addr: "wss://" + id},
-			{Transport: TransportYggdrasil, Addr: "ygg://" + id},
+			{Transport: TransportP2P, Addr: "p2p://" + id},
 		},
 		Type: RelayOutbox,
 	}})
@@ -804,13 +804,13 @@ func multiTransportRelay(view *NetworkView, id string) {
 func TestResolveEndpointsOn_PicksPreferredTransport(t *testing.T) {
 	view := NewNetworkView()
 	view.SetTransportUsable(TransportWSS, true)
-	view.SetTransportUsable(TransportYggdrasil, true)
+	view.SetTransportUsable(TransportP2P, true)
 	multiTransportRelay(view, "multi")
 	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
 
-	ygg := mgr.resolveEndpointsOn([]string{"multi"}, []Transport{TransportYggdrasil})
-	require.Len(t, ygg, 1)
-	assert.Equal(t, TransportYggdrasil, ygg[0].Address.Transport, "the preferred transport's address is chosen")
+	direct := mgr.resolveEndpointsOn([]string{"multi"}, []Transport{TransportP2P})
+	require.Len(t, direct, 1)
+	assert.Equal(t, TransportP2P, direct[0].Address.Transport, "the preferred transport's address is chosen")
 
 	wss := mgr.resolveEndpointsOn([]string{"multi"}, []Transport{TransportWSS})
 	require.Len(t, wss, 1)
@@ -820,42 +820,42 @@ func TestResolveEndpointsOn_PicksPreferredTransport(t *testing.T) {
 func TestResolveEndpointsOn_SkipsRelayWithoutPreferredTransport(t *testing.T) {
 	view := NewNetworkView()
 	view.SetTransportUsable(TransportWSS, true)
-	view.SetTransportUsable(TransportYggdrasil, true)
+	view.SetTransportUsable(TransportP2P, true)
 	outboxRelay(view, "owner", "wssonly", "wss://wssonly") // WSS-only relay
 	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
 
-	eps := mgr.resolveEndpointsOn([]string{"wssonly"}, []Transport{TransportYggdrasil})
+	eps := mgr.resolveEndpointsOn([]string{"wssonly"}, []Transport{TransportP2P})
 	assert.Empty(t, eps, "a relay with no address on the preferred transport is dropped — the reject signal")
 }
 
 func TestResolveEndpointsOn_SkipsUnusableTransport(t *testing.T) {
 	view := NewNetworkView()
 	view.SetTransportUsable(TransportWSS, true)
-	// yggdrasil is explicitly down, so we cannot dial it locally.
-	view.SetTransportUsable(TransportYggdrasil, false)
+	// direct-peer is explicitly down, so we cannot dial it locally.
+	view.SetTransportUsable(TransportP2P, false)
 	multiTransportRelay(view, "multi")
 	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
 
-	eps := mgr.resolveEndpointsOn([]string{"multi"}, []Transport{TransportYggdrasil})
+	eps := mgr.resolveEndpointsOn([]string{"multi"}, []Transport{TransportP2P})
 	assert.Empty(t, eps, "a transport we cannot use locally is skipped even if the relay advertises it")
 }
 
 func TestFulfillOn_DeliversOverPreferredTransport(t *testing.T) {
 	view := NewNetworkView()
 	view.SetTransportUsable(TransportWSS, true)
-	view.SetTransportUsable(TransportYggdrasil, true)
+	view.SetTransportUsable(TransportP2P, true)
 	multiTransportRelay(view, "multi")
 
 	wssDialer := &recordingDialer{transport: TransportWSS}
-	yggDialer := &recordingDialer{transport: TransportYggdrasil}
+	directDialer := &recordingDialer{transport: TransportP2P}
 	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
 	mgr.RegisterDialer(wssDialer)
-	mgr.RegisterDialer(yggDialer)
+	mgr.RegisterDialer(directDialer)
 
-	err := mgr.FulfillOn([]Note{{ID: "n1"}}, []string{"multi"}, []Transport{TransportYggdrasil})
+	err := mgr.FulfillOn([]Note{{ID: "n1"}}, []string{"multi"}, []Transport{TransportP2P})
 	require.NoError(t, err)
 
-	assert.Len(t, yggDialer.published("ygg://multi"), 1, "delivered over the preferred yggdrasil address")
+	assert.Len(t, directDialer.published("p2p://multi"), 1, "delivered over the preferred direct-peer address")
 	assert.Empty(t, wssDialer.published("wss://multi"), "the non-preferred transport is not used")
 }
 

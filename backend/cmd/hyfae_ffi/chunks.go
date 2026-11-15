@@ -9,18 +9,18 @@ import (
 	"github.com/ipfs/go-cid"
 
 	"nod3zer0/hyfae-v2/backend/pkg/chunking"
-	p2pswarm "nod3zer0/hyfae-v2/backend/pkg/v3/network/p2p/swarm"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/chunkstore"
 )
 
-// mediaChunkBridge deliberately exposes only the local blockstore. Neither
-// host.Bitswap nor OpenFile belongs behind WebRTC chunk possession checks.
-type mediaChunkBridge struct{ host *p2pswarm.SwarmHost }
+// mediaChunkBridge deliberately exposes only the local blockstore.
+// No transport, peer session, or Swarm host is part of chunk availability.
+type mediaChunkBridge struct{ bs *chunkstore.SQLiteBlockstore }
 
 func (b mediaChunkBridge) Plan(ctx context.Context, root cid.Cid) ([]chunking.Piece, error) {
-	return chunking.Plan(ctx, b.host.BS, root)
+	return chunking.Plan(ctx, b.bs, root)
 }
 func (b mediaChunkBridge) Read(ctx context.Context, c cid.Cid) ([]byte, error) {
-	block, err := b.host.BS.Get(ctx, c)
+	block, err := b.bs.Get(ctx, c)
 	if err != nil {
 		return nil, err
 	}
@@ -31,5 +31,5 @@ func (b mediaChunkBridge) Put(ctx context.Context, c cid.Cid, data []byte) error
 	if err != nil {
 		return err
 	}
-	return b.host.BS.Put(ctx, block)
+	return b.bs.Put(ctx, block)
 }

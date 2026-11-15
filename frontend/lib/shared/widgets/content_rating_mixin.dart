@@ -10,6 +10,7 @@ import '../../modules/twitter/feed_tuning_provider.dart';
 import '../../modules/twitter/interest_profile_provider.dart';
 import '../../modules/twitter/twitter_post_screen.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
+import '../../src/core/modules/active_modules_provider.dart';
 import '../engine/engine_helper.dart';
 import '../engine_provider.dart';
 import '../models/post.dart';
@@ -188,7 +189,8 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
                 ].whereType<String>().join('\n'),
               ),
             ),
-            if (lowQuality)
+            if (lowQuality &&
+                ref.read(moduleVisibilityProvider).factChecksAvailable)
               TextButton(
                 // Post-improve-flow 05: the nudge routes to the same
                 // Improve sheet the card's one verb opens - the sheet

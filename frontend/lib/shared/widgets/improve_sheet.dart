@@ -11,6 +11,7 @@ import '../../src/core/contracts/backend_endpoints.dart';
 import '../../src/core/identity/identity_provider.dart';
 import '../engine/engine_helper.dart';
 import '../engine_provider.dart';
+import '../../src/core/modules/active_modules_provider.dart';
 import '../theme/app_theme.dart';
 import 'copyable_error_text.dart';
 import '../utils/npub.dart';
@@ -44,7 +45,21 @@ class ImproveSheet extends ConsumerStatefulWidget {
     required String postId,
     required String targetNickname,
     required String targetContent,
-  }) {
+  }) async {
+    Set<String> active;
+    try {
+      active = await ProviderScope.containerOf(
+        context,
+        listen: false,
+      ).read(activeModulesProvider.future);
+    } catch (_) {
+      active = const <String>{'__registry_unknown__'};
+    }
+    if (!context.mounted ||
+        !active.contains('wiki') ||
+        !active.contains('community')) {
+      return;
+    }
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,

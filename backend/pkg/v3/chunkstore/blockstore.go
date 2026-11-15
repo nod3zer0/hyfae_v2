@@ -1,6 +1,6 @@
 //go:build !nop2p
 
-package swarm
+package chunkstore
 
 import (
 	"context"
@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 
 	"github.com/ipfs/boxo/blockservice"
-	"github.com/ipfs/boxo/exchange"
 	dag "github.com/ipfs/boxo/ipld/merkledag"
 	unixfsio "github.com/ipfs/boxo/ipld/unixfs/io"
 	blocks "github.com/ipfs/go-block-format"
@@ -181,13 +180,11 @@ func (bs *SQLiteBlockstore) PutFile(ctx context.Context, filePath, sha256Hex str
 	return c, nil
 }
 
-// dagService builds a DAG service over this blockstore, optionally backed by
-// an exchange (Bitswap) so ipld.NodeGetter.Get calls transparently fetch
-// missing blocks from peers. Pass nil for local-only writes (e.g. chunking a
-// file we already have in full) and the running exchange for reads that may
-// need to pull blocks the local store doesn't have.
-func (bs *SQLiteBlockstore) dagService(exch exchange.Interface) ipld.DAGService {
-	return dag.NewDAGService(blockservice.New(bs, exch))
+// dagService builds a DAG service over this LOCAL blockstore. It never
+// uses an exchange: chunk availability is a local fact, and any missing
+// block is an error to the caller, not a hidden network retrieval.
+func (bs *SQLiteBlockstore) dagService() ipld.DAGService {
+	return dag.NewDAGService(blockservice.New(bs, nil))
 }
 
 // PutFileChunked splits a file into a UnixFS-style DAG of fixed-size blocks
@@ -208,7 +205,7 @@ func (bs *SQLiteBlockstore) PutFileChunked(ctx context.Context, filePath string)
 	}
 	defer f.Close()
 
-	root, sha256Hex, size, err := chunking.Layout(bs.dagService(nil), f)
+	root, sha256Hex, size, err := chunking.Layout(bs.dagService(), f)
 	if err != nil {
 		return cid.Undef, "", err
 	}
@@ -244,21 +241,19 @@ func (bs *SQLiteBlockstore) SetFileMetadata(ctx context.Context, root cid.Cid, s
 	return nil
 }
 
-// OpenFile reconstructs a file given its root CID, transparently fetching
-// any missing blocks from peers via exchange (pass nil for local-only reads,
-// e.g. the "do we already have this" check — pass the running Bitswap
-// exchange to allow pulling from connected peers, possibly several
-// concurrently for different chunks of the same file).
-func (bs *SQLiteBlockstore) OpenFile(ctx context.Context, root cid.Cid, exch exchange.Interface) (unixfsio.DagReader, error) {
+// OpenFile reconstructs a file from local blocks (this node has every
+// chunk in its DAG). A missing leaf/node fails locally; the function is
+// not a peer fetch path.
+func (bs *SQLiteBlockstore) OpenFile(ctx context.Context, root cid.Cid) (unixfsio.DagReader, error) {
 	if root.Prefix().Codec == cid.Raw {
-		node, err := bs.dagService(exch).Get(ctx, root)
+		node, err := bs.dagService().Get(ctx, root)
 		if err != nil {
 			return nil, fmt.Errorf("get raw block: %w", err)
 		}
 		return unixfsio.NewDagReader(ctx, node, nil)
 	}
 
-	ds := bs.dagService(exch)
+	ds := bs.dagService()
 	node, err := ds.Get(ctx, root)
 	if err != nil {
 		return nil, fmt.Errorf("get root node: %w", err)

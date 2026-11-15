@@ -18,7 +18,6 @@ func fulfillerSetup(t *testing.T, trust TrustOracle, minTrust float64) (*Fulfill
 	// A WSS-only node: only WSS is dialable, so a fetch asking for another transport
 	// is rejected with WSS as the alternative.
 	view.SetTransportUsable(TransportWSS, true)
-	view.SetTransportUsable(TransportYggdrasil, false)
 	view.SetTransportUsable(TransportP2P, false)
 	view.SetTransportUsable(TransportI2P, false)
 	view.SetTransportUsable(TransportTor, false)
@@ -130,8 +129,8 @@ func TestFulfiller_FetchDeliversVerbatimAndMarks(t *testing.T) {
 func TestFulfiller_FetchRejectsWhenTransportUnusable(t *testing.T) {
 	f, dialer, _ := fulfillerSetup(t, nil, 0)
 
-	// The requester only accepts yggdrasil, which we cannot dial (only WSS usable).
-	require.False(t, f.OnFetch(fetchRequest([]Transport{TransportYggdrasil})))
+	// The requester only accepts direct-peer, which we cannot dial (only WSS usable).
+	require.False(t, f.OnFetch(fetchRequest([]Transport{TransportP2P})))
 
 	// The reject goes to where the request was seen; nothing else is sent there.
 	sent := dialer.published("req-relay")
@@ -248,10 +247,10 @@ func TestFulfiller_FetchDedupesTransportReAsk(t *testing.T) {
 	}
 
 	require.True(t, f.OnFetch(ask("h-1", nil)), "the open-ended ask is served over WSS")
-	require.False(t, f.OnFetch(ask("h-2", []Transport{TransportYggdrasil})), "we cannot carry yggdrasil")
+	require.False(t, f.OnFetch(ask("h-2", []Transport{TransportP2P})), "that transport is unavailable")
 	require.Equal(t, 1, countRejects(), "an untried transport set negotiates — the content key keeps the reject path open")
 
-	require.False(t, f.OnFetch(ask("h-3", []Transport{TransportYggdrasil})), "the same rejected ask under a fresh handle does not re-negotiate")
+	require.False(t, f.OnFetch(ask("h-3", []Transport{TransportP2P})), "the same rejected ask under a fresh handle does not re-negotiate")
 	assert.Equal(t, 1, countRejects(), "one negotiation per (requester, ids, transports)")
 }
 
@@ -515,8 +514,8 @@ func TestFulfiller_ServeRecorderSilentOnRejection(t *testing.T) {
 	fired := false
 	f.SetServeRecorder(func(string, []string) { fired = true })
 
-	// Yggdrasil-only request, we are WSS-only: rejected outright.
-	require.False(t, f.OnFetch(fetchRequest([]Transport{TransportYggdrasil})))
+	// Direct-peer-only request, we are WSS-only: rejected outright.
+	require.False(t, f.OnFetch(fetchRequest([]Transport{TransportP2P})))
 	assert.False(t, fired, "a rejected fetch must not record a serving")
 }
 
@@ -534,7 +533,6 @@ func TestFulfiller_ServeRecorderGatedOnDelivery(t *testing.T) {
 	// only state where FulfillOn itself reports all-sends-failed.
 	view := NewNetworkView()
 	view.SetTransportUsable(TransportWSS, true)
-	view.SetTransportUsable(TransportYggdrasil, false)
 	view.SetTransportUsable(TransportP2P, false)
 	view.SetTransportUsable(TransportI2P, false)
 	view.SetTransportUsable(TransportTor, false)

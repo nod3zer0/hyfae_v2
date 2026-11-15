@@ -51,10 +51,6 @@ A `Signer` adapter that holds no key and delegates signing to another device (NI
 **DeviceLink** *(future, unbuilt)*:
 The record of one device delegating signing to another device's signer (remote-signing, NIP-46-style). Bigger than the LVP needs — deferred until cross-device signing, not just cross-device presence, is required.
 
-**Peer-address announcement**:
-A device's own signed, periodically-refreshed Nostr event advertising its current network address (Yggdrasil, libp2p). Lives only here — never duplicated into a profile, since addresses change far more often than profile data.
-_Avoid_: Reachability (the aspirational name for a concept this simpler, already-working mechanism supersedes)
-
 ### Trust
 
 **WoT (Web of Trust)**:
@@ -211,10 +207,6 @@ Phase-B — "send me these ids over one of these transports," a delivery claim u
 
 **SeenOn**:
 The relay a responder itself received a request on — the only non-spoofable relay-mode delivery destination.
-
-**Direct mode**:
-Answering a fetch over an already-authenticated connection (Yggdrasil/libp2p) to a specific known peer, instead of over a relay. Any connected friend holding the content may answer, not only the content's author.
-_Avoid_: relay mode (the other delivery path, chosen by source selection, not by the requester naming a destination)
 
 ### Local data
 

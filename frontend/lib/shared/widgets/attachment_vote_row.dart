@@ -5,6 +5,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../../modules/twitter/post_wiki_context_provider.dart';
 import '../../modules/wiki/models/wiki_block.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
+import '../../src/core/modules/active_modules_provider.dart';
 import '../engine/engine_helper.dart';
 import '../engine_provider.dart';
 import '../theme/app_theme.dart';
@@ -108,6 +109,9 @@ class _AttachmentVoteRowState extends ConsumerState<AttachmentVoteRow> {
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
+    if (!ref.watch(moduleVisibilityProvider).factChecksAvailable) {
+      return const SizedBox.shrink();
+    }
     return Padding(
       padding: const EdgeInsets.only(left: 4, bottom: 8),
       child: Column(
@@ -117,7 +121,9 @@ class _AttachmentVoteRowState extends ConsumerState<AttachmentVoteRow> {
             Padding(
               padding: const EdgeInsets.only(bottom: 2),
               child: Text(
-                _voted! ? l10n.checkVoteRecordedValid : l10n.checkVoteRecordedInvalid,
+                _voted!
+                    ? l10n.checkVoteRecordedValid
+                    : l10n.checkVoteRecordedInvalid,
                 style: HyfaeText.caption.copyWith(color: HyfaeColors.textMuted),
               ),
             ),
@@ -126,7 +132,9 @@ class _AttachmentVoteRowState extends ConsumerState<AttachmentVoteRow> {
               Expanded(
                 child: Text(
                   l10n.checkVoteQuestion,
-                  style: HyfaeText.caption.copyWith(color: HyfaeColors.textMuted),
+                  style: HyfaeText.caption.copyWith(
+                    color: HyfaeColors.textMuted,
+                  ),
                 ),
               ),
               // No style on the labels: the TextButton theme owns their ink

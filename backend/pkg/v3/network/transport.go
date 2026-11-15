@@ -7,11 +7,10 @@ package network
 type Transport int
 
 const (
-	TransportWSS       Transport = iota // plain websocket relays
-	TransportYggdrasil                  // embedded yggdrasil mesh
-	TransportP2P                        // libp2p direct
-	TransportI2P                        // i2p
-	TransportTor                        // tor / onion
+	TransportWSS Transport = 0 // plain websocket relays
+	TransportP2P Transport = 2 // direct peer transport placeholder
+	TransportI2P Transport = 3 // i2p
+	TransportTor Transport = 4 // tor / onion
 	// TransportWebRTC names the relay-signaled blob plane (ADR 0038).
 	// It exists for the 21004/21005 transport vocabulary and the
 	// media tier's own bookkeeping; deliberately it is NOT in
@@ -19,21 +18,19 @@ const (
 	// servable in a FetchReject — a 21004 naming "webrtc" correctly
 	// degrades to the next transport, because event-content delivery
 	// over WebRTC is explicitly future work (ADR 0038).
-	TransportWebRTC // relay-signaled webrtc data channel (blob plane)
+	TransportWebRTC Transport = 5 // relay-signaled webrtc data channel (blob plane)
 )
 
 // allTransports lists every defined transport, in preference order (WSS first),
 // for iterating capability sets (e.g. filling a FetchReject's supported list).
 var allTransports = []Transport{
-	TransportWSS, TransportYggdrasil, TransportP2P, TransportI2P, TransportTor,
+	TransportWSS, TransportP2P, TransportI2P, TransportTor,
 }
 
 func (t Transport) String() string {
 	switch t {
 	case TransportWSS:
 		return "wss"
-	case TransportYggdrasil:
-		return "yggdrasil"
 	case TransportP2P:
 		return "p2p"
 	case TransportI2P:
@@ -50,7 +47,7 @@ func (t Transport) String() string {
 // Address is one concrete way to reach a relay over a single transport.
 type Address struct {
 	Transport Transport
-	Addr      string // "wss://…", ygg addr, /ip4/…/p2p/…, .onion, .i2p
+	Addr      string // transport-specific address, e.g. wss://…
 }
 
 // Endpoint is a fully-resolved way to reach one relay: the relay identity plus
@@ -81,8 +78,8 @@ type Conn interface {
 }
 
 // Dialer is a transport adapter (the "port" in ports-and-adapters). One is
-// registered per supported transport — yggdrasil, wss, p2p, i2p, tor — so all
-// transport-specific code stays out of ConnectionManager and Rendezvous.
+// registered per supported transport, keeping transport-specific code out of
+// ConnectionManager and Rendezvous.
 type Dialer interface {
 	// Transport reports which transport this dialer handles.
 	Transport() Transport

@@ -143,7 +143,7 @@ func TestFetchRequest_RoundTripAndReject(t *testing.T) {
 	note := FetchRequest{
 		Handle:     "h1",
 		IDs:        []string{"a", "b"},
-		Transports: []Transport{TransportYggdrasil, TransportWSS},
+		Transports: []Transport{TransportP2P, TransportWSS},
 	}.ToNote(contact("requester"))
 	require.Equal(t, KindFetchRequest, note.Kind)
 
@@ -152,7 +152,7 @@ func TestFetchRequest_RoundTripAndReject(t *testing.T) {
 	assert.Equal(t, "requester", fr.From, "From is taken from the note author")
 	assert.Equal(t, "h1", fr.Handle)
 	assert.Equal(t, []string{"a", "b"}, fr.IDs)
-	assert.Equal(t, []Transport{TransportYggdrasil, TransportWSS}, fr.Transports)
+	assert.Equal(t, []Transport{TransportP2P, TransportWSS}, fr.Transports)
 
 	// A fetch request naming no ids is rejected.
 	_, ok = ParseFetchRequest(FetchRequest{Handle: "h1"}.ToNote(contact("requester")))

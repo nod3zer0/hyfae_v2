@@ -1,6 +1,6 @@
 //go:build !nop2p
 
-package swarm
+package chunkstore
 
 import (
 	"encoding/hex"
@@ -10,6 +10,8 @@ import (
 	"github.com/multiformats/go-multihash"
 )
 
+// SHA256ToCID returns a v1 raw-content CID for exactly 32 bytes of
+// SHA-256 digest. It is a local content-addressing primitive only.
 func SHA256ToCID(hexHash string) (cid.Cid, error) {
 	hashBytes, err := hex.DecodeString(hexHash)
 	if err != nil {
@@ -25,6 +27,8 @@ func SHA256ToCID(hexHash string) (cid.Cid, error) {
 	return cid.NewCidV1(cid.Raw, mh), nil
 }
 
+// CIDToSHA256 returns the SHA-256 digest encoded by a raw local CID,
+// rejecting incompatible metadata instead of guessing at an identity.
 func CIDToSHA256(c cid.Cid) (string, error) {
 	decoded, err := multihash.Decode(c.Hash())
 	if err != nil {

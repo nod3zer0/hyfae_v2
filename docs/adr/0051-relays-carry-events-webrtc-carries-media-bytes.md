@@ -29,6 +29,11 @@ not an implementation detail that can be added silently.
 
 ## Consequences
 
+**Follow-up, 2026-11-16:** native Yggdrasil/libp2p and the Bitswap exchange
+are retired. Event transport remains relay-only; media retrieval is local,
+then relay-signaled WebRTC, then HTTP/Blossom. Local verified chunk storage
+still serves WebRTC but no native swarm host or Swarm configuration exists.
+
 `DirectFetcher`, `DirectServer`, peer event sessions and their selection and
 discovery machinery are removed. Kinds 21008 and 11003 are retired and their
 numbers must not be reused for another purpose without a new protocol review.

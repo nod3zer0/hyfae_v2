@@ -235,10 +235,6 @@
   "@menuNodeStatus": {
     "description": "Label of the node-status entry in the menu sheet."
   },
-  "menuSwarm": "swarm",
-  "@menuSwarm": {
-    "description": "Label of the swarm entry in the menu sheet."
-  },
   "menuNetworkDiagnostics": "network & diagnostics",
   "@menuNetworkDiagnostics": {
     "description": "Compact-menu destination holding the Node status and Swarm tabs."
@@ -1558,9 +1554,9 @@
   "@settingsRelaysPeersTitle": {
     "description": "Title of the Settings row that opens the node/relay status screen."
   },
-  "settingsRelaysPeersSubtitle": "Manage connected Yggdrasil nodes",
+  "settingsRelaysPeersSubtitle": "Manage connected relay peers",
   "@settingsRelaysPeersSubtitle": {
-    "description": "Subtitle of the Relays & Peers row in Settings. Yggdrasil is a proper noun (the overlay network), not translated."
+    "description": "Subtitle of the Relays & Peers row in Settings."
   },
   "settingsDataSyncTitle": "Data Sync",
   "@settingsDataSyncTitle": {
@@ -1574,9 +1570,9 @@
   "@settingsDataSyncComingSoon": {
     "description": "Snack-bar shown when the Data Sync row is tapped: the sub-screen does not exist yet."
   },
-  "settingsP2pSwarmSubtitle": "Bitswap media sharing & community stats",
+  "settingsP2pSwarmSubtitle": "Store and provide local media",
   "@settingsP2pSwarmSubtitle": {
-    "description": "Subtitle of the P2P Swarm row in Settings. Bitswap is a protocol proper noun, not translated."
+    "description": "Subtitle of the retained local cached-media page."
   },
   "settingsSectionMedia": "Media",
   "@settingsSectionMedia": {
@@ -1666,10 +1662,6 @@
   "settingsLabelEffectsSubtitle": "Let trusted flags blur, hide, or detach content. Off: badges only",
   "@settingsLabelEffectsSubtitle": {
     "description": "Subtitle of the moderation kill-switch toggle: what acting on labels does, and what turning it off leaves."
-  },
-  "p2pSwarmTitle": "P2P Swarm",
-  "@p2pSwarmTitle": {
-    "description": "Title of the P2P swarm screen (also used as the Settings row title for it). P2P is a universal abbreviation."
   },
   "cachedMediaTitle": "Cached Media",
   "@cachedMediaTitle": {
@@ -1828,148 +1820,9 @@
       }
     }
   },
-  "swarmToggleFailed": "Failed: {error}",
-  "@swarmToggleFailed": {
-    "description": "Snack-bar shown when starting or stopping the P2P swarm failed.",
-    "placeholders": {
-      "error": {
-        "type": "String"
-      }
-    }
-  },
-  "swarmActive": "Swarm Active",
-  "@swarmActive": {
-    "description": "Status line on the swarm screen while the swarm is running."
-  },
-  "swarmInactive": "Swarm Inactive",
-  "@swarmInactive": {
-    "description": "Status line on the swarm screen while the swarm is stopped."
-  },
-  "swarmP2pUnavailable": "P2P is not available on this platform. Seeder discovery and community stats still work via Nostr.",
-  "@swarmP2pUnavailable": {
-    "description": "Note on the swarm screen for platforms (e.g. the web tier) without libp2p. Nostr is a proper noun, not translated."
-  },
-  "swarmPeerIdLabel": "Peer ID",
-  "@swarmPeerIdLabel": {
-    "description": "Row label for this node's P2P peer identifier."
-  },
-  "swarmConnectedPeers": "{count, plural, =1{Connected Peer} other{Connected Peers}}",
-  "@swarmConnectedPeers": {
-    "description": "Row label for how many peers the swarm is connected to. A count with a noun: one ICU plural, Czech needs one/few/many/other.",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "swarmListenAddressLabel": "Listen Address",
-  "@swarmListenAddressLabel": {
-    "description": "Row label for the address the swarm listens on."
-  },
-  "swarmConfigurationTitle": "Configuration",
-  "@swarmConfigurationTitle": {
-    "description": "Section header over the swarm's configurable knobs (listen port, node role)."
-  },
-  "swarmListenPortLabel": "Listen Port",
-  "@swarmListenPortLabel": {
-    "description": "Label of the numeric field for the swarm's listen port."
-  },
-  "swarmNodeRoleLabel": "Node Role",
-  "@swarmNodeRoleLabel": {
-    "description": "Label of the row showing this node's role in the swarm (server/desktop/mobile)."
-  },
-  "swarmStatsLeaderboardTitle": "P2P Stats & Leaderboard",
-  "@swarmStatsLeaderboardTitle": {
-    "description": "Title of the Settings row that opens the swarm stats screen."
-  },
-  "swarmStatsLeaderboardSubtitle": "View contribution metrics",
-  "@swarmStatsLeaderboardSubtitle": {
-    "description": "Subtitle of the P2P Stats & Leaderboard row in the swarm settings screen."
-  },
-  "swarmCachedMediaSubtitle": "See what''s being cached & provided",
-  "@swarmCachedMediaSubtitle": {
-    "description": "Subtitle of the Cached Media row in the swarm settings screen. The apostrophe must be doubled ('') in the ARB value because ICU treats a single quote as an escape character under use-escaping."
-  },
-  "swarmLoadError": "Error: {error}",
-  "@swarmLoadError": {
-    "description": "Generic error state for the swarm screens when the backend query failed.",
-    "placeholders": {
-      "error": {
-        "type": "String"
-      }
-    }
-  },
-  "swarmStatsTitle": "P2P Stats",
-  "@swarmStatsTitle": {
-    "description": "Title of the P2P stats and leaderboard screen."
-  },
-  "swarmStatsYourNode": "Your Node",
-  "@swarmStatsYourNode": {
-    "description": "Section header over this node's own swarm counters."
-  },
-  "swarmStatsSent": "Sent",
-  "@swarmStatsSent": {
-    "description": "Stat tile label for bytes sent to peers."
-  },
-  "swarmStatsReceived": "Received",
-  "@swarmStatsReceived": {
-    "description": "Stat tile label for bytes received from peers."
-  },
-  "swarmStatsBlocks": "{count, plural, =1{1 block} other{{count} blocks}}",
-  "@swarmStatsBlocks": {
-    "description": "Sub-label under the byte counters: how many blocks that was. A count with a noun: one ICU plural, Czech needs one/few/many/other.",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "swarmStatsLocalBlocks": "Local Blocks",
-  "@swarmStatsLocalBlocks": {
-    "description": "Stat tile label for how many blocks this node stores."
-  },
-  "swarmStatsSeeding": "seeding",
-  "@swarmStatsSeeding": {
-    "description": "Sub-label under the local-blocks counter: they are being served to peers."
-  },
-  "swarmStatsPeersLabel": "Peers",
-  "@swarmStatsPeersLabel": {
-    "description": "Stat tile label for the connected-peer count (the count itself is the value above the label, so no plural here)."
-  },
-  "swarmStatsExchangedWith": "exchanged with",
-  "@swarmStatsExchangedWith": {
-    "description": "Sub-label under the peer counter: data has been exchanged with them."
-  },
-  "swarmStatsUnavailable": "Stats not available (swarm may not be running)",
-  "@swarmStatsUnavailable": {
-    "description": "Error state of the local swarm stats card."
-  },
-  "swarmStatsCommunityLeaderboard": "Community Leaderboard",
-  "@swarmStatsCommunityLeaderboard": {
-    "description": "Section header over the peer-attested contribution ranking."
-  },
-  "swarmStatsEmptyLeaderboard": "No peer attestations received yet. As nodes exchange data and attest for each other, contributors will appear here.",
-  "@swarmStatsEmptyLeaderboard": {
-    "description": "Empty state of the community leaderboard."
-  },
-  "swarmStatsMemberRow": "{served} served  |  {blocks, plural, =1{1 block} other{{blocks} blocks}}  |  {attesters, plural, =1{1 attester} other{{attesters} attesters}}",
-  "@swarmStatsMemberRow": {
-    "description": "Contribution summary line under a leaderboard entry: byte amount served, blocks served, attesting peers. Three plural-capable counts in one message; the byte amount is a pre-formatted string (unit glyph), while blocks and attesters are int plurals. Czech needs one/few/many/other for each plural.",
-    "placeholders": {
-      "served": {
-        "type": "String"
-      },
-      "blocks": {
-        "type": "int"
-      },
-      "attesters": {
-        "type": "int"
-      }
-    }
-  },
-  "cachedMediaEmpty": "Nothing cached yet. Content you upload or fetch from peers over Bitswap will show up here.",
+  "cachedMediaEmpty": "Nothing cached yet. Media stored on this device will show up here.",
   "@cachedMediaEmpty": {
-    "description": "Empty state of the cached-media screen. Bitswap is a protocol proper noun, not translated."
+    "description": "Empty state of the retained local-media screen."
   },
   "cachedMediaItems": "Items",
   "@cachedMediaItems": {

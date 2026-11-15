@@ -2,6 +2,12 @@
 
 `draft` `optional`
 
+> **Implementation status (2026-11-16):** the legacy Yggdrasil/libp2p host,
+> native Bitswap exchange, and Swarm module/UI are removed. This contract is
+> now exclusively relay-signaled WebRTC media transfer. The local chunk
+> format and content-addressed inventory remain; event traffic uses relays
+> and the media retrieval ladder falls back to HTTP/Blossom.
+
 Lets two peers who share a relay transfer a **media blob** peer-to-peer over
 a WebRTC data channel, using the relays for the entire handshake: *"does
 anyone reachable hold this sha256"*, *"I do"*, *"here is my SDP"*, *"bytes"*.
@@ -287,7 +293,7 @@ SDP, candidates, or bytes at a third party using this protocol.
   browser's own `RTCPeerConnection` through pion's wasm shim, which
   handles configured TURN URLs natively).
 - `media.WebRTCSource` is the ladder's first network rung (local →
-  **webrtc** → bitswap/yggdrasil → http, ticket 07's reorder — no bridge
+  **webrtc** → http, ticket 07's reorder — no bridge
   peer needed, the same path the browser tier uses); `(*media.Media).OpenServe`
   is the serve-side fact, handed to `pkg/rtc` as a `BlobOpener` at the
   composition root (`wire_webrtc.go`).

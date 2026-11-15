@@ -10,6 +10,7 @@ import '../../../shared/l10n/relative_time.dart';
 import '../../../shared/models/post.dart';
 import '../../../shared/models/profile.dart';
 import '../../../shared/providers/author_profiles_provider.dart';
+import '../../../src/core/modules/active_modules_provider.dart';
 import '../../../shared/providers/post_editions_provider.dart';
 import '../../../shared/utils/npub.dart' as npub;
 import '../../../shared/providers/media_labels_provider.dart';
@@ -928,19 +929,19 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                     label: l10n.postActionThread(_groupReplyCount),
                     onPressed: navigateToThread,
                   ),
-                  // Improve — always visible, opens the post's context
-                  // arena (post-improve-flow 05: the one verb; the old Add
-                  // Context sheet's motions live inside it).
-                  ActionButton(
-                    icon: Icons.auto_fix_high_outlined,
-                    label: l10n.postActionImprove,
-                    onPressed: () => ImproveSheet.show(
-                      context,
-                      postId: widget.post.id,
-                      targetNickname: widget.post.author.nickname ?? 'anon',
-                      targetContent: widget.post.content,
+                  if (ref.watch(moduleVisibilityProvider).factChecksAvailable)
+                    // Improve (wiki + fact checks), retained only for a
+                    // registry that explicitly supports both modules.
+                    ActionButton(
+                      icon: Icons.auto_fix_high_outlined,
+                      label: l10n.postActionImprove,
+                      onPressed: () => ImproveSheet.show(
+                        context,
+                        postId: widget.post.id,
+                        targetNickname: widget.post.author.nickname ?? 'anon',
+                        targetContent: widget.post.content,
+                      ),
                     ),
-                  ),
                   // Quote/Repost
                   ActionButton(
                     icon: Icons.repeat,

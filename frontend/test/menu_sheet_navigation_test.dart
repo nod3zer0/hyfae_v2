@@ -7,7 +7,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/l10n/generated/app_localizations.dart';
 import 'package:frontend/modules/settings/network_diagnostics_screen.dart';
 import 'package:frontend/modules/settings/node_status_screen.dart';
-import 'package:frontend/modules/settings/swarm_settings_screen.dart';
 import 'package:frontend/shared/widgets/menu_sheet.dart';
 
 import 'localized_app_harness.dart';
@@ -115,35 +114,15 @@ void main() {
     expect(find.text('the notification center'), findsNothing);
   });
 
-  testWidgets('Diagnostics replaces the sheet with its two tabs', (
+  testWidgets('diagnostics opens the supported node-status view without swarm', (
     WidgetTester tester,
   ) async {
     final AppLocalizations l10n = await _pumpMenu(tester);
     await tester.tap(find.text(l10n.menuNetworkDiagnostics));
     await tester.pumpAndSettle();
-
     expect(find.byType(NetworkDiagnosticsScreen), findsOneWidget);
     expect(find.byType(MenuSheet), findsNothing);
-    expect(find.widgetWithText(Tab, l10n.menuNodeStatus), findsOneWidget);
-    expect(find.widgetWithText(Tab, l10n.menuSwarm), findsOneWidget);
     expect(find.byType(NodeStatusView), findsOneWidget);
-
-    await tester.tap(find.widgetWithText(Tab, l10n.menuSwarm));
-    await tester.pumpAndSettle();
-    expect(find.byType(SwarmSettingsScreen), findsOneWidget);
-    // The embedded surface reuses the existing body without a second
-    // AppBar or nested menu.
-    expect(find.text(l10n.p2pSwarmTitle), findsNothing);
-    expect(find.byType(TabBar), findsOneWidget);
-  });
-
-  testWidgets('the direct Swarm route still owns its Scaffold and title', (
-    WidgetTester tester,
-  ) async {
-    final AppLocalizations l10n = await _locale();
-    await pumpLocalizedApp(tester, const SwarmSettingsScreen());
-    expect(find.text(l10n.p2pSwarmTitle), findsOneWidget);
     expect(find.byType(TabBar), findsNothing);
-    expect(find.byType(SwarmSettingsScreen), findsOneWidget);
   });
 }

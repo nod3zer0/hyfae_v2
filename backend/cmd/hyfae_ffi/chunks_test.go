@@ -16,9 +16,9 @@ import (
 
 	"nod3zer0/hyfae-v2/backend/pkg/blobfile"
 	"nod3zer0/hyfae-v2/backend/pkg/rtc"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/chunkstore"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/media"
-	p2pswarm "nod3zer0/hyfae-v2/backend/pkg/v3/network/p2p/swarm"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
 )
 
@@ -30,7 +30,7 @@ func TestNativeChunkBridge_RealSQLiteBlockstoreReopened(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	blocks, err := p2pswarm.NewSQLiteBlockstore(db.P2P(), dir)
+	blocks, err := chunkstore.NewSQLiteBlockstore(db.P2P(), dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,11 +55,11 @@ func TestNativeChunkBridge_RealSQLiteBlockstoreReopened(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	blocks, err = p2pswarm.NewSQLiteBlockstore(db.P2P(), dir)
+	blocks, err = chunkstore.NewSQLiteBlockstore(db.P2P(), dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	bridge := mediaChunkBridge{host: &p2pswarm.SwarmHost{BS: blocks}}
+	bridge := mediaChunkBridge{bs: blocks}
 	pieces, err := bridge.Plan(ctx, root)
 	if err != nil || len(pieces) < 3 {
 		t.Fatalf("reopened SQLite plan: %d pieces, %v", len(pieces), err)
@@ -111,7 +111,7 @@ func TestNativeOnlySeederServesNewAndLegacyWebRTCClients(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	nativeBS, err := p2pswarm.NewSQLiteBlockstore(db.P2P(), nativeDir)
+	nativeBS, err := chunkstore.NewSQLiteBlockstore(db.P2P(), nativeDir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +131,7 @@ func TestNativeOnlySeederServesNewAndLegacyWebRTCClients(t *testing.T) {
 	if err := seederMedia.Provision(module.Context{DataDir: nativeDir, Store: db}); err != nil {
 		t.Fatal(err)
 	}
-	seederMedia.Chunks().SetNative(mediaChunkBridge{host: &p2pswarm.SwarmHost{BS: nativeBS}})
+	seederMedia.Chunks().SetNative(mediaChunkBridge{bs: nativeBS})
 	if _, err := db.Media().GetBySHA256(ctx, sha); err == nil {
 		t.Fatal("native-only seeder has a whole-file media record")
 	}

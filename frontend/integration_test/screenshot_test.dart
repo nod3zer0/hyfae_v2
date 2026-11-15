@@ -1640,13 +1640,8 @@ void main() {
     await tester.tap(find.text(menuL10n.menuNetworkDiagnostics));
     await _settle(tester);
     expect(find.byType(NetworkDiagnosticsScreen), findsOneWidget);
-    expect(find.widgetWithText(Tab, menuL10n.menuNodeStatus), findsOneWidget);
-    expect(find.widgetWithText(Tab, menuL10n.menuSwarm), findsOneWidget);
+    expect(find.byType(TabBar), findsNothing);
     await _capture(tester, 'network_diagnostics_nodes');
-    await tester.tap(find.widgetWithText(Tab, menuL10n.menuSwarm));
-    await _settle(tester);
-    expect(tester.takeException(), isNull);
-    await _capture(tester, 'network_diagnostics_swarm');
     await _popTop(tester);
 
     await tester.tap(find.byIcon(Icons.notifications_none));

@@ -149,14 +149,14 @@ func TestBackfill_RejectRetriesOnCompatibleTransport(t *testing.T) {
 	i := 0
 	b.newHandle = func() string { h := handles[i]; i++; return h }
 
-	// A fetch preferring yggdrasil.
-	b.issueFetch([]string{"P"}, []Transport{TransportYggdrasil}, nil)
+	// A fetch preferring the direct-peer transport.
+	b.issueFetch([]string{"P"}, []Transport{TransportP2P}, nil)
 	require.Len(t, published, 1)
 	fr0, ok := ParseFetchRequest(published[0])
 	require.True(t, ok)
-	assert.Equal(t, []Transport{TransportYggdrasil}, fr0.Transports)
+	assert.Equal(t, []Transport{TransportP2P}, fr0.Transports)
 
-	// A peer that can't carry yggdrasil but supports WSS rejects it.
+	// A peer that can't carry the direct-peer transport but supports WSS rejects it.
 	b.RecordReject(FetchReject{Request: "h1", Supported: []Transport{TransportWSS}}.ToNote(contact("peer")))
 
 	require.Len(t, published, 2, "the fetch is re-issued over a supported transport")
