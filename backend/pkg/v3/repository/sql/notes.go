@@ -1430,6 +1430,10 @@ func noteFromRow(row db.Note) network.Note {
 		// back through the repository re-derives Lang from Raw, or the
 		// label would be lost on every round-trip.
 		Lang: network.LangFromNoteRaw(row.RawEvent),
+		// NIP-18 q carries the embedded-source identity in the same
+		// signed event; repository reads re-derive it too, so a quote
+		// cannot become a plain post or thread comment on reload.
+		QuoteID: network.QuoteIDFromNoteRaw(row.RawEvent),
 	}
 	if row.RootID.Valid {
 		n.ReplyTo = &network.NoteRef{

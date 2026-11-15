@@ -16,6 +16,7 @@ import '../models/post.dart';
 import '../models/trust_compass_result.dart';
 import '../theme/app_theme.dart';
 import 'copyable_error_text.dart';
+import 'quote_commentary_field.dart';
 import 'compass_education.dart';
 import 'compass_grid.dart';
 import 'compass_toggle_button.dart';
@@ -234,16 +235,20 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     final AppLocalizations l10n = AppLocalizations.of(context);
     try {
       if (content != null && content.isNotEmpty) {
-        // v3 post.repost carries no commentary, so quote text goes out as a
-        // comment on the original post instead of being silently dropped.
+        // NIP-18 quote: an ordinary kind-1 post carrying the source's
+        // q tag. A thread comment would put it in the source's replies
+        // and omit the embedded-original reading surface entirely.
         await EngineHelper.sendCommand(
           engine: ref.read(engineProvider),
-          module: BackendEndpoints.commentModule,
-          operation: BackendEndpoints.commentCreate,
+          module: BackendEndpoints.postModule,
+          operation: BackendEndpoints.twitterPostCreate,
           payload: <String, Object?>{
-            'rootId': ratingSubject.id,
-            'parentId': null,
             'content': content,
+            'quoteId': ratingSubject.id,
+            // Every post needs at least one author-declared topic. The
+            // existing quote-affordance offers no picker; inherit the
+            // source's own topics, not trusted readers' suggestions.
+            'tags': ratingSubject.tags,
           },
         );
       } else {
@@ -278,16 +283,13 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   }
 
   void showQuoteDialog() {
-    final textController = TextEditingController();
+    String commentary = '';
     bool showIntent = false;
     double intentX = 0.0;
     double intentY = 0.0;
 
-    // The sheet owns the controller's lifetime: one dispose when the
-    // sheet future resolves (closed by either button, the system back
-    // gesture, or an outside tap — every path resolves the future),
-    // instead of the old shape's one leaked controller per dialog
-    // open.
+    // QuoteCommentaryField owns the controller until the actual widget
+    // is destroyed, after the exit animation, not at route completion.
     unawaited(
       showModalBottomSheet(
         context: context,
@@ -326,10 +328,8 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
                   ),
                 ),
                 const SizedBox(height: HyfaeTokens.space2),
-                TextField(
-                  controller: textController,
-                  maxLines: 3,
-                  autofocus: true,
+                QuoteCommentaryField(
+                  onChanged: (String value) => commentary = value,
                   style: HyfaeText.body,
                   decoration: InputDecoration(
                     hintText: AppLocalizations.of(ctx).quoteCommentaryHint,
@@ -388,7 +388,7 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
                         child: FilledButton(
                           onPressed: () {
                             Navigator.pop(ctx);
-                            final text = textController.text.trim();
+                            final text = commentary.trim();
                             submitRepost(
                               text.isEmpty ? null : text,
                               intentX: showIntent ? intentX : null,
@@ -405,7 +405,7 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
             ),
           ),
         ),
-      ).whenComplete(() => textController.dispose()),
+      ),
     );
   }
 }

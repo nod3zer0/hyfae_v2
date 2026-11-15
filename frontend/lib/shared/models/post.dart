@@ -93,6 +93,7 @@ class Post {
     this.tags = const [],
     this.communityTags = const [],
     this.parentId,
+    this.quoteId,
     this.lang,
     this.editionRoot,
     this.attachedCheck,
@@ -132,6 +133,10 @@ class Post {
   /// TwitterPostCard) as ordinary Posts instead of a separate model.
   final String? parentId;
 
+  /// NIP-18 target of a kind-1 quote post. Separate from [parentId]:
+  /// a quote is not a thread reply.
+  final String? quoteId;
+
   /// The post's self-declared language (i18n ticket 03): a NIP-32 label
   /// the author asserted, already normalized to lowercase by the
   /// backend. Null means unspecified — never "English": an absent label
@@ -170,6 +175,7 @@ class Post {
     List<String>? tags,
     List<CommunityTag>? communityTags,
     String? parentId,
+    String? quoteId,
     String? lang,
     String? editionRoot,
     AttachedCheck? attachedCheck,
@@ -190,6 +196,7 @@ class Post {
       tags: tags ?? this.tags,
       communityTags: communityTags ?? this.communityTags,
       parentId: parentId ?? this.parentId,
+      quoteId: quoteId ?? this.quoteId,
       lang: lang ?? this.lang,
       editionRoot: editionRoot ?? this.editionRoot,
       attachedCheck: attachedCheck ?? this.attachedCheck,

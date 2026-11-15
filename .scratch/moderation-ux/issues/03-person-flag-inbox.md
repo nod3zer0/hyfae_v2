@@ -2,7 +2,22 @@
 
 Type: task
 
-Status: open — needs the grilling round's answers.
+Status: open — event-anchored person votes approved; implementation pending.
+
+## Owner decision (2026-11-15)
+
+Vote identity is the original kind-1985 person-label **event ID**.
+Person-label storage will carry it from ingest through reads, and a
+person-targeted 8825 vote anchors it by `e`. This avoids collisions
+between subjects using an empty `postId`. Existing validation and tally
+application get a separate person-label branch rather than being
+attributed to a post. The guard remains the original flagger's current
+label, with one latest vote per flagger/voter.
+
+Owner: **no migrations needed yet; the app has not been released.**
+Change the clean schema directly. Existing rows lacking the original
+event ID may be read, but their vote controls remain unavailable until
+re-ingested rather than receiving a made-up fallback anchor.
 
 ## Problem
 

@@ -139,6 +139,11 @@ class PostSerializer {
       tags: tags,
       communityTags: communityTags,
       parentId: ((note['ReplyTo'] as Map?)?['ID'])?.toString(),
+      // NIP-18 has its own q target; keeping it off ReplyTo is what
+      // stops a quoted source becoming a thread comment.
+      quoteId: (note['quoteId']?.toString().isEmpty ?? true)
+          ? null
+          : note['quoteId'].toString(),
       // The self-declared language (i18n ticket 03): network.Note is
       // Go-cased on the wire EXCEPT its two tagged fields — json:"lang"
       // and json:"anchor" — so the key here is lowercase. Absent means

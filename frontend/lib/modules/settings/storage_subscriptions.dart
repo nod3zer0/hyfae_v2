@@ -24,6 +24,7 @@ void showStorageSubscriptions(BuildContext context) {
             ),
           );
         },
+        onManageAliases: (tag) => TagAliasSheet.show(context, seedTag: tag),
         onOpenAggregate: (group) {
           Navigator.of(sheetContext).pop();
           if (group.tags.isNotEmpty) {

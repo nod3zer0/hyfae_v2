@@ -51,6 +51,10 @@ class MediaPlane {
       LinkedHashMap<String, ResolvedMedia>();
   int _resolvedBytes = 0;
   final Map<String, String> _notKeptReasons = <String, String>{};
+  // Completed resolutions share memoized bytes; simultaneous widgets
+  // resolving the same identity must share the in-progress read too.
+  final Map<String, Future<ResolvedMedia?>> _rendering =
+      <String, Future<ResolvedMedia?>>{};
 
   /// The byte door behind a resolved path — seam-injected, overridable
   /// in tests (on the VM the seam's native tier returns null, so the
@@ -167,6 +171,20 @@ class MediaPlane {
         attachment.cid ?? attachment.sha256 ?? attachment.url ?? '';
     final ResolvedMedia? memo = _resolved[key];
     if (memo != null) return memo;
+    final Future<ResolvedMedia?>? pending = _rendering[key];
+    if (pending != null) return pending;
+    return _rendering[key] = _resolveRenderableForKey(attachment, key)
+        .whenComplete(() {
+          // Do not return the removed future from its own completion
+          // callback: that waits on itself and leaves the image unsettled.
+          _rendering.remove(key);
+        });
+  }
+
+  Future<ResolvedMedia?> _resolveRenderableForKey(
+    MediaAttachment attachment,
+    String key,
+  ) async {
     final String? path = await resolve(attachment);
     if (path == null) return null;
     final Uint8List? bytes = await readMedia(path);

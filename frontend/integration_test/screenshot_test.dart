@@ -33,6 +33,7 @@ import 'package:frontend/modules/profile/profile_editor_screen.dart';
 import 'package:frontend/modules/profile/profile_screen.dart';
 import 'package:frontend/modules/settings/diagnostics_screen.dart';
 import 'package:frontend/modules/settings/cached_media_screen.dart';
+import 'package:frontend/modules/twitter/widgets/quoted_post_block.dart';
 import 'package:frontend/modules/settings/network_diagnostics_screen.dart';
 import 'package:frontend/modules/settings/settings_screen.dart';
 import 'package:frontend/modules/settings/storage_scope_screen.dart';
@@ -1219,6 +1220,44 @@ Future<void> _seedDiagnosticsBuffer() async {
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('quote post: source preview', (tester) async {
+    await pumpLocalizedApp(
+      tester,
+      const Scaffold(
+        body: Center(
+          child: Padding(
+            padding: EdgeInsets.all(HyfaeTokens.space4),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[QuotedPostBlock(quoteId: 'source')],
+            ),
+          ),
+        ),
+      ),
+      appTheme: true,
+      outerWrap: (Widget app) => RepaintBoundary(key: _shotRootKey, child: app),
+      responses: <String, Map<String, Object?>>{
+        'post.get': <String, Object?>{
+          'post': <String, Object?>{
+            'note': <String, Object?>{
+              'ID': 'source',
+              'Content':
+                  'The original paragraph, embedded below the commentary.',
+              'Timestamp': '2026-11-14T10:00:00Z',
+              'Author': <String, Object?>{
+                'Node': <String, Object?>{'Pubkey': 'a' * 64, 'Name': 'Alice'},
+              },
+            },
+          },
+        },
+      },
+      // The unavailable target has its widget regression in
+      // test/quote_post_test.dart; this artifact shows the loaded source.
+    );
+    await _settle(tester);
+    await _capture(tester, 'quote_source');
+  });
 
   testWidgets('home feed: posts, activity card, tuning prompt', (tester) async {
     final List<String> sentOps = <String>[];

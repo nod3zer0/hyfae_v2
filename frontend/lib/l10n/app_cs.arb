@@ -92,6 +92,7 @@
   "quoteCommentaryHint": "Přidej vlastní komentář (volitelné)",
   "quoteBoost": "Přeposlat",
   "quoteSubmit": "Citovat",
+  "quotedSourceUnavailable": "Původní příspěvek na tomto zařízení není dostupný.",
   "repostFailed": "Přeposlání se nezdařilo: {error}",
   "discussionCount": "Diskuse ({count})",
   "discussionEmpty": "Zatím žádné komentáře — začni diskusi.",

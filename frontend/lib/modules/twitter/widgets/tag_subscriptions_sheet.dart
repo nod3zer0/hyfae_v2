@@ -8,6 +8,7 @@ import '../../../shared/providers/tag_aggregates_provider.dart';
 import '../../../shared/providers/tag_counts_provider.dart';
 import '../../../shared/providers/tag_visit_provider.dart';
 import '../../../shared/theme/app_theme.dart';
+import 'tag_alias_sheet.dart';
 
 /// The subscriptions management surface (pinned-tags overhaul ticket
 /// 11, change A): the one place every subscribed tag and aggregate is
@@ -24,6 +25,7 @@ class TagSubscriptionsSheet extends ConsumerStatefulWidget {
     required this.onOpenTag,
     required this.onOpenAggregate,
     this.onOpenAll,
+    this.onManageAliases,
   });
 
   /// Opens the tag's slice in the host feed screen.
@@ -35,6 +37,11 @@ class TagSubscriptionsSheet extends ConsumerStatefulWidget {
   /// The Home slice's entry point (null where the host did not wire
   /// it — the sheet is also constructed from tests).
   final VoidCallback? onOpenAll;
+
+  /// Opens the existing alias editor for this subscribed tag. Null in
+  /// tests or hosts that only provide aggregated-read callbacks, so no
+  /// dead aliases menu entry is offered.
+  final ValueChanged<String>? onManageAliases;
 
   @override
   ConsumerState<TagSubscriptionsSheet> createState() =>
@@ -128,6 +135,20 @@ class _TagSubscriptionsSheetState extends ConsumerState<TagSubscriptionsSheet> {
             ),
           for (final TagAggregate aggregate in aggregates)
             _aggregateRow(l10n, aggregate),
+          const Divider(height: 1),
+          // The alias catalogue used to be reachable only via
+          // seed-specific long presses. This ordinary list entry exposes
+          // it even when the user only wants to see or consolidate
+          // spelling variants.
+          ListTile(
+            leading: const Icon(
+              Icons.alt_route,
+              color: HyfaeTokens.textSecondary,
+            ),
+            title: Text(l10n.tagAliasAllTitle, style: HyfaeText.body),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => TagAliasSheet.show(context, seedTag: ''),
+          ),
         ],
       ),
     );
@@ -172,6 +193,8 @@ class _TagSubscriptionsSheetState extends ConsumerState<TagSubscriptionsSheet> {
           switch (action) {
             case 'open':
               widget.onOpenTag(tag);
+            case 'aliases':
+              widget.onManageAliases?.call(tag);
             case 'unpin':
               ref.read(pinnedTagsProvider.notifier).unpinTag(tag);
             case 'block':
@@ -183,6 +206,11 @@ class _TagSubscriptionsSheetState extends ConsumerState<TagSubscriptionsSheet> {
             value: 'open',
             child: Text(l10n.subscriptionsOpenTag),
           ),
+          if (widget.onManageAliases != null)
+            PopupMenuItem<String>(
+              value: 'aliases',
+              child: Text(l10n.tagAliasManageEntry),
+            ),
           PopupMenuItem<String>(
             value: 'unpin',
             child: Text(l10n.subscriptionsUnpin),

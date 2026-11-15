@@ -463,6 +463,10 @@ type CreateRequest struct {
 	// by someone else, which is legitimate; "same author" is not an
 	// invariant.
 	TranslateOf string `json:"translateOf"`
+	// QuoteID names the held original this post quotes. It emits
+	// NIP-18's `q` tag on an ordinary kind-1 post, never a comment
+	// kind:1111 or a thread root/parent reference.
+	QuoteID string `json:"quoteId"`
 }
 
 // CreateResponse echoes the persisted, tag-normalized post.
@@ -1052,6 +1056,21 @@ func (p *Post) handleCreate(ctx context.Context, req CreateRequest) (CreateRespo
 	}
 	if hasEdition {
 		evt.Tags = append(evt.Tags, nostr.Tag{"e", translated.ID, "", "i18n"})
+	}
+
+	// Quote references must point to a held post: otherwise this would
+	// publish an edge the writer's own feed cannot render. The target is
+	// an ordinary post rather than a root/parent reply, and no comment
+	// rows or thread notifications participate.
+	if req.QuoteID != "" {
+		original, err := p.notes.Get(ctx, req.QuoteID)
+		if err != nil {
+			return CreateResponse{}, fmt.Errorf("post: look up quoted post %q: %w", req.QuoteID, err)
+		}
+		if original.Kind != Kind {
+			return CreateResponse{}, fmt.Errorf("post: quoted event %q is not a post", req.QuoteID)
+		}
+		evt.Tags = append(evt.Tags, nostr.Tag{"q", original.ID})
 	}
 
 	if err := p.identity.Sign(&evt); err != nil {
@@ -3845,6 +3864,7 @@ func noteFromEvent(evt nostr.Event) network.Note {
 		Raw:       raw,
 		Media:     network.MediaFromEvent(&evt),
 		Lang:      network.LangFromEvent(&evt),
+		QuoteID:   network.QuoteIDFromEvent(&evt),
 	}
 }
 

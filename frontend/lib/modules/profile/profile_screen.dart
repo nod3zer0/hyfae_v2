@@ -725,6 +725,8 @@ class _PostsTab extends ConsumerWidget {
                                     // says no name is known.
                                     AvatarWidget(
                                       url: url.isEmpty ? null : url,
+                                      avatarCid: snapshot.data?.avatarCid,
+                                      avatarSha256: snapshot.data?.avatarSha256,
                                       radius: 20,
                                       name: stored,
                                     ),
@@ -960,6 +962,8 @@ class _ProfileIdentityHeader extends ConsumerWidget {
             // glyph above the title "You", which is the truth: no name yet.
             AvatarWidget(
               url: avatarUrl.isNotEmpty ? avatarUrl : null,
+              avatarCid: snapshot.data?.avatarCid,
+              avatarSha256: snapshot.data?.avatarSha256,
               radius: 36,
               name: name,
             ),

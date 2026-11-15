@@ -40,7 +40,6 @@ class TagRepairSheet extends ConsumerStatefulWidget {
 class _TagRepairSheetState extends ConsumerState<TagRepairSheet> {
   final TextEditingController _searchController = TextEditingController();
   final List<String> _suggestedTags = [];
-  final Set<String> _acceptedCommunityTags = <String>{};
   bool _submitting = false;
   bool _showSearch = false;
 
@@ -65,14 +64,12 @@ class _TagRepairSheetState extends ConsumerState<TagRepairSheet> {
     if (_suggestedTags.contains(tag)) return;
     setState(() {
       _suggestedTags.add(tag);
-      _acceptedCommunityTags.add(tag);
     });
   }
 
   void _removeTag(String tag) {
     setState(() {
       _suggestedTags.remove(tag);
-      _acceptedCommunityTags.remove(tag);
     });
   }
 
@@ -81,22 +78,25 @@ class _TagRepairSheetState extends ConsumerState<TagRepairSheet> {
     final AppLocalizations l10n = AppLocalizations.of(context);
     setState(() => _submitting = true);
     try {
-      // Manually entered repair claims remain per-tag disputes. A candidate
-      // accepted from an attachment is different: it proposes a tag the post
-      // need not already carry, so rating.dispute would reject it. Publish the
-      // viewer's own ordinary e-targeted suggestion instead. This never edits
-      // the author's stored tags.
+      // Dispute means removing a tag that was actually carried, and is
+      // what rating.dispute's must-carry trust-penalty guard enforces.
+      // A new tag is a suggestion, regardless of whether it came from
+      // free text or the community candidates; its namespace/value is
+      // the existing ordinary post-label channel, with no new wire kind.
+      final Set<String> current = widget.currentTags
+          .map((String tag) => tag.trim().toLowerCase())
+          .toSet();
       for (final tag in _suggestedTags) {
-        final community = _acceptedCommunityTags.contains(tag);
+        final newSuggestion = !current.contains(tag);
         await EngineHelper.sendCommand(
           engine: ref.read(engineProvider),
-          module: community
+          module: newSuggestion
               ? BackendEndpoints.moderationModule
               : BackendEndpoints.ratingModule,
-          operation: community
+          operation: newSuggestion
               ? BackendEndpoints.moderationFlag
               : BackendEndpoints.ratingDispute,
-          payload: community
+          payload: newSuggestion
               ? <String, Object?>{
                   'postId': widget.postId,
                   'namespace': 'annotation',

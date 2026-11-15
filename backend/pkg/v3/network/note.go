@@ -75,6 +75,11 @@ type Note struct {
 	// that isn't a comment at all.
 	Anchor *Anchor `json:"anchor,omitempty"`
 
+	// QuoteID is the original event named by NIP-18's `q` tag.
+	// It is independent of ReplyTo: quote commentary is an ordinary
+	// kind-1 post in feeds, never a comment on the original.
+	QuoteID string `json:"quoteId,omitempty"`
+
 	// Lang is the note's self-reported language (NIP-32 label, the
 	// i18n spec's ticket 03): empty means unspecified — never
 	// "English". Populated from the event's l tags at ingest and
@@ -129,6 +134,7 @@ func NoteFromEvent(evt nostr.Event) Note {
 		n.DTag = d // the parameterized-replaceable address (watermark's ISO week, wiki articles)
 	}
 	n.Lang = LangFromEvent(&evt)
+	n.QuoteID = QuoteIDFromEvent(&evt)
 	return n
 }
 

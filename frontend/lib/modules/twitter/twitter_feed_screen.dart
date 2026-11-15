@@ -987,6 +987,7 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
             });
             _recordTagVisit(tag, counts[tag] ?? 0);
           },
+          onManageAliases: (tag) => TagAliasSheet.show(context, seedTag: tag),
           onOpenAggregate: (TagAggregate aggregate) {
             Navigator.of(context).pop();
             setState(() {

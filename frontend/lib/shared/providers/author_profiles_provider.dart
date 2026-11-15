@@ -22,6 +22,8 @@ class AuthorProfile {
     required this.pubkey,
     this.name,
     this.avatarUrl,
+    this.avatarCid,
+    this.avatarSha256,
     this.fetched = false,
   });
 
@@ -34,6 +36,10 @@ class AuthorProfile {
   final String pubkey;
   final String? name;
   final String? avatarUrl;
+
+  /// Content-addressed avatar identity, used when URL is absent.
+  final String? avatarCid;
+  final String? avatarSha256;
 
   /// Whether a kind-0 was actually seen for this author. A
   /// nameless-but-fetched profile still defers the slot (the fallback
@@ -57,6 +63,10 @@ class AuthorProfiles {
   final Map<String, AuthorProfile> _cache = <String, AuthorProfile>{};
   final Map<String, Future<AuthorProfile?>> _inFlight =
       <String, Future<AuthorProfile?>>{};
+  // A feed seed can hold a name but no avatar identity. Resolve each
+  // such pubkey once, rather than treating the partial seed as a
+  // fetched complete profile and leaving URL-less avatars invisible.
+  final Set<String> _avatarResolutionTried = <String>{};
   final StreamController<String> _changes =
       StreamController<String>.broadcast();
 
@@ -78,9 +88,14 @@ class AuthorProfiles {
   /// Fetches one author's kind-0 (deduped in flight; a held entry is
   /// returned without a new request). A failed fetch resolves null —
   /// the caller renders the nameless form, never errors the feed.
-  Future<AuthorProfile?> fetch(String pubkey) async {
-    if (pubkey.isEmpty || _cache.containsKey(pubkey)) {
-      return _cache[pubkey];
+  Future<AuthorProfile?> fetch(String pubkey, {bool force = false}) async {
+    // A forced refresh must still await an ordinary fetch already in
+    // flight; otherwise rebuilds start duplicate profile reads.
+    final Future<AuthorProfile?>? pending = _inFlight[pubkey];
+    if (pending != null) return pending;
+    final AuthorProfile known = of(pubkey);
+    if (pubkey.isEmpty || (!force && _cache.containsKey(pubkey))) {
+      return known;
     }
     return _inFlight.putIfAbsent(pubkey, () async {
       try {
@@ -100,6 +115,20 @@ class AuthorProfiles {
         _inFlight.remove(pubkey);
       }
     });
+  }
+
+  /// A partial feed seed must not hide an avatar-only metadata fetch.
+  /// One forced backfill per author per engine instance; any HTTP URL or
+  /// avatar sha256 is already resolvable and does not poll.
+  Future<void> resolveAvatar(String pubkey) async {
+    final AuthorProfile known = of(pubkey);
+    if (pubkey.isEmpty ||
+        (known.avatarUrl ?? '').isNotEmpty ||
+        (known.avatarSha256 ?? '').isNotEmpty ||
+        !_avatarResolutionTried.add(pubkey)) {
+      return;
+    }
+    await fetch(pubkey, force: true);
   }
 
   /// The feed's bounded wait: fetch every not-yet-held author on the
@@ -135,6 +164,12 @@ class AuthorProfiles {
           avatarUrl: (profile.avatarUrl ?? '').isEmpty
               ? existing?.avatarUrl
               : profile.avatarUrl,
+          avatarCid: (profile.avatarCid ?? '').isEmpty
+              ? existing?.avatarCid
+              : profile.avatarCid,
+          avatarSha256: (profile.avatarSha256 ?? '').isEmpty
+              ? existing?.avatarSha256
+              : profile.avatarSha256,
           fetched: true,
         );
         changed = true;
@@ -149,7 +184,13 @@ class AuthorProfiles {
   /// a kind-0 lands. Name and avatar update in place; a fetched-but-
   /// nameless update keeps whatever the cache had (an explicitly empty
   /// name on the wire is a fetch failure shape, not a name removal).
-  void applyEvent(String pubkey, {String? name, String? avatarUrl}) {
+  void applyEvent(
+    String pubkey, {
+    String? name,
+    String? avatarUrl,
+    String? avatarCid,
+    String? avatarSha256,
+  }) {
     if (pubkey.isEmpty) {
       return;
     }
@@ -158,6 +199,10 @@ class AuthorProfiles {
       pubkey: pubkey,
       name: (name ?? '').isEmpty ? existing.name : name,
       avatarUrl: (avatarUrl ?? '').isEmpty ? existing.avatarUrl : avatarUrl,
+      avatarCid: (avatarCid ?? '').isEmpty ? existing.avatarCid : avatarCid,
+      avatarSha256: (avatarSha256 ?? '').isEmpty
+          ? existing.avatarSha256
+          : avatarSha256,
       fetched: true,
     );
     _notify(<String>[pubkey]);
@@ -188,6 +233,8 @@ class AuthorProfiles {
       pubkey: pubkey,
       name: source['name']?.toString(),
       avatarUrl: source['avatarUrl']?.toString(),
+      avatarCid: source['avatarCid']?.toString(),
+      avatarSha256: source['avatarSha256']?.toString(),
       fetched: true,
     );
   }
@@ -234,6 +281,8 @@ final authorProfilesProvider = Provider<AuthorProfiles>((ref) {
       inner['pubkey']?.toString() ?? '',
       name: inner['name']?.toString(),
       avatarUrl: inner['avatarUrl']?.toString(),
+      avatarCid: inner['avatarCid']?.toString(),
+      avatarSha256: inner['avatarSha256']?.toString(),
     );
   });
   ref.onDispose(sub.cancel);
@@ -254,4 +303,14 @@ final authorProfileProvider = Provider.autoDispose
       // The version tick is what makes this re-read after a patch.
       ref.watch(authorProfilesVersionProvider);
       return cache.of(pubkey);
+    });
+
+/// The field-set an avatar renderer needs. A name-only/URL seed is
+/// allowed, but must not permanently hide a CID-only avatar after a
+/// restart. resolveAvatar is bounded and deduplicated per author.
+final avatarAwareAuthorProvider = Provider.autoDispose
+    .family<AuthorProfile, String>((ref, pubkey) {
+      final AuthorProfile profile = ref.watch(authorProfileProvider(pubkey));
+      unawaited(ref.read(authorProfilesProvider).resolveAvatar(pubkey));
+      return profile;
     });

@@ -25,6 +25,7 @@ import '../../../shared/widgets/action_button.dart';
 import '../../../shared/widgets/improve_sheet.dart';
 import '../../../shared/widgets/relative_timestamp.dart';
 import 'moderation_sheet.dart';
+import 'quoted_post_block.dart';
 import 'moderation_vote_sheet.dart';
 import 'community_tag_dialog.dart';
 import '../../profile/profile_service.dart';
@@ -658,6 +659,8 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                       ),
               ),
 
+            if (spamHidden == null && (widget.post.quoteId ?? '').isNotEmpty)
+              QuotedPostBlock(quoteId: widget.post.quoteId!),
             // Applied and prompted labels on this post (moderation,
             // wayfinder ticket 02): the value-based effects — the
             // agree/disagree prompt row for the middle tier, then a
@@ -1779,8 +1782,9 @@ class _PlaneResolvedMediaState extends ConsumerState<_PlaneResolvedMedia> {
   }
 
   Widget _withNotKeptNotice(Widget child, ResolvedMedia resolved) {
-    if (!resolved.transient || resolved.notKeptReason?.isNotEmpty != true)
+    if (!resolved.transient || resolved.notKeptReason?.isNotEmpty != true) {
       return child;
+    }
     return Stack(
       children: <Widget>[
         child,
@@ -2120,10 +2124,12 @@ class _LiveAuthorAvatar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final AuthorProfile profile = ref.watch(
-      authorProfileProvider(post.author.pubkey),
+      avatarAwareAuthorProvider(post.author.pubkey),
     );
     return AvatarWidget(
       url: profile.avatarUrl ?? post.author.avatarUrl,
+      avatarCid: profile.avatarCid,
+      avatarSha256: profile.avatarSha256,
       radius: 14,
       // No name held → the person glyph. The row used to draw the
       // first two CHARACTERS of the nickname ("Marta Vosahlova" →

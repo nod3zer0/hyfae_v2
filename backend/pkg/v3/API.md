@@ -820,6 +820,7 @@ _None._
 | `mentionsPostId` | `string` |
 | `lang` | `string` |
 | `translateOf` | `string` |
+| `quoteId` | `string` |
 
 **Response**
 

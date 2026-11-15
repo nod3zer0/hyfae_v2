@@ -487,6 +487,10 @@
   "@quoteSubmit": {
     "description": "Button in the quote sheet that posts the quote with commentary."
   },
+  "quotedSourceUnavailable": "Original post is not available on this device.",
+  "@quotedSourceUnavailable": {
+    "description": "Empty state inside a quote-post source card when the q-targeted event is not available. The quote remains a post."
+  },
   "repostFailed": "Failed to repost: {error}",
   "@repostFailed": {
     "description": "Snack-bar error when a repost or quote failed.",
