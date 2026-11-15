@@ -8,39 +8,19 @@ import '../../modules/twitter/widgets/interest_picker_sheet.dart';
 import '../../shared/providers/first_run_tour_provider.dart';
 import '../../shared/theme/app_theme.dart';
 
-/// The first-run tour (user-testing ticket 06): the things about this app that
-/// a new reader otherwise arrives at wrong, one page each, ending on an act.
+/// The first-run tour (core-flow-onboarding Q543): network, then ratings,
+/// then topic subscriptions. Three owner topics, one idea per page,
+/// ending on the standing interest picker rather than a dismissal.
 ///
-/// The wrong models it is written against, in the order the tour answers them:
-/// that an account is an email address with a reset link; that searches and
-/// requests on a public peer network are private; that a server of ours is in
-/// the loop when content arrives; and that two people on the same relay seeing
-/// different pages is a bug. Without the tour, every piece of
-/// feedback from a tester arrives filtered through those three, which is the
-/// ticket's argument for its existence - the interesting failures never get
-/// reported because nobody knew to expect them.
+/// Account creation's recovery-phrase screen owns key custody. Replaying
+/// from Settings shows the same three main-flow topics, not a second
+/// custody lesson.
 ///
-/// Two ways in, and the difference is only where page one is:
-///
-/// * the create flow puts the reader here AFTER the recovery-phrase screen,
-///   which is itself page one of this tour (ticket 05's screen, and the reason
-///   this file has no "save your key" page of its own - [phrasePageShown] drops
-///   the key page so the same minute does not spend two screens on one idea);
-/// * the menu's Settings → "Replay the intro" pushes this as a route, for a
-///   tester who skipped it or handed the phone over mid-tour. There the phrase
-///   was dealt with some time ago, so the key page is back.
-///
-/// It mounts two ways for the same reason: as the app's `home` on a first run
-/// (nothing to pop, and [FirstRunTourController.markSeen] is what replaces it),
-/// and as a pushed route from Settings (where the flag is already set and
-/// popping is what ends it). `_finish` handles both without either caller
-/// passing a callback down.
+/// The tour mounts either as `home` on a first run or as a pushed
+/// Settings route. `_finish` handles both: the seen flag replaces the
+/// former; popping ends the latter.
 class FirstRunTour extends ConsumerStatefulWidget {
-  const FirstRunTour({super.key, this.phrasePageShown = false});
-
-  /// True when this run already showed the create flow's recovery-phrase
-  /// screen, which is the tour's first page. See the class comment.
-  final bool phrasePageShown;
+  const FirstRunTour({super.key});
 
   @override
   ConsumerState<FirstRunTour> createState() => _FirstRunTourState();
@@ -53,26 +33,15 @@ class _FirstRunTourState extends ConsumerState<FirstRunTour> {
   /// from the active locale, and a locale change mid-tour should re-write the
   /// page the reader is standing on rather than keep English under Czech.
   List<_TourPage> _pages(AppLocalizations l10n) => <_TourPage>[
-    if (!widget.phrasePageShown)
-      _TourPage(
-        icon: Icons.vpn_key_outlined,
-        title: l10n.firstRunTourKeyTitle,
-        body: l10n.firstRunTourKeyBody,
-      ),
     _TourPage(
       icon: Icons.public,
-      title: l10n.firstRunTourPublicTitle,
-      body: l10n.firstRunTourPublicBody,
+      title: l10n.firstRunTourNetworkTitle,
+      body: l10n.firstRunTourNetworkBody,
     ),
     _TourPage(
-      icon: Icons.hub_outlined,
-      title: l10n.firstRunTourRelayTitle,
-      body: l10n.firstRunTourRelayBody,
-    ),
-    _TourPage(
-      icon: Icons.tune,
-      title: l10n.firstRunTourFeedTitle,
-      body: l10n.firstRunTourFeedBody,
+      icon: Icons.compass_calibration_outlined,
+      title: l10n.firstRunTourCompassTitle,
+      body: l10n.firstRunTourCompassBody,
     ),
     _TourPage(
       icon: Icons.label_outline,

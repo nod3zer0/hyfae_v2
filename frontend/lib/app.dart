@@ -77,16 +77,8 @@ class _HyfaeAppState extends ConsumerState<HyfaeApp> {
   /// initiative (ticket 05).
   bool _createdAccount = false;
 
-  /// Set for the rest of this run once the create flow's recovery-phrase screen
-  /// was acknowledged, and it exists for one reason: the first-run tour
-  /// (ticket 06) treats that screen as its own page one, so the tour must not
-  /// open with a second page about the same key. Any other way in - an unlock, a
-  /// restore - leaves this false, and those readers do get the key page, because
-  /// nobody has shown them that sentence yet.
-  bool _phrasePageShown = false;
-
-  /// Set by the same acknowledgement that sets [_phrasePageShown], and cleared
-  /// by the name step that follows. A created account has no kind-0 anywhere
+  /// Cleared by the name step that follows a recovery-phrase
+  /// acknowledgement. A created account has no kind-0 anywhere
   /// yet, which is the one moment a name prompt can never overwrite an older
   /// public name the reader simply has not fetched - so it is the one moment
   /// the app asks. The step, and the rule for who meets it, live in
@@ -213,7 +205,6 @@ class _HyfaeAppState extends ConsumerState<HyfaeApp> {
         usingMockEngine: _usingMockEngine,
         initFailure: _initFailure,
         createdAccount: _createdAccount,
-        phrasePageShown: _phrasePageShown,
         awaitingName: _awaitingName,
         retrying: _retrying,
         // The bug screen's retry is the same probe the app booted with: no
@@ -226,7 +217,6 @@ class _HyfaeAppState extends ConsumerState<HyfaeApp> {
         // does not repeat the phrase page it follows (ticket 06).
         onRecoveryAcknowledged: () => setState(() {
           _createdAccount = false;
-          _phrasePageShown = true;
           _awaitingName = true;
         }),
         onNamed: () => setState(() => _awaitingName = false),
@@ -252,7 +242,6 @@ class _HyfaeMaterialApp extends ConsumerWidget {
     this.usingMockEngine = false,
     this.initFailure,
     this.createdAccount = false,
-    this.phrasePageShown = false,
     this.awaitingName = false,
     this.retrying = false,
     required this.onRetry,
@@ -270,14 +259,8 @@ class _HyfaeMaterialApp extends ConsumerWidget {
   /// see [HyfaeApp.createdAccount].
   final bool createdAccount;
 
-  /// True when this run has already shown the create flow's recovery-phrase
-  /// screen, which the first-run tour counts as its own page one; see
-  /// [_HyfaeAppState._phrasePageShown].
-  final bool phrasePageShown;
-
   /// True between the phrase screen's acknowledgement and the name step's own
-  /// ending (saved or skipped). Clone of the state flag, mirroring
-  /// [phrasePageShown] next to it.
+  /// ending (saved or skipped). Clone of the state flag that owns that flow.
   final bool awaitingName;
   final bool retrying;
   final Future<void> Function() onRetry;
@@ -344,7 +327,7 @@ class _HyfaeMaterialApp extends ConsumerWidget {
     final bool? tourSeen = ref.watch(firstRunTourProvider);
     if (tourSeen == null) return const BootWaitingScreen();
     if (tourSeen) return const _NavigationShell();
-    return FirstRunTour(phrasePageShown: phrasePageShown);
+    return const FirstRunTour();
   }
 
   @override

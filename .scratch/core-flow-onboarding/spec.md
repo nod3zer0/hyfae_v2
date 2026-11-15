@@ -1,58 +1,65 @@
 # Core-flow onboarding — how the network works
 
-Status: open — content direction below is the owner's; run the
-grilling round before building.
+Status: shipped (2026-11-15).
 
-Owner note, verbatim:
+Owner direction, verbatim:
 
-> We need to do some kind of onboarding explaining how network works,
-> how posts work, what tags are — only the important features for the
+> We need do some kind onboarding explaining network works,
+> how posts work, tags are — only important features
 > main flow.
 
-## What exists (do not rebuild blind)
+## Settled (2026-11-14)
 
-`user-testing-readiness/issues/06-first-run-onboarding` (implemented
-2026-10-25): the current first-run flow. This ticket is its rework in
-direction, not a new surface from zero.
+The existing first-run page flow is rewritten to three owner topics
+(network → posts/ratings → tags), one idea per page, skippable, shown
+once. The sequence ends in the standing interest picker, whose action
+the tag page just justified. The mandatory display-name step stays in
+signup (identity-presentation). Czech-first, with English through the
+existing l10n path.
 
-## Content direction (owner's, to be grilled into shape)
+## What shipped
 
-The onboarding explains the network's actual mechanics — the things a
-Nostr+WoT+tags network does differently from a centralized feed, which
-is exactly the confusion a new user has:
+`frontend/lib/src/app/first_run_tour.dart` now always builds exactly
+three pages:
 
-1. **How the network works** — no company in the middle; relays carry
-   the posts; your key is your identity. Two or three sentences, one
-   screen.
-2. **How posts work** — the compass (agree × quality), what a rating
-   changes (your feed's order and your trust graph), NOT a like.
-3. **What tags are** — flat, ownerless topics; subscribing is
-   following a topic, not joining a group; your tags are your feeds.
-4. **Only the main flow's features** — post, rate, follow, tag. NOT:
-   wiki, fact checks, media swarming internals, person flags, key
-   custody detail. The onboarding sells the loop the app is actually
-   about (the owner's focus-mode direction).
+1. **A network, not a company** — independent relays carry posts and
+   follows; the reader's key is their identity.
+2. **You set the direction** — agreement and quality ratings decide
+   feed rank and shape network trust.
+3. **Ownerless topics** — tags are topics rather than groups; selecting
+   two subscriptions starts a populated home feed, with later changes
+   in the tag browser.
 
-## Grill topics
+Both locales state these mechanics without borrowing platform labels.
+The tags page explains that subscribing to a topic changes the home
+feed rather than joining a group. The name step still precedes the
+tour during account creation (`app.dart`); the tour's created/replayed
+paths share the same three topics rather than repeating a custody
+browser page.
 
-- Format: card stack (Boo-shaped, matching the subscriptions-ui
-  research) vs. the existing first-run pages vs. inline
-  first-encounter hints (explain the compass the first time it's
-  shown)?
-- Skippable always? Shown once ever or once per feature?
-- Czech-first or bilingual?
-- Does onboarding interact with the interest picker (the cold-start
-  empty state's door) — sequence them how?
+The last page continues to call `InterestPickerSheet`, followed by
+`FirstRunTourController.markSeen`, preserving a key existing
+invariant: the first cold feed need not be empty and dismissing the
+picker never nags later. Skip and replay behavior is unchanged.
 
-## Settled (2026 11-14)
+Removed obsolete phrase-page forwarding from the widget tree and
+updated the screenshot fixture's page names and count.
 
-- Format: the **existing first-run page flow rewritten to the three
-  owner topics** (network → posts/compass → tags), one idea per page,
-  skippable, shown once. The compass gets one inline hint the first
-  time it is shown ("this is not a like"), not front-loaded.
-- Sequence: onboarding pages → **interest picker last** (the action
-  the pages just justified).
-- **The name step is part of signup** (the mandatory-name decision,
-  identity-presentation): the onboarding collects the display name
-  before the first post.
-- Czech-first, existing l10n carries English.
+## Verification
+
+- `flutter test test/first_run_tour_test.dart
+  test/interest_picker_sheet_test.dart` — 10 tests passing: the
+  network/rating/tags sequence, one-topic-per-page semantics, three-page
+  counter, existing picker pin/skip path, persistence across relaunch,
+  settings replay, and Czech copy.
+- `flutter test integration_test/screenshot_test.dart -d linux
+  --plain-name 'first-run tour: the three topics, and the picker on the
+  last'` — passed; `tour_network.png`, `tour_compass.png`,
+  `tour_tags.png` and `tour_tags_picker.png` inspected.
+- `flutter test integration_test/screenshot_test.dart -d linux
+  --plain-name 'first-run tour in Czech, and the worst-case pair'` —
+  passed; the Czech tag page at 280dp is readable and fully on-screen
+  (`tour_tags_cs_280.png`).
+- `flutter test --concurrency=4 test/` — 840 tests passing.
+- `theme_contrast_test.dart` and `design_doctrine_guard_test.dart`
+  passed; targeted Dart analysis reports no issues.

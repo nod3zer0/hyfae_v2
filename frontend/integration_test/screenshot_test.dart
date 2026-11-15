@@ -1153,12 +1153,10 @@ Future<void> _captureTourPages(
   required Size frame,
   required String suffix,
 }) async {
-  const List<String> names = <String>['key', 'public', 'relay', 'feed', 'tags'];
+  const List<String> names = <String>['network', 'compass', 'tags'];
   final List<String> titles = <String>[
-    l10n.firstRunTourKeyTitle,
-    l10n.firstRunTourPublicTitle,
-    l10n.firstRunTourRelayTitle,
-    l10n.firstRunTourFeedTitle,
+    l10n.firstRunTourNetworkTitle,
+    l10n.firstRunTourCompassTitle,
     l10n.firstRunTourTagsTitle,
   ];
   for (int page = 0; page < titles.length; page++) {
@@ -2310,10 +2308,10 @@ void main() {
     _expectTabLabelsReadable(tester, where: 'profile cs, 280dp');
   });
 
-  testWidgets('first-run tour: the five pages, and the picker on the last', (
+  testWidgets('first-run tour: the three topics, and the picker on the last', (
     tester,
   ) async {
-    // Five pages of the largest type in the app, and the only pages whose whole
+    // Three pages of the largest type in the app, and the only pages whose whole
     // job is one sentence. The widget test over this surface can say the copy is
     // right and the flag is written; only here can anything say the sentence
     // arrives in one piece.

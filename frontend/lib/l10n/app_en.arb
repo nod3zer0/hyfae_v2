@@ -5370,7 +5370,7 @@
   },
   "firstRunTourPageIndicator": "Page {current} of {total}",
   "@firstRunTourPageIndicator": {
-    "description": "Screen-reader label for the tour's dot row, and the accessible form of a purely visual position marker. {current} is the page on screen, {total} the pages this run has - the run is four pages after a create (the recovery phrase was the first) and five otherwise.",
+    "description": "Screen-reader label for the tour's dot row, and the accessible form of a purely visual position marker. {current} is the page on screen, {total} is always three under the core-flow-onboarding Q543 contract.",
     "placeholders": {
       "current": {
         "type": "int"
@@ -5380,43 +5380,27 @@
       }
     }
   },
-  "firstRunTourKeyTitle": "Your key is your account",
-  "@firstRunTourKeyTitle": {
-    "description": "First tour page for a reader who did not just create an account (an unlock, a restore, or an install that predates the sealed key). The one idea: identity == key, per user-testing ticket 06."
+  "firstRunTourNetworkTitle": "A network, not a company",
+  "@firstRunTourNetworkTitle": {
+    "description": "Core-flow-onboarding topic one: relays carry the network, identity belongs to the reader's key, and no central company decides the feed."
   },
-  "firstRunTourKeyBody": "This account has no email address and no reset link - the recovery phrase on the Account screen is the identity itself, and losing it loses its posts, its ratings and its trust history.",
-  "@firstRunTourKeyBody": {
-    "description": "The page's single sentence. It names what does not exist (email, reset) because that is the wrong mental model being corrected, points at where the phrase actually lives rather than asking the reader to write anything down (the create flow already did that, on the page this one replaces), and states the cost of losing the key in terms the app really keeps: posts, ratings, trust history."
+  "firstRunTourNetworkBody": "No company runs your feed. Independently run relays carry your posts and follows, and your key is your identity.",
+  "@firstRunTourNetworkBody": {
+    "description": "Two short sentences matching the owner's scope: where content travels and what an account is. Key-custody detail stays on account creation, not this main-flow explanation."
   },
-  "firstRunTourPublicTitle": "This is a public network",
-  "@firstRunTourPublicTitle": {
-    "description": "Early tour page establishing that posts, profile data and explicit network requests are public."
+  "firstRunTourCompassTitle": "Posts: you set the direction",
+  "@firstRunTourCompassTitle": {
+    "description": "The posts page (the owner's how-posts-work topic, Q543): the two axes and what those choices shape - feed rank and trust."
   },
-  "firstRunTourPublicBody": "Your posts, profile and requests for missing content are visible to the peers and relays that carry them; searches and network asks are not private queries to a server of ours.",
-  "@firstRunTourPublicBody": {
-    "description": "Plain public-network disclosure, before the first-run tour explains relays. It includes content searches and ID-based want-lists without implying global delivery."
-  },
-  "firstRunTourRelayTitle": "A relay reads for you",
-  "@firstRunTourRelayTitle": {
-    "description": "Second tour page: federation. Written from what the reader observes (content arrives) rather than from the architecture's vocabulary."
-  },
-  "firstRunTourRelayBody": "Your follows and your posts publish to relays, and the app also reads from a few relays other people run, so content arrives with no server of ours in the loop.",
-  "@firstRunTourRelayBody": {
-    "description": "One sentence, and it has to be exact: publishing goes to relays, reading also reaches a handful of other people's relays (ADR 0036), and there is no server of ours. \"A few\" is the honest scope - the planner caps the set it reads from, so this must not read as \"the whole network\"."
-  },
-  "firstRunTourFeedTitle": "The feed you steer",
-  "@firstRunTourFeedTitle": {
-    "description": "Third tour page: the feed is per-viewer. Nouns the app's own surfaces use (ratings, tags, fact-check tiers), so the reader meets words they will see again."
-  },
-  "firstRunTourFeedBody": "Two people on the same relay see different pages on purpose: ratings, tags and fact-check tiers are read per viewer, so nobody decides once for everyone what is true or worth showing.",
-  "@firstRunTourFeedBody": {
-    "description": "The sentence that turns the most likely bug report into an expected property: without it, a tester who hears \"the same hub\" and sees a different page files a defect. \"On purpose\" carries the weight, so it stays."
+  "firstRunTourCompassBody": "Rate posts by agreement and quality. Those ratings set what rises in your feed and shape trust throughout your network.",
+  "@firstRunTourCompassBody": {
+    "description": "The two axes and what the choice shapes, stated in the new reader's own control vocabulary rather than borrowed platform comparisons."
   },
   "firstRunTourTagsTitle": "Pick two tags to start",
   "@firstRunTourTagsTitle": {
     "description": "Last tour page, and the one that ends on an act rather than a dismissal (ticket 06). \"Two\" is a floor, not a cap - the picker accepts one or many."
   },
-  "firstRunTourTagsBody": "Home pins whatever you choose, so your first feed is not empty - and the tag browser stays the standing door to change them.",
+  "firstRunTourTagsBody": "Tags are ownerless topics, not groups to join. Subscribe to put new posts on those topics in your home feed. Pick two to start; change them any time in the tag browser.",
   "@firstRunTourTagsBody": {
     "description": "Says what the choice does (pins, which is what the picker actually does through pinnedTagsProvider) and where to change it later, so the page is not the only door to the setting it touches."
   },
@@ -5428,7 +5412,7 @@
   "@settingsFirstRunTitle": {
     "description": "Settings row (About section) that shows the first-run tour again, per user-testing ticket 06: a tester who skipped it, or who handed the phone to a colleague mid-tour, needs the explanation a second time."
   },
-  "settingsFirstRunSubtitle": "The pages this app shows the first time it runs: what your key is, how a relay reads for you, and why two readers see different pages.",
+  "settingsFirstRunSubtitle": "How the network works, how ratings shape your feed, and how to follow topics.",
   "@settingsFirstRunSubtitle": {
     "description": "Names what a replay will cost the reader to sit through, in the same three ideas the tour itself is built from - so the row is not an abstract \"show tutorial\" affordance."
   },
