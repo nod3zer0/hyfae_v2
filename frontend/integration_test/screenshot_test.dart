@@ -33,6 +33,7 @@ import 'package:frontend/modules/profile/profile_editor_screen.dart';
 import 'package:frontend/modules/profile/profile_screen.dart';
 import 'package:frontend/modules/settings/diagnostics_screen.dart';
 import 'package:frontend/modules/settings/cached_media_screen.dart';
+import 'package:frontend/modules/settings/network_diagnostics_screen.dart';
 import 'package:frontend/modules/settings/settings_screen.dart';
 import 'package:frontend/modules/settings/storage_scope_screen.dart';
 import 'package:frontend/modules/settings/storage_settings_screen.dart';
@@ -46,6 +47,7 @@ import 'package:frontend/shared/providers/backfill_status_provider.dart';
 import 'package:frontend/shared/providers/pinned_tags_provider.dart';
 import 'package:frontend/shared/theme/hyfae_tokens.dart';
 import 'package:frontend/shared/widgets/improve_sheet.dart';
+import 'package:frontend/shared/widgets/menu_sheet.dart';
 import 'package:frontend/src/app/first_run_tour.dart';
 import 'package:frontend/src/app/hyfae_error_widget.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
@@ -1585,16 +1587,27 @@ void main() {
     );
     await tester.tap(find.byTooltip('Menu'));
     await _settle(tester);
-    // The menu is ten destinations + three settings: a sheet that
-    // clips them (it did - 231px of overflow) is not a compact menu,
-    // it is unreachable content. Asserted, so the fix cannot regress
-    // into a passing run.
+    // Compact launcher's six rows (auth-login 06): any overflow
+    // or permanent subtitle regression must stop this screenshot.
     expect(
       tester.takeException(),
       isNull,
-      reason: 'the menu sheet must lay out its whole list',
+      reason: 'the compact menu must lay out all six rows',
     );
     await _capture(tester, 'menu_sheet');
+    final AppLocalizations menuL10n = AppLocalizations.of(
+      tester.element(find.byType(MenuSheet)),
+    );
+    await tester.tap(find.text(menuL10n.menuNetworkDiagnostics));
+    await _settle(tester);
+    expect(find.byType(NetworkDiagnosticsScreen), findsOneWidget);
+    expect(find.widgetWithText(Tab, menuL10n.menuNodeStatus), findsOneWidget);
+    expect(find.widgetWithText(Tab, menuL10n.menuSwarm), findsOneWidget);
+    await _capture(tester, 'network_diagnostics_nodes');
+    await tester.tap(find.widgetWithText(Tab, menuL10n.menuSwarm));
+    await _settle(tester);
+    expect(tester.takeException(), isNull);
+    await _capture(tester, 'network_diagnostics_swarm');
     await _popTop(tester);
 
     await tester.tap(find.byIcon(Icons.notifications_none));

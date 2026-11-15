@@ -29,6 +29,22 @@ missing.
 - Order: unresolved-first (no vote from this viewer yet), then most
   trusted flagger. Cap the list; it is an inbox, not an archive.
 
+## Finding from backend review (2026-11-15)
+
+The settled design's assumption that `moderation.vote` already votes
+a person flag does not hold in the current implementation. Its request
+requires `postId`; the vote event anchors `e=<postId>`; `applyVote`
+loads a post label and stores an `e` target. The person label storage
+rows key `(subject_pubkey,labeler_pubkey,namespace,value)` and carry no
+event ID. There is also no cross-subject inbox read yet: `personFlags`
+requires one known pubkey.
+
+Choose the person-targeted vote identity and storage shape before
+building the Agree/Disagree buttons. Reusing an empty `postId` would key
+collisions across different subjects and must not be silently shipped.
+Mute/Unmute needs no vote protocol work, but is not a complete inbox
+without a query across ingested person labels.
+
 ## Notes
 
 - `moderation.personFlags` (the read) and `moderation.vote` (the

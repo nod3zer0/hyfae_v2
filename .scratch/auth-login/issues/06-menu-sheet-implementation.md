@@ -1,53 +1,51 @@
-# 06: Implement the compact menu and diagnostics screen
+# 06: Implement compact menu and diagnostics screen
 
 Type: task
-Status: open
+Status: done (2026-11-15)
 Blocked by: (none)
 
-## Prerequisite
+The owner-approved 05 contract is shipped.
 
-Ticket 05 is resolved and its numbered decisions and `## Answer` are the
-owner-approved contract. Do not reopen primary-navigation duplication, Account
-semantics, permanent subtitles, menu section headings, diagnostics visibility,
-or the launcher-versus-arena decision.
+## Delivered
 
-## Deliverable
-
-- Replace the menu's twelve subtitle-bearing rows and two section headings with
-  one flat list: Notifications, Account, Trust history, Settings, Network &
-  diagnostics, Log out. Cut Feed, Wiki, Bazaar, Chat and Profile; primary
-  navigation exclusively owns those destinations.
-- Remove permanent menu subtitles. Preserve a genuine Notifications unread
-  badge, not decorative or explanatory secondary copy.
-- Add a dedicated Network & diagnostics screen with Node status and Swarm tabs.
-  Keep both discoverable regardless of faults and retain the existing direct
-  Settings links. Do not introduce a nested menu.
-- Keep Account pointed at its identity/key-custody screen. Do not turn it into
-  account switching or open the account gate from that row.
-- Preserve remaining rows' close-then-push navigation. The menu is a launcher,
-  not an inline action arena.
-- Preserve logout exactly: cancellation leaves the menu open; confirmation
-  continues through `askLogOut`/`closeSession`, closes the sheet, shuts down the
-  session, and lands on the persistent account gate. Any Account-screen logout
-  must retain the same flow.
-- Apply ticket 05's localization-key ledger: keep shared navigation and retained
-  row-label keys, add `menuNetworkDiagnostics`, reuse `menuNodeStatus` and
-  `menuSwarm` for diagnostics tabs, and remove obsolete section/subtitle keys.
-  Supply English and Czech copy and regenerate localization.
-- Use existing design tokens, ordinary icons, accessible semantics, real
-  disabled states, and minimum 48 px targets. Keep the sheet compact and usable
-  at narrow widths without reintroducing overflow.
+- `shared/widgets/menu_sheet.dart` is one flat six-row launcher, in
+  order: Notifications, Account, Trust history, Settings,
+  Network & diagnostics, Log out. Feed, Wiki, Bazaar, Chat and
+  Profile remain exclusively in bottom navigation.
+- All permanent menu subtitles and section headings are gone. The
+  notification center's live `unreadCount` drives a real badge and
+  icon state; no decorative secondary label replaced it.
+- Navigation preserves close-then-push and explicit route names.
+  Account remains the identity/key-custody destination.
+- `modules/settings/network_diagnostics_screen.dart` provides the
+  Node status and Swarm tabs. Node status reuses the new
+  `NodeStatusView` body extraction. `SwarmSettingsScreen(embedded:
+  true)` reuses its existing state and controls without duplicate
+  app chrome. Direct links still open each screen independently with
+  its original Scaffold and title.
+- Logout behavior is unchanged: cancellation leaves the sheet open;
+  confirmation still runs `askLogOut` → `closeSession` and unwinds
+  the route correctly.
+- English and Czech follow the approved localization ledger: new
+  `menuNetworkDiagnostics`, reused `menuNodeStatus`/`menuSwarm` and
+  retained labels; every obsolete menu section/subtitle key is gone.
 
 ## Verification
 
-Exercise the public menu and navigation behavior with widget/integration tests:
-all six rows, unread-state presentation, both diagnostics tabs and their direct
-settings entries, Account's destination, absence of duplicate destinations and
-permanent subtitles, and logout cancellation/confirmation/order/unwind. Update
-the real rendering screenshot harness and inspect its output for the menu and
-new diagnostics screen, including a narrow viewport.
-
-Run focused Dart analysis and the full Flutter suite; regenerate localization
-and check only the files edited. Do not claim real browser accessibility,
-overflow, or visual acceptance from widget tests alone. Do not run `dart format`
-across the tree.
+- New `test/menu_sheet_navigation_test.dart`: six approved rows,
+  no duplicated primary destination, final rows on-screen at 280dp,
+  live unread badge, both diagnostics tabs, body-level Swarm reuse,
+  and unchanged direct Swarm route.
+- Existing `test/menu_sheet_logout_test.dart`: cancellation, exact
+  confirmation/shutdown ordering, sheet closure, and route unwind
+  all pass unchanged.
+- Full suite: **844 passing** (`flutter test --concurrency=4 test/`).
+- Targeted `dart analyze` on the changed production files: no issues.
+- Linux integration screenshot scenario passed and the rendered
+  menu, Node status tab, and Swarm tab were inspected. The menu is one
+  compact readable sheet and the unread count is a badge. The Node
+  tab renders its add-relay input and error/retry state under its
+  `Network & diagnostics` AppBar; both tab labels are always present.
+- Swarm's fixture holds the existing async load spinner because it
+  returns no data. Both the direct route and embedded tab were widget
+  tested; no claim of browser accessibility or pixel-diff CI coverage.

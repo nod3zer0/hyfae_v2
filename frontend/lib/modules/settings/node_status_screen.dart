@@ -14,35 +14,48 @@ class NodeStatusScreen extends ConsumerWidget {
     final AppLocalizations l10n = AppLocalizations.of(context);
     return Scaffold(
       appBar: AppBar(title: Text(l10n.nodeStatusTitle)),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Text(
-            l10n.nodeStatusConnectedRelays,
-            style: const TextStyle(
-              color: HyfaeColors.textDim,
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
-              letterSpacing: 0.5,
-            ),
+      body: const NodeStatusView(),
+    );
+  }
+}
+
+/// The node status content without route chrome, reused by the Network
+/// & diagnostics tab (auth-login 06). Data and mutations remain owned
+/// by the same providers as the direct settings route.
+class NodeStatusView extends ConsumerWidget {
+  const NodeStatusView({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Text(
+          l10n.nodeStatusConnectedRelays,
+          style: const TextStyle(
+            color: HyfaeColors.textDim,
+            fontSize: 12,
+            fontWeight: FontWeight.bold,
+            letterSpacing: 0.5,
           ),
-          const SizedBox(height: 12),
-          _ActiveRelayList(),
-          const SizedBox(height: 24),
-          Text(
-            l10n.nodeStatusRelayIntelligence,
-            style: const TextStyle(
-              color: HyfaeColors.textDim,
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
-              letterSpacing: 0.5,
-            ),
+        ),
+        const SizedBox(height: 12),
+        _ActiveRelayList(),
+        const SizedBox(height: 24),
+        Text(
+          l10n.nodeStatusRelayIntelligence,
+          style: const TextStyle(
+            color: HyfaeColors.textDim,
+            fontSize: 12,
+            fontWeight: FontWeight.bold,
+            letterSpacing: 0.5,
           ),
-          const SizedBox(height: 12),
-          _CoverageSection(),
-          const SizedBox(height: 24),
-        ],
-      ),
+        ),
+        const SizedBox(height: 12),
+        _CoverageSection(),
+        const SizedBox(height: 24),
+      ],
     );
   }
 }

@@ -219,81 +219,29 @@
   "@navTabProfile": {
     "description": "Bottom navigation bar / rail label for the profile destination. Lowercase by design."
   },
-  "menuSectionDestinations": "destinations",
-  "@menuSectionDestinations": {
-    "description": "Section header in the hamburger menu sheet above the navigation destinations."
-  },
-  "menuFeedSubtitle": "posts and wiki teasers",
-  "@menuFeedSubtitle": {
-    "description": "Subtitle of the feed entry in the menu sheet."
-  },
-  "menuWikiSubtitle": "articles, revisions, merge requests",
-  "@menuWikiSubtitle": {
-    "description": "Subtitle of the wiki entry in the menu sheet."
-  },
-  "menuBazaarSubtitle": "the marketplace",
-  "@menuBazaarSubtitle": {
-    "description": "Subtitle of the bazaar entry in the menu sheet."
-  },
-  "menuChatSubtitle": "direct messages",
-  "@menuChatSubtitle": {
-    "description": "Subtitle of the chat entry in the menu sheet."
-  },
   "menuNotifications": "notifications",
   "@menuNotifications": {
     "description": "Label of the notification-center entry in the menu sheet."
-  },
-  "menuNotificationsSubtitle": "the notification center",
-  "@menuNotificationsSubtitle": {
-    "description": "Subtitle of the notification-center entry in the menu sheet."
-  },
-  "menuProfileSubtitle": "your node and ratings",
-  "menuAccountSubtitle": "Your key, the words that rebuild this account, and closing it.",
-  "@menuAccountSubtitle": {
-    "description": "Subtitle of the account row in the hamburger sheet. It names the three consequences the screen holds (custody, recovery, log out) because the sheet is where a reader decides whether they are ready to look at any of them."
-  },
-  "@menuProfileSubtitle": {
-    "description": "Subtitle of the profile entry in the menu sheet."
   },
   "menuTrustHistory": "trust history",
   "@menuTrustHistory": {
     "description": "Label of the trust-history entry in the menu sheet."
   },
-  "menuTrustHistorySubtitle": "your own evaluations, newest first",
-  "@menuTrustHistorySubtitle": {
-    "description": "Subtitle of the trust-history entry in the menu sheet."
-  },
-  "menuSectionSettings": "settings",
-  "@menuSectionSettings": {
-    "description": "Section header in the hamburger menu sheet above the settings entries."
-  },
   "menuSettings": "settings",
   "@menuSettings": {
     "description": "Label of the settings entry in the menu sheet. Lowercase, unlike the settings screen title."
-  },
-  "menuSettingsSubtitle": "node and swarm configuration",
-  "@menuSettingsSubtitle": {
-    "description": "Subtitle of the settings entry in the menu sheet."
   },
   "menuNodeStatus": "node status",
   "@menuNodeStatus": {
     "description": "Label of the node-status entry in the menu sheet."
   },
-  "menuNodeStatusSubtitle": "engine, relays, storage",
-  "@menuNodeStatusSubtitle": {
-    "description": "Subtitle of the node-status entry in the menu sheet."
-  },
   "menuSwarm": "swarm",
   "@menuSwarm": {
     "description": "Label of the swarm entry in the menu sheet."
   },
-  "menuSwarmSubtitle": "p2p storage settings",
-  "@menuSwarmSubtitle": {
-    "description": "Subtitle of the swarm entry in the menu sheet."
-  },
-  "menuLogOutSubtitle": "stop the node and return to this device''s accounts",
-  "@menuLogOutSubtitle": {
-    "description": "Subtitle of the log-out entry in the menu sheet. Since multi-account ticket 04 the gate it lands on is the account list: one motion on every device, and on a device holding several accounts that motion IS the switch - so the words say where it lands, not a count. The data facts (the key stays, nothing is deleted) belong to the confirm dialog, whose copy this must not pre-empt."
+  "menuNetworkDiagnostics": "network & diagnostics",
+  "@menuNetworkDiagnostics": {
+    "description": "Compact-menu destination holding the Node status and Swarm tabs."
   },
   "improveSheetTitle": "Improve this post",
   "@improveSheetTitle": {
