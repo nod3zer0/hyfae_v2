@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../modules/notifications/notification_center_screen.dart';
 import '../../modules/settings/network_diagnostics_screen.dart';
+import '../../modules/settings/relay_map_screen.dart';
 import '../../modules/settings/settings_screen.dart';
 import '../../modules/wot_history/wot_history_screen.dart';
 import '../../src/app/account_screen.dart';
@@ -134,6 +135,15 @@ class MenuSheet extends ConsumerWidget {
                       context,
                       const NetworkDiagnosticsScreen(),
                       name: 'network-diagnostics',
+                    ),
+                  ),
+                  _MenuTile(
+                    icon: Icons.hub_outlined,
+                    label: l10n.menuNetworkMap,
+                    onTap: () => _push(
+                      context,
+                      const RelayMapScreen(),
+                      name: 'network-map',
                     ),
                   ),
                   _MenuTile(

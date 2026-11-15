@@ -55,6 +55,131 @@
   "menuSettings": "nastavení",
   "menuNodeStatus": "stav uzlu",
   "menuNetworkDiagnostics": "síť a diagnostika",
+  "menuNetworkMap": "mapa sítě",
+  "@menuNetworkMap": {
+    "description": "Menu-sheet destination opening the interactive network map (network-pooling ticket 06)."
+  },
+  "relayMapTitle": "mapa sítě",
+  "@relayMapTitle": {
+    "description": "Screen title of the network map."
+  },
+  "relayMapScopeNote": "co tento uzel ví o síti Nostr",
+  "@relayMapScopeNote": {
+    "description": "Honest scope statement under the map title: local truth, never a global claim."
+  },
+  "relayMapEmpty": "Zatím nic není známo — relé se objevují, jak je tento uzel pozoruje nebo přejímá.",
+  "@relayMapEmpty": {
+    "description": "Empty state of the network map."
+  },
+  "relayMapRefresh": "Obnovit mapu",
+  "@relayMapRefresh": {
+    "description": "Tooltip of the map screen''s refresh button."
+  },
+  "relayMapError": "Dotaz na mapu selhal.",
+  "@relayMapError": {
+    "description": "Error state heading of the network map."
+  },
+  "relayMapAllTags": "vše",
+  "@relayMapAllTags": {
+    "description": "Chip clearing the tag filter on the network map."
+  },
+  "relayMapCanvasLabel": "Mapa sítě: zobrazeno {count} relé",
+  "@relayMapCanvasLabel": {
+    "description": "Semantics label of the graph canvas.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "relayMapState": "stav",
+  "@relayMapState": {
+    "description": "Detail-sheet row label for a relay''s state."
+  },
+  "relayMapStateConnected": "připojeno",
+  "@relayMapStateConnected": {
+    "description": "Relay state: connection pooled."
+  },
+  "relayMapStateAlive": "dostupné, nepřipojeno",
+  "@relayMapStateAlive": {
+    "description": "Relay state: reachable but no pooled connection."
+  },
+  "relayMapStateCongested": "přetížené",
+  "@relayMapStateCongested": {
+    "description": "Relay state: locally detected overload."
+  },
+  "relayMapStateWiped": "ztratilo tento obsah",
+  "@relayMapStateWiped": {
+    "description": "Relay state: the canary convicted it of losing this node''s content."
+  },
+  "relayMapStateUnknown": "neznámý",
+  "@relayMapStateUnknown": {
+    "description": "Relay state: never probed."
+  },
+  "relayMapRelayType": "role",
+  "@relayMapRelayType": {
+    "description": "Detail-sheet row label for a relay''s type."
+  },
+  "relayMapTypeInbox": "inbox",
+  "@relayMapTypeInbox": {
+    "description": "Relay role: where this node reads mentions."
+  },
+  "relayMapTypeOutbox": "outbox",
+  "@relayMapTypeOutbox": {
+    "description": "Relay role: where this node publishes."
+  },
+  "relayMapTypeTemp": "dočasné",
+  "@relayMapTypeTemp": {
+    "description": "Relay role: opportunistic / discovery only."
+  },
+  "relayMapLatency": "odezva",
+  "@relayMapLatency": {
+    "description": "Detail-sheet row label for a relay''s latency."
+  },
+  "relayMapSubCount": "odběry",
+  "@relayMapSubCount": {
+    "description": "Detail-sheet row label for the live subscription count."
+  },
+  "relayMapPinned": "váš pin",
+  "@relayMapPinned": {
+    "description": "Detail-sheet marker for a pinned relay."
+  },
+  "relayMapMaxSubscriptions": "limit odběrů",
+  "@relayMapMaxSubscriptions": {
+    "description": "Detail-sheet row label for a relay''s declared NIP-11 subscription cap."
+  },
+  "relayMapPaymentRequired": "vyžaduje platbu",
+  "@relayMapPaymentRequired": {
+    "description": "Detail-sheet marker for a relay declaring payment for writes."
+  },
+  "relayMapAuthRequired": "vyžaduje přihlášení",
+  "@relayMapAuthRequired": {
+    "description": "Detail-sheet marker for a relay declaring authentication for writes."
+  },
+  "relayMapVerdictsTitle": "verdikty vrstevníků",
+  "@relayMapVerdictsTitle": {
+    "description": "Detail-sheet section heading for peer verdict reports."
+  },
+  "relayMapVerdictScope": "každý verdikt je vlastní pozorování hlásitele — nikdy globální tvrzení",
+  "@relayMapVerdictScope": {
+    "description": "Scope-honest framing under the peer verdicts heading."
+  },
+  "relayMapVerdictDead": "mrtvé",
+  "@relayMapVerdictDead": {
+    "description": "Peer verdict word: relay unreachable for the reporter."
+  },
+  "relayMapVerdictWipedContent": "ztratilo obsah",
+  "@relayMapVerdictWipedContent": {
+    "description": "Peer verdict word: relay lost the reporter''s content."
+  },
+  "relayMapVerdictWipedIdentity": "ztratilo události identity",
+  "@relayMapVerdictWipedIdentity": {
+    "description": "Peer verdict word: relay lost the reporter''s identity-kind events."
+  },
+  "relayMapMonitorTopics": "témata podle monitorů",
+  "@relayMapMonitorTopics": {
+    "description": "Detail-sheet row label for NIP-66 monitor consensus topics."
+  },
   "contextLinkedAs": "Článek „{title}“ byl připojen jako kontext",
   "contextNotLinked": "Kontext se nepodařilo připojit: {error}",
   "compassAxisHighQuality": "Vysoká kvalita",

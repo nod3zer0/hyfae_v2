@@ -221,7 +221,16 @@ func (c *ConnectionManager) queryAll(endpoints []Endpoint, dials []dialResult, f
 		if dials[i].err != nil || dials[i].conn == nil {
 			return
 		}
-		rounds[i] = queryOne(ep, dials[i].conn, filter, budget)
+		// Network-pooling ticket 01: a relay whose fetched NIP-11 facts
+		// declare a max_limit clamps this endpoint's page request to it —
+		// asking for more would be silently capped by the relay anyway,
+		// which makes an incomplete page look like "everything there is".
+		// Unknown facts never shrink a request.
+		perEndpoint := filter
+		if facts, ok := c.view.RelayFact(ep.Relay.ID); ok && facts.MaxLimit > 0 && perEndpoint.Limit > facts.MaxLimit {
+			perEndpoint.Limit = facts.MaxLimit
+		}
+		rounds[i] = queryOne(ep, dials[i].conn, perEndpoint, budget)
 	})
 	return rounds
 }
@@ -963,6 +972,13 @@ func (c *ConnectionManager) dial(ep Endpoint) (Conn, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	// Network-pooling ticket 01: a successful dial is the one trigger that
+	// may fetch the relay's NIP-11 facts — dial-triggered only, so a relay
+	// no plan named is never fetched speculatively, and non-HTTP-shaped
+	// addresses (ygg/p2p/tor) are rejected inside the view. Async and
+	// best-effort; the connection is pooled regardless of the outcome.
+	go c.view.OnDialFetchFacts(ep.Relay.ID, ep.Address.Addr)
 
 	c.mu.Lock()
 	defer c.mu.Unlock()

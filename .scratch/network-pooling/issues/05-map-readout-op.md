@@ -1,6 +1,6 @@
 # 05 — Network map readout op
 
-Status: open
+Status: resolved
 
 ## Target
 
@@ -26,3 +26,7 @@ Shape: plain JSON payload, one struct per row type, no DB writes; rate-limited l
 ## Non-goals
 
 - No filtering logic in the op — the UI filters client-side.
+
+## Comments
+
+Resolved in workspace change (2026-11-16). Implementation: `modules/relay/map.go` — `relay.map` op on the relay module (owns relay.list); the relay ID universe is the union of registry, tag atlas, verdict store, and facts store so traffic-only relays render; deterministic ordering throughout; facts/verdict evidence ships with the rows. Docs regenerated (`pkg/v3/API.md`, `frontend/BACKEND_API.md` + ops manifest, census Worker column for topic fixed — `TestArchitectureDoc_ModuleCensus`, `TestAPIDoc_IsUpToDate`, `TestOpsManifest_IsUpToDate` all green). FFI wiring is automatic (module ops pass through the engine generically). Tests: `modules/relay/map_test.go` — full readout shape, observed-vs-adopted distinction, verdict evidence, honest-nil facts.

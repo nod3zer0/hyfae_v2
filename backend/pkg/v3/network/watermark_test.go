@@ -70,8 +70,8 @@ func TestWatermarkNoteRoundTrip(t *testing.T) {
 	w := Watermark{
 		Week: ISOWeekTag(time.Date(2026, time.October, 14, 0, 0, 0, 0, time.UTC)),
 		Counts: map[string]int{
-			"1":  4, // posts
-			"6":  2, // reposts
+			"1":    4, // posts
+			"6":    2, // reposts
 			"1111": 7, // comments
 		},
 	}

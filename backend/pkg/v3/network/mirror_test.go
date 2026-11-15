@@ -20,8 +20,8 @@ type recordingDialer struct {
 	// Fulfiller's failed-delivery test, where transport usability is
 	// fine and the DIAL is what breaks).
 	refuse bool
-	mu        sync.Mutex
-	conns     map[string]*fakeConn
+	mu     sync.Mutex
+	conns  map[string]*fakeConn
 }
 
 func (d *recordingDialer) Transport() Transport { return d.transport }

@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/nbd-wtf/go-nostr"
-
 )
 
 // defaultWSSTimeout bounds a single publish/query round trip when no explicit
@@ -181,4 +180,3 @@ func toNostrFilter(f Filter) nostr.Filter {
 	}
 	return nf
 }
-

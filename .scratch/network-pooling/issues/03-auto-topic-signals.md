@@ -1,6 +1,6 @@
 # 03 — Interest-gated auto topic signals (atlas pooling)
 
-Status: open
+Status: resolved
 
 ## Target
 
@@ -29,3 +29,7 @@ Receivers need no change: existing WoT-weighted adoption, `maxAdoptedRelays=2`, 
 ## Non-goals
 
 - No peer-serve / people-discovery data in editions (people data stays local — the peer-serves' anti-gaming rules re-prove per-message, per spec).
+
+## Comments
+
+Resolved in workspace change (2026-11-16). Implementation: `modules/topic/auto.go` — the interest gate is the node's own kind:1 posts observed through the `own-posts` engine subscription (tags already public; no cross-module seam needed), cardinality cap 10, change gate on the node's own live edition, 24h cadence, `topic.autoSignals` opt-in op (off by default — open question 1 answered conservatively). The standing-subscription interest source is a recorded extension, not wired. Tests: `modules/topic/auto_test.go` — atlas top relay published after own post, quiet without interest AND without opt-in, change gate holds steady across ticks, cap at ten tags. All green.

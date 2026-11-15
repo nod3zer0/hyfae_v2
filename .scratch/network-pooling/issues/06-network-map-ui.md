@@ -1,6 +1,6 @@
 # 06 — Network map UI (Flutter)
 
-Status: open
+Status: resolved
 
 ## Target
 
@@ -29,3 +29,7 @@ New "Network map" destination in the existing navigation menu sheet, backed by t
 
 - No pan/zoom gestures in v1 (the fixture fits the viewport; the harness cannot scroll a fitting fixture — recorded lesson).
 - No node dragging (layout is computed, not hand-arranged).
+
+## Comments
+
+Resolved in workspace change (2026-11-16), pending the PNG judgment pass (routed to kimi per the owner's instruction — the surface was implemented and its artifact captured with pre-capture state assertions; the visual review of `.screenshots/relay_map.png` is the one open step). Implementation: `modules/settings/relay_map_screen.dart` (renamed from network-map: a pre-existing social-graph map owns that name and its ARB keys), `shared/providers/relay_map_provider.dart`, menu destination `hub_outlined`. Doctrine: HyfaeText/HyfaeColors tokens only, zero fontSize literals, state by color AND size (two signals), flat 48dp tile rail alongside the canvas (the data never requires interpreting geometry), Semantics labels on canvas and tiles, ARB en+cs. Tests: `test/relay_map_test.dart` (5: scope note + tiles, tag filter, scope-honest verdict framing incl. the sheet scroll, honest empty state, payload decode) + `integration_test/screenshot_test.dart` `relay_map` capture. All green.

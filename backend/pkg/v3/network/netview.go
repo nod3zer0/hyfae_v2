@@ -3,6 +3,7 @@ package network
 import (
 	"context"
 	"log"
+	"math"
 	"sort"
 	"sync"
 	"time"
@@ -42,9 +43,17 @@ type NetworkView struct {
 	// Populated whenever we learn a relay's addresses.
 	registry map[string]Relay
 
-	// tagActivity maps a topic tag to per-relay observation counts, so we can
-	// route a tag's traffic to the relays where it is most active.
-	tagActivity map[string]map[string]int
+	// tagActivity maps a topic tag to per-relay decayed observation
+	// tallies (network-pooling ticket 07): counts plus each entry's
+	// last-observation instant, so reads score by recency — count
+	// multiplied by 2^(-age/RelayActivityHalfLife) — without any
+	// background sweeping. We route a tag's traffic to the relays where
+	// it is most active *now*, not where it once was loudest.
+	tagActivity map[string]map[string]relayActivity
+	// now is the clock seam decay math reads (the RelayRanker.now
+	// pattern): tests pin "twenty days ago" to one answer instead of
+	// wall time. Nil means time.Now.
+	now func() time.Time
 
 	// tagActivityDeltas accumulates observations since the last durable
 	// flush (network-resilience ticket 02): the ingest path stays
@@ -108,6 +117,37 @@ type NetworkView struct {
 	// existed, so installing one is the only thing that can change a
 	// selection here. Read under mu like every other field.
 	relayPref func(relayID string) float64
+	// relayFacts holds each relay's fetched NIP-11 facts (network-pooling
+	// ticket 01): what the relay itself says it accepts and caps. Written
+	// only by OnDialFetchFacts (the dial-triggered async fetch), read by
+	// publish plans, the sub-budget filter, and readouts. The
+	// factsNextTry / factsBackoff / factsInFlight trio is that fetch's
+	// cadence machinery: one fetch per relay per NIP11FactsTTL, doubling
+	// backoff on failure, never two in flight at once.
+	relayFacts    map[string]RelayFacts
+	factsNextTry  map[string]time.Time
+	factsBackoff  map[string]time.Duration
+	factsInFlight map[string]bool
+	nip11         NIP11Fetcher
+	// followObserved tracks per followed author the newest note timestamp
+	// observed and when the entry was last written (network-pooling ticket
+	// 08) — the observer-side gap signal exchanged in kind-30009 reports.
+	// The tracked set is exactly the follow graph (TrackFollows re-seeds
+	// it), so the map is bounded by the follow set by construction and
+	// strangers never get entries however many of their notes stream past.
+	followObserved map[string]FollowStamp
+	// monitorFacts holds NIP-66 monitor reports per (relay URL, monitor
+	// pubkey) — kept verbatim, never merged, so cross-monitor agreement
+	// stays decidable at read time (MonitorConsensus, network-pooling
+	// ticket 02). Third-party public events, read-only: nothing here is
+	// ever re-emitted, so no budget is spent.
+	monitorFacts map[string]map[string]RelayMonitorFact
+	// relayVerdicts holds peer verdict reports per (relay, reporter)
+	// (network-pooling ticket 04): dead / wiped-content / wiped-identity,
+	// one-hop, trust-gated, TTL'd, activated only by K=2 agreement. A
+	// negative claim about a relay, so one reporter is never enough —
+	// see verdicts.go's verdictReporters.
+	relayVerdicts map[string]map[string]verdictReport
 
 	// pinned holds relays the user added manually. They are never dropped by
 	// automatic convergence, so manual and automatic selection coexist:
@@ -162,8 +202,14 @@ type TrustOracle interface {
 
 // RelayHealth is what we currently know about a relay's reachability and load.
 type RelayHealth struct {
-	Alive     bool
-	LastSeen  time.Time
+	Alive    bool
+	LastSeen time.Time
+	// LastAlive is when the relay last answered anything successfully —
+	// LastSeen stamps every attempt, this stamps only the successes, which
+	// is what a dead-dial verdict's threshold reads (network-pooling
+	// ticket 04): "hasn't answered in three days" is a claim about
+	// successes, not about our attempts.
+	LastAlive time.Time
 	LatencyMS int
 	// SubCount is how many live subscriptions we currently hold on the relay — a
 	// local proxy for how hard we are leaning on it.
@@ -195,10 +241,18 @@ func NewNetworkView() *NetworkView {
 		liveness:               make(map[string]RelayHealth),
 		transports:             make(map[Transport]bool),
 		registry:               make(map[string]Relay),
-		tagActivity:            make(map[string]map[string]int),
+		tagActivity:            make(map[string]map[string]relayActivity),
+		now:                    time.Now,
 		tagActivityDeltas:      make(map[string]map[string]int),
 		tagActivityPeerDeltas:  make(map[string]map[string]int),
 		tagActivityServeDeltas: make(map[string]map[string]int),
+		relayFacts:             make(map[string]RelayFacts),
+		factsNextTry:           make(map[string]time.Time),
+		factsBackoff:           make(map[string]time.Duration),
+		factsInFlight:          make(map[string]bool),
+		followObserved:         make(map[string]FollowStamp),
+		monitorFacts:           make(map[string]map[string]RelayMonitorFact),
+		relayVerdicts:          make(map[string]map[string]verdictReport),
 		discovered:             make(map[string][]Relay),
 		peerCongestion:         make(map[string][]congestionEntry),
 		pinned:                 make(map[string]Relay),
@@ -355,6 +409,46 @@ func (v *NetworkView) PinnedRelays() []Relay {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out
+}
+
+// PinnedRelayIDs is the pinned set as a lookup, for plan filters that
+// exempt the user's explicit choices from a budget rule.
+func (v *NetworkView) PinnedRelayIDs() map[string]struct{} {
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	out := make(map[string]struct{}, len(v.pinned))
+	for id := range v.pinned {
+		out[id] = struct{}{}
+	}
+	return out
+}
+
+// WithinSubCap filters relays whose fetched NIP-11 facts declare a
+// subscription ceiling the relay is already at: the live leg count
+// (RelayHealth.SubCount, mirrored by the connection manager's incSub/
+// decSub) has reached facts.MaxSubscriptions, so another standing
+// subscription there would be silently ignored. Pinned relays are exempt
+// (the user's pin is not a budget question); relays without facts or
+// without a declared ceiling are always kept — unknown never means capped.
+func (v *NetworkView) WithinSubCap(relays []Relay, pinned map[string]struct{}) []Relay {
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	kept := make([]Relay, 0, len(relays))
+	for _, relay := range relays {
+		if _, isPinned := pinned[relay.ID]; isPinned {
+			kept = append(kept, relay)
+			continue
+		}
+		facts, ok := v.relayFacts[relay.ID]
+		if !ok || facts.MaxSubscriptions <= 0 {
+			kept = append(kept, relay)
+			continue
+		}
+		if v.liveness[relay.ID].SubCount < facts.MaxSubscriptions {
+			kept = append(kept, relay)
+		}
+	}
+	return kept
 }
 
 // ─── Relay lists (NIP-65) ─────────────────────────────────────────────────────
@@ -561,6 +655,9 @@ func (v *NetworkView) RecordDial(ep Endpoint, err error) {
 	h := v.liveness[ep.Relay.ID]
 	h.Alive = err == nil
 	h.LastSeen = time.Now()
+	if err == nil {
+		h.LastAlive = h.LastSeen
+	}
 	// Cleared on success rather than kept as history: the field answers "why is
 	// this relay not working", and an old reason attached to a live relay is a
 	// worse report than no reason. The error text is stored as the engine
@@ -664,6 +761,44 @@ func (v *NetworkView) WipedAt(relayID string) (time.Time, bool) {
 
 // ─── Tag activity ─────────────────────────────────────────────────────────────
 
+// relayActivity is one relay's observation tally for a tag, with the
+// instant of its last observation (network-pooling ticket 07). The
+// stamp is what lets reads decay without a background sweep: score is
+// count × 2^(-age/RelayActivityHalfLife), computed at read time from
+// the reader's clock.
+type relayActivity struct {
+	count int
+	last  time.Time
+}
+
+// score is the decayed ranking value of the tally as of now: the count
+// halved once per RelayActivityHalfLife since it was last observed. A
+// future stamp (clock skew between processes) reads as fresh.
+func (a relayActivity) score(now time.Time) float64 {
+	age := now.Sub(a.last)
+	if age <= 0 {
+		return float64(a.count)
+	}
+	// Whole seconds only (network-pooling ticket 07): decay is a 7-day
+	// half-life, so sub-second recording skew is noise — and un-quantized
+	// it breaks exact ties between observations taken microseconds apart,
+	// letting float dust reorder relays the integer counts called equal.
+	// Bucketing the age keeps ties exact.
+	secs := int64(age.Seconds())
+	if secs == 0 {
+		return float64(a.count)
+	}
+	return float64(a.count) * math.Pow(0.5, float64(secs)/RelayActivityHalfLife.Seconds())
+}
+
+// clock is the view's now: the test seam when set, wall time otherwise.
+func (v *NetworkView) clock() time.Time {
+	if v.now != nil {
+		return v.now()
+	}
+	return time.Now()
+}
+
 // RecordTagActivity increments the observation counter for a tag on a relay.
 // Called by Subscriber for every tag on every note it sees, building a picture of
 // where each topic actually lives.
@@ -675,10 +810,13 @@ func (v *NetworkView) RecordTagActivity(tag, relayID string) {
 	defer v.mu.Unlock()
 	byRelay := v.tagActivity[tag]
 	if byRelay == nil {
-		byRelay = make(map[string]int)
+		byRelay = make(map[string]relayActivity)
 		v.tagActivity[tag] = byRelay
 	}
-	byRelay[relayID]++
+	entry := byRelay[relayID]
+	entry.count++
+	entry.last = v.clock()
+	byRelay[relayID] = entry
 	// Ticket 02's write-behind: the durable atlas's delta, drained by
 	// the healer's flush.
 	if byDelta := v.tagActivityDeltas[tag]; byDelta != nil {
@@ -738,11 +876,21 @@ func (v *NetworkView) SeedTagActivity(ctx context.Context, atlas TagActivityAtla
 	for _, row := range rows {
 		byRelay := v.tagActivity[row.Tag]
 		if byRelay == nil {
-			byRelay = make(map[string]int)
+			byRelay = make(map[string]relayActivity)
 			v.tagActivity[row.Tag] = byRelay
 		}
-		if byRelay[row.Subject] == 0 {
-			byRelay[row.Subject] = row.Observations
+		if byRelay[row.Subject].count == 0 {
+			// Ticket 07: the row restores at its raw count with the
+			// row's last_seen as the stamp — decay is applied exactly
+			// once, at read time, never once here and again on the read
+			// (double-decaying a row would have a three-half-life-old
+			// tally halved six times). A fresh in-memory observation
+			// (count > 0) still wins outright.
+			last := time.Unix(row.LastSeen, 0)
+			byRelay[row.Subject] = relayActivity{
+				count: row.Observations,
+				last:  last,
+			}
 		}
 	}
 }
@@ -830,10 +978,17 @@ func (v *NetworkView) RelaysByTagActivity(tag string, max int) []Relay {
 	for id := range counts {
 		ids = append(ids, id)
 	}
-	// Sort by count desc, then ID for determinism.
+	// Sort by decayed score desc — count × 2^(-age/half-life), ticket
+	// 07: where the tag is most active NOW, not where it was loudest
+	// cumulatively — then ID for determinism.
+	now := v.clock()
+	scores := make(map[string]float64, len(ids))
+	for _, id := range ids {
+		scores[id] = counts[id].score(now)
+	}
 	sort.Slice(ids, func(i, j int) bool {
-		if counts[ids[i]] != counts[ids[j]] {
-			return counts[ids[i]] > counts[ids[j]]
+		if scores[ids[i]] != scores[ids[j]] {
+			return scores[ids[i]] > scores[ids[j]]
 		}
 		return ids[i] < ids[j]
 	})
@@ -1246,6 +1401,20 @@ func (v *NetworkView) DiscoveredRelayTags() []string {
 	defer v.mu.RUnlock()
 	out := make([]string, 0, len(v.discovered))
 	for tag := range v.discovered {
+		out = append(out, tag)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// TagActivityTags lists every tag the relay-kind atlas holds observations
+// for, lexicographic for determinism — the map readout's tag axis
+// (network-pooling ticket 05).
+func (v *NetworkView) TagActivityTags() []string {
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	out := make([]string, 0, len(v.tagActivity))
+	for tag := range v.tagActivity {
 		out = append(out, tag)
 	}
 	sort.Strings(out)

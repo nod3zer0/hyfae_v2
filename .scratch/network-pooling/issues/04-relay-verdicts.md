@@ -1,6 +1,6 @@
 # 04 — Relay verdict notices (dead / wiped)
 
-Status: open
+Status: resolved
 
 ## Target
 
@@ -23,3 +23,7 @@ Status: open
 ## Non-goals
 
 - No global relay blacklists, no smearing: verdicts are scoped to observed behavior, never named per-author.
+
+## Comments
+
+Resolved in workspace change (2026-11-16). Implementation: `network/verdicts.go` (kind 21008 payload, K=2 activation, 30d TTL, trust gate + emission budget on ingest, one-hit clear), subscriber routes it (`subscriber.go`), publish plans skip wiped verdicts (outbox exempt — the local canary owns that verdict; pins exempt), dead demotes to the fallback tier exactly like congestion (`rankEndpoints`), canary publishes wipe verdicts through the 24h `RelayVerdictEmissionGate` (`canary.go` + `healer.go` emitRelayVerdict), dead-dial accumulation from `RelayHealth.LastAlive` over `RelayDeadThreshold` (72h). Tests: `verdicts_test.go` — wire round-trip incl. closed vocabulary, one-reporter-changes-nothing, K=2 publish/rank effects, untrusted reporters dropped, TTL expiry + one-hit clear, canary conviction publishes once per gate, dead-dial accumulation. All green.

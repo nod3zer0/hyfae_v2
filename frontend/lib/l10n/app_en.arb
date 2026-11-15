@@ -239,6 +239,131 @@
   "@menuNetworkDiagnostics": {
     "description": "Compact-menu destination holding the Node status and Swarm tabs."
   },
+  "menuNetworkMap": "network map",
+  "@menuNetworkMap": {
+    "description": "Menu-sheet destination opening the interactive network map (network-pooling ticket 06)."
+  },
+  "relayMapTitle": "network map",
+  "@relayMapTitle": {
+    "description": "Screen title of the network map."
+  },
+  "relayMapScopeNote": "what this node knows about the Nostr network",
+  "@relayMapScopeNote": {
+    "description": "Honest scope statement under the map title: local truth, never a global claim."
+  },
+  "relayMapEmpty": "Nothing known yet — relays appear as this node observes or adopts them.",
+  "@relayMapEmpty": {
+    "description": "Empty state of the network map."
+  },
+  "relayMapRefresh": "Refresh map",
+  "@relayMapRefresh": {
+    "description": "Tooltip of the map screen''s refresh button."
+  },
+  "relayMapError": "The map query failed.",
+  "@relayMapError": {
+    "description": "Error state heading of the network map."
+  },
+  "relayMapAllTags": "all",
+  "@relayMapAllTags": {
+    "description": "Chip clearing the tag filter on the network map."
+  },
+  "relayMapCanvasLabel": "Network map: {count} relays shown",
+  "@relayMapCanvasLabel": {
+    "description": "Semantics label of the graph canvas.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "relayMapState": "state",
+  "@relayMapState": {
+    "description": "Detail-sheet row label for a relay''s state."
+  },
+  "relayMapStateConnected": "connected",
+  "@relayMapStateConnected": {
+    "description": "Relay state: connection pooled."
+  },
+  "relayMapStateAlive": "alive, not connected",
+  "@relayMapStateAlive": {
+    "description": "Relay state: reachable but no pooled connection."
+  },
+  "relayMapStateCongested": "congested",
+  "@relayMapStateCongested": {
+    "description": "Relay state: locally detected overload."
+  },
+  "relayMapStateWiped": "wiped this content",
+  "@relayMapStateWiped": {
+    "description": "Relay state: the canary convicted it of losing this node''s content."
+  },
+  "relayMapStateUnknown": "unknown",
+  "@relayMapStateUnknown": {
+    "description": "Relay state: never probed."
+  },
+  "relayMapRelayType": "role",
+  "@relayMapRelayType": {
+    "description": "Detail-sheet row label for a relay''s type."
+  },
+  "relayMapTypeInbox": "inbox",
+  "@relayMapTypeInbox": {
+    "description": "Relay role: where this node reads mentions."
+  },
+  "relayMapTypeOutbox": "outbox",
+  "@relayMapTypeOutbox": {
+    "description": "Relay role: where this node publishes."
+  },
+  "relayMapTypeTemp": "temporary",
+  "@relayMapTypeTemp": {
+    "description": "Relay role: opportunistic / discovery only."
+  },
+  "relayMapLatency": "latency",
+  "@relayMapLatency": {
+    "description": "Detail-sheet row label for a relay''s latency."
+  },
+  "relayMapSubCount": "subscriptions",
+  "@relayMapSubCount": {
+    "description": "Detail-sheet row label for the live subscription count."
+  },
+  "relayMapPinned": "pinned by you",
+  "@relayMapPinned": {
+    "description": "Detail-sheet marker for a pinned relay."
+  },
+  "relayMapMaxSubscriptions": "subscription cap",
+  "@relayMapMaxSubscriptions": {
+    "description": "Detail-sheet row label for a relay''s declared NIP-11 subscription cap."
+  },
+  "relayMapPaymentRequired": "payment required",
+  "@relayMapPaymentRequired": {
+    "description": "Detail-sheet marker for a relay declaring payment for writes."
+  },
+  "relayMapAuthRequired": "auth required",
+  "@relayMapAuthRequired": {
+    "description": "Detail-sheet marker for a relay declaring authentication for writes."
+  },
+  "relayMapVerdictsTitle": "peer verdicts",
+  "@relayMapVerdictsTitle": {
+    "description": "Detail-sheet section heading for peer verdict reports."
+  },
+  "relayMapVerdictScope": "each verdict is that reporter''s own observation — never a global claim",
+  "@relayMapVerdictScope": {
+    "description": "Scope-honest framing under the peer verdicts heading."
+  },
+  "relayMapVerdictDead": "dead",
+  "@relayMapVerdictDead": {
+    "description": "Peer verdict word: relay unreachable for the reporter."
+  },
+  "relayMapVerdictWipedContent": "wiped content",
+  "@relayMapVerdictWipedContent": {
+    "description": "Peer verdict word: relay lost the reporter''s content."
+  },
+  "relayMapVerdictWipedIdentity": "wiped identity events",
+  "@relayMapVerdictWipedIdentity": {
+    "description": "Peer verdict word: relay lost the reporter''s identity-kind events."
+  },
+  "relayMapMonitorTopics": "monitor topics",
+  "@relayMapMonitorTopics": {
+    "description": "Detail-sheet row label for NIP-66 monitor consensus topics."
+  },
   "improveSheetTitle": "Improve this post",
   "@improveSheetTitle": {
     "description": "Title of the Improve sheet (post-improve-flow ticket 03): the one place a post''s wiki escalation lives."

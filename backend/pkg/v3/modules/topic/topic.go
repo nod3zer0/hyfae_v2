@@ -53,6 +53,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/nbd-wtf/go-nostr"
 
@@ -102,6 +103,17 @@ type Topic struct {
 	// pre-edition set and the second commit would drop the first's
 	// relay. editionMu closes that window without the deadlock.
 	editionMu sync.Mutex
+
+	// Auto-signal state (network-pooling ticket 03). autoMu guards the
+	// interest set alone — the own-posts handler writes it per delivered
+	// note, a different cadence than every other field. autoEnabled is the
+	// quiet-mode switch: OFF by default, the privacy-conservative reading
+	// of the spec's open question (opt-in first — publishing tag routing
+	// advice reveals reading interest, and the gate only ever covers tags
+	// already public through own posts).
+	autoMu       sync.Mutex
+	autoInterest map[string]time.Time // tag -> when last posted under it
+	autoEnabled  bool
 }
 
 // state is the module's substrate, snapshotted under mu — the same
@@ -169,6 +181,11 @@ func (t *Topic) Provision(ctx module.Context) error {
 	t.mu.Lock()
 	t.st = st
 	t.mu.Unlock()
+	t.autoMu.Lock()
+	if t.autoInterest == nil {
+		t.autoInterest = map[string]time.Time{}
+	}
+	t.autoMu.Unlock()
 	return nil
 }
 
@@ -193,6 +210,7 @@ func (t *Topic) Operations() []module.Operation {
 	return []module.Operation{
 		module.Op("signal", t.handleSignal),
 		module.Op("retract", t.handleRetract),
+		module.Op("autoSignals", t.handleAutoSignals),
 		module.Op("candidates", t.handleCandidates),
 	}
 }
@@ -377,6 +395,35 @@ func (t *Topic) Subscriptions() []module.Subscription {
 				return nostr.Filter{Kinds: []int{KindSignal}}
 			},
 			Handle: t.ingestSignal,
+		},
+		{
+			// Network-pooling ticket 02: NIP-66 relay-discovery events —
+			// third-party monitors' tag→relay knowledge, ingested as
+			// monitor-keyed signals (same adoption machinery, unknown
+			// monitor weighs zero). Read-only: this leg never emits.
+			Name: "relay-monitors",
+			Filter: func(module.Context) nostr.Filter {
+				return nostr.Filter{Kinds: []int{network.KindRelayDiscovery}}
+			},
+			Handle: t.ingestMonitorSignal,
+		},
+		{
+			// Network-pooling ticket 03: this node's own kind:1 posts —
+			// the interest gate's evidence. The tags of a node's own posts
+			// are already public (the post is on the wire); recording them
+			// here is what lets the auto-signal leg publish routing advice
+			// only for tags whose interest is already disclosed.
+			Name: "own-posts",
+			Filter: func(mctx module.Context) nostr.Filter {
+				self := ""
+				if mctx.Identity != nil {
+					self = mctx.Identity.Pubkey()
+				}
+				// A nil identity (an engine built without one) leaves an
+				// empty author: matches nothing, never everything.
+				return nostr.Filter{Kinds: []int{1}, Authors: []string{self}}
+			},
+			Handle: t.ingestOwnPost,
 		},
 	}
 }

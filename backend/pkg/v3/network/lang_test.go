@@ -86,11 +86,11 @@ func TestNormalizeLang(t *testing.T) {
 		{"EN-gb", "en-gb"},
 		{"", ""},
 		{"   ", ""},
-		{"c", ""},              // too short for a primary subtag
-		{"toolongsubtag", ""},  // > 8 chars
-		{"czech!", ""},         // illegal characters
-		{"with space", ""},     // a space is not a subtag separator
-		{"123", ""},            // digits only is not a language
+		{"c", ""},             // too short for a primary subtag
+		{"toolongsubtag", ""}, // > 8 chars
+		{"czech!", ""},        // illegal characters
+		{"with space", ""},    // a space is not a subtag separator
+		{"123", ""},           // digits only is not a language
 	}
 	for _, tc := range cases {
 		if got := NormalizeLang(tc.in); got != tc.want {

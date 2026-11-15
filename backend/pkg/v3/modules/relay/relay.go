@@ -50,6 +50,10 @@ type Relay struct {
 	view   *network.NetworkView
 	conn   *network.ConnectionManager
 	relays repository.RelayRepository
+	// self is the running node's pubkey, captured at Provision for the
+	// map readout's own-node half (network-pooling ticket 05). Empty on a
+	// store-less, identity-less host — the honest state.
+	self string
 
 	// redeliverer re-seeds a newly added outbox with this node's own
 	// recent signed history. migrationMu serializes Redeliver's cooldown
@@ -147,6 +151,10 @@ func (r *Relay) Provision(ctx module.Context) error {
 	}
 	r.view = host.View()
 	r.conn = host.Conn()
+	r.self = ""
+	if ctx.Identity != nil {
+		r.self = ctx.Identity.Pubkey()
+	}
 	r.redeliverer = nil
 	if ctx.Store != nil && ctx.Identity != nil {
 		// Adding a write relay is a migration, not just a subscription
@@ -348,6 +356,7 @@ func (r *Relay) Operations() []module.Operation {
 		module.Op("remove", r.handleRemove),
 		module.Op("set_type", r.handleSetType),
 		module.Op("set_enabled", r.handleSetEnabled),
+		module.Op("map", r.handleMap),
 	}
 }
 

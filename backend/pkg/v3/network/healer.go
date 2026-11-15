@@ -112,7 +112,7 @@ func NewHealer(conn *ConnectionManager, self social.Contact, queue *DeliveryQueu
 		LatencyThresholdMS: 2000,
 		SubCountThreshold:  50,
 		NoticeTTL:          30 * time.Minute,
-		canary:             canary{misses: map[string]int{}, identityMisses: map[identityMissKey]int{}},
+		canary:             canary{misses: map[string]int{}, identityMisses: map[identityMissKey]int{}, verdictPublished: map[string]time.Time{}},
 		done:               make(chan struct{}),
 		loopDone:           make(chan struct{}),
 	}
@@ -182,6 +182,16 @@ func (h *Healer) heal() {
 		start := time.Now()
 		if _, err := conn.Query(Filter{Limit: 1}); err != nil {
 			h.view.RecordDial(Endpoint{Relay: Relay{ID: relayID}}, err)
+			// Network-pooling ticket 04: dead-dial accumulation — a pooled
+			// relay that HAS answered before but has not answered in three
+			// days is dead as far as this node can tell, and that is a
+			// publishable verdict (gate-bounded to one per day by the
+			// canary's record). A relay with no successful dial on record
+			// stays silent: no successes is no evidence of death, only of
+			// youth.
+			if last := h.view.Health(relayID).LastAlive; !last.IsZero() && time.Since(last) > RelayDeadThreshold {
+				h.emitRelayVerdict(relayID, VerdictDead)
+			}
 			continue
 		}
 		latencyMS := int(time.Since(start).Milliseconds())

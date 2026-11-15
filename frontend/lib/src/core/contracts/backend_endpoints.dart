@@ -196,6 +196,7 @@ abstract final class BackendEndpoints {
   // ── relay ───────────────────────────────────────────────────────────────
 
   static const String relayList = 'list';
+  static const String relayMap = 'map';
   static const String relayAdd = 'add';
   static const String relayRemove = 'remove';
   static const String relaySetType = 'set_type';
@@ -550,6 +551,7 @@ abstract final class BackendEndpoints {
     followModule: [followList, followAdd, followRemove],
     relayModule: [
       relayList,
+      relayMap,
       relayAdd,
       relayRemove,
       relaySetType,

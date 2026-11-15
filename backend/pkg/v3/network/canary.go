@@ -1,5 +1,7 @@
 package network
 
+import "time"
+
 // Canary is the loss-detection half of relay robustness (main-functions
 // ticket 06), riding the Healer's existing 1-minute tick: for every
 // relay this node has published to, it re-requests the newest own note
@@ -26,6 +28,11 @@ type canary struct {
 	identityMisses map[identityMissKey]int
 	// onWiped, when set, receives the relay ID once per verdict.
 	onWiped func(relayID string)
+	// verdictPublished is when each (relay, verdict) pair last left the
+	// node as a kind-21008 notice (network-pooling ticket 04): at most one
+	// per pair per RelayVerdictEmissionGate, so a persistently wiped relay
+	// costs one notice a day, never a notice per tick.
+	verdictPublished map[string]time.Time
 }
 
 // identityMissKey is one relay's miss counter for one identity-critical
@@ -93,6 +100,11 @@ func (h *Healer) TickCanary() {
 			delete(h.canary.misses, relayID)
 			h.canaryMu.Unlock()
 			h.view.ClearWiped(relayID)
+			// A single healthy observation clears the peer-reported
+			// verdicts too (ticket 04: one hit cures all — the canary
+			// discipline applied to the shared store, not just our own
+			// flag).
+			h.view.ClearRelayVerdict(relayID)
 			continue
 		} else if !absent {
 			// Indeterminate (a query error): the miss counter does
@@ -115,6 +127,11 @@ func (h *Healer) TickCanary() {
 			continue
 		}
 		h.view.MarkWiped(relayID)
+		// Network-pooling ticket 04: the fresh conviction is also a
+		// publishable verdict — one-hop, gate-bounded by the canary's
+		// own record below. Peers need a second reporter before it moves
+		// any of their plans; ours alone is one anecdote.
+		h.emitRelayVerdict(relayID, VerdictWipedContent)
 		h.canaryMu.Lock()
 		h.canary.misses[relayID] = 0 // the verdict consumes the counter
 		onWiped := h.canary.onWiped
@@ -164,6 +181,7 @@ func (h *Healer) TickCanary() {
 				continue
 			}
 			h.canary.identityMisses[key] = 0 // the verdict consumes the counter
+			h.emitRelayVerdict(relayID, VerdictWipedIdentity)
 			onWiped := h.canary.onWiped
 			h.canaryMu.Unlock()
 			if onWiped == nil {

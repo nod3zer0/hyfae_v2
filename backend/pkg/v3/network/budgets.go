@@ -279,6 +279,41 @@ const (
 // tag lives" go stale on the same clock.
 const PeopleActivityHalfLife = 7 * 24 * time.Hour
 
+// RelayActivityHalfLife is the recency decay applied to the relay-kind
+// tag-activity ranking (network-pooling ticket 07): a relay's
+// observation score halves for every week since it was last seen
+// serving the tag. Deliberately the same figure as
+// PeopleActivityHalfLife so "who is active in tag" and "where the tag
+// lives" stale on one clock — the asymmetry this constant removed was
+// a relay that hosted a tag heavily weeks ago outranking one serving
+// it now until the 30-day prune cliff removed it wholesale. The prune
+// cliff stays as the storage bound; this is the ranking truth.
+const RelayActivityHalfLife = 7 * 24 * time.Hour
+
+// NIP11FactsTTL bounds how long fetched relay facts are trusted before the
+// next successful dial re-fetches them (network-pooling ticket 01). It is
+// also the failure backoff's ceiling: a relay whose HTTP endpoint is dead
+// can never be retried more often than a fresh fact would have been
+// fetched, so the facts machinery cannot become a polling loop on a broken
+// relay. A week matches the freshness floors routing evidence uses
+// elsewhere.
+const NIP11FactsTTL = 7 * 24 * time.Hour
+
+// NIP11BackoffInitial is where the failure ladder starts: after a failed
+// fetch, the next try is one hour away, then doubling from there (capped by
+// NIP11FactsTTL). Fetches are dial-triggered only — no dial, no retry — so
+// the ladder spends nothing on relays no plan still names.
+const NIP11BackoffInitial = time.Hour
+
+// FollowObservedMaxEntries bounds one kind-30009 follow-observed report: a
+// follow set larger than this publishes only the most recently updated
+// entries, because the report is replaceable (the stored set never grows)
+// and a comparing peer needs the freshest stamps first — the tail of a
+// huge follow set is the part with no comparison value. A thousand
+// comfortably covers real follow sets while keeping the event's content
+// under the relays' max_message_length floors.
+const FollowObservedMaxEntries = 1000
+
 // PeopleServeWeight is how much more one observed serve (a Have
 // answering a tag-shaped want) counts than one observed post in the
 // people-in-tag read (people-discovery ticket 01). Serving is the
@@ -287,3 +322,11 @@ const PeopleActivityHalfLife = 7 * 24 * time.Hour
 // named multiplier rather than being counted 1:1 with posting. Five:
 // one serve outweighs a handful of posts, not a month of them.
 const PeopleServeWeight = 5.0
+
+// RelayDeadThreshold is how long a previously-answering relay must stay
+// silent before this node publishes a dead verdict about it (network-pooling
+// ticket 04): three days of failed probes — long enough that a bad weekend
+// is not a death, short enough that a dead relay stops being published to
+// within the watermark's weekly window. The emission itself stays
+// gate-bounded by RelayVerdictEmissionGate.
+const RelayDeadThreshold = 72 * time.Hour

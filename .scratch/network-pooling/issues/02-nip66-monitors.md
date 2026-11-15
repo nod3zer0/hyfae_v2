@@ -1,6 +1,6 @@
 # 02 — NIP-66 monitor events: third-party network index
 
-Status: open
+Status: resolved
 
 ## Target
 
@@ -25,3 +25,7 @@ Status: open
 
 - No re-publishing monitor events onward (one-hop ingestion only).
 - No RTT ingestion into `RelayHealth.LatencyMS` (topology-dependent).
+
+## Comments
+
+Resolved in workspace change (2026-11-16). Implementation: `network/nip66.go` (kind 30166 parse, per-(relay, monitor) store, `MonitorConsensus` with the two-monitor / one-trusted rule, `RelayAcceptsKind`), publish plan skips consensus-refused kinds (`relay.go`, pins exempt), topic module ingests monitor `t` tags as monitor-keyed signals through the same adoption machinery (`modules/topic/monitors.go` + `relay-monitors` subscription). 10166 deliberately not subscribed: it carries cadence metadata, not relay facts; a no-op handler would be a stub — recorded here as the accepted deferral. Tests: `nip66_test.go` (parse incl. !-kind refusals and R-tag negation, single-monitor-establishes-nothing, two-monitor agreement, trusted-single exemption with oracle, disagreement-establishes-nothing, publish-plan kind skip) + `modules/topic/monitors_test.go` (trusted monitor adopts, unknown monitor never does). All green.

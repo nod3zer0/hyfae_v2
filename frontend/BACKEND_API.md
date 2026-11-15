@@ -1600,6 +1600,20 @@ _None._
 |---|---|
 | `items` | `[]relay.ListItem` |
 
+### relay.map
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `self` | `relay.MapSelf` |
+| `relays` | `[]relay.MapRelay` |
+| `tags` | `[]relay.MapTag` |
+
 ### relay.remove
 
 **Request**
@@ -2235,6 +2249,20 @@ _None._
 | `tags` | `[]storage.TagUsage` |
 
 ## topic
+
+### topic.autoSignals
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `enabled` | `bool` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `enabled` | `bool` |
 
 ### topic.candidates
 

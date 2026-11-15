@@ -813,7 +813,7 @@ generated from the same registry.
 | retention | yes | - | yes | - | yes | - |
 | search | yes | yes | yes | - | - | - |
 | storage | yes | yes | yes | - | - | - |
-| topic | yes | yes | yes | yes | - | - |
+| topic | yes | yes | yes | yes | yes | - |
 | wiki | yes | yes | yes | yes | - | - |
 
 `retention` is worth noticing: it provisions and exposes operations but validates

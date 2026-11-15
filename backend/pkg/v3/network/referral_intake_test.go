@@ -291,3 +291,5 @@ func (r *recordingRequester) RecordHave(Note)     {}
 func (r *recordingRequester) RecordReject(Note)   {}
 func (r *recordingRequester) RecordMarker(Note)   {}
 func (r *recordingRequester) RecordReferral(Note) { r.referrals++ }
+
+func (r *recordingRequester) RecordFollowObserved(Note) {}

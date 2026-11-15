@@ -105,7 +105,12 @@ func (r *Rendezvous) GetOptimalRelays(filter Filter) []Endpoint {
 		// fallback, which this branch deliberately does not replace.)
 		relays = append(relays, r.view.PinnedRelays()...)
 	}
-	return r.rankEndpoints(relays)
+	// Network-pooling ticket 01: a relay whose fetched NIP-11 facts declare
+	// a subscription ceiling it is already at (RelayHealth.SubCount mirrors
+	// the live legs) gets no further standing subscription from this plan —
+	// the relay would silently ignore it. Pins are exempt (the user's
+	// choice is not a budget question) and unknown facts never drop a relay.
+	return r.rankEndpoints(r.view.WithinSubCap(relays, r.view.PinnedRelayIDs()))
 }
 
 // followed is the audience a graph-scoped read covers: everyone self
@@ -224,8 +229,60 @@ func (r *Rendezvous) GetPublishRelays(note Note) []Endpoint {
 			})
 		}
 	}
+	// Network-pooling ticket 01: a relay whose fetched NIP-11 facts say it
+	// demands payment or auth for writes is not a publish target — the
+	// event would be stored-never-delivered, the exact failure the pin
+	// fallback in this plan exists to prevent. Exemptions are deliberate:
+	// the user's pins (their explicit choice wins, per the pinned-relay
+	// contract) and the author's own outbox (we chose those relays; a paid
+	// outbox relay the user declared is their retention promise, not a
+	// surprise). Unknown facts (nothing fetched yet) never exclude a relay.
+	kept := make([]Relay, 0, len(relays))
+	pinned := r.view.PinnedRelays()
+	pinnedIDs := make(map[string]struct{}, len(pinned))
+	for _, p := range pinned {
+		pinnedIDs[p.ID] = struct{}{}
+	}
+	ownOutbox := r.view.OutboxRelays(r.self)
+	outboxIDs := make(map[string]struct{}, len(ownOutbox))
+	for _, o := range ownOutbox {
+		outboxIDs[o.ID] = struct{}{}
+	}
+	for _, relay := range relays {
+		// Network-pooling ticket 02, checked FIRST and above the exemptions:
+		// a consensus-established kind refusal is enforced by the relay
+		// itself — whose outbox it is makes no difference to the rejection,
+		// so unlike the payment wall (a policy choice the outbox owner may
+		// have already paid for) a refused kind skips even the author's own
+		// outbox. A pin is exempt below (the user's fiat overrides — their
+		// refusal to route around is their choice, and the publish attempt
+		// itself is harmless). Unknown is accepting.
+		if _, isPinned := pinnedIDs[relay.ID]; !isPinned && !r.view.RelayAcceptsKind(relay.ID, note.Kind) {
+			continue
+		}
+		if _, isPinned := pinnedIDs[relay.ID]; isPinned {
+			kept = append(kept, relay)
+			continue
+		}
+		if _, isOutbox := outboxIDs[relay.ID]; isOutbox {
+			kept = append(kept, relay)
+			continue
+		}
+		if facts, ok := r.view.RelayFact(relay.ID); ok && (facts.PaymentRequired || facts.AuthRequired) {
+			continue
+		}
+		// Network-pooling ticket 04: an active wiped verdict (K=2 reporters)
+		// is a retention-quality signal — a bad place to STORE, and this is
+		// the storing plan. Never read coverage or convergence: a relay that
+		// lost one author's notes may hold everyone else's perfectly well.
+		if r.view.RelayVerdictActive(relay.ID, VerdictWipedContent) ||
+			r.view.RelayVerdictActive(relay.ID, VerdictWipedIdentity) {
+			continue
+		}
+		kept = append(kept, relay)
+	}
 
-	return r.rankEndpoints(relays)
+	return r.rankEndpoints(kept)
 }
 
 // GetMirrorRelays returns where to copy a trusted note so more of the network
@@ -294,7 +351,11 @@ func (r *Rendezvous) rankEndpoints(relays []Relay) []Endpoint {
 			continue
 		}
 		seen[relay.ID] = struct{}{}
-		if r.view.CongestionPenalty(relay.ID) > 0 {
+		// Network-pooling ticket 04: an active dead verdict (K=2 reporters)
+		// demotes like congestion does — fallback tier, still present when
+		// nothing healthier exists, never removed: reachability is a
+		// demotion, not an exclusion, and a pin wins anyway above.
+		if r.view.RelayVerdictActive(relay.ID, VerdictDead) || r.view.CongestionPenalty(relay.ID) > 0 {
 			fallback = append(fallback, ep)
 			continue
 		}

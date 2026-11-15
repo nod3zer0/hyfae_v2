@@ -120,6 +120,10 @@ type Requester interface {
 	RecordReject(Note)
 	RecordMarker(Note)
 	RecordReferral(Note)
+	// RecordFollowObserved folds a peer's kind-30009 report into the
+	// follow-observed comparison (network-pooling ticket 08): stamps the
+	// peer holds ahead of ours become author-shaped gap wants.
+	RecordFollowObserved(Note)
 }
 
 // SetRequester attaches the requester that observed discovery/negotiation
@@ -292,6 +296,11 @@ func (s *Subscriber) ingest(n Note) {
 			s.view.RecordTagActivity(tag, relayID)
 		}
 	}
+	// Follow-observed stamps (network-pooling ticket 08): the newest note
+	// timestamp seen from each followed author — bounded by the tracked set
+	// (TrackFollows seeds exactly the follow graph), so this call is a
+	// no-op map miss for strangers however many of their notes stream past.
+	s.view.RecordFollowObserved(n.Author.Node.Pubkey, n.Timestamp)
 
 	// Coordination events shape relay choices rather than reaching the caller.
 	switch n.Kind {
@@ -358,6 +367,25 @@ func (s *Subscriber) ingest(n Note) {
 		}
 		if s.requester != nil {
 			s.requester.RecordReject(n)
+		}
+		return
+	case KindFollowObserved:
+		// A peer's follow-observed report (network-pooling ticket 08): the
+		// observer-side gap signal. The requester compares our stamps with
+		// the peer's and author-shaped wants close any gap the comparison
+		// found — the ordinary two-phase path, never a new mechanism. A
+		// report is never mirrored or re-gossiped (the coordination rule).
+		if s.requester != nil {
+			s.requester.RecordFollowObserved(n)
+		}
+		return
+	case KindRelayVerdict:
+		// A peer's relay verdict (network-pooling ticket 04): dead or
+		// wiped, one-hop and trust-gated inside the view, activated by K=2
+		// agreement — never mirrored, never re-gossiped (the coordination
+		// rule).
+		if verdict, ok := ParseRelayVerdict(n); ok {
+			s.view.RecordRelayVerdict(verdict)
 		}
 		return
 	}

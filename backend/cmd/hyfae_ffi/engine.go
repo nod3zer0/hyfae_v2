@@ -10,6 +10,7 @@ import (
 	"log"
 	"log/slog"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"time"
 
@@ -2012,6 +2013,15 @@ type trustGatingSpec struct {
 func newNetworkPublisher(self string, store repository.Store) network.EnginePublisher {
 	view := network.NewNetworkView()
 	view.SetTransportUsable(network.TransportWSS, true)
+
+	// Network-pooling ticket 01: the NIP-11 facts fetcher, installed on
+	// every tier but only usable where real HTTP sockets exist — the js
+	// tier has no direct socket shape, and there a nil fetcher (the view's
+	// default) keeps every dial-triggered fetch a no-op, the documented
+	// browser-tier posture.
+	if runtime.GOOS != "js" {
+		view.SetNIP11Fetcher(network.NewHTTPNIP11Fetcher(15 * time.Second))
+	}
 
 	// The live follow graph — the audience coverage selection, convergence,
 	// and the rendezvous module's coverage.get all read. Ticket 25 (follow

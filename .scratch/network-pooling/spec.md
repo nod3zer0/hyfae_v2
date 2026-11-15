@@ -127,6 +127,8 @@ Worst case per relay per day from one hyfae node: 10 replaceable events + ≤72 
 - `issues/05-map-readout-op.md` — D backend readout
 - `issues/06-network-map-ui.md` — D Flutter surface + screenshot artifact
 - `issues/07-atlas-recency-decay.md` — decayed relay-atlas ranking (prerequisite for pooled-signal quality)
+- `issues/08-follow-observed-timestamps.md` — per-follow latest-observed stamps, exchangeable for instant gap detection (observer-side complement to the watermark)
+- `issues/09-negentropy-wantlists.md` — NIP-77 set reconciliation for phase-A discovery (O-difference Have answers; composes with 08's who-then-what)
 
 ## Open questions
 

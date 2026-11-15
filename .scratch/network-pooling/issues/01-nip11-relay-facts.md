@@ -1,6 +1,6 @@
 # 01 — NIP-11 relay facts at runtime
 
-Status: open
+Status: resolved
 
 ## Target
 
@@ -22,3 +22,7 @@ Status: open
 ## Non-goals
 
 - No NIP-11 fetch on the js/browser tier (no direct HTTP socket shape there) — facts stay empty there.
+
+## Comments
+
+Resolved in workspace change (2026-11-16). Implementation: `network/nip11.go` (fetcher, `OnDialFetchFacts` dial hook, TTL/backoff in `budgets.go`), consumers wired — publish plan skips payment/auth walls unless pinned/outbox (`relay.go` GetPublishRelays), `WithinSubCap` drops at-cap relays from read plans, `max_limit` clamps per-endpoint page requests (`connection_manager.go` queryAll), fetcher installed in the engine root js-guarded. Note: js-tier fetch stays empty by design (documented in the ticket's non-goals). Tests: `nip11_test.go` — fetch-once-per-TTL, backoff doubling, no-fetcher no-op, non-HTTP never fetched, real httptest document parse, publish-plan wall + pin exemption, sub-cap filter, max-limit clamp (fakeConn filter recording). All green under `go test -tags sqlite_fts5 ./pkg/v3/network/`.

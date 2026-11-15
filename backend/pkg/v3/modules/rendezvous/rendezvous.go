@@ -968,12 +968,19 @@ func (r *Rendezvous) Run(ctx context.Context) error {
 	debounce := RelayListPublishDebounce // read once, Rating's race-free rule
 	t := time.NewTimer(0)                // fire once at boot
 	defer t.Stop()
+	fo := time.NewTimer(0) // network-pooling ticket 08: follow-observed leg
+	defer fo.Stop()
 	// Self's relay list, mirrored into the view before anything can plan
 	// against it. Here and not in Provision because Run is the phase the
 	// engine guarantees every other module — the relay module included,
 	// which is the one that canonicalises and pins these URLs — has fully
 	// booted (see Provision's note on this seed).
 	r.syncOwnRelayListView(ctx)
+	// Network-pooling ticket 08: seed the follow-observed tracked set from
+	// the live graph. TrackFollows preserves known stamps, so each cadence
+	// tick's re-seed is idempotent for an unchanged set and exact for
+	// follow/unfollow changes — the map stays bounded by the follow set.
+	r.seedFollowObserved()
 	relayListsDone := make(chan struct{})
 	go func() {
 		defer close(relayListsDone)
@@ -995,8 +1002,54 @@ func (r *Rendezvous) Run(ctx context.Context) error {
 				r.deliverAsync(ctx, note)
 			}
 			t.Reset(cadence)
+		case <-fo.C:
+			// Network-pooling ticket 08: re-seed the tracked set (follow
+			// changes since last tick), then publish this node's
+			// follow-observed report — best-effort like the watermark
+			// leg: a failure skips this round and retries next cadence.
+			r.seedFollowObserved()
+			if note, err := r.buildFollowObservedReport(); err == nil && r.queue != nil {
+				r.deliverAsync(ctx, note)
+			}
+			fo.Reset(FollowObservedCadence)
 		}
 	}
+}
+
+// FollowObservedCadence is how often the Run worker re-seeds the tracked
+// set and publishes the kind-30009 report: daily, matching the watermark
+// leg — the stamps are observation state, and a replaceable event stale by
+// a day compares fine. A package-level var (the WatermarkCadence rule) so
+// tests shrink it before the engine is constructed.
+var FollowObservedCadence = 24 * time.Hour
+
+// seedFollowObserved re-seeds the view's follow-observed tracked set from
+// the live follow graph. Follows nil (a store-less host) means the set
+// stays empty — the honest state, never a guessed one.
+func (r *Rendezvous) seedFollowObserved() {
+	if r.follows == nil {
+		return
+	}
+	r.view.TrackFollows(r.follows.Following(r.self))
+}
+
+// buildFollowObservedReport stages this node's signed kind-30009 report
+// from the view's snapshot: the followed authors' latest-observed stamps,
+// truncated to FollowObservedMaxEntries. An empty follow set publishes
+// nothing (there is no honest report to make), and the no-signer state
+// errors like every publication path in this module.
+func (r *Rendezvous) buildFollowObservedReport() (network.Note, error) {
+	snap := r.view.FollowObservedSnapshot()
+	if len(snap) == 0 {
+		return network.Note{}, fmt.Errorf("rendezvous: no followed authors observed — nothing to report")
+	}
+	report := network.ReportFromSnapshot(snap)
+	note := report.ToNote(social.Contact{Node: social.NewNode(r.self, "")})
+	signed, err := network.SignNote(r.signer, note)
+	if err != nil {
+		return network.Note{}, fmt.Errorf("rendezvous: sign follow-observed report: %w", err)
+	}
+	return signed, nil
 }
 
 // WatermarkCheckRequest is the follower-side op's input: one author's

@@ -1,6 +1,6 @@
 # 07 — Recency decay on the relay-kind atlas ranking
 
-Status: open
+Status: resolved
 
 ## Target
 
@@ -26,3 +26,7 @@ Status: open
 ## Non-goals
 
 - No change to the people half (already decayed), no change to retention (30-day cliff stays as the storage bound).
+
+## Comments
+
+Resolved in workspace change (2026-11-16). Implementation: `relayActivity` tally (count + last-observation stamp), `score = count x 2^(-age/RelayActivityHalfLife)` at read time, whole-second age quantization (keeps same-second ties exact — this was a real regression caught by the existing congestion test and fixed by the quantization), seed restores the raw count stamped with the row's last_seen so decay applies exactly once, `RelayActivityHalfLife = 7d` in `budgets.go` next to PeopleActivityHalfLife. Tests: `netview_decay_test.go` — old dominance loses to fresh (100 obs/30d vs 10 today), seeded atlas ages across restarts, seed-decays-exactly-once (one-half-life 100-row worth 50 outranks 40 fresh), same-second tie regression pin. All green; the pre-existing network suite needed no other changes.
