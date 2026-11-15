@@ -1488,6 +1488,10 @@
   "@tagAliasNoneYet": {
     "description": "Empty state of the alias sheet's list of already-declared aliases."
   },
+  "tagAliasBaseSpellingHint": "one existing tag or spelling",
+  "@tagAliasBaseSpellingHint": {
+    "description": "Base tag in the unseeded alias catalogue's declaration form. The existing other-spelling field supplies the second, different alias."
+  },
   "tagAliasOtherSpellingHint": "another spelling, e.g. dune-herbert",
   "@tagAliasOtherSpellingHint": {
     "description": "Hint of the alias sheet's other-spelling input field."

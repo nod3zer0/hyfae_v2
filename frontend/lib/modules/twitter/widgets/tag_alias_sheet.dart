@@ -39,6 +39,9 @@ class TagAliasSheet extends ConsumerStatefulWidget {
 }
 
 class _TagAliasSheetState extends ConsumerState<TagAliasSheet> {
+  late final TextEditingController _baseController = TextEditingController(
+    text: widget.seedTag,
+  );
   final TextEditingController _otherController = TextEditingController();
   final TextEditingController _personController = TextEditingController();
   bool _busy = false;
@@ -47,6 +50,7 @@ class _TagAliasSheetState extends ConsumerState<TagAliasSheet> {
 
   @override
   void dispose() {
+    _baseController.dispose();
     _otherController.dispose();
     _personController.dispose();
     super.dispose();
@@ -96,8 +100,11 @@ class _TagAliasSheetState extends ConsumerState<TagAliasSheet> {
         .trim()
         .replaceFirst(RegExp(r'^#'), '')
         .toLowerCase();
-    final String seed = widget.seedTag.trim().toLowerCase();
-    if (other.isEmpty || other == seed) {
+    final String seed = _baseController.text
+        .trim()
+        .replaceFirst(RegExp(r'^#'), '')
+        .toLowerCase();
+    if (other.isEmpty || seed.isEmpty || other == seed) {
       _tell(l10n.tagAliasNameOtherSpelling);
       return;
     }
@@ -110,6 +117,7 @@ class _TagAliasSheetState extends ConsumerState<TagAliasSheet> {
           other,
         );
         _otherController.clear();
+        if (widget.seedTag.isEmpty) _baseController.clear();
         return receipt.published == true
             ? l10n.tagAliasDeclaredPublished
             : l10n.tagAliasSavedUnpublished;
@@ -534,40 +542,54 @@ class _TagAliasSheetState extends ConsumerState<TagAliasSheet> {
                     onWithdraw: _withdraw,
                   ),
               ],
-              if (widget.seedTag.isNotEmpty) ...<Widget>[
-                _SectionTitle(l10n.tagAliasDeclareButton),
-                Text(l10n.tagAliasDeclareExplainer, style: HyfaeText.bodySmall),
-                const SizedBox(height: HyfaeTokens.space3),
+              // The catalogue was a dead end for creation: a tag-specific
+              // seed used to be the only way to reach this existing form.
+              // Offer it here too, with the first tag supplied by the user.
+              _SectionTitle(l10n.tagAliasDeclareButton),
+              Text(l10n.tagAliasDeclareExplainer, style: HyfaeText.bodySmall),
+              const SizedBox(height: HyfaeTokens.space3),
+              if (widget.seedTag.isEmpty) ...<Widget>[
                 TextField(
-                  controller: _otherController,
+                  controller: _baseController,
                   enabled: !_busy,
                   onSubmitted: (_) => _busy ? null : _declare(),
                   style: HyfaeText.body,
                   decoration: InputDecoration(
-                    hintText: l10n.tagAliasOtherSpellingHint,
+                    hintText: l10n.tagAliasBaseSpellingHint,
                     prefixText: '#',
                   ),
                 ),
-                const SizedBox(height: HyfaeTokens.space3),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: FilledButton.icon(
-                    onPressed: _busy ? null : _declare,
-                    icon: _declaring
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.public, size: 18),
-                    label: Text(
-                      _declaring
-                          ? l10n.tagAliasDeclaring
-                          : l10n.tagAliasDeclareButton,
-                    ),
+                const SizedBox(height: HyfaeTokens.space2),
+              ],
+              TextField(
+                controller: _otherController,
+                enabled: !_busy,
+                onSubmitted: (_) => _busy ? null : _declare(),
+                style: HyfaeText.body,
+                decoration: InputDecoration(
+                  hintText: l10n.tagAliasOtherSpellingHint,
+                  prefixText: '#',
+                ),
+              ),
+              const SizedBox(height: HyfaeTokens.space3),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: FilledButton.icon(
+                  onPressed: _busy ? null : _declare,
+                  icon: _declaring
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.public, size: 18),
+                  label: Text(
+                    _declaring
+                        ? l10n.tagAliasDeclaring
+                        : l10n.tagAliasDeclareButton,
                   ),
                 ),
-              ],
+              ),
             ]),
           ),
         ),

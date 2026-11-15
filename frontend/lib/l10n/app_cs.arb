@@ -323,6 +323,7 @@
   "tagAliasOtherSpellingsOf": "jiné pravopisy #{tag}",
   "tagAliasRailExplanation": "panel souvisejících příspěvků spojuje obě pravopisné podoby dohromady pro lepší objevitelnost",
   "tagAliasNoneYet": "zatím žádné deklarované aliasy — buď první, kdo nějaký připne",
+  "tagAliasBaseSpellingHint": "jeden existující štítek nebo pravopis",
   "tagAliasOtherSpellingHint": "jiná pravopisná podoba, např. dune-herbert",
   "tagAliasDeclareButton": "Deklarovat veřejně",
   "tagRepairTitle": "Navrhnout opravu štítků",
