@@ -563,6 +563,7 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
               // post (held by construction) or the previous tab's note,
               // just saved by this very loop.
               translateOf: previousId,
+              quoteId: widget.translateOf?.quoteId ?? widget.editOf?.quoteId,
               // The declared language (i18n ticket 03): the tab's state,
               // null emitting no NIP-32 tag at all — the honest
               // unspecified.

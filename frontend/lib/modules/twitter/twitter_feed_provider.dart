@@ -205,6 +205,10 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
     String? mentionsPostId,
     String? lang,
     String? translateOf,
+
+    /// Not a thread parent: an editing/translation preserves the
+    /// source's NIP-18 q target independently of its own edition link.
+    String? quoteId,
   }) async {
     final String localId = 'local-${DateTime.now().microsecondsSinceEpoch}';
     final Post localPost = Post(
@@ -216,6 +220,7 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
       tags: tags ?? const [],
       media: media ?? const [],
       lang: lang,
+      quoteId: quoteId,
     );
     state = state.copyWith(posts: <Post>[localPost, ...state.posts]);
 
@@ -253,6 +258,7 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
                 if (translateOf != null && translateOf.isNotEmpty)
                   'translateOf': translateOf,
                 if (lang != null && lang.isNotEmpty) 'lang': lang,
+                if (quoteId != null && quoteId.isNotEmpty) 'quoteId': quoteId,
               },
             ),
           );
