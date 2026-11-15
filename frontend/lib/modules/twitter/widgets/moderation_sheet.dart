@@ -138,12 +138,11 @@ List<(String, List<_ReasonOption>)> _starterVocabulary(AppLocalizations l10n) {
           l10n.moderationReasonOffTopic,
         ),
         _ReasonOption('annotation', 'nsfw', l10n.moderationReasonNsfw),
-        _ReasonOption(
-          'annotation',
-          'missing-source',
-          l10n.moderationReasonMissingSource,
-        ),
-        _ReasonOption('annotation', 'outdated', l10n.moderationReasonOutdated),
+        // missing-source / outdated removed from the REPORT starter list
+        // (moderation-ux ticket 02): they are rating-axis vocabulary (the
+        // compass / wiki well-sourced axis), not report reasons, and their
+        // presence made the flow read like a rating form. Still valid on
+        // the wire and reachable via the wiki/check surfaces.
         _ReasonOption(
           'annotation',
           'cw-violence',
@@ -153,21 +152,11 @@ List<(String, List<_ReasonOption>)> _starterVocabulary(AppLocalizations l10n) {
         _ReasonOption('annotation', 'cw-sexual', l10n.moderationReasonCwSexual),
       ],
     ),
-    (
-      l10n.moderationGroupPositive,
-      <_ReasonOption>[
-        _ReasonOption(
-          'appreciation',
-          'well-sourced',
-          l10n.moderationReasonWellSourced,
-        ),
-        _ReasonOption(
-          'appreciation',
-          'good-faith',
-          l10n.moderationReasonGoodFaith,
-        ),
-      ],
-    ),
+    // The appreciation group (well-sourced / good-faith) is removed from
+    // the REPORT starter list (moderation-ux ticket 02): both are
+    // rating-axis vocabulary (the wiki's well-sourced axis), not report
+    // reasons. They stay valid on the wire, reachable through the
+    // wiki/check surfaces where they carry real semantics.
   ];
 }
 
