@@ -4725,6 +4725,32 @@
     "description": "Overline above the tag name in the app bar while a tag's slice is open. The tag itself renders on the line below, so this names the kind of view, not a specific tag.",
     "placeholders": null
   },
+  "tagAskTitle": "No posts under #{tag} yet",
+  "@tagAskTitle": {
+    "description": "Heading of an empty tag slice's network-ask card: the local read found nothing, and the card offers the bounded network check.",
+    "placeholders": {"tag": {"type": "String"}}
+  },
+  "tagAskRelayPlan": "{count, plural, one{Checking 1 relay via {relay}} other{Checking {count} relays via {relay}}}",
+  "@tagAskRelayPlan": {
+    "description": "Progress line for an empty tag's network ask: how many relays the plan can check and the first relay leg it starts from.",
+    "placeholders": {
+      "count": {"type": "int"},
+      "relay": {"type": "String"}
+    }
+  },
+  "tagAskAction": "Ask the network for #{tag}",
+  "@tagAskAction": {
+    "description": "Button that publishes the tag-range want after consent.",
+    "placeholders": {"tag": {"type": "String"}}
+  },
+  "tagAskSent": "Ask sent; waiting for peers",
+  "@tagAskSent": {
+    "description": "State after the tag want was accepted locally; it does not claim any peer answered."
+  },
+  "tagAskNoResult": "Nothing new arrived from the network yet",
+  "@tagAskNoResult": {
+    "description": "Bounded no-result state after the tag ask settled without an arrival."
+  },
   "feedAddTagTooltip": "Add a tag to follow",
   "@feedAddTagTooltip": {
     "description": "Tooltip of the add-tag button at the end of the feed's tag rail; opens the tag browser."

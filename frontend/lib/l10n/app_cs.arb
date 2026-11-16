@@ -1187,6 +1187,11 @@
   "feedRailSubscriptions": "Odběry",
   "feedRailLeaveTag": "Zpět na Domů",
   "feedTagSliceReading": "Čtete štítek",
+  "tagAskTitle": "Zatím nic pod #{tag}",
+  "tagAskRelayPlan": "{count, plural, one{Kontroluji 1 relay přes {relay}} few{Kontroluji {count} relé přes {relay}} many{Kontroluji {count} relé přes {relay}} other{Kontroluji {count} relé přes {relay}}}",
+  "tagAskAction": "Zeptat se sítě na #{tag}",
+  "tagAskSent": "Dotaz odeslán; čekám na peery",
+  "tagAskNoResult": "Ze sítě zatím nic nedorazilo",
   "feedEmptyAggregate": "Zatím nic - příspěvky se štítky agregace {name} se tu shromáždí.",
   "wikiAutocompleteHeading": "Odkaz na článek",
   "@wikiAutocompleteHeading": {

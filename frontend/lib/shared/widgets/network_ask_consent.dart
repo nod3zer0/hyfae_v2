@@ -6,7 +6,7 @@ import '../../src/core/identity/identity_provider.dart';
 import '../theme/app_theme.dart';
 
 /// The independent kinds of explicit actions that publish a want-list.
-enum NetworkAskAction { shelf, comments, search, wiki }
+enum NetworkAskAction { shelf, comments, search, wiki, tag }
 
 /// One in-memory grant, bound to both the signed-in identity and action type.
 @immutable

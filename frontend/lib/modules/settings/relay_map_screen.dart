@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../../shared/providers/relay_map_provider.dart';
+import '../../shared/providers/tag_counts_provider.dart';
 import '../../shared/theme/app_theme.dart';
 
 /// Network-pooling ticket 06: the interactive relay map — this node's
@@ -39,8 +40,7 @@ class _RelayMapScreenState extends ConsumerState<RelayMapScreen> {
           IconButton(
             icon: const Icon(Icons.refresh),
             tooltip: l10n.relayMapRefresh,
-            onPressed: () =>
-                ref.read(relayMapProvider.notifier).refresh(),
+            onPressed: () => ref.read(relayMapProvider.notifier).refresh(),
           ),
         ],
       ),
@@ -61,6 +61,13 @@ class _RelayMapScreenState extends ConsumerState<RelayMapScreen> {
             );
           }
           final relays = _relaysForSelectedTag(map);
+          // Every held, non-blocked census tag joins the relay atlas's
+          // own rows: a tag the node holds activity for is in the rail
+          // even when no relay has been tied to it yet.
+          final List<String> tagChips = relayMapTagChips(
+            map,
+            ref.watch(tagCountsProvider('')).value ?? const <TagCountView>[],
+          );
           return Column(
             children: <Widget>[
               Padding(
@@ -78,7 +85,7 @@ class _RelayMapScreenState extends ConsumerState<RelayMapScreen> {
                   ],
                 ),
               ),
-              if (map.tags.isNotEmpty)
+              if (tagChips.isNotEmpty)
                 SizedBox(
                   height: 40,
                   child: ListView(
@@ -89,12 +96,11 @@ class _RelayMapScreenState extends ConsumerState<RelayMapScreen> {
                         selected: _selectedTag == null,
                         onTap: () => setState(() => _selectedTag = null),
                       ),
-                      for (final tag in map.tags)
+                      for (final String tag in tagChips)
                         _TagChip(
-                          label: '#${tag.tag}',
-                          selected: _selectedTag == tag.tag,
-                          onTap: () =>
-                              setState(() => _selectedTag = tag.tag),
+                          label: '#$tag',
+                          selected: _selectedTag == tag,
+                          onTap: () => setState(() => _selectedTag = tag),
                         ),
                     ],
                   ),
@@ -176,8 +182,7 @@ class _RelayGraph extends StatelessWidget {
       label: l10n.relayMapCanvasLabel(relays.length),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final positions =
-              _layout(relays, constraints.biggest);
+          final positions = _layout(relays, constraints.biggest);
           return GestureDetector(
             onTapUp: (details) {
               // Generous tap radius (28 logical px) so a map node is at
@@ -212,25 +217,79 @@ class _RelayGraph extends StatelessWidget {
   }
 
   /// Deterministic radial layout: relays sorted by ID on a ring centered
-  /// in the canvas; self sits left of center.
-  Map<RelayMapRelay, Offset> _layout(
-    List<RelayMapRelay> relays,
-    Size size,
-  ) {
+  /// in the canvas; self sits left of center. A dense set spreads over
+  /// additional concentric rings instead of stacking one ring: the
+  /// count of rings is the smallest that keeps at least
+  /// [_minRingSpacing] of arc between neighbours, so every relay keeps
+  /// an identifiable place without growing past the viewport.
+  Map<RelayMapRelay, Offset> _layout(List<RelayMapRelay> relays, Size size) {
     final sorted = List<RelayMapRelay>.from(relays)
       ..sort((a, b) => a.id.compareTo(b.id));
     final center = Offset(size.width / 2, size.height / 2);
-    final radius = math.min(size.width, size.height) * 0.32;
+    final double minSide = math.min(size.width, size.height);
+    final double baseRadius = minSide * 0.32;
+    final double maxRadius = minSide / 2 - 12;
+    final List<double> radii = _ringRadii(
+      count: sorted.length,
+      baseRadius: baseRadius,
+      maxRadius: maxRadius,
+    );
     final positions = <RelayMapRelay, Offset>{};
-    for (var i = 0; i < sorted.length; i++) {
-      final angle = (2 * math.pi * i) / sorted.length - math.pi / 2;
-      positions[sorted[i]] = Offset(
-        center.dx + radius * math.cos(angle),
-        center.dy + radius * math.sin(angle),
-      );
+    int placed = 0;
+    for (var ring = 0; ring < radii.length; ring++) {
+      final int remaining = sorted.length - placed;
+      final int ringsLeft = radii.length - ring;
+      // Greedy fill keeps the outer rings from taking relays the inner
+      // rings could hold; the last ring takes the remainder.
+      final int onRing = ring == radii.length - 1
+          ? remaining
+          : math.min(remaining, (sorted.length / ringsLeft).ceil());
+      if (onRing <= 0) continue;
+      for (var i = 0; i < onRing; i++) {
+        final angle = (2 * math.pi * i) / onRing - math.pi / 2;
+        positions[sorted[placed + i]] = Offset(
+          center.dx + radii[ring] * math.cos(angle),
+          center.dy + radii[ring] * math.sin(angle),
+        );
+      }
+      placed += onRing;
     }
     return positions;
   }
+
+  /// The ring radii for [count] relays. One ring while it can hold them
+  /// all at [_minRingSpacing]; otherwise evenly rising radii up to
+  /// [maxRadius], the smallest ring set whose summed arc capacity can
+  /// hold the count.
+  List<double> _ringRadii({
+    required int count,
+    required double baseRadius,
+    required double maxRadius,
+  }) {
+    if (count <= 1) return <double>[baseRadius];
+    final int oneRingCapacity =
+        (2 * math.pi * baseRadius / _minRingSpacing).floor();
+    if (count <= oneRingCapacity) return <double>[baseRadius];
+    final double spacing =
+        maxRadius > baseRadius ? maxRadius - baseRadius : 0;
+    for (int rings = 2; rings <= 24; rings++) {
+      double capacity = 0;
+      for (int ring = 0; ring < rings; ring++) {
+        final double radius =
+            baseRadius + spacing * (ring + 1) / rings;
+        capacity += (2 * math.pi * radius / _minRingSpacing).floor();
+      }
+      if (capacity >= count) {
+        return <double>[
+          for (int ring = 0; ring < rings; ring++)
+            baseRadius + spacing * (ring + 1) / rings,
+        ];
+      }
+    }
+    return <double>[maxRadius];
+  }
+
+  static const double _minRingSpacing = 34;
 }
 
 class _MapPainter extends CustomPainter {
@@ -262,11 +321,7 @@ class _MapPainter extends CustomPainter {
       final relay = entry.key;
       final color = _stateColor(relay);
       final radius = _stateRadius(relay);
-      canvas.drawCircle(
-        entry.value,
-        radius,
-        Paint()..color = color,
-      );
+      canvas.drawCircle(entry.value, radius, Paint()..color = color);
     }
   }
 
@@ -394,8 +449,7 @@ class _RelayDetailSheet extends StatelessWidget {
           Text(_title(), style: HyfaeText.title),
           const SizedBox(height: 8),
           _row(l10n.relayMapState, _stateLine()),
-          if (relay.type.isNotEmpty)
-            _row(l10n.relayMapRelayType, _typeLine()),
+          if (relay.type.isNotEmpty) _row(l10n.relayMapRelayType, _typeLine()),
           _row(l10n.relayMapLatency, '${relay.latencyMs} ms'),
           _row(l10n.relayMapSubCount, '${relay.subCount}'),
           if (relay.pinned) _row(l10n.relayMapPinned, ''),
@@ -403,15 +457,13 @@ class _RelayDetailSheet extends StatelessWidget {
             _row(l10n.relayMapMaxSubscriptions, '${relay.maxSubscriptions}'),
           if (relay.paymentRequired == true)
             _row(l10n.relayMapPaymentRequired, ''),
-          if (relay.authRequired == true)
-            _row(l10n.relayMapAuthRequired, ''),
+          if (relay.authRequired == true) _row(l10n.relayMapAuthRequired, ''),
           if (relay.peerVerdicts.isNotEmpty) ...<Widget>[
             const SizedBox(height: 12),
             Text(l10n.relayMapVerdictsTitle, style: HyfaeText.heading),
             Text(
               l10n.relayMapVerdictScope,
-              style:
-                  HyfaeText.bodySmall.copyWith(color: HyfaeColors.textMuted),
+              style: HyfaeText.bodySmall.copyWith(color: HyfaeColors.textMuted),
             ),
             const SizedBox(height: 4),
             for (final entry in relay.peerVerdicts.entries)
@@ -485,9 +537,10 @@ class _RelayDetailSheet extends StatelessWidget {
         children: <Widget>[
           SizedBox(
             width: 140,
-            child: Text(label,
-                style: HyfaeText.bodySmall
-                    .copyWith(color: HyfaeColors.textMuted)),
+            child: Text(
+              label,
+              style: HyfaeText.bodySmall.copyWith(color: HyfaeColors.textMuted),
+            ),
           ),
           Expanded(child: Text(value, style: HyfaeText.body)),
         ],
@@ -516,8 +569,7 @@ class _MapError extends StatelessWidget {
             const SizedBox(height: 8),
             SelectableText(
               message,
-              style: HyfaeText.bodySmall
-                  .copyWith(color: HyfaeColors.textMuted),
+              style: HyfaeText.bodySmall.copyWith(color: HyfaeColors.textMuted),
             ),
           ],
         ),

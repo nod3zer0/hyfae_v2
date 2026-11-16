@@ -14,6 +14,8 @@ import '../../shared/providers/pinned_tags_provider.dart';
 import '../../shared/providers/tag_counts_provider.dart';
 import '../../shared/providers/topic_candidates_provider.dart';
 import '../../shared/providers/topic_provider.dart';
+import '../../shared/providers/relay_list_provider.dart';
+import '../../shared/widgets/network_ask_consent.dart';
 import '../../shared/providers/backfill_status_provider.dart';
 import '../../shared/providers/aliases_provider.dart';
 import '../../shared/theme/app_theme.dart';
@@ -181,6 +183,27 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
   void initState() {
     super.initState();
     _scrollController.addListener(_onScroll);
+    // The ask's arrival is the feed's refresh signal: a completed
+    // tag-range want re-reads the tag slice in place, instead of the
+    // reader having to leave and come back (feed-integrity ticket 06).
+    ref.listenManual<Map<String, BackfillQueryStatus>>(backfillStatusProvider, (
+      Map<String, BackfillQueryStatus>? _,
+      Map<String, BackfillQueryStatus> next,
+    ) {
+      final String? queryId = _activeBackfillQueryId;
+      final BackfillQueryStatus? status = queryId == null
+          ? null
+          : next[queryId];
+      if (status == null || status.state != BackfillState.completed) {
+        return;
+      }
+      final String? tag = _slice is _TagSlice
+          ? (_slice as _TagSlice).tag
+          : null;
+      if (tag != null) {
+        ref.invalidate(twitterTagFeedProvider(tag));
+      }
+    });
     // The search screen's tag hits land here: the pushed feed opens
     // straight into that tag's slice.
     if (widget.initialTag != null) {
@@ -623,6 +646,23 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
+                    if (_slice is _TagSlice)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(
+                          HyfaeTokens.space4,
+                          0,
+                          HyfaeTokens.space4,
+                          HyfaeTokens.space2,
+                        ),
+                        child: _TagAskCard(
+                          tag: (_slice as _TagSlice).tag,
+                          onAsked: (String queryId) {
+                            if (mounted) {
+                              setState(() => _activeBackfillQueryId = queryId);
+                            }
+                          },
+                        ),
+                      ),
                     EmptyStatePlaceholder(message: _emptyMessage(l10n)),
                     // Feed tailoring's cold-start door: the one-time
                     // questionnaire that fills the slice, above the
@@ -957,7 +997,7 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
     }
   }
 
-  /// Opens the subscriptions management surface (pinned-tags overhaul
+  /// Opens subscriptions management surface (pinned-tags overhaul
   /// ticket 11, change A): the one place every subscribed tag and
   /// aggregate is listed, with the new-content dots and the per-row
   /// settings menu. A pushed route, not a bottom sheet — it is a
@@ -1048,6 +1088,145 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
           ref.read(blockedTagsProvider.notifier).unblockTag(tag);
           ref.invalidate(tagCountsProvider);
         },
+      ),
+    );
+  }
+}
+
+/// The empty tag slice's explicit network ask (feed-integrity ticket 02):
+/// the local read found nothing, so the card names the relay plan the
+/// ask will use and publishes the tag-range want only after consent.
+/// The backfill bar above the list carries the bounded wait; this card
+/// is the door and the concrete "what is being checked" line.
+class _TagAskCard extends ConsumerStatefulWidget {
+  const _TagAskCard({required this.tag, required this.onAsked});
+
+  final String tag;
+  final void Function(String queryId) onAsked;
+
+  @override
+  ConsumerState<_TagAskCard> createState() => _TagAskCardState();
+}
+
+class _TagAskCardState extends ConsumerState<_TagAskCard> {
+  bool _asking = false;
+  bool _failed = false;
+  String? _queryId;
+
+  List<TopicCandidateView> _candidates() =>
+      ref.watch(topicCandidatesProvider(widget.tag)).value ??
+      const <TopicCandidateView>[];
+
+  List<RelayModel> _relays() =>
+      ref.watch(relayListProvider).value ?? const <RelayModel>[];
+
+  ({int count, String relay}) _plan() {
+    final List<TopicCandidateView> candidates = _candidates();
+    if (candidates.isNotEmpty) {
+      return (count: candidates.length, relay: candidates.first.relay);
+    }
+    final List<RelayModel> usable = _relays()
+        .where((RelayModel relay) => !relay.disabled)
+        .toList(growable: false);
+    return (
+      count: usable.length,
+      relay: usable.isEmpty ? '' : usable.first.url,
+    );
+  }
+
+  Future<void> _ask() async {
+    if (_asking || _queryId != null) return;
+    setState(() {
+      _asking = true;
+      _failed = false;
+    });
+    final bool allowed = await confirmNetworkAsk(
+      context,
+      ref,
+      action: NetworkAskAction.tag,
+    );
+    if (!mounted) return;
+    if (!allowed) {
+      setState(() => _asking = false);
+      return;
+    }
+    try {
+      final String queryId = await WantlistBroadcaster(ref.read(engineProvider))
+          .tagRange(
+            tag: widget.tag,
+            until: DateTime.now().millisecondsSinceEpoch ~/ 1000,
+          );
+      ref.read(backfillStatusProvider.notifier).markStarted(queryId);
+      if (!mounted) return;
+      setState(() {
+        _queryId = queryId;
+        _asking = false;
+      });
+      widget.onAsked(queryId);
+    } on Exception {
+      if (!mounted) return;
+      setState(() {
+        _asking = false;
+        _failed = true;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final BackfillQueryStatus? status = _queryId == null
+        ? null
+        : ref.watch(backfillStatusProvider)[_queryId!];
+    final ({int count, String relay}) plan = _plan();
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(HyfaeTokens.space3),
+      decoration: BoxDecoration(
+        color: HyfaeColors.card,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: HyfaeColors.border, width: 0.5),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(l10n.tagAskTitle(widget.tag), style: HyfaeText.body),
+          const SizedBox(height: HyfaeTokens.space1),
+          if (plan.count > 0)
+            Text(
+              l10n.tagAskRelayPlan(plan.count, plan.relay),
+              style: HyfaeText.caption.copyWith(color: HyfaeColors.textDim),
+            ),
+          if (_failed) ...<Widget>[
+            const SizedBox(height: HyfaeTokens.space1),
+            Text(
+              l10n.networkAskFailed,
+              style: HyfaeText.caption.copyWith(color: HyfaeColors.red),
+            ),
+          ],
+          if (status != null &&
+              (status.state == BackfillState.completed ||
+                  status.state == BackfillState.settled ||
+                  status.state == BackfillState.timeout)) ...<Widget>[
+            const SizedBox(height: HyfaeTokens.space1),
+            Text(
+              l10n.tagAskNoResult,
+              style: HyfaeText.caption.copyWith(color: HyfaeColors.textDim),
+            ),
+          ],
+          const SizedBox(height: HyfaeTokens.space2),
+          if (_queryId == null)
+            FilledButton.icon(
+              onPressed: _asking ? null : _ask,
+              icon: const Icon(Icons.public, size: 18),
+              label: Text(l10n.tagAskAction(widget.tag)),
+            )
+          else
+            Text(
+              l10n.tagAskSent,
+              style: HyfaeText.caption.copyWith(color: HyfaeColors.accent),
+            ),
+        ],
       ),
     );
   }

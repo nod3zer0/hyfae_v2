@@ -1,7 +1,9 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../engine/engine_helper.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../engine_provider.dart';
+import 'tag_counts_provider.dart';
 
 /// Network-pooling ticket 06: the relay-map readout's Dart-side models,
 /// mirroring the backend's `relay.map` payload shapes exactly. Everything
@@ -135,9 +137,10 @@ class RelayMapModel {
     final Map<String, dynamic>? self = json['self'] as Map<String, dynamic>?;
     return RelayMapModel(
       selfPubkey: self?['pubkey'] as String? ?? '',
-      publishTargets: ((self?['publishTargets'] as List<dynamic>? ?? <dynamic>[]))
-          .map((e) => e as String)
-          .toList(),
+      publishTargets:
+          ((self?['publishTargets'] as List<dynamic>? ?? <dynamic>[]))
+              .map((e) => e as String)
+              .toList(),
       pins: ((self?['pins'] as List<dynamic>? ?? <dynamic>[]))
           .map((e) => e as String)
           .toList(),
@@ -151,9 +154,30 @@ class RelayMapModel {
   }
 }
 
-final relayMapProvider =
-    AsyncNotifierProvider<RelayMapNotifier, RelayMapModel>(
-        RelayMapNotifier.new);
+final relayMapProvider = AsyncNotifierProvider<RelayMapNotifier, RelayMapModel>(
+  RelayMapNotifier.new,
+);
+
+/// The map's tag-chip rail: the `relay.map` tag atlas first (its
+/// observed/adopted rows), then every held, non-blocked, displayable
+/// census tag the atlas does not already name. No top-N slice — a
+/// held tag is represented even when the atlas has no relay for it;
+/// selecting such a chip is an honest empty slice, not a missing tag.
+@visibleForTesting
+List<String> relayMapTagChips(RelayMapModel map, List<TagCountView> census) {
+  final List<String> chips = <String>[
+    for (final RelayMapTag tag in map.tags)
+      if (tag.tag.isNotEmpty) tag.tag,
+  ];
+  final Set<String> seen = Set<String>.of(chips);
+  for (final TagCountView row in census) {
+    if (row.blocked || row.count <= 0 || row.tag.isEmpty) continue;
+    if (seen.add(row.tag)) {
+      chips.add(row.tag);
+    }
+  }
+  return chips;
+}
 
 class RelayMapNotifier extends AsyncNotifier<RelayMapModel> {
   @override
