@@ -24,7 +24,10 @@ Map<String, Object?> _postRow(String id, String content, String lang,
       // network.Note's one lowercase wire key (json:"lang").
       'lang': lang,
       'Author': <String, Object?>{
-        'Node': <String, Object?>{'Pubkey': _authorPubkey},
+        'Node': <String, Object?>{
+          'Pubkey': _authorPubkey,
+          'Name': 'Language Author',
+        },
       },
       'Timestamp': '2026-01-01T00:00:00Z',
     },

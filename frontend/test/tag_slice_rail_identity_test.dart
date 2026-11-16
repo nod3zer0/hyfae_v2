@@ -28,7 +28,10 @@ Map<String, Object?> _postRow(String id, List<String> tags) =>
         'Tags': tags,
         'lang': 'en',
         'Author': <String, Object?>{
-          'Node': <String, Object?>{'Pubkey': _authorPubkey},
+          'Node': <String, Object?>{
+            'Pubkey': _authorPubkey,
+            'Name': 'Tag Slice Author',
+          },
         },
         'Timestamp': '2026-01-01T00:00:00Z',
       },

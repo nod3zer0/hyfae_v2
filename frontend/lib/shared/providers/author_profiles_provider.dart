@@ -6,6 +6,7 @@ import '../../src/core/contracts/backend_contracts.dart' show EngineEvent;
 import '../engine/engine_helper.dart';
 import '../engine_provider.dart';
 import '../models/profile.dart';
+import '../../src/core/contracts/backend_contracts.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 
 /// One author's identity as this session knows it (identity-presentation
@@ -99,16 +100,66 @@ class AuthorProfiles {
     }
     return _inFlight.putIfAbsent(pubkey, () async {
       try {
-        final Map<String, Object?> payload = await EngineHelper.sendQuery(
+        // profile.get is the local truth first. An empty GetResponse is the
+        // documented null shape for "nothing ingested", not a failed query;
+        // sendQuery's no-data guard would turn that absence into a thrown
+        // exception before profile.fetch ever ran.
+        final heldEvent = await EngineHelper.sendRequest(
           engine: _ref.read(engineProvider),
           module: BackendEndpoints.profileModule,
-          operation: BackendEndpoints.profileFetch,
+          operation: BackendEndpoints.profileGet,
+          type: EngineOperationType.query,
           payload: <String, Object?>{'pubkey': pubkey},
           timeout: const Duration(seconds: 10),
         );
-        final profile = _fromFetch(payload, pubkey);
-        _store(profile);
-        return profile;
+        if (heldEvent.type == 'error') {
+          throw Exception(heldEvent.payload['message'] ?? 'profile.get failed');
+        }
+        final Map<String, Object?> held = heldEvent.payload;
+        // A wire seed can already hold a richer name/avatar than this
+        // node's nodes table (the name rode a note's author block, not a
+        // kind-0). The cache never regresses: emptier reads patch nothing.
+        final AuthorProfile base = of(pubkey);
+        final AuthorProfile local = AuthorProfile(
+          pubkey: pubkey,
+          name: held['name']?.toString(),
+          avatarUrl: held['avatarUrl']?.toString(),
+          avatarCid: held['avatarCid']?.toString(),
+          avatarSha256: held['avatarSha256']?.toString(),
+          fetched: true,
+        );
+        final AuthorProfile merged = _mergeProfile(base, local);
+        if (merged.hasName ||
+            (merged.avatarUrl ?? '').isNotEmpty ||
+            (merged.avatarCid ?? '').isNotEmpty ||
+            (merged.avatarSha256 ?? '').isNotEmpty) {
+          _store(merged);
+          return merged;
+        }
+
+        // profile.fetch is the network ask for a genuinely missing kind-0.
+        // Its response is a count, not the kind-0 itself; profile.updated
+        // events patch the cache when ingestion completes.
+        await EngineHelper.sendCommand(
+          engine: _ref.read(engineProvider),
+          module: BackendEndpoints.profileModule,
+          operation: BackendEndpoints.profileFetch,
+          payload: <String, Object?>{
+            'pubkeys': <String>[pubkey],
+          },
+          timeout: const Duration(seconds: 10),
+        );
+        // The local read above already settled "nothing held" as of now.
+        // Marking fetched here makes the feed gate settle instead of
+        // retrying forever on a genuinely absent profile; a late
+        // profile.updated event still patches the row live. The merge
+        // keeps a wire-seeded name over the empty network result.
+        final AuthorProfile fetched = _mergeProfile(
+          base,
+          AuthorProfile(pubkey: pubkey, fetched: true),
+        );
+        _store(fetched);
+        return fetched;
       } on Exception {
         return null;
       } finally {
@@ -137,6 +188,22 @@ class AuthorProfiles {
   /// never blocks past its own per-fetch timeout, and the caller's
   /// deadline wins by simply not awaiting the remainder: settled
   /// fetches patch live through [changes] anyway.
+  /// Keeps the richer of two reads for each field. An emptier local
+  /// row must never erase a name or avatar the cache already holds —
+  /// the wire seed and profile events patch forward, not backward.
+  AuthorProfile _mergeProfile(AuthorProfile held, AuthorProfile incoming) {
+    String? pick(String? heldValue, String? incomingValue) =>
+        (incomingValue ?? '').isNotEmpty ? incomingValue : heldValue;
+    return AuthorProfile(
+      pubkey: incoming.pubkey.isNotEmpty ? incoming.pubkey : held.pubkey,
+      name: pick(held.name, incoming.name),
+      avatarUrl: pick(held.avatarUrl, incoming.avatarUrl),
+      avatarCid: pick(held.avatarCid, incoming.avatarCid),
+      avatarSha256: pick(held.avatarSha256, incoming.avatarSha256),
+      fetched: incoming.fetched || held.fetched,
+    );
+  }
+
   Future<void> ensureFetched(Iterable<String> pubkeys) async {
     final missing = pubkeys
         .where((String pk) => pk.isNotEmpty && !_cache.containsKey(pk))

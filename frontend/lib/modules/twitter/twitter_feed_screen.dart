@@ -291,10 +291,7 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
     final List<Post> named = posts
         .where((Post post) => cache.of(post.author.pubkey).hasName)
         .toList(growable: false);
-    if (named.isNotEmpty) {
-      return (posts: named, loading: false);
-    }
-    return (posts: posts, loading: false);
+    return (posts: named, loading: false);
   }
 
   // ~300ms viewport-idle debounce (per pkg/rendezvous/wantlist.go's own trigger

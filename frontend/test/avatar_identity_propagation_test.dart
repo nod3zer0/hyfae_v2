@@ -117,14 +117,15 @@ void main() {
       findsNWidgets(2),
       reason: 'both post and comment must decode the real avatar bytes',
     );
-    final profileFetches = _requests.where(
-      (EngineRequest req) =>
-          req.module == 'profile' && req.operation == 'fetch',
+    final profileGets = _requests.where(
+      (EngineRequest req) => req.module == 'profile' && req.operation == 'get',
     );
     expect(
-      profileFetches,
+      profileGets,
       hasLength(1),
-      reason: 'the URL-less backfill is one-shot, not a polling loop',
+      reason:
+          'a locally held kind-0 answers the avatar backfill without '
+          'a network profile.fetch; the read is one-shot, not polling',
     );
     final mediaReads = _requests.where(
       (EngineRequest req) => req.module == 'media' && req.operation == 'get',
