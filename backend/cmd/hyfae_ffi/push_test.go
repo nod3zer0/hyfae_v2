@@ -48,7 +48,11 @@ func (m notifierModule) Subscriptions() []module.Subscription {
 		{
 			Name: "incoming",
 			Filter: func(module.Context) nostr.Filter {
-				return nostr.Filter{Kinds: []int{7}}
+				// Kinds 1 and 7: kind 1 rides the tags REQ's routing
+				// proof (network-pooling ticket 11's consumer — the
+				// stranger's tagged post must reach the engine as
+				// ordinary input, never the ring).
+				return nostr.Filter{Kinds: []int{1, 7}}
 			},
 			Handle: func(ctx module.Context, evt *nostr.Event) error {
 				return ctx.Notify.Notify(ctx, module.Notification{
@@ -135,12 +139,22 @@ type pumpHarness struct {
 	conn   *fakeFeedConn
 	eng    *engine.Engine
 	pubkey string
+	// mgr is the connection manager the harness's pump ran on — a
+	// second pump stand (the tags REQ's own test) reuses it.
+	mgr *network.ConnectionManager
 }
 
 // newPumpHarness builds the inbound leg around modsFor's modules. The
 // factory receives the harness identity's pubkey so a fixture module can
 // notify exactly the party the harness's sinkNotifier filters for.
 func newPumpHarness(t *testing.T, modsFor func(localPubkey string) map[string]module.ModuleInfo, opts ...engine.Option) *pumpHarness {
+	return newPumpHarnessWithTags(t, modsFor, nil, opts...)
+}
+
+// newPumpHarnessWithTags is newPumpHarness with the tags-scoped REQ's
+// subscribed set (network-pooling ticket 11's consumer): the pump stands
+// the tags REQ beside the others when the set is non-empty.
+func newPumpHarnessWithTags(t *testing.T, modsFor func(localPubkey string) map[string]module.ModuleInfo, tags []string, opts ...engine.Option) *pumpHarness {
 	t.Helper()
 	id, err := identity.Generate()
 	if err != nil {
@@ -164,12 +178,12 @@ func newPumpHarness(t *testing.T, modsFor func(localPubkey string) map[string]mo
 	t.Cleanup(func() { eng.Shutdown(context.Background()) })
 
 	pumpDone := make(chan struct{})
-	stop, _ := startEventPump(mgr, eng, eng.SubscriptionFilters(), id.Signer.Pubkey(), nil, pumpDone, discoverySink{}, nil)
+	stop, _ := startEventPump(mgr, eng, eng.SubscriptionFilters(), id.Signer.Pubkey(), nil, pumpDone, discoverySink{}, nil, tags)
 	t.Cleanup(func() {
 		stop()
 		<-pumpDone
 	})
-	return &pumpHarness{conn: conn, eng: eng, pubkey: id.Signer.Pubkey()}
+	return &pumpHarness{conn: conn, eng: eng, pubkey: id.Signer.Pubkey(), mgr: mgr}
 }
 
 // fakeFeedConn is a Conn whose subscription feed the test writes into
@@ -279,8 +293,11 @@ func TestStartEventPump_DeliversWireNotesAsNotifications(t *testing.T) {
 	// A kinds-only plan selects nothing from an empty view — the fallback
 	// to DefaultBootstrapRelays is what dialed our fake conn, so the
 	// subscription's filter carries exactly the pump's kinds.
-	if len(h.conn.subFm.Kinds) != 1 || h.conn.subFm.Kinds[0] != 7 {
-		t.Fatalf("wire subscription filter kinds = %v, want [7]", h.conn.subFm.Kinds)
+	// The notifier fixture subscribes kinds [1, 7] — kind 1 is the tags
+	// REQ's routing proof's delivery target (network-pooling ticket 11's
+	// consumer), so the pump's wire REQ carries the union.
+	if len(h.conn.subFm.Kinds) != 2 || h.conn.subFm.Kinds[0] != 1 || h.conn.subFm.Kinds[1] != 7 {
+		t.Fatalf("wire subscription filter kinds = %v, want [1 7]", h.conn.subFm.Kinds)
 	}
 
 	// The pump is a live tail, not a history pull: the filter must carry a
@@ -501,7 +518,7 @@ func TestStartEventPump_FollowScopesPostKinds(t *testing.T) {
 	graph.Follow(id.Signer.Pubkey(), followed.Signer.Pubkey())
 
 	pumpDone := make(chan struct{})
-	stop, _ := startEventPump(mgr, nil /* engine unused by the wire assertion */, []int{1, 7}, id.Signer.Pubkey(), graph, pumpDone, discoverySink{}, nil)
+	stop, _ := startEventPump(mgr, nil /* engine unused by the wire assertion */, []int{1, 7}, id.Signer.Pubkey(), graph, pumpDone, discoverySink{}, nil, nil)
 	t.Cleanup(func() {
 		stop()
 		<-pumpDone
@@ -510,7 +527,7 @@ func TestStartEventPump_FollowScopesPostKinds(t *testing.T) {
 	// The endorsement kinds are given to the pump alongside the post
 	// kind, so the author-scoped sub records all three and the kinds-only
 	// sub (with any non-post kind like 3) records none of them.
-	stop2, _ := startEventPump(mgr, nil, []int{1, 6, 7, 3}, id.Signer.Pubkey(), graph, pumpDone, discoverySink{}, nil)
+	stop2, _ := startEventPump(mgr, nil, []int{1, 6, 7, 3}, id.Signer.Pubkey(), graph, pumpDone, discoverySink{}, nil, nil)
 	_ = stop2
 
 	if len(conn.subFm.Kinds) != 1 {
@@ -527,7 +544,7 @@ func TestStartEventPump_FollowScopesPostKinds(t *testing.T) {
 	stop()
 	<-pumpDone
 	pumpDone = make(chan struct{})
-	stop, _ = startEventPump(mgr, nil, []int{1, 6, 7}, id.Signer.Pubkey(), graph, pumpDone, discoverySink{}, nil)
+	stop, _ = startEventPump(mgr, nil, []int{1, 6, 7}, id.Signer.Pubkey(), graph, pumpDone, discoverySink{}, nil, nil)
 	t.Cleanup(func() {
 		stop()
 		<-pumpDone
@@ -604,7 +621,7 @@ func TestStartEventPump_DiscoverySubSeparateRingStorage(t *testing.T) {
 	t.Cleanup(func() { e.Shutdown(context.Background()) })
 
 	pumpDone := make(chan struct{})
-	stop, _ := startEventPump(mgr, e, []int{1}, id.Signer.Pubkey(), graph, pumpDone, discoverySink{store: store}, nil)
+	stop, _ := startEventPump(mgr, e, []int{1}, id.Signer.Pubkey(), graph, pumpDone, discoverySink{store: store}, nil, nil)
 	t.Cleanup(func() {
 		stop()
 		<-pumpDone
@@ -716,7 +733,7 @@ func TestStartEventPump_DiscoverySubDropsFollowedAuthorCopy(t *testing.T) {
 	t.Cleanup(func() { e.Shutdown(context.Background()) })
 
 	pumpDone := make(chan struct{})
-	stop, _ := startEventPump(mgr, e, []int{1}, id.Signer.Pubkey(), graph, pumpDone, discoverySink{store: store}, nil)
+	stop, _ := startEventPump(mgr, e, []int{1}, id.Signer.Pubkey(), graph, pumpDone, discoverySink{store: store}, nil, nil)
 	t.Cleanup(func() {
 		stop()
 		<-pumpDone
@@ -803,7 +820,7 @@ func TestStartEventPump_RecordsNoteOrigins(t *testing.T) {
 	// simplest observable path is a note authored by this identity —
 	// it reaches DeliverEvent (not the discovery ring) and the pump
 	// records its origins on the way in.
-	stop, _ := startEventPump(mgr, e, []int{1}, id.Signer.Pubkey(), nil, pumpDone, discoverySink{store: store}, nil)
+	stop, _ := startEventPump(mgr, e, []int{1}, id.Signer.Pubkey(), nil, pumpDone, discoverySink{store: store}, nil, nil)
 	t.Cleanup(func() {
 		stop()
 		<-pumpDone

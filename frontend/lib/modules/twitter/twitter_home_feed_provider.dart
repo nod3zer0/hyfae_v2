@@ -22,6 +22,7 @@ import 'twitter_multi_tag_feed_provider.dart';
 /// (Authors is an intersection with Tag, not an OR), so this provider
 /// issues the two bounded reads and merges them client-side: dedup by
 /// note id, newest-first, one page.
+
 final twitterHomeFeedProvider = NotifierProvider.autoDispose
     .family<TwitterHomeFeedController, TwitterFeedState, MultiTagFeedKey>(
       (MultiTagFeedKey key) => TwitterHomeFeedController(key.tags),
@@ -37,7 +38,17 @@ class TwitterHomeFeedController extends Notifier<TwitterFeedState> {
 
   @override
   TwitterFeedState build() {
-    unawaited(_requestFeed());
+    // The build-time request widens (the tag slice's own pattern): a
+    // fresh node's subscribed tags read empty until the tags REQ
+    // delivers, and the widen pulls the relays' answer on the first
+    // open. refresh() never widens — the standing tags REQ is the
+    // continuous source, widen is the cold-start fallback
+    // (network-pooling ticket 11, bug 01).
+    unawaited(_requestFeed(widen: true));
+    // Network-pooling ticket 11 (bug 02): the slice keeps its loaded
+    // state across navigation — re-entering a tab re-renders instantly
+    // from the held page instead of a blank re-fetch.
+    ref.keepAlive();
     return const TwitterFeedState(posts: <Post>[], loading: true);
   }
 
@@ -55,7 +66,7 @@ class TwitterHomeFeedController extends Notifier<TwitterFeedState> {
     await _requestFeed();
   }
 
-  Future<void> _requestFeed() async {
+  Future<void> _requestFeed({bool widen = false}) async {
     final int generation = ++_refreshGeneration;
     try {
       final HyfaeEngine engine = ref.read(engineProvider);
@@ -108,6 +119,11 @@ class TwitterHomeFeedController extends Notifier<TwitterFeedState> {
               'tags': tags,
               'matchAll': false,
               'limit': _pageSize,
+              // The cold-start fallback (network-pooling ticket 11,
+              // bug 01): pulls the relays' tagged answer on the first
+              // open, while the standing tags REQ is the continuous
+              // source afterwards.
+              if (widen) 'widen': true,
             },
           );
           if (!_stillCurrent(generation)) return;
@@ -142,7 +158,11 @@ class TwitterHomeFeedController extends Notifier<TwitterFeedState> {
         .toList(growable: false);
   }
 
-  static List<Post> _mergePosts(List<Post> posts) {
+  /// Dedup by note id (the two reads overlap on followed authors who
+  /// also carry the tag), then newest-first — the same ordering every
+  /// slice's backend composition supplies, so the merge never re-orders
+  /// a scope against itself.
+  List<Post> _mergePosts(List<Post> posts) {
     final Map<String, Post> byId = <String, Post>{};
     for (final Post post in posts) {
       byId[post.id] = post;

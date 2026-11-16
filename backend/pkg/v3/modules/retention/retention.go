@@ -55,8 +55,15 @@ type Retention struct {
 	store          repository.Store
 	retentionStore repository.RetentionRepository
 	self           string
-	dataDir        string
-	now            func() time.Time
+
+	// hooksMu guards the interests-changed listeners (network-pooling
+	// ticket 11's consumer): the composition root registers its pump
+	// replan hook before the engine is built, while interest.set fires
+	// from op goroutines.
+	hooksMu       sync.Mutex
+	interestHooks []func()
+	dataDir       string
+	now           func() time.Time
 
 	admissionMu    sync.Mutex
 	planMu         sync.Mutex
@@ -464,6 +471,27 @@ type InterestSetResponse struct {
 	PlanID string   `json:"planId,omitempty"`
 }
 
+// OnInterestsChanged registers a listener fired after the subscribed
+// exact-tag set changes (network-pooling ticket 11's consumer: the
+// ingestion pump's tags-scoped REQ reads this set at replan time, so a
+// tag follow must re-plan it — the follow module's OnFollowsChanged
+// contract, applied to the other half of the feed's delivery scope).
+func (r *Retention) OnInterestsChanged(fn func()) (unregister func()) {
+	r.hooksMu.Lock()
+	defer r.hooksMu.Unlock()
+	r.interestHooks = append(r.interestHooks, fn)
+	return func() {}
+}
+
+func (r *Retention) fireInterestsChanged() {
+	r.hooksMu.Lock()
+	hooks := append([]func(){}, r.interestHooks...)
+	r.hooksMu.Unlock()
+	for _, fn := range hooks {
+		fn()
+	}
+}
+
 func (r *Retention) handleInterestSet(ctx context.Context, req InterestSetRequest) (InterestSetResponse, error) {
 	if r.retentionStore == nil {
 		return InterestSetResponse{}, fmt.Errorf("retention: active-interest store unavailable")
@@ -475,6 +503,9 @@ func (r *Retention) handleInterestSet(ctx context.Context, req InterestSetReques
 	if err != nil {
 		return InterestSetResponse{}, err
 	}
+	// Network-pooling ticket 11: the tags delivery scope changed — the
+	// pump's tags-scoped REQ reads this set at replan time.
+	r.fireInterestsChanged()
 	return InterestSetResponse{Tags: req.Tags, PlanID: plan.PlanID}, nil
 }
 

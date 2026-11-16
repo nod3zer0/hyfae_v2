@@ -102,7 +102,11 @@ class AuthorPostsController extends Notifier<TwitterFeedState> {
 
   @override
   TwitterFeedState build() {
-    ref.listen<Map<String, BackfillQueryStatus>>(backfillStatusProvider, (
+
+    // Network-pooling ticket 11 (bug 02): the slice keeps its loaded state
+    // across navigation — re-entering a tab re-renders instantly from the
+    // held page instead of a blank re-fetch.
+    ref.keepAlive();    ref.listen<Map<String, BackfillQueryStatus>>(backfillStatusProvider, (
       _,
       statuses,
     ) {

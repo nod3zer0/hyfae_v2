@@ -7,9 +7,9 @@ import (
 
 	"github.com/nbd-wtf/go-nostr"
 
-	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/rendezvous"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/topic"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 )
 
 // Network-pooling ticket 11: the day-zero network-map backfill. Every

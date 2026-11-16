@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"time"
 
@@ -25,6 +26,7 @@ import (
 	v3profile "nod3zer0/hyfae-v2/backend/pkg/v3/modules/profile"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/relay"
 	v3rendezvous "nod3zer0/hyfae-v2/backend/pkg/v3/modules/rendezvous"
+	v3retention "nod3zer0/hyfae-v2/backend/pkg/v3/modules/retention"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network/repobridge"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
@@ -421,6 +423,16 @@ func InitEngine(configJSON string) error {
 	relayInfo.New = func() module.Module { return relayMod }
 	modules["relay"] = relayInfo
 
+	// Network-pooling ticket 11's consumer: a pre-made retention module
+	// instance so this root can register an OnInterestsChanged listener
+	// — the tags-scoped REQ reads the subscribed-tag set at replan time,
+	// so a tag follow/unfollow re-plans the pump (the relayMod and
+	// followMod pattern, applied to the feed's other delivery scope).
+	retentionMod := &v3retention.Retention{}
+	retentionInfo := retentionMod.HyfaeModule()
+	retentionInfo.New = func() module.Module { return retentionMod }
+	modules["retention"] = retentionInfo
+
 	// The follow module gets the same pre-made-instance treatment, for
 	// the pump's follow hook: OnFollowsChanged re-scopes the standing
 	// posts subscription the moment a follow lands or dies (the same
@@ -622,6 +634,9 @@ func InitEngine(configJSON string) error {
 	// replan, the same reasons (a listener body that only ever fires
 	// while this Init cycle is live; shutdownLocked nils its guards).
 	followMod.OnFollowsChanged(func() { replanNetPump() })
+	// Network-pooling ticket 11's consumer: the tags delivery scope —
+	// the same replan, the other half of the feed's standing scope.
+	retentionMod.OnInterestsChanged(func() { replanNetPump() })
 	// ADR 0036's third trigger: the graph's relay set grows as followed
 	// authors' kind:10002s arrive, and a control REQ planned against an
 	// older set silently keeps reading the relays it first found. This is
@@ -1159,7 +1174,7 @@ type pumpSub struct {
 	marks *pumpWatermarks
 }
 
-func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds []int, self string, follows *social.FollowGraph, pumpDone chan struct{}, sink discoverySink, marks *pumpWatermarkSet) (stop func(), dialed func() []string) {
+func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds []int, self string, follows *social.FollowGraph, pumpDone chan struct{}, sink discoverySink, marks *pumpWatermarkSet, subscribedTags []string) (stop func(), dialed func() []string) {
 	// Every stand starts from the streams' own watermarks: the last event that
 	// stream delivered, floored by the ordinary one-minute overlap and capped by
 	// the catch-up bound (see pump_watermarks.go). A first-ever run has no
@@ -1215,6 +1230,21 @@ func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds [
 			log.Printf("Push ingestion of posts not started (relay subscription failed: %v) — post pushes stay poll-only this session\n", err)
 		} else {
 			subs = append(subs, pumpSub{sub: sub, marks: marks.posts()})
+		}
+	}
+	// Network-pooling ticket 11's consumer — the continuous mode's other
+	// half: a tags-scoped REQ for every subscribed tag, so strangers'
+	// posts carrying a followed tag arrive as ORDINARY rows (the ring's
+	// discovered=1 exclusion never applies), and the feed's tag reads are
+	// local-first instead of widen-on-open. The plan is the tags leg —
+	// the atlas relays where the tags live, pins/bootstrap at day zero —
+	// the same "few selected relays" the rest of the pump rides.
+	if len(subscribedTags) > 0 {
+		sub, err := conn.Subscribe(network.Filter{Kinds: []int{postKind}, Tags: subscribedTags, Since: marks.tags().since(now)})
+		if err != nil {
+			log.Printf("Tags push ingestion not started (relay subscription failed: %v) — tag pushes stay widen-only this session\n", err)
+		} else {
+			subs = append(subs, pumpSub{sub: sub, marks: marks.tags()})
 		}
 	}
 	if len(otherKinds) > 0 {
@@ -1291,7 +1321,12 @@ func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds [
 				// non-nil Authors even at day zero). A note the module
 				// subs also saw is deduped above before this branch,
 				// so the ring only ever receives the strangers' copy.
+				// The tags-scoped REQ is also authors-free with kinds
+				// [1] — the distinguishing bit is the tag constraint
+				// (network-pooling ticket 11): only the UNCONSTRAINED
+				// sub feeds the ring.
 				isDiscoverySub := sink.enabled() && sub.Filter.Authors == nil &&
+					len(sub.Filter.Tags) == 0 &&
 					len(sub.Filter.Kinds) == 1 && sub.Filter.Kinds[0] == postKind
 				for n := range sub.Notes {
 					if n.ID != "" {
@@ -1340,7 +1375,15 @@ func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds [
 					// tagged note marks its author as active in that
 					// tag — the posting half of the evidence the people read ranks.
 					for _, tag := range n.Tags {
-						netView.RecordPeerTagActivity(tag, n.Author.Node.Pubkey)
+						// nil-guarded: startEventPump runs in tests
+						// without an Init cycle, where the package-level
+						// view is unset — and the tags REQ (network-
+						// pooling ticket 11) makes tagged strangers'
+						// notes reachable in exactly those runs.
+						// Production always sets it.
+						if netView != nil {
+							netView.RecordPeerTagActivity(tag, n.Author.Node.Pubkey)
+						}
 					}
 					// The pump retains what it delivered (relay-scale
 					// ticket 01): the cache is the backfill's
@@ -1701,8 +1744,23 @@ func standPump(
 		pumpDone := make(chan struct{})
 		var stop func()
 		var dialed func() []string
+		// The subscribed-tag set, read fresh at each replan (network-
+		// pooling ticket 11's consumer): the tags-scoped REQ's filter is
+		// exactly this set, and a follow/unfollow of a tag re-plans the
+		// pump through the retention module's OnInterestsChanged hook.
+		var subscribedTags []string
+		if storeRef != nil {
+			interests, err := storeRef.Retention().ListActiveInterests(context.Background())
+			if err == nil {
+				for _, item := range interests {
+					if item.Kind == "exact-tag" && item.Subscribed && item.Value != "" {
+						subscribedTags = append(subscribedTags, strings.ToLower(item.Value))
+					}
+				}
+			}
+		}
 		if len(kinds) > 0 {
-			stop, dialed = startEventPump(connRef, engRef, kinds, selfRef, followsRef, pumpDone, discoverySink{store: storeRef}, marksRef)
+			stop, dialed = startEventPump(connRef, engRef, kinds, selfRef, followsRef, pumpDone, discoverySink{store: storeRef}, marksRef, subscribedTags)
 		} else {
 			close(pumpDone)
 		}

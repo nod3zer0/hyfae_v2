@@ -44,6 +44,10 @@ class TwitterTagFeedController extends Notifier<TwitterFeedState> {
   @override
   TwitterFeedState build() {
     _subscription = ref.read(engineProvider).events.listen(_onEvent);
+    // Network-pooling ticket 11 (bug 02): the slice keeps its loaded state
+    // across navigation — re-entering a tab re-renders instantly from the
+    // held page instead of a blank re-fetch.
+    ref.keepAlive();
     ref.onDispose(() {
       _subscription?.cancel();
       _filterDebounce?.cancel();

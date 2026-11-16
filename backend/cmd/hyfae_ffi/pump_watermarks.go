@@ -214,12 +214,18 @@ func (w *pumpWatermarks) loadLocked() {
 type pumpWatermarkSet struct {
 	postsStream   *pumpWatermarks
 	controlStream *pumpWatermarks
+	tagsStream    *pumpWatermarks
 }
 
 func newPumpWatermarkSet(store *sqlstore.SQLStore) *pumpWatermarkSet {
 	return &pumpWatermarkSet{
 		postsStream:   newPumpWatermarks(store, "posts"),
 		controlStream: newPumpWatermarks(store, "control"),
+		// The tags-scoped REQ's own cursor (network-pooling ticket 11's
+		// consumer): a third stream, because the tags REQ is a distinct
+		// wire filter with its own since-cutoff — sharing the posts
+		// stream would let one sub's progress mask the other's.
+		tagsStream: newPumpWatermarks(store, "tags"),
 	}
 }
 
@@ -229,6 +235,16 @@ func (s *pumpWatermarkSet) posts() *pumpWatermarks {
 		return nil
 	}
 	return s.postsStream
+}
+
+// tags is the tags-scoped REQ's cursor (network-pooling ticket 11's
+// consumer): strangers' tagged posts on the relays where the tags live.
+// nil-safe like the streams themselves.
+func (s *pumpWatermarkSet) tags() *pumpWatermarks {
+	if s == nil {
+		return nil
+	}
+	return s.tagsStream
 }
 
 // control is the graph-scoped control sub's cursor: the one that carries replies,
