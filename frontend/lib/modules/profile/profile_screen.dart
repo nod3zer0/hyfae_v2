@@ -1814,10 +1814,15 @@ class _TrustRadarCard<T> extends ConsumerWidget {
   final String subtitle;
 
   /// Finished legend words for the radar's two polygons, passed through
-  /// to [RadarChart]; null wherever the caller has no quiet series (the
+  /// [RadarChart]; null wherever caller has no quiet series (the
   /// legend then draws nothing, and the radar expects none either).
   final String? valueLegend;
   final String? quietLegend;
+
+  /// The most axes the polygon draws before it collides into an
+  /// unreadable star. Not a data cap: the expertise cloud under this
+  /// card lists every tag, and the drawn-count caption names the slice.
+  static const int _radarMaxAxes = 5;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1830,6 +1835,14 @@ class _TrustRadarCard<T> extends ConsumerWidget {
       data: (T rows) {
         final List<RadarAxis> axes = axisOf(rows);
         if (axes.isEmpty) return const SizedBox.shrink();
+        // The radar is a shape over the top spokes, not the whole dataset:
+        // a tag-heavy author's full axis set collides into an unreadable
+        // star. The cloud below carries every tag, so the caption names the
+        // slice instead of letting the polygon lie about coverage.
+        final List<RadarAxis> drawn = axes.length <= _radarMaxAxes
+            ? axes
+            : axes.take(_radarMaxAxes).toList(growable: false);
+        final AppLocalizations l10n = AppLocalizations.of(context);
         return Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
@@ -1859,11 +1872,18 @@ class _TrustRadarCard<T> extends ConsumerWidget {
               const SizedBox(height: 16),
               Center(
                 child: RadarChart(
-                  axes: axes,
+                  axes: drawn,
                   valueLegend: valueLegend,
                   quietLegend: quietLegend,
                 ),
               ),
+              if (drawn.length < axes.length) ...<Widget>[
+                const SizedBox(height: 8),
+                Text(
+                  l10n.profileRadarTopTags(drawn.length, axes.length),
+                  style: HyfaeText.caption.copyWith(color: HyfaeColors.textDim),
+                ),
+              ],
             ],
           ),
         );

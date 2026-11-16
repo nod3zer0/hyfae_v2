@@ -337,12 +337,14 @@ class _NetworkGraphViewState extends State<_NetworkGraphView> {
       final String id = 'relay:${relay.url}';
       relaysById[id] = relay;
       view.addNode(Node.Id(id));
+      bool visibleUserEdge = false;
       for (final String user in relay.users) {
         // An edge only for a user the map shows: the op's users list can
         // name people outside the people set (they follow us; we do not
         // know them), and GraphView edges to absent nodes fabricate
         // nodes of their own.
         if (peopleById.containsKey('person:$user')) {
+          visibleUserEdge = true;
           view.addEdge(
             Node.Id('person:$user'),
             Node.Id(id),
@@ -352,6 +354,20 @@ class _NetworkGraphViewState extends State<_NetworkGraphView> {
               ..style = PaintingStyle.stroke,
           );
         }
+      }
+      if (!visibleUserEdge) {
+        // A relay with no visible user still belongs on the map.
+        // GraphView drops an unconnected node, so the layout edge is
+        // invisible — the same honest non-claim the person-without-follow
+        // edge uses: presence, not a relationship.
+        view.addEdge(
+          Node.Id('self'),
+          Node.Id(id),
+          paint: Paint()
+            ..color = HyfaeColors.border.withValues(alpha: 0)
+            ..strokeWidth = 0
+            ..style = PaintingStyle.stroke,
+        );
       }
     }
     view.addNode(Node.Id('self'));
@@ -615,25 +631,31 @@ class _RadialLayoutAlgorithm extends Algorithm {
       return p == Offset.zero ? 0 : atan2(p.dy, p.dx);
     }
 
+    // Dense relay sets do not stack on one ring: each relay keeps its
+    // computed angle, but the ring index spreads colliding neighbours
+    // outward. The pan/zoom viewport owns the larger canvas.
+    final List<double> relayRadii = _relayRadii(relays.length);
     for (final Node relay in relays) {
       final List<Node> users = relayUsers[relay] ?? const <Node>[];
+      final int index = relays.indexOf(relay);
+      final double radius = relayRadii[index % relayRadii.length];
       Offset position;
       if (users.isEmpty) {
         // No visible users: spread evenly around the outer ring.
-        final int index = relays.indexOf(relay);
         final double angle = (2 * pi * index) / max(1, relays.length);
-        position = Offset(cos(angle) * _relayRadius, sin(angle) * _relayRadius);
+        position = Offset(cos(angle) * radius, sin(angle) * radius);
       } else if (users.length == 1) {
         // Sole user: the relay sits radially behind them.
         final double angle = angleOf(users.single);
-        position = Offset(cos(angle) * _relayRadius, sin(angle) * _relayRadius);
+        position = Offset(cos(angle) * radius, sin(angle) * radius);
         // Distinguish two relays of the same sole user: nudge the
         // angle slightly so they do not stack.
         position = Offset(
-          cos(angle + relays.indexOf(relay) * 0.15) * _relayRadius,
-          sin(angle + relays.indexOf(relay) * 0.15) * _relayRadius,
+          cos(angle + index * 0.15) * radius,
+          sin(angle + index * 0.15) * radius,
         );
       } else {
+        // Multiple users: the mid-angle between the first and last
         // Multiple users: the mid-angle between the first and last
         // user, on the outer ring.
         final List<double> angles = users.map(angleOf).toList();
@@ -644,18 +666,16 @@ class _RadialLayoutAlgorithm extends Algorithm {
         if (angles.last - angles.first > pi) {
           mid += pi;
         }
-        position = Offset(cos(mid) * _relayRadius, sin(mid) * _relayRadius);
+        position = Offset(cos(mid) * radius, sin(mid) * radius);
       }
       relay.position = position;
     }
 
-    // Anything else (unknown id schemes) goes on the outer ring too.
+    // Anything else (unknown id schemes) goes on the outer rings too.
     for (int i = 0; i < isolated.length; i++) {
       final double angle = (2 * pi * (i + 0.5)) / max(1, isolated.length);
-      isolated[i].position = Offset(
-        cos(angle) * _relayRadius,
-        sin(angle) * _relayRadius,
-      );
+      final double radius = relayRadii[i % relayRadii.length];
+      isolated[i].position = Offset(cos(angle) * radius, sin(angle) * radius);
     }
 
     // Normalize into positive space (the FruchtermanReingold run I
@@ -681,6 +701,26 @@ class _RadialLayoutAlgorithm extends Algorithm {
 
   @override
   void setDimensions(double width, double height) {}
+
+  /// The relay ring radii for [count] relays. The first ring holds as
+  /// many as [_relayRadius]'s circumference can space at
+  /// [_minRelaySpacing]; extra rings sit one ring pitch farther out, so
+  /// colliding neighbours separate instead of overlapping.
+  static List<double> _relayRadii(int count) {
+    if (count <= 0) return const <double>[];
+    final int firstRingCapacity = (2 * pi * _relayRadius / _minRelaySpacing)
+        .floor();
+    final int rings = count <= firstRingCapacity
+        ? 1
+        : ((count / firstRingCapacity).ceil());
+    return <double>[
+      for (int ring = 0; ring < rings; ring++)
+        _relayRadius + ring * _relayRingPitch,
+    ];
+  }
+
+  static const double _minRelaySpacing = 34;
+  static const double _relayRingPitch = 70;
 }
 
 /// The self node: accent-filled, visually prominent — the "which are

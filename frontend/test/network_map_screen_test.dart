@@ -404,6 +404,46 @@ void main() {
     expect(find.text('Network map'), findsNothing);
   });
 
+  testWidgets('a dense relay set spreads over rings without overflow', (
+    WidgetTester tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(400, 2000));
+    await pumpLocalizedApp(
+      tester,
+      const NetworkMapScreen(),
+      responses: <String, Map<String, Object?>>{
+        ..._baseResponses,
+        'rendezvous.graph': _graphResponse(
+          relays: <Map<String, Object?>>[
+            for (int i = 0; i < 90; i++)
+              <String, Object?>{
+                'url': 'wss://relay-$i.example',
+                'kind': i.isEven ? 'inbox' : 'outbox',
+                'users': <String>[],
+              },
+          ],
+        ),
+      },
+    );
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+    // Every relay is represented; the ring layout does not overflow the
+    // render tree even when one ring cannot hold them all.
+    // The map pans: outer-ring relays are reachable, not silently dropped.
+    for (
+      int i = 0;
+      i < 6 && find.text('relay-89.example').evaluate().isEmpty;
+      i++
+    ) {
+      await tester.drag(
+        find.byType(InteractiveViewer),
+        const Offset(-400, -400),
+      );
+      await tester.pumpAndSettle(const Duration(milliseconds: 200));
+    }
+    expect(find.text('relay-89.example'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   test('the provider parses the op payload into the model', () {
     final Map<String, dynamic> payload = <String, dynamic>{
       'self': _selfPubkey,
