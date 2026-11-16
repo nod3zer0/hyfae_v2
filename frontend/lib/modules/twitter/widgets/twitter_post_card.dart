@@ -65,7 +65,17 @@ class TwitterPostCard extends ConsumerStatefulWidget {
     this.onRated,
     this.onDeleted,
     this.initialEdition,
+    this.commenterAgreement,
+    this.replyAgreementMean,
   });
+
+  /// Explicit agreement by this comment's author with its immediate parent.
+  /// Null means unknown, and is not rendered as a neutral vote.
+  final double? commenterAgreement;
+
+  /// Mean agreement of this post's direct replies with a known explicit vote.
+  /// Null means no known votes contribute to the mean.
+  final double? replyAgreementMean;
 
   final Post post;
   final VoidCallback? onOpen;
@@ -305,6 +315,14 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
   /// guessed from character count: a TextPainter pass at the card's
   /// real width says whether the fold exists, so a post that fits the
   /// window renders with no affordance at all and a long one folds.
+  String _commenterAgreementLabel() {
+    final double agreement = widget.commenterAgreement!;
+    final l10n = AppLocalizations.of(context);
+    if (agreement > 0) return l10n.commentAgreementPositive;
+    if (agreement < 0) return l10n.commentAgreementNegative;
+    return l10n.commentAgreementNeutral;
+  }
+
   Widget _buildProse() {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final Text prose = Text(
@@ -618,6 +636,29 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                 ),
               ),
             ],
+
+            if (widget.commenterAgreement != null ||
+                widget.replyAgreementMean != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: HyfaeTokens.space1),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    if (widget.commenterAgreement != null)
+                      Text(
+                        _commenterAgreementLabel(),
+                        style: HyfaeText.caption,
+                      ),
+                    if (widget.replyAgreementMean != null)
+                      Text(
+                        l10n.commentReplyAgreementMean(
+                          widget.replyAgreementMean!.toStringAsFixed(2),
+                        ),
+                        style: HyfaeText.caption,
+                      ),
+                  ],
+                ),
+              ),
 
             // Post text — selectable for copy. Hidden behind a
             // reveal when an applied spam label carries the hide effect

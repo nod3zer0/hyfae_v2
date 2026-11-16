@@ -70,7 +70,7 @@ func (b *LLMBrain) Decide(ctx context.Context, p *Persona, d *Driver) ScriptedAc
 		// without either score gets exactly one prompt reminder (the
 		// lapse a model corrects when asked, not the one the harness
 		// should silently fill); on the second attempt the comment is
-		// accepted as-is and the driver's neutral defaults collect.
+		// accepted as-is at brain level; the backend then validates it rather than supplying a vote.
 		if err == nil && attempt == 1 && commentWithoutRating(action) {
 			err = fmt.Errorf("a comment must also rate the post it comments on: add \"agreement\" (-1..1) and \"quality\" (0..1) to the request")
 		}

@@ -119,7 +119,9 @@ func ratedHere(t *testing.T, p *Persona, postID, raterPubkey string) bool {
 // that this persona's rating module has adopted the pending annotation.
 func pendingRatingOrphan(t *testing.T, p *Persona, postID, raterPubkey string) bool {
 	t.Helper()
-	if !ratedHere(t, p, postID, raterPubkey) { return false }
+	if !ratedHere(t, p, postID, raterPubkey) {
+		return false
+	}
 	var response struct {
 		Rows []struct {
 			Kind         string `json:"kind"`
@@ -130,7 +132,9 @@ func pendingRatingOrphan(t *testing.T, p *Persona, postID, raterPubkey string) b
 			Protected    bool   `json:"protected"`
 		} `json:"rows"`
 	}
-	if err := p.ActJSON(context.Background(), "storage", "orphans", map[string]any{}, &response); err != nil { return false }
+	if err := p.ActJSON(context.Background(), "storage", "orphans", map[string]any{}, &response); err != nil {
+		return false
+	}
 	wantID := postID + ":" + raterPubkey
 	for _, row := range response.Rows {
 		if row.Kind == "orphan:rating" && row.ReferenceID == wantID {
@@ -296,7 +300,7 @@ func TestRelayBackfillHealsDanglingThread(t *testing.T) {
 		} `json:"comment"`
 	}
 	if err := carol.ActJSON(ctx, "comment", "create",
-		map[string]any{"rootId": rootID, "content": "carol's comment, landing where bob can read it"}, &cmt); err != nil {
+		map[string]any{"rootId": rootID, "content": "carol's comment, landing where bob can read it", "agreement": 0.6, "quality": 0.8}, &cmt); err != nil {
 		t.Fatalf("carol comment.create: %v", err)
 	}
 	// radek's OTHER half: a rating, which lands on bob like the comment
@@ -393,7 +397,7 @@ func TestRelayBackfillControlStaysBroken(t *testing.T) {
 		t.Fatal("carol never read alice's root across hubs — the author-REQ path is broken before the control starts")
 	}
 	if err := carol.ActJSON(context.Background(), "comment", "create",
-		map[string]any{"rootId": rootID, "content": "carol's comment, orphaned for bob"}, &json.RawMessage{}); err != nil {
+		map[string]any{"rootId": rootID, "content": "carol's comment, orphaned for bob", "agreement": 0.6, "quality": 0.8}, &json.RawMessage{}); err != nil {
 		t.Fatalf("carol comment.create: %v", err)
 	}
 	if err := carol.ActJSON(context.Background(), "rating", "rate",

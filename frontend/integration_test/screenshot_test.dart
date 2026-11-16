@@ -48,6 +48,7 @@ import 'package:frontend/shared/providers/backfill_status_provider.dart';
 import 'package:frontend/shared/providers/pinned_tags_provider.dart';
 import 'package:frontend/shared/theme/hyfae_tokens.dart';
 import 'package:frontend/shared/widgets/improve_sheet.dart';
+import 'package:frontend/shared/widgets/compass_grid.dart';
 import 'package:frontend/shared/widgets/menu_sheet.dart';
 import 'package:frontend/src/app/first_run_tour.dart';
 import 'package:frontend/src/app/hyfae_error_widget.dart';
@@ -1406,6 +1407,41 @@ void main() {
       findsOneWidget,
     );
     await _capture(tester, 'own_context_removal_local_only');
+  });
+
+  testWidgets('thread: commenter agreement, reply mean, required compass', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    final rows = _feedPosts();
+    final rootRow = Map<String, Object?>.from(rows.first as Map);
+    final reply = Map<String, Object?>.from(rootRow['note'] as Map)
+      ..['ID'] = 'reply-agreement'
+      ..['Kind'] = 1111
+      ..['Content'] = 'The schedule matched my observations as well.'
+      ..['ReplyTo'] = <String, Object?>{'ID': 'p1', 'Root': 'p1'};
+    final responses = _responses(posts: rows)
+      ..addAll(<String, Map<String, Object?>>{
+        'post.get': <String, Object?>{'post': rootRow},
+        'comment.list': <String, Object?>{
+          'comments': <Object>[reply],
+          'agreements': <String, Object?>{'reply-agreement': 0.6},
+          'agreementMeans': <String, Object?>{'p1': 0.6},
+        },
+        'rating.disputesFor': <String, Object?>{'disputes': <Object>[]},
+      });
+    await pumpLocalizedApp(
+      tester,
+      const TwitterPostScreen(postId: 'p1'),
+      appTheme: true,
+      outerWrap: (Widget app) => RepaintBoundary(key: _shotRootKey, child: app),
+      responses: responses,
+    );
+    await _settle(tester);
+    expect(find.text('agrees with parent'), findsOneWidget);
+    expect(find.text('mean reply agreement: 0.60'), findsOneWidget);
+    expect(find.byType(CompassGrid), findsOneWidget);
+    await _capture(tester, 'thread_agreement_and_mean');
   });
 
   testWidgets('interaction state: the rating panel opens', (tester) async {

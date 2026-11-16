@@ -134,16 +134,18 @@ func TestSeededClockAgesRowsAndRestoresItself(t *testing.T) {
 	}
 	oldR, oldW := oldCell["ownR"].(float64), oldCell["ownW"].(float64)
 	newR, newW := newCell["ownR"].(float64), newCell["ownW"].(float64)
-	oldMass, newMass := oldR+oldW, newR+newW
-	if oldMass >= newMass {
-		t.Fatalf("the 10-day-old row did not decay below the fresh one: old mass=%v (R=%v, W=%v), fresh mass=%v (R=%v, W=%v)",
-			oldMass, oldR, oldW, newMass, newR, newW)
+	// A new comment's required rating added one contradictory alignment
+	// prediction under cultivation. Its W is fresh evidence, not a decay
+	// failure. Compare the positive compass contribution separately, instead
+	// of pretending that total R+W is a pure same-scenario decay measurement.
+	if math.Abs(oldW-1) > 1e-9 {
+		t.Fatalf("contradictory prediction mass = %v, want one stated trial", oldW)
 	}
-	// Same lean: decay relaxes toward the vacuous opinion without ever
-	// flipping the stated side. Both rows were cast at quality 0.9, so
-	// R/(R+W) must agree — the mass difference is age and nothing else.
-	oldLean, newLean := oldR/(oldR+oldW), newR/(newR+newW)
-	if math.Abs(oldLean-newLean) > 1e-9 {
-		t.Fatalf("the two rows disagree in lean (%v vs %v) — the comparison is not pure decay", oldLean, newLean)
+	if newW != 0 {
+		t.Fatalf("fresh positive quality rating manufactured negative evidence: W=%v", newW)
+	}
+	if oldR <= 0 || oldR >= newR {
+		t.Fatalf("positive evidence did not decay or change direction: aged R=%v, fresh R=%v",
+			oldR, newR)
 	}
 }

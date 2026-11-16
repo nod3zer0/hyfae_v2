@@ -15,8 +15,10 @@ import (
 // Committing it before the comment means a rejected rating cannot
 // appear as a comment without a visible stance.
 func (c *Comment) rateWrite(
-	ctx module.Context, targetID string, agreement, quality float64,
+	parent context.Context, targetID string, agreement, quality float64,
 ) error {
+	ctx := c.operation
+	ctx.Context = parent
 	sibling, err := ctx.Module("rating")
 	if err != nil {
 		return fmt.Errorf("comment: rating module is required for a post comment: %w", err)
@@ -57,7 +59,7 @@ func (c *Comment) ratingFor(
 		// proof that this commenter voted here. Do not falsify one.
 		return 0, false
 	}
-	if rating.Source != "" && rating.Source != "compass" {
+	if rating.Source != "compass" {
 		return 0, false
 	}
 	return rating.Agreement, true

@@ -206,10 +206,7 @@ func TestPost_FilterlessFeedListsAllPosts(t *testing.T) {
 
 	var created post.CreateResponse
 	alice.handle(t, "create", post.CreateRequest{Content: "root", Tags: []string{"golang"}}, &created)
-	alice.handleModule(t, "comment", "create", comment.CreateRequest{
-		RootID:  created.Note.ID,
-		Content: "a comment",
-	}, nil)
+	alice.handleModule(t, "comment", "create", comment.CreateRequest{RootID: created.Note.ID, Agreement: new(0.8), Quality: new(0.5), Content: "a comment"}, nil)
 
 	var feed post.FeedResponse
 	alice.handle(t, "feed", post.FeedRequest{}, &feed)
@@ -1614,9 +1611,7 @@ func TestPost_TagCountsCensusAndPrefixFilter(t *testing.T) {
 
 	// A comment on the first post carries its root's tags (rating
 	// credit, ADR 0008) but must not count toward the census.
-	alice.handleModule(t, "comment", "create", comment.CreateRequest{
-		RootID: first.Note.ID, Content: "c",
-	}, nil)
+	alice.handleModule(t, "comment", "create", comment.CreateRequest{RootID: first.Note.ID, Agreement: new(0.8), Quality: new(0.5), Content: "c"}, nil)
 
 	var counts post.TagCountsResponse
 	alice.handle(t, "tagCounts", post.TagCountsRequest{}, &counts)
@@ -1654,9 +1649,7 @@ func TestPost_TrendingTagsWindowKindScopeAndLimit(t *testing.T) {
 
 	// A comment on the first post carries its root's tags (rating
 	// credit) but must not count toward trending.
-	alice.handleModule(t, "comment", "create", comment.CreateRequest{
-		RootID: first.Note.ID, Content: "c",
-	}, nil)
+	alice.handleModule(t, "comment", "create", comment.CreateRequest{RootID: first.Note.ID, Agreement: new(0.8), Quality: new(0.5), Content: "c"}, nil)
 
 	// An old golang post (100h back, outside the 48h default window)
 	// held by this node — trending must drop it while the all-time
@@ -2195,14 +2188,8 @@ func TestPost_DeletePublishesKind5AndRemovesTheTree(t *testing.T) {
 
 	// A foreign comment under the post (dies with the root) and one of
 	// alice's own (survives: her words, not collateral).
-	bob.handleModule(t, "comment", "create", comment.CreateRequest{
-		RootID:  created.Note.ID,
-		Content: "bob's comment under alice's post",
-	}, nil)
-	alice.handleModule(t, "comment", "create", comment.CreateRequest{
-		RootID:  created.Note.ID,
-		Content: "alice's own comment under her post",
-	}, nil)
+	bob.handleModule(t, "comment", "create", comment.CreateRequest{RootID: created.Note.ID, Agreement: new(0.8), Quality: new(0.5), Content: "bob's comment under alice's post"}, nil)
+	alice.handleModule(t, "comment", "create", comment.CreateRequest{RootID: created.Note.ID, Agreement: new(0.8), Quality: new(0.5), Content: "alice's own comment under her post"}, nil)
 
 	// A rating fixture; scoped cache-purge tests own its bounded-orphan
 	// semantics after the old incidental FK cascade was retired.
@@ -2353,14 +2340,8 @@ func TestPost_IngestedKind5FromTheAuthorDeletes(t *testing.T) {
 	// exception on the INGEST side — the local user's words survive
 	// someone else's deleted root. A third-party comment (alice's)
 	// under the same root is collateral and dies with it.
-	bob.handleModule(t, "comment", "create", comment.CreateRequest{
-		RootID:  created.Note.ID,
-		Content: "bob's own comment under alice's post",
-	}, nil)
-	alice.handleModule(t, "comment", "create", comment.CreateRequest{
-		RootID:  created.Note.ID,
-		Content: "alice's comment under her own post",
-	}, nil)
+	bob.handleModule(t, "comment", "create", comment.CreateRequest{RootID: created.Note.ID, Agreement: new(0.8), Quality: new(0.5), Content: "bob's own comment under alice's post"}, nil)
+	alice.handleModule(t, "comment", "create", comment.CreateRequest{RootID: created.Note.ID, Agreement: new(0.8), Quality: new(0.5), Content: "alice's comment under her own post"}, nil)
 
 	// A stranger's kind:5 naming the post: nothing may happen.
 	strangerEvt := nostr.Event{

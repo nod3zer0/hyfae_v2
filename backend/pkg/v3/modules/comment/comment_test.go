@@ -123,6 +123,22 @@ func (u *user) handle(t *testing.T, mod, op string, req, resp any) {
 	}
 }
 
+func TestComment_RequiresCompassBeforePosting(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+	var root post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "needs discussion", Tags: []string{"golang"}}, &root)
+
+	payload, err := json.Marshal(comment.CreateRequest{RootID: root.Note.ID, Content: "no stance supplied"})
+	require.NoError(t, err)
+	_, err = bob.engine.Handle(context.Background(), "comment", "create", payload)
+	require.Error(t, err, "a social comment without an explicit compass rating must be rejected")
+	comments, listErr := bob.store.Notes().ListByRoot(context.Background(), root.Note.ID)
+	require.NoError(t, listErr)
+	require.Empty(t, comments, "rejection must not store an unsigned comment")
+}
+
 func TestComment_CanCommentOnAPost(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	alice := newUser(t, net)
@@ -132,7 +148,7 @@ func TestComment_CanCommentOnAPost(t *testing.T) {
 	alice.handle(t, "post", "create", post.CreateRequest{Content: "hi", Tags: []string{"golang"}}, &created)
 
 	var commented comment.CreateResponse
-	bob.handle(t, "comment", "create", comment.CreateRequest{RootID: created.Note.ID, Content: "nice post"}, &commented)
+	bob.handle(t, "comment", "create", comment.CreateRequest{RootID: created.Note.ID, Agreement: new(0.8), Quality: new(0.5), Content: "nice post"}, &commented)
 
 	if commented.Comment.ID == "" {
 		t.Fatal("created comment has no ID")
@@ -140,6 +156,39 @@ func TestComment_CanCommentOnAPost(t *testing.T) {
 	if commented.Comment.ReplyTo == nil || commented.Comment.ReplyTo.Root != created.Note.ID || commented.Comment.ReplyTo.ID != created.Note.ID {
 		t.Fatalf("comment.ReplyTo = %+v, want root and parent both = the post's ID (top-level comment)", commented.Comment.ReplyTo)
 	}
+}
+
+func TestComment_ListCarriesDirectParentAgreementsAndMeans(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+	carol := newUser(t, net)
+	var root post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "discuss", Tags: []string{"golang"}}, &root)
+
+	var first comment.CreateResponse
+	bob.handle(t, "comment", "create", comment.CreateRequest{
+		RootID: root.Note.ID, Content: "against", Agreement: new(-0.8), Quality: new(0.5),
+	}, &first)
+	var second comment.CreateResponse
+	carol.handle(t, "comment", "create", comment.CreateRequest{
+		RootID: root.Note.ID, Content: "for", Agreement: new(0.8), Quality: new(0.5),
+	}, &second)
+	var nested comment.CreateResponse
+	carol.handle(t, "comment", "create", comment.CreateRequest{
+		RootID: root.Note.ID, ParentID: first.Comment.ID, Content: "partly agree with the reply",
+		Agreement: new(0.5), Quality: new(0.5),
+	}, &nested)
+
+	var list comment.ListResponse
+	bob.handle(t, "comment", "list", comment.ListRequest{RootID: root.Note.ID}, &list)
+	require.Equal(t, -0.8, list.Agreements[first.Comment.ID])
+	require.Equal(t, 0.8, list.Agreements[second.Comment.ID])
+	require.Equal(t, 0.5, list.Agreements[nested.Comment.ID])
+	meanAtRoot, exists := list.AgreementMeans[root.Note.ID]
+	require.True(t, exists, "explicit zero is a real mean, distinct from no known votes")
+	require.Zero(t, meanAtRoot, "the two top-level votes cancel; the nested vote belongs to its own parent")
+	require.Equal(t, 0.5, list.AgreementMeans[first.Comment.ID])
 }
 
 func TestComment_CreatedCommentCarriesTheOriginalSignedEventBytes(t *testing.T) {
@@ -151,7 +200,7 @@ func TestComment_CreatedCommentCarriesTheOriginalSignedEventBytes(t *testing.T) 
 	alice.handle(t, "post", "create", post.CreateRequest{Content: "hi", Tags: []string{"golang"}}, &created)
 
 	var commented comment.CreateResponse
-	bob.handle(t, "comment", "create", comment.CreateRequest{RootID: created.Note.ID, Content: "nice post"}, &commented)
+	bob.handle(t, "comment", "create", comment.CreateRequest{RootID: created.Note.ID, Agreement: new(0.8), Quality: new(0.5), Content: "nice post"}, &commented)
 
 	// fakeNetwork.Publish delivers synchronously, so alice's own
 	// subscription has already ingested bob's comment.
@@ -182,12 +231,10 @@ func TestComment_CanReplyToAnotherComment(t *testing.T) {
 	alice.handle(t, "post", "create", post.CreateRequest{Content: "hi", Tags: []string{"golang"}}, &created)
 
 	var topLevel comment.CreateResponse
-	bob.handle(t, "comment", "create", comment.CreateRequest{RootID: created.Note.ID, Content: "first"}, &topLevel)
+	bob.handle(t, "comment", "create", comment.CreateRequest{RootID: created.Note.ID, Agreement: new(0.8), Quality: new(0.5), Content: "first"}, &topLevel)
 
 	var reply comment.CreateResponse
-	carol.handle(t, "comment", "create", comment.CreateRequest{
-		RootID: created.Note.ID, ParentID: topLevel.Comment.ID, Content: "replying to bob",
-	}, &reply)
+	carol.handle(t, "comment", "create", comment.CreateRequest{RootID: created.Note.ID, Agreement: new(0.8), Quality: new(0.5), ParentID: topLevel.Comment.ID, Content: "replying to bob"}, &reply)
 
 	if reply.Comment.ReplyTo == nil {
 		t.Fatal("nested reply has no ReplyTo")
@@ -214,7 +261,7 @@ func TestComment_ReplyingWithAParentFromADifferentThreadFails(t *testing.T) {
 	alice.handle(t, "post", "create", post.CreateRequest{Content: "post two", Tags: []string{"rust"}}, &post2)
 
 	var commentOnPost2 comment.CreateResponse
-	bob.handle(t, "comment", "create", comment.CreateRequest{RootID: post2.Note.ID, Content: "on post two"}, &commentOnPost2)
+	bob.handle(t, "comment", "create", comment.CreateRequest{RootID: post2.Note.ID, Agreement: new(0.8), Quality: new(0.5), Content: "on post two"}, &commentOnPost2)
 
 	// RootID names post1's thread but ParentID names a comment that
 	// actually belongs to post2's thread — must be rejected, not silently
@@ -278,7 +325,7 @@ func TestComment_AnAnchorlessCommentCarriesNoAnchor(t *testing.T) {
 	alice.handle(t, "post", "create", post.CreateRequest{Content: "hi", Tags: []string{"golang"}}, &created)
 
 	var commented comment.CreateResponse
-	bob.handle(t, "comment", "create", comment.CreateRequest{RootID: created.Note.ID, Content: "nice post"}, &commented)
+	bob.handle(t, "comment", "create", comment.CreateRequest{RootID: created.Note.ID, Agreement: new(0.8), Quality: new(0.5), Content: "nice post"}, &commented)
 	if commented.Comment.Anchor != nil {
 		t.Fatalf("Anchor = %+v, want nil on an ordinary freeform comment", commented.Comment.Anchor)
 	}
@@ -297,8 +344,8 @@ func TestComment_ListReturnsTheWholeThread(t *testing.T) {
 
 	var created post.CreateResponse
 	alice.handle(t, "post", "create", post.CreateRequest{Content: "hi", Tags: []string{"golang"}}, &created)
-	bob.handle(t, "comment", "create", comment.CreateRequest{RootID: created.Note.ID, Content: "one"}, nil)
-	bob.handle(t, "comment", "create", comment.CreateRequest{RootID: created.Note.ID, Content: "two"}, nil)
+	bob.handle(t, "comment", "create", comment.CreateRequest{RootID: created.Note.ID, Agreement: new(0.8), Quality: new(0.5), Content: "one"}, nil)
+	bob.handle(t, "comment", "create", comment.CreateRequest{RootID: created.Note.ID, Agreement: new(0.8), Quality: new(0.5), Content: "two"}, nil)
 
 	var list comment.ListResponse
 	bob.handle(t, "comment", "list", comment.ListRequest{RootID: created.Note.ID}, &list)
@@ -325,7 +372,7 @@ func TestComment_IsDiscoverableViaTheOtherUsersCommentSubscription(t *testing.T)
 
 	var created post.CreateResponse
 	alice.handle(t, "post", "create", post.CreateRequest{Content: "hi", Tags: []string{"golang"}}, &created)
-	bob.handle(t, "comment", "create", comment.CreateRequest{RootID: created.Note.ID, Content: "nice"}, nil)
+	bob.handle(t, "comment", "create", comment.CreateRequest{RootID: created.Note.ID, Agreement: new(0.8), Quality: new(0.5), Content: "nice"}, nil)
 
 	// fakeNetwork.Publish delivers synchronously, so alice's own comment
 	// subscription has already ingested bob's comment by the time Handle
@@ -346,7 +393,7 @@ func TestComment_InheritsTheRootsTagsForRatingCredit(t *testing.T) {
 	alice.handle(t, "post", "create", post.CreateRequest{Content: "hi", Tags: []string{"golang", "nostr"}}, &created)
 
 	var commented comment.CreateResponse
-	bob.handle(t, "comment", "create", comment.CreateRequest{RootID: created.Note.ID, Content: "great point"}, &commented)
+	bob.handle(t, "comment", "create", comment.CreateRequest{RootID: created.Note.ID, Agreement: new(0.8), Quality: new(0.5), Content: "great point"}, &commented)
 	if len(commented.Comment.Tags) != 2 {
 		t.Fatalf("comment.Tags = %v, want the root's own tags copied over", commented.Comment.Tags)
 	}
@@ -362,7 +409,7 @@ func TestComment_CanBeRatedExactlyLikeAPostWithNoChangesToRating(t *testing.T) {
 	alice.handle(t, "post", "create", post.CreateRequest{Content: "hi", Tags: []string{"golang"}}, &created)
 
 	var commented comment.CreateResponse
-	bob.handle(t, "comment", "create", comment.CreateRequest{RootID: created.Note.ID, Content: "insightful"}, &commented)
+	bob.handle(t, "comment", "create", comment.CreateRequest{RootID: created.Note.ID, Agreement: new(0.8), Quality: new(0.5), Content: "insightful"}, &commented)
 
 	var rated rating.RateResponse
 	carol.handle(t, "rating", "rate", rating.RateRequest{PostID: commented.Comment.ID, Quality: 0.9}, &rated)
@@ -614,7 +661,7 @@ func TestComment_ListCarriesAuthorNameAndAvatar(t *testing.T) {
 
 	var created post.CreateResponse
 	alice.handle(t, "post", "create", post.CreateRequest{Content: "hi", Tags: []string{"golang"}}, &created)
-	bob.handle(t, "comment", "create", comment.CreateRequest{RootID: created.Note.ID, Content: "nice"}, nil)
+	bob.handle(t, "comment", "create", comment.CreateRequest{RootID: created.Note.ID, Agreement: new(0.8), Quality: new(0.5), Content: "nice"}, nil)
 
 	var list comment.ListResponse
 	alice.handle(t, "comment", "list", comment.ListRequest{RootID: created.Note.ID}, &list)
@@ -627,7 +674,7 @@ func TestComment_ListCarriesAuthorNameAndAvatar(t *testing.T) {
 	}
 
 	// The anonymous commenter (no stored kind-0) keeps the bare pubkey.
-	carol.handle(t, "comment", "create", comment.CreateRequest{RootID: created.Note.ID, Content: "me too"}, nil)
+	carol.handle(t, "comment", "create", comment.CreateRequest{RootID: created.Note.ID, Agreement: new(0.8), Quality: new(0.5), Content: "me too"}, nil)
 	alice.handle(t, "comment", "list", comment.ListRequest{RootID: created.Note.ID}, &list)
 	if len(list.Comments) != 2 {
 		t.Fatalf("list = %+v, want exactly 2 comments", list.Comments)
@@ -829,7 +876,7 @@ func TestComment_AskNetworkFiresRequestRepliesAndTracksPending(t *testing.T) {
 	alice.handle(t, "post", "create", post.CreateRequest{Content: "hi", Tags: []string{"golang"}}, &created)
 	for _, content := range []string{"first held reply", "second held reply"} {
 		var reply comment.CreateResponse
-		alice.handle(t, "comment", "create", comment.CreateRequest{RootID: created.Note.ID, Content: content}, &reply)
+		alice.handle(t, "comment", "create", comment.CreateRequest{RootID: created.Note.ID, Agreement: new(0.8), Quality: new(0.5), Content: content}, &reply)
 	}
 
 	var list comment.ListResponse

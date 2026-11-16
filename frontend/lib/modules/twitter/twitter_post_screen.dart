@@ -10,7 +10,6 @@ import '../../shared/models/serializers/post_serializer.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/compass_education.dart';
 import '../../shared/widgets/compass_grid.dart';
-import '../../shared/widgets/compass_toggle_button.dart';
 import '../../shared/widgets/mention_backlinks_panel.dart';
 import '../../shared/widgets/related_posts_rail.dart';
 import '../../shared/widgets/network_ask_consent.dart';
@@ -21,7 +20,6 @@ import '../../shared/providers/backfill_status_provider.dart';
 import '../../shared/providers/blocked_tags_provider.dart';
 import '../../shared/providers/tag_counts_provider.dart';
 import '../../shared/engine_provider.dart';
-import '../trust/rating_service.dart';
 import '../profile/profile_service.dart';
 import '../settings/hidden_content_log_screen.dart';
 import 'widgets/friend_split_badge.dart';
@@ -34,6 +32,15 @@ import 'twitter_feed_provider.dart';
 /// underlying tree can be deeper (see backend's maxReplyTreeDepth).
 const int _maxVisualIndentLevels = 6;
 const double _indentPerLevel = 14.0;
+
+Map<String, double> _readAgreementMap(Object? raw) {
+  if (raw is! Map) return const <String, double>{};
+  return <String, double>{
+    for (final entry in raw.entries)
+      if (entry.value is num)
+        entry.key.toString(): (entry.value as num).toDouble(),
+  };
+}
 
 class TwitterPostScreen extends ConsumerStatefulWidget {
   const TwitterPostScreen({
@@ -68,9 +75,10 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
   ShelfAskPhase _retrievalPhase = ShelfAskPhase.idle;
   String? _retrievalQueryId;
   bool _askStarting = false;
-  bool _showIntent = false;
   double _intentX = 0.0;
   double _intentY = 0.0;
+  Map<String, double> _commentAgreements = const <String, double>{};
+  Map<String, double> _agreementMeans = const <String, double>{};
 
   Object? _error;
 
@@ -271,6 +279,8 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
           _replies = PostSerializer.fromNoteList(
             repliesPayload['comments'] as List,
           );
+          _commentAgreements = _readAgreementMap(repliesPayload['agreements']);
+          _agreementMeans = _readAgreementMap(repliesPayload['agreementMeans']);
         }
         if (repairsPayload['disputes'] != null) {
           _tagRepairs = repairsPayload['disputes'] as List<dynamic>;
@@ -480,6 +490,8 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
           ),
           child: TwitterPostCard(
             post: reply.copyWith(replyCount: childrenOf[reply.id]?.length ?? 0),
+            commenterAgreement: _commentAgreements[reply.id],
+            replyAgreementMean: _agreementMeans[reply.id],
             onOpen: () {},
             onStartThread: (Post displayed) => _setReplyTarget(displayed),
             onRated: _fetchPostAndReplies,
@@ -514,23 +526,13 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
           'rootId': widget.postId,
           'parentId': _replyTargetId,
           'content': _replyController.text,
+          'agreement': _intentX.clamp(-1.0, 1.0),
+          'quality': ((_intentY + 1) / 2).clamp(0.0, 1.0),
         },
       );
-      // Replying with the compass set is also an evaluation of the post
-      // being replied to, not just tone-tagging the reply — the same
-      // rating.rate signal the compass panel sends elsewhere.
-      if (_showIntent) {
-        await RatingService.rate(
-          engine: ref.read(engineProvider),
-          postId: _replyTargetId,
-          agreement: _intentX.clamp(-1.0, 1.0),
-          quality: ((_intentY + 1) / 2).clamp(0.0, 1.0),
-        );
-      }
       if (mounted) {
         _replyController.clear();
         setState(() {
-          _showIntent = false;
           _intentX = 0.0;
           _intentY = 0.0;
         });
@@ -731,6 +733,7 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
                   // card was showing (initialEdition, scope 7) — reading
                   // continues across the navigation.
                   initialEdition: widget.initialEdition,
+                  replyAgreementMean: _agreementMeans[root.id],
                   onOpen: () {},
                   // Replying targets the edition being read (scope 7):
                   // a Czech reader replying to the Czech edition threads
@@ -930,8 +933,8 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
                   ),
           ),
 
-          // Intent compass (collapsible, above reply bar)
-          if (_showIntent) ...[
+          // Required compass: its axes are submitted atomically with the reply.
+          ...[
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: const BoxDecoration(
@@ -941,25 +944,12 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
               ),
               child: Column(
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        l10n.threadRateThisPost,
-                        style: const TextStyle(
-                          fontSize: 10,
-                          color: HyfaeColors.textMuted,
-                        ),
-                      ),
-                      GestureDetector(
-                        onTap: () => setState(() => _showIntent = false),
-                        child: const Icon(
-                          Icons.close,
-                          size: 16,
-                          color: HyfaeColors.textMuted,
-                        ),
-                      ),
-                    ],
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      l10n.threadRateThisPost,
+                      style: HyfaeText.caption,
+                    ),
                   ),
                   const SizedBox(height: 4),
                   const CompassEducation(),
@@ -1016,13 +1006,6 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
             padding: const EdgeInsets.all(12.0),
             child: Row(
               children: <Widget>[
-                CompassToggleButton(
-                  active: _showIntent,
-                  iconOnly: true,
-                  iconSize: 20,
-                  onTap: () => setState(() => _showIntent = !_showIntent),
-                ),
-                const SizedBox(width: 8),
                 Expanded(
                   child: TextField(
                     controller: _replyController,

@@ -565,27 +565,9 @@ func (d *Driver) runTurn(ctx context.Context, p *Persona) bool {
 	_ = d.log.Append(Event{Kind: EventThink, Turn: turn, Persona: p.Name,
 		Module: action.Module, Op: action.Op, Request: req})
 
-	// A comment rates what it comments on (forcing.go): the scores ride
-	// the comment request, are stripped here — comment.create never sees
-	// them, and the think entry above keeps the model's raw intent for
-	// the audit trail — and land as a rating of the root post once the
-	// comment has arrived. This is the sim's WoT bootstrap: without it
-	// the model almost never rates, self vectors stay empty, and
-	// trust-share gossip (ADR 0028) has nothing to propagate.
-	var owed *commentRating
-	var owedRoot string
-	if action.Module == "comment" && action.Op == "create" {
-		cr, cleaned := extractCommentRating(req)
-		owed = &cr
-		req = cleaned
-		var m struct {
-			RootID string `json:"rootId"`
-		}
-		if json.Unmarshal(req, &m) == nil {
-			owedRoot = m.RootID
-		}
-	}
-
+	// The simulated client forwards its compass values with the comment.
+	// The backend persists that required rating before signing the comment,
+	// so the simulator does not manufacture a second rating after delivery.
 	resp, err := p.Act(ctx, action.Module, action.Op, req)
 	ev := Event{Kind: EventAct, Turn: turn, Persona: p.Name,
 		Module: action.Module, Op: action.Op, Request: req}
@@ -647,20 +629,7 @@ func (d *Driver) runTurn(ctx context.Context, p *Persona) bool {
 	// for a comment nobody received would be noise. Best-effort: a
 	// failed rate never fails the turn, the comment is the action
 	// the persona chose.
-	if err == nil && owed != nil && owedRoot != "" {
-		rateReq, _ := json.Marshal(map[string]any{
-			"postId": owedRoot, "agreement": owed.Agreement, "quality": owed.Quality})
-		rresp, rerr := p.Act(ctx, "rating", "rate", rateReq)
-		rev := Event{Kind: EventAct, Turn: turn, Persona: p.Name,
-			Module: "rating", Op: "rate", Request: rateReq,
-			Detail: mustJSON(map[string]any{"harness": "comment-coupled", "stated": owed.Stated})}
-		if rerr != nil {
-			rev.Err = rerr.Error()
-		} else {
-			rev.Response = rresp
-		}
-		_ = d.log.Append(rev)
-	}
+
 	_ = d.log.Append(ev)
 
 	summary := fmt.Sprintf("%s.%s", action.Module, action.Op)

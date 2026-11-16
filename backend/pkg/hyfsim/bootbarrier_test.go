@@ -66,7 +66,7 @@ func TestFakeBusBootRaceNoDanglingThreads(t *testing.T) {
 					} `json:"comment"`
 				}
 				if err := p.ActJSON(ctx, "comment", "create",
-					map[string]any{"rootId": root, "content": fmt.Sprintf("boot %d: %s replies", b, p.Name)}, &cmt); err != nil {
+					map[string]any{"rootId": root, "content": fmt.Sprintf("boot %d: %s replies", b, p.Name), "agreement": 0.5, "quality": 0.5}, &cmt); err != nil {
 					t.Fatalf("%s comment.create: %v", p.Name, err)
 				}
 				comments[i] = cmt.Comment.ID

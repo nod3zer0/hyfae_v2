@@ -105,7 +105,7 @@ func TestBrain_ObservationRendersResurfacedComments(t *testing.T) {
 	time.Sleep(2 * time.Second) // the comments must be newer than read_at
 	for _, body := range []string{"first new comment", "second new comment"} {
 		if _, err := bob.Act(context.Background(), "comment", "create",
-			json.RawMessage(fmt.Sprintf(`{"rootId":%q,"content":%q}`, target, body))); err != nil {
+			json.RawMessage(fmt.Sprintf(`{"rootId":%q,"content":%q,"agreement":0.5,"quality":0.5}`, target, body))); err != nil {
 			t.Fatalf("bob comments: %v", err)
 		}
 	}
@@ -175,7 +175,7 @@ func TestReport_EngagementCounts(t *testing.T) {
 		}
 	}
 	handAct("post", "repost", fmt.Sprintf(`{"postId":%q}`, target))
-	handAct("comment", "create", fmt.Sprintf(`{"rootId":%q,"content":"engaging!"}`, target))
+	handAct("comment", "create", fmt.Sprintf(`{"rootId":%q,"content":"engaging!","agreement":0.5,"quality":0.5}`, target))
 	if err := log.Sync(); err != nil {
 		t.Fatalf("sync log: %v", err)
 	}

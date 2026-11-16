@@ -64,7 +64,7 @@ func TestWorld_NotificationsPersist(t *testing.T) {
 	}
 
 	if _, err := bob.Act(context.Background(), "comment", "create",
-		json.RawMessage(fmt.Sprintf(`{"rootId":%q,"content":"nice post"}`, target))); err != nil {
+		json.RawMessage(fmt.Sprintf(`{"rootId":%q,"content":"nice post","agreement":0.5,"quality":0.5}`, target))); err != nil {
 		t.Fatalf("bob comments: %v", err)
 	}
 

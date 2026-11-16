@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:frontend/shared/widgets/compass_grid.dart';
 import 'package:frontend/modules/twitter/twitter_post_screen.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 
@@ -48,18 +49,23 @@ void main() {
       },
     );
     await tester.pumpAndSettle();
-    expect(find.text('Load newer replies'), findsOneWidget);
+    expect(
+      find.text('Load newer replies', skipOffstage: false),
+      findsOneWidget,
+    );
     expect(find.text('A held reply.'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('Load newer replies'));
+    await tester.ensureVisible(
+      find.text('Load newer replies', skipOffstage: false),
+    );
     await tester.pump();
-    await tester.tap(find.text('Load newer replies'));
+    await tester.tap(find.text('Load newer replies', skipOffstage: false));
     await tester.pumpAndSettle();
     await tester.tap(find.text('No'));
     await tester.pumpAndSettle();
     expect(asks, isEmpty);
 
-    await tester.tap(find.text('Load newer replies'));
+    await tester.tap(find.text('Load newer replies', skipOffstage: false));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Yes'));
     for (var i = 0; i < 8; i++) {
@@ -96,9 +102,11 @@ void main() {
     expect(find.text('New matching replies arrived'), findsOneWidget);
     expect(find.text('A held reply.'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('Load newer replies'));
+    await tester.ensureVisible(
+      find.text('Load newer replies', skipOffstage: false),
+    );
     await tester.pump();
-    await tester.tap(find.text('Load newer replies'));
+    await tester.tap(find.text('Load newer replies', skipOffstage: false));
     for (var i = 0; i < 8; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
@@ -134,7 +142,7 @@ void main() {
 
     // The backend has now cleared the old pending request, so this attempt
     // receives a fresh query and a new bounded display window.
-    await tester.tap(find.text('Load newer replies'));
+    await tester.tap(find.text('Load newer replies', skipOffstage: false));
     for (var i = 0; i < 8; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
@@ -163,6 +171,72 @@ void main() {
     expect(
       find.text('Network request could not be started. Try again.'),
       findsOneWidget,
+    );
+  });
+
+  testWidgets('a reply requires a compass and carries commenter verdicts', (
+    WidgetTester tester,
+  ) async {
+    final Map<String, Object?> nested = _note('nested', 'disagrees');
+    nested['Content'] = 'A nested reply.';
+    nested['ReplyTo'] = <String, Object?>{'ID': 'disagrees', 'Root': 'root'};
+    final replies = <Object>[
+      _note('agrees', 'root'),
+      _note('disagrees', 'root'),
+      _note('neutral', 'root'),
+      nested,
+    ];
+    final requests = <EngineRequest>[];
+    await pumpLocalizedApp(
+      tester,
+      const TwitterPostScreen(postId: 'root'),
+      responses: <String, Map<String, Object?>>{
+        'identity.whoami': <String, Object?>{'pubkey': 'signed-in'},
+        'post.get': <String, Object?>{'note': _note('root', null)},
+        'comment.list': <String, Object?>{
+          'comments': replies,
+          'agreements': <String, Object?>{
+            'agrees': 0.8,
+            'disagrees': -0.8,
+            'neutral': 0.0,
+            'nested': 0.5,
+          },
+          'agreementMeans': <String, Object?>{'root': 0.0, 'disagrees': 0.5},
+        },
+        'rating.disputesFor': <String, Object?>{'disputes': <Object>[]},
+      },
+      onSend: (request) {
+        if (request.module == 'comment' && request.operation == 'create') {
+          requests.add(request);
+        }
+      },
+    );
+    await tester.binding.setSurfaceSize(const Size(600, 1500));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpAndSettle();
+    expect(find.text('agrees with parent'), findsNWidgets(2));
+    expect(find.text('disagrees with parent'), findsOneWidget);
+    expect(find.text('neutral about parent'), findsOneWidget);
+    expect(find.text('mean reply agreement: 0.00'), findsOneWidget);
+    expect(find.text('mean reply agreement: 0.50'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'A required evaluation.');
+    await tester.pump();
+    await tester.drag(find.byType(CompassGrid), const Offset(40, 0));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Reply'));
+    await tester.pumpAndSettle();
+
+    expect(requests, hasLength(1));
+    expect(requests.single.payload['rootId'], 'root');
+    expect(requests.single.payload['parentId'], 'root');
+    expect(requests.single.payload['agreement'], greaterThan(0.0));
+    expect(requests.single.payload['quality'], isNotNull);
+    expect(
+      requests.where((request) => request.module == 'rating'),
+      isEmpty,
+      reason:
+          'comment.create preserves the required rating before signing the comment',
     );
   });
 }

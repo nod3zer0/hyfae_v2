@@ -34,12 +34,36 @@ void _initEngine(String dataDir) {
   _bridge.start();
 }
 
+Future<EngineEvent> _request({
+  required int id,
+  required String module,
+  required String operation,
+  required Map<String, Object?> payload,
+  EngineOperationType type = EngineOperationType.command,
+}) async {
+  _bindings.sendJson(
+    jsonEncode(
+      EngineRequest(
+        requestId: id,
+        module: module,
+        operation: operation,
+        type: type,
+        payload: payload,
+      ).toJson(),
+    ),
+  );
+  return _bridge.stream
+      .firstWhere((event) => event.requestId == id)
+      .timeout(const Duration(seconds: 5));
+}
+
 void main() {
   late Directory tmpDir;
 
   setUp(() {
-    final dylib =
-        DynamicLibrary.open('${Directory.current.path}/linux/libhyfae.so');
+    final dylib = DynamicLibrary.open(
+      '${Directory.current.path}/linux/libhyfae.so',
+    );
     _bindings = HyfaeBindings(dylib);
     tmpDir = Directory.systemTemp.createTempSync('ffi_test_');
   });
@@ -72,6 +96,62 @@ void main() {
     expect(event.module, equals('identity'));
     expect(event.operation, equals('whoami'));
   });
+
+  test(
+    'comment.create requires a compass and returns agreement means',
+    () async {
+      _bridge = HyfaeEventBridge(_bindings);
+      _initEngine(tmpDir.path);
+      final root = await _request(
+        id: 31,
+        module: BackendEndpoints.postModule,
+        operation: 'create',
+        payload: <String, Object?>{
+          'content': 'discussion',
+          'tags': <String>['golang'],
+        },
+      );
+      expect(root.type, 'result');
+      final rootNote = root.payload['note'] as Map<String, dynamic>;
+      final rootId = rootNote['ID'].toString();
+
+      final rejected = await _request(
+        id: 32,
+        module: BackendEndpoints.commentModule,
+        operation: 'create',
+        payload: <String, Object?>{
+          'rootId': rootId,
+          'content': 'missing a vote',
+        },
+      );
+      expect(rejected.type, 'error');
+
+      final accepted = await _request(
+        id: 33,
+        module: BackendEndpoints.commentModule,
+        operation: 'create',
+        payload: <String, Object?>{
+          'rootId': rootId,
+          'content': 'explicit neutral stance',
+          'agreement': 0.0,
+          'quality': 0.4,
+        },
+      );
+      expect(accepted.type, 'result');
+      final comment = accepted.payload['comment'] as Map<String, dynamic>;
+      final commentId = comment['ID'].toString();
+      final list = await _request(
+        id: 34,
+        module: BackendEndpoints.commentModule,
+        operation: 'list',
+        type: EngineOperationType.query,
+        payload: <String, Object?>{'rootId': rootId},
+      );
+      expect(list.type, 'result');
+      expect(list.payload['agreements'], <String, Object?>{commentId: 0.0});
+      expect(list.payload['agreementMeans'], <String, Object?>{rootId: 0.0});
+    },
+  );
 
   test('unknown module returns an error event', () async {
     _bridge = HyfaeEventBridge(_bindings);

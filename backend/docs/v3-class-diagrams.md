@@ -117,7 +117,7 @@ classDiagram
 
     %% Three real modules, chosen because they sit at opposite ends of the
     %% opt-in design: Bazaar implements the mandatory method plus nothing else,
-    %% Post is the busiest shape, Swarm is the only resource holder.
+    %% Post has the richest module lifecycle.
     class Bazaar {
         +Operations() []Operation
     }
@@ -128,25 +128,14 @@ classDiagram
         +Subscriptions() []Subscription
         +Run(ctx) error
     }
-    class Swarm {
-        +Provision(Context) error
-        +Operations() []Operation
-        +Run(ctx) error
-        +Cleanup() error
-    }
     Module <|.. Bazaar
     Module <|.. Post
-    Module <|.. Swarm
     Provisioner <|.. Post
-    Provisioner <|.. Swarm
     Validator <|.. Post
     Handler <|.. Bazaar
     Handler <|.. Post
-    Handler <|.. Swarm
     Subscriber <|.. Post
     Worker <|.. Post
-    Worker <|.. Swarm
-    CleanerUpper <|.. Swarm
 
     Provisioner ..> Context : Provisioned with
     Context --> Notifier : Notify pre-bound to module ID
@@ -156,7 +145,6 @@ classDiagram
     %% @src pkg/v3/module/context.go Context Notifier NewContext ContextParams
     %% @src pkg/v3/modules/bazaar/bazaar.go Bazaar HyfaeModule
     %% @src pkg/v3/modules/post/post.go Post Provision Validate Operations Subscriptions
-    %% @src pkg/v3/modules/swarm/swarm.go Swarm Cleanup Provision
 ```
 
 `Context` is the whole dependency surface, concretely typed rather than a bag:
@@ -745,8 +733,8 @@ That is also why the media module is absent from these diagrams, which surprises
 people: `pkg/v3/modules/media` uses `pkg/v3/network` for exactly one function,
 `MediaFromEvent`. Its WebRTC path touches the connection manager from the
 outside — `startWebrtcTier` passes `Conn: netConn` into `relayleg.Deps`, and the
-leg calls `Subscribe` and `Fulfill` on it — and its Bitswap path touches no
-network type at all, because it hangs off the swarm module's host.
+leg calls `Subscribe` and `Fulfill` on it. The media module no longer uses a
+native Bitswap swarm.
 
 One remaining historical gap:
 
@@ -825,15 +813,12 @@ generated from the same registry.
 | retention | yes | - | yes | - | yes | - |
 | search | yes | yes | yes | - | - | - |
 | storage | yes | yes | yes | - | - | - |
-| swarm | yes | - | yes | - | yes | yes |
 | topic | yes | yes | yes | yes | - | - |
 | wiki | yes | yes | yes | yes | - | - |
 
-`retention` and `swarm` are the two shapes worth noticing: retention provisions
-and exposes operations but validates nothing (it has no dependency that could be
-missing — no signer, no publisher, no store requirement), and swarm runs a libp2p
-host it must close, which makes it the only `CleanerUpper` in the tree. Every
-module exposes operations; only `bazaar` does it with no `Provision` at all.
+`retention` is worth noticing: it provisions and exposes operations but validates
+nothing, having no signer, publisher, or store requirement. Every module exposes
+operations; only `bazaar` does it with no `Provision` at all.
 
 ## What these diagrams deliberately leave out
 

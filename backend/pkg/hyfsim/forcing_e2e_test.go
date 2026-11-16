@@ -3,7 +3,6 @@ package hyfsim_test
 import (
 	"context"
 	"encoding/json"
-	"strings"
 	"testing"
 	"time"
 
@@ -61,15 +60,11 @@ func TestForcePost_ReshapesStubbornComment(t *testing.T) {
 	}
 }
 
-// TestRateOnComment_CouplesRatingToLandedComment is the acceptance case
-// for the comment-rates-what-it-comments-on coupling: a scripted persona
-// comments on a real post carrying both scores — comment.create must
-// receive the request WITHOUT the rating fields, and a rating of the
-// root post with exactly those scores must land right after, marked in
-// the log as comment-coupled. This coupling is the sim's WoT bootstrap:
-// without it self vectors starve and ADR 0028 shares have nothing to
-// propagate.
-func TestRateOnComment_CouplesRatingToLandedComment(t *testing.T) {
+// TestRateOnComment_RatesBeforeCommentArrives verifies the shared comment
+// contract through the simulator: a social comment keeps its two compass
+// values and the backend stores that exact rating before signing. There is
+// no separate harness-generated rating after publication.
+func TestRateOnComment_RatesBeforeCommentArrives(t *testing.T) {
 	ctx := context.Background()
 	// MaxTurns is a GLOBAL budget and the sweep order is shuffled, so a
 	// 1-turn budget could be claimed by p2 (no script → idle) before p1
@@ -104,8 +99,8 @@ func TestRateOnComment_CouplesRatingToLandedComment(t *testing.T) {
 		t.Fatalf("seed post response %s: %v", resp, err)
 	}
 
-	// p1's single scripted turn: a comment carrying both scores. The
-	// driver strips the scores and owes the rating after the comment.
+	// p1's single scripted turn preserves both scores, just like the real
+	// microblog composer. The backend records this rating with the comment.
 	cfg.Personas[0].Script = []hyfsim.ScriptedAction{{Module: "comment", Op: "create",
 		Request: raw(`{"rootId":"` + created.Note.ID + `","content":"nice take","agreement":-0.6,"quality":0.8}`)}}
 
@@ -133,17 +128,15 @@ func TestRateOnComment_CouplesRatingToLandedComment(t *testing.T) {
 	if commentAct == nil || commentAct.Err != "" {
 		t.Fatalf("no clean comment act in the log (act=%+v)", commentAct)
 	}
-	if s := string(commentAct.Request); strings.Contains(s, "agreement") || strings.Contains(s, "quality") {
-		t.Fatalf("dispatched comment request carries rating fields: %s", s)
+	var dispatched map[string]any
+	if err := json.Unmarshal(commentAct.Request, &dispatched); err != nil {
+		t.Fatalf("decode forwarded comment: %v", err)
 	}
-	if rateAct == nil {
-		t.Fatal("no comment-coupled rating act landed")
+	if dispatched["rootId"] != created.Note.ID || dispatched["agreement"] != -0.6 || dispatched["quality"] != 0.8 {
+		t.Fatalf("comment did not retain its required evaluation: %+v", dispatched)
 	}
-	if rateAct.Err != "" {
-		t.Fatalf("coupled rating failed: %s", rateAct.Err)
-	}
-	if s := string(rateAct.Request); !strings.Contains(s, created.Note.ID) || !strings.Contains(s, "-0.6") || !strings.Contains(s, "0.8") {
-		t.Fatalf("coupled rating request = %s, want the root id and the stated scores", s)
+	if rateAct != nil {
+		t.Fatalf("simulator duplicated the backend-owned rating: %+v", rateAct)
 	}
 
 	// The rating row itself, read through p1's own store: the coupling

@@ -113,8 +113,12 @@ func TestSeededStoreReopensWithTrustFanIn(t *testing.T) {
 	if row["ownR"].(float64) <= 0 {
 		t.Fatalf("own positive evidence absent (ownR = %v) — demo rated art's post highly", row["ownR"])
 	}
-	if row["ownW"].(float64) != 0 {
-		t.Fatalf("positive rating manufactured negative evidence (ownW = %v)", row["ownW"])
+	// Art's required comment evaluation supplies 0.6 on a shared cultivation
+	// topic; the demo's existing 0.3 quality verdict disagrees. That one
+	// stated, contradictory prediction pair contributes W=1 under the topic.
+	// This is independent of the polarized low-quality-report count beside it.
+	if row["ownW"].(float64) != 1 {
+		t.Fatalf("contradictory alignment pair = W=%v, want one stated trial", row["ownW"])
 	}
 	peers := row["peers"].([]map[string]any)
 	// fay's 0.9 rating is the directional fan-in behind art. dee's former

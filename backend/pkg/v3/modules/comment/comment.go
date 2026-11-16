@@ -6,10 +6,12 @@
 // shape (E/K/P for the root, e/k/p for the immediate parent) rather than
 // inventing a new one.
 //
-// A comment is freeform at write time — no stance, source, or citation
-// field exists anywhere in this module, by design (ADR 0019: structure
-// lives in escalation, never forced on every casual reply). It becomes
-// ratable exactly like a post through the existing rating module with no
+// A comment's NIP-22 event carries freeform content, with no embedded stance
+// field. For social post/comment roots, creation first records an explicit
+// compass rating of the immediate parent through the same rating module used
+// elsewhere; Wiki revision/MR roots do not impose that requirement. The comment
+// then remains ratable itself, exactly like a post, by reusing the rating module
+// with no
 // changes to it at all: a comment inherits its root's tags, so
 // rating.rate(postID=<comment's own ID>) already works, since the rating
 // module only ever needs a network.Note's Author and Tags — it has no
@@ -75,7 +77,10 @@ const wikiKindMergeRequest = 8819
 type Comment struct {
 	identity identity.Signer
 	publish  messaging.Publisher
-	notes    repository.NoteRepository
+	// operation supplies the host's sibling resolution; each request replaces
+	// only its embedded parent context before invoking rating.rate.
+	operation module.Context
+	notes     repository.NoteRepository
 	// ratings backs each commenter's actual agreement at the parent
 	// they replied to, read fresh when a thread is listed. Nil is only
 	// a store-less test/degraded shape, where no vote is presented.
@@ -119,6 +124,7 @@ var (
 
 func (c *Comment) Provision(ctx module.Context) error {
 	c.publish = ctx.Publish
+	c.operation = ctx
 	c.notes = nil
 	c.wiki = nil
 	c.nodes = nil
@@ -177,7 +183,7 @@ type CreateRequest struct {
 	Content  string `json:"content"`
 	Quote    string `json:"quote"`
 	Prefix   string `json:"prefix"`
-	Suffix string `json:"suffix"`
+	Suffix   string `json:"suffix"`
 	// [Owner, 2026-11-15] a social root comment needs an explicit
 	// quality-and-agreement rating of its immediate parent. Nil is
 	// accepted only for the wiki-specific/MR discussion roots that
@@ -216,6 +222,11 @@ type ListResponse struct {
 	// Missing means no explicit vote, never "neutral". Values are -1..1;
 	// the UI supplies without/positive/negative labels afterward.
 	Agreements map[string]float64 `json:"agreements"`
+	// AgreementMeans maps an immediate parent's ID (including the root post)
+	// to the arithmetic mean of its direct replies' known explicit-agreement
+	// values. There is no entry when no known votes contribute; zero then
+	// remains an explicit neutral/cancelling mean, not a missing value.
+	AgreementMeans map[string]float64 `json:"agreementMeans"`
 	// Pending is the bounded local content wait, not peer completion or an
 	// exhaustion claim. QueryID is shared with the actual root-reference want
 	// and its readiness notification. AskIssued is false for a coalesced ask.
@@ -316,6 +327,16 @@ func (c *Comment) handleCreate(ctx context.Context, req CreateRequest) (CreateRe
 		parentKind, parentAuthor = parent.Kind, parent.Author.Node.Pubkey
 	}
 
+	// Social post and comment discussions carry an explicit stance at their
+	// immediate target. Wiki revision/MR discussions retain optional voting.
+	if root.Kind == 1 || root.Kind == Kind {
+		if req.Agreement == nil || req.Quality == nil {
+			return CreateResponse{}, fmt.Errorf("comment: agreement and quality are required for social comments")
+		}
+		if err := c.rateWrite(ctx, parentID, *req.Agreement, *req.Quality); err != nil {
+			return CreateResponse{}, fmt.Errorf("comment: save required compass rating: %w", err)
+		}
+	}
 	evt := nostr.Event{
 		PubKey:    c.self,
 		Kind:      Kind,
@@ -360,6 +381,32 @@ func (c *Comment) handleList(ctx context.Context, req ListRequest) (ListResponse
 	if err != nil {
 		return ListResponse{}, err
 	}
+	agreements := make(map[string]float64, len(comments))
+	agreementMeans := make(map[string]float64)
+	type parentTotal struct {
+		value float64
+		count int
+	}
+	totals := make(map[string]parentTotal)
+	for _, reply := range comments {
+		if reply.ReplyTo == nil || reply.ReplyTo.ID == "" {
+			continue
+		}
+		agreement, ok := c.ratingFor(ctx, reply.ReplyTo.ID, reply.Author.Node.Pubkey)
+		if !ok {
+			continue
+		}
+		agreements[reply.ID] = agreement
+		parent := reply.ReplyTo.ID
+		total := totals[parent]
+		total.value += agreement
+		total.count++
+		totals[parent] = total
+	}
+	for parentID, total := range totals {
+		agreementMeans[parentID] = total.value / float64(total.count)
+	}
+
 	// Kind-0 enrichment, the post module's own per-author memo idiom: one
 	// nodes.Get per distinct commenter, a missing row leaves the bare
 	// pubkey (never a failed thread). The frontend's npub fallback stands
@@ -409,7 +456,10 @@ func (c *Comment) handleList(ctx context.Context, req ListRequest) (ListResponse
 		}
 		ask.Pending = c.backfill.IsRepliesPending(req.RootID)
 	}
-	return ListResponse{Comments: comments, Pending: ask.Pending, QueryID: ask.QueryID, AskIssued: ask.Issued}, nil
+	return ListResponse{
+		Comments: comments, Agreements: agreements, AgreementMeans: agreementMeans,
+		Pending: ask.Pending, QueryID: ask.QueryID, AskIssued: ask.Issued,
+	}, nil
 }
 
 // Subscriptions ingests kind:1111 comments this node's engine sees — its

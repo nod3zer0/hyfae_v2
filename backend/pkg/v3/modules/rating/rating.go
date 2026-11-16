@@ -900,6 +900,7 @@ func (r *Rating) handleRate(ctx context.Context, req RateRequest) (RateResponse,
 		Agreement:    req.Agreement,
 		Quality:      req.Quality,
 		CreatedAt:    Now().Unix(),
+		Source:       "compass",
 	}
 
 	updated, err := func() (map[string]float64, error) {

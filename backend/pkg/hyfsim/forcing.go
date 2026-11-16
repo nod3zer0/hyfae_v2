@@ -234,62 +234,8 @@ func scalarToString(v any) string {
 	return fmt.Sprint(v)
 }
 
-// commentRating is the judgment a comment carries for the post it
-// comments under. In this sim a comment always rates what it comments
-// on (the 2026-10-19 directive): without this coupling the WoT starved
-// — the model rates almost never on its own, so self vectors stayed
-// empty and trust had nothing to propagate.
-type commentRating struct {
-	Agreement float64
-	Quality   float64
-	Stated    bool // at least one score actually came from the model
-}
-
-// extractCommentRating splits the rating fields off a comment.create
-// request: the scores are stripped (comment.create must never see them)
-// and returned for the harness to land as a rating of the root post
-// once the comment has arrived. Numeric strings are accepted as well as
-// numbers — this model class confuses field types in both directions —
-// and scores are clamped to the engine's ranges (agreement [-1,1],
-// quality [0,1]). A missing or unparseable score becomes a neutral
-// default (agreement 0, quality 0.5) with Stated=false, never a silent
-// zero dressed as an answer.
-func extractCommentRating(req json.RawMessage) (commentRating, json.RawMessage) {
-	out := commentRating{Quality: 0.5}
-	var m map[string]any
-	if err := json.Unmarshal(req, &m); err != nil {
-		return out, req
-	}
-	changed := false
-	if v, ok := m["agreement"]; ok {
-		delete(m, "agreement")
-		changed = true
-		if f, ok := ratingFloat(v); ok {
-			out.Agreement = clampFloat(f, -1, 1)
-			out.Stated = true
-		}
-	}
-	if v, ok := m["quality"]; ok {
-		delete(m, "quality")
-		changed = true
-		if f, ok := ratingFloat(v); ok {
-			out.Quality = clampFloat(f, 0, 1)
-			out.Stated = true
-		}
-	}
-	if !changed {
-		return out, req
-	}
-	b, err := json.Marshal(m)
-	if err != nil {
-		return out, req
-	}
-	return out, json.RawMessage(b)
-}
-
-// commentWithoutRating reports whether an action is a comment.create
-// carrying neither score — the shape the brain retries once for, because
-// a prompt reminder converts this lapse far better than a default does.
+// commentWithoutRating reports a comment missing either required score.
+// The brain retries once with explicit values rather than inventing a verdict.
 func commentWithoutRating(a ScriptedAction) bool {
 	if a.Module != "comment" || a.Op != "create" {
 		return false
@@ -300,26 +246,13 @@ func commentWithoutRating(a ScriptedAction) bool {
 	}
 	_, hasA := m["agreement"]
 	_, hasQ := m["quality"]
-	return !hasA && !hasQ
+	return !hasA || !hasQ
 }
 
 // ratingFloat reads a rating score from whatever the model wrote into
 // the field: a number, or a numeric string ("0.7", the mirror image of
 // the bool-in-string-field family coerceRequest repairs). A bool is not
 // a score and never becomes one.
-func ratingFloat(v any) (float64, bool) {
-	switch t := v.(type) {
-	case float64:
-		return t, true
-	case json.Number:
-		f, err := t.Float64()
-		return f, err == nil
-	case string:
-		f, err := strconv.ParseFloat(strings.TrimSpace(t), 64)
-		return f, err == nil
-	}
-	return 0, false
-}
 
 func clampFloat(v, lo, hi float64) float64 {
 	if v < lo {

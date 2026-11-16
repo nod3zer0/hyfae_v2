@@ -379,47 +379,6 @@ func TestDropRequestField(t *testing.T) {
 	}
 }
 
-func TestExtractCommentRating(t *testing.T) {
-	t.Run("splits stated scores and strips them", func(t *testing.T) {
-		cr, cleaned := extractCommentRating(json.RawMessage(
-			`{"rootId":"abc","content":"take","agreement":-0.6,"quality":0.8}`))
-		if !cr.Stated || cr.Agreement != -0.6 || cr.Quality != 0.8 {
-			t.Fatalf("rating = %+v, want stated -0.6/0.8", cr)
-		}
-		if want := `"rootId":"abc"`; !contains(string(cleaned), want) {
-			t.Fatalf("cleaned %s must keep the comment fields (%s)", cleaned, want)
-		}
-		if contains(string(cleaned), "agreement") || contains(string(cleaned), "quality") {
-			t.Fatalf("cleaned %s must not carry the rating fields", cleaned)
-		}
-	})
-	t.Run("accepts numeric strings and clamps", func(t *testing.T) {
-		cr, _ := extractCommentRating(json.RawMessage(
-			`{"content":"t","agreement":"2","quality":"-0.25"}`))
-		if !cr.Stated || cr.Agreement != 1 || cr.Quality != 0 {
-			t.Fatalf("rating = %+v, want clamped 1/0", cr)
-		}
-	})
-	t.Run("absent scores are neutral defaults", func(t *testing.T) {
-		cr, cleaned := extractCommentRating(json.RawMessage(`{"rootId":"abc","content":"t"}`))
-		if cr.Stated || cr.Agreement != 0 || cr.Quality != 0.5 {
-			t.Fatalf("rating = %+v, want unstated 0/0.5 defaults", cr)
-		}
-		if string(cleaned) != `{"rootId":"abc","content":"t"}` {
-			t.Fatalf("request without scores must pass through byte-identical, got %s", cleaned)
-		}
-	})
-	t.Run("unparseable scores fall back without vanishing", func(t *testing.T) {
-		cr, cleaned := extractCommentRating(json.RawMessage(`{"content":"t","quality":"great"}`))
-		if cr.Stated || cr.Quality != 0.5 {
-			t.Fatalf("rating = %+v, want unstated neutral quality", cr)
-		}
-		if contains(string(cleaned), "great") {
-			t.Fatal("the stripped request must not still carry the garbage field")
-		}
-	})
-}
-
 func TestCommentWithoutRating(t *testing.T) {
 	cases := []struct {
 		name string
@@ -431,7 +390,7 @@ func TestCommentWithoutRating(t *testing.T) {
 		{"both absent", ScriptedAction{Module: "comment", Op: "create",
 			Request: RawJSON(`{"rootId":"a","content":"t"}`)}, true},
 		{"one present", ScriptedAction{Module: "comment", Op: "create",
-			Request: RawJSON(`{"rootId":"a","content":"t","quality":0.5}`)}, false},
+			Request: RawJSON(`{"rootId":"a","content":"t","quality":0.5}`)}, true},
 		{"not a comment", ScriptedAction{Module: "post", Op: "create",
 			Request: RawJSON(`{"content":"t"}`)}, false},
 	}
@@ -602,18 +561,18 @@ func TestResolveForkFieldsAliases(t *testing.T) {
 func TestResolveEndorseVerdict(t *testing.T) {
 	// The shapes of the 2026-10-21 run: bools, "true", "valid".
 	for in, want := range map[string]string{
-		`{"revisionId":"r1","verdict":true}`:            `{"revisionId":"r1","verdict":"endorse"}`,
-		`{"revisionId":"r1","verdict":false}`:           `{"revisionId":"r1","verdict":"debunk"}`,
-		`{"revisionId":"r1","verdict":"true"}`:          `{"revisionId":"r1","verdict":"endorse"}`,
-		`{"revisionId":"r1","verdict":"valid"}`:         `{"revisionId":"r1","verdict":"endorse"}`,
-		`{"revisionId":"r1","verdict":" Supports "}`:    `{"revisionId":"r1","verdict":"endorse"}`,
-		`{"revisionId":"r1","verdict":"dispute"}`:      `{"revisionId":"r1","verdict":"debunk"}`,
-		`{"revisionId":"r1","verdict":"incorrect"}`:     `{"revisionId":"r1","verdict":"debunk"}`,
-		`{"revisionId":"r1","verdict":"endorse"}`:       `{"revisionId":"r1","verdict":"endorse"}`,
-		`{"revisionId":"r1","verdict":"debunk"}`:        `{"revisionId":"r1","verdict":"debunk"}`,
-		`{"revisionId":"r1","verdict":"banana"}`:       `{"revisionId":"r1","verdict":"banana"}`,
-		`{"revisionId":"r1","verdict":null}`:            `{"revisionId":"r1","verdict":null}`,
-		`{"revisionId":"r1"}`:                           `{"revisionId":"r1"}`,
+		`{"revisionId":"r1","verdict":true}`:         `{"revisionId":"r1","verdict":"endorse"}`,
+		`{"revisionId":"r1","verdict":false}`:        `{"revisionId":"r1","verdict":"debunk"}`,
+		`{"revisionId":"r1","verdict":"true"}`:       `{"revisionId":"r1","verdict":"endorse"}`,
+		`{"revisionId":"r1","verdict":"valid"}`:      `{"revisionId":"r1","verdict":"endorse"}`,
+		`{"revisionId":"r1","verdict":" Supports "}`: `{"revisionId":"r1","verdict":"endorse"}`,
+		`{"revisionId":"r1","verdict":"dispute"}`:    `{"revisionId":"r1","verdict":"debunk"}`,
+		`{"revisionId":"r1","verdict":"incorrect"}`:  `{"revisionId":"r1","verdict":"debunk"}`,
+		`{"revisionId":"r1","verdict":"endorse"}`:    `{"revisionId":"r1","verdict":"endorse"}`,
+		`{"revisionId":"r1","verdict":"debunk"}`:     `{"revisionId":"r1","verdict":"debunk"}`,
+		`{"revisionId":"r1","verdict":"banana"}`:     `{"revisionId":"r1","verdict":"banana"}`,
+		`{"revisionId":"r1","verdict":null}`:         `{"revisionId":"r1","verdict":null}`,
+		`{"revisionId":"r1"}`:                        `{"revisionId":"r1"}`,
 	} {
 		if out := string(resolveEndorseVerdict("wiki", "endorse", json.RawMessage(in))); out != want {
 			t.Errorf("resolveEndorseVerdict(%s) = %s, want %s", in, out, want)
@@ -786,7 +745,7 @@ func TestCoerceRequestModerationVoteNamespace(t *testing.T) {
 func TestEndorseSynonymUnsupported(t *testing.T) {
 	for in, want := range map[string]string{
 		`{"revisionId":"r1","verdict":"unsupported"}`: `{"revisionId":"r1","verdict":"debunk"}`,
-		`{"revisionId":"r1","verdict":"supported"}`:  `{"revisionId":"r1","verdict":"endorse"}`,
+		`{"revisionId":"r1","verdict":"supported"}`:   `{"revisionId":"r1","verdict":"endorse"}`,
 	} {
 		if out := string(resolveEndorseVerdict("wiki", "endorse", json.RawMessage(in))); out != want {
 			t.Errorf("resolveEndorseVerdict(%s) = %s, want %s", in, out, want)

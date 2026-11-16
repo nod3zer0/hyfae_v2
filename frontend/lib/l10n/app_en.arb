@@ -3078,6 +3078,27 @@
   "@threadAskingNetwork": {
     "description": "Loading state shown after tapping threadAskNetwork, while the on-demand RequestReplies ask is still outstanding (ticket 21)."
   },
+  "commentAgreementPositive": "agrees with parent",
+  "@commentAgreementPositive": {
+    "description": "An explicit positive compass agreement by this commenter with the comment's immediate parent."
+  },
+  "commentAgreementNegative": "disagrees with parent",
+  "@commentAgreementNegative": {
+    "description": "An explicit negative compass agreement by this commenter with the comment's immediate parent."
+  },
+  "commentAgreementNeutral": "neutral about parent",
+  "@commentAgreementNeutral": {
+    "description": "An explicit zero compass agreement by this commenter. Lack of a known vote is shown as no label instead."
+  },
+  "commentReplyAgreementMean": "mean reply agreement: {value}",
+  "@commentReplyAgreementMean": {
+    "description": "Arithmetic mean of agreement given by direct replies with a known explicit vote; no label appears when no such votes are known.",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
   "threadRateThisPost": "Rate this post",
   "@threadRateThisPost": {
     "description": "Label above the intent compass in the thread screen's reply bar."

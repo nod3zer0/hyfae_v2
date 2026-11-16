@@ -47,6 +47,8 @@ _None._
 | `quote` | `string` |
 | `prefix` | `string` |
 | `suffix` | `string` |
+| `agreement` | `float64` |
+| `quality` | `float64` |
 
 **Response**
 
@@ -69,6 +71,8 @@ _None._
 | Field | Type |
 |---|---|
 | `comments` | `[]network.Note` |
+| `agreements` | `map[string]float64` |
+| `agreementMeans` | `map[string]float64` |
 | `pending` | `bool` |
 | `queryId` | `string` |
 | `askIssued` | `bool` |
@@ -2194,158 +2198,6 @@ _None._
 |---|---|
 | `AttributionRows` | `storage.AttributionRows` |
 | `tags` | `[]storage.TagUsage` |
-
-## swarm
-
-### swarm.config.get
-
-**Request**
-
-_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
-
-**Response**
-
-_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
-
-### swarm.config.set
-
-**Request**
-
-_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
-
-**Response**
-
-_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
-
-### swarm.media.cached
-
-**Request**
-
-_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
-
-**Response**
-
-_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
-
-### swarm.peers.addrs
-
-**Request**
-
-_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
-
-**Response**
-
-_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
-
-### swarm.peers.connect
-
-**Request**
-
-_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
-
-**Response**
-
-_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
-
-### swarm.peers.list
-
-**Request**
-
-_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
-
-**Response**
-
-_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
-
-### swarm.routes.list
-
-**Request**
-
-_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
-
-**Response**
-
-_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
-
-### swarm.routes.stats
-
-**Request**
-
-_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
-
-**Response**
-
-_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
-
-### swarm.seeders.find
-
-**Request**
-
-_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
-
-**Response**
-
-_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
-
-### swarm.start
-
-**Request**
-
-_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
-
-**Response**
-
-_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
-
-### swarm.stats.community
-
-**Request**
-
-_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
-
-**Response**
-
-_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
-
-### swarm.stats.local
-
-**Request**
-
-_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
-
-**Response**
-
-_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
-
-### swarm.status
-
-**Request**
-
-_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
-
-**Response**
-
-_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
-
-### swarm.stop
-
-**Request**
-
-_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
-
-**Response**
-
-_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
-
-### swarm.ygg.status
-
-**Request**
-
-_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
-
-**Response**
-
-_Unknown — this operation was not built via module.Op, so no request/response type exists to document (e.g. it forwards to a pre-existing service's own untyped dispatch)._
 
 ## topic
 

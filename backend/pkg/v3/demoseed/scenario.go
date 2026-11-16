@@ -321,13 +321,15 @@ func scenario() []Batch {
 					"tags":    []any{"cultivation", "substrate"},
 				}},
 				{Who: "cay", Module: "comment", Op: "create", Request: map[string]any{
-					"rootId":  "@by:art",
+					"rootId":    "@by:art",
+					"agreement": 0.3, "quality": 0.5,
 					"content": "Heat is not mythology, but I run mine cold and it works too. Keep notes either way.",
 				}},
 				// post.commented fires to the root's author on ingest:
 				// dee comments demo's P0.
 				{Who: "dee", Module: "comment", Op: "create", Request: map[string]any{
-					"rootId":  "@by:demo",
+					"rootId":    "@by:demo",
+					"agreement": 0.0, "quality": 0.5,
 					"content": "Coffee grounds run dense - how deep is your substrate layer?",
 				}},
 				// post.mentioned fires on INGEST of a shelf-mention
@@ -425,11 +427,13 @@ func scenario() []Batch {
 				// ROOT author (fay, dee) - neither notification touches
 				// the demo store, so the notifications pin stands.
 				{Who: "art", Module: "comment", Op: "create", Request: map[string]any{
-					"rootId":  "@by:fay#1",
+					"rootId":    "@by:fay#1",
+					"agreement": 0.6, "quality": 0.5,
 					"content": "Whole batches fail quietly at my place too - the second kit usually redeems the tek. Watch the moisture on the grounds block.",
 				}},
 				{Who: "fay", Module: "comment", Op: "create", Request: map[string]any{
-					"rootId":  "@by:dee#2",
+					"rootId":    "@by:dee#2",
+					"agreement": 0.5, "quality": 0.5,
 					"content": "Juniper in the brine is inspired - how cold is your cellar holding? Mine drifts warm and the jars over-fizz.",
 				}},
 
@@ -690,61 +694,61 @@ func socialAndCollaborativeActs() []Act {
 		// belong to demo, keeping the original seven-notification narrative
 		// independent from the extra social activity.
 		{Who: "jo", Module: "comment", Op: "create", Request: map[string]any{
-			"rootId": "@by:hal#0", "content": "Quiet brakes make even a soggy ride feel like an upgrade. Did you adjust them yourself?",
+			"rootId": "@by:hal#0", "agreement": 0.5, "quality": 0.5, "content": "Quiet brakes make even a soggy ride feel like an upgrade. Did you adjust them yourself?",
 		}},
 		{Who: "ivy", Module: "comment", Op: "create", Request: map[string]any{
-			"rootId": "@by:hal#0", "content": "The underpass has rescued my commute more than once this week.",
+			"rootId": "@by:hal#0", "agreement": 0.5, "quality": 0.5, "content": "The underpass has rescued my commute more than once this week.",
 		}},
 		{Who: "kit", Module: "comment", Op: "create", Request: map[string]any{
-			"rootId": "@by:hal#1", "content": "Flat sourdough still makes the best toast. What hydration did you use?",
+			"rootId": "@by:hal#1", "agreement": 0.5, "quality": 0.5, "content": "Flat sourdough still makes the best toast. What hydration did you use?",
 		}},
 		{Who: "liv", Module: "comment", Op: "create", Request: map[string]any{
-			"rootId": "@by:hal#2", "content": "A lightweight distro is such a good way to keep an old laptop useful. Which window manager did you pick?",
+			"rootId": "@by:hal#2", "agreement": 0.5, "quality": 0.5, "content": "A lightweight distro is such a good way to keep an old laptop useful. Which window manager did you pick?",
 		}},
 		{Who: "noa", Module: "comment", Op: "create", Request: map[string]any{
-			"rootId": "@by:ivy#1", "content": "Miso has correctly identified the two softest places in the flat. How is the basil recovering?",
+			"rootId": "@by:ivy#1", "agreement": 0.5, "quality": 0.5, "content": "Miso has correctly identified the two softest places in the flat. How is the basil recovering?",
 		}},
 		{Who: "ren", Module: "comment", Op: "create", Request: map[string]any{
-			"rootId": "@by:ivy#2", "content": "The dives that work are worth every complaint from your legs the next morning.",
+			"rootId": "@by:ivy#2", "agreement": 0.5, "quality": 0.5, "content": "The dives that work are worth every complaint from your legs the next morning.",
 		}},
 		{Who: demoName, Module: "comment", Op: "create", Request: map[string]any{
-			"rootId": "@by:jo#0", "content": "That feeling when a difficult bridge finally lands is the best part of playing together.",
+			"rootId": "@by:jo#0", "agreement": 0.5, "quality": 0.5, "content": "That feeling when a difficult bridge finally lands is the best part of playing together.",
 		}},
 		{Who: "art", Module: "comment", Op: "create", Request: map[string]any{
-			"rootId": "@by:jo#2", "content": "An immaculate B side is such a good find. Which record was it?",
+			"rootId": "@by:jo#2", "agreement": 0.5, "quality": 0.5, "content": "An immaculate B side is such a good find. Which record was it?",
 		}},
 		{Who: "bee", Module: "comment", Op: "create", Request: map[string]any{
-			"rootId": "@by:kit#0", "content": "Biscuit and my branch-collecting dog need a very muddy play date.",
+			"rootId": "@by:kit#0", "agreement": 0.5, "quality": 0.5, "content": "Biscuit and my branch-collecting dog need a very muddy play date.",
 		}},
 		{Who: "cay", Module: "comment", Op: "create", Request: map[string]any{
-			"rootId": "@by:kit#1", "content": "Visible amateur stitches are proof of repair. Mine never look tidy either.",
+			"rootId": "@by:kit#1", "agreement": 0.5, "quality": 0.5, "content": "Visible amateur stitches are proof of repair. Mine never look tidy either.",
 		}},
 		{Who: "dee", Module: "comment", Op: "create", Request: map[string]any{
-			"rootId": "@by:liv#0", "content": "Mystery blobs make the useful bowls feel even more victorious. Any glaze photos?",
+			"rootId": "@by:liv#0", "agreement": 0.5, "quality": 0.5, "content": "Mystery blobs make the useful bowls feel even more victorious. Any glaze photos?",
 		}},
 		{Who: "elm", Module: "comment", Op: "create", Request: map[string]any{
-			"rootId": "@by:liv#3", "content": "Late dahlias are worth rearranging a whole flat for.",
+			"rootId": "@by:liv#3", "agreement": 0.5, "quality": 0.5, "content": "Late dahlias are worth rearranging a whole flat for.",
 		}},
 		{Who: "fay", Module: "comment", Op: "create", Request: map[string]any{
-			"rootId": "@by:noa#1", "content": "Roadside peaches and a tailwind sounds like the ideal ride home.",
+			"rootId": "@by:noa#1", "agreement": 0.5, "quality": 0.5, "content": "Roadside peaches and a tailwind sounds like the ideal ride home.",
 		}},
 		{Who: "hal", Module: "comment", Op: "create", Request: map[string]any{
-			"rootId": "@by:noa#2", "content": "Dumpling geometry is always defeated by dinner. The shape matters much less than the filling.",
+			"rootId": "@by:noa#2", "agreement": 0.5, "quality": 0.5, "content": "Dumpling geometry is always defeated by dinner. The shape matters much less than the filling.",
 		}},
 		{Who: "ivy", Module: "comment", Op: "create", Request: map[string]any{
-			"rootId": "@by:ren#0", "content": "A quiet deploy is definitely something to celebrate. What did the review catch?",
+			"rootId": "@by:ren#0", "agreement": 0.5, "quality": 0.5, "content": "A quiet deploy is definitely something to celebrate. What did the review catch?",
 		}},
 		{Who: "jo", Module: "comment", Op: "create", Request: map[string]any{
-			"rootId": "@by:ren#2", "content": "The sacrificial first pancake is a rule I have never managed to escape either.",
+			"rootId": "@by:ren#2", "agreement": 0.5, "quality": 0.5, "content": "The sacrificial first pancake is a rule I have never managed to escape either.",
 		}},
 		{Who: "kit", Module: "comment", Op: "create", Request: map[string]any{
-			"rootId": "@by:art#2", "content": "Warm rolls and a bike ride are a very persuasive reason to run errands early.",
+			"rootId": "@by:art#2", "agreement": 0.5, "quality": 0.5, "content": "Warm rolls and a bike ride are a very persuasive reason to run errands early.",
 		}},
 		{Who: "liv", Module: "comment", Op: "create", Request: map[string]any{
-			"rootId": "@by:elm#1", "content": "An audience staying to argue about the ending is half the reason to see an old film in a cinema.",
+			"rootId": "@by:elm#1", "agreement": 0.5, "quality": 0.5, "content": "An audience staying to argue about the ending is half the reason to see an old film in a cinema.",
 		}},
 		{Who: "noa", Module: "comment", Op: "create", Request: map[string]any{
-			"rootId": "@by:fay#2", "content": "Direct phone-to-phone transfer is perfect for a crowded festival with no signal.",
+			"rootId": "@by:fay#2", "agreement": 0.5, "quality": 0.5, "content": "Direct phone-to-phone transfer is perfect for a crowded festival with no signal.",
 		}},
 
 		// Reposts surface eight more ordinary cards; none targets a demo

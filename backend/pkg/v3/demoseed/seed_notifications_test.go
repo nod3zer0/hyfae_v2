@@ -15,21 +15,22 @@ func TestSeededNotificationsSpanTypes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list notifications: %v", err)
 	}
-	if len(nots) != 16 {
-		t.Fatalf("notifications = %d, want the original 7 plus 9 collaborative-wiki events", len(nots))
+	if len(nots) != 17 {
+		t.Fatalf("notifications = %d, want the prior 16 plus the required rating behind dee's comment", len(nots))
 	}
 	types := map[string]int{}
 	for _, n := range nots {
 		types[n.Type]++
 	}
-	// Exact type ledger: the original DM, mention, three ratings, first
-	// comment and wiki revision remain; four proposals target demo's coffee
+	// Exact type ledger: the original DM and mention remain. Three previous
+	// ratings are joined by the required rating behind dee's comment; the
+	// comment and wiki revision are unchanged. Four proposals target demo's coffee
 	// article, four contributors discuss its immutable revisions, and bee's
 	// third mainline revision produces one more saved-article notification.
 	want := map[string]int{
 		"dm.message.received":    1,
 		"post.mentioned":         1,
-		"post.rated":             3,
+		"post.rated":             4,
 		"post.commented":         5,
 		"wiki.revised":           2,
 		"merge.request.received": 4,

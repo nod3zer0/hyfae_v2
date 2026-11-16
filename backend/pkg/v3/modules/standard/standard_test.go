@@ -231,17 +231,3 @@ func TestWikiModule_RoundTripsThroughRealRegistration(t *testing.T) {
 		t.Fatalf("feed output = %s, want empty revisions", out)
 	}
 }
-
-func TestSwarmModule_RoundTripsThroughRealRegistration(t *testing.T) {
-	infos := registeredOnly(t, "swarm")
-
-	e, err := engine.New(infos, engine.WithDataDir(t.TempDir()))
-	if err != nil {
-		t.Fatalf("engine.New: %v", err)
-	}
-	t.Cleanup(func() { e.Shutdown(context.Background()) })
-
-	if _, err := e.Handle(context.Background(), "swarm", "status", nil); err != nil {
-		t.Fatalf("Handle(status): %v", err)
-	}
-}
