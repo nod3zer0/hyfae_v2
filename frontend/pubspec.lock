@@ -145,6 +145,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.3.3"
+  fast_language_detector:
+    dependency: "direct main"
+    description:
+      name: fast_language_detector
+      sha256: "5beb11d860028e06d5cbd95c2805ec2c59533e2a4a77bfa3fdce13a305e14ca2"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.0.0"
   ffi:
     dependency: "direct main"
     description:

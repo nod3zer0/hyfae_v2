@@ -1,3 +1,5 @@
+import 'package:fast_language_detector/fast_language_detector.dart';
+
 import '../../shared/models/post.dart';
 
 /// Whether the post's feed row itself says it belongs to a
@@ -15,9 +17,34 @@ bool hasEditionRoot(Post post) {
 /// absent and the empty spellings. Every consumer that branches on
 /// "did the author say" goes through this one helper rather than
 /// re-paying the null-or-empty dance at each call site.
-bool isLangUnspecified(Post post) =>
-    post.lang == null || post.lang!.isEmpty;
+bool isLangUnspecified(Post post) => post.lang == null || post.lang!.isEmpty;
 
+/// Minimum detector confidence accepted for an undeclared post. The
+/// package's own "reliable" flag cuts at a nominal 0.50 but a real top
+/// candidate can land just under it (the Czech fixture scores 0.495),
+/// so this uses a slightly lower explicit floor: above it, a wrong
+/// family is unlikely; below it, the row stays unknown.
+const double _minDetectionScore = 0.45;
+
+/// The post's language as the reader should see it: the author's
+/// declared NIP-32 label when one exists, otherwise an on-device
+/// detection over the post content.
+///
+/// Detection is deliberately conservative. The author's label stays
+/// authoritative — a detection never overrides it — and a short or
+/// ambiguous body (numbers, emoji, "ok") stays null rather than
+/// guessing: null is "unknown", not a claim. The reader-visible chip
+/// and the understood-language filter both share this one answer.
+String? effectivePostLanguage(Post post) {
+  if (!isLangUnspecified(post)) {
+    return post.lang;
+  }
+  final DetectionResult? detected = LanguageDetector.detect(post.content);
+  if (detected == null || detected.score < _minDetectionScore) {
+    return null;
+  }
+  return detected.code.toLowerCase();
+}
 
 /// Picks the edition a card should render out of a language-edition
 /// group (i18n ticket 06, spec decision 9 — the grouping layer's one
@@ -43,10 +70,7 @@ bool isLangUnspecified(Post post) =>
 /// file. A member with no declared lang never satisfies the locale
 /// rungs — an unspecified label is "the author didn't say", not a
 /// wildcard match.
-Post pickDisplayEdition(
-  List<Post> group, {
-  required String viewerLocaleTag,
-}) {
+Post pickDisplayEdition(List<Post> group, {required String viewerLocaleTag}) {
   assert(group.isNotEmpty, 'pickDisplayEdition: empty group');
   // Exact hit first, so 'cs' vs 'cs-CZ' both work but a full match wins
   // over a subtag match when both exist. Newst-wins within the rung
@@ -99,6 +123,10 @@ Post pickDisplayEdition(
 /// spec's own warning against the feature, honoured by making it
 /// consent-shaped).
 ///
+/// Automatic recognition does NOT feed this filter: a detection is
+/// the renderer's best guess, never the author's claim, and using it
+/// to hide content would turn a guess into a moderation decision.
+/// The chip shows the recognition; the filter stays declared-only.
 /// The judgement is deliberately per-post over the flat page, run
 /// BEFORE groupEditions: a group the reader understands no member of
 /// loses every member (no card), and a mixed group keeps its
@@ -108,15 +136,16 @@ Post pickDisplayEdition(
 /// scan, and a member that arrives alone (the group not yet held)
 /// judges exactly as it will once its siblings land.
 List<Post> filterByUnderstoodLanguages(
-    List<Post> posts, List<String> understood) {
+  List<Post> posts,
+  List<String> understood,
+) {
   if (understood.isEmpty) return posts;
   final Set<String> wanted = <String>{
     for (final String l in understood) l.toLowerCase().split('-').first,
   };
   return posts.where((Post post) {
     if (isLangUnspecified(post)) return true;
-    final String primary =
-        post.lang!.toLowerCase().split('-').first;
+    final String primary = post.lang!.toLowerCase().split('-').first;
     return wanted.contains(primary);
   }).toList();
 }

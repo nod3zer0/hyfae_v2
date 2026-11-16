@@ -513,17 +513,18 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                           style: HyfaeText.caption,
                           compact: true,
                         ),
-                        // The declared-language chip (i18n ticket 03):
-                        // an author-asserted NIP-32 label, uppercase
-                        // two-letter form. Absent when unspecified —
-                        // never shown as a silent default, because an
-                        // absent label means "the author didn't say",
-                        // not English.
-                        if (display.lang != null &&
-                            display.lang!.isNotEmpty) ...<Widget>[
-                          const SizedBox(width: 6),
-                          Tooltip(
-                            message: l10n.postLanguageSemantics(display.lang!),
+                        // language chip (i18n ticket 03 + automatic recognition):
+                        // the author's declared NIP-32 label when one exists; else the
+                        // on-device detection. Uppercase two-letter form. Absent stays
+                        // absent — no silent default, because no label and no confident
+                        // detection means "unknown", not English.
+                        if (effectivePostLanguage(display) case final String language)
+                          ...<Widget>[
+                            const SizedBox(width: 6),
+                            Tooltip(
+                              message: isLangUnspecified(display)
+                                  ? l10n.postLanguageDetectedSemantics(language)
+                                  : l10n.postLanguageSemantics(language),
                             child: Container(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 4,
@@ -538,7 +539,7 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                                 ),
                               ),
                               child: Text(
-                                display.lang!.toUpperCase(),
+                                language.toUpperCase(),
                                 // Three defects stacked in one style, and
                                 // the artifact showed all three: `fontSize:
                                 // 8` (under the app's own 11px floor, the

@@ -70,6 +70,11 @@ dependencies:
   # practice even though pub has no way to say so in this file.
   flutter_secure_storage: ^10.3.4
 
+  # Post language recognition for rows that arrive without a NIP-32 lang
+  # label (author never asserted one): pure Dart, no native deps, so it
+  # stays available on every app target.
+  fast_language_detector: ^1.0.0
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

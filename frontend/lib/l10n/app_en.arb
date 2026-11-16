@@ -2388,9 +2388,17 @@
       }
     }
   },
-  "profileRestOfTags": "rest of tags",
+  "profileRestOfTags": "rest tags",
   "@profileRestOfTags": {
     "description": "Header above the smaller pile of lower-ranked expertise tags."
+  },
+  "profileRadarTopTags": "{shown, plural, =1{1 of {total} tags charted; the cloud below lists all} other{{shown} of {total} tags charted; the cloud below lists all}}",
+  "@profileRadarTopTags": {
+    "description": "Caption under the profile trust radar when it draws only the top-rated tag spokes: the polygon is a readable slice, the cloud carries every tag.",
+    "placeholders": {
+      "shown": {"type": "int"},
+      "total": {"type": "int"}
+    }
   },
   "profileEditorTitle": "Edit Profile",
   "@profileEditorTitle": {
@@ -4346,6 +4354,15 @@
   "postLanguageSemantics": "Written in {language}",
   "@postLanguageSemantics": {
     "description": "Screen-reader label for the language chip on a post card.",
+    "placeholders": {
+      "language": {
+        "type": "String"
+      }
+    }
+  },
+  "postLanguageDetectedSemantics": "Detected language: {language}",
+  "@postLanguageDetectedSemantics": {
+    "description": "Screen-reader label for a post card's language chip when the language was recognized from the post content rather than declared by the author.",
     "placeholders": {
       "language": {
         "type": "String"

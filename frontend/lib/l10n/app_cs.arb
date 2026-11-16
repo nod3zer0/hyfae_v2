@@ -667,6 +667,14 @@
   "profileTagChipSemantics": "#{tag}: {score} z 5, ohodnotil jsi {count, plural, one{{count} příspěvek} few{{count} příspěvky} many{{count} příspěvku} other{{count} příspěvků}}",
   "profileTagChipCount": "{count, plural, one{{count} hodnocení} few{{count} hodnocení} many{{count} hodnocení} other{{count} hodnocení}}",
   "profileRestOfTags": "ostatní štítky",
+  "profileRadarTopTags": "{shown, plural, one{1 z {total} štítků v grafu; oblak níže vypisuje všechny} few{{shown} z {total} štítků v grafu; oblak níže vypisuje všechny} many{{shown} z {total} štítků v grafu; oblak níže vypisuje všechny} other{{shown} z {total} štítků v grafu; oblak níže vypisuje všechny}}",
+  "@profileRadarTopTags": {
+    "description": "Caption under the profile trust radar when it draws only the top-rated tag spokes: the polygon is a readable slice, the cloud carries every tag.",
+    "placeholders": {
+      "shown": {"type": "int"},
+      "total": {"type": "int"}
+    }
+  },
   "profileEditorTitle": "Upravit profil",
   "profileEditorNicknameLabel": "Přezdívka",
   "profileEditorNicknameHint": "Jméno, které uvidí ostatní uživatelé",
@@ -1050,6 +1058,15 @@
   "postLanguageSemantics": "Napsáno v jazyce {language}",
   "@postLanguageSemantics": {
     "description": "Screen-reader label for the language chip on a post card.",
+    "placeholders": {
+      "language": {
+        "type": "String"
+      }
+    }
+  },
+  "postLanguageDetectedSemantics": "Rozpoznaný jazyk: {language}",
+  "@postLanguageDetectedSemantics": {
+    "description": "Screen-reader label for a post card's language chip when the language was recognized from the post content rather than declared by the author.",
     "placeholders": {
       "language": {
         "type": "String"
