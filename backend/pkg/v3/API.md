@@ -1203,6 +1203,7 @@ _None._
 | `avatarUrl` | `string` |
 | `avatarCid` | `string` |
 | `avatarSha256` | `string` |
+| `capabilities` | `[]string` |
 
 ### profile.set
 
@@ -1613,6 +1614,7 @@ _None._
 | `self` | `relay.MapSelf` |
 | `relays` | `[]relay.MapRelay` |
 | `tags` | `[]relay.MapTag` |
+| `peers` | `[]relay.MapPeer` |
 
 ### relay.remove
 

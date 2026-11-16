@@ -21,6 +21,7 @@ import '../wot_history/wot_history_screen.dart';
 import '../../src/core/identity/identity_provider.dart';
 import '../../shared/engine_provider.dart';
 import '../dm/dm_chat_screen.dart';
+import 'hyfae_node_marker.dart';
 import 'identity_state_section.dart';
 import 'network_map_screen.dart';
 import 'network_provider.dart';
@@ -546,6 +547,10 @@ class _PostsTab extends ConsumerWidget {
           // key that action uses, and a warning under the button it concerns
           // is decoration.
           if (viewingOther) IdentityStateSection(authorPubkey: authorPubkey!),
+          // Network-pooling ticket 10: the hyfae-node line — a published
+          // capabilities document marks the profile's pubkey as a hyfae
+          // node and names what it speaks.
+          if (viewingOther) HyfaeNodeMarker(authorPubkey: authorPubkey!),
 
           // Follow/unfollow directly on the viewed author's profile
           // (user report): the npub-paste modal stays for following

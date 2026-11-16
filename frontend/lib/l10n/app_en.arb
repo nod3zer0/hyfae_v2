@@ -5688,6 +5688,10 @@
   "@accountBadNpub": {
     "description": "Local refusal when the claim field does not decode. Points at where a correct npub is read from rather than describing the format."
   },
+"profileHyfaeNode": "hyfae node",
+  "@profileHyfaeNode": {
+    "description": "The profile hyfae-node line: names that this pubkey is a hyfae node, per its published capabilities document."
+  },
   "profileCompromisedTitle": "This account says its key was copied",
   "@profileCompromisedTitle": {
     "description": "The quarantine banner on a flagged profile (key-custody ticket 05). Subject of the verb is 'this account', because the alarm is self-signed: nobody else's opinion about a key sets this."

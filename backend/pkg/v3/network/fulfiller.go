@@ -188,6 +188,11 @@ type Fulfiller struct {
 	// active counts request handlers currently running, bounding concurrency to
 	// MaxHandlers so a request flood cannot exhaust goroutines before trust checks.
 	active int
+	// reconciliations are the responder's per-handle reconciliation
+	// sessions (network-pooling ticket 09), LRU-bounded by
+	// serverReconciliationMax: the sealed author set materialized once
+	// per session and the library instance bound to it.
+	reconciliations map[string]*serverReconciliation
 
 	tick <-chan time.Time
 	done chan struct{}

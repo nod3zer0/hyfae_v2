@@ -172,9 +172,9 @@ func TestWatermarkPublish_SecondPublishReplaces(t *testing.T) {
 
 // watermarkCheckRequest is the follower-side op's input shape.
 type watermarkCheckRequest struct {
-	Author  string `json:"author"`
-	Week    string `json:"week"`
-	Counts  map[string]int `json:"counts"`
+	Author string         `json:"author"`
+	Week   string         `json:"week"`
+	Counts map[string]int `json:"counts"`
 }
 
 // TestWatermarkCheck_NoGapWhenCountsMatch proves the follower side's
@@ -204,7 +204,7 @@ func TestWatermarkCheck_NoGapWhenCountsMatch(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(resp, &out))
 	assert.False(t, out.Gap, "holding everything means no gap")
-	assert.Empty(t, we.pub.notes, "no gap means no gap-fill broadcast")
+	assert.Empty(t, wantNotes(we.pub), "no gap means no gap-fill broadcast")
 }
 
 // TestWatermarkCheck_GapFillsViaWantlist proves the follower side's
@@ -239,8 +239,8 @@ func TestWatermarkCheck_GapFillsViaWantlist(t *testing.T) {
 
 	// The gap-fill wantlist went out through the queue: an author-range
 	// want, Since = the week's Monday.
-	assert.Eventually(t, func() bool { return we.pub.count() > 0 }, 2*time.Second, 10*time.Millisecond)
-	sent, _ := we.pub.latest()
+	assert.Eventually(t, func() bool { return len(wantNotes(we.pub)) > 0 }, 2*time.Second, 10*time.Millisecond)
+	sent := wantNotes(we.pub)[len(wantNotes(we.pub))-1]
 	require.Equal(t, network.KindWantList, sent.Kind)
 	w, ok := network.ParseWantList(sent)
 	require.True(t, ok)
@@ -273,7 +273,7 @@ func TestWatermarkCheck_IgnoresOldWeek(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(resp, &out))
 	assert.False(t, out.Gap, "a stale week is history's business, not this week's detection")
-	assert.Empty(t, we.pub.notes)
+	assert.Empty(t, wantNotes(we.pub))
 }
 
 func mustJSON(v any) json.RawMessage {
@@ -326,8 +326,8 @@ func TestWatermarkSubscription_RunsCheckOnIngest(t *testing.T) {
 	// The module's subscription ingest runs the check: the gap-fill
 	// wantlist must eventually go out.
 	deliverWatermark(t, we.e, &evt)
-	assert.Eventually(t, func() bool { return we.pub.count() > 0 }, 2*time.Second, 10*time.Millisecond)
-	sent, _ := we.pub.latest()
+	assert.Eventually(t, func() bool { return len(wantNotes(we.pub)) > 0 }, 2*time.Second, 10*time.Millisecond)
+	sent := wantNotes(we.pub)[len(wantNotes(we.pub))-1]
 	require.Equal(t, network.KindWantList, sent.Kind)
 	w, ok := network.ParseWantList(sent)
 	require.True(t, ok)
@@ -390,4 +390,21 @@ func TestWatermarkWorker_RefreshesOnCadence(t *testing.T) {
 		return ok
 	}, 2*time.Second, 10*time.Millisecond,
 		"the worker must refresh the watermark as the week's counts grow")
+}
+
+// wantNotes filters the recording publisher's notes down to want-lists —
+// the capabilities person-document (network-pooling ticket 10) publishes
+// once at boot on the same queue, so "everything published" stopped
+// meaning "the watermark's gap-fill wants" the day a second boot
+// publication existed.
+func wantNotes(pub *recordingPublisher) []network.Note {
+	pub.mu.Lock()
+	defer pub.mu.Unlock()
+	out := make([]network.Note, 0, len(pub.notes))
+	for _, note := range pub.notes {
+		if note.Kind == network.KindWantList {
+			out = append(out, note)
+		}
+	}
+	return out
 }

@@ -129,6 +129,8 @@ Worst case per relay per day from one hyfae node: 10 replaceable events + ≤72 
 - `issues/07-atlas-recency-decay.md` — decayed relay-atlas ranking (prerequisite for pooled-signal quality)
 - `issues/08-follow-observed-timestamps.md` — per-follow latest-observed stamps, exchangeable for instant gap detection (observer-side complement to the watermark)
 - `issues/09-negentropy-wantlists.md` — NIP-77 set reconciliation for phase-A discovery (O-difference Have answers; composes with 08's who-then-what)
+- `issues/10-capabilities-publish.md` — kind-11004 person-document, the universal planner gate (09's dependency; the fourth person-document)
+- `issues/11-boot-network-backfill.md` — one-shot boot query on the seeds for 10002+30166: the day-zero half of relay convergence (open: awaiting go/no-go)
 
 ## Open questions
 

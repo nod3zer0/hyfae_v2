@@ -10,6 +10,10 @@ class Profile {
     this.avatarCid,
     this.avatarSha256,
     this.wotScore,
+    // The pubkey's published kind-11004 protocol set (network-pooling
+    // ticket 10): non-empty means this is a hyfae node, and the list
+    // names what it speaks. The profile's hyfae-node line renders it.
+    this.capabilities,
   });
 
   final String pubkey;
@@ -18,4 +22,5 @@ class Profile {
   final String? avatarCid;
   final String? avatarSha256;
   final double? wotScore;
+  final List<String>? capabilities;
 }

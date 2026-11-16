@@ -240,6 +240,15 @@ func (b *Backfill) RecordFollowObserved(note Note) {
 	}
 	gaps := b.conn.view.CompareFollowObserved(SnapshotFromReport(report))
 	for _, author := range gaps {
+		// Network-pooling ticket 09: a capable reporter gets the
+		// reconciliation path — the difference computed in frames, the ids
+		// fetched through the ordinary phase-B path. A stock nostr client
+		// gets the plain author want, the missing-capability default (no
+		// attempt, no timer against a peer that cannot answer).
+		if b.conn.view.PeerHasCapability(report.From, CapNegentropy) {
+			b.RequestAuthorReconciliation(author, report.From)
+			continue
+		}
 		stamp, _ := b.conn.view.FollowObserved(author)
 		b.RequestAuthorSince(author, stamp.Latest)
 	}

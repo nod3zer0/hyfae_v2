@@ -73,6 +73,10 @@ type Profile struct {
 	// nothing fetched, the same optional-by-design degrade post's
 	// feed routing carries.
 	conn *network.ConnectionManager
+	// view is the same relayhost sibling's NetworkView (network-pooling
+	// ticket 10): the profile read surfaces the pubkey's published
+	// capabilities — the hyfae-node line. Nil without the host.
+	view *network.NetworkView
 	// follows and wot feed the EMPTY-request derivation of profile.fetch
 	// (network-map-v2 ticket 05). A nil leg degrades the set to the
 	// other half, never a boot failure — Validate asks for an identity
@@ -147,9 +151,11 @@ func (p *Profile) Provision(ctx module.Context) error {
 		p.self = ctx.Identity.Pubkey()
 	}
 	p.conn = nil
+	p.view = nil
 	if host, err := ctx.Module(relay.HostID); err == nil {
 		if h, ok := host.(relay.Host); ok {
 			p.conn = h.Conn()
+			p.view = h.View()
 		}
 	}
 	return nil
@@ -200,6 +206,10 @@ type GetResponse struct {
 	// the kind-0 carried the extensions and the URL is empty or stale.
 	AvatarCID    string `json:"avatarCid,omitempty"`
 	AvatarSHA256 string `json:"avatarSha256,omitempty"`
+	// Capabilities is the pubkey's published kind-11004 protocol set
+	// (network-pooling ticket 10), sorted — the profile's hyfae-node
+	// line renders it. Empty = a stock nostr client.
+	Capabilities []string `json:"capabilities,omitempty"`
 }
 
 // SetRequest sets the *local node's own* profile and publishes the
@@ -263,9 +273,16 @@ func (p *Profile) handleGet(ctx context.Context, req GetRequest) (GetResponse, e
 		}
 		return GetResponse{}, err
 	}
+	var caps []string
+	if p.view != nil {
+		if published := p.view.PeerCapabilities(req.Pubkey); len(published) > 0 {
+			caps = network.SortedProtocolNames(published)
+		}
+	}
 	return GetResponse{
 		Name: node.Name, AvatarURL: node.AvatarURL,
 		AvatarCID: node.AvatarCID, AvatarSHA256: node.AvatarSHA256,
+		Capabilities: caps,
 	}, nil
 }
 

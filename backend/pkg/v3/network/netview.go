@@ -148,7 +148,14 @@ type NetworkView struct {
 	// negative claim about a relay, so one reporter is never enough —
 	// see verdicts.go's verdictReporters.
 	relayVerdicts map[string]map[string]verdictReport
-
+	// peerCapabilities is the ingested kind-11004 person-document map
+	// (network-pooling ticket 10): pubkey → published protocol set. Read
+	// by planners as a map lookup — never a probe, never a timer; a
+	// missing entry means "stock nostr client" per the grilled default.
+	peerCapabilities map[string]map[string]bool
+	// capableActive is the want planner's recency index (ticket 10,
+	// consumer 4): capable peer → when last seen active, LRU-bounded.
+	capableActive map[string]time.Time
 	// pinned holds relays the user added manually. They are never dropped by
 	// automatic convergence, so manual and automatic selection coexist:
 	// Convergence always keeps every pinned relay connected regardless of
@@ -253,6 +260,8 @@ func NewNetworkView() *NetworkView {
 		followObserved:         make(map[string]FollowStamp),
 		monitorFacts:           make(map[string]map[string]RelayMonitorFact),
 		relayVerdicts:          make(map[string]map[string]verdictReport),
+		peerCapabilities:       make(map[string]map[string]bool),
+		capableActive:          make(map[string]time.Time),
 		discovered:             make(map[string][]Relay),
 		peerCongestion:         make(map[string][]congestionEntry),
 		pinned:                 make(map[string]Relay),
@@ -850,6 +859,10 @@ func (v *NetworkView) recordPeerDelta(tag, peer string, deltas map[string]map[st
 	}
 	v.mu.Lock()
 	defer v.mu.Unlock()
+	// Network-pooling ticket 10: activity from a capable peer feeds the
+	// want planner's recency index (the relay-list composition's "who
+	// was recently active" half).
+	v.touchCapableActiveLocked(peer)
 	if byPeer := deltas[tag]; byPeer != nil {
 		byPeer[peer]++
 	} else {

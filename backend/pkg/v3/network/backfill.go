@@ -229,6 +229,11 @@ type Backfill struct {
 	// outlives its own trust window is worse than no lead — it sends a query
 	// to a relay on the strength of gossip months old. See RecordReferral.
 	authorHints map[string]relayHint
+	// reconciliations are this node's outstanding author reconciliations
+	// (network-pooling ticket 09), keyed by handle: the requester half of
+	// the frame protocol. One outstanding per (author, peer); the
+	// first-responder claimant lock lives on each pending.
+	reconciliations map[string]*pendingReconciliation
 	// fetches tracks in-flight fetches by handle, so a FetchReject can re-issue the
 	// same ids over the next compatible transport without retrying an exhausted one.
 	fetches map[string]*fetchState
@@ -797,6 +802,10 @@ func (b *Backfill) RecordHave(note Note) {
 	if !ok {
 		return
 	}
+	// Network-pooling ticket 09: a Have correlated with one of our
+	// reconciliation handles is the responder's capped-set fallback —
+	// the session it answers is settled, never timed out.
+	b.dropReconciliation(h.Request)
 	b.coord.RecordReceived("have")
 	added := 0
 	b.mu.Lock()

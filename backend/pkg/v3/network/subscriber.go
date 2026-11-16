@@ -124,6 +124,13 @@ type Requester interface {
 	// follow-observed comparison (network-pooling ticket 08): stamps the
 	// peer holds ahead of ours become author-shaped gap wants.
 	RecordFollowObserved(Note)
+	// HasReconciliation reports whether a reconciliation handle is this
+	// node's own outstanding session (network-pooling ticket 09) — the
+	// routing test the frame case uses to pick requester over responder.
+	HasReconciliation(handle string) bool
+	// RecordReconciliationFrame folds one claimant frame into that
+	// session: the next round, or the done marker with the difference.
+	RecordReconciliationFrame(Note)
 }
 
 // SetRequester attaches the requester that observed discovery/negotiation
@@ -377,6 +384,20 @@ func (s *Subscriber) ingest(n Note) {
 		// report is never mirrored or re-gossiped (the coordination rule).
 		if s.requester != nil {
 			s.requester.RecordFollowObserved(n)
+		}
+		return
+	case KindReconciliation:
+		// A reconciliation frame (network-pooling ticket 09): frames for
+		// handles this node opened feed the requester half; every other
+		// frame is offered to the fulfiller — the responder half, where a
+		// broadcast open any capable holder may answer becomes a session
+		// and the requester's claimant lock keeps later frames pairwise.
+		if f, ok := ParseReconciliationFrame(n); ok {
+			if s.requester != nil && s.requester.HasReconciliation(f.Handle) {
+				s.requester.RecordReconciliationFrame(n)
+			} else if s.fulfiller != nil {
+				s.fulfiller.OfferReconciliation(n)
+			}
 		}
 		return
 	case KindRelayVerdict:

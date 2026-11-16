@@ -60,11 +60,20 @@ type MapSelf struct {
 	Pins           []string `json:"pins"`
 }
 
+// MapPeer is one pubkey with a published capabilities document — the
+// map surface's people axis (network-pooling ticket 10): the peers a
+// planner can branch on, with the protocol set they published.
+type MapPeer struct {
+	Pubkey    string   `json:"pubkey"`
+	Protocols []string `json:"protocols"`
+}
+
 // MapResponse is the whole readout.
 type MapResponse struct {
 	Self   MapSelf    `json:"self"`
 	Relays []MapRelay `json:"relays"`
 	Tags   []MapTag   `json:"tags"`
+	Peers  []MapPeer  `json:"peers"`
 }
 
 // handleMap builds the readout from the view and connection manager:
@@ -79,6 +88,7 @@ func (r *Relay) handleMap(_ context.Context, _ struct{}) (MapResponse, error) {
 		},
 		Relays: []MapRelay{},
 		Tags:   []MapTag{},
+		Peers:  []MapPeer{},
 	}
 
 	connected := make(map[string]bool)
@@ -98,6 +108,13 @@ func (r *Relay) handleMap(_ context.Context, _ struct{}) (MapResponse, error) {
 		ids[id] = struct{}{}
 	}
 	for id := range r.view.RelayFactsSnapshot() {
+		ids[id] = struct{}{}
+	}
+	// Monitor-known relays (NIP-66 30166 facts) — a relay the node knows
+	// only through a monitor's report is as much of the map as one it
+	// dialed; without this the day-zero map hides the wider landscape the
+	// monitors publish.
+	for _, id := range r.view.MonitorFactRelayIDs() {
 		ids[id] = struct{}{}
 	}
 	for _, tag := range r.view.TagActivityTags() {
@@ -185,6 +202,15 @@ func (r *Relay) handleMap(_ context.Context, _ struct{}) (MapResponse, error) {
 			out.Tags = append(out.Tags, row)
 		}
 	}
+	// The peers axis: every pubkey with a published capabilities
+	// document, protocol names sorted for determinism.
+	for pubkey, protocols := range r.view.PeerCapabilitiesSnapshot() {
+		out.Peers = append(out.Peers, MapPeer{
+			Pubkey:    pubkey,
+			Protocols: network.SortedProtocolNames(protocols),
+		})
+	}
+	sort.Slice(out.Peers, func(i, j int) bool { return out.Peers[i].Pubkey < out.Peers[j].Pubkey })
 	return out, nil
 }
 

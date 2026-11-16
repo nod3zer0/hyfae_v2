@@ -219,6 +219,15 @@ func (r *Rendezvous) GetPublishRelays(note Note) []Endpoint {
 		relays = append(relays, r.view.InboxRelays(pubkey)...)
 	}
 
+	// Network-pooling ticket 10 (consumer 4): a coordination note — a
+	// want, fetch, or frame — additionally lands on the relays where
+	// recently-active capable peers listen, so asks go where peers who
+	// can actually answer are. Additive-only: after coverage, tags, and
+	// pins, and bounded by the tag-relay budget.
+	if IsCoordinationKind(note.Kind) {
+		relays = append(relays, r.view.CapablePeerRelays(BudgetTagRelays)...)
+	}
+
 	// Plus: thread relay hints, so a reply lands where the thread already lives.
 	if note.ReplyTo != nil {
 		for _, hint := range note.ReplyTo.RelayHints {

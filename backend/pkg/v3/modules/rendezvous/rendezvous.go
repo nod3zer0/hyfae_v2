@@ -94,6 +94,11 @@ type Rendezvous struct {
 	// recorder, so the interface's read and write need synchronization.
 	coordMu sync.RWMutex
 	coord   network.CoordRecorder
+	// ownProtocols is this node's capabilities document body, computed
+	// once at Provision (network-pooling ticket 10): module presence is
+	// process-fixed, so the map never changes while running.
+	ownProtocols map[string]bool
+
 	// conn queries relays for history the live pump cannot see. The
 	// pump's since-cutoff discipline means a kind-10002 published
 	// before this session started never arrives on the wire leg —
@@ -182,10 +187,18 @@ func (r *Rendezvous) Provision(ctx module.Context) error {
 	}
 	if ctx.Identity != nil {
 		r.signer = ctx.Identity
-	}
-	if ctx.Identity != nil {
 		r.self = ctx.Identity.Pubkey()
 	}
+
+	// Network-pooling ticket 10: this node's own capabilities, computed
+	// once at Provision — module presence is fixed for the process
+	// lifetime, so the document cannot change while running and needs no
+	// debounce. The optional planes key on their sibling modules
+	// resolving: a host without the media or rating module claims less,
+	// which is the honest answer for its profile.
+	_, mediaErr := ctx.Module("media")
+	_, ratingErr := ctx.Module("rating")
+	r.ownProtocols = network.NodeProtocolsFor(mediaErr == nil, ratingErr == nil)
 	// Seed the view's relay lists from the persisted table, the follow
 	// module's seeding rule verbatim: the composition root creates an
 	// empty NetworkView each InitEngine, and the seed must be complete
@@ -803,6 +816,18 @@ func (r *Rendezvous) Subscriptions() []module.Subscription {
 			Handle: r.ingestWatermark,
 		},
 		{
+			// Network-pooling ticket 10: peers' kind-11004 capability
+			// documents — the fourth person-document, ingested like the
+			// relay lists: anyone's (no author filter; the claim boundary
+			// is what makes a stranger's event safe), whole-edition
+			// replaceable, written through to the view's planner map.
+			Name: "capabilities",
+			Filter: func(module.Context) nostr.Filter {
+				return nostr.Filter{Kinds: []int{network.KindCapabilities}}
+			},
+			Handle: r.ingestCapabilitiesDoc,
+		},
+		{
 			// Peers' NIP-65 relay lists (network-map-v2 ticket 01): the
 			// wire leg that makes "which relays do the people I know
 			// use" a real answer — and, as a side effect, the data
@@ -976,6 +1001,14 @@ func (r *Rendezvous) Run(ctx context.Context) error {
 	// which is the one that canonicalises and pins these URLs — has fully
 	// booted (see Provision's note on this seed).
 	r.syncOwnRelayListView(ctx)
+	// Network-pooling ticket 10: the capabilities person-document —
+	// published once at boot (module presence is process-fixed, so there
+	// is no on-change and no cadence). Signed through the same seam every
+	// state publication here uses; a nil signer or queue is a silent
+	// skip, the relay-list leg's own degrade.
+	if note, err := r.buildCapabilitiesDoc(); err == nil {
+		r.deliverAsync(ctx, note)
+	}
 	// Network-pooling ticket 08: seed the follow-observed tracked set from
 	// the live graph. TrackFollows preserves known stamps, so each cadence
 	// tick's re-seed is idempotent for an unchanged set and exact for

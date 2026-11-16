@@ -1,6 +1,6 @@
 # 09 — Negentropy reconciliation for want-lists
 
-Status: open
+Status: resolved
 
 ## Problem
 
@@ -27,3 +27,11 @@ NIP-77 negentropy (set reconciliation: sorted-range fingerprints, bandwidth prop
 - Two fixture-net nodes with 1000 shared + 5 divergent ids reconcile the 5 with frames whose total bytes are bounded by a function of 5 (measured, not set-size).
 - A peer attempting unbounded reconciliation is cut off by the serve budget (existing test shape).
 - Falls back to plain Have when the responder does not advertise the mode (capability negotiation on the watermark/relay-list surface or a WantList field).
+
+Status: resolved
+
+## Comments (grilled 2026-11-16, implemented same day)
+
+Grilled decisions: go-nostr nip77 core (already a dep, pure Go); frames on kind 21009 (peer-to-peer over our coordination plane — NIP-77's relay envelopes don't apply, our counterparty is a client); author-scoped sets composing with 08; one-way (requester learns its missing ids, fetches via ordinary phase-B); caps 10k/4096/one-per-peer with byte-rung metering; first-responder claimant lock; AnswerTTL fallback to plain want only on the capable-but-silent path; fingerprints' privacy accepted for now (the responder learns approximately the requester's holdings of that author — future work lands in the capabilities doc's keys).
+
+Implementation: network/negentropy.go — RequestAuthorReconciliation (capability-gated, one outstanding per author+peer), RecordReconciliationFrame (claimant lock, rounds, HaveNots -> wanted/fetch), Fulfiller.OfferReconciliation (location rung + emission budget, sealed author set, LRU sessions, set-cap fallback to a handle-correlated Have), gap flow prefers reconciliation for capable reporters, RecordHave drops the correlated session. Tests: negentropy_test.go — wire round-trip, missing-capability-never-attempts, the scripted scenario (bob misses 5 of carol's 35 notes alice holds; frames compute the difference; fetch delivers verbatim), serve-gate path. All green.

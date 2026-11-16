@@ -1,6 +1,7 @@
 package network
 
 import (
+	"sort"
 	"strconv"
 	"time"
 )
@@ -254,4 +255,18 @@ func (v *NetworkView) RelayAcceptsKind(relayID string, kind int) bool {
 		}
 	}
 	return true
+}
+
+// MonitorFactRelayIDs lists every relay some monitor has reported on,
+// sorted for determinism — the map readout's ID-union member (ticket 05):
+// a relay known only through monitor reports renders on the map.
+func (v *NetworkView) MonitorFactRelayIDs() []string {
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	out := make([]string, 0, len(v.monitorFacts))
+	for id := range v.monitorFacts {
+		out = append(out, id)
+	}
+	sort.Strings(out)
+	return out
 }

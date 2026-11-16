@@ -1396,6 +1396,10 @@
   "accountContinueOldSent": "Podepsáno. Kdokoli tenhle text má, uvidí tvůj dřívější účet ukazovat sem.",
   "accountMigrationFailed": "Nic se nepodepsalo.",
   "accountBadNpub": "Tohle není npub. Zkopíruj ho z profilu toho dřívějšího účtu.",
+"profileHyfaeNode": "hyfae uzel",
+  "@profileHyfaeNode": {
+    "description": "The profile hyfae-node line: names that this pubkey is a hyfae node, per its published capabilities document."
+  },
   "profileCompromisedTitle": "Tenhle účet říká, že mu unikl klíč",
   "profileCompromisedBody": "Vidíš to proto, že tahle aplikace má oznámení podepsaný tím klíčem samotným. Profil zůstává záměrně čitelný: prázdná stránka ti nepozná, jestli je to varování nebo výpadek. Nic co tu bylo napsaný se nebere zpátky a jiný aplikace tohle nečtou.",
   "profileCompromisedFeedNote": "Jeho příspěvky ve tvým feedu nejsou. Tenhle profil zůstává otevřený, abys za tím člověkem pořád mohl napsat.",

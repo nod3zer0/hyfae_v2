@@ -28,6 +28,11 @@ type ActivePerson struct {
 	Score     float64 `json:"score"`
 	Serves    bool    `json:"serves"`
 	LastSeen  int64   `json:"lastSeen"`
+	// Capabilities is the peer's published kind-11004 protocol set
+	// (network-pooling ticket 10), sorted — the UI's hyfae-node marker
+	// reads it. Empty = a stock nostr client: never published, never
+	// guessed.
+	Capabilities []string `json:"capabilities,omitempty"`
 }
 
 // PeopleInTagResponse is the ranked people list. An empty People on a
@@ -118,8 +123,18 @@ func (r *Rendezvous) handlePeopleInTag(ctx context.Context, req PeopleInTagReque
 				prior += p
 			}
 		}
+		// Network-pooling ticket 10: the peer's published capabilities
+		// ride the row — the UI's hyfae-node marker reads them. A peer
+		// with no document stays empty, the stock-client posture.
+		var caps []string
+		if r.view != nil {
+			if published := r.view.PeerCapabilities(peer); len(published) > 0 {
+				caps = network.SortedProtocolNames(published)
+			}
+		}
 		resp.People = append(resp.People, ActivePerson{
 			Pubkey: peer, Score: activity * prior, Serves: e.serves > 0, LastSeen: e.lastSeen,
+			Capabilities: caps,
 		})
 	}
 

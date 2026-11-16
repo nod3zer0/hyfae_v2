@@ -293,3 +293,7 @@ func (r *recordingRequester) RecordMarker(Note)   {}
 func (r *recordingRequester) RecordReferral(Note) { r.referrals++ }
 
 func (r *recordingRequester) RecordFollowObserved(Note) {}
+
+func (r *recordingRequester) HasReconciliation(string) bool { return false }
+
+func (r *recordingRequester) RecordReconciliationFrame(Note) {}

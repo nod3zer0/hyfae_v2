@@ -22,12 +22,16 @@ class ProfileService {
       operation: BackendEndpoints.profileGet,
       payload: <String, Object?>{'pubkey': pubkey},
     );
+    final dynamic caps = payload['capabilities'];
     return Profile(
       pubkey: pubkey,
       nickname: payload['name']?.toString(),
       avatarUrl: payload['avatarUrl']?.toString(),
       avatarCid: payload['avatarCid']?.toString(),
       avatarSha256: payload['avatarSha256']?.toString(),
+      capabilities: caps is List
+          ? caps.map((e) => e.toString()).toList()
+          : null,
     );
   }
 

@@ -102,7 +102,7 @@ func IsCoordinationKind(kind int) bool {
 	switch kind {
 	case KindWantList, KindFulfillmentMarker, KindRelayCongestion, KindHave,
 		KindFetchRequest, KindFetchReject, KindReferral, KindRelayMigration,
-		KindFollowObserved, KindRelayVerdict:
+		KindFollowObserved, KindRelayVerdict, KindReconciliation:
 		return true
 	default:
 		return false
@@ -121,7 +121,7 @@ func CoordinationKinds() []int {
 	return []int{
 		KindWantList, KindFulfillmentMarker, KindRelayCongestion, KindHave,
 		KindFetchRequest, KindFetchReject, KindReferral, KindRelayMigration,
-		KindFollowObserved, KindRelayVerdict,
+		KindFollowObserved, KindRelayVerdict, KindReconciliation,
 	}
 }
 

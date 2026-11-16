@@ -45,6 +45,7 @@ One indexed answer to "which event kinds are Hyfae's own?" The reuse-NIP-by-defa
 | ----- | ---------------- | -------------------- | ---------------------------------------------------------------- |
 | 11002 | `pkg/v3/network` | `KindRelayMigration` | The author retired one of its own relays in favour of another, naming the replacement's addresses — the healer's relay-rotation signal, signed. |
 | 11003 | — | — (was `KindPeerCapability`) | **Retired** (ADR 0051): announced willingness to serve direct event sessions over the retired kind 21008. The number is not reused; it is not media-peer discovery. |
+| 11004 | `pkg/v3/network` | `KindCapabilities` | The universal capabilities person-document (network-pooling ticket 10): the protocols this node speaks, support flags only per ADR 0046's claim boundary. Successor in spirit to the retired 11003 — wider payload, new number, same plain-replaceable semantics. |
 
 Reused-but-loaded kinds that belong on the same map even though a NIP owns them: `kind:1` (posts), `kind:6` (reposts), `kind:1111` (comments), `kind:30002` (ticket 10's topic→relay signaling, per ADR 0013), and `kind:1985` (ticket 14's three-namespace flag scheme per ADR 0022 as amended — NIP-32 labels on `ugc`/`annotation`/`appreciation`).
 

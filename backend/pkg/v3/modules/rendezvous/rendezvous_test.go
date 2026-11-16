@@ -329,18 +329,41 @@ func TestWantlistBroadcast_MissingFieldsAreRejected(t *testing.T) {
 // on for a second note that never comes.
 func lastPublished(t *testing.T, h *host, baseline int) network.Note {
 	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
-	for h.pub.count() <= baseline {
-		if time.Now().After(deadline) {
-			t.Fatalf("wantlist.broadcast published nothing past the %d notes already seen", baseline)
-		}
-		time.Sleep(time.Millisecond)
-	}
-	note, ok := h.pub.latest()
-	if !ok {
+	note := lastPublishedOfKind(t, h, baseline, network.KindWantList)
+	if note.Kind != network.KindWantList {
 		t.Fatal("wantlist.broadcast published nothing")
 	}
 	return note
+}
+
+// lastPublishedOfKind waits for a note of kind PAST the baseline count and
+// returns the newest such note — Run's boot legs (the relay list, the
+// capabilities person-document) publish asynchronously next to the op
+// under test, so "the latest note" stopped being "the op's note" the
+// moment a second boot publication existed, and "any note of the kind"
+// stopped being "the op's note" the moment two broadcasts shared a test.
+func lastPublishedOfKind(t *testing.T, h *host, baseline int, kind int) network.Note {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		h.pub.mu.Lock()
+		var match *network.Note
+		if len(h.pub.notes) > baseline {
+			for i := baseline; i < len(h.pub.notes); i++ {
+				if h.pub.notes[i].Kind == kind {
+					match = &h.pub.notes[i]
+				}
+			}
+		}
+		h.pub.mu.Unlock()
+		if match != nil {
+			return *match
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("nothing of kind %d published past the %d notes already seen", kind, baseline)
+		}
+		time.Sleep(time.Millisecond)
+	}
 }
 
 func TestWantlistBroadcast_NameSearch(t *testing.T) {
