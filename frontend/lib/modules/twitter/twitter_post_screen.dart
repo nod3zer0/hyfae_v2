@@ -13,6 +13,7 @@ import '../../shared/widgets/compass_grid.dart';
 import '../../shared/widgets/mention_backlinks_panel.dart';
 import '../../shared/widgets/related_posts_rail.dart';
 import '../../shared/widgets/network_ask_consent.dart';
+import '../../shared/widgets/person_mentions_bar.dart';
 import '../../shared/widgets/tag_chip.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../../shared/engine/engine_helper.dart';
@@ -66,6 +67,7 @@ class TwitterPostScreen extends ConsumerStatefulWidget {
 class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
   final TextEditingController _replyController = TextEditingController();
   final FocusNode _replyFocusNode = FocusNode();
+  final PersonMentionsController _personMentions = PersonMentionsController();
   bool _submitting = false;
   Post? _rootPost;
   String? _notKeptReason;
@@ -526,6 +528,8 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
           'rootId': widget.postId,
           'parentId': _replyTargetId,
           'content': _replyController.text,
+          if (_personMentions.pubkeys.isNotEmpty)
+            'mentionPubkeys': _personMentions.pubkeys,
           'agreement': _intentX.clamp(-1.0, 1.0),
           'quality': ((_intentY + 1) / 2).clamp(0.0, 1.0),
         },
@@ -536,6 +540,7 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
           _intentX = 0.0;
           _intentY = 0.0;
         });
+        _personMentions.clear();
         _clearReplyTarget();
         FocusScope.of(context).unfocus();
         final messenger = ScaffoldMessenger.of(context);
@@ -561,6 +566,7 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
   void dispose() {
     _replyController.dispose();
     _replyFocusNode.dispose();
+    _personMentions.dispose();
     super.dispose();
   }
 
@@ -931,6 +937,12 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
                       _retrievalControls(l10n),
                     ],
                   ),
+          ),
+
+          PersonMentionsBar(
+            controller: _personMentions,
+            textController: _replyController,
+            focusNode: _replyFocusNode,
           ),
 
           // Required compass: its axes are submitted atomically with the reply.

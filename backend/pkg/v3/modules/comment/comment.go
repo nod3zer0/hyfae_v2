@@ -190,6 +190,10 @@ type CreateRequest struct {
 	// do not use this social-rating path.
 	Agreement *float64 `json:"agreement,omitempty"`
 	Quality   *float64 `json:"quality,omitempty"`
+	// MentionPubkeys optionally names people this comment addresses with p tags.
+	// They are distinct from the root and immediate-parent authors, which are
+	// never removed or duplicated.
+	MentionPubkeys []string `json:"mentionPubkeys,omitempty"`
 }
 
 // CreateResponse echoes the persisted comment.
@@ -327,16 +331,6 @@ func (c *Comment) handleCreate(ctx context.Context, req CreateRequest) (CreateRe
 		parentKind, parentAuthor = parent.Kind, parent.Author.Node.Pubkey
 	}
 
-	// Social post and comment discussions carry an explicit stance at their
-	// immediate target. Wiki revision/MR discussions retain optional voting.
-	if root.Kind == 1 || root.Kind == Kind {
-		if req.Agreement == nil || req.Quality == nil {
-			return CreateResponse{}, fmt.Errorf("comment: agreement and quality are required for social comments")
-		}
-		if err := c.rateWrite(ctx, parentID, *req.Agreement, *req.Quality); err != nil {
-			return CreateResponse{}, fmt.Errorf("comment: save required compass rating: %w", err)
-		}
-	}
 	evt := nostr.Event{
 		PubKey:    c.self,
 		Kind:      Kind,
@@ -348,8 +342,26 @@ func (c *Comment) handleCreate(ctx context.Context, req CreateRequest) (CreateRe
 			{"P", root.Author.Node.Pubkey},
 			{"e", parentID},
 			{"k", strconv.Itoa(parentKind)},
-			{"p", parentAuthor},
 		},
+	}
+	// Person mentions are validated before any companion rating is persisted.
+	// Keeping the parent-author p tag last preserves NIP-22 context for
+	// existing readers, which already treat the final p tag as that context.
+	evt.Tags, err = network.AppendPersonMentionTags(evt.Tags, req.MentionPubkeys, parentAuthor)
+	if err != nil {
+		return CreateResponse{}, fmt.Errorf("comment: person mentions: %w", err)
+	}
+	evt.Tags = append(evt.Tags, nostr.Tag{"p", parentAuthor})
+
+	// Social post and comment discussions carry an explicit stance at their
+	// immediate target. Wiki revision/MR discussions retain optional voting.
+	if root.Kind == 1 || root.Kind == Kind {
+		if req.Agreement == nil || req.Quality == nil {
+			return CreateResponse{}, fmt.Errorf("comment: agreement and quality are required for social comments")
+		}
+		if err := c.rateWrite(ctx, parentID, *req.Agreement, *req.Quality); err != nil {
+			return CreateResponse{}, fmt.Errorf("comment: save required compass rating: %w", err)
+		}
 	}
 	// Anchor tags ride the wire event (ticket 07's model): any client can
 	// re-anchor from the text alone, without this repo's backend.
@@ -626,6 +638,7 @@ func noteFromCommentEvent(evt nostr.Event, tags []string, replyTo *network.NoteR
 		Kind:      Kind,
 		Tags:      tags,
 		ReplyTo:   replyTo,
+		Mentions:  network.PersonMentionsFromEvent(&evt),
 		Raw:       raw,
 		Anchor:    network.AnchorFromEvent(&evt),
 	}

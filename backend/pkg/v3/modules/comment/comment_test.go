@@ -221,6 +221,42 @@ func TestComment_CreatedCommentCarriesTheOriginalSignedEventBytes(t *testing.T) 
 	}
 }
 
+func TestComment_PersonMentionsBeforeImmediateParent(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+	carol := newUser(t, net)
+	observer := newUser(t, net)
+	var root post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "root", Tags: []string{"golang"}}, &root)
+	var first comment.CreateResponse
+	bob.handle(t, "comment", "create", comment.CreateRequest{
+		RootID: root.Note.ID, Content: "parent", Agreement: new(0.8), Quality: new(0.5),
+	}, &first)
+
+	var nested comment.CreateResponse
+	carol.handle(t, "comment", "create", comment.CreateRequest{
+		RootID: root.Note.ID, ParentID: first.Comment.ID, Content: "nested with people",
+		Agreement: new(0.5), Quality: new(0.5),
+		MentionPubkeys: []string{bob.pubkey(), alice.pubkey(), observer.pubkey()},
+	}, &nested)
+	var evt nostr.Event
+	require.NoError(t, json.Unmarshal(nested.Comment.Raw, &evt))
+	var people []string
+	for _, tag := range evt.Tags {
+		if tag[0] == "p" {
+			people = append(people, tag[1])
+		}
+		if tag[0] == "P" {
+			require.Equal(t, alice.pubkey(), tag[1], "root author stays in the NIP-22 root recipient position")
+		}
+	}
+	require.Equal(t, []string{observer.pubkey(), bob.pubkey()}, people,
+		"the observer is additional; the existing root and parent authors are not duplicated")
+	require.Equal(t, nostr.Tag{"p", bob.pubkey()}, evt.Tags[len(evt.Tags)-1],
+		"the immediate-parent author remains the final context p tag")
+}
+
 func TestComment_CanReplyToAnotherComment(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	alice := newUser(t, net)

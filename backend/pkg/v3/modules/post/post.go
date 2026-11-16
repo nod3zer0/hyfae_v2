@@ -445,6 +445,9 @@ type CreateRequest struct {
 	// no new kind). v1 is exactly one mention per post; the author of the
 	// mentioned post must be resolvable locally (we must hold the post).
 	MentionsPostID string `json:"mentionsPostId"`
+	// MentionPubkeys optionally selects people this post addresses with p tags;
+	// unlike MentionsPostID, this mentions identities rather than another post.
+	MentionPubkeys []string `json:"mentionPubkeys,omitempty"`
 	// Lang optionally declares the post's language (i18n ticket 03), a
 	// BCP-47 tag carried as the NIP-32 pair ["L","lang"] ["l",code,"lang"].
 	// Empty — the default — means unspecified, deliberately never
@@ -1073,6 +1076,10 @@ func (p *Post) handleCreate(ctx context.Context, req CreateRequest) (CreateRespo
 		evt.Tags = append(evt.Tags, nostr.Tag{"q", original.ID})
 	}
 
+	evt.Tags, err = network.AppendPersonMentionTags(evt.Tags, req.MentionPubkeys)
+	if err != nil {
+		return CreateResponse{}, fmt.Errorf("post: person mentions: %w", err)
+	}
 	if err := p.identity.Sign(&evt); err != nil {
 		return CreateResponse{}, fmt.Errorf("post: sign: %w", err)
 	}

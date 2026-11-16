@@ -203,6 +203,7 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
     List<String>? tags,
     List<MediaAttachment>? media,
     String? mentionsPostId,
+    List<String>? mentionPubkeys,
     String? lang,
     String? translateOf,
 
@@ -255,6 +256,8 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
                   'media': media.map((m) => m.toJson()).toList(),
                 if (mentionsPostId != null && mentionsPostId.isNotEmpty)
                   'mentionsPostId': mentionsPostId,
+                if (mentionPubkeys != null && mentionPubkeys.isNotEmpty)
+                  'mentionPubkeys': mentionPubkeys,
                 if (translateOf != null && translateOf.isNotEmpty)
                   'translateOf': translateOf,
                 if (lang != null && lang.isNotEmpty) 'lang': lang,

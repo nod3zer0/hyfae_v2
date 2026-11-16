@@ -49,6 +49,7 @@ _None._
 | `suffix` | `string` |
 | `agreement` | `float64` |
 | `quality` | `float64` |
+| `mentionPubkeys` | `[]string` |
 
 **Response**
 
@@ -834,6 +835,7 @@ _None._
 | `tags` | `[]string` |
 | `media` | `[]network.MediaAttachment` |
 | `mentionsPostId` | `string` |
+| `mentionPubkeys` | `[]string` |
 | `lang` | `string` |
 | `translateOf` | `string` |
 | `quoteId` | `string` |

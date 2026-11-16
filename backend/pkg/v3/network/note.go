@@ -1,11 +1,14 @@
 package network
 
 import (
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"strings"
 	"time"
 
 	"github.com/nbd-wtf/go-nostr"
+	"github.com/nbd-wtf/go-nostr/nip19"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
 )
@@ -113,6 +116,25 @@ type MediaAttachment struct {
 // path: a kind:6 repost embeds the original event in its content, and
 // materializing that original needs the same normalization any other
 // ingested note gets.
+// PersonMentionsFromEvent returns unique lowercase pubkeys named by lowercase
+// p tags. Uppercase P is NIP-22 context, not a person mention.
+func PersonMentionsFromEvent(evt *nostr.Event) []string {
+	seen := make(map[string]struct{})
+	var out []string
+	for _, tag := range evt.Tags {
+		if len(tag) < 2 || tag[0] != "p" || tag[1] == "" {
+			continue
+		}
+		pubkey := strings.ToLower(tag[1])
+		if _, ok := seen[pubkey]; ok {
+			continue
+		}
+		seen[pubkey] = struct{}{}
+		out = append(out, pubkey)
+	}
+	return out
+}
+
 func NoteFromEvent(evt nostr.Event) Note {
 	var tags []string
 	for tag := range evt.Tags.FindAll("t") {
@@ -129,6 +151,7 @@ func NoteFromEvent(evt nostr.Event) Note {
 		ExtraTags: evt.Tags,
 		Raw:       raw,
 		Media:     MediaFromEvent(&evt),
+		Mentions:  PersonMentionsFromEvent(&evt),
 	}
 	if d := evt.Tags.GetD(); d != "" {
 		n.DTag = d // the parameterized-replaceable address (watermark's ISO week, wiki articles)
@@ -180,6 +203,49 @@ func (n Note) Recipients() []string {
 	}
 	out = append(out, n.Mentions...)
 	return out
+}
+
+// AppendPersonMentionTags validates selected pubkeys (hex or npub), canonicalizes
+// them to lowercase hex, and appends p tags only for people not already named
+// by a p/P tag or in alreadyAddressed. Existing tags retain their order.
+func AppendPersonMentionTags(tags nostr.Tags, pubkeys []string, alreadyAddressed ...string) (nostr.Tags, error) {
+	if len(pubkeys) == 0 {
+		return tags, nil
+	}
+	seen := make(map[string]struct{}, len(tags)+len(pubkeys))
+	for _, tag := range tags {
+		if len(tag) >= 2 && (tag[0] == "p" || tag[0] == "P") {
+			seen[strings.ToLower(tag[1])] = struct{}{}
+		}
+	}
+	for _, pubkey := range alreadyAddressed {
+		seen[strings.ToLower(pubkey)] = struct{}{}
+	}
+	for _, raw := range pubkeys {
+		pubkey := strings.TrimSpace(raw)
+		if strings.HasPrefix(pubkey, "npub1") {
+			_, decoded, err := nip19.Decode(pubkey)
+			if err != nil {
+				return nil, errors.New("invalid person mention public key")
+			}
+			var ok bool
+			pubkey, ok = decoded.(string)
+			if !ok {
+				return nil, errors.New("invalid person mention public key")
+			}
+		}
+		decoded, err := hex.DecodeString(pubkey)
+		if err != nil || len(decoded) != 32 {
+			return nil, errors.New("invalid person mention public key")
+		}
+		pubkey = strings.ToLower(pubkey)
+		if _, ok := seen[pubkey]; ok {
+			continue
+		}
+		seen[pubkey] = struct{}{}
+		tags = append(tags, nostr.Tag{"p", pubkey})
+	}
+	return tags, nil
 }
 
 // normalizeTags normalizes every tag, drops empties, and dedupes while

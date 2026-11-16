@@ -3099,6 +3099,35 @@
       }
     }
   },
+  "peoplePickerTitle": "Mention someone",
+  "@peoplePickerTitle": {
+    "description": "Title of the shared sheet used to choose a person for an outgoing p-tag mention."
+  },
+  "peoplePickerSearchHint": "name or npub",
+  "@peoplePickerSearchHint": {
+    "description": "Label of the person-picker search field, accepting display names or pasted npubs."
+  },
+  "peoplePickerFollowed": "followed people",
+  "@peoplePickerFollowed": {
+    "description": "Heading above people the local viewer follows when no search is entered."
+  },
+  "peoplePickerResults": "search results",
+  "@peoplePickerResults": {
+    "description": "Heading above local people found by the person's search text."
+  },
+  "peoplePickerNoResults": "No known people match",
+  "@peoplePickerNoResults": {
+    "description": "Empty state when neither the follow list nor the local people search has a matching person."
+  },
+  "peoplePickerSearchFailed": "Search failed: {error}",
+  "@peoplePickerSearchFailed": {
+    "description": "Error shown when the local people search cannot answer.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
   "threadRateThisPost": "Rate this post",
   "@threadRateThisPost": {
     "description": "Label above the intent compass in the thread screen's reply bar."

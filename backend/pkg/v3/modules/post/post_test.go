@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/nbd-wtf/go-nostr"
+	"github.com/stretchr/testify/require"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine/enginetest"
@@ -133,6 +134,37 @@ func TestPost_CreateThenFeedFindsItByTag(t *testing.T) {
 // tagging while still consuming follow-feed slots, so the create must
 // fail — and fail on the post-normalization tag set, because a tag that
 // normalizes away was never a tag.
+func TestPost_EmitsPersonMentionTagsWithoutDuplicatingContextAuthors(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+	var root post.CreateResponse
+	alice.handle(t, "create", post.CreateRequest{Content: "the referenced post", Tags: []string{"golang"}}, &root)
+
+	var created post.CreateResponse
+	bob.handle(t, "create", post.CreateRequest{
+		Content: "a post with person mentions", Tags: []string{"golang"},
+		MentionsPostID: root.Note.ID,
+		MentionPubkeys: []string{alice.pubkey(), strings.ToUpper(alice.pubkey()), bob.pubkey()},
+	}, &created)
+	var evt nostr.Event
+	require.NoError(t, json.Unmarshal(created.Note.Raw, &evt))
+	var people []string
+	for _, tag := range evt.Tags {
+		if tag[0] == "p" {
+			people = append(people, tag[1])
+		}
+	}
+	require.Equal(t, []string{alice.pubkey(), bob.pubkey()}, people)
+
+	payload, err := json.Marshal(post.CreateRequest{
+		Content: "invalid identity", Tags: []string{"golang"}, MentionPubkeys: []string{"not-a-pubkey"},
+	})
+	require.NoError(t, err)
+	_, err = bob.engine.Handle(context.Background(), "post", "create", payload)
+	require.Error(t, err, "invalid person references must not be published")
+}
+
 func TestPost_CreateRequiresAtLeastOneTag(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	alice := newUser(t, net)

@@ -6,6 +6,9 @@ import 'package:frontend/src/core/contracts/backend_contracts.dart';
 
 import 'localized_app_harness.dart';
 
+const _mentionedPubkey =
+    'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+
 void main() {
   setUp(() => WidgetController.hitTestWarningShouldBeFatal = true);
   tearDown(() => WidgetController.hitTestWarningShouldBeFatal = false);
@@ -13,6 +16,8 @@ void main() {
   testWidgets('a thread keeps its held replies through ask, readiness and retry', (
     WidgetTester tester,
   ) async {
+    await tester.binding.setSurfaceSize(const Size(600, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final responses = <String, Map<String, Object?>>{
       'identity.whoami': <String, Object?>{
         'pubkey': 'signed-in',
@@ -192,6 +197,9 @@ void main() {
       const TwitterPostScreen(postId: 'root'),
       responses: <String, Map<String, Object?>>{
         'identity.whoami': <String, Object?>{'pubkey': 'signed-in'},
+        'follow.list': <String, Object?>{
+          'pubkeys': <String>[_mentionedPubkey],
+        },
         'post.get': <String, Object?>{'note': _note('root', null)},
         'comment.list': <String, Object?>{
           'comments': replies,
@@ -204,6 +212,18 @@ void main() {
           'agreementMeans': <String, Object?>{'root': 0.0, 'disagrees': 0.5},
         },
         'rating.disputesFor': <String, Object?>{'disputes': <Object>[]},
+        'search.query': <String, Object?>{
+          'people': <Object>[
+            <String, Object?>{
+              'pubkey': _mentionedPubkey,
+              'name': 'Alice',
+              'avatarUrl': '',
+            },
+          ],
+          'posts': <Object>[],
+          'tags': <Object>[],
+          'articles': <Object>[],
+        },
       },
       onSend: (request) {
         if (request.module == 'comment' && request.operation == 'create') {
@@ -220,6 +240,18 @@ void main() {
     expect(find.text('mean reply agreement: 0.00'), findsOneWidget);
     expect(find.text('mean reply agreement: 0.50'), findsOneWidget);
 
+    await tester.tap(find.byTooltip('Mention someone'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('person-mention-search')),
+      'Alice',
+    );
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ListTile, 'Alice'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(Chip, 'Alice'), findsOneWidget);
+
     await tester.enterText(find.byType(TextField), 'A required evaluation.');
     await tester.pump();
     await tester.drag(find.byType(CompassGrid), const Offset(40, 0));
@@ -230,6 +262,10 @@ void main() {
     expect(requests, hasLength(1));
     expect(requests.single.payload['rootId'], 'root');
     expect(requests.single.payload['parentId'], 'root');
+    expect(requests.single.payload['mentionPubkeys'], <String>[
+      _mentionedPubkey,
+    ]);
+    expect(find.widgetWithText(Chip, 'Alice'), findsNothing);
     expect(requests.single.payload['agreement'], greaterThan(0.0));
     expect(requests.single.payload['quality'], isNotNull);
     expect(

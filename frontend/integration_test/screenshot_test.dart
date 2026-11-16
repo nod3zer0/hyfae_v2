@@ -1430,6 +1430,19 @@ void main() {
         },
         'rating.disputesFor': <String, Object?>{'disputes': <Object>[]},
       });
+    responses['search.query'] = <String, Object?>{
+      'people': <Object>[
+        <String, Object?>{
+          'pubkey': _authorPubkey,
+          'name': _authorName,
+          'avatarUrl': '',
+        },
+      ],
+      'posts': <Object>[],
+      'tags': <Object>[],
+      'articles': <Object>[],
+    };
+    responses['follow.list'] = <String, Object?>{'pubkeys': <String>[]};
     await pumpLocalizedApp(
       tester,
       const TwitterPostScreen(postId: 'p1'),
@@ -1442,6 +1455,16 @@ void main() {
     expect(find.text('mean reply agreement: 0.60'), findsOneWidget);
     expect(find.byType(CompassGrid), findsOneWidget);
     await _capture(tester, 'thread_agreement_and_mean');
+    await tester.tap(find.byTooltip('Mention someone'));
+    await _settle(tester);
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('person-mention-search')),
+      'Marta',
+    );
+    await tester.pump(const Duration(milliseconds: 350));
+    await _settle(tester);
+    expect(find.widgetWithText(ListTile, _authorName), findsOneWidget);
+    await _capture(tester, 'person_mention_picker');
   });
 
   testWidgets('interaction state: the rating panel opens', (tester) async {

@@ -135,11 +135,21 @@ void main() {
           'content': 'explicit neutral stance',
           'agreement': 0.0,
           'quality': 0.4,
+          'mentionPubkeys': <String>[
+            'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc',
+          ],
         },
       );
       expect(accepted.type, 'result');
       final comment = accepted.payload['comment'] as Map<String, dynamic>;
       final commentId = comment['ID'].toString();
+      final mentions = comment['Mentions'] as List<dynamic>?;
+      expect(
+        mentions,
+        contains(
+          'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc',
+        ),
+      );
       final list = await _request(
         id: 34,
         module: BackendEndpoints.commentModule,

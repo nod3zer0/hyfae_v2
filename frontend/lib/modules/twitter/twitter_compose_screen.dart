@@ -12,6 +12,7 @@ import '../../shared/models/post.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/compass_grid.dart';
 import '../../shared/widgets/related_posts_rail.dart';
+import '../../shared/widgets/person_mentions_bar.dart';
 import '../../shared/engine_provider.dart';
 import '../../shared/providers/media_provider.dart';
 import '../../shared/providers/topic_provider.dart';
@@ -91,6 +92,8 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
   int _activeTab = 0;
   final TextEditingController _tagSearchController = TextEditingController();
   final TextEditingController _mentionController = TextEditingController();
+  final PersonMentionsController _personMentions = PersonMentionsController();
+  final FocusNode _composerFocusNode = FocusNode();
   bool _posting = false;
   bool _showIntent = false;
   double _intentX = 0.0;
@@ -119,6 +122,8 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
     }
     _tagSearchController.dispose();
     _mentionController.dispose();
+    _personMentions.dispose();
+    _composerFocusNode.dispose();
     super.dispose();
   }
 
@@ -556,6 +561,9 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
               tags: _selectedTags.isNotEmpty ? _selectedTags : null,
               media: media.isNotEmpty ? media : null,
               mentionsPostId: mentionsPostId.isEmpty ? null : mentionsPostId,
+              mentionPubkeys: _personMentions.pubkeys.isEmpty
+                  ? null
+                  : _personMentions.pubkeys,
               // The translated post (i18n ticket 04): the e-tag link that
               // makes this an edition rather than an ordinary post. The
               // backend's resolveEdition rejects a target this node does not
@@ -657,6 +665,7 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                 ),
                 child: TextField(
                   controller: _tabs[_activeTab].controller,
+                  focusNode: _composerFocusNode,
                   onChanged: (_) => _onDraftChanged(),
                   maxLines: 6,
                   style: const TextStyle(
@@ -673,6 +682,12 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                     contentPadding: EdgeInsets.zero,
                   ),
                 ),
+              ),
+
+              PersonMentionsBar(
+                controller: _personMentions,
+                textController: _tabs[_activeTab].controller,
+                focusNode: _composerFocusNode,
               ),
 
               // The language-version row (i18n ticket 10): once the
