@@ -639,6 +639,7 @@ func (r *sqlNoteRepo) SavePersonLabel(ctx context.Context, l repository.PersonLa
 		Value:         l.Value,
 		Reason:        l.Reason,
 		CreatedAt:     l.CreatedAt,
+		EventID:       l.EventID,
 	})
 }
 
@@ -660,7 +661,64 @@ func (r *sqlNoteRepo) ListPersonLabelsWithValue(ctx context.Context, value strin
 	return personLabelsFromRows(rows), err
 }
 
-// personLabelsFromRows is postLabelsFromRows' person sibling: one row shape,
+// ListAllPersonLabels returns the flag inbox's raw material: every held
+// person label, newest first, bounded by the caller. Trust and vote state
+// are derived in the module.
+func (r *sqlNoteRepo) ListAllPersonLabels(ctx context.Context, limit int64) ([]repository.PersonLabel, error) {
+	rows, err := r.q.ListAllPersonLabels(ctx, limit)
+	if err != nil {
+		return nil, err
+	}
+	return personLabelsFromRows(rows), nil
+}
+
+// SavePersonFlagVote upserts the voter's current verdict on the original
+// person-label event, with the same created_at stale-replay guard every
+// other replaceable verdict carries.
+func (r *sqlNoteRepo) SavePersonFlagVote(ctx context.Context, v repository.PersonFlagVote) error {
+	agree := int64(0)
+	if v.Agree {
+		agree = 1
+	}
+	return r.q.UpsertPersonFlagVote(ctx, db.UpsertPersonFlagVoteParams{
+		LabelEventID:  v.LabelEventID,
+		LabelerPubkey: v.LabelerPubkey,
+		Namespace:     v.Namespace,
+		Value:         v.Value,
+		VoterPubkey:   v.VoterPubkey,
+		Agree:         agree,
+		CreatedAt:     v.CreatedAt,
+	})
+}
+
+// ListPersonFlagVotes returns every held verdict on one person-label event,
+// oldest first.
+func (r *sqlNoteRepo) ListPersonFlagVotes(ctx context.Context, labelEventID, labeler, namespace, value string) ([]repository.PersonFlagVote, error) {
+	rows, err := r.q.ListPersonFlagVotesForFlag(ctx, db.ListPersonFlagVotesForFlagParams{
+		LabelEventID:  labelEventID,
+		LabelerPubkey: labeler,
+		Namespace:     namespace,
+		Value:         value,
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]repository.PersonFlagVote, len(rows))
+	for i, row := range rows {
+		out[i] = repository.PersonFlagVote{
+			LabelEventID:  row.LabelEventID,
+			LabelerPubkey: row.LabelerPubkey,
+			Namespace:     row.Namespace,
+			Value:         row.Value,
+			VoterPubkey:   row.VoterPubkey,
+			Agree:         row.Agree != 0,
+			CreatedAt:     row.CreatedAt,
+		}
+	}
+	return out, nil
+}
+
+// personLabelsFromRows postLabelsFromRows' person sibling: one row shape,
 // one conversion, shared by both person-label reads so a new column cannot be
 // mapped by one and forgotten by the other.
 func personLabelsFromRows(rows []db.PersonLabel) []repository.PersonLabel {
@@ -673,6 +731,7 @@ func personLabelsFromRows(rows []db.PersonLabel) []repository.PersonLabel {
 			Value:         row.Value,
 			Reason:        row.Reason,
 			CreatedAt:     row.CreatedAt,
+			EventID:       row.EventID,
 		}
 	}
 	return out

@@ -4,9 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../shared/providers/backfill_status_provider.dart';
 import '../../shared/providers/notification_provider.dart';
+import '../../shared/providers/person_flag_inbox_provider.dart';
 import '../../shared/providers/relay_list_provider.dart';
+import '../profile/mutes_provider.dart';
 import '../../shared/theme/app_theme.dart';
-import '../../shared/utils/npub.dart';
+import '../../shared/utils/npub.dart' as npub;
+import '../../shared/widgets/copyable_error_text.dart';
 import '../../shared/widgets/relative_timestamp.dart';
 import '../profile/profile_screen.dart';
 import '../twitter/twitter_post_screen.dart';
@@ -78,6 +81,7 @@ class NotificationCenterScreen extends ConsumerWidget {
                 children: <Widget>[
                   const _FetchingSection(),
                   const _NetworkSection(),
+                  const _FlagsSection(),
                   if (state.items.isEmpty)
                     // _Message centers itself, but a ListView child
                     // is only as tall as its content, so the center
@@ -298,6 +302,216 @@ class _NetworkSection extends ConsumerWidget {
   }
 }
 
+/// Received person flags (moderation-ux ticket 03): one bounded decision
+/// surface where the viewer sees each anchored flag and can cast the
+/// 8825 verdict or make the personal mute decision. Rows are unresolved
+/// first, then by trusted flagger.
+class _FlagsSection extends ConsumerWidget {
+  const _FlagsSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final inbox = ref.watch(personFlagInboxProvider);
+    if (inbox.loading && inbox.items.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        _SectionHeader(l10n.notificationFlagsSection),
+        if (inbox.error != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            child: Text(
+              l10n.personFlagInboxActionFailed(inbox.error!),
+              style: const TextStyle(color: HyfaeColors.textDim, fontSize: 12),
+            ),
+          )
+        else if (inbox.items.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            child: Text(
+              l10n.personFlagInboxEmpty,
+              style: const TextStyle(color: HyfaeColors.textDim, fontSize: 12),
+            ),
+          )
+        else ...<Widget>[
+          for (final item in (<PersonFlagInboxItem>[
+            ...inbox.items,
+          ]..sort(_inboxRowOrder)))
+            _FlagInboxRow(item: item),
+        ],
+      ],
+    );
+  }
+}
+
+int _inboxRowOrder(PersonFlagInboxItem a, PersonFlagInboxItem b) {
+  final aResolved = a.viewerVote != null;
+  final bResolved = b.viewerVote != null;
+  if (aResolved != bResolved) return aResolved ? 1 : -1;
+  if (a.flaggerTrust != b.flaggerTrust) {
+    return b.flaggerTrust.compareTo(a.flaggerTrust);
+  }
+  return b.createdAt.compareTo(a.createdAt);
+}
+
+class _FlagInboxRow extends ConsumerWidget {
+  const _FlagInboxRow({required this.item});
+
+  final PersonFlagInboxItem item;
+
+  Future<void> _run(
+    BuildContext context,
+    WidgetRef ref,
+    Future<void> Function() action,
+  ) async {
+    try {
+      await action();
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: CopyableErrorText(
+            AppLocalizations.of(
+              context,
+            ).personFlagInboxActionFailed(e.toString()),
+          ),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final muted = ref.watch(
+      mutesProvider.select(
+        (AsyncValue<List<String>> state) =>
+            state.value?.contains(item.subjectPubkey) ?? false,
+      ),
+    );
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  '${item.value} · ${npub.shortPubkey(item.subjectPubkey)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: HyfaeColors.text,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              if (item.blocked)
+                const Icon(
+                  Icons.visibility_off,
+                  size: 14,
+                  color: HyfaeColors.textDim,
+                ),
+            ],
+          ),
+          if (item.reason.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 2),
+            Text(
+              item.reason,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: HyfaeColors.textDim, fontSize: 12),
+            ),
+          ],
+          Text(
+            '${npub.shortPubkey(item.labelerPubkey)} · '
+            'trust ${item.flaggerTrust.toStringAsFixed(2)}',
+            style: HyfaeText.caption.copyWith(color: HyfaeColors.textMuted),
+          ),
+          if (item.viewerVote != null) ...<Widget>[
+            const SizedBox(height: 2),
+            Text(
+              item.viewerVote!
+                  ? AppLocalizations.of(context).personFlagYourVoteAgree
+                  : AppLocalizations.of(context).personFlagYourVoteDisagree,
+              style: HyfaeText.caption.copyWith(color: HyfaeColors.textDim),
+            ),
+          ],
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            children: <Widget>[
+              Tooltip(
+                message: item.eventId.isEmpty
+                    ? AppLocalizations.of(context).personFlagAnchorMissing
+                    : '',
+                child: TextButton.icon(
+                  onPressed: item.eventId.isEmpty
+                      ? null
+                      : () => _run(
+                          context,
+                          ref,
+                          () => ref
+                              .read(personFlagInboxProvider.notifier)
+                              .vote(item, true),
+                        ),
+                  icon: const Icon(Icons.thumb_up_outlined, size: 14),
+                  label: Text(
+                    AppLocalizations.of(context).postFlagAgree,
+                    style: HyfaeText.label,
+                  ),
+                ),
+              ),
+              Tooltip(
+                message: item.eventId.isEmpty
+                    ? AppLocalizations.of(context).personFlagAnchorMissing
+                    : '',
+                child: TextButton.icon(
+                  onPressed: item.eventId.isEmpty
+                      ? null
+                      : () => _run(
+                          context,
+                          ref,
+                          () => ref
+                              .read(personFlagInboxProvider.notifier)
+                              .vote(item, false),
+                        ),
+                  icon: const Icon(Icons.thumb_down_outlined, size: 14),
+                  label: Text(
+                    AppLocalizations.of(context).postFlagDisagree,
+                    style: HyfaeText.label,
+                  ),
+                ),
+              ),
+              TextButton.icon(
+                onPressed: () => _run(
+                  context,
+                  ref,
+                  () => ref
+                      .read(personFlagInboxProvider.notifier)
+                      .toggleMute(item),
+                ),
+                icon: Icon(muted ? Icons.visibility : Icons.block, size: 14),
+                label: Text(
+                  muted
+                      ? AppLocalizations.of(context).profileUnmute
+                      : AppLocalizations.of(context).profileMute,
+                  style: HyfaeText.label,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _NotificationTile extends StatelessWidget {
   const _NotificationTile({required this.notification});
 
@@ -493,7 +707,7 @@ _NotificationSpec _specFor(AppNotification n, AppLocalizations l10n) {
       // `by.substring(0, 8)` rendered `a4311d4f` - raw hex that reads as
       // a glitch and matches nothing else the reader sees. `shortPubkey`
       // handles both spellings (hex and an already-encoded npub).
-      final byShort = shortPubkey(by);
+      final byShort = npub.shortPubkey(by);
       return _NotificationSpec(
         Icons.link_outlined,
         l10n.notificationsPostMentionsYours,

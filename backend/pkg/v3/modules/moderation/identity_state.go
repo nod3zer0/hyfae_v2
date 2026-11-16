@@ -212,7 +212,7 @@ func (m *Moderation) publishPersonLabel(ctx context.Context, targetPubkey, value
 	if err := m.identity.Sign(&evt); err != nil {
 		return MigrationResponse{}, fmt.Errorf("moderation: sign: %w", err)
 	}
-	label := personLabelFromEvent(labels.Parse(evt))
+	label := personLabelFromEvent(evt, labels.Parse(evt))
 	if err := m.notes.SavePersonLabel(ctx, label); err != nil {
 		return MigrationResponse{}, fmt.Errorf("moderation: save person label: %w", err)
 	}

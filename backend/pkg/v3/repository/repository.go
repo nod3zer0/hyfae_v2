@@ -465,6 +465,22 @@ type NoteRepository interface {
 	// reads once the viewer's own vote is among the rows.
 	ListFlagVotes(ctx context.Context, postID, labeler, namespace, value string) ([]FlagVote, error)
 
+	// --- Person-flag votes (moderation-ux ticket 03) ---
+
+	// SavePersonFlagVote upserts one voter's current verdict on one original
+	// kind:1985 person-label event. Latest-per-(flag, voter) with the same
+	// stale-replay guard as every other replaceable verdict.
+	SavePersonFlagVote(ctx context.Context, v PersonFlagVote) error
+	// ListPersonFlagVotes returns one voter's current verdict on one
+	// person-label event, oldest first. The inbox uses it for this viewer's
+	// own standing; voter-accuracy scoring is a post-flag concept.
+	ListPersonFlagVotes(ctx context.Context, labelEventID, labeler, namespace, value string) ([]PersonFlagVote, error)
+
+	// ListAllPersonLabels returns every held person label, newest first,
+	// bounded by limit. The flag inbox's one cross-subject read; trust
+	// weighting and vote state are module concerns.
+	ListAllPersonLabels(ctx context.Context, limit int64) ([]PersonLabel, error)
+
 	// --- Static embeddings (tag-suggestion ticket 01) ---
 
 	// SaveEmbedding records noteID's embedding vector, replacing any
@@ -528,9 +544,21 @@ type TagCount struct {
 // coordinates. The vote answers exactly one question — does this
 // check belong here? — and never has any post-level effect: flags
 // stay the one post-moderation concept.
+// PersonFlagVote is one voter's current agree/disagree verdict on one
+// original person-label event. Anchored by that event id — never a post id.
+type PersonFlagVote struct {
+	LabelEventID  string `json:"labelEventId"`
+	LabelerPubkey string `json:"labelerPubkey"`
+	Namespace     string `json:"namespace"`
+	Value         string `json:"value"`
+	VoterPubkey   string `json:"voterPubkey"`
+	Agree         bool   `json:"agree"`
+	CreatedAt     int64  `json:"createdAt"`
+}
+
 // FlagVote is one voter's current verdict (kind:8825) on one flag one
-// post — the flag identified by (post, labeler, namespace, value)
-// (subjective-logic ticket 14). Latest-per-(flag, voter): a re-vote
+// post — flag identified by (post, labeler, namespace, value)
+// (subjective-logic ticket 14). Latest-per-(flag, voter): re-vote
 // replaces, a stale replay of an older one is ignored.
 type FlagVote struct {
 	PostID        string `json:"postId"`
@@ -589,6 +617,9 @@ type PersonLabel struct {
 	Reason    string `json:"reason"`
 	// CreatedAt is unix seconds.
 	CreatedAt int64 `json:"createdAt"`
+	// EventID is the original kind:1985 event. Person votes anchor it.
+	// Empty only for a legacy row not yet re-ingested.
+	EventID string `json:"eventId"`
 }
 
 // MediaLabel is one labeler's current kind:1985 label on one content-addressed
@@ -1276,11 +1307,11 @@ type RatingSummary struct {
 // in that rater. Agreement rides along because the same row fetch
 // serves stance-aware pool composition.
 type QualityRating struct {
-	PostID string `json:"postId"`
-	RaterPubkey string `json:"raterPubkey"`
-	AuthorPubkey string `json:"authorPubkey"`
-	Quality float64 `json:"quality"`
-	Agreement float64 `json:"agreement"`
+	PostID       string  `json:"postId"`
+	RaterPubkey  string  `json:"raterPubkey"`
+	AuthorPubkey string  `json:"authorPubkey"`
+	Quality      float64 `json:"quality"`
+	Agreement    float64 `json:"agreement"`
 }
 
 // Repost is one reposter's NIP-18 kind:6 repost of one post. One row per

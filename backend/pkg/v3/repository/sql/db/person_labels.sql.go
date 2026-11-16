@@ -9,8 +9,49 @@ import (
 	"context"
 )
 
+const listAllPersonLabels = `-- name: ListAllPersonLabels :many
+SELECT subject_pubkey, labeler_pubkey, namespace, value, reason, created_at, event_id
+FROM person_labels
+ORDER BY created_at DESC
+LIMIT ?
+`
+
+// The flag inbox: every held person label, newest first, bounded by the
+// caller. This is the cross-subject read that personFlags (one subject)
+// deliberately is not.
+func (q *Queries) ListAllPersonLabels(ctx context.Context, limit int64) ([]PersonLabel, error) {
+	rows, err := q.db.QueryContext(ctx, listAllPersonLabels, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PersonLabel{}
+	for rows.Next() {
+		var i PersonLabel
+		if err := rows.Scan(
+			&i.SubjectPubkey,
+			&i.LabelerPubkey,
+			&i.Namespace,
+			&i.Value,
+			&i.Reason,
+			&i.CreatedAt,
+			&i.EventID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPersonLabels = `-- name: ListPersonLabels :many
-SELECT subject_pubkey, labeler_pubkey, namespace, value, reason, created_at
+SELECT subject_pubkey, labeler_pubkey, namespace, value, reason, created_at, event_id
 FROM person_labels
 WHERE subject_pubkey = ?
 ORDER BY created_at ASC
@@ -34,6 +75,7 @@ func (q *Queries) ListPersonLabels(ctx context.Context, subjectPubkey string) ([
 			&i.Value,
 			&i.Reason,
 			&i.CreatedAt,
+			&i.EventID,
 		); err != nil {
 			return nil, err
 		}
@@ -49,7 +91,7 @@ func (q *Queries) ListPersonLabels(ctx context.Context, subjectPubkey string) ([
 }
 
 const listPersonLabelsWithValue = `-- name: ListPersonLabelsWithValue :many
-SELECT subject_pubkey, labeler_pubkey, namespace, value, reason, created_at
+SELECT subject_pubkey, labeler_pubkey, namespace, value, reason, created_at, event_id
 FROM person_labels
 WHERE value = ?
 ORDER BY created_at ASC
@@ -78,6 +120,7 @@ func (q *Queries) ListPersonLabelsWithValue(ctx context.Context, value string) (
 			&i.Value,
 			&i.Reason,
 			&i.CreatedAt,
+			&i.EventID,
 		); err != nil {
 			return nil, err
 		}
@@ -94,11 +137,12 @@ func (q *Queries) ListPersonLabelsWithValue(ctx context.Context, value string) (
 
 const upsertPersonLabel = `-- name: UpsertPersonLabel :exec
 
-INSERT INTO person_labels (subject_pubkey, labeler_pubkey, namespace, value, reason, created_at)
-VALUES (?, ?, ?, ?, ?, ?)
+INSERT INTO person_labels (subject_pubkey, labeler_pubkey, namespace, value, reason, created_at, event_id)
+VALUES (?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(subject_pubkey, labeler_pubkey, namespace, value) DO UPDATE SET
     reason = excluded.reason,
-    created_at = excluded.created_at
+    created_at = excluded.created_at,
+    event_id = excluded.event_id
 WHERE excluded.created_at > person_labels.created_at
 `
 
@@ -109,6 +153,7 @@ type UpsertPersonLabelParams struct {
 	Value         string
 	Reason        string
 	CreatedAt     int64
+	EventID       string
 }
 
 // Profile labels (block-and-report ticket 02), the person-targeted
@@ -122,6 +167,7 @@ func (q *Queries) UpsertPersonLabel(ctx context.Context, arg UpsertPersonLabelPa
 		arg.Value,
 		arg.Reason,
 		arg.CreatedAt,
+		arg.EventID,
 	)
 	return err
 }

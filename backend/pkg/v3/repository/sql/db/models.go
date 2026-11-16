@@ -257,6 +257,16 @@ type P2pSeeder struct {
 	ExpiresAt   int64
 }
 
+type PersonFlagVote struct {
+	LabelEventID  string
+	LabelerPubkey string
+	Namespace     string
+	Value         string
+	VoterPubkey   string
+	Agree         int64
+	CreatedAt     int64
+}
+
 type PersonLabel struct {
 	SubjectPubkey string
 	LabelerPubkey string
@@ -264,6 +274,7 @@ type PersonLabel struct {
 	Value         string
 	Reason        string
 	CreatedAt     int64
+	EventID       string
 }
 
 type PostEdition struct {

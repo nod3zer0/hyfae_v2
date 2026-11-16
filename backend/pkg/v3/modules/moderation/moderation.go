@@ -592,6 +592,8 @@ func (m *Moderation) Operations() []module.Operation {
 		module.Op("hiddenLog", m.handleHiddenLog),
 		module.Op("flagPerson", m.handleFlagPerson),
 		module.Op("personFlags", m.handlePersonFlags),
+		module.Op("personFlagInbox", m.handlePersonFlagInbox),
+		module.Op("votePerson", m.handleVotePerson),
 		module.Op("flagMedia", m.handleFlagMedia),
 		module.Op("mediaFlags", m.handleMediaFlags),
 		module.Op("mediaTagSuggestions", m.handleMediaTagSuggestions),
@@ -1656,7 +1658,7 @@ func (m *Moderation) Subscriptions() []module.Subscription {
 				if media, ok := ingestedMediaLabel(parsed); ok {
 					return ctx.Store.Notes().SaveMediaLabel(ctx, media)
 				}
-				if pl, ok := ingestedPersonLabel(parsed); ok {
+				if pl, ok := ingestedPersonLabel(*evt, parsed); ok {
 					return ctx.Store.Notes().SavePersonLabel(ctx, pl)
 				}
 				label := labelFromEvent(parsed)

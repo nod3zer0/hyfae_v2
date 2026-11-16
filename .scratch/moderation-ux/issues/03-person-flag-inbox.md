@@ -2,7 +2,10 @@
 
 Type: task
 
-Status: open — event-anchored person votes approved; implementation pending.
+Status: implemented — person-label rows carry the original event ID,
+`votePerson` anchors kind:8825 votes on it with a separate person branch,
+`personFlagInbox` returns the bounded cross-subject read with viewer vote
+and mute state, and the notification center renders the Flags tab.
 
 ## Owner decision (2026-11-15)
 

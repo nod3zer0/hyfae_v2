@@ -3,17 +3,18 @@
 -- created_at stale-replay guard.
 
 -- name: UpsertPersonLabel :exec
-INSERT INTO person_labels (subject_pubkey, labeler_pubkey, namespace, value, reason, created_at)
-VALUES (?, ?, ?, ?, ?, ?)
+INSERT INTO person_labels (subject_pubkey, labeler_pubkey, namespace, value, reason, created_at, event_id)
+VALUES (?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(subject_pubkey, labeler_pubkey, namespace, value) DO UPDATE SET
     reason = excluded.reason,
-    created_at = excluded.created_at
+    created_at = excluded.created_at,
+    event_id = excluded.event_id
 WHERE excluded.created_at > person_labels.created_at;
 
 -- Every labeler's current label on one person, oldest first - the raw
 -- material personFlags weights by its own trust in each labeler.
 -- name: ListPersonLabels :many
-SELECT subject_pubkey, labeler_pubkey, namespace, value, reason, created_at
+SELECT subject_pubkey, labeler_pubkey, namespace, value, reason, created_at, event_id
 FROM person_labels
 WHERE subject_pubkey = ?
 ORDER BY created_at ASC;
@@ -26,7 +27,16 @@ ORDER BY created_at ASC;
 -- statement is one exact string. idx_person_labels_value is what serves it;
 -- the primary key leads with subject_pubkey and cannot.
 -- name: ListPersonLabelsWithValue :many
-SELECT subject_pubkey, labeler_pubkey, namespace, value, reason, created_at
+SELECT subject_pubkey, labeler_pubkey, namespace, value, reason, created_at, event_id
 FROM person_labels
 WHERE value = ?
 ORDER BY created_at ASC;
+
+-- The flag inbox: every held person label, newest first, bounded by the
+-- caller. This is the cross-subject read that personFlags (one subject)
+-- deliberately is not.
+-- name: ListAllPersonLabels :many
+SELECT subject_pubkey, labeler_pubkey, namespace, value, reason, created_at, event_id
+FROM person_labels
+ORDER BY created_at DESC
+LIMIT ?;

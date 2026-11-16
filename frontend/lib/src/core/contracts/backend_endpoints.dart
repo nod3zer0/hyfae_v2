@@ -348,6 +348,8 @@ abstract final class BackendEndpoints {
 
   static const String moderationFlagPerson = 'flagPerson';
   static const String moderationPersonFlags = 'personFlags';
+  static const String moderationPersonFlagInbox = 'personFlagInbox';
+  static const String moderationVotePerson = 'votePerson';
 
   // media-flags ticket 01: x-targeted NIP-32 labels on one attachment hash.
   static const String moderationFlagMedia = 'flagMedia';
@@ -595,6 +597,8 @@ abstract final class BackendEndpoints {
       moderationHiddenLog,
       moderationFlagPerson,
       moderationPersonFlags,
+      moderationPersonFlagInbox,
+      moderationVotePerson,
       moderationFlagMedia,
       moderationMediaFlags,
       moderationMediaTagSuggestions,

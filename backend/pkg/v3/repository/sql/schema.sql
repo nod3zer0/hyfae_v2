@@ -489,6 +489,10 @@ CREATE TABLE IF NOT EXISTS person_labels (
     value          TEXT NOT NULL,
     reason         TEXT NOT NULL DEFAULT '',
     created_at     INTEGER NOT NULL,
+    -- The original kind:1985 event. Person votes anchor this id; a legacy
+    -- row without it stays displayable but is not vote-controllable until
+    -- re-ingested (clean-schema rule, unreleased app).
+    event_id       TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (subject_pubkey, labeler_pubkey, namespace, value)
 );
 
@@ -499,6 +503,20 @@ CREATE INDEX IF NOT EXISTS idx_person_labels_labeler ON person_labels(labeler_pu
 -- subject_pubkey). IF NOT EXISTS, so an existing database picks it up on the
 -- next boot exactly the way the table itself does.
 CREATE INDEX IF NOT EXISTS idx_person_labels_value ON person_labels(value);
+
+-- Person-flag votes (moderation-ux ticket 03): one voter's current
+-- agree/disagree verdict on one original person-label event. The anchor is
+-- the kind:1985 event id, never a post id; latest-per-(flag, voter) wins.
+CREATE TABLE IF NOT EXISTS person_flag_votes (
+    label_event_id TEXT NOT NULL,
+    labeler_pubkey TEXT NOT NULL,
+    namespace      TEXT NOT NULL,
+    value          TEXT NOT NULL,
+    voter_pubkey   TEXT NOT NULL,
+    agree          INTEGER NOT NULL CHECK(agree IN (0, 1)),
+    created_at     INTEGER NOT NULL,
+    PRIMARY KEY (label_event_id, labeler_pubkey, namespace, value, voter_pubkey)
+);
 
 -- Media labels (media-flags ticket 01): one labeler's current kind:1985
 -- label on one attachment, targeted by NIP-92 imeta's x content hash. Like

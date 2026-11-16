@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/nbd-wtf/go-nostr"
+
 	"nod3zer0/hyfae-v2/backend/pkg/v3/labels"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
@@ -100,7 +102,7 @@ func (m *Moderation) handleFlagPerson(ctx context.Context, req FlagPersonRequest
 		return FlagPersonResponse{}, fmt.Errorf("moderation: sign: %w", err)
 	}
 
-	label := personLabelFromEvent(labels.Parse(evt))
+	label := personLabelFromEvent(evt, labels.Parse(evt))
 	if err := m.notes.SavePersonLabel(ctx, label); err != nil {
 		return FlagPersonResponse{}, fmt.Errorf("moderation: save person label: %w", err)
 	}
@@ -164,7 +166,7 @@ func (m *Moderation) handlePersonFlags(ctx context.Context, req PersonFlagsReque
 // person-label storage shape. The op's save and the ingest's save
 // share it (and labelFromEvent for the post half) so the two paths can
 // never drift apart on how a field is derived.
-func personLabelFromEvent(l labels.Label) repository.PersonLabel {
+func personLabelFromEvent(evt nostr.Event, l labels.Label) repository.PersonLabel {
 	return repository.PersonLabel{
 		SubjectPubkey: l.TargetPubkey,
 		LabelerPubkey: l.LabelerPubkey,
@@ -172,6 +174,7 @@ func personLabelFromEvent(l labels.Label) repository.PersonLabel {
 		Value:         l.Value,
 		Reason:        l.Reason,
 		CreatedAt:     l.CreatedAt,
+		EventID:       evt.ID,
 	}
 }
 
@@ -180,9 +183,9 @@ func personLabelFromEvent(l labels.Label) repository.PersonLabel {
 // target (empty for an e-targeted or both-targets label — Parse
 // resolves those to the post target) and nothing usable is missing.
 // Kept beside the op's adapter so the routing rule lives in one file.
-func ingestedPersonLabel(l labels.Label) (repository.PersonLabel, bool) {
+func ingestedPersonLabel(evt nostr.Event, l labels.Label) (repository.PersonLabel, bool) {
 	if l.TargetPubkey == "" || l.LabelerPubkey == "" || !validNamespace(l.Namespace) || l.Value == "" {
 		return repository.PersonLabel{}, false // not person-targeted, or malformed
 	}
-	return personLabelFromEvent(l), true
+	return personLabelFromEvent(evt, l), true
 }

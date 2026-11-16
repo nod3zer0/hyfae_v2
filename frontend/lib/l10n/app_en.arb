@@ -2523,6 +2523,35 @@
   "@notificationsEmpty": {
     "description": "Empty state of the notification history."
   },
+  "notificationFlagsSection": "Flags",
+  "@notificationFlagsSection": {
+    "description": "Section heading in the notification center for received person flags."
+  },
+  "personFlagInboxEmpty": "No person flags on this device.",
+  "@personFlagInboxEmpty": {
+    "description": "Empty state for the notification-center person-flag inbox."
+  },
+  "personFlagYourVoteAgree": "your vote: agree",
+  "@personFlagYourVoteAgree": {
+    "description": "Standing-state caption on a person-flag row the viewer currently agrees with."
+  },
+  "personFlagYourVoteDisagree": "your vote: disagree",
+  "@personFlagYourVoteDisagree": {
+    "description": "Standing-state caption on a person-flag row the viewer currently disagrees with."
+  },
+  "personFlagAnchorMissing": "Re-ingest this flag before voting on it.",
+  "@personFlagAnchorMissing": {
+    "description": "Tooltip on disabled vote controls for a legacy flag row without its original event id."
+  },
+  "personFlagInboxActionFailed": "Flag decision not saved: {error}",
+  "@personFlagInboxActionFailed": {
+    "description": "Snack-bar error when a flag inbox agree/disagree or mute action fails.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
   "notificationsHistorySection": "history",
   "@notificationsHistorySection": {
     "description": "Section header above the notification history list."

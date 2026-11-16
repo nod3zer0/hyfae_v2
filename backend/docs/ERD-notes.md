@@ -79,6 +79,7 @@ comment copied through verbatim, for the reason a reference stays soft.
 @table post_labels
 @table flag_votes
 @table person_labels
+@table person_flag_votes
 @table media_labels
 @note media_labels NIP-32 x-target labels address an attachment by its SHA-256, not its wrapping note. No foreign key is intentional: labels may arrive before the media or post, so ingest retains them for the later per-hash read.
 @table blocked_tags

@@ -608,6 +608,20 @@ _None._
 |---|---|
 | `pubkeys` | `[]string` |
 
+### moderation.personFlagInbox
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `limit` | `int` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `items` | `[]moderation.PersonFlagInboxItem` |
+
 ### moderation.personFlags
 
 **Request**
@@ -708,6 +722,25 @@ _None._
 | Field | Type |
 |---|---|
 | `postId` | `string` |
+| `labeler` | `string` |
+| `namespace` | `string` |
+| `value` | `string` |
+| `agree` | `bool` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `published` | `bool` |
+| `flaggerTrust` | `float64` |
+
+### moderation.votePerson
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `labelEventId` | `string` |
 | `labeler` | `string` |
 | `namespace` | `string` |
 | `value` | `string` |

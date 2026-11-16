@@ -10,7 +10,7 @@ erDiagram
     %% when this file and the schema disagree, the same way pkg/v3/API.md is
     %% gated against the module registry.
     %%
-    %% 63 tables, 5 enforced foreign keys, 22 soft references.
+    %% 64 tables, 5 enforced foreign keys, 22 soft references.
     %%
     %% Schema: pkg/v3/repository/sql/schema.sql, opened by pkg/v3/repository/sql.
     %% This is the only database the engine has now. It was one of two until
@@ -584,6 +584,10 @@ erDiagram
     %% subject: a profile label can arrive before this node has ever heard the subject's notes, and
     %% the row only surfaces when a read asks about the subject - an orphaned row is harmless. Open
     %% vocabulary under the closed namespaces, accept-and-normalise, same as post_labels.
+    %%
+    %% The original kind:1985 event. Person votes anchor this id; a legacy row without it stays
+    %% displayable but is not vote-controllable until re-ingested (clean-schema rule, unreleased
+    %% app).
 
     PersonLabels {
         string subject_pubkey PK
@@ -591,6 +595,20 @@ erDiagram
         string namespace PK
         string value PK
         string reason
+        int created_at
+        string event_id
+    }
+    %% Person-flag votes (moderation-ux ticket 03): one voter's current agree/disagree verdict on
+    %% one original person-label event. The anchor is the kind:1985 event id, never a post id;
+    %% latest-per-(flag, voter) wins.
+
+    PersonFlagVotes {
+        string label_event_id PK
+        string labeler_pubkey PK
+        string namespace PK
+        string value PK
+        string voter_pubkey PK
+        int agree
         int created_at
     }
     %% Media labels (media-flags ticket 01): one labeler's current kind:1985 label on one
