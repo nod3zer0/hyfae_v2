@@ -592,6 +592,13 @@ func InitEngine(configJSON string) error {
 	pumpGenClaimed := pumpGen
 	pumpMu.Unlock()
 	standPump(pumpGenClaimed, done, e, netConn, e.SubscriptionFilters(), id.Signer.Pubkey(), netFollows, store, netPumpMarks)
+	// Network-pooling ticket 11: the day-zero network-map backfill — one
+	// query on the fallback fleet for the knowledge kinds strangers
+	// published this month, delivered through the engine so every module
+	// handler fires. Async on purpose: boot never waits on the network,
+	// and a cold-boot browser tier or a night-long outage degrades to
+	// today's live-only learning.
+	go bootNetworkBackfill(netConn, e.DeliverEvent)
 
 	// The same pin set is what this node advertises (relays-as-trackers
 	// ticket 01): every peer's list is ingested into nodeRelays and ours
