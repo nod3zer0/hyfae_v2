@@ -1,0 +1,41 @@
+{
+  "turn": 7,
+  "time": "2026-11-17T01:57:33.425606195+01:00",
+  "personas": [
+    {
+      "name": "author",
+      "feedTopIds": [
+        "a9b9ec6f625c540634f069eab2bee5fe9c72d4f052c9df3b73e54b0635d8867e"
+      ],
+      "feedEntries": [
+        {
+          "postId": "a9b9ec6f625c540634f069eab2bee5fe9c72d4f052c9df3b73e54b0635d8867e",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "signal-test",
+      "notificationBacklog": 0,
+      "lastAction": "idled"
+    },
+    {
+      "name": "watcher",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 0,
+      "lastAction": "idled"
+    },
+    {
+      "name": "late",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 0,
+      "lastAction": ""
+    }
+  ]
+}

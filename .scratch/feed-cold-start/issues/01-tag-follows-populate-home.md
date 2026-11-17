@@ -43,3 +43,11 @@ Recorded: the discovery ring remains a separate bounded sample (option C deferre
 3. The abuser's comments never landed either — the comment.create with a rootId referencing a post on another hub failed (the abuser's hub doesn't hold the parent; the thread-mismatch retry dropped the parentId, landing nothing).
 
 These three are the moderation scenario's actual findings: propagation needs multi-hub publishing, and the comment reference needs the parent held locally. Filed as the scenario's open items.
+
+## Comments (2026-11-17 — scenario 4 smoke: partial delivery is the finding)
+
+**Scenario 4 (failing relays) ran end-to-end** — partition, isolate, heal all fired. Result: the watcher (hub 1) holds posts two and three (published after the author's outbox expansion, delivered by the tags REQ even DURING the partition — the REQ rides hub 1 and hub 1 held them). It does NOT hold post one (published before the expansion, mirrored to hub 1 by the redeliverer AFTER the watcher's tags sub stood — the since-cutoff misses it). The late node (hub 2, isolated at boot) holds nothing.
+
+The finding: **the tags REQ's since-cutoff misses pre-subscription content** — exactly the gap the feed's staleness widening (widenThinTagFeed) covers in the app. The tags REQ is the continuous source; widen is the pre-subscription catch-up. In the sim, the watcher's feed beat ran before the widen could fire. The fix is the app's own two-layer design working as intended: continuous REQ + widen fallback — the sim scenario just needs a widen beat (post.feed with widen: true) after heal.
+
+The khatru panic in one run was transient (leftover state from the prior crashed binary); the clean rerun passed all faults and healed.

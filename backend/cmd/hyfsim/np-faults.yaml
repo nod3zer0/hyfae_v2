@@ -20,6 +20,16 @@ personas:
       tracks across the faults.
     activityRate: 1.0
     script:
+      - module: relay
+        op: add
+        request:
+          url: "{hub1}"
+          relayType: outbox
+      - module: relay
+        op: add
+        request:
+          url: "{hub2}"
+          relayType: outbox
       - module: post
         op: create
         request:

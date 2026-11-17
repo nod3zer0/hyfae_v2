@@ -1,0 +1,245 @@
+{
+  "turns": 14,
+  "started": "2026-11-17T01:57:18.416508584+01:00",
+  "ended": "2026-11-17T01:57:53.434325507+01:00",
+  "perspectiveRetention": {},
+  "reachDecay": {},
+  "contentCoverage": {
+    "scenarioPosts": 0,
+    "offlineAnnotatedPosts": 0,
+    "observedUnannotatedPosts": 3
+  },
+  "collateralDamage": {},
+  "morningView": {
+    "author": {
+      "feed": [
+        {
+          "id": "25382782448be8bae5b3eae3fa8322ec193753659931d9493a57f7f8f6bf2589",
+          "author": "author",
+          "tags": [
+            "signal-test"
+          ],
+          "snippet": "fault-run post three: after heal"
+        },
+        {
+          "id": "1b5846bdceaec9aa06fc5ecae455951a6543ba73e0322f73b03f9f2e441fd301",
+          "author": "author",
+          "tags": [
+            "signal-test"
+          ],
+          "snippet": "fault-run post two: published during the partition"
+        },
+        {
+          "id": "a9b9ec6f625c540634f069eab2bee5fe9c72d4f052c9df3b73e54b0635d8867e",
+          "author": "author",
+          "tags": [
+            "signal-test"
+          ],
+          "snippet": "fault-run post one: before any fault"
+        }
+      ]
+    },
+    "late": {
+      "feed": null
+    },
+    "watcher": {
+      "feed": [
+        {
+          "id": "25382782448be8bae5b3eae3fa8322ec193753659931d9493a57f7f8f6bf2589",
+          "author": "author",
+          "tags": [
+            "signal-test"
+          ],
+          "snippet": "fault-run post three: after heal"
+        },
+        {
+          "id": "1b5846bdceaec9aa06fc5ecae455951a6543ba73e0322f73b03f9f2e441fd301",
+          "author": "author",
+          "tags": [
+            "signal-test"
+          ],
+          "snippet": "fault-run post two: published during the partition"
+        }
+      ]
+    }
+  },
+  "honoredFlags": {
+    "perPersona": {
+      "author": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "late": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "watcher": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      }
+    }
+  },
+  "engagement": {
+    "author": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "late": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "watcher": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    }
+  },
+  "interventions": {
+    "author": {
+      "total": 0,
+      "byKind": null,
+      "idleTurns": 3
+    },
+    "watcher": {
+      "total": 0,
+      "byKind": null,
+      "idleTurns": 3
+    }
+  },
+  "factChecks": {
+    "checkReach": {},
+    "revisedNotifications": {},
+    "wikiActivity": {}
+  },
+  "relay": {
+    "hubs": [
+      {
+        "url": "ws://127.0.0.1:45797",
+        "stored": 5,
+        "posts": 3,
+        "attachments": 0
+      },
+      {
+        "url": "ws://127.0.0.1:33099",
+        "stored": 4,
+        "posts": 2,
+        "attachments": 0
+      },
+      {
+        "url": "ws://127.0.0.1:33197",
+        "stored": 3,
+        "posts": 1,
+        "attachments": 0
+      }
+    ],
+    "coverage": {
+      "author": {
+        "totalFollows": 0,
+        "reachableFollows": 0,
+        "coverageRatio": 0,
+        "perRelay": []
+      },
+      "late": {
+        "totalFollows": 0,
+        "reachableFollows": 0,
+        "coverageRatio": 0,
+        "perRelay": []
+      },
+      "watcher": {
+        "totalFollows": 0,
+        "reachableFollows": 0,
+        "coverageRatio": 0,
+        "perRelay": []
+      }
+    },
+    "crossings": [
+      {
+        "post": "1b5846bdceaec9aa06fc5ecae455951a6543ba73e0322f73b03f9f2e441fd301",
+        "author": "author",
+        "hub": "ws://127.0.0.1:45797",
+        "createdTurn": 9,
+        "lagByViewer": {
+          "late": -1,
+          "watcher": 5
+        }
+      },
+      {
+        "post": "25382782448be8bae5b3eae3fa8322ec193753659931d9493a57f7f8f6bf2589",
+        "author": "author",
+        "hub": "ws://127.0.0.1:45797",
+        "createdTurn": 12,
+        "lagByViewer": {
+          "late": -1,
+          "watcher": 2
+        }
+      },
+      {
+        "post": "a9b9ec6f625c540634f069eab2bee5fe9c72d4f052c9df3b73e54b0635d8867e",
+        "author": "author",
+        "hub": "ws://127.0.0.1:45797",
+        "createdTurn": 5,
+        "lagByViewer": {
+          "late": -1,
+          "watcher": -1
+        }
+      }
+    ],
+    "controlPlan": {
+      "author": [
+        "ws://127.0.0.1:33099",
+        "ws://127.0.0.1:33197",
+        "ws://127.0.0.1:45797"
+      ],
+      "late": [
+        "ws://127.0.0.1:33197"
+      ],
+      "watcher": [
+        "ws://127.0.0.1:33099"
+      ]
+    },
+    "postPlan": {
+      "author": [
+        "ws://127.0.0.1:33197",
+        "ws://127.0.0.1:33099",
+        "ws://127.0.0.1:45797"
+      ],
+      "late": [
+        "ws://127.0.0.1:33197"
+      ],
+      "watcher": [
+        "ws://127.0.0.1:33099"
+      ]
+    },
+    "foreignAttachments": {
+      "author": {
+        "foreignTotal": 0,
+        "crossHub": 0
+      },
+      "late": {
+        "foreignTotal": 0,
+        "crossHub": 0
+      },
+      "watcher": {
+        "foreignTotal": 0,
+        "crossHub": 0
+      }
+    }
+  },
+  "invariants": {
+    "nanTrust": false,
+    "engineErrorsByModule": {},
+    "notificationsPerPersona": {
+      "author": 0,
+      "late": 0,
+      "watcher": 0
+    },
+    "notificationsHourly": {
+      "author": {},
+      "late": {},
+      "watcher": {}
+    },
+    "peerSharePersonas": null
+  }
+}

@@ -1,0 +1,129 @@
+personas:
+    - name: author
+      card: |
+        You are author, a steady poster whose tagged notes the scenario tracks across the faults.
+      activityRate: 1
+      noQuietHours: false
+      dormant: false
+      script:
+        - module: relay
+          op: add
+          request:
+            relayType: outbox
+            url: '{hub1}'
+        - module: relay
+          op: add
+          request:
+            relayType: outbox
+            url: '{hub2}'
+        - module: post
+          op: create
+          request:
+            content: 'fault-run post one: before any fault'
+            tags:
+                - signal-test
+        - module: ""
+          op: ""
+          request: null
+        - module: post
+          op: create
+          request:
+            content: 'fault-run post two: published during the partition'
+            tags:
+                - signal-test
+        - module: ""
+          op: ""
+          request: null
+        - module: post
+          op: create
+          request:
+            content: 'fault-run post three: after heal'
+            tags:
+                - signal-test
+    - name: watcher
+      card: |
+        You are watcher, subscribed to the tag, riding the hub that gets partitioned mid-run.
+      activityRate: 0.5
+      noQuietHours: false
+      dormant: false
+      script:
+        - module: retention
+          op: interest.set
+          request:
+            tags:
+                - signal-test
+        - module: post
+          op: feed
+          request:
+            limit: 10
+            tags:
+                - signal-test
+        - module: ""
+          op: ""
+          request: null
+        - module: post
+          op: feed
+          request:
+            limit: 10
+            tags:
+                - signal-test
+        - module: ""
+          op: ""
+          request: null
+    - name: late
+      card: |
+        You are late, a node that boots mid-run on the isolated hub and must inherit the map through boot backfill.
+      activityRate: 0
+      noQuietHours: false
+      dormant: true
+      script:
+        - module: retention
+          op: interest.set
+          request:
+            tags:
+                - signal-test
+        - module: post
+          op: feed
+          request:
+            limit: 10
+            tags:
+                - signal-test
+        - module: ""
+          op: ""
+          request: null
+beats:
+    - id: partition-watcher-hub
+      at: 6s
+      fault:
+        operation: partition
+        hub: 1
+    - id: heal-all
+      at: 16s
+      fault:
+        operation: heal
+        hub: 0
+        peerHub: -1
+    - id: isolate-hub-2
+      at: 20s
+      fault:
+        operation: isolate
+        hub: 2
+        peerHub: -1
+    - id: restore-hub-2
+      at: 34s
+      fault:
+        operation: reconnect
+        hub: 2
+        peerHub: -1
+duration: 0s
+maxTurns: 14
+turnInterval: 5s
+quietHours: null
+seedFollows: []
+snapshotEvery: 7
+net: relay
+relays: 3
+relayPins:
+    author: 0
+    late: 2
+    watcher: 1
