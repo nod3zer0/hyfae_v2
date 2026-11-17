@@ -651,6 +651,16 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
                             }
                           },
                         ),
+                      )
+                    else
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(
+                          HyfaeTokens.space4,
+                          0,
+                          HyfaeTokens.space4,
+                          HyfaeTokens.space2,
+                        ),
+                        child: const _FeedGatheringCard(),
                       ),
                     EmptyStatePlaceholder(message: _emptyMessage(l10n)),
                     // Feed tailoring's cold-start door: the one-time
@@ -1077,6 +1087,99 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
           ref.read(blockedTagsProvider.notifier).unblockTag(tag);
           ref.invalidate(tagCountsProvider);
         },
+      ),
+    );
+  }
+}
+
+/// The empty slice's live status card (feed-integrity ticket 02):
+/// "empty" must never read as "nothing happened". The card names the
+/// relay plan the open read can use and the first hosts it will ask,
+/// from the same relay list the connection manager owns.
+class _FeedGatheringCard extends ConsumerWidget {
+  const _FeedGatheringCard();
+
+  static String _host(String url) {
+    final Uri? uri = Uri.tryParse(url);
+    final String? host = uri?.host;
+    if (host != null && host.isNotEmpty) return host;
+    return url;
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final List<RelayModel> relays =
+        ref.watch(relayListProvider).value ?? const <RelayModel>[];
+    final List<RelayModel> usable = relays
+        .where((RelayModel relay) => !relay.disabled)
+        .toList(growable: false);
+    final List<RelayModel> connected = usable
+        .where((RelayModel relay) => relay.connected)
+        .toList(growable: false);
+    final List<String> hosts = <String>[
+      for (final RelayModel relay in connected.take(4)) _host(relay.url),
+    ];
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(HyfaeTokens.space3),
+      decoration: BoxDecoration(
+        color: HyfaeColors.card,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: HyfaeColors.border, width: 0.5),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              const SizedBox(
+                width: 14,
+                height: 14,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+              const SizedBox(width: HyfaeTokens.space2),
+              Expanded(
+                child: Text(l10n.feedGatheringTitle, style: HyfaeText.body),
+              ),
+            ],
+          ),
+          const SizedBox(height: HyfaeTokens.space1),
+          Text(
+            connected.isEmpty
+                ? l10n.feedGatheringConnecting
+                : l10n.feedGatheringRelays(connected.length),
+            style: HyfaeText.caption.copyWith(color: HyfaeColors.textDim),
+          ),
+          if (hosts.isNotEmpty) ...<Widget>[
+            const SizedBox(height: HyfaeTokens.space1),
+            Wrap(
+              spacing: HyfaeTokens.space1,
+              runSpacing: HyfaeTokens.space1,
+              children: <Widget>[
+                for (final String host in hosts)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: HyfaeColors.spore,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: HyfaeColors.border, width: 0.5),
+                    ),
+                    child: Text(
+                      host,
+                      style: HyfaeText.caption.copyWith(
+                        color: HyfaeColors.textDim,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ],
       ),
     );
   }

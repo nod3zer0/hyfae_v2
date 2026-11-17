@@ -3,6 +3,7 @@
 // had. The tile opens the shared LanguagePickerSection (the same
 // widget the feed filter sheet hosts), chips round-trip the provider,
 // and the tile's subtitle answers the current selection.
+import 'package:fast_language_detector/fast_language_detector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -22,12 +23,12 @@ void main() {
   // moderation.effects on open.
   final Map<String, Map<String, Object?>> engineResponses =
       <String, Map<String, Object?>>{
-    'moderation.getEffects': <String, Object?>{'enabled': true},
-    'identity.whoami': <String, Object?>{
-      'pubkey': '',
-      'nickname': 'tester',
-    },
-  };
+        'moderation.getEffects': <String, Object?>{'enabled': true},
+        'identity.whoami': <String, Object?>{
+          'pubkey': '',
+          'nickname': 'tester',
+        },
+      };
 
   Future<void> pumpSettings(WidgetTester tester) async {
     final MockHyfaeEngine engine = MockHyfaeEngine(responses: engineResponses);
@@ -39,8 +40,7 @@ void main() {
           builder: (BuildContext context, WidgetRef ref, _) => MaterialApp(
             locale: ref.watch(effectiveLocaleProvider),
             supportedLocales: AppLocalizations.supportedLocales,
-            localizationsDelegates:
-                const <LocalizationsDelegate<dynamic>>[
+            localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
               AppLocalizations.delegate,
               ...GlobalMaterialLocalizations.delegates,
             ],
@@ -61,8 +61,9 @@ void main() {
     platformLanguageCode = _realPlatformLanguageCode;
   });
 
-  testWidgets('the tile is present and states the empty-means-all rule',
-      (tester) async {
+  testWidgets('the tile is present and states the empty-means-all rule', (
+    tester,
+  ) async {
     await pumpSettings(tester);
 
     expect(find.text('Languages you understand'), findsOneWidget);
@@ -72,8 +73,9 @@ void main() {
     // what it does.
     expect(
       find.text(
-          'The feed hides posts in languages you cannot read. '
-          'Empty means every language is shown.'),
+        'The feed hides posts in languages you cannot read. '
+        'Empty means every language is shown.',
+      ),
       findsOneWidget,
     );
   });
@@ -88,17 +90,28 @@ void main() {
     // The sheet hosts the same shared section the filter sheet does.
     expect(find.byType(LanguagePickerSection), findsOneWidget);
 
-    // The sheet's language field is the only TextField in the sheet.
-    await tester.enterText(find.byType(TextField), 'cs');
-    await tester.tap(find.text('add'));
+    // The picker is a dropdown over language names, not a raw-code
+    // text field. Choose the first visible item; the exact language
+    // does not matter, the round-trip does.
+    await tester.tap(find.byType(DropdownButton<Language>));
+    await tester.pumpAndSettle();
+    final Language selected = tester
+        .widget<DropdownMenuItem<Language>>(
+          find.byType(DropdownMenuItem<Language>).first,
+        )
+        .value!;
+    await tester.tap(find.byType(DropdownMenuItem<Language>).first);
     await tester.pumpAndSettle();
 
     // The provider holds the language (asserted through its persisted
     // form — the provider's own tests cover the in-memory shape); the
     // sheet shows it as a chip.
     final SharedPreferences prefs = await SharedPreferences.getInstance();
-    expect(prefs.getString('understood_languages'), '["cs"]');
-    expect(find.byType(InputChip), findsOneWidget);
+    expect(
+      prefs.getString('understood_languages'),
+      '["${selected.preferredCode}"]',
+    );
+    expect(find.text(selected.preferredCode), findsWidgets);
 
     // Close the sheet (the modal barrier; this sheet has no Done
     // button — the settings sheet edits live like the filter sheet);
@@ -106,7 +119,7 @@ void main() {
     // empty-means-all rule.
     await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
-    expect(find.text('cs'), findsOneWidget);
+    expect(find.text(selected.preferredCode), findsOneWidget);
   });
 }
 

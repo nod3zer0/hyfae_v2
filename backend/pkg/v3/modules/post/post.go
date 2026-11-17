@@ -1094,6 +1094,27 @@ func (p *Post) handleCreate(ctx context.Context, req CreateRequest) (CreateRespo
 	// votes in a suggestion (the on-demand path or a re-create
 	// backfills it; SaveEmbedding upserts).
 	p.embedNote(ctx, note)
+	// A p-tag is a direct person mention (NIP-01): notify each named
+	// reader the same way a shelf-mention does, without a repeated row
+	// for self or duplicate p tags (AppendPersonMentionTags dedupes).
+	for _, mentionedPubkey := range note.Mentions {
+		if mentionedPubkey == p.self || p.notify == nil {
+			continue
+		}
+		if err := p.notify.Notify(ctx, module.Notification{
+			Type: "post.personMentioned",
+			For:  mentionedPubkey,
+			Payload: struct {
+				PostID  string `json:"postId"`
+				By      string `json:"by"`
+				Excerpt string `json:"excerpt"`
+			}{PostID: note.ID, By: p.self, Excerpt: excerptOf(note.Content)},
+		}); err != nil {
+			if p.log != nil {
+				p.log.Error("post: notify person mention", "err", err)
+			}
+		}
+	}
 	if hasMention {
 		// Persist the mention edge before anything else consumes the post,
 		// then notify the mentioned author locally. A notification failure
@@ -3623,6 +3644,31 @@ func (p *Post) Subscriptions() []module.Subscription {
 				// Grow the suggestion corpus with every ingested post,
 				// same best-effort shape as create's own embed.
 				p.embedNote(ctx, note)
+				// A p-tag person mention from another client is an inbox
+				// event too. Skip reply-shaped events: NIP-10 uses p tags
+				// for reply participants, and treating every participant
+				// as mentioned would flood the bell. A bare post (or a
+				// quote) with p tags is the mention shape.
+				if !hasReplyMarkers(evt.Tags) {
+					for _, mentionedPubkey := range note.Mentions {
+						if mentionedPubkey == evt.PubKey || ctx.Notify == nil {
+							continue
+						}
+						if err := ctx.Notify.Notify(ctx, module.Notification{
+							Type: "post.personMentioned",
+							For:  mentionedPubkey,
+							Payload: struct {
+								PostID  string `json:"postId"`
+								By      string `json:"by"`
+								Excerpt string `json:"excerpt"`
+							}{PostID: evt.ID, By: evt.PubKey, Excerpt: excerptOf(note.Content)},
+						}); err != nil {
+							if p.log != nil {
+								p.log.Error("post: notify incoming person mention", "err", err)
+							}
+						}
+					}
+				}
 				// A ["e", id, "mention"] marker (NIP-10) is the wire shape
 				// of a shelf-mention: persist the edge when this node also
 				// holds the mentioned post (backfill ordering means it may
@@ -3850,6 +3896,26 @@ func (p *Post) Subscriptions() []module.Subscription {
 // network.Note in this module, shared by handleCreate (our own new post)
 // and Subscriptions' Handle (everyone else's), so the two paths can never
 // drift apart on how a field or a tag is derived.
+// hasReplyMarkers reports whether a kind-1 event is shaped as a reply
+// under NIP-10's marker form (and the common positional fallback). Its
+// only job is to keep reply participants' p tags out of the person-
+// mention bell: a reply is a thread event, not a fresh mention of every
+// participant.
+func hasReplyMarkers(tags nostr.Tags) bool {
+	for _, tag := range tags {
+		if len(tag) < 2 || tag[0] != "e" {
+			continue
+		}
+		if len(tag) >= 4 && (tag[3] == "reply" || tag[3] == "root") {
+			return true
+		}
+		if len(tag) == 3 && (tag[2] == "reply" || tag[2] == "root") {
+			return true
+		}
+	}
+	return false
+}
+
 func noteFromEvent(evt nostr.Event) network.Note {
 	var tags []string
 	for tag := range evt.Tags.FindAll("t") {
@@ -3872,6 +3938,7 @@ func noteFromEvent(evt nostr.Event) network.Note {
 		Media:     network.MediaFromEvent(&evt),
 		Lang:      network.LangFromEvent(&evt),
 		QuoteID:   network.QuoteIDFromEvent(&evt),
+		Mentions:  network.PersonMentionsFromEvent(&evt),
 	}
 }
 

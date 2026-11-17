@@ -11,7 +11,6 @@ import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/compass_education.dart';
 import '../../shared/widgets/compass_grid.dart';
 import '../../shared/widgets/mention_backlinks_panel.dart';
-import '../../shared/widgets/related_posts_rail.dart';
 import '../../shared/widgets/network_ask_consent.dart';
 import '../../shared/widgets/person_mentions_bar.dart';
 import '../../shared/widgets/tag_chip.dart';
@@ -876,24 +875,6 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
                     ),
                   ),
                   const SizedBox(height: 4),
-
-                  // The related-posts rail under this post (story 5): same
-                  // rail the composer renders against the same tags, now
-                  // excluding this post itself via the postId key.
-                  if (_rootPost!.tags.isNotEmpty) ...[
-                    RelatedPostsRail(
-                      tags: _rootPost!.tags,
-                      postId: widget.postId,
-                      onOpenPost: (post) {
-                        Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => TwitterPostScreen(postId: post.id),
-                          ),
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 4),
-                  ],
 
                   // "N posts mention this" (story 17): the backlinks panel
                   // for this post, collapsible on the chip.

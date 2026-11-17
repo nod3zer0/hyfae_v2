@@ -38,7 +38,7 @@ Map<String, Object?> _mapFixture() => <String, Object?>{
     <String, Object?>{
       'id': 'wss://quiet.example/',
       'type': 'temp',
-      'connected': false,
+      'connected': true,
       'pinned': false,
       'alive': true,
       'latencyMs': 0,
@@ -151,6 +151,44 @@ void main() {
       find.text('payment required'),
       findsOneWidget,
       reason: 'NIP-11 facts are surfaced',
+    );
+  });
+
+  testWidgets('unconnected relays stay off the live map', (
+    WidgetTester tester,
+  ) async {
+    await pumpLocalizedApp(
+      tester,
+      const RelayMapScreen(),
+      responses: <String, Map<String, Object?>>{
+        'relay.map': <String, Object?>{
+          'self': <String, Object?>{},
+          'relays': <Object?>[
+            <String, Object?>{
+              'id': 'wss://offline.example/',
+              'type': 'temp',
+              'connected': false,
+              'pinned': false,
+              'alive': false,
+              'latencyMs': 0,
+              'subCount': 0,
+              'congested': false,
+              'wipedForMe': false,
+            },
+          ],
+          'tags': <Object?>[],
+        },
+      },
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('offline.example'), findsNothing);
+    expect(
+      find.text(
+        'Nothing known yet — relays appear as this node observes or adopts them.',
+      ),
+      findsOneWidget,
+      reason: 'with no live relays the map is empty, not a frozen inventory',
     );
   });
 

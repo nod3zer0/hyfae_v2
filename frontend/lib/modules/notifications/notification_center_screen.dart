@@ -637,6 +637,7 @@ String? _targetPostId(AppNotification n) {
     case 'post.commented':
       return n.payload['rootId'] as String?;
     case 'post.mentioned':
+    case 'post.personMentioned':
     case 'post.rated':
       return n.payload['postId'] as String?;
     default:
@@ -703,14 +704,22 @@ _NotificationSpec _specFor(AppNotification n, AppLocalizations l10n) {
       // frame who said what about which of your posts.
       final by = (p['by'] as String?) ?? 'someone';
       // The app's own identity shortening, not a hex slice: the feed,
-      // the profile and the thread all render `npub15sc…44pm`, while
-      // `by.substring(0, 8)` rendered `a4311d4f` - raw hex that reads as
-      // a glitch and matches nothing else the reader sees. `shortPubkey`
-      // handles both spellings (hex and an already-encoded npub).
+      // profile and thread all render `npub15sc…44pm`, while
+      // `by.substring(0, 8)` rendered `a4311d4f` — raw hex reads as a
+      // glitch and matches nothing else the reader sees. `shortPubkey`
+      // handles both spellings (hex and already-encoded npub).
       final byShort = npub.shortPubkey(by);
       return _NotificationSpec(
         Icons.link_outlined,
         l10n.notificationsPostMentionsYours,
+        '$byShort: ${p['excerpt'] ?? ''}',
+      );
+    case 'post.personMentioned':
+      final by = (p['by'] as String?) ?? 'someone';
+      final byShort = npub.shortPubkey(by);
+      return _NotificationSpec(
+        Icons.alternate_email,
+        l10n.notificationsPersonMentionsYou,
         '$byShort: ${p['excerpt'] ?? ''}',
       );
     case 'merge.request.received':

@@ -534,7 +534,15 @@ func InitEngine(configJSON string) error {
 		forgetAccount()
 		return initFailed("engine", err)
 	}
-	candidates, err := wireMediaChunks(store, id.Signer.Pubkey(), config.DataDir, mediaMod)
+	candidates, err := wireMediaChunks(
+		store,
+		id.Signer.Pubkey(),
+		config.DataDir,
+		mediaMod,
+		func(ctx context.Context, self string) []string {
+			return rendezvousMod.MediaCandidatePeers(ctx, self, 16)
+		},
+	)
 	if err != nil {
 		forgetAccount()
 		return initFailed("media chunks", err)

@@ -1,3 +1,4 @@
+import 'package:fast_language_detector/fast_language_detector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -7,20 +8,15 @@ import '../understood_languages_provider.dart';
 
 /// The understood-languages editor as a reusable section (i18n ticket 07
 /// seam 4, promoted to a shared widget by ticket 09): the list as
-/// removable chips, an add field validated by the same BCP-47 shape the
-/// composer chip uses, and an inline invalid-code message. Every change
+/// removable chips, plus a picker over the detector's language catalog —
+/// the reader chooses "Czech (cs)", not a raw BCP-47 code. Every change
 /// writes straight through to `understoodLanguagesProvider` — the
 /// live-apply contract, so the feed re-filters as the reader edits, not
 /// after a separate Apply. Two surfaces host this same widget (the feed
 /// filter sheet and the settings screen's language sheet): one source of
 /// truth, two doors.
 class LanguagePickerSection extends ConsumerStatefulWidget {
-  const LanguagePickerSection({super.key, this.controller});
-
-  /// Host-owned text controller. The filter sheet passes one it
-  /// disposes; other hosts may omit it and this widget creates and
-  /// disposes its own.
-  final TextEditingController? controller;
+  const LanguagePickerSection({super.key});
 
   @override
   ConsumerState<LanguagePickerSection> createState() =>
@@ -28,38 +24,27 @@ class LanguagePickerSection extends ConsumerStatefulWidget {
 }
 
 class _LanguagePickerSectionState extends ConsumerState<LanguagePickerSection> {
-  bool _invalidCode = false;
-  TextEditingController? _ownedController;
-
-  TextEditingController get _controller {
-    if (widget.controller != null) return widget.controller!;
-    return _ownedController ??= TextEditingController();
-  }
+  /// Catalog languages sorted by their English name, so the picker is
+  /// stable and readable instead of catalog-hash order.
+  late final List<Language> _options = LanguageCatalog.all.toList(
+    growable: false,
+  )..sort((Language a, Language b) => a.name.compareTo(b.name));
 
   @override
   void dispose() {
-    _ownedController?.dispose();
     super.dispose();
   }
 
-  Future<void> _add(String raw) async {
-    final bool accepted = await ref
+  Future<void> _add(Language language) async {
+    await ref
         .read(understoodLanguagesProvider.notifier)
-        .add(raw);
-    if (!mounted) return;
-    if (accepted) {
-      _controller.clear();
-      if (_invalidCode) setState(() => _invalidCode = false);
-    } else {
-      setState(() => _invalidCode = true);
-    }
+        .add(language.preferredCode);
   }
 
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
-    final List<String> understood =
-        ref.watch(understoodLanguagesProvider);
+    final List<String> understood = ref.watch(understoodLanguagesProvider);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -82,27 +67,29 @@ class _LanguagePickerSectionState extends ConsumerState<LanguagePickerSection> {
           ),
           const SizedBox(height: HyfaeTokens.space2),
         ],
-        Row(
-          children: <Widget>[
-            Expanded(
-              child: TextField(
-                controller: _controller,
-                style: HyfaeText.body,
-                decoration: InputDecoration(
-                  hintText: l10n.filterLanguagesAddHint,
-                  errorText:
-                      _invalidCode ? l10n.filterLanguagesInvalidCode : null,
-                  isDense: true,
+        DropdownButtonFormField<Language>(
+          initialValue: null,
+          isExpanded: true,
+          decoration: InputDecoration(
+            hintText: l10n.filterLanguagesAddHint,
+            isDense: true,
+          ),
+          items: <DropdownMenuItem<Language>>[
+            for (final Language language in _options)
+              DropdownMenuItem<Language>(
+                value: language,
+                child: Text(
+                  '${language.name} (${language.preferredCode})',
+                  style: HyfaeText.body,
+                  overflow: TextOverflow.ellipsis,
                 ),
-                onSubmitted: _add,
               ),
-            ),
-            const SizedBox(width: HyfaeTokens.space2),
-            OutlinedButton(
-              onPressed: () => _add(_controller.text),
-              child: Text(l10n.filterLanguagesAdd),
-            ),
           ],
+          onChanged: (Language? language) async {
+            if (language == null) return;
+            await _add(language);
+            if (mounted) setState(() {});
+          },
         ),
       ],
     );

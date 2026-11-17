@@ -48,7 +48,13 @@ class _RelayMapScreenState extends ConsumerState<RelayMapScreen> {
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => _MapError(message: '$e'),
         data: (map) {
-          if (map.relays.isEmpty) {
+          // The map is for live routing, not an inventory of every host
+          // the node once heard about. Unconnected relays froze dense
+          // maps and answered no reader question, so they never render.
+          final connectedRelays = map.relays
+              .where((RelayMapRelay relay) => relay.connected)
+              .toList(growable: false);
+          if (connectedRelays.isEmpty) {
             return Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),
@@ -60,7 +66,7 @@ class _RelayMapScreenState extends ConsumerState<RelayMapScreen> {
               ),
             );
           }
-          final relays = _relaysForSelectedTag(map);
+          final relays = _relaysForSelectedTag(map, connectedRelays);
           // Every held, non-blocked census tag joins the relay atlas's
           // own rows: a tag the node holds activity for is in the rail
           // even when no relay has been tied to it yet.
@@ -133,16 +139,19 @@ class _RelayMapScreenState extends ConsumerState<RelayMapScreen> {
     );
   }
 
-  List<RelayMapRelay> _relaysForSelectedTag(RelayMapModel map) {
+  List<RelayMapRelay> _relaysForSelectedTag(
+    RelayMapModel map,
+    List<RelayMapRelay> connected,
+  ) {
     if (_selectedTag == null) {
-      return map.relays;
+      return connected;
     }
     final tagRow = map.tags
         .where((t) => t.tag == _selectedTag)
         .expand((t) => t.sources)
         .map((s) => s.relay)
         .toSet();
-    return map.relays.where((r) => tagRow.contains(r.id)).toList();
+    return connected.where((r) => tagRow.contains(r.id)).toList();
   }
 
   void _showRelaySheet(BuildContext context, RelayMapRelay relay) {
@@ -267,16 +276,14 @@ class _RelayGraph extends StatelessWidget {
     required double maxRadius,
   }) {
     if (count <= 1) return <double>[baseRadius];
-    final int oneRingCapacity =
-        (2 * math.pi * baseRadius / _minRingSpacing).floor();
+    final int oneRingCapacity = (2 * math.pi * baseRadius / _minRingSpacing)
+        .floor();
     if (count <= oneRingCapacity) return <double>[baseRadius];
-    final double spacing =
-        maxRadius > baseRadius ? maxRadius - baseRadius : 0;
+    final double spacing = maxRadius > baseRadius ? maxRadius - baseRadius : 0;
     for (int rings = 2; rings <= 24; rings++) {
       double capacity = 0;
       for (int ring = 0; ring < rings; ring++) {
-        final double radius =
-            baseRadius + spacing * (ring + 1) / rings;
+        final double radius = baseRadius + spacing * (ring + 1) / rings;
         capacity += (2 * math.pi * radius / _minRingSpacing).floor();
       }
       if (capacity >= count) {

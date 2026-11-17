@@ -2764,6 +2764,10 @@
   "@notificationsPostMentionsYours": {
     "description": "Notification row title for a mention of one of your posts."
   },
+  "notificationsPersonMentionsYou": "person mentions you",
+  "@notificationsPersonMentionsYou": {
+    "description": "Notification row title for an outgoing p-tag person mention."
+  },
   "notificationsWikiMergeRequest": "wiki merge request",
   "@notificationsWikiMergeRequest": {
     "description": "Notification row title for a received wiki merge request (someone proposes merging their fork into your article)."
@@ -4750,6 +4754,21 @@
   "tagAskNoResult": "Nothing new arrived from the network yet",
   "@tagAskNoResult": {
     "description": "Bounded no-result state after the tag ask settled without an arrival."
+  },
+  "feedGatheringTitle": "Gathering posts",
+  "@feedGatheringTitle": {
+    "description": "Heading of an empty feed slice's live status card: the slice is not dead, it is waiting on relay reads."
+  },
+  "feedGatheringRelays": "{count, plural, =1{Asking 1 relay} other{Asking {count} relays}}",
+  "@feedGatheringRelays": {
+    "description": "Live relay-plan line on an empty feed slice: how many connected relays the read can use.",
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "feedGatheringConnecting": "Connecting to relay seeds…",
+  "@feedGatheringConnecting": {
+    "description": "Live relay-plan line before any seed has pooled; it does not claim a read succeeded."
   },
   "feedAddTagTooltip": "Add a tag to follow",
   "@feedAddTagTooltip": {

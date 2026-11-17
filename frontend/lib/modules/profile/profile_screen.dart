@@ -61,6 +61,22 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
   );
 
   @override
+  void initState() {
+    super.initState();
+    // The author-posts family is keepAlive by design (network-pooling
+    // ticket 11), so a profile opened earlier can still hold the page it
+    // had then. A deliberate open must revalidate: posts that arrived
+    // through the feed since that read must not stay hidden behind a
+    // stale empty state.
+    Future<void>.microtask(() {
+      if (!mounted) return;
+      ref.invalidate(
+        authorPostsProvider((author: widget.authorPubkey, tag: null)),
+      );
+    });
+  }
+
+  @override
   void dispose() {
     _tabController.dispose();
     super.dispose();

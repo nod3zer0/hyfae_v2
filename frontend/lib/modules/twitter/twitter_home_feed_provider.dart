@@ -75,6 +75,7 @@ class TwitterHomeFeedController extends Notifier<TwitterFeedState> {
         engine: engine,
         module: BackendEndpoints.followModule,
         operation: BackendEndpoints.followList,
+        timeout: const Duration(seconds: 8),
       );
       if (!_stillCurrent(generation)) return;
       final List<String> authors = (followed['pubkeys'] as List? ?? <String>[])
@@ -90,6 +91,7 @@ class TwitterHomeFeedController extends Notifier<TwitterFeedState> {
           module: BackendEndpoints.postModule,
           operation: BackendEndpoints.twitterFeedGet,
           payload: <String, Object?>{'limit': _pageSize},
+          timeout: const Duration(seconds: 12),
         );
         if (!_stillCurrent(generation)) return;
         posts.addAll(_parsePosts(payload));
@@ -101,6 +103,7 @@ class TwitterHomeFeedController extends Notifier<TwitterFeedState> {
             module: BackendEndpoints.postModule,
             operation: BackendEndpoints.twitterFeedGet,
             payload: <String, Object?>{'authors': authors, 'limit': _pageSize},
+            timeout: const Duration(seconds: 12),
           );
           if (!_stillCurrent(generation)) return;
           posts.addAll(_parsePosts(payload));
@@ -125,6 +128,7 @@ class TwitterHomeFeedController extends Notifier<TwitterFeedState> {
               // source afterwards.
               if (widen) 'widen': true,
             },
+            timeout: const Duration(seconds: 12),
           );
           if (!_stillCurrent(generation)) return;
           posts.addAll(_parsePosts(payload));

@@ -165,6 +165,55 @@ func TestPost_EmitsPersonMentionTagsWithoutDuplicatingContextAuthors(t *testing.
 	require.Error(t, err, "invalid person references must not be published")
 }
 
+// A p tag is a direct person mention: the mentioned reader gets an inbox
+// row, but reply participants do not — NIP-10 reuses p tags for thread
+// participants, and treating every reply as a mention would flood the bell.
+func TestPost_PersonMentionNotifiesButReplyParticipantsDoNot(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	bob, _ := newRelatedUser(t, net)   // mentioned reader
+	alice, _ := newRelatedUser(t, net) // mentioning author
+
+	// A plain kind-1 post with a p tag is a person mention.
+	evt := &nostr.Event{
+		PubKey:    alice.pubkey(),
+		Kind:      post.Kind,
+		Content:   "hello @bob",
+		CreatedAt: nostr.Now(),
+		Tags:      nostr.Tags{{"p", bob.pubkey()}, {"t", "golang"}},
+	}
+	signAs(t, alice, evt)
+	bob.engine.DeliverEvent(evt)
+
+	notifs := bob.notifier.All()
+	if len(notifs) != 1 || notifs[0].Type != "post.personMentioned" {
+		t.Fatalf("person mention notifications = %+v, want one post.personMentioned", notifs)
+	}
+	if notifs[0].For != bob.pubkey() {
+		t.Fatalf("notification.For = %q, want the mentioned reader", notifs[0].For)
+	}
+
+	// A reply's p tag names a thread participant, not a fresh mention.
+	reply := &nostr.Event{
+		PubKey:    alice.pubkey(),
+		Kind:      post.Kind,
+		Content:   "replying to bob",
+		CreatedAt: nostr.Now(),
+		Tags: nostr.Tags{
+			{"e", "root", "", "root"},
+			{"e", "parent", "", "reply"},
+			{"p", bob.pubkey()},
+			{"t", "golang"},
+		},
+	}
+	signAs(t, alice, reply)
+	bob.engine.DeliverEvent(reply)
+
+	notifs = bob.notifier.All()
+	if len(notifs) != 1 {
+		t.Fatalf("reply participant notifications = %+v, want no post.personMentioned row", notifs)
+	}
+}
+
 func TestPost_CreateRequiresAtLeastOneTag(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	alice := newUser(t, net)

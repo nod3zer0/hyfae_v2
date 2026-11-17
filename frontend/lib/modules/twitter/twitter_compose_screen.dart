@@ -11,7 +11,6 @@ import '../../l10n/generated/app_localizations.dart';
 import '../../shared/models/post.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/compass_grid.dart';
-import '../../shared/widgets/related_posts_rail.dart';
 import '../../shared/widgets/person_mentions_bar.dart';
 import '../../shared/engine_provider.dart';
 import '../../shared/providers/media_provider.dart';
@@ -1205,13 +1204,6 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
                     ),
                   ),
                 ),
-
-              const SizedBox(height: 12),
-
-              // The tag-driven related rail — live while composing (story 4).
-              // The backend already has the tag feed's candidates local; this
-              // widget only renders what `post.related` answers with.
-              RelatedPostsRail(tags: _selectedTags),
 
               const SizedBox(height: 12),
 

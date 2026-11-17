@@ -1694,3 +1694,49 @@ func (r *Rendezvous) graphSelfRelays(ctx context.Context) []GraphSelfRelay {
 	}
 	return selfRelays
 }
+
+// MediaCandidatePeers names the peers this node may ask for a WebRTC
+// blob: capability-holding peers in the immediate follow graph. The
+// capability document, not a transport address, is the gating fact — a
+// browser peer is a valid media peer with no multiaddr at all. The old
+// friend-address-only view dropped exactly those peers and made media
+// that one Hyfae peer had already fetched unavailable to another.
+//
+// Following and followers are both in scope: a media exchange is not a
+// trust statement, and ADR 0038's privacy surface is the p-tagged
+// who-has, bounded by limit.
+func (r *Rendezvous) MediaCandidatePeers(ctx context.Context, self string, limit int) []string {
+	if r.view == nil || self == "" || limit <= 0 {
+		return nil
+	}
+	seen := map[string]struct{}{}
+	add := func(peers []string) {
+		for _, pk := range peers {
+			if pk == "" || pk == self {
+				continue
+			}
+			if !r.view.PeerHasCapability(pk, network.CapWebRTCMedia) {
+				continue
+			}
+			seen[pk] = struct{}{}
+		}
+	}
+	if r.follows != nil {
+		add(r.follows.Following(self))
+		add(r.follows.Followers(self))
+	}
+	if r.followRepo != nil {
+		if followed, err := r.followRepo.List(ctx, self); err == nil {
+			add(followed)
+		}
+	}
+	out := make([]string, 0, len(seen))
+	for pk := range seen {
+		out = append(out, pk)
+	}
+	sort.Strings(out)
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	return out
+}

@@ -35,10 +35,11 @@ class FeedVideoPlayer extends StatefulWidget {
 }
 
 class _FeedVideoPlayerState extends State<FeedVideoPlayer> {
-  late final Player _player;
-  late final VideoController _controller;
-  late final List<StreamSubscription<Object?>> _subs;
+  Player? _player;
+  VideoController? _controller;
+  List<StreamSubscription<Object?>>? _subs;
 
+  bool _started = false;
   bool _buffering = true;
   double _bufferingPercentage = 0;
   bool _playing = false;
@@ -51,9 +52,21 @@ class _FeedVideoPlayerState extends State<FeedVideoPlayer> {
   @override
   void initState() {
     super.initState();
-    _player = Player();
-    _controller = VideoController(
-      _player,
+    // No Player here on purpose: a profile or feed page can build dozens
+    // of video cards, and media_kit allocates a native video output per
+    // widget even with play:false. Enough of them freezes the Linux tier
+    // (the user-reported profile page hit the mp_image crop assert). A
+    // player starts only when the reader taps this card's play control.
+  }
+
+  void _startPlayback() {
+    if (_started) {
+      _player?.play();
+      return;
+    }
+    final Player player = Player();
+    final VideoController controller = VideoController(
+      player,
       // media_kit's default GPU texture path renders a black frame (audio
       // still plays fine) with the Impeller renderer on some Linux/Android
       // GPU drivers — this is a known media_kit/Impeller interaction, not a
@@ -64,31 +77,42 @@ class _FeedVideoPlayerState extends State<FeedVideoPlayer> {
         enableHardwareAcceleration: false,
       ),
     );
-    _subs = [
-      _player.stream.buffering.listen((v) {
+    final List<StreamSubscription<Object?>> subs = [
+      player.stream.buffering.listen((v) {
         if (mounted) setState(() => _buffering = v);
       }),
-      _player.stream.bufferingPercentage.listen((v) {
+      player.stream.bufferingPercentage.listen((v) {
         if (mounted) setState(() => _bufferingPercentage = v);
       }),
-      _player.stream.playing.listen((v) {
+      player.stream.playing.listen((v) {
         if (mounted) setState(() => _playing = v);
       }),
-      _player.stream.position.listen((v) {
+      player.stream.position.listen((v) {
         if (mounted) setState(() => _position = v);
       }),
-      _player.stream.duration.listen((v) {
+      player.stream.duration.listen((v) {
         if (mounted) setState(() => _duration = v);
       }),
       // media_kit reports load failures (unreachable host, unsupported
       // codec, corrupt stream, ...) here rather than throwing — without
       // this, a broken video just looks identical to one stuck buffering
       // forever.
-      _player.stream.error.listen((message) {
+      player.stream.error.listen((message) {
         if (mounted) setState(() => _error = message);
       }),
     ];
-    _player.open(Media(widget.url), play: false);
+    setState(() {
+      _player = player;
+      _controller = controller;
+      _subs = subs;
+      _started = true;
+      _buffering = true;
+      _bufferingPercentage = 0;
+      _playing = true;
+      _muted = false;
+      _error = null;
+    });
+    player.open(Media(widget.url), play: true);
   }
 
   @override
@@ -96,38 +120,45 @@ class _FeedVideoPlayerState extends State<FeedVideoPlayer> {
     super.didUpdateWidget(oldWidget);
     // The feed's list builds without keys, so a recycled State can be
     // handed a different post's video (the _PlaneResolvedMedia rule for
-    // images) — reopen the player on a url change rather than playing
-    // the old video under the new post's card.
+    // images) — reset an unstarted placeholder on a url change, reopen a
+    // started player rather than playing the old video under the new
+    // post's card.
     if (oldWidget.url != widget.url) {
       setState(() {
         _error = null;
         _position = Duration.zero;
         _duration = Duration.zero;
       });
-      _player.open(Media(widget.url), play: false);
+      if (_started) {
+        _player?.open(Media(widget.url), play: true);
+      }
     }
   }
 
   @override
   void dispose() {
-    for (final sub in _subs) {
+    for (final sub in _subs ?? const <StreamSubscription<Object?>>[]) {
       sub.cancel();
     }
-    _player.dispose();
+    _player?.dispose();
     super.dispose();
   }
 
   void _togglePlayback() {
     if (_error != null) return;
-    _playing ? _player.pause() : _player.play();
+    if (!_started) {
+      _startPlayback();
+      return;
+    }
+    _playing ? _player?.pause() : _player?.play();
   }
 
   void _toggleMute() {
     if (_muted) {
-      _player.setVolume(_volumeBeforeMute);
+      _player?.setVolume(_volumeBeforeMute);
     } else {
       _volumeBeforeMute = _volumeBeforeMute > 0 ? _volumeBeforeMute : 100;
-      _player.setVolume(0);
+      _player?.setVolume(0);
     }
     setState(() => _muted = !_muted);
   }
@@ -171,13 +202,23 @@ class _FeedVideoPlayerState extends State<FeedVideoPlayer> {
   }
 
   Widget _buildPlayer() {
+    if (!_started || _controller == null) {
+      return GestureDetector(
+        onTap: _startPlayback,
+        child: SizedBox.expand(child: _buildPlayOverlay()),
+      );
+    }
     return Stack(
       alignment: Alignment.center,
       fit: StackFit.expand,
       children: [
         GestureDetector(
           onTap: _togglePlayback,
-          child: Video(controller: _controller, controls: NoVideoControls, fit: BoxFit.cover),
+          child: Video(
+            controller: _controller!,
+            controls: NoVideoControls,
+            fit: BoxFit.cover,
+          ),
         ),
         if (_buffering)
           _buildBufferingIndicator()
@@ -193,7 +234,8 @@ class _FeedVideoPlayerState extends State<FeedVideoPlayer> {
     // demuxer is actively filling the buffer for progressive/chunked
     // sources — 0 or 100 (already resolved either way) falls back to an
     // indeterminate spinner rather than showing a misleading fixed number.
-    final showPercentage = _bufferingPercentage > 0 && _bufferingPercentage < 100;
+    final showPercentage =
+        _bufferingPercentage > 0 && _bufferingPercentage < 100;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -267,12 +309,12 @@ class _FeedVideoPlayerState extends State<FeedVideoPlayer> {
               child: Slider(
                 value: seekable
                     ? _position.inMilliseconds
-                        .clamp(0, _duration.inMilliseconds)
-                        .toDouble()
+                          .clamp(0, _duration.inMilliseconds)
+                          .toDouble()
                     : 0,
                 max: seekable ? _duration.inMilliseconds.toDouble() : 1,
                 onChanged: seekable
-                    ? (v) => _player.seek(Duration(milliseconds: v.round()))
+                    ? (v) => _player?.seek(Duration(milliseconds: v.round()))
                     : null,
               ),
             ),
