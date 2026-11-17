@@ -2,7 +2,8 @@
 
 Type: task
 
-Status: implemented — undeclared posts are recognized on-device.
+Status: implemented — undeclared posts are recognized on-device and
+filter by that recognition when the reader opted in.
 
 ## Problem
 
@@ -17,8 +18,9 @@ language chip and passed the understood-language filter as unknown.
   than guessing.
 - The reader-visible chip states detection separately from an
   author-declared language.
-- The understood-language filter stays declared-only: a detection is a
-  renderer guess, never grounds to hide a post.
+- The understood-language filter uses the effective language: declared
+  first, then confident detection. A body the detector cannot judge
+  confidently passes rather than being hidden by a guess.
 
 ## Implementation
 
@@ -26,7 +28,9 @@ language chip and passed the understood-language filter as unknown.
 - `effectivePostLanguage(Post)` in `lib/modules/twitter/edition_display.dart`
   returns declared label, else a detected code above the 0.45 score
   floor, else null.
-- `filterByUnderstoodLanguages` intentionally remains declared-only.
+- `filterByUnderstoodLanguages` uses `effectivePostLanguage`, so an
+  undeclared body above the confidence floor is filtered like a
+  declared row; an unjudgeable body passes.
 - The post card language chip uses the effective language; its screen
   reader label says "Detected language" when the author declared none.
 - ARB keys added for the detected-language semantics.
@@ -35,7 +39,9 @@ language chip and passed the understood-language filter as unknown.
 
 - `flutter test test/post_language_detection_test.dart` — declared
   precedence, English/Czech recognition, unknown short/ambiguous bodies,
-  and declared-only filtering all pass.
+  and confident-recognition filtering all pass.
+- `flutter test test/language_filter_test.dart` — undeclared readable
+  bodies are judged by detection; ambiguous bodies pass.
 - `flutter test test/feed_language_filter_test.dart` — existing
   understood-language behavior still passes.
 

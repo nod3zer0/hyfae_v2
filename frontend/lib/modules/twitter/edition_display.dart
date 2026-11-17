@@ -115,18 +115,18 @@ Post pickDisplayEdition(List<Post> group, {required String viewerLocaleTag}) {
 }
 
 /// Filters a feed page down to posts the reader can read (i18n
-/// ticket 07, seam 3): a post passes when its declared language's
-/// primary subtag is one of [understood] (case-insensitive), or when
-/// it declares no language at all. An empty [understood] passes
-/// everything — the filter only engages when the reader opted in,
-/// because a hard filter hides content the user might want (the
-/// spec's own warning against the feature, honoured by making it
-/// consent-shaped).
+/// ticket 07, seam 3, with automatic recognition): a post passes when
+/// its effective language's primary subtag is one of [understood]
+/// (case-insensitive). The effective language is the author's declared
+/// label when one exists; an undeclared post is judged by the
+/// on-device detection. A body the detector cannot judge confidently
+/// stays unknown and passes — a confident recognition may filter it,
+/// but a guess never does.
 ///
-/// Automatic recognition does NOT feed this filter: a detection is
-/// the renderer's best guess, never the author's claim, and using it
-/// to hide content would turn a guess into a moderation decision.
-/// The chip shows the recognition; the filter stays declared-only.
+/// An empty [understood] passes everything — the filter only engages
+/// when the reader opted in, because a hard filter hides content the
+/// user might want (the spec's own warning against the feature,
+/// honoured by making it consent-shaped).
 /// The judgement is deliberately per-post over the flat page, run
 /// BEFORE groupEditions: a group the reader understands no member of
 /// loses every member (no card), and a mixed group keeps its
@@ -144,8 +144,9 @@ List<Post> filterByUnderstoodLanguages(
     for (final String l in understood) l.toLowerCase().split('-').first,
   };
   return posts.where((Post post) {
-    if (isLangUnspecified(post)) return true;
-    final String primary = post.lang!.toLowerCase().split('-').first;
+    final String? language = effectivePostLanguage(post);
+    if (language == null || language.isEmpty) return true;
+    final String primary = language.toLowerCase().split('-').first;
     return wanted.contains(primary);
   }).toList();
 }
