@@ -220,14 +220,20 @@ func (l *Leg) subscriptionKinds() []int {
 }
 
 // routeInbound drains the media signaling subscription until the leg stops or
-// the subscription closes.
+// the subscription closes. Raw arrival and stream end are logged because a
+// silent subscription otherwise makes "relay did not deliver" indistinguishable
+// from "the event arrived but failed to parse".
 func (l *Leg) routeInbound(sub *network.Subscription, stop <-chan struct{}) {
 	for {
 		select {
 		case note, ok := <-sub.Notes:
 			if !ok {
+				log.Printf("media: signaling stream ended self=%s relays=%v\n",
+					shortPubkey(l.deps.SelfPubkey), sub.Relays)
 				return
 			}
+			log.Printf("media: signaling event observed kind=%d from=%s relays=%v\n",
+				note.Kind, shortPubkey(note.Author.Node.Pubkey), note.SeenOn)
 			l.dispatch(note)
 		case <-stop:
 			return
@@ -248,14 +254,17 @@ func (l *Leg) dispatch(note network.Note) {
 		dec, _ := l.deps.Signer.(network.SignalEncryptor)
 		plain, ok := network.DecryptMediaSignal(dec, note)
 		if !ok {
-			slog.Debug("media: signaling event undecryptable",
-				"from", shortPubkey(note.Author.Node.Pubkey))
+			// A p-scoped leg should only see events addressed to this
+			// node, so an undecryptable one is rare enough to be worth a
+			// visible diagnostic rather than a debug-only silent drop.
+			log.Printf("media: signaling event undecryptable self=%s from=%s relays=%v\n",
+				shortPubkey(l.deps.SelfPubkey), shortPubkey(note.Author.Node.Pubkey), note.SeenOn)
 			return
 		}
 		ms, valid := network.ParseMediaSignal(plain)
 		if !valid {
-			slog.Debug("media: signaling event not parseable",
-				"from", shortPubkey(note.Author.Node.Pubkey))
+			log.Printf("media: signaling event not parseable self=%s from=%s relays=%v\n",
+				shortPubkey(l.deps.SelfPubkey), shortPubkey(note.Author.Node.Pubkey), note.SeenOn)
 			return
 		}
 		slog.Info("media: signal received",

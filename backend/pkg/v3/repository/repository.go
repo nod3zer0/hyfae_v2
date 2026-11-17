@@ -872,6 +872,36 @@ type MuteRepository interface {
 	Version(ctx context.Context, owner string) (int64, error)
 }
 
+// FlaggerExclusion is one scope of the local-only "this flagger's
+// moderation influence stops here" verdict (moderation-ux ticket 05).
+// Tag is the scope: '' is everywhere, any other value is one topical
+// domain — the same string the domain leg's flag:tag/<tag> axis keys
+// on. Never published: the mute-list kind:10000 reversal's sibling.
+type FlaggerExclusion struct {
+	LabelerPubkey string `json:"labelerPubkey"`
+	Tag           string `json:"tag"`
+	ExcludedAt    int64  `json:"excludedAt"`
+}
+
+// FlaggerExclusionRepository is the flagger-influence gate's storage
+// (moderation-ux ticket 05): the local-authoritative set of scopes
+// where a labeler's labels weigh zero. Local-only by decision —
+// nothing is published about an exclusion, and a restored device
+// starts re-enabled (the owner's trade, recorded in the ticket).
+type FlaggerExclusionRepository interface {
+	// Exclude records the scope. Idempotent.
+	Exclude(ctx context.Context, labeler, tag string) error
+	// Unexclude removes one scope; removing an absent scope is a no-op —
+	// the resulting set is the set the user asked for either way.
+	Unexclude(ctx context.Context, labeler, tag string) error
+	// ListExclusions returns every held scope, ordered by labeler then
+	// tag — one read per weighting pass (the gate loads the set once,
+	// like the WoT engine's rehydration).
+	ListExclusions(ctx context.Context) ([]FlaggerExclusion, error)
+	// ListExclusionsForLabeler returns one labeler's scopes, tag-ordered.
+	ListExclusionsForLabeler(ctx context.Context, labeler string) ([]FlaggerExclusion, error)
+}
+
 // SettingsRepository is the kv store for one-time flags and small
 // host-side values (composition-root concerns, not module state).
 type SettingsRepository interface {
@@ -2084,6 +2114,9 @@ type Store interface {
 	// Mutes returns the person-mute repository (block-and-report
 	// ticket 01).
 	Mutes() MuteRepository
+	// FlaggerExclusions returns the flagger-influence gate's storage
+	// (moderation-ux ticket 05).
+	FlaggerExclusions() FlaggerExclusionRepository
 	// Settings returns the kv repository (one-time flags and small
 	// host-side values).
 	Settings() SettingsRepository

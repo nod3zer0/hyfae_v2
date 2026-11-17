@@ -814,6 +814,25 @@ CREATE TABLE IF NOT EXISTS blocked_people (
     blocked_at INTEGER NOT NULL DEFAULT (unixepoch())
 );
 
+-- Flagger exclusions (moderation-ux ticket 05): the local-only,
+-- per-tag disable switch for a flagger's moderation influence. An
+-- excluded labeler's labels contribute zero evidence in every weighing
+-- path (post tallies and their feed effects, the person-label trusted
+-- split, the media-label trusted split); nothing else about the person
+-- changes — their posts still rank, their own content is untouched,
+-- their labels still render, they just stop acting. tag '' is the
+-- everywhere scope; any other value is one topical domain, the same
+-- string the flag:tag/<tag> judgment axis keys on (the moderated
+-- post's primary tag). Protected local state, deliberately never
+-- published: discounting someone's verdicts is this device's private
+-- reading choice, the mute publication reversal's sibling (ticket 08).
+CREATE TABLE IF NOT EXISTS flagger_exclusions (
+    labeler_pubkey TEXT NOT NULL,
+    tag            TEXT NOT NULL,
+    excluded_at    INTEGER NOT NULL DEFAULT (unixepoch()),
+    PRIMARY KEY (labeler_pubkey, tag)
+);
+
 -- The mute list's version anchor, the follow_lists reasoning
 -- verbatim: kind:10000 is replaceable, so every edition carries the
 -- complete set and lands as a wholesale replacement guarded by
