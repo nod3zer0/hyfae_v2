@@ -28,6 +28,7 @@ import '../../shared/utils/npub.dart' as npub;
 import '../../shared/widgets/avatar_widget.dart';
 import '../../shared/widgets/copyable_error_text.dart';
 import '../../shared/widgets/network_ask_consent.dart';
+import '../../src/core/contracts/backend_contracts.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../profile/network_provider.dart';
 import '../profile/profile_screen.dart';
@@ -202,6 +203,7 @@ class SearchController extends Notifier<SearchResults> {
   Timer? _debounce;
   String _lastQuery = '';
   String? _lastNetworkQuery;
+  StreamSubscription<EngineEvent>? _profileEvents;
 
   /// The full-npub short-circuit's navigation hook: set by the screen
   /// (a Notifier has no BuildContext), called with the decoded hex
@@ -211,8 +213,30 @@ class SearchController extends Notifier<SearchResults> {
 
   @override
   SearchResults build() {
-    ref.onDispose(() => _debounce?.cancel());
+    _profileEvents = ref.read(engineProvider).events.listen(_onProfileEvent);
+    ref.onDispose(() {
+      _debounce?.cancel();
+      _profileEvents?.cancel();
+    });
     return const SearchResults();
+  }
+
+  /// A network-asked people query refreshes itself when the fetched
+  /// kind-0s land: the backend's profile.updated event is the arrival
+  /// evidence, so the user does not have to know that "Refresh local
+  /// results" exists. Content search stays explicitly refreshed for now;
+  /// its arrival path has no equivalent per-query event yet.
+  void _onProfileEvent(EngineEvent event) {
+    if (event.type != 'notification' || event.module != 'profile') return;
+    final Object? raw = event.payload['payload'];
+    if (raw is! Map || raw['type']?.toString() != 'profile.updated') return;
+    if (_lastQuery.isEmpty || _lastNetworkQuery != _lastQuery) return;
+    final SearchResults current = state;
+    if (!current.networkAsked ||
+        !current.scopes.contains(SearchScope.people)) {
+      return;
+    }
+    run(_lastQuery);
   }
 
   /// Debounced entry point from the text field: each keystroke
