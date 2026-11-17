@@ -148,6 +148,32 @@ class _ModerationVoteSheetState extends ConsumerState<ModerationVoteSheet> {
                       color: HyfaeTokens.textSecondary,
                     ),
                   ),
+                  if (carriers.isNotEmpty) ...<Widget>[
+                    const SizedBox(height: HyfaeTokens.space1),
+                    Text(
+                      l10n.postFlagReviewCounts(
+                        carriers.fold<int>(
+                          0,
+                          (int sum, PostLabelView row) => sum + row.agreeCount,
+                        ),
+                        carriers.fold<int>(
+                          0,
+                          (int sum, PostLabelView row) =>
+                              sum + row.disagreeCount,
+                        ),
+                      ),
+                      style: HyfaeText.caption.copyWith(
+                        color: HyfaeTokens.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: HyfaeTokens.space1),
+                    Text(
+                      l10n.postFlagStopInfluence,
+                      style: HyfaeText.caption.copyWith(
+                        color: HyfaeTokens.textSecondary,
+                      ),
+                    ),
+                  ],
                   if (currentTally != null) ...<Widget>[
                     const SizedBox(height: HyfaeTokens.space2),
                     Text(

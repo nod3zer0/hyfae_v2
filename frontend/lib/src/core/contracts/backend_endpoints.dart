@@ -213,6 +213,9 @@ abstract final class BackendEndpoints {
   // the seam so the op is reachable from Dart.
   static const String rendezvousContribution = 'contribution';
   static const String rendezvousPeopleActiveInTag = 'people.activeInTag';
+  // People recommendations (follow-suggestions ticket 01): mutual
+  // connections and shared-tag activity from local evidence only.
+  static const String rendezvousPeopleRecommend = 'people.recommend';
 
   // The network map's one read (network-map-v2 ticket 01): the people
   // this node knows (follows union trust targets) with names, trust
@@ -562,6 +565,7 @@ abstract final class BackendEndpoints {
       rendezvousWantlistBroadcast,
       rendezvousContribution,
       rendezvousPeopleActiveInTag,
+      rendezvousPeopleRecommend,
     ],
 
     mediaModule: [mediaPut, mediaGet, mediaPin, mediaUnpin, mediaStats],

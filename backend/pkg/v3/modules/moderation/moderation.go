@@ -447,6 +447,11 @@ type TrustedLabel struct {
 	// the append-only signed vote history's latest-per-voter projection,
 	// never from local UI dismissal state.
 	ViewerVote *bool `json:"viewerVote,omitempty"`
+	// AgreeCount and DisagreeCount are the held verdicts on this exact
+	// flag, latest-per-voter included. They make the social review
+	// visible instead of leaving the reader to infer support from tally.
+	AgreeCount    int `json:"agreeCount,omitempty"`
+	DisagreeCount int `json:"disagreeCount,omitempty"`
 }
 
 // AppliedLabel is one (namespace, value) tally as this viewer sees it:
@@ -814,6 +819,11 @@ func (m *Moderation) attachViewerVotes(ctx context.Context, labels []TrustedLabe
 			return fmt.Errorf("moderation: list viewer flag votes: %w", err)
 		}
 		for _, vote := range votes {
+			if vote.Agree {
+				label.AgreeCount++
+			} else {
+				label.DisagreeCount++
+			}
 			if vote.VoterPubkey != m.self {
 				continue
 			}

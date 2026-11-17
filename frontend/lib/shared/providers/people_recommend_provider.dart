@@ -1,0 +1,76 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../src/core/contracts/backend_endpoints.dart';
+import '../engine/engine_helper.dart';
+import '../engine_provider.dart';
+
+/// One recommended person: the backend ranks by local evidence only
+/// (mutual connections and shared-tag activity); [mutuals] and [tags]
+/// are the two reasons the UI can show honestly.
+class RecommendedPerson {
+  const RecommendedPerson({
+    required this.pubkey,
+    required this.score,
+    required this.mutuals,
+    required this.tags,
+    this.name,
+    this.avatarUrl,
+  });
+
+  factory RecommendedPerson.fromJson(Map<String, Object?> row) {
+    final List<String> tags = ((row['sharedTags'] ?? row['SharedTags']) as List?)
+            ?.whereType<Object?>()
+            .map((Object? tag) => tag.toString())
+            .where((String tag) => tag.isNotEmpty)
+            .toList(growable: false) ??
+        const <String>[];
+    return RecommendedPerson(
+      pubkey: row['pubkey']?.toString() ?? '',
+      score: (row['score'] as num?)?.toDouble() ?? 0,
+      mutuals: ((row['mutuals'] ?? row['Mutuals']) as num?)?.toInt() ?? 0,
+      tags: tags,
+      name: row['name']?.toString(),
+      avatarUrl: row['avatarUrl']?.toString(),
+    );
+  }
+
+  final String pubkey;
+  final double score;
+  final int mutuals;
+  final List<String> tags;
+  final String? name;
+  final String? avatarUrl;
+
+  String get label {
+    final String held = name ?? '';
+    if (held.isNotEmpty) return held;
+    if (pubkey.length > 8) return pubkey.substring(0, 8);
+    return pubkey;
+  }
+}
+
+/// The backend's people recommendation read (follow-suggestions ticket
+/// 01): local-only evidence, followed people excluded server-side. An
+/// empty answer is an honest cold start, never an error.
+final peopleRecommendProvider = FutureProvider.autoDispose
+    .family<List<RecommendedPerson>, String>((ref, viewerPubkey) async {
+      final Map<String, Object?> payload = await EngineHelper.sendQuery(
+        engine: ref.watch(engineProvider),
+        module: BackendEndpoints.rendezvousModule,
+        operation: BackendEndpoints.rendezvousPeopleRecommend,
+      );
+      final Object? raw = payload['people'];
+      if (raw is! List) return const <RecommendedPerson>[];
+      return raw
+          .whereType<Map>()
+          .map(
+            (row) => RecommendedPerson.fromJson(
+              row.cast<String, Object?>(),
+            ),
+          )
+          .where((RecommendedPerson person) => person.pubkey.isNotEmpty)
+          .where(
+            (RecommendedPerson person) => person.pubkey != viewerPubkey,
+          )
+          .toList(growable: false);
+    });

@@ -1721,6 +1721,18 @@ _None._
 | `tag` | `string` |
 | `people` | `[]rendezvous.ActivePerson` |
 
+### rendezvous.people.recommend
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `people` | `[]rendezvous.ActivePerson` |
+
 ### rendezvous.relayList.fetch
 
 **Request**

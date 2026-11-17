@@ -911,6 +911,18 @@
   "@postFlagReview": {
     "description": "Tooltip on an applied moderation badge that opens the reversible verdict controls."
   },
+  "postFlagReviewCounts": "{agree, plural, =1{1 agree} other{{agree} agree}} · {disagree, plural, =1{1 disagree} other{{disagree} disagree}}",
+  "@postFlagReviewCounts": {
+    "description": "Aggregate agree/disagree counts shown above a flag's carrier list.",
+    "placeholders": {
+      "agree": {"type": "int"},
+      "disagree": {"type": "int"}
+    }
+  },
+  "postFlagStopInfluence": "Disagree to lower this person''s flagging trust and stop their flags from affecting your feed.",
+  "@postFlagStopInfluence": {
+    "description": "Explains that the review sheet's disagree verdict is the control over a flagger's feed influence."
+  },
   "postFlagReviewTitle": "{value} flag",
   "@postFlagReviewTitle": {
     "description": "Title of the applied flag review sheet.",
@@ -4769,6 +4781,20 @@
   "feedGatheringConnecting": "Connecting to relay seeds…",
   "@feedGatheringConnecting": {
     "description": "Live relay-plan line before any seed has pooled; it does not claim a read succeeded."
+  },
+  "peopleRecommendTitle": "People you might follow",
+  "@peopleRecommendTitle": {
+    "description": "Heading of the discovery slice's people recommendation card."
+  },
+  "peopleRecommendMutuals": "{count, plural, =1{1 mutual connection} other{{count} mutual connections}}",
+  "@peopleRecommendMutuals": {
+    "description": "Reason line for a recommended person: how many people the reader follows also follow this candidate.",
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "peopleRecommendTags": "posts in {tags}",
+  "@peopleRecommendTags": {
+    "description": "Reason line for a recommended person: the shared tags the candidate is active in.",
+    "placeholders": {"tags": {"type": "String"}}
   },
   "feedAddTagTooltip": "Add a tag to follow",
   "@feedAddTagTooltip": {

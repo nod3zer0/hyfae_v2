@@ -15,6 +15,10 @@ import '../../shared/providers/tag_counts_provider.dart';
 import '../../shared/providers/topic_candidates_provider.dart';
 import '../../shared/providers/topic_provider.dart';
 import '../../shared/providers/relay_list_provider.dart';
+import '../../shared/providers/people_recommend_provider.dart';
+import '../../src/core/identity/identity_provider.dart';
+import '../profile/network_provider.dart';
+import '../../shared/widgets/avatar_widget.dart';
 import '../../shared/widgets/network_ask_consent.dart';
 import '../../shared/providers/backfill_status_provider.dart';
 import '../../shared/providers/aliases_provider.dart';
@@ -619,6 +623,8 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
             SliverToBoxAdapter(
               child: TagPeopleHeader(tag: (_slice as _TagSlice).tag),
             ),
+          if (_slice is _DiscoverySlice)
+            SliverToBoxAdapter(child: _PeopleRecommendations()),
           if (empty)
             SliverFillRemaining(
               hasScrollBody: false,
@@ -1089,6 +1095,106 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
         },
       ),
     );
+  }
+}
+
+/// Discovery's follow suggestions (follow-suggestions ticket 01): the
+/// backend ranks by local evidence only — mutual connections and shared
+/// tags — and the row names the reason it surfaced. Empty renders as
+/// nothing; discovery posts below remain the cold-start surface.
+class _PeopleRecommendations extends ConsumerWidget {
+  const _PeopleRecommendations();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final AsyncValue<List<String>> followsAsync = ref.watch(followsProvider);
+    final String? viewer =
+        ref.watch(identityProvider).value?['pubkey'] as String?;
+    final AsyncValue<List<RecommendedPerson>> peopleAsync = ref.watch(
+      peopleRecommendProvider(viewer ?? ''),
+    );
+    final List<RecommendedPerson> people =
+        (peopleAsync.value ?? const <RecommendedPerson>[])
+            .where((RecommendedPerson person) {
+              final List<String> follows =
+                  followsAsync.value ?? const <String>[];
+              return !follows.contains(person.pubkey);
+            })
+            .toList(growable: false);
+    if (people.isEmpty) return const SizedBox.shrink();
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        HyfaeTokens.space4,
+        HyfaeTokens.space2,
+        HyfaeTokens.space4,
+        0,
+      ),
+      child: Container(
+        padding: const EdgeInsets.all(HyfaeTokens.space3),
+        decoration: BoxDecoration(
+          color: HyfaeColors.card,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: HyfaeColors.border, width: 0.5),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(l10n.peopleRecommendTitle, style: HyfaeText.heading),
+            const SizedBox(height: HyfaeTokens.space2),
+            for (final RecommendedPerson person in people.take(5))
+              Padding(
+                padding: const EdgeInsets.only(bottom: HyfaeTokens.space2),
+                child: Row(
+                  children: <Widget>[
+                    AvatarWidget(
+                      radius: 16,
+                      name: person.label,
+                      url: person.avatarUrl,
+                    ),
+                    const SizedBox(width: HyfaeTokens.space2),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(person.label, style: HyfaeText.label),
+                          Text(
+                            _reason(context, person),
+                            style: HyfaeText.caption.copyWith(
+                              color: HyfaeColors.textDim,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => ref
+                          .read(followsProvider.notifier)
+                          .follow(person.pubkey, target: person.label),
+                      child: Text(l10n.commonFollow),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _reason(BuildContext context, RecommendedPerson person) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final List<String> reasons = <String>[
+      if (person.mutuals > 0) l10n.peopleRecommendMutuals(person.mutuals),
+      if (person.tags.isNotEmpty)
+        l10n.peopleRecommendTags(
+          person.tags.take(3).map((String tag) => '#$tag').join(' '),
+        ),
+    ];
+    return reasons.join(' · ');
   }
 }
 

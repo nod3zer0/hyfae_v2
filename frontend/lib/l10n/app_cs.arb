@@ -270,6 +270,8 @@
   "postFlagAgree": "Souhlasím",
   "postFlagDisagree": "Nesouhlasím",
   "postFlagReview": "Zkontrolovat označení",
+  "postFlagReviewCounts": "{agree, plural, one{1 souhlas} few{{agree} souhlasy} many{{agree} souhlasů} other{{agree} souhlasů}} · {disagree, plural, one{1 nesouhlas} few{{disagree} nesouhlasy} many{{disagree} nesouhlasů} other{{disagree} nesouhlasů}}",
+  "postFlagStopInfluence": "Nesouhlas sníží důvěru v označovatele a zastaví vliv jeho označení na tvůj feed.",
   "postFlagReviewTitle": "Označení „{value}“",
   "postFlagReviewExplainer": "Podepsané hlasy se pouze přidávají. Používá se tvůj poslední verdikt.",
   "postFlagReviewTally": "Aktuální souhrn označení {tally}",
@@ -1196,6 +1198,9 @@
   "feedGatheringTitle": "Shromažďuji příspěvky",
   "feedGatheringRelays": "{count, plural, one{Ptám se 1 relayu} few{Ptám se {count} relé} many{Ptám se {count} relé} other{Ptám se {count} relé}}",
   "feedGatheringConnecting": "Připojuji se k počátečním relé…",
+  "peopleRecommendTitle": "Lidé, které můžeš sledovat",
+  "peopleRecommendMutuals": "{count, plural, one{1 společné spojení} few{{count} společná spojení} many{{count} společných spojení} other{{count} společných spojení}}",
+  "peopleRecommendTags": "příspěvky v {tags}",
   "feedEmptyAggregate": "Zatím nic - příspěvky se štítky agregace {name} se tu shromáždí.",
   "wikiAutocompleteHeading": "Odkaz na článek",
   "@wikiAutocompleteHeading": {

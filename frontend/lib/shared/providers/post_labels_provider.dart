@@ -23,6 +23,8 @@ class PostLabelView {
     required this.weight,
     this.voteEligible = false,
     this.viewerVote,
+    this.agreeCount = 0,
+    this.disagreeCount = 0,
   });
 
   factory PostLabelView.fromJson(Map<String, Object?> row) {
@@ -42,8 +44,13 @@ class PostLabelView {
       flaggerTrust: ((row['flaggerTrust'] ?? row['FlaggerTrust']) as num? ?? 0)
           .toDouble(),
       weight: ((row['weight'] ?? row['Weight']) as num? ?? 0).toDouble(),
-      voteEligible: row['voteEligible'] as bool? ?? false,
+      voteEligible: row['voteEligible'] == true,
       viewerVote: row['viewerVote'] as bool?,
+      agreeCount:
+          ((row['agreeCount'] ?? row['AgreeCount']) as num?)?.toInt() ?? 0,
+      disagreeCount:
+          ((row['disagreeCount'] ?? row['DisagreeCount']) as num?)?.toInt() ??
+          0,
     );
   }
 
@@ -75,6 +82,11 @@ class PostLabelView {
   /// Latest persisted signed verdict on this exact flag: true = agree,
   /// false = disagree, null = not voted. Never a local dismissal marker.
   final bool? viewerVote;
+
+  /// Held verdicts on this exact flag (latest per voter included). The
+  /// review sheet prints them beside the carrier list; zero stays zero.
+  final int agreeCount;
+  final int disagreeCount;
 
   bool get isWarning => namespace == 'ugc';
   bool get isPositive => namespace == 'appreciation';
@@ -236,18 +248,18 @@ class PostLabelsView {
 /// this provider, and the next read picks up the change.
 final postLabelsProvider = FutureProvider.autoDispose
     .family<PostLabelsView, String>((ref, postId) async {
-  final engine = ref.watch(engineProvider);
-  final payload = await EngineHelper.sendQuery(
-    engine: engine,
-    module: BackendEndpoints.moderationModule,
-    operation: BackendEndpoints.moderationPostLabels,
-    payload: <String, Object?>{'postId': postId},
-    // Ticket 07: this read is purely store-local on the engine, so a
-    // timeout is a dropped/congested answer, not a slow fetch — ask again.
-    retries: 2,
-  );
-  return PostLabelsView.fromJson(payload);
-});
+      final engine = ref.watch(engineProvider);
+      final payload = await EngineHelper.sendQuery(
+        engine: engine,
+        module: BackendEndpoints.moderationModule,
+        operation: BackendEndpoints.moderationPostLabels,
+        payload: <String, Object?>{'postId': postId},
+        // Ticket 07: this read is purely store-local on the engine, so a
+        // timeout is a dropped/congested answer, not a slow fetch — ask again.
+        retries: 2,
+      );
+      return PostLabelsView.fromJson(payload);
+    });
 
 /// moderation.vote: a reversible verdict on one carrier's flag. Each call
 /// publishes signed kind:8825, including after the label has applied. Agree

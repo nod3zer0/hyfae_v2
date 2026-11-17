@@ -1097,21 +1097,25 @@ func (p *Post) handleCreate(ctx context.Context, req CreateRequest) (CreateRespo
 	// A p-tag is a direct person mention (NIP-01): notify each named
 	// reader the same way a shelf-mention does, without a repeated row
 	// for self or duplicate p tags (AppendPersonMentionTags dedupes).
-	for _, mentionedPubkey := range note.Mentions {
-		if mentionedPubkey == p.self || p.notify == nil {
-			continue
-		}
-		if err := p.notify.Notify(ctx, module.Notification{
-			Type: "post.personMentioned",
-			For:  mentionedPubkey,
-			Payload: struct {
-				PostID  string `json:"postId"`
-				By      string `json:"by"`
-				Excerpt string `json:"excerpt"`
-			}{PostID: note.ID, By: p.self, Excerpt: excerptOf(note.Content)},
-		}); err != nil {
-			if p.log != nil {
-				p.log.Error("post: notify person mention", "err", err)
+	// A shelf-mention already carries its target's p tag and its own
+	// post.mentioned row, so this pass must not double-notify it.
+	if !hasMention {
+		for _, mentionedPubkey := range note.Mentions {
+			if mentionedPubkey == p.self || p.notify == nil {
+				continue
+			}
+			if err := p.notify.Notify(ctx, module.Notification{
+				Type: "post.personMentioned",
+				For:  mentionedPubkey,
+				Payload: struct {
+					PostID  string `json:"postId"`
+					By      string `json:"by"`
+					Excerpt string `json:"excerpt"`
+				}{PostID: note.ID, By: p.self, Excerpt: excerptOf(note.Content)},
+			}); err != nil {
+				if p.log != nil {
+					p.log.Error("post: notify person mention", "err", err)
+				}
 			}
 		}
 	}
@@ -3648,8 +3652,11 @@ func (p *Post) Subscriptions() []module.Subscription {
 				// event too. Skip reply-shaped events: NIP-10 uses p tags
 				// for reply participants, and treating every participant
 				// as mentioned would flood the bell. A bare post (or a
-				// quote) with p tags is the mention shape.
-				if !hasReplyMarkers(evt.Tags) {
+				// quote) with p tags is the mention shape. A shelf-mention
+				// is handled by its own e-marker leg below and already
+				// carries the target author's p tag, so it must not also
+				// produce a person-mention row.
+				if !hasReplyMarkers(evt.Tags) && !hasShelfMentionMarker(evt.Tags) {
 					for _, mentionedPubkey := range note.Mentions {
 						if mentionedPubkey == evt.PubKey || ctx.Notify == nil {
 							continue
@@ -3910,6 +3917,19 @@ func hasReplyMarkers(tags nostr.Tags) bool {
 			return true
 		}
 		if len(tag) == 3 && (tag[2] == "reply" || tag[2] == "root") {
+			return true
+		}
+	}
+	return false
+}
+
+// hasShelfMentionMarker reports the e-tag shape the shelf-mention leg
+// owns. Its p tag is part of that same reference, so the person-mention
+// leg must skip it to avoid a duplicate bell row.
+func hasShelfMentionMarker(tags nostr.Tags) bool {
+	for _, tag := range tags {
+		if len(tag) >= 3 && tag[0] == "e" &&
+			(tag[2] == "mention" || (len(tag) >= 4 && tag[3] == "mention")) {
 			return true
 		}
 	}

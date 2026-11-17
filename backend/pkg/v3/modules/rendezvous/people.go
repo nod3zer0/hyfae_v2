@@ -28,11 +28,18 @@ type ActivePerson struct {
 	Score     float64 `json:"score"`
 	Serves    bool    `json:"serves"`
 	LastSeen  int64   `json:"lastSeen"`
-	// Capabilities is the peer's published kind-11004 protocol set
-	// (network-pooling ticket 10), sorted — the UI's hyfae-node marker
-	// reads it. Empty = a stock nostr client: never published, never
+	// Capabilities is peer's published kind-11004 protocol set
+	// (network-pooling ticket 10), sorted — UI's hyfae-node marker
+	// reads it. Empty = stock nostr client: never published, never
 	// guessed.
 	Capabilities []string `json:"capabilities,omitempty"`
+
+	// Mutuals and SharedTags are recommendation reasons only: how many
+	// of the reader's follows also follow this peer, and which of the
+	// reader's own tags this peer is active in. They are empty on the
+	// active-in-tag read.
+	Mutuals    int      `json:"mutuals,omitempty"`
+	SharedTags []string `json:"sharedTags,omitempty"`
 }
 
 // PeopleInTagResponse is the ranked people list. An empty People on a

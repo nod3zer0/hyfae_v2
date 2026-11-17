@@ -792,6 +792,9 @@ func (r *Rendezvous) Operations() []module.Operation {
 		module.Op("people.activeInTag", func(ctx context.Context, req PeopleInTagRequest) (PeopleInTagResponse, error) {
 			return r.handlePeopleInTag(ctx, req)
 		}),
+		module.Op("people.recommend", func(ctx context.Context, _ struct{}) (PeopleRecommendResponse, error) {
+			return r.handlePeopleRecommend(ctx, struct{}{})
+		}),
 		module.Op("watermark.check", r.handleWatermarkCheck),
 		module.Op("graph", func(ctx context.Context, _ struct{}) (GraphResponse, error) {
 			return r.handleGraph(ctx)
