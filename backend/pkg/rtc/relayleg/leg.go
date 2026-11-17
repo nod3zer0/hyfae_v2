@@ -190,7 +190,8 @@ func (l *Leg) stand() {
 	l.sub = sub
 	stop := l.stopCh
 	l.mu.Unlock()
-	log.Printf("media: signaling leg standing relays=%v\n", sub.Relays)
+	log.Printf("media: signaling leg standing self=%s relays=%v\n",
+		shortPubkey(l.deps.SelfPubkey), sub.Relays)
 
 	// Inbound: notes → parse (From from the author, always) → whichever service
 	// speaks this note's kind. Parse failures are not logged per note: a
@@ -304,6 +305,8 @@ func (l *Leg) pumpPlane(p plane, sub *network.Subscription, stop <-chan struct{}
 			}
 			if err := l.deps.Conn.Fulfill([]network.Note{note}, relays); err != nil {
 				log.Printf("%s %s not delivered: %v\n", p.name, sig.Op, err)
+			} else if sig.Op == rtc.OpWhoHas {
+				log.Printf("media: who-has published relays=%d\n", len(relays))
 			}
 		case <-stop:
 			return
