@@ -817,6 +817,21 @@ func TestResolveEndpointsOn_PicksPreferredTransport(t *testing.T) {
 	assert.Equal(t, TransportWSS, wss[0].Address.Transport)
 }
 
+func TestResolveEndpointsOn_AddresslessKnownRelayFallsBackToWSS(t *testing.T) {
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+	// The relay module can learn an ID before its addresses arrive. That
+	// registry row must not shadow the bare-WSS fallback used for unknown
+	// relay IDs; otherwise media signals are silently unpublished.
+	view.SetRelayList("owner", []Relay{{ID: "wss://r-empty"}})
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+
+	eps := mgr.resolveEndpointsOn([]string{"wss://r-empty"}, nil)
+	require.Len(t, eps, 1)
+	assert.Equal(t, "wss://r-empty", eps[0].Address.Addr)
+	assert.Equal(t, TransportWSS, eps[0].Address.Transport)
+}
+
 func TestResolveEndpointsOn_SkipsRelayWithoutPreferredTransport(t *testing.T) {
 	view := NewNetworkView()
 	view.SetTransportUsable(TransportWSS, true)

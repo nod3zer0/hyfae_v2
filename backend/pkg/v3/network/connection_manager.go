@@ -733,7 +733,11 @@ func (c *ConnectionManager) resolveEndpointsOn(relayIDs []string, prefer []Trans
 		}
 		seen[id] = struct{}{}
 		relay, ok := c.view.RelayByID(id)
-		if !ok {
+		if !ok || len(relay.Addresses) == 0 {
+			// A known-but-addressless registry row is just as undialable
+			// as an unknown relay: an ID-only row must not shadow the
+			// bare-WSS fallback. This can happen when the relay module
+			// learns an ID before its addresses arrive.
 			relay = Relay{ID: id, Addresses: []Address{{Transport: TransportWSS, Addr: id}}}
 		}
 		if ep, ok := c.endpointOn(relay, prefer); ok {
