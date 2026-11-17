@@ -63,3 +63,51 @@ cw.go), person flags with the acting set + agree/disagree votes
 - **Vocabulary cleanup (02)**: unchanged from the ticket — remove
   missing-source/outdated/well-sourced/good-faith from the sheet
   (they remain valid wire values; this is UI grouping).
+
+## Settled (grilling 2026-11-17, rounds 1–2 — trusted-flagger management)
+Owner's vision, verbatim: "list of people affecting us, and slider that
+will disable/enable that. If you open it you get more granular control
+for tags. You also can click details and see there which posts they
+flagged and it affected us. This should also be shown in the profile
+detail in new moderation tab."
+
+- **Scope (Q1)**: one roster covers all three flagger kinds — post
+  labels, person labels, media labels. One flagger, one row; no kind
+  split into separate screens.
+- **"We accept their flagging" (Q2)**: the organizing question is
+  effective influence (flags currently acting on this viewer via the
+  tally), not votes cast; per-flag rows show the viewer's own vote.
+- **Mechanism (Q3)**: flagging-specific exclusion — a **hard local
+  gate**. Excluded flagger's labels contribute zero evidence
+  (post tallies + FeedEffects, person-label trusted split, media-label
+  trusted split). General trust, feed ranking, wiki, ratings are
+  untouched. Facts: `rating.setTrust` on the `flag`/`flag:<value>`/
+  `flag:tag/<tag>` axes exists but lean-0 is pruned *absence* (falls
+  back to the overall leg) — an honest "off" needs the gate, not the
+  axis write.
+- **Control shape (Q1 r2)**: **binary Switch**, not a continuous
+  slider. Master switch = everywhere; expanding the row exposes
+  per-tag switches **only for tags where that flagger has held flags**
+  (that is where they can act — Q2 r2). No per-value scoping in v1.
+- **Locality (Q3 r2)**: exclusions are **local-only** (protected local
+  state), never published. Owner, verbatim: "we should not publish
+  mutes" — the kind:10000 mute publication goes too (ticket 08).
+- **Roster membership (Q4 r2)**: every flagger the node holds labels
+  from, ordered by impact (acting-flag count desc, then flagging
+  standing); rows with active effects carry a visible marker. Rows
+  show fetched avatar + name, are clickable to the Shelf.
+- **Trust display (Q6 r1)**: overall trust **and** flagging standing
+  (the `flag` axis — note today's row-level `flaggerTrust` is overall
+  trust only; `currentFlagTrust` is the flag-axis read), plus per-tag
+  breakdown on expansion.
+- **Notifications (Q5 r1)**: notification-center Flags tab keeps the
+  quick agree/disagree triage; it links to the roster screen. Roster
+  screen reached from settings (moderation section) + menu sheet.
+- **Profile (owner addition r2)**: the flagger **detail** view (their
+  cast flags + effects + the same controls) is also embedded as a new
+  **Moderation tab on the profile screen**.
+- **Backend gap (scouts 2026-11-17)**: no exclusion mechanism, no
+  by-labeler aggregation (indexes `idx_person_labels_labeler` /
+  `idx_post_labels_labeler` exist; media labels analogous), no
+  per-flag acting-state-by-labeler read. New: gate + storage,
+  `flaggerRoster` read, `flaggerDetail` read, exclusion ops.
