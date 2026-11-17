@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
+	"slices"
 	"sync"
 	"time"
 
@@ -103,7 +105,12 @@ func (c *wssConn) Query(filter Filter) ([]Note, error) {
 // mid-send when cancel is called (because nothing is reading out anymore)
 // would leak forever, since sub.Unsub alone does not unblock a pending send.
 func (c *wssConn) Subscribe(filter Filter) (<-chan Note, func(), error) {
-	sub, err := c.relay.Subscribe(context.Background(), nostr.Filters{toNostrFilter(filter)})
+	nf := toNostrFilter(filter)
+	if slices.Contains(filter.Kinds, KindMediaSignal) {
+		log.Printf("network: media signaling REQ relay=%s kinds=%v tags=%v\n",
+			c.endpoint.Address.Addr, nf.Kinds, nf.Tags)
+	}
+	sub, err := c.relay.Subscribe(context.Background(), nostr.Filters{nf})
 	if err != nil {
 		return nil, nil, fmt.Errorf("network: wss subscribe: %w", err)
 	}
