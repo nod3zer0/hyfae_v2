@@ -205,8 +205,21 @@ collect:
 		case <-half.C:
 			ask()
 		case <-full.C:
+			// No one claimed in the window. Tell every candidate the fetch
+			// is over; otherwise a holder that claimed during a late
+			// delivery keeps its serve slot warm until ServeTTL, and the
+			// user's next retry reads "peer serve load full" even though
+			// the previous fetch never chose it.
+			m.emit(Signal{
+				Op: OpEnd, To: append([]string(nil), candidates...),
+				Handle: h, SHA256: sha256sum, Reason: EndFailed,
+			})
 			return "", fmt.Errorf("%w: %s", ErrNoResponder, shortHash(sha256sum))
 		case <-ctx.Done():
+			m.emit(Signal{
+				Op: OpEnd, To: append([]string(nil), candidates...),
+				Handle: h, SHA256: sha256sum, Reason: endReasonForCtx(ctx),
+			})
 			return "", ctx.Err()
 		}
 	}

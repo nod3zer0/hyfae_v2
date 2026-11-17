@@ -363,11 +363,15 @@ func (l *Leg) Stop() {
 // who-has is the fetcher's own conversation starter: it saw nothing yet,
 // and this leg's subscription relays are exactly where an answer could
 // come back from, which makes them the right (and only) publish set.
+// A fetcher's end{failed} after a no-responder timeout is the same
+// fetcher-initiated cleanup, so it may ride that same subscription set;
+// a responder's end always has the request's SeenOn provenance.
 func fallbackRelays(sig rtc.Signal, subRelays []string) []string {
 	if len(sig.SeenOn) > 0 {
 		return sig.SeenOn
 	}
-	if sig.Op != rtc.OpWhoHas {
+	if sig.Op != rtc.OpWhoHas &&
+		!(sig.Op == rtc.OpEnd && sig.Reason == rtc.EndFailed) {
 		return nil
 	}
 	return subRelays

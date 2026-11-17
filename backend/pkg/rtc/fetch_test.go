@@ -15,6 +15,38 @@ import (
 // server named ends up in the temp dir, so every case asserts the temp
 // file is still empty when the error returns.
 
+// TestFetch_NoResponderEmitsFailedEnd pins the timeout cleanup: a holder
+// that claimed late must not keep a serve slot warm until ServeTTL after
+// the fetcher already gave up. The fetcher's end{failed} tells it to
+// release the claim immediately.
+func TestFetch_NoResponderEmitsFailedEnd(t *testing.T) {
+	out := make(chan Signal, 8)
+	m := New(Config{WhoHasWait: time.Millisecond}, func() string { return fetcherPub }, nil, out)
+
+	_, err := m.Fetch(context.Background(), strings.Repeat("ab", 32), "", []string{"holder"})
+	if err == nil || !strings.Contains(err.Error(), "no responder") {
+		t.Fatalf("Fetch err = %v, want no responder", err)
+	}
+
+	sawWho, sawEnd := false, false
+	for i := 0; i < 8 && (!sawWho || !sawEnd); i++ {
+		select {
+		case s := <-out:
+			if s.Op == OpWhoHas {
+				sawWho = true
+			}
+			if s.Op == OpEnd && s.Reason == EndFailed {
+				sawEnd = true
+			}
+		case <-time.After(time.Second):
+			t.Fatalf("timed out draining signals: sawWho=%v sawEnd=%v", sawWho, sawEnd)
+		}
+	}
+	if !sawWho || !sawEnd {
+		t.Fatalf("who-has=%v end-failed=%v; timeout cleanup must emit both", sawWho, sawEnd)
+	}
+}
+
 func TestDrainTransferRefutesLyingSizes(t *testing.T) {
 	out := make(chan Signal, 8)
 	m := New(Config{FirstByteCap: time.Second}, func() string { return fetcherPub }, nil, out)

@@ -106,6 +106,8 @@ func TestFallbackRelays(t *testing.T) {
 		want []string
 	}{
 		{"who-has falls back to the subscription", rtc.Signal{Op: rtc.OpWhoHas}, sub},
+		{"fetcher timeout cleanup falls back to the subscription", rtc.Signal{Op: rtc.OpEnd, Reason: rtc.EndFailed}, sub},
+		{"responder end without provenance still drops", rtc.Signal{Op: rtc.OpEnd, Reason: rtc.EndCancelled}, nil},
 		{"reply without provenance drops", rtc.Signal{Op: rtc.OpAnswer}, nil},
 		{"provenance wins for who-has", rtc.Signal{Op: rtc.OpWhoHas, SeenOn: []string{"wss/where-it-was-heard"}}, []string{"wss/where-it-was-heard"}},
 		{"provenance wins for replies", rtc.Signal{Op: rtc.OpHave, SeenOn: []string{"wss/request-came-from"}}, []string{"wss/request-came-from"}},
