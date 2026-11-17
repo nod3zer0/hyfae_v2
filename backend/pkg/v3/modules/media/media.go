@@ -61,6 +61,12 @@ type FetchQuery struct {
 	CID      string
 	URL      string
 	Fallback string
+	// Author is the attachment's post author, when the caller knows it.
+	// It is a routing hint, not trust: the WebRTC source may ask the
+	// author even if no capability document has been observed yet,
+	// because the uploader is the one peer most likely to hold the
+	// bytes. The hash gate still decides whether its answer is accepted.
+	Author string
 }
 
 // Source names the ways a blob's bytes can arrive. The module consults
@@ -662,6 +668,7 @@ func (m *Media) handleGet(ctx context.Context, req GetRequest) (GetResponse, err
 	for _, src := range sources {
 		path, err := src.Fetch(ctx, FetchQuery{
 			SHA256: req.SHA256, CID: req.CID, URL: req.URL, Fallback: req.Fallback,
+			Author: req.Author,
 		})
 		if err != nil || path == "" {
 			continue

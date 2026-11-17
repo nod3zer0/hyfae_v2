@@ -55,6 +55,40 @@ func TestWebRTCSourceDeclinesQuietly(t *testing.T) {
 	}
 }
 
+func TestWebRTCSourcePrependsAuthorCandidate(t *testing.T) {
+	src := &media.WebRTCSource{}
+	var gotPeers []string
+	src.SetFetch(func(_ context.Context, _, _ string, peers []string) (string, error) {
+		gotPeers = peers
+		return "/tmp/hyfae-rtc-author", nil
+	}, func(context.Context, string) []string { return []string{"capabilityPeer"} })
+
+	path, err := src.Fetch(context.Background(), media.FetchQuery{
+		SHA256: "cafe", CID: "bafyZ", Author: "author",
+	})
+	if err != nil {
+		t.Fatalf("Fetch: %v", err)
+	}
+	if path != "/tmp/hyfae-rtc-author" {
+		t.Fatalf("path = %q", path)
+	}
+	if len(gotPeers) != 2 || gotPeers[0] != "author" || gotPeers[1] != "capabilityPeer" {
+		t.Fatalf("peers = %v, want author first then capability peers", gotPeers)
+	}
+
+	// An author already returned by capability discovery is not asked
+	// twice: the candidate list stays one peer per identity.
+	_, err = src.Fetch(context.Background(), media.FetchQuery{
+		SHA256: "cafe", Author: "capabilityPeer",
+	})
+	if err != nil {
+		t.Fatalf("Fetch with known author: %v", err)
+	}
+	if len(gotPeers) != 1 || gotPeers[0] != "capabilityPeer" {
+		t.Fatalf("peers = %v, want one deduplicated candidate", gotPeers)
+	}
+}
+
 func TestWebRTCSourcePassesThrough(t *testing.T) {
 	src := &media.WebRTCSource{}
 	var gotSha, gotCid string

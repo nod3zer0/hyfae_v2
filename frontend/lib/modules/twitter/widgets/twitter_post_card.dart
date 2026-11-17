@@ -518,13 +518,13 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                         // on-device detection. Uppercase two-letter form. Absent stays
                         // absent — no silent default, because no label and no confident
                         // detection means "unknown", not English.
-                        if (effectivePostLanguage(display) case final String language)
-                          ...<Widget>[
-                            const SizedBox(width: 6),
-                            Tooltip(
-                              message: isLangUnspecified(display)
-                                  ? l10n.postLanguageDetectedSemantics(language)
-                                  : l10n.postLanguageSemantics(language),
+                        if (effectivePostLanguage(display)
+                            case final String language) ...<Widget>[
+                          const SizedBox(width: 6),
+                          Tooltip(
+                            message: isLangUnspecified(display)
+                                ? l10n.postLanguageDetectedSemantics(language)
+                                : l10n.postLanguageSemantics(language),
                             child: Container(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 4,
@@ -1012,8 +1012,11 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
   void _openMediaViewer(int index) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) =>
-            MediaViewerScreen(media: widget.post.media, initialIndex: index),
+        builder: (_) => MediaViewerScreen(
+          media: widget.post.media,
+          initialIndex: index,
+          authorPubkey: widget.post.author.pubkey,
+        ),
       ),
     );
   }
@@ -1047,7 +1050,12 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                 .value
                 ?.effectsEnabled ??
             true;
-        var content = _buildMediaImage(media, width: width, height: height);
+        var content = _buildMediaImage(
+          media,
+          width: width,
+          height: height,
+          authorPubkey: widget.post.author.pubkey,
+        );
         if (warning != null &&
             effectsEnabled &&
             hash != null &&
@@ -1119,6 +1127,7 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
     MediaAttachment media, {
     double? width,
     double? height,
+    String? authorPubkey,
   }) {
     // An attachment can have neither a usable url nor a fallbackUrl —
     // still valid (see MediaAttachment.cid), and the media plane may be
@@ -1127,7 +1136,12 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
     // can't supply it either.
     final primaryUrl = media.url ?? media.fallbackUrl;
     if (primaryUrl == null) {
-      return _PlaneResolvedMedia(media: media, width: width, height: height);
+      return _PlaneResolvedMedia(
+        media: media,
+        width: width,
+        height: height,
+        authorPubkey: authorPubkey,
+      );
     }
     if (media.isVideo) {
       return FeedVideoPlayer(
@@ -1717,11 +1731,20 @@ class _FlagPromptRowState extends ConsumerState<_FlagPromptRow> {
 /// unresolved it shows an honest placeholder, not a spinner pretending the
 /// bytes are on their way.
 class _PlaneResolvedMedia extends ConsumerStatefulWidget {
-  const _PlaneResolvedMedia({required this.media, this.width, this.height});
+  const _PlaneResolvedMedia({
+    required this.media,
+    this.width,
+    this.height,
+    this.authorPubkey,
+  });
 
   final MediaAttachment media;
   final double? width;
   final double? height;
+
+  /// The post's author key, passed to the media plane as the strongest
+  /// P2P holder hint. The backend still verifies the returned bytes.
+  final String? authorPubkey;
 
   @override
   ConsumerState<_PlaneResolvedMedia> createState() =>
@@ -1765,7 +1788,7 @@ class _PlaneResolvedMediaState extends ConsumerState<_PlaneResolvedMedia> {
     });
     final ResolvedMedia? media = await ref
         .read(mediaPlaneProvider)
-        .resolveRenderable(widget.media);
+        .resolveRenderable(widget.media, author: widget.authorPubkey);
     if (mounted && generation == _generation) {
       setState(() {
         _media = media;

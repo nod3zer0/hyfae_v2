@@ -18,10 +18,19 @@ import '../../shared/widgets/feed_video_player.dart';
 /// tile's own tap already means play/pause) rather than reusing the small
 /// feed tile's gestures.
 class MediaViewerScreen extends StatefulWidget {
-  const MediaViewerScreen({super.key, required this.media, this.initialIndex = 0});
+  const MediaViewerScreen({
+    super.key,
+    required this.media,
+    this.initialIndex = 0,
+    this.authorPubkey,
+  });
 
   final List<MediaAttachment> media;
   final int initialIndex;
+
+  /// The post's author key, passed to the media plane as the strongest
+  /// P2P holder hint. The backend still verifies the returned bytes.
+  final String? authorPubkey;
 
   @override
   State<MediaViewerScreen> createState() => _MediaViewerScreenState();
@@ -61,16 +70,21 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(path != null
-              ? l10n.mediaSavedTo(path)
-              : l10n.mediaDownloadFailed),
-          backgroundColor: path != null ? HyfaeColors.accentDim : HyfaeColors.red,
+          content: Text(
+            path != null ? l10n.mediaSavedTo(path) : l10n.mediaDownloadFailed,
+          ),
+          backgroundColor: path != null
+              ? HyfaeColors.accentDim
+              : HyfaeColors.red,
         ),
       );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l10n.mediaDownloadFailedWithReason('$e')), backgroundColor: HyfaeColors.red),
+        SnackBar(
+          content: Text(l10n.mediaDownloadFailedWithReason('$e')),
+          backgroundColor: HyfaeColors.red,
+        ),
       );
     } finally {
       if (mounted) setState(() => _downloading = false);
@@ -91,7 +105,10 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
               controller: _pageController,
               itemCount: widget.media.length,
               onPageChanged: (i) => setState(() => _index = i),
-              itemBuilder: (context, i) => _MediaPage(media: widget.media[i]),
+              itemBuilder: (context, i) => _MediaPage(
+                media: widget.media[i],
+                authorPubkey: widget.authorPubkey,
+              ),
             ),
             Positioned(
               top: 8,
@@ -116,9 +133,15 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
                         ? const SizedBox(
                             width: 18,
                             height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
                           )
-                        : const Icon(Icons.download_outlined, color: Colors.white),
+                        : const Icon(
+                            Icons.download_outlined,
+                            color: Colors.white,
+                          ),
                     onPressed: canDownload ? () => _download(current) : null,
                   ),
                 ],
@@ -132,9 +155,13 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
 }
 
 class _MediaPage extends ConsumerStatefulWidget {
-  const _MediaPage({required this.media});
+  const _MediaPage({required this.media, this.authorPubkey});
 
   final MediaAttachment media;
+
+  /// The post's author key, passed to the media plane as the strongest
+  /// P2P holder hint. The backend still verifies the returned bytes.
+  final String? authorPubkey;
 
   @override
   ConsumerState<_MediaPage> createState() => _MediaPageState();
@@ -144,12 +171,15 @@ class _MediaPageState extends ConsumerState<_MediaPage> {
   // Resolved once, not per rebuild: swiping pages rebuilds the page
   // children, and a fresh FutureBuilder future would re-run the plane's
   // source walk (up to the 30 s HTTP tier) on every swipe.
-  late final Future<ResolvedMedia?> _resolveFuture =
-      Future<ResolvedMedia?>(() async {
-    final String? url = widget.media.url ?? widget.media.fallbackUrl;
-    if (url != null) return null;
-    return ref.read(mediaPlaneProvider).resolveRenderable(widget.media);
-  });
+  late final Future<ResolvedMedia?> _resolveFuture = Future<ResolvedMedia?>(
+    () async {
+      final String? url = widget.media.url ?? widget.media.fallbackUrl;
+      if (url != null) return null;
+      return ref
+          .read(mediaPlaneProvider)
+          .resolveRenderable(widget.media, author: widget.authorPubkey);
+    },
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -158,7 +188,10 @@ class _MediaPageState extends ConsumerState<_MediaPage> {
     if (primaryUrl != null) {
       if (media.isVideo) {
         return FeedVideoPlayer(
-            url: primaryUrl, width: double.infinity, height: double.infinity);
+          url: primaryUrl,
+          width: double.infinity,
+          height: double.infinity,
+        );
       }
       return InteractiveViewer(
         minScale: 1,
@@ -174,8 +207,11 @@ class _MediaPageState extends ConsumerState<_MediaPage> {
               );
             },
             errorBuilder: (_, __, ___) => const Center(
-              child: Icon(Icons.broken_image_outlined,
-                  color: HyfaeColors.textMuted, size: 40),
+              child: Icon(
+                Icons.broken_image_outlined,
+                color: HyfaeColors.textMuted,
+                size: 40,
+              ),
             ),
           ),
         ),
@@ -195,8 +231,11 @@ class _MediaPageState extends ConsumerState<_MediaPage> {
         final ResolvedMedia? resolved = snapshot.data;
         if (resolved == null) {
           return const Center(
-            child: Icon(Icons.cloud_off_outlined,
-                color: HyfaeColors.textMuted, size: 40),
+            child: Icon(
+              Icons.cloud_off_outlined,
+              color: HyfaeColors.textMuted,
+              size: 40,
+            ),
           );
         }
         if (media.isVideo) {
@@ -206,8 +245,11 @@ class _MediaPageState extends ConsumerState<_MediaPage> {
           // honest icon as any other miss.
           if (resolved.bytes != null) {
             return const Center(
-              child: Icon(Icons.cloud_off_outlined,
-                  color: HyfaeColors.textMuted, size: 40),
+              child: Icon(
+                Icons.cloud_off_outlined,
+                color: HyfaeColors.textMuted,
+                size: 40,
+              ),
             );
           }
           return FeedVideoPlayer(
@@ -227,16 +269,22 @@ class _MediaPageState extends ConsumerState<_MediaPage> {
                     resolved.bytes!,
                     fit: BoxFit.contain,
                     errorBuilder: (_, __, ___) => const Center(
-                      child: Icon(Icons.broken_image_outlined,
-                          color: HyfaeColors.textMuted, size: 40),
+                      child: Icon(
+                        Icons.broken_image_outlined,
+                        color: HyfaeColors.textMuted,
+                        size: 40,
+                      ),
                     ),
                   )
                 : Image.file(
                     File(resolved.path!),
                     fit: BoxFit.contain,
                     errorBuilder: (_, __, ___) => const Center(
-                      child: Icon(Icons.broken_image_outlined,
-                          color: HyfaeColors.textMuted, size: 40),
+                      child: Icon(
+                        Icons.broken_image_outlined,
+                        color: HyfaeColors.textMuted,
+                        size: 40,
+                      ),
                     ),
                   ),
           ),

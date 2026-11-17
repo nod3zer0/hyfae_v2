@@ -3,6 +3,7 @@ package media
 import (
 	"context"
 	"os"
+	"slices"
 	"sync"
 	"time"
 )
@@ -66,7 +67,12 @@ func (w *WebRTCSource) Kind() string { return "webrtc" }
 // (the who-has's x tag and the module's verification key are the same
 // value; a query without one has nothing to signal or verify with, so it
 // declines like any other miss), the CID rides along optionally for the
-// server that indexes by it. Declines — unwired, no candidates known,
+// server that indexes by it. The post author, when known, is prepended
+// to the capability-derived candidates: capability discovery can only
+// name peers whose kind-11004 this node has seen, while the uploader is
+// a direct holder hint even before that document arrives. The module
+// still verifies whatever comes back, so an unexpected author response
+// cannot poison the store. Declines — unwired, no candidates known,
 // or the transfer itself failed — all surface as errors, with
 // os.ErrNotExist reserved for "don't even try", so the ladder's walk
 // costs nothing on an empty peer view.
@@ -81,6 +87,9 @@ func (w *WebRTCSource) Fetch(ctx context.Context, q FetchQuery) (string, error) 
 		return "", os.ErrNotExist
 	}
 	peers := cand(ctx, q.SHA256)
+	if q.Author != "" && !slices.Contains(peers, q.Author) {
+		peers = append([]string{q.Author}, peers...)
+	}
 	if len(peers) == 0 {
 		return "", os.ErrNotExist
 	}
