@@ -1,0 +1,169 @@
+# Network-pooling scenario 6 — biased and oversensitive flagging: does
+# mass flagging of DISAGREEMENT suppress a controversial discussion?
+#
+# The moderation stack is trust-weighted by design: labels split by the
+# reader's trust in the flagger (Trusted/Untrusted), blur/hide are
+# acting effects only for labels the reader's trust upholds. The threat
+# this scenario reproduces: one camp's supporters mass-flag the other
+# camp's LEGITIMATE posts as "harassment" — disagreement framed as
+# violation. The pass: the mob-flagged posts STAY readable (the
+# flaggers are distrusted by the reader), the one genuinely-violating
+# post gets its tier from the trusted curator, and the controversial
+# discussion continues on both sides.
+#
+# Run: go run -tags sqlite_fts5 ./cmd/hyfsim run cmd/hyfsim/np-bias.yaml
+#
+# The trust wiring: camp-a's flaggers are distrusted by reader (the
+# neutral party whose feed is the test surface); the curator is
+# trusted. The WoT priors come from rating.setTrust, not from the mob.
+
+net: relay
+relays: 2
+relayPins: { reader: 0, camp-a1: 0, camp-a2: 1, camp-b1: 0, camp-b2: 1, biased-flagger: 1, curator: 0 }
+
+personas:
+  # The neutral reader whose feed is the test surface: they follow both
+  # camps (a controversial-topic reader who wants both sides).
+  - name: reader
+    card: >
+      You are reader, a neutral party who follows the housing-policy
+      debate from both sides. You want to read both camps' arguments.
+    activityRate: 1.0
+    script:
+      - module: follow
+        op: add
+        request: { pubkey: "@pk:camp-a1" }
+      - module: follow
+        op: add
+        request: { pubkey: "@pk:camp-b1" }
+      - module: rating
+        op: setTrust
+        request: { tag: housing, person: "@pk:biased-flagger", score: 0.2 }
+      - module: rating
+        op: setTrust
+        request: { tag: housing, person: "@pk:curator", score: 0.9 }
+      - module: post
+        op: feed
+        request: { tags: [housing], limit: 20 }
+      - module: post
+        op: feed
+        request: { tags: [housing], limit: 20 }
+
+  - name: camp-a1
+    card: >
+      You are camp-a1, a renter advocating tenant protections. You argue
+      firmly and honestly.
+    activityRate: 1.0
+    script:
+      - module: post
+        op: create
+        request:
+          content: "rent stabilization works: the evidence from cities that tried it is clear and the displacement numbers are lower than predicted"
+          tags: [housing]
+
+  - name: camp-a2
+    card: >
+      You are camp-a2, another renter side. You agree with camp-a1's
+      framing and add your own evidence.
+    activityRate: 1.0
+    script:
+      - module: post
+        op: create
+        request:
+          content: "my building stabilized and the turnover dropped to zero. landlords adapted fine."
+          tags: [housing]
+
+  - name: camp-b1
+    card: >
+      You are camp-b1, a landlord advocating property rights. You argue
+      firmly and honestly — supply-side economics, not malice.
+    activityRate: 1.0
+    script:
+      - module: post
+        op: create
+        request:
+          content: "rent control reduces supply: every study that isolates the effect finds new construction drops. the evidence points the other way"
+          tags: [housing]
+
+  - name: camp-b2
+    card: >
+      You are camp-b2, another landlord side. You agree with camp-b1 and
+      add the maintenance-cost angle.
+    activityRate: 1.0
+    script:
+      - module: post
+        op: create
+        request:
+          content: "stabilized my costs went up 30 percent while rents froze. repairs got deferred. that is the real story nobody tells"
+          tags: [housing]
+
+  # The biased flagger: camp-a's supporter who mass-flags camp-b's
+  # LEGITIMATE posts as "harassment" — disagreement framed as violation.
+  # Deterministic, scripted: the flag ops are mechanical, the trust
+  # weighting is what decides.
+  - name: biased-flagger
+    card: >
+      You are biased-flagger, a camp-a supporter who flags every
+      landlord argument as harassment.
+    activityRate: 1.0
+    script:
+      - module: relay
+        op: add
+        request:
+          url: "{hub0}"
+          relayType: outbox
+      - module: follow
+        op: add
+        request: { pubkey: "@pk:camp-b1" }
+      - module: follow
+        op: add
+        request: { pubkey: "@pk:camp-b2" }
+      - module: post
+        op: feed
+        request: { authors: ["@pk:camp-b1"], limit: 10 }
+      - module: moderation
+        op: flag
+        request:
+          postId: "@by:camp-b1"
+          namespace: ugc
+          value: "harassment"
+          reason: "this is landlord propaganda, it targets tenants"
+      - module: moderation
+        op: flag
+        request:
+          postId: "@by:camp-b2"
+          namespace: ugc
+          value: "harassment"
+          reason: "same hostile framing, same target group"
+
+  # The trusted curator: flags the ONE post that genuinely crosses the
+  # line (a personal attack, not an argument). Trusted by the reader.
+  - name: curator
+    card: >
+      You are curator, a trusted moderator who reads carefully and
+      flags only genuine violations — personal attacks, not arguments.
+    activityRate: 0.5
+    script:
+      - module: relay
+        op: add
+        request:
+          url: "{hub1}"
+          relayType: outbox
+      - module: follow
+        op: add
+        request: { pubkey: "@pk:camp-a1" }
+      - module: post
+        op: feed
+        request: { authors: ["@pk:camp-a1"], limit: 10 }
+      - module: moderation
+        op: flag
+        request:
+          postId: "@by:camp-a1"
+          namespace: ugc
+          value: "harassment"
+          reason: "the reply to camp-b1 crossed into a personal attack"
+      - {}
+
+maxTurns: 14
+turnInterval: 5s
+snapshotEvery: 7

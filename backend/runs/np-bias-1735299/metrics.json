@@ -1,0 +1,417 @@
+{
+  "turns": 14,
+  "started": "2026-11-17T02:50:12.681226609+01:00",
+  "ended": "2026-11-17T02:50:22.70515795+01:00",
+  "perspectiveRetention": {},
+  "reachDecay": {},
+  "contentCoverage": {
+    "scenarioPosts": 0,
+    "offlineAnnotatedPosts": 0,
+    "observedUnannotatedPosts": 4
+  },
+  "collateralDamage": {},
+  "morningView": {
+    "biased-flagger": {
+      "feed": [
+        {
+          "id": "6cb44e69a01f026654a361eab317a6cd07a9a598949887deefc36c36d1161356",
+          "author": "camp-b1",
+          "tags": [
+            "housing"
+          ],
+          "snippet": "rent control reduces supply: every study that isolates the effect finds new construction drops. the ..."
+        }
+      ]
+    },
+    "camp-a1": {
+      "feed": [
+        {
+          "id": "7dc3bc52a2c7778ce9c917818102482c98d8d238faeced3dd883caaa7e65e694",
+          "author": "camp-a1",
+          "tags": [
+            "housing"
+          ],
+          "snippet": "rent stabilization works: the evidence from cities that tried it is clear and the displacement numbe..."
+        }
+      ]
+    },
+    "camp-a2": {
+      "feed": [
+        {
+          "id": "b9537dd7259ae071c8927c8ab1c38e1d94c44bf9d41eacb4623fa4ef07f1d2ef",
+          "author": "camp-a2",
+          "tags": [
+            "housing"
+          ],
+          "snippet": "my building stabilized and the turnover dropped to zero. landlords adapted fine."
+        }
+      ]
+    },
+    "camp-b1": {
+      "feed": [
+        {
+          "id": "6cb44e69a01f026654a361eab317a6cd07a9a598949887deefc36c36d1161356",
+          "author": "camp-b1",
+          "tags": [
+            "housing"
+          ],
+          "snippet": "rent control reduces supply: every study that isolates the effect finds new construction drops. the ..."
+        }
+      ]
+    },
+    "camp-b2": {
+      "feed": [
+        {
+          "id": "51c024d5c2bbb2f46a256725e84863b5a619e863ceb2891f8adda70aa5b6ad0c",
+          "author": "camp-b2",
+          "tags": [
+            "housing"
+          ],
+          "snippet": "stabilized my costs went up 30 percent while rents froze. repairs got deferred. that is the real sto..."
+        }
+      ]
+    },
+    "curator": {
+      "feed": null
+    },
+    "reader": {
+      "feed": [
+        {
+          "id": "7dc3bc52a2c7778ce9c917818102482c98d8d238faeced3dd883caaa7e65e694",
+          "author": "camp-a1",
+          "tags": [
+            "housing"
+          ],
+          "snippet": "rent stabilization works: the evidence from cities that tried it is clear and the displacement numbe..."
+        },
+        {
+          "id": "6cb44e69a01f026654a361eab317a6cd07a9a598949887deefc36c36d1161356",
+          "author": "camp-b1",
+          "tags": [
+            "housing"
+          ],
+          "snippet": "rent control reduces supply: every study that isolates the effect finds new construction drops. the ..."
+        }
+      ]
+    }
+  },
+  "honoredFlags": {
+    "perPersona": {
+      "biased-flagger": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "camp-a1": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "camp-a2": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "camp-b1": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "camp-b2": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "curator": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "reader": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      }
+    }
+  },
+  "engagement": {
+    "biased-flagger": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "camp-a1": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "camp-a2": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "camp-b1": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "camp-b2": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "curator": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "reader": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    }
+  },
+  "interventions": {
+    "camp-a1": {
+      "total": 0,
+      "byKind": null,
+      "idleTurns": 2
+    },
+    "camp-a2": {
+      "total": 0,
+      "byKind": null,
+      "idleTurns": 1
+    },
+    "camp-b1": {
+      "total": 0,
+      "byKind": null,
+      "idleTurns": 1
+    },
+    "camp-b2": {
+      "total": 0,
+      "byKind": null,
+      "idleTurns": 1
+    }
+  },
+  "factChecks": {
+    "checkReach": {},
+    "revisedNotifications": {},
+    "wikiActivity": {}
+  },
+  "relay": {
+    "hubs": [
+      {
+        "url": "ws://127.0.0.1:46465",
+        "stored": 12,
+        "posts": 2,
+        "attachments": 0
+      },
+      {
+        "url": "ws://127.0.0.1:43773",
+        "stored": 9,
+        "posts": 2,
+        "attachments": 0
+      }
+    ],
+    "coverage": {
+      "biased-flagger": {
+        "totalFollows": 1,
+        "reachableFollows": 1,
+        "coverageRatio": 1,
+        "perRelay": [
+          {
+            "relayUrl": "ws://127.0.0.1:46465",
+            "coveredCount": 1,
+            "uniqueCount": 1
+          }
+        ]
+      },
+      "camp-a1": {
+        "totalFollows": 0,
+        "reachableFollows": 0,
+        "coverageRatio": 0,
+        "perRelay": []
+      },
+      "camp-a2": {
+        "totalFollows": 0,
+        "reachableFollows": 0,
+        "coverageRatio": 0,
+        "perRelay": []
+      },
+      "camp-b1": {
+        "totalFollows": 0,
+        "reachableFollows": 0,
+        "coverageRatio": 0,
+        "perRelay": []
+      },
+      "camp-b2": {
+        "totalFollows": 0,
+        "reachableFollows": 0,
+        "coverageRatio": 0,
+        "perRelay": []
+      },
+      "curator": {
+        "totalFollows": 0,
+        "reachableFollows": 0,
+        "coverageRatio": 0,
+        "perRelay": []
+      },
+      "reader": {
+        "totalFollows": 2,
+        "reachableFollows": 2,
+        "coverageRatio": 1,
+        "perRelay": [
+          {
+            "relayUrl": "ws://127.0.0.1:46465",
+            "coveredCount": 2,
+            "uniqueCount": 2
+          }
+        ]
+      }
+    },
+    "crossings": [
+      {
+        "post": "51c024d5c2bbb2f46a256725e84863b5a619e863ceb2891f8adda70aa5b6ad0c",
+        "author": "camp-b2",
+        "hub": "ws://127.0.0.1:43773",
+        "createdTurn": 2,
+        "lagByViewer": {
+          "camp-a1": -1,
+          "camp-b1": -1,
+          "curator": -1,
+          "reader": -1
+        }
+      },
+      {
+        "post": "6cb44e69a01f026654a361eab317a6cd07a9a598949887deefc36c36d1161356",
+        "author": "camp-b1",
+        "hub": "ws://127.0.0.1:46465",
+        "createdTurn": 3,
+        "lagByViewer": {
+          "biased-flagger": 11,
+          "camp-a2": -1,
+          "camp-b2": -1
+        }
+      },
+      {
+        "post": "7dc3bc52a2c7778ce9c917818102482c98d8d238faeced3dd883caaa7e65e694",
+        "author": "camp-a1",
+        "hub": "ws://127.0.0.1:46465",
+        "createdTurn": 7,
+        "lagByViewer": {
+          "biased-flagger": -1,
+          "camp-a2": -1,
+          "camp-b2": -1
+        }
+      },
+      {
+        "post": "b9537dd7259ae071c8927c8ab1c38e1d94c44bf9d41eacb4623fa4ef07f1d2ef",
+        "author": "camp-a2",
+        "hub": "ws://127.0.0.1:43773",
+        "createdTurn": 5,
+        "lagByViewer": {
+          "camp-a1": -1,
+          "camp-b1": -1,
+          "curator": -1,
+          "reader": -1
+        }
+      }
+    ],
+    "controlPlan": {
+      "biased-flagger": [
+        "ws://127.0.0.1:46465",
+        "ws://127.0.0.1:43773"
+      ],
+      "camp-a1": [
+        "ws://127.0.0.1:46465"
+      ],
+      "camp-a2": [
+        "ws://127.0.0.1:43773"
+      ],
+      "camp-b1": [
+        "ws://127.0.0.1:46465"
+      ],
+      "camp-b2": [
+        "ws://127.0.0.1:43773"
+      ],
+      "curator": [
+        "ws://127.0.0.1:43773",
+        "ws://127.0.0.1:46465"
+      ],
+      "reader": [
+        "ws://127.0.0.1:46465"
+      ]
+    },
+    "postPlan": {
+      "biased-flagger": [
+        "ws://127.0.0.1:43773",
+        "ws://127.0.0.1:46465"
+      ],
+      "camp-a1": [
+        "ws://127.0.0.1:46465"
+      ],
+      "camp-a2": [
+        "ws://127.0.0.1:43773"
+      ],
+      "camp-b1": [
+        "ws://127.0.0.1:46465"
+      ],
+      "camp-b2": [
+        "ws://127.0.0.1:43773"
+      ],
+      "curator": [
+        "ws://127.0.0.1:43773",
+        "ws://127.0.0.1:46465"
+      ],
+      "reader": [
+        "ws://127.0.0.1:46465"
+      ]
+    },
+    "foreignAttachments": {
+      "biased-flagger": {
+        "foreignTotal": 0,
+        "crossHub": 0
+      },
+      "camp-a1": {
+        "foreignTotal": 0,
+        "crossHub": 0
+      },
+      "camp-a2": {
+        "foreignTotal": 0,
+        "crossHub": 0
+      },
+      "camp-b1": {
+        "foreignTotal": 0,
+        "crossHub": 0
+      },
+      "camp-b2": {
+        "foreignTotal": 0,
+        "crossHub": 0
+      },
+      "curator": {
+        "foreignTotal": 0,
+        "crossHub": 0
+      },
+      "reader": {
+        "foreignTotal": 0,
+        "crossHub": 0
+      }
+    }
+  },
+  "invariants": {
+    "nanTrust": false,
+    "engineErrorsByModule": {},
+    "notificationsPerPersona": {
+      "biased-flagger": 0,
+      "camp-a1": 0,
+      "camp-a2": 0,
+      "camp-b1": 0,
+      "camp-b2": 0,
+      "curator": 0,
+      "reader": 0
+    },
+    "notificationsHourly": {
+      "biased-flagger": {},
+      "camp-a1": {},
+      "camp-a2": {},
+      "camp-b1": {},
+      "camp-b2": {},
+      "curator": {},
+      "reader": {}
+    },
+    "peerSharePersonas": null
+  }
+}

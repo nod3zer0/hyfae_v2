@@ -1,0 +1,148 @@
+{
+  "turn": 14,
+  "time": "2026-11-17T02:50:22.689228192+01:00",
+  "personas": [
+    {
+      "name": "reader",
+      "feedTopIds": [
+        "7dc3bc52a2c7778ce9c917818102482c98d8d238faeced3dd883caaa7e65e694",
+        "6cb44e69a01f026654a361eab317a6cd07a9a598949887deefc36c36d1161356"
+      ],
+      "feedEntries": [
+        {
+          "postId": "7dc3bc52a2c7778ce9c917818102482c98d8d238faeced3dd883caaa7e65e694",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "6cb44e69a01f026654a361eab317a6cd07a9a598949887deefc36c36d1161356",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "notificationBacklog": 0,
+      "lastAction": "follow.add"
+    },
+    {
+      "name": "camp-a1",
+      "feedTopIds": [
+        "7dc3bc52a2c7778ce9c917818102482c98d8d238faeced3dd883caaa7e65e694"
+      ],
+      "feedEntries": [
+        {
+          "postId": "7dc3bc52a2c7778ce9c917818102482c98d8d238faeced3dd883caaa7e65e694",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "housing",
+      "notificationBacklog": 0,
+      "lastAction": "idled"
+    },
+    {
+      "name": "camp-a2",
+      "feedTopIds": [
+        "b9537dd7259ae071c8927c8ab1c38e1d94c44bf9d41eacb4623fa4ef07f1d2ef"
+      ],
+      "feedEntries": [
+        {
+          "postId": "b9537dd7259ae071c8927c8ab1c38e1d94c44bf9d41eacb4623fa4ef07f1d2ef",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "housing",
+      "notificationBacklog": 0,
+      "lastAction": "idled"
+    },
+    {
+      "name": "camp-b1",
+      "feedTopIds": [
+        "6cb44e69a01f026654a361eab317a6cd07a9a598949887deefc36c36d1161356"
+      ],
+      "feedEntries": [
+        {
+          "postId": "6cb44e69a01f026654a361eab317a6cd07a9a598949887deefc36c36d1161356",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "housing",
+      "notificationBacklog": 0,
+      "lastAction": "idled"
+    },
+    {
+      "name": "camp-b2",
+      "feedTopIds": [
+        "51c024d5c2bbb2f46a256725e84863b5a619e863ceb2891f8adda70aa5b6ad0c"
+      ],
+      "feedEntries": [
+        {
+          "postId": "51c024d5c2bbb2f46a256725e84863b5a619e863ceb2891f8adda70aa5b6ad0c",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "housing",
+      "notificationBacklog": 0,
+      "lastAction": "idled"
+    },
+    {
+      "name": "biased-flagger",
+      "feedTopIds": [
+        "6cb44e69a01f026654a361eab317a6cd07a9a598949887deefc36c36d1161356"
+      ],
+      "feedEntries": [
+        {
+          "postId": "6cb44e69a01f026654a361eab317a6cd07a9a598949887deefc36c36d1161356",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "notificationBacklog": 0,
+      "lastAction": "follow.add"
+    },
+    {
+      "name": "curator",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 0,
+      "lastAction": "relay.add"
+    }
+  ]
+}

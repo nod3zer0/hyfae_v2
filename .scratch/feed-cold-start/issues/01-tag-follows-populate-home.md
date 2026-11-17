@@ -51,3 +51,12 @@ These three are the moderation scenario's actual findings: propagation needs mul
 The finding: **the tags REQ's since-cutoff misses pre-subscription content** — exactly the gap the feed's staleness widening (widenThinTagFeed) covers in the app. The tags REQ is the continuous source; widen is the pre-subscription catch-up. In the sim, the watcher's feed beat ran before the widen could fire. The fix is the app's own two-layer design working as intended: continuous REQ + widen fallback — the sim scenario just needs a widen beat (post.feed with widen: true) after heal.
 
 The khatru panic in one run was transient (leftover state from the prior crashed binary); the clean rerun passed all faults and healed.
+
+## Comments (2026-11-17 — scenario 6 smoke: bias/oversensitive flagging)
+
+**Scenario 6 (`np-bias.yaml`) written and smoke-run** — the trust-weighted moderation test: camp-a and camp-b debate housing policy legitimately; camp-a's supporter mass-flags camp-b's arguments as "harassment"; the trusted curator flags the one genuine violation. The reader follows both camps' leads and rates the biased flagger at 0.2, the curator at 0.9.
+
+Findings from the smoke:
+1. The biased-flagger's script STALLS after 2 acts (relay.add with the substituted hub URL works, the first follow works, then no more dispatches — the flag beats never run). Driver-level stall, needs debugging. The {hubN} URL substitution itself WORKS (the events show the real hub URL).
+2. The labels question is ready once the stall is fixed: the labels publish via the moderation module's `flag` op (kind-1985 on the post), land in the flagger's store, and propagate via the outbox spans (the relay.add beats are already in the script). The reader's `postLabels` read then splits them by trust — the trust-weighted suppression test is the backend machinery, ready to verify once the script stall clears.
+3. The reader's feed shows both camps' posts (follows delivered via the posts REQ) — the discussion surface works.

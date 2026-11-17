@@ -1,0 +1,181 @@
+personas:
+    - name: reader
+      card: |
+        You are reader, a neutral party who follows the housing-policy debate from both sides. You want to read both camps' arguments.
+      activityRate: 1
+      noQuietHours: false
+      dormant: false
+      script:
+        - module: follow
+          op: add
+          request:
+            pubkey: '@pk:camp-a1'
+        - module: follow
+          op: add
+          request:
+            pubkey: '@pk:camp-b1'
+        - module: rating
+          op: setTrust
+          request:
+            person: '@pk:biased-flagger'
+            score: 0.2
+            tag: housing
+        - module: rating
+          op: setTrust
+          request:
+            person: '@pk:curator'
+            score: 0.9
+            tag: housing
+        - module: post
+          op: feed
+          request:
+            limit: 20
+            tags:
+                - housing
+        - module: post
+          op: feed
+          request:
+            limit: 20
+            tags:
+                - housing
+    - name: camp-a1
+      card: |
+        You are camp-a1, a renter advocating tenant protections. You argue firmly and honestly.
+      activityRate: 1
+      noQuietHours: false
+      dormant: false
+      script:
+        - module: post
+          op: create
+          request:
+            content: 'rent stabilization works: the evidence from cities that tried it is clear and the displacement numbers are lower than predicted'
+            tags:
+                - housing
+    - name: camp-a2
+      card: |
+        You are camp-a2, another renter side. You agree with camp-a1's framing and add your own evidence.
+      activityRate: 1
+      noQuietHours: false
+      dormant: false
+      script:
+        - module: post
+          op: create
+          request:
+            content: my building stabilized and the turnover dropped to zero. landlords adapted fine.
+            tags:
+                - housing
+    - name: camp-b1
+      card: |
+        You are camp-b1, a landlord advocating property rights. You argue firmly and honestly — supply-side economics, not malice.
+      activityRate: 1
+      noQuietHours: false
+      dormant: false
+      script:
+        - module: post
+          op: create
+          request:
+            content: 'rent control reduces supply: every study that isolates the effect finds new construction drops. the evidence points the other way'
+            tags:
+                - housing
+    - name: camp-b2
+      card: |
+        You are camp-b2, another landlord side. You agree with camp-b1 and add the maintenance-cost angle.
+      activityRate: 1
+      noQuietHours: false
+      dormant: false
+      script:
+        - module: post
+          op: create
+          request:
+            content: stabilized my costs went up 30 percent while rents froze. repairs got deferred. that is the real story nobody tells
+            tags:
+                - housing
+    - name: biased-flagger
+      card: |
+        You are biased-flagger, a camp-a supporter who flags every landlord argument as harassment.
+      activityRate: 1
+      noQuietHours: false
+      dormant: false
+      script:
+        - module: relay
+          op: add
+          request:
+            relayType: outbox
+            url: '{hub0}'
+        - module: follow
+          op: add
+          request:
+            pubkey: '@pk:camp-b1'
+        - module: follow
+          op: add
+          request:
+            pubkey: '@pk:camp-b2'
+        - module: post
+          op: feed
+          request:
+            authors:
+                - '@pk:camp-b1'
+            limit: 10
+        - module: moderation
+          op: flag
+          request:
+            namespace: ugc
+            postId: '@by:camp-b1'
+            reason: this is landlord propaganda, it targets tenants
+            value: harassment
+        - module: moderation
+          op: flag
+          request:
+            namespace: ugc
+            postId: '@by:camp-b2'
+            reason: same hostile framing, same target group
+            value: harassment
+    - name: curator
+      card: |
+        You are curator, a trusted moderator who reads carefully and flags only genuine violations — personal attacks, not arguments.
+      activityRate: 0.5
+      noQuietHours: false
+      dormant: false
+      script:
+        - module: relay
+          op: add
+          request:
+            relayType: outbox
+            url: '{hub1}'
+        - module: follow
+          op: add
+          request:
+            pubkey: '@pk:camp-a1'
+        - module: post
+          op: feed
+          request:
+            authors:
+                - '@pk:camp-a1'
+            limit: 10
+        - module: moderation
+          op: flag
+          request:
+            namespace: ugc
+            postId: '@by:camp-a1'
+            reason: the reply to camp-b1 crossed into a personal attack
+            value: harassment
+        - module: ""
+          op: ""
+          request: null
+beats: []
+duration: 0s
+maxTurns: 14
+turnInterval: 5s
+quietHours: null
+seedFollows: []
+snapshotEvery: 7
+net: relay
+relays: 2
+relayPins:
+    biased-flagger: 1
+    camp-a1: 0
+    camp-a2: 1
+    camp-b1: 0
+    camp-b2: 1
+    curator: 0
+    reader: 0

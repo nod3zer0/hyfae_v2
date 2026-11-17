@@ -1,0 +1,254 @@
+{
+  "version": 1,
+  "config": {
+    "personas": [
+      {
+        "name": "reader",
+        "card": "You are reader, a neutral party who follows the housing-policy debate from both sides. You want to read both camps' arguments.\n",
+        "activityRate": 1,
+        "noQuietHours": false,
+        "dormant": false,
+        "mnemonic": "hobby staff bench amazing bind knife win fashion poet crystal unveil nut error hurt say empower reform ugly below mosquito put pledge scatter autumn"
+      },
+      {
+        "name": "camp-a1",
+        "card": "You are camp-a1, a renter advocating tenant protections. You argue firmly and honestly.\n",
+        "activityRate": 1,
+        "noQuietHours": false,
+        "dormant": false,
+        "mnemonic": "pretty glory raw situate crime electric circle bachelor rhythm album kind hole unknown river avoid salad normal gravity valve will boss print radio similar"
+      },
+      {
+        "name": "camp-a2",
+        "card": "You are camp-a2, another renter side. You agree with camp-a1's framing and add your own evidence.\n",
+        "activityRate": 1,
+        "noQuietHours": false,
+        "dormant": false,
+        "mnemonic": "swift bright approve twist hand sheriff rebuild razor bubble shadow logic gas island turkey tuna lion naive letter average early bag grant coffee yellow"
+      },
+      {
+        "name": "camp-b1",
+        "card": "You are camp-b1, a landlord advocating property rights. You argue firmly and honestly — supply-side economics, not malice.\n",
+        "activityRate": 1,
+        "noQuietHours": false,
+        "dormant": false,
+        "mnemonic": "depth lake asthma jelly autumn enough ramp beyond assume measure result artwork peace swarm invite sauce enforce globe wet other reject female midnight list"
+      },
+      {
+        "name": "camp-b2",
+        "card": "You are camp-b2, another landlord side. You agree with camp-b1 and add the maintenance-cost angle.\n",
+        "activityRate": 1,
+        "noQuietHours": false,
+        "dormant": false,
+        "mnemonic": "release siren one run control task hard donate misery damage panda trumpet jealous kit bubble comfort resource novel fresh post talent master broccoli reopen"
+      },
+      {
+        "name": "biased-flagger",
+        "card": "You are biased-flagger, a camp-a supporter who flags every landlord argument as harassment.\n",
+        "activityRate": 1,
+        "noQuietHours": false,
+        "dormant": false,
+        "mnemonic": "fit deer toilet quick rare spread casino double eternal frame infant curve fee impulse action hero copper dash flat debris already brother wrist smooth"
+      },
+      {
+        "name": "curator",
+        "card": "You are curator, a trusted moderator who reads carefully and flags only genuine violations — personal attacks, not arguments.\n",
+        "activityRate": 0.5,
+        "noQuietHours": false,
+        "dormant": false,
+        "mnemonic": "toilet dirt music winner lemon jump sport pizza town hybrid neither chaos pretty endorse tube quality fruit broom jacket brave festival obvious reject hole"
+      }
+    ],
+    "beats": [],
+    "duration": 0,
+    "maxTurns": 14,
+    "turnInterval": 5000000000,
+    "quietHours": null,
+    "seedFollows": [],
+    "snapshotEvery": 7,
+    "clock": "virtual",
+    "controls": {},
+    "net": "relay",
+    "relays": 2,
+    "relayPins": {
+      "biased-flagger": 1,
+      "camp-a1": 0,
+      "camp-a2": 1,
+      "camp-b1": 0,
+      "camp-b2": 1,
+      "curator": 0,
+      "reader": 0
+    }
+  },
+  "relayUrls": [
+    "ws://127.0.0.1:46465",
+    "ws://127.0.0.1:43773"
+  ],
+  "entityIds": {
+    "51c024d5c2bbb2f46a256725e84863b5a619e863ceb2891f8adda70aa5b6ad0c": "post.create/camp-b2#1",
+    "6cb44e69a01f026654a361eab317a6cd07a9a598949887deefc36c36d1161356": "post.create/camp-b1#1",
+    "7dc3bc52a2c7778ce9c917818102482c98d8d238faeced3dd883caaa7e65e694": "post.create/camp-a1#1",
+    "b9537dd7259ae071c8927c8ab1c38e1d94c44bf9d41eacb4623fa4ef07f1d2ef": "post.create/camp-a2#1"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "persona": "curator",
+      "action": {
+        "module": "relay",
+        "op": "add",
+        "request": {
+          "relayType": "outbox",
+          "url": "ws://127.0.0.1:43773"
+        }
+      }
+    },
+    {
+      "turn": 2,
+      "persona": "camp-b2",
+      "action": {
+        "module": "post",
+        "op": "create",
+        "request": {
+          "content": "stabilized my costs went up 30 percent while rents froze. repairs got deferred. that is the real story nobody tells",
+          "tags": [
+            "housing"
+          ]
+        }
+      }
+    },
+    {
+      "turn": 3,
+      "persona": "camp-b1",
+      "action": {
+        "module": "post",
+        "op": "create",
+        "request": {
+          "content": "rent control reduces supply: every study that isolates the effect finds new construction drops. the evidence points the other way",
+          "tags": [
+            "housing"
+          ]
+        }
+      }
+    },
+    {
+      "turn": 4,
+      "persona": "biased-flagger",
+      "action": {
+        "module": "relay",
+        "op": "add",
+        "request": {
+          "relayType": "outbox",
+          "url": "ws://127.0.0.1:46465"
+        }
+      }
+    },
+    {
+      "turn": 5,
+      "persona": "camp-a2",
+      "action": {
+        "module": "post",
+        "op": "create",
+        "request": {
+          "content": "my building stabilized and the turnover dropped to zero. landlords adapted fine.",
+          "tags": [
+            "housing"
+          ]
+        }
+      }
+    },
+    {
+      "turn": 6,
+      "persona": "reader",
+      "action": {
+        "module": "follow",
+        "op": "add",
+        "request": {
+          "pubkey": "0efd49123f00e5b8aca1568d03d683b625227254fdce673fdcfe52cf2848faf6"
+        }
+      }
+    },
+    {
+      "turn": 7,
+      "persona": "camp-a1",
+      "action": {
+        "module": "post",
+        "op": "create",
+        "request": {
+          "content": "rent stabilization works: the evidence from cities that tried it is clear and the displacement numbers are lower than predicted",
+          "tags": [
+            "housing"
+          ]
+        }
+      }
+    },
+    {
+      "turn": 8,
+      "persona": "camp-a2",
+      "action": {
+        "module": "",
+        "op": "idle",
+        "request": null
+      }
+    },
+    {
+      "turn": 9,
+      "persona": "camp-a1",
+      "action": {
+        "module": "",
+        "op": "idle",
+        "request": null
+      }
+    },
+    {
+      "turn": 10,
+      "persona": "reader",
+      "action": {
+        "module": "follow",
+        "op": "add",
+        "request": {
+          "pubkey": "1f3369e6fb9977dc52fa94c06ddf3d067f1bf8d90505f3b601400346c72f33ba"
+        }
+      }
+    },
+    {
+      "turn": 11,
+      "persona": "camp-b1",
+      "action": {
+        "module": "",
+        "op": "idle",
+        "request": null
+      }
+    },
+    {
+      "turn": 12,
+      "persona": "biased-flagger",
+      "action": {
+        "module": "follow",
+        "op": "add",
+        "request": {
+          "pubkey": "1f3369e6fb9977dc52fa94c06ddf3d067f1bf8d90505f3b601400346c72f33ba"
+        }
+      }
+    },
+    {
+      "turn": 13,
+      "persona": "camp-b2",
+      "action": {
+        "module": "",
+        "op": "idle",
+        "request": null
+      }
+    },
+    {
+      "turn": 14,
+      "persona": "camp-a1",
+      "action": {
+        "module": "",
+        "op": "idle",
+        "request": null
+      }
+    }
+  ],
+  "beats": []
+}
