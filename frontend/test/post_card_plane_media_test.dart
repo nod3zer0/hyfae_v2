@@ -20,6 +20,7 @@ import 'package:frontend/shared/models/post.dart';
 import 'package:frontend/shared/models/profile.dart';
 import 'package:frontend/shared/providers/media_provider.dart';
 import 'package:frontend/src/core/ffi/media_bytes_seam.dart';
+import 'package:frontend/src/core/contracts/backend_contracts.dart';
 import 'package:frontend/src/core/ffi/mock_hyfae_engine.dart';
 
 import 'localized_app_harness.dart';
@@ -149,6 +150,24 @@ void main() {
 
     expect(find.byIcon(Icons.cloud_off_outlined), findsOneWidget);
     expect(find.byType(Image), findsNothing);
+  });
+
+  test('a resolved attachment asks the backend for its post author as the '
+      'P2P holder hint', () async {
+    final List<EngineRequest> sent = <EngineRequest>[];
+    final MockHyfaeEngine engine = MockHyfaeEngine(
+      responses: _resolves,
+      onSend: sent.add,
+    );
+    await engine.initialize();
+    addTearDown(engine.shutdown);
+    MediaPlane.readMedia = (String path) async => _png;
+
+    final MediaPlane plane = MediaPlane(engine);
+    await plane.resolveRenderable(_planeAttachment, author: 'authorpk');
+
+    expect(sent, hasLength(1));
+    expect(sent.single.payload['author'], 'authorpk');
   });
 
   test(
