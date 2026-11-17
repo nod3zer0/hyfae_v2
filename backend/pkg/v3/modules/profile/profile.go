@@ -316,33 +316,38 @@ func (p *Profile) handleSet(ctx context.Context, req SetRequest) (SetResponse, e
 		return SetResponse{}, fmt.Errorf("profile: save own profile: %w", err)
 	}
 	p.cacheSelfProfile(name, avatar)
-	published := p.publishMetadata(content, createdAt)
+	published := p.publishMetadata(ctx, content, createdAt)
 	return SetResponse{Published: published}, nil
 }
 
-// publishMetadata signs and sends the kind-0 event off the calling
-// goroutine. A fresh context, not the request's: the request ctx
-// dies the moment the op returns, but this send outlives it by
-// design.
-func (p *Profile) publishMetadata(content []byte, createdAt time.Time) bool {
+// publishMetadata signs the kind-0 once, persists it as the servable
+// note row, then hands that signed event to the publish path on its own
+// goroutine. The note row is the name-search answer half: without it a
+// peer knows its own name but cannot tell a searcher which kind-0 event
+// to fetch. A fresh context carries the publish only; the caller's
+// context is still live for the synchronous local persistence.
+func (p *Profile) publishMetadata(ctx context.Context, content []byte, createdAt time.Time) bool {
 	if p.signer == nil || p.publish == nil {
 		return false
 	}
+	evt := nostr.Event{
+		PubKey:    p.self,
+		Kind:      KindMetadata,
+		Content:   string(content),
+		CreatedAt: nostr.Timestamp(createdAt.Unix()),
+	}
+	if err := p.signer.Sign(&evt); err != nil {
+		return false
+	}
+	if p.notes != nil {
+		if err := p.notes.Save(ctx, network.NoteFromEvent(evt)); err != nil {
+			return false
+		}
+	}
 	go func() {
-		evt := nostr.Event{
-			PubKey:    p.self,
-			Kind:      KindMetadata,
-			Content:   string(content),
-			CreatedAt: nostr.Timestamp(createdAt.Unix()),
-		}
-		if err := p.signer.Sign(&evt); err != nil {
-			// Best-effort, undetectable by design: the request already
-			// returned (see above), so there is no caller left to tell.
-			// The next SetProfile call is this edition's retry.
-			return
-		}
-		// Same best-effort shape as the sign failure above: a publish
-		// error here is silent because nothing is still listening.
+		// Same best-effort shape as a publish failure: the local
+		// edition is already committed, and the next SetProfile call
+		// is this edition's retry.
 		_ = p.publish.Publish(context.Background(), evt)
 	}()
 	return true
