@@ -190,6 +190,7 @@ func (l *Leg) stand() {
 	l.sub = sub
 	stop := l.stopCh
 	l.mu.Unlock()
+	log.Printf("media: signaling leg standing relays=%v\n", sub.Relays)
 
 	// Inbound: notes → parse (From from the author, always) → whichever service
 	// speaks this note's kind. Parse failures are not logged per note: a
