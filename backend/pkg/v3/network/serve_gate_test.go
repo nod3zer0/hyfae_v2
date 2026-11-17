@@ -212,6 +212,35 @@ func TestServeGate_StrangerKeepsTheReferralButNotTheInventory(t *testing.T) {
 	assert.Empty(t, snap.Providing.Declined, "referring is an answer, not a decline")
 }
 
+// TestServeGate_StrangerNameSearchIsADirectoryAnswer pins the user-search
+// exception: a name-search want is a small public-index answer, not an
+// inventory of held content. An unknown requester still gets it; the gate
+// keeps expensive inventory behind a relationship, not the directory.
+func TestServeGate_StrangerNameSearchIsADirectoryAnswer(t *testing.T) {
+	f, dialer, state := referralSetup(t, nil)
+	gateOn(t, f, state, serveScript{}) // no relationship, no WoT opinion
+	f.SetNameSearcher(func(query string, limit int) []string {
+		require.Equal(t, "alice", query)
+		return []string{"kind0-alice"}
+	})
+
+	req := WantList{Handle: "R", Query: "alice", Kinds: []int{0}}.ToNote(contact("requester"))
+	req.SeenOn = []string{"req-relay"}
+	require.True(t, f.OnDiscovery(req), "the name index answers an unknown requester")
+
+	sent := dialer.published("req-relay")
+	require.Len(t, sent, 1)
+	have, ok := ParseHave(sent[0])
+	require.True(t, ok)
+	require.Equal(t, []string{"kind0-alice"}, have.IDs)
+
+	snap := state.Snapshot(context.Background())
+	assert.Equal(t, 1, snap.Providing.Answered.Have)
+	assert.Equal(t, 1, snap.Providing.NameSearches)
+	assert.Equal(t, 1, snap.Providing.NameSearchHits)
+	assert.Empty(t, snap.Providing.Declined)
+}
+
 // TestServeGate_RefusedAskNamesTheGate is the same request with nowhere to
 // refer. The decline has to say the gate refused, not that we hold nothing: that
 // is the difference between "my peer is empty" and "my peer is gated", and the
