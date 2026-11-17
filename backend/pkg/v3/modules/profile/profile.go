@@ -158,7 +158,33 @@ func (p *Profile) Provision(ctx module.Context) error {
 			p.view = h.View()
 		}
 	}
+	p.backfillSelfMetadataNote(ctx)
 	return nil
+}
+
+// backfillSelfMetadataNote repairs the name-search answer half for a
+// profile created before profile.set began persisting its own kind-0
+// note. The nodes row alone rendered the profile but left
+// SearchNodeEventIDs empty, so this node could not tell a searching peer
+// which event to fetch even though it was the profile's owner. The
+// repair is local-only and deterministic: CurrentMetadata signs the
+// stored row at its own UpdatedAt, so repeated boots rebuild the same
+// event id and Save is idempotent. A store failure here is a degraded
+// search answer, not a failed boot.
+func (p *Profile) backfillSelfMetadataNote(ctx module.Context) {
+	if p.self == "" || p.signer == nil || p.nodes == nil || p.notes == nil {
+		return
+	}
+	bootCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if _, err := p.nodes.Get(bootCtx, p.self); err != nil {
+		return // no local profile yet; profile.set owns the first edition
+	}
+	evt, ok := p.CurrentMetadata()
+	if !ok {
+		return
+	}
+	_ = p.notes.Save(bootCtx, network.NoteFromEvent(evt))
 }
 
 // Validate rejects a configuration that could never read or write a
