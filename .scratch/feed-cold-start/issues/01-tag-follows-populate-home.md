@@ -32,3 +32,14 @@ Home's tags read stays local-first; its build-time request widens (the tag slice
 Tests: `pump_tags_test.go` — the tags REQ stands (kinds/tag/no-authors/since) and a stranger's tagged post routes to the ENGINE as ordinary input (never the ring). All green.
 
 Recorded: the discovery ring remains a separate bounded sample (option C deferred — its own decision).
+
+## Comments (2026-11-17 — sim campaign, first smoke results)
+
+**Scenario 1 (spread) PASSES** — `np-spread.yaml` + the sim-pump tags REQ (`startSimPump` mirrored from the app's pump: subscribed tags read via `Retention.SubscribedTags()`, re-stands on the retention hook). Verified: every reader on every hub holds all three seeded strangers' tagged posts as ordinary rows; the redeliverer mirrors the pre-expansion post to newly added outboxes. Two harness additions: `{hubN}`/`{myhub}` URL placeholders in scripted requests (runtime-assigned loopback ports can't be hardcoded); the fabric has no inter-relay gossip by design (TestRelayFabric_CrossRelayDelivery) — multi-hub publishing via outbox expansion IS the propagation path.
+
+**Scenario 2 (moderation) — smoke findings, two blockers recorded**:
+1. The victim's `flagPerson` beat is SKIPPED by a driver guard (the events show post.create → relay.add → mute, then nothing; flagPerson never dispatches — `votesOwnCheck` or the shape guards misread the resolved target). Driver-level, needs the guard's resolution traced.
+2. Person labels DON'T cross relays when the flagger publishes to one hub: the label landed on hub 0 (curator+victim see it), the abuser/bystander on hub 1 see nothing. Same shape as spread: the flagger's outbox must span the fabric (the victim's script now adds the other hub — the redeliverer mirrors — but the label published BEFORE the expansion in this staging; the flag must come after the outbox beats, or publish to both).
+3. The abuser's comments never landed either — the comment.create with a rootId referencing a post on another hub failed (the abuser's hub doesn't hold the parent; the thread-mismatch retry dropped the parentId, landing nothing).
+
+These three are the moderation scenario's actual findings: propagation needs multi-hub publishing, and the comment reference needs the parent held locally. Filed as the scenario's open items.

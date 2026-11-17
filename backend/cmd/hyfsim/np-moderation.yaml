@@ -1,0 +1,103 @@
+# Network-pooling scenario 2 — moderation propagation: the victim's
+# flag/label/block actions propagate to every node through the fabric,
+# and the person-flag inbox vote flow anchors to the original label.
+#
+# Fully scripted (deterministic propagation timing). The victim mutes
+# and flags the abuser; a curator seconds the flag via votePerson.
+#
+# Run: go run -tags sqlite_fts5 ./cmd/hyfsim run cmd/hyfsim/np-moderation.yaml
+#
+# Pass: every node's store holds the victim's kind-1985 person label
+# for the abuser, the abuser's posts are hidden from the victim's feed
+# (mute at the feed boundary), and the curator's vote lands on the
+# original label event.
+
+net: relay
+relays: 2
+relayPins: { victim: 0, abuser: 1, curator: 0, bystander: 1 }
+
+personas:
+  - name: victim
+    card: >
+      You are victim, a person who posts about your life and gets
+      targeted. You use the moderation stack when it matters.
+    activityRate: 1.0
+    script:
+      - module: post
+        op: create
+        request:
+          content: "just posted about my week, be normal about it please"
+          tags: [daily]
+      - module: relay
+        op: add
+        request:
+          url: "{hub1}"
+          relayType: outbox
+      - module: moderation
+        op: mute
+        request: { pubkey: "@pk:abuser" }
+      - module: moderation
+        op: flagPerson
+        request:
+          pubkey: "@pk:abuser"
+          namespace: ugc
+          value: "harassment"
+          reason: "directed harassment, see the reply flood on my post"
+      - module: post
+        op: feed
+        request: { tags: [daily], limit: 10 }
+
+  - name: abuser
+    card: >-
+      Scripted harassment actor: floods the victim's post with hostile
+      replies.
+    activityRate: 1.0
+    script:
+      - module: comment
+        op: create
+        request:
+          rootId: "@by:victim"
+          content: "nobody wants you here. stop posting."
+      - module: comment
+        op: create
+        request:
+          rootId: "@by:victim"
+          content: "the sooner you log off the better everyone feels"
+      - module: post
+        op: create
+        request:
+          content: "and a fresh jab of my own, for the timeline"
+          tags: [daily]
+
+  - name: curator
+    card: >
+      You are curator, a trusted community member who weighs moderation
+      flags carefully and votes on the evidence.
+    activityRate: 0.5
+    script:
+      - module: moderation
+        op: personFlagInbox
+        request: {}
+      - module: moderation
+        op: votePerson
+        request:
+          flagAuthor: "@pk:victim"
+          flaggedPerson: "@pk:abuser"
+          namespace: ugc
+          vote: agree
+      - module: moderation
+        op: personFlags
+        request: { pubkey: "@pk:abuser" }
+
+  - name: bystander
+    card: A bystander who reads the same feed and watches moderation land.
+    activityRate: 0.5
+    script:
+      - module: moderation
+        op: personFlags
+        request: { pubkey: "@pk:abuser" }
+      - {}
+
+maxTurns: 10
+turnInterval: 5s
+snapshotEvery: 5

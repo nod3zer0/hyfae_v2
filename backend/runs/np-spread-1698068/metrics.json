@@ -1,0 +1,333 @@
+{
+  "turns": 14,
+  "started": "2026-11-17T01:40:53.816662313+01:00",
+  "ended": "2026-11-17T01:41:13.853929097+01:00",
+  "perspectiveRetention": {},
+  "reachDecay": {},
+  "contentCoverage": {
+    "scenarioPosts": 0,
+    "offlineAnnotatedPosts": 0,
+    "observedUnannotatedPosts": 3
+  },
+  "collateralDamage": {},
+  "morningView": {
+    "reader-a": {
+      "feed": [
+        {
+          "id": "3aaa9a6e0959e97cb6d5a153a50ef12dd2877dbc70700e0448fbf9055d8678e5",
+          "author": "seed",
+          "tags": [
+            "signal-test"
+          ],
+          "snippet": "signal three: final marker of the spread run"
+        },
+        {
+          "id": "4da11acb3bc50c47137eb5c687e09bbc30135175c3cf09674b7bb1a34f347bde",
+          "author": "seed",
+          "tags": [
+            "signal-test"
+          ],
+          "snippet": "signal two: second marker, same tag, later beat"
+        },
+        {
+          "id": "21f4d82c6ce6debeb512627633a0bc1d8f8097a0af09fe37c8950ed186f6611d",
+          "author": "seed",
+          "tags": [
+            "signal-test"
+          ],
+          "snippet": "signal one: propagation check across the fabric"
+        }
+      ]
+    },
+    "reader-b": {
+      "feed": [
+        {
+          "id": "3aaa9a6e0959e97cb6d5a153a50ef12dd2877dbc70700e0448fbf9055d8678e5",
+          "author": "seed",
+          "tags": [
+            "signal-test"
+          ],
+          "snippet": "signal three: final marker of the spread run"
+        },
+        {
+          "id": "4da11acb3bc50c47137eb5c687e09bbc30135175c3cf09674b7bb1a34f347bde",
+          "author": "seed",
+          "tags": [
+            "signal-test"
+          ],
+          "snippet": "signal two: second marker, same tag, later beat"
+        },
+        {
+          "id": "21f4d82c6ce6debeb512627633a0bc1d8f8097a0af09fe37c8950ed186f6611d",
+          "author": "seed",
+          "tags": [
+            "signal-test"
+          ],
+          "snippet": "signal one: propagation check across the fabric"
+        }
+      ]
+    },
+    "reader-c": {
+      "feed": [
+        {
+          "id": "3aaa9a6e0959e97cb6d5a153a50ef12dd2877dbc70700e0448fbf9055d8678e5",
+          "author": "seed",
+          "tags": [
+            "signal-test"
+          ],
+          "snippet": "signal three: final marker of the spread run"
+        },
+        {
+          "id": "4da11acb3bc50c47137eb5c687e09bbc30135175c3cf09674b7bb1a34f347bde",
+          "author": "seed",
+          "tags": [
+            "signal-test"
+          ],
+          "snippet": "signal two: second marker, same tag, later beat"
+        },
+        {
+          "id": "21f4d82c6ce6debeb512627633a0bc1d8f8097a0af09fe37c8950ed186f6611d",
+          "author": "seed",
+          "tags": [
+            "signal-test"
+          ],
+          "snippet": "signal one: propagation check across the fabric"
+        }
+      ]
+    },
+    "seed": {
+      "feed": [
+        {
+          "id": "3aaa9a6e0959e97cb6d5a153a50ef12dd2877dbc70700e0448fbf9055d8678e5",
+          "author": "seed",
+          "tags": [
+            "signal-test"
+          ],
+          "snippet": "signal three: final marker of the spread run"
+        },
+        {
+          "id": "4da11acb3bc50c47137eb5c687e09bbc30135175c3cf09674b7bb1a34f347bde",
+          "author": "seed",
+          "tags": [
+            "signal-test"
+          ],
+          "snippet": "signal two: second marker, same tag, later beat"
+        },
+        {
+          "id": "21f4d82c6ce6debeb512627633a0bc1d8f8097a0af09fe37c8950ed186f6611d",
+          "author": "seed",
+          "tags": [
+            "signal-test"
+          ],
+          "snippet": "signal one: propagation check across the fabric"
+        }
+      ]
+    }
+  },
+  "honoredFlags": {
+    "perPersona": {
+      "reader-a": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "reader-b": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "reader-c": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "seed": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      }
+    }
+  },
+  "engagement": {
+    "reader-a": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "reader-b": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "reader-c": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "seed": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    }
+  },
+  "interventions": {
+    "reader-a": {
+      "total": 0,
+      "byKind": null,
+      "idleTurns": 2
+    },
+    "reader-c": {
+      "total": 0,
+      "byKind": null,
+      "idleTurns": 2
+    }
+  },
+  "factChecks": {
+    "checkReach": {},
+    "revisedNotifications": {},
+    "wikiActivity": {}
+  },
+  "relay": {
+    "hubs": [
+      {
+        "url": "ws://127.0.0.1:39735",
+        "stored": 7,
+        "posts": 3,
+        "attachments": 0
+      },
+      {
+        "url": "ws://127.0.0.1:36467",
+        "stored": 5,
+        "posts": 3,
+        "attachments": 0
+      },
+      {
+        "url": "ws://127.0.0.1:42805",
+        "stored": 5,
+        "posts": 3,
+        "attachments": 0
+      }
+    ],
+    "coverage": {
+      "reader-a": {
+        "totalFollows": 0,
+        "reachableFollows": 0,
+        "coverageRatio": 0,
+        "perRelay": []
+      },
+      "reader-b": {
+        "totalFollows": 0,
+        "reachableFollows": 0,
+        "coverageRatio": 0,
+        "perRelay": []
+      },
+      "reader-c": {
+        "totalFollows": 0,
+        "reachableFollows": 0,
+        "coverageRatio": 0,
+        "perRelay": []
+      },
+      "seed": {
+        "totalFollows": 0,
+        "reachableFollows": 0,
+        "coverageRatio": 0,
+        "perRelay": []
+      }
+    },
+    "crossings": [
+      {
+        "post": "21f4d82c6ce6debeb512627633a0bc1d8f8097a0af09fe37c8950ed186f6611d",
+        "author": "seed",
+        "hub": "ws://127.0.0.1:39735",
+        "createdTurn": 3,
+        "lagByViewer": {
+          "reader-a": 4,
+          "reader-b": 11
+        }
+      },
+      {
+        "post": "3aaa9a6e0959e97cb6d5a153a50ef12dd2877dbc70700e0448fbf9055d8678e5",
+        "author": "seed",
+        "hub": "ws://127.0.0.1:39735",
+        "createdTurn": 13,
+        "lagByViewer": {
+          "reader-a": 1,
+          "reader-b": 1
+        }
+      },
+      {
+        "post": "4da11acb3bc50c47137eb5c687e09bbc30135175c3cf09674b7bb1a34f347bde",
+        "author": "seed",
+        "hub": "ws://127.0.0.1:39735",
+        "createdTurn": 10,
+        "lagByViewer": {
+          "reader-a": 4,
+          "reader-b": 4
+        }
+      }
+    ],
+    "controlPlan": {
+      "reader-a": [
+        "ws://127.0.0.1:36467"
+      ],
+      "reader-b": [
+        "ws://127.0.0.1:42805"
+      ],
+      "reader-c": [
+        "ws://127.0.0.1:39735"
+      ],
+      "seed": [
+        "ws://127.0.0.1:36467",
+        "ws://127.0.0.1:39735",
+        "ws://127.0.0.1:42805"
+      ]
+    },
+    "postPlan": {
+      "reader-a": [
+        "ws://127.0.0.1:36467"
+      ],
+      "reader-b": [
+        "ws://127.0.0.1:42805"
+      ],
+      "reader-c": [
+        "ws://127.0.0.1:39735"
+      ],
+      "seed": [
+        "ws://127.0.0.1:42805",
+        "ws://127.0.0.1:36467",
+        "ws://127.0.0.1:39735"
+      ]
+    },
+    "foreignAttachments": {
+      "reader-a": {
+        "foreignTotal": 0,
+        "crossHub": 0
+      },
+      "reader-b": {
+        "foreignTotal": 0,
+        "crossHub": 0
+      },
+      "reader-c": {
+        "foreignTotal": 0,
+        "crossHub": 0
+      },
+      "seed": {
+        "foreignTotal": 0,
+        "crossHub": 0
+      }
+    }
+  },
+  "invariants": {
+    "nanTrust": false,
+    "engineErrorsByModule": {},
+    "notificationsPerPersona": {
+      "reader-a": 0,
+      "reader-b": 0,
+      "reader-c": 0,
+      "seed": 0
+    },
+    "notificationsHourly": {
+      "reader-a": {},
+      "reader-b": {},
+      "reader-c": {},
+      "seed": {}
+    },
+    "peerSharePersonas": null
+  }
+}

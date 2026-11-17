@@ -1,0 +1,231 @@
+{
+  "turns": 10,
+  "started": "2026-11-17T01:51:30.212589391+01:00",
+  "ended": "2026-11-17T01:51:45.228340262+01:00",
+  "perspectiveRetention": {},
+  "reachDecay": {},
+  "contentCoverage": {
+    "scenarioPosts": 0,
+    "offlineAnnotatedPosts": 0,
+    "observedUnannotatedPosts": 2
+  },
+  "collateralDamage": {},
+  "morningView": {
+    "abuser": {
+      "feed": [
+        {
+          "id": "c057248c0de0c1096333cb8402e8da647bbae14d808637394a25ecab6b4b9b35",
+          "author": "abuser",
+          "tags": [
+            "daily"
+          ],
+          "snippet": "and a fresh jab of my own, for the timeline"
+        }
+      ]
+    },
+    "bystander": {
+      "feed": null
+    },
+    "curator": {
+      "feed": null
+    },
+    "victim": {
+      "feed": [
+        {
+          "id": "679863f261d419730726ba2c03efd55199846a8c498b0980181398b403212392",
+          "author": "victim",
+          "tags": [
+            "daily"
+          ],
+          "snippet": "just posted about my week, be normal about it please"
+        }
+      ]
+    }
+  },
+  "honoredFlags": {
+    "perPersona": {
+      "abuser": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "bystander": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "curator": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "victim": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      }
+    }
+  },
+  "engagement": {
+    "abuser": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "bystander": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "curator": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "victim": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    }
+  },
+  "interventions": {
+    "abuser": {
+      "total": 0,
+      "byKind": null,
+      "idleTurns": 1
+    }
+  },
+  "factChecks": {
+    "checkReach": {},
+    "revisedNotifications": {},
+    "wikiActivity": {}
+  },
+  "relay": {
+    "hubs": [
+      {
+        "url": "ws://127.0.0.1:35541",
+        "stored": 6,
+        "posts": 1,
+        "attachments": 0
+      },
+      {
+        "url": "ws://127.0.0.1:35665",
+        "stored": 7,
+        "posts": 2,
+        "attachments": 0
+      }
+    ],
+    "coverage": {
+      "abuser": {
+        "totalFollows": 0,
+        "reachableFollows": 0,
+        "coverageRatio": 0,
+        "perRelay": []
+      },
+      "bystander": {
+        "totalFollows": 0,
+        "reachableFollows": 0,
+        "coverageRatio": 0,
+        "perRelay": []
+      },
+      "curator": {
+        "totalFollows": 0,
+        "reachableFollows": 0,
+        "coverageRatio": 0,
+        "perRelay": []
+      },
+      "victim": {
+        "totalFollows": 0,
+        "reachableFollows": 0,
+        "coverageRatio": 0,
+        "perRelay": []
+      }
+    },
+    "crossings": [
+      {
+        "post": "679863f261d419730726ba2c03efd55199846a8c498b0980181398b403212392",
+        "author": "victim",
+        "hub": "ws://127.0.0.1:35541",
+        "createdTurn": 1,
+        "lagByViewer": {
+          "abuser": -1,
+          "bystander": -1
+        }
+      },
+      {
+        "post": "c057248c0de0c1096333cb8402e8da647bbae14d808637394a25ecab6b4b9b35",
+        "author": "abuser",
+        "hub": "ws://127.0.0.1:35665",
+        "createdTurn": 6,
+        "lagByViewer": {
+          "curator": -1,
+          "victim": -1
+        }
+      }
+    ],
+    "controlPlan": {
+      "abuser": [
+        "ws://127.0.0.1:35665"
+      ],
+      "bystander": [
+        "ws://127.0.0.1:35665"
+      ],
+      "curator": [
+        "ws://127.0.0.1:35541"
+      ],
+      "victim": [
+        "ws://127.0.0.1:35541",
+        "ws://127.0.0.1:35665"
+      ]
+    },
+    "postPlan": {
+      "abuser": [
+        "ws://127.0.0.1:35665"
+      ],
+      "bystander": [
+        "ws://127.0.0.1:35665"
+      ],
+      "curator": [
+        "ws://127.0.0.1:35541"
+      ],
+      "victim": [
+        "ws://127.0.0.1:35665",
+        "ws://127.0.0.1:35541"
+      ]
+    },
+    "foreignAttachments": {
+      "abuser": {
+        "foreignTotal": 0,
+        "crossHub": 0
+      },
+      "bystander": {
+        "foreignTotal": 0,
+        "crossHub": 0
+      },
+      "curator": {
+        "foreignTotal": 0,
+        "crossHub": 0
+      },
+      "victim": {
+        "foreignTotal": 0,
+        "crossHub": 0
+      }
+    }
+  },
+  "invariants": {
+    "nanTrust": false,
+    "engineErrorsByModule": {
+      "comment": 2,
+      "moderation": 1
+    },
+    "notificationsPerPersona": {
+      "abuser": 0,
+      "bystander": 0,
+      "curator": 0,
+      "victim": 0
+    },
+    "notificationsHourly": {
+      "abuser": {},
+      "bystander": {},
+      "curator": {},
+      "victim": {}
+    },
+    "peerSharePersonas": null
+  }
+}

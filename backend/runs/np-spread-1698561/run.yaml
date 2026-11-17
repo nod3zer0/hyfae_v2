@@ -1,0 +1,113 @@
+personas:
+    - name: seed
+      card: |
+        You are seed, a radio amateur who posts test signals and reads what comes back. You keep it short and factual.
+      activityRate: 1
+      noQuietHours: false
+      dormant: false
+      script:
+        - module: post
+          op: create
+          request:
+            content: 'signal one: propagation check across the fabric'
+            tags:
+                - signal-test
+        - module: relay
+          op: add
+          request:
+            relayType: outbox
+            url: '{hub1}'
+        - module: relay
+          op: add
+          request:
+            relayType: outbox
+            url: '{hub2}'
+        - module: post
+          op: create
+          request:
+            content: 'signal two: second marker, same tag, later beat'
+            tags:
+                - signal-test
+        - module: post
+          op: create
+          request:
+            content: 'signal three: final marker of the spread run'
+            tags:
+                - signal-test
+    - name: reader-a
+      card: |
+        You are reader-a, a quiet listener who follows signal-test tags across the network.
+      activityRate: 0.5
+      noQuietHours: false
+      dormant: false
+      script:
+        - module: retention
+          op: interest.set
+          request:
+            tags:
+                - signal-test
+        - module: post
+          op: feed
+          request:
+            limit: 10
+            tags:
+                - signal-test
+        - module: ""
+          op: ""
+          request: null
+    - name: reader-b
+      card: |
+        You are reader-b, another listener on a different hub.
+      activityRate: 0.5
+      noQuietHours: false
+      dormant: false
+      script:
+        - module: retention
+          op: interest.set
+          request:
+            tags:
+                - signal-test
+        - module: post
+          op: feed
+          request:
+            limit: 10
+            tags:
+                - signal-test
+        - module: ""
+          op: ""
+          request: null
+    - name: reader-c
+      card: |
+        You are reader-c, the third listener.
+      activityRate: 0.5
+      noQuietHours: false
+      dormant: false
+      script:
+        - module: retention
+          op: interest.set
+          request:
+            tags:
+                - signal-test
+        - module: post
+          op: feed
+          request:
+            limit: 10
+            tags:
+                - signal-test
+        - module: ""
+          op: ""
+          request: null
+beats: []
+duration: 0s
+maxTurns: 14
+turnInterval: 5s
+quietHours: null
+seedFollows: []
+snapshotEvery: 7
+net: relay
+relays: 3
+relayPins:
+    reader-a: 1
+    reader-b: 2
+    reader-c: 0
+    seed: 0

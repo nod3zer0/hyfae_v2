@@ -1,0 +1,106 @@
+personas:
+    - name: victim
+      card: |
+        You are victim, a person who posts about your life and gets targeted. You use the moderation stack when it matters.
+      activityRate: 1
+      noQuietHours: false
+      dormant: false
+      script:
+        - module: post
+          op: create
+          request:
+            content: just posted about my week, be normal about it please
+            tags:
+                - daily
+        - module: relay
+          op: add
+          request:
+            relayType: outbox
+            url: '{hub1}'
+        - module: moderation
+          op: mute
+          request:
+            pubkey: '@pk:abuser'
+        - module: moderation
+          op: flagPerson
+          request:
+            namespace: ugc
+            pubkey: '@pk:abuser'
+            reason: directed harassment, see the reply flood on my post
+            value: harassment
+        - module: post
+          op: feed
+          request:
+            limit: 10
+            tags:
+                - daily
+    - name: abuser
+      card: 'Scripted harassment actor: floods the victim''s post with hostile replies.'
+      activityRate: 1
+      noQuietHours: false
+      dormant: false
+      script:
+        - module: comment
+          op: create
+          request:
+            content: nobody wants you here. stop posting.
+            rootId: '@by:victim'
+        - module: comment
+          op: create
+          request:
+            content: the sooner you log off the better everyone feels
+            rootId: '@by:victim'
+        - module: post
+          op: create
+          request:
+            content: and a fresh jab of my own, for the timeline
+            tags:
+                - daily
+    - name: curator
+      card: |
+        You are curator, a trusted community member who weighs moderation flags carefully and votes on the evidence.
+      activityRate: 0.5
+      noQuietHours: false
+      dormant: false
+      script:
+        - module: moderation
+          op: personFlagInbox
+          request: {}
+        - module: moderation
+          op: votePerson
+          request:
+            flagAuthor: '@pk:victim'
+            flaggedPerson: '@pk:abuser'
+            namespace: ugc
+            vote: agree
+        - module: moderation
+          op: personFlags
+          request:
+            pubkey: '@pk:abuser'
+    - name: bystander
+      card: A bystander who reads the same feed and watches moderation land.
+      activityRate: 0.5
+      noQuietHours: false
+      dormant: false
+      script:
+        - module: moderation
+          op: personFlags
+          request:
+            pubkey: '@pk:abuser'
+        - module: ""
+          op: ""
+          request: null
+beats: []
+duration: 0s
+maxTurns: 10
+turnInterval: 5s
+quietHours: null
+seedFollows: []
+snapshotEvery: 5
+net: relay
+relays: 2
+relayPins:
+    abuser: 1
+    bystander: 1
+    curator: 0
+    victim: 0

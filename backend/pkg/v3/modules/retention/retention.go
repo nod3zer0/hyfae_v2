@@ -471,6 +471,27 @@ type InterestSetResponse struct {
 	PlanID string   `json:"planId,omitempty"`
 }
 
+// SubscribedTags reads the persisted exact-tag interests and returns
+// the subscribed tag values — the ingestion pump's tags REQ reads this
+// set at replan time (network-pooling ticket 11's consumer). Empty
+// when no store is wired.
+func (r *Retention) SubscribedTags() []string {
+	if r.retentionStore == nil {
+		return nil
+	}
+	rows, err := r.retentionStore.ListActiveInterests(context.Background())
+	if err != nil {
+		return nil
+	}
+	out := make([]string, 0, len(rows))
+	for _, row := range rows {
+		if row.Kind == "exact-tag" && row.Subscribed && row.Value != "" {
+			out = append(out, row.Value)
+		}
+	}
+	return out
+}
+
 // OnInterestsChanged registers a listener fired after the subscribed
 // exact-tag set changes (network-pooling ticket 11's consumer: the
 // ingestion pump's tags-scoped REQ reads this set at replan time, so a

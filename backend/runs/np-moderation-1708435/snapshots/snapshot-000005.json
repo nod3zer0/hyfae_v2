@@ -1,0 +1,48 @@
+{
+  "turn": 5,
+  "time": "2026-11-17T01:51:35.226054955+01:00",
+  "personas": [
+    {
+      "name": "victim",
+      "feedTopIds": [
+        "679863f261d419730726ba2c03efd55199846a8c498b0980181398b403212392"
+      ],
+      "feedEntries": [
+        {
+          "postId": "679863f261d419730726ba2c03efd55199846a8c498b0980181398b403212392",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "daily",
+      "notificationBacklog": 0,
+      "lastAction": "relay.add"
+    },
+    {
+      "name": "abuser",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 0,
+      "lastAction": "comment.create (failed: comment: look up root \"679863f261d419730726ba2c03efd55199846a8c498b0980181398b403212392\": not found)"
+    },
+    {
+      "name": "curator",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 0,
+      "lastAction": "moderation.personFlagInbox"
+    },
+    {
+      "name": "bystander",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 0,
+      "lastAction": ""
+    }
+  ]
+}

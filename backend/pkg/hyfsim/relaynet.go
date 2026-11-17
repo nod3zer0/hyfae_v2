@@ -9,6 +9,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/localrelay"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/follow"
+	v3retention "nod3zer0/hyfae-v2/backend/pkg/v3/modules/retention"
 	v3post "nod3zer0/hyfae-v2/backend/pkg/v3/modules/post"
 	v3relay "nod3zer0/hyfae-v2/backend/pkg/v3/modules/relay"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
@@ -222,7 +223,7 @@ func withRelayType(r network.Relay, t network.RelayType) network.Relay {
 // does, and teardown precedes re-stand so two live pumps never share the
 // dedup map. Every relay here is an in-process loopback hub, so a rebuild
 // costs milliseconds and the sim rebuilds per signal where the app debounces.
-func startSimPump(eng *engine.Engine, stack *relayStack, followMod *follow.Follow, relayMod *v3relay.Relay, self string) (ingest *simIngest, stop func()) {
+func startSimPump(eng *engine.Engine, stack *relayStack, followMod *follow.Follow, relayMod *v3relay.Relay, retentionMod *v3retention.Retention, self string) (ingest *simIngest, stop func()) {
 	var postKinds, otherKinds []int
 	for _, k := range eng.SubscriptionFilters() {
 		switch k {
@@ -252,7 +253,22 @@ func startSimPump(eng *engine.Engine, stack *relayStack, followMod *follow.Follo
 				postRelays = sub.Relays
 			}
 		}
-		if len(otherKinds) > 0 {
+		// Network-pooling ticket 11's consumer, mirrored from the app's
+	// pump: a tags-scoped REQ for every subscribed tag, so strangers'
+	// posts carrying a followed tag arrive as ORDINARY rows. The set is
+	// read fresh at each stand; the retention hook re-stands on change.
+	if retentionMod != nil {
+		subscribedTags := retentionMod.SubscribedTags()
+		if len(subscribedTags) > 0 {
+			sub, err := stack.conn.Subscribe(network.Filter{Kinds: postKinds, Tags: subscribedTags, Since: since})
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "hyfsim: pump %s: tags subscription not started: %v\n", self[:8], err)
+			} else {
+				subs = append(subs, sub)
+			}
+		}
+	}
+	if len(otherKinds) > 0 {
 			// GraphScoped, exactly as the app's control REQ (ADR 0036):
 			// author-free on the wire so strangers' checks and labels
 			// still arrive, planned onto the relays the followed authors
@@ -308,6 +324,10 @@ func startSimPump(eng *engine.Engine, stack *relayStack, followMod *follow.Follo
 	}
 	replan()
 	unhook := followMod.OnFollowsChanged(replan)
+	retentionUnhook := func() {}
+	if retentionMod != nil {
+		retentionUnhook = retentionMod.OnInterestsChanged(replan)
+	}
 	unhookPins := func() {}
 	if relayMod != nil {
 		// relay.add/remove changes both the standing read plan and the
@@ -330,6 +350,7 @@ func startSimPump(eng *engine.Engine, stack *relayStack, followMod *follow.Follo
 		once.Do(func() {
 			unhook()
 			unhookPins()
+			retentionUnhook()
 			unhookConvergence()
 			replanMu.Lock()
 			defer replanMu.Unlock()

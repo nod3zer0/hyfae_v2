@@ -1,0 +1,238 @@
+{
+  "version": 1,
+  "config": {
+    "personas": [
+      {
+        "name": "seed",
+        "card": "You are seed, a radio amateur who posts test signals and reads what comes back. You keep it short and factual.\n",
+        "activityRate": 1,
+        "noQuietHours": false,
+        "dormant": false,
+        "mnemonic": "size pipe practice toe enhance timber crew punch canyon hedgehog worry install fringe hub shine void piece hockey tone bunker table cherry vault consider"
+      },
+      {
+        "name": "reader-a",
+        "card": "You are reader-a, a quiet listener who follows signal-test tags across the network.\n",
+        "activityRate": 0.5,
+        "noQuietHours": false,
+        "dormant": false,
+        "mnemonic": "method bunker doctor pole matrix slab lift creek awful group inquiry beauty act blur trophy reflect game immune scrub resource fury soul alley solid"
+      },
+      {
+        "name": "reader-b",
+        "card": "You are reader-b, another listener on a different hub.\n",
+        "activityRate": 0.5,
+        "noQuietHours": false,
+        "dormant": false,
+        "mnemonic": "gasp strike interest phrase industry invite rocket believe curtain impact wait innocent blur festival caught reform bright inquiry fit match educate party problem cruise"
+      },
+      {
+        "name": "reader-c",
+        "card": "You are reader-c, the third listener.\n",
+        "activityRate": 0.5,
+        "noQuietHours": false,
+        "dormant": false,
+        "mnemonic": "door shrug nuclear recycle episode typical cancel treat estate already wet increase tent long end supreme gravity evolve review grit faint area drama rocket"
+      }
+    ],
+    "beats": [],
+    "duration": 0,
+    "maxTurns": 14,
+    "turnInterval": 5000000000,
+    "quietHours": null,
+    "seedFollows": [],
+    "snapshotEvery": 7,
+    "clock": "virtual",
+    "controls": {},
+    "net": "relay",
+    "relays": 3,
+    "relayPins": {
+      "reader-a": 1,
+      "reader-b": 2,
+      "reader-c": 0,
+      "seed": 0
+    }
+  },
+  "relayUrls": [
+    "ws://127.0.0.1:33495",
+    "ws://127.0.0.1:36279",
+    "ws://127.0.0.1:39691"
+  ],
+  "entityIds": {
+    "04081a772031223ea34cf638c766d74c8988206c9243aea195b4e8632b259a42": "post.create/seed#1",
+    "50b9e9c4ed62268b819798631a6db7bc5840b56b4147ca20f466ca2b972c133b": "post.create/seed#3",
+    "d16372f0545c9cd4d854e65fc7b4365ec22b7b2807c4a91a71a537996888b7ed": "post.create/seed#2"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "persona": "reader-a",
+      "action": {
+        "module": "retention",
+        "op": "interest.set",
+        "request": {
+          "tags": [
+            "signal-test"
+          ]
+        }
+      }
+    },
+    {
+      "turn": 2,
+      "persona": "seed",
+      "action": {
+        "module": "post",
+        "op": "create",
+        "request": {
+          "content": "signal one: propagation check across the fabric",
+          "tags": [
+            "signal-test"
+          ]
+        }
+      }
+    },
+    {
+      "turn": 3,
+      "persona": "seed",
+      "action": {
+        "module": "relay",
+        "op": "add",
+        "request": {
+          "relayType": "outbox",
+          "url": "ws://127.0.0.1:36279"
+        }
+      }
+    },
+    {
+      "turn": 4,
+      "persona": "reader-b",
+      "action": {
+        "module": "retention",
+        "op": "interest.set",
+        "request": {
+          "tags": [
+            "signal-test"
+          ]
+        }
+      }
+    },
+    {
+      "turn": 5,
+      "persona": "reader-a",
+      "action": {
+        "module": "post",
+        "op": "feed",
+        "request": {
+          "limit": 10,
+          "tags": [
+            "signal-test"
+          ]
+        }
+      }
+    },
+    {
+      "turn": 6,
+      "persona": "seed",
+      "action": {
+        "module": "relay",
+        "op": "add",
+        "request": {
+          "relayType": "outbox",
+          "url": "ws://127.0.0.1:39691"
+        }
+      }
+    },
+    {
+      "turn": 7,
+      "persona": "seed",
+      "action": {
+        "module": "post",
+        "op": "create",
+        "request": {
+          "content": "signal two: second marker, same tag, later beat",
+          "tags": [
+            "signal-test"
+          ]
+        }
+      }
+    },
+    {
+      "turn": 8,
+      "persona": "reader-c",
+      "action": {
+        "module": "retention",
+        "op": "interest.set",
+        "request": {
+          "tags": [
+            "signal-test"
+          ]
+        }
+      }
+    },
+    {
+      "turn": 9,
+      "persona": "reader-a",
+      "action": {
+        "module": "",
+        "op": "idle",
+        "request": null
+      }
+    },
+    {
+      "turn": 10,
+      "persona": "reader-a",
+      "action": {
+        "module": "",
+        "op": "idle",
+        "request": null
+      }
+    },
+    {
+      "turn": 11,
+      "persona": "seed",
+      "action": {
+        "module": "post",
+        "op": "create",
+        "request": {
+          "content": "signal three: final marker of the spread run",
+          "tags": [
+            "signal-test"
+          ]
+        }
+      }
+    },
+    {
+      "turn": 12,
+      "persona": "reader-c",
+      "action": {
+        "module": "post",
+        "op": "feed",
+        "request": {
+          "limit": 10,
+          "tags": [
+            "signal-test"
+          ]
+        }
+      }
+    },
+    {
+      "turn": 13,
+      "persona": "seed",
+      "action": {
+        "module": "",
+        "op": "idle",
+        "request": null
+      }
+    },
+    {
+      "turn": 14,
+      "persona": "reader-a",
+      "action": {
+        "module": "",
+        "op": "idle",
+        "request": null
+      }
+    }
+  ],
+  "beats": []
+}

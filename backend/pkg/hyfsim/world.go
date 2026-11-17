@@ -31,6 +31,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/media"
 	v3relay "nod3zer0/hyfae-v2/backend/pkg/v3/modules/relay"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/rendezvous"
+	v3retention "nod3zer0/hyfae-v2/backend/pkg/v3/modules/retention"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
@@ -316,7 +317,14 @@ func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork
 		rendezvousMod.SetCoordRecorder(netState)
 	}
 
-	mediaMod := &media.Media{}
+	// Network-pooling ticket 11's consumer: a pre-made retention module
+// instance — the sim pump's tags REQ reads the subscribed-tag set
+// through it and re-plans on change, the followMod/relayMod pattern.
+retentionMod := &v3retention.Retention{}
+rInfo := modules["retention"]
+rInfo.New = func() module.Module { return retentionMod }
+modules["retention"] = rInfo
+mediaMod := &media.Media{}
 	// The webrtc rung joins before HTTP, in the production ladder order
 	// (local → bitswap → webrtc → http) — AddSource appends and handleGet
 	// walks in append order, so an install-after-HTTP test could never
@@ -374,7 +382,7 @@ func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork
 		// Match the FFI listener order: refresh self's advertised outbox
 		// before the pump replans, or relay.remove re-adds the removed hub.
 		unhookOwnRelayList := relayMod.OnPinsChanged(rendezvousMod.RelayListChanged)
-		ingest, pumpStop := startSimPump(eng, stack, followMod, relayMod, id.Signer.Pubkey())
+		ingest, pumpStop := startSimPump(eng, stack, followMod, relayMod, retentionMod, id.Signer.Pubkey())
 		if !cfg.NoBackfill {
 			catchup, err = standSimCatchup(ingest, stack, store, id.Signer.Pubkey(), id.Signer, cfg, netState)
 			if err != nil {

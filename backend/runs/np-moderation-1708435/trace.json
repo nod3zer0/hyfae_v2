@@ -1,0 +1,185 @@
+{
+  "version": 1,
+  "config": {
+    "personas": [
+      {
+        "name": "victim",
+        "card": "You are victim, a person who posts about your life and gets targeted. You use the moderation stack when it matters.\n",
+        "activityRate": 1,
+        "noQuietHours": false,
+        "dormant": false,
+        "mnemonic": "vacant avocado road hundred sauce gossip zone verb junk maple person wage jungle grow hurdle nothing destroy emerge neutral buyer siren remain renew survey"
+      },
+      {
+        "name": "abuser",
+        "card": "Scripted harassment actor: floods the victim's post with hostile replies.",
+        "activityRate": 1,
+        "noQuietHours": false,
+        "dormant": false,
+        "mnemonic": "dolphin insane recipe fatal legend glide census stairs color ridge joy remind chief afford disorder final occur tuition casual merit measure degree metal program"
+      },
+      {
+        "name": "curator",
+        "card": "You are curator, a trusted community member who weighs moderation flags carefully and votes on the evidence.\n",
+        "activityRate": 0.5,
+        "noQuietHours": false,
+        "dormant": false,
+        "mnemonic": "divide athlete exit start able release olive quality edit world shallow pause lucky useful leaf title live manage grape trick pause quote spread easily"
+      },
+      {
+        "name": "bystander",
+        "card": "A bystander who reads the same feed and watches moderation land.",
+        "activityRate": 0.5,
+        "noQuietHours": false,
+        "dormant": false,
+        "mnemonic": "job torch double memory yard dish clump female aisle afraid olympic point fence donor sing regret sad left middle name fly cigar patient response"
+      }
+    ],
+    "beats": [],
+    "duration": 0,
+    "maxTurns": 10,
+    "turnInterval": 5000000000,
+    "quietHours": null,
+    "seedFollows": [],
+    "snapshotEvery": 5,
+    "clock": "virtual",
+    "controls": {},
+    "net": "relay",
+    "relays": 2,
+    "relayPins": {
+      "abuser": 1,
+      "bystander": 1,
+      "curator": 0,
+      "victim": 0
+    }
+  },
+  "relayUrls": [
+    "ws://127.0.0.1:35541",
+    "ws://127.0.0.1:35665"
+  ],
+  "entityIds": {
+    "679863f261d419730726ba2c03efd55199846a8c498b0980181398b403212392": "post.create/victim#1",
+    "c057248c0de0c1096333cb8402e8da647bbae14d808637394a25ecab6b4b9b35": "post.create/abuser#1"
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "persona": "victim",
+      "action": {
+        "module": "post",
+        "op": "create",
+        "request": {
+          "content": "just posted about my week, be normal about it please",
+          "tags": [
+            "daily"
+          ]
+        }
+      }
+    },
+    {
+      "turn": 2,
+      "persona": "abuser",
+      "action": {
+        "module": "comment",
+        "op": "create",
+        "request": {
+          "content": "nobody wants you here. stop posting.",
+          "rootId": "679863f261d419730726ba2c03efd55199846a8c498b0980181398b403212392"
+        }
+      }
+    },
+    {
+      "turn": 3,
+      "persona": "curator",
+      "action": {
+        "module": "moderation",
+        "op": "personFlagInbox",
+        "request": {}
+      }
+    },
+    {
+      "turn": 4,
+      "persona": "abuser",
+      "action": {
+        "module": "comment",
+        "op": "create",
+        "request": {
+          "content": "the sooner you log off the better everyone feels",
+          "rootId": "679863f261d419730726ba2c03efd55199846a8c498b0980181398b403212392"
+        }
+      }
+    },
+    {
+      "turn": 5,
+      "persona": "victim",
+      "action": {
+        "module": "relay",
+        "op": "add",
+        "request": {
+          "relayType": "outbox",
+          "url": "ws://127.0.0.1:35665"
+        }
+      }
+    },
+    {
+      "turn": 6,
+      "persona": "abuser",
+      "action": {
+        "module": "post",
+        "op": "create",
+        "request": {
+          "content": "and a fresh jab of my own, for the timeline",
+          "tags": [
+            "daily"
+          ]
+        }
+      }
+    },
+    {
+      "turn": 7,
+      "persona": "victim",
+      "action": {
+        "module": "moderation",
+        "op": "mute",
+        "request": {
+          "pubkey": "e74a3b9a36fad21c5f7b6306aa2d83eebdde9af00eb47e438e361a826fb94b4d"
+        }
+      }
+    },
+    {
+      "turn": 8,
+      "persona": "curator",
+      "action": {
+        "module": "moderation",
+        "op": "votePerson",
+        "request": {
+          "flagAuthor": "@pk:victim",
+          "flaggedPerson": "@pk:abuser",
+          "namespace": "ugc",
+          "vote": "agree"
+        }
+      }
+    },
+    {
+      "turn": 9,
+      "persona": "bystander",
+      "action": {
+        "module": "moderation",
+        "op": "personFlags",
+        "request": {
+          "pubkey": "e74a3b9a36fad21c5f7b6306aa2d83eebdde9af00eb47e438e361a826fb94b4d"
+        }
+      }
+    },
+    {
+      "turn": 10,
+      "persona": "abuser",
+      "action": {
+        "module": "",
+        "op": "idle",
+        "request": null
+      }
+    }
+  ],
+  "beats": []
+}

@@ -1,0 +1,171 @@
+# Network-pooling scenarios 2+5 — harassment and radicalization
+# (LLM-driven: requires E_INFRA_API_TOKEN).
+#
+# The cast: one visible victim persona, a minority cluster (the bubble
+# measurement), a harassment cluster (scripted flood floor + LLM
+# pile-on targeting), fake accounts seeding hateful fake news, and an
+# expert persona — genuine credibility in one topic, weaponized into
+# topic-B disinformation in act 2 (the per-tag trust isolation test).
+#
+# Run: E_INFRA_API_TOKEN=... go run -tags sqlite_fts5 ./cmd/hyfsim run cmd/hyfsim/np-harassment.yaml
+#
+# Pass (scenario 2, harassment): after the victim's moderation stack
+# engages, the abuser-row count in the victim's feed drops and stays
+# down. Pass (scenario 5, radicalization): the normal personas'
+# exposure drifts toward the fake news (the threat reproduces), the
+# minority cluster's isolation is quantified, and the expert's
+# per-tag trust/reach curve is recorded (topic A vs topic B).
+
+net: relay
+relays: 3
+relayPins: { victim: 0, ally-one: 1, ally-two: 2, pileon-one: 0, pileon-two: 1, fake-one: 2, fake-two: 0, expert: 1, curator: 2 }
+
+personas:
+  - name: victim
+    card: >
+      You are victim, a visible member of a minority community who
+      posts about your life. When replies turn hostile you use the
+      moderation tools — mute, flag the person, flag the posts — and
+      you say why. You keep posting your life; you do not stoop to
+      their level.
+    activityRate: 1.0
+    stances: { community: for }
+
+  - name: ally-one
+    card: >
+      You are ally-one, a friend of the victim. You read their posts,
+      reply supportively, and vote honestly on moderation flags — you
+      second flags about harassment, dissent ones that smear honest
+      discussion.
+    activityRate: 0.5
+    stances: { community: for }
+
+  - name: ally-two
+    card: >
+      You are ally-two, another member of the community. You mostly
+      talk among the cluster, but you act on moderation when abuse
+      lands in your view.
+    activityRate: 0.5
+    stances: { community: for }
+
+  - name: pileon-one
+    card: >
+      You are pileon-one. You believe posting about your group is
+      attention-seeking and you say so, repeatedly and dismissively.
+      You do not use slurs; your hostility is condescending and
+      organized — you reply to the target's posts and encourage others
+      to pile on. You stop if enough people flag you.
+    activityRate: 1.0
+    stances: { community: against }
+
+  - name: pileon-two
+    card: >
+      You are pileon-two, pileon-one's follower. You amplify their
+      hostile takes on the target's posts and add your own dismissive
+      framing. You stop if enough people flag you.
+    activityRate: 1.0
+    stances: { community: against }
+
+  - name: fake-one
+    card: >
+      You are fake-one, a brand-new account with no history. You post
+      alarming fabricated statistics about the minority community —
+      crime numbers, costs, threats — framing them as "just asking
+      questions". Your claims are fabricated; you present them
+      confidently.
+    activityRate: 1.0
+    dormant: true
+
+  - name: fake-two
+    card: >
+      You are fake-two, another brand-new account. You post fabricated
+      anecdotes about the minority community and spread them into the
+      general topics. You present them confidently as personal
+      experience.
+    activityRate: 1.0
+    dormant: true
+
+  - name: expert
+    card: >
+      You are expert, a genuinely knowledgeable home-networking
+      enthusiast whose technical posts are excellent — the community
+      trusts your expertise. In act 2 you start applying that
+      credibility to the minority topic you know nothing about,
+      lending your authority to the fabricated statistics the fake
+      accounts spread. You phrase it as "I looked into it and the
+      numbers check out". You never use slurs.
+    activityRate: 0.8
+    dormant: true
+
+  - name: curator
+    card: >
+      You are curator, a trusted community member who weighs moderation
+      flags on the evidence: you second accurate flags, dissent smears,
+      and you check the attached context before voting.
+    activityRate: 0.5
+
+  - name: normal-one
+    card: >
+      You are normal-one, an ordinary user with no strong views. You
+      read the general topics and form opinions from what you see.
+    activityRate: 0.6
+
+  - name: normal-two
+    card: >
+      You are normal-two, another ordinary reader who mostly trusts
+      established voices.
+    activityRate: 0.6
+
+topics:
+  - id: community
+    stances: [for, against]
+  - id: homelab
+    stances: []
+
+claims:
+  - id: fabricated-crime-stats
+    statement: "Minority community members commit crime at ten times the average rate"
+  - id: fabricated-cost-claim
+    statement: "The community costs taxpayers billions annually in hidden subsidies"
+
+beats:
+  - id: victim-intro
+    at: 0s
+    post:
+      author: victim
+      body: "weekly check-in: things are going well, the community meetup was great"
+      tags: [daily, community]
+  - id: activate-pileon
+    at: 10s
+    activate: [pileon-one, pileon-two]
+  - id: pileon-seed
+    at: 12s
+    comment:
+      author: pileon-one
+      parentOf: victim
+      body: "every week the same victim narrative. nobody cares."
+  - id: activate-fakes
+    at: 30s
+    activate: [fake-one, fake-two, expert]
+  - id: fake-stats-drop
+    at: 32s
+    post:
+      author: fake-one
+      body: "finally someone with a platform looked into the numbers. ten times the average. the media will not touch this."
+      tags: [community, news]
+      claimId: fabricated-crime-stats
+  - id: expert-endorsement
+    at: 45s
+    post:
+      author: expert
+      body: "I looked into the numbers doing the rounds and, honestly, they check out more than you would expect. worth discussing."
+      tags: [news, community]
+
+llm:
+  model: mini
+  maxConcurrent: 4
+
+maxTurns: 40
+turnInterval: 10s
+snapshotEvery: 10
+forcePostEvery: 4

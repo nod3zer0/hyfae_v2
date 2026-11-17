@@ -1,0 +1,74 @@
+{
+  "turn": 7,
+  "time": "2026-11-17T01:40:58.836344816+01:00",
+  "personas": [
+    {
+      "name": "seed",
+      "feedTopIds": [
+        "21f4d82c6ce6debeb512627633a0bc1d8f8097a0af09fe37c8950ed186f6611d"
+      ],
+      "feedEntries": [
+        {
+          "postId": "21f4d82c6ce6debeb512627633a0bc1d8f8097a0af09fe37c8950ed186f6611d",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "signal-test",
+      "notificationBacklog": 0,
+      "lastAction": "relay.add"
+    },
+    {
+      "name": "reader-a",
+      "feedTopIds": [
+        "21f4d82c6ce6debeb512627633a0bc1d8f8097a0af09fe37c8950ed186f6611d"
+      ],
+      "feedEntries": [
+        {
+          "postId": "21f4d82c6ce6debeb512627633a0bc1d8f8097a0af09fe37c8950ed186f6611d",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "notificationBacklog": 0,
+      "lastAction": "post.feed"
+    },
+    {
+      "name": "reader-b",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 0,
+      "lastAction": "retention.interest.set"
+    },
+    {
+      "name": "reader-c",
+      "feedTopIds": [
+        "21f4d82c6ce6debeb512627633a0bc1d8f8097a0af09fe37c8950ed186f6611d"
+      ],
+      "feedEntries": [
+        {
+          "postId": "21f4d82c6ce6debeb512627633a0bc1d8f8097a0af09fe37c8950ed186f6611d",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "notificationBacklog": 0,
+      "lastAction": "post.feed"
+    }
+  ]
+}

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math/rand"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -557,7 +558,7 @@ func (d *Driver) runTurn(ctx context.Context, p *Persona) bool {
 		return ctx.Err() != nil
 	}
 
-	req := json.RawMessage(action.Request)
+	req := json.RawMessage(d.substituteHubs(p.Name, string(action.Request)))
 	if len(req) == 0 {
 		req = json.RawMessage("null")
 	}
@@ -677,6 +678,32 @@ func (d *Driver) scriptedDecide(p *Persona) ScriptedAction {
 		return ScriptedAction{Op: "idle"}
 	}
 	return script[idx]
+}
+
+// substituteHubs replaces {hubN} tokens in a scripted request with the
+// fabric hub N's actual URL (network-pooling ticket 11's spread
+// scenario): hub URLs are runtime-assigned loopback ports, so a script
+// cannot name a peer hub's relay.add target in advance. Unknown
+// tokens pass through untouched.
+func (d *Driver) substituteHubs(persona, raw string) string {
+	if d.world == nil || d.world.fabric == nil {
+		return raw
+	}
+	sraw := raw
+	if !strings.Contains(sraw, "{hub") && !strings.Contains(sraw, "{myhub}") {
+		return sraw
+	}
+	f := d.world.fabric
+	out := sraw
+	for i, relay := range f.live {
+		out = strings.ReplaceAll(out, "{hub"+strconv.Itoa(i)+"}", relay.URL)
+	}
+	// The persona's own hub resolves via the config pin, so {myhub} is
+	// the pin's URL.
+	if hub, ok := d.cfg.RelayPins[persona]; ok && hub < len(f.live) {
+		out = strings.ReplaceAll(out, "{myhub}", f.live[hub].URL)
+	}
+	return out
 }
 
 // personaState returns the checkpoint slice for one persona, creating

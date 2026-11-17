@@ -1,0 +1,98 @@
+# Network-pooling scenario 1 — spread (network-pooling ticket 11's
+# consumer, grilled 2026-11-16): one seeded post propagates across all
+# three fabric relays and reaches every node through the tags-scoped
+# REQ — strangers' tagged posts as ordinary rows.
+#
+# The realistic author behavior: multi-relay publishing. The seed adds
+# the other hubs as outboxes mid-run — the redeliverer mirrors the
+# recent history there (the app's own relay-robustness machinery) — and
+# later posts publish to all three hubs directly.
+#
+# Run: go run -tags sqlite_fts5 ./cmd/hyfsim run cmd/hyfsim/np-spread.yaml
+#
+# Pass: every reader's tag feed (post.feed {tags: [signal-test]}) holds
+# all three seeded posts by the end, on every hub.
+
+net: relay
+relays: 3
+relayPins: { seed: 0, reader-a: 1, reader-b: 2, reader-c: 0 }
+
+personas:
+  - name: seed
+    card: >
+      You are seed, a radio amateur who posts test signals and reads
+      what comes back. You keep it short and factual.
+    activityRate: 1.0
+    script:
+      - module: post
+        op: create
+        request:
+          content: "signal one: propagation check across the fabric"
+          tags: [signal-test]
+      - module: relay
+        op: add
+        request:
+          url: "{hub1}"
+          relayType: outbox
+      - module: relay
+        op: add
+        request:
+          url: "{hub2}"
+          relayType: outbox
+      - module: post
+        op: create
+        request:
+          content: "signal two: second marker, same tag, later beat"
+          tags: [signal-test]
+      - module: post
+        op: create
+        request:
+          content: "signal three: final marker of the spread run"
+          tags: [signal-test]
+
+  # Three readers on different hubs, no follows — the day-zero shape.
+  # Each subscribes the tag (the interest that drives the tags REQ) and
+  # reads the tag feed; the pass is their feed holding all three posts.
+  - name: reader-a
+    card: >
+      You are reader-a, a quiet listener who follows signal-test tags
+      across the network.
+    activityRate: 0.5
+    script:
+      - module: retention
+        op: interest.set
+        request: { tags: [signal-test] }
+      - module: post
+        op: feed
+        request: { tags: [signal-test], limit: 10 }
+      - {}
+
+  - name: reader-b
+    card: >
+      You are reader-b, another listener on a different hub.
+    activityRate: 0.5
+    script:
+      - module: retention
+        op: interest.set
+        request: { tags: [signal-test] }
+      - module: post
+        op: feed
+        request: { tags: [signal-test], limit: 10 }
+      - {}
+
+  - name: reader-c
+    card: >
+      You are reader-c, the third listener.
+    activityRate: 0.5
+    script:
+      - module: retention
+        op: interest.set
+        request: { tags: [signal-test] }
+      - module: post
+        op: feed
+        request: { tags: [signal-test], limit: 10 }
+      - {}
+
+maxTurns: 14
+turnInterval: 5s
+snapshotEvery: 7

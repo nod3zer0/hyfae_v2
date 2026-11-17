@@ -1,0 +1,63 @@
+{
+  "turn": 10,
+  "time": "2026-11-17T01:51:45.220863674+01:00",
+  "personas": [
+    {
+      "name": "victim",
+      "feedTopIds": [
+        "679863f261d419730726ba2c03efd55199846a8c498b0980181398b403212392"
+      ],
+      "feedEntries": [
+        {
+          "postId": "679863f261d419730726ba2c03efd55199846a8c498b0980181398b403212392",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "daily",
+      "notificationBacklog": 0,
+      "muteVersion": 1794876700,
+      "lastAction": "moderation.mute"
+    },
+    {
+      "name": "abuser",
+      "feedTopIds": [
+        "c057248c0de0c1096333cb8402e8da647bbae14d808637394a25ecab6b4b9b35"
+      ],
+      "feedEntries": [
+        {
+          "postId": "c057248c0de0c1096333cb8402e8da647bbae14d808637394a25ecab6b4b9b35",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "daily",
+      "notificationBacklog": 0,
+      "lastAction": "idled"
+    },
+    {
+      "name": "curator",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 0,
+      "lastAction": "moderation.votePerson (failed: moderation: labelEventId, labeler, and value are required)"
+    },
+    {
+      "name": "bystander",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 0,
+      "lastAction": "moderation.personFlags"
+    }
+  ]
+}
