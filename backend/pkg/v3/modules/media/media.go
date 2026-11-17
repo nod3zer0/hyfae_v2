@@ -730,6 +730,17 @@ func (m *Media) handleGet(ctx context.Context, req GetRequest) (GetResponse, err
 		}
 		return GetResponse{Source: src.Kind(), Path: stored, SHA256: req.SHA256, CID: blobCID, Kept: true}, nil
 	}
+	// The HTTP tier is silent by contract, so a full walk would otherwise
+	// leave only the WebRTC warning above. One line here says whether a
+	// mirror address existed at all: no URL means "P2P-only content", not
+	// "the mirror failed".
+	slog.Default().Warn(
+		"media: no source supplied blob",
+		"cid", req.CID,
+		"sha256", req.SHA256,
+		"hasURL", req.URL != "",
+		"hasFallback", req.Fallback != "",
+	)
 	return GetResponse{}, fmt.Errorf("media: no source could supply %s", req.CID)
 }
 

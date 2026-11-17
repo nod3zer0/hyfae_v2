@@ -1699,15 +1699,17 @@ func (r *Rendezvous) graphSelfRelays(ctx context.Context) []GraphSelfRelay {
 }
 
 // MediaCandidatePeers names the peers this node may ask for a WebRTC
-// blob: capability-holding peers in the immediate follow graph. The
-// capability document, not a transport address, is the gating fact — a
-// browser peer is a valid media peer with no multiaddr at all. The old
-// friend-address-only view dropped exactly those peers and made media
-// that one Hyfae peer had already fetched unavailable to another.
+// blob. The primary set is capability-holding peers in the immediate
+// follow graph; the fallback is every capability-holding peer this node
+// has observed. The capability document, not a transport address, is the
+// gating fact — a browser peer is a valid media peer with no multiaddr
+// at all. The old friend-address-only view dropped exactly those peers
+// and made media that one Hyfae peer had already fetched unavailable to
+// another, including two clients on the same host.
 //
-// Following and followers are both in scope: a media exchange is not a
-// trust statement, and ADR 0038's privacy surface is the p-tagged
-// who-has, bounded by limit.
+// The wider fallback is still p-tagged and bounded: relays learn only
+// "this node might fetch blob X from these ≤16 peers", never a global
+// broadcast.
 func (r *Rendezvous) MediaCandidatePeers(ctx context.Context, self string, limit int) []string {
 	if r.view == nil || self == "" || limit <= 0 {
 		return nil
@@ -1733,6 +1735,9 @@ func (r *Rendezvous) MediaCandidatePeers(ctx context.Context, self string, limit
 			add(followed)
 		}
 	}
+	// Same-relay capability discovery: the graph-shaped list can miss a
+	// peer that is live and able to serve but not (yet) followed.
+	add(r.view.PeerPubkeysWithCapability(network.CapWebRTCMedia))
 	out := make([]string, 0, len(seen))
 	for pk := range seen {
 		out = append(out, pk)

@@ -117,6 +117,24 @@ func (v *NetworkView) PeerCapabilitiesSnapshot() map[string]map[string]bool {
 	return out
 }
 
+// PeerPubkeysWithCapability names every peer whose current capabilities
+// document claims the protocol, sorted. This is the media candidate
+// discovery fallback after the graph-shaped list: two live Hyfae clients
+// that share a relay but not a follow edge can still complete one
+// content-addressed blob transfer.
+func (v *NetworkView) PeerPubkeysWithCapability(protocol string) []string {
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	out := make([]string, 0, len(v.peerCapabilities))
+	for pubkey, protocols := range v.peerCapabilities {
+		if pubkey != "" && protocols[protocol] {
+			out = append(out, pubkey)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
 // NodeProtocolsFor builds this node's own protocol set from the modules
 // the engine actually constructed: the network-layer protocols are always
 // compiled in, and the optional planes key on their sibling modules
