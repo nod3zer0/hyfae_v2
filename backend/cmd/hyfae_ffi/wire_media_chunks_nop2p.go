@@ -10,10 +10,13 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 )
 
-// wireMediaChunks is the wasm/nop2p stub for the local chunk bridge. The
-// chunk store's Go files are nop2p-excluded, so the browser tier gets no
-// native blockstore and no WebRTC candidate view; the media walk simply
-// never sees this tier.
+// wireMediaChunks is the wasm/nop2p stub for the native chunk bridge.
+// The native chunkstore package is nop2p-excluded, so the browser tier
+// has no SQLite P2P blockstore adapter; media.Chunks still provides the
+// blobfile-backed chunk inventory, and WebRTC stays live with the
+// rendezvous module's capability-aware candidate view. Chunking over
+// WebRTC therefore works on wasm; it simply has no native blockstore
+// fallback behind the blobfile store.
 func wireMediaChunks(
 	store repository.Store,
 	selfPubkey string,
