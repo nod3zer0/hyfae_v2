@@ -64,6 +64,12 @@ type FlagVote struct {
 	CreatedAt     int64
 }
 
+type FlaggerExclusion struct {
+	LabelerPubkey string
+	Tag           string
+	ExcludedAt    int64
+}
+
 type FollowEdge struct {
 	Follower  string
 	Followed  string

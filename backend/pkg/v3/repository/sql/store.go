@@ -45,6 +45,7 @@ type SQLStore struct {
 	nodeRelays *sqlNodeRelayListRepo
 	dms        *sqlDMRepo
 	mutes      *sqlMuteRepo
+	exclusions *sqlFlaggerExclusionRepo
 	notifs     *sqlNotificationRepo
 	// postReads is the per-viewer read state (ADR 0031); pool is nil in
 	// the tx store, same shape as follows — the feed's ReadSet runs
@@ -415,6 +416,7 @@ func newStore(pool *sql.DB, q *db.Queries) *SQLStore {
 	s.nodeRelays = &sqlNodeRelayListRepo{pool: pool, q: q}
 	s.dms = &sqlDMRepo{q: q}
 	s.mutes = &sqlMuteRepo{q: q, pool: pool}
+	s.exclusions = &sqlFlaggerExclusionRepo{q: q}
 	s.notifs = &sqlNotificationRepo{q: q}
 	s.postReads = &sqlPostReadRepo{pool: pool, q: q}
 	s.settings = &sqlSettingsRepo{q: q}
@@ -448,6 +450,7 @@ func newTxStore(pool *sql.DB, q *db.Queries, aliasDB aliasQueryDB) *SQLStore {
 	s.nodeRelays = &sqlNodeRelayListRepo{pool: nil, q: q}
 	s.dms = &sqlDMRepo{q: q}
 	s.mutes = &sqlMuteRepo{q: q, pool: nil}
+	s.exclusions = &sqlFlaggerExclusionRepo{q: q}
 	s.notifs = &sqlNotificationRepo{q: q}
 	s.postReads = &sqlPostReadRepo{pool: nil, q: q}
 	s.settings = &sqlSettingsRepo{q: q}
@@ -487,6 +490,9 @@ func (s *SQLStore) Follows() repository.FollowRepository               { return 
 func (s *SQLStore) NodeRelayLists() repository.NodeRelayListRepository { return s.nodeRelays }
 func (s *SQLStore) DMs() repository.DMRepository                       { return s.dms }
 func (s *SQLStore) Mutes() repository.MuteRepository                   { return s.mutes }
+func (s *SQLStore) FlaggerExclusions() repository.FlaggerExclusionRepository {
+	return s.exclusions
+}
 func (s *SQLStore) Settings() repository.SettingsRepository            { return s.settings }
 func (s *SQLStore) Notifications() repository.NotificationRepository   { return s.notifs }
 func (s *SQLStore) PostReads() repository.PostReadRepository           { return s.postReads }
