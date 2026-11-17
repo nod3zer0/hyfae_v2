@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -1760,10 +1761,26 @@ class _PlaneResolvedMediaState extends ConsumerState<_PlaneResolvedMedia> {
   // tier a blob read is a real await, so discarding a stale answer is
   // load-bearing, not hygiene.
   int _generation = 0;
+  Timer? _retryTimer;
+
+  /// Failed WebRTC fetches are asynchronous by design: the first resolve
+  /// may land while candidate discovery is still empty or the holder has
+  /// not answered yet. These bounded retries keep the feed tile honest
+  /// without turning it into a spinner; a later version bump from another
+  /// surface retries immediately.
+  static const List<Duration> _retryDelays = <Duration>[
+    Duration(seconds: 5),
+    Duration(seconds: 15),
+    Duration(seconds: 30),
+    Duration(seconds: 60),
+  ];
+  int _retryIndex = 0;
+  late final MediaPlane _mediaPlane = ref.read(mediaPlaneProvider);
 
   @override
   void initState() {
     super.initState();
+    _mediaPlane.resolutionVersion.addListener(_onMediaResolved);
     _resolve();
   }
 
@@ -1780,21 +1797,51 @@ class _PlaneResolvedMediaState extends ConsumerState<_PlaneResolvedMedia> {
     }
   }
 
+  void _onMediaResolved() {
+    // Another surface just made some blob renderable. A failed tile for a
+    // different blob does not need work; a failed tile for this one does.
+    if (_media != null) return;
+    _resolve();
+  }
+
   Future<void> _resolve() async {
     final int generation = ++_generation;
+    _cancelRetry();
     setState(() {
       _resolved = false;
       _media = null;
     });
-    final ResolvedMedia? media = await ref
-        .read(mediaPlaneProvider)
-        .resolveRenderable(widget.media, author: widget.authorPubkey);
-    if (mounted && generation == _generation) {
-      setState(() {
-        _media = media;
-        _resolved = true;
-      });
-    }
+    final ResolvedMedia? media = await _mediaPlane.resolveRenderable(
+      widget.media,
+      author: widget.authorPubkey,
+    );
+    if (!mounted || generation != _generation) return;
+    setState(() {
+      _media = media;
+      _resolved = true;
+    });
+    if (media == null) _scheduleRetry();
+  }
+
+  void _scheduleRetry() {
+    if (_retryIndex >= _retryDelays.length) return;
+    final Duration delay = _retryDelays[_retryIndex++];
+    _retryTimer = Timer(delay, () {
+      if (!mounted || _media != null) return;
+      _resolve();
+    });
+  }
+
+  void _cancelRetry() {
+    _retryTimer?.cancel();
+    _retryTimer = null;
+  }
+
+  @override
+  void dispose() {
+    _mediaPlane.resolutionVersion.removeListener(_onMediaResolved);
+    _cancelRetry();
+    super.dispose();
   }
 
   @override

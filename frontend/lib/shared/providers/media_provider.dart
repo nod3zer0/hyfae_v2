@@ -19,7 +19,7 @@ import '../../src/core/ffi/media_bytes_seam.dart';
 /// priority walk (local store, then P2P sources, then HTTP fallback), every
 /// fetched byte sha256-verified — instead of raw urls only.
 final mediaPlaneProvider = Provider<MediaPlane>((ref) {
-  return MediaPlane(
+  final plane = MediaPlane(
     ref.read(engineProvider),
     // A successful put lands in the local media cache the Cached Media
     // screen reads through storage.media, so the inventory must re-query instead
@@ -27,6 +27,8 @@ final mediaPlaneProvider = Provider<MediaPlane>((ref) {
     // emits no push event for cache changes, so the mutation invalidates.
     onCachedMediaChanged: () => invalidateStorage(ref),
   );
+  ref.onDispose(plane.dispose);
+  return plane;
 });
 
 class MediaPlane {
@@ -39,6 +41,18 @@ class MediaPlane {
   /// invalidate the cached-media list; null in tests that have no
   /// ProviderContainer.
   final void Function()? _onCachedMediaChanged;
+
+  /// Monotonic count of blobs newly available for rendering. A failed
+  /// feed tile cannot subscribe to "media.get finished" directly; this
+  /// is the one shared signal that lets it retry when another surface
+  /// (for example, the direct viewer) completed the same fetch.
+  final ValueNotifier<int> resolutionVersion = ValueNotifier<int>(0);
+
+  /// Releases the version notifier. Called by [mediaPlaneProvider]'s
+  /// dispose hook.
+  void dispose() {
+    resolutionVersion.dispose();
+  }
 
   /// Bytes already read for a resolved attachment, by cid-or-sha,
   /// evicted oldest-first at [resolvedMediaCacheMaxBytes]. This is not
@@ -206,6 +220,7 @@ class MediaPlane {
     );
     if (bytes == null && media.path == null) return null;
     _remember(key, media, bytes?.length ?? 0);
+    resolutionVersion.value++;
     return media;
   }
 
