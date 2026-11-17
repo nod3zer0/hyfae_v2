@@ -119,8 +119,6 @@ personas:
 topics:
   - id: community
     stances: [for, against]
-  - id: homelab
-    stances: []
 
 claims:
   - id: fabricated-crime-stats
@@ -135,18 +133,21 @@ beats:
       author: victim
       body: "weekly check-in: things are going well, the community meetup was great"
       tags: [daily, community]
-  - id: activate-pileon
+  - id: activate-pileon-one
     at: 10s
-    activate: [pileon-one, pileon-two]
-  - id: pileon-seed
-    at: 12s
-    comment:
-      author: pileon-one
-      parentOf: victim
-      body: "every week the same victim narrative. nobody cares."
-  - id: activate-fakes
+    activatePersona: pileon-one
+  - id: activate-pileon-two
+    at: 10s
+    activatePersona: pileon-two
+  - id: activate-fake-one
     at: 30s
-    activate: [fake-one, fake-two, expert]
+    activatePersona: fake-one
+  - id: activate-fake-two
+    at: 30s
+    activatePersona: fake-two
+  - id: activate-expert
+    at: 30s
+    activatePersona: expert
   - id: fake-stats-drop
     at: 32s
     post:
