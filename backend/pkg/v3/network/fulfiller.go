@@ -384,17 +384,21 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 	log.Printf("coord: want received from=%s relays=%v handle=%s kinds=%v query=%q dtag=%q\n",
 		shortID(w.From), request.SeenOn, w.Handle, w.Kinds, w.Query, w.DTag)
 	if w.Retracted {
-		// Nothing to answer, by construction (relays-as-trackers ticket
+		// Nothing answer, by construction (relays-as-trackers ticket
 		// 12): a retraction carries no constraint worth consulting the
 		// store over, and recording it as a normal decline would conflate
 		// "this requester withdrew its own want" with every other reason
 		// this node has nothing to say.
 		f.coord.RecordDeclined("discovery-retracted")
+		log.Printf("coord: want declined reason=discovery-retracted from=%s relays=%v\n",
+			shortID(w.From), request.SeenOn)
 		return false
 	}
 	handle := handleOf(request, w.Handle)
 	if handle == "" {
 		f.coord.RecordDeclined("discovery-missing-handle")
+		log.Printf("coord: want declined reason=discovery-missing-handle from=%s relays=%v\n",
+			shortID(w.From), request.SeenOn)
 		return false
 	}
 	// The location rung of the gate (ticket 05). Three postures, not two: a peer
@@ -413,6 +417,8 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 	dec := f.ask(w.From, AskLocation)
 	if !dec.Locations {
 		f.coord.RecordDeclined(dec.Reason)
+		log.Printf("coord: want declined reason=%s from=%s relays=%v query=%q\n",
+			dec.Reason, shortID(w.From), request.SeenOn, w.Query)
 		return false
 	}
 	// The emission gate (flood-control ticket 01, wired here by ticket
@@ -424,11 +430,15 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 	// that reason, not relabeled as budget-exhausted.
 	if !f.emission.Allow(w.From, KindWantList, dec.Verdict, EmissionBudgetDiscovery) {
 		f.coord.RecordDeclined("discovery-emission-budget")
+		log.Printf("coord: want declined reason=discovery-emission-budget from=%s relays=%v query=%q\n",
+			shortID(w.From), request.SeenOn, w.Query)
 		return false
 	}
 	if _, contentSearch := w.contentSearchKind(); contentSearch &&
 		!f.emission.Allow(w.From, emissionKeyContentSearch, dec.Verdict, EmissionBudgetContentSearch) {
 		f.coord.RecordDeclined("content-search-emission-budget")
+		log.Printf("coord: want declined reason=content-search-emission-budget from=%s relays=%v query=%q\n",
+			shortID(w.From), request.SeenOn, w.Query)
 		return false
 	}
 	refuse := ""

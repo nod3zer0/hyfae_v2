@@ -243,6 +243,42 @@ func TestProfile_SelfEchoIsSkipped(t *testing.T) {
 	}
 }
 
+// TestProfile_SetPersistsTheKind0Event pins the self half of the
+// servable-event contract: profile.set writes the signed kind-0 note
+// as well as the nodes row, so this node can answer a name-search want
+// for its own name through the normal Have->fetch handshake. Before
+// this, a searcher could find a stranger's ingested profile but not the
+// profile of the very peer that owned it.
+func TestProfile_SetPersistsTheKind0Event(t *testing.T) {
+	net := enginetest.NewRecordingNet()
+	u := newTestUser(t, net, nil)
+
+	var setResp profile.SetResponse
+	u.call(t, "set", profile.SetRequest{Name: "me"}, &setResp)
+	if !setResp.Published {
+		t.Fatal("set did not report the enqueue")
+	}
+
+	ctx := context.Background()
+	ids, err := u.store.Nodes().SearchEventIDs(ctx, "me", 10)
+	if err != nil {
+		t.Fatalf("SearchEventIDs: %v", err)
+	}
+	if len(ids) != 1 {
+		t.Fatalf("own name search = %v, want one servable kind-0 id", ids)
+	}
+	note, err := u.store.Notes().Get(ctx, ids[0])
+	if err != nil {
+		t.Fatalf("Get(%q): %v", ids[0], err)
+	}
+	if note.Kind != profile.KindMetadata || note.Author.Node.Pubkey != u.pubkey() {
+		t.Fatalf("own note = kind %d author %q, want kind 0 by self", note.Kind, note.Author.Node.Pubkey)
+	}
+	if len(note.Raw) == 0 {
+		t.Fatal("own note must carry verifiable event bytes")
+	}
+}
+
 // TestProfile_SetPublishesKind0 pins the wire half: the publish path
 // signed and sent a kind-0 carrying the metadata JSON.
 func TestProfile_SetPublishesKind0(t *testing.T) {
