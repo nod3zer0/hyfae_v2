@@ -1027,6 +1027,7 @@
   "mediaSavedTo": "Uloženo do {path}",
   "mediaDownloadFailed": "Stažení selhalo",
   "mediaDownloadFailedWithReason": "Stažení selhalo: {error}",
+  "mediaPickerFailed": "Výběr souborů se nepodařilo otevřít: {error}",
   "filterFeedTitle": "Filtrovat příspěvky",
   "filterReset": "Resetovat",
   "filterDialQuality": "Kvalita",

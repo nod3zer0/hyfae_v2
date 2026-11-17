@@ -399,13 +399,18 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
   }
 
   Future<void> _pickImages() async {
-    final images = await _picker.pickMultiImage(
-      maxWidth: 2048,
-      maxHeight: 2048,
-      imageQuality: 85,
-    );
-    if (images.isNotEmpty) {
-      await _addMedia(images);
+    try {
+      final images = await _picker.pickMultiImage(
+        maxWidth: 2048,
+        maxHeight: 2048,
+        imageQuality: 85,
+      );
+      if (images.isNotEmpty) {
+        await _addMedia(images);
+      }
+    } catch (e) {
+      if (!mounted) return;
+      _showMediaPickerError(e);
     }
   }
 
@@ -422,10 +427,26 @@ class _TwitterComposeScreenState extends ConsumerState<TwitterComposeScreen> {
   }
 
   Future<void> _pickVideo() async {
-    final video = await _picker.pickVideo(source: ImageSource.gallery);
-    if (video != null) {
-      await _addMedia([video]);
+    try {
+      final video = await _picker.pickVideo(source: ImageSource.gallery);
+      if (video != null) {
+        await _addMedia([video]);
+      }
+    } catch (e) {
+      if (!mounted) return;
+      _showMediaPickerError(e);
     }
+  }
+
+  void _showMediaPickerError(Object error) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          AppLocalizations.of(context).mediaPickerFailed('$error'),
+          style: const TextStyle(color: HyfaeColors.red),
+        ),
+      ),
+    );
   }
 
   /// Adds picked files to the strip. On the browser tier the picker's

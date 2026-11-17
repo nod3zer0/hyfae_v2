@@ -3674,6 +3674,15 @@
       }
     }
   },
+  "mediaPickerFailed": "Could not open the file picker: {error}",
+  "@mediaPickerFailed": {
+    "description": "Snack-bar shown when the image/video picker fails to open or throws before a selection is returned.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
   "filterFeedTitle": "Filter feed",
   "@filterFeedTitle": {
     "description": "Title of the feed-filter dial sheet."
