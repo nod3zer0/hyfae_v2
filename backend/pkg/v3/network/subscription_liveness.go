@@ -41,6 +41,8 @@ package network
 
 import (
 	"fmt"
+	"log"
+	"slices"
 	"time"
 )
 
@@ -78,10 +80,18 @@ var subRetryBackoff = []time.Duration{
 // subStreamEnd is the reason recorded when a relay's subscription stream closes
 // while the subscription itself is still standing. It reaches NetworkView, and
 // from there `RelayHealth.LastErr` and `SeedReport` (ticket 02's field): this
-// layer has no logging of its own, so a recorded reason is the only way the event
-// can be seen at all — which is why it carries a sentence rather than being
+// layer has no logging of its own, so a recorded reason is the only way the
+// event can be seen at all — which is why it carries a sentence rather than being
 // dropped.
 var subStreamEnd = fmt.Errorf("network: subscription stream ended (connection lost)")
+
+// mediaSignalDebug restricts per-leg restand diagnostics to the media blob
+// plane. A normal app stands several subscriptions per relay; logging every
+// ordinary stream churn would drown the one signaling failure a user can
+// actually reproduce.
+func mediaSignalDebug(filter Filter) bool {
+	return slices.Contains(filter.Kinds, KindMediaSignal)
+}
 
 // subLeg is one relay's leg of a subscription: the connection that carries it (so
 // a dead one can be recognised and evicted), the stream to read, and the handle to
@@ -171,6 +181,9 @@ func (c *ConnectionManager) streamFromRelay(ep Endpoint, filter Filter, leg subL
 		// still share. The leg the subscription came in with is not ours to release
 		// (see subLeg.stood): cancelAll holds it and calls it at teardown, and its
 		// stream closing is itself the evidence that there is nothing left to unsub.
+		if mediaSignalDebug(filter) {
+			log.Printf("network: media signaling leg ended relay=%s\n", ep.Relay.ID)
+		}
 		c.view.RecordDial(ep, subStreamEnd)
 		current.release()
 		c.evictConn(ep.Relay.ID, current.conn)
@@ -203,7 +216,14 @@ func (c *ConnectionManager) streamFromRelay(ep Endpoint, filter Filter, leg subL
 			// subscription's other legs are still reading, and a failed REQ on it
 			// is not evidence the socket is dead.
 			c.evictConn(ep.Relay.ID, conn)
+			if mediaSignalDebug(filter) {
+				log.Printf("network: media signaling restand failed relay=%s err=%v\n",
+					ep.Relay.ID, err)
+			}
 			continue
+		}
+		if mediaSignalDebug(filter) {
+			log.Printf("network: media signaling restand relay=%s\n", ep.Relay.ID)
 		}
 		next := subLeg{conn: conn, notes: notes, cancel: cancel, stood: true}
 		// cancelAll may have run while this REQ was in flight, in which case

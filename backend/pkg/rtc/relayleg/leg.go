@@ -236,6 +236,8 @@ func (l *Leg) routeInbound(sub *network.Subscription, stop <-chan struct{}) {
 				note.Kind, shortPubkey(note.Author.Node.Pubkey), note.SeenOn)
 			l.dispatch(note)
 		case <-stop:
+			log.Printf("media: signaling loop stopped self=%s relays=%v\n",
+				shortPubkey(l.deps.SelfPubkey), sub.Relays)
 			return
 		}
 	}
