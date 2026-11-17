@@ -340,6 +340,15 @@ func (f *Fulfiller) OfferFetch(request Note) {
 	}()
 }
 
+// shortID keeps receiver-side logs readable and keeps full pubkeys out
+// of ordinary output: coordination is about behavior, not identity dumps.
+func shortID(s string) string {
+	if len(s) > 8 {
+		return s[:8]
+	}
+	return s
+}
+
 // acquire reserves one of the MaxHandlers worker slots, reporting false when they
 // are all in use so the caller drops the request instead of spawning a goroutine.
 // Reading MaxHandlers live lets tests set a small bound after construction.
@@ -372,6 +381,8 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 		return false
 	}
 	f.coord.RecordReceived("discovery")
+	log.Printf("coord: want received from=%s relays=%v handle=%s kinds=%v query=%q dtag=%q\n",
+		shortID(w.From), request.SeenOn, w.Handle, w.Kinds, w.Query, w.DTag)
 	if w.Retracted {
 		// Nothing to answer, by construction (relays-as-trackers ticket
 		// 12): a retraction carries no constraint worth consulting the
@@ -504,9 +515,13 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 		}
 		if f.searchNames == nil {
 			f.coord.RecordDeclined("no-name-index")
+			log.Printf("coord: want declined reason=no-name-index from=%s relays=%v query=%q\n",
+				shortID(w.From), request.SeenOn, w.Query)
 			return false
 		}
 		found := f.searchNames(w.Query, limit)
+		log.Printf("coord: name search handled query=%q hits=%d from=%s relays=%v\n",
+			w.Query, len(found), shortID(w.From), request.SeenOn)
 		// The hit/miss split is the diagnostic: a name-search want that
 		// always misses means the index behind the hook is empty or stale,
 		// which looks identical to "nobody asked" from the wire.
@@ -705,6 +720,8 @@ func (f *Fulfiller) OnFetch(request Note) bool {
 		return false
 	}
 	f.coord.RecordReceived("fetch")
+	log.Printf("coord: fetch received from=%s relays=%v handle=%s ids=%d transports=%v\n",
+		shortID(fr.From), request.SeenOn, fr.Handle, len(fr.IDs), fr.Transports)
 	handle := handleOf(request, fr.Handle)
 	if handle == "" {
 		f.coord.RecordDeclined("fetch-missing-handle")

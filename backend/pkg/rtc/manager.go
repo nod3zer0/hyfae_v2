@@ -316,11 +316,16 @@ func (m *Manager) considerClaim(sig Signal) {
 	}
 	if size == 0 {
 		if m.opener == nil {
+			log.Printf("media: who-has ignored: no serve opener sha256=%s handle=%s from=%s\n",
+				shortHash(sig.SHA256), sig.Handle, shortID(sig.From))
 			return
 		}
 		rc, total, err := m.opener(ctx, sig.SHA256)
 		if err != nil {
-			return // not held (or corrupt — OpenServe already dropped it): stay silent
+			// not held (or corrupt — OpenServe already dropped it): stay silent
+			log.Printf("media: who-has ignored: blob not held sha256=%s handle=%s from=%s\n",
+				shortHash(sig.SHA256), sig.Handle, shortID(sig.From))
+			return
 		}
 		rc.Close()
 		size = total
@@ -858,6 +863,16 @@ func errEnded(reason string) error { return endedError{reason: reason} }
 func shortHash(s string) string {
 	if len(s) > 12 {
 		return s[:12]
+	}
+	return s
+}
+
+// shortID keeps receiver-side media logs readable without printing full
+// pubkeys: the operator is looking for "did this client ask us", not for
+// an identity dump.
+func shortID(s string) string {
+	if len(s) > 8 {
+		return s[:8]
 	}
 	return s
 }

@@ -231,6 +231,8 @@ func (l *Leg) routeInbound(sub *network.Subscription, stop <-chan struct{}) {
 
 // dispatch accepts only the media signaling vocabulary subscribed by this leg.
 // Other kinds and malformed payloads are ignored rather than guessed at.
+// Every valid signal is logged with enough identity to say "that client sent
+// this" without dumping full pubkeys or blob hashes into the log.
 func (l *Leg) dispatch(note network.Note) {
 	switch note.Kind {
 	case network.KindMediaSignal:
@@ -240,12 +242,22 @@ func (l *Leg) dispatch(note network.Note) {
 		dec, _ := l.deps.Signer.(network.SignalEncryptor)
 		plain, ok := network.DecryptMediaSignal(dec, note)
 		if !ok {
+			slog.Debug("media: signaling event undecryptable",
+				"from", shortPubkey(note.Author.Node.Pubkey))
 			return
 		}
 		ms, valid := network.ParseMediaSignal(plain)
 		if !valid {
+			slog.Debug("media: signaling event not parseable",
+				"from", shortPubkey(note.Author.Node.Pubkey))
 			return
 		}
+		slog.Info("media: signal received",
+			"op", ms.Op,
+			"from", shortPubkey(ms.From),
+			"sha256", shortSHA(ms.SHA256),
+			"handle", ms.Handle,
+			"relays", plain.SeenOn)
 		l.mgr.Ingest(signalFrom(ms, plain.SeenOn))
 	}
 }
@@ -431,6 +443,13 @@ func signalTo(s rtc.Signal) network.MediaSignal {
 func shortSHA(s string) string {
 	if len(s) > 12 {
 		return s[:12]
+	}
+	return s
+}
+
+func shortPubkey(s string) string {
+	if len(s) > 8 {
+		return s[:8]
 	}
 	return s
 }
