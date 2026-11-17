@@ -143,6 +143,84 @@ func standLeg(t *testing.T, p *Persona, candidates func(context.Context, string)
 	return leg
 }
 
+// TestWebrtcSameRelayStrangersAuthorHint pins the no-follow discovery
+// path the live two-client test hit: two Hyfae clients share one relay,
+// neither follows the other, and the attachment's post author is the
+// holder. The who-has must still cross, because the media source asks
+// the author even before a kind-11004 capability document arrives.
+func TestWebrtcSameRelayStrangersAuthorHint(t *testing.T) {
+	cfg := &Config{
+		Net:    "relay",
+		Relays: 1,
+		RelayPins: map[string]int{
+			"holder":  0,
+			"fetcher": 0,
+		},
+		Personas: []PersonaConfig{
+			{Name: "holder", Card: "webrtc same-relay holder"},
+			{Name: "fetcher", Card: "webrtc same-relay fetcher"},
+		},
+	}
+	w, err := NewWorld(cfg, t.TempDir())
+	if err != nil {
+		t.Fatalf("NewWorld: %v", err)
+	}
+	defer w.Shutdown()
+
+	holder, fetcher := w.Persona("holder"), w.Persona("fetcher")
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+
+	data, sum := fabricBlob(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		_, _ = rw.Write(data)
+	}))
+	defer srv.Close()
+
+	var seeded struct {
+		Source string `json:"source"`
+		SHA256 string `json:"sha256"`
+	}
+	if err := holder.ActJSON(ctx, "media", "get", map[string]any{"sha256": sum, "url": srv.URL}, &seeded); err != nil {
+		t.Fatalf("holder seed fetch: %v", err)
+	}
+	if seeded.Source != "http" || seeded.SHA256 != sum {
+		t.Fatalf("seed get came from %q, want http for %s", seeded.Source, sum[:12])
+	}
+
+	standLeg(t, holder, func(context.Context, string) []string { return nil })
+	standLeg(t, fetcher, func(context.Context, string) []string {
+		return []string{holder.Pubkey()}
+	})
+	time.Sleep(500 * time.Millisecond)
+
+	var got struct {
+		Source string `json:"source"`
+		Path   string `json:"path"`
+		SHA256 string `json:"sha256"`
+	}
+	if err := fetcher.ActJSON(ctx, "media", "get", map[string]any{
+		"sha256": sum,
+		"author": holder.Pubkey(),
+	}, &got); err != nil {
+		t.Fatalf("fetcher media.get: %v", err)
+	}
+	defer func() {
+		if got.Path != "" {
+			_ = os.Remove(got.Path)
+		}
+	}()
+	if got.Source != "webrtc" {
+		t.Fatalf("fetcher fetched from %q, want webrtc from the author on the shared relay", got.Source)
+	}
+	if got.SHA256 != sum {
+		t.Fatalf("get response names %s, want %s", got.SHA256[:12], sum[:12])
+	}
+	if onDisk, err := os.ReadFile(got.Path); err != nil || !bytes.Equal(onDisk, data) {
+		t.Fatalf("stored bytes differ from served bytes (err %v)", err)
+	}
+}
+
 func TestWebrtcFabricFetchAndPScoping(t *testing.T) {
 	cfg := &Config{
 		Net:    "relay",
