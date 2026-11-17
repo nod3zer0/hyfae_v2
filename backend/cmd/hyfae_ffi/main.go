@@ -28,7 +28,7 @@ func hy_init(config_json *C.char) C.int {
 	// ticket 05 this config carries the sealing passphrase, and printing it raw
 	// would put the thing that unlocks the account into logcat, into a bug
 	// report, and into whatever the platform keeps of a process's stdout.
-	log.Printf("Hyfae engine initializing with config: %s", redactedConfigJSON(configStr))
+	log.Printf("Hyfae engine initializing (build %s) with config: %s", buildStamp, redactedConfigJSON(configStr))
 	if err := InitEngine(configStr); err != nil {
 		// Nonzero says a boot failed; hy_last_error_json says why. Getting
 		// here at all is the point — InitEngine used to log.Fatalf, which

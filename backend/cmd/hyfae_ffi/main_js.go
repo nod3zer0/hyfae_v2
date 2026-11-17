@@ -74,7 +74,7 @@ func init() {
 		if len(args) > 0 {
 			configStr = args[0].String()
 		}
-		log.Printf("Hyfae engine initializing with config: %s", redactedConfigJSON(configStr))
+		log.Printf("Hyfae engine initializing (build %s) with config: %s", buildStamp, redactedConfigJSON(configStr))
 		// Nonzero + hy_last_error_json, the cgo export's contract: the
 		// worker's {t:"ready"} message carries both to the bridge, so a
 		// failed boot reaches Dart as a message instead of a dead Worker.

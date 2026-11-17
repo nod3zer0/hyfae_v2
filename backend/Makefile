@@ -1,5 +1,8 @@
 include go.mk
 
+STAMP ?= $(shell jj log -r @ --no-graph -T 'change_id.short(8) ++ "+" ++ commit_id.short(8)' 2>/dev/null || echo unstamped)
+LDFLAGS_STAMP = -X main.buildStamp=$(STAMP)
+
 .PHONY: all build clean copy android android-arm64 android-x86_64 android-copy wasm wasmtest testbench docs resetdb model model-frontend
 
 # Points at the NDK this machine actually has installed (see
@@ -14,7 +17,7 @@ JNILIBS = ../frontend/android/app/src/main/jniLibs
 all: build copy
 
 build:
-	go build -ldflags "-s -w" -buildmode=c-shared -o libhyfae.so ./cmd/hyfae_ffi
+	go build -ldflags "-s -w $(LDFLAGS_STAMP)" -buildmode=c-shared -o libhyfae.so ./cmd/hyfae_ffi
 
 copy: build
 	mkdir -p ../frontend/linux
@@ -29,14 +32,14 @@ android-arm64:
 	GOOS=android \
 	GOARCH=arm64 \
 	CC=$(NDK_TOOLCHAIN)/bin/aarch64-linux-android$(ANDROID_API)-clang \
-	go build -ldflags "-s -w -checklinkname=0" -buildmode=c-shared -o build/android/arm64-v8a/libhyfae.so ./cmd/hyfae_ffi
+	go build -ldflags "-s -w -checklinkname=0 $(LDFLAGS_STAMP)" -buildmode=c-shared -o build/android/arm64-v8a/libhyfae.so ./cmd/hyfae_ffi
 
 android-x86_64:
 	CGO_ENABLED=1 \
 	GOOS=android \
 	GOARCH=amd64 \
 	CC=$(NDK_TOOLCHAIN)/bin/x86_64-linux-android$(ANDROID_API)-clang \
-	go build -ldflags "-s -w -checklinkname=0" -buildmode=c-shared -o build/android/x86_64/libhyfae.so ./cmd/hyfae_ffi
+	go build -ldflags "-s -w -checklinkname=0 $(LDFLAGS_STAMP)" -buildmode=c-shared -o build/android/x86_64/libhyfae.so ./cmd/hyfae_ffi
 
 android-copy:
 	mkdir -p $(JNILIBS)/arm64-v8a $(JNILIBS)/x86_64
@@ -51,7 +54,7 @@ android-copy:
 # Flutter web build's other assets; wasm_exec.js is Go's own JS
 # runtime shim, copied from the toolchain so the versions always match.
 wasm:
-	GOOS=js GOARCH=wasm go build -tags nop2p -trimpath -ldflags "-s -w" \
+	GOOS=js GOARCH=wasm go build -tags nop2p -trimpath -ldflags "-s -w $(LDFLAGS_STAMP)" \
 		-o ../frontend/web/hyfae.wasm ./cmd/hyfae_ffi
 	cp $$(go env GOROOT)/lib/wasm/wasm_exec.js ../frontend/web/wasm_exec.js
 
