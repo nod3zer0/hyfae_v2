@@ -350,14 +350,20 @@ func (m *Manager) considerClaim(sig Signal) {
 	m.pruneClaimsLocked(now)
 	if len(m.claims)+len(m.sessions) >= maxTotalServe {
 		m.mu.Unlock()
+		log.Printf("media: who-has ignored: serve footprint full sha256=%s handle=%s from=%s\n",
+			shortHash(sig.SHA256), sig.Handle, shortID(sig.From))
 		return // whole serve footprint at cap, whoever the fetchers are
 	}
 	if m.peerServeLoadLocked(sig.From) >= m.cfg.MaxSessions {
 		m.mu.Unlock()
+		log.Printf("media: who-has ignored: peer serve load full sha256=%s handle=%s from=%s\n",
+			shortHash(sig.SHA256), sig.Handle, shortID(sig.From))
 		return // already carrying this peer at capacity; someone else's turn
 	}
 	if m.freshClaimsLocked(sig.Handle) >= m.cfg.MaxServers {
 		m.mu.Unlock()
+		log.Printf("media: who-has ignored: enough responders sha256=%s handle=%s from=%s\n",
+			shortHash(sig.SHA256), sig.Handle, shortID(sig.From))
 		return // enough peers already claimed; adding ours is pure herd
 	}
 	if m.claimsSeen[sig.Handle] == nil {
@@ -376,6 +382,8 @@ func (m *Manager) considerClaim(sig Signal) {
 	}
 	m.mu.Unlock()
 
+	log.Printf("media: who-has accepted sha256=%s handle=%s from=%s size=%d chunks=%d\n",
+		shortHash(sig.SHA256), sig.Handle, shortID(sig.From), size, len(chunks))
 	m.emit(Signal{
 		Op: OpHave, To: []string{sig.From}, Handle: sig.Handle,
 		SHA256: sig.SHA256, CID: sig.CID, Size: size, Chunks: chunks, SeenOn: sig.SeenOn,
