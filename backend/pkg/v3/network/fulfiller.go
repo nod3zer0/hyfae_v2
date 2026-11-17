@@ -424,6 +424,21 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 	if dec.Verdict != VerdictTrusted {
 		refuse = dec.Reason
 	}
+	// A name-search answer is directory work, not inventory: the ids it
+	// returns point at public kind-0s, and the query itself says what the
+	// asker is looking for. The trust gate's unknown posture exists to
+	// keep expensive inventory bytes behind a relationship; refusing the
+	// directory before the hook runs made every same-relay stranger search
+	// look like "no responder". Name search therefore bypasses only this
+	// refuse shortcut; distrusted requesters still receive nothing.
+	isNameSearch := false
+	if w.Query != "" {
+		_, contentSearch := w.contentSearchKind()
+		isNameSearch = !contentSearch
+	}
+	if isNameSearch && dec.Verdict == VerdictUnknown {
+		refuse = ""
+	}
 
 	// A Query-carrying want never touches the note matcher: kind 0 selects
 	// the name index, while kind 1/8818 selects the local content FTS hook.

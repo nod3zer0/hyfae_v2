@@ -139,13 +139,20 @@ func Stand(deps Deps) *Leg {
 	// worth a warn per media item.
 	src := deps.Source
 	src.SetFetch(func(ctx context.Context, sha, cid string, peers []string) (string, error) {
-		if len(peers) > l.limit {
-			peers = peers[:l.limit]
+		// Resolve and cap here, not inside the manager, so the one thing
+		// a failed signaling attempt still says is how large the ask's
+		// candidate set actually was. A zero means "capability discovery
+		// found nobody"; a non-zero no-responder means the peers were
+		// named but did not answer.
+		all := deps.Candidates(ctx, sha)
+		if len(all) > l.limit {
+			all = all[:l.limit]
 		}
-		path, err := l.mgr.Fetch(ctx, sha, cid, peers)
+		path, err := l.mgr.Fetch(ctx, sha, cid, all)
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			slog.Warn("media: webrtc tier failed",
-				"phase", FailurePhase(err), "sha256", shortSHA(sha), "err", err)
+				"phase", FailurePhase(err), "sha256", shortSHA(sha),
+				"candidates", len(all), "err", err)
 		}
 		return path, err
 	}, deps.Candidates)
