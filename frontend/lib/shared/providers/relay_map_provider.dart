@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../engine/engine_helper.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
@@ -163,7 +162,6 @@ final relayMapProvider = AsyncNotifierProvider<RelayMapNotifier, RelayMapModel>(
 /// census tag the atlas does not already name. No top-N slice — a
 /// held tag is represented even when the atlas has no relay for it;
 /// selecting such a chip is an honest empty slice, not a missing tag.
-@visibleForTesting
 List<String> relayMapTagChips(RelayMapModel map, List<TagCountView> census) {
   final List<String> chips = <String>[
     for (final RelayMapTag tag in map.tags)

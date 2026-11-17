@@ -2,11 +2,10 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../src/core/contracts/backend_contracts.dart' show EngineEvent;
+import '../../src/core/contracts/backend_contracts.dart';
 import '../engine/engine_helper.dart';
 import '../engine_provider.dart';
 import '../models/profile.dart';
-import '../../src/core/contracts/backend_contracts.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 
 /// One author's identity as this session knows it (identity-presentation
@@ -290,20 +289,6 @@ class AuthorProfiles {
       }
       _ref.read(authorProfilesVersionProvider.notifier).tick();
     });
-  }
-
-  AuthorProfile _fromFetch(Map<String, Object?> payload, String pubkey) {
-    final Map<String, Object?>? profile =
-        payload['profile'] as Map<String, Object?>?;
-    final Map<String, Object?> source = profile ?? payload;
-    return AuthorProfile(
-      pubkey: pubkey,
-      name: source['name']?.toString(),
-      avatarUrl: source['avatarUrl']?.toString(),
-      avatarCid: source['avatarCid']?.toString(),
-      avatarSha256: source['avatarSha256']?.toString(),
-      fetched: true,
-    );
   }
 }
 
