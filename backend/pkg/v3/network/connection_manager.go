@@ -2,6 +2,7 @@ package network
 
 import (
 	"fmt"
+	"log"
 	"sync"
 	"time"
 )
@@ -650,8 +651,12 @@ func (c *ConnectionManager) Fulfill(notes []Note, relayIDs []string) error {
 func (c *ConnectionManager) FulfillOn(notes []Note, relayIDs []string, prefer []Transport) error {
 	endpoints := c.resolveEndpointsOn(relayIDs, prefer)
 	if len(notes) == 0 || len(endpoints) == 0 {
+		if len(notes) == 1 && notes[0].Kind == KindMediaSignal {
+			log.Printf("network: media signal not published: no endpoints relays=%v\n", relayIDs)
+		}
 		return nil
 	}
+	media := len(notes) == 1 && notes[0].Kind == KindMediaSignal
 	dials := c.dialAll(endpoints)
 	var lastErr error
 	sent := 0
@@ -659,6 +664,9 @@ func (c *ConnectionManager) FulfillOn(notes []Note, relayIDs []string, prefer []
 		conn, err := dials[di].conn, dials[di].err
 		if err != nil {
 			lastErr = err
+			if media {
+				log.Printf("network: media signal dial failed relay=%s err=%v\n", ep.Relay.ID, err)
+			}
 			continue
 		}
 		for _, n := range notes {
@@ -671,6 +679,9 @@ func (c *ConnectionManager) FulfillOn(notes []Note, relayIDs []string, prefer []
 				break
 			}
 			sent++
+			if media {
+				log.Printf("network: media signal accepted relay=%s\n", ep.Relay.ID)
+			}
 			// Deliberately NO canary bookkeeping here, unlike
 			// publishTo: FulfillOn carries whatever a caller hands
 			// it — the Fulfiller's strangers' notes as often as the
@@ -680,6 +691,9 @@ func (c *ConnectionManager) FulfillOn(notes []Note, relayIDs []string, prefer []
 			// A relay legitimately pruning a stranger's event we
 			// once served would otherwise be convicted of wiping us.
 		}
+	}
+	if media {
+		log.Printf("network: media signal publish done sent=%d relays=%d\n", sent, len(endpoints))
 	}
 	if sent == 0 && lastErr != nil {
 		return fmt.Errorf("fulfill: all sends failed, last: %w", lastErr)

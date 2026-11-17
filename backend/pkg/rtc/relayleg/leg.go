@@ -314,6 +314,10 @@ func (l *Leg) pumpPlane(p plane, sub *network.Subscription, stop <-chan struct{}
 				log.Printf("%s %s unsigned, dropped: %v\n", p.name, sig.Op, err)
 				continue
 			}
+			if sig.Op == rtc.OpWhoHas {
+				log.Printf("media: who-has signed id=%s p=%v x=%s handle=%s\n",
+					shortSHA(note.ID), note.Mentions, shortSHA(sig.SHA256), sig.Handle)
+			}
 			if err := l.deps.Conn.Fulfill([]network.Note{note}, relays); err != nil {
 				log.Printf("%s %s not delivered: %v\n", p.name, sig.Op, err)
 			} else if sig.Op == rtc.OpWhoHas {
