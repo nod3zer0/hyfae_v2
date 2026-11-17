@@ -1780,7 +1780,7 @@ class _PlaneResolvedMediaState extends ConsumerState<_PlaneResolvedMedia> {
   @override
   void initState() {
     super.initState();
-    _mediaPlane.resolutionVersion.addListener(_onMediaResolved);
+    _mediaPlane.lastResolvedKey.addListener(_onMediaResolved);
     _resolve();
   }
 
@@ -1798,9 +1798,12 @@ class _PlaneResolvedMediaState extends ConsumerState<_PlaneResolvedMedia> {
   }
 
   void _onMediaResolved() {
-    // Another surface just made some blob renderable. A failed tile for a
-    // different blob does not need work; a failed tile for this one does.
+    // Only the failed tile whose exact blob just became renderable
+    // retries; a global "some media resolved" signal must not fan out
+    // into a burst of every placeholder's fetch.
     if (_media != null) return;
+    final String key = widget.media.cid ?? widget.media.sha256 ?? '';
+    if (key.isEmpty || key != _mediaPlane.lastResolvedKey.value) return;
     _resolve();
   }
 
@@ -1839,7 +1842,7 @@ class _PlaneResolvedMediaState extends ConsumerState<_PlaneResolvedMedia> {
 
   @override
   void dispose() {
-    _mediaPlane.resolutionVersion.removeListener(_onMediaResolved);
+    _mediaPlane.lastResolvedKey.removeListener(_onMediaResolved);
     _cancelRetry();
     super.dispose();
   }

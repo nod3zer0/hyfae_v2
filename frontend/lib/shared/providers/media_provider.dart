@@ -42,16 +42,17 @@ class MediaPlane {
   /// ProviderContainer.
   final void Function()? _onCachedMediaChanged;
 
-  /// Monotonic count of blobs newly available for rendering. A failed
-  /// feed tile cannot subscribe to "media.get finished" directly; this
-  /// is the one shared signal that lets it retry when another surface
-  /// (for example, the direct viewer) completed the same fetch.
-  final ValueNotifier<int> resolutionVersion = ValueNotifier<int>(0);
+  /// Key of the blob most recently made renderable, or null before the
+  /// first success. A failed feed tile cannot subscribe to "media.get
+  /// finished" directly; this is the shared signal that lets the exact
+  /// failed tile retry when another surface (for example, the direct
+  /// viewer) completed the same fetch.
+  final ValueNotifier<String?> lastResolvedKey = ValueNotifier<String?>(null);
 
-  /// Releases the version notifier. Called by [mediaPlaneProvider]'s
+  /// Releases the key notifier. Called by [mediaPlaneProvider]'s
   /// dispose hook.
   void dispose() {
-    resolutionVersion.dispose();
+    lastResolvedKey.dispose();
   }
 
   /// Bytes already read for a resolved attachment, by cid-or-sha,
@@ -220,7 +221,7 @@ class MediaPlane {
     );
     if (bytes == null && media.path == null) return null;
     _remember(key, media, bytes?.length ?? 0);
-    resolutionVersion.value++;
+    lastResolvedKey.value = key;
     return media;
   }
 

@@ -170,8 +170,8 @@ void main() {
     expect(sent.single.payload['author'], 'authorpk');
   });
 
-  test('a newly available blob bumps the media resolution version so failed '
-      'tiles can retry', () async {
+  test('a newly available blob exposes its key so the matching failed '
+      'tile can retry', () async {
     final Map<String, Map<String, Object?>> responses =
         <String, Map<String, Object?>>{
           'media.get': <String, Object?>{'error': 'not held yet'},
@@ -183,13 +183,13 @@ void main() {
 
     final MediaPlane plane = MediaPlane(engine);
     addTearDown(plane.dispose);
-    expect(plane.resolutionVersion.value, 0);
+    expect(plane.lastResolvedKey.value, isNull);
     expect(await plane.resolveRenderable(_planeAttachment), isNull);
-    expect(plane.resolutionVersion.value, 0);
+    expect(plane.lastResolvedKey.value, isNull);
 
     responses['media.get'] = _resolves['media.get']!;
     expect(await plane.resolveRenderable(_planeAttachment), isNotNull);
-    expect(plane.resolutionVersion.value, 1);
+    expect(plane.lastResolvedKey.value, 'bafyplane');
   });
 
   test(
