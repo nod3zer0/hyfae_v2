@@ -57,6 +57,28 @@ pkg_check_modules(GTK REQUIRED IMPORTED_TARGET gtk+-3.0)
 # Application build; see runner/CMakeLists.txt.
 add_subdirectory("runner")
 
+# Build the Go FFI engine with the Flutter Linux build. The pre-Flutter
+# workflow required a separate `make -C backend all`; forgetting it left
+# `frontend/linux/libhyfae.so` stale while the Dart shell looked new —
+# the exact failure mode the build stamp exists to expose. This target
+# reruns the backend Makefile whenever any Go source, go.mod or the
+# backend Makefile is newer than the bundled library.
+find_program(HYFAE_MAKE_PROGRAM NAMES make gmake REQUIRED)
+file(GLOB_RECURSE HYFAE_GO_SOURCES CONFIGURE_DEPENDS
+  "${CMAKE_SOURCE_DIR}/../../backend/**/*.go")
+add_custom_command(
+  OUTPUT "${CMAKE_SOURCE_DIR}/libhyfae.so"
+  COMMAND "${HYFAE_MAKE_PROGRAM}" all
+  DEPENDS ${HYFAE_GO_SOURCES}
+          "${CMAKE_SOURCE_DIR}/../../backend/go.mod"
+          "${CMAKE_SOURCE_DIR}/../../backend/Makefile"
+  WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}/../../backend"
+  VERBATIM
+)
+add_custom_target(hyfae_backend ALL
+  DEPENDS "${CMAKE_SOURCE_DIR}/libhyfae.so")
+add_dependencies(${BINARY_NAME} hyfae_backend)
+
 # Run the Flutter tool portions of the build. This must not be removed.
 add_dependencies(${BINARY_NAME} flutter_assemble)
 
@@ -106,12 +128,14 @@ foreach(bundled_library ${PLUGIN_BUNDLED_LIBRARIES})
     COMPONENT Runtime)
 endforeach(bundled_library)
 
-# Bundle the Go Backend FFI Library
-if(EXISTS "${CMAKE_SOURCE_DIR}/libhyfae.so")
-  install(FILES "${CMAKE_SOURCE_DIR}/libhyfae.so" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}" COMPONENT Runtime)
-else()
-  message(WARNING "libhyfae.so not found in linux/. Please run 'make all' in the backend directory.")
-endif()
+# Bundle the Go Backend FFI Library: hyfae_backend produces this during
+# the build, so install it even when it did not exist at CMake configure
+# time. OPTIONAL keeps a backend build failure from producing a bundle
+# that pretends the engine is present.
+install(FILES "${CMAKE_SOURCE_DIR}/libhyfae.so"
+  DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+  COMPONENT Runtime
+  OPTIONAL)
 
 # Copy the native assets provided by the build.dart from all packages.
 set(NATIVE_ASSETS_DIR "${PROJECT_BUILD_DIR}native_assets/linux/")
