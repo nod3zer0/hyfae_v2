@@ -50,7 +50,7 @@ Future<AppLocalizations> _pumpMenu(
 }
 
 void main() {
-  testWidgets('one flat six-row launcher, with no primary-nav duplication', (
+  testWidgets('one flat seven-row launcher, with no primary-nav duplication', (
     WidgetTester tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(280, 640));
@@ -59,6 +59,7 @@ void main() {
     for (final String label in <String>[
       l10n.menuNotifications,
       l10n.accountTitle,
+      l10n.flaggerRosterTitle,
       l10n.menuTrustHistory,
       l10n.menuSettings,
       l10n.menuNetworkDiagnostics,
@@ -89,10 +90,26 @@ void main() {
         matching: find.byType(InkWell),
       ),
     )) {
-      // Six launcher rows plus the close button's own InkWell.
+      // Seven launcher rows plus the close button's own InkWell.
       expect(tile.onTap, isNotNull);
     }
     final Rect sheet = tester.getRect(find.byType(MenuSheet));
+    // Seven rows no longer all fit inside the sheet's 0.8-height cap at
+    // 640dp; the sheet is scroll-controlled by design (the menu-sheet
+    // overflow fix), so bring the last rows into view before measuring
+    // their containment — the labels exist in the tree either way, but
+    // their rest-position rects sit below the fold.
+    await tester.scrollUntilVisible(
+      find.text(l10n.accountLogOutRow),
+      60,
+      scrollable: find
+          .descendant(
+            of: find.byType(MenuSheet),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.pumpAndSettle();
     for (final String label in <String>[
       l10n.menuNetworkDiagnostics,
       l10n.accountLogOutRow,

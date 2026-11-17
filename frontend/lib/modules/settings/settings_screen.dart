@@ -17,6 +17,7 @@ import '../twitter/understood_languages_provider.dart';
 import '../twitter/widgets/language_picker_section.dart';
 import 'cached_media_screen.dart';
 import 'diagnostics_screen.dart';
+import 'flagger_roster_screen.dart';
 import 'hidden_content_log_screen.dart';
 import 'node_status_screen.dart';
 import 'standing_requests_screen.dart';
@@ -32,6 +33,7 @@ class SettingsScreen extends StatelessWidget {
       appBar: AppBar(title: Text(l10n.settingsTitle)),
       body: ListView(
         children: <Widget>[
+          const _FlaggerRosterTile(),
           const _HiddenContentLogTile(),
           _ModerationEffectsTile(),
           _CwBlurTile(),
@@ -520,6 +522,32 @@ class _SettingsSection extends StatelessWidget {
 /// as badges only. Reads the current state on open, writes through
 /// moderation.setEffects, defaults to on — the honest empty state is
 /// "on", never a silent off.
+/// moderation-ux tickets 05/06: local, reversible control over whose
+/// labels can act on this viewer.
+class _FlaggerRosterTile extends StatelessWidget {
+  const _FlaggerRosterTile();
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    return ListTile(
+      leading: const Icon(
+        Icons.manage_accounts_outlined,
+        color: HyfaeTokens.accent,
+      ),
+      title: Text(l10n.flaggerRosterTitle),
+      subtitle: Text(l10n.flaggerRosterSubtitle),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          settings: const RouteSettings(name: 'flagger-roster'),
+          builder: (_) => const FlaggerRosterScreen(),
+        ),
+      ),
+    );
+  }
+}
+
 class _HiddenContentLogTile extends StatelessWidget {
   const _HiddenContentLogTile();
 

@@ -726,10 +726,160 @@
   "notificationsBellTooltip": "oznámení",
   "notificationsMarkAllRead": "označit vše jako přečtené",
   "notificationsEmpty": "zatím nic — oznámení o tom, co tvůj uzel přijímá, se objeví tady",
+  "notificationsFollowReceived": "tě začal sledovat",
+  "@notificationsFollowReceived": {
+    "description": "Notification row title for a new follower."
+  },
+  "flaggerRosterTitle": "Vliv hlášení",
+  "@flaggerRosterTitle": {
+    "description": "Roster screen title and settings destination for managing other people's flagging influence."
+  },
+  "flaggerRosterSubtitle": "Vyber, čí štítky mohou ovlivnit to, co vidíš",
+  "@flaggerRosterSubtitle": {
+    "description": "Settings subtitle explaining the flagging-influence roster."
+  },
+  "flaggerRosterEmpty": "Na tomto zařízení nejsou žádná hlášení od jiných lidí.",
+  "@flaggerRosterEmpty": {
+    "description": "Honest empty state when the node has no foreign labels."
+  },
+  "flaggerTrustOverall": "celková důvěra {trust}",
+  "@flaggerTrustOverall": {
+    "description": "A flagger's overall trust score, distinct from their flagging standing.",
+    "placeholders": {
+      "trust": {
+        "type": "String"
+      }
+    }
+  },
+  "flaggerTrustFlagging": "důvěryhodnost hlášení {trust}",
+  "@flaggerTrustFlagging": {
+    "description": "A flagger's trust score on the flag axis.",
+    "placeholders": {
+      "trust": {
+        "type": "String"
+      }
+    }
+  },
+  "flaggerActingImpact": "Ovlivňuje tvé zobrazení",
+  "@flaggerActingImpact": {
+    "description": "Impact marker for a flagger with at least one currently acting post flag."
+  },
+  "flaggerManage": "Spravovat",
+  "@flaggerManage": {
+    "description": "Compact notification-section action opening the flagging-influence roster."
+  },
+  "flaggerDetails": "Podrobnosti",
+  "@flaggerDetails": {
+    "description": "Button opening one flagger's detail screen."
+  },
+  "flaggerDetailTitle": "Podrobnosti o zdroji hlášení",
+  "@flaggerDetailTitle": {
+    "description": "App-bar title for one flagger's cast flags and influence controls."
+  },
+  "flaggerInfluenceEverywhere": "Vliv hlášení všude",
+  "@flaggerInfluenceEverywhere": {
+    "description": "Master switch controlling all of a flagger's influence."
+  },
+  "flaggerInfluenceTag": "Vliv ve štítku #{tag}",
+  "@flaggerInfluenceTag": {
+    "description": "Switch controlling a flagger's influence in one known tag scope.",
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+  "flaggerNoScopedExclusions": "Žádná vyloučení pro jednotlivé štítky.",
+  "@flaggerNoScopedExclusions": {
+    "description": "Shown when no existing tag-scoped exclusions can be controlled."
+  },
+  "flaggerTagScopes": "Rozsahy štítků",
+  "@flaggerTagScopes": {
+    "description": "Expansion title for a flagger's tag-scoped influence controls."
+  },
+  "flaggerNoFlags": "Hlášení této osoby nejsou na tomto zařízení uložená.",
+  "@flaggerNoFlags": {
+    "description": "One-line empty state on the flagger detail and profile Moderation tab."
+  },
+  "flaggerActingIncomplete": "Některé účinky hlášení se nepodařilo určit. Seznam nemusí být úplný.",
+  "@flaggerActingIncomplete": {
+    "description": "Honest note when the backend cannot resolve every acting flag state."
+  },
+  "flaggerExclusionFailed": "Vliv hlášení se neaktualizoval: {error}",
+  "@flaggerExclusionFailed": {
+    "description": "Snack-bar error when an influence exclusion write fails.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "flaggerKindPost": "Příspěvek",
+  "@flaggerKindPost": {
+    "description": "Target kind label for a post flag."
+  },
+  "flaggerKindPerson": "Osoba",
+  "@flaggerKindPerson": {
+    "description": "Target kind label for a person flag."
+  },
+  "flaggerKindMedia": "Médium",
+  "@flaggerKindMedia": {
+    "description": "Target kind label for a media flag."
+  },
+  "flaggerVoteAgree": "Tvůj hlas: souhlas",
+  "@flaggerVoteAgree": {
+    "description": "Viewer vote state agreeing with a flag."
+  },
+  "flaggerVoteDisagree": "Tvůj hlas: nesouhlas",
+  "@flaggerVoteDisagree": {
+    "description": "Viewer vote state disagreeing with a flag."
+  },
+  "flaggerVoteNone": "Tvůj hlas: žádný",
+  "@flaggerVoteNone": {
+    "description": "Viewer vote state when no vote is held."
+  },
+  "flaggerEffectHide": "Skryto",
+  "@flaggerEffectHide": {
+    "description": "Effect chip for a flag that hides its target."
+  },
+  "flaggerEffectBlur": "Rozmazáno",
+  "@flaggerEffectBlur": {
+    "description": "Effect chip for a flag that blurs its target."
+  },
+  "flaggerEffectDetach": "Odebráno z kanálů",
+  "@flaggerEffectDetach": {
+    "description": "Effect chip for a flag that detaches its target from feeds."
+  },
+  "flaggerEffectBadge": "Pouze označení",
+  "@flaggerEffectBadge": {
+    "description": "Effect chip for a flag that renders a badge."
+  },
+  "flaggerEffectExcluded": "Vyloučeno tvým nastavením",
+  "@flaggerEffectExcluded": {
+    "description": "Effect chip for a flag whose labeler is excluded by the local gate."
+  },
+  "flaggerEffectInert": "Bez účinku",
+  "@flaggerEffectInert": {
+    "description": "Effect chip for a held flag with no current effect."
+  },
+  "flaggerContributionWeight": "příspěvek {weight}",
+  "@flaggerContributionWeight": {
+    "description": "A flagger's numeric contribution to an acting effect.",
+    "placeholders": {
+      "weight": {
+        "type": "String"
+      }
+    }
+  },
+  "profileTabModeration": "Moderování",
+  "@profileTabModeration": {
+    "description": "Profile tab containing the viewed person's viewer-relative flagger detail."
+  },
   "notificationFlagsSection": "Hlášení",
   "personFlagInboxEmpty": "Na tomto zařízení nejsou hlášení osob.",
   "personFlagYourVoteAgree": "tvůj hlas: souhlas",
   "personFlagYourVoteDisagree": "tvůj hlas: nesouhlas",
+  "personFlagInboxExcluded": "jeho vliv je vypnutý",
   "personFlagAnchorMissing": "Před hlasováním znovu načti toto hlášení.",
   "personFlagInboxActionFailed": "Rozhodnutí o hlášení se neuložilo: {error}",
   "notificationsHistorySection": "historie",

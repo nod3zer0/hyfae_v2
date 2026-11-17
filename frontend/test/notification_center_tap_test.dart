@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/modules/notifications/notification_center_screen.dart';
+import 'package:frontend/modules/profile/profile_screen.dart';
 import 'package:frontend/modules/twitter/twitter_post_screen.dart';
 import 'package:frontend/modules/wiki/wiki_article_screen.dart';
 import 'package:frontend/shared/theme/hyfae_tokens.dart';
@@ -235,5 +236,44 @@ void main() {
           'test.dart measures textTertiary at 1.84:1 on the row this '
           'call site used to add an accentGlow band over)',
     );
+  });
+
+  testWidgets('follow.received names the follower and opens their profile', (
+    WidgetTester tester,
+  ) async {
+    await pumpLocalizedApp(
+      tester,
+      const NotificationCenterScreen(),
+      responses: <String, Map<String, Object?>>{
+        'notification.list': <String, Object?>{
+          'items': <Object>[
+            <String, Object?>{
+              'id': 'follow-1',
+              'module': 'follow',
+              'type': 'follow.received',
+              'payload': <String, Object?>{
+                'pubkey': _hexPubkey,
+                'name': 'Marta',
+              },
+              'createdAt': 200,
+              'read': false,
+            },
+          ],
+          'unreadCount': 1,
+        },
+        'social.follows': <String, Object?>{'pubkeys': <String>[]},
+        'moderation.mutes': <String, Object?>{'pubkeys': <String>[]},
+        'identity.get': <String, Object?>{'pubkey': 'local-user'},
+      },
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('followed you'), findsOneWidget);
+    expect(find.text('Marta'), findsOneWidget);
+    await tester.tap(find.text('followed you'));
+    await tester.pumpAndSettle();
+
+    final ProfileScreen profile = tester.widget(find.byType(ProfileScreen));
+    expect(profile.authorPubkey, _hexPubkey);
   });
 }

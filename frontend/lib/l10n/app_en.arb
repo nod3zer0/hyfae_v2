@@ -2668,6 +2668,155 @@
   "@notificationsEmpty": {
     "description": "Empty state of the notification history."
   },
+  "notificationsFollowReceived": "followed you",
+  "@notificationsFollowReceived": {
+    "description": "Notification row title for a new follower."
+  },
+  "flaggerRosterTitle": "Flagging influence",
+  "@flaggerRosterTitle": {
+    "description": "Roster screen title and settings destination for managing other people's flagging influence."
+  },
+  "flaggerRosterSubtitle": "Choose whose labels can affect what you see",
+  "@flaggerRosterSubtitle": {
+    "description": "Settings subtitle explaining the flagging-influence roster."
+  },
+  "flaggerRosterEmpty": "No flags from other people are held on this device.",
+  "@flaggerRosterEmpty": {
+    "description": "Honest empty state when the node has no foreign labels."
+  },
+  "flaggerTrustOverall": "overall trust {trust}",
+  "@flaggerTrustOverall": {
+    "description": "A flagger's overall trust score, distinct from their flagging standing.",
+    "placeholders": {
+      "trust": {
+        "type": "String"
+      }
+    }
+  },
+  "flaggerTrustFlagging": "flagging standing {trust}",
+  "@flaggerTrustFlagging": {
+    "description": "A flagger's trust score on the flag axis.",
+    "placeholders": {
+      "trust": {
+        "type": "String"
+      }
+    }
+  },
+  "flaggerActingImpact": "Acting on your view",
+  "@flaggerActingImpact": {
+    "description": "Impact marker for a flagger with at least one currently acting post flag."
+  },
+  "flaggerManage": "Manage",
+  "@flaggerManage": {
+    "description": "Compact notification-section action opening the flagging-influence roster."
+  },
+  "flaggerDetails": "Details",
+  "@flaggerDetails": {
+    "description": "Button opening one flagger's detail screen."
+  },
+  "flaggerDetailTitle": "Flagger details",
+  "@flaggerDetailTitle": {
+    "description": "App-bar title for one flagger's cast flags and influence controls."
+  },
+  "flaggerInfluenceEverywhere": "Flagging influence everywhere",
+  "@flaggerInfluenceEverywhere": {
+    "description": "Master switch controlling all of a flagger's influence."
+  },
+  "flaggerInfluenceTag": "Influence in #{tag}",
+  "@flaggerInfluenceTag": {
+    "description": "Switch controlling a flagger's influence in one known tag scope.",
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+  "flaggerNoScopedExclusions": "No tag-scoped exclusions.",
+  "@flaggerNoScopedExclusions": {
+    "description": "Shown when no existing tag-scoped exclusions can be controlled."
+  },
+  "flaggerTagScopes": "Tag scopes",
+  "@flaggerTagScopes": {
+    "description": "Expansion title for a flagger's tag-scoped influence controls."
+  },
+  "flaggerNoFlags": "This person''s flags are not held on this device.",
+  "@flaggerNoFlags": {
+    "description": "One-line empty state on the flagger detail and profile Moderation tab."
+  },
+  "flaggerActingIncomplete": "Some acting states could not be determined. This list may be incomplete.",
+  "@flaggerActingIncomplete": {
+    "description": "Honest note when the backend cannot resolve every acting flag state."
+  },
+  "flaggerExclusionFailed": "Flagging influence not updated: {error}",
+  "@flaggerExclusionFailed": {
+    "description": "Snack-bar error when an influence exclusion write fails.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "flaggerKindPost": "Post",
+  "@flaggerKindPost": {
+    "description": "Target kind label for a post flag."
+  },
+  "flaggerKindPerson": "Person",
+  "@flaggerKindPerson": {
+    "description": "Target kind label for a person flag."
+  },
+  "flaggerKindMedia": "Media",
+  "@flaggerKindMedia": {
+    "description": "Target kind label for a media flag."
+  },
+  "flaggerVoteAgree": "Your vote: agree",
+  "@flaggerVoteAgree": {
+    "description": "Viewer vote state agreeing with a flag."
+  },
+  "flaggerVoteDisagree": "Your vote: disagree",
+  "@flaggerVoteDisagree": {
+    "description": "Viewer vote state disagreeing with a flag."
+  },
+  "flaggerVoteNone": "Your vote: none",
+  "@flaggerVoteNone": {
+    "description": "Viewer vote state when no vote is held."
+  },
+  "flaggerEffectHide": "Hidden",
+  "@flaggerEffectHide": {
+    "description": "Effect chip for a flag that hides its target."
+  },
+  "flaggerEffectBlur": "Blurred",
+  "@flaggerEffectBlur": {
+    "description": "Effect chip for a flag that blurs its target."
+  },
+  "flaggerEffectDetach": "Detached from feeds",
+  "@flaggerEffectDetach": {
+    "description": "Effect chip for a flag that detaches its target from feeds."
+  },
+  "flaggerEffectBadge": "Badge only",
+  "@flaggerEffectBadge": {
+    "description": "Effect chip for a flag that renders a badge."
+  },
+  "flaggerEffectExcluded": "Excluded by your settings",
+  "@flaggerEffectExcluded": {
+    "description": "Effect chip for a flag whose labeler is excluded by the local gate."
+  },
+  "flaggerEffectInert": "No effect",
+  "@flaggerEffectInert": {
+    "description": "Effect chip for a held flag with no current effect."
+  },
+  "flaggerContributionWeight": "contribution {weight}",
+  "@flaggerContributionWeight": {
+    "description": "A flagger's numeric contribution to an acting effect.",
+    "placeholders": {
+      "weight": {
+        "type": "String"
+      }
+    }
+  },
+  "profileTabModeration": "Moderation",
+  "@profileTabModeration": {
+    "description": "Profile tab containing the viewed person's viewer-relative flagger detail."
+  },
   "notificationFlagsSection": "Flags",
   "@notificationFlagsSection": {
     "description": "Section heading in the notification center for received person flags."
@@ -2683,6 +2832,10 @@
   "personFlagYourVoteDisagree": "your vote: disagree",
   "@personFlagYourVoteDisagree": {
     "description": "Standing-state caption on a person-flag row the viewer currently disagrees with."
+  },
+  "personFlagInboxExcluded": "their influence is switched off",
+  "@personFlagInboxExcluded": {
+    "description": "Caption on a person-flag row whose flagger's moderation influence is currently excluded for this viewer (moderation-ux ticket 05); the flag still renders but a vote moves standing, not the acting set."
   },
   "personFlagAnchorMissing": "Re-ingest this flag before voting on it.",
   "@personFlagAnchorMissing": {

@@ -131,6 +131,11 @@ func (m *Moderation) handlePersonFlags(ctx context.Context, req PersonFlagsReque
 	if err != nil {
 		return PersonFlagsResponse{}, fmt.Errorf("moderation: rehydrate trust graph: %w", err)
 	}
+	// The gate (moderation-ux ticket 05): an excluded flagger's person
+	// label lands untrusted no matter the engine says — person labels
+	// carry no topical domain, so only the everywhere scope can gate
+	// them here.
+	excl := m.loadFlaggerExclusions(ctx)
 
 	out := PersonFlagsResponse{
 		Trusted:   []TrustedPersonLabel{},
@@ -151,8 +156,9 @@ func (m *Moderation) handlePersonFlags(ctx context.Context, req PersonFlagsReque
 		// The split's rule after ticket 05 retired flagThreshold: a
 		// person flag counts for this viewer exactly when their fused
 		// opinion carries belief mass (their testimony would move a
-		// read), which for the self is true by construction.
-		if l.LabelerPubkey == m.self || carriesBelief(engine, l.LabelerPubkey) {
+		// read), which for the self is true by construction — and an
+		// excluded flagger never does, the gate above the belief check.
+		if l.LabelerPubkey == m.self || (!excl.excluded(l.LabelerPubkey, "") && carriesBelief(engine, l.LabelerPubkey)) {
 			out.Trusted = append(out.Trusted, tl)
 		} else {
 			out.Untrusted = append(out.Untrusted, tl)

@@ -2,7 +2,7 @@
 
 Type: task
 
-Status: open
+Status: backend done (publication + ingest + version anchor removed, published field dropped, hyfsim mute invariant removed, tests revised); frontend verified: no published reads existed; stale mutes_provider doc comment rewritten local-only
 
 ## Owner decision (grilling 2026-11-17, verbatim)
 

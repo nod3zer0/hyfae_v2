@@ -46,14 +46,25 @@ type Host interface {
 	Follows() *social.FollowGraph
 }
 
-// Follow is the module.
+// Follow module.
 type Follow struct {
-	graph   *social.FollowGraph
-	follow  repository.FollowRepository
-	signer  identity.Signer
-	publish messaging.Publisher
-	self    string
-	now     func() time.Time
+graph *social.FollowGraph
+follow repository.FollowRepository
+// nodes backs the follow notification's metadata (the ingested
+// follower's name/avatar, the profile.updated precedent: the reader
+// never re-queries). Nil in a store-less engine; the notification
+// then carries the pubkey alone and the frontend's author cache
+// fills the rest.
+nodes repository.NodeRepository
+signer identity.Signer
+publish messaging.Publisher
+// notify emits the "you were followed" alert. The write side is the
+// host's persisting sink, the same one-place wiring every other
+// emitting module rides; nil (a test engine without a notifier)
+// skips the emission, never the ingest.
+notify module.Notifier
+self string
+now func() time.Time
 
 	// mu serializes the read-merge-commit sequence of add/remove (and
 	// the ingest reconcile): the FollowGraph is internally locked, but
@@ -162,9 +173,11 @@ func (f *Follow) Provision(ctx module.Context) error {
 	f.follow = nil
 	if ctx.Store != nil {
 		f.follow = ctx.Store.Follows()
+		f.nodes = ctx.Store.Nodes()
 	}
 	f.signer = ctx.Identity
 	f.publish = ctx.Publish
+	f.notify = ctx.Notify
 	f.self = ""
 	if ctx.Identity != nil {
 		f.self = ctx.Identity.Pubkey()
@@ -544,6 +557,19 @@ func (f *Follow) ingestEdition(ctx module.Context, evt *nostr.Event) error {
 	if stored != createdAt {
 		return nil
 	}
+	// The notification transition (the "we get no notification for
+	// being followed" fix): the graph still holds the OLD follow set
+	// here — the diff below has not run yet — so "was already
+	// following self" is readable right now. Notify only on the
+	// not-following → following edge: re-delivered editions of an
+	// existing follower, and a follower re-listing self alongside
+	// others, never re-alert. The graph seed at Provision reads the
+	// persisted table, so a restart's first edition of an old follower
+	// is already-known and stays quiet. Best-effort like every
+	// notifier call: an emission failure never fails the ingest.
+	if f.notify != nil && !contains(f.graph.Following(evt.PubKey), f.self) && contains(followed, f.self) {
+		f.notifyFollowed(ctx, evt.PubKey)
+	}
 	for _, pk := range f.graph.Following(evt.PubKey) {
 		if !contains(followed, pk) {
 			f.graph.Unfollow(evt.PubKey, pk)
@@ -553,6 +579,35 @@ func (f *Follow) ingestEdition(ctx module.Context, evt *nostr.Event) error {
 		f.graph.Follow(evt.PubKey, pk)
 	}
 	return nil
+}
+
+// notifyFollowed emits one follow.received alert: someone new declared
+// interest in this node. The payload carries the follower's stored
+// profile metadata when the nodes repo has it (the profile.updated
+// precedent — the notification row renders the face, not a bare
+// npub), and degrades to the bare pubkey when it doesn't.
+func (f *Follow) notifyFollowed(ctx context.Context, follower string) {
+	type followPayload struct {
+		Pubkey      string `json:"pubkey"`
+		Name        string `json:"name,omitempty"`
+		AvatarURL   string `json:"avatarUrl,omitempty"`
+		AvatarCID   string `json:"avatarCid,omitempty"`
+		AvatarSHA256 string `json:"avatarSha256,omitempty"`
+	}
+	payload := followPayload{Pubkey: follower}
+	if f.nodes != nil {
+		if node, err := f.nodes.Get(ctx, follower); err == nil {
+			payload.Name = node.Name
+			payload.AvatarURL = node.AvatarURL
+			payload.AvatarCID = node.AvatarCID
+			payload.AvatarSHA256 = node.AvatarSHA256
+		}
+	}
+	_ = f.notify.Notify(ctx, module.Notification{
+		Type:    "follow.received",
+		For:     f.self,
+		Payload: payload,
+	})
 }
 
 // normalizePubkey accepts the two spellings a user can paste — hex or

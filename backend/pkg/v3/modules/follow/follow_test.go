@@ -516,3 +516,41 @@ func TestFollow_AddReturnsBeforeSlowListener(t *testing.T) {
 	assert.Equal(t, []string{bobPK}, listed.Pubkeys)
 	close(release)
 }
+
+// TestFollow_NewFollowerNotifies pins the follow.received alert: the
+// not-following → following edge notifies exactly once, a follower
+// re-publishing their list (re-listing self among others) never
+// re-alerts, and the payload names the follower.
+func TestFollow_NewFollowerNotifies(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	notifier := &module.MemoryNotifier{}
+	alice := newUser(t, net, engine.WithNotifier(notifier))
+	bob := newUser(t, net)
+	carol := newUser(t, net)
+
+	alicePK := alice.id.Signer.Pubkey()
+
+	bob.add(t, alicePK)
+	require.Eventually(t, func() bool {
+		for _, n := range notifier.All() {
+			if n.Type == "follow.received" {
+				return true
+			}
+		}
+		return false
+	}, 2*time.Second, 5*time.Millisecond, "a new follower must alert")
+	require.Equal(t, alicePK, notifier.All()[0].For)
+
+	// The same follower re-publishes their list (adding carol does not
+	// drop alice): the edge is not new, no second alert may appear.
+	bob.add(t, carol.id.Signer.Pubkey())
+	require.Never(t, func() bool {
+		count := 0
+		for _, n := range notifier.All() {
+			if n.Type == "follow.received" {
+				count++
+			}
+		}
+		return count > 1
+	}, 300*time.Millisecond, 50*time.Millisecond, "a known follower's new edition must not re-alert")
+}

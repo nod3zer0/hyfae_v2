@@ -808,7 +808,10 @@ CREATE TABLE IF NOT EXISTS blocked_tags (
 -- two gates run side by side in the notes Save path. No purge rows,
 -- no tombstones: a mute is a person verdict, not a topic verdict (no
 -- rescue-dialog flow applies), and it is deliberately forward-looking
--- only - held notes stay stored, feeds exclude by join.
+-- only - held notes stay stored, feeds exclude by join. Moderation-ux
+-- ticket 08 removed the kind:10000 wire mirror and its version anchor
+-- (the owner's "we should not publish mutes"): the table is the whole
+-- truth, and a restored device starts unmuted.
 CREATE TABLE IF NOT EXISTS blocked_people (
     pubkey     TEXT PRIMARY KEY,
     blocked_at INTEGER NOT NULL DEFAULT (unixepoch())
@@ -819,7 +822,7 @@ CREATE TABLE IF NOT EXISTS blocked_people (
 -- excluded labeler's labels contribute zero evidence in every weighing
 -- path (post tallies and their feed effects, the person-label trusted
 -- split, the media-label trusted split); nothing else about the person
--- changes — their posts still rank, their own content is untouched,
+-- changes - their posts still rank, their own content is untouched,
 -- their labels still render, they just stop acting. tag '' is the
 -- everywhere scope; any other value is one topical domain, the same
 -- string the flag:tag/<tag> judgment axis keys on (the moderated
@@ -831,19 +834,6 @@ CREATE TABLE IF NOT EXISTS flagger_exclusions (
     tag            TEXT NOT NULL,
     excluded_at    INTEGER NOT NULL DEFAULT (unixepoch()),
     PRIMARY KEY (labeler_pubkey, tag)
-);
-
--- The mute list's version anchor, the follow_lists reasoning
--- verbatim: kind:10000 is replaceable, so every edition carries the
--- complete set and lands as a wholesale replacement guarded by
--- updated_at -- the exact condition a relay re-seed or this device's
--- own async publish echo needs checked before it may replace the
--- local set (the module commits, then publishes off the request
--- path; a delayed older edition rolling the newer commit back is the
--- echo race follow.go's ingest refuses outright for self editions).
-CREATE TABLE IF NOT EXISTS mute_list_versions (
-    owner      TEXT NOT NULL PRIMARY KEY,
-    updated_at INTEGER NOT NULL
 );
 
 -- Tombstones for notes the gate rejected (wayfinder ticket 03): the

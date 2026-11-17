@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../../modules/notifications/notification_center_screen.dart';
+import '../../modules/settings/flagger_roster_screen.dart';
 import '../../modules/settings/network_diagnostics_screen.dart';
 import '../../modules/settings/relay_map_screen.dart';
 import '../../modules/settings/settings_screen.dart';
@@ -109,6 +110,15 @@ class MenuSheet extends ConsumerWidget {
                     label: l10n.accountTitle,
                     onTap: () =>
                         _push(context, const AccountScreen(), name: 'account'),
+                  ),
+                  _MenuTile(
+                    icon: Icons.manage_accounts_outlined,
+                    label: l10n.flaggerRosterTitle,
+                    onTap: () => _push(
+                      context,
+                      const FlaggerRosterScreen(),
+                      name: 'flagger-roster',
+                    ),
                   ),
                   _MenuTile(
                     icon: Icons.timeline_outlined,

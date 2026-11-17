@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:frontend/modules/profile/mutes_provider.dart';
 import 'package:frontend/shared/providers/person_flag_inbox_provider.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 
@@ -89,4 +88,50 @@ void main() {
       expect(votes.single.payload['agree'], isTrue);
     },
   );
+
+  // The gate's read side (moderation-ux ticket 05): a flagger whose
+  // influence is switched off still renders their flag in the inbox — a
+  // decision surface, not an archive — and the row says so; the caption
+  // is absent when the switch is on.
+  testWidgets('excluded flagger row states the switched-off fact', (
+    WidgetTester tester,
+  ) async {
+    final responses = <String, Map<String, Object?>>{
+      'moderation.mutes': <String, Object?>{'pubkeys': <String>[]},
+      'moderation.personFlagInbox': <String, Object?>{
+        'items': <Object?>[
+          <String, Object?>{
+            'label': <String, Object?>{
+              'subjectPubkey': 'c',
+              'labelerPubkey': 'b',
+              'namespace': 'ugc',
+              'value': 'harassment',
+              'reason': 'behavior',
+              'createdAt': 100,
+              'eventId': 'label-event-1',
+            },
+            'flaggerTrust': 0.8,
+            'blocked': false,
+            'excluded': true,
+          },
+        ],
+      },
+    };
+    await pumpLocalizedApp(
+      tester,
+      Consumer(
+        builder: (context, ref, _) {
+          final state = ref.watch(personFlagInboxProvider);
+          if (state.items.isEmpty) {
+            return const Text('empty inbox');
+          }
+          final item = state.items.first;
+          return Text('excluded=${item.excluded}');
+        },
+      ),
+      responses: responses,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('excluded=true'), findsOneWidget);
+  });
 }

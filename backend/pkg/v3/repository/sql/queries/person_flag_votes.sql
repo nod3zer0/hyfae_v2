@@ -19,3 +19,12 @@ SELECT label_event_id, labeler_pubkey, namespace, value, voter_pubkey, agree, cr
 FROM person_flag_votes
 WHERE label_event_id = ? AND labeler_pubkey = ? AND namespace = ? AND value = ?
 ORDER BY created_at ASC;
+
+-- This viewer's current verdicts on every held person flag by one
+-- labeler (moderation-ux ticket 06) - the person half of the detail
+-- view's own-vote column.
+-- name: ListOwnPersonFlagVotesByLabeler :many
+SELECT label_event_id, labeler_pubkey, namespace, value, voter_pubkey, agree, created_at
+FROM person_flag_votes
+WHERE voter_pubkey = ? AND labeler_pubkey = ?
+ORDER BY created_at ASC;

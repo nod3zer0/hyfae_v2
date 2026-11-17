@@ -9,16 +9,15 @@ import '../../src/core/contracts/backend_endpoints.dart';
 
 /// The muted set (block-and-report ticket 01): who the local user has
 /// hidden, read through the moderation module's mutes op. A mute is
-/// this device's reading choice — local-authoritative, mirrored to
-/// the wire as a kind:10000 backup, never a message to the muted
-/// person — so this provider is the UI's one source of truth for
-/// "is this author muted" (the follow button's own isFollowing
-/// counterpart).
+/// this device's reading choice — local-authoritative, never published
+/// and never a message to the muted person — so this provider is the
+/// UI's one source of truth for "is this author muted" (the follow
+/// button's own isFollowing counterpart).
 ///
 /// Same Notifier shape as followsProvider (optimistic add/remove,
 /// reconcile with the authoritative list, ActionFailureNotifier row
 /// on a failed op): the backend's local write is authoritative and
-/// lands in milliseconds, the wire publish behind it is best-effort.
+/// lands in milliseconds.
 final mutesProvider =
     NotifierProvider<MutesController, AsyncValue<List<String>>>(
       MutesController.new,

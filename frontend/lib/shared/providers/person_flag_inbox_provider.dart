@@ -19,6 +19,7 @@ class PersonFlagInboxItem {
     required this.eventId,
     required this.flaggerTrust,
     required this.blocked,
+    this.excluded = false,
     this.viewerVote,
   });
 
@@ -35,6 +36,7 @@ class PersonFlagInboxItem {
       eventId: label['eventId']?.toString() ?? '',
       flaggerTrust: (row['flaggerTrust'] as num?)?.toDouble() ?? 0.0,
       blocked: row['blocked'] == true,
+      excluded: row['excluded'] == true,
       viewerVote: vote is bool ? vote : null,
     );
   }
@@ -48,6 +50,12 @@ class PersonFlagInboxItem {
   final String eventId;
   final double flaggerTrust;
   final bool blocked;
+
+  /// True when the flagger's moderation influence is switched off for
+  /// this viewer (moderation-ux ticket 05): the flag still renders — a
+  /// decision surface, not an archive — and a vote on it moves the
+  /// flagger's standing, never this viewer's acting set.
+  final bool excluded;
 
   /// Null means no vote held by this viewer; it is never neutral.
   final bool? viewerVote;

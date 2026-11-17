@@ -498,6 +498,38 @@ _None._
 | `label` | `repository.PersonLabel` |
 | `published` | `bool` |
 
+### moderation.flaggerDetail
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `labeler` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `labelerPubkey` | `string` |
+| `overallTrust` | `float64` |
+| `flagTrust` | `float64` |
+| `excludedTags` | `[]string` |
+| `flags` | `[]moderation.FlaggerDetailFlag` |
+| `actingIncomplete` | `bool` |
+
+### moderation.flaggerRoster
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `items` | `[]moderation.FlaggerRosterItem` |
+| `actingIncomplete` | `bool` |
+
 ### moderation.friendFlags
 
 **Request**
@@ -594,7 +626,6 @@ _None._
 | Field | Type |
 |---|---|
 | `pubkeys` | `[]string` |
-| `published` | `bool` |
 
 ### moderation.mutes
 
@@ -683,6 +714,22 @@ _None._
 |---|---|
 | `enabled` | `bool` |
 
+### moderation.setFlaggerExclusion
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `labeler` | `string` |
+| `tag` | `string` |
+| `excluded` | `bool` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `tags` | `[]string` |
+
 ### moderation.tagPost
 
 **Request**
@@ -713,7 +760,6 @@ _None._
 | Field | Type |
 |---|---|
 | `pubkeys` | `[]string` |
-| `published` | `bool` |
 
 ### moderation.vote
 

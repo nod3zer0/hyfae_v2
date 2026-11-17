@@ -38,6 +38,9 @@ func (m *Moderation) MediaTagEffects(ctx context.Context, notes []network.Note) 
 		return spam, detached
 	}
 	graph := m.followGraph(ctx)
+	// The gate rides every weighting read (moderation-ux ticket 05):
+	// loaded once for this pass, passed to each contribution call.
+	excl := m.loadFlaggerExclusions(ctx)
 	byHash := mediaLabelsByHash(rows)
 	for _, note := range notes {
 		postTag := ""
@@ -45,7 +48,7 @@ func (m *Moderation) MediaTagEffects(ctx context.Context, notes []network.Note) 
 			postTag = note.Tags[0]
 		}
 		for _, hash := range byPost[note.ID] {
-			for key, row := range m.tallyMediaLabelsWith(engine, graph, byHash[hash], postTag) {
+			for key, row := range m.tallyMediaLabelsWith(excl, engine, graph, byHash[hash], postTag) {
 				if !appliesTally(row) {
 					continue
 				}
@@ -109,6 +112,8 @@ func (m *Moderation) handleMediaTagSuggestions(ctx context.Context, req MediaTag
 		return out, fmt.Errorf("moderation: rehydrate trust graph: %w", err)
 	}
 	graph := m.followGraph(ctx)
+	// The gate rides every weighting read (moderation-ux ticket 05).
+	excl := m.loadFlaggerExclusions(ctx)
 	byHash := mediaLabelsByHash(rows)
 	postTag := ""
 	if len(note.Tags) > 0 {
@@ -116,7 +121,7 @@ func (m *Moderation) handleMediaTagSuggestions(ctx context.Context, req MediaTag
 	}
 	strongest := map[string]MediaTagSuggestion{}
 	for _, hash := range byPost[note.ID] {
-		for key, row := range m.tallyMediaLabelsWith(engine, graph, byHash[hash], postTag) {
+		for key, row := range m.tallyMediaLabelsWith(excl, engine, graph, byHash[hash], postTag) {
 			if key[0] != NamespaceAnnotation || !strings.HasPrefix(key[1], suggestTagPrefix) || !appliesTally(row) {
 				continue
 			}
@@ -180,7 +185,9 @@ func mediaLabelsByHash(rows []repository.MediaLabel) map[string][]repository.Med
 // Media has no author-self-label exemption: author is empty by design, while
 // the viewer's own label still contributes full evidence. postTag supplies the
 // same per-domain trust blend the carrying post's own labels would receive.
-func (m *Moderation) tallyMediaLabelsWith(engine *wot.WoTEngine, graph map[string]int, rows []repository.MediaLabel, postTag string) map[[2]string]*tallyRow {
+// The exclusion set rides with the engine (moderation-ux ticket 05): loaded
+// once per read by the caller, checked per label inside labelContribution.
+func (m *Moderation) tallyMediaLabelsWith(excl flaggerExclusions, engine *wot.WoTEngine, graph map[string]int, rows []repository.MediaLabel, postTag string) map[[2]string]*tallyRow {
 	tallies := map[[2]string]*tallyRow{}
 	for _, media := range rows {
 		label := repository.PostLabel{
@@ -191,7 +198,7 @@ func (m *Moderation) tallyMediaLabelsWith(engine *wot.WoTEngine, graph map[strin
 			Reason:        media.Reason,
 			CreatedAt:     media.CreatedAt,
 		}
-		contribution, _ := m.labelContribution(engine, graph, label, "", postTag)
+		contribution, _ := m.labelContribution(excl, engine, graph, label, "", postTag)
 		key := [2]string{media.Namespace, media.Value}
 		row := tallies[key]
 		if row == nil {

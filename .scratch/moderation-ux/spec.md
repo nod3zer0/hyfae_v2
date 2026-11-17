@@ -22,6 +22,10 @@ Owner notes, verbatim:
 - [02-flag-vocabulary-cleanup.md](issues/02-flag-vocabulary-cleanup.md)
 - [03-person-flag-inbox.md](issues/03-person-flag-inbox.md)
 - [04-interactive-evidence-selection.md](issues/04-interactive-evidence-selection.md)
+- [05-flagger-influence-gate.md](issues/05-flagger-influence-gate.md)
+- [06-flagger-roster-and-details.md](issues/06-flagger-roster-and-details.md)
+- [07-profile-moderation-tab.md](issues/07-profile-moderation-tab.md)
+- [08-local-only-mutes.md](issues/08-local-only-mutes.md)
 
 The backend already carries the semantics these UIs need: the
 open value vocabulary (any `cw-<category>` blurs at the applied tier,

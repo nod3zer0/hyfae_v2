@@ -973,6 +973,131 @@ func (r *sqlNoteRepo) ListFlagVotes(ctx context.Context, postID, labeler, namesp
 	return out, nil
 }
 
+// ─── by-flagger label reads (moderation-ux ticket 06) ────────────────────────
+
+// ListAllPostLabels returns the roster's whole-corpus read: every held
+// post label, newest first, grouped by labeler in the module.
+func (r *sqlNoteRepo) ListAllPostLabels(ctx context.Context) ([]repository.PostLabel, error) {
+	rows, err := r.q.ListAllPostLabels(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return postLabelsFromRows(rows), nil
+}
+
+// ListPostLabelsByLabeler returns one flagger's held post labels, newest
+// first — the flagger detail view's post half.
+func (r *sqlNoteRepo) ListPostLabelsByLabeler(ctx context.Context, labelerPubkey string) ([]repository.PostLabel, error) {
+	rows, err := r.q.ListPostLabelsByLabeler(ctx, labelerPubkey)
+	if err != nil {
+		return nil, err
+	}
+	return postLabelsFromRows(rows), nil
+}
+
+// ListPersonLabelsByLabeler returns one flagger's held person labels,
+// newest first — the detail view's person half.
+func (r *sqlNoteRepo) ListPersonLabelsByLabeler(ctx context.Context, labelerPubkey string) ([]repository.PersonLabel, error) {
+	rows, err := r.q.ListPersonLabelsByLabeler(ctx, labelerPubkey)
+	if err != nil {
+		return nil, err
+	}
+	return personLabelsFromRows(rows), nil
+}
+
+// ListMediaLabelsByLabeler returns one flagger's held media labels,
+// newest first — the detail view's media half.
+func (r *sqlNoteRepo) ListMediaLabelsByLabeler(ctx context.Context, labelerPubkey string) ([]repository.MediaLabel, error) {
+	rows, err := r.q.ListMediaLabelsByLabeler(ctx, labelerPubkey)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]repository.MediaLabel, len(rows))
+	for i, row := range rows {
+		out[i] = repository.MediaLabel{
+			SHA256:        row.Sha256,
+			LabelerPubkey: row.LabelerPubkey,
+			Namespace:     row.Namespace,
+			Value:         row.Value,
+			Reason:        row.Reason,
+			CreatedAt:     row.CreatedAt,
+		}
+	}
+	return out, nil
+}
+
+// ListAllMediaLabels returns the roster's whole-corpus media read:
+// every held media label, newest first, grouped by labeler in the module.
+func (r *sqlNoteRepo) ListAllMediaLabels(ctx context.Context) ([]repository.MediaLabel, error) {
+	rows, err := r.q.ListAllMediaLabels(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]repository.MediaLabel, len(rows))
+	for i, row := range rows {
+		out[i] = repository.MediaLabel{
+			SHA256:        row.Sha256,
+			LabelerPubkey: row.LabelerPubkey,
+			Namespace:     row.Namespace,
+			Value:         row.Value,
+			Reason:        row.Reason,
+			CreatedAt:     row.CreatedAt,
+		}
+	}
+	return out, nil
+}
+
+// ListOwnFlagVotesByLabeler returns this viewer's current verdicts on
+// every held post flag by one labeler — the detail view's own-vote
+// column, one query instead of one per flag.
+func (r *sqlNoteRepo) ListOwnFlagVotesByLabeler(ctx context.Context, voterPubkey, labelerPubkey string) ([]repository.FlagVote, error) {
+	rows, err := r.q.ListOwnFlagVotesByLabeler(ctx, db.ListOwnFlagVotesByLabelerParams{
+		VoterPubkey:   voterPubkey,
+		LabelerPubkey: labelerPubkey,
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]repository.FlagVote, len(rows))
+	for i, row := range rows {
+		out[i] = repository.FlagVote{
+			PostID:        row.PostID,
+			LabelerPubkey: row.LabelerPubkey,
+			Namespace:     row.Namespace,
+			Value:         row.Value,
+			VoterPubkey:   row.VoterPubkey,
+			Agree:         row.Agree != 0,
+			CreatedAt:     row.CreatedAt,
+		}
+	}
+	return out, nil
+}
+
+// ListOwnPersonFlagVotesByLabeler is ListOwnFlagVotesByLabeler's
+// person-targeted sibling, anchored on the original label event id.
+func (r *sqlNoteRepo) ListOwnPersonFlagVotesByLabeler(ctx context.Context, voterPubkey, labelerPubkey string) ([]repository.PersonFlagVote, error) {
+	rows, err := r.q.ListOwnPersonFlagVotesByLabeler(ctx, db.ListOwnPersonFlagVotesByLabelerParams{
+		VoterPubkey:   voterPubkey,
+		LabelerPubkey: labelerPubkey,
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]repository.PersonFlagVote, len(rows))
+	for i, row := range rows {
+		out[i] = repository.PersonFlagVote{
+			LabelEventID:  row.LabelEventID,
+			LabelerPubkey: row.LabelerPubkey,
+			Namespace:     row.Namespace,
+			Value:         row.Value,
+			VoterPubkey:   row.VoterPubkey,
+			Agree:         row.Agree != 0,
+			CreatedAt:     row.CreatedAt,
+		}
+	}
+	return out, nil
+}
+
 // ─── mentions (shelf-mentions) ────────────────────────────────────────────────
 
 // ListMentionsOf returns the mentioning side as fully-loaded notes (tags

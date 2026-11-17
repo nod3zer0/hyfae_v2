@@ -9,6 +9,52 @@ import (
 	"context"
 )
 
+const listOwnPersonFlagVotesByLabeler = `-- name: ListOwnPersonFlagVotesByLabeler :many
+SELECT label_event_id, labeler_pubkey, namespace, value, voter_pubkey, agree, created_at
+FROM person_flag_votes
+WHERE voter_pubkey = ? AND labeler_pubkey = ?
+ORDER BY created_at ASC
+`
+
+type ListOwnPersonFlagVotesByLabelerParams struct {
+	VoterPubkey   string
+	LabelerPubkey string
+}
+
+// This viewer's current verdicts on every held person flag by one
+// labeler (moderation-ux ticket 06) - the person half of the detail
+// view's own-vote column.
+func (q *Queries) ListOwnPersonFlagVotesByLabeler(ctx context.Context, arg ListOwnPersonFlagVotesByLabelerParams) ([]PersonFlagVote, error) {
+	rows, err := q.db.QueryContext(ctx, listOwnPersonFlagVotesByLabeler, arg.VoterPubkey, arg.LabelerPubkey)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PersonFlagVote{}
+	for rows.Next() {
+		var i PersonFlagVote
+		if err := rows.Scan(
+			&i.LabelEventID,
+			&i.LabelerPubkey,
+			&i.Namespace,
+			&i.Value,
+			&i.VoterPubkey,
+			&i.Agree,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPersonFlagVotesForFlag = `-- name: ListPersonFlagVotesForFlag :many
 SELECT label_event_id, labeler_pubkey, namespace, value, voter_pubkey, agree, created_at
 FROM person_flag_votes

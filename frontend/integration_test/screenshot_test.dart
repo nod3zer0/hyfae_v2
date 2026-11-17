@@ -33,6 +33,8 @@ import 'package:frontend/modules/profile/profile_editor_screen.dart';
 import 'package:frontend/modules/profile/profile_screen.dart';
 import 'package:frontend/modules/settings/diagnostics_screen.dart';
 import 'package:frontend/modules/settings/cached_media_screen.dart';
+import 'package:frontend/modules/settings/flagger_detail_screen.dart';
+import 'package:frontend/modules/settings/flagger_roster_screen.dart';
 import 'package:frontend/modules/twitter/widgets/quoted_post_block.dart';
 import 'package:frontend/modules/settings/network_diagnostics_screen.dart';
 import 'package:frontend/modules/settings/relay_map_screen.dart';
@@ -2840,5 +2842,174 @@ void main() {
     await _settle(tester);
     await _capture(tester, 'error_surface');
     await DiagnosticsStore.instance.reset();
+  });
+
+  // The flagger management surfaces (moderation-ux tickets 05/06).
+  // The roster feeds three flaggers with distinct profiles (onSend
+  // rewrites profile.get per request pubkey, so the rows do not all
+  // read as one person) and all three influence shapes: an active
+  // flagger, a per-tag excluded one, and a fully switched-off one.
+  testWidgets('flagger roster: impact rows, switches, tag scopes', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final String active = 'aa' * 32;
+    final String scoped = 'bb' * 32;
+    final String muted = 'cc' * 32;
+    final Map<String, Map<String, Object?>> responses =
+        <String, Map<String, Object?>>{
+      'moderation.flaggerRoster': <String, Object?>{
+        'items': <Object?>[
+          <String, Object?>{
+            'labelerPubkey': active,
+            'overallTrust': 0.86,
+            'flagTrust': 0.71,
+            'postFlags': <String, Object?>{'held': 5, 'trusted': 4},
+            'personFlags': <String, Object?>{'held': 2, 'trusted': 1},
+            'mediaFlags': <String, Object?>{'held': 1, 'trusted': 1},
+            'actingPostFlags': 3,
+            'excludedTags': <String>[],
+          },
+          <String, Object?>{
+            'labelerPubkey': scoped,
+            'overallTrust': 0.64,
+            'flagTrust': 0.42,
+            'postFlags': <String, Object?>{'held': 3, 'trusted': 2},
+            'personFlags': <String, Object?>{'held': 0, 'trusted': 0},
+            'mediaFlags': <String, Object?>{'held': 0, 'trusted': 0},
+            'actingPostFlags': 1,
+            'excludedTags': <String>['mycology'],
+          },
+          <String, Object?>{
+            'labelerPubkey': muted,
+            'overallTrust': 0.51,
+            'flagTrust': 0.09,
+            'postFlags': <String, Object?>{'held': 2, 'trusted': 0},
+            'personFlags': <String, Object?>{'held': 1, 'trusted': 0},
+            'mediaFlags': <String, Object?>{'held': 0, 'trusted': 0},
+            'actingPostFlags': 0,
+            'excludedTags': <String>[''],
+          },
+        ],
+        'actingIncomplete': false,
+      },
+      'moderation.mutes': <String, Object?>{'pubkeys': <String>[]},
+    };
+    await pumpLocalizedApp(
+      tester,
+      const FlaggerRosterScreen(),
+      appTheme: true,
+      outerWrap: (Widget app) => RepaintBoundary(key: _shotRootKey, child: app),
+      responses: responses,
+      onSend: (EngineRequest request) {
+        if (request.module == 'profile' && request.operation == 'get') {
+          final String pubkey =
+              request.payload['pubkey']?.toString() ?? '';
+          final String name;
+          if (pubkey == active) {
+            name = 'Dana Viharay';
+          } else if (pubkey == scoped) {
+            name = 'Ivo Mareš';
+          } else {
+            name = 'Petra Konečná';
+          }
+          responses['profile.get'] = <String, Object?>{
+            'success': true,
+            'name': name,
+          };
+        }
+      },
+    );
+    await _settle(tester);
+    await _capture(tester, 'flagger_roster');
+  });
+
+  // The detail view: every effect kind the backend annotates — an
+  // acting hide, an acting blur, an applied badge, an inert trusted
+  // flag, an excluded row, and the viewer's own vote record — for the
+  // flagger whose per-tag switch is half-closed.
+  testWidgets('flagger detail: per-flag effects and votes', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final String scoped = 'bb' * 32;
+    await pumpLocalizedApp(
+      tester,
+      FlaggerDetailScreen(labeler: scoped),
+      appTheme: true,
+      outerWrap: (Widget app) => RepaintBoundary(key: _shotRootKey, child: app),
+      responses: <String, Map<String, Object?>>{
+        'moderation.flaggerDetail': <String, Object?>{
+          'labelerPubkey': scoped,
+          'overallTrust': 0.64,
+          'flagTrust': 0.42,
+          'excludedTags': <String>['mycology'],
+          'flags': <Object?>[
+            <String, Object?>{
+              'kind': 'post',
+              'targetId': 'post-1',
+              'namespace': 'ugc',
+              'value': 'spam',
+              'reason': 'unsolicited shop links in every reply',
+              'createdAt': 1765300000,
+              'viewerVote': true,
+              'acting': true,
+              'effect': 'hide',
+              'weight': 0.72,
+            },
+            <String, Object?>{
+              'kind': 'post',
+              'targetId': 'post-2',
+              'namespace': 'ugc',
+              'value': 'cw-gore',
+              'reason': 'unmarked surgical photos',
+              'createdAt': 1765200000,
+              'acting': true,
+              'effect': 'blur',
+              'weight': 0.55,
+            },
+            <String, Object?>{
+              'kind': 'person',
+              'targetId': 'dd' * 32,
+              'namespace': 'ugc',
+              'value': 'harassment',
+              'reason': 'dm pile-on after a disagreement',
+              'createdAt': 1765100000,
+              'viewerVote': false,
+              'acting': true,
+              'effect': 'badge',
+              'weight': 0.0,
+            },
+            <String, Object?>{
+              'kind': 'media',
+              'targetId': 'ee' * 32,
+              'namespace': 'ugc',
+              'value': 'nsfw',
+              'reason': '',
+              'createdAt': 1765000000,
+              'acting': false,
+              'effect': '',
+              'weight': 0.0,
+            },
+            <String, Object?>{
+              'kind': 'post',
+              'targetId': 'post-3',
+              'namespace': 'ugc',
+              'value': 'spam',
+              'reason': 'same shop, different thread',
+              'createdAt': 1764900000,
+              'acting': false,
+              'effect': 'excluded',
+              'weight': 0.0,
+            },
+          ],
+          'actingIncomplete': false,
+        },
+        'moderation.mutes': <String, Object?>{'pubkeys': <String>[]},
+        'profile.get': <String, Object?>{'success': true, 'name': 'Ivo Mareš'},
+      },
+    );
+    await _settle(tester);
+    await _capture(tester, 'flagger_detail');
   });
 }

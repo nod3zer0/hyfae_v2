@@ -2,7 +2,7 @@
 
 Type: task
 
-Status: open
+Status: done (profile screen Moderation tab embedding the shared detail body, viewer-only, tested)
 
 ## Settled (owner, grilling round 2)
 

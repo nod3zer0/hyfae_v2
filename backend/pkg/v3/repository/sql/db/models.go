@@ -119,11 +119,6 @@ type MediaLabel struct {
 	CreatedAt     int64
 }
 
-type MuteListVersion struct {
-	Owner     string
-	UpdatedAt int64
-}
-
 type Node struct {
 	Pubkey       string
 	Description  string

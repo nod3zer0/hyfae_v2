@@ -1,15 +1,14 @@
-// The person-mute tests (block-and-report ticket 01): op contract,
-// wire shape, the repository gates (notes Save, DM Save, feed
-// exclusion), ingest round-trip, and the local-first contract under
-// a failed publish.
+// The person-mute tests (block-and-report ticket 01, revised by
+// moderation-ux ticket 08): op contract, the repository gates (notes
+// Save, DM Save, feed exclusion), and the local-only rule — nothing is
+// ever published about a mute, so a restored device starts unmuted and
+// the wire never names a muted person.
 package moderation_test
 
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"testing"
-	"time"
 
 	"github.com/nbd-wtf/go-nostr"
 
@@ -23,24 +22,6 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/post"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
 )
-
-// waitMuteEditions polls (the edition publish is off the request
-// path, follow's enqueue-not-send pattern) until the network has
-// captured at least n kind:10000 editions or a short deadline passes.
-func waitMuteEditions(t *testing.T, net *enginetest.RecordingNet, n int) []nostr.Event {
-	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
-	for {
-		events := net.OfKind(moderation.KindMuteList)
-		if len(events) >= n {
-			return events
-		}
-		if time.Now().After(deadline) {
-			return events
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-}
 
 // eventFromRaw unmarshals a created note's Raw bytes back into the
 // signed event, the exact bytes a relay would push and the
@@ -149,48 +130,23 @@ func TestModeration_MuteOpContract(t *testing.T) {
 	}
 }
 
-// TestModeration_MutePublishesKind10000CompleteSet pins the wire
-// half: a mute publishes one signed kind:10000 replaceable-list
-// edition carrying the COMPLETE set as p tags — a second mute
-// republishes two tags, not a delta event.
-func TestModeration_MutePublishesKind10000CompleteSet(t *testing.T) {
+// TestModeration_MutePublishesNothing pins ticket 08's reversal: the
+// mute verdict lives in the local table and NOWHERE else — no
+// kind:10000 edition, nothing for a relay or a third party to read.
+// (The original design published a complete-set backup edition; the
+// owner took it local, the same locality the flagger exclusions took.)
+func TestModeration_MutePublishesNothing(t *testing.T) {
 	net := enginetest.NewRecordingNet()
 	alice := newMuteUser(t, net)
 	bob := newMuteUser(t, net)
 	carol := newMuteUser(t, net)
 
 	alice.mute(t, bob.pubkey())
-	events := waitMuteEditions(t, net, 1)
-	if len(events) != 1 {
-		t.Fatalf("kind:10000 events after first mute = %d, want 1", len(events))
-	}
-	evt := events[0]
-	if evt.PubKey != alice.pubkey() {
-		t.Fatalf("edition published by %s, want the muter", evt.PubKey)
-	}
-	if got := evt.Tags.GetFirst([]string{"p"}); got == nil || (*got)[1] != bob.pubkey() {
-		t.Fatalf("p tag = %v, want bob", got)
-	}
-
 	alice.mute(t, carol.pubkey())
-	events = waitMuteEditions(t, net, 2)
-	if len(events) != 2 {
-		t.Fatalf("kind:10000 events after second mute = %d, want 2 (complete-set editions)", len(events))
-	}
-	last := events[1]
-	ps := last.Tags.GetAll([]string{"p"})
-	if len(ps) != 2 {
-		t.Fatalf("second edition carries %d p tags, want 2 (complete set)", len(ps))
-	}
-
-	// The unmute republishes the shrunken set as its own edition.
 	alice.unmute(t, bob.pubkey())
-	events = waitMuteEditions(t, net, 3)
-	if len(events) != 3 {
-		t.Fatalf("kind:10000 events after unmute = %d, want 3", len(events))
-	}
-	if ps := events[2].Tags.GetAll([]string{"p"}); len(ps) != 1 || ps[0][1] != carol.pubkey() {
-		t.Fatalf("post-unmute edition p tags = %v, want only carol", ps)
+
+	if events := net.OfKind(nostr.KindMuteList); len(events) != 0 {
+		t.Fatalf("kind:10000 events on the wire = %d, want 0 (mutes are local-only)", len(events))
 	}
 }
 
@@ -297,225 +253,6 @@ func TestModeration_MuteGatesDMs(t *testing.T) {
 	alice.handle(t, "dm", "history", dm.HistoryRequest{PeerPubkey: bob.pubkey()}, &hist)
 	if len(hist.Messages) != 2 {
 		t.Fatalf("post-unmute history = %d messages, want 2", len(hist.Messages))
-	}
-}
-
-// TestModeration_OwnMuteListIngestReplacesTheSet pins the restore
-// half: this device's OWN kind:10000 edition, arriving by relay
-// re-seed, replaces the local set wholesale — and no one else's
-// mute list is honored (their verdicts are not this device's), nor
-// is an edition that names the local user themselves.
-func TestModeration_OwnMuteListIngestReplacesTheSet(t *testing.T) {
-	net := &enginetest.FakeNetwork{}
-	alice := newMuteUser(t, net)
-	bob := newMuteUser(t, net)
-	carol := newMuteUser(t, net)
-
-	// A pre-existing local mute, seeded at the repository line (NOT
-	// via the mute op: the op's wire edition is published on its own
-	// goroutine and would land mid-test as a second ingest, racing the
-	// hand-delivered edition below — the same echo the replace must
-	// beat in real life, but not what this test is pinning).
-	if err := alice.store.Mutes().Mute(context.Background(), bob.pubkey()); err != nil {
-		t.Fatalf("seed mute: %v", err)
-	}
-	if got := alice.mutes(t); len(got) != 1 {
-		t.Fatalf("seed mutes = %v, want [bob]", got)
-	}
-
-	// Hand-build alice's own replacement edition naming carol (and,
-	// adversarially, alice herself — the ingest must strip self): the
-	// raw signed event is exactly what a relay re-seed would deliver.
-	// CreatedAt is stamped explicitly: the replace's ReplaceAll
-	// version is the edition's created_at, and an unstamped event
-	// (0) would only win by luck of the empty anchor.
-	replace := nostr.Event{PubKey: alice.pubkey(), Kind: moderation.KindMuteList, CreatedAt: nostr.Now()}
-	replace.Tags = append(replace.Tags,
-		nostr.Tag{"p", carol.pubkey()},
-		nostr.Tag{"p", alice.pubkey()},
-	)
-	if err := alice.id.Signer.Sign(&replace); err != nil {
-		t.Fatalf("sign replacement edition: %v", err)
-	}
-	alice.engine.DeliverEvent(&replace)
-
-	if got := alice.mutes(t); len(got) != 1 || got[0] != carol.pubkey() {
-		t.Fatalf("post-ingest mutes = %v, want [carol] (replaced, self stripped)", got)
-	}
-
-	// A stranger's mute list is never applied: bob publishes an
-	// edition naming carol, and alice's set does not move.
-	foreign := nostr.Event{PubKey: bob.pubkey(), Kind: moderation.KindMuteList, CreatedAt: nostr.Now()}
-	foreign.Tags = append(foreign.Tags, nostr.Tag{"p", carol.pubkey()})
-	if err := bob.id.Signer.Sign(&foreign); err != nil {
-		t.Fatalf("sign foreign edition: %v", err)
-	}
-	alice.engine.DeliverEvent(&foreign)
-	if got := alice.mutes(t); len(got) != 1 || got[0] != carol.pubkey() {
-		t.Fatalf("after a stranger's edition, mutes = %v, want unchanged [carol]", got)
-	}
-}
-
-// failMutePublisher always fails to send, for proving local state
-// survives a failed publish (post_test's failPublisher shape).
-type failMutePublisher struct{}
-
-func (failMutePublisher) Publish(context.Context, nostr.Event) error {
-	return fmt.Errorf("network down")
-}
-
-// TestModeration_MuteAppliesLocallyWhenPublishFails pins the
-// local-first contract: the mute row, the notes gate, and the feed
-// exclusion all stand when the wire edition cannot be sent — the
-// wire mirror is a backup, never the source of truth.
-func TestModeration_MuteAppliesLocallyWhenPublishFails(t *testing.T) {
-	id, err := identity.Generate()
-	if err != nil {
-		t.Fatalf("identity.Generate: %v", err)
-	}
-	store, err := sqlstore.NewStore(":memory:", sqlstore.WithLocalPubkey(id.Signer.Pubkey()))
-	if err != nil {
-		t.Fatalf("sqlstore.NewStore: %v", err)
-	}
-	t.Cleanup(func() { store.Close() })
-
-	e, err := engine.New(map[string]module.ModuleInfo{
-		"moderation": (&moderation.Moderation{}).HyfaeModule(),
-		"post":       (&post.Post{}).HyfaeModule(),
-	},
-		engine.WithSigner(id.Signer),
-		engine.WithPublisher(failMutePublisher{}),
-		engine.WithStore(store),
-	)
-	if err != nil {
-		t.Fatalf("engine.New: %v", err)
-	}
-	t.Cleanup(func() { e.Shutdown(context.Background()) })
-
-	target := "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-	payload, _ := json.Marshal(moderation.MuteRequest{Pubkey: target})
-	resp, err := e.Handle(context.Background(), "moderation", "mute", payload)
-	if err != nil {
-		t.Fatalf("mute under a failed publish = %v, want local success", err)
-	}
-	var out moderation.MuteResponse
-	_ = json.Unmarshal(resp, &out)
-	if !out.Published {
-		t.Fatalf("published = %v under a failing publisher, want true (enqueue-not-send)", out.Published)
-	}
-	if len(out.Pubkeys) != 1 {
-		t.Fatalf("muted set = %v, want the target", out.Pubkeys)
-	}
-}
-
-// TestModeration_SameSecondEchoCannotRollbackUnmute pins the review
-// round's echo-race fix: both ops stamp m.now().Unix(), so a mute and
-// an unmute within one second share a version, and a delayed echo of
-// the mute's edition carries that same version — inside ReplaceAll's
-// "not older" window. ingestMuteEdition refuses equal versions above
-// the repo guard, so the echo cannot re-apply the muted set after the
-// unmute; the engine's clock is frozen on the two ops' shared second
-// to hit the exact window.
-func TestModeration_SameSecondEchoCannotRollbackUnmute(t *testing.T) {
-	net := &enginetest.FakeNetwork{}
-	id, err := identity.Generate()
-	if err != nil {
-		t.Fatalf("identity.Generate: %v", err)
-	}
-	store, err := sqlstore.NewStore(":memory:", sqlstore.WithLocalPubkey(id.Signer.Pubkey()))
-	if err != nil {
-		t.Fatalf("sqlstore.NewStore: %v", err)
-	}
-	t.Cleanup(func() { store.Close() })
-
-	frozen := time.Unix(1700000000, 0)
-	clock := frozen
-	e, err := engine.New(
-		map[string]module.ModuleInfo{
-			"moderation": (&moderation.Moderation{}).HyfaeModule(),
-		},
-		engine.WithSigner(id.Signer),
-		engine.WithPublisher(net),
-		engine.WithStore(store),
-		engine.WithNow(func() time.Time { return clock }))
-	if err != nil {
-		t.Fatalf("engine.New: %v", err)
-	}
-	t.Cleanup(func() { e.Shutdown(context.Background()) })
-	net.Register(e)
-
-	bob, err := identity.Generate()
-	if err != nil {
-		t.Fatalf("identity.Generate: %v", err)
-	}
-
-	// Mute and unmute in the same frozen second: both commits carry
-	// the same version stamp.
-	for _, op := range []struct {
-		name string
-		req  any
-	}{
-		{"mute", moderation.MuteRequest{Pubkey: bob.Signer.Pubkey()}},
-		{"unmute", moderation.UnmuteRequest{Pubkey: bob.Signer.Pubkey()}},
-	} {
-		payload, _ := json.Marshal(op.req)
-		if _, err := e.Handle(context.Background(), "moderation", op.name, payload); err != nil {
-			t.Fatalf("%s: %v", op.name, err)
-		}
-	}
-	var mutes moderation.MutesResponse
-	payload, _ := json.Marshal(moderation.MutesRequest{})
-	out, err := e.Handle(context.Background(), "moderation", "mutes", payload)
-	if err != nil {
-		t.Fatalf("mutes: %v", err)
-	}
-	_ = json.Unmarshal(out, &mutes)
-	if len(mutes.Pubkeys) != 0 {
-		t.Fatalf("post-unmute mutes = %v, want []", mutes.Pubkeys)
-	}
-
-	edition := func(muted []string, at time.Time) *nostr.Event {
-		evt := &nostr.Event{
-			PubKey:    id.Signer.Pubkey(),
-			Kind:      moderation.KindMuteList,
-			CreatedAt: nostr.Timestamp(at.Unix()),
-		}
-		for _, pk := range muted {
-			evt.Tags = append(evt.Tags, nostr.Tag{"p", pk})
-		}
-		if err := id.Signer.Sign(evt); err != nil {
-			t.Fatalf("sign edition: %v", err)
-		}
-		return evt
-	}
-
-	// The echo of the mute's edition: built at the shared second,
-	// delivered only now (a relay re-seed of a delayed publish — the
-	// ordering the timestamp guard alone cannot see past).
-	e.DeliverEvent(edition([]string{bob.Signer.Pubkey()}, frozen))
-	if _, err := e.Handle(context.Background(), "moderation", "mutes", payload); err != nil {
-		t.Fatalf("mutes: %v", err)
-	}
-	_ = json.Unmarshal(out, &mutes)
-	out, err = e.Handle(context.Background(), "moderation", "mutes", payload)
-	if err != nil {
-		t.Fatalf("mutes after echo: %v", err)
-	}
-	_ = json.Unmarshal(out, &mutes)
-	if len(mutes.Pubkeys) != 0 {
-		t.Fatalf("after the same-second echo, mutes = %v, want [] (the unmute stands)", mutes.Pubkeys)
-	}
-
-	// A genuinely NEWER edition (the device-restore path) still
-	// applies: same set shape, one second later.
-	e.DeliverEvent(edition([]string{bob.Signer.Pubkey()}, frozen.Add(time.Second)))
-	out, err = e.Handle(context.Background(), "moderation", "mutes", payload)
-	if err != nil {
-		t.Fatalf("mutes after restore: %v", err)
-	}
-	_ = json.Unmarshal(out, &mutes)
-	if len(mutes.Pubkeys) != 1 || mutes.Pubkeys[0] != bob.Signer.Pubkey() {
-		t.Fatalf("after a newer restore edition, mutes = %v, want [bob]", mutes.Pubkeys)
 	}
 }
 

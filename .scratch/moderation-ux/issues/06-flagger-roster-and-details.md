@@ -2,7 +2,7 @@
 
 Type: task
 
-Status: open
+Status: done (backend reads + tests; frontend roster screen, per-tag scope switches, detail screen, shared widgets; entries in settings, menu sheet, Flags-tab header; screenshot artifacts flagger_roster/flagger_detail)
 
 ## Settled design (grilling 2026-11-17, spec § Settled)
 

@@ -9,6 +9,44 @@ import (
 	"context"
 )
 
+const listAllMediaLabels = `-- name: ListAllMediaLabels :many
+SELECT sha256, labeler_pubkey, namespace, value, reason, created_at
+FROM media_labels
+ORDER BY created_at DESC
+`
+
+// The flagger roster's whole-corpus read: every held media label,
+// newest first, grouped by labeler in Go (moderation-ux ticket 06).
+func (q *Queries) ListAllMediaLabels(ctx context.Context) ([]MediaLabel, error) {
+	rows, err := q.db.QueryContext(ctx, listAllMediaLabels)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []MediaLabel{}
+	for rows.Next() {
+		var i MediaLabel
+		if err := rows.Scan(
+			&i.Sha256,
+			&i.LabelerPubkey,
+			&i.Namespace,
+			&i.Value,
+			&i.Reason,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMediaLabels = `-- name: ListMediaLabels :many
 SELECT sha256, labeler_pubkey, namespace, value, reason, created_at
 FROM media_labels
@@ -19,6 +57,53 @@ ORDER BY created_at ASC
 // Every labeler's current label on one attachment, oldest first.
 func (q *Queries) ListMediaLabels(ctx context.Context, sha256 string) ([]MediaLabel, error) {
 	rows, err := q.db.QueryContext(ctx, listMediaLabels, sha256)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []MediaLabel{}
+	for rows.Next() {
+		var i MediaLabel
+		if err := rows.Scan(
+			&i.Sha256,
+			&i.LabelerPubkey,
+			&i.Namespace,
+			&i.Value,
+			&i.Reason,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMediaLabelsByLabeler = `-- name: ListMediaLabelsByLabeler :many
+
+SELECT sha256, labeler_pubkey, namespace, value, reason, created_at
+FROM media_labels
+WHERE labeler_pubkey = ?
+ORDER BY created_at DESC
+`
+
+// Feed-page batch (ticket 02). Executed raw in notes.go: sqlc cannot
+// resolve a bind parameter inside json_each(). The query is one round
+// trip for every distinct attachment hash on the page:
+// SELECT sha256, labeler_pubkey, namespace, value, reason, created_at
+// FROM media_labels
+// WHERE sha256 IN (SELECT value FROM json_each(?))
+// ORDER BY created_at ASC, sha256 ASC, labeler_pubkey ASC;
+// One flagger's held media labels, newest first (moderation-ux
+// ticket 06, the flagger detail view's media half).
+func (q *Queries) ListMediaLabelsByLabeler(ctx context.Context, labelerPubkey string) ([]MediaLabel, error) {
+	rows, err := q.db.QueryContext(ctx, listMediaLabelsByLabeler, labelerPubkey)
 	if err != nil {
 		return nil, err
 	}

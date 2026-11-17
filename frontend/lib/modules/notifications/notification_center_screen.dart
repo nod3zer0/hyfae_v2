@@ -12,6 +12,7 @@ import '../../shared/utils/npub.dart' as npub;
 import '../../shared/widgets/copyable_error_text.dart';
 import '../../shared/widgets/relative_timestamp.dart';
 import '../profile/profile_screen.dart';
+import '../settings/flagger_roster_screen.dart';
 import '../twitter/twitter_post_screen.dart';
 import '../wiki/wiki_article_screen.dart';
 import '../wiki/wiki_providers.dart';
@@ -319,7 +320,20 @@ class _FlagsSection extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        _SectionHeader(l10n.notificationFlagsSection),
+        Row(
+          children: <Widget>[
+            Expanded(child: _SectionHeader(l10n.notificationFlagsSection)),
+            TextButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  settings: const RouteSettings(name: 'flagger-roster'),
+                  builder: (_) => const FlaggerRosterScreen(),
+                ),
+              ),
+              child: Text(l10n.flaggerManage),
+            ),
+          ],
+        ),
         if (inbox.error != null)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
@@ -439,6 +453,16 @@ class _FlagInboxRow extends ConsumerWidget {
                   ? AppLocalizations.of(context).personFlagYourVoteAgree
                   : AppLocalizations.of(context).personFlagYourVoteDisagree,
               style: HyfaeText.caption.copyWith(color: HyfaeColors.textDim),
+            ),
+          ],
+          if (item.excluded) ...<Widget>[
+            const SizedBox(height: 2),
+            Semantics(
+              label: AppLocalizations.of(context).personFlagInboxExcluded,
+              child: Text(
+                AppLocalizations.of(context).personFlagInboxExcluded,
+                style: HyfaeText.caption.copyWith(color: HyfaeColors.textDim),
+              ),
             ),
           ],
           const SizedBox(height: 6),
@@ -651,6 +675,10 @@ String? _targetPostId(AppNotification n) {
 Object? _tapTarget(AppNotification n) {
   final String? postId = _targetPostId(n);
   if (postId != null) return postId;
+  if (n.type == 'follow.received') {
+    final String pubkey = n.payload['pubkey']?.toString() ?? '';
+    return pubkey.isEmpty ? null : _ProfileRequestRef(pubkey);
+  }
   if (n.type == 'wiki.revised') {
     final String author = n.payload['authorPubkey']?.toString() ?? '';
     final String dTag = n.payload['dTag']?.toString() ?? '';
@@ -679,6 +707,14 @@ Object? _tapTarget(AppNotification n) {
 _NotificationSpec _specFor(AppNotification n, AppLocalizations l10n) {
   final p = n.payload;
   switch (n.type) {
+    case 'follow.received':
+      final String pubkey = p['pubkey']?.toString() ?? '';
+      final String name = p['name']?.toString().trim() ?? '';
+      return _NotificationSpec(
+        Icons.person_add_alt_1_outlined,
+        l10n.notificationsFollowReceived,
+        name.isNotEmpty ? name : npub.shortPubkey(pubkey),
+      );
     case 'dm.message.received':
       return _NotificationSpec(
         Icons.chat_bubble_outline,

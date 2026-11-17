@@ -40,3 +40,12 @@ SELECT subject_pubkey, labeler_pubkey, namespace, value, reason, created_at, eve
 FROM person_labels
 ORDER BY created_at DESC
 LIMIT ?;
+
+-- One flagger's held person labels, newest first (moderation-ux
+-- ticket 06, the flagger detail view's person half). Backed by
+-- idx_person_labels_labeler.
+-- name: ListPersonLabelsByLabeler :many
+SELECT subject_pubkey, labeler_pubkey, namespace, value, reason, created_at, event_id
+FROM person_labels
+WHERE labeler_pubkey = ?
+ORDER BY created_at DESC;

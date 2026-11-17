@@ -24,50 +24,6 @@ func (q *Queries) BlockPerson(ctx context.Context, pubkey string) error {
 	return err
 }
 
-const bumpMuteListVersion = `-- name: BumpMuteListVersion :exec
-INSERT INTO mute_list_versions (owner, updated_at)
-VALUES (?, ?)
-ON CONFLICT(owner) DO UPDATE SET
-    updated_at = excluded.updated_at
-WHERE excluded.updated_at >= mute_list_versions.updated_at
-`
-
-type BumpMuteListVersionParams struct {
-	Owner     string
-	UpdatedAt int64
-}
-
-func (q *Queries) BumpMuteListVersion(ctx context.Context, arg BumpMuteListVersionParams) error {
-	_, err := q.db.ExecContext(ctx, bumpMuteListVersion, arg.Owner, arg.UpdatedAt)
-	return err
-}
-
-const clearBlockedPeople = `-- name: ClearBlockedPeople :exec
-DELETE FROM blocked_people
-`
-
-// The complete-set replace (own kind:10000 ingest): the wire edition
-// IS the whole set, so applying it is a swap, not a merge.
-func (q *Queries) ClearBlockedPeople(ctx context.Context) error {
-	_, err := q.db.ExecContext(ctx, clearBlockedPeople)
-	return err
-}
-
-const getMuteListVersion = `-- name: GetMuteListVersion :one
-SELECT COALESCE(
-    (SELECT updated_at FROM mute_list_versions WHERE owner = ?), 0
-) AS version
-`
-
-// The version anchor (mute_list_versions, the follow_lists shape):
-// the high-water mark a stale edition must not fall below.
-func (q *Queries) GetMuteListVersion(ctx context.Context, owner string) (interface{}, error) {
-	row := q.db.QueryRowContext(ctx, getMuteListVersion, owner)
-	var version interface{}
-	err := row.Scan(&version)
-	return version, err
-}
-
 const isPersonBlocked = `-- name: IsPersonBlocked :one
 SELECT COUNT(*) AS n FROM blocked_people WHERE pubkey = ?
 `

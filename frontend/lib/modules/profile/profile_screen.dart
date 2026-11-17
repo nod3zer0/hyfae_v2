@@ -9,6 +9,7 @@ import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/avatar_widget.dart';
 import '../../shared/widgets/copyable_error_text.dart';
 import '../../shared/widgets/radar_chart.dart';
+import '../settings/flagger_widgets.dart';
 import '../settings/settings_screen.dart';
 import '../settings/storage_scope_screen.dart';
 import '../trust/rating_source.dart';
@@ -56,7 +57,7 @@ class ProfileScreen extends ConsumerStatefulWidget {
 class _ProfileScreenState extends ConsumerState<ProfileScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController = TabController(
-    length: 3,
+    length: widget.authorPubkey == null ? 3 : 4,
     vsync: this,
   );
 
@@ -178,6 +179,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
             Tab(text: l10n.profileTabPosts),
             Tab(text: l10n.profileTabCorrections),
             Tab(text: l10n.profileTabReputation),
+            if (viewingOther) Tab(text: l10n.profileTabModeration),
           ],
           indicatorWeight: 1.5,
         ),
@@ -219,6 +221,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                 ref: ref,
                 onTagSelected: () => _tabController.animateTo(0),
               ),
+              if (authorPubkey != null)
+                FlaggerDetailBody(
+                  labeler: authorPubkey,
+                  profileBuilder: (pubkey) =>
+                      ProfileScreen(authorPubkey: pubkey),
+                ),
             ],
           );
         },

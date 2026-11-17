@@ -340,6 +340,10 @@ type NoteRepository interface {
 	// ListMediaLabelsForHashes is the tag-feed's batched lookup: one query for
 	// every distinct hash on a page, rather than one read per attachment.
 	ListMediaLabelsForHashes(ctx context.Context, hashes []string) ([]MediaLabel, error)
+	// ListAllMediaLabels returns every held media label, newest first,
+	// unbounded — the flagger roster's media half (moderation-ux
+	// ticket 06), grouped by labeler in the module.
+	ListAllMediaLabels(ctx context.Context) ([]MediaLabel, error)
 	// ListContributionAdoptions returns current post/person/media labels in
 	// exact contribution groups containing contributor. Trust is evaluated
 	// by the impact digest, never joined into this raw-label read.
@@ -480,6 +484,35 @@ type NoteRepository interface {
 	// bounded by limit. The flag inbox's one cross-subject read; trust
 	// weighting and vote state are module concerns.
 	ListAllPersonLabels(ctx context.Context, limit int64) ([]PersonLabel, error)
+
+	// --- By-flagger label reads (moderation-ux ticket 06) ---
+
+	// ListAllPostLabels returns every held post label, newest first,
+	// unbounded — the flagger roster's one whole-corpus read. The roster
+	// groups it by labeler and per-post tallies a bounded prefix; the
+	// cost class is postLabelsBatch's, not the per-post rehydration the
+	// fame6 report taught to never repeat.
+	ListAllPostLabels(ctx context.Context) ([]PostLabel, error)
+	// ListPostLabelsByLabeler returns every held post label by one
+	// labeler, newest first — the flagger detail view's post half. The
+	// labeler index exists (idx_post_labels_labeler).
+	ListPostLabelsByLabeler(ctx context.Context, labelerPubkey string) ([]PostLabel, error)
+	// ListPersonLabelsByLabeler returns every held person label by one
+	// labeler, newest first — the flagger detail view's person half.
+	ListPersonLabelsByLabeler(ctx context.Context, labelerPubkey string) ([]PersonLabel, error)
+	// ListMediaLabelsByLabeler returns every held media label by one
+	// labeler, newest first — the flagger detail view's media half.
+	ListMediaLabelsByLabeler(ctx context.Context, labelerPubkey string) ([]MediaLabel, error)
+	// ListOwnFlagVotesByLabeler returns this viewer's current verdicts on
+	// every held post flag by one labeler, oldest first — the detail
+	// view's "did I accept their flagging" column, one query instead of
+	// one per flag. Rows are latest-per-(flag, voter) upserts, so one
+	// row per flag is the norm; a legacy double row reads oldest-first
+	// and the caller takes the last.
+	ListOwnFlagVotesByLabeler(ctx context.Context, voterPubkey, labelerPubkey string) ([]FlagVote, error)
+	// ListOwnPersonFlagVotesByLabeler is ListOwnFlagVotesByLabeler's
+	// person-targeted sibling, anchored on the original label event id.
+	ListOwnPersonFlagVotesByLabeler(ctx context.Context, voterPubkey, labelerPubkey string) ([]PersonFlagVote, error)
 
 	// --- Static embeddings (tag-suggestion ticket 01) ---
 
@@ -841,15 +874,16 @@ type DMRepository interface {
 // MuteRepository is the personal mute set (block-and-report ticket
 // 01): the local-authoritative hide-this-person list. A mute is this
 // device's reading choice — nothing is published about the muted
-// person to them (the kind:10000 wire edition is a backup mirror, not
-// a notification), held notes are never deleted, and the shared feed
-// reads exclude the muted author in Go (save-gate in notes/dm, filter
-// after list in the feed queries; ListByAuthor stays unfiltered — the
-// profile of a deliberately-opened author must render, the unmute
-// lives there). Mirror of the blocked-tags verdict shape,
-// deliberately a separate table: a person verdict and a topic verdict
-// are different acts with different rescue flows (a blocked tag has
-// tombstones and a fetch-anyway exception; a mute has neither).
+// person to them (moderation-ux ticket 08 removed the kind:10000 wire
+// mirror entirely: the owner's "we should not publish mutes"), held
+// notes are never deleted, and the shared feed reads exclude the
+// muted author in Go (save-gate in notes/dm, filter after list in the
+// feed queries; ListByAuthor stays unfiltered — the profile of a
+// deliberately-opened author must render, the unmute lives there).
+// Mirror of the blocked-tags verdict shape, deliberately a separate
+// table: a person verdict and a topic verdict are different acts with
+// different rescue flows (a blocked tag has tombstones and a
+// fetch-anyway exception; a mute has neither).
 type MuteRepository interface {
 	// Mute records the verdict. Idempotent. The caller (moderation's
 	// mute op) refuses self-mute before ever reaching here.
@@ -860,16 +894,6 @@ type MuteRepository interface {
 	ListMuted(ctx context.Context) ([]string, error)
 	// IsMuted reports whether pubkey is muted.
 	IsMuted(ctx context.Context, pubkey string) (bool, error)
-	// ReplaceAll swaps the entire set (both write paths: the op's
-	// read-merge-commit and the own kind:10000 ingest — device
-	// restore, relay re-seed: the wire edition is the complete set,
-	// so applying it is a replace, not a merge), guarded by version
-	// the follow_lists way: an edition older than the stored one is a
-	// stale replay and is dropped whole.
-	ReplaceAll(ctx context.Context, owner string, pubkeys []string, version int64) error
-	// Version is the latest-applied edition's timestamp, the guard's
-	// high-water mark.
-	Version(ctx context.Context, owner string) (int64, error)
 }
 
 // FlaggerExclusion is one scope of the local-only "this flagger's

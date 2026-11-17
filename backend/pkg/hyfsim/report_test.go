@@ -158,7 +158,6 @@ func TestReport_Metrics(t *testing.T) {
 			NanTrust                bool                      `json:"nanTrust"`
 			NotificationsPerPersona map[string]int            `json:"notificationsPerPersona"`
 			NotificationsHourly     map[string]map[string]int `json:"notificationsHourly"`
-			MuteVersionRegressions  []string                  `json:"muteVersionRegressions"`
 			CheckErrors             []string                  `json:"checkErrors"`
 		} `json:"invariants"`
 		Turns int64 `json:"turns"`
@@ -217,9 +216,6 @@ func TestReport_Metrics(t *testing.T) {
 
 	if m.Invariants.NanTrust {
 		t.Fatal("NaN trust reported")
-	}
-	if len(m.Invariants.MuteVersionRegressions) != 0 {
-		t.Fatalf("mute version regressions = %v, want none", m.Invariants.MuteVersionRegressions)
 	}
 	if len(m.Invariants.CheckErrors) != 0 {
 		t.Fatalf("invariant check errors = %v, want none", m.Invariants.CheckErrors)

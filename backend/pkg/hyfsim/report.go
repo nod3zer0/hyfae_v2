@@ -312,9 +312,6 @@ type Invariants struct {
 	// NotificationsHourly buckets each persona's notifications by
 	// wall-clock hour, the volume-over-time read.
 	NotificationsHourly map[string]map[string]int `json:"notificationsHourly,omitempty"`
-	// MuteVersionRegressions lists personas whose mute-list version
-	// went backwards between snapshots (the monotonicity check).
-	MuteVersionRegressions []string `json:"muteVersionRegressions,omitempty"`
 	// CheckErrors records health-check read failures — a check that
 	// could not run must not read as a pass.
 	CheckErrors []string `json:"checkErrors,omitempty"`
@@ -674,7 +671,6 @@ func buildMetrics(ctx context.Context, world *World, cfg *Config, runDir string)
 			m.Invariants.EngineErrorsByModule[key]++
 		}
 	}
-	muteRegressed := map[string]bool{}
 	for _, p := range world.Personas() {
 		vec, err := p.Store().WoT().LoadSelfVector(ctx)
 		if err != nil {
@@ -709,20 +705,9 @@ func buildMetrics(ctx context.Context, world *World, cfg *Config, runDir string)
 			m.Invariants.NotificationsHourly[p.Name] = hourly
 		}
 	}
-	// Mute-version monotonicity: the snapshot series carries each
-	// persona's mute-list edition timestamp; it must never go backwards.
-	lastMute := map[string]int64{}
-	for _, snap := range snaps {
-		for _, sp := range snap.Personas {
-			if last, ok := lastMute[sp.Name]; ok && sp.MuteVersion < last {
-				muteRegressed[sp.Name] = true
-			}
-			if sp.MuteVersion > lastMute[sp.Name] {
-				lastMute[sp.Name] = sp.MuteVersion
-			}
-		}
-	}
-	m.Invariants.MuteVersionRegressions = sortedKeys(muteRegressed)
+	// Mute-version monotonicity rode the kind:10000 edition machinery;
+	// moderation-ux ticket 08 took mutes local-only and the version
+	// anchor is gone, so there is nothing to regress.
 
 	// Per-persona morning view: each persona's current top feed page
 	// (a real engine read — the same post.feed the persona sees) and
@@ -1372,12 +1357,6 @@ func renderReport(m *Metrics, cfg *Config) string {
 		sb.WriteString("- ALERT: NaN trust values found\n")
 	} else {
 		sb.WriteString("- trust values: no NaNs\n")
-	}
-	if len(m.Invariants.MuteVersionRegressions) > 0 {
-		fmt.Fprintf(&sb, "- ALERT: mute list version went backwards for %v\n",
-			m.Invariants.MuteVersionRegressions)
-	} else {
-		sb.WriteString("- mute list versions: monotonic\n")
 	}
 	if len(m.Invariants.PeerSharePersonas) > 0 {
 		fmt.Fprintf(&sb, "- trust-share ingestion (ADR 0028): observed for %d persona(s): %v\n",

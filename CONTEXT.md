@@ -76,6 +76,10 @@ _Avoid_: reputation, score, weight
 **Tag-repair**:
 A proposal by a trusted member of a tag-community that a post's tag is irrelevant and should be removed. Wrongly disputing one costs the disputer trust in that tag.
 
+**Flagger exclusion**:
+A viewer-local, reversible switch that zeroes one flagger's moderation influence — everywhere or per tag — so their labels still render but weigh zero in every tally and trusted split. General trust in the person, their content's ranking, and the vote record are untouched; the verdict is never published.
+_Avoid_: mute (hides a subject's content, not a flagger's verdicts); ignore (implies hiding the flagger's content too); distrust (a trust change leaks into every surface reading that trust)
+
 **Pledge** *(future, unbuilt)*:
 A vouch that a person **has knowledge** in a tag, as distinct from a judgement of anything they have posted.
 

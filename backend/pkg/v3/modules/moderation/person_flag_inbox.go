@@ -20,12 +20,21 @@ type PersonFlagInboxRequest struct {
 // PersonFlagInboxItem is one flag in the decision surface: the original
 // person label, its flagger's trust as this viewer derives it, the viewer's
 // current 8825 verdict when one is held, and the subject's personal mute
-// state. ViewerVote nil means no local vote, not a neutral vote.
+// state. ViewerVote nil means no local vote, not a neutral vote. Excluded
+// is the flagger-influence gate's state (moderation-ux ticket 05): the
+// flagger's labels are currently switched off for this viewer — the
+// surface still renders the flag (a decision surface, not an archive),
+// but a vote on it moves standing, never this viewer's acting set.
 type PersonFlagInboxItem struct {
 	Label        repository.PersonLabel `json:"label"`
 	FlaggerTrust float64                `json:"flaggerTrust"`
 	ViewerVote   *bool                  `json:"viewerVote,omitempty"`
 	Blocked      bool                   `json:"blocked"`
+	// Excluded is the flagger-influence gate's read (moderation-ux
+	// ticket 05): true when this labeler's moderation influence is
+	// switched off for this viewer (person labels have no topical
+	// domain, so only the everywhere scope can read true here).
+	Excluded bool `json:"excluded"`
 }
 
 // PersonFlagInboxResponse returns bounded newest-first inbox rows; empty
@@ -53,6 +62,7 @@ func (m *Moderation) handlePersonFlagInbox(ctx context.Context, req PersonFlagIn
 	if err != nil {
 		return PersonFlagInboxResponse{}, fmt.Errorf("moderation: rehydrate trust graph: %w", err)
 	}
+	excl := m.loadFlaggerExclusions(ctx)
 	var muted map[string]bool
 	if m.mutes != nil {
 		keys, err := m.mutes.ListMuted(ctx)
@@ -76,6 +86,7 @@ func (m *Moderation) handlePersonFlagInbox(ctx context.Context, req PersonFlagIn
 			Label:        label,
 			FlaggerTrust: score,
 			Blocked:      muted[label.SubjectPubkey],
+			Excluded:     excl.excluded(label.LabelerPubkey, ""),
 		}
 		if label.EventID != "" {
 			votes, err := m.notes.ListPersonFlagVotes(

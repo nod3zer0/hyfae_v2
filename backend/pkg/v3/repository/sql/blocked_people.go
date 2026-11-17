@@ -84,60 +84,9 @@ func (r *sqlNoteRepo) mutedAuthor(ctx context.Context, author string) bool {
 	return err == nil && n > 0
 }
 
-// ReplaceAll swaps the entire mute set (both write paths — the op's
-// read-merge-commit and the own kind:10000 ingest: the wire edition
-// IS the complete set, so applying it is a replace, not a merge),
-// guarded by version the follow_lists way: an edition older than the
-// stored one is a stale replay and is dropped whole (the local
-// commit that superseded it already stands). One transaction, the
-// version anchor bumped last — an emptied set still leaves its
-// high-water mark, so a stale replay of the pre-emptying edition
-// cannot resurrect what the emptying removed.
-func (r *sqlMuteRepo) ReplaceAll(ctx context.Context, owner string, pubkeys []string, version int64) error {
-	for _, pk := range pubkeys {
-		if pk == "" {
-			return fmt.Errorf("mute replace-all: empty pubkey in set")
-		}
-	}
-	stored, err := r.Version(ctx, owner)
-	if err != nil {
-		return err
-	}
-	if version < stored {
-		return nil // a stale replay; the newer edition already won
-	}
-	if r.pool == nil { // already inside a transaction
-		return r.replaceAll(ctx, r.q, pubkeys, owner, version)
-	}
-	return withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
-		return r.replaceAll(ctx, q, pubkeys, owner, version)
-	})
-}
-
-// replaceAll is ReplaceAll's body on a single query handle.
-func (r *sqlMuteRepo) replaceAll(ctx context.Context, q *db.Queries, pubkeys []string, owner string, version int64) error {
-	if err := q.ClearBlockedPeople(ctx); err != nil {
-		return err
-	}
-	for _, pk := range pubkeys {
-		if err := q.BlockPerson(ctx, pk); err != nil {
-			return err
-		}
-	}
-	return q.BumpMuteListVersion(ctx, db.BumpMuteListVersionParams{
-		Owner:     owner,
-		UpdatedAt: version,
-	})
-}
-
-// Version is the mute list's latest-applied edition timestamp
-// (mute_list_versions, the follow_lists anchor shape).
-func (r *sqlMuteRepo) Version(ctx context.Context, owner string) (int64, error) {
-	v, err := r.q.GetMuteListVersion(ctx, owner)
-	if err != nil {
-		return 0, err
-	}
-	return toInt64(v), nil
-}
+// The replace-all machinery and its version anchor went with the
+// kind:10000 wire mirror (moderation-ux ticket 08): the local table
+// is the whole truth, the ops write it row-by-row, and there is no
+// edition to replay or restore.
 
 var _ repository.MuteRepository = (*sqlMuteRepo)(nil)

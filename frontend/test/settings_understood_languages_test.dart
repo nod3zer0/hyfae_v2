@@ -84,6 +84,16 @@ void main() {
       'provider and the tile answers the selection', (tester) async {
     await pumpSettings(tester);
 
+    // The moderation roster tile (settings_screen.dart's first row,
+    // moderation-ux ticket 06) shifted the list one tile down; the
+    // language tile can start below the fold, and a raw tap on an
+    // off-screen finder misses silently. Bring it into view first.
+    await tester.scrollUntilVisible(
+      find.text('Languages you understand'),
+      120,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Languages you understand'));
     await tester.pumpAndSettle();
 

@@ -23,3 +23,18 @@ ORDER BY created_at ASC;
 -- FROM media_labels
 -- WHERE sha256 IN (SELECT value FROM json_each(?))
 -- ORDER BY created_at ASC, sha256 ASC, labeler_pubkey ASC;
+
+-- One flagger's held media labels, newest first (moderation-ux
+-- ticket 06, the flagger detail view's media half).
+-- name: ListMediaLabelsByLabeler :many
+SELECT sha256, labeler_pubkey, namespace, value, reason, created_at
+FROM media_labels
+WHERE labeler_pubkey = ?
+ORDER BY created_at DESC;
+
+-- The flagger roster's whole-corpus read: every held media label,
+-- newest first, grouped by labeler in Go (moderation-ux ticket 06).
+-- name: ListAllMediaLabels :many
+SELECT sha256, labeler_pubkey, namespace, value, reason, created_at
+FROM media_labels
+ORDER BY created_at DESC;

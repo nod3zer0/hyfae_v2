@@ -69,7 +69,6 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/nbd-wtf/go-nostr"
@@ -293,17 +292,17 @@ type Moderation struct {
 	// site — and the acts worth recording (a key declaring itself
 	// compromised, a migration claim going out) are all operations.
 	log *slog.Logger
-	// muteMu serializes the mute op's read-merge-commit (its own
-	// field rather than a package var so tests never share it):
-	// two concurrent mutes would both read the same baseline set
-	// and the second's edition would silently drop the first's
-	// target (follow.mu's own reasoning, one replaceable list
-	// over).
-	muteMu sync.Mutex
 	// mutes backs the personal mute set (block-and-report ticket 01):
-	// the local-authoritative hide-this-person list whose wire mirror
-	// is the kind:10000 replaceable edition (mute.go).
+	// the local-authoritative hide-this-person list, local-only since
+	// moderation-ux ticket 08 ("we should not publish mutes") removed
+	// the kind:10000 wire mirror.
 	mutes repository.MuteRepository
+	// exclusions backs the flagger-influence gate (moderation-ux ticket
+	// 05): the local-authoritative, per-scope "this labeler's labels
+	// weigh zero here" set. Deliberately never published — the mute
+	// publication reversal's sibling — so unlike mutes there is no wire
+	// mirror and no version anchor: the table is the whole truth.
+	exclusions repository.FlaggerExclusionRepository
 	// now stamps the mute list's commits (follow's module clock): the
 	// ReplaceAll version and the wire edition's created_at both read
 	// it once, at commit time, never at send time.
@@ -357,6 +356,7 @@ func (m *Moderation) Provision(ctx module.Context) error {
 		m.follows = ctx.Store.Follows()
 		m.settings = ctx.Store.Settings()
 		m.mutes = ctx.Store.Mutes()
+		m.exclusions = ctx.Store.FlaggerExclusions()
 	}
 	m.now = ctx.Now // never nil: NewContext defaults time.Now
 	m.emission = network.NewEmissionLimiter(func() time.Time { return m.now() })
@@ -599,6 +599,14 @@ func (m *Moderation) Operations() []module.Operation {
 		module.Op("personFlags", m.handlePersonFlags),
 		module.Op("personFlagInbox", m.handlePersonFlagInbox),
 		module.Op("votePerson", m.handleVotePerson),
+		// The flagger-influence gate and its management reads
+		// (moderation-ux tickets 05/06): the local, per-scope disable
+		// switch for one labeler's moderation influence, the roster of
+		// every flagger this node holds labels from, and one flagger's
+		// full cross-target flag detail.
+		module.Op("setFlaggerExclusion", m.handleSetFlaggerExclusion),
+		module.Op("flaggerRoster", m.handleFlaggerRoster),
+		module.Op("flaggerDetail", m.handleFlaggerDetail),
 		module.Op("flagMedia", m.handleFlagMedia),
 		module.Op("mediaFlags", m.handleMediaFlags),
 		module.Op("mediaTagSuggestions", m.handleMediaTagSuggestions),
@@ -852,9 +860,10 @@ func (m *Moderation) handlePostLabelsBatch(ctx context.Context, req PostLabelsBa
 	if err != nil {
 		return PostLabelsBatchResponse{}, fmt.Errorf("moderation: rehydrate trust graph: %w", err)
 	}
+	excl := m.loadFlaggerExclusions(ctx)
 	for _, id := range req.PostIDs {
 		item := PostLabelsBatchItem{PostID: id, Applied: []AppliedLabel{}, Prompt: []AppliedLabel{}}
-		tallies, _, _, err := m.tallyLabelsWith(ctx, engine, id)
+		tallies, _, _, err := m.tallyLabelsWith(ctx, excl, engine, id)
 		if err != nil {
 			item.Err = err.Error()
 		} else {
@@ -909,14 +918,16 @@ func (m *Moderation) tallyLabels(ctx context.Context, postID string) (map[[2]str
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("moderation: rehydrate trust graph: %w", err)
 	}
-	return m.tallyLabelsWith(ctx, engine, postID)
+	return m.tallyLabelsWith(ctx, m.loadFlaggerExclusions(ctx), engine, postID)
 }
 
 // tallyLabelsWith is tallyLabels over a caller-rehydrated engine — the
 // batch read's seam: one Rehydrate per BATCH, not per post (the
 // fame5/fame6 report sweep rehydrated the trust graph 210K times and
-// timed out measuring verdicts that existed on disk all along).
-func (m *Moderation) tallyLabelsWith(ctx context.Context, engine *wot.WoTEngine, postID string) (map[[2]string]*tallyRow, []TrustedLabel, []TrustedLabel, error) {
+// timed out measuring verdicts that existed on disk all along). The
+// exclusion set rides the same seam: loaded once per batch by the
+// caller, never re-queried per post (moderation-ux ticket 05).
+func (m *Moderation) tallyLabelsWith(ctx context.Context, excl flaggerExclusions, engine *wot.WoTEngine, postID string) (map[[2]string]*tallyRow, []TrustedLabel, []TrustedLabel, error) {
 	rows, err := m.notes.ListLabels(ctx, postID)
 	if err != nil {
 		return nil, nil, nil, err
@@ -937,6 +948,16 @@ func (m *Moderation) tallyLabelsWith(ctx context.Context, engine *wot.WoTEngine,
 	tallies := map[[2]string]*tallyRow{}
 
 	for _, l := range rows {
+		// The gate (moderation-ux ticket 05): an excluded flagger's
+		// label contributes zero evidence and lands on the untrusted
+		// side no matter what the engine says — the switch means "this
+		// person's moderation influence stops here", so their row still
+		// renders (the reader sees what they flagged and weighs it
+		// themselves) but it can no longer tip a tally or wear the
+		// trusted badge. The viewer's own labels are exempt by
+		// construction: the op refuses self-exclusion, so a self row
+		// can never match the gate.
+		excluded := excl.excluded(l.LabelerPubkey, postTag)
 		// This node's own labels are trusted outright: the WoT engine
 		// tracks trust in others, never a self-edge, and the viewer's own
 		// flags are by definition inputs to their own filtering.
@@ -946,9 +967,12 @@ func (m *Moderation) tallyLabelsWith(ctx context.Context, engine *wot.WoTEngine,
 		} else {
 			score = 1
 		}
-		contrib, weight := m.labelContribution(engine, graph, l, author, postTag)
+		contrib, weight := wot.Evidence{}, 0.0
+		if !excluded {
+			contrib, weight = m.labelContribution(excl, engine, graph, l, author, postTag)
+		}
 		tl := TrustedLabel{PostLabel: l, FlaggerTrust: score, Weight: weight}
-		if l.LabelerPubkey == m.self || carriesBelief(engine, l.LabelerPubkey) {
+		if !excluded && (l.LabelerPubkey == m.self || carriesBelief(engine, l.LabelerPubkey)) {
 			trusted = append(trusted, tl)
 		} else {
 			untrusted = append(untrusted, tl)
@@ -962,7 +986,13 @@ func (m *Moderation) tallyLabelsWith(ctx context.Context, engine *wot.WoTEngine,
 		}
 		row.evidence = row.evidence.Add(contrib)
 		row.applied.FlagCount++
-		if l.LabelerPubkey == author && author != "" {
+		// The author's own-content claim applies without trust — but it
+		// is still one of the author's moderation acts, so the gate
+		// switches it off with the rest of their influence (the
+		// evidence contribution above is already zeroed for them; this
+		// leg is what would otherwise have kept the label applying
+		// anyway).
+		if !excluded && l.LabelerPubkey == author && author != "" {
 			row.applied.SelfLabel = true
 		}
 	}
@@ -1011,7 +1041,18 @@ func (m *Moderation) postPrimaryTag(ctx context.Context, postID string) string {
 // flagger gets the follow graph's benefit of the doubt as
 // pseudo-evidence, heavier closer; outside the graph, nothing —
 // consensus from strangers never outranks this node's own reading.
-func (m *Moderation) labelContribution(engine *wot.WoTEngine, graph map[string]int, l repository.PostLabel, author, postTag string) (wot.Evidence, float64) {
+//
+// The exclusion gate (moderation-ux ticket 05) sits above every leg:
+// an excluded flagger weighs zero here, wherever their standing would
+// otherwise have come from — overall trust, accrued flag axes, benefit
+// of the doubt. The self and author branches above it stay: own labels
+// are pre-gate by construction, and an excluded author's own-content
+// claim is gated with the rest (the switch mutes the person's
+// moderation voice, not just their third-party verdicts).
+func (m *Moderation) labelContribution(excl flaggerExclusions, engine *wot.WoTEngine, graph map[string]int, l repository.PostLabel, author, postTag string) (wot.Evidence, float64) {
+	if excl.excluded(l.LabelerPubkey, postTag) {
+		return wot.Evidence{}, 0
+	}
 	if l.LabelerPubkey == m.self || (author != "" && l.LabelerPubkey == author) {
 		return wot.Evidence{R: flagEvidenceMass}, 1
 	}
@@ -1129,6 +1170,16 @@ func (m *Moderation) handleFriendFlags(ctx context.Context, req FriendFlagsReque
 		return FriendFlagsResponse{}, fmt.Errorf("moderation: rehydrate trust graph: %w", err)
 	}
 
+	// The flagger-influence gate (moderation-ux ticket 05): an excluded
+	// flagger's labels never surface here — this is the trusted-voices
+	// prompt surface, and the switch means their verdicts stop moving
+	// this viewer. The labels listed here span every post a followed
+	// author wrote, so no single topical domain exists to consult:
+	// only the everywhere scope can gate this surface (a per-tag
+	// exclusion keeps the flags visible in the per-post reads where the
+	// domain is known).
+	excl := m.loadFlaggerExclusions(ctx)
+
 	out := FriendFlagsResponse{Flags: []FriendFlag{}}
 	// One labels-by-post-author lookup per followed author, trust-weighted
 	// here rather than in SQL.
@@ -1138,6 +1189,9 @@ func (m *Moderation) handleFriendFlags(ctx context.Context, req FriendFlagsReque
 			return FriendFlagsResponse{}, err
 		}
 		for _, l := range labels {
+			if excl.excluded(l.LabelerPubkey, "") {
+				continue
+			}
 			// No self-labeler special-case here, unlike handlePostLabels:
 			// this surface exists to prompt a trust decision the viewer
 			// hasn't made yet, and their own flag is a decision they
@@ -1739,7 +1793,9 @@ func (m *Moderation) Subscriptions() []module.Subscription {
 				return m.applyVote(ctx, *evt, delta)
 			},
 		},
-		m.muteSubscription(),
+		// The mute list rode a standing subscription until moderation-ux
+		// ticket 08 took mutes local-only: nothing is published about a
+		// mute, so there is no edition to ingest.
 	}
 }
 

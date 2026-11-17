@@ -328,10 +328,10 @@ abstract final class BackendEndpoints {
 
   // ── moderation, block-and-report ticket 01 (person mute) ────────────────
   //
-  // mute/unmute/mutes: the local-authoritative personal hide list,
-  // mirrored to the wire as a NIP-51 kind:10000 replaceable list for
-  // backup/portability. A mute is this device's reading choice — the
-  // muted person is not told, nothing of theirs is deleted.
+  // mute/unmute/mutes: the local-authoritative personal hide list. A
+  // mute is this device's reading choice, kept locally and never
+  // published — the muted person is not told, nothing of theirs is
+  // deleted.
 
   static const String moderationMute = 'mute';
   static const String moderationUnmute = 'unmute';
@@ -354,6 +354,12 @@ abstract final class BackendEndpoints {
   static const String moderationPersonFlags = 'personFlags';
   static const String moderationPersonFlagInbox = 'personFlagInbox';
   static const String moderationVotePerson = 'votePerson';
+
+  // moderation-ux tickets 05/06: local hard gates over a labeler's
+  // influence, and the viewer-relative roster/detail reads behind them.
+  static const String moderationSetFlaggerExclusion = 'setFlaggerExclusion';
+  static const String moderationFlaggerRoster = 'flaggerRoster';
+  static const String moderationFlaggerDetail = 'flaggerDetail';
 
   // media-flags ticket 01: x-targeted NIP-32 labels on one attachment hash.
   static const String moderationFlagMedia = 'flagMedia';
@@ -605,6 +611,9 @@ abstract final class BackendEndpoints {
       moderationPersonFlags,
       moderationPersonFlagInbox,
       moderationVotePerson,
+      moderationSetFlaggerExclusion,
+      moderationFlaggerRoster,
+      moderationFlaggerDetail,
       moderationFlagMedia,
       moderationMediaFlags,
       moderationMediaTagSuggestions,

@@ -112,6 +112,17 @@ void main() {
 
     expect(find.text('Settings'), findsOneWidget);
 
+    // The moderation roster tile (settings_screen.dart's first row,
+    // moderation-ux ticket 06) shifted the list one tile down; a raw
+    // tap on a finder below the fold misses silently, so bring the
+    // target into view first — the tap's consequence is still the
+    // assertion's proof.
+    await tester.scrollUntilVisible(
+      find.text('Čeština'),
+      120,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Čeština'));
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
 

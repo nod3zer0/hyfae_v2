@@ -2,7 +2,7 @@
 
 Type: task
 
-Status: open
+Status: implemented (backend: flagger_exclusions storage, gate in tallyLabelsWith/labelContribution + community_tags + media automation + person/media splits + inbox Excluded field, setFlaggerExclusion op; tests flagger_gate_test.go); friendFlags surface gated too; inbox `excluded` rendered as a row caption in the notification center)
 
 ## Settled design (grilling 2026-11-17, spec § Settled)
 

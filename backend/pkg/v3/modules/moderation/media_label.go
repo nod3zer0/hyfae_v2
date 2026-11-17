@@ -94,6 +94,12 @@ func (m *Moderation) handleMediaFlags(ctx context.Context, req MediaFlagsRequest
 	if err != nil {
 		return MediaFlagsResponse{}, fmt.Errorf("moderation: rehydrate trust graph: %w", err)
 	}
+	// The gate (moderation-ux ticket 05): an excluded flagger's media
+	// label lands untrusted — its blur/hide render effects stop. A
+	// media label carries no topical domain of its own, so only the
+	// everywhere scope gates here (the automation path's per-post-tag
+	// blend gates through labelContribution).
+	excl := m.loadFlaggerExclusions(ctx)
 	out := MediaFlagsResponse{Trusted: []TrustedMediaLabel{}, Untrusted: []TrustedMediaLabel{}}
 	for _, label := range rows {
 		var score float64
@@ -103,7 +109,7 @@ func (m *Moderation) handleMediaFlags(ctx context.Context, req MediaFlagsRequest
 			score, _ = engine.GetScore("", label.LabelerPubkey)
 		}
 		row := TrustedMediaLabel{MediaLabel: label, FlaggerTrust: score}
-		if label.LabelerPubkey == m.self || carriesBelief(engine, label.LabelerPubkey) {
+		if label.LabelerPubkey == m.self || (!excl.excluded(label.LabelerPubkey, "") && carriesBelief(engine, label.LabelerPubkey)) {
 			out.Trusted = append(out.Trusted, row)
 		} else {
 			out.Untrusted = append(out.Untrusted, row)

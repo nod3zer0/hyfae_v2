@@ -90,6 +90,47 @@ func (q *Queries) ListPersonLabels(ctx context.Context, subjectPubkey string) ([
 	return items, nil
 }
 
+const listPersonLabelsByLabeler = `-- name: ListPersonLabelsByLabeler :many
+SELECT subject_pubkey, labeler_pubkey, namespace, value, reason, created_at, event_id
+FROM person_labels
+WHERE labeler_pubkey = ?
+ORDER BY created_at DESC
+`
+
+// One flagger's held person labels, newest first (moderation-ux
+// ticket 06, the flagger detail view's person half). Backed by
+// idx_person_labels_labeler.
+func (q *Queries) ListPersonLabelsByLabeler(ctx context.Context, labelerPubkey string) ([]PersonLabel, error) {
+	rows, err := q.db.QueryContext(ctx, listPersonLabelsByLabeler, labelerPubkey)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PersonLabel{}
+	for rows.Next() {
+		var i PersonLabel
+		if err := rows.Scan(
+			&i.SubjectPubkey,
+			&i.LabelerPubkey,
+			&i.Namespace,
+			&i.Value,
+			&i.Reason,
+			&i.CreatedAt,
+			&i.EventID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPersonLabelsWithValue = `-- name: ListPersonLabelsWithValue :many
 SELECT subject_pubkey, labeler_pubkey, namespace, value, reason, created_at, event_id
 FROM person_labels

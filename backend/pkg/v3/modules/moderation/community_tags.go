@@ -60,6 +60,9 @@ func (m *Moderation) CommunityTagContributors(ctx context.Context, notes []netwo
 		return out
 	}
 	graph := m.followGraph(ctx)
+	// The gate rides every weighting read (moderation-ux ticket 05):
+	// loaded once for this pass, passed to each contribution call.
+	excl := m.loadFlaggerExclusions(ctx)
 	byPost := make(map[string][]repository.PostLabel)
 	for _, row := range rows {
 		if row.Namespace == NamespaceAnnotation && strings.HasPrefix(row.Value, communityTagPrefix) {
@@ -87,7 +90,7 @@ func (m *Moderation) CommunityTagContributors(ctx context.Context, notes []netwo
 				row = &tallyRow{applied: AppliedLabel{Namespace: NamespaceAnnotation, Value: communityTagPrefix + tag}}
 				tallies[tag] = row
 			}
-			contribution, _ := m.labelContribution(engine, graph, label, author, postTag)
+			contribution, _ := m.labelContribution(excl, engine, graph, label, author, postTag)
 			row.evidence = row.evidence.Add(contribution)
 			row.applied.FlagCount++
 			if label.LabelerPubkey == author && author != "" {
@@ -106,7 +109,7 @@ func (m *Moderation) CommunityTagContributors(ctx context.Context, notes []netwo
 				if candidate != tag {
 					continue
 				}
-				_, weight := m.labelContribution(engine, graph, label, author, postTag)
+				_, weight := m.labelContribution(excl, engine, graph, label, author, postTag)
 				if weight > strongestWeight {
 					strongest = label.LabelerPubkey
 					strongestWeight = weight
