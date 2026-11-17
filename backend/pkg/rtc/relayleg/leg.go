@@ -150,9 +150,13 @@ func Stand(deps Deps) *Leg {
 		}
 		path, err := l.mgr.Fetch(ctx, sha, cid, all)
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			ids := make([]string, 0, len(all))
+			for _, peer := range all {
+				ids = append(ids, shortPubkey(peer))
+			}
 			slog.Warn("media: webrtc tier failed",
 				"phase", FailurePhase(err), "sha256", shortSHA(sha),
-				"candidates", len(all), "err", err)
+				"candidates", len(all), "candidate_peers", ids, "err", err)
 		}
 		return path, err
 	}, deps.Candidates)
@@ -283,6 +287,14 @@ func (l *Leg) pumpPlane(p plane, sub *network.Subscription, stop <-chan struct{}
 			if len(relays) == 0 {
 				log.Printf("%s %s dropped: no relays to publish on (replies ride the request's provenance)\n", p.name, sig.Op)
 				continue
+			}
+			if sig.Op == rtc.OpWhoHas {
+				to := make([]string, 0, len(sig.To))
+				for _, peer := range sig.To {
+					to = append(to, shortPubkey(peer))
+				}
+				log.Printf("media: who-has publishing sha256=%s to=%v relays=%v\n",
+					shortSHA(sig.SHA256), to, relays)
 			}
 			note, err := p.sign(sig)
 			if err != nil {
