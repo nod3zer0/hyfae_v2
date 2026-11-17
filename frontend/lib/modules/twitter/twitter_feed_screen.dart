@@ -248,27 +248,22 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
     super.dispose();
   }
 
-  // The identity gate's fetch-attempt memory: pubkeys whose fetch was
-  // already kicked this session. One attempt per author — a failed
-  // fetch defers the slot (nameless render only in the rare
-  // nothing-named fallthrough), never a retry loop per rebuild.
+  // The identity enrichment's fetch-attempt memory: pubkeys whose fetch
+  // was already kicked this session. One attempt per author per mount —
+  // a failed fetch leaves the npub fallback in place rather than a retry
+  // loop per rebuild; a later profile event still patches the row.
   final Set<String> _identityFetched = <String>{};
 
-  /// The identity gate (identity-presentation tickets 01+02). Returns
-  /// the gated post list and whether the page is waiting on identity:
+  /// The identity enrichment pass (identity-presentation tickets 01+02,
+  /// softened after the seeded-relay sample): it seeds the shared cache
+  /// from the wire's author blocks, kicks one bounded profile fetch per
+  /// unknown author, and returns every row. The shared cache then patches
+  /// names/avatars in place; a row whose author never has a kind-0 keeps
+  /// the npub fallback instead of vanishing.
   ///
-  /// - authors whose profile the shared cache holds: their rows pass;
-  /// - authors it does not hold: one bounded fetch is kicked (deduped
-  ///   by [_identityFetched]); while any is outstanding the page is
-  ///   "loading identity" and the caller shows the loading state —
-  ///   the loading screen the owner chose over an npub wall;
-  /// - once settled: named rows pass, nameless rows defer; if NO row
-  ///   resolved to a name the whole list passes (content beats
-  ///   emptiness — the rare offline cold start).
-  ///
-  /// Watching the version provider happens in build() above (the
-  /// watch that re-runs this on every profile patch); this method is
-  /// pure over the cache's current state plus the fetch side effect.
+  /// Watching the version provider happens in build() above (the watch
+  /// that re-runs this on every profile patch); this method is pure over
+  /// the cache's current state plus the fetch side effect.
   ({List<Post> posts, bool loading}) _identityGate(List<Post> posts) {
     final cache = ref.read(authorProfilesProvider);
     // Seed from what the payloads already carry (ticket 02's warm
@@ -303,18 +298,12 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
             .catchError((Object _) {}),
       );
     }
-    // Loading = a fetch is actually in flight. A FAILED fetch has
-    // settled: the author is nameless (deferred, or the rare
-    // fallthrough), never eternally "loading" — isFetching is the
-    // between-start-and-settle window, not "no profile held".
-    final bool fetching = _identityFetched.any(cache.isFetching);
-    if (fetching) {
-      return (posts: posts, loading: true);
-    }
-    final List<Post> named = posts
-        .where((Post post) => cache.of(post.author.pubkey).hasName)
-        .toList(growable: false);
-    return (posts: named, loading: false);
+    // Loading is not a gate anymore: the seeded relays' own sample says
+    // a meaningful minority of post authors has no kind-0 on the relay
+    // that carried the post, so hiding them turns a busy feed into an
+    // empty one. Render the rows now and let the shared cache patch the
+    // names/avatars in place as profiles arrive.
+    return (posts: posts, loading: false);
   }
 
   // ~300ms viewport-idle debounce (per pkg/rendezvous/wantlist.go's own trigger

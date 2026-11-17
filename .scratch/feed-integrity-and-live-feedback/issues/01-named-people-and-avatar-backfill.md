@@ -2,8 +2,9 @@
 
 Type: task
 
-Status: implemented — local profile reads feed the shared cache, and
-the feed gates to named rows.
+Status: implemented, softened — the cache resolves names/avatars and the
+feed renders every row; unknown authors keep the npub fallback instead of
+vanishing.
 
 ## Problem
 
@@ -43,30 +44,32 @@ The owner asked for two rules:
   the request is sent through `sendRequest` so `sendQuery`'s no-data
   guard cannot turn it into a thrown exception.
 - `profile.fetch` is issued as a command only when no usable profile is
-  held. A fetched-but-nameless row is stored as `fetched: true`; a late
-  `profile.updated` event patches it live.
-- The shared cache never regresses: a local or network read that is
-  emptier than the already-held name/avatar keeps the richer fields
-  (`_mergeProfile`), so a wire-seeded name survives a later empty read.
-- `_identityGate` now returns only rows whose shared-cache profile has a
-  name once fetching settles. The old all-nameless fallthrough is gone;
-  nameless rows defer rather than render an npub wall.
-- The feed screen's stale header comment was updated to the named-only
-  rule.
+  held. After the command returns, `profile.get` is read again because
+  the backend ingests synchronously; a fetched profile is not parked as
+  fetched-and-nameless while waiting for a notification.
+- The shared cache never regresses: a local, network, or wire-seeded
+  read that is richer than the already-held name/avatar wins
+  (`_mergeProfile` and `seed`), so a later feed row can patch a row an
+  earlier empty read had pinned.
+- `_identityGate` no longer hides rows. The seeded-relay sample says a
+  meaningful minority of post authors has no kind-0 on the relay that
+  carried the post, so strict named-only gating blanked busy pages.
+  Every row renders now; the cache still patches names/avatars in place,
+  and unknown authors keep the npub fallback.
 
 ## Verification
 
 - `flutter test test/author_profile_cache_test.dart` — a held kind-0
-  produces `get` only; an absent kind-0 produces `get` then the
-  `profile.fetch` command.
-- `flutter test test/identity_gate_test.dart` — named row shows,
-  nameless row defers, all-nameless page stays empty (no npub wall), and
-  a `profile.updated` notification patches the row in place.
+  produces `get` only; an absent kind-0 produces `get` → `fetch` →
+  `get`; a profile ingested by the fetch is read back immediately; a
+  richer wire seed patches a fetched-empty row.
+- `flutter test test/identity_gate_test.dart` — all rows render, the
+  named row uses the cache name, the all-nameless page still renders,
+  and a `profile.updated` notification patches the row in place.
 - `flutter test test/feed_named_people_test.dart` — the tag feed renders
-  the named row and hides the nameless row.
+  both the named and the nameless row.
 - `flutter test test/home_feed_family_key_test.dart
   test/feed_tailoring_test.dart test/feed_empty_state_with_teasers_test.dart
   test/feed_profile_backfill_test.dart test/twitter_home_feed_provider_test.dart
-  test/twitter_discovery_feed_provider_test.dart` — feed regressions pass
-  (the family-key fixture author now carries a name).
+  test/twitter_discovery_feed_provider_test.dart` — feed regressions pass.
 

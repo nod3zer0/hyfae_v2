@@ -24,7 +24,7 @@ Map<String, Object?> _post(String id, String name) => <String, Object?>{
 };
 
 void main() {
-  testWidgets('the feed renders named authors and defers nameless rows', (
+  testWidgets('the feed renders named and nameless authors', (
     WidgetTester tester,
   ) async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
@@ -45,6 +45,6 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('named content'), findsOneWidget);
-    expect(find.text('nameless content'), findsNothing);
+    expect(find.text('nameless content'), findsOneWidget);
   });
 }

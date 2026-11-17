@@ -148,13 +148,39 @@ class AuthorProfiles {
           },
           timeout: const Duration(seconds: 10),
         );
+
+        // The backend's fetch ingests synchronously before it answers.
+        // Read the row again instead of assuming the notification event
+        // has already landed: a profile that was fetched on this very
+        // command must not be parked as fetched-and-nameless until some
+        // later event happens to arrive.
+        final afterFetch = await EngineHelper.sendRequest(
+          engine: _ref.read(engineProvider),
+          module: BackendEndpoints.profileModule,
+          operation: BackendEndpoints.profileGet,
+          type: EngineOperationType.query,
+          payload: <String, Object?>{'pubkey': pubkey},
+          timeout: const Duration(seconds: 10),
+        );
+        final Map<String, Object?> fetchedHeld = afterFetch.type == 'error'
+            ? const <String, Object?>{}
+            : afterFetch.payload;
+        final AuthorProfile fetchedLocal = AuthorProfile(
+          pubkey: pubkey,
+          name: fetchedHeld['name']?.toString(),
+          avatarUrl: fetchedHeld['avatarUrl']?.toString(),
+          avatarCid: fetchedHeld['avatarCid']?.toString(),
+          avatarSha256: fetchedHeld['avatarSha256']?.toString(),
+          fetched: true,
+        );
+
         // The local read above already settled "nothing held" as of now.
         // Marking fetched here makes the feed gate settle instead of
         // retrying forever on a genuinely absent profile; a late
         // profile.updated event still patches the row live. The merge
         // keeps a wire-seeded name over the empty network result.
         final AuthorProfile fetched = _mergeProfile(
-          base,
+          _mergeProfile(base, fetchedLocal),
           AuthorProfile(pubkey: pubkey, fetched: true),
         );
         _store(fetched);
@@ -220,24 +246,31 @@ class AuthorProfiles {
   void seed(Map<String, Profile> known) {
     var changed = false;
     known.forEach((String pubkey, Profile profile) {
-      final existing = _cache[pubkey];
-      if (existing == null || !existing.fetched) {
-        _cache[pubkey] = AuthorProfile(
-          pubkey: pubkey,
-          name: (profile.nickname ?? '').isEmpty
-              ? existing?.name
-              : profile.nickname,
-          avatarUrl: (profile.avatarUrl ?? '').isEmpty
-              ? existing?.avatarUrl
-              : profile.avatarUrl,
-          avatarCid: (profile.avatarCid ?? '').isEmpty
-              ? existing?.avatarCid
-              : profile.avatarCid,
-          avatarSha256: (profile.avatarSha256 ?? '').isEmpty
-              ? existing?.avatarSha256
-              : profile.avatarSha256,
-          fetched: true,
-        );
+      final AuthorProfile? existing = _cache[pubkey];
+      // A seed is not a downgrade. An already-held row that came back
+      // empty (a fetch that settled before the kind-0 ingested) must
+      // still accept the richer name/avatar a later wire row carries —
+      // otherwise the feed hides a named author because an earlier
+      // empty read is pinned in the cache.
+      final AuthorProfile incoming = AuthorProfile(
+        pubkey: pubkey,
+        name: profile.nickname,
+        avatarUrl: profile.avatarUrl,
+        avatarCid: profile.avatarCid,
+        avatarSha256: profile.avatarSha256,
+        fetched: true,
+      );
+      final AuthorProfile merged = _mergeProfile(
+        existing ?? AuthorProfile.unknown,
+        incoming,
+      );
+      if (existing == null ||
+          existing.name != merged.name ||
+          existing.avatarUrl != merged.avatarUrl ||
+          existing.avatarCid != merged.avatarCid ||
+          existing.avatarSha256 != merged.avatarSha256 ||
+          existing.fetched != merged.fetched) {
+        _cache[pubkey] = merged;
         changed = true;
       }
     });

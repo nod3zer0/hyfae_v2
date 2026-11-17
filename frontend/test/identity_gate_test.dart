@@ -1,10 +1,8 @@
-// The identity gate (identity-presentation tickets 01+02, tightened):
-// a name is the entry ticket to a feed slot. While profile reads are in
-// flight the page shows the loading state (never an npub wall); when
-// they settle, named rows show and nameless ones defer. A name that
-// rides the wire author block warms the cache without a fetch round
-// trip; a name that arrives later (profile.updated) patches the row in
-// place — no reopen.
+// Identity enrichment (identity-presentation tickets 01+02, softened):
+// every row renders; a name that rides the wire author block warms the
+// cache without a fetch round trip, and a name that arrives later
+// (profile.updated) patches the row in place — no reopen. A row whose
+// author has no kind-0 keeps the npub fallback instead of vanishing.
 import 'dart:ui' show Size;
 
 import 'package:flutter_test/flutter_test.dart';
@@ -61,7 +59,7 @@ Future<MockHyfaeEngine> pumpTagFeed(
 }
 
 void main() {
-  testWidgets('the gate defers nameless rows once a named author resolves', (
+  testWidgets('all rows render; the named row uses the cache name', (
     WidgetTester tester,
   ) async {
     await pumpTagFeed(tester, <String, Map<String, Object?>>{
@@ -84,30 +82,28 @@ void main() {
     });
 
     expect(find.text('named author post'), findsOneWidget);
-    expect(find.text('nameless author post'), findsNothing);
+    expect(find.text('nameless author post'), findsOneWidget);
   });
 
-  testWidgets(
-    'nothing resolves to a name: no npub wall, the page stays empty',
-    (WidgetTester tester) async {
-      await pumpTagFeed(tester, <String, Map<String, Object?>>{
-        'identity.whoami': <String, Object?>{
-          'pubkey': 'localkey',
-          'npub': 'npub1local',
-        },
-        'follow.list': <String, Object?>{'pubkeys': <String>[]},
-        'post.feed': <String, Object?>{
-          'posts': <Object>[
-            _post('p-1', _namelessAuthor, 'first unnamed post'),
-          ],
-        },
-        // No profile.get/fetch response registered: the read settles
-        // without a name, and the row defers instead of rendering an npub.
-      });
+  testWidgets('nothing resolves to a name: the page still renders', (
+    WidgetTester tester,
+  ) async {
+    await pumpTagFeed(tester, <String, Map<String, Object?>>{
+      'identity.whoami': <String, Object?>{
+        'pubkey': 'localkey',
+        'npub': 'npub1local',
+      },
+      'follow.list': <String, Object?>{'pubkeys': <String>[]},
+      'post.feed': <String, Object?>{
+        'posts': <Object>[_post('p-1', _namelessAuthor, 'first unnamed post')],
+      },
+      // No profile.get/fetch response registered: the read settles
+      // without a name, and the row keeps the npub fallback instead of
+      // disappearing.
+    });
 
-      expect(find.text('first unnamed post'), findsNothing);
-    },
-  );
+    expect(find.text('first unnamed post'), findsOneWidget);
+  });
 
   testWidgets('a profile event patches the row in place (no reopen)', (
     WidgetTester tester,
