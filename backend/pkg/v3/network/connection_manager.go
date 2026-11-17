@@ -652,6 +652,14 @@ func (c *ConnectionManager) FulfillOn(notes []Note, relayIDs []string, prefer []
 	endpoints := c.resolveEndpointsOn(relayIDs, prefer)
 	if len(notes) == 0 || len(endpoints) == 0 {
 		if len(notes) == 1 && notes[0].Kind == KindMediaSignal {
+			for _, id := range relayIDs {
+				relay, ok := c.view.RelayByID(id)
+				if !ok {
+					relay = Relay{ID: id, Addresses: []Address{{Transport: TransportWSS, Addr: id}}}
+				}
+				log.Printf("network: media signal endpoint unavailable relay=%s addresses=%v wssUsable=%v\n",
+					id, relay.Addresses, c.view.TransportUsable(TransportWSS))
+			}
 			log.Printf("network: media signal not published: no endpoints relays=%v\n", relayIDs)
 		}
 		return nil
