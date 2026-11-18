@@ -67,7 +67,7 @@ CREATE INDEX IF NOT EXISTS idx_notes_root ON notes(root_id);
 CREATE INDEX IF NOT EXISTS idx_notes_discovered_ts ON notes(timestamp) WHERE discovered = 1;
 
 -- Flat tags (ADR 0010): a note carries any number of tags, each an
--- independent membership — no parent/child relationship between tags, and
+-- independent membership - no parent/child relationship between tags, and
 -- no separate tag table to own an identity beyond the string itself.
 CREATE TABLE IF NOT EXISTS note_tags (
     note_id TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
@@ -78,9 +78,9 @@ CREATE TABLE IF NOT EXISTS note_tags (
 CREATE INDEX IF NOT EXISTS idx_note_tags_tag ON note_tags(tag);
 
 -- Per-note static embeddings (tag-suggestion ticket 01): one vector
--- per note, the KNN corpus behind tag suggestions. Derived data —
+-- per note, the KNN corpus behind tag suggestions. Derived data -
 -- written by the embedder (ingest path or on demand), never by the
--- network — and it dies with the note, same FK cascade as note_tags.
+-- network - and it dies with the note, same FK cascade as note_tags.
 -- The vector is JSON ([f32]) rather than a packed blob: corpus sizes
 -- are thousands of rows and the reader scans the whole table anyway,
 -- so encode-time cost is not worth a bespoke binary format here.
@@ -91,7 +91,7 @@ CREATE TABLE IF NOT EXISTS note_embeddings (
 );
 
 -- Trust is stored as Dirichlet evidence counts (r units positive, w
--- units negative), never as a score — ADR 0038: writers only ever add
+-- units negative), never as a score - ADR 0038: writers only ever add
 -- testimony; the opinion ⟨b, d, u⟩ and the projected read P are derived
 -- at compute time with prior weight W = 2.
 -- materialized_at is the write-time stamp the ticket 08 forgetting
@@ -177,7 +177,7 @@ CREATE INDEX IF NOT EXISTS idx_co_ratings_b ON co_ratings(rater_b);
 -- mentioning_id must NOT FK to notes with cascade delete: a mention
 -- whose mentioning post this node no longer holds (relay backfill
 -- delivered the reference before the post itself, or the post was
--- pruned) is still a live signal for the backlinks panel — the join in
+-- pruned) is still a live signal for the backlinks panel - the join in
 -- ListPostMentions degrades such a row to the bare reference rather
 -- than letting SQL vanish it. mentioned_id cascades because a mention
 -- of a post that is gone is noise regardless.
@@ -192,7 +192,7 @@ CREATE INDEX IF NOT EXISTS idx_post_mentions_mentioned ON post_mentions(mentione
 -- A language-edition edge (i18n ticket 04): the edition note names the
 -- note it translates via an ["e", id, ..., "i18n"] tag. Modeled on
 -- post_mentions above, including its reasoning: edition_id must NOT FK
--- to notes with cascade delete — an edge whose source note this node
+-- to notes with cascade delete - an edge whose source note this node
 -- no longer holds (relay backfill pruning) must survive rather than
 -- vanish, because the group read re-derives over held notes either way.
 -- original_id cascades, mirroring mentioned_id: an edition of a post
@@ -351,14 +351,14 @@ CREATE TABLE IF NOT EXISTS wiki_merge_responses (
 CREATE INDEX IF NOT EXISTS idx_wiki_merge_responses_mr ON wiki_merge_responses(merge_request_id);
 
 -- One reposter's NIP-18 kind:6 repost of one post (ticket 18). The pair
--- (post, reposter) is the identity — reposting twice does not create a
+-- (post, reposter) is the identity - reposting twice does not create a
 -- second row, so "how many reposts" is a straight row count, and the
 -- repost_event_id is what an unrepost (NIP-09 kind:5 deletion) must
 -- reference to be valid.
 -- Deliberately NOT REFERENCES notes(id): a repost (kind:6) can arrive before
 -- its target post does (a relay ordering that genuinely occurs during
 -- backfill), and the embedded original inside the repost's own content is
--- already the authoritative payload — the counter row is bookkeeping, not
+-- already the authoritative payload - the counter row is bookkeeping, not
 -- the repost itself. Orphaned rows are harmless: only posts that surface
 -- in a feed ever get their count queried.
 CREATE TABLE IF NOT EXISTS post_reposts (
@@ -376,11 +376,11 @@ CREATE INDEX IF NOT EXISTS idx_post_reposts_reposter ON post_reposts(reposter_pu
 -- Latest-per-(revision, labeler): an UpsertWikiEndorsement with a newer
 -- created_at replaces the labeler's previous verdict, so endorse→debunk
 -- flips rather than double-counts, and a stale replay can't resurrect a
--- retracted verdict — the same one-row-per-judge guard pattern the
+-- retracted verdict - the same one-row-per-judge guard pattern the
 -- pre-v3 wiki_endorsement_head table used. Deliberately NOT REFERENCES
 -- wiki_revisions(id): an endorsement can arrive over the wire before the
 -- revision it targets (relay ordering during backfill, the same reasoning
--- as post_reposts and wiki_library), and an orphaned row is harmless —
+-- as post_reposts and wiki_library), and an orphaned row is harmless -
 -- counts are only ever queried for revisions a node already holds.
 CREATE TABLE IF NOT EXISTS wiki_endorsements (
     revision_id  TEXT    NOT NULL,
@@ -471,8 +471,8 @@ CREATE TABLE IF NOT EXISTS post_labels (
 );
 
 -- Retracted labels (moderation-ux ticket 13): the kind:5 deletions
--- naming held label events. The registry outlives the row it retracts —
--- a re-delivered original must not resurrect — while history stays in
+-- naming held label events. The registry outlives the row it retracts -
+-- a re-delivered original must not resurrect - while history stays in
 -- the raw event store.
 CREATE TABLE IF NOT EXISTS retracted_labels (
     event_id       TEXT PRIMARY KEY,
@@ -576,7 +576,7 @@ CREATE INDEX IF NOT EXISTS idx_post_wiki_context_post ON post_wiki_context(post_
 
 -- Check votes (ADR 0034): one voter's current verdict on whether ONE
 -- fact-check article belongs to ONE post (target is always
--- 'attachment' — community notes, kind 30005, were retired, ticket
+-- 'attachment' - community notes, kind 30005, were retired, ticket
 -- 11). check_author is the article's author, attacher + d_tag
 -- complete the coordinates. One row per (post, voter, check): a
 -- re-vote replaces, guarded on created_at so a stale replay cannot
@@ -1117,7 +1117,7 @@ ON retention_diagnostics(created_at DESC, id DESC);
 -- Label suppressions (moderation-ux ticket 12): the viewer's local
 -- "this applied verdict stops acting on my feeds" verdict, the show-anyaway
 -- flow's disagree consequence. Protected local state, never published;
--- re-enabling is deleting the row. The tally itself is untouched — a
+-- re-enabling is deleting the row. The tally itself is untouched - a
 -- suppressed (post, value) row still renders; only its acting effects
 -- are gated off for this viewer.
 CREATE TABLE IF NOT EXISTS label_suppressions (

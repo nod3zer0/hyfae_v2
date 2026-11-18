@@ -25,6 +25,47 @@ FROM notes WHERE discovered = 0 ORDER BY timestamp DESC;
 SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered
 FROM notes WHERE author_pubkey = ? ORDER BY timestamp DESC;
 
+-- The feed's per-author read (perf-hardening ticket 01, the audit's H2
+-- stage 1): the author-scoped read with the kind scope and the page
+-- bound pushed into SQL - the old read pulled every kind the node held
+-- by the author and truncated in Go. Discovery rows are included for
+-- the same reason as ListNotesByAuthor above. The page bound is the
+-- feed's own limit: an author's newest `limit` kind-scoped notes
+-- suffice for any page that size.
+-- name: ListNotesByAuthorKindLimited :many
+SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered
+FROM notes WHERE author_pubkey = ? AND kind = ? ORDER BY timestamp DESC LIMIT ?;
+
+-- The feed's per-author tagged read (perf-hardening ticket 01): one
+-- author's newest `limit` kind-scoped notes carrying one tag - the tag
+-- filter rides the same join as the shelf's tagged path, so the page
+-- bound cannot be starved by rows the tag filter would drop. Discovery
+-- rows included, same rationale as ListNotesByAuthor.
+-- name: ListNotesByAuthorTagLimited :many
+SELECT n.id, n.content, n.timestamp, n.author_pubkey, n.kind, n.root_id, n.parent_id, n.parent_author, n.raw_event, n.discovered
+FROM notes n
+JOIN note_tags t ON t.note_id = n.id
+WHERE n.author_pubkey = ? AND t.tag = ? AND n.kind = ?
+ORDER BY n.timestamp DESC, n.id DESC LIMIT ?;
+
+-- The same reads with an older-page boundary (perf-hardening ticket 01):
+-- the Before cursor rides the timestamp/event-id tuple the feed's
+-- pagination uses, so an older page fetches only rows past the boundary
+-- instead of re-reading everything and filtering in Go.
+-- name: ListNotesByAuthorKindLimitedBefore :many
+SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered
+FROM notes WHERE author_pubkey = ? AND kind = ?
+  AND (timestamp < ? OR (timestamp = ? AND id < ?))
+ORDER BY timestamp DESC, id DESC LIMIT ?;
+
+-- name: ListNotesByAuthorTagLimitedBefore :many
+SELECT n.id, n.content, n.timestamp, n.author_pubkey, n.kind, n.root_id, n.parent_id, n.parent_author, n.raw_event, n.discovered
+FROM notes n
+JOIN note_tags t ON t.note_id = n.id
+WHERE n.author_pubkey = ? AND t.tag = ? AND n.kind = ?
+  AND (n.timestamp < ? OR (n.timestamp = ? AND n.id < ?))
+ORDER BY n.timestamp DESC, n.id DESC LIMIT ?;
+
 -- name: ListNotesByKind :many
 -- Discovery rows excluded - see ListNotesByAuthor.
 SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered
@@ -228,7 +269,6 @@ GROUP BY t.tag
 ORDER BY n DESC, t.tag ASC
 LIMIT ?;
 
-
 -- Check votes (ADR 0034): one voter's current verdict on one check
 -- of one post. Latest-per-(post, voter, check), the community-notes
 -- guard shape: a newer vote replaces, a stale replay cannot flip a
@@ -276,7 +316,6 @@ SELECT post_id, labeler_pubkey, namespace, value, voter_pubkey, agree, created_a
 FROM flag_votes
 WHERE post_id = ?
 ORDER BY created_at ASC;
-
 
 -- Discovery ring (implicit-endorsement ticket 05): stranger posts
 -- sampled by the bounded cold-start sub, flagged so the ordinary feeds
@@ -352,7 +391,6 @@ SELECT COUNT(*) AS n
 FROM notes
 WHERE root_id = ? AND author_pubkey = ? AND kind = 1111;
 
-
 -- Label suppressions (moderation-ux ticket 12): the viewer's local
 -- "this applied verdict stops acting on my feeds" verdict. One row per
 -- (post, namespace, value); setting and clearing are separate ops, so
@@ -379,5 +417,4 @@ SELECT post_id, namespace, value, suppressed_at
 FROM label_suppressions
 ORDER BY suppressed_at DESC
 LIMIT ?
-
 

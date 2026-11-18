@@ -246,6 +246,89 @@ func (r *sqlNoteRepo) ListByAuthor(ctx context.Context, pubkey string) ([]networ
 	return notes, err
 }
 
+// ListByAuthorKindLimitedBefore is the older-page half of the feed's
+// per-author read (perf-hardening ticket 01): rows strictly past the
+// (timestamp, event-id) boundary.
+func (r *sqlNoteRepo) ListByAuthorKindLimitedBefore(ctx context.Context, pubkey string, kind, limit int, beforeTS int64, beforeID string) ([]network.Note, error) {
+	var notes []network.Note
+	err := withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
+		rows, err := q.ListNotesByAuthorKindLimitedBefore(ctx, db.ListNotesByAuthorKindLimitedBeforeParams{
+			AuthorPubkey: pubkey,
+			Kind:         int64(kind),
+			Timestamp:    beforeTS,
+			ID:           beforeID,
+			Limit:        int64(limit),
+		})
+		if err != nil {
+			return err
+		}
+		notes, err = attachTagsToAll(ctx, q, notesFromRows(rows))
+		return err
+	})
+	return notes, err
+}
+
+// ListByAuthorTagLimitedBefore is the older-page half of the tagged
+// per-author read (perf-hardening ticket 01).
+func (r *sqlNoteRepo) ListByAuthorTagLimitedBefore(ctx context.Context, pubkey, tag string, kind, limit int, beforeTS int64, beforeID string) ([]network.Note, error) {
+	var notes []network.Note
+	err := withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
+		rows, err := q.ListNotesByAuthorTagLimitedBefore(ctx, db.ListNotesByAuthorTagLimitedBeforeParams{
+			AuthorPubkey: pubkey,
+			Tag:          tag,
+			Kind:         int64(kind),
+			Timestamp:    beforeTS,
+			ID:           beforeID,
+			Limit:        int64(limit),
+		})
+		if err != nil {
+			return err
+		}
+		notes, err = attachTagsToAll(ctx, q, notesFromRows(rows))
+		return err
+	})
+	return notes, err
+}
+
+// ListByAuthorTagLimited is the feed's tagged per-author read
+// (perf-hardening ticket 01): the tag filter rides the SQL join.
+func (r *sqlNoteRepo) ListByAuthorTagLimited(ctx context.Context, pubkey, tag string, kind, limit int) ([]network.Note, error) {
+	var notes []network.Note
+	err := withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
+		rows, err := q.ListNotesByAuthorTagLimited(ctx, db.ListNotesByAuthorTagLimitedParams{
+			AuthorPubkey: pubkey,
+			Tag:          tag,
+			Kind:         int64(kind),
+			Limit:        int64(limit),
+		})
+		if err != nil {
+			return err
+		}
+		notes, err = attachTagsToAll(ctx, q, notesFromRows(rows))
+		return err
+	})
+	return notes, err
+}
+
+// ListByAuthorKindLimited is the feed's per-author read (perf-hardening
+// ticket 01): kind scope and page bound pushed into SQL.
+func (r *sqlNoteRepo) ListByAuthorKindLimited(ctx context.Context, pubkey string, kind, limit int) ([]network.Note, error) {
+	var notes []network.Note
+	err := withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
+		rows, err := q.ListNotesByAuthorKindLimited(ctx, db.ListNotesByAuthorKindLimitedParams{
+			AuthorPubkey: pubkey,
+			Kind:         int64(kind),
+			Limit:        int64(limit),
+		})
+		if err != nil {
+			return err
+		}
+		notes, err = attachTagsToAll(ctx, q, notesFromRows(rows))
+		return err
+	})
+	return notes, err
+}
+
 func (r *sqlNoteRepo) ListByKind(ctx context.Context, kind int) ([]network.Note, error) {
 	observed, err := r.ListByKindObserved(ctx, kind)
 	return observed.Notes, err

@@ -789,6 +789,239 @@ func (q *Queries) ListNotesByAuthorAndTag(ctx context.Context, arg ListNotesByAu
 	return items, nil
 }
 
+const listNotesByAuthorKindLimited = `-- name: ListNotesByAuthorKindLimited :many
+SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered
+FROM notes WHERE author_pubkey = ? AND kind = ? ORDER BY timestamp DESC LIMIT ?
+`
+
+type ListNotesByAuthorKindLimitedParams struct {
+	AuthorPubkey string
+	Kind         int64
+	Limit        int64
+}
+
+// The feed's per-author read (perf-hardening ticket 01, the audit's H2
+// stage 1): the author-scoped read with the kind scope and the page
+// bound pushed into SQL - the old read pulled every kind the node held
+// by the author and truncated in Go. Discovery rows are included for
+// the same reason as ListNotesByAuthor above. The page bound is the
+// feed's own limit: an author's newest `limit` kind-scoped notes
+// suffice for any page that size.
+func (q *Queries) ListNotesByAuthorKindLimited(ctx context.Context, arg ListNotesByAuthorKindLimitedParams) ([]Note, error) {
+	rows, err := q.db.QueryContext(ctx, listNotesByAuthorKindLimited, arg.AuthorPubkey, arg.Kind, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Note{}
+	for rows.Next() {
+		var i Note
+		if err := rows.Scan(
+			&i.ID,
+			&i.Content,
+			&i.Timestamp,
+			&i.AuthorPubkey,
+			&i.Kind,
+			&i.RootID,
+			&i.ParentID,
+			&i.ParentAuthor,
+			&i.RawEvent,
+			&i.Discovered,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listNotesByAuthorKindLimitedBefore = `-- name: ListNotesByAuthorKindLimitedBefore :many
+SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered
+FROM notes WHERE author_pubkey = ? AND kind = ?
+  AND (timestamp < ? OR (timestamp = ? AND id < ?))
+ORDER BY timestamp DESC, id DESC LIMIT ?
+`
+
+type ListNotesByAuthorKindLimitedBeforeParams struct {
+	AuthorPubkey string
+	Kind         int64
+	Timestamp    int64
+	Timestamp_2  int64
+	ID           string
+	Limit        int64
+}
+
+// The same reads with an older-page boundary (perf-hardening ticket 01):
+// the Before cursor rides the timestamp/event-id tuple the feed's
+// pagination uses, so an older page fetches only rows past the boundary
+// instead of re-reading everything and filtering in Go.
+func (q *Queries) ListNotesByAuthorKindLimitedBefore(ctx context.Context, arg ListNotesByAuthorKindLimitedBeforeParams) ([]Note, error) {
+	rows, err := q.db.QueryContext(ctx, listNotesByAuthorKindLimitedBefore,
+		arg.AuthorPubkey,
+		arg.Kind,
+		arg.Timestamp,
+		arg.Timestamp_2,
+		arg.ID,
+		arg.Limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Note{}
+	for rows.Next() {
+		var i Note
+		if err := rows.Scan(
+			&i.ID,
+			&i.Content,
+			&i.Timestamp,
+			&i.AuthorPubkey,
+			&i.Kind,
+			&i.RootID,
+			&i.ParentID,
+			&i.ParentAuthor,
+			&i.RawEvent,
+			&i.Discovered,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listNotesByAuthorTagLimited = `-- name: ListNotesByAuthorTagLimited :many
+SELECT n.id, n.content, n.timestamp, n.author_pubkey, n.kind, n.root_id, n.parent_id, n.parent_author, n.raw_event, n.discovered
+FROM notes n
+JOIN note_tags t ON t.note_id = n.id
+WHERE n.author_pubkey = ? AND t.tag = ? AND n.kind = ?
+ORDER BY n.timestamp DESC, n.id DESC LIMIT ?
+`
+
+type ListNotesByAuthorTagLimitedParams struct {
+	AuthorPubkey string
+	Tag          string
+	Kind         int64
+	Limit        int64
+}
+
+// The feed's per-author tagged read (perf-hardening ticket 01): one
+// author's newest `limit` kind-scoped notes carrying one tag - the tag
+// filter rides the same join as the shelf's tagged path, so the page
+// bound cannot be starved by rows the tag filter would drop. Discovery
+// rows included, same rationale as ListNotesByAuthor.
+func (q *Queries) ListNotesByAuthorTagLimited(ctx context.Context, arg ListNotesByAuthorTagLimitedParams) ([]Note, error) {
+	rows, err := q.db.QueryContext(ctx, listNotesByAuthorTagLimited,
+		arg.AuthorPubkey,
+		arg.Tag,
+		arg.Kind,
+		arg.Limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Note{}
+	for rows.Next() {
+		var i Note
+		if err := rows.Scan(
+			&i.ID,
+			&i.Content,
+			&i.Timestamp,
+			&i.AuthorPubkey,
+			&i.Kind,
+			&i.RootID,
+			&i.ParentID,
+			&i.ParentAuthor,
+			&i.RawEvent,
+			&i.Discovered,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listNotesByAuthorTagLimitedBefore = `-- name: ListNotesByAuthorTagLimitedBefore :many
+SELECT n.id, n.content, n.timestamp, n.author_pubkey, n.kind, n.root_id, n.parent_id, n.parent_author, n.raw_event, n.discovered
+FROM notes n
+JOIN note_tags t ON t.note_id = n.id
+WHERE n.author_pubkey = ? AND t.tag = ? AND n.kind = ?
+  AND (n.timestamp < ? OR (n.timestamp = ? AND n.id < ?))
+ORDER BY n.timestamp DESC, n.id DESC LIMIT ?
+`
+
+type ListNotesByAuthorTagLimitedBeforeParams struct {
+	AuthorPubkey string
+	Tag          string
+	Kind         int64
+	Timestamp    int64
+	Timestamp_2  int64
+	ID           string
+	Limit        int64
+}
+
+func (q *Queries) ListNotesByAuthorTagLimitedBefore(ctx context.Context, arg ListNotesByAuthorTagLimitedBeforeParams) ([]Note, error) {
+	rows, err := q.db.QueryContext(ctx, listNotesByAuthorTagLimitedBefore,
+		arg.AuthorPubkey,
+		arg.Tag,
+		arg.Kind,
+		arg.Timestamp,
+		arg.Timestamp_2,
+		arg.ID,
+		arg.Limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Note{}
+	for rows.Next() {
+		var i Note
+		if err := rows.Scan(
+			&i.ID,
+			&i.Content,
+			&i.Timestamp,
+			&i.AuthorPubkey,
+			&i.Kind,
+			&i.RootID,
+			&i.ParentID,
+			&i.ParentAuthor,
+			&i.RawEvent,
+			&i.Discovered,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listNotesByKind = `-- name: ListNotesByKind :many
 SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered
 FROM notes WHERE kind = ? AND discovered = 0 ORDER BY timestamp DESC

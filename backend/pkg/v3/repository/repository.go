@@ -169,6 +169,21 @@ type NoteRepository interface {
 	List(context.Context) ([]network.Note, error)
 	// ListByAuthor returns notes by a specific author pubkey.
 	ListByAuthor(ctx context.Context, pubkey string) ([]network.Note, error)
+	// ListByAuthorKindLimited is the feed's per-author read
+	// (perf-hardening ticket 01): one author's newest `limit` notes of
+	// one kind, the bound and scope pushed into SQL — the old read
+	// pulled every held row of every kind and truncated in Go.
+	ListByAuthorKindLimited(ctx context.Context, pubkey string, kind, limit int) ([]network.Note, error)
+	// ListByAuthorTagLimited is the feed's tagged per-author read
+	// (perf-hardening ticket 01): the tag filter rides the note_tags
+	// join in SQL, so the page bound cannot be starved by rows the tag
+	// filter would drop.
+	ListByAuthorTagLimited(ctx context.Context, pubkey, tag string, kind, limit int) ([]network.Note, error)
+	// ListByAuthorKindLimitedBefore / ListByAuthorTagLimitedBefore are
+	// the older-page halves of the same reads: rows strictly past the
+	// (timestamp, event-id) boundary, newest first, bounded.
+	ListByAuthorKindLimitedBefore(ctx context.Context, pubkey string, kind, limit int, beforeTS int64, beforeID string) ([]network.Note, error)
+	ListByAuthorTagLimitedBefore(ctx context.Context, pubkey, tag string, kind, limit int, beforeTS int64, beforeID string) ([]network.Note, error)
 	// ListByKind returns notes of a specific kind.
 	ListByKind(ctx context.Context, kind int) ([]network.Note, error)
 	// ListByTag returns every note of the given kind carrying tag, most

@@ -2285,7 +2285,14 @@ func (p *Post) isMuted(ctx context.Context, author string) bool {
 // listAuthorFeedNotes lists every kind-Kind post by an unmuted member of
 // authors, tag-filtered when tag is non-empty, newest first. The event ID
 // tie-break keeps a same-second cohort stable across older-page reads.
-func (p *Post) listAuthorFeedNotes(ctx context.Context, authors map[string]struct{}, tag string) (repository.ObservedNotes, error) {
+// limit is the feed's page bound (perf-hardening ticket 01): the
+// per-author read fetches each author's newest `limit` kind-scoped notes
+// in SQL, plus one overflow row — the overflow is what the cursor
+// pagination reads (hasMore and the older-page boundary live on seeing a
+// row past the page), the same shape pulling everything gave the
+// module, bounded. The merged sort keeps the newest globally, so an
+// author's contribution to any page that size is fully covered.
+func (p *Post) listAuthorFeedNotes(ctx context.Context, authors map[string]struct{}, tag string, limit int, before *FeedCursor) (repository.ObservedNotes, error) {
 	var observed repository.ObservedNotes
 	group := []string{tag}
 	if tag != "" {
@@ -2296,27 +2303,65 @@ func (p *Post) listAuthorFeedNotes(ctx context.Context, authors map[string]struc
 		}
 	}
 	for author := range authors {
-		written, err := p.notes.ListByAuthor(ctx, author)
-		if err != nil {
-			return repository.ObservedNotes{}, err
-		}
 		muted := p.isMuted(ctx, author)
-		for _, note := range written {
-			if note.Kind != Kind {
-				continue
+		// The page bound is `limit`+1 per read: the overflow row is what
+		// the cursor pagination reads (hasMore and the older-page
+		// boundary live on seeing a row past the page). The tagged path
+		// rides the note_tags join in SQL (ticket 01: a Go-side tag
+		// filter could starve a bounded page when the newest rows carry
+		// other tags); the untagged path scopes kind only. The Before
+		// cursor rides the same SQL (the older-page read fetches only
+		// rows past the boundary instead of re-reading and filtering).
+		fetch := feedLimit(limit) + 1
+		beforeTS := int64(0)
+		beforeID := ""
+		if before != nil {
+			beforeTS = before.CreatedAt
+			beforeID = before.EventID
+		}
+		kindRead := func() ([]network.Note, error) {
+			if before != nil {
+				return p.notes.ListByAuthorKindLimitedBefore(ctx, author, Kind, fetch, beforeTS, beforeID)
 			}
-			matchesTag := tag == ""
-			for _, member := range group {
-				matchesTag = matchesTag || containsTag(note.Tags, member)
+			return p.notes.ListByAuthorKindLimited(ctx, author, Kind, fetch)
+		}
+		tagRead := func(member string) ([]network.Note, error) {
+			if before != nil {
+				return p.notes.ListByAuthorTagLimitedBefore(ctx, author, member, Kind, fetch, beforeTS, beforeID)
 			}
-			if !matchesTag {
-				continue
+			return p.notes.ListByAuthorTagLimited(ctx, author, member, Kind, fetch)
+		}
+		if tag == "" {
+			written, err := kindRead()
+			if err != nil {
+				return repository.ObservedNotes{}, err
 			}
-			if muted {
-				observed.MutedNotes = append(observed.MutedNotes, note)
-				continue
+			for _, note := range written {
+				if muted {
+					observed.MutedNotes = append(observed.MutedNotes, note)
+					continue
+				}
+				observed.Notes = append(observed.Notes, note)
 			}
-			observed.Notes = append(observed.Notes, note)
+			continue
+		}
+		seen := map[string]bool{}
+		for _, member := range group {
+			found, err := tagRead(member)
+			if err != nil {
+				return repository.ObservedNotes{}, err
+			}
+			for _, note := range found {
+				if seen[note.ID] {
+					continue
+				}
+				seen[note.ID] = true
+				if muted {
+					observed.MutedNotes = append(observed.MutedNotes, note)
+					continue
+				}
+				observed.Notes = append(observed.Notes, note)
+			}
 		}
 	}
 	sort.Slice(observed.Notes, func(i, j int) bool {
@@ -2360,7 +2405,7 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		// the mute exclusion happens HERE, at the feed boundary: a
 		// muted author's posts leave the follow feed while their
 		// profile keeps rendering (block-and-report ticket 01).
-		observed, err := p.listAuthorFeedNotes(ctx, authors, tag)
+		observed, err := p.listAuthorFeedNotes(ctx, authors, tag, req.Limit, req.Before)
 		if err != nil {
 			return FeedResponse{}, err
 		}
@@ -2393,7 +2438,7 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		// notes land in storage, so the feed below is one query over
 		// the merged local+ingested set, not a splice of two lists.
 		if len(consulted) > 0 || req.Widen {
-			if observed, err = p.listAuthorFeedNotes(ctx, authors, tag); err != nil {
+			if observed, err = p.listAuthorFeedNotes(ctx, authors, tag, req.Limit, req.Before); err != nil {
 				return FeedResponse{}, err
 			}
 			hidden.add(observed)

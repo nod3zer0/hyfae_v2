@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -1062,5 +1063,55 @@ func TestNotes_OriginsSurviveNoteAndRelayDeletion(t *testing.T) {
 	}
 	if len(got) != 1 || got[0] != "relay-a" {
 		t.Fatalf("OriginsFor after note delete = %v, want the row to survive (no FK by design)", got)
+	}
+}
+
+// TestNotes_ListByAuthorKindLimitedBoundsAndScopes pins perf-hardening
+// ticket 01's read: the kind scope and the page bound are pushed into
+// SQL — an author's newest `limit` notes of the requested kind, nothing
+// older crossing the bound, no other kind leaking in.
+func TestNotes_ListByAuthorKindLimitedBoundsAndScopes(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+
+	// Six kind-1 posts and two kind-1111 comments by one author, plus a
+	// stranger's post that must never answer this read.
+	for i := 0; i < 6; i++ {
+		note := testNote(fmt.Sprintf("p%d", i), int64(100+i), "golang")
+		note.Author = social.Contact{Node: social.NewNode("author-a", "")}
+		if err := store.Notes().Save(ctx, note); err != nil {
+			t.Fatalf("save post: %v", err)
+		}
+	}
+	comment := testNote("c1", 200, "golang")
+	comment.Kind = 1111
+	comment.Author = social.Contact{Node: social.NewNode("author-a", "")}
+	if err := store.Notes().Save(ctx, comment); err != nil {
+		t.Fatalf("save comment: %v", err)
+	}
+	other := testNote("other", 300, "golang")
+	if err := store.Notes().Save(ctx, other); err != nil {
+		t.Fatalf("save stranger's post: %v", err)
+	}
+
+	notes, err := store.Notes().ListByAuthorKindLimited(ctx, "author-a", 1, 3)
+	if err != nil {
+		t.Fatalf("ListByAuthorKindLimited: %v", err)
+	}
+	if len(notes) != 3 {
+		t.Fatalf("notes = %d, want the page bound 3", len(notes))
+	}
+	// Newest three, newest first.
+	want := []string{"p5", "p4", "p3"}
+	for i, id := range want {
+		if notes[i].ID != id {
+			t.Fatalf("notes[%d] = %s, want %s", i, notes[i].ID, id)
+		}
+		if notes[i].Kind != 1 {
+			t.Fatalf("notes[%d] kind = %d, want 1 — no other kind leaks in", i, notes[i].Kind)
+		}
+	}
+	if notes[0].Author.Node.Pubkey != "author-a" {
+		t.Fatalf("a stranger's post leaked into the author read: %+v", notes[0].Author)
 	}
 }
