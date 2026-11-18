@@ -115,3 +115,115 @@ detail in new moderation tab."
   `idx_post_labels_labeler` exist; media labels analogous), no
   per-flag acting-state-by-labeler read. New: gate + storage,
   `flaggerRoster` read, `flaggerDetail` read, exclusion ops.
+
+## Moderation hardening — audit 2026-11-18 grilling
+
+Findings: [.scratch/audits/2026-11-18-moderation.md](../audits/2026-11-18-moderation.md)
+(H1–H5, M1–M8, Low). Mechanical, no decision: M1 inbox ordering
+(settled ticket-03 order over `created_at DESC` + vote-split display),
+M3 contribution-weight display on inbox/profile tab, M8 one
+rehydrate + one exclusion load per feed page, hiddenLog spec's
+"unflag" name resolved with the retraction ticket.
+
+### Settled (round 1, 2026-11-18)
+
+- **H1 counter-evidence**: full symmetric W — disagree votes add
+  `Discount(voterTrust, W:1)` to the (post, value) row; rows become
+  two-sided opinions; un-apply directly reachable.
+- **H2 blends**: both legs (value shrink, domain blend) confidence-weighted
+  c = 1−u; constants re-cut, absent legs stay whole.
+- **H3 BoD**: apply tier requires ≥1 scored-belief carrier AND BoD mass
+  capped at half the row's evidence; BoD can still reach prompt alone.
+- **H3b prompt budget**: per-flagger budget on surfaced prompt rows;
+  overflow = one aggregate row linking to the roster.
+- **H4 transparency**: applied-tier hides enter `hiddenLog` (value, carrier
+  count, trust, postLabels link) and the feed hidden summary.
+- **H4 override**, owner verbatim: "show anyway and then ask if you
+  agree/disagree with hide" — reveal flows into a vote on the acting flags
+  (H1's mass path). Persistence shape: round 2.
+- **H5 retraction**: NIP-09 kind:5 naming the label event, honored like
+  rating's `ingestDeletion`.
+- **H5 decay**: 180-day half-life on label evidence, rating/decay.go
+  convention.
+- **M6 domain leg**: blend across all the post's tags (c-weighted per H2).
+- **M5 + Low effect prefs** (owner verbatim: "we should add option to
+  settings nsfw -> blur, hide, do nothing. Maybe it should also be per feed
+  so you can create nsfw only feeds") — per-effect/per-value preference
+  set; per-feed scope: round 2.
+- **Low cross-camp**: display hint only on applied/prompt rows; no
+  structural gate pending M2.
+- **Home**: hardening lands here as tickets 09+ (round 2 numbers the
+  bundles).
+
+### Settled (round 2, 2026-11-18)
+
+- **M2 independence**: adopt now, owner clarified on the fast-response
+  concern — the discount is not a vote threshold; a lone trusted flagger
+  applies unchanged (no co-flaggers to discount against; thin-history floor
+  = 1). Only correlated rings shrink.
+- **Vote-to-row mapping (M4 follow-up)**: both directions — own agree = full
+  R unit on the row, foreign agree = `Discount(voterTrust, R:1)`, disagree
+  symmetric W. Vote = unpersisted assertion, flag = persisted assertion; the
+  agree label-row write is removed (ticket-02's "applies for the voter" was
+  UI semantics, owner-confirmed misinterpretation).
+- **Effect prefs scope**: per-value effect table (hide/blur/none per value),
+  global in v1; per-feed nsfw-only feeds = follow-up ticket.
+- **H1 gate interactions**: exclusion gates votes too (excluded flagger's
+  disagree = zero); a retracted flag's R mass leaves the row while votes
+  cast on it persist as facts, discounted by voter trust at read.
+- **Defaults**: prompt budget 3 rows/flagger (overflow aggregates),
+  independence min shared history 5 (CoRatedStats convention), vote mass
+  unit 1.0 re-cut per convention.
+- **Bundling**: nine tickets 09–17 as proposed (see round-3 record).
+- **Show-anyway**, owner verbatim: "depends on if you agree or disagree.
+  If you agree blur if you disagree dont blur and remove the label
+  locally." — reveal flows into a vote; disagree removes the label's local
+  effect. Exact semantics (deterministic local suppression vs tally-driven;
+  agree-on-hide target effect): round 3.
+- **Bundling**: nine tickets 09–17 as proposed (renumbered after round 3 —
+  see the final list).
+
+### Settled (round 3, 2026-11-18) — session closed
+
+- **M7 self-attested skill**: delete the act-count self-write from
+  `applyVote`. Voter standing accrues from ticket-14 alignment scoring,
+  **extended**: voters are also scored against tag-trust comparisons before
+  the viewer casts their own vote — this deliberately reverses ticket 14's
+  no-implicit-verdicts ruling. Accepted tradeoff, on the record: implicit
+  scoring manufactures echo-chamber reinforcement (votes aligned with the
+  circle's lean raise standing, which strengthens the lean). Mitigations
+  for the ticket: implicit alignment accrues at reduced mass (re-cut, not
+  shared), and the network-resilience echo-chamber scenarios
+  (ticket 06) must cover it. Self-labels untouched (they already apply
+  outright).
+- **Show-anyaway disagree**: suppress + vote — the disagree publishes
+  (W mass for everyone) AND the (post, value) label deterministically stops
+  acting for this viewer regardless of the tally, exclusion-gate precedent.
+- **Show-anyaway agree**: keep effect — agree confirms the current effect;
+  a hidden post re-hides after the prompt, a blurred one stays blurred.
+- **Trusted-voter vote mass (ticket 09 clarification)**, owner: "if our
+  trusted flagger votes on some flag it should be as if they themselves
+  casted it" — already true in the settled mapping: a flag and a vote from
+  the same person enter the row identically (`Discount(trust, {R:1})` on
+  both; full trust → R = 1.0, numerically the own-vote unit). Owner
+  confirmed **proportional** scaling for partial trust (no step to full
+  unit at any belief mass) — the Def 14.6 rule flags already follow.
+
+All frontier questions answered; no open branches.
+
+### Final ticket list (renumbered after M7's ticket was dropped)
+
+- **09** tally counter-evidence + vote semantics (H1 + M4 + M7: symmetric
+  vote-to-row mass, no own-label-row write on agree, exclusion gates votes,
+  retraction leaves votes as read-time-discounted facts; act-count
+  self-write deleted, alignment extended to tag-trust comparison)
+- **10** confidence-weighted blends + all-tag domain leg (H2 + M6)
+- **11** BoD believer gate + half-cap + per-flagger prompt budget (H3)
+- **12** applied-hide transparency + show-anyaway flow (H4)
+- **13** label retraction (NIP-09 kind:5) + 180-day evidence decay (H5)
+- **14** per-value effect preferences, global v1 (M5 + Low prefs;
+  per-feed nsfw feeds = follow-up ticket)
+- **15** independence discount on tallies (M2, min shared history 5)
+- **16** mechanical: inbox settled ordering + vote split (M1), contribution
+  weight display (M3), one-rehydrate-per-page feed pass (M8), hiddenLog
+  "unflag" name cleanup
