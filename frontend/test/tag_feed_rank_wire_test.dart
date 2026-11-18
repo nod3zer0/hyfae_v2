@@ -20,136 +20,176 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   SharedPreferences.setMockInitialValues(<String, Object>{});
 
-  test('the tag feed request carries the rank block for non-neutral dials',
-      () async {
-    final List<EngineRequest> requests = <EngineRequest>[];
-    final engine = MockHyfaeEngine(
-      responses: const <String, Map<String, Object?>>{
-        'post.feed': <String, Object?>{'posts': <Object?>[]},
-      },
-      onSend: requests.add,
-    );
-    final ProviderContainer container = ProviderContainer(overrides: [
-      engineProvider.overrideWithValue(engine),
-    ]);
-    addTearDown(container.dispose);
+  test(
+    'the tag feed request carries the rank block for non-neutral dials',
+    () async {
+      final List<EngineRequest> requests = <EngineRequest>[];
+      final engine = MockHyfaeEngine(
+        responses: const <String, Map<String, Object?>>{
+          'post.feed': <String, Object?>{'posts': <Object?>[]},
+        },
+        onSend: requests.add,
+      );
+      final ProviderContainer container = ProviderContainer(
+        overrides: [engineProvider.overrideWithValue(engine)],
+      );
+      addTearDown(container.dispose);
 
-    // Non-neutral dials BEFORE the provider builds, so even the first
-    // request carries them.
-    final ProviderContainer sub = container;
-    sub.read(feedFilterProvider.notifier).setFilter(
-        const FeedFilter(quality: 0.9, agreement: 0.6, trust: 0.7, recency: 1.0));
+      // Non-neutral dials BEFORE the provider builds, so even the first
+      // request carries them.
+      final ProviderContainer sub = container;
+      sub
+          .read(feedFilterProvider.notifier)
+          .setFilter(
+            const FeedFilter(
+              quality: 0.9,
+              agreement: 0.6,
+              trust: 0.7,
+              recency: 1.0,
+            ),
+          );
 
-    final ProviderSubscription<TwitterFeedState> s =
-        container.listen(twitterTagFeedProvider('golang'), (_, _) {});
-    addTearDown(s.close);
+      final ProviderSubscription<TwitterFeedState> s = container.listen(
+        twitterTagFeedProvider('golang'),
+        (_, _) {},
+      );
+      addTearDown(s.close);
 
-    // Let the build's async request land.
-    for (int i = 0; i < 20 && requests.isEmpty; i++) {
-      await Future<void>.delayed(Duration.zero);
-    }
+      // Let the build's async request land.
+      for (int i = 0; i < 20 && requests.isEmpty; i++) {
+        await Future<void>.delayed(Duration.zero);
+      }
 
-    final EngineRequest feed = requests.firstWhere(
+      final EngineRequest feed = requests.firstWhere(
         (EngineRequest r) =>
             r.module == BackendEndpoints.postModule &&
-            r.operation == BackendEndpoints.twitterFeedGet);
-    final dynamic payload = feed.payload is String
-        ? jsonDecode(feed.payload as String)
-        : feed.payload;
-    expect(payload['tag'], 'golang');
-    final Map<String, dynamic> rank = payload['rank'] as Map<String, dynamic>;
-    expect(rank['qualityFloor'], 0.9);
-    expect(rank['bodShare'], 0.7);
-    expect(rank['agreeSplit'], 0.6);
-    expect(rank['window'], 60);
-  });
+            r.operation == BackendEndpoints.twitterFeedGet,
+      );
+      final dynamic payload = feed.payload is String
+          ? jsonDecode(feed.payload as String)
+          : feed.payload;
+      expect(payload['tag'], 'golang');
+      final Map<String, dynamic> rank = payload['rank'] as Map<String, dynamic>;
+      expect(rank['qualityFloor'], 0.9);
+      expect(rank['bodShare'], 0.7);
+      expect(rank['agreeSplit'], 0.6);
+      expect(rank['window'], 60);
+    },
+  );
 
-  test('a neutral filter sends no rank block - the backend defaults compose',
-      () async {
-    final List<EngineRequest> requests = <EngineRequest>[];
-    final engine = MockHyfaeEngine(
-      responses: const <String, Map<String, Object?>>{
-        'post.feed': <String, Object?>{'posts': <Object?>[]},
-      },
-      onSend: requests.add,
-    );
-    final ProviderContainer container = ProviderContainer(overrides: [
-      engineProvider.overrideWithValue(engine),
-    ]);
-    addTearDown(container.dispose);
+  test(
+    'a neutral filter sends no rank block - the backend defaults compose',
+    () async {
+      final List<EngineRequest> requests = <EngineRequest>[];
+      final engine = MockHyfaeEngine(
+        responses: const <String, Map<String, Object?>>{
+          'post.feed': <String, Object?>{'posts': <Object?>[]},
+        },
+        onSend: requests.add,
+      );
+      final ProviderContainer container = ProviderContainer(
+        overrides: [engineProvider.overrideWithValue(engine)],
+      );
+      addTearDown(container.dispose);
 
-    final ProviderSubscription<TwitterFeedState> s =
-        container.listen(twitterTagFeedProvider('golang'), (_, _) {});
-    addTearDown(s.close);
+      final ProviderSubscription<TwitterFeedState> s = container.listen(
+        twitterTagFeedProvider('golang'),
+        (_, _) {},
+      );
+      addTearDown(s.close);
 
-    for (int i = 0; i < 20 && requests.isEmpty; i++) {
-      await Future<void>.delayed(Duration.zero);
-    }
+      for (int i = 0; i < 20 && requests.isEmpty; i++) {
+        await Future<void>.delayed(Duration.zero);
+      }
 
-    final EngineRequest feed = requests.firstWhere(
+      final EngineRequest feed = requests.firstWhere(
         (EngineRequest r) =>
             r.module == BackendEndpoints.postModule &&
-            r.operation == BackendEndpoints.twitterFeedGet);
-    final dynamic payload = feed.payload is String
-        ? jsonDecode(feed.payload as String)
-        : feed.payload;
-    // Neutral sends NO rank block: the backend still composes (the
-    // tag feed's default experience), with its own defaults.
-    expect(payload.containsKey('rank'), isFalse,
-        reason: 'neutral dials must omit the rank overrides');
-  });
+            r.operation == BackendEndpoints.twitterFeedGet,
+      );
+      final dynamic payload = feed.payload is String
+          ? jsonDecode(feed.payload as String)
+          : feed.payload;
+      // Neutral sends NO rank block: the backend still composes (the
+      // tag feed's default experience), with its own defaults.
+      expect(
+        payload.containsKey('rank'),
+        isFalse,
+        reason: 'neutral dials must omit the rank overrides',
+      );
+    },
+  );
 
-  test('a dial move re-requests the tag feed with the new composition',
-      () async {
-    final List<EngineRequest> requests = <EngineRequest>[];
-    final engine = MockHyfaeEngine(
-      responses: const <String, Map<String, Object?>>{
-        'post.feed': <String, Object?>{'posts': <Object?>[]},
-      },
-      onSend: requests.add,
-    );
-    final ProviderContainer container = ProviderContainer(overrides: [
-      engineProvider.overrideWithValue(engine),
-    ]);
-    addTearDown(container.dispose);
+  test(
+    'a dial move re-requests the tag feed with the new composition',
+    () async {
+      final List<EngineRequest> requests = <EngineRequest>[];
+      final engine = MockHyfaeEngine(
+        responses: const <String, Map<String, Object?>>{
+          'post.feed': <String, Object?>{'posts': <Object?>[]},
+        },
+        onSend: requests.add,
+      );
+      final ProviderContainer container = ProviderContainer(
+        overrides: [engineProvider.overrideWithValue(engine)],
+      );
+      addTearDown(container.dispose);
 
-    final ProviderSubscription<TwitterFeedState> s =
-        container.listen(twitterTagFeedProvider('golang'), (_, _) {});
-    addTearDown(s.close);
+      final ProviderSubscription<TwitterFeedState> s = container.listen(
+        twitterTagFeedProvider('golang'),
+        (_, _) {},
+      );
+      addTearDown(s.close);
 
-    for (int i = 0; i < 20 && requests.isEmpty; i++) {
-      await Future<void>.delayed(Duration.zero);
-    }
-    final int before = requests
-        .where((EngineRequest r) =>
-            r.module == BackendEndpoints.postModule &&
-            r.operation == BackendEndpoints.twitterFeedGet)
-        .length;
-    expect(before, 1);
+      for (int i = 0; i < 20 && requests.isEmpty; i++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      final int before = requests
+          .where(
+            (EngineRequest r) =>
+                r.module == BackendEndpoints.postModule &&
+                r.operation == BackendEndpoints.twitterFeedGet,
+          )
+          .length;
+      expect(before, 1);
 
-    container.read(feedFilterProvider.notifier).setFilter(
-        const FeedFilter(quality: 0.9, agreement: 0.5, trust: 0.5, recency: 0.5));
-    // The re-request is debounced (a slider fires onChanged on every
-    // drag frame; one gesture used to open dozens of concurrent relay
-    // REQs until relays answered 'too many concurrent REQs'): wait
-    // past the 300ms settle window before counting.
-    await Future<void>.delayed(const Duration(milliseconds: 400));
-    for (int i = 0; i < 20; i++) {
-      await Future<void>.delayed(Duration.zero);
-    }
+      container
+          .read(feedFilterProvider.notifier)
+          .setFilter(
+            const FeedFilter(
+              quality: 0.9,
+              agreement: 0.5,
+              trust: 0.5,
+              recency: 0.5,
+            ),
+          );
+      // The re-request is debounced (a slider fires onChanged on every
+      // drag frame; one gesture used to open dozens of concurrent relay
+      // REQs until relays answered 'too many concurrent REQs'): wait
+      // past the 300ms settle window before counting.
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      for (int i = 0; i < 20; i++) {
+        await Future<void>.delayed(Duration.zero);
+      }
 
-    final List<EngineRequest> feeds = requests
-        .where((EngineRequest r) =>
-            r.module == BackendEndpoints.postModule &&
-            r.operation == BackendEndpoints.twitterFeedGet)
-        .toList();
-    expect(feeds.length, 2,
-        reason: 'a dial move must re-request the tag feed (after the debounce)');
-    final dynamic payload = feeds.last.payload is String
-        ? jsonDecode(feeds.last.payload as String)
-        : feeds.last.payload;
-    expect((payload['rank'] as Map<String, dynamic>)['qualityFloor'], 0.9);
-  });
+      final List<EngineRequest> feeds = requests
+          .where(
+            (EngineRequest r) =>
+                r.module == BackendEndpoints.postModule &&
+                r.operation == BackendEndpoints.twitterFeedGet,
+          )
+          .toList();
+      expect(
+        feeds.length,
+        2,
+        reason: 'a dial move must re-request the tag feed (after the debounce)',
+      );
+      final dynamic payload = feeds.last.payload is String
+          ? jsonDecode(feeds.last.payload as String)
+          : feeds.last.payload;
+      expect((payload['rank'] as Map<String, dynamic>)['qualityFloor'], 0.9);
+    },
+  );
 
   test('rapid dial moves debounced into one re-request', () async {
     // The relay-flood regression: sliders fire onChanged on every drag
@@ -164,13 +204,15 @@ void main() {
       },
       onSend: requests.add,
     );
-    final ProviderContainer container = ProviderContainer(overrides: [
-      engineProvider.overrideWithValue(engine),
-    ]);
+    final ProviderContainer container = ProviderContainer(
+      overrides: [engineProvider.overrideWithValue(engine)],
+    );
     addTearDown(container.dispose);
 
-    final ProviderSubscription<TwitterFeedState> s =
-        container.listen(twitterTagFeedProvider('golang'), (_, _) {});
+    final ProviderSubscription<TwitterFeedState> s = container.listen(
+      twitterTagFeedProvider('golang'),
+      (_, _) {},
+    );
     addTearDown(s.close);
 
     for (int i = 0; i < 20 && requests.isEmpty; i++) {
@@ -180,26 +222,36 @@ void main() {
     // A burst of dial moves, one per 'frame' — none of these may hit
     // the network until the gesture settles.
     for (final double q in <double>[0.55, 0.6, 0.65, 0.7, 0.75, 0.8]) {
-      container.read(feedFilterProvider.notifier).setFilter(
-          FeedFilter(quality: q, agreement: 0.5, trust: 0.5, recency: 0.5));
+      container
+          .read(feedFilterProvider.notifier)
+          .setFilter(
+            FeedFilter(quality: q, agreement: 0.5, trust: 0.5, recency: 0.5),
+          );
       await Future<void>.delayed(const Duration(milliseconds: 50));
     }
 
     int feedsDuringGesture = requests
-        .where((EngineRequest r) =>
-            r.module == BackendEndpoints.postModule &&
-            r.operation == BackendEndpoints.twitterFeedGet)
+        .where(
+          (EngineRequest r) =>
+              r.module == BackendEndpoints.postModule &&
+              r.operation == BackendEndpoints.twitterFeedGet,
+        )
         .length;
-    expect(feedsDuringGesture, 1,
-        reason: 'only the initial request; the drag frames fire nothing');
+    expect(
+      feedsDuringGesture,
+      1,
+      reason: 'only the initial request; the drag frames fire nothing',
+    );
 
     // Gesture settled: exactly one re-request, carrying the final
     // dial position.
     await Future<void>.delayed(const Duration(milliseconds: 400));
     final List<EngineRequest> feeds = requests
-        .where((EngineRequest r) =>
-            r.module == BackendEndpoints.postModule &&
-            r.operation == BackendEndpoints.twitterFeedGet)
+        .where(
+          (EngineRequest r) =>
+              r.module == BackendEndpoints.postModule &&
+              r.operation == BackendEndpoints.twitterFeedGet,
+        )
         .toList();
     expect(feeds.length, 2, reason: 'one re-request after the settle');
     final dynamic payload = feeds.last.payload is String
@@ -211,54 +263,66 @@ void main() {
     expect(payload.containsKey('widen'), isFalse);
   });
 
-  test('reopening a tag (provider rebuild) requests with widen: true',
-      () async {
-    // The user's Facebook-refresh gesture: re-entering a tag slice
-    // rebuilds the autoDispose provider, and that build-time request
-    // carries the widen flag — the backend re-consults the relays for
-    // the newest posts even when the local feed is fresh.
-    final List<EngineRequest> requests = <EngineRequest>[];
-    final engine = MockHyfaeEngine(
-      responses: const <String, Map<String, Object?>>{
-        'post.feed': <String, Object?>{'posts': <Object?>[]},
-      },
-      onSend: requests.add,
-    );
-    final ProviderContainer container = ProviderContainer(overrides: [
-      engineProvider.overrideWithValue(engine),
-    ]);
-    addTearDown(container.dispose);
+  test(
+    'reopening a tag (provider rebuild) requests with widen: true',
+    () async {
+      // The user's Facebook-refresh gesture: re-entering a tag slice
+      // rebuilds the autoDispose provider, and that build-time request
+      // carries the widen flag — the backend re-consults the relays for
+      // the newest posts even when the local feed is fresh.
+      final List<EngineRequest> requests = <EngineRequest>[];
+      final engine = MockHyfaeEngine(
+        responses: const <String, Map<String, Object?>>{
+          'post.feed': <String, Object?>{'posts': <Object?>[]},
+        },
+        onSend: requests.add,
+      );
+      final ProviderContainer container = ProviderContainer(
+        overrides: [engineProvider.overrideWithValue(engine)],
+      );
+      addTearDown(container.dispose);
 
-    final ProviderSubscription<TwitterFeedState> s =
-        container.listen(twitterTagFeedProvider('golang'), (_, _) {});
-    addTearDown(s.close);
+      final ProviderSubscription<TwitterFeedState> s = container.listen(
+        twitterTagFeedProvider('golang'),
+        (_, _) {},
+      );
+      addTearDown(s.close);
 
-    for (int i = 0; i < 20 && requests.isEmpty; i++) {
-      await Future<void>.delayed(Duration.zero);
-    }
+      for (int i = 0; i < 20 && requests.isEmpty; i++) {
+        await Future<void>.delayed(Duration.zero);
+      }
 
-    final dynamic payload = requests.first.payload is String
-        ? jsonDecode(requests.first.payload as String)
-        : requests.first.payload;
-    expect(payload['widen'], isTrue,
-        reason: 'the open/reopen request forces the network widen');
+      final dynamic payload = requests.first.payload is String
+          ? jsonDecode(requests.first.payload as String)
+          : requests.first.payload;
+      expect(
+        payload['widen'],
+        isTrue,
+        reason: 'the open/reopen request forces the network widen',
+      );
 
-    // And the invalidate (pull-to-refresh on the tag slice) rebuilds
-    // the provider — the same widen-carrying open request again.
-    container.invalidate(twitterTagFeedProvider('golang'));
-    for (int i = 0; i < 20; i++) {
-      await Future<void>.delayed(Duration.zero);
-    }
-    final List<EngineRequest> feeds = requests
-        .where((EngineRequest r) =>
-            r.module == BackendEndpoints.postModule &&
-            r.operation == BackendEndpoints.twitterFeedGet)
-        .toList();
-    expect(feeds, hasLength(2));
-    final dynamic again = feeds.last.payload is String
-        ? jsonDecode(feeds.last.payload as String)
-        : feeds.last.payload;
-    expect(again['widen'], isTrue,
-        reason: 'an invalidate is a reopen: the widen flag rides again');
-  });
+      // And the invalidate (pull-to-refresh on the tag slice) rebuilds
+      // the provider — the same widen-carrying open request again.
+      container.invalidate(twitterTagFeedProvider('golang'));
+      for (int i = 0; i < 20; i++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      final List<EngineRequest> feeds = requests
+          .where(
+            (EngineRequest r) =>
+                r.module == BackendEndpoints.postModule &&
+                r.operation == BackendEndpoints.twitterFeedGet,
+          )
+          .toList();
+      expect(feeds, hasLength(2));
+      final dynamic again = feeds.last.payload is String
+          ? jsonDecode(feeds.last.payload as String)
+          : feeds.last.payload;
+      expect(
+        again['widen'],
+        isTrue,
+        reason: 'an invalidate is a reopen: the widen flag rides again',
+      );
+    },
+  );
 }

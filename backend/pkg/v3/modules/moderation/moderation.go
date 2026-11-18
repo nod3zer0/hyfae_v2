@@ -171,6 +171,14 @@ const (
 	// 09; the network-resilience echo-chamber scenarios cover it.
 	// Re-cut from voterAlignmentMass's value, not shared by reference.
 	implicitVoterAlignmentMass = 0.25
+	// labelHalfLifeDays is ticket 13's evidence aging: an assertion's
+	// row-side evidence fades with a 180-day half-life, the
+	// rating/decay.go convention re-cut. A stale flag loses force even
+	// while its flagger's standing is fresh; self-labels apply outright
+	// by the self-label rule, so their decay touches display weight
+	// only. Decayed in whole days — a same-day assertion is full
+	// strength, which also keeps the young-label pins exact.
+	labelHalfLifeDays = 180.0
 	// voterAlignmentMass is the testimony one (self-vote, other-vote)
 	// comparison adds to the OTHER voter's own judgment-skill axes —
 	// subjective-logic ticket 14's voter-accuracy scoring: a match with
@@ -613,6 +621,7 @@ func (m *Moderation) Operations() []module.Operation {
 		module.Op("mutes", m.handleMutes),
 		module.Op("hiddenLog", m.handleHiddenLog),
 		module.Op("setLabelSuppression", m.handleSetLabelSuppression),
+		module.Op("unflag", m.handleUnflag),
 		module.Op("flagPerson", m.handleFlagPerson),
 		module.Op("personFlags", m.handlePersonFlags),
 		module.Op("personFlagInbox", m.handlePersonFlagInbox),
@@ -670,7 +679,7 @@ func (m *Moderation) handleFlag(ctx context.Context, req FlagRequest) (FlagRespo
 		return FlagResponse{}, fmt.Errorf("moderation: sign: %w", err)
 	}
 
-	label := labelFromEvent(labels.Parse(evt))
+	label := labelFromEvent(labels.Parse(evt), evt.ID)
 	if err := m.notes.SaveLabel(ctx, label); err != nil {
 		return FlagResponse{}, fmt.Errorf("moderation: save label: %w", err)
 	}
@@ -1251,6 +1260,21 @@ func excludedForAny(excl flaggerExclusions, who string, postTags []string) bool 
 	return false
 }
 
+// labelAgeFactor is the evidence multiplier for one assertion's age
+// (ticket 13): 0.5^(days/180) in whole days. A zero timestamp means a
+// store that cannot supply the time — factor 1, never a fabricated
+// epoch claim (the hidden log's own rule).
+func (m *Moderation) labelAgeFactor(createdAt int64) float64 {
+	if createdAt <= 0 {
+		return 1
+	}
+	days := math.Floor(m.now().Sub(time.Unix(createdAt, 0)).Hours() / 24)
+	if days <= 0 {
+		return 1
+	}
+	return math.Pow(0.5, days/labelHalfLifeDays)
+}
+
 // labelEvidence is one carrier's classified contribution to a (post,
 // value) row: the evidence itself, the display weight, and — when the
 // evidence is the follow graph's benefit of the doubt rather than real
@@ -1287,22 +1311,26 @@ func (m *Moderation) labelEvidenceFor(excl flaggerExclusions, engine *wot.WoTEng
 	if excludedForAny(excl, l.LabelerPubkey, postTags) {
 		return labelEvidence{}
 	}
+	// The assertion ages (ticket 13): the row-side evidence fades on a
+	// 180-day half-life whatever the flagger's standing — a stale flag
+	// is a stale reading.
+	factor := m.labelAgeFactor(l.CreatedAt)
 	if l.LabelerPubkey == m.self || (author != "" && l.LabelerPubkey == author) {
-		return labelEvidence{ev: wot.Evidence{R: flagEvidenceMass}, weight: 1}
+		return labelEvidence{ev: wot.Evidence{R: flagEvidenceMass * factor}, weight: factor}
 	}
 	bT, dT, uT, found := composedFlaggingOpinion(engine, l.LabelerPubkey, l.Value, postTags)
 	if !found {
 		// Benefit of the doubt: an unscored flagger inside the follow
 		// graph contributes small pseudo-evidence, heavier the closer —
 		// real distrust evidence (a scored opinion of noise) never gets
-		// floored up to this.
+		// floored up to this. It ages with the assertion like any other.
 		if dist, in := graph[l.LabelerPubkey]; in && dist > 0 {
-			mass := benefitOfDoubtMass / float64(dist)
+			mass := (benefitOfDoubtMass / float64(dist)) * factor
 			return labelEvidence{ev: wot.Evidence{R: mass}, weight: mass, bodMass: mass}
 		}
 		return labelEvidence{}
 	}
-	return labelEvidence{ev: wot.DiscountOpinion(bT, dT, uT, wot.Evidence{R: flagEvidenceMass}), weight: bT}
+	return labelEvidence{ev: wot.DiscountOpinion(bT, dT, uT, wot.Evidence{R: flagEvidenceMass * factor}), weight: bT}
 }
 
 // voteRowEvidence is one vote's read-time testimony toward the (post,
@@ -1321,18 +1349,21 @@ func (m *Moderation) voteRowEvidence(excl flaggerExclusions, engine *wot.WoTEngi
 	if excludedForAny(excl, vote.VoterPubkey, postTags) {
 		return labelEvidence{}
 	}
+	// The verdict ages with its assertion (ticket 13): vote ≡ flag, so
+	// a vote decays exactly like the flag it would have been.
+	factor := m.labelAgeFactor(vote.CreatedAt)
 	if vote.VoterPubkey == m.self {
 		if vote.Agree {
-			return labelEvidence{ev: wot.Evidence{R: voteRowUnit}, weight: 1}
+			return labelEvidence{ev: wot.Evidence{R: voteRowUnit * factor}, weight: factor}
 		}
-		return labelEvidence{ev: wot.Evidence{W: voteRowUnit}}
+		return labelEvidence{ev: wot.Evidence{W: voteRowUnit * factor}}
 	}
 	bT, dT, uT, found := composedFlaggingOpinion(engine, vote.VoterPubkey, vote.Value, postTags)
 	if !found {
 		if dist, in := graph[vote.VoterPubkey]; in && dist > 0 {
 			// Benefit of the doubt, direction carried: an unscored
 			// in-graph voter's vote weighs what their flag would.
-			mass := benefitOfDoubtMass / float64(dist)
+			mass := (benefitOfDoubtMass / float64(dist)) * factor
 			if vote.Agree {
 				return labelEvidence{ev: wot.Evidence{R: mass}, weight: mass, bodMass: mass}
 			}
@@ -1341,9 +1372,9 @@ func (m *Moderation) voteRowEvidence(excl flaggerExclusions, engine *wot.WoTEngi
 		return labelEvidence{}
 	}
 	if vote.Agree {
-		return labelEvidence{ev: wot.DiscountOpinion(bT, dT, uT, wot.Evidence{R: voteRowUnit}), weight: bT}
+		return labelEvidence{ev: wot.DiscountOpinion(bT, dT, uT, wot.Evidence{R: voteRowUnit * factor}), weight: bT}
 	}
-	return labelEvidence{ev: wot.DiscountOpinion(bT, dT, uT, wot.Evidence{W: voteRowUnit}), weight: bT}
+	return labelEvidence{ev: wot.DiscountOpinion(bT, dT, uT, wot.Evidence{W: voteRowUnit * factor}), weight: bT}
 }
 
 // fusedOpinion reads one (axis, target) position from the engine as a
@@ -1921,6 +1952,95 @@ func (m *Moderation) handleSetEffects(ctx context.Context, req SetEffectsRequest
 // their feedEffects sibling seam (the post-resolves-rating's-TrustApplier
 // pattern — post never imports moderation's package). All-zero with an
 // empty detach set when the effects kill-switch is off.
+// retractLabelByEvent retracts one label event this node holds, authored
+// by retractor — the registry row first (the resurrect guard), then the
+// row's deletion from whichever store held it. A label this node doesn't
+// hold, or one authored by someone else, is a no-op: a deletion event is
+// signed by its author and names their own labels (the rating
+// ingestDeletion rule).
+func (m *Moderation) retractLabelByEvent(ctx context.Context, eventID, retractor string, retractedAt int64) error {
+	if m.notes == nil || eventID == "" {
+		return nil
+	}
+	if err := m.notes.SaveRetractedLabel(ctx, eventID, retractor, retractedAt); err != nil {
+		return fmt.Errorf("moderation: save retracted label: %w", err)
+	}
+	if _, err := m.notes.DeletePostLabelByEvent(ctx, eventID, retractor); err != nil {
+		return fmt.Errorf("moderation: retract post label: %w", err)
+	}
+	if _, err := m.notes.DeleteMediaLabelByEvent(ctx, eventID, retractor); err != nil {
+		return fmt.Errorf("moderation: retract media label: %w", err)
+	}
+	if _, err := m.notes.DeletePersonLabelByEvent(ctx, eventID, retractor); err != nil {
+		return fmt.Errorf("moderation: retract person label: %w", err)
+	}
+	return nil
+}
+
+// UnflagRequest retracts the viewer's own label on one post (moderation-ux
+// ticket 13): the signed kind:5 deletion names the original label event,
+// the registry row lands, and the local row leaves the tally. A flag you
+// cast is a reading of your feed, not a deletion of anyone's post.
+type UnflagRequest struct {
+	PostID    string `json:"postId"`
+	Namespace string `json:"namespace"`
+	Value     string `json:"value"`
+}
+
+// UnflagResponse echoes the retraction's wire fate and whether a held
+// row of the viewer's actually left (false for a flag this node never
+// held — a retraction of nothing is not an error, unmute's rule).
+type UnflagResponse struct {
+	Published bool `json:"published"`
+	Removed   bool `json:"removed"`
+}
+
+func (m *Moderation) handleUnflag(ctx context.Context, req UnflagRequest) (UnflagResponse, error) {
+	if req.PostID == "" || req.Value == "" {
+		return UnflagResponse{}, fmt.Errorf("moderation: postId and value are required")
+	}
+	if !validNamespace(req.Namespace) {
+		return UnflagResponse{}, fmt.Errorf("moderation: namespace must be ugc, annotation, or appreciation, got %q", req.Namespace)
+	}
+	rows, err := m.notes.ListLabels(ctx, req.PostID)
+	if err != nil {
+		return UnflagResponse{}, err
+	}
+	var own *repository.PostLabel
+	for i := range rows {
+		row := rows[i]
+		if row.LabelerPubkey == m.self && row.Namespace == req.Namespace && row.Value == req.Value {
+			own = &rows[i]
+			break
+		}
+	}
+	if own == nil {
+		// Retracting nothing: the resulting set is the set the user
+		// asked for either way (unmute's rule). Nothing to publish —
+		// there is no event id to name.
+		return UnflagResponse{Published: false, Removed: false}, nil
+	}
+	del := nostr.Event{
+		PubKey:    m.self,
+		Kind:      nostr.KindDeletion,
+		CreatedAt: nostr.Timestamp(m.now().Unix()),
+		Tags:      nostr.Tags{{"e", own.EventID}},
+	}
+	if err := m.identity.Sign(&del); err != nil {
+		return UnflagResponse{}, fmt.Errorf("moderation: sign retraction: %w", err)
+	}
+	published := true
+	if err := m.publish.Publish(ctx, del); err != nil {
+		// The retraction still applies locally — the same
+		// successful-but-unpublished rule every write op here carries.
+		published = false
+	}
+	if err := m.retractLabelByEvent(ctx, own.EventID, m.self, m.now().Unix()); err != nil {
+		return UnflagResponse{}, err
+	}
+	return UnflagResponse{Published: published, Removed: true}, nil
+}
+
 func (m *Moderation) FeedEffects(ctx context.Context, postID string) (hidden, blurred bool, detached map[string]bool) {
 	detached = map[string]bool{}
 	if !m.effectsEnabled(ctx) {
@@ -2043,16 +2163,65 @@ func (m *Moderation) Subscriptions() []module.Subscription {
 				// rule guarantees exactly one route for a multi-target event.
 				parsed := labels.Parse(*evt)
 				if media, ok := ingestedMediaLabel(parsed); ok {
+					// The resurrect guard (ticket 13): a re-delivered
+					// original whose event was retracted is dropped;
+					// a NEW label event carries a fresh id and lands.
+					retracted, err := ctx.Store.Notes().IsLabelRetracted(ctx, evt.ID)
+					if err != nil {
+						return err
+					}
+					if retracted {
+						return nil
+					}
 					return ctx.Store.Notes().SaveMediaLabel(ctx, media)
 				}
 				if pl, ok := ingestedPersonLabel(*evt, parsed); ok {
+					retracted, err := ctx.Store.Notes().IsLabelRetracted(ctx, evt.ID)
+					if err != nil {
+						return err
+					}
+					if retracted {
+						return nil
+					}
 					return ctx.Store.Notes().SavePersonLabel(ctx, pl)
 				}
-				label := labelFromEvent(parsed)
+				label := labelFromEvent(parsed, evt.ID)
 				if label.PostID == "" || label.LabelerPubkey == "" || !validNamespace(label.Namespace) || label.Value == "" {
 					return nil // malformed or foreign-shaped label, nothing usable to record
 				}
+				retracted, err := ctx.Store.Notes().IsLabelRetracted(ctx, evt.ID)
+				if err != nil {
+					return err
+				}
+				if retracted {
+					return nil
+				}
 				return ctx.Store.Notes().SaveLabel(ctx, label)
+			},
+		},
+		{
+			// Label retractions (moderation-ux ticket 13): a NIP-09
+			// kind:5 deletion whose e-tags name label events THIS
+			// AUTHOR's — the same own-author rule rating's retraction
+			// ingestion runs — retracts each named label this node
+			// holds: the registry row lands, the label row leaves its
+			// store, and the resurrect guard above keeps a re-delivered
+			// original from coming back. No trust accrual, no emission
+			// budget: a retraction is a correction, not a signal.
+			Name: "moderation-retractions",
+			Filter: func(module.Context) nostr.Filter {
+				return nostr.Filter{Kinds: []int{5}}
+			},
+			Handle: func(ctx module.Context, evt *nostr.Event) error {
+				for _, tag := range evt.Tags {
+					if len(tag) < 2 || tag[0] != "e" {
+						continue
+					}
+					if err := m.retractLabelByEvent(ctx, tag[1], evt.PubKey, int64(evt.CreatedAt)); err != nil {
+						return err
+					}
+				}
+				return nil
 			},
 		},
 		{
@@ -2129,7 +2298,9 @@ func (m *Moderation) Subscriptions() []module.Subscription {
 // drift apart on how a field or tag is derived. The parse itself lives
 // in pkg/v3/labels (the extraction the ticket decided); this is the
 // thin adapter from labels.Label to the repository's storage shape.
-func labelFromEvent(l labels.Label) repository.PostLabel {
+// eventID is the source event's id — the kind:5 retraction anchor
+// (moderation-ux ticket 13).
+func labelFromEvent(l labels.Label, eventID string) repository.PostLabel {
 	return repository.PostLabel{
 		PostID:        l.TargetID,
 		LabelerPubkey: l.LabelerPubkey,
@@ -2137,5 +2308,6 @@ func labelFromEvent(l labels.Label) repository.PostLabel {
 		Value:         l.Value,
 		Reason:        l.Reason,
 		CreatedAt:     l.CreatedAt,
+		EventID:       eventID,
 	}
 }

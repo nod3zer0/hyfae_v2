@@ -16,33 +16,34 @@ DiagnosticsStore get store => DiagnosticsStore.instance;
 void main() {
   setUp(() => DiagnosticsStore.instance.reset());
 
+  test(
+    'an error event becomes an opError entry with the round-trip time',
+    () async {
+      final MockHyfaeEngine engine = MockHyfaeEngine(
+        failures: <String, Map<String, Object?>>{
+          'post.sync': <String, Object?>{'message': 'relay unreachable'},
+        },
+      );
+      addTearDown(engine.shutdown);
 
-  test('an error event becomes an opError entry with the round-trip time',
-      () async {
-    final MockHyfaeEngine engine = MockHyfaeEngine(
-      failures: <String, Map<String, Object?>>{
-        'post.sync': <String, Object?>{'message': 'relay unreachable'},
-      },
-    );
-    addTearDown(engine.shutdown);
+      await expectLater(
+        EngineHelper.sendQuery(
+          engine: engine,
+          module: 'post',
+          operation: 'sync',
+        ),
+        throwsA(isA<Exception>()),
+      );
 
-    await expectLater(
-      EngineHelper.sendQuery(
-        engine: engine,
-        module: 'post',
-        operation: 'sync',
-      ),
-      throwsA(isA<Exception>()),
-    );
-
-    expect(store.length, 1);
-    final DiagnosticsEntry entry = store.entries.single;
-    expect(entry.kind, DiagnosticsKind.opError);
-    expect(entry.module, 'post');
-    expect(entry.operation, 'sync');
-    expect(entry.message, contains('relay unreachable'));
-    expect(entry.latencyMs, isNotNull);
-  });
+      expect(store.length, 1);
+      final DiagnosticsEntry entry = store.entries.single;
+      expect(entry.kind, DiagnosticsKind.opError);
+      expect(entry.module, 'post');
+      expect(entry.operation, 'sync');
+      expect(entry.message, contains('relay unreachable'));
+      expect(entry.latencyMs, isNotNull);
+    },
+  );
 
   test('an unstubbed query becomes an opNoData entry', () async {
     final MockHyfaeEngine engine = MockHyfaeEngine();
@@ -89,11 +90,7 @@ void main() {
     addTearDown(engine.shutdown);
 
     await expectLater(
-      EngineHelper.sendCommand(
-        engine: engine,
-        module: 'dm',
-        operation: 'send',
-      ),
+      EngineHelper.sendCommand(engine: engine, module: 'dm', operation: 'send'),
       throwsA(isA<Exception>()),
     );
 
@@ -157,8 +154,7 @@ void main() {
     expect(store.entries.single.kind, DiagnosticsKind.opError);
   });
 
-  test('the buffer never carries payload text echoed back by an ack',
-      () async {
+  test('the buffer never carries payload text echoed back by an ack', () async {
     // The mock engine's fallback ack RETURNS THE REQUEST PAYLOAD (its
     // "no data would be a lie" hook). If EngineHelper ever recorded the
     // event payload on that path, the marker would land in the buffer.

@@ -60,13 +60,18 @@ Post _post({
   );
 }
 
-Future<void> _pumpCards(WidgetTester tester, List<Post> posts,
-    {Map<String, Map<String, Object?>>? responses}) async {
+Future<void> _pumpCards(
+  WidgetTester tester,
+  List<Post> posts, {
+  Map<String, Map<String, Object?>>? responses,
+}) async {
   await pumpLocalizedApp(
     tester,
     Scaffold(
       body: ListView(
-        children: <Widget>[for (final Post p in posts) TwitterPostCard(post: p)],
+        children: <Widget>[
+          for (final Post p in posts) TwitterPostCard(post: p),
+        ],
       ),
     ),
     responses: responses,
@@ -76,8 +81,7 @@ Future<void> _pumpCards(WidgetTester tester, List<Post> posts,
 
 void main() {
   testWidgets('a two-edition card renders the viewer-locale edition and '
-      'switching flips content and chip in place',
-      (WidgetTester tester) async {
+      'switching flips content and chip in place', (WidgetTester tester) async {
     // The viewer reads cs.
     await tester.binding.setSurfaceSize(const Size(400, 800));
     tester.platformDispatcher.localeTestValue = const Locale('cs');
@@ -114,8 +118,9 @@ void main() {
     expect(find.text('obsah v cestine'), findsNothing);
   });
 
-  testWidgets('switching one card does not change the other card in the list',
-      (WidgetTester tester) async {
+  testWidgets('switching one card does not change the other card in the list', (
+    WidgetTester tester,
+  ) async {
     tester.platformDispatcher.localeTestValue = const Locale('cs');
     addTearDown(tester.platformDispatcher.clearLocaleTestValue);
 
@@ -149,21 +154,28 @@ void main() {
     expect(find.text('EN'), findsOneWidget);
   });
 
-  testWidgets('interaction counts sum over the group (merged counts)',
-      (WidgetTester tester) async {
+  testWidgets('interaction counts sum over the group (merged counts)', (
+    WidgetTester tester,
+  ) async {
     tester.platformDispatcher.localeTestValue = const Locale('cs');
     addTearDown(tester.platformDispatcher.clearLocaleTestValue);
 
     await _pumpCards(
       tester,
-      <Post>[_post(lang: 'cs', replyCount: 1, repostCount: 1, editionRoot: 'orig')],
+      <Post>[
+        _post(lang: 'cs', replyCount: 1, repostCount: 1, editionRoot: 'orig'),
+      ],
       responses: <String, Map<String, Object?>>{
         'post.editions': <String, Object?>{
           'editions': <Object>[
-            _editionRow('orig', 'cs', 'obsah v cestine', 100,
-                repostCount: 1),
-            _editionRow('en-ed', 'en', 'content in english', 200,
-                repostCount: 3),
+            _editionRow('orig', 'cs', 'obsah v cestine', 100, repostCount: 1),
+            _editionRow(
+              'en-ed',
+              'en',
+              'content in english',
+              200,
+              repostCount: 3,
+            ),
           ],
         },
       },
@@ -180,8 +192,9 @@ void main() {
   });
 
   testWidgets('a single-language post shows no switcher at all, and never '
-      'asks for its group (the side-load is gated on editionRoot)',
-      (WidgetTester tester) async {
+      'asks for its group (the side-load is gated on editionRoot)', (
+    WidgetTester tester,
+  ) async {
     tester.platformDispatcher.localeTestValue = const Locale('cs');
     addTearDown(tester.platformDispatcher.clearLocaleTestValue);
 
@@ -195,10 +208,14 @@ void main() {
       tester,
       Scaffold(
         body: ListView(
-          children: <Widget>[for (final Post p in <Post>[_post(lang: 'cs')]) TwitterPostCard(post: p)],
+          children: <Widget>[
+            for (final Post p in <Post>[_post(lang: 'cs')])
+              TwitterPostCard(post: p),
+          ],
         ),
       ),
-      onSend: (EngineRequest request) => asked.add('${request.module}.${request.operation}'),
+      onSend: (EngineRequest request) =>
+          asked.add('${request.module}.${request.operation}'),
     );
     await tester.pumpAndSettle();
 
@@ -234,8 +251,9 @@ void main() {
   });
 
   testWidgets('a late-arriving edition answer still collapses the card into '
-      'its grouped shape (the side-load widens in place)',
-      (WidgetTester tester) async {
+      'its grouped shape (the side-load widens in place)', (
+    WidgetTester tester,
+  ) async {
     tester.platformDispatcher.localeTestValue = const Locale('cs');
     addTearDown(tester.platformDispatcher.clearLocaleTestValue);
 

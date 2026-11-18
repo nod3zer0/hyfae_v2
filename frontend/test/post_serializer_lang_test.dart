@@ -34,14 +34,12 @@ Map<String, Object?> _wireRow({String? lang}) {
 }
 
 void main() {
-  test('a backend-shaped payload decodes its lowercase lang key',
-      () {
+  test('a backend-shaped payload decodes its lowercase lang key', () {
     final post = PostSerializer.fromJson(_wireRow(lang: 'cs'));
     expect(post.lang, 'cs');
   });
 
-  test('a payload without the key decodes null (the honest unspecified)',
-      () {
+  test('a payload without the key decodes null (the honest unspecified)', () {
     final post = PostSerializer.fromJson(_wireRow());
     expect(post.lang, isNull);
   });

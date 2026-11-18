@@ -59,8 +59,10 @@ void main() {
       expect(agg.tags, <String>['go', 'rust']);
       // The pin-sync stance: aggregate members are individually
       // pinned so retention's scope follows.
-      expect(container.read(pinnedTagsProvider),
-          containsAll(<String>['go', 'rust']));
+      expect(
+        container.read(pinnedTagsProvider),
+        containsAll(<String>['go', 'rust']),
+      );
 
       // Persistence: a fresh container over the same storage reads
       // the aggregate back.
@@ -78,15 +80,18 @@ void main() {
       addTearDown(container.dispose);
 
       expect(
-          await container
-              .read(tagAggregatesProvider.notifier)
-              .create('', <String>['go']),
-          isFalse);
+        await container.read(tagAggregatesProvider.notifier).create(
+          '',
+          <String>['go'],
+        ),
+        isFalse,
+      );
       expect(
-          await container
-              .read(tagAggregatesProvider.notifier)
-              .create('tech', <String>[]),
-          isFalse);
+        await container
+            .read(tagAggregatesProvider.notifier)
+            .create('tech', <String>[]),
+        isFalse,
+      );
       expect(container.read(tagAggregatesProvider), isEmpty);
     });
 
@@ -94,9 +99,10 @@ void main() {
       final ProviderContainer container = engineContainer();
       addTearDown(container.dispose);
 
-      await container
-          .read(tagAggregatesProvider.notifier)
-          .create('tech', <String>['go']);
+      await container.read(tagAggregatesProvider.notifier).create(
+        'tech',
+        <String>['go'],
+      );
       final String id = container.read(tagAggregatesProvider).first.id;
 
       final bool updated = await container
@@ -107,8 +113,9 @@ void main() {
       expect(agg.name, 'code');
       expect(agg.tags, <String>['go', 'dart']);
 
-      final bool deleted =
-          await container.read(tagAggregatesProvider.notifier).delete(id);
+      final bool deleted = await container
+          .read(tagAggregatesProvider.notifier)
+          .delete(id);
       expect(deleted, isTrue);
       expect(container.read(tagAggregatesProvider), isEmpty);
     });
@@ -117,29 +124,28 @@ void main() {
       final ProviderContainer container = engineContainer();
       addTearDown(container.dispose);
 
-      await container
-          .read(tagAggregatesProvider.notifier)
-          .create('tech', <String>['go']);
+      await container.read(tagAggregatesProvider.notifier).create(
+        'tech',
+        <String>['go'],
+      );
       final String id = container.read(tagAggregatesProvider).first.id;
 
       final bool updated = await container
           .read(tagAggregatesProvider.notifier)
           .update(id, tags: <String>[]);
       expect(updated, isFalse);
-      expect(container.read(tagAggregatesProvider).first.tags,
-          <String>['go']);
+      expect(container.read(tagAggregatesProvider).first.tags, <String>['go']);
     });
 
     test('subscribedUnion merges pins and member tags, deduped', () async {
       final ProviderContainer container = engineContainer();
       addTearDown(container.dispose);
 
-      await container
-          .read(pinnedTagsProvider.notifier)
-          .pinTag('news');
-      await container
-          .read(tagAggregatesProvider.notifier)
-          .create('tech', <String>['go', 'news']);
+      await container.read(pinnedTagsProvider.notifier).pinTag('news');
+      await container.read(tagAggregatesProvider.notifier).create(
+        'tech',
+        <String>['go', 'news'],
+      );
 
       final List<String> union = container
           .read(tagAggregatesProvider.notifier)
@@ -168,8 +174,9 @@ void main() {
     // The sheet watches tagCountsProvider, which reads the engine —
     // the localized harness's mock engine stands in (its census
     // answer is empty; the rows still render from the pin list).
-    testWidgets('rows render from the pin list and a tap opens the tag',
-        (tester) async {
+    testWidgets('rows render from the pin list and a tap opens the tag', (
+      tester,
+    ) async {
       SharedPreferences.setMockInitialValues(<String, Object>{
         'pinned_feed_tags': <String>['go', 'rust'],
         // 'go' was visited; the census answers nothing (mock), so the

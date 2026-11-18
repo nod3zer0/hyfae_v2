@@ -54,8 +54,9 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
   });
 
-  testWidgets('the sheet adds and removes languages through the provider',
-      (tester) async {
+  testWidgets('the sheet adds and removes languages through the provider', (
+    tester,
+  ) async {
     final ProviderContainer container = await pumpSheet(tester);
     addTearDown(container.dispose);
 
@@ -73,8 +74,9 @@ void main() {
     expect(find.byType(InputChip), findsNothing);
   });
 
-  testWidgets('a junk code is rejected with the visible message',
-      (tester) async {
+  testWidgets('a junk code is rejected with the visible message', (
+    tester,
+  ) async {
     final ProviderContainer container = await pumpSheet(tester);
     addTearDown(container.dispose);
 
@@ -83,8 +85,9 @@ void main() {
     expect(container.read(understoodLanguagesProvider), isEmpty);
   });
 
-  testWidgets('a valid code after a rejected one clears the message',
-      (tester) async {
+  testWidgets('a valid code after a rejected one clears the message', (
+    tester,
+  ) async {
     final ProviderContainer container = await pumpSheet(tester);
     addTearDown(container.dispose);
 

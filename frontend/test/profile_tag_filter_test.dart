@@ -40,49 +40,49 @@ void main() {
   setUp(() => WidgetController.hitTestWarningShouldBeFatal = true);
   tearDown(() => WidgetController.hitTestWarningShouldBeFatal = false);
 
-  testWidgets(
-      'tapping an expertise chip narrows the author posts to the tag',
-      (WidgetTester tester) async {
+  testWidgets('tapping an expertise chip narrows the author posts to the tag', (
+    WidgetTester tester,
+  ) async {
     final Map<String, Map<String, Object?>> responses =
         <String, Map<String, Object?>>{
-      'rating.history': <String, Object?>{
-        'ratings': <Object>[
-          <String, Object?>{
-            'postId': 'p1',
-            'authorPubkey': 'author-key',
-            'agreement': 0.5,
-            'quality': 0.8,
-            'createdAt': 100,
-            'excerpt': 'a post',
-            'tags': <String>['myco'],
-            'source': 'compass',
-          },
-        ],
-      },
-      'rating.trustForPerson': <String, Object?>{
-        'trust': <String, double>{'myco': 0.7},
-      },
-      'follow.list': <String, Object?>{'pubkeys': <String>[]},
-      'post.feed': <String, Object?>{
-        'posts': <Object>[
-          <String, Object?>{
-            'note': <String, Object?>{
-              'ID': 'post-1',
-              'Content': 'a tagged post',
-              'Author': <String, Object?>{
-                'Node': <String, Object?>{'Pubkey': 'author-key'},
+          'rating.history': <String, Object?>{
+            'ratings': <Object>[
+              <String, Object?>{
+                'postId': 'p1',
+                'authorPubkey': 'author-key',
+                'agreement': 0.5,
+                'quality': 0.8,
+                'createdAt': 100,
+                'excerpt': 'a post',
+                'tags': <String>['myco'],
+                'source': 'compass',
               },
-              'Timestamp': '2026-01-01T00:00:00Z',
-            },
-            'repostCount': 0,
-            'repostedBySelf': false,
-            'numRaters': 0,
-            'avgQuality': 0,
-            'avgAgreement': 0,
+            ],
           },
-        ],
-      },
-    };
+          'rating.trustForPerson': <String, Object?>{
+            'trust': <String, double>{'myco': 0.7},
+          },
+          'follow.list': <String, Object?>{'pubkeys': <String>[]},
+          'post.feed': <String, Object?>{
+            'posts': <Object>[
+              <String, Object?>{
+                'note': <String, Object?>{
+                  'ID': 'post-1',
+                  'Content': 'a tagged post',
+                  'Author': <String, Object?>{
+                    'Node': <String, Object?>{'Pubkey': 'author-key'},
+                  },
+                  'Timestamp': '2026-01-01T00:00:00Z',
+                },
+                'repostCount': 0,
+                'repostedBySelf': false,
+                'numRaters': 0,
+                'avgQuality': 0,
+                'avgAgreement': 0,
+              },
+            ],
+          },
+        };
 
     final List<Map<String, Object?>> feedRequests = <Map<String, Object?>>[];
     await pumpLocalizedApp(
@@ -130,11 +130,18 @@ void main() {
       final Rect chipRect = tester.getRect(chip);
       final double viewHeight =
           tester.view.physicalSize.height / tester.view.devicePixelRatio;
-      expect(chipRect.top, greaterThanOrEqualTo(0.0),
-          reason: 'the chip must be on screen before it can be tapped');
-      expect(chipRect.bottom, lessThanOrEqualTo(viewHeight),
-          reason: 'the chip must be on screen before it can be tapped '
-              '($chipRect on a ${viewHeight.toInt()}dp surface)');
+      expect(
+        chipRect.top,
+        greaterThanOrEqualTo(0.0),
+        reason: 'the chip must be on screen before it can be tapped',
+      );
+      expect(
+        chipRect.bottom,
+        lessThanOrEqualTo(viewHeight),
+        reason:
+            'the chip must be on screen before it can be tapped '
+            '($chipRect on a ${viewHeight.toInt()}dp surface)',
+      );
       await tester.tap(chip);
       await settle();
     }
@@ -156,22 +163,31 @@ void main() {
     await tapChip();
 
     // The chip tap must have re-queried the author feed with the tag.
-    expect(feedRequests, isNotEmpty,
-        reason: 'the posts section must have queried the feed at all');
+    expect(
+      feedRequests,
+      isNotEmpty,
+      reason: 'the posts section must have queried the feed at all',
+    );
     final Map<String, Object?> tagged = feedRequests.firstWhere(
       (Map<String, Object?> p) => p['tag'] == 'myco',
       orElse: () => <String, Object?>{},
     );
-    expect(tagged, isNotEmpty,
-        reason: 'the chip tap must re-query the author feed with the tag');
+    expect(
+      tagged,
+      isNotEmpty,
+      reason: 'the chip tap must re-query the author feed with the tag',
+    );
     expect(tagged['authors'], <String>['author-key']);
 
     // The filter banner states the narrowed list — visible because the
     // tap also jumped back to the Posts tab, without which the narrowed
     // list is on a tab the user is not looking at.
     expect(find.textContaining('posts in #myco'), findsOneWidget);
-    expect(find.text('a tagged post'), findsOneWidget,
-        reason: 'the narrowed posts list must render on the Posts tab');
+    expect(
+      find.text('a tagged post'),
+      findsOneWidget,
+      reason: 'the narrowed posts list must render on the Posts tab',
+    );
 
     // Tap-to-toggle clears the filter; the unfiltered feed is restored
     // when the user next returns to the Posts tab (the clear itself
@@ -187,8 +203,9 @@ void main() {
     await tester.tap(find.text('Posts').last);
     await settle();
     expect(
-        feedRequests.any((Map<String, Object?> p) => !p.containsKey('tag')),
-        isTrue,
-        reason: 'tapping the active chip clears the filter and re-queries');
+      feedRequests.any((Map<String, Object?> p) => !p.containsKey('tag')),
+      isTrue,
+      reason: 'tapping the active chip clears the filter and re-queries',
+    );
   });
 }

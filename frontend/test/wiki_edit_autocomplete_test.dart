@@ -9,7 +9,6 @@ import 'localized_app_harness.dart';
 /// span surfaces locally-held articles (wiki.search, debounced); tapping
 /// a row replaces the span with the collision-proof [[Title@id]] form.
 void main() {
-
   Map<String, Map<String, Object?>> responses() =>
       <String, Map<String, Object?>>{
         'wiki.search': <String, Object?>{
@@ -41,8 +40,9 @@ void main() {
   Finder markdownField() =>
       find.byWidgetPredicate((Widget w) => w is TextField && w.expands == true);
 
-  testWidgets('typing inside [[ opens the suggestion overlay',
-      (WidgetTester tester) async {
+  testWidgets('typing inside [[ opens the suggestion overlay', (
+    WidgetTester tester,
+  ) async {
     await pumpEditor(tester);
 
     await tester.enterText(markdownField(), 'see [[Mushroom');
@@ -56,8 +56,9 @@ void main() {
     expect(find.textContaining('Spore prints'), findsOneWidget);
   });
 
-  testWidgets('tapping a suggestion replaces the span with [[Title@id]]',
-      (WidgetTester tester) async {
+  testWidgets('tapping a suggestion replaces the span with [[Title@id]]', (
+    WidgetTester tester,
+  ) async {
     await pumpEditor(tester);
 
     await tester.enterText(markdownField(), 'see [[Mushroom');
@@ -76,8 +77,9 @@ void main() {
     expect(controller.selection.extentOffset, controller.text.length);
   });
 
-  testWidgets('typing outside a span keeps the overlay hidden',
-      (WidgetTester tester) async {
+  testWidgets('typing outside a span keeps the overlay hidden', (
+    WidgetTester tester,
+  ) async {
     await pumpEditor(tester);
 
     await tester.enterText(markdownField(), 'plain text, no brackets');

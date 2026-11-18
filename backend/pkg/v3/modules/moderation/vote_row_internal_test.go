@@ -8,7 +8,9 @@
 package moderation
 
 import (
+	"math"
 	"testing"
+	"time"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
@@ -43,5 +45,61 @@ func TestVoteRowEvidenceEqualsLabelContribution(t *testing.T) {
 	strangerVote.VoterPubkey = "stranger"
 	if got := m.voteRowEvidence(excl, engine, graph, strangerVote, nil).ev; got != (wot.Evidence{}) || strangerFlag != (wot.Evidence{}) {
 		t.Fatalf("out-of-graph testimony must weigh zero on both paths: flag %+v vote %+v", strangerFlag, got)
+	}
+}
+
+// TestStaleAssertionEvidenceDecays pins ticket 13's decay at the
+// evidence seam: a 400-day-old assertion (flag or vote alike) carries
+// 0.5^(400/180) of a fresh one's mass, a same-day assertion is exactly
+// full strength, and a zero timestamp never fabricates an epoch claim.
+func TestStaleAssertionEvidenceDecays(t *testing.T) {
+	fixed := time.Unix(1800000000, 0)
+	m := &Moderation{self: "alice", now: func() time.Time { return fixed }}
+	engine := wot.NewWoTEngine(wot.DefaultConfig())
+	excl := flaggerExclusions(nil)
+	graph := map[string]int{"carol": 1}
+
+	fresh := repository.PostLabel{
+		PostID: "p", LabelerPubkey: "carol", Namespace: NamespaceUGC,
+		Value: "spam", CreatedAt: fixed.Unix(),
+	}
+	stale := fresh
+	stale.CreatedAt = fixed.Add(-400 * 24 * time.Hour).Unix()
+	aged := fresh
+	aged.CreatedAt = fixed.Add(-1 * 24 * time.Hour).Unix()
+
+	freshEv := m.labelEvidenceFor(excl, engine, graph, fresh, "", nil).ev
+	staleEv := m.labelEvidenceFor(excl, engine, graph, stale, "", nil).ev
+	agedEv := m.labelEvidenceFor(excl, engine, graph, aged, "", nil).ev
+
+	if freshEv.R != benefitOfDoubtMass {
+		t.Fatalf("same-day flag evidence = %+v, want the full BoD unit (decay spares same-day assertions)", freshEv)
+	}
+	factor := math.Pow(0.5, 400.0/180.0)
+	if math.Abs(staleEv.R-benefitOfDoubtMass*factor) > 1e-12 {
+		t.Fatalf("400-day-old flag evidence = %v, want %.6f — the assertion fades on the 180-day half-life", staleEv.R, benefitOfDoubtMass*factor)
+	}
+	agedFactor := math.Pow(0.5, 1.0/180.0)
+	if math.Abs(agedEv.R-benefitOfDoubtMass*agedFactor) > 1e-12 {
+		t.Fatalf("one-day-old flag evidence = %v, want %.9f (the decay is per whole day)", agedEv.R, benefitOfDoubtMass*agedFactor)
+	}
+
+	// Zero timestamps: a store that cannot supply the time reads factor
+	// 1, never a fabricated epoch claim.
+	undated := fresh
+	undated.CreatedAt = 0
+	if undatedEv := m.labelEvidenceFor(excl, engine, graph, undated, "", nil).ev; undatedEv.R != benefitOfDoubtMass {
+		t.Fatalf("undated flag evidence = %+v, want full strength", undatedEv)
+	}
+
+	// Vote ≡ flag aged: a 400-day-old agree vote decays exactly like the
+	// flag it would have been.
+	vote := repository.FlagVote{
+		PostID: "p", LabelerPubkey: "bob", Namespace: NamespaceUGC,
+		Value: "spam", VoterPubkey: "carol", Agree: true,
+		CreatedAt: stale.CreatedAt,
+	}
+	if got := m.voteRowEvidence(excl, engine, graph, vote, nil).ev; math.Abs(got.R-staleEv.R) > 1e-12 {
+		t.Fatalf("aged vote evidence %v != aged flag evidence %v — vote must equal flag at the same age", got, staleEv)
 	}
 }

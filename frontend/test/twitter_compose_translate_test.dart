@@ -110,15 +110,17 @@ void main() {
     expect(prefs.getString('post_language_default'), isNull);
   });
 
-  testWidgets('the options sheet offers translate only on own posts',
-      (WidgetTester tester) async {
+  testWidgets('the options sheet offers translate only on own posts', (
+    WidgetTester tester,
+  ) async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     tester.platformDispatcher.localeTestValue = const Locale('en');
     addTearDown(tester.platformDispatcher.clearLocaleTestValue);
 
     // A stranger's post.
-    final Post stranger = _ownPost(lang: 'cs')
-        .copyWith(author: const Profile(pubkey: 'strangerpk', nickname: 'x'));
+    final Post stranger = _ownPost(lang: 'cs').copyWith(
+      author: const Profile(pubkey: 'strangerpk', nickname: 'x'),
+    );
     await pumpLocalizedApp(
       tester,
       Scaffold(body: TwitterPostCard(post: stranger)),

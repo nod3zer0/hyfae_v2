@@ -13,8 +13,12 @@ import 'localized_app_harness.dart';
 const String _authorPubkey =
     'a4311d4f0b1b7bd8d3a8a1d1f6a4b0c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f708';
 
-Map<String, Object?> _postRow(String id, String content, String lang,
-    {String? editionRoot}) {
+Map<String, Object?> _postRow(
+  String id,
+  String content,
+  String lang, {
+  String? editionRoot,
+}) {
   final Map<String, Object?> row = <String, Object?>{
     'note': <String, Object?>{
       'ID': id,

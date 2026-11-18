@@ -124,6 +124,7 @@ type MediaLabel struct {
 	Value         string
 	Reason        string
 	CreatedAt     int64
+	EventID       string
 }
 
 type Node struct {
@@ -297,6 +298,7 @@ type PostLabel struct {
 	Value         string
 	Reason        string
 	CreatedAt     int64
+	EventID       string
 }
 
 type PostMention struct {
@@ -366,6 +368,12 @@ type RetentionDiagnostic struct {
 	Reason    string
 	Detail    string
 	CreatedAt int64
+}
+
+type RetractedLabel struct {
+	EventID       string
+	LabelerPubkey string
+	RetractedAt   int64
 }
 
 type Setting struct {

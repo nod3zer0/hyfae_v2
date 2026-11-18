@@ -766,6 +766,23 @@ _None._
 | `label` | `repository.PostLabel` |
 | `published` | `bool` |
 
+### moderation.unflag
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `postId` | `string` |
+| `namespace` | `string` |
+| `value` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `published` | `bool` |
+| `removed` | `bool` |
+
 ### moderation.unmute
 
 **Request**

@@ -25,21 +25,25 @@ Future<void> _pumpCard(WidgetTester tester, {String? lang}) async {
   await pumpLocalizedApp(
     tester,
     Scaffold(
-      body: ListView(children: <Widget>[TwitterPostCard(post: _post(lang: lang))]),
+      body: ListView(
+        children: <Widget>[TwitterPostCard(post: _post(lang: lang))],
+      ),
     ),
   );
   await tester.pumpAndSettle();
 }
 
 void main() {
-  testWidgets('a declared language renders as a chip next to the timestamp',
-      (WidgetTester tester) async {
+  testWidgets('a declared language renders as a chip next to the timestamp', (
+    WidgetTester tester,
+  ) async {
     await _pumpCard(tester, lang: 'cs');
     expect(find.text('CS'), findsOneWidget);
   });
 
-  testWidgets('an unspecified language renders no chip at all',
-      (WidgetTester tester) async {
+  testWidgets('an unspecified language renders no chip at all', (
+    WidgetTester tester,
+  ) async {
     await _pumpCard(tester);
     expect(find.text('CS'), findsNothing);
     expect(find.text('EN'), findsNothing);

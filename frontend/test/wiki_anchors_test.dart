@@ -16,17 +16,18 @@ void main() {
       expect(a.prefix.length, 32);
       expect(a.suffix.length, 32);
       // The triple reassembles into the source contiguously.
-      expect(
-        _content.indexOf('${a.prefix}${a.quote}${a.suffix}'),
-        54 - 32,
-      );
+      expect(_content.indexOf('${a.prefix}${a.quote}${a.suffix}'), 54 - 32);
     });
 
     test('clamps the window at the text edges', () {
       final WikiAnchor a = buildAnchor(_content, 0, 5);
       expect(a.prefix, '');
       expect(a.suffix.length, 32);
-      final WikiAnchor z = buildAnchor(_content, _content.length - 3, _content.length);
+      final WikiAnchor z = buildAnchor(
+        _content,
+        _content.length - 3,
+        _content.length,
+      );
       expect(z.suffix, '');
       expect(z.prefix.length, 32);
     });

@@ -55,13 +55,15 @@ class _AuthorPostsEngine implements HyfaeEngine {
     } else {
       payload = const <String, Object?>{};
     }
-    _controller.add(EngineEvent(
-      type: 'result',
-      module: request.module,
-      operation: request.operation,
-      requestId: request.requestId,
-      payload: payload,
-    ));
+    _controller.add(
+      EngineEvent(
+        type: 'result',
+        module: request.module,
+        operation: request.operation,
+        requestId: request.requestId,
+        payload: payload,
+      ),
+    );
     return 0;
   }
 }
@@ -92,68 +94,81 @@ EngineRequest? _feedRequestIn(_AuthorPostsEngine engine) {
 }
 
 void main() {
-  test('own profile resolves self via whoami and filters the feed by it',
-      () async {
-    final engine = _AuthorPostsEngine(selfPubkey: 'self-key');
-    final container =
-        ProviderContainer(overrides: [engineProvider.overrideWithValue(engine)]);
-    addTearDown(container.dispose);
+  test(
+    'own profile resolves self via whoami and filters the feed by it',
+    () async {
+      final engine = _AuthorPostsEngine(selfPubkey: 'self-key');
+      final container = ProviderContainer(
+        overrides: [engineProvider.overrideWithValue(engine)],
+      );
+      addTearDown(container.dispose);
 
-    // Watch the own-profile family member (author: null).
-    final listener = container.listen(
-      authorPostsProvider((author: null, tag: null)),
-      (_, __) {},
-    );
+      // Watch the own-profile family member (author: null).
+      final listener = container.listen(
+        authorPostsProvider((author: null, tag: null)),
+        (_, __) {},
+      );
 
-    await Future<void>.delayed(Duration.zero);
-    await Future<void>.delayed(const Duration(milliseconds: 50));
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
 
-    final feed = _feedRequestIn(engine);
-    expect(feed, isNotNull);
-    expect(feed!.payload['authors'], <String>['self-key']);
+      final feed = _feedRequestIn(engine);
+      expect(feed, isNotNull);
+      expect(feed!.payload['authors'], <String>['self-key']);
 
-    final state = listener.read();
-    expect(state.loading, isFalse);
-    expect(state.posts, hasLength(1));
-    expect(state.posts.single.id, 'post-1');
-  });
+      final state = listener.read();
+      expect(state.loading, isFalse);
+      expect(state.posts, hasLength(1));
+      expect(state.posts.single.id, 'post-1');
+    },
+  );
 
-  test('external profile filters by the viewed pubkey without whoami',
-      () async {
-    final engine = _AuthorPostsEngine(selfPubkey: 'self-key');
-    final container =
-        ProviderContainer(overrides: [engineProvider.overrideWithValue(engine)]);
-    addTearDown(container.dispose);
+  test(
+    'external profile filters by the viewed pubkey without whoami',
+    () async {
+      final engine = _AuthorPostsEngine(selfPubkey: 'self-key');
+      final container = ProviderContainer(
+        overrides: [engineProvider.overrideWithValue(engine)],
+      );
+      addTearDown(container.dispose);
 
-    final listener = container.listen(
-      authorPostsProvider((author: 'other-key', tag: null)),
-      (_, __) {},
-    );
+      final listener = container.listen(
+        authorPostsProvider((author: 'other-key', tag: null)),
+        (_, __) {},
+      );
 
-    await Future<void>.delayed(Duration.zero);
-    await Future<void>.delayed(const Duration(milliseconds: 50));
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
 
-    final whoami = engine.requests
-        .where((r) => r.module == BackendEndpoints.identityModule)
-        .toList();
-    expect(whoami, isEmpty,
-        reason: 'an explicit pubkey needs no self resolution');
+      final whoami = engine.requests
+          .where((r) => r.module == BackendEndpoints.identityModule)
+          .toList();
+      expect(
+        whoami,
+        isEmpty,
+        reason: 'an explicit pubkey needs no self resolution',
+      );
 
-    final feed = _feedRequestIn(engine);
-    expect(feed, isNotNull);
-    expect(feed!.payload['authors'], <String>['other-key']);
-    expect(feed.payload.containsKey('tag'), isFalse,
-        reason: 'an unset tag filter omits the key entirely');
+      final feed = _feedRequestIn(engine);
+      expect(feed, isNotNull);
+      expect(feed!.payload['authors'], <String>['other-key']);
+      expect(
+        feed.payload.containsKey('tag'),
+        isFalse,
+        reason: 'an unset tag filter omits the key entirely',
+      );
 
-    final state = listener.read();
-    expect(state.loading, isFalse);
-    expect(state.posts, hasLength(1));
-  });
+      final state = listener.read();
+      expect(state.loading, isFalse);
+      expect(state.posts, hasLength(1));
+    },
+  );
 
   test('a tag filter rides the family key into the feed query', () async {
     final engine = _AuthorPostsEngine(selfPubkey: 'self-key');
-    final container =
-        ProviderContainer(overrides: [engineProvider.overrideWithValue(engine)]);
+    final container = ProviderContainer(
+      overrides: [engineProvider.overrideWithValue(engine)],
+    );
     addTearDown(container.dispose);
     final listener = container.listen(
       authorPostsProvider((author: 'other-key', tag: 'mycology')),
@@ -173,11 +188,11 @@ void main() {
     expect(state.posts, hasLength(1));
   });
 
-  test('a failed feed query degrades to an empty, not-stuck state',
-      () async {
+  test('a failed feed query degrades to an empty, not-stuck state', () async {
     final engine = _FailingEngine();
-    final container =
-        ProviderContainer(overrides: [engineProvider.overrideWithValue(engine)]);
+    final container = ProviderContainer(
+      overrides: [engineProvider.overrideWithValue(engine)],
+    );
     addTearDown(container.dispose);
     final listener = container.listen(
       authorPostsProvider((author: 'other-key', tag: null)),

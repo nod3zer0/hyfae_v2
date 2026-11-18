@@ -8,26 +8,31 @@ import 'localized_app_harness.dart';
 void main() {
   test('wiki/fact-check visibility agrees on discontinued modules', () {
     expect(
-      const ModuleVisibility(<String>{'post', 'moderation'})
-          .factChecksAvailable,
+      const ModuleVisibility(<String>{
+        'post',
+        'moderation',
+      }).factChecksAvailable,
       isFalse,
     );
     expect(
-      const ModuleVisibility(<String>{'wiki', 'post'})
-          .factChecksAvailable,
+      const ModuleVisibility(<String>{'wiki', 'post'}).factChecksAvailable,
       isFalse,
     );
     expect(
-      const ModuleVisibility(<String>{'community', 'wiki', 'post'})
-          .factChecksAvailable,
+      const ModuleVisibility(<String>{
+        'community',
+        'wiki',
+        'post',
+      }).factChecksAvailable,
       isTrue,
     );
     // Unknown is fail-open for an isolated host, not evidence of a broken
     // budget: deliberate retirement must be proved by actual absence instead
     // of a missing op or a mocked host without this read.
     expect(
-      const ModuleVisibility(<String>{'__registry_unknown__'})
-          .factChecksAvailable,
+      const ModuleVisibility(<String>{
+        '__registry_unknown__',
+      }).factChecksAvailable,
       isTrue,
     );
   });

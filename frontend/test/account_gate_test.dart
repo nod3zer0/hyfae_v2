@@ -468,7 +468,10 @@ void main() {
     // so, after ~100 ms of scrypt, with the sentence meant for a wrong password -
     // which is a worse reading of an empty box than this one.
     expect(booted, isEmpty);
-    expect(find.text(l10n.accountGateErrorBackupPasswordMissing), findsOneWidget);
+    expect(
+      find.text(l10n.accountGateErrorBackupPasswordMissing),
+      findsOneWidget,
+    );
     expect(find.text(l10n.accountGateErrorWrongExportPassword), findsNothing);
   });
 
@@ -559,9 +562,11 @@ void main() {
     // field would read as a boot that is not importing anything.
     expect(BootRequest.unlockExisting.toJson(), isEmpty);
     expect(
-      const BootRequest(passphrase: 'x', ncryptsec: '', ncryptsecPassword: '')
-          .toJson()
-          .keys,
+      const BootRequest(
+        passphrase: 'x',
+        ncryptsec: '',
+        ncryptsecPassword: '',
+      ).toJson().keys,
       isNot(contains('ncryptsec')),
     );
     const BootRequest withBackup = BootRequest(
@@ -626,10 +631,7 @@ void main() {
     expect(printed, contains('backup: set'));
     expect(printed, contains('backupPassword: set'));
     expect(printed, contains('passphrase: set'));
-    expect(
-      BootRequest.unlockExisting.toString(),
-      contains('backup: none'),
-    );
+    expect(BootRequest.unlockExisting.toString(), contains('backup: none'));
   });
 
   testWidgets('a boot in flight disables the action and says so', (

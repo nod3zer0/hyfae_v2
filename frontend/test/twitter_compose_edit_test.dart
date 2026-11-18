@@ -43,7 +43,8 @@ void main() {
           builder: (BuildContext context) => TextButton(
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
-                builder: (_) => TwitterComposeScreen(editOf: _ownPost(lang: 'cs')),
+                builder: (_) =>
+                    TwitterComposeScreen(editOf: _ownPost(lang: 'cs')),
               ),
             ),
             child: const Text('open-composer'),
@@ -82,7 +83,8 @@ void main() {
           builder: (BuildContext context) => TextButton(
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
-                builder: (_) => TwitterComposeScreen(editOf: _ownPost(lang: 'cs')),
+                builder: (_) =>
+                    TwitterComposeScreen(editOf: _ownPost(lang: 'cs')),
               ),
             ),
             child: const Text('open-composer'),
@@ -104,15 +106,17 @@ void main() {
     expect(prefs.getString('post_language_default'), isNull);
   });
 
-  testWidgets('the options sheet offers Edit only on own posts',
-      (WidgetTester tester) async {
+  testWidgets('the options sheet offers Edit only on own posts', (
+    WidgetTester tester,
+  ) async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     tester.platformDispatcher.localeTestValue = const Locale('en');
     addTearDown(tester.platformDispatcher.clearLocaleTestValue);
 
     // A stranger's post: no Edit row.
-    final Post stranger = _ownPost(lang: 'cs')
-        .copyWith(author: const Profile(pubkey: 'strangerpk', nickname: 'x'));
+    final Post stranger = _ownPost(lang: 'cs').copyWith(
+      author: const Profile(pubkey: 'strangerpk', nickname: 'x'),
+    );
     await pumpLocalizedApp(
       tester,
       Scaffold(body: TwitterPostCard(post: stranger)),
@@ -131,15 +135,18 @@ void main() {
   });
 
   testWidgets('the options sheet on an own post offers Edit beside '
-      'Translate, and Edit opens the composer prefilled',
-      (WidgetTester tester) async {
+      'Translate, and Edit opens the composer prefilled', (
+    WidgetTester tester,
+  ) async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     tester.platformDispatcher.localeTestValue = const Locale('en');
     addTearDown(tester.platformDispatcher.clearLocaleTestValue);
 
     await pumpLocalizedApp(
       tester,
-      Scaffold(body: TwitterPostCard(post: _ownPost(lang: 'cs'))),
+      Scaffold(
+        body: TwitterPostCard(post: _ownPost(lang: 'cs')),
+      ),
       responses: <String, Map<String, Object?>>{
         'identity.whoami': <String, Object?>{
           'pubkey': 'selfpk',

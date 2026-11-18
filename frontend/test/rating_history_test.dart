@@ -28,56 +28,61 @@ class _RatingEngine implements HyfaeEngine {
   @override
   Future<int> send(EngineRequest request) async {
     lastRequest = request;
-    final payload = historyPayload ?? const <String, Object?>{
-      'ratings': <Object>[
-        <String, Object?>{
-          'postId': 'p1',
-          'raterPubkey': 'self',
-          'authorPubkey': 'author',
-          'agreement': -0.5,
-          'quality': 0.9,
-          'createdAt': 200,
-          'excerpt': 'a rated post',
-          'tags': <String>['golang', 'mycology'],
-        },
-      ],
-    };
-    _controller.add(EngineEvent(
-      type: 'result',
-      module: request.module,
-      operation: request.operation,
-      requestId: request.requestId,
-      payload: payload,
-    ));
+    final payload =
+        historyPayload ??
+        const <String, Object?>{
+          'ratings': <Object>[
+            <String, Object?>{
+              'postId': 'p1',
+              'raterPubkey': 'self',
+              'authorPubkey': 'author',
+              'agreement': -0.5,
+              'quality': 0.9,
+              'createdAt': 200,
+              'excerpt': 'a rated post',
+              'tags': <String>['golang', 'mycology'],
+            },
+          ],
+        };
+    _controller.add(
+      EngineEvent(
+        type: 'result',
+        module: request.module,
+        operation: request.operation,
+        requestId: request.requestId,
+        payload: payload,
+      ),
+    );
     return 0;
   }
 }
 
 void main() {
-  test('RatingService.history queries the history op and parses rows',
-      () async {
-    final engine = _RatingEngine();
+  test(
+    'RatingService.history queries the history op and parses rows',
+    () async {
+      final engine = _RatingEngine();
 
-    final items = await RatingService.history(engine: engine);
+      final items = await RatingService.history(engine: engine);
 
-    expect(engine.lastRequest!.module, BackendEndpoints.ratingModule);
-    expect(engine.lastRequest!.operation, BackendEndpoints.ratingHistory);
-    expect(engine.lastRequest!.payload['person'], '');
-    expect(engine.lastRequest!.payload['limit'], 200);
+      expect(engine.lastRequest!.module, BackendEndpoints.ratingModule);
+      expect(engine.lastRequest!.operation, BackendEndpoints.ratingHistory);
+      expect(engine.lastRequest!.payload['person'], '');
+      expect(engine.lastRequest!.payload['limit'], 200);
 
-    expect(items, hasLength(1));
-    final item = items.single;
-    expect(item.postId, 'p1');
-    expect(item.authorPubkey, 'author');
-    expect(item.agreement, -0.5);
-    expect(item.quality, 0.9);
-    expect(item.createdAt, 200);
-    expect(item.excerpt, 'a rated post');
-    expect(item.tags, <String>['golang', 'mycology']);
-  });
+      expect(items, hasLength(1));
+      final item = items.single;
+      expect(item.postId, 'p1');
+      expect(item.authorPubkey, 'author');
+      expect(item.agreement, -0.5);
+      expect(item.quality, 0.9);
+      expect(item.createdAt, 200);
+      expect(item.excerpt, 'a rated post');
+      expect(item.tags, <String>['golang', 'mycology']);
+    },
+  );
 
-  test('RatingService.history forwards the person filter and limit',
-      () async {
+  test('RatingService.history forwards the person filter and limit', () async {
     final engine = _RatingEngine();
 
     await RatingService.history(
@@ -91,9 +96,9 @@ void main() {
   });
 
   test('RatingService.history tolerates an empty ratings list', () async {
-    final engine = _RatingEngine(historyPayload: const <String, Object?>{
-      'ratings': <Object>[],
-    });
+    final engine = _RatingEngine(
+      historyPayload: const <String, Object?>{'ratings': <Object>[]},
+    );
 
     final items = await RatingService.history(engine: engine);
 

@@ -106,12 +106,15 @@ void main() {
       expect(en().radarAxisFriendCount(3), '3 peers');
     });
 
-    test('cs radar caption carries the figure for integer plural categories', () {
-      final AppLocalizations l10n = cs();
-      expect(l10n.radarAxisFriendCount(1), '1 uzel');
-      expect(l10n.radarAxisFriendCount(2), '2 uzly');
-      expect(l10n.radarAxisFriendCount(5), '5 uzlů');
-    });
+    test(
+      'cs radar caption carries the figure for integer plural categories',
+      () {
+        final AppLocalizations l10n = cs();
+        expect(l10n.radarAxisFriendCount(1), '1 uzel');
+        expect(l10n.radarAxisFriendCount(2), '2 uzly');
+        expect(l10n.radarAxisFriendCount(5), '5 uzlů');
+      },
+    );
 
     test('the expertise chip count carries the figure', () {
       expect(en().profileTagChipCount(1), '1 rated');

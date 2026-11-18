@@ -21,7 +21,9 @@ import 'package:frontend/shared/widgets/avatar_widget.dart';
 void main() {
   Future<void> mount(WidgetTester tester, AvatarWidget avatar) async {
     await tester.pumpWidget(
-      MaterialApp(home: Scaffold(body: Center(child: avatar))),
+      MaterialApp(
+        home: Scaffold(body: Center(child: avatar)),
+      ),
     );
   }
 
@@ -49,7 +51,8 @@ void main() {
       expect(
         tester.takeException(),
         isNull,
-        reason: 'an absent or blank name must not throw — the hand-rolled '
+        reason:
+            'an absent or blank name must not throw — the hand-rolled '
             'substring(0, 1) this replaces threw a RangeError on the empty '
             'string, i.e. an author with a kind-0 record whose name was blank '
             'crashed the wiki version list',
@@ -71,7 +74,8 @@ void main() {
       expect(
         size,
         greaterThanOrEqualTo(floor),
-        reason: 'radius $radius drew its mark at ${size}px, under the ${floor}px '
+        reason:
+            'radius $radius drew its mark at ${size}px, under the ${floor}px '
             'floor every other line in the app obeys',
       );
     }

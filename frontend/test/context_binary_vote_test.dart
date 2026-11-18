@@ -50,12 +50,18 @@ void main() {
     await tester.tap(find.text(l10n.checkVoteInvalid));
     await tester.pump();
     expect(find.text(l10n.checkVoteRecordedInvalid), findsOneWidget);
-    expect(requests.where((r) => r.operation == 'vote').last.payload['agree'], isFalse);
+    expect(
+      requests.where((r) => r.operation == 'vote').last.payload['agree'],
+      isFalse,
+    );
 
     await tester.tap(find.text(l10n.checkVoteValid));
     await tester.pump();
     expect(find.text(l10n.checkVoteRecordedValid), findsOneWidget);
-    expect(requests.where((r) => r.operation == 'vote').last.payload['agree'], isTrue);
+    expect(
+      requests.where((r) => r.operation == 'vote').last.payload['agree'],
+      isTrue,
+    );
     expect(requests.where((r) => r.operation == 'vote'), hasLength(2));
   });
 }

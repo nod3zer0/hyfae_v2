@@ -28,14 +28,17 @@ void main() {
   }
 
   testWidgets('typing shows suggestion chips below the input', (tester) async {
-    await pumpComposer(tester, responses: const {
-      'post.suggestTags': <String, Object?>{
-        'suggestions': [
-          {'tag': 'mycology', 'score': 2.5},
-          {'tag': 'foraging', 'score': 1.25},
-        ],
+    await pumpComposer(
+      tester,
+      responses: const {
+        'post.suggestTags': <String, Object?>{
+          'suggestions': [
+            {'tag': 'mycology', 'score': 2.5},
+            {'tag': 'foraging', 'score': 1.25},
+          ],
+        },
       },
-    });
+    );
 
     final Finder contentField = find.byType(TextField).first;
     await tester.enterText(contentField, 'mushroom hunting notes');
@@ -45,15 +48,20 @@ void main() {
     expect(find.text('#foraging'), findsOneWidget);
   });
 
-  testWidgets('tapping a suggested chip adds it to the draft and the row', (tester) async {
-    await pumpComposer(tester, responses: const {
-      'post.suggestTags': <String, Object?>{
-        'suggestions': [
-          {'tag': 'mycology', 'score': 2.5},
-          {'tag': 'foraging', 'score': 1.25},
-        ],
+  testWidgets('tapping a suggested chip adds it to the draft and the row', (
+    tester,
+  ) async {
+    await pumpComposer(
+      tester,
+      responses: const {
+        'post.suggestTags': <String, Object?>{
+          'suggestions': [
+            {'tag': 'mycology', 'score': 2.5},
+            {'tag': 'foraging', 'score': 1.25},
+          ],
+        },
       },
-    });
+    );
 
     final Finder contentField = find.byType(TextField).first;
     await tester.enterText(contentField, 'mushroom hunting notes');
@@ -70,11 +78,12 @@ void main() {
   });
 
   testWidgets('empty suggestion answer renders as nothing', (tester) async {
-    await pumpComposer(tester, responses: const {
-      'post.suggestTags': <String, Object?>{
-        'suggestions': <Object>[],
+    await pumpComposer(
+      tester,
+      responses: const {
+        'post.suggestTags': <String, Object?>{'suggestions': <Object>[]},
       },
-    });
+    );
 
     final Finder contentField = find.byType(TextField).first;
     await tester.enterText(contentField, 'no model no corpus');

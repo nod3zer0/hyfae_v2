@@ -71,7 +71,7 @@ func (m *Moderation) handleFlagMedia(ctx context.Context, req FlagMediaRequest) 
 	if err := m.identity.Sign(&evt); err != nil {
 		return FlagMediaResponse{}, fmt.Errorf("moderation: sign: %w", err)
 	}
-	label := mediaLabelFromEvent(labels.Parse(evt))
+	label := mediaLabelFromEvent(labels.Parse(evt), evt.ID)
 	if err := m.notes.SaveMediaLabel(ctx, label); err != nil {
 		return FlagMediaResponse{}, fmt.Errorf("moderation: save media label: %w", err)
 	}
@@ -118,7 +118,10 @@ func (m *Moderation) handleMediaFlags(ctx context.Context, req MediaFlagsRequest
 	return out, nil
 }
 
-func mediaLabelFromEvent(label labels.Label) repository.MediaLabel {
+// eventID is the source event's id — the kind:5 retraction anchor
+// (moderation-ux ticket 13). The ingest route passes empty: the
+// subscription supplies the id at its own save site.
+func mediaLabelFromEvent(label labels.Label, eventID string) repository.MediaLabel {
 	return repository.MediaLabel{
 		SHA256:        label.TargetSHA256,
 		LabelerPubkey: label.LabelerPubkey,
@@ -126,6 +129,7 @@ func mediaLabelFromEvent(label labels.Label) repository.MediaLabel {
 		Value:         label.Value,
 		Reason:        label.Reason,
 		CreatedAt:     label.CreatedAt,
+		EventID:       eventID,
 	}
 }
 
@@ -134,7 +138,7 @@ func ingestedMediaLabel(label labels.Label) (repository.MediaLabel, bool) {
 		label.LabelerPubkey == "" || !validNamespace(label.Namespace) || label.Value == "" {
 		return repository.MediaLabel{}, false
 	}
-	row := mediaLabelFromEvent(label)
+	row := mediaLabelFromEvent(label, "")
 	row.SHA256 = strings.ToLower(row.SHA256)
 	return row, true
 }

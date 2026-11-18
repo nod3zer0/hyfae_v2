@@ -578,6 +578,7 @@ func (r *sqlNoteRepo) SaveLabel(ctx context.Context, l repository.PostLabel) err
 		Value:         l.Value,
 		Reason:        l.Reason,
 		CreatedAt:     l.CreatedAt,
+		EventID:       l.EventID,
 	})
 }
 
@@ -737,6 +738,10 @@ func personLabelsFromRows(rows []db.PersonLabel) []repository.PersonLabel {
 	return out
 }
 
+// postLabelsFromRows maps sqlc's post-label rows — every post-label
+// SELECT now selects the table's full column set (event_id joined it
+// with the retraction registry, ticket 13), so sqlc reuses db.PostLabel
+// itself as the row type and one mapping serves every read.
 func postLabelsFromRows(rows []db.PostLabel) []repository.PostLabel {
 	out := make([]repository.PostLabel, len(rows))
 	for i, row := range rows {
@@ -747,6 +752,7 @@ func postLabelsFromRows(rows []db.PostLabel) []repository.PostLabel {
 			Value:         row.Value,
 			Reason:        row.Reason,
 			CreatedAt:     row.CreatedAt,
+			EventID:       row.EventID,
 		}
 	}
 	return out
@@ -762,6 +768,7 @@ func (r *sqlNoteRepo) SaveMediaLabel(ctx context.Context, l repository.MediaLabe
 		Value:         l.Value,
 		Reason:        l.Reason,
 		CreatedAt:     l.CreatedAt,
+		EventID:       l.EventID,
 	})
 }
 
@@ -779,6 +786,7 @@ func (r *sqlNoteRepo) ListMediaLabels(ctx context.Context, sha256 string) ([]rep
 			Value:         row.Value,
 			Reason:        row.Reason,
 			CreatedAt:     row.CreatedAt,
+			EventID:       row.EventID,
 		}
 	}
 	return out, nil
@@ -1009,6 +1017,45 @@ func (r *sqlNoteRepo) ListLabelSuppressionsForPost(ctx context.Context, postID s
 	return out, nil
 }
 
+// SaveRetractedLabel records one kind:5 retraction by label event id;
+// ON CONFLICT DO NOTHING keeps the first retraction authoritative.
+func (r *sqlNoteRepo) SaveRetractedLabel(ctx context.Context, eventID, labeler string, retractedAt int64) error {
+	return r.q.SaveRetractedLabel(ctx, db.SaveRetractedLabelParams{
+		EventID:       eventID,
+		LabelerPubkey: labeler,
+		RetractedAt:   retractedAt,
+	})
+}
+
+func (r *sqlNoteRepo) IsLabelRetracted(ctx context.Context, eventID string) (bool, error) {
+	row, err := r.q.IsLabelRetracted(ctx, eventID)
+	if err != nil {
+		return false, err
+	}
+	return row > 0, nil
+}
+
+func (r *sqlNoteRepo) DeletePostLabelByEvent(ctx context.Context, eventID, labeler string) (int64, error) {
+	return r.q.DeletePostLabelByEvent(ctx, db.DeletePostLabelByEventParams{
+		EventID:       eventID,
+		LabelerPubkey: labeler,
+	})
+}
+
+func (r *sqlNoteRepo) DeleteMediaLabelByEvent(ctx context.Context, eventID, labeler string) (int64, error) {
+	return r.q.DeleteMediaLabelByEvent(ctx, db.DeleteMediaLabelByEventParams{
+		EventID:       eventID,
+		LabelerPubkey: labeler,
+	})
+}
+
+func (r *sqlNoteRepo) DeletePersonLabelByEvent(ctx context.Context, eventID, labeler string) (int64, error) {
+	return r.q.DeletePersonLabelByEvent(ctx, db.DeletePersonLabelByEventParams{
+		EventID:       eventID,
+		LabelerPubkey: labeler,
+	})
+}
+
 func (r *sqlNoteRepo) ListLabelSuppressions(ctx context.Context, limit int64) ([]repository.LabelSuppression, error) {
 	rows, err := r.q.ListLabelSuppressions(ctx, limit)
 	if err != nil {
@@ -1097,6 +1144,7 @@ func (r *sqlNoteRepo) ListMediaLabelsByLabeler(ctx context.Context, labelerPubke
 			Value:         row.Value,
 			Reason:        row.Reason,
 			CreatedAt:     row.CreatedAt,
+			EventID:       row.EventID,
 		}
 	}
 	return out, nil
@@ -1118,6 +1166,7 @@ func (r *sqlNoteRepo) ListAllMediaLabels(ctx context.Context) ([]repository.Medi
 			Value:         row.Value,
 			Reason:        row.Reason,
 			CreatedAt:     row.CreatedAt,
+			EventID:       row.EventID,
 		}
 	}
 	return out, nil

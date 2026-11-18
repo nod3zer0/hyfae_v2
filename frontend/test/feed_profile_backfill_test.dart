@@ -17,38 +17,41 @@ import 'package:frontend/src/core/ffi/hyfae_engine.dart';
 /// sequence.
 void main() {
   test(
-      'a missing author is asked once and the feed re-reads after the fetch',
-      () async {
-    final engine = _BackfillEngine();
-    final container = ProviderContainer(
-      overrides: [engineProvider.overrideWithValue(engine)],
-    );
-    addTearDown(container.dispose);
-    // Keep the provider alive across microtask turns, like the open feed
-    // does; an unwatched autoDispose notifier between steps would make
-    // every re-read look like a first build.
-    final sub = container.listen(twitterFeedProvider, (_, _) {});
-    addTearDown(sub.close);
-    container.read(twitterFeedProvider);
+    'a missing author is asked once and the feed re-reads after the fetch',
+    () async {
+      final engine = _BackfillEngine();
+      final container = ProviderContainer(
+        overrides: [engineProvider.overrideWithValue(engine)],
+      );
+      addTearDown(container.dispose);
+      // Keep the provider alive across microtask turns, like the open feed
+      // does; an unwatched autoDispose notifier between steps would make
+      // every re-read look like a first build.
+      final sub = container.listen(twitterFeedProvider, (_, _) {});
+      addTearDown(sub.close);
+      container.read(twitterFeedProvider);
 
-    for (var i = 0; i < 100 && engine.feedCalls < 2; i++) {
-      await Future<void>.delayed(const Duration(milliseconds: 10));
-    }
-
-    // Exactly one ask for exactly the missing author (no loop on the
-    // re-read), and the second feed read carries the ingested name.
-    expect(engine.fetchPubkeys, hasLength(1));
-    expect(engine.fetchPubkeys.single, ['aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899']);
-    expect(engine.feedCalls, 2);
-    for (var i = 0; i < 100; i++) {
-      final posts = container.read(twitterFeedProvider).posts;
-      if (posts.isNotEmpty && posts.single.author.nickname == 'alice') {
-        return;
+      for (var i = 0; i < 100 && engine.feedCalls < 2; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
       }
-      await Future<void>.delayed(const Duration(milliseconds: 10));
-    }
-    fail('the re-read never surfaced the ingested kind-0 name');
-  });
+
+      // Exactly one ask for exactly the missing author (no loop on the
+      // re-read), and the second feed read carries the ingested name.
+      expect(engine.fetchPubkeys, hasLength(1));
+      expect(engine.fetchPubkeys.single, [
+        'aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899',
+      ]);
+      expect(engine.feedCalls, 2);
+      for (var i = 0; i < 100; i++) {
+        final posts = container.read(twitterFeedProvider).posts;
+        if (posts.isNotEmpty && posts.single.author.nickname == 'alice') {
+          return;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      fail('the re-read never surfaced the ingested kind-0 name');
+    },
+  );
 }
 
 /// Answers post.feed with one npub-fallback author; a profile.fetch ack
@@ -88,7 +91,8 @@ class _BackfillEngine implements HyfaeEngine {
                   'Tags': <String>[],
                   'Author': {
                     'Node': {
-                      'Pubkey': 'aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899',
+                      'Pubkey':
+                          'aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899',
                       'Name': _fetched ? 'alice' : '',
                     },
                   },

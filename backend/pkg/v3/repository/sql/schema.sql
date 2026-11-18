@@ -466,7 +466,18 @@ CREATE TABLE IF NOT EXISTS post_labels (
     value        TEXT NOT NULL,
     reason       TEXT NOT NULL DEFAULT '',
     created_at   INTEGER NOT NULL,
+    event_id     TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (post_id, labeler_pubkey, namespace, value)
+);
+
+-- Retracted labels (moderation-ux ticket 13): the kind:5 deletions
+-- naming held label events. The registry outlives the row it retracts —
+-- a re-delivered original must not resurrect — while history stays in
+-- the raw event store.
+CREATE TABLE IF NOT EXISTS retracted_labels (
+    event_id       TEXT PRIMARY KEY,
+    labeler_pubkey TEXT NOT NULL,
+    retracted_at   INTEGER NOT NULL
 );
 
 CREATE INDEX IF NOT EXISTS idx_post_labels_labeler ON post_labels(labeler_pubkey);
@@ -530,6 +541,7 @@ CREATE TABLE IF NOT EXISTS media_labels (
     value          TEXT NOT NULL,
     reason         TEXT NOT NULL DEFAULT '',
     created_at     INTEGER NOT NULL,
+    event_id       TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (sha256, labeler_pubkey, namespace, value)
 );
 

@@ -520,64 +520,69 @@ void main() {
     );
   });
 
-  test('the 11px floor holds outside the token files too (the other ratchet)', () {
-    // The test above closes the theme file. This one is the other half of the
-    // same sentence, and it was never closed: for every ordinary widget, "no
-    // copy below 11px" lived in prose only, while the ratchet that guards
-    // ordinary files counts `fontSize:` literals and does not read their
-    // value. A literal at 9px therefore passes while the file's own comment
-    // explains why 11 is the floor.
-    //
-    // The count is the debt, not a verdict — see `_maxSubFloorFontSizeSites`
-    // for what is in it and why it is not being migrated inside a design pass.
-    // What this test buys is direction: the number cannot go up, so the next
-    // sub-floor literal has to be a migration elsewhere, and the 26 files that
-    // already hold one are on the record instead of in a grep nobody runs.
-    final Map<String, int> byFile = <String, int>{};
-    final List<String> worst = <String>[];
-    int count = 0;
-    for (final File f in sources) {
-      if (_tokenFiles.contains(f.path.split(Platform.pathSeparator).last)) {
-        continue;
-      }
-      int n = 0;
-      int inThisFile = 0;
-      for (final String text in f.readAsLinesSync()) {
-        n++;
-        final String t = text.trim();
-        if (t.startsWith('//') || t.startsWith('*')) {
+  test(
+    'the 11px floor holds outside the token files too (the other ratchet)',
+    () {
+      // The test above closes the theme file. This one is the other half of the
+      // same sentence, and it was never closed: for every ordinary widget, "no
+      // copy below 11px" lived in prose only, while the ratchet that guards
+      // ordinary files counts `fontSize:` literals and does not read their
+      // value. A literal at 9px therefore passes while the file's own comment
+      // explains why 11 is the floor.
+      //
+      // The count is the debt, not a verdict — see `_maxSubFloorFontSizeSites`
+      // for what is in it and why it is not being migrated inside a design pass.
+      // What this test buys is direction: the number cannot go up, so the next
+      // sub-floor literal has to be a migration elsewhere, and the 26 files that
+      // already hold one are on the record instead of in a grep nobody runs.
+      final Map<String, int> byFile = <String, int>{};
+      final List<String> worst = <String>[];
+      int count = 0;
+      for (final File f in sources) {
+        if (_tokenFiles.contains(f.path.split(Platform.pathSeparator).last)) {
           continue;
         }
-        for (final RegExpMatch m in _fontSizePx.allMatches(t)) {
-          final int px = int.parse(m.group(1)!);
-          if (px >= 11) {
+        int n = 0;
+        int inThisFile = 0;
+        for (final String text in f.readAsLinesSync()) {
+          n++;
+          final String t = text.trim();
+          if (t.startsWith('//') || t.startsWith('*')) {
             continue;
           }
-          count++;
-          inThisFile++;
-          if (worst.length < 5) {
-            worst.add('${f.path}:$n ${px}px');
+          for (final RegExpMatch m in _fontSizePx.allMatches(t)) {
+            final int px = int.parse(m.group(1)!);
+            if (px >= 11) {
+              continue;
+            }
+            count++;
+            inThisFile++;
+            if (worst.length < 5) {
+              worst.add('${f.path}:$n ${px}px');
+            }
           }
         }
+        if (inThisFile > 0) {
+          byFile[f.path] = inThisFile;
+        }
       }
-      if (inThisFile > 0) {
-        byFile[f.path] = inThisFile;
-      }
-    }
-    // ignore: avoid_print
-    print('sub-11px fontSize sites outside the token files: $count in '
-        '${byFile.length} files');
-    expect(
-      count,
-      lessThanOrEqualTo(_maxSubFloorFontSizeSites),
-      reason:
-          'Below 11px is below this app\'s own floor, whatever the size is '
-          'for. Currently ${worst.join(', ')} ... across ${byFile.length} '
-          'files — migrate to a HyfaeText style, or if this site truly is '
-          'not copy (a glyph, an icon-sized numeral), lower the constant and '
-          'say what it is. Never raise it.',
-    );
-  });
+      // ignore: avoid_print
+      print(
+        'sub-11px fontSize sites outside the token files: $count in '
+        '${byFile.length} files',
+      );
+      expect(
+        count,
+        lessThanOrEqualTo(_maxSubFloorFontSizeSites),
+        reason:
+            'Below 11px is below this app\'s own floor, whatever the size is '
+            'for. Currently ${worst.join(', ')} ... across ${byFile.length} '
+            'files — migrate to a HyfaeText style, or if this site truly is '
+            'not copy (a glyph, an icon-sized numeral), lower the constant and '
+            'say what it is. Never raise it.',
+      );
+    },
+  );
 
   test('every sized style the theme declares names the font family', () {
     // `ThemeData(fontFamily: 'Inter')` seeds `textTheme` and NOTHING else. A
@@ -603,9 +608,7 @@ void main() {
     // DefaultTextStyle and keeps its family (verified: merged family = Inter).
     // A guard that fired 294 times would be deleted within a week; this one
     // fires only when a theme entry opts the app out of its own typeface.
-    final RegExp sizedStyle = RegExp(
-      r'TextStyle\(((?:[^()]|\([^()]*\))*)\)',
-    );
+    final RegExp sizedStyle = RegExp(r'TextStyle\(((?:[^()]|\([^()]*\))*)\)');
     final List<String> offenders = <String>[];
     int sized = 0;
     for (final String name in _tokenFiles) {
@@ -631,8 +634,10 @@ void main() {
       }
     }
     // ignore: avoid_print
-    print('sized styles declared in the token files: $sized, without a '
-        'family: ${offenders.length}');
+    print(
+      'sized styles declared in the token files: $sized, without a '
+      'family: ${offenders.length}',
+    );
     expect(
       offenders,
       isEmpty,

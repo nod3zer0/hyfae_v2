@@ -10,25 +10,30 @@ import 'package:frontend/src/core/ffi/mock_hyfae_engine.dart';
 
 void main() {
   test('blocked tags load from the census blocked list', () async {
-    final engine = MockHyfaeEngine(responses: {
-      'post.tagCounts': {
-        'tags': <Object?>[
-          <String, Object?>{'tag': 'golang', 'count': 2},
-        ],
-        'blocked': <String>['noise', 'crypto'],
+    final engine = MockHyfaeEngine(
+      responses: {
+        'post.tagCounts': {
+          'tags': <Object?>[
+            <String, Object?>{'tag': 'golang', 'count': 2},
+          ],
+          'blocked': <String>['noise', 'crypto'],
+        },
       },
-    });
+    );
     final container = ProviderContainer(
-        overrides: [engineProvider.overrideWithValue(engine)]);
+      overrides: [engineProvider.overrideWithValue(engine)],
+    );
     addTearDown(container.dispose);
 
     final sub = container.listen(blockedTagsProvider, (_, _) {});
     addTearDown(sub.close);
 
     // The load is async off build; poll until it lands.
-    for (int i = 0;
-        i < 20 && container.read(blockedTagsProvider).isEmpty;
-        i++) {
+    for (
+      int i = 0;
+      i < 20 && container.read(blockedTagsProvider).isEmpty;
+      i++
+    ) {
       await Future<void>.delayed(Duration.zero);
     }
     expect(container.read(blockedTagsProvider), <String>['noise', 'crypto']);
@@ -49,7 +54,8 @@ void main() {
       onSend: requests.add,
     );
     final container = ProviderContainer(
-        overrides: [engineProvider.overrideWithValue(engine)]);
+      overrides: [engineProvider.overrideWithValue(engine)],
+    );
     addTearDown(container.dispose);
 
     final sub = container.listen(blockedTagsProvider, (_, _) {});
@@ -57,9 +63,11 @@ void main() {
 
     // Let the initial load land before mutating, so it cannot overwrite
     // the optimistic update.
-    for (int i = 0;
-        i < 20 && container.read(blockedTagsProvider).isEmpty;
-        i++) {
+    for (
+      int i = 0;
+      i < 20 && container.read(blockedTagsProvider).isEmpty;
+      i++
+    ) {
       await Future<void>.delayed(Duration.zero);
     }
 
@@ -93,7 +101,8 @@ void main() {
       onSend: requests.add,
     );
     final container = ProviderContainer(
-        overrides: [engineProvider.overrideWithValue(engine)]);
+      overrides: [engineProvider.overrideWithValue(engine)],
+    );
     addTearDown(container.dispose);
 
     final sub = container.listen(blockedTagsProvider, (_, _) {});
@@ -101,9 +110,11 @@ void main() {
 
     // Let the initial load land before mutating, so it cannot overwrite
     // the optimistic update.
-    for (int i = 0;
-        i < 20 && container.read(blockedTagsProvider).isEmpty;
-        i++) {
+    for (
+      int i = 0;
+      i < 20 && container.read(blockedTagsProvider).isEmpty;
+      i++
+    ) {
       await Future<void>.delayed(Duration.zero);
     }
 
@@ -122,112 +133,133 @@ void main() {
     expect(payload, <String, dynamic>{'tag': 'noise'});
   });
 
-  test('a failed block reverts the optimistic state and reports false',
-      () async {
-    // The provider's main correctness claim: the UI never claims a
-    // block the store does not hold. Without the revert, a failed
-    // persist leaves the tag in the list and the census striking it
-    // through on a verdict the backend never armed.
-    final engine = MockHyfaeEngine(
-      responses: {
-        'post.tagCounts': {
-          'tags': <Object?>[],
-          'blocked': <String>['seed'],
+  test(
+    'a failed block reverts the optimistic state and reports false',
+    () async {
+      // The provider's main correctness claim: the UI never claims a
+      // block the store does not hold. Without the revert, a failed
+      // persist leaves the tag in the list and the census striking it
+      // through on a verdict the backend never armed.
+      final engine = MockHyfaeEngine(
+        responses: {
+          'post.tagCounts': {
+            'tags': <Object?>[],
+            'blocked': <String>['seed'],
+          },
         },
-      },
-      failures: {
-        'post.blockTag': <String, Object?>{'message': 'store full'},
-      },
-    );
-    final container = ProviderContainer(
-        overrides: [engineProvider.overrideWithValue(engine)]);
-    addTearDown(container.dispose);
-
-    final sub = container.listen(blockedTagsProvider, (_, _) {});
-    addTearDown(sub.close);
-
-    for (int i = 0;
-        i < 20 && container.read(blockedTagsProvider).isEmpty;
-        i++) {
-      await Future<void>.delayed(Duration.zero);
-    }
-
-    final bool ok = await container
-        .read(blockedTagsProvider.notifier)
-        .blockTag('noise');
-    expect(ok, isFalse);
-    expect(container.read(blockedTagsProvider), <String>['seed'],
-        reason: 'the optimistic add must revert to the previous list');
-  });
-
-  test('a failed unblock reverts the optimistic state and reports false',
-      () async {
-    final engine = MockHyfaeEngine(
-      responses: {
-        'post.tagCounts': {
-          'tags': <Object?>[],
-          'blocked': <String>['noise'],
+        failures: {
+          'post.blockTag': <String, Object?>{'message': 'store full'},
         },
-      },
-      failures: {
-        'post.unblockTag': <String, Object?>{'message': 'store full'},
-      },
-    );
-    final container = ProviderContainer(
-        overrides: [engineProvider.overrideWithValue(engine)]);
-    addTearDown(container.dispose);
+      );
+      final container = ProviderContainer(
+        overrides: [engineProvider.overrideWithValue(engine)],
+      );
+      addTearDown(container.dispose);
 
-    final sub = container.listen(blockedTagsProvider, (_, _) {});
-    addTearDown(sub.close);
+      final sub = container.listen(blockedTagsProvider, (_, _) {});
+      addTearDown(sub.close);
 
-    for (int i = 0;
+      for (
+        int i = 0;
         i < 20 && container.read(blockedTagsProvider).isEmpty;
-        i++) {
-      await Future<void>.delayed(Duration.zero);
-    }
+        i++
+      ) {
+        await Future<void>.delayed(Duration.zero);
+      }
 
-    final bool ok = await container
-        .read(blockedTagsProvider.notifier)
-        .unblockTag('noise');
-    expect(ok, isFalse);
-    expect(container.read(blockedTagsProvider), <String>['noise'],
-        reason: 'the optimistic removal must revert to the previous list');
-  });
+      final bool ok = await container
+          .read(blockedTagsProvider.notifier)
+          .blockTag('noise');
+      expect(ok, isFalse);
+      expect(
+        container.read(blockedTagsProvider),
+        <String>['seed'],
+        reason: 'the optimistic add must revert to the previous list',
+      );
+    },
+  );
 
-  test('the entry guards: empty tag and already-blocked tag are no-ops',
-      () async {
-    final engine = MockHyfaeEngine(
-      responses: {
-        'post.tagCounts': {
-          'tags': <Object?>[],
-          'blocked': <String>['noise'],
+  test(
+    'a failed unblock reverts the optimistic state and reports false',
+    () async {
+      final engine = MockHyfaeEngine(
+        responses: {
+          'post.tagCounts': {
+            'tags': <Object?>[],
+            'blocked': <String>['noise'],
+          },
         },
-      },
-    );
-    final container = ProviderContainer(
-        overrides: [engineProvider.overrideWithValue(engine)]);
-    addTearDown(container.dispose);
+        failures: {
+          'post.unblockTag': <String, Object?>{'message': 'store full'},
+        },
+      );
+      final container = ProviderContainer(
+        overrides: [engineProvider.overrideWithValue(engine)],
+      );
+      addTearDown(container.dispose);
 
-    final sub = container.listen(blockedTagsProvider, (_, _) {});
-    addTearDown(sub.close);
+      final sub = container.listen(blockedTagsProvider, (_, _) {});
+      addTearDown(sub.close);
 
-    for (int i = 0;
+      for (
+        int i = 0;
         i < 20 && container.read(blockedTagsProvider).isEmpty;
-        i++) {
-      await Future<void>.delayed(Duration.zero);
-    }
+        i++
+      ) {
+        await Future<void>.delayed(Duration.zero);
+      }
 
-    // Already-blocked short-circuits true without a second command.
-    final bool again = await container
-        .read(blockedTagsProvider.notifier)
-        .blockTag('noise');
-    expect(again, isTrue);
-    expect(container.read(blockedTagsProvider), hasLength(1));
+      final bool ok = await container
+          .read(blockedTagsProvider.notifier)
+          .unblockTag('noise');
+      expect(ok, isFalse);
+      expect(
+        container.read(blockedTagsProvider),
+        <String>['noise'],
+        reason: 'the optimistic removal must revert to the previous list',
+      );
+    },
+  );
 
-    // Empty tag short-circuits false, no command sent.
-    final bool empty = await container
-        .read(blockedTagsProvider.notifier)
-        .blockTag('');
-    expect(empty, isFalse);
-  });
+  test(
+    'the entry guards: empty tag and already-blocked tag are no-ops',
+    () async {
+      final engine = MockHyfaeEngine(
+        responses: {
+          'post.tagCounts': {
+            'tags': <Object?>[],
+            'blocked': <String>['noise'],
+          },
+        },
+      );
+      final container = ProviderContainer(
+        overrides: [engineProvider.overrideWithValue(engine)],
+      );
+      addTearDown(container.dispose);
+
+      final sub = container.listen(blockedTagsProvider, (_, _) {});
+      addTearDown(sub.close);
+
+      for (
+        int i = 0;
+        i < 20 && container.read(blockedTagsProvider).isEmpty;
+        i++
+      ) {
+        await Future<void>.delayed(Duration.zero);
+      }
+
+      // Already-blocked short-circuits true without a second command.
+      final bool again = await container
+          .read(blockedTagsProvider.notifier)
+          .blockTag('noise');
+      expect(again, isTrue);
+      expect(container.read(blockedTagsProvider), hasLength(1));
+
+      // Empty tag short-circuits false, no command sent.
+      final bool empty = await container
+          .read(blockedTagsProvider.notifier)
+          .blockTag('');
+      expect(empty, isFalse);
+    },
+  );
 }

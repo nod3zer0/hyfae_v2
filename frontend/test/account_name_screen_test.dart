@@ -75,8 +75,7 @@ void main() {
     // name nowhere in it.
     expect(
       sent.where(
-        (EngineRequest r) =>
-            r.module == 'profile' && r.operation == 'set',
+        (EngineRequest r) => r.module == 'profile' && r.operation == 'set',
       ),
       hasLength(1),
     );
@@ -144,8 +143,7 @@ void main() {
     expect(done, 1);
     expect(
       sent.where(
-        (EngineRequest r) =>
-            r.module == 'profile' && r.operation == 'set',
+        (EngineRequest r) => r.module == 'profile' && r.operation == 'set',
       ),
       isEmpty,
     );

@@ -53,8 +53,9 @@ Map<String, Map<String, Object?>> _baseResponses() =>
     };
 
 void main() {
-  testWidgets('the tag slice shows the people row, named people first',
-      (WidgetTester tester) async {
+  testWidgets('the tag slice shows the people row, named people first', (
+    WidgetTester tester,
+  ) async {
     SharedPreferences.setMockInitialValues(<String, Object>{
       'app_locale_preference': 'en',
     });
@@ -66,12 +67,16 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Alice Mycelia'), findsOneWidget,
-        reason: 'the ranked people row carries names, not bare pubkeys');
+    expect(
+      find.text('Alice Mycelia'),
+      findsOneWidget,
+      reason: 'the ranked people row carries names, not bare pubkeys',
+    );
   });
 
-  testWidgets('a tag nobody knows renders the honest empty line',
-      (WidgetTester tester) async {
+  testWidgets('a tag nobody knows renders the honest empty line', (
+    WidgetTester tester,
+  ) async {
     final responses = _baseResponses();
     responses['rendezvous.people.activeInTag'] = <String, Object?>{
       'tag': 'mycology',

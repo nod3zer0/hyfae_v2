@@ -24,9 +24,9 @@ void main() {
   test('an unreadable registry fails open — every tab shows', () {
     // The sentinel the provider emits when net.modules errored or the
     // payload shape was unexpected: fail-open, the pre-focus behavior.
-    const ModuleVisibility v = ModuleVisibility(
-      <String>{'__registry_unknown__'},
-    );
+    const ModuleVisibility v = ModuleVisibility(<String>{
+      '__registry_unknown__',
+    });
     expect(v.visible('wiki'), isTrue);
     expect(v.visible('bazaar'), isTrue);
     expect(v.visible('dm'), isTrue);
@@ -34,9 +34,13 @@ void main() {
   });
 
   test('a full registry keeps every tab', () {
-    const ModuleVisibility v = ModuleVisibility(
-      <String>{'post', 'wiki', 'bazaar', 'dm', 'profile'},
-    );
+    const ModuleVisibility v = ModuleVisibility(<String>{
+      'post',
+      'wiki',
+      'bazaar',
+      'dm',
+      'profile',
+    });
     expect(v.visible('wiki'), isTrue);
     expect(v.visible('bazaar'), isTrue);
     expect(v.visible('dm'), isTrue);

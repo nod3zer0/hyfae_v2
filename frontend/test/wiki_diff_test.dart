@@ -17,10 +17,14 @@ void main() {
       const theirs = 'intro\nBitcoin is a decentralized currency.\noutro';
       final hunks = computeWikiDiffHunks(mine, theirs);
 
-      final changed = hunks.where((h) => h.kind == WikiDiffHunkKind.changed).toList();
+      final changed = hunks
+          .where((h) => h.kind == WikiDiffHunkKind.changed)
+          .toList();
       expect(changed, hasLength(1));
       expect(changed.single.mineLines, ['Bitcoin is a currency.']);
-      expect(changed.single.theirsLines, ['Bitcoin is a decentralized currency.']);
+      expect(changed.single.theirsLines, [
+        'Bitcoin is a decentralized currency.',
+      ]);
 
       // surrounding unchanged lines are preserved as same-hunks
       final same = hunks.where((h) => h.kind == WikiDiffHunkKind.same).toList();
@@ -32,7 +36,9 @@ void main() {
       const theirs = 'a\nb\nc';
       final hunks = computeWikiDiffHunks(mine, theirs);
 
-      final added = hunks.where((h) => h.kind == WikiDiffHunkKind.added).toList();
+      final added = hunks
+          .where((h) => h.kind == WikiDiffHunkKind.added)
+          .toList();
       expect(added, hasLength(1));
       expect(added.single.mineLines, isEmpty);
       expect(added.single.theirsLines, ['b']);
@@ -43,7 +49,9 @@ void main() {
       const theirs = 'a\nc';
       final hunks = computeWikiDiffHunks(mine, theirs);
 
-      final removed = hunks.where((h) => h.kind == WikiDiffHunkKind.removed).toList();
+      final removed = hunks
+          .where((h) => h.kind == WikiDiffHunkKind.removed)
+          .toList();
       expect(removed, hasLength(1));
       expect(removed.single.mineLines, ['b']);
       expect(removed.single.theirsLines, isEmpty);

@@ -6,7 +6,7 @@ import 'package:frontend/src/core/ffi/mock_hyfae_engine.dart';
 /// no UI-side optimistic rows are needed.
 class WikiCollaborationTestEngine extends MockHyfaeEngine {
   WikiCollaborationTestEngine({List<Map<String, Object?>>? revisions})
-      : revisions = revisions ?? <Map<String, Object?>>[];
+    : revisions = revisions ?? <Map<String, Object?>>[];
 
   final List<Map<String, Object?>> revisions;
   final Map<String, List<Map<String, Object?>>> comments =
@@ -25,13 +25,15 @@ class WikiCollaborationTestEngine extends MockHyfaeEngine {
     final String key = '${request.module}.${request.operation}';
     final String? failure = failures[key];
     if (failure != null) {
-      emit(EngineEvent(
-        type: 'error',
-        module: request.module,
-        operation: request.operation,
-        requestId: request.requestId,
-        payload: <String, Object?>{'error': failure, 'message': failure},
-      ));
+      emit(
+        EngineEvent(
+          type: 'error',
+          module: request.module,
+          operation: request.operation,
+          requestId: request.requestId,
+          payload: <String, Object?>{'error': failure, 'message': failure},
+        ),
+      );
       return 0;
     }
 
@@ -54,12 +56,15 @@ class WikiCollaborationTestEngine extends MockHyfaeEngine {
           content: request.payload['content']!.toString(),
           author: 'viewer',
         );
-        comments.putIfAbsent(rootId, () => <Map<String, Object?>>[]).add(comment);
+        comments
+            .putIfAbsent(rootId, () => <Map<String, Object?>>[])
+            .add(comment);
         payload = <String, Object?>{'comment': comment, 'published': true};
         break;
       case 'wiki.blame':
         final String revisionId = request.payload['revisionId']!.toString();
-        payload = blame[revisionId] ??
+        payload =
+            blame[revisionId] ??
             <String, Object?>{
               'revisionId': revisionId,
               'lines': <Map<String, Object?>>[],
@@ -125,13 +130,15 @@ class WikiCollaborationTestEngine extends MockHyfaeEngine {
         payload = request.payload;
     }
 
-    emit(EngineEvent(
-      type: 'result',
-      module: request.module,
-      operation: request.operation,
-      requestId: request.requestId,
-      payload: payload,
-    ));
+    emit(
+      EngineEvent(
+        type: 'result',
+        module: request.module,
+        operation: request.operation,
+        requestId: request.requestId,
+        payload: payload,
+      ),
+    );
     return 0;
   }
 

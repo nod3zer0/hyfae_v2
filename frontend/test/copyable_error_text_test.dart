@@ -59,65 +59,70 @@ void main() {
   });
 
   for (final String languageCode in <String>['en', 'cs']) {
-    testWidgets('error text is selectable and copy is localized ($languageCode)',
-        (WidgetTester tester) async {
-      const String message = 'The complete operation failure stays readable.';
-      final Locale locale = Locale(languageCode);
-      final AppLocalizations l10n = lookupAppLocalizations(locale);
-      await _pumpError(tester, message, locale: locale);
-
-      final SelectableText selectable = tester.widget<SelectableText>(
-        find.byType(SelectableText),
-      );
-      expect(selectable.data, message);
-      expect(find.byTooltip(l10n.engineFailedCopy), findsOneWidget);
-      expect(
-        tester.getSemantics(find.byType(IconButton)),
-        matchesSemantics(
-          label: l10n.engineFailedCopy,
-          isButton: true,
-          hasEnabledState: true,
-          isEnabled: true,
-          hasTapAction: true,
-        ),
-      );
-    });
-  }
-
-  testWidgets('copies exactly the displayed payload without a confirmation bar',
+    testWidgets(
+      'error text is selectable and copy is localized ($languageCode)',
       (WidgetTester tester) async {
-    const String message =
-        'Send failed: Exception: Go original: EOF\npath=/tmp/á barely legal';
-    final AppLocalizations l10n = lookupAppLocalizations(const Locale('en'));
-    final List<MethodCall> platformCalls = <MethodCall>[];
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      SystemChannels.platform,
-      (MethodCall call) async {
-        platformCalls.add(call);
-        return null;
+        const String message = 'The complete operation failure stays readable.';
+        final Locale locale = Locale(languageCode);
+        final AppLocalizations l10n = lookupAppLocalizations(locale);
+        await _pumpError(tester, message, locale: locale);
+
+        final SelectableText selectable = tester.widget<SelectableText>(
+          find.byType(SelectableText),
+        );
+        expect(selectable.data, message);
+        expect(find.byTooltip(l10n.engineFailedCopy), findsOneWidget);
+        expect(
+          tester.getSemantics(find.byType(IconButton)),
+          matchesSemantics(
+            label: l10n.engineFailedCopy,
+            isButton: true,
+            hasEnabledState: true,
+            isEnabled: true,
+            hasTapAction: true,
+          ),
+        );
       },
     );
-    addTearDown(
-      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+  }
+
+  testWidgets(
+    'copies exactly the displayed payload without a confirmation bar',
+    (WidgetTester tester) async {
+      const String message =
+          'Send failed: Exception: Go original: EOF\npath=/tmp/á barely legal';
+      final AppLocalizations l10n = lookupAppLocalizations(const Locale('en'));
+      final List<MethodCall> platformCalls = <MethodCall>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
         SystemChannels.platform,
-        null,
-      ),
-    );
-    await _pumpError(tester, message);
+        (MethodCall call) async {
+          platformCalls.add(call);
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      await _pumpError(tester, message);
 
-    await tester.tap(find.byType(IconButton));
-    await tester.pump();
+      await tester.tap(find.byType(IconButton));
+      await tester.pump();
 
-    final MethodCall write = platformCalls.singleWhere(
-      (MethodCall call) => call.method == 'Clipboard.setData',
-    );
-    expect((write.arguments! as Map<Object?, Object?>)['text'], message);
-    expect(find.byType(SnackBar), findsOneWidget);
-    expect(find.text(l10n.debugCopiedToClipboard), findsNothing);
-  });
+      final MethodCall write = platformCalls.singleWhere(
+        (MethodCall call) => call.method == 'Clipboard.setData',
+      );
+      expect((write.arguments! as Map<Object?, Object?>)['text'], message);
+      expect(find.byType(SnackBar), findsOneWidget);
+      expect(find.text(l10n.debugCopiedToClipboard), findsNothing);
+    },
+  );
 
-  testWidgets('keeps semantic error color and reading-tier text',
-      (WidgetTester tester) async {
+  testWidgets('keeps semantic error color and reading-tier text', (
+    WidgetTester tester,
+  ) async {
     await _pumpError(tester, 'Readable failure');
 
     final SnackBar snackBar = tester.widget<SnackBar>(find.byType(SnackBar));
@@ -130,16 +135,14 @@ void main() {
     expect(copy.color, HyfaeTokens.textPrimary);
   });
 
-  testWidgets('long unbroken payloads fit a narrow snackbar',
-      (WidgetTester tester) async {
+  testWidgets('long unbroken payloads fit a narrow snackbar', (
+    WidgetTester tester,
+  ) async {
     tester.view.physicalSize = const Size(180, 400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
-    await _pumpError(
-      tester,
-      'go_error_${'x' * 240}_with_more_context',
-    );
+    await _pumpError(tester, 'go_error_${'x' * 240}_with_more_context');
     await tester.pump(const Duration(milliseconds: 250));
 
     expect(tester.takeException(), isNull);
@@ -150,8 +153,9 @@ void main() {
     expect(copy.right, lessThanOrEqualTo(180));
   });
 
-  testWidgets('a real dm.send failure keeps its Go exception selectable',
-      (WidgetTester tester) async {
+  testWidgets('a real dm.send failure keeps its Go exception selectable', (
+    WidgetTester tester,
+  ) async {
     const String goError =
         'dm: mailbox relay write failed: permission denied (original Go error)';
     final List<EngineRequest> sent = <EngineRequest>[];

@@ -145,8 +145,11 @@ void main() {
 
     test('yields null for anything that names no language', () {
       for (final String? raw in <String?>[null, '', '  ', '-', '_']) {
-        expect(normalizeLanguageCode(raw), isNull,
-            reason: '"$raw" must not select a locale');
+        expect(
+          normalizeLanguageCode(raw),
+          isNull,
+          reason: '"$raw" must not select a locale',
+        );
       }
     });
   });
@@ -154,18 +157,18 @@ void main() {
   group('AppLocalePreference storage round trip', () {
     test('every preference survives its persisted form', () {
       for (final AppLocalePreference preference in AppLocalePreference.values) {
-        expect(AppLocalePreference.fromStorage(preference.storageKey),
-            preference);
+        expect(
+          AppLocalePreference.fromStorage(preference.storageKey),
+          preference,
+        );
       }
     });
 
     test('an unknown or absent stored value means follow-system', () {
       // Null is "never chose"; a stale value written by a future build must
       // degrade to the pre-picker behaviour, not to some other language.
-      expect(AppLocalePreference.fromStorage(null),
-          AppLocalePreference.system);
-      expect(AppLocalePreference.fromStorage('de'),
-          AppLocalePreference.system);
+      expect(AppLocalePreference.fromStorage(null), AppLocalePreference.system);
+      expect(AppLocalePreference.fromStorage('de'), AppLocalePreference.system);
       expect(AppLocalePreference.fromStorage(''), AppLocalePreference.system);
     });
 
@@ -173,10 +176,12 @@ void main() {
       // Persisting an index would make a stored choice mean a different thing
       // after anyone reorders the enum. This test exists so the reordering
       // stays safe rather than so the strings stay pretty.
-      for (final AppLocalePreference preference
-          in AppLocalePreference.values) {
-        expect(int.tryParse(preference.storageKey), isNull,
-            reason: '${preference.storageKey} looks like an index');
+      for (final AppLocalePreference preference in AppLocalePreference.values) {
+        expect(
+          int.tryParse(preference.storageKey),
+          isNull,
+          reason: '${preference.storageKey} looks like an index',
+        );
       }
     });
   });
@@ -186,10 +191,10 @@ void main() {
     // of microtasks: the read is a SharedPreferences round trip whose length the
     // test has no business guessing, and a drain that is too short fails the
     // assertion for reasons that have nothing to do with the code under test.
-    Future<LocalePreferenceController> boot(
-        ProviderContainer container) async {
-      final LocalePreferenceController controller =
-          container.read(localePreferenceProvider.notifier);
+    Future<LocalePreferenceController> boot(ProviderContainer container) async {
+      final LocalePreferenceController controller = container.read(
+        localePreferenceProvider.notifier,
+      );
       await controller.pendingLoad;
       return controller;
     }
@@ -201,8 +206,10 @@ void main() {
       SharedPreferences.setMockInitialValues(<String, Object>{});
       final ProviderContainer container = ProviderContainer();
       addTearDown(container.dispose);
-      expect(container.read(localePreferenceProvider),
-          AppLocalePreference.system);
+      expect(
+        container.read(localePreferenceProvider),
+        AppLocalePreference.system,
+      );
     });
 
     test('a persisted choice wins over the platform locale', () async {
@@ -212,8 +219,7 @@ void main() {
       final ProviderContainer container = ProviderContainer();
       addTearDown(container.dispose);
       await boot(container);
-      expect(container.read(localePreferenceProvider),
-          AppLocalePreference.cs);
+      expect(container.read(localePreferenceProvider), AppLocalePreference.cs);
       // And the effective locale follows it, ignoring whatever the fake
       // platform dispatcher reports (en_US under flutter test).
       expect(container.read(effectiveLocaleProvider).languageCode, 'cs');
@@ -227,31 +233,37 @@ void main() {
       final ProviderContainer container = ProviderContainer();
       addTearDown(container.dispose);
       await boot(container);
-      expect(container.read(localePreferenceProvider),
-          AppLocalePreference.system);
-    });
-
-    test('selecting follow-system stores the sentinel, not a resolved locale',
-        () async {
-      // The claim that matters for "picking System follows the device" after a
-      // restart: if selecting System wrote 'cs' (the then-current resolution),
-      // the app would freeze on Czech forever.
-      SharedPreferences.setMockInitialValues(<String, Object>{
-        'app_locale_preference': AppLocalePreference.cs.storageKey,
-      });
-      final ProviderContainer container = ProviderContainer();
-      addTearDown(container.dispose);
-      final LocalePreferenceController controller = await boot(container);
-      await controller.select(AppLocalePreference.system);
-
-      final SharedPreferences prefs = await SharedPreferences.getInstance();
-      expect(prefs.getString('app_locale_preference'), 'system');
-      // Round-trips back to the same state, i.e. still device-driven.
       expect(
-          AppLocalePreference.fromStorage(
-              prefs.getString('app_locale_preference')),
-          AppLocalePreference.system);
+        container.read(localePreferenceProvider),
+        AppLocalePreference.system,
+      );
     });
+
+    test(
+      'selecting follow-system stores the sentinel, not a resolved locale',
+      () async {
+        // The claim that matters for "picking System follows the device" after a
+        // restart: if selecting System wrote 'cs' (the then-current resolution),
+        // the app would freeze on Czech forever.
+        SharedPreferences.setMockInitialValues(<String, Object>{
+          'app_locale_preference': AppLocalePreference.cs.storageKey,
+        });
+        final ProviderContainer container = ProviderContainer();
+        addTearDown(container.dispose);
+        final LocalePreferenceController controller = await boot(container);
+        await controller.select(AppLocalePreference.system);
+
+        final SharedPreferences prefs = await SharedPreferences.getInstance();
+        expect(prefs.getString('app_locale_preference'), 'system');
+        // Round-trips back to the same state, i.e. still device-driven.
+        expect(
+          AppLocalePreference.fromStorage(
+            prefs.getString('app_locale_preference'),
+          ),
+          AppLocalePreference.system,
+        );
+      },
+    );
 
     test('select writes through to storage for the next launch', () async {
       SharedPreferences.setMockInitialValues(<String, Object>{});
@@ -264,8 +276,7 @@ void main() {
       expect(prefs.getString('app_locale_preference'), 'cs');
     });
 
-    test('a tap that beats the initial read is not silently reverted',
-        () async {
+    test('a tap that beats the initial read is not silently reverted', () async {
       // The race the controller guards against: build() starts a read, the user
       // opens settings and taps Czech before it lands, and a load that assigns
       // state unconditionally would then overwrite their tap with the stale
@@ -276,15 +287,18 @@ void main() {
       });
       final ProviderContainer container = ProviderContainer();
       addTearDown(container.dispose);
-      final LocalePreferenceController controller =
-          container.read(localePreferenceProvider.notifier);
+      final LocalePreferenceController controller = container.read(
+        localePreferenceProvider.notifier,
+      );
       // Deliberately NOT awaiting pendingLoad: the tap has to race the read.
       await controller.select(AppLocalePreference.cs);
       await controller.pendingLoad;
 
-      expect(container.read(localePreferenceProvider),
-          AppLocalePreference.cs,
-          reason: 'the pending read overwrote a selection that beat it');
+      expect(
+        container.read(localePreferenceProvider),
+        AppLocalePreference.cs,
+        reason: 'the pending read overwrote a selection that beat it',
+      );
       // And the write, not the read, is what disk ends up holding.
       final SharedPreferences prefs = await SharedPreferences.getInstance();
       expect(prefs.getString('app_locale_preference'), 'cs');

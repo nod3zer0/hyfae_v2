@@ -7512,5 +7512,13 @@
         "type": "int"
       }
     }
+  },
+  "moderationRetractFlag": "Retract your flag",
+  "@moderationRetractFlag": {
+    "description": "Action on the viewer's own persisted label in the review sheet (moderation ticket 13): signs and publishes the kind:5 retraction naming the original event."
+  },
+  "moderationOwnFlagHint": "Your own flag - you can retract it.",
+  "@moderationOwnFlagHint": {
+    "description": "Caption on the viewer's own label row in the review sheet."
   }
 }

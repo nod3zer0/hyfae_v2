@@ -1,4 +1,3 @@
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -62,8 +61,10 @@ void main() {
 
   test('download success -> present, bytes delivered to the seam', () async {
     final List<Uint8List> delivered = [];
-    ModelDownloadController.fetchArtifact = () async => Uint8List.fromList([1, 2, 3]);
-    ModelDownloadController.deliverBytes = (bytes) async => delivered.add(bytes);
+    ModelDownloadController.fetchArtifact = () async =>
+        Uint8List.fromList([1, 2, 3]);
+    ModelDownloadController.deliverBytes = (bytes) async =>
+        delivered.add(bytes);
 
     final container = makeContainer();
     final controller = container.read(modelDownloadProvider.notifier);
@@ -88,18 +89,24 @@ void main() {
     expect(container.read(modelDownloadProvider), ModelDownloadPhase.offering);
   });
 
-  test('delivery throw -> failed (loud state, not stuck downloading)', () async {
-    ModelDownloadController.fetchArtifact = () async => Uint8List.fromList([9]);
-    ModelDownloadController.deliverBytes = (_) async => throw Exception('worker gone');
+  test(
+    'delivery throw -> failed (loud state, not stuck downloading)',
+    () async {
+      ModelDownloadController.fetchArtifact = () async =>
+          Uint8List.fromList([9]);
+      ModelDownloadController.deliverBytes = (_) async =>
+          throw Exception('worker gone');
 
-    final container = makeContainer();
-    final controller = container.read(modelDownloadProvider.notifier);
-    await controller.checkOffer();
-    await controller.download();
-    expect(container.read(modelDownloadProvider), ModelDownloadPhase.failed);
-  });
+      final container = makeContainer();
+      final controller = container.read(modelDownloadProvider.notifier);
+      await controller.checkOffer();
+      await controller.download();
+      expect(container.read(modelDownloadProvider), ModelDownloadPhase.failed);
+    },
+  );
 }
 
 Future<bool> _failProbe() async => fail('probe must be injected in tests');
-Future<Uint8List?> _failFetch() async => fail('fetch must be injected in tests');
+Future<Uint8List?> _failFetch() async =>
+    fail('fetch must be injected in tests');
 Future<void> _failDeliver(_) async => fail('deliver must be injected in tests');

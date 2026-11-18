@@ -10,8 +10,9 @@ import 'package:frontend/modules/settings/settings_screen.dart';
 import 'localized_app_harness.dart';
 
 void main() {
-  testWidgets('cw blur tile loads selection and writes toggles',
-      (WidgetTester tester) async {
+  testWidgets('cw blur tile loads selection and writes toggles', (
+    WidgetTester tester,
+  ) async {
     SharedPreferences.setMockInitialValues(<String, Object>{
       'app_locale_preference': 'en',
     });
@@ -33,15 +34,18 @@ void main() {
     expect(find.text('1 category unblurred'), findsOneWidget);
 
     // Toggling a starter category writes the full selection through.
-    await tester.tap(find.descendant(
-      of: find.byType(FilterChip),
-      matching: find.text('violence'),
-    ));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(FilterChip),
+        matching: find.text('violence'),
+      ),
+    );
     await tester.pumpAndSettle();
   });
 
-  testWidgets('unreadable selection defaults to all-blur (honest zero)',
-      (WidgetTester tester) async {
+  testWidgets('unreadable selection defaults to all-blur (honest zero)', (
+    WidgetTester tester,
+  ) async {
     SharedPreferences.setMockInitialValues(<String, Object>{
       'app_locale_preference': 'en',
     });
@@ -56,7 +60,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('All warnings blur'), findsOneWidget,
-        reason: 'the empty selection is content, not an error state');
+    expect(
+      find.text('All warnings blur'),
+      findsOneWidget,
+      reason: 'the empty selection is content, not an error state',
+    );
   });
 }

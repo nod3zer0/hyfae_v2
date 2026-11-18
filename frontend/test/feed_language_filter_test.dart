@@ -15,8 +15,12 @@ import 'localized_app_harness.dart';
 const String _authorPubkey =
     'a4311d4f0b1b7bd8d3a8a1d1f6a4b0c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f708';
 
-Map<String, Object?> _postRow(String id, String content, String lang,
-    {String? editionRoot}) {
+Map<String, Object?> _postRow(
+  String id,
+  String content,
+  String lang, {
+  String? editionRoot,
+}) {
   final Map<String, Object?> row = <String, Object?>{
     'note': <String, Object?>{
       'ID': id,
@@ -43,8 +47,10 @@ Map<String, Object?> _postRow(String id, String content, String lang,
   return row;
 }
 
-Future<void> _pumpFeed(WidgetTester tester,
-    {required Map<String, Map<String, Object?>> responses}) async {
+Future<void> _pumpFeed(
+  WidgetTester tester, {
+  required Map<String, Map<String, Object?>> responses,
+}) async {
   await tester.binding.setSurfaceSize(const Size(400, 2000));
   await pumpLocalizedApp(
     tester,
@@ -55,10 +61,7 @@ Future<void> _pumpFeed(WidgetTester tester,
         'pubkey': 'localkey',
         'npub': 'npub1localidentity0000000000000000000000',
       },
-      'follow.list': <String, Object?>{
-        'success': true,
-        'pubkeys': <String>[],
-      },
+      'follow.list': <String, Object?>{'success': true, 'pubkeys': <String>[]},
       ...responses,
     },
   );
@@ -67,8 +70,9 @@ Future<void> _pumpFeed(WidgetTester tester,
 
 void main() {
   testWidgets('a German-only group vanishes for a Czech reader, a mixed '
-      'group still renders one card in the understood language',
-      (WidgetTester tester) async {
+      'group still renders one card in the understood language', (
+    WidgetTester tester,
+  ) async {
     // The reader's understood languages, persisted before the pump.
     SharedPreferences.setMockInitialValues(<String, Object>{
       'understood_languages': '["cs"]',
@@ -100,8 +104,9 @@ void main() {
     expect(find.text('deutsche fassung b'), findsNothing);
   });
 
-  testWidgets('an empty preference passes everything (no filter engaged)',
-      (WidgetTester tester) async {
+  testWidgets('an empty preference passes everything (no filter engaged)', (
+    WidgetTester tester,
+  ) async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     tester.platformDispatcher.localeTestValue = const Locale('cs');
     addTearDown(tester.platformDispatcher.clearLocaleTestValue);
@@ -123,8 +128,7 @@ void main() {
   });
 
   testWidgets('the filter FAB exists on the All slice and opens the '
-      'language-only sheet',
-      (WidgetTester tester) async {
+      'language-only sheet', (WidgetTester tester) async {
     // Ticket 04's FAB gating rendered the filter FAB only on composing
     // slices (tag, aggregate, Home-with-subscriptions) — but the sheet's
     // language filter is every-slice by design, so on All/Friends/

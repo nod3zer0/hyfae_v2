@@ -192,28 +192,29 @@ void main() {
     expect(kept.text, 'mistyped word');
   });
 
-  testWidgets('a marker slot boots on the tap alone, custody sentence and all', (
-    WidgetTester tester,
-  ) async {
-    final List<BootRequest> booted = await pumpGate(
-      tester,
-      AccountReasons.chooseAccount,
-      slots: const <AccountSlot>[_anonymous, _extension],
-    );
+  testWidgets(
+    'a marker slot boots on the tap alone, custody sentence and all',
+    (WidgetTester tester) async {
+      final List<BootRequest> booted = await pumpGate(
+        tester,
+        AccountReasons.chooseAccount,
+        slots: const <AccountSlot>[_anonymous, _extension],
+      );
 
-    // The row says what the list would otherwise claim by omission: this
-    // device holds no key for this account.
-    expect(find.text(l10n.accountGatePickerExtensionNote), findsOneWidget);
+      // The row says what the list would otherwise claim by omission: this
+      // device holds no key for this account.
+      expect(find.text(l10n.accountGatePickerExtensionNote), findsOneWidget);
 
-    await tester.tap(find.text('Extension me'));
-    await tester.pump();
+      await tester.tap(find.text('Extension me'));
+      await tester.pump();
 
-    // No form ever appeared: an extension key has no passphrase on this
-    // device, so the tap IS the boot.
-    expect(booted.single.accountPubkey, _workKey);
-    expect(booted.single.passphrase, isEmpty);
-    expect(find.byType(TextFormField), findsNothing);
-  });
+      // No form ever appeared: an extension key has no passphrase on this
+      // device, so the tap IS the boot.
+      expect(booted.single.accountPubkey, _workKey);
+      expect(booted.single.passphrase, isEmpty);
+      expect(find.byType(TextFormField), findsNothing);
+    },
+  );
 
   testWidgets('a name nothing answers to re-asks the list, freshly', (
     WidgetTester tester,
@@ -279,20 +280,21 @@ void main() {
     expect(booted.single.accountPubkey, isEmpty);
   });
 
-  testWidgets('one account is still the list first - the picker decides the state', (
-    WidgetTester tester,
-  ) async {
-    // `locked` with a listed account: the count, not the reason, picks
-    // between form and list (ticket 04: "the locked gate opens on the
-    // account list"). Zero slots keeps the pre-picker form verbatim, which
-    // account_gate_test.dart pins through the no-listing seam.
-    await pumpGate(
-      tester,
-      AccountReasons.locked,
-      slots: const <AccountSlot>[_anonymous],
-    );
+  testWidgets(
+    'one account is still the list first - the picker decides the state',
+    (WidgetTester tester) async {
+      // `locked` with a listed account: the count, not the reason, picks
+      // between form and list (ticket 04: "the locked gate opens on the
+      // account list"). Zero slots keeps the pre-picker form verbatim, which
+      // account_gate_test.dart pins through the no-listing seam.
+      await pumpGate(
+        tester,
+        AccountReasons.locked,
+        slots: const <AccountSlot>[_anonymous],
+      );
 
-    expect(find.text(l10n.accountGatePickerTitle), findsOneWidget);
-    expect(find.byType(TextFormField), findsNothing);
-  });
+      expect(find.text(l10n.accountGatePickerTitle), findsOneWidget);
+      expect(find.byType(TextFormField), findsNothing);
+    },
+  );
 }

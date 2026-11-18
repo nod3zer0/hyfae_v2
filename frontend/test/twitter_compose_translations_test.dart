@@ -55,8 +55,9 @@ void main() {
   }
 
   testWidgets('the add-translation chip appears once the original has '
-      'text, and a new tab defaults to the other language',
-      (WidgetTester tester) async {
+      'text, and a new tab defaults to the other language', (
+    WidgetTester tester,
+  ) async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     tester.platformDispatcher.localeTestValue = const Locale('en');
     addTearDown(tester.platformDispatcher.clearLocaleTestValue);

@@ -29,19 +29,13 @@ Post _edition(
 
 void main() {
   test('a group member exactly matching the viewer locale wins', () {
-    final group = <Post>[
-      _edition('en', 'en', 100),
-      _edition('cs', 'cs', 200),
-    ];
+    final group = <Post>[_edition('en', 'en', 100), _edition('cs', 'cs', 200)];
     expect(pickDisplayEdition(group, viewerLocaleTag: 'cs').id, 'cs');
   });
 
   test('a primary-subtag match wins when the exact tag is absent '
       '(cs-CZ reads cs)', () {
-    final group = <Post>[
-      _edition('en', 'en', 100),
-      _edition('cs', 'cs', 200),
-    ];
+    final group = <Post>[_edition('en', 'en', 100), _edition('cs', 'cs', 200)];
     expect(pickDisplayEdition(group, viewerLocaleTag: 'cs-CZ').id, 'cs');
   });
 
@@ -51,10 +45,7 @@ void main() {
       _edition('en', 'en', 100),
       _edition('pt-BR', 'pt-br', 200),
     ];
-    expect(
-      pickDisplayEdition(group, viewerLocaleTag: 'pt').id,
-      'pt-BR',
-    );
+    expect(pickDisplayEdition(group, viewerLocaleTag: 'pt').id, 'pt-BR');
   });
 
   test('no locale hit falls to the newest member (the author\'s latest '
@@ -88,10 +79,7 @@ void main() {
       _edition('edition-late', 'en', 900),
       _edition('original-early', 'cs', 100),
     ];
-    expect(
-      pickDisplayEdition(group, viewerLocaleTag: 'de').id,
-      'edition-late',
-    );
+    expect(pickDisplayEdition(group, viewerLocaleTag: 'de').id, 'edition-late');
   });
 
   test('a same-language correction beats the older member in the locale '
@@ -124,8 +112,7 @@ void main() {
       _edition('cs-original', 'cs', 100),
       _edition('cs-edited', 'cs', 400),
     ];
-    expect(pickDisplayEdition(group, viewerLocaleTag: 'cs-CZ').id,
-        'cs-edited');
+    expect(pickDisplayEdition(group, viewerLocaleTag: 'cs-CZ').id, 'cs-edited');
   });
   group('groupEditions (seam 2: reducer grouping)', () {
     Post plain(String id) => _edition(id, 'cs', 100);
@@ -136,11 +123,15 @@ void main() {
         _edition('en-ed', 'en', 200),
         plain('unrelated'),
       ];
-      final List<Post> grouped = groupEditions(posts
-          .map((Post p) => p.copyWith(
+      final List<Post> grouped = groupEditions(
+        posts
+            .map(
+              (Post p) => p.copyWith(
                 editionRoot: p.id == 'unrelated' ? null : 'root-1',
-              ))
-          .toList());
+              ),
+            )
+            .toList(),
+      );
       expect(grouped.length, 2);
       expect(grouped[0].id, 'orig');
       expect(grouped[1].id, 'unrelated');
@@ -154,9 +145,9 @@ void main() {
         _edition('en-ed', 'en', 200),
         _edition('orig', 'cs', 100),
       ];
-      final List<Post> grouped = groupEditions(posts
-          .map((Post p) => p.copyWith(editionRoot: 'root-1'))
-          .toList());
+      final List<Post> grouped = groupEditions(
+        posts.map((Post p) => p.copyWith(editionRoot: 'root-1')).toList(),
+      );
       expect(grouped.length, 1);
       expect(grouped[0].id, 'en-ed');
     });
@@ -167,18 +158,14 @@ void main() {
         _edition('mid', 'en', 200),
         _edition('tail', 'de', 300),
       ];
-      final List<Post> grouped = groupEditions(posts
-          .map((Post p) => p.copyWith(editionRoot: 'root-1'))
-          .toList());
+      final List<Post> grouped = groupEditions(
+        posts.map((Post p) => p.copyWith(editionRoot: 'root-1')).toList(),
+      );
       expect(grouped.length, 1);
     });
 
     test('posts without an editionRoot pass through untouched', () {
-      final List<Post> posts = <Post>[
-        plain('a'),
-        plain('b'),
-        plain('c'),
-      ];
+      final List<Post> posts = <Post>[plain('a'), plain('b'), plain('c')];
       expect(groupEditions(posts).length, 3);
     });
   });

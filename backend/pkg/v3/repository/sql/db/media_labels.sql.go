@@ -9,8 +9,28 @@ import (
 	"context"
 )
 
+const deleteMediaLabelByEvent = `-- name: DeleteMediaLabelByEvent :execrows
+DELETE FROM media_labels
+WHERE event_id = ? AND labeler_pubkey = ?
+`
+
+type DeleteMediaLabelByEventParams struct {
+	EventID       string
+	LabelerPubkey string
+}
+
+// Media labels carry their source event id; the shared retraction
+// registry in the notes schema keys the kind:5 deletion.
+func (q *Queries) DeleteMediaLabelByEvent(ctx context.Context, arg DeleteMediaLabelByEventParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteMediaLabelByEvent, arg.EventID, arg.LabelerPubkey)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const listAllMediaLabels = `-- name: ListAllMediaLabels :many
-SELECT sha256, labeler_pubkey, namespace, value, reason, created_at
+SELECT sha256, labeler_pubkey, namespace, value, reason, created_at, event_id
 FROM media_labels
 ORDER BY created_at DESC
 `
@@ -33,6 +53,7 @@ func (q *Queries) ListAllMediaLabels(ctx context.Context) ([]MediaLabel, error) 
 			&i.Value,
 			&i.Reason,
 			&i.CreatedAt,
+			&i.EventID,
 		); err != nil {
 			return nil, err
 		}
@@ -48,7 +69,7 @@ func (q *Queries) ListAllMediaLabels(ctx context.Context) ([]MediaLabel, error) 
 }
 
 const listMediaLabels = `-- name: ListMediaLabels :many
-SELECT sha256, labeler_pubkey, namespace, value, reason, created_at
+SELECT sha256, labeler_pubkey, namespace, value, reason, created_at, event_id
 FROM media_labels
 WHERE sha256 = ?
 ORDER BY created_at ASC
@@ -71,6 +92,7 @@ func (q *Queries) ListMediaLabels(ctx context.Context, sha256 string) ([]MediaLa
 			&i.Value,
 			&i.Reason,
 			&i.CreatedAt,
+			&i.EventID,
 		); err != nil {
 			return nil, err
 		}
@@ -87,7 +109,7 @@ func (q *Queries) ListMediaLabels(ctx context.Context, sha256 string) ([]MediaLa
 
 const listMediaLabelsByLabeler = `-- name: ListMediaLabelsByLabeler :many
 
-SELECT sha256, labeler_pubkey, namespace, value, reason, created_at
+SELECT sha256, labeler_pubkey, namespace, value, reason, created_at, event_id
 FROM media_labels
 WHERE labeler_pubkey = ?
 ORDER BY created_at DESC
@@ -96,7 +118,7 @@ ORDER BY created_at DESC
 // Feed-page batch (ticket 02). Executed raw in notes.go: sqlc cannot
 // resolve a bind parameter inside json_each(). The query is one round
 // trip for every distinct attachment hash on the page:
-// SELECT sha256, labeler_pubkey, namespace, value, reason, created_at
+// SELECT sha256, labeler_pubkey, namespace, value, reason, created_at, event_id
 // FROM media_labels
 // WHERE sha256 IN (SELECT value FROM json_each(?))
 // ORDER BY created_at ASC, sha256 ASC, labeler_pubkey ASC;
@@ -118,6 +140,7 @@ func (q *Queries) ListMediaLabelsByLabeler(ctx context.Context, labelerPubkey st
 			&i.Value,
 			&i.Reason,
 			&i.CreatedAt,
+			&i.EventID,
 		); err != nil {
 			return nil, err
 		}
@@ -134,11 +157,12 @@ func (q *Queries) ListMediaLabelsByLabeler(ctx context.Context, labelerPubkey st
 
 const upsertMediaLabel = `-- name: UpsertMediaLabel :exec
 
-INSERT INTO media_labels (sha256, labeler_pubkey, namespace, value, reason, created_at)
-VALUES (?, ?, ?, ?, ?, ?)
+INSERT INTO media_labels (sha256, labeler_pubkey, namespace, value, reason, created_at, event_id)
+VALUES (?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(sha256, labeler_pubkey, namespace, value) DO UPDATE SET
     reason = excluded.reason,
-    created_at = excluded.created_at
+    created_at = excluded.created_at,
+    event_id = excluded.event_id
 WHERE excluded.created_at > media_labels.created_at
 `
 
@@ -149,6 +173,7 @@ type UpsertMediaLabelParams struct {
 	Value         string
 	Reason        string
 	CreatedAt     int64
+	EventID       string
 }
 
 // Media labels (media-flags ticket 01), the attachment-targeted sibling
@@ -161,6 +186,7 @@ func (q *Queries) UpsertMediaLabel(ctx context.Context, arg UpsertMediaLabelPara
 		arg.Value,
 		arg.Reason,
 		arg.CreatedAt,
+		arg.EventID,
 	)
 	return err
 }

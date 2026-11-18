@@ -22,17 +22,16 @@ void main() {
   }
 
   Widget host(Post post) => Scaffold(
-        // Scrollable: the real feed scrolls, so an expanded card
-        // grows past the viewport without erroring — the test host
-        // must allow the same or every expansion overflows the
-        // fixed test surface.
-        body: SingleChildScrollView(
-          child: TwitterPostCard(post: post),
-        ),
-      );
+    // Scrollable: the real feed scrolls, so an expanded card
+    // grows past the viewport without erroring — the test host
+    // must allow the same or every expansion overflows the
+    // fixed test surface.
+    body: SingleChildScrollView(child: TwitterPostCard(post: post)),
+  );
 
-  testWidgets('a long post folds behind show more and expands on tap',
-      (tester) async {
+  testWidgets('a long post folds behind show more and expands on tap', (
+    tester,
+  ) async {
     final String wall = List<String>.filled(60, 'paragraph of text').join('\n');
     await pumpLocalizedApp(tester, host(postWithContent(wall)));
     // The overflow measurement lands via a post-frame callback: one
@@ -43,9 +42,7 @@ void main() {
     expect(find.text('show more'), findsOneWidget);
 
     // The full text is NOT laid out while folded (clamped).
-    final Text prose = tester.widget<Text>(
-      find.text(wall),
-    );
+    final Text prose = tester.widget<Text>(find.text(wall));
     expect(prose.maxLines, 8, reason: 'folded prose is clamped to the window');
 
     await tester.tap(find.text('show more'));

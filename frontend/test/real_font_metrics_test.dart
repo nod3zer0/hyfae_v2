@@ -59,7 +59,9 @@ void main() {
     );
     // `addFont` takes a Future; the bytes are already here, so `Future.value`
     // rather than another import for a synchronous wrapper.
-    await (FontLoader('InterProbe')..addFont(Future<ByteData>.value(ttf))).load();
+    await (FontLoader(
+      'InterProbe',
+    )..addFont(Future<ByteData>.value(ttf))).load();
 
     final double inter = await widthOf(
       tester,

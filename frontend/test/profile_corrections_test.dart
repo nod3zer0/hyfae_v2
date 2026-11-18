@@ -13,53 +13,50 @@ void main() {
   const String authorPubkey =
       'a4311d4f0b1b7bd8d3a8a1d1f6a4b0c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f708';
 
-  Map<String, Map<String, Object?>> responses(
-          {required bool withDisagreement}) =>
-      <String, Map<String, Object?>>{
-        'identity.whoami': <String, Object?>{
-          'success': true,
-          'pubkey': 'localkey',
-          'npub': 'npub1localidentity0000000000000000000000',
+  Map<String, Map<String, Object?>> responses({
+    required bool withDisagreement,
+  }) => <String, Map<String, Object?>>{
+    'identity.whoami': <String, Object?>{
+      'success': true,
+      'pubkey': 'localkey',
+      'npub': 'npub1localidentity0000000000000000000000',
+    },
+    'follow.list': <String, Object?>{'success': true, 'pubkeys': <String>[]},
+    'profile.get': <String, Object?>{
+      'success': true,
+      'name': '',
+      'avatarUrl': '',
+    },
+    'rating.history': <String, Object?>{
+      'ratings': <Object?>[
+        <String, Object?>{
+          'postId': 'p1',
+          'authorPubkey': 'author-key',
+          'agreement': -0.7,
+          'quality': 0.3,
+          'createdAt': 100,
+          'excerpt': 'a post this node disagrees with',
+          'tags': <String>['myco'],
+          'source': 'compass',
         },
-        'follow.list': <String, Object?>{
-          'success': true,
-          'pubkeys': <String>[],
-        },
-        'profile.get': <String, Object?>{
-          'success': true,
-          'name': '',
-          'avatarUrl': '',
-        },
-        'rating.history': <String, Object?>{
-          'ratings': <Object?>[
-            <String, Object?>{
-              'postId': 'p1',
-              'authorPubkey': 'author-key',
-              'agreement': -0.7,
-              'quality': 0.3,
-              'createdAt': 100,
-              'excerpt': 'a post this node disagrees with',
-              'tags': <String>['myco'],
-              'source': 'compass',
-            },
-            if (withDisagreement)
-              <String, Object?>{
-                'postId': 'p2',
-                'authorPubkey': 'author-key',
-                'agreement': 0.8,
-                'quality': 0.9,
-                'createdAt': 200,
-                'excerpt': 'a post this node agrees with',
-                'tags': <String>['myco'],
-                'source': 'compass',
-              },
-          ],
-        },
-      };
+        if (withDisagreement)
+          <String, Object?>{
+            'postId': 'p2',
+            'authorPubkey': 'author-key',
+            'agreement': 0.8,
+            'quality': 0.9,
+            'createdAt': 200,
+            'excerpt': 'a post this node agrees with',
+            'tags': <String>['myco'],
+            'source': 'compass',
+          },
+      ],
+    },
+  };
 
-  testWidgets(
-      'the own profile lists real disagreements from rating.history',
-      (WidgetTester tester) async {
+  testWidgets('the own profile lists real disagreements from rating.history', (
+    WidgetTester tester,
+  ) async {
     await pumpLocalizedApp(
       tester,
       const ProfileScreen(),
@@ -85,23 +82,27 @@ void main() {
   });
 
   testWidgets(
-      'another author profile shows the honest empty state, no samples',
-      (WidgetTester tester) async {
-    await pumpLocalizedApp(
-      tester,
-      ProfileScreen(authorPubkey: authorPubkey),
-      responses: responses(withDisagreement: true),
-    );
-    await tester.pumpAndSettle(const Duration(seconds: 1));
+    'another author profile shows the honest empty state, no samples',
+    (WidgetTester tester) async {
+      await pumpLocalizedApp(
+        tester,
+        ProfileScreen(authorPubkey: authorPubkey),
+        responses: responses(withDisagreement: true),
+      );
+      await tester.pumpAndSettle(const Duration(seconds: 1));
 
-    await tester.tap(find.text('Corrections'));
-    await tester.pumpAndSettle();
+      await tester.tap(find.text('Corrections'));
+      await tester.pumpAndSettle();
 
-    // No invented rows and no engine query — the honest empty copy.
-    expect(find.text('No corrections shared yet.'), findsOneWidget);
-    expect(
-        find.text('Breaking: Scientists confirm that chocolate cures all'
-            ' diseases.'),
-        findsNothing);
-  });
+      // No invented rows and no engine query — the honest empty copy.
+      expect(find.text('No corrections shared yet.'), findsOneWidget);
+      expect(
+        find.text(
+          'Breaking: Scientists confirm that chocolate cures all'
+          ' diseases.',
+        ),
+        findsNothing,
+      );
+    },
+  );
 }

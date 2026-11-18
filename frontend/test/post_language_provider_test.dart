@@ -31,8 +31,9 @@ void main() {
   test('select persists the override and it survives reload', () async {
     final ProviderContainer container = ProviderContainer();
     addTearDown(container.dispose);
-    final PostLanguageController controller =
-        container.read(postLanguageProvider.notifier);
+    final PostLanguageController controller = container.read(
+      postLanguageProvider.notifier,
+    );
     await controller.select('en');
     expect(container.read(postLanguageProvider), 'en');
 
@@ -47,8 +48,9 @@ void main() {
   test('selecting unspecified persists and survives reload', () async {
     final ProviderContainer container = ProviderContainer();
     addTearDown(container.dispose);
-    final PostLanguageController controller =
-        container.read(postLanguageProvider.notifier);
+    final PostLanguageController controller = container.read(
+      postLanguageProvider.notifier,
+    );
     await controller.select(null);
     expect(container.read(postLanguageProvider), isNull);
 
@@ -61,8 +63,9 @@ void main() {
   test('a junk override is rejected as unspecified', () async {
     final ProviderContainer container = ProviderContainer();
     addTearDown(container.dispose);
-    final PostLanguageController controller =
-        container.read(postLanguageProvider.notifier);
+    final PostLanguageController controller = container.read(
+      postLanguageProvider.notifier,
+    );
     await controller.select('not a language!');
     expect(container.read(postLanguageProvider), isNull);
 
@@ -79,8 +82,9 @@ void main() {
     // The locale preference's race: a stored value landing after the
     // user tapped must not overwrite the tap.
     final ProviderContainer container = ProviderContainer();
-    final PostLanguageController controller =
-        container.read(postLanguageProvider.notifier);
+    final PostLanguageController controller = container.read(
+      postLanguageProvider.notifier,
+    );
     await controller.select('en'); // bumps _selections
     await container.read(postLanguageProvider.notifier).pendingLoad;
     expect(container.read(postLanguageProvider), 'en');

@@ -75,14 +75,8 @@ void main() {
       // timestamp in the app, and before it existed both hand-rolled
       // `290d ago` in English on the Czech build.
       final DateTime tenDays = ago(const Duration(days: 10));
-      final String cs = formatRelativeCompact(
-        tenDays,
-        languageCode: 'cs',
-      );
-      final String en = formatRelativeCompact(
-        tenDays,
-        languageCode: 'en',
-      );
+      final String cs = formatRelativeCompact(tenDays, languageCode: 'cs');
+      final String en = formatRelativeCompact(tenDays, languageCode: 'en');
       expect(cs, isNot(contains('ago')));
       expect(cs, isNot(equals(en)), reason: 'cs_short degraded to en_short');
       // And the key itself: a typo here lands on the silent fallback.

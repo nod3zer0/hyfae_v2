@@ -12,22 +12,18 @@ import 'package:frontend/shared/models/serializers/post_serializer.dart';
 /// ranking assertion moved to the backend's feed-builder suite.)
 void main() {
   Post postWithEngagement(Map<String, Object?> engagement) {
-    return PostSerializer.fromEngagement(
-      <String, Object?>{
-        'ID': 'post-1',
-        'Content': 'a post',
-        'Author': <String, Object?>{
-          'Node': <String, Object?>{'Pubkey': 'b' * 64},
-        },
-        'Timestamp': '2026-01-01T00:00:00Z',
-        'Tags': <String>['golang', 'nostr'],
+    return PostSerializer.fromEngagement(<String, Object?>{
+      'ID': 'post-1',
+      'Content': 'a post',
+      'Author': <String, Object?>{
+        'Node': <String, Object?>{'Pubkey': 'b' * 64},
       },
-      engagement,
-    );
+      'Timestamp': '2026-01-01T00:00:00Z',
+      'Tags': <String>['golang', 'nostr'],
+    }, engagement);
   }
 
-  test('the serializer carries authorTrust per tag through to the model',
-      () {
+  test('the serializer carries authorTrust per tag through to the model', () {
     final Post post = postWithEngagement(<String, Object?>{
       'authorTrust': <String, Object?>{'golang': 0.8, 'nostr': 0.4},
     });

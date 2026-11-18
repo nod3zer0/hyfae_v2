@@ -46,15 +46,18 @@ class _TabbedAppBar extends StatelessWidget implements PreferredSizeWidget {
     return AppBar(
       title: const Text('tabbed'),
       bottom: const TabBar(
-        tabs: <Widget>[Tab(text: 'a'), Tab(text: 'b'), Tab(text: 'c')],
+        tabs: <Widget>[
+          Tab(text: 'a'),
+          Tab(text: 'b'),
+          Tab(text: 'c'),
+        ],
       ),
     );
   }
 }
 
 void main() {
-  testWidgets(
-      'the degenerate wasm boot frame reproduces the bottom overflow '
+  testWidgets('the degenerate wasm boot frame reproduces the bottom overflow '
       'with no app widget in the tree', (WidgetTester tester) async {
     tester.view.physicalSize = const Size(1.3, 1.3);
     tester.view.devicePixelRatio = 1.0;
@@ -74,8 +77,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('the tabbed header never overflows at real browser sizes',
-      (WidgetTester tester) async {
+  testWidgets('the tabbed header never overflows at real browser sizes', (
+    WidgetTester tester,
+  ) async {
     addTearDown(tester.view.reset);
     for (final Size size in <Size>[
       const Size(1280, 800),

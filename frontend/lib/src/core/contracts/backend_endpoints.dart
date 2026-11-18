@@ -342,6 +342,7 @@ abstract final class BackendEndpoints {
   // there is deliberately no hidden-log-specific undo endpoint.
   static const String moderationHiddenLog = 'hiddenLog';
   static const String moderationSetLabelSuppression = 'setLabelSuppression';
+  static const String moderationUnflag = 'unflag';
 
   // ── moderation, block-and-report ticket 02 (person labels) ──────────────
   //

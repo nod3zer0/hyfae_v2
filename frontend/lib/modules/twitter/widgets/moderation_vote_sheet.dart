@@ -41,6 +41,42 @@ class ModerationVoteSheet extends ConsumerStatefulWidget {
 class _ModerationVoteSheetState extends ConsumerState<ModerationVoteSheet> {
   String? _sendingLabeler;
 
+  /// The viewer's own persisted label: VoteEligible is false exactly
+  /// for it (the backend's self rule), so the sheet offers the retraction
+  /// instead of a vote (moderation ticket 13).
+  bool _ownRow(PostLabelView row) => !row.voteEligible;
+
+  Future<void> _retract(PostLabelView row) async {
+    if (_sendingLabeler != null) return;
+    setState(() => _sendingLabeler = row.labelerPubkey);
+    try {
+      await retractModerationFlag(
+        ref.read(engineProvider),
+        postId: widget.postId,
+        namespace: row.namespace,
+        value: row.value,
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _sendingLabeler = null);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            AppLocalizations.of(context).postFlagVoteFailed('$error'),
+          ),
+        ),
+      );
+      return;
+    }
+    try {
+      ref.invalidate(postLabelsProvider(widget.postId));
+      await ref.read(postLabelsProvider(widget.postId).future);
+    } catch (_) {
+      // AsyncError rendered below owns the retry path.
+    }
+    if (mounted) setState(() => _sendingLabeler = null);
+  }
+
   Future<void> _vote(PostLabelView row, bool agree) async {
     if (_sendingLabeler != null || row.viewerVote == agree) return;
     setState(() => _sendingLabeler = row.labelerPubkey);
@@ -120,7 +156,7 @@ class _ModerationVoteSheetState extends ConsumerState<ModerationVoteSheet> {
             );
             final List<PostLabelView> carriers = view
                 .carriersFor(widget.label)
-                .where((PostLabelView row) => row.voteEligible)
+                .where((PostLabelView row) => row.voteEligible || _ownRow(row))
                 .toList(growable: false);
             return SingleChildScrollView(
               child: Column(
@@ -210,6 +246,17 @@ class _ModerationVoteSheetState extends ConsumerState<ModerationVoteSheet> {
                                   color: HyfaeTokens.textPrimary,
                                 ),
                               ),
+                              if (_ownRow(row)) ...<Widget>[
+                                const SizedBox(height: HyfaeTokens.space2),
+                                Text(
+                                  AppLocalizations.of(
+                                    context,
+                                  ).moderationOwnFlagHint,
+                                  style: HyfaeText.caption.copyWith(
+                                    color: HyfaeTokens.textSecondary,
+                                  ),
+                                ),
+                              ],
                               if (row.reason.isNotEmpty) ...<Widget>[
                                 const SizedBox(height: HyfaeTokens.space1),
                                 Text(
@@ -220,26 +267,38 @@ class _ModerationVoteSheetState extends ConsumerState<ModerationVoteSheet> {
                                 ),
                               ],
                               const SizedBox(height: HyfaeTokens.space2),
-                              SegmentedButton<bool>(
-                                segments: <ButtonSegment<bool>>[
-                                  ButtonSegment<bool>(
-                                    value: true,
-                                    label: Text(l10n.postFlagAgree),
+                              if (_ownRow(row))
+                                TextButton(
+                                  onPressed: _sendingLabeler == null
+                                      ? () => _retract(row)
+                                      : null,
+                                  child: Text(
+                                    AppLocalizations.of(
+                                      context,
+                                    ).moderationRetractFlag,
                                   ),
-                                  ButtonSegment<bool>(
-                                    value: false,
-                                    label: Text(l10n.postFlagDisagree),
-                                  ),
-                                ],
-                                emptySelectionAllowed: true,
-                                selected: row.viewerVote == null
-                                    ? <bool>{}
-                                    : <bool>{row.viewerVote!},
-                                onSelectionChanged: _sendingLabeler == null
-                                    ? (Set<bool> selection) =>
-                                          _vote(row, selection.single)
-                                    : null,
-                              ),
+                                )
+                              else
+                                SegmentedButton<bool>(
+                                  segments: <ButtonSegment<bool>>[
+                                    ButtonSegment<bool>(
+                                      value: true,
+                                      label: Text(l10n.postFlagAgree),
+                                    ),
+                                    ButtonSegment<bool>(
+                                      value: false,
+                                      label: Text(l10n.postFlagDisagree),
+                                    ),
+                                  ],
+                                  emptySelectionAllowed: true,
+                                  selected: row.viewerVote == null
+                                      ? <bool>{}
+                                      : <bool>{row.viewerVote!},
+                                  onSelectionChanged: _sendingLabeler == null
+                                      ? (Set<bool> selection) =>
+                                            _vote(row, selection.single)
+                                      : null,
+                                ),
                             ],
                           ),
                         ),

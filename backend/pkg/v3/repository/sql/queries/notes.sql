@@ -92,19 +92,38 @@ ORDER BY n.timestamp DESC;
 -- individually replaceable - a stale replay cannot flip a newer
 -- edition of the same label back (the wiki_endorsements guard shape).
 -- name: UpsertPostLabel :exec
-INSERT INTO post_labels (post_id, labeler_pubkey, namespace, value, reason, created_at)
-VALUES (?, ?, ?, ?, ?, ?)
+INSERT INTO post_labels (post_id, labeler_pubkey, namespace, value, reason, created_at, event_id)
+VALUES (?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(post_id, labeler_pubkey, namespace, value) DO UPDATE SET
     reason = excluded.reason,
-    created_at = excluded.created_at
+    created_at = excluded.created_at,
+    event_id = excluded.event_id
 WHERE excluded.created_at > post_labels.created_at;
+
+-- The retraction registry (moderation-ux ticket 13): a kind:5 deletion
+-- naming one held label event marks the row retracted and the row is
+-- deleted; the registry outlives it so a re-delivered original cannot
+-- resurrect, and a NEW label event re-asserts freely.
+-- name: SaveRetractedLabel :exec
+INSERT INTO retracted_labels (event_id, labeler_pubkey, retracted_at)
+VALUES (?, ?, ?)
+ON CONFLICT(event_id) DO NOTHING;
+
+-- name: IsLabelRetracted :one
+SELECT COUNT(*) AS retracted
+FROM retracted_labels
+WHERE event_id = ?;
+
+-- name: DeletePostLabelByEvent :execrows
+DELETE FROM post_labels
+WHERE event_id = ? AND labeler_pubkey = ?;
 
 -- Every labeler's current label on one post, oldest first - the raw
 -- material a read path weights by its own trust in each labeler.
 -- Per-post lookup, one query per post: the house no-IN-list idiom (see
 -- CountForPosts above).
 -- name: ListPostLabels :many
-SELECT post_id, labeler_pubkey, namespace, value, reason, created_at
+SELECT post_id, labeler_pubkey, namespace, value, reason, created_at, event_id
 FROM post_labels
 WHERE post_id = ?
 ORDER BY created_at ASC;
@@ -118,13 +137,13 @@ ORDER BY created_at ASC;
 -- Feed-page batch (transparency ticket 02). Executed raw in notes.go:
 -- sqlc cannot resolve a bind parameter inside json_each(). One query
 -- returns every post label needed to assemble all cards on the page:
--- SELECT post_id, labeler_pubkey, namespace, value, reason, created_at
+-- SELECT post_id, labeler_pubkey, namespace, value, reason, created_at, event_id
 -- FROM post_labels
 -- WHERE post_id IN (SELECT value FROM json_each(?))
 -- ORDER BY created_at ASC, post_id ASC, labeler_pubkey ASC;
 
 -- name: ListLabelsByPostAuthor :many
-SELECT pl.post_id, pl.labeler_pubkey, pl.namespace, pl.value, pl.reason, pl.created_at
+SELECT pl.post_id, pl.labeler_pubkey, pl.namespace, pl.value, pl.reason, pl.created_at, pl.event_id
 FROM post_labels pl
 JOIN notes n ON n.id = pl.post_id
 WHERE n.author_pubkey = ?

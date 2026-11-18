@@ -35,8 +35,7 @@ void main() {
     expect(post.lang, 'cs');
   });
 
-  test('a row without editionRoot decodes null, never an empty string',
-      () {
+  test('a row without editionRoot decodes null, never an empty string', () {
     final post = PostSerializer.fromJson(_feedRow());
     expect(post.editionRoot, isNull);
   });
@@ -50,9 +49,6 @@ void main() {
   test('copyWith carries editionRoot', () {
     final post = PostSerializer.fromJson(_feedRow(editionRoot: 'orig-id'));
     expect(post.copyWith(content: 'changed').editionRoot, 'orig-id');
-    expect(
-      post.copyWith(editionRoot: 'other-root').editionRoot,
-      'other-root',
-    );
+    expect(post.copyWith(editionRoot: 'other-root').editionRoot, 'other-root');
   });
 }

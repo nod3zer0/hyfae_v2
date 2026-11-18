@@ -1796,5 +1796,7 @@
   "hiddenContentSuppressedRow": "„{value}“ — pro tebe neplatí",
   "hiddenContentSuppressedReason": "Tvé „přesto zobrazit“ — součet zůstává nedotčen.",
   "hiddenContentRestoreVerdict": "Obnovit",
-  "hiddenFeedVerdictsSummary": "{count, plural, one{{count} skryto označením} few{{count} skryto označením} many{{count} skryto označením} other{{count} skryto označením}}"
+  "hiddenFeedVerdictsSummary": "{count, plural, one{{count} skryto označením} few{{count} skryto označením} many{{count} skryto označením} other{{count} skryto označením}}",
+  "moderationRetractFlag": "Odvolat své označení",
+  "moderationOwnFlagHint": "Tvůj vlastní štítek - můžeš ho odvolat."
 }

@@ -51,13 +51,15 @@ class _DiscoveryEngine implements HyfaeEngine {
     } else {
       payload = const <String, Object?>{};
     }
-    _controller.add(EngineEvent(
-      type: 'result',
-      module: request.module,
-      operation: request.operation,
-      requestId: request.requestId,
-      payload: payload,
-    ));
+    _controller.add(
+      EngineEvent(
+        type: 'result',
+        module: request.module,
+        operation: request.operation,
+        requestId: request.requestId,
+        payload: payload,
+      ),
+    );
     return 0;
   }
 }
@@ -128,91 +130,101 @@ class _PagedEngine implements HyfaeEngine {
     } else {
       payload = const <String, Object?>{};
     }
-    _controller.add(EngineEvent(
-      type: 'result',
-      module: request.module,
-      operation: request.operation,
-      requestId: request.requestId,
-      payload: payload,
-    ));
+    _controller.add(
+      EngineEvent(
+        type: 'result',
+        module: request.module,
+        operation: request.operation,
+        requestId: request.requestId,
+        payload: payload,
+      ),
+    );
     return 0;
   }
 }
 
 void main() {
-  test('the provider queries post.discoveryFeed and parses ring posts',
-      () async {
-    final engine = _DiscoveryEngine();
-    final container =
-        ProviderContainer(overrides: [engineProvider.overrideWithValue(engine)]);
-    addTearDown(container.dispose);
+  test(
+    'the provider queries post.discoveryFeed and parses ring posts',
+    () async {
+      final engine = _DiscoveryEngine();
+      final container = ProviderContainer(
+        overrides: [engineProvider.overrideWithValue(engine)],
+      );
+      addTearDown(container.dispose);
 
-    final listener = container.listen(
-      twitterDiscoveryFeedProvider,
-      (_, __) {},
-    );
+      final listener = container.listen(
+        twitterDiscoveryFeedProvider,
+        (_, __) {},
+      );
 
-    await Future<void>.delayed(Duration.zero);
-    await Future<void>.delayed(const Duration(milliseconds: 50));
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
 
-    final discovery = engine.requests
-        .where((r) => r.operation == BackendEndpoints.postDiscoveryFeed)
-        .toList();
-    expect(discovery, hasLength(1));
-    expect(discovery.single.payload['limit'], greaterThan(0));
+      final discovery = engine.requests
+          .where((r) => r.operation == BackendEndpoints.postDiscoveryFeed)
+          .toList();
+      expect(discovery, hasLength(1));
+      expect(discovery.single.payload['limit'], greaterThan(0));
 
-    final state = listener.read();
-    expect(state.loading, isFalse);
-    expect(state.posts, hasLength(1));
-    expect(state.posts.single.id, 'ring-1');
-    expect(state.posts.single.author.pubkey, 'stranger-key');
-  });
+      final state = listener.read();
+      expect(state.loading, isFalse);
+      expect(state.posts, hasLength(1));
+      expect(state.posts.single.id, 'ring-1');
+      expect(state.posts.single.author.pubkey, 'stranger-key');
+    },
+  );
 
-  test('a failed discovery query degrades to an empty, not-stuck state',
-      () async {
-    final engine = _FailingEngine();
-    final container =
-        ProviderContainer(overrides: [engineProvider.overrideWithValue(engine)]);
-    addTearDown(container.dispose);
+  test(
+    'a failed discovery query degrades to an empty, not-stuck state',
+    () async {
+      final engine = _FailingEngine();
+      final container = ProviderContainer(
+        overrides: [engineProvider.overrideWithValue(engine)],
+      );
+      addTearDown(container.dispose);
 
-    final listener = container.listen(
-      twitterDiscoveryFeedProvider,
-      (_, __) {},
-    );
+      final listener = container.listen(
+        twitterDiscoveryFeedProvider,
+        (_, __) {},
+      );
 
-    await Future<void>.delayed(Duration.zero);
-    await Future<void>.delayed(const Duration(milliseconds: 50));
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
 
-    final state = listener.read();
-    expect(state.loading, isFalse);
-    expect(state.posts, isEmpty);
-  });
+      final state = listener.read();
+      expect(state.loading, isFalse);
+      expect(state.posts, isEmpty);
+    },
+  );
 
-  test('loadMore pages the ring by offset, appends, then exhausts',
-      () async {
+  test('loadMore pages the ring by offset, appends, then exhausts', () async {
     final engine = _PagedEngine();
-    final container =
-        ProviderContainer(overrides: [engineProvider.overrideWithValue(engine)]);
+    final container = ProviderContainer(
+      overrides: [engineProvider.overrideWithValue(engine)],
+    );
     addTearDown(container.dispose);
 
-    final listener = container.listen(
-      twitterDiscoveryFeedProvider,
-      (_, __) {},
-    );
+    final listener = container.listen(twitterDiscoveryFeedProvider, (_, __) {});
 
     await Future<void>.delayed(Duration.zero);
     await Future<void>.delayed(const Duration(milliseconds: 50));
-    expect(listener.read().posts, hasLength(15),
-        reason: 'the head page loads the first fifteen ring posts');
+    expect(
+      listener.read().posts,
+      hasLength(15),
+      reason: 'the head page loads the first fifteen ring posts',
+    );
 
     // The scroll trigger: page two appends, no overlap with page one.
     await container.read(twitterDiscoveryFeedProvider.notifier).loadMore();
     await Future<void>.delayed(const Duration(milliseconds: 50));
-    final List<String> afterTwo =
-        listener.read().posts.map((p) => p.id).toList();
+    final List<String> afterTwo = listener
+        .read()
+        .posts
+        .map((p) => p.id)
+        .toList();
     expect(afterTwo, hasLength(30));
-    expect(afterTwo.toSet().length, 30,
-        reason: 'no post repeats across pages');
+    expect(afterTwo.toSet().length, 30, reason: 'no post repeats across pages');
 
     // The ring has three posts past the two full pages; the next
     // loadMore fetches the short page and marks the ring exhausted.
@@ -227,8 +239,11 @@ void main() {
     final int afterExhausted = engine.requests
         .where((r) => r.operation == BackendEndpoints.postDiscoveryFeed)
         .length;
-    expect(afterExhausted, pagedRequests,
-        reason: 'an exhausted ring issues no further page requests');
+    expect(
+      afterExhausted,
+      pagedRequests,
+      reason: 'an exhausted ring issues no further page requests',
+    );
 
     // The offsets actually asked for: 0, 15, 30.
     final List<int?> offsets = engine.requests
@@ -240,14 +255,12 @@ void main() {
 
   test('refresh rewrites the list instead of appending', () async {
     final engine = _PagedEngine();
-    final container =
-        ProviderContainer(overrides: [engineProvider.overrideWithValue(engine)]);
+    final container = ProviderContainer(
+      overrides: [engineProvider.overrideWithValue(engine)],
+    );
     addTearDown(container.dispose);
 
-    final listener = container.listen(
-      twitterDiscoveryFeedProvider,
-      (_, __) {},
-    );
+    final listener = container.listen(twitterDiscoveryFeedProvider, (_, __) {});
 
     await Future<void>.delayed(Duration.zero);
     await Future<void>.delayed(const Duration(milliseconds: 50));
@@ -257,8 +270,11 @@ void main() {
 
     await container.read(twitterDiscoveryFeedProvider.notifier).refresh();
     await Future<void>.delayed(const Duration(milliseconds: 50));
-    expect(listener.read().posts, hasLength(15),
-        reason: 'a refresh replaces with the head page, not appends to 30');
+    expect(
+      listener.read().posts,
+      hasLength(15),
+      reason: 'a refresh replaces with the head page, not appends to 30',
+    );
 
     // And the walk resumes from the rewritten state.
     await container.read(twitterDiscoveryFeedProvider.notifier).loadMore();

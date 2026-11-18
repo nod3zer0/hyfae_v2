@@ -295,9 +295,7 @@ class PromptFlagBudget extends Notifier<Map<String, int>> {
 }
 
 final promptFlagBudgetProvider =
-    NotifierProvider<PromptFlagBudget, Map<String, int>>(
-  PromptFlagBudget.new,
-);
+    NotifierProvider<PromptFlagBudget, Map<String, int>>(PromptFlagBudget.new);
 
 /// Which (post, flagger) pairs already counted toward the budget —
 /// card rebuilds must not double-count one surface.
@@ -311,9 +309,7 @@ class PromptFlagCounted extends Notifier<Set<String>> {
 }
 
 final promptFlagCountedProvider =
-    NotifierProvider<PromptFlagCounted, Set<String>>(
-  PromptFlagCounted.new,
-);
+    NotifierProvider<PromptFlagCounted, Set<String>>(PromptFlagCounted.new);
 
 /// The budget itself: three interactive prompt rows per flagger before
 /// the aggregate roster pointer takes over (re-cut for ticket 11).
@@ -323,6 +319,28 @@ const int promptFlagBudgetPerFlagger = 3;
 /// publishes signed kind:8825, including after the label has applied. Agree
 /// also writes the viewer's label; disagree lowers the original flagger's
 /// trust without deleting signed history. Callers invalidate
+/// moderation.unflag (moderation ticket 13): the viewer retracts their
+/// own label — a signed kind:5 naming the original event, the row
+/// leaving the tally. A flag you cast is a reading of your feed, not a
+/// deletion of anyone's post.
+Future<void> retractModerationFlag(
+  HyfaeEngine engine, {
+  required String postId,
+  required String namespace,
+  required String value,
+}) {
+  return EngineHelper.sendCommand(
+    engine: engine,
+    module: BackendEndpoints.moderationModule,
+    operation: BackendEndpoints.moderationUnflag,
+    payload: <String, Object?>{
+      'postId': postId,
+      'namespace': namespace,
+      'value': value,
+    },
+  );
+}
+
 /// moderation.setLabelSuppression (moderation ticket 12): the viewer's
 /// local "this applied verdict stops acting on my feeds" verdict — the
 /// show-anyaway disagree's deterministic consequence. suppressed=false

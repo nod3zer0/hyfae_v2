@@ -18,20 +18,20 @@ void main() {
 
   // A quiet network: trending answers nothing, so the census rows are
   // the cold-start fallback — the picker must work on a cold node too.
-  final Map<String, Map<String, Object?>> responses = <String,
-      Map<String, Object?>>{
-    'post.trendingTags': <String, Object?>{
-      'tags': <Object?>[
-        <String, Object?>{'tag': 'mycology', 'count': 4},
-      ],
-    },
-    'post.tagCounts': <String, Object?>{
-      'tags': <Object?>[
-        <String, Object?>{'tag': 'fermentation', 'count': 12},
-        <String, Object?>{'tag': 'mycology', 'count': 30},
-      ],
-    },
-  };
+  final Map<String, Map<String, Object?>> responses =
+      <String, Map<String, Object?>>{
+        'post.trendingTags': <String, Object?>{
+          'tags': <Object?>[
+            <String, Object?>{'tag': 'mycology', 'count': 4},
+          ],
+        },
+        'post.tagCounts': <String, Object?>{
+          'tags': <Object?>[
+            <String, Object?>{'tag': 'fermentation', 'count': 12},
+            <String, Object?>{'tag': 'mycology', 'count': 30},
+          ],
+        },
+      };
 
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
@@ -61,8 +61,10 @@ void main() {
     await tester.tap(find.text('Follow 2 tags'));
     await tester.pumpAndSettle();
 
-    expect(container.read(pinnedTagsProvider),
-        containsAll(<String>['mycology', 'fermentation']));
+    expect(
+      container.read(pinnedTagsProvider),
+      containsAll(<String>['mycology', 'fermentation']),
+    );
     expect(container.read(interestPickerDoneProvider), isTrue);
   });
 

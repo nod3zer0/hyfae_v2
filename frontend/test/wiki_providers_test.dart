@@ -982,34 +982,36 @@ void main() {
     });
   });
 
-    testWidgets('saving survives an unwatched library controller', (tester) async {
-      await tester.pumpWidget(const SizedBox.shrink());
-      final engine = _DelayedLibrarySaveEngine();
-      await engine.initialize();
-      addTearDown(engine.shutdown);
-      final container = ProviderContainer(
-        overrides: <Override>[engineProvider.overrideWithValue(engine)],
-      );
-      addTearDown(container.dispose);
+  testWidgets('saving survives an unwatched library controller', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const SizedBox.shrink());
+    final engine = _DelayedLibrarySaveEngine();
+    await engine.initialize();
+    addTearDown(engine.shutdown);
+    final container = ProviderContainer(
+      overrides: <Override>[engineProvider.overrideWithValue(engine)],
+    );
+    addTearDown(container.dispose);
 
-      // The article reader uses ref.read(wikiLibraryProvider.notifier),
-      // without watching the Saved tab. A mocked instant engine hides the
-      // provider's auto-dispose window; a delayed delivery exposes it.
-      final controller = container.read(wikiLibraryProvider.notifier);
-      engine.delaySave = true;
-      final Future<void> saving = controller.save(_author, 'mycology-101');
-      await tester.pump();
-      engine.allowSave.complete();
-      await saving.timeout(const Duration(seconds: 2));
+    // The article reader uses ref.read(wikiLibraryProvider.notifier),
+    // without watching the Saved tab. A mocked instant engine hides the
+    // provider's auto-dispose window; a delayed delivery exposes it.
+    final controller = container.read(wikiLibraryProvider.notifier);
+    engine.delaySave = true;
+    final Future<void> saving = controller.save(_author, 'mycology-101');
+    await tester.pump();
+    engine.allowSave.complete();
+    await saving.timeout(const Duration(seconds: 2));
 
-      expect(controller.state.saved, hasLength(1));
-      expect(controller.state.saved.single.authorPubkey, _author);
-      expect(controller.state.saved.single.dTag, 'mycology-101');
-      expect(controller.state.loading, isFalse);
-      await tester.pumpAndSettle();
-      container.dispose();
-      await tester.pump();
-    });
+    expect(controller.state.saved, hasLength(1));
+    expect(controller.state.saved.single.authorPubkey, _author);
+    expect(controller.state.saved.single.dTag, 'mycology-101');
+    expect(controller.state.loading, isFalse);
+    await tester.pumpAndSettle();
+    container.dispose();
+    await tester.pump();
+  });
 
   group('WikiMergeRequestsController', () {
     test('mergeInbox splits into the two directions', () async {

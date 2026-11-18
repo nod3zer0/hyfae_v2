@@ -489,6 +489,19 @@ type NoteRepository interface {
 	// first, bounded by the caller — the hidden log's decision surface.
 	ListLabelSuppressions(ctx context.Context, limit int64) ([]LabelSuppression, error)
 
+	// --- Label retraction (moderation-ux ticket 13) ---
+
+	// SaveRetractedLabel records one kind:5 retraction by the label
+	// event it names; IsLabelRetracted answers whether a delivered
+	// event id was already retracted (the resurrect guard); the
+	// Delete*ByEvent ops remove the retracted row from its store while
+	// the raw event stays. Clearing an absent row is not an error.
+	SaveRetractedLabel(ctx context.Context, eventID, labeler string, retractedAt int64) error
+	IsLabelRetracted(ctx context.Context, eventID string) (bool, error)
+	DeletePostLabelByEvent(ctx context.Context, eventID, labeler string) (int64, error)
+	DeleteMediaLabelByEvent(ctx context.Context, eventID, labeler string) (int64, error)
+	DeletePersonLabelByEvent(ctx context.Context, eventID, labeler string) (int64, error)
+
 	// --- Person-flag votes (moderation-ux ticket 03) ---
 
 	// SavePersonFlagVote upserts one voter's current verdict on one original
@@ -664,6 +677,10 @@ type PostLabel struct {
 	Reason    string `json:"reason"`
 	// CreatedAt is unix seconds.
 	CreatedAt int64 `json:"createdAt"`
+	// EventID is the source kind:1985 event — the anchor a kind:5
+	// retraction names (moderation-ux ticket 13). Empty only for rows
+	// stored before the column existed; the app has never shipped.
+	EventID string `json:"eventId"`
 }
 
 // PersonLabel is one labeler's current kind:1985 NIP-32 label on one
@@ -695,6 +712,9 @@ type MediaLabel struct {
 	Value         string `json:"value"`
 	Reason        string `json:"reason"`
 	CreatedAt     int64  `json:"createdAt"`
+	// EventID is the source kind:1985 event — the kind:5 retraction
+	// anchor (moderation-ux ticket 13).
+	EventID string `json:"eventId"`
 }
 
 // ContributionAdoption is one current judgment in a group where the local

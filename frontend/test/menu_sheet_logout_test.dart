@@ -25,15 +25,14 @@ import 'localized_app_harness.dart';
 Future<AppLocalizations> _en() =>
     AppLocalizations.delegate.load(const Locale('en'));
 
-Map<String, Map<String, Object?>> _identity() =>
-    <String, Map<String, Object?>>{
-      'identity.state': <String, Object?>{
-        'pubkey': 'a' * 64,
-        'npub': 'npub1diplomateexample',
-        'custody': 'local',
-        'revealable': true,
-      },
-    };
+Map<String, Map<String, Object?>> _identity() => <String, Map<String, Object?>>{
+  'identity.state': <String, Object?>{
+    'pubkey': 'a' * 64,
+    'npub': 'npub1diplomateexample',
+    'custody': 'local',
+    'revealable': true,
+  },
+};
 
 /// What a close did, in the order it did it. Ticket 01's claim is about the
 /// order (the browser is told to stay closed BEFORE the node stops), which is
@@ -162,8 +161,7 @@ void main() {
 
   testWidgets(
     'a log out taken from a pushed route lands on the screen underneath',
-    (WidgetTester tester,
-  ) async {
+    (WidgetTester tester) async {
       // The stranded-route half of the report: the close used to stop the node
       // and leave the account sheet it was tapped from exactly where it was,
       // on top of the gate. The unwind is the caller's job now, because only

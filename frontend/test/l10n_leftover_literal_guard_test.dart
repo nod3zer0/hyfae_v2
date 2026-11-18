@@ -60,7 +60,8 @@ void main() {
       RegExp(r"""Text\(\s*['"][A-Za-z]"""),
       RegExp(r"""Text\(\s*['"]\.\.\.['"]"""),
       RegExp(
-          r"""(hintText|labelText|tooltip|semanticLabel|label)\s*:\s*['"][A-Za-z]"""),
+        r"""(hintText|labelText|tooltip|semanticLabel|label)\s*:\s*['"][A-Za-z]""",
+      ),
       RegExp(r"""(title|subtitle)\s*:\s*['"][A-Za-z]"""),
     ];
 
@@ -74,16 +75,19 @@ void main() {
       final String source = entity.readAsStringSync();
       for (final RegExp pattern in patterns) {
         for (final RegExpMatch match in pattern.allMatches(source)) {
-          final int line =
-              source.substring(0, match.start).split('\n').length;
-          final String contextLine =
-              source.split('\n')[line - 1].trim().replaceAll("'", '"');
+          final int line = source.substring(0, match.start).split('\n').length;
+          final String contextLine = source
+              .split('\n')[line - 1]
+              .trim()
+              .replaceAll("'", '"');
           final String location = '${entity.path}:$line: $contextLine';
           // The allowlist entries are quoted with single quotes (as the
           // source reads); contextLine above had its quotes normalized to
           // double, so normalize the needle the same way before matching.
-          if (!allowlist.any((String entry) =>
-              location.contains(entry.split(': ')[1].replaceAll("'", '"')))) {
+          if (!allowlist.any(
+            (String entry) =>
+                location.contains(entry.split(': ')[1].replaceAll("'", '"')),
+          )) {
             violations.add(location);
           }
         }

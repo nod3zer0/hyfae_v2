@@ -11,7 +11,7 @@ import (
 
 const listAllPostLabels = `-- name: ListAllPostLabels :many
 
-SELECT post_id, labeler_pubkey, namespace, value, reason, created_at
+SELECT post_id, labeler_pubkey, namespace, value, reason, created_at, event_id
 FROM post_labels
 ORDER BY created_at DESC
 `
@@ -41,6 +41,7 @@ func (q *Queries) ListAllPostLabels(ctx context.Context) ([]PostLabel, error) {
 			&i.Value,
 			&i.Reason,
 			&i.CreatedAt,
+			&i.EventID,
 		); err != nil {
 			return nil, err
 		}
@@ -102,7 +103,7 @@ func (q *Queries) ListOwnFlagVotesByLabeler(ctx context.Context, arg ListOwnFlag
 }
 
 const listPostLabelsByLabeler = `-- name: ListPostLabelsByLabeler :many
-SELECT post_id, labeler_pubkey, namespace, value, reason, created_at
+SELECT post_id, labeler_pubkey, namespace, value, reason, created_at, event_id
 FROM post_labels
 WHERE labeler_pubkey = ?
 ORDER BY created_at DESC
@@ -126,6 +127,7 @@ func (q *Queries) ListPostLabelsByLabeler(ctx context.Context, labelerPubkey str
 			&i.Value,
 			&i.Reason,
 			&i.CreatedAt,
+			&i.EventID,
 		); err != nil {
 			return nil, err
 		}

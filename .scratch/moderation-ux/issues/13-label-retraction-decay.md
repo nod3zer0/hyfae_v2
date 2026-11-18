@@ -1,7 +1,22 @@
 # 13: Label retraction (NIP-09 kind:5) + 180-day evidence decay (H5)
 
 Type: task
-Status: open
+
+Status: implemented (backend: post/media label rows carry their source
+`event_id` (sqlc regen; every post-label SELECT now selects the table's
+full column set so sqlc reuses `db.PostLabel` as the row type), the
+`retracted_labels` registry, the `moderation-retractions` kind:5
+subscription with the own-author rule and the resurrect guard on all three
+ingest routes, the `unflag` op (signed kind:5 naming the original event;
+retracting nothing is the unmute no-op), and the 180-day whole-day decay
+`labelAgeFactor` on `labelEvidenceFor` AND `voteRowEvidence` (vote ≡ flag
+aged; zero timestamps read full strength); frontend: `retractModerationFlag`
+helper + the review sheet's retract action on the viewer's own row with
+l10n en/cs; tests: the retraction lifecycle fixture (own unflag, foreign
+retraction honoring the deletion's e-tags, no-resurrect + re-assert with
+the same-second-id subtlety documented, no-op rule) and the in-package
+decay pins (400-day, one-day, same-day, undated, aged vote ≡ flag); suites
+green)
 Design: grilling 2026-11-18 round 1, spec § Moderation hardening.
 Audit: [.scratch/audits/2026-11-18-moderation.md](../../audits/2026-11-18-moderation.md) H5.
 

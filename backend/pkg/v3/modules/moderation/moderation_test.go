@@ -1885,3 +1885,120 @@ func TestModeration_BoDAlonePromptsButNeverApplies(t *testing.T) {
 		t.Fatalf("capped tally = %v, want believer mass + equally clamped BoD at %.4f", applied.Tally, want)
 	}
 }
+
+// TestModeration_UnflagRetractsOwnLabel pins ticket 13's retraction
+// halves: (a) the viewer's own unflag publishes a kind:5 naming the
+// original event and the row leaves the tally; (b) a FOREIGN node's
+// re-delivered deletion of someone else's flag retracts that flag too —
+// the own-author rule runs on the deletion's e-tags; (c) a re-delivered
+// ORIGINAL cannot resurrect a retracted label, while a NEW label event
+// re-asserts freely; (d) retracting a flag this node never held is the
+// no-op unmute's rule makes it.
+func TestModeration_UnflagRetractsOwnLabel(t *testing.T) {
+	net := enginetest.NewRecordingNet()
+	alice := newUser(t, net, true, true)
+	bob := newUser(t, net, true, true)
+
+	var created post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "a post", Tags: []string{"golang"}}, &created)
+
+	// (a) Alice self-labels (the author's own-content warning — spam
+	// is a community verdict and cannot be self-carried), then unflags:
+	// the row leaves the tally and a kind:5 naming the label event goes
+	// on the wire.
+	alice.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "annotation", Value: "nsfw"}, nil)
+	var unflag moderation.UnflagResponse
+	alice.handle(t, "moderation", "unflag", moderation.UnflagRequest{PostID: created.Note.ID, Namespace: "annotation", Value: "nsfw"}, &unflag)
+	if !unflag.Published || !unflag.Removed {
+		t.Fatalf("unflag = %+v, want published and removed", unflag)
+	}
+	deletions := net.OfKind(5)
+	if len(deletions) != 1 {
+		t.Fatalf("kind:5 events on the wire = %d, want the signed retraction", len(deletions))
+	}
+	labels, err := alice.store.Notes().ListLabels(context.Background(), created.Note.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(labels) != 0 {
+		t.Fatalf("the retracted label still tallies: %+v", labels)
+	}
+
+	// (b) Bob flags on his own node; alice ingests the label. Bob then
+	// retracts it there; alice's subscription honors the deletion —
+	// the flag leaves her tally too.
+	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "annotation", Value: "nsfw"}, nil)
+	rows, err := alice.store.Notes().ListLabels(context.Background(), created.Note.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 1 || rows[0].LabelerPubkey != bob.pubkey() {
+		t.Fatalf("bob's ingested label = %+v, want one row", rows)
+	}
+	bobLabel := rows[0]
+	bob.handle(t, "moderation", "unflag", moderation.UnflagRequest{PostID: created.Note.ID, Namespace: "annotation", Value: "nsfw"}, &unflag)
+	if !unflag.Removed {
+		t.Fatalf("bob's own unflag = %+v, want removed", unflag)
+	}
+	// The retraction delivered to alice through the shared network:
+	// redeliver every kind:5 bob published.
+	for _, event := range net.OfKind(5) {
+		if event.PubKey == bob.pubkey() {
+			alice.engine.DeliverEvent(&event)
+		}
+	}
+	rows, err = alice.store.Notes().ListLabels(context.Background(), created.Note.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 0 {
+		t.Fatalf("bob's retraction left the label on alice: %+v", rows)
+	}
+	// (c) The re-delivered ORIGINAL cannot resurrect; a new label event
+	// re-asserts freely. Bob's re-assert must be strictly newer than
+	// his original: same-second events share an id, and a byte-identical
+	// replay of a retracted event is correctly dropped by the resurrect
+	// guard.
+	fixedCut := time.Now()
+	time.Sleep(1100 * time.Millisecond) // guarantees a fresh event id
+	// The re-assert rides the ordinary op; RecordingNet broadcasts
+	// synchronously — assert the re-flag reached the wire, then deliver
+	// it explicitly (the (b)-leg's redelivery idiom) so the resurrect
+	// guard is what's under test, not the harness's delivery timing.
+	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "annotation", Value: "nsfw"}, nil)
+	var reasserted *nostr.Event
+	for i := range net.OfKind(1985) {
+		e := net.OfKind(1985)[i]
+		if e.PubKey == bob.pubkey() && e.Kind == 1985 && e.CreatedAt > nostr.Timestamp(fixedCut.Unix()) {
+			reasserted = &net.OfKind(1985)[i]
+		}
+	}
+	if reasserted == nil {
+		t.Fatal("bob's re-asserted label never reached the wire")
+	}
+	alice.engine.DeliverEvent(reasserted)
+
+	bobRows, err := bob.store.Notes().ListLabels(context.Background(), created.Note.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(bobRows) != 1 {
+		t.Fatalf("bob's own re-asserted flag never saved: %+v", bobRows)
+	}
+	rows, err = alice.store.Notes().ListLabels(context.Background(), created.Note.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 1 {
+		t.Fatalf("the re-asserted flag never landed on alice: %+v", rows)
+	}
+	if rows[0].EventID == bobLabel.EventID {
+		t.Fatal("the re-asserted flag reused the retracted event id")
+	}
+
+	// (d) Retracting a flag this node never held is the no-op rule.
+	alice.handle(t, "moderation", "unflag", moderation.UnflagRequest{PostID: created.Note.ID, Namespace: "ugc", Value: "cw-food"}, &unflag)
+	if unflag.Published || unflag.Removed {
+		t.Fatalf("unflag of nothing = %+v, want the no-op", unflag)
+	}
+}

@@ -9,6 +9,26 @@ import (
 	"context"
 )
 
+const deletePersonLabelByEvent = `-- name: DeletePersonLabelByEvent :execrows
+DELETE FROM person_labels
+WHERE event_id = ? AND labeler_pubkey = ?
+`
+
+type DeletePersonLabelByEventParams struct {
+	EventID       string
+	LabelerPubkey string
+}
+
+// Person labels' retraction half (moderation-ux ticket 13): the shared
+// registry keys the kind:5 deletion by the label's event id.
+func (q *Queries) DeletePersonLabelByEvent(ctx context.Context, arg DeletePersonLabelByEventParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deletePersonLabelByEvent, arg.EventID, arg.LabelerPubkey)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const listAllPersonLabels = `-- name: ListAllPersonLabels :many
 SELECT subject_pubkey, labeler_pubkey, namespace, value, reason, created_at, event_id
 FROM person_labels

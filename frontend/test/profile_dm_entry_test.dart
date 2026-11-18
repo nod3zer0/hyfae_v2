@@ -43,27 +43,25 @@ void main() {
     await tester.pumpAndSettle(const Duration(seconds: 1));
   }
 
-  testWidgets(
-    'the chat-bubble entry is offered for an unmuted peer',
-    (WidgetTester tester) async {
-      // The day-zero DM entry's whole point: a user with no
-      // conversations can start one from a profile.
-      await pumpProfile(tester, responses: baseResponses());
-      expect(find.byTooltip('Message'), findsOneWidget);
-    },
-  );
+  testWidgets('the chat-bubble entry is offered for an unmuted peer', (
+    WidgetTester tester,
+  ) async {
+    // The day-zero DM entry's whole point: a user with no
+    // conversations can start one from a profile.
+    await pumpProfile(tester, responses: baseResponses());
+    expect(find.byTooltip('Message'), findsOneWidget);
+  });
 
-  testWidgets(
-    'the chat-bubble entry is hidden for a muted peer',
-    (WidgetTester tester) async {
-      // The conversation list already hides their thread and dm.send
-      // refuses a muted peer loudly — the entry would park the user
-      // on a chat that can only error. The unmute is the door.
-      await pumpProfile(
-        tester,
-        responses: baseResponses(muted: <String>[authorPubkey]),
-      );
-      expect(find.byTooltip('Message'), findsNothing);
-    },
-  );
+  testWidgets('the chat-bubble entry is hidden for a muted peer', (
+    WidgetTester tester,
+  ) async {
+    // The conversation list already hides their thread and dm.send
+    // refuses a muted peer loudly — the entry would park the user
+    // on a chat that can only error. The unmute is the door.
+    await pumpProfile(
+      tester,
+      responses: baseResponses(muted: <String>[authorPubkey]),
+    );
+    expect(find.byTooltip('Message'), findsNothing);
+  });
 }

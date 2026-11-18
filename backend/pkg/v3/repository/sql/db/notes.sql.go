@@ -198,6 +198,24 @@ func (q *Queries) DeleteNoteTags(ctx context.Context, noteID string) error {
 	return err
 }
 
+const deletePostLabelByEvent = `-- name: DeletePostLabelByEvent :execrows
+DELETE FROM post_labels
+WHERE event_id = ? AND labeler_pubkey = ?
+`
+
+type DeletePostLabelByEventParams struct {
+	EventID       string
+	LabelerPubkey string
+}
+
+func (q *Queries) DeletePostLabelByEvent(ctx context.Context, arg DeletePostLabelByEventParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deletePostLabelByEvent, arg.EventID, arg.LabelerPubkey)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const deletePostWikiContext = `-- name: DeletePostWikiContext :execrows
 DELETE FROM post_wiki_context
 WHERE post_id = ? AND attacher_pubkey = ? AND attached_at <= ?
@@ -305,6 +323,19 @@ func (q *Queries) HotCommentedPosts(ctx context.Context, arg HotCommentedPostsPa
 		return nil, err
 	}
 	return items, nil
+}
+
+const isLabelRetracted = `-- name: IsLabelRetracted :one
+SELECT COUNT(*) AS retracted
+FROM retracted_labels
+WHERE event_id = ?
+`
+
+func (q *Queries) IsLabelRetracted(ctx context.Context, eventID string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, isLabelRetracted, eventID)
+	var retracted int64
+	err := row.Scan(&retracted)
+	return retracted, err
 }
 
 const listCheckVotesForPost = `-- name: ListCheckVotesForPost :many
@@ -560,7 +591,7 @@ func (q *Queries) ListLabelSuppressionsForPost(ctx context.Context, postID strin
 
 const listLabelsByPostAuthor = `-- name: ListLabelsByPostAuthor :many
 
-SELECT pl.post_id, pl.labeler_pubkey, pl.namespace, pl.value, pl.reason, pl.created_at
+SELECT pl.post_id, pl.labeler_pubkey, pl.namespace, pl.value, pl.reason, pl.created_at, pl.event_id
 FROM post_labels pl
 JOIN notes n ON n.id = pl.post_id
 WHERE n.author_pubkey = ?
@@ -576,7 +607,7 @@ ORDER BY pl.created_at ASC
 // Feed-page batch (transparency ticket 02). Executed raw in notes.go:
 // sqlc cannot resolve a bind parameter inside json_each(). One query
 // returns every post label needed to assemble all cards on the page:
-// SELECT post_id, labeler_pubkey, namespace, value, reason, created_at
+// SELECT post_id, labeler_pubkey, namespace, value, reason, created_at, event_id
 // FROM post_labels
 // WHERE post_id IN (SELECT value FROM json_each(?))
 // ORDER BY created_at ASC, post_id ASC, labeler_pubkey ASC;
@@ -596,6 +627,7 @@ func (q *Queries) ListLabelsByPostAuthor(ctx context.Context, authorPubkey strin
 			&i.Value,
 			&i.Reason,
 			&i.CreatedAt,
+			&i.EventID,
 		); err != nil {
 			return nil, err
 		}
@@ -890,7 +922,7 @@ func (q *Queries) ListNotesByTag(ctx context.Context, arg ListNotesByTagParams) 
 }
 
 const listPostLabels = `-- name: ListPostLabels :many
-SELECT post_id, labeler_pubkey, namespace, value, reason, created_at
+SELECT post_id, labeler_pubkey, namespace, value, reason, created_at, event_id
 FROM post_labels
 WHERE post_id = ?
 ORDER BY created_at ASC
@@ -916,6 +948,7 @@ func (q *Queries) ListPostLabels(ctx context.Context, postID string) ([]PostLabe
 			&i.Value,
 			&i.Reason,
 			&i.CreatedAt,
+			&i.EventID,
 		); err != nil {
 			return nil, err
 		}
@@ -1172,6 +1205,27 @@ func (q *Queries) SavePostWikiContext(ctx context.Context, arg SavePostWikiConte
 	return err
 }
 
+const saveRetractedLabel = `-- name: SaveRetractedLabel :exec
+INSERT INTO retracted_labels (event_id, labeler_pubkey, retracted_at)
+VALUES (?, ?, ?)
+ON CONFLICT(event_id) DO NOTHING
+`
+
+type SaveRetractedLabelParams struct {
+	EventID       string
+	LabelerPubkey string
+	RetractedAt   int64
+}
+
+// The retraction registry (moderation-ux ticket 13): a kind:5 deletion
+// naming one held label event marks the row retracted and the row is
+// deleted; the registry outlives it so a re-delivered original cannot
+// resurrect, and a NEW label event re-asserts freely.
+func (q *Queries) SaveRetractedLabel(ctx context.Context, arg SaveRetractedLabelParams) error {
+	_, err := q.db.ExecContext(ctx, saveRetractedLabel, arg.EventID, arg.LabelerPubkey, arg.RetractedAt)
+	return err
+}
+
 const trimDiscoveryRing = `-- name: TrimDiscoveryRing :execrows
 DELETE FROM notes
 WHERE discovered = 1 AND id NOT IN (
@@ -1264,11 +1318,12 @@ func (q *Queries) UpsertFlagVote(ctx context.Context, arg UpsertFlagVoteParams) 
 }
 
 const upsertPostLabel = `-- name: UpsertPostLabel :exec
-INSERT INTO post_labels (post_id, labeler_pubkey, namespace, value, reason, created_at)
-VALUES (?, ?, ?, ?, ?, ?)
+INSERT INTO post_labels (post_id, labeler_pubkey, namespace, value, reason, created_at, event_id)
+VALUES (?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(post_id, labeler_pubkey, namespace, value) DO UPDATE SET
     reason = excluded.reason,
-    created_at = excluded.created_at
+    created_at = excluded.created_at,
+    event_id = excluded.event_id
 WHERE excluded.created_at > post_labels.created_at
 `
 
@@ -1279,6 +1334,7 @@ type UpsertPostLabelParams struct {
 	Value         string
 	Reason        string
 	CreatedAt     int64
+	EventID       string
 }
 
 // Latest label per (post, labeler, namespace, value): a labeler can
@@ -1294,6 +1350,7 @@ func (q *Queries) UpsertPostLabel(ctx context.Context, arg UpsertPostLabelParams
 		arg.Value,
 		arg.Reason,
 		arg.CreatedAt,
+		arg.EventID,
 	)
 	return err
 }

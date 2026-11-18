@@ -131,15 +131,16 @@ void main() {
     expect(find.text('the notification center'), findsNothing);
   });
 
-  testWidgets('diagnostics opens the supported node-status view without swarm', (
-    WidgetTester tester,
-  ) async {
-    final AppLocalizations l10n = await _pumpMenu(tester);
-    await tester.tap(find.text(l10n.menuNetworkDiagnostics));
-    await tester.pumpAndSettle();
-    expect(find.byType(NetworkDiagnosticsScreen), findsOneWidget);
-    expect(find.byType(MenuSheet), findsNothing);
-    expect(find.byType(NodeStatusView), findsOneWidget);
-    expect(find.byType(TabBar), findsNothing);
-  });
+  testWidgets(
+    'diagnostics opens the supported node-status view without swarm',
+    (WidgetTester tester) async {
+      final AppLocalizations l10n = await _pumpMenu(tester);
+      await tester.tap(find.text(l10n.menuNetworkDiagnostics));
+      await tester.pumpAndSettle();
+      expect(find.byType(NetworkDiagnosticsScreen), findsOneWidget);
+      expect(find.byType(MenuSheet), findsNothing);
+      expect(find.byType(NodeStatusView), findsOneWidget);
+      expect(find.byType(TabBar), findsNothing);
+    },
+  );
 }

@@ -37,8 +37,7 @@ void main() {
 
     await tester.tap(find.byIcon(Icons.translate));
     await tester.pumpAndSettle();
-    expect(find.text(l10n(tester).composerLanguageUnspecified),
-        findsOneWidget);
+    expect(find.text(l10n(tester).composerLanguageUnspecified), findsOneWidget);
 
     await tester.tap(find.byIcon(Icons.translate));
     await tester.pumpAndSettle();

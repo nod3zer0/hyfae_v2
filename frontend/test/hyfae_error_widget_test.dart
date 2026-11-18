@@ -19,10 +19,10 @@ void main() {
   /// author's text. Anything the surface records must drop below line one.
   /// The marker proves the drop happened.
   FormatException offendingException() => FormatException(
-        'Unexpected character (at offset 3)',
-        'PRIVATE SOURCE MARKER',
-        3,
-      );
+    'Unexpected character (at offset 3)',
+    'PRIVATE SOURCE MARKER',
+    3,
+  );
 
   testWidgets(
     'a thrown render error leaves a visible state and a recorded entry',
@@ -37,9 +37,7 @@ void main() {
 
       await pumpLocalizedApp(
         tester,
-        Builder(
-          builder: (BuildContext context) => throw offendingException(),
-        ),
+        Builder(builder: (BuildContext context) => throw offendingException()),
       );
       // Consume the reported throw so the test binding does not fail the
       // test for an unreported exception; the surface IS the handling.
@@ -49,10 +47,7 @@ void main() {
 
       // Visible state, in the app's own words - not a blank area.
       expect(find.text('This screen failed to draw'), findsOneWidget);
-      expect(
-        find.textContaining('Settings - Diagnostics'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('Settings - Diagnostics'), findsOneWidget);
 
       // And the artifact: one renderError entry whose text never reached
       // the exception's second line.
@@ -68,8 +63,9 @@ void main() {
     },
   );
 
-  testWidgets('hyfaeErrorWidget records the entry exactly once per build',
-      (WidgetTester tester) async {
+  testWidgets('hyfaeErrorWidget records the entry exactly once per build', (
+    WidgetTester tester,
+  ) async {
     // Calling the builder straight (the way main.dart's assignment makes
     // the framework call it) is the deterministic path: one call, one entry.
     final FlutterErrorDetails details = FlutterErrorDetails(
@@ -86,8 +82,9 @@ void main() {
     expect(store.exportText(), isNot(contains('PRIVATE SOURCE MARKER')));
   });
 
-  testWidgets('the copy button puts the JSON bundle on the clipboard',
-      (WidgetTester tester) async {
+  testWidgets('the copy button puts the JSON bundle on the clipboard', (
+    WidgetTester tester,
+  ) async {
     store.recordOpError(
       module: 'post',
       operation: 'sync',
@@ -121,16 +118,17 @@ void main() {
       (MethodCall c) => c.method == 'Clipboard.setData',
     );
     expect(copies.length, 1);
-    final String copied = (copies.single.arguments
-        as Map<Object?, Object?>)['text']! as String;
+    final String copied =
+        (copies.single.arguments as Map<Object?, Object?>)['text']! as String;
     expect(copied, contains('"app": "hyfae"'));
     expect(copied, contains('relay unreachable'));
     // The snackbar names the clipboard's destination.
     expect(find.textContaining('paste them into your report'), findsOneWidget);
   });
 
-  testWidgets('a box too small for sentences gets the mark, not an overflow',
-      (WidgetTester tester) async {
+  testWidgets('a box too small for sentences gets the mark, not an overflow', (
+    WidgetTester tester,
+  ) async {
     await pumpLocalizedApp(
       tester,
       Center(

@@ -34,12 +34,12 @@ void main() {
 
   final Map<String, Map<String, Object?>> engineResponses =
       <String, Map<String, Object?>>{
-    'moderation.getEffects': <String, Object?>{'enabled': true},
-    'identity.whoami': <String, Object?>{
-      'pubkey': '',
-      'nickname': 'tester',
-    },
-  };
+        'moderation.getEffects': <String, Object?>{'enabled': true},
+        'identity.whoami': <String, Object?>{
+          'pubkey': '',
+          'nickname': 'tester',
+        },
+      };
 
   Future<void> pumpSettings(
     WidgetTester tester, {
@@ -57,8 +57,7 @@ void main() {
           builder: (BuildContext context, WidgetRef ref, _) => MaterialApp(
             locale: ref.watch(effectiveLocaleProvider),
             supportedLocales: AppLocalizations.supportedLocales,
-            localizationsDelegates:
-                const <LocalizationsDelegate<dynamic>>[
+            localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
               AppLocalizations.delegate,
               ...GlobalMaterialLocalizations.delegates,
             ],

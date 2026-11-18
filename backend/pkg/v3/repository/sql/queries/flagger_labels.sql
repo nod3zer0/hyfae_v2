@@ -9,14 +9,14 @@
 -- newest first, grouped by labeler in Go (WoT is a local read-side
 -- computation, not a database aggregate).
 -- name: ListAllPostLabels :many
-SELECT post_id, labeler_pubkey, namespace, value, reason, created_at
+SELECT post_id, labeler_pubkey, namespace, value, reason, created_at, event_id
 FROM post_labels
 ORDER BY created_at DESC;
 
 -- One flagger's held post labels, newest first - the flagger detail
 -- view's post half. Backed by idx_post_labels_labeler.
 -- name: ListPostLabelsByLabeler :many
-SELECT post_id, labeler_pubkey, namespace, value, reason, created_at
+SELECT post_id, labeler_pubkey, namespace, value, reason, created_at, event_id
 FROM post_labels
 WHERE labeler_pubkey = ?
 ORDER BY created_at DESC;

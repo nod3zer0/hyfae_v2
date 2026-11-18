@@ -26,11 +26,11 @@ void main() {
     // logic around it.
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMessageHandler('flutter/assets', (message) async {
-      final ByteData reply = ByteData.view(
-        Uint8List.fromList(modelBytes).buffer,
-      );
-      return reply;
-    });
+          final ByteData reply = ByteData.view(
+            Uint8List.fromList(modelBytes).buffer,
+          );
+          return reply;
+        });
     addTearDown(() {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMessageHandler('flutter/assets', null);
@@ -38,16 +38,21 @@ void main() {
 
     await ensureModelArtifact(tmp.path);
 
-    final File landed =
-        File('${tmp.path}${Platform.pathSeparator}$kModelArtifactName');
-    expect(landed.existsSync(), isTrue,
-        reason: 'the artifact must land in the data dir');
+    final File landed = File(
+      '${tmp.path}${Platform.pathSeparator}$kModelArtifactName',
+    );
+    expect(
+      landed.existsSync(),
+      isTrue,
+      reason: 'the artifact must land in the data dir',
+    );
     expect(landed.readAsBytesSync(), modelBytes);
   });
 
   test('leaves an existing artifact untouched', () async {
-    final File landed =
-        File('${tmp.path}${Platform.pathSeparator}$kModelArtifactName');
+    final File landed = File(
+      '${tmp.path}${Platform.pathSeparator}$kModelArtifactName',
+    );
     landed.writeAsBytesSync([1, 2, 3]);
     // No mock handler: if the copy path ran, rootBundle.load would be
     // hit and (with no asset present) throw — swallowed, but the
@@ -72,9 +77,13 @@ void main() {
     });
 
     await ensureModelArtifact(tmp.path);
-    final File landed =
-        File('${tmp.path}${Platform.pathSeparator}$kModelArtifactName');
-    expect(landed.existsSync(), isFalse,
-        reason: 'no asset, no artifact: the feature stays off');
+    final File landed = File(
+      '${tmp.path}${Platform.pathSeparator}$kModelArtifactName',
+    );
+    expect(
+      landed.existsSync(),
+      isFalse,
+      reason: 'no asset, no artifact: the feature stays off',
+    );
   });
 }
