@@ -2124,7 +2124,48 @@ func (m *Moderation) FeedEffects(ctx context.Context, postID string) (hidden, bl
 	if err != nil {
 		return false, false, detached
 	}
-	return m.feedVerdicts(ctx, tallies, m.labelSuppressionsFor(ctx, postID))
+	return m.feedVerdicts(tallies, m.labelSuppressionsFor(ctx, postID), m.effectPrefs(ctx), m.cwUnblurred(ctx))
+}
+
+// FeedEffectsBatch is the per-page seam (moderation-ux ticket 16's M8):
+// one trust-graph rehydration and one exclusion load for the whole
+// page's worth of posts, with per-post verdicts that are IDENTICAL to
+// the per-note path's (the same tally, the same apply rule, the same
+// suppression and preference gates — feedVerdicts is the one core both
+// read). The viewer-level settings also ride the page: one prefs read
+// and one cw read per batch (ticket 02). Plain return types, the
+// sibling-seam pattern: post never imports moderation's package. Posts
+// whose tally fails read the zero verdict (render unfiltered), the
+// per-note path's own failure shape.
+func (m *Moderation) FeedEffectsBatch(ctx context.Context, postIDs []string) (map[string]bool, map[string]bool, map[string]map[string]bool) {
+	hidden := map[string]bool{}
+	blurred := map[string]bool{}
+	detached := map[string]map[string]bool{}
+	if !m.effectsEnabled(ctx) {
+		return hidden, blurred, detached
+	}
+	engine, err := wot.Rehydrate(ctx, m.wotStore)
+	if err != nil {
+		return hidden, blurred, detached
+	}
+	excl := m.loadFlaggerExclusions(ctx)
+	prefs := m.effectPrefs(ctx)
+	unblurred := m.cwUnblurred(ctx)
+	for _, postID := range postIDs {
+		if _, done := hidden[postID]; done {
+			continue
+		}
+		tallies, _, _, err := m.tallyLabelsWith(ctx, excl, engine, postID)
+		if err != nil {
+			hidden[postID] = false
+			continue
+		}
+		h, b, d := m.feedVerdicts(tallies, m.labelSuppressionsFor(ctx, postID), prefs, unblurred)
+		hidden[postID] = h
+		blurred[postID] = b
+		detached[postID] = d
+	}
+	return hidden, blurred, detached
 }
 
 // labelSuppressionsFor reads one post's standing suppressions as a keyed
@@ -2147,21 +2188,17 @@ func (m *Moderation) labelSuppressionsFor(ctx context.Context, postID string) ma
 
 // feedVerdicts computes one post's acting verdicts from its tallies —
 // the shared core of FeedEffects and FeedEffectsBatch, so the batched
-// feed pass (ticket 16's M8: one rehydrate + one exclusion load per
-// page) can never disagree with the per-note path about what applies.
+// feed pass can never disagree with the per-note path about what
+// applies. prefs and unblurred arrive pre-loaded: the batch loads them
+// once per page (ticket 02), the per-note path per post — the verdicts
+// are identical either way.
 func (m *Moderation) feedVerdicts(
-	ctx context.Context,
 	tallies map[[2]string]*tallyRow,
 	suppressed map[[2]string]bool,
+	prefs map[string]string,
+	unblurred map[string]bool,
 ) (hidden, blurred bool, detached map[string]bool) {
 	detached = map[string]bool{}
-	// The viewer's per-value preferences (ticket 14) and the cw blur
-	// selection (moderation.cw settings): read once per post. The
-	// preference, when present, overrides the value→effect default; the
-	// cw selection still gates cw-* blurs (the folded-in "none" side of
-	// the cw rows).
-	prefs := m.effectPrefs(ctx)
-	unblurred := m.cwUnblurred(ctx)
 	for key, row := range tallies {
 		if !appliesTally(row) {
 			continue
