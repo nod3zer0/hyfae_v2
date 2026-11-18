@@ -1194,18 +1194,19 @@ func TestModeration_ForeignVoteAccruesFlaggerNotVoter(t *testing.T) {
 	}
 }
 
-// TestModeration_DomainAxisIsolatesJudgment proves the per-domain
-// half of per-domain distrust: a verdict lands in the moderated
-// post's domain (its primary tag) and nowhere else — a second-round
-// endorsement in another domain leaves the first domain exactly where
-// the dissent left it.
+// TestModeration_DomainAxisIsolatesJudgment proves per-domain
+// distrust's scoping, ticket 10 edition: a verdict on a single-tag post
+// prices the flagger in that domain alone (a second-round endorsement
+// in another domain leaves the first exactly where the dissent left
+// it), while a MULTI-tag post now prices the flagger in every domain it
+// carries — the all-tag domain leg.
 func TestModeration_DomainAxisIsolatesJudgment(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	alice := newUser(t, net, true, true)
 	bob := newUser(t, net, true, true)
 
 	var golangPost post.CreateResponse
-	alice.handle(t, "post", "create", post.CreateRequest{Content: "generics", Tags: []string{"golang", "rust"}}, &golangPost)
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "generics", Tags: []string{"golang"}}, &golangPost)
 	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: golangPost.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
 	alice.handle(t, "moderation", "vote", moderation.VoteRequest{PostID: golangPost.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "spam", Agree: false}, nil)
 
@@ -1217,7 +1218,7 @@ func TestModeration_DomainAxisIsolatesJudgment(t *testing.T) {
 		t.Fatalf("golang domain axis after the dissent = %v, want P({w: 1}) = 1/3", got)
 	}
 	if _, ok := v["flag:tag/rust"][bob.pubkey()]; ok {
-		t.Fatal("a golang-domain (primary-tag) dissent must never touch the rust axis")
+		t.Fatal("a golang-domain dissent must never touch the rust axis")
 	}
 
 	// An endorsement in a rust-primary post accrues in rust alone:
@@ -1234,6 +1235,22 @@ func TestModeration_DomainAxisIsolatesJudgment(t *testing.T) {
 	if got := v["flag:tag/golang"][bob.pubkey()]; math.Abs(got-1.0/3.0) > 1e-9 {
 		t.Fatalf("the rust endorsement leaked into the golang domain (still P = 1/3): %v", got)
 	}
+
+	// Ticket 10: a MULTI-tag post prices the flagger in every domain it
+	// carries — the dissent lands on both axes at full unit, golang
+	// stacking onto its earlier {w: 1}.
+	var multi post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "both worlds", Tags: []string{"golang", "rust"}}, &multi)
+	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: multi.Note.ID, Namespace: "ugc", Value: "misinformation"}, nil)
+	alice.handle(t, "moderation", "vote", moderation.VoteRequest{PostID: multi.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "misinformation", Agree: false}, nil)
+
+	v = selfVector(t, alice)
+	if got := v["flag:tag/golang"][bob.pubkey()]; math.Abs(got-1.0/4.0) > 1e-9 {
+		t.Fatalf("multi-tag dissent on golang = %v, want P({w: 2}) = 1/4", got)
+	}
+	if got := v["flag:tag/rust"][bob.pubkey()]; math.Abs(got-0.5) > 1e-9 {
+		t.Fatalf("multi-tag dissent on rust = %v, want P({r: 1, w: 1}) = 1/2", got)
+	}
 }
 
 // TestModeration_DomainStandingRepricesTheSameFlagger is the ADR 0030
@@ -1242,9 +1259,9 @@ func TestModeration_DomainAxisIsolatesJudgment(t *testing.T) {
 // history with that flagger differs. Alice earned bob's flagging trust
 // overall (one agree on a third post, so neither tally below carries
 // her own label), then made her domain views explicit: sharp about
-// rust (0.9), discredited about golang (0.1). The opinion mix prices
-// bob's identical spam flags — the rust post prompts at 271/468 while
-// the golang post reads 247/468 and stays below the prompt floor — skill
+// rust (0.9), discredited about golang (0.1). The confidence-weighted
+// mix (ticket 10) prices bob's identical spam flags — the rust post
+// prompts while the golang post stays below the prompt floor — skill
 // and not reputation, made arithmetical.
 func TestModeration_DomainStandingRepricesTheSameFlagger(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
@@ -1268,13 +1285,15 @@ func TestModeration_DomainStandingRepricesTheSameFlagger(t *testing.T) {
 	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: golangPost.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
 	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: rustPost.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
 
-	// The own vote gives the general/value position {r:1}. Blending that
-	// equally with rust's {r:3.2} gives ⟨37/78,0,41/78⟩ and discounts
-	// the flag to {r:74/197}, P = 271/468. Golang's {w:3.2} instead
-	// mixes to ⟨1/6,4/13,41/78⟩, discounts to {r:26/221}, and reads
-	// P = 247/468 < the prompt floor. Standing alone still stays below
-	// the apply cut; corroboration, not belief in the flagger by itself,
-	// is what pushes a label to apply.
+	// The own vote gives the general/value position {r:1} (c = 1/3
+	// each). Ticket 10's confidence-weighted mixture lets rust's thick
+	// {r:3.2} (c = 8/13) dominate its share instead of a fixed 0.5
+	// blend: composed ⟨b, 0, u⟩ with b = (2/9 + 64/169)·39/50 and
+	// u = (4/9 + 40/169)·39/50, discounting the flag to r and the row
+	// to (r+1)/(r+2) — still a prompt, still below the apply cut.
+	// Golang's {w:3.2} mixes the disbelief in (d = (8/13)²·39/50) and
+	// the row stays under the prompt floor entirely. Corroboration, not
+	// belief in the flagger by itself, is what pushes a label to apply.
 	var gSummary, rSummary moderation.PostLabelsResponse
 	alice.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: golangPost.Note.ID}, &gSummary)
 	alice.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: rustPost.Note.ID}, &rSummary)
@@ -1285,8 +1304,11 @@ func TestModeration_DomainStandingRepricesTheSameFlagger(t *testing.T) {
 	if prompted == nil {
 		t.Fatalf("the rust-sharp flagger's same flag never prompted: %+v", rSummary)
 	}
-	if want := 271.0 / 468.0; math.Abs(prompted.Tally-want) > 1e-9 {
-		t.Fatalf("rust tally = %v, want the directionally discounted 271/468 (%v)", prompted.Tally, want)
+	cb := (2.0/9.0 + 64.0/169.0) * 39.0 / 50.0
+	cu := (4.0/9.0 + 40.0/169.0) * 39.0 / 50.0
+	cr := 2 * (cb / 3) / (cu + cb*2.0/3.0)
+	if want := (cr + 1) / (cr + 2); math.Abs(prompted.Tally-want) > 1e-9 {
+		t.Fatalf("rust tally = %v, want the confidence-discounted %v", prompted.Tally, want)
 	}
 }
 
@@ -1689,5 +1711,121 @@ func TestModeration_VoterCountedOnceAcrossFlaggers(t *testing.T) {
 	}
 	if twiceTally <= baseTally {
 		t.Fatalf("the deduped vote added no mass: twice %v <= base %v", twiceTally, baseTally)
+	}
+}
+
+// TestModeration_ThinAxisEvidenceStopsDraggingTheWeight pins ticket 10's
+// H2 fix: the axis legs weigh by their own confidence now, so thin
+// evidence no longer drags a strong flagger's weight the way the
+// retired fixed 0.7/0.5 blends did (the same thin legs under the old
+// blend read weight .2667 — one vote's worth of evidence cost a
+// .6154-strong flagger more than half his figure). The thin legs here
+// carry identical counts (one vote accrues the value and the domain
+// axis equally), so the mixture is weight-agnostic in shape; the
+// vote-less row on a quiet tag reads the general leg whole.
+func TestModeration_ThinAxisEvidenceStopsDraggingTheWeight(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net, true, true)
+	bob := newUser(t, net, true, true)
+	carol := newUser(t, net, true, true)
+	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: bob.pubkey(), Score: 0.9}, nil)
+	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: carol.pubkey(), Score: 0.9}, nil)
+
+	var voted, quiet post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "voted", Tags: []string{"golang"}}, &voted)
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "quiet", Tags: []string{"quiet"}}, &quiet)
+	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: voted.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: quiet.Note.ID, Namespace: "annotation", Value: "hype"}, nil)
+	carol.handle(t, "moderation", "vote", moderation.VoteRequest{PostID: voted.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "spam", Agree: true}, nil)
+
+	weightFor := func(summary moderation.PostLabelsResponse, value string) float64 {
+		t.Helper()
+		for _, bucket := range [][]moderation.TrustedLabel{summary.Trusted, summary.Untrusted} {
+			for _, label := range bucket {
+				if label.Value == value {
+					return label.Weight
+				}
+			}
+		}
+		t.Fatalf("no carrier row for %s in %+v / %+v", value, summary.Trusted, summary.Untrusted)
+		return 0
+	}
+
+	var quietSummary moderation.PostLabelsResponse
+	alice.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: quiet.Note.ID}, &quietSummary)
+	if findApplied(quietSummary, "hype") == nil {
+		t.Fatalf("the vote-less row never applied: %+v", quietSummary)
+	}
+	if want := 0.6153846153846154; math.Abs(weightFor(quietSummary, "hype")-want) > 1e-9 {
+		t.Fatalf("clean general weight = %v, want the overall figure %.4f whole", weightFor(quietSummary, "hype"), want)
+	}
+
+	var summary moderation.PostLabelsResponse
+	alice.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: voted.Note.ID}, &summary)
+	spamRow := findApplied(summary, "spam")
+	if spamRow == nil {
+		spamRow = findPrompted(summary, "spam")
+	}
+	if spamRow == nil {
+		t.Fatalf("the thin-axis row vanished entirely: %+v", summary)
+	}
+	// The mixture: general c = .6154, two thin legs c = .2051 each —
+	// b = (.6154² + 2·.2051²)/1.0256 = .4513. The old fixed blends read
+	// .2667 here: one vote's evidence more than halved a strongly
+	// trusted flagger. The row's tally also carries the agreeing vote's
+	// own row-side unit (ticket 09): the discounted flag plus that unit.
+	if want := 0.4512820512820513; math.Abs(weightFor(summary, "spam")-want) > 1e-9 {
+		t.Fatalf("thin-axis weight = %v, want the confidence-weighted %.4f (the old fixed blend read .2667)", weightFor(summary, "spam"), want)
+	}
+	if want := 0.6515987517525214; math.Abs(spamRow.Tally-want) > 1e-9 {
+		t.Fatalf("thin-axis tally = %v, want %.4f", spamRow.Tally, want)
+	}
+}
+
+// TestModeration_DomainLegsReadAllTagsAndOffTopic pins ticket 10's M6
+// half: the domain legs price the flagger in EVERY tag the post
+// carries, and an off-topic/<tag> value prices the flagged tag itself —
+// even on an untagged post. A flagger with no overall opinion whose
+// earned standing lives in one domain axis is repriced by that domain
+// instead of being silenced by the author's tag ordering.
+func TestModeration_DomainLegsReadAllTagsAndOffTopic(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net, true, true)
+	bob := newUser(t, net, true, true)
+
+	var multi post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "cross", Tags: []string{"golang", "rust"}}, &multi)
+	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "flag:tag/rust", Person: bob.pubkey(), Score: 0.9}, nil)
+	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: multi.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+	var summary moderation.PostLabelsResponse
+	alice.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: multi.Note.ID}, &summary)
+	applied := findApplied(summary, "spam")
+	if applied == nil {
+		t.Fatalf("the second tag's earned standing never priced the flag: %+v", summary)
+	}
+	if want := 0.6025641025641025; math.Abs(applied.Tally-want) > 1e-9 {
+		t.Fatalf("tally = %v, want the rust standing's lone-flag %.4f", applied.Tally, want)
+	}
+	// The weight itself is the rust axis's own figure: the general leg
+	// is absent and golang carries no opinion of bob.
+	for _, bucket := range [][]moderation.TrustedLabel{summary.Trusted, summary.Untrusted} {
+		for _, label := range bucket {
+			if label.Value == "spam" && math.Abs(label.Weight-0.6153846153846154) > 1e-9 {
+				t.Fatalf("the domain-only composition weight = %v, want the rust figure whole", label.Weight)
+			}
+		}
+	}
+
+	// The off-topic half: the value's OWN tag prices the flag even when
+	// it is not among the post's tags — an off-topic/rust flag on a
+	// golang-tagged post is judged in rust.
+	var misfiled post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "misfiled", Tags: []string{"golang"}}, &misfiled)
+	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "flag:tag/rust", Person: bob.pubkey(), Score: 0.9}, nil)
+	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: misfiled.Note.ID, Namespace: "annotation", Value: "off-topic/rust"}, nil)
+	summary = moderation.PostLabelsResponse{}
+	alice.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: misfiled.Note.ID}, &summary)
+	if findApplied(summary, "off-topic/rust") == nil {
+		t.Fatalf("the off-topic value's own tag never priced the flag: %+v", summary)
 	}
 }

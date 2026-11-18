@@ -74,10 +74,7 @@ func (m *Moderation) CommunityTagContributors(ctx context.Context, notes []netwo
 		if len(labels) == 0 {
 			continue
 		}
-		postTag := ""
-		if len(note.Tags) > 0 {
-			postTag = note.Tags[0]
-		}
+		postTags := note.Tags
 		author := note.Author.Node.Pubkey
 		tallies := map[string]*tallyRow{}
 		for _, label := range labels {
@@ -90,7 +87,7 @@ func (m *Moderation) CommunityTagContributors(ctx context.Context, notes []netwo
 				row = &tallyRow{applied: AppliedLabel{Namespace: NamespaceAnnotation, Value: communityTagPrefix + tag}}
 				tallies[tag] = row
 			}
-			contribution, _ := m.labelContribution(excl, engine, graph, label, author, postTag)
+			contribution, _ := m.labelContribution(excl, engine, graph, label, author, postTags)
 			row.evidence = row.evidence.Add(contribution)
 			row.applied.FlagCount++
 			if label.LabelerPubkey == author && author != "" {
@@ -109,7 +106,7 @@ func (m *Moderation) CommunityTagContributors(ctx context.Context, notes []netwo
 				if candidate != tag {
 					continue
 				}
-				_, weight := m.labelContribution(excl, engine, graph, label, author, postTag)
+				_, weight := m.labelContribution(excl, engine, graph, label, author, postTags)
 				if weight > strongestWeight {
 					strongest = label.LabelerPubkey
 					strongestWeight = weight

@@ -182,13 +182,11 @@ const (
 	// softer currency. The implicit branch (ticket 09) scores at
 	// implicitVoterAlignmentMass, half this again.
 	voterAlignmentMass = 0.5
-	// domainBlendWeight is how much the post-tag domain axis pulls the
-	// opinion mix when the tally blends a flagger's general position
-	// with their topical one — whole opinions now, softer than the
-	// value axis's 0.7 on purpose: a post's primary tag is one coarse
-	// signal about which domain a flag exercised judgment in, so it
-	// discounts the general figure rather than overwriting it.
-	domainBlendWeight = 0.5
+	// domainBlendWeight retired with ticket 10: the domain and value
+	// legs now weigh by their own confidence (c = 1−u) in
+	// composedFlaggingOpinion's normalized mixture — a fixed 0.5 blend
+	// let one thin axis vote swing a strong flagger's weight as much as
+	// thirty thick ones (the measured H2 defect).
 )
 
 // The flagging-trust axes, persisted in the WoT self vector under
@@ -952,9 +950,10 @@ func (m *Moderation) tallyLabelsWith(ctx context.Context, excl flaggerExclusions
 		return nil, nil, nil, err
 	}
 	graph := m.followGraph(ctx)
-	// The moderated post's topical domain, resolved once per read:
-	// labelWeight's domain leg prices the flagger's judgment in it.
-	postTag := m.postPrimaryTag(ctx, postID)
+	// The moderated post's topical domains, resolved once per read:
+	// the domain legs price the flagger's judgment in all of them
+	// (ticket 10).
+	postTags := m.postTags(ctx, postID)
 
 	trusted, untrusted := []TrustedLabel{}, []TrustedLabel{}
 	// One tally row per (namespace, value), keyed by the pair the wire
@@ -972,7 +971,7 @@ func (m *Moderation) tallyLabelsWith(ctx context.Context, excl flaggerExclusions
 		// trusted badge. The viewer's own labels are exempt by
 		// construction: the op refuses self-exclusion, so a self row
 		// can never match the gate.
-		excluded := excl.excluded(l.LabelerPubkey, postTag)
+		excluded := excludedForAny(excl, l.LabelerPubkey, postTags)
 		// This node's own labels are trusted outright: the WoT engine
 		// tracks trust in others, never a self-edge, and the viewer's own
 		// flags are by definition inputs to their own filtering.
@@ -984,7 +983,7 @@ func (m *Moderation) tallyLabelsWith(ctx context.Context, excl flaggerExclusions
 		}
 		contrib, weight := wot.Evidence{}, 0.0
 		if !excluded {
-			contrib, weight = m.labelContribution(excl, engine, graph, l, author, postTag)
+			contrib, weight = m.labelContribution(excl, engine, graph, l, author, postTags)
 		}
 		tl := TrustedLabel{PostLabel: l, FlaggerTrust: score, Weight: weight}
 		if !excluded && (l.LabelerPubkey == m.self || carriesBelief(engine, l.LabelerPubkey)) {
@@ -1039,8 +1038,8 @@ func (m *Moderation) tallyLabelsWith(ctx context.Context, excl flaggerExclusions
 			row = &tallyRow{applied: AppliedLabel{Namespace: key[0], Value: key[1]}}
 			tallies[key] = row
 		}
-		row.evidence = row.evidence.Add(m.voteRowEvidence(excl, engine, graph, v, postTag))
-		if !v.Agree && !excl.excluded(v.VoterPubkey, postTag) {
+		row.evidence = row.evidence.Add(m.voteRowEvidence(excl, engine, graph, v, postTags))
+		if !v.Agree && !excludedForAny(excl, v.VoterPubkey, postTags) {
 			if disagrees[key] == nil {
 				disagrees[key] = map[string]bool{}
 			}
@@ -1054,54 +1053,110 @@ func (m *Moderation) tallyLabelsWith(ctx context.Context, excl flaggerExclusions
 	return tallies, trusted, untrusted, nil
 }
 
-// postPrimaryTag resolves the moderated post's topical domain: its
-// first hashtag, the same tag the feed's tag filters key on. Empty for
-// anything the note store cannot resolve (a wiki-revision label target,
-// a pruned post, an untagged note) — the domain leg goes quiet there
-// rather than guessing a domain.
-func (m *Moderation) postPrimaryTag(ctx context.Context, postID string) string {
+// postTags resolves the moderated post's topical domains: every hashtag
+// it carries (ticket 10's all-tag domain leg, not just the first
+// hashtag the author happened to list). Empty for anything the note
+// store cannot resolve (a wiki-revision label target, a pruned post, an
+// untagged note) — the domain legs go quiet there rather than guessing
+// domains.
+func (m *Moderation) postTags(ctx context.Context, postID string) []string {
 	if m.notes == nil {
-		return ""
+		return nil
 	}
 	n, err := m.notes.Get(ctx, postID)
-	if err != nil || len(n.Tags) == 0 {
-		return ""
+	if err != nil {
+		return nil
 	}
-	return n.Tags[0]
+	return n.Tags
 }
 
 // composedFlaggingOpinion is one person's composed trust opinion for
-// flagging judgment on one (value, postTag): the more assertive of
-// overall trust and the accrued flag axis (the old max — an accrued
-// standing overrides a weak general read, never stacks with it), shrunk
-// toward the value-specific axis at 0.7 when it exists, blended with the
-// topical-domain axis at domainBlendWeight when the post carries one.
+// flagging judgment on one (value, domain tags) — ticket 10's
+// confidence-weighted mixture over the legs that exist:
+//
+//   - the general leg: the more assertive of overall trust and the
+//     accrued flag axis (an accrued standing overrides a weak general
+//     read, never stacks with it);
+//   - the value leg: their flag:<value> axis, when it exists;
+//   - the domain legs: their flag:tag/<tag> axes for the moderated
+//     post's tags — ALL of them now, not just the first hashtag — or,
+//     for an off-topic/<tag> value, the flagged tag itself, which is
+//     the domain the flag's own value names.
+//
+// Each present leg is weighted by its confidence c = 1−u and the
+// mixture is componentwise-normalized: a thin opinion moves the figure
+// as little as its evidence deserves, a thick specific position pulls
+// as its mass thickens. The old fixed 0.7 value shrink and 0.5 domain
+// blend let one thin axis vote swing a strong flagger's weight as much
+// as thirty thick ones — the measured H2 defect this replaces. Absent
+// legs stay whole; a single-leg composition is that leg unchanged,
+// which is what keeps the apply-cut anchors (a lone strongly-trusted
+// flag still lands on labelApplyP) and every ticket-09 pin alive.
 // Shared by labelContribution and voteRowEvidence so a vote is
 // discounted exactly like the flag it endorses — ticket 09's
 // vote ≡ flag rule at every trust level.
-func composedFlaggingOpinion(engine *wot.WoTEngine, who, value, postTag string) (b, d, u float64, found bool) {
-	b, d, u, found = fusedOpinion(engine, "", who)
-	if fb, fd, fu, fFound := fusedOpinion(engine, trustTag, who); fFound && (!found || fb+wot.BaseRate*fu > b+wot.BaseRate*u) {
-		b, d, u, found = fb, fd, fu, true
+func composedFlaggingOpinion(engine *wot.WoTEngine, who, value string, postTags []string) (b, d, u float64, found bool) {
+	type leg struct {
+		b, d, u, w float64
+	}
+	legs := []leg{}
+	ob, od, ou, oFound := fusedOpinion(engine, "", who)
+	gb, gd, gu, gFound := fusedOpinion(engine, trustTag, who)
+	if gFound && (!oFound || gb+wot.BaseRate*gu > ob+wot.BaseRate*ou) {
+		legs = append(legs, leg{gb, gd, gu, 1 - gu})
+	} else if oFound {
+		legs = append(legs, leg{ob, od, ou, 1 - ou})
 	}
 	if vb, vd, vu, vFound := fusedOpinion(engine, fmt.Sprintf(valueTrustFmt, value), who); vFound {
-		if found {
-			b, d, u = 0.3*b+0.7*vb, 0.3*d+0.7*vd, 0.3*u+0.7*vu
-		} else {
-			b, d, u, found = vb, vd, vu, true
+		legs = append(legs, leg{vb, vd, vu, 1 - vu})
+	}
+	domains := postTags
+	if tag, ok := OffTopicTag(value); ok {
+		domains = []string{tag}
+	}
+	for _, tag := range domains {
+		if tag == "" {
+			continue
+		}
+		if gb, gd, gu, gFound := fusedOpinion(engine, tagAxis(tag), who); gFound {
+			legs = append(legs, leg{gb, gd, gu, 1 - gu})
 		}
 	}
-	if postTag != "" {
-		if gb, gd, gu, gFound := fusedOpinion(engine, tagAxis(postTag), who); gFound {
-			if found {
-				w := domainBlendWeight
-				b, d, u = (1-w)*b+w*gb, (1-w)*d+w*gd, (1-w)*u+w*gu
-			} else {
-				b, d, u, found = gb, gd, gu, true
-			}
+	if len(legs) == 0 {
+		return 0, 0, 0, false
+	}
+	total := 0.0
+	for _, l := range legs {
+		total += l.w
+	}
+	if total <= 0 {
+		// Every leg fully uncertain (u = 1): the figure is honest
+		// uncertainty, not a number worth blending.
+		return 0, 0, 1, true
+	}
+	for _, l := range legs {
+		b += l.b * l.w / total
+		d += l.d * l.w / total
+		u += l.u * l.w / total
+	}
+	return b, d, u, true
+}
+
+// excludedForAny is the tag-scoped half of the exclusion gate over a
+// post's whole tag set: the everywhere scope shadows every tag, and a
+// tag scope gates the post when ANY of its domains is excluded
+// (ticket 10 widened the gate's input from the first hashtag to the
+// full set alongside the domain leg).
+func excludedForAny(excl flaggerExclusions, who string, postTags []string) bool {
+	if excl.excluded(who, "") {
+		return true
+	}
+	for _, tag := range postTags {
+		if excl.excluded(who, tag) {
+			return true
 		}
 	}
-	return b, d, u, found
+	return false
 }
 
 // labelContribution is one labeler's evidence toward one (post, value)
@@ -1135,14 +1190,14 @@ func composedFlaggingOpinion(engine *wot.WoTEngine, who, value, postTag string) 
 // are pre-gate by construction, and an excluded author's own-content
 // claim is gated with the rest (the switch mutes the person's
 // moderation voice, not just their third-party verdicts).
-func (m *Moderation) labelContribution(excl flaggerExclusions, engine *wot.WoTEngine, graph map[string]int, l repository.PostLabel, author, postTag string) (wot.Evidence, float64) {
-	if excl.excluded(l.LabelerPubkey, postTag) {
+func (m *Moderation) labelContribution(excl flaggerExclusions, engine *wot.WoTEngine, graph map[string]int, l repository.PostLabel, author string, postTags []string) (wot.Evidence, float64) {
+	if excludedForAny(excl, l.LabelerPubkey, postTags) {
 		return wot.Evidence{}, 0
 	}
 	if l.LabelerPubkey == m.self || (author != "" && l.LabelerPubkey == author) {
 		return wot.Evidence{R: flagEvidenceMass}, 1
 	}
-	bT, dT, uT, found := composedFlaggingOpinion(engine, l.LabelerPubkey, l.Value, postTag)
+	bT, dT, uT, found := composedFlaggingOpinion(engine, l.LabelerPubkey, l.Value, postTags)
 	if !found {
 		// Benefit of the doubt: an unscored flagger inside the follow
 		// graph contributes small pseudo-evidence, heavier the closer —
@@ -1168,8 +1223,8 @@ func (m *Moderation) labelContribution(excl flaggerExclusions, engine *wot.WoTEn
 // mediation. The returned mass lands in the row's evidence untouched;
 // direction is carried in the evidence itself (R for agree, W for
 // disagree).
-func (m *Moderation) voteRowEvidence(excl flaggerExclusions, engine *wot.WoTEngine, graph map[string]int, vote repository.FlagVote, postTag string) wot.Evidence {
-	if excl.excluded(vote.VoterPubkey, postTag) {
+func (m *Moderation) voteRowEvidence(excl flaggerExclusions, engine *wot.WoTEngine, graph map[string]int, vote repository.FlagVote, postTags []string) wot.Evidence {
+	if excludedForAny(excl, vote.VoterPubkey, postTags) {
 		return wot.Evidence{}
 	}
 	if vote.VoterPubkey == m.self {
@@ -1178,7 +1233,7 @@ func (m *Moderation) voteRowEvidence(excl flaggerExclusions, engine *wot.WoTEngi
 		}
 		return wot.Evidence{W: voteRowUnit}
 	}
-	bT, dT, uT, found := composedFlaggingOpinion(engine, vote.VoterPubkey, vote.Value, postTag)
+	bT, dT, uT, found := composedFlaggingOpinion(engine, vote.VoterPubkey, vote.Value, postTags)
 	if !found {
 		if dist, in := graph[vote.VoterPubkey]; in && dist > 0 {
 			// Benefit of the doubt, direction carried: an unscored
@@ -1472,17 +1527,19 @@ func (m *Moderation) applyVote(ctx context.Context, evt nostr.Event, delta wot.E
 	// their moderation voice, votes included. The vote itself is still
 	// persisted (a fact), and scoreVoterAlignment skips an excluded
 	// castVoter below; the row-side half of the gate lives in
-	// voteRowEvidence.
-	postTag := m.postPrimaryTag(ctx, postID)
-	if !m.loadFlaggerExclusions(ctx).excluded(evt.PubKey, postTag) {
+	// voteRowEvidence. The domain accrual prices the flagger's judgment
+	// in EVERY domain the post carries (ticket 10), matching the
+	// all-tag legs the read blends.
+	postTags := m.postTags(ctx, postID)
+	if !excludedForAny(m.loadFlaggerExclusions(ctx), evt.PubKey, postTags) {
 		if err := m.adjustFlagTrust(ctx, labeler, trustTag, delta); err != nil {
 			return err
 		}
 		if err := m.adjustFlagTrust(ctx, labeler, fmt.Sprintf(valueTrustFmt, value), delta); err != nil {
 			return err
 		}
-		if postTag != "" {
-			if err := m.adjustFlagTrust(ctx, labeler, tagAxis(postTag), delta); err != nil {
+		for _, tag := range postTags {
+			if err := m.adjustFlagTrust(ctx, labeler, tagAxis(tag), delta); err != nil {
 				return err
 			}
 		}
@@ -1510,7 +1567,7 @@ func (m *Moderation) applyVote(ctx context.Context, evt nostr.Event, delta wot.E
 	if err := m.notes.SaveFlagVote(ctx, castVote); err != nil {
 		return fmt.Errorf("moderation: save flag vote: %w", err)
 	}
-	if err := m.scoreVoterAlignment(ctx, postID, labeler, namespace, value, postTag, evt.PubKey); err != nil {
+	if err := m.scoreVoterAlignment(ctx, postID, labeler, namespace, value, postTags, evt.PubKey); err != nil {
 		return err
 	}
 
@@ -1561,7 +1618,7 @@ func (m *Moderation) applyVote(ctx context.Context, evt nostr.Event, delta wot.E
 // comparison, an accepted echo-reinforcement tradeoff recorded in
 // moderation-ux ticket 09 and covered by the network-resilience
 // echo-chamber scenarios. A thin or near-tied reference scores nothing.
-func (m *Moderation) scoreVoterAlignment(ctx context.Context, postID, labeler, namespace, value, postTag, castVoter string) error {
+func (m *Moderation) scoreVoterAlignment(ctx context.Context, postID, labeler, namespace, value string, postTags []string, castVoter string) error {
 	votes, err := m.notes.ListFlagVotes(ctx, postID, labeler, namespace, value)
 	if err != nil {
 		return fmt.Errorf("moderation: list flag votes: %w", err)
@@ -1582,7 +1639,7 @@ func (m *Moderation) scoreVoterAlignment(ctx context.Context, postID, labeler, n
 			if v.VoterPubkey == m.self || v.VoterPubkey == "" {
 				continue
 			}
-			if err := m.applyVoterAlignment(ctx, v.VoterPubkey, value, postTag, v.Agree == selfAgree, voterAlignmentMass); err != nil {
+			if err := m.applyVoterAlignment(ctx, v.VoterPubkey, value, postTags, v.Agree == selfAgree, voterAlignmentMass); err != nil {
 				return err
 			}
 		}
@@ -1593,11 +1650,11 @@ func (m *Moderation) scoreVoterAlignment(ctx context.Context, postID, labeler, n
 			if v.VoterPubkey != castVoter {
 				continue
 			}
-			return m.applyVoterAlignment(ctx, v.VoterPubkey, value, postTag, v.Agree == selfAgree, voterAlignmentMass)
+			return m.applyVoterAlignment(ctx, v.VoterPubkey, value, postTags, v.Agree == selfAgree, voterAlignmentMass)
 		}
 		return nil // castVoter's row vanished (shouldn't happen — just saved it)
 	}
-	return m.scoreImplicitAlignment(ctx, votes, value, postTag, castVoter)
+	return m.scoreImplicitAlignment(ctx, votes, value, postTags, castVoter)
 }
 
 // scoreImplicitAlignment scores one arriving voter against the implicit
@@ -1608,7 +1665,7 @@ func (m *Moderation) scoreVoterAlignment(ctx context.Context, postID, labeler, n
 // its own echo) or near-tied (no direction to compare against). Excluded
 // voters contribute nothing in either role: the exclusion gate stops
 // their moderation voice, votes included (ticket 09).
-func (m *Moderation) scoreImplicitAlignment(ctx context.Context, votes []repository.FlagVote, value, postTag, castVoter string) error {
+func (m *Moderation) scoreImplicitAlignment(ctx context.Context, votes []repository.FlagVote, value string, postTags []string, castVoter string) error {
 	engine, err := wot.Rehydrate(ctx, m.wotStore)
 	if err != nil {
 		return fmt.Errorf("moderation: rehydrate trust graph: %w", err)
@@ -1620,7 +1677,7 @@ func (m *Moderation) scoreImplicitAlignment(ctx context.Context, votes []reposit
 		if v.VoterPubkey == "" || v.VoterPubkey == castVoter {
 			continue
 		}
-		reference = reference.Add(m.voteRowEvidence(excl, engine, graph, v, postTag))
+		reference = reference.Add(m.voteRowEvidence(excl, engine, graph, v, postTags))
 	}
 	mass := reference.R + reference.W
 	if mass < voteRowUnit || math.Abs(reference.R-reference.W) < 0.25*mass {
@@ -1637,21 +1694,22 @@ func (m *Moderation) scoreImplicitAlignment(ctx context.Context, votes []reposit
 	if castVerdict == nil {
 		return nil // castVoter's row vanished (shouldn't happen — just saved it)
 	}
-	if excl.excluded(castVoter, postTag) {
+	if excludedForAny(excl, castVoter, postTags) {
 		return nil // the gate stops their moderation voice entirely
 	}
-	return m.applyVoterAlignment(ctx, castVoter, value, postTag, castVerdict.Agree == implicitAgree, implicitVoterAlignmentMass)
+	return m.applyVoterAlignment(ctx, castVoter, value, postTags, castVerdict.Agree == implicitAgree, implicitVoterAlignmentMass)
 }
 
 // applyVoterAlignment writes one matched/mismatched comparison's evidence
-// onto the voter's existing flag-family axes — the same three legs
+// onto the voter's existing flag-family axes — the same legs
 // adjustFlagTrust's callers already use (overall, value, and the post's
-// topical domain), so a voter's judgment skill is judged the same
-// per-domain way a flagger's trustworthiness already is. mass is the
-// comparison's testimony: voterAlignmentMass for an explicit comparison
-// against this node's own vote, implicitVoterAlignmentMass for the
-// trust-derived implicit one (ticket 09).
-func (m *Moderation) applyVoterAlignment(ctx context.Context, voter, value, postTag string, matched bool, mass float64) error {
+// topical domains, one axis per carried tag since ticket 10), so a
+// voter's judgment skill is judged the same per-domain way a flagger's
+// trustworthiness already is. mass is the comparison's testimony:
+// voterAlignmentMass for an explicit comparison against this node's own
+// vote, implicitVoterAlignmentMass for the trust-derived implicit one
+// (ticket 09).
+func (m *Moderation) applyVoterAlignment(ctx context.Context, voter, value string, postTags []string, matched bool, mass float64) error {
 	ev := wot.Evidence{W: mass}
 	if matched {
 		ev = wot.Evidence{R: mass}
@@ -1662,8 +1720,8 @@ func (m *Moderation) applyVoterAlignment(ctx context.Context, voter, value, post
 	if err := m.adjustFlagTrust(ctx, voter, fmt.Sprintf(valueTrustFmt, value), ev); err != nil {
 		return err
 	}
-	if postTag != "" {
-		if err := m.adjustFlagTrust(ctx, voter, tagAxis(postTag), ev); err != nil {
+	for _, tag := range postTags {
+		if err := m.adjustFlagTrust(ctx, voter, tagAxis(tag), ev); err != nil {
 			return err
 		}
 	}

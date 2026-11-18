@@ -1,7 +1,17 @@
 # 10: Confidence-weighted blends + all-tag domain leg (H2 + M6)
 
 Type: task
-Status: open
+
+Status: implemented (backend: `composedFlaggingOpinion` rewritten as the
+normalized confidence mixture c = 1−u over general/value/domain legs —
+fixed 0.7 shrink and `domainBlendWeight` retired; domain legs read ALL the
+post's tags via `postTags` (`postPrimaryTag` deleted), off-topic/<tag>
+values price the flagged tag itself; exclusion gate widened to
+`excludedForAny` over the tag set; vote domain accrual and voter alignment
+write one axis per carried tag; tests: thin-axis immunity pin, all-tag +
+off-topic pricing pin, `DomainAxisIsolatesJudgment` redesigned for
+single-tag isolation + multi-tag stacking, `DomainStandingRepricesTheSameFlagger`
+re-pinned with the derived mixture arithmetic; suite green)
 Design: grilling 2026-11-18 rounds 1–2, spec § Moderation hardening.
 Audit: [.scratch/audits/2026-11-18-moderation.md](../../audits/2026-11-18-moderation.md) H2, M6.
 

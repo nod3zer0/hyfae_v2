@@ -21,16 +21,16 @@ func TestVoteRowEvidenceEqualsLabelContribution(t *testing.T) {
 	graph := map[string]int{"carol": 1, "dave": 2}
 
 	label := repository.PostLabel{PostID: "p", LabelerPubkey: "carol", Namespace: NamespaceUGC, Value: "spam"}
-	flagEv, _ := m.labelContribution(excl, engine, graph, label, "", "")
+	flagEv, _ := m.labelContribution(excl, engine, graph, label, "", nil)
 	vote := repository.FlagVote{PostID: "p", LabelerPubkey: "bob", Namespace: NamespaceUGC, Value: "spam", VoterPubkey: "carol", Agree: true}
-	agreeEv := m.voteRowEvidence(excl, engine, graph, vote, "")
+	agreeEv := m.voteRowEvidence(excl, engine, graph, vote, nil)
 	if flagEv != agreeEv {
 		t.Fatalf("agree vote evidence %+v != flag evidence %+v — vote must equal flag at the same trust", agreeEv, flagEv)
 	}
 
 	disagreeVote := vote
 	disagreeVote.Agree = false
-	disagreeEv := m.voteRowEvidence(excl, engine, graph, disagreeVote, "")
+	disagreeEv := m.voteRowEvidence(excl, engine, graph, disagreeVote, nil)
 	if disagreeEv.R != 0 || disagreeEv.W != flagEv.R {
 		t.Fatalf("disagree vote evidence %+v, want the flag's mass carried as W (%+v)", disagreeEv, flagEv)
 	}
@@ -38,10 +38,10 @@ func TestVoteRowEvidenceEqualsLabelContribution(t *testing.T) {
 	// A stranger outside the graph: both paths land exactly nothing.
 	strangerLabel := label
 	strangerLabel.LabelerPubkey = "stranger"
-	strangerFlag, _ := m.labelContribution(excl, engine, graph, strangerLabel, "", "")
+	strangerFlag, _ := m.labelContribution(excl, engine, graph, strangerLabel, "", nil)
 	strangerVote := vote
 	strangerVote.VoterPubkey = "stranger"
-	if got := m.voteRowEvidence(excl, engine, graph, strangerVote, ""); got != (wot.Evidence{}) || strangerFlag != (wot.Evidence{}) {
+	if got := m.voteRowEvidence(excl, engine, graph, strangerVote, nil); got != (wot.Evidence{}) || strangerFlag != (wot.Evidence{}) {
 		t.Fatalf("out-of-graph testimony must weigh zero on both paths: flag %+v vote %+v", strangerFlag, got)
 	}
 }
