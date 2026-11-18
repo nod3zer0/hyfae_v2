@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../shared/engine_provider.dart';
 import '../../shared/engine/engine_helper.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
+import '../../src/core/modules/active_modules_provider.dart';
 import '../wiki/wiki_providers.dart';
 
 /// Wiki-article teasers interleaved into the home feed (ui-rework ticket
@@ -36,19 +37,23 @@ class WikiTeaserState {
 
 final wikiTeaserProvider =
     NotifierProvider<WikiTeaserController, WikiTeaserState>(
-  WikiTeaserController.new,
-);
+      WikiTeaserController.new,
+    );
 
 class WikiTeaserController extends Notifier<WikiTeaserState> {
   @override
   WikiTeaserState build() {
+    // The backend retired wiki/community by default; a disabled module must
+    // not receive a guaranteed unknown-module query on every feed build.
+    if (!ref.watch(moduleVisibilityProvider).factChecksAvailable) {
+      return const WikiTeaserState();
+    }
     unawaited(refresh());
     return const WikiTeaserState(loading: true);
   }
 
   Future<void> refresh() async {
-    final Future<Map<String, Object?>> pending =
-        EngineHelper.sendQuery(
+    final Future<Map<String, Object?>> pending = EngineHelper.sendQuery(
       engine: ref.read(engineProvider),
       module: BackendEndpoints.wikiModule,
       operation: BackendEndpoints.wikiTrending,
@@ -60,13 +65,19 @@ class WikiTeaserController extends Notifier<WikiTeaserState> {
       final Map<String, Object?> payload = await pending;
       final Object? items = payload['articles'];
       final List<WikiArticleSummary> parsed = items is List
-          ? items.whereType<Map>().map((Map item) {
-              return WikiArticleSummary.fromWire(
-                  item.cast<String, Object?>());
-            }).toList(growable: false)
+          ? items
+                .whereType<Map>()
+                .map((Map item) {
+                  return WikiArticleSummary.fromWire(
+                    item.cast<String, Object?>(),
+                  );
+                })
+                .toList(growable: false)
           : const <WikiArticleSummary>[];
       state = state.copyWith(
-          articles: _newestPerArticle(parsed), loading: false);
+        articles: _newestPerArticle(parsed),
+        loading: false,
+      );
     } on Exception {
       // Teasers are a secondary rail: a failure leaves the feed intact
       // rather than erroring the whole home screen.
@@ -77,10 +88,8 @@ class WikiTeaserController extends Notifier<WikiTeaserState> {
 
 /// wiki.trending returns whole revisions newest-first; several revisions
 /// of one article can appear — keep each article's newest (first seen).
-List<WikiArticleSummary> _newestPerArticle(
-    List<WikiArticleSummary> articles) {
-  final Map<String, WikiArticleSummary> newest =
-      <String, WikiArticleSummary>{};
+List<WikiArticleSummary> _newestPerArticle(List<WikiArticleSummary> articles) {
+  final Map<String, WikiArticleSummary> newest = <String, WikiArticleSummary>{};
   for (final WikiArticleSummary a in articles) {
     newest.putIfAbsent('${a.authorPubkey}/${a.dTag}', () => a);
   }
