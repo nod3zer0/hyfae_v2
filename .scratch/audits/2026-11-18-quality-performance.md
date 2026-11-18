@@ -62,6 +62,8 @@ delivery; commits after it are audit-driven.
   catch-up through the batched worker path.
 - **Uncoordinated boot fan-out**: gate early component starts on a shared
   network-readiness signal or shared dial budget.
+- Landed (small): avatars decode at display resolution instead of full source
+  resolution for network, memory, and file images.
 
 ## Low
 

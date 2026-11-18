@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/l10n/generated/app_localizations.dart';
 import 'package:frontend/modules/twitter/widgets/content_warning_picker.dart';
 import 'package:frontend/modules/twitter/widgets/moderation_sheet.dart';
-import 'package:frontend/shared/providers/cw_categories_provider.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 
 import 'localized_app_harness.dart';

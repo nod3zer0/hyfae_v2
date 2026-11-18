@@ -1,11 +1,8 @@
 // Empty tag asks (feed-integrity ticket 02): a cold tag surface names
 // the relay plan, publishes the want only after consent, reports a
 // failed ask, and re-reads the slice when the ask's arrival lands.
-import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/modules/twitter/twitter_feed_screen.dart';
-import 'package:frontend/shared/providers/backfill_status_provider.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
