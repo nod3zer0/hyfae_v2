@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"math"
+	"strconv"
 	"testing"
 	"time"
 
@@ -2000,5 +2001,91 @@ func TestModeration_UnflagRetractsOwnLabel(t *testing.T) {
 	alice.handle(t, "moderation", "unflag", moderation.UnflagRequest{PostID: created.Note.ID, Namespace: "ugc", Value: "cw-food"}, &unflag)
 	if unflag.Published || unflag.Removed {
 		t.Fatalf("unflag of nothing = %+v, want the no-op", unflag)
+	}
+}
+
+// TestModeration_CoFlagRingDiscountsButLoneFlaggerDoesNot pins ticket
+// 15's independence discount: a pair that always flags together counts
+// as less than the sum of its voices (five shared same-value flags put
+// the pair's weight at 2/7), while a thin history (under the floor)
+// counts in full and a LONE trusted flagger applies exactly as fast as
+// before — the owner's fast-response ruling, pinned as a regression.
+func TestModeration_CoFlagRingDiscountsButLoneFlaggerDoesNot(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net, true, true)
+	carol := newUser(t, net, true, true)
+	dave := newUser(t, net, true, true)
+	erin := newUser(t, net, true, true)
+	frank := newUser(t, net, true, true)
+	for _, voter := range []*user{carol, dave, erin, frank} {
+		alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: voter.pubkey(), Score: 0.9}, nil)
+	}
+
+	// The ring history: five posts carol and dave both flagged with the
+	// same value — an echo pair, weight 2/7.
+	// Distinct content: same-second posts with identical content share
+	// an event id and would collapse into one post.
+	for i := 0; i < 5; i++ {
+		var history post.CreateResponse
+		alice.handle(t, "post", "create", post.CreateRequest{
+			Content: "history " + time.Now().Format("150405.000000000") + "-" + strconv.Itoa(i),
+			Tags:    []string{"golang"},
+		}, &history)
+		carol.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: history.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+		dave.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: history.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+	}
+
+	// Post A: the echoed pair plus an independent third voice.
+	var ringed post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "ringed", Tags: []string{"golang"}}, &ringed)
+	carol.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: ringed.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+	dave.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: ringed.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+	erin.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: ringed.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+
+	// Post B: three mutually independent trusted voices.
+	var independent post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "independent", Tags: []string{"golang"}}, &independent)
+	dave.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: independent.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+	erin.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: independent.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+	frank.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: independent.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+
+	// Post C: the lone trusted flagger — the fast-response regression.
+	var lone post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "lone", Tags: []string{"golang"}}, &lone)
+	carol.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: lone.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+
+	read := func(postID string) *moderation.AppliedLabel {
+		t.Helper()
+		var summary moderation.PostLabelsResponse
+		alice.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: postID}, &summary)
+		row := findApplied(summary, "spam")
+		if row == nil {
+			t.Fatalf("trusted flags never applied on %s: %+v", postID, summary)
+		}
+		return row
+	}
+	ringedRow, independentRow, loneRow := read(ringed.Note.ID), read(independent.Note.ID), read(lone.Note.ID)
+
+	// The echoed pair's second voice weighs 1/4 at read time: the pair
+	// shares SIX posts (the five history posts plus this one), all with
+	// the same value — the smoothed conflict rate (0+1)/(6+2) = 1/8 puts
+	// the always-agreeing pair at weight 1 − |2/8 − 1| = 1/4, the
+	// anti-echo intent. The row reads below the independent three.
+	c := 0.5161290322580645
+	echoWeight := 1 - math.Abs(2*(1.0/8.0)-1)
+	if want := (2*c + c*echoWeight + 1) / (2*c + c*echoWeight + 2); math.Abs(ringedRow.Tally-want) > 1e-9 {
+		t.Fatalf("ringed tally = %v, want the discounted %.6f", ringedRow.Tally, want)
+	}
+	if want := (3*c + 1) / (3*c + 2); math.Abs(independentRow.Tally-want) > 1e-9 {
+		t.Fatalf("independent tally = %v, want the full three-voice %.6f", independentRow.Tally, want)
+	}
+	if ringedRow.Tally >= independentRow.Tally {
+		t.Fatalf("the echoed ring read as independent: %v >= %v", ringedRow.Tally, independentRow.Tally)
+	}
+
+	// The lone trusted flagger applies unchanged — the fast-response
+	// ruling the owner pinned.
+	if want := 0.6025641025641025; math.Abs(loneRow.Tally-want) > 1e-9 {
+		t.Fatalf("lone flagger tally = %v, want the unchanged %.4f", loneRow.Tally, want)
 	}
 }

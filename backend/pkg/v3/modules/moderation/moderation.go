@@ -69,6 +69,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"sort"
 	"strings"
 	"time"
 
@@ -996,12 +997,16 @@ func (m *Moderation) tallyLabelsWith(ctx context.Context, excl flaggerExclusions
 	// (ticket 10).
 	postTags := m.postTags(ctx, postID)
 
+	// One carrier record per label; the per-row fusion below orders and
+	// discounts them (ticket 15).
+	type labelCarrier struct {
+		label    repository.PostLabel
+		contrib  labelEvidence
+		believer bool
+		excluded bool
+	}
+	carrierRows := map[[2]string][]labelCarrier{}
 	trusted, untrusted := []TrustedLabel{}, []TrustedLabel{}
-	// One tally row per (namespace, value), keyed by the pair the wire
-	// reports. The per-row labelers keep their own TrustedLabel shape so
-	// the legacy split and the tally read from one pass.
-	tallies := map[[2]string]*tallyRow{}
-
 	for _, l := range rows {
 		// The gate (moderation-ux ticket 05): an excluded flagger's
 		// label contributes zero evidence and lands on the untrusted
@@ -1036,37 +1041,91 @@ func (m *Moderation) tallyLabelsWith(ctx context.Context, excl flaggerExclusions
 		} else {
 			untrusted = append(untrusted, tl)
 		}
-
-		key := [2]string{l.Namespace, l.Value}
-		row := tallies[key]
-		if row == nil {
-			row = &tallyRow{applied: AppliedLabel{Namespace: l.Namespace, Value: l.Value}}
-			tallies[key] = row
+		carrierRows[[2]string{l.Namespace, l.Value}] = append(carrierRows[[2]string{l.Namespace, l.Value}],
+			labelCarrier{label: l, contrib: contrib, believer: believer, excluded: excluded})
+	}
+	// The per-row carrier fusion (ticket 15): carriers in weight order,
+	// each later carrier attenuated by the SMALLEST independence weight
+	// against the carriers already counted — a ring that always flags
+	// together counts as less than the sum of its voices, while a lone
+	// carrier, a thin co-flag history (under the floor), and every row's
+	// first voice are untouched (the owner's fast-response ruling: one
+	// trusted flagger applies exactly as fast as before). Real testimony
+	// only: self/author claims and BoD pseudo-evidence skip the discount
+	// — self IS the viewer's own reading and BoD is the graph's
+	// cold-start floor, capped separately (ticket 11).
+	pairMemo := map[[2]string][2]int{}
+	pairIndependence := func(a, b string) float64 {
+		if a > b {
+			a, b = b, a
 		}
-		if believer {
-			row.scoredBeliever = true
+		pair := [2]string{a, b}
+		if stats, ok := pairMemo[pair]; ok {
+			return coFlagIndependenceWeight(stats[0], stats[1])
 		}
-		if contrib.bodMass > 0 {
-			// BoD parks outside the row's scored evidence until the
-			// finalize pass caps it (ticket 11).
-			if contrib.ev.R > 0 {
-				row.bodR += contrib.bodMass
+		coRated, conflicts, err := m.notes.CoFlagStats(ctx, a, b)
+		if err != nil {
+			return 1 // a stats failure never silences a voice
+		}
+		pairMemo[pair] = [2]int{coRated, conflicts}
+		return coFlagIndependenceWeight(coRated, conflicts)
+	}
+	// One tally row per (namespace, value), keyed by the pair the wire
+	// reports. The per-row labelers keep their own TrustedLabel shape so
+	// the legacy split and the tally read from one pass.
+	tallies := map[[2]string]*tallyRow{}
+	for key, carriers := range carrierRows {
+		row := &tallyRow{applied: AppliedLabel{Namespace: key[0], Value: key[1]}}
+		tallies[key] = row
+		sort.Slice(carriers, func(i, j int) bool {
+			if carriers[i].contrib.weight != carriers[j].contrib.weight {
+				return carriers[i].contrib.weight > carriers[j].contrib.weight
 			}
-			if contrib.ev.W > 0 {
-				row.bodW += contrib.bodMass
+			return carriers[i].label.LabelerPubkey < carriers[j].label.LabelerPubkey
+		})
+		counted := []string{}
+		for _, c := range carriers {
+			if c.contrib.bodMass == 0 && !c.excluded {
+				isSelfOrAuthor := c.label.LabelerPubkey == m.self || (author != "" && c.label.LabelerPubkey == author)
+				hasMass := c.contrib.ev.R > 0 || c.contrib.ev.W > 0
+				if !isSelfOrAuthor && hasMass {
+					for _, other := range counted {
+						if w := pairIndependence(c.label.LabelerPubkey, other); w < 1 {
+							// The attenuation scales the whole
+							// contribution; the display weight keeps
+							// the labeler's own price.
+							c.contrib.ev.R *= w
+							c.contrib.ev.W *= w
+						}
+					}
+					counted = append(counted, c.label.LabelerPubkey)
+				}
 			}
-		} else {
-			row.evidence = row.evidence.Add(contrib.ev)
-		}
-		row.applied.FlagCount++
-		// The author's own-content claim applies without trust — but it
-		// is still one of the author's moderation acts, so the gate
-		// switches it off with the rest of their influence (the
-		// evidence contribution above is already zeroed for them; this
-		// leg is what would otherwise have kept the label applying
-		// anyway).
-		if !excluded && l.LabelerPubkey == author && author != "" {
-			row.applied.SelfLabel = true
+			if c.believer {
+				row.scoredBeliever = true
+			}
+			if c.contrib.bodMass > 0 {
+				// BoD parks outside the row's scored evidence until the
+				// finalize pass caps it (ticket 11).
+				if c.contrib.ev.R > 0 {
+					row.bodR += c.contrib.bodMass
+				}
+				if c.contrib.ev.W > 0 {
+					row.bodW += c.contrib.bodMass
+				}
+			} else {
+				row.evidence = row.evidence.Add(c.contrib.ev)
+			}
+			row.applied.FlagCount++
+			// The author's own-content claim applies without trust — but it
+			// is still one of the author's moderation acts, so the gate
+			// switches it off with the rest of their influence (the
+			// evidence contribution above is already zeroed for them; this
+			// leg is what would otherwise have kept the label applying
+			// anyway).
+			if !c.excluded && c.label.LabelerPubkey == author && author != "" {
+				row.applied.SelfLabel = true
+			}
 		}
 	}
 	// The vote join (ticket 09): every vote on the post contributes its

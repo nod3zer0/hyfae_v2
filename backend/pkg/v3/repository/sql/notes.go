@@ -1019,6 +1019,32 @@ func (r *sqlNoteRepo) ListLabelSuppressionsForPost(ctx context.Context, postID s
 
 // SaveRetractedLabel records one kind:5 retraction by label event id;
 // ON CONFLICT DO NOTHING keeps the first retraction authoritative.
+// CoFlagStats is hand-written SQL, not sqlc: the generated query kept
+// losing its trailing parameter (the analyzer's last-parameter quirk,
+// hit twice while landing ticket 15 — the same reason the firehose
+// purge is hand-written). The statistic itself is the co-rating
+// heuristic's shape: posts both labelers flagged, and how many of
+// those carry conflicting values.
+func (r *sqlNoteRepo) CoFlagStats(ctx context.Context, labelerA, labelerB string) (int, int, error) {
+	const query = `SELECT
+    COUNT(*) AS co_rated,
+    CAST(COALESCE(SUM(CASE WHEN a.value != b.value THEN 1 ELSE 0 END), 0) AS INTEGER) AS conflicts
+FROM post_labels a
+JOIN post_labels b ON a.post_id = b.post_id AND b.labeler_pubkey = ?
+WHERE a.labeler_pubkey = ?`
+	var coRated, conflicts int
+	// Top-level repo only (pool non-nil), the firehose purge's rule: the
+	// tally reads run outside any WithTx scope, so a nil pool here is a
+	// programming error, not a case to silently skip.
+	if r.pool == nil {
+		return 0, 0, fmt.Errorf("co-flag stats require the top-level store")
+	}
+	if err := r.pool.QueryRowContext(ctx, query, labelerB, labelerA).Scan(&coRated, &conflicts); err != nil {
+		return 0, 0, err
+	}
+	return coRated, conflicts, nil
+}
+
 func (r *sqlNoteRepo) SaveRetractedLabel(ctx context.Context, eventID, labeler string, retractedAt int64) error {
 	return r.q.SaveRetractedLabel(ctx, db.SaveRetractedLabelParams{
 		EventID:       eventID,

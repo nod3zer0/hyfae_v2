@@ -502,6 +502,12 @@ type NoteRepository interface {
 	DeleteMediaLabelByEvent(ctx context.Context, eventID, labeler string) (int64, error)
 	DeletePersonLabelByEvent(ctx context.Context, eventID, labeler string) (int64, error)
 
+	// CoFlagStats returns one labeler pair's co-flagging history: the
+	// posts both flagged and the posts where their values conflicted —
+	// the independence discount's raw material (moderation-ux ticket
+	// 15).
+	CoFlagStats(ctx context.Context, labelerA, labelerB string) (coRated, conflicts int, err error)
+
 	// --- Person-flag votes (moderation-ux ticket 03) ---
 
 	// SavePersonFlagVote upserts one voter's current verdict on one original
