@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -1271,13 +1272,31 @@ func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds [
 		// different: relays can enforce those without hiding stranger
 		// authorship, so they must survive the module-kind union.
 		for _, filter := range network.FiltersWithTagConstraints(otherKinds, controlTags) {
-			filter.Since = marks.control().since(now)
+			// NIP-59 gift wraps deliberately backdate their outer
+			// created_at to obscure timing, so a since cutoff would
+			// drop messages that were signed and stored moments ago.
+			// A p-tagged gift-wrap REQ is already private to this
+			// identity; leave it without Since.
+			if slices.Contains(filter.Kinds, nostr.KindGiftWrap) {
+				filter.Since = time.Time{}
+			} else {
+				filter.Since = marks.control().since(now)
+			}
 			filter.GraphScoped = true
+			// A gift-wrap leg has no meaningful event-time cursor: the
+			// backdated created_at would drag the ordinary control
+			// watermark backward. Leave its mark nil (the discovery
+			// reader's contract) and let the store's idempotence absorb
+			// re-delivery.
+			wrapMarks := marks.control()
+			if slices.Contains(filter.Kinds, nostr.KindGiftWrap) {
+				wrapMarks = nil
+			}
 			sub, err := conn.Subscribe(filter)
 			if err != nil {
 				log.Printf("Push ingestion not started (relay subscription failed: %v) — module pushes stay poll-only this session\n", err)
 			} else {
-				subs = append(subs, pumpSub{sub: sub, marks: marks.control()})
+				subs = append(subs, pumpSub{sub: sub, marks: wrapMarks})
 			}
 		}
 	}

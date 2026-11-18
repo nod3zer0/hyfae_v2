@@ -3,9 +3,11 @@ package hyfsim
 import (
 	"fmt"
 	"os"
+	"slices"
 	"sync"
 	"time"
 
+	"github.com/nbd-wtf/go-nostr"
 	"nod3zer0/hyfae-v2/backend/pkg/localrelay"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/follow"
@@ -276,7 +278,16 @@ func startSimPump(eng *engine.Engine, stack *relayStack, followMod *follow.Follo
 			// tag constraints are relay-side filters too; dropping them
 			// here would make the sim kind wider than the real app.
 			for _, filter := range network.FiltersWithTagConstraints(otherKinds, eng.SubscriptionTagFilters()) {
-				filter.Since = since
+				// NIP-59 gift wraps deliberately backdate their outer
+				// created_at to obscure timing, so a since cutoff would
+				// drop messages that were signed and stored moments ago.
+				// A p-tagged gift-wrap REQ is already private to this
+				// identity; leave it without Since.
+				if slices.Contains(filter.Kinds, nostr.KindGiftWrap) {
+					filter.Since = time.Time{}
+				} else {
+					filter.Since = since
+				}
 				filter.GraphScoped = true
 				sub, err := stack.conn.Subscribe(filter)
 				if err != nil {
