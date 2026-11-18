@@ -113,6 +113,11 @@ class AvatarWidget extends StatelessWidget {
           ),
   );
 
+  /// The widest decoded raster this avatar needs: widget pixels times the
+  /// device pixel ratio, rounded up so a 1.75x screen never undersamples.
+  static int _decodeWidth(BuildContext context, double radius) =>
+      (radius * 2 * MediaQuery.devicePixelRatioOf(context)).ceil();
+
   @override
   Widget build(BuildContext context) {
     final String trimmed = (name ?? '').trim();
@@ -156,6 +161,9 @@ class AvatarWidget extends StatelessWidget {
                 width: radius * 2,
                 height: radius * 2,
                 fit: BoxFit.cover,
+                // Feed rows are small circles; decoding the source image at
+                // full resolution only spends memory on pixels never painted.
+                cacheWidth: _decodeWidth(context, radius),
                 errorBuilder: (_, _, _) => _fallback(mark),
               ),
             ),
@@ -202,6 +210,7 @@ class _ResolvedAvatar extends ConsumerWidget {
             width: radius * 2,
             height: radius * 2,
             fit: BoxFit.cover,
+            cacheWidth: AvatarWidget._decodeWidth(context, radius),
             errorBuilder: (_, _, _) => fallback,
           );
         }
@@ -211,6 +220,7 @@ class _ResolvedAvatar extends ConsumerWidget {
             width: radius * 2,
             height: radius * 2,
             fit: BoxFit.cover,
+            cacheWidth: AvatarWidget._decodeWidth(context, radius),
             errorBuilder: (_, _, _) => fallback,
           );
         }
