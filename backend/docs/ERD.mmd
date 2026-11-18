@@ -10,7 +10,7 @@ erDiagram
     %% when this file and the schema disagree, the same way pkg/v3/API.md is
     %% gated against the module registry.
     %%
-    %% 65 tables, 5 enforced foreign keys, 22 soft references.
+    %% 64 tables, 5 enforced foreign keys, 22 soft references.
     %%
     %% Schema: pkg/v3/repository/sql/schema.sql, opened by pkg/v3/repository/sql.
     %% This is the only database the engine has now. It was one of two until
@@ -610,21 +610,6 @@ erDiagram
         string voter_pubkey PK
         int agree
         int created_at
-    }
-    %% Flagger exclusions (moderation-ux ticket 05): the local-only, per-tag disable switch for a
-    %% flagger's moderation influence. An excluded labeler's labels contribute zero evidence in
-    %% every weighing path (post tallies and their feed effects, the person-label trusted split,
-    %% the media-label trusted split); nothing else about the person changes — their posts still
-    %% rank, their own content is untouched, their labels still render, they just stop acting. tag
-    %% '' is the everywhere scope; any other value is one topical domain, the same string the
-    %% flag:tag/<tag> judgment axis keys on (the moderated post's primary tag). Protected local
-    %% state, deliberately never published: discounting someone's verdicts is this device's private
-    %% reading choice, the mute publication reversal's sibling (ticket 08).
-
-    FlaggerExclusions {
-        string labeler_pubkey PK
-        string tag PK
-        int excluded_at
     }
     %% Media labels (media-flags ticket 01): one labeler's current kind:1985 label on one
     %% attachment, targeted by NIP-92 imeta's x content hash. Like post_labels and person_labels
