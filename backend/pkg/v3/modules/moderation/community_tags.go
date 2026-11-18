@@ -87,8 +87,12 @@ func (m *Moderation) CommunityTagContributors(ctx context.Context, notes []netwo
 				row = &tallyRow{applied: AppliedLabel{Namespace: NamespaceAnnotation, Value: communityTagPrefix + tag}}
 				tallies[tag] = row
 			}
-			contribution, _ := m.labelContribution(excl, engine, graph, label, author, postTags)
-			row.evidence = row.evidence.Add(contribution)
+			contribution := m.labelEvidenceFor(excl, engine, graph, label, author, postTags)
+			row.evidence = row.evidence.Add(contribution.ev)
+			if contribution.bodMass == 0 && contribution.ev.R > 0 &&
+				(label.LabelerPubkey == m.self || flaggerCarriesBelief(engine, label.LabelerPubkey, label.Value, postTags)) {
+				row.scoredBeliever = true
+			}
 			row.applied.FlagCount++
 			if label.LabelerPubkey == author && author != "" {
 				row.applied.SelfLabel = true
@@ -106,7 +110,7 @@ func (m *Moderation) CommunityTagContributors(ctx context.Context, notes []netwo
 				if candidate != tag {
 					continue
 				}
-				_, weight := m.labelContribution(excl, engine, graph, label, author, postTags)
+				weight := m.labelEvidenceFor(excl, engine, graph, label, author, postTags).weight
 				if weight > strongestWeight {
 					strongest = label.LabelerPubkey
 					strongestWeight = weight

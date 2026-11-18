@@ -1829,3 +1829,59 @@ func TestModeration_DomainLegsReadAllTagsAndOffTopic(t *testing.T) {
 		t.Fatalf("the off-topic value's own tag never priced the flag: %+v", summary)
 	}
 }
+
+// TestModeration_BoDAlonePromptsButNeverApplies pins ticket 11's
+// believer gate: a ring of unscored in-graph flaggers accumulates
+// benefit-of-the-doubt mass freely — seven direct follows reach
+// P = 3.1/4.1, far past the apply cut — but the row stays in the prompt
+// tier: no scored believer, no apply. Rating one ring member makes them
+// the scored believer, and the half-cap then clamps the ring's BoD to
+// that believer's mass instead of letting the ring ride.
+func TestModeration_BoDAlonePromptsButNeverApplies(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net, true, true)
+	ring := make([]*user, 0, 7)
+	followed := make([]string, 0, 7)
+	for i := 0; i < 7; i++ {
+		member := newUser(t, net, true, true)
+		ring = append(ring, member)
+		followed = append(followed, member.pubkey())
+	}
+	seedFollow(t, alice, alice.pubkey(), followed...)
+
+	var created post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "a post", Tags: []string{"golang"}}, &created)
+	for _, member := range ring {
+		member.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+	}
+
+	var summary moderation.PostLabelsResponse
+	alice.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: created.Note.ID}, &summary)
+	prompted := findPrompted(summary, "spam")
+	if prompted == nil {
+		t.Fatalf("the pure-BoD ring never even prompted: %+v", summary)
+	}
+	if findApplied(summary, "spam") != nil {
+		t.Fatalf("a pure benefit-of-the-doubt row applied — the believer gate failed: %+v", summary.Applied)
+	}
+	if want := 3.1 / 4.1; math.Abs(prompted.Tally-want) > 1e-9 {
+		t.Fatalf("pure-BoD tally = %v, want the uncapped 7×0.3 mass at %.4f", prompted.Tally, want)
+	}
+
+	// One ring member becomes a scored believer: the half-cap clamps
+	// the other six's BoD to the believer's mass, so the row reads
+	// {r: 2×0.5161} and applies at .67 — not the uncapped {r: 2.6161}
+	// (P = .8184) the raw ring would have ridden.
+	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: ring[0].pubkey(), Score: 0.9}, nil)
+	summary = moderation.PostLabelsResponse{}
+	alice.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: created.Note.ID}, &summary)
+	applied := findApplied(summary, "spam")
+	if applied == nil {
+		t.Fatalf("the scored believer's row never applied: %+v", summary)
+	}
+	// {r: 2×0.5161}: the believer's unit plus the ring's BoD clamped to
+	// the same mass — P = (r+1)/(r+2) = 2.0322/3.0322.
+	if want := 2.032258064516129 / 3.032258064516129; math.Abs(applied.Tally-want) > 1e-9 {
+		t.Fatalf("capped tally = %v, want believer mass + equally clamped BoD at %.4f", applied.Tally, want)
+	}
+}

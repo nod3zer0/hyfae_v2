@@ -905,6 +905,18 @@ func (m *Moderation) handlePostLabelsBatch(ctx context.Context, req PostLabelsBa
 type tallyRow struct {
 	applied  AppliedLabel
 	evidence wot.Evidence
+	// Ticket 11's BoD accounting: evidence holds only SCORED testimony
+	// during accumulation (the benefit-of-the-doubt pseudo-evidence is
+	// parked directionally in bodR/bodW), so the finalize pass can cap
+	// BoD at the scored mass — half the row's evidence, "beyond that
+	// further unscored carriers add nothing" — before fusing. Pure-BoD
+	// rows keep their mass (the prompt tier stays reachable alone) but
+	// scoredBeliever stays false, and the apply rule refuses them: a
+	// label applies only when at least one scored believer — a carrier
+	// or agreeing voter whose trust opinion carries belief, or this
+	// viewer's own testimony — backs the value.
+	bodR, bodW     float64
+	scoredBeliever bool
 }
 
 // appliesTally is the apply rule — the one decision point every reader
@@ -918,8 +930,17 @@ type tallyRow struct {
 // moderation's setting. A poster's own-content claim applies without
 // trust — the content-warning use is the author marking their own
 // work, not a moderation judgment.
+// appliesTally is the apply rule — the one decision point every reader
+// shares, so the wire and the feed can never disagree about what
+// "applied" means: the fused label opinion reads "confidently carries
+// the value" — P at or above labelApplyP — AND at least one scored
+// believer backs the row (ticket 11's believer gate: benefit-of-the-doubt
+// mass alone, however large a follow-graph ring makes it, never applies
+// a label; it can still prompt). A poster's own-content claim applies
+// without trust — the content-warning use is the author marking their
+// own work, not a moderation judgment.
 func appliesTally(row *tallyRow) bool {
-	return row.applied.Tally >= labelApplyP || row.applied.SelfLabel
+	return row.applied.SelfLabel || (row.applied.Tally >= labelApplyP && row.scoredBeliever)
 }
 
 // tallyLabels is the single weighted-vote pass both readers share —
@@ -981,12 +1002,16 @@ func (m *Moderation) tallyLabelsWith(ctx context.Context, excl flaggerExclusions
 		} else {
 			score = 1
 		}
-		contrib, weight := wot.Evidence{}, 0.0
+		contrib := labelEvidence{}
 		if !excluded {
-			contrib, weight = m.labelContribution(excl, engine, graph, l, author, postTags)
+			contrib = m.labelEvidenceFor(excl, engine, graph, l, author, postTags)
 		}
-		tl := TrustedLabel{PostLabel: l, FlaggerTrust: score, Weight: weight}
-		if !excluded && (l.LabelerPubkey == m.self || carriesBelief(engine, l.LabelerPubkey)) {
+		// The trusted split's rule IS the believer rule (ticket 11): a
+		// carrier whose opinion carries belief — or this viewer's own
+		// label — is a scored believer for the row.
+		believer := !excluded && (l.LabelerPubkey == m.self || flaggerCarriesBelief(engine, l.LabelerPubkey, l.Value, postTags))
+		tl := TrustedLabel{PostLabel: l, FlaggerTrust: score, Weight: contrib.weight}
+		if believer {
 			trusted = append(trusted, tl)
 		} else {
 			untrusted = append(untrusted, tl)
@@ -998,7 +1023,21 @@ func (m *Moderation) tallyLabelsWith(ctx context.Context, excl flaggerExclusions
 			row = &tallyRow{applied: AppliedLabel{Namespace: l.Namespace, Value: l.Value}}
 			tallies[key] = row
 		}
-		row.evidence = row.evidence.Add(contrib)
+		if believer {
+			row.scoredBeliever = true
+		}
+		if contrib.bodMass > 0 {
+			// BoD parks outside the row's scored evidence until the
+			// finalize pass caps it (ticket 11).
+			if contrib.ev.R > 0 {
+				row.bodR += contrib.bodMass
+			}
+			if contrib.ev.W > 0 {
+				row.bodW += contrib.bodMass
+			}
+		} else {
+			row.evidence = row.evidence.Add(contrib.ev)
+		}
 		row.applied.FlagCount++
 		// The author's own-content claim applies without trust — but it
 		// is still one of the author's moderation acts, so the gate
@@ -1038,7 +1077,22 @@ func (m *Moderation) tallyLabelsWith(ctx context.Context, excl flaggerExclusions
 			row = &tallyRow{applied: AppliedLabel{Namespace: key[0], Value: key[1]}}
 			tallies[key] = row
 		}
-		row.evidence = row.evidence.Add(m.voteRowEvidence(excl, engine, graph, v, postTags))
+		testimony := m.voteRowEvidence(excl, engine, graph, v, postTags)
+		if testimony.bodMass > 0 {
+			// BoD parks outside the row's scored evidence until the
+			// finalize pass caps it (ticket 11).
+			if testimony.ev.R > 0 {
+				row.bodR += testimony.bodMass
+			}
+			if testimony.ev.W > 0 {
+				row.bodW += testimony.bodMass
+			}
+		} else {
+			row.evidence = row.evidence.Add(testimony.ev)
+			if v.Agree && (v.VoterPubkey == m.self || flaggerCarriesBelief(engine, v.VoterPubkey, v.Value, postTags)) {
+				row.scoredBeliever = true
+			}
+		}
 		if !v.Agree && !excludedForAny(excl, v.VoterPubkey, postTags) {
 			if disagrees[key] == nil {
 				disagrees[key] = map[string]bool{}
@@ -1047,6 +1101,22 @@ func (m *Moderation) tallyLabelsWith(ctx context.Context, excl flaggerExclusions
 		}
 	}
 	for _, row := range tallies {
+		// The finalize pass (ticket 11): once real scored evidence
+		// exists, BoD's share of the row is capped at that mass — half
+		// the row's total evidence, "beyond that further unscored
+		// carriers add nothing" — while a pure-BoD row keeps its mass
+		// for the prompt tier and merely stays un-appliable (the
+		// believer gate in appliesTally).
+		if bod := row.bodR + row.bodW; bod > 0 {
+			scored := row.evidence.R + row.evidence.W
+			if scored > 0 && bod > scored {
+				scale := scored / bod
+				row.bodR *= scale
+				row.bodW *= scale
+			}
+			row.evidence.R += row.bodR
+			row.evidence.W += row.bodW
+		}
 		row.applied.Tally = row.evidence.P()
 		row.applied.DisagreeCount = len(disagrees[[2]string{row.applied.Namespace, row.applied.Value}])
 	}
@@ -1142,6 +1212,19 @@ func composedFlaggingOpinion(engine *wot.WoTEngine, who, value string, postTags 
 	return b, d, u, true
 }
 
+// flaggerCarriesBelief reports whether the person's COMPOSED flagging
+// opinion for one (value, domain tags) carries belief mass — the
+// trusted split's and the believer gate's rule after ticket 10: under
+// the confidence mixture, a person's testimony counts when their
+// composed opinion would move a read (bT > 0), which for the self is
+// true by construction. An accrual-built flag axis (a flagger whose
+// endorsements earned standing) is scored belief exactly like an
+// overall opinion is.
+func flaggerCarriesBelief(engine *wot.WoTEngine, who, value string, postTags []string) bool {
+	bT, _, _, found := composedFlaggingOpinion(engine, who, value, postTags)
+	return found && bT > 0
+}
+
 // excludedForAny is the tag-scoped half of the exclusion gate over a
 // post's whole tag set: the everywhere scope shadows every tag, and a
 // tag scope gates the post when ANY of its domains is excluded
@@ -1159,29 +1242,30 @@ func excludedForAny(excl flaggerExclusions, who string, postTags []string) bool 
 	return false
 }
 
-// labelContribution is one labeler's evidence toward one (post, value)
-// label, ticket 05's replacement for the weighted vote: their flag —
-// one flagEvidenceMass assertion that the post carries the value —
-// discounted by this node's trust opinion of their flagging judgment
-// (Def 14.6), with the returned weight kept for the mod panel's "how
-// much did this labeler's word count" read. The trust opinion is the
-// higher-belief of their overall WoT position and their accrued
-// flagging-trust (this node's own and its trusted friends' past votes
-// on their flags), shrunk with the value-specific axis at 0.7 (the
-// wot.ExpertiseScore pairing), then with their judgment in the
-// moderated post's topical domain at domainBlendWeight (flag:tag/<tag>
-// — agreement with a flagger prices later dissent in that domain,
-// disagreement prices later agreement, absence leaves the general
-// figure alone: per-domain distrust made arithmetical, ADR 0030's
-// "skill and not reputation"). The blend speaks whole opinions now —
-// componentwise mix, belief/disbelief/uncertainty all carried — so a
-// thin specific position pulls toward itself as its mass thickens and
-// no axis double-counts another, the old scalar blend's one weighted
-// opinion. The viewer's own labels and the post author's own-content
-// claims are full undiscounted assertions; a wholly unscored in-graph
-// flagger gets the follow graph's benefit of the doubt as
-// pseudo-evidence, heavier closer; outside the graph, nothing —
-// consensus from strangers never outranks this node's own reading.
+// labelEvidence is one carrier's classified contribution to a (post,
+// value) row: the evidence itself, the display weight, and — when the
+// evidence is the follow graph's benefit of the doubt rather than real
+// discounted testimony — that pseudo-evidence's mass, so the tally can
+// cap BoD's share of a row and gate the apply tier on scored belief
+// (ticket 11).
+type labelEvidence struct {
+	ev      wot.Evidence
+	weight  float64
+	bodMass float64
+}
+
+// labelEvidenceFor is one labeler's classified evidence toward one
+// (post, value) label: their flag — one flagEvidenceMass assertion that
+// the post carries the value — discounted by this node's trust opinion
+// of their flagging judgment (Def 14.6), with the returned weight kept
+// for the mod panel's "how much did this labeler's word count" read.
+// The trust opinion is composedFlaggingOpinion's confidence-weighted
+// mixture (ticket 10). The viewer's own labels and the post author's
+// own-content claims are full undiscounted assertions; a wholly
+// unscored in-graph flagger gets the follow graph's benefit of the
+// doubt as pseudo-evidence, heavier closer — flagged as bodMass so the
+// row can cap it (ticket 11); outside the graph, nothing — consensus
+// from strangers never outranks this node's own reading.
 //
 // The exclusion gate (moderation-ux ticket 05) sits above every leg:
 // an excluded flagger weighs zero here, wherever their standing would
@@ -1190,12 +1274,12 @@ func excludedForAny(excl flaggerExclusions, who string, postTags []string) bool 
 // are pre-gate by construction, and an excluded author's own-content
 // claim is gated with the rest (the switch mutes the person's
 // moderation voice, not just their third-party verdicts).
-func (m *Moderation) labelContribution(excl flaggerExclusions, engine *wot.WoTEngine, graph map[string]int, l repository.PostLabel, author string, postTags []string) (wot.Evidence, float64) {
+func (m *Moderation) labelEvidenceFor(excl flaggerExclusions, engine *wot.WoTEngine, graph map[string]int, l repository.PostLabel, author string, postTags []string) labelEvidence {
 	if excludedForAny(excl, l.LabelerPubkey, postTags) {
-		return wot.Evidence{}, 0
+		return labelEvidence{}
 	}
 	if l.LabelerPubkey == m.self || (author != "" && l.LabelerPubkey == author) {
-		return wot.Evidence{R: flagEvidenceMass}, 1
+		return labelEvidence{ev: wot.Evidence{R: flagEvidenceMass}, weight: 1}
 	}
 	bT, dT, uT, found := composedFlaggingOpinion(engine, l.LabelerPubkey, l.Value, postTags)
 	if !found {
@@ -1204,11 +1288,12 @@ func (m *Moderation) labelContribution(excl flaggerExclusions, engine *wot.WoTEn
 		// real distrust evidence (a scored opinion of noise) never gets
 		// floored up to this.
 		if dist, in := graph[l.LabelerPubkey]; in && dist > 0 {
-			return wot.Evidence{R: benefitOfDoubtMass / float64(dist)}, benefitOfDoubtMass / float64(dist)
+			mass := benefitOfDoubtMass / float64(dist)
+			return labelEvidence{ev: wot.Evidence{R: mass}, weight: mass, bodMass: mass}
 		}
-		return wot.Evidence{}, 0
+		return labelEvidence{}
 	}
-	return wot.DiscountOpinion(bT, dT, uT, wot.Evidence{R: flagEvidenceMass}), bT
+	return labelEvidence{ev: wot.DiscountOpinion(bT, dT, uT, wot.Evidence{R: flagEvidenceMass}), weight: bT}
 }
 
 // voteRowEvidence is one vote's read-time testimony toward the (post,
@@ -1223,32 +1308,33 @@ func (m *Moderation) labelContribution(excl flaggerExclusions, engine *wot.WoTEn
 // mediation. The returned mass lands in the row's evidence untouched;
 // direction is carried in the evidence itself (R for agree, W for
 // disagree).
-func (m *Moderation) voteRowEvidence(excl flaggerExclusions, engine *wot.WoTEngine, graph map[string]int, vote repository.FlagVote, postTags []string) wot.Evidence {
+func (m *Moderation) voteRowEvidence(excl flaggerExclusions, engine *wot.WoTEngine, graph map[string]int, vote repository.FlagVote, postTags []string) labelEvidence {
 	if excludedForAny(excl, vote.VoterPubkey, postTags) {
-		return wot.Evidence{}
+		return labelEvidence{}
 	}
 	if vote.VoterPubkey == m.self {
 		if vote.Agree {
-			return wot.Evidence{R: voteRowUnit}
+			return labelEvidence{ev: wot.Evidence{R: voteRowUnit}, weight: 1}
 		}
-		return wot.Evidence{W: voteRowUnit}
+		return labelEvidence{ev: wot.Evidence{W: voteRowUnit}}
 	}
 	bT, dT, uT, found := composedFlaggingOpinion(engine, vote.VoterPubkey, vote.Value, postTags)
 	if !found {
 		if dist, in := graph[vote.VoterPubkey]; in && dist > 0 {
 			// Benefit of the doubt, direction carried: an unscored
 			// in-graph voter's vote weighs what their flag would.
+			mass := benefitOfDoubtMass / float64(dist)
 			if vote.Agree {
-				return wot.Evidence{R: benefitOfDoubtMass / float64(dist)}
+				return labelEvidence{ev: wot.Evidence{R: mass}, weight: mass, bodMass: mass}
 			}
-			return wot.Evidence{W: benefitOfDoubtMass / float64(dist)}
+			return labelEvidence{ev: wot.Evidence{W: mass}, weight: mass, bodMass: mass}
 		}
-		return wot.Evidence{}
+		return labelEvidence{}
 	}
 	if vote.Agree {
-		return wot.DiscountOpinion(bT, dT, uT, wot.Evidence{R: voteRowUnit})
+		return labelEvidence{ev: wot.DiscountOpinion(bT, dT, uT, wot.Evidence{R: voteRowUnit}), weight: bT}
 	}
-	return wot.DiscountOpinion(bT, dT, uT, wot.Evidence{W: voteRowUnit})
+	return labelEvidence{ev: wot.DiscountOpinion(bT, dT, uT, wot.Evidence{W: voteRowUnit}), weight: bT}
 }
 
 // fusedOpinion reads one (axis, target) position from the engine as a
@@ -1677,7 +1763,7 @@ func (m *Moderation) scoreImplicitAlignment(ctx context.Context, votes []reposit
 		if v.VoterPubkey == "" || v.VoterPubkey == castVoter {
 			continue
 		}
-		reference = reference.Add(m.voteRowEvidence(excl, engine, graph, v, postTags))
+		reference = reference.Add(m.voteRowEvidence(excl, engine, graph, v, postTags).ev)
 	}
 	mass := reference.R + reference.W
 	if mass < voteRowUnit || math.Abs(reference.R-reference.W) < 0.25*mass {

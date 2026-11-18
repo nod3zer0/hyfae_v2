@@ -268,6 +268,47 @@ final postLabelsProvider = FutureProvider.autoDispose
       return PostLabelsView.fromJson(payload);
     });
 
+/// Ticket 11's per-flagger prompt budget: how many interactive prompt
+/// rows each flagger has surfaced this session. A flagger past
+/// [promptFlagBudgetPerFlagger] renders subsequent prompt rows as the
+/// compact roster pointer instead: the attention budget the emission
+/// limiter cannot bound.
+class PromptFlagBudget extends Notifier<Map<String, int>> {
+  @override
+  Map<String, int> build() => <String, int>{};
+
+  void count(String flagger) {
+    state = <String, int>{...state, flagger: (state[flagger] ?? 0) + 1};
+  }
+
+  int surfaced(String flagger) => state[flagger] ?? 0;
+}
+
+final promptFlagBudgetProvider =
+    NotifierProvider<PromptFlagBudget, Map<String, int>>(
+  PromptFlagBudget.new,
+);
+
+/// Which (post, flagger) pairs already counted toward the budget —
+/// card rebuilds must not double-count one surface.
+class PromptFlagCounted extends Notifier<Set<String>> {
+  @override
+  Set<String> build() => <String>{};
+
+  bool counted(String key) => state.contains(key);
+
+  void mark(String key) => state = <String>{...state, key};
+}
+
+final promptFlagCountedProvider =
+    NotifierProvider<PromptFlagCounted, Set<String>>(
+  PromptFlagCounted.new,
+);
+
+/// The budget itself: three interactive prompt rows per flagger before
+/// the aggregate roster pointer takes over (re-cut for ticket 11).
+const int promptFlagBudgetPerFlagger = 3;
+
 /// moderation.vote: a reversible verdict on one carrier's flag. Each call
 /// publishes signed kind:8825, including after the label has applied. Agree
 /// also writes the viewer's label; disagree lowers the original flagger's

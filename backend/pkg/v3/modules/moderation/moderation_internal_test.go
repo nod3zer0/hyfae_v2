@@ -89,10 +89,16 @@ func TestAppliesTallyRule(t *testing.T) {
 	if appliesTally(middle) {
 		t.Fatal("a prompt-tier tally must not apply")
 	}
-	// Confidence in the value applies.
-	vote := &tallyRow{applied: AppliedLabel{Tally: labelApplyP}}
+	// Confidence in the value applies — with a scored believer behind
+	// it (ticket 11's gate: the same tally without any believer is a
+	// pure-BoD row and stays un-appliable however high it climbs).
+	vote := &tallyRow{applied: AppliedLabel{Tally: labelApplyP}, scoredBeliever: true}
 	if !appliesTally(vote) {
-		t.Fatal("a tally at the apply cut must apply")
+		t.Fatal("a tally at the apply cut with a scored believer must apply")
+	}
+	bodOnly := &tallyRow{applied: AppliedLabel{Tally: labelApplyP + 0.3}}
+	if appliesTally(bodOnly) {
+		t.Fatal("a pure benefit-of-the-doubt row must never apply, whatever its tally")
 	}
 	// The author's own-content claim applies without trust.
 	self := &tallyRow{applied: AppliedLabel{Tally: 0, SelfLabel: true}}

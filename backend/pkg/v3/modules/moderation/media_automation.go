@@ -192,17 +192,44 @@ func (m *Moderation) tallyMediaLabelsWith(excl flaggerExclusions, engine *wot.Wo
 			Reason:        media.Reason,
 			CreatedAt:     media.CreatedAt,
 		}
-		contribution, _ := m.labelContribution(excl, engine, graph, label, "", postTags)
+		contribution := m.labelEvidenceFor(excl, engine, graph, label, "", postTags)
 		key := [2]string{media.Namespace, media.Value}
 		row := tallies[key]
 		if row == nil {
 			row = &tallyRow{applied: AppliedLabel{Namespace: media.Namespace, Value: media.Value}}
 			tallies[key] = row
 		}
-		row.evidence = row.evidence.Add(contribution)
+		if contribution.bodMass == 0 {
+			row.evidence = row.evidence.Add(contribution.ev)
+			if contribution.ev.R > 0 && (label.LabelerPubkey == m.self || flaggerCarriesBelief(engine, label.LabelerPubkey, label.Value, postTags)) {
+				row.scoredBeliever = true
+			}
+		} else {
+			// BoD parks outside the scored evidence; the finalize pass in
+			// this function's own tail caps it like the post tally's.
+			if contribution.ev.R > 0 {
+				row.bodR += contribution.bodMass
+			}
+			if contribution.ev.W > 0 {
+				row.bodW += contribution.bodMass
+			}
+		}
 		row.applied.FlagCount++
 	}
 	for _, row := range tallies {
+		// The same finalize rule as the post tally (ticket 11): cap BoD
+		// at the scored mass once real evidence exists; a pure-BoD row
+		// keeps its mass but stays un-appliable via the believer gate.
+		if bod := row.bodR + row.bodW; bod > 0 {
+			scored := row.evidence.R + row.evidence.W
+			if scored > 0 && bod > scored {
+				scale := scored / bod
+				row.bodR *= scale
+				row.bodW *= scale
+			}
+			row.evidence.R += row.bodR
+			row.evidence.W += row.bodW
+		}
 		row.applied.Tally = row.evidence.P()
 	}
 	return tallies

@@ -914,6 +914,18 @@
       }
     }
   },
+  "postFlagPromptBudgetSummary": "{count, plural, =1{1 more flagged post from {flagger}} other{{count} more flagged posts from {flagger}}} — review in the flag roster",
+  "@postFlagPromptBudgetSummary": {
+    "description": "The aggregate row that replaces a prompt row once a flagger passes the per-flagger prompt budget (moderation ticket 11): how many further flagged posts await, the flagger's short key, and the pointer to the flag roster's detail view. The count is a typed int placeholder so Czech one/few/many work.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "flagger": {
+        "type": "String"
+      }
+    }
+  },
   "postFlagAgree": "Agree",
   "@postFlagAgree": {
     "description": "Button on the moderation prompt row that casts an agreeing vote (applies the label for this viewer)."

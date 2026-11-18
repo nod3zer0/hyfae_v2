@@ -26,6 +26,7 @@ import '../../../shared/theme/app_theme.dart';
 import '../../../shared/widgets/action_button.dart';
 import '../../../shared/widgets/improve_sheet.dart';
 import '../../../shared/widgets/relative_timestamp.dart';
+import '../../settings/flagger_detail_screen.dart';
 import 'moderation_sheet.dart';
 import 'quoted_post_block.dart';
 import 'moderation_vote_sheet.dart';
@@ -1629,6 +1630,45 @@ class _FlagPromptRow extends ConsumerStatefulWidget {
 
 class _FlagPromptRowState extends ConsumerState<_FlagPromptRow> {
   bool _sending = false;
+  bool _overBudget = false;
+  int _suppressed = 0;
+  String _budgetFlagger = '';
+
+  @override
+  void initState() {
+    super.initState();
+    // Mutating a provider mid-build is illegal; the budget decision
+    // lands after the first frame — one quiet frame of the interactive
+    // row before the pointer takes over, invisible in practice.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _countBudget();
+    });
+  }
+
+  /// Ticket 11's per-flagger prompt budget: the first carrier (the same
+  /// flagger the vote names) surfaces at most
+  /// [promptFlagBudgetPerFlagger] interactive prompt rows per session;
+  /// further rows render as the compact roster pointer instead of one
+  /// more question competing for attention. The counted-key set keeps
+  /// card rebuilds from double-counting one surface.
+  void _countBudget() {
+    final String flagger = _labeler();
+    if (flagger.isEmpty) return;
+    final String key = '${widget.postId}|$flagger';
+    final PromptFlagCounted counted = ref.read(promptFlagCountedProvider.notifier);
+    if (!counted.counted(key)) {
+      counted.mark(key);
+      ref.read(promptFlagBudgetProvider.notifier).count(flagger);
+    }
+    final int surfaced = ref.read(promptFlagBudgetProvider.notifier).surfaced(flagger);
+    if (surfaced > promptFlagBudgetPerFlagger) {
+      setState(() {
+        _overBudget = true;
+        _budgetFlagger = flagger;
+        _suppressed = surfaced - promptFlagBudgetPerFlagger;
+      });
+    }
+  }
 
   Future<void> _vote(bool agree) async {
     if (_sending) return;
@@ -1689,6 +1729,52 @@ class _FlagPromptRowState extends ConsumerState<_FlagPromptRow> {
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
+    if (_overBudget) {
+      // The aggregate roster pointer (ticket 11): this flagger's
+      // interactive questions are spent for the session; the row stays
+      // honest about the flag and hands the decision to the roster's
+      // detail view instead of asking again here.
+      return Padding(
+        padding: const EdgeInsets.only(top: HyfaeTokens.space2),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(HyfaeTokens.radiusMd),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => FlaggerDetailScreen(labeler: _budgetFlagger),
+            ),
+          ),
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(HyfaeTokens.space3),
+            decoration: BoxDecoration(
+              color: HyfaeTokens.surface,
+              borderRadius: BorderRadius.circular(HyfaeTokens.radiusMd),
+              border: Border.all(color: HyfaeTokens.outline, width: 0.5),
+            ),
+            child: Row(
+              children: <Widget>[
+                Icon(Icons.flag_outlined,
+                    size: 16, color: HyfaeTokens.textSecondary),
+                const SizedBox(width: HyfaeTokens.space2),
+                Expanded(
+                  child: Text(
+                    l10n.postFlagPromptBudgetSummary(
+                      _suppressed,
+                      npub.shortPubkey(_budgetFlagger),
+                    ),
+                    style: HyfaeText.caption.copyWith(
+                      color: HyfaeTokens.textSecondary,
+                    ),
+                  ),
+                ),
+                Icon(Icons.chevron_right,
+                    size: 16, color: HyfaeTokens.textSecondary),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.only(top: HyfaeTokens.space2),
       child: Container(
