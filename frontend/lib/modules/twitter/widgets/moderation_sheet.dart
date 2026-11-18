@@ -139,6 +139,16 @@ List<(String, List<_ReasonOption>)> _starterVocabulary(AppLocalizations l10n) {
           l10n.moderationReasonOffTopic,
         ),
         _ReasonOption('annotation', 'nsfw', l10n.moderationReasonNsfw),
+        // Shared base flag (moderation-ux ticket 17): the base
+        // vocabulary shipped for interoperability, custom values
+        // always open. `ai-generated` marks AI-generated content —
+        // informational, badge-only by default (effectFor's default
+        // branch), media-allowed so AI imagery is flaggable.
+        _ReasonOption(
+          'annotation',
+          'ai-generated',
+          l10n.moderationReasonAiGenerated,
+        ),
         // missing-source / outdated removed from the REPORT starter list
         // (moderation-ux ticket 02): they are rating-axis vocabulary (the
         // compass / wiki well-sourced axis), not report reasons, and their
@@ -186,12 +196,14 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
     if (_reportMedia &&
         option.value != 'spam' &&
         option.value != 'nsfw' &&
+        option.value != 'ai-generated' &&
         !option.value.startsWith('cw-')) {
       return false;
     }
     if (_reportAuthor) {
       return !option.value.startsWith('off-topic') &&
           option.value != 'nsfw' &&
+          option.value != 'ai-generated' &&
           !option.value.startsWith('cw-');
     }
     return true;

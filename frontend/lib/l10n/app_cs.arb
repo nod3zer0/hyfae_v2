@@ -325,6 +325,7 @@
   "moderationReasonIllegal": "Nezákonný obsah",
   "moderationReasonOffTopic": "Mimo téma (vybere štítek)",
   "moderationReasonNsfw": "NSFW (lze i vlastní označení)",
+  "moderationReasonAiGenerated": "Generováno AI",
   "moderationReasonMissingSource": "Chybí zdroj",
   "moderationReasonOutdated": "Zastaralé",
   "moderationReasonCwViolence": "Varování o obsahu: násilí",

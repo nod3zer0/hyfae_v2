@@ -1218,6 +1218,10 @@
   "@moderationReasonNsfw": {
     "description": "Report reason chip: the post is not safe for work; authors may apply this to their own posts."
   },
+  "moderationReasonAiGenerated": "AI-generated",
+  "@moderationReasonAiGenerated": {
+    "description": "Report reason chip: the content is AI-generated; shared base vocabulary, informational badge by default."
+  },
   "moderationReasonMissingSource": "Missing source",
   "@moderationReasonMissingSource": {
     "description": "Report reason chip: the post lacks a source for its claims."
