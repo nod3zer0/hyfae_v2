@@ -161,7 +161,7 @@ LIMIT ?`, expression, limit)
 	if err := rows.Close(); err != nil {
 		return nil, fmt.Errorf("close post search results: %w", err)
 	}
-	out, err := attachTagsToAll(ctx, r.q, notesFromRows(matched))
+	out, err := r.attachTagsToAll(ctx, r.q, notesFromRows(matched))
 	if err != nil {
 		return nil, err
 	}

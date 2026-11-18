@@ -227,7 +227,7 @@ func (r *sqlNoteRepo) List(ctx context.Context) ([]network.Note, error) {
 		if err != nil {
 			return err
 		}
-		notes, err = attachTagsToAll(ctx, q, notesFromRows(rows))
+		notes, err = r.attachTagsToAll(ctx, q, notesFromRows(rows))
 		return err
 	})
 	return notes, err
@@ -240,7 +240,7 @@ func (r *sqlNoteRepo) ListByAuthor(ctx context.Context, pubkey string) ([]networ
 		if err != nil {
 			return err
 		}
-		notes, err = attachTagsToAll(ctx, q, notesFromRows(rows))
+		notes, err = r.attachTagsToAll(ctx, q, notesFromRows(rows))
 		return err
 	})
 	return notes, err
@@ -262,7 +262,7 @@ func (r *sqlNoteRepo) ListByAuthorKindLimitedBefore(ctx context.Context, pubkey 
 		if err != nil {
 			return err
 		}
-		notes, err = attachTagsToAll(ctx, q, notesFromRows(rows))
+		notes, err = r.attachTagsToAll(ctx, q, notesFromRows(rows))
 		return err
 	})
 	return notes, err
@@ -284,7 +284,7 @@ func (r *sqlNoteRepo) ListByAuthorTagLimitedBefore(ctx context.Context, pubkey, 
 		if err != nil {
 			return err
 		}
-		notes, err = attachTagsToAll(ctx, q, notesFromRows(rows))
+		notes, err = r.attachTagsToAll(ctx, q, notesFromRows(rows))
 		return err
 	})
 	return notes, err
@@ -304,7 +304,7 @@ func (r *sqlNoteRepo) ListByAuthorTagLimited(ctx context.Context, pubkey, tag st
 		if err != nil {
 			return err
 		}
-		notes, err = attachTagsToAll(ctx, q, notesFromRows(rows))
+		notes, err = r.attachTagsToAll(ctx, q, notesFromRows(rows))
 		return err
 	})
 	return notes, err
@@ -323,7 +323,7 @@ func (r *sqlNoteRepo) ListByAuthorKindLimited(ctx context.Context, pubkey string
 		if err != nil {
 			return err
 		}
-		notes, err = attachTagsToAll(ctx, q, notesFromRows(rows))
+		notes, err = r.attachTagsToAll(ctx, q, notesFromRows(rows))
 		return err
 	})
 	return notes, err
@@ -344,7 +344,7 @@ func (r *sqlNoteRepo) ListByKindObserved(ctx context.Context, kind int) (reposit
 		if err != nil {
 			return err
 		}
-		notes, err := attachTagsToAll(ctx, q, notesFromRows(rows))
+		notes, err := r.attachTagsToAll(ctx, q, notesFromRows(rows))
 		if err != nil {
 			return err
 		}
@@ -378,7 +378,7 @@ func (r *sqlNoteRepo) ListByTagObserved(ctx context.Context, tag string, kind in
 		if err != nil {
 			return err
 		}
-		notes, err := attachTagsToAll(ctx, q, notesFromRows(rows))
+		notes, err := r.attachTagsToAll(ctx, q, notesFromRows(rows))
 		if err != nil {
 			return err
 		}
@@ -402,7 +402,7 @@ func (r *sqlNoteRepo) ListByAuthorAndTag(ctx context.Context, author, tag string
 		if err != nil {
 			return err
 		}
-		notes, err = attachTagsToAll(ctx, q, notesFromRows(rows))
+		notes, err = r.attachTagsToAll(ctx, q, notesFromRows(rows))
 		return err
 	})
 	return r.excludeMuted(ctx, notes), err
@@ -510,7 +510,7 @@ func (r *sqlNoteRepo) ListByRoot(ctx context.Context, rootID string) ([]network.
 		if err != nil {
 			return err
 		}
-		notes, err = attachTagsToAll(ctx, q, notesFromRows(rows))
+		notes, err = r.attachTagsToAll(ctx, q, notesFromRows(rows))
 		return err
 	})
 	return notes, err
@@ -621,7 +621,7 @@ func (r *sqlNoteRepo) ListDiscoveryNotesObserved(ctx context.Context) (repositor
 		if err != nil {
 			return err
 		}
-		notes, err := attachTagsToAll(ctx, q, notesFromRows(rows))
+		notes, err := r.attachTagsToAll(ctx, q, notesFromRows(rows))
 		if err != nil {
 			return err
 		}
@@ -1813,15 +1813,71 @@ func attachTags(ctx context.Context, q *db.Queries, note network.Note) (network.
 	return note, nil
 }
 
-func attachTagsToAll(ctx context.Context, q *db.Queries, notes []network.Note) ([]network.Note, error) {
-	for i, n := range notes {
-		tagged, err := attachTags(ctx, q, n)
-		if err != nil {
-			return nil, err
+// attachTagsBatched is the batched tag read (perf-hardening ticket 03,
+// the audit's H2 stage 2): ONE query returns (note_id, tag) for every
+// id on the page, grouped in Go — the old shape ran ListTagsForNote per
+// note, an N+1 on every author read. The id list rides json_each
+// hand-written, the same shape the firehose purge uses (sqlc's analyzer
+// does not resolve a bind inside json_each), executed on the pool: a
+// tag row for an existing note id is written only by that note's own
+// save, so a separate-snapshot read is consistent for this purpose.
+// WithTx scopes without a pool fall back to the per-note loop (they
+// have no handle to batch on).
+func (r *sqlNoteRepo) attachTagsBatched(ctx context.Context, notes []network.Note) ([]network.Note, error) {
+	if len(notes) == 0 {
+		return notes, nil
+	}
+	ids := make([]string, 0, len(notes))
+	for _, n := range notes {
+		ids = append(ids, n.ID)
+	}
+	idsJSON, err := json.Marshal(ids)
+	if err != nil {
+		return nil, fmt.Errorf("marshal note ids: %w", err)
+	}
+	const tagQuery = `SELECT nt.note_id, nt.tag FROM note_tags nt
+WHERE nt.note_id IN (SELECT value FROM json_each(?))
+ORDER BY nt.note_id ASC, nt.tag ASC`
+	rows, err := r.pool.QueryContext(ctx, tagQuery, string(idsJSON))
+	if err != nil {
+		return nil, fmt.Errorf("batch note tags: %w", err)
+	}
+	defer rows.Close()
+	byNote := map[string][]string{}
+	for rows.Next() {
+		var noteID, tag string
+		if err := rows.Scan(&noteID, &tag); err != nil {
+			return nil, fmt.Errorf("scan note tag: %w", err)
 		}
-		notes[i] = tagged
+		byNote[noteID] = append(byNote[noteID], tag)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate note tags: %w", err)
+	}
+	for i, n := range notes {
+		notes[i].Tags = byNote[n.ID]
 	}
 	return notes, nil
+}
+
+// attachTagsToAll batches the tag attachment when the repo has a pool
+// (the feed's top-level reads do); inside a WithTx scope it falls back
+// to the per-note loop, which has no handle to batch on.
+func (r *sqlNoteRepo) attachTagsToAll(ctx context.Context, q *db.Queries, notes []network.Note) ([]network.Note, error) {
+	if len(notes) == 0 {
+		return notes, nil
+	}
+	if r.pool == nil {
+		for i, n := range notes {
+			tagged, err := attachTags(ctx, q, n)
+			if err != nil {
+				return nil, err
+			}
+			notes[i] = tagged
+		}
+		return notes, nil
+	}
+	return r.attachTagsBatched(ctx, notes)
 }
 
 func noteFromRow(row db.Note) network.Note {
