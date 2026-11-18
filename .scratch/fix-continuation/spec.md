@@ -1,16 +1,15 @@
-# Fix continuation and network resilience spec — 2026-11-18
+# Fix continuation and network resilience spec — locked 2026-11-18
 
-This is the working document for the next implementation round. It turns the two
-audits into a fix queue, and adds the missing network-resilience / participation
-design. Use this as the grilling target: challenge the priorities, thresholds,
-wire choices, and acceptance criteria before implementing.
+This is the implementation-ready continuation spec for Hyfae v2. It records the
+grilling decisions, the fix queue, and the ticket map. The implementation
+workspace is `hyfae-relay-resilience`.
 
 Related audit notes:
 
 - `.scratch/audits/2026-11-18-quality-performance.md`
 - `.scratch/audits/2026-11-18-protocols.md`
 
-## Repo rules for this work
+## Repo rules
 
 - Use `jj`, not `git`.
 - Do not run `dart format` across whole trees; format only edited files.
@@ -18,385 +17,183 @@ Related audit notes:
 - Local CI: `make ci`.
 - No invented default Blossom server.
 
-## Current state
+## Locked participation model
 
-Already landed in the current branch:
+### Scope and storage
 
-- DM delivery now works across real localrelay fabric: NIP-59 gift-wrap REQs
-  no longer use the ordinary one-minute `since` cutoff.
-- The raw note cache is bounded at 10,000 entries.
-- Browser/wasm media cache defaults to 256 MiB.
-- Malformed boot config fails at the `config` stage.
-- `post.delete`/`post.create` use the shared engine helper.
-- Wiki feed teasers no longer query retired wiki/community modules.
-- Avatars decode at display resolution.
-- ERD freshness and fatal analyzer warnings are clean.
+- Participation is local-only.
+- Participation covers signed events, media blobs, and relay/coordination help.
+- Relay-plane participation means verified relay-list and coordination help, not
+  ordinary relay traffic.
+- Any peer with observed exchange is measured, not only follows.
+- Store durable per-account aggregate rows, not raw traffic logs.
+- Windows: 24h, 7d, and 30d. Retain aggregates for 30 days.
+- Keep relay-list facts and route-table rows durable; keep live route health in
+  memory.
+- All routing and participation state is per local account. There are no
+  device-wide account settings.
+- Diagnostics JSON export is allowed but must remain payload-free.
 
-The backend, wasm, and analyzer gates pass. The full Flutter suite still has
-24 failures that are present on `main`; they should be triaged separately
-because they are not caused by this branch.
+### Counters and score
 
-## Fix queue
+- Count both bytes and items.
+- Score combines:
+  - 70% event-plane participation,
+  - 20% blob-plane participation,
+  - 10% relay/coordination help.
+- The score uses 70% 24h behavior and 30% 7d behavior.
+- Volume is damped with log/sqrt-style diminishing returns.
+- Minimum evidence before classification: 64 KiB or 16 items.
+- Seed/leech thresholds:
+  - seed/balanced boundary: 1.25,
+  - balanced/leech boundary: 0.8.
+- A peer becomes a contributor at ratio >= 1.25 plus minimum volume.
+- Unknown peers with little evidence remain neutral.
+- Credit only requested deliveries plus verified coordination help.
+- Coordination-help bonus is capped at 25%.
+- Repeated coordination help may earn credit per response, but only within a
+  per-request/window rate cap.
+- Repeated junk or unwanted traffic lowers queue priority.
+- HTTP/Blossom traffic is visible as separate non-cooperative transport
+  diagnostics but never enters seed/leech participation.
 
-### P0 — protocol hardening
+### Display
 
-These are the audit's high-severity coordination holes.
+- Show participation in network map, diagnostics, and profile.
+- Show own counters and ratios for 24h / 7d / 30d.
+- Show peer scores as exchange ratio plus rounded KiB/MiB bytes.
+- Relay UI shows candidates, current relays, recently used relays, and manual
+  block.
 
-1. **Admission control for markers and Haves**
-   - Files: `backend/pkg/v3/network/fulfiller.go`,
-     `backend/pkg/v3/network/subscriber.go`, `backend/pkg/v3/network/budgets.go`.
-   - Problem: forged markers can exhaust the fulfiller cap; forged Haves can
-     delta-suppress a whole discovery phase.
-   - Fix shape:
-     - Count a marker only when its fetch actually contributes delivered bytes
-       or events.
-     - Do not let an unknown peer's Have suppress later responders until that
-       peer has completed a prior delivery.
-     - Put marker and Have intake behind per-sender emission limits.
-   - Tests: forged marker before fetch; forged Have covering all wanted ids.
+## Locked serving queue
 
-2. **WebRTC whole-file policy enforcement**
-   - Files: `backend/pkg/rtc/manager.go`, serve-policy/meter plumbing.
-   - Problem: the direct whole-file path does not consult `ServePolicy` or the
-     content meter.
-   - Fix shape: charge the same one-shot policy/meter before the first DATA
-     frame.
-   - Test: distrusted requester receives zero DATA frames.
+- Use a weighted fair queue, not hard per-peer quotas.
+- Scarcity signal: backlog + uplink utilization + active sessions.
+- When capacity is free, serve anyone.
+- When scarce:
+  - 70% contributor capacity, including the 10% trusted-peer floor,
+  - 20% welcome allowance,
+  - 10% best effort.
+- Direct follows/trusted peers have a small guaranteed floor inside the
+  contributor share.
+- Plane priority when scarce: control > events > blobs.
+- Serving capacity is user-configurable with an adaptive default.
+- Desktop/browser keep normal behavior in background.
+- Mobile reduces background serving and route use.
 
-3. **Bounded fetch/want ledgers**
-   - Files: `backend/pkg/v3/network/fulfiller.go`, parse paths for
-     WantList/Haves/FetchRequests.
-   - Problem: string-concatenated keys and unbounded id lists allow memory
-     exhaustion.
-   - Fix shape: hash normalized key material and cap ids/authors per request.
-   - Test: oversized requests with one held id do not grow memory unboundedly.
+## Locked relay routing model
 
-4. **Bound WebRTC claim bookkeeping**
-   - Files: `backend/pkg/rtc/manager.go`.
-   - Problem: fresh-handle Have flood grows `claimsSeen` indefinitely.
-   - Fix shape: prune stale/empty handle state immediately and add a per-sender
-     21006 intake limiter.
-   - Test: many fresh-handle Haves leave no unbounded map.
+### Route sources and precedence
 
-### P0/P1 — device performance
+- Route precedence:
+  1. user pins,
+  2. own advertised relay list,
+  3. peer author-signed relay lists,
+  4. topic-signal relays,
+  5. bootstrap relays.
+- Canonical relay list is `kind:10002`.
+- `kind:11002` is an optional fast migration hint, never a replacement for
+  `kind:10002`.
+- Use the newest `created_at` when lists conflict.
+- Fresh lists are primary.
+- Lists older than 24h lose priority.
+- Lists older than 7d are fallback only.
+- Lists older than 7d are emergency-only when no fresher route exists.
+- Learn lists at boot and when a route gap appears.
+- Forward author-signed `kind:10002` events through existing `kind:30008`
+  wants. Peers answer with `Have`, and the requester fetches the real event
+  verbatim.
+- Do not trust the forwarding peer for list correctness; the author signature
+  is the proof.
+- Retire `kind:21007` immediately as a hard protocol break.
 
-1. **Feed query batching**
-   - Files: `backend/pkg/v3/modules/post/post.go`,
-     `backend/pkg/v3/repository/sql/notes.go`, `queries/notes.sql`.
-   - Problem: per-author queries, no SQL kind/limit, then per-row tag queries.
-   - Fix shape:
-     - Push kind and limit/cursor into the author query.
-     - Batch tags with the existing `json_each` pattern.
-     - Prefer one `author IN (...)` query over the per-author loop.
-   - Test: one bounded page read; no whole-table fetch before UI truncation.
+### Route table and health
 
-2. **Hot-path snapshots**
-   - Files: `backend/pkg/v3/network/shelf_history.go`,
-     `backend/pkg/v3/network/notestore.go`, `backfill.go`.
-   - Problem: `countShelf` and related readiness checks copy the whole note
-     cache repeatedly.
-   - Fix shape: counted/predicate read instead of full `Snapshot()`; consider a
-     `Count(filter)`-style `ContentSource` method.
-   - Test: shelf readiness does not copy the full cache.
+- Persist authoritative relay-list facts; keep live health in memory.
+- Keep at most 4 learned routes per peer.
+- Automatic foreground route budget: 4 relays total.
+- Automatic background route budget: 2 relays total.
+- Topic-signal relays may enter general failover but are capped:
+  - max 2 foreground,
+  - max 1 background.
+- Unknown topic-signal authors may participate with low weight; follows and
+  trusted peers rank higher.
+- Probe up to 4 candidate relays every 60s.
+- Mark a relay degraded after 2 failures in 30s.
+- Relay health checks use NIP-11/kind acceptance when known; unknown relays
+  remain temporary until they prove useful.
+- Route ranking is:
+  - 80% health,
+  - 15% freshness,
+  - 5% participation.
+- Health dominates; participation is only a tie-breaker.
+- If no learned route exists, bootstrap immediately.
 
-3. **Browser event pump**
-   - Files: `frontend/web/hyfae_worker.js`.
-   - Problem: fixed 50 ms polling even when idle.
-   - Fix shape: adaptive interval with immediate wake on new engine output.
-   - Test: idle interval backs off; event burst latency remains bounded.
+### Failover and migration
 
-4. **Boot model and fan-out**
-   - Files: `frontend/web/hyfae_worker.js`,
-     `backend/cmd/hyfae_ffi/engine.go`.
-   - Problem: the suggestion model is re-base64ed at boot and boot components
-     independently dial relays.
-   - Fix shape: persist/lazily load the model; add a shared network-readiness
-     or dial-budget gate.
-
-### P1 — code cleanup
-
-- Scope profile-version rebuilds to the card/avatar provider instead of the
-  whole feed screen.
-- Rate-limit repeated undecryptable-signal logs.
-- Split only where a new file genuinely improves reviewability; avoid
-  cosmetic reorganization.
-- Remove `hy_poll_event_json` only when the ABI allows; keep ABI stability.
-
-## Participation measurement
-
-The app should show, and later be able to act on, local evidence of who is
-actually carrying the network. Torrent-style seed/leech semantics are the model,
-but Hyfae's units are signed events, verified media chunks, and relay routing,
-not arbitrary bytes.
-
-### What exists
-
-- `backend/pkg/v3/repository/contribution.go` records observed serving rows:
-  peer, served ids, weight, timestamp, kind, requester.
-- `backend/pkg/v3/modules/rendezvous/rendezvous.go` already exposes
-  `rendezvous.contribution`, decays entries with a seven-day half-life, and
-  writes the local `fn:contribution` axis.
-- `backend/pkg/v3/network/netstate.go` already reports wants received, answered,
-  declined, served items/peers, welcome usage, relay health/usefulness, pending
-  requests, and emitted coordination events.
-- The frontend reads `net.state` in the diagnostics and standing-request
-  screens.
-
-### Gaps
-
-- No single "participation" read combining item and byte volume, request
-  outcomes, and relay usefulness.
-- No per-contact inbound/outbound ratio.
-- No durable rolling-window snapshot, only current process counters.
-- No user-facing seed/leech panel.
-- Marker credit can be recorded before actual delivery in some paths.
-
-### Design
-
-1. **Local participation record**
-
-   Add one durable, privacy-preserving local record per peer and direction:
-
-   - `peer`
-   - `direction`: `served_by_peer`, `served_to_peer`
-   - `plane`: `event`, `blob`, `relay`
-   - window bucket: 24h / 7d / 30d
-   - `items`
-   - `bytes`
-   - `requests`
-   - `answered`
-   - `declined`
-   - `lastAt`
-
-   Do not store note bodies, blob paths, search text, or per-note timelines in
-   this table. Existing detailed request history can remain separate.
-
-2. **Metrics**
-
-   Compute all of these locally, with a decayed or rolling-window denominator:
-
-   - `served_ratio = served_bytes / received_bytes`
-   - `exchange_ratio = served_items / received_items`
-   - `service_ratio = answered_requests / received_requests`
-   - `availability = held_relevant_items / requested_items`
-   - `relay_usefulness` from `RelayRanker`
-   - `coordination_burden = received_wants / answered_wants`
-
-   A simple UI classification, not an enforcement gate:
-
-   - seed: `served_ratio >= 1.0` and non-trivial volume
-   - balanced: near 1.0
-   - leech: `served_ratio < 1.0`
-   - idle: negligible volume
-
-   Classification should never be shown as punishment while it is
-   measurement-only.
-
-3. **Backend surface**
-
-   Prefer one new read over changing the existing public contribution axis:
-
-   - `rendezvous.participation` returns:
-     - `own`: the local node's counters and ratios
-     - `peers`: per-contact observed participation
-     - `relays`: relay usefulness and route-health rows
-   - Extend `net.state` with a compact `participation` panel only if that does
-     not duplicate the same data.
-   - Extend `ContributionRepository` or add a sibling participation repository
-     with byte counters. Do not put raw content into the table.
-
-4. **Instrumentation points**
-
-   - `Fulfiller` successful event delivery
-   - `Backfill` successful fetched-event ingestion
-   - `rtc.Manager` successful blob/chunk delivery
-   - relay query/subscription/publish success and failure
-   - HTTP/Blossom fallback may be counted separately because it is not
-     peer-cooperative participation
-
-5. **Privacy**
-
-   Participation counters are local by default. Do not publish byte-level
-   participation. The existing decayed contribution axis may remain, but it must
-   not become a self-reported global byte counter.
-
-### Acceptance
-
-- A two-engine relay test produces correct inbound/outbound counters.
-- A three-node test produces a per-peer ratio that distinguishes seed, leech,
-  and idle.
-- Restarting the app preserves the 24h/7d/30d buckets.
-- The diagnostics screen shows the same values as `net.state`/`participation`.
-- Sybil floods cannot grow the table unboundedly.
-
-## Relay resilience, rendezvous, and friend routing
-
-The goal is that relays behave like internet routers: useful, replaceable, and
-ephemeral as routing hints. Identity and content remain nostr events; a relay is
-not an identity anchor.
-
-The current implementation already has most of the pieces:
-
-- Kind `10002` NIP-65 relay lists are ingested into `NetworkView`.
-- `InboxRelays`/`OutboxRelays` drive publish/query planning.
-- `Convergence` keeps pinned relays plus coverage relays for followed authors.
-- `ConnectionManager.unreachableFallbackEndpoints()` already falls back to
-  bootstrap relays plus followed friends' advertised outboxes.
-- `RelayRanker` credits relays that actually served wanted content.
-- Kind `21007 Referral` carries "this author was last seen here", with the
-  author's own `kind:10002` stamp.
-- Kind `11002 RelayMigration` can rewrite a trusted peer's relay list.
-- `rendezvous.relayList.fetch` queries known people for current kind `10002`.
-- `rendezvous.wantlist.broadcast` can publish generic author/tag/event wants.
-
-### Missing behavior
-
-1. No unified route table with source, freshness, health, and trust.
-2. Only total-unreachability uses friend relays; partial plan degradation is
-   less adaptive.
-3. Friend relay lists are fetched by relay REQ, not through the peer-to-peer
-   wantlist plane.
-4. There is no explicit failover lifecycle for a dead pinned/home relay.
-5. There is no visible route-coverage metric: which follows are reachable
-   through which relays, and which relays are load-bearing.
-6. Migration and fallback behavior are not integration-tested as one path.
-
-### Proposed design
-
-#### 1. Peer route table
-
-Add a route record per `(peer, relay, role)`:
-
-- `peer`
-- `relay_id`
-- `role`: inbox/outbox/both
-- `addresses`
-- `source`: `pin`, `self_list`, `peer_list`, `migration`, `referral`,
-  `wantlist`, `topic_signal`, `bootstrap`
-- `seen_at` / `verified_at`
-- `health`: healthy/degraded/unreachable
-- `usefulness`
-- `trust`
-- `temporary`
-
-The table is a routing cache, not a pinned configuration. Only user pins are
-permanent. Temporary routes expire or are demoted when they stop answering.
-
-#### 2. Planning hierarchy
-
-Publish/query planning should use:
-
-1. Own pins and own advertised relays.
-2. Fresh canonical `kind:10002` lists for the target peer.
-3. Healthy relay-ranked routes from the route table.
-4. Fresh friend-list routes.
-5. Fresh referral routes.
-6. Bootstrap only as the last-resort ignition set.
-
-Bootstrap must never become the stable answer when a fresh friend list exists.
-
-#### 3. Failover lifecycle
-
-Triggers:
-
-- dial failure
-- publish round failure
-- query timeout
-- subscription death/restand failure
-- repeated canary miss
-- congestion notice
-- wipe/migration verdict
-- fresh relay-list change
-
-Behavior:
-
+- If the whole current plan fails, use fresh peer routes, then topic-signal
+  routes, then bootstrap.
 - Prefer remaining healthy relays; do not abandon the whole plan on partial
   failure.
-- If the whole current plan is unreachable, build a temporary fallback set from
-  fresh friend lists, referrals, and finally bootstrap.
-- Mark temporary relays as `Temp`, not pins.
-- Re-stand subscriptions on the new plan.
-- Backfill gaps missed during the outage.
-- Use backoff for the failed old route; do not forget it immediately.
-- If the fallback proves stable over several successful rounds, it may become a
-  preferred temporary route, but still not a user pin without explicit action.
+- Temporary relays are used before they are advertised.
+- A temporary relay becomes advertised after 3 successes over 10 minutes.
+- Maximum 2 automatically advertised relays.
+- Advertise the role actually used.
+- Publish `kind:10002` plus `kind:11002` when migrating.
+- Publish immediately, but only for stable route additions/removals. Do not
+  publish transient health changes.
+- During migration, keep the old relay usable but deprioritized for 24h.
+- Remove an old relay only after repeated failure plus a stable replacement.
+- If a new relay fails during migration, fall back to the old relay if it
+  works; if both fail, seek a better route.
+- User controls are block and pin. Otherwise relay movement is automatic.
 
-#### 4. Wantlist-based relay-list discovery
+### Per-account and blocking rules
 
-Use the existing generic wantlist, not a new kind:
+- Route tables, route health, participation, and blocked relays are per
+  account.
+- Blocking a relay removes it from pins, peer lists, topic signals, and
+  fallback routes for that account.
+- No automatic route is ever device-wide.
 
-- Ask: `WantList{Authors: [<contacts missing lists>], Kinds: [10002]}`.
-- Peers answer with `Have` for the kind-10002 editions they hold.
-- The requester fetches the named editions verbatim and ingests them through
-  the normal kind-10002 path.
-- Use existing kind `21007 Referral` as the immediate hint when a peer holds no
-  list edition but knows where an author was last seen.
+## Implementation tickets
 
-This keeps relay discovery peer-cooperative instead of assuming every relay is
-permanently reachable.
+| ticket | scope |
+|---|---|
+| [00](../relay-resilience/issues/00-frontend-test-baseline.md) | Fix the 24 existing Flutter failures before resilience work |
+| [01](../relay-resilience/issues/01-relay-route-store.md) | Durable route/list facts and live health model |
+| [02](../relay-resilience/issues/02-relay-list-wantlist.md) | Author-signed relay-list discovery over `kind:30008` |
+| [03](../relay-resilience/issues/03-relay-failover.md) | Dead-relay failover and friend-route recovery |
+| [04](../relay-resilience/issues/04-automatic-relay-publication.md) | Stable-route advertisement and migration publication |
+| [05](../relay-resilience/issues/05-participation-ledger.md) | Local participation ledger and ratios |
+| [06](../relay-resilience/issues/06-serving-fair-queue.md) | Weighted fair serving queue |
+| [07](../relay-resilience/issues/07-protocol-hardening.md) | Marker/Have, WebRTC policy, and memory-bound hardening |
+| [08](../relay-resilience/issues/08-relay-participation-ui.md) | Network map, diagnostics, profile, and relay controls |
+| [09](../relay-resilience/issues/09-end-to-end-validation.md) | Hyfsim and browser validation |
 
-#### 5. Migration and backward compatibility
+Implementation order:
 
-- `kind:10002` remains the canonical, wire-compatible source of truth.
-- `kind:11002` is an optional fast-path update, not a replacement for `10002`.
-- A migration is accepted only from a trusted author and must match the
-  announced relay role.
-- When changing own outbox/inbox:
-  - publish the new `10002` edition;
-  - publish `11002` as a hint;
-  - keep the old relay in the read plan during a grace window;
-  - do not silently unpin or delete a user relay;
-  - avoid rapid oscillation with debounce and overlap.
+1. 00 frontend baseline.
+2. 01 route store.
+3. 02 relay-list wantlist discovery.
+4. 03 failover.
+5. 04 automatic publication.
+6. 05 participation ledger.
+7. 06 serving queue.
+8. 07 protocol hardening.
+9. 08 UI.
+10. 09 end-to-end validation.
 
-This preserves compatibility with generic NIP-65-aware clients while letting
-Hyfae react faster when a route dies.
+## Acceptance
 
-#### 6. Visibility
-
-Add to network diagnostics or a new network map panel:
-
-- reachable follows / total follows
-- relay coverage per followed author
-- routes learned from each source
-- failed-route age and next retry
-- temporary fallback usage
-- friend-list freshness
-- relay usefulness
-
-This should make "our home relay died but friend relays carried us" observable
-rather than accidental.
-
-### Acceptance
-
-- If the only pinned/home relay dies, a node still publishes and reads through
-  fresh friend routes.
-- `net.state` reports the old route unhealthy and the temporary fallback active.
-- Relay-list discovery through wantlists obtains current friend lists without
-  assuming the friend's relay is reachable.
-- A trusted peer's relay migration is reflected without breaking a generic
-  client reading only `10002`.
-- Rapid relay migration does not flap outbox/inbox planning.
-- A Sybil flood of relay lists/referrals cannot grow the route table unboundedly.
-
-## Open questions for grilling
-
-1. Should participation be counts only, bytes only, or both? Which is the
-   default user-facing number?
-2. Should seed/leech classification gate any future serving behavior, or remain
-   read-only for now?
-3. Is a friend a direct follow, mutual follow, trust-scored peer, or every
-   connected peer?
-4. How many fallback relays may be dialed automatically before asking the user?
-5. Should automatic fallback ever persist a relay after repeated success, or
-   must the user pin it explicitly?
-6. How fresh must a friend relay list be before it outranks bootstrap?
-7. Should `kind:11002` become normative or stay optional?
-8. What grace window should the old outbox stay readable during migration?
-9. Should referral routes be usable for publish targets, or only query targets?
-10. Should topic-signal relays participate in failover, or remain topical only?
-11. What is the minimum evidence before a temporary route is preferred over the
-    canonical friend list?
-12. Should we expose byte counts in diagnostics if they are never published?
-13. Which plane defines participation: signed events, media blobs, relay
-    routing, or all three?
-14. What is the minimum useful participation window: 24h, 7d, or both?
+- A node whose home relay dies continues to publish/read through fresh friend
+  routes.
+- Relay-list discovery works through peers when the target relay is
+  unreachable.
+- A relay migration is reflected by `10002` and remains compatible with generic
+  NIP-65 clients.
+- Rapid relay changes do not flap the advertised list.
+- A Sybil flood cannot grow route/participation state unboundedly.
+- Participation counters match synthetic two-engine traffic.
+- The fair queue preferentially serves contributors when scarce but still
+  serves others when free.
