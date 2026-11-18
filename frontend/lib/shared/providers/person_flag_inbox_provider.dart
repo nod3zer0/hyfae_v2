@@ -21,6 +21,9 @@ class PersonFlagInboxItem {
     required this.blocked,
     this.excluded = false,
     this.viewerVote,
+    this.flaggingTrust = 0.0,
+    this.agreeCount = 0,
+    this.disagreeCount = 0,
   });
 
   factory PersonFlagInboxItem.fromJson(Map<String, Object?> row) {
@@ -38,6 +41,9 @@ class PersonFlagInboxItem {
       blocked: row['blocked'] == true,
       excluded: row['excluded'] == true,
       viewerVote: vote is bool ? vote : null,
+      flaggingTrust: (row['flaggingTrust'] as num?)?.toDouble() ?? 0.0,
+      agreeCount: (row['agreeCount'] as num?)?.toInt() ?? 0,
+      disagreeCount: (row['disagreeCount'] as num?)?.toInt() ?? 0,
     );
   }
 
@@ -49,6 +55,16 @@ class PersonFlagInboxItem {
   final int createdAt;
   final String eventId;
   final double flaggerTrust;
+
+  /// The flagger's accrued standing on the flag axis (currentFlagTrust
+  /// semantics) — the number that prices their judgment, beside the
+  /// overall figure (moderation-ux ticket 16's M3).
+  final double flaggingTrust;
+
+  /// The held verdict split on this exact flag (latest per voter
+  /// included): "N agreed, M disagreed" beside the vote controls.
+  final int agreeCount;
+  final int disagreeCount;
   final bool blocked;
 
   /// True when the flagger's moderation influence is switched off for

@@ -365,8 +365,10 @@ int _inboxRowOrder(PersonFlagInboxItem a, PersonFlagInboxItem b) {
   final aResolved = a.viewerVote != null;
   final bResolved = b.viewerVote != null;
   if (aResolved != bResolved) return aResolved ? 1 : -1;
-  if (a.flaggerTrust != b.flaggerTrust) {
-    return b.flaggerTrust.compareTo(a.flaggerTrust);
+  // The backend orders by the flag axis standing (ticket 16's M3);
+  // the client-side sort mirrors it for already-held rows.
+  if (a.flaggingTrust != b.flaggingTrust) {
+    return b.flaggingTrust.compareTo(a.flaggingTrust);
   }
   return b.createdAt.compareTo(a.createdAt);
 }
@@ -443,9 +445,19 @@ class _FlagInboxRow extends ConsumerWidget {
           ],
           Text(
             '${npub.shortPubkey(item.labelerPubkey)} · '
-            'trust ${item.flaggerTrust.toStringAsFixed(2)}',
+            'trust ${item.flaggerTrust.toStringAsFixed(2)}'
+            ' · flagging ${item.flaggingTrust.toStringAsFixed(2)}',
             style: HyfaeText.caption.copyWith(color: HyfaeColors.textMuted),
           ),
+          if (item.agreeCount > 0 || item.disagreeCount > 0) ...<Widget>[
+            const SizedBox(height: 2),
+            Text(
+              AppLocalizations.of(
+                context,
+              ).personFlagInboxVoteSplit(item.agreeCount, item.disagreeCount),
+              style: HyfaeText.caption.copyWith(color: HyfaeColors.textMuted),
+            ),
+          ],
           if (item.viewerVote != null) ...<Widget>[
             const SizedBox(height: 2),
             Text(

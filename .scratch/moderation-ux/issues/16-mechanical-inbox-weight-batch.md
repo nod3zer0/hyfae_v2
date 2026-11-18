@@ -1,7 +1,24 @@
 # 16: Mechanical — inbox ordering, weight display, batched feed pass (M1 + M3 + M8)
 
 Type: task
-Status: open
+
+Status: implemented (backend: `PersonFlagInboxItem` gains
+`FlaggingTrust` (the flag-axis standing beside overall, M3) +
+`AgreeCount`/`DisagreeCount` (the vote split from the held votes), and the
+handler orders unresolved-first → most-trusted flagger → newest (the
+settled ticket-03 design over `created_at DESC`); `FeedEffectsBatch` — the
+per-page seam, one rehydrate + one exclusion load, per-post verdicts via
+the shared `feedVerdicts` core (which per-note `FeedEffects` also reads
+now) — wired into all three feed passes (moderateUntagged, both detach
+passes), the per-note path staying the fallback; the hiddenLog spec's
+"unflag" undo name became real with ticket 13's op; frontend: the inbox
+model carries the new fields, the row shows the vote split (l10n en/cs)
+and the flagging trust beside overall, the client sort mirrors the
+backend's flag-axis ordering; tests: moderation + post suites green,
+API.md/BACKEND_API.json regenerated, contract test green. Pre-existing
+unrelated failures reproduced on the unmodified main workspace and left
+alone: notification_center_tap_test render-flex overflow, the
+hidden_content_log settings-row overflow)
 Design: grilling 2026-11-18, spec § Moderation hardening (no decisions —
 fixed as written).
 Audit: [.scratch/audits/2026-11-18-moderation.md](../../audits/2026-11-18-moderation.md) M1, M3, M8.

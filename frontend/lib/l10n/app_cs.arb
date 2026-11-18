@@ -1804,5 +1804,6 @@
   "settingsEffectPrefsHide": "Skrýt",
   "settingsEffectPrefsBlur": "Rozmazat",
   "settingsEffectPrefsNone": "Nic",
-  "settingsEffectPrefsDefault": "Výchozí"
+  "settingsEffectPrefsDefault": "Výchozí",
+  "personFlagInboxVoteSplit": "{agreed, plural, one{{agreed} souhlasil} few{{agreed} souhlasili} many{{agreed} souhlasilo} other{{agreed} souhlasilo}} · {disagreed, plural, one{{disagreed} nesouhlasil} few{{disagreed} nesouhlasili} many{{disagreed} nesouhlasilo} other{{disagreed} nesouhlasilo}}"
 }

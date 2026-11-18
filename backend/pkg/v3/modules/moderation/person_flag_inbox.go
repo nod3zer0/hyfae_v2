@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sort"
 
 	"github.com/nbd-wtf/go-nostr"
 
@@ -28,8 +29,15 @@ type PersonFlagInboxRequest struct {
 type PersonFlagInboxItem struct {
 	Label        repository.PersonLabel `json:"label"`
 	FlaggerTrust float64                `json:"flaggerTrust"`
-	ViewerVote   *bool                  `json:"viewerVote,omitempty"`
-	Blocked      bool                   `json:"blocked"`
+	// FlaggingTrust is the flagger's accrued standing on the flag axis
+	// (currentFlagTrust semantics) — the number that prices their
+	// judgment, beside the overall figure the roster ticket called the
+	// honesty gap (moderation-ux ticket 16's M3).
+	FlaggingTrust float64               `json:"flaggingTrust"`
+	AgreeCount    int                   `json:"agreeCount"`
+	DisagreeCount int                   `json:"disagreeCount"`
+	ViewerVote    *bool                 `json:"viewerVote,omitempty"`
+	Blocked       bool                  `json:"blocked"`
 	// Excluded is the flagger-influence gate's read (moderation-ux
 	// ticket 05): true when this labeler's moderation influence is
 	// switched off for this viewer (person labels have no topical
@@ -37,8 +45,11 @@ type PersonFlagInboxItem struct {
 	Excluded bool `json:"excluded"`
 }
 
-// PersonFlagInboxResponse returns bounded newest-first inbox rows; empty
-// slices rather than nulls, the personFlags convention.
+// PersonFlagInboxResponse returns bounded inbox rows in the settled
+// order (moderation-ux ticket 16 implementing ticket 03's design):
+// unresolved first (no verdict from this viewer yet), then most-trusted
+// flagger; within a group newest first. Empty slices rather than nulls,
+// the personFlags convention.
 type PersonFlagInboxResponse struct {
 	Items []PersonFlagInboxItem `json:"items"`
 }
@@ -96,6 +107,11 @@ func (m *Moderation) handlePersonFlagInbox(ctx context.Context, req PersonFlagIn
 				return PersonFlagInboxResponse{}, fmt.Errorf("moderation: read person-flag vote: %w", err)
 			}
 			for _, vote := range votes {
+				if vote.Agree {
+					item.AgreeCount++
+				} else {
+					item.DisagreeCount++
+				}
 				if vote.VoterPubkey != m.self {
 					continue
 				}
@@ -103,8 +119,23 @@ func (m *Moderation) handlePersonFlagInbox(ctx context.Context, req PersonFlagIn
 				item.ViewerVote = &agree
 			}
 		}
+		item.FlaggingTrust = m.currentFlagTrust(ctx, label.LabelerPubkey)
 		items = append(items, item)
 	}
+	// The settled order (ticket 16): unresolved first, then most-trusted
+	// flagger; newest first within each group (the rows arrive
+	// newest-first already, and a stable sort keeps that inside groups).
+	sort.SliceStable(items, func(i, j int) bool {
+		unresolvedI := items[i].ViewerVote == nil
+		unresolvedJ := items[j].ViewerVote == nil
+		if unresolvedI != unresolvedJ {
+			return unresolvedI
+		}
+		if items[i].FlaggingTrust != items[j].FlaggingTrust {
+			return items[i].FlaggingTrust > items[j].FlaggingTrust
+		}
+		return false
+	})
 	return PersonFlagInboxResponse{Items: items}, nil
 }
 

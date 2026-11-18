@@ -155,6 +155,11 @@ type Post struct {
 	// When present it subsumes detacher's detach-only answer, and the
 	// feed passes resolve one verdict per note, never two passes.
 	effects feedEffectsProvider
+	// effectsBatch is the optional per-page verdict seam (ticket 16's
+	// M8): moderation's FeedEffectsBatch, one rehydrate per page.
+	effectsBatch interface {
+		FeedEffectsBatch(ctx context.Context, postIDs []string) (map[string]bool, map[string]bool, map[string]map[string]bool)
+	}
 	// mediaEffects is the tag-scoped attachment-label leg. One call per feed
 	// pass batches all hashes on the page; unlike FeedEffects its spam verdict
 	// never hides an untagged profile or an opened thread.
@@ -367,6 +372,14 @@ func (p *Post) Provision(ctx module.Context) error {
 		}
 		if e, ok := anyMod.(feedEffectsProvider); ok {
 			p.effects = e
+		}
+		// The per-page batch seam (moderation-ux ticket 16's M8): an
+		// engine whose moderation answers the batch pays one rehydrate +
+		// one exclusion load per feed page instead of one per note.
+		if e, ok := anyMod.(interface {
+			FeedEffectsBatch(ctx context.Context, postIDs []string) (map[string]bool, map[string]bool, map[string]map[string]bool)
+		}); ok {
+			p.effectsBatch = e
 		}
 		if media, ok := anyMod.(mediaTagEffectsProvider); ok {
 			p.mediaEffects = media
@@ -2799,9 +2812,27 @@ func (p *Post) detachOffTopic(ctx context.Context, notes []network.Note, tag str
 			group = resolved
 		}
 	}
+	ids := make([]string, 0, len(notes))
+	for _, n := range notes {
+		ids = append(ids, n.ID)
+	}
+	var hiddenByID, blurredByID map[string]bool
+	var detachedByID map[string]map[string]bool
+	if p.effectsBatch != nil {
+		hiddenByID, blurredByID, detachedByID = p.effectsBatch.FeedEffectsBatch(ctx, ids)
+	}
 	out := notes[:0]
 	for _, n := range notes {
-		hidden, blur, detached := p.noteEffects(ctx, n.ID)
+		var hidden bool
+		var blur bool
+		var detached map[string]bool
+		if hiddenByID != nil {
+			hidden = hiddenByID[n.ID]
+			blur = blurredByID[n.ID]
+			detached = detachedByID[n.ID]
+		} else {
+			hidden, blur, detached = p.noteEffects(ctx, n.ID)
+		}
 		if hidden || mediaSpam[n.ID] {
 			if hidden {
 				verdictHidden = append(verdictHidden, n.ID)
@@ -2841,9 +2872,29 @@ func (p *Post) detachOffTopicSet(ctx context.Context, notes []network.Note, tagS
 		return notes, blurred, verdictHidden
 	}
 	mediaSpam, mediaDetached := p.mediaTagVerdicts(ctx, notes)
+	// The batch seam (ticket 16's M8): one rehydrate + one exclusion
+	// load per page when the engine answers the batch.
+	ids := make([]string, 0, len(notes))
+	for _, n := range notes {
+		ids = append(ids, n.ID)
+	}
+	var hiddenByID, blurredByID map[string]bool
+	var detachedByID map[string]map[string]bool
+	if p.effectsBatch != nil {
+		hiddenByID, blurredByID, detachedByID = p.effectsBatch.FeedEffectsBatch(ctx, ids)
+	}
 	out := notes[:0]
 	for _, n := range notes {
-		hidden, blur, detached := p.noteEffects(ctx, n.ID)
+		var hidden bool
+		var blur bool
+		var detached map[string]bool
+		if hiddenByID != nil {
+			hidden = hiddenByID[n.ID]
+			blur = blurredByID[n.ID]
+			detached = detachedByID[n.ID]
+		} else {
+			hidden, blur, detached = p.noteEffects(ctx, n.ID)
+		}
 		if hidden || mediaSpam[n.ID] {
 			if hidden {
 				verdictHidden = append(verdictHidden, n.ID)

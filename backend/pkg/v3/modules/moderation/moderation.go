@@ -2102,6 +2102,19 @@ func (m *Moderation) handleUnflag(ctx context.Context, req UnflagRequest) (Unfla
 	return UnflagResponse{Published: published, Removed: true}, nil
 }
 
+// FeedEffects is the per-viewer effect seam the feed assembly consults:
+// one weighted-vote pass over the post's labels decides, for the asking
+// viewer only, whether the post is hidden from their feed, blurred in
+// it, and which tags read-time assembly must detach from it. Same pass,
+// same apply rule, same kill-switch as the wire read — a viewer's feed
+// and their flag UI can never disagree about what their trust
+// concluded. Hidden means hidden *here*: the post rides every other
+// viewer's feed untouched (ADR 0022's no-network-wide-removal boundary,
+// this time enforced in the reader). Feed modules consume this through
+// their feedEffects sibling seam (the post-resolves-rating's-TrustApplier
+// pattern — post never imports moderation's package); the per-page
+// batch lives beside it (FeedEffectsBatch, ticket 16's M8). All-zero
+// with an empty detach set when the effects kill-switch is off.
 func (m *Moderation) FeedEffects(ctx context.Context, postID string) (hidden, blurred bool, detached map[string]bool) {
 	detached = map[string]bool{}
 	if !m.effectsEnabled(ctx) {
@@ -2111,12 +2124,37 @@ func (m *Moderation) FeedEffects(ctx context.Context, postID string) (hidden, bl
 	if err != nil {
 		return false, false, detached
 	}
-	// The viewer's own suppressions (moderation-ux ticket 12): a
-	// suppressed (post, value) verdict stops acting for this viewer —
-	// the show-anyaway disagree's deterministic consequence. The row
-	// still renders (the tally is untouched); only the acting effects
-	// are gated off, the exclusion gate's per-label sibling.
-	suppressed := m.labelSuppressionsFor(ctx, postID)
+	return m.feedVerdicts(ctx, tallies, m.labelSuppressionsFor(ctx, postID))
+}
+
+// labelSuppressionsFor reads one post's standing suppressions as a keyed
+// set; a store without the verdict table yields an empty set (the
+// suppression is an enhancement, never a load-bearing dependency).
+func (m *Moderation) labelSuppressionsFor(ctx context.Context, postID string) map[[2]string]bool {
+	out := map[[2]string]bool{}
+	if m.notes == nil {
+		return out
+	}
+	rows, err := m.notes.ListLabelSuppressionsForPost(ctx, postID)
+	if err != nil {
+		return out
+	}
+	for _, row := range rows {
+		out[[2]string{row.Namespace, row.Value}] = true
+	}
+	return out
+}
+
+// feedVerdicts computes one post's acting verdicts from its tallies —
+// the shared core of FeedEffects and FeedEffectsBatch, so the batched
+// feed pass (ticket 16's M8: one rehydrate + one exclusion load per
+// page) can never disagree with the per-note path about what applies.
+func (m *Moderation) feedVerdicts(
+	ctx context.Context,
+	tallies map[[2]string]*tallyRow,
+	suppressed map[[2]string]bool,
+) (hidden, blurred bool, detached map[string]bool) {
+	detached = map[string]bool{}
 	// The viewer's per-value preferences (ticket 14) and the cw blur
 	// selection (moderation.cw settings): read once per post. The
 	// preference, when present, overrides the value→effect default; the
@@ -2161,24 +2199,6 @@ func (m *Moderation) FeedEffects(ctx context.Context, postID string) (hidden, bl
 		}
 	}
 	return hidden, blurred, detached
-}
-
-// labelSuppressionsFor reads one post's standing suppressions as a keyed
-// set; a store without the verdict table yields an empty set (the
-// suppression is an enhancement, never a load-bearing dependency).
-func (m *Moderation) labelSuppressionsFor(ctx context.Context, postID string) map[[2]string]bool {
-	out := map[[2]string]bool{}
-	if m.notes == nil {
-		return out
-	}
-	rows, err := m.notes.ListLabelSuppressionsForPost(ctx, postID)
-	if err != nil {
-		return out
-	}
-	for _, row := range rows {
-		out[[2]string{row.Namespace, row.Value}] = true
-	}
-	return out
 }
 
 // DetachedTags reports which tags read-time assembly should detach from

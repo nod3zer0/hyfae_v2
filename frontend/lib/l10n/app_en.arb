@@ -7544,5 +7544,17 @@
   "settingsEffectPrefsDefault": "Default",
   "@settingsEffectPrefsDefault": {
     "description": "Preference choice: the stock value-to-effect mapping applies."
+  },
+  "personFlagInboxVoteSplit": "{agreed, plural, =1{1 agreed} other{{agreed} agreed}} · {disagreed, plural, =1{1 disagreed} other{{disagreed} disagreed}}",
+  "@personFlagInboxVoteSplit": {
+    "description": "The held verdict split on one person-flag inbox row (moderation ticket 16): how many voters agreed and how many disagreed. Both are typed int placeholders so Czech one/few/many work.",
+    "placeholders": {
+      "agreed": {
+        "type": "int"
+      },
+      "disagreed": {
+        "type": "int"
+      }
+    }
   }
 }
