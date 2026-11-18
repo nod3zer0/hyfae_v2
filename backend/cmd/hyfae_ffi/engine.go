@@ -80,6 +80,12 @@ type EngineEvent struct {
 // or a silently leaked previous instance.
 var lifecycleMu sync.Mutex
 
+// netNoteCacheCapacity bounds the pump's raw-note cache. Persistence owns
+// long-term content; the cache only supplies recent Raw bytes to
+// serving/backfill, so an unbounded mobile/browser heap is not the price of
+// retention.
+const netNoteCacheCapacity = 10_000
+
 var (
 	eng         *v3engine.Engine
 	store       *sqlstore.SQLStore
@@ -300,7 +306,7 @@ func InitEngine(configJSON string) error {
 	// The in-memory note cache the backfill lands fetched notes in; built
 	// before newNetworkPublisher so startBackfill (called below, once the
 	// store it bridges is live) sees it.
-	netNotes = network.NewNoteStore(0)
+	netNotes = network.NewNoteStore(netNoteCacheCapacity)
 
 	publisher := newNetworkPublisher(id.Signer.Pubkey(), s)
 
