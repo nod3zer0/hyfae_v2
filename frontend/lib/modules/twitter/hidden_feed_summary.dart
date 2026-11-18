@@ -12,6 +12,7 @@ class HiddenFeedSummary {
   const HiddenFeedSummary({
     this.total = 0,
     this.muted = 0,
+    this.verdicts = 0,
     this.tags = const <HiddenFeedTagSummary>[],
   });
 
@@ -20,6 +21,7 @@ class HiddenFeedSummary {
     return HiddenFeedSummary(
       total: (raw['total'] as num?)?.toInt() ?? 0,
       muted: (raw['muted'] as num?)?.toInt() ?? 0,
+      verdicts: (raw['verdicts'] as num?)?.toInt() ?? 0,
       tags: (raw['tags'] as List? ?? const <Object?>[])
           .whereType<Map>()
           .map(
@@ -35,5 +37,10 @@ class HiddenFeedSummary {
 
   final int total;
   final int muted;
+
+  /// Held posts this read dropped because the viewer's applied-tier
+  /// moderation tallies hide them (moderation ticket 12): the count the
+  /// applied hide never had.
+  final int verdicts;
   final List<HiddenFeedTagSummary> tags;
 }

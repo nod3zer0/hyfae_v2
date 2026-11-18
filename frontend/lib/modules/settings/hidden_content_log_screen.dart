@@ -8,7 +8,12 @@ import '../../shared/widgets/copyable_error_text.dart';
 import '../../shared/widgets/relative_timestamp.dart';
 import 'hidden_content_log_provider.dart';
 
-enum HiddenContentLogSection { mutedAuthors, blockedTags }
+enum HiddenContentLogSection {
+  mutedAuthors,
+  blockedTags,
+  appliedVerdicts,
+  suppressions,
+}
 
 /// The inspectable half of personal moderation: every standing verdict, its
 /// local evidence, and its existing undo. Rows never expose hidden post
@@ -27,11 +32,15 @@ class _HiddenContentLogScreenState
     extends ConsumerState<HiddenContentLogScreen> {
   final GlobalKey _mutedKey = GlobalKey();
   final GlobalKey _tagsKey = GlobalKey();
+  final GlobalKey _appliedKey = GlobalKey();
+  final GlobalKey _suppressionsKey = GlobalKey();
 
   void _revealInitialSection() {
     final BuildContext? target = switch (widget.initialSection) {
       HiddenContentLogSection.mutedAuthors => _mutedKey.currentContext,
       HiddenContentLogSection.blockedTags => _tagsKey.currentContext,
+      HiddenContentLogSection.appliedVerdicts => _appliedKey.currentContext,
+      HiddenContentLogSection.suppressions => _suppressionsKey.currentContext,
       null => null,
     };
     if (target != null && target.mounted) {
@@ -108,6 +117,29 @@ class _HiddenContentLogScreenState
               else
                 for (final HiddenBlockedTag row in value.blockedTags)
                   _BlockedTagRow(row: row),
+              const SizedBox(height: HyfaeTokens.space4),
+              // Ticket 12: the applied verdicts currently acting on this
+              // viewer — the applied hide's "why am I not seeing this"
+              // answer — and the viewer's own show-anyaway overrides.
+              _SectionHeader(
+                key: _appliedKey,
+                title: l10n.hiddenContentAppliedTitle,
+              ),
+              if (value.applied.isEmpty)
+                _EmptySection(message: l10n.hiddenContentNoApplied)
+              else
+                for (final HiddenAppliedVerdict row in value.applied)
+                  _AppliedVerdictRow(row: row),
+              const SizedBox(height: HyfaeTokens.space4),
+              _SectionHeader(
+                key: _suppressionsKey,
+                title: l10n.hiddenContentSuppressedTitle,
+              ),
+              if (value.suppressions.isEmpty)
+                _EmptySection(message: l10n.hiddenContentNoSuppressions)
+              else
+                for (final HiddenSuppression row in value.suppressions)
+                  _SuppressionRow(row: row),
             ],
           ),
         ),
@@ -208,7 +240,9 @@ class _VerdictCard extends StatelessWidget {
               } catch (_) {
                 if (!context.mounted) return;
                 messenger.showSnackBar(
-                  SnackBar(content: CopyableErrorText(l10n.hiddenContentUndoFailed)),
+                  SnackBar(
+                    content: CopyableErrorText(l10n.hiddenContentUndoFailed),
+                  ),
                 );
               }
             },
@@ -252,6 +286,43 @@ class _BlockedTagRow extends ConsumerWidget {
       decidedAt: row.blockedAt,
       action: l10n.hiddenContentUnblockTag,
       onUndo: () => ref.read(hiddenContentLogProvider.notifier).unblock(row),
+    );
+  }
+}
+
+class _AppliedVerdictRow extends ConsumerWidget {
+  const _AppliedVerdictRow({required this.row});
+
+  final HiddenAppliedVerdict row;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    return _VerdictCard(
+      title: l10n.hiddenContentAppliedRow(row.value, row.flagCount),
+      reason: l10n.hiddenContentAppliedReason,
+      decidedAt: 0,
+      action: l10n.postHiddenShowAnyway,
+      onUndo: () => ref.read(hiddenContentLogProvider.notifier).suppress(row),
+    );
+  }
+}
+
+class _SuppressionRow extends ConsumerWidget {
+  const _SuppressionRow({required this.row});
+
+  final HiddenSuppression row;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    return _VerdictCard(
+      title: l10n.hiddenContentSuppressedRow(row.value),
+      reason: l10n.hiddenContentSuppressedReason,
+      decidedAt: row.suppressedAt,
+      action: l10n.hiddenContentRestoreVerdict,
+      onUndo: () =>
+          ref.read(hiddenContentLogProvider.notifier).unsetSuppression(row),
     );
   }
 }

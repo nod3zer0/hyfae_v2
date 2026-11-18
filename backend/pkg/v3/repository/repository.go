@@ -474,6 +474,21 @@ type NoteRepository interface {
 	// the module.
 	ListFlagVotesForPost(ctx context.Context, postID string) ([]FlagVote, error)
 
+	// --- Label suppressions (moderation-ux ticket 12) ---
+
+	// SaveLabelSuppression records the viewer's local "this applied
+	// verdict stops acting on my feeds" verdict; DeleteLabelSuppression
+	// re-enables (deleting an absent row is not an error). Protected
+	// local state, never published.
+	SaveLabelSuppression(ctx context.Context, s LabelSuppression) error
+	DeleteLabelSuppression(ctx context.Context, postID, namespace, value string) error
+	// ListLabelSuppressionsForPost returns one post's standing
+	// suppressions; the feed-effect gate reads it per FeedEffects call.
+	ListLabelSuppressionsForPost(ctx context.Context, postID string) ([]LabelSuppression, error)
+	// ListLabelSuppressions returns the standing suppressions, newest
+	// first, bounded by the caller — the hidden log's decision surface.
+	ListLabelSuppressions(ctx context.Context, limit int64) ([]LabelSuppression, error)
+
 	// --- Person-flag votes (moderation-ux ticket 03) ---
 
 	// SavePersonFlagVote upserts one voter's current verdict on one original
@@ -598,6 +613,17 @@ type PersonFlagVote struct {
 // post — flag identified by (post, labeler, namespace, value)
 // (subjective-logic ticket 14). Latest-per-(flag, voter): re-vote
 // replaces, a stale replay of an older one is ignored.
+// LabelSuppression is one suppressed (post, namespace, value) verdict:
+// the show-anyaway disagree's local consequence (moderation-ux ticket
+// 12). Never published; the tally still renders, only the acting
+// effects are gated off for this viewer.
+type LabelSuppression struct {
+	PostID       string `json:"postId"`
+	Namespace    string `json:"namespace"`
+	Value        string `json:"value"`
+	SuppressedAt int64  `json:"suppressedAt"`
+}
+
 type FlagVote struct {
 	PostID        string `json:"postId"`
 	LabelerPubkey string `json:"labelerPubkey"`

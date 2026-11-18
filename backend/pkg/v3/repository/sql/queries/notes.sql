@@ -334,17 +334,31 @@ FROM notes
 WHERE root_id = ? AND author_pubkey = ? AND kind = 1111;
 
 
--- name: DeleteFirehosePostsByOthers :execrows
--- One-time purge of firehose-ingested kind:1 notes whose author is
--- neither self nor followed. SQLite does not allow bound parameter
--- lists inside NOT IN with variable arity, so the followed set is
--- materialized as a JSON array and membership is tested with json_each
--- (at least one element is guaranteed: self is always present).
--- Hand-written Exec, not sqlc: the analyzer does not resolve a bind
--- parameter inside json_each() (see DeleteByKindOutsideAuthors), so
--- the query lives here for documentation while the code runs it raw.
--- DELETE FROM notes
--- WHERE kind = 1
---   AND author_pubkey NOT IN (
---       SELECT value FROM json_each(?)
---   );
+-- Label suppressions (moderation-ux ticket 12): the viewer's local
+-- "this applied verdict stops acting on my feeds" verdict. One row per
+-- (post, namespace, value); setting and clearing are separate ops, so
+-- the write path needs no created_at race guard.
+-- name: SaveLabelSuppression :exec
+INSERT INTO label_suppressions (post_id, namespace, value, suppressed_at)
+VALUES (?, ?, ?, ?)
+ON CONFLICT(post_id, namespace, value) DO UPDATE SET
+    suppressed_at = excluded.suppressed_at;
+
+-- name: DeleteLabelSuppression :exec
+DELETE FROM label_suppressions
+WHERE post_id = ? AND namespace = ? AND value = ?;
+
+-- name: ListLabelSuppressionsForPost :many
+SELECT post_id, namespace, value, suppressed_at
+FROM label_suppressions
+WHERE post_id = ?;
+
+-- The log's standing suppressions, newest first, bounded - a decision
+-- surface, not an archive.
+-- name: ListLabelSuppressions :many
+SELECT post_id, namespace, value, suppressed_at
+FROM label_suppressions
+ORDER BY suppressed_at DESC
+LIMIT ?
+
+

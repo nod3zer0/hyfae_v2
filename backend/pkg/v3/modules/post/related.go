@@ -146,7 +146,11 @@ func (p *Post) handleShelf(ctx context.Context, req ShelfRequest) (ShelfResponse
 	if tag != "" {
 		// A tagged shelf is one of the specified tag feeds. The untagged
 		// author shelf deliberately bypasses all media-hash automation.
-		notes, blurred = p.detachOffTopic(ctx, notes, tag)
+		// The shelf drops no hidden summary, so the verdict leg's count
+		// is intentionally discarded here — the feed surfaces carry it.
+		var verdictHidden []string
+		notes, blurred, verdictHidden = p.detachOffTopic(ctx, notes, tag)
+		_ = verdictHidden
 	}
 	engaged, err := p.attachEngagement(ctx, notes)
 	if err != nil {

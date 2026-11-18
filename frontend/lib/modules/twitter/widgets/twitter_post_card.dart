@@ -750,6 +750,21 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                               ],
                             ),
                           ),
+                        // The show-anyaway flow (ticket 12): once the
+                        // viewer revealed a hidden or blurred post, its
+                        // acting verdicts ask the agree/disagree question
+                        // right here — disagree records the suppression.
+                        if (_revealed)
+                          for (final AppliedLabelView label in view.applied)
+                            if (!label.suppressed &&
+                                label.effect != ModerationEffect.badge)
+                              _FlagPromptRow(
+                                label: label,
+                                postId: widget.post.id,
+                                acting: true,
+                                onDismiss: () =>
+                                    setState(() => _revealed = false),
+                              ),
                       ],
                     ),
                     orElse: () => const SizedBox.shrink(),
@@ -1618,11 +1633,17 @@ class _FlagPromptRow extends ConsumerStatefulWidget {
     required this.label,
     required this.postId,
     required this.onDismiss,
+    this.acting = false,
   });
 
   final AppliedLabelView label;
   final String postId;
   final VoidCallback onDismiss;
+
+  /// True when the row votes on an ALREADY-ACTING applied verdict (the
+  /// show-anyaway flow, ticket 12): a disagree must then also record
+  /// the suppression, not only the vote.
+  final bool acting;
 
   @override
   ConsumerState<_FlagPromptRow> createState() => _FlagPromptRowState();
@@ -1683,7 +1704,9 @@ class _FlagPromptRowState extends ConsumerState<_FlagPromptRow> {
     try {
       // The agree vote applies the label for this viewer; the
       // provider invalidation refreshes the card's tiers, and the
-      // dismiss clears the row.
+      // dismiss clears the row. An acting verdict's disagree (the
+      // show-anyaway flow, ticket 12) also records the suppression —
+      // the deterministic consequence, not a hope the W mass arrives.
       await castModerationVote(
         ref.read(engineProvider),
         postId: widget.postId,
@@ -1692,6 +1715,15 @@ class _FlagPromptRowState extends ConsumerState<_FlagPromptRow> {
         value: widget.label.value,
         agree: agree,
       );
+      if (!agree && widget.acting) {
+        await setModerationLabelSuppression(
+          ref.read(engineProvider),
+          postId: widget.postId,
+          namespace: widget.label.namespace,
+          value: widget.label.value,
+          suppressed: true,
+        );
+      }
     } catch (_) {
       // A failed vote leaves the row in place — the question stays
       // unanswered, the same honesty the sheet's error snackbar has.

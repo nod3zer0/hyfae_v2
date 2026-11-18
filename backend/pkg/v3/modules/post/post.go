@@ -2386,7 +2386,8 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 			hidden.add(observed)
 			notes = observed.Notes
 		}
-		notes, blurred := p.detachOffTopic(ctx, notes, tag)
+		notes, blurred, verdictHidden := p.detachOffTopic(ctx, notes, tag)
+		hidden.addVerdicts(verdictHidden)
 		if req.Before != nil {
 			if req.Before.EventID == "" {
 				return FeedResponse{}, fmt.Errorf("post: older-page cursor requires an event ID")
@@ -2471,7 +2472,8 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		}
 		hidden.add(observed)
 		notes := observed.Notes
-		notes, blurred := p.moderateUntagged(ctx, notes)
+		notes, blurred, verdictHidden := p.moderateUntagged(ctx, notes)
+		hidden.addVerdicts(verdictHidden)
 		// ADR 0032's blend, then the read filter (ADR 0031), same seam:
 		// the "All" list is what the sim's personas and the home
 		// timeline re-read — this is the pass that makes the second
@@ -2565,7 +2567,8 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 	if err != nil {
 		return FeedResponse{}, err
 	}
-	notes, blurred := p.detachOffTopicSet(ctx, notes, expandedTagSet, req.MatchAll)
+	notes, blurred, verdictHidden := p.detachOffTopicSet(ctx, notes, expandedTagSet, req.MatchAll)
+	hidden.addVerdicts(verdictHidden)
 	// ADR 0032's blend rides the same seam, but only on the default
 	// (recency) path: a Rank request asks the builder for the composed
 	// experience, whose own window/pool/quota ordering is the point —
@@ -2746,19 +2749,25 @@ func stampResurfaced(posts []PostWithEngagement, resurfaced map[string]int) {
 // the cap (a hidden post must not spend a visible slot — that absence,
 // per viewer, is reach decay happening), blur verdicts pass through
 // flagged. Detach needs a tag to revoke and is meaningless here.
-func (p *Post) moderateUntagged(ctx context.Context, notes []network.Note) ([]network.Note, map[string]bool) {
+// The third return lists the ids an applied-tier verdict dropped from
+// this pass — transparency ticket 12's feed-hidden verdict count, so a
+// trust-applied hide is counted like every other hiding action instead
+// of vanishing silently.
+func (p *Post) moderateUntagged(ctx context.Context, notes []network.Note) ([]network.Note, map[string]bool, []string) {
 	blurred := map[string]bool{}
+	verdictHidden := []string{}
 	// The author leg first, and deliberately before the guard: an engine whose
 	// moderation answers the quarantine but not the per-post verdict still
 	// honours the alarms it holds.
 	notes = p.dropFrozenAuthors(ctx, notes)
 	if p.effects == nil || len(notes) == 0 {
-		return notes, blurred
+		return notes, blurred, verdictHidden
 	}
 	out := notes[:0]
 	for _, n := range notes {
 		hidden, blur, _ := p.effects.FeedEffects(ctx, n.ID)
 		if hidden {
+			verdictHidden = append(verdictHidden, n.ID)
 			continue
 		}
 		if blur {
@@ -2766,7 +2775,7 @@ func (p *Post) moderateUntagged(ctx context.Context, notes []network.Note) ([]ne
 		}
 		out = append(out, n)
 	}
-	return out, blurred
+	return out, blurred, verdictHidden
 }
 
 // detachOffTopic is the single-tag feed's per-viewer pass: hide drops,
@@ -2776,11 +2785,12 @@ func (p *Post) moderateUntagged(ctx context.Context, notes []network.Note) ([]ne
 // in an engine without moderation or with the effects kill-switch off.
 // One verdict call per note (the no-IN-list idiom the detach seam
 // established) — a tag feed is capped small by construction.
-func (p *Post) detachOffTopic(ctx context.Context, notes []network.Note, tag string) ([]network.Note, map[string]bool) {
+func (p *Post) detachOffTopic(ctx context.Context, notes []network.Note, tag string) ([]network.Note, map[string]bool, []string) {
 	blurred := map[string]bool{}
+	verdictHidden := []string{}
 	notes = p.dropFrozenAuthors(ctx, notes) // author leg, ahead of the guard
 	if (p.effects == nil && p.detacher == nil && p.mediaEffects == nil) || len(notes) == 0 {
-		return notes, blurred
+		return notes, blurred, verdictHidden
 	}
 	mediaSpam, mediaDetached := p.mediaTagVerdicts(ctx, notes)
 	group := []string{tag}
@@ -2793,6 +2803,9 @@ func (p *Post) detachOffTopic(ctx context.Context, notes []network.Note, tag str
 	for _, n := range notes {
 		hidden, blur, detached := p.noteEffects(ctx, n.ID)
 		if hidden || mediaSpam[n.ID] {
+			if hidden {
+				verdictHidden = append(verdictHidden, n.ID)
+			}
 			continue
 		}
 		detachedFromFeed := false
@@ -2807,7 +2820,7 @@ func (p *Post) detachOffTopic(ctx context.Context, notes []network.Note, tag str
 		}
 		out = append(out, n)
 	}
-	return out, blurred
+	return out, blurred, verdictHidden
 }
 
 // detachOffTopicSet is detachOffTopic for a tag set, respecting the
@@ -2820,17 +2833,21 @@ func (p *Post) detachOffTopic(ctx context.Context, notes []network.Note, tag str
 // ("only this tag's assembly skips it") exists to prevent. Hide and
 // blur apply regardless of the tag arithmetic: a hidden note matched
 // no member worth listing.
-func (p *Post) detachOffTopicSet(ctx context.Context, notes []network.Note, tagSet []string, matchAll bool) ([]network.Note, map[string]bool) {
+func (p *Post) detachOffTopicSet(ctx context.Context, notes []network.Note, tagSet []string, matchAll bool) ([]network.Note, map[string]bool, []string) {
 	blurred := map[string]bool{}
+	verdictHidden := []string{}
 	notes = p.dropFrozenAuthors(ctx, notes) // author leg, ahead of the guard
 	if (p.effects == nil && p.detacher == nil && p.mediaEffects == nil) || len(tagSet) == 0 || len(notes) == 0 {
-		return notes, blurred
+		return notes, blurred, verdictHidden
 	}
 	mediaSpam, mediaDetached := p.mediaTagVerdicts(ctx, notes)
 	out := notes[:0]
 	for _, n := range notes {
 		hidden, blur, detached := p.noteEffects(ctx, n.ID)
 		if hidden || mediaSpam[n.ID] {
+			if hidden {
+				verdictHidden = append(verdictHidden, n.ID)
+			}
 			continue
 		}
 		// The members this note actually carries (an any-of match may
@@ -2872,7 +2889,7 @@ func (p *Post) detachOffTopicSet(ctx context.Context, notes []network.Note, tagS
 		}
 		out = append(out, n)
 	}
-	return out, blurred
+	return out, blurred, verdictHidden
 }
 
 // notesByTagSet assembles the tag-set feed: any-of unions each
@@ -3013,7 +3030,8 @@ func (p *Post) handleDiscoveryFeed(ctx context.Context, req DiscoveryFeedRequest
 	// "no local-feed exclusion" is the stranger-surfacing rule, not a
 	// moderation exemption — a flag this viewer honors hides the post
 	// from discovery for them too.
-	notes, blurred := p.moderateUntagged(ctx, notes)
+	notes, blurred, verdictHidden := p.moderateUntagged(ctx, notes)
+	hidden.addVerdicts(verdictHidden)
 	notes = capFeed(notes, req.Limit)
 	engaged, err := p.attachEngagement(ctx, notes)
 	if err != nil {

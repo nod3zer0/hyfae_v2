@@ -1079,3 +1079,17 @@ created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_retention_diagnostics_time
 ON retention_diagnostics(created_at DESC, id DESC);
+
+-- Label suppressions (moderation-ux ticket 12): the viewer's local
+-- "this applied verdict stops acting on my feeds" verdict, the show-anyaway
+-- flow's disagree consequence. Protected local state, never published;
+-- re-enabling is deleting the row. The tally itself is untouched — a
+-- suppressed (post, value) row still renders; only its acting effects
+-- are gated off for this viewer.
+CREATE TABLE IF NOT EXISTS label_suppressions (
+    post_id      TEXT NOT NULL,
+    namespace    TEXT NOT NULL,
+    value        TEXT NOT NULL,
+    suppressed_at INTEGER NOT NULL,
+    PRIMARY KEY (post_id, namespace, value)
+);

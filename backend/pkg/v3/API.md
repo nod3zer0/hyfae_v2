@@ -566,6 +566,8 @@ _None._
 |---|---|
 | `mutedAuthors` | `[]moderation.HiddenMutedAuthor` |
 | `blockedTags` | `[]moderation.HiddenBlockedTag` |
+| `applied` | `[]moderation.HiddenAppliedVerdict` |
+| `suppressions` | `[]moderation.HiddenSuppression` |
 
 ### moderation.identityStatus
 
@@ -729,6 +731,23 @@ _None._
 | Field | Type |
 |---|---|
 | `tags` | `[]string` |
+
+### moderation.setLabelSuppression
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `postId` | `string` |
+| `namespace` | `string` |
+| `value` | `string` |
+| `suppressed` | `bool` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `suppressed` | `bool` |
 
 ### moderation.tagPost
 

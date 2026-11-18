@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../shared/engine/engine_helper.dart';
 import '../../shared/engine_provider.dart';
 import '../../shared/providers/blocked_tags_provider.dart';
+import '../../shared/providers/post_labels_provider.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../profile/mutes_provider.dart';
 
@@ -49,10 +50,65 @@ class HiddenBlockedTag {
   final String undoAction;
 }
 
+class HiddenAppliedVerdict {
+  const HiddenAppliedVerdict({
+    required this.postId,
+    required this.namespace,
+    required this.value,
+    required this.flagCount,
+    required this.tally,
+    required this.disagreeCount,
+  });
+
+  factory HiddenAppliedVerdict.fromJson(Map<String, Object?> json) =>
+      HiddenAppliedVerdict(
+        postId: json['postId']?.toString() ?? '',
+        namespace: json['namespace']?.toString() ?? '',
+        value: json['value']?.toString() ?? '',
+        flagCount: (json['flagCount'] as num?)?.toInt() ?? 0,
+        tally: (json['tally'] as num?)?.toDouble() ?? 0,
+        disagreeCount: (json['disagreeCount'] as num?)?.toInt() ?? 0,
+      );
+
+  final String postId;
+  final String namespace;
+  final String value;
+  final int flagCount;
+  final double tally;
+  final int disagreeCount;
+}
+
+class HiddenSuppression {
+  const HiddenSuppression({
+    required this.postId,
+    required this.namespace,
+    required this.value,
+    required this.suppressedAt,
+    required this.undoAction,
+  });
+
+  factory HiddenSuppression.fromJson(Map<String, Object?> json) =>
+      HiddenSuppression(
+        postId: json['postId']?.toString() ?? '',
+        namespace: json['namespace']?.toString() ?? '',
+        value: json['value']?.toString() ?? '',
+        suppressedAt: (json['suppressedAt'] as num?)?.toInt() ?? 0,
+        undoAction: json['undoAction']?.toString() ?? '',
+      );
+
+  final String postId;
+  final String namespace;
+  final String value;
+  final int suppressedAt;
+  final String undoAction;
+}
+
 class HiddenContentLog {
   const HiddenContentLog({
     this.mutedAuthors = const <HiddenMutedAuthor>[],
     this.blockedTags = const <HiddenBlockedTag>[],
+    this.applied = const <HiddenAppliedVerdict>[],
+    this.suppressions = const <HiddenSuppression>[],
   });
 
   factory HiddenContentLog.fromJson(Map<String, Object?> json) {
@@ -70,13 +126,27 @@ class HiddenContentLog {
         'blockedTags',
         HiddenBlockedTag.fromJson,
       ),
+      applied: rows<HiddenAppliedVerdict>(
+        'applied',
+        HiddenAppliedVerdict.fromJson,
+      ),
+      suppressions: rows<HiddenSuppression>(
+        'suppressions',
+        HiddenSuppression.fromJson,
+      ),
     );
   }
 
   final List<HiddenMutedAuthor> mutedAuthors;
   final List<HiddenBlockedTag> blockedTags;
+  final List<HiddenAppliedVerdict> applied;
+  final List<HiddenSuppression> suppressions;
 
-  bool get isEmpty => mutedAuthors.isEmpty && blockedTags.isEmpty;
+  bool get isEmpty =>
+      mutedAuthors.isEmpty &&
+      blockedTags.isEmpty &&
+      applied.isEmpty &&
+      suppressions.isEmpty;
 }
 
 final hiddenContentLogProvider =
@@ -129,6 +199,34 @@ class HiddenContentLogController
     if (!applied) {
       throw StateError('The tag could not be unblocked.');
     }
+    await refresh();
+  }
+
+  /// Re-enables one suppressed verdict (moderation ticket 12): the
+  /// suppression row's undo is the same setLabelSuppression op with
+  /// suppressed=false — no second reversal path.
+  Future<void> unsetSuppression(HiddenSuppression row) async {
+    assert(row.undoAction == 'unsetLabelSuppression');
+    await setModerationLabelSuppression(
+      ref.read(engineProvider),
+      postId: row.postId,
+      namespace: row.namespace,
+      value: row.value,
+      suppressed: false,
+    );
+    await refresh();
+  }
+
+  /// Applies one suppression from the applied-verdict row's show-anyaway
+  /// action — the same op the card's disagree flow uses.
+  Future<void> suppress(HiddenAppliedVerdict row) async {
+    await setModerationLabelSuppression(
+      ref.read(engineProvider),
+      postId: row.postId,
+      namespace: row.namespace,
+      value: row.value,
+      suppressed: true,
+    );
     await refresh();
   }
 }

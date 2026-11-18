@@ -87,6 +87,13 @@ type ImpactDigestSnapshot struct {
 	LastNotifiedCount int64
 }
 
+type LabelSuppression struct {
+	PostID       string
+	Namespace    string
+	Value        string
+	SuppressedAt int64
+}
+
 type MediaAttachment struct {
 	ReferenceID  string
 	Sha256       string

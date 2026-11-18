@@ -341,6 +341,7 @@ abstract final class BackendEndpoints {
   // verdicts. Its rows name the existing unmute/unblockTag writes;
   // there is deliberately no hidden-log-specific undo endpoint.
   static const String moderationHiddenLog = 'hiddenLog';
+  static const String moderationSetLabelSuppression = 'setLabelSuppression';
 
   // ── moderation, block-and-report ticket 02 (person labels) ──────────────
   //

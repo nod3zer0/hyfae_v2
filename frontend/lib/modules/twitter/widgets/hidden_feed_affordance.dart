@@ -89,6 +89,11 @@ class _HiddenFeedAffordanceState extends State<HiddenFeedAffordance> {
                         l10n.hiddenFeedMutedSummary(widget.hidden.muted),
                         style: HyfaeText.bodySmall,
                       ),
+                    if (widget.hidden.verdicts > 0)
+                      Text(
+                        l10n.hiddenFeedVerdictsSummary(widget.hidden.verdicts),
+                        style: HyfaeText.bodySmall,
+                      ),
                     for (final HiddenFeedTagSummary tag in widget.hidden.tags)
                       Text(
                         l10n.hiddenFeedTagSummary(tag.tag, tag.count),

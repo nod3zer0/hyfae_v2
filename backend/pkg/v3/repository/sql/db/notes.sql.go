@@ -164,6 +164,22 @@ func (q *Queries) CountPostsPerTagSince(ctx context.Context, arg CountPostsPerTa
 	return items, nil
 }
 
+const deleteLabelSuppression = `-- name: DeleteLabelSuppression :exec
+DELETE FROM label_suppressions
+WHERE post_id = ? AND namespace = ? AND value = ?
+`
+
+type DeleteLabelSuppressionParams struct {
+	PostID    string
+	Namespace string
+	Value     string
+}
+
+func (q *Queries) DeleteLabelSuppression(ctx context.Context, arg DeleteLabelSuppressionParams) error {
+	_, err := q.db.ExecContext(ctx, deleteLabelSuppression, arg.PostID, arg.Namespace, arg.Value)
+	return err
+}
+
 const deleteNote = `-- name: DeleteNote :exec
 DELETE FROM notes WHERE id = ?
 `
@@ -457,6 +473,77 @@ func (q *Queries) ListFlagVotesForPost(ctx context.Context, postID string) ([]Fl
 			&i.VoterPubkey,
 			&i.Agree,
 			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLabelSuppressions = `-- name: ListLabelSuppressions :many
+SELECT post_id, namespace, value, suppressed_at
+FROM label_suppressions
+ORDER BY suppressed_at DESC
+LIMIT ?
+`
+
+// The log's standing suppressions, newest first, bounded - a decision
+// surface, not an archive.
+func (q *Queries) ListLabelSuppressions(ctx context.Context, limit int64) ([]LabelSuppression, error) {
+	rows, err := q.db.QueryContext(ctx, listLabelSuppressions, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LabelSuppression{}
+	for rows.Next() {
+		var i LabelSuppression
+		if err := rows.Scan(
+			&i.PostID,
+			&i.Namespace,
+			&i.Value,
+			&i.SuppressedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLabelSuppressionsForPost = `-- name: ListLabelSuppressionsForPost :many
+SELECT post_id, namespace, value, suppressed_at
+FROM label_suppressions
+WHERE post_id = ?
+`
+
+func (q *Queries) ListLabelSuppressionsForPost(ctx context.Context, postID string) ([]LabelSuppression, error) {
+	rows, err := q.db.QueryContext(ctx, listLabelSuppressionsForPost, postID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LabelSuppression{}
+	for rows.Next() {
+		var i LabelSuppression
+		if err := rows.Scan(
+			&i.PostID,
+			&i.Namespace,
+			&i.Value,
+			&i.SuppressedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -980,6 +1067,34 @@ func (q *Queries) SaveDiscoveryNote(ctx context.Context, arg SaveDiscoveryNotePa
 		arg.ParentID,
 		arg.ParentAuthor,
 		arg.RawEvent,
+	)
+	return err
+}
+
+const saveLabelSuppression = `-- name: SaveLabelSuppression :exec
+INSERT INTO label_suppressions (post_id, namespace, value, suppressed_at)
+VALUES (?, ?, ?, ?)
+ON CONFLICT(post_id, namespace, value) DO UPDATE SET
+    suppressed_at = excluded.suppressed_at
+`
+
+type SaveLabelSuppressionParams struct {
+	PostID       string
+	Namespace    string
+	Value        string
+	SuppressedAt int64
+}
+
+// Label suppressions (moderation-ux ticket 12): the viewer's local
+// "this applied verdict stops acting on my feeds" verdict. One row per
+// (post, namespace, value); setting and clearing are separate ops, so
+// the write path needs no created_at race guard.
+func (q *Queries) SaveLabelSuppression(ctx context.Context, arg SaveLabelSuppressionParams) error {
+	_, err := q.db.ExecContext(ctx, saveLabelSuppression,
+		arg.PostID,
+		arg.Namespace,
+		arg.Value,
+		arg.SuppressedAt,
 	)
 	return err
 }

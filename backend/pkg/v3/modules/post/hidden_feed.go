@@ -17,23 +17,29 @@ type HiddenFeedTag struct {
 
 // FeedHidden is transparency ticket 01's companion to the visible page.
 // Muted counts held rows removed by the read's mute pass. Tags count
-// tombstones for content refused or purged by blocked-tag verdicts. Neither
-// claims to count remote content this device never received or held.
+// tombstones for content refused or purged by blocked-tag verdicts.
+// Verdicts counts held rows the viewer's applied-tier moderation
+// tallies dropped (transparency ticket 12: a trust-applied hide is the
+// strongest hiding action and gets a count like every other one).
+// None of the three claims to count remote content this device never
+// received or held.
 type FeedHidden struct {
-	Total int             `json:"total"`
-	Muted int             `json:"muted"`
-	Tags  []HiddenFeedTag `json:"tags"`
+	Total    int             `json:"total"`
+	Muted    int             `json:"muted"`
+	Verdicts int             `json:"verdicts"`
+	Tags     []HiddenFeedTag `json:"tags"`
 }
 
 // feedHiddenAccumulator dedupes mute evidence across a multi-tag union and
 // orders tag rows deterministically for the wire and its consumers.
 type feedHiddenAccumulator struct {
-	muted map[string]struct{}
-	tags  map[string]int
+	muted    map[string]struct{}
+	verdicts map[string]struct{}
+	tags     map[string]int
 }
 
 func newFeedHiddenAccumulator() *feedHiddenAccumulator {
-	return &feedHiddenAccumulator{muted: map[string]struct{}{}, tags: map[string]int{}}
+	return &feedHiddenAccumulator{muted: map[string]struct{}{}, verdicts: map[string]struct{}{}, tags: map[string]int{}}
 }
 
 func (a *feedHiddenAccumulator) add(observed repository.ObservedNotes) {
@@ -42,13 +48,21 @@ func (a *feedHiddenAccumulator) add(observed repository.ObservedNotes) {
 	}
 }
 
+// addVerdicts records the post ids an applied-tier moderation verdict
+// dropped from this read (transparency ticket 12).
+func (a *feedHiddenAccumulator) addVerdicts(ids []string) {
+	for _, id := range ids {
+		a.verdicts[id] = struct{}{}
+	}
+}
+
 func (a *feedHiddenAccumulator) response() FeedHidden {
-	out := FeedHidden{Muted: len(a.muted), Tags: []HiddenFeedTag{}}
+	out := FeedHidden{Muted: len(a.muted), Verdicts: len(a.verdicts), Tags: []HiddenFeedTag{}}
 	for tag, count := range a.tags {
 		out.Tags = append(out.Tags, HiddenFeedTag{Tag: tag, Count: count})
 	}
 	sort.Slice(out.Tags, func(i, j int) bool { return out.Tags[i].Tag < out.Tags[j].Tag })
-	out.Total = out.Muted
+	out.Total = out.Muted + out.Verdicts
 	for _, tag := range out.Tags {
 		out.Total += tag.Count
 	}

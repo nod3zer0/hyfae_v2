@@ -481,6 +481,10 @@ type AppliedLabel struct {
 	// renders so the viewer votes informed. Votes are evidence in the
 	// row itself now, so the count is display, not weighting.
 	DisagreeCount int `json:"disagreeCount"`
+	// Suppressed is true when the viewer's own show-anyaway verdict
+	// (ticket 12) stops this row's acting effects for them: the tally
+	// still renders, the feed no longer hides/blurs/detaches on it.
+	Suppressed bool `json:"suppressed"`
 	// SelfLabel is true when the post's own author is a carrier — their
 	// own-content claim (nsfw, spoiler), weighted at 1 by the
 	// self-label rule, never off-topic.
@@ -608,6 +612,7 @@ func (m *Moderation) Operations() []module.Operation {
 		module.Op("unmute", m.handleUnmute),
 		module.Op("mutes", m.handleMutes),
 		module.Op("hiddenLog", m.handleHiddenLog),
+		module.Op("setLabelSuppression", m.handleSetLabelSuppression),
 		module.Op("flagPerson", m.handleFlagPerson),
 		module.Op("personFlags", m.handlePersonFlags),
 		module.Op("personFlagInbox", m.handlePersonFlagInbox),
@@ -815,7 +820,9 @@ func (m *Moderation) handlePostLabels(ctx context.Context, req PostLabelsRequest
 		Prompt:         []AppliedLabel{},
 		EffectsEnabled: m.effectsEnabled(ctx),
 	}
-	for _, row := range tallies {
+	suppressed := m.labelSuppressionsFor(ctx, req.PostID)
+	for key, row := range tallies {
+		row.applied.Suppressed = suppressed[key]
 		if appliesTally(row) {
 			out.Applied = append(out.Applied, row.applied)
 		} else if row.applied.Tally >= labelPromptP {
@@ -880,7 +887,9 @@ func (m *Moderation) handlePostLabelsBatch(ctx context.Context, req PostLabelsBa
 		if err != nil {
 			item.Err = err.Error()
 		} else {
-			for _, row := range tallies {
+			suppressed := m.labelSuppressionsFor(ctx, id)
+			for key, row := range tallies {
+				row.applied.Suppressed = suppressed[key]
 				if appliesTally(row) {
 					item.Applied = append(item.Applied, row.applied)
 				} else if row.applied.Tally >= labelPromptP {
@@ -1921,6 +1930,12 @@ func (m *Moderation) FeedEffects(ctx context.Context, postID string) (hidden, bl
 	if err != nil {
 		return false, false, detached
 	}
+	// The viewer's own suppressions (moderation-ux ticket 12): a
+	// suppressed (post, value) verdict stops acting for this viewer —
+	// the show-anyaway disagree's deterministic consequence. The row
+	// still renders (the tally is untouched); only the acting effects
+	// are gated off, the exclusion gate's per-label sibling.
+	suppressed := m.labelSuppressionsFor(ctx, postID)
 	// The viewer's cw blur selection (moderation.cw settings): read once
 	// per post, consulted only on the blur arm — the one effect the
 	// viewer was always meant to tune (hide and detach are the
@@ -1930,6 +1945,9 @@ func (m *Moderation) FeedEffects(ctx context.Context, postID string) (hidden, bl
 	unblurred := m.cwUnblurred(ctx)
 	for key, row := range tallies {
 		if !appliesTally(row) {
+			continue
+		}
+		if suppressed[key] {
 			continue
 		}
 		switch effectFor(key[1]) {
@@ -1946,6 +1964,24 @@ func (m *Moderation) FeedEffects(ctx context.Context, postID string) (hidden, bl
 		}
 	}
 	return hidden, blurred, detached
+}
+
+// labelSuppressionsFor reads one post's standing suppressions as a keyed
+// set; a store without the verdict table yields an empty set (the
+// suppression is an enhancement, never a load-bearing dependency).
+func (m *Moderation) labelSuppressionsFor(ctx context.Context, postID string) map[[2]string]bool {
+	out := map[[2]string]bool{}
+	if m.notes == nil {
+		return out
+	}
+	rows, err := m.notes.ListLabelSuppressionsForPost(ctx, postID)
+	if err != nil {
+		return out
+	}
+	for _, row := range rows {
+		out[[2]string{row.Namespace, row.Value}] = true
+	}
+	return out
 }
 
 // DetachedTags reports which tags read-time assembly should detach from

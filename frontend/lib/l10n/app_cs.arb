@@ -245,7 +245,6 @@
   "postMediaP2pAddressable": "adresovatelné přes P2P",
   "postRankedByNetwork": "↑ ohodnoceno tvou sítí",
   "postActionRate": "Ohodnotit",
-  "postActionRateCount": "{count, plural, one{Ohodnotit (1 hodnocení)} few{Ohodnotit ({count} hodnocení)} many{Ohodnotit ({count} hodnocení)} other{Ohodnotit ({count} hodnocení)}}",
   "postActionRateCount": "{count, plural, one{Ohodnotit (1 hodnotící)} few{Ohodnotit ({count} hodnotící)} many{Ohodnotit ({count} hodnotících)} other{Ohodnotit ({count} hodnotících)}}",
   "postActionThread": "Vlákno ({count})",
   "postActionImprove": "Vylepšit",
@@ -341,9 +340,18 @@
   "moderationCwCustomHint": "Nová kategorie (mezery se změní na pomlčky)",
   "moderationCustomValueHint": "Vlastní hodnota (volitelné, otevřený slovník)",
   "profileEditorAvatarUploadNoUrl": "Nahrávání nevrátilo URL zrcadla — obrázek nenastaven",
-  "@profileEditorAvatarUploadNoUrl": {"description": "Avatar picker uploaded bytes but no mirror URL came back (no Blossom server configured)."},
+  "@profileEditorAvatarUploadNoUrl": {
+    "description": "Avatar picker uploaded bytes but no mirror URL came back (no Blossom server configured)."
+  },
   "profileEditorAvatarUploadFailed": "Nahrání avataru selhalo: {error}",
-  "@profileEditorAvatarUploadFailed": {"description": "Avatar pick/upload failed; the old avatar stays.", "placeholders": {"error": {"type": "String"}}},
+  "@profileEditorAvatarUploadFailed": {
+    "description": "Avatar pick/upload failed; the old avatar stays.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
   "settingsCwBlurTitle": "Která varování ti rozmazávají obsah",
   "settingsCwBlurSubtitle": "{count, plural, zero{Všechna varování rozmazávají} few{{count} kategorie rozmazané} other{Rozmázáno {count} kategorií}}",
   "settingsCwBlurLoading": "Načítají se nastavení varování…",
@@ -448,7 +456,6 @@
   "tagAliasSaveTrust": "Uložit důvěru pro #{tag}",
   "tagAliasSavingTrust": "Ukládám důvěru místně",
   "tagAliasTrustSaved": "Důvěra byla uložena pro přesného člena #{tag}.",
-
   "tagAliasOtherSpellingsOf": "jiné pravopisy #{tag}",
   "tagAliasRailExplanation": "panel souvisejících příspěvků spojuje obě pravopisné podoby dohromady pro lepší objevitelnost",
   "tagAliasNoneYet": "zatím žádné deklarované aliasy — buď první, kdo nějaký připne",
@@ -676,8 +683,12 @@
   "@profileRadarTopTags": {
     "description": "Caption under the profile trust radar when it draws only the top-rated tag spokes: the polygon is a readable slice, the cloud carries every tag.",
     "placeholders": {
-      "shown": {"type": "int"},
-      "total": {"type": "int"}
+      "shown": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
     }
   },
   "profileEditorTitle": "Upravit profil",
@@ -1581,7 +1592,7 @@
   "accountContinueOldSent": "Podepsáno. Kdokoli tenhle text má, uvidí tvůj dřívější účet ukazovat sem.",
   "accountMigrationFailed": "Nic se nepodepsalo.",
   "accountBadNpub": "Tohle není npub. Zkopíruj ho z profilu toho dřívějšího účtu.",
-"profileHyfaeNode": "hyfae uzel",
+  "profileHyfaeNode": "hyfae uzel",
   "@profileHyfaeNode": {
     "description": "The profile hyfae-node line: names that this pubkey is a hyfae node, per its published capabilities document."
   },
@@ -1681,7 +1692,17 @@
   "storageMediaMeasurementUnavailable": "Využití médií nyní nelze změřit; fyzická úspora se neodvozuje.",
   "storageProtectedNotDeleted": "{count, plural, one{{count} chráněná položka vyjmuta} few{{count} chráněné položky vyjmuty} many{{count} chráněných položek vyjmuto} other{{count} chráněných položek vyjmuto}}",
   "storageControllingScope": "Řídící rozsah: {scope} ({explicit, select, true{výslovný} other{výchozí/globální}})",
-  "@storageControllingScope": {"description": "Řídící rozsah a jeho původ.", "placeholders": {"scope": {"type": "String"}, "explicit": {"type": "String"}}},
+  "@storageControllingScope": {
+    "description": "Řídící rozsah a jeho původ.",
+    "placeholders": {
+      "scope": {
+        "type": "String"
+      },
+      "explicit": {
+        "type": "String"
+      }
+    }
+  },
   "storageInherited": "zděděno",
   "storageLimitsSummary": "stáří {days} dnů, počet {count}, média {media}",
   "storageLimitsApplied": "Limity použity a úvodní vyčištění dokončeno",
@@ -1765,5 +1786,15 @@
   "storageAcceptedGroupPreviewScope": "Přijatá skupina: {label}. Úklid zahrnuje její přesné aktuální členy; popisek rozsah nemění.",
   "storageAcceptedGroupStale": "Tato přesná skupina už není aktuální. Úklid vyžaduje nový náhled členství; předchozí nastavení zůstává dostupné ke kontrole.",
   "storageNotKept": "Zobrazeno dočasně, neuloženo: nad limitem mezipaměti. Blokování ani odběr se tím nemění.",
-  "storageRefreshAfterResult": "Místní inventář byl obnoven. Běžné cesty stahování mohou způsobilý obsah znovu získat."
+  "storageRefreshAfterResult": "Místní inventář byl obnoven. Běžné cesty stahování mohou způsobilý obsah znovu získat.",
+  "hiddenContentAppliedTitle": "Skryto označením",
+  "hiddenContentNoApplied": "Žádný příspěvek není aktuálně skryt označením.",
+  "hiddenContentAppliedRow": "„{value}“ — skrývá tento příspěvek ({count, plural, one{{count} označovatel} few{{count} označovatelé} many{{count} označovatele} other{{count} označovatelů}})",
+  "hiddenContentAppliedReason": "Verdikt tvých důvěryhodných označovatelů, aplikovaný součtem.",
+  "hiddenContentSuppressedTitle": "Přesto zobrazeno",
+  "hiddenContentNoSuppressions": "Žádný verdikt není aktuálně potlačen.",
+  "hiddenContentSuppressedRow": "„{value}“ — pro tebe neplatí",
+  "hiddenContentSuppressedReason": "Tvé „přesto zobrazit“ — součet zůstává nedotčen.",
+  "hiddenContentRestoreVerdict": "Obnovit",
+  "hiddenFeedVerdictsSummary": "{count, plural, one{{count} skryto označením} few{{count} skryto označením} many{{count} skryto označením} other{{count} skryto označením}}"
 }

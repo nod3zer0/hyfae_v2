@@ -973,6 +973,59 @@ func (r *sqlNoteRepo) ListFlagVotes(ctx context.Context, postID, labeler, namesp
 	return out, nil
 }
 
+// SaveLabelSuppression records one suppression; Delete re-enables.
+// Ticket 12's local verdict, mirroring the mute table's locality.
+func (r *sqlNoteRepo) SaveLabelSuppression(ctx context.Context, s repository.LabelSuppression) error {
+	return r.q.SaveLabelSuppression(ctx, db.SaveLabelSuppressionParams{
+		PostID:       s.PostID,
+		Namespace:    s.Namespace,
+		Value:        s.Value,
+		SuppressedAt: s.SuppressedAt,
+	})
+}
+
+func (r *sqlNoteRepo) DeleteLabelSuppression(ctx context.Context, postID, namespace, value string) error {
+	return r.q.DeleteLabelSuppression(ctx, db.DeleteLabelSuppressionParams{
+		PostID:    postID,
+		Namespace: namespace,
+		Value:     value,
+	})
+}
+
+func (r *sqlNoteRepo) ListLabelSuppressionsForPost(ctx context.Context, postID string) ([]repository.LabelSuppression, error) {
+	rows, err := r.q.ListLabelSuppressionsForPost(ctx, postID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]repository.LabelSuppression, len(rows))
+	for i, row := range rows {
+		out[i] = repository.LabelSuppression{
+			PostID:       row.PostID,
+			Namespace:    row.Namespace,
+			Value:        row.Value,
+			SuppressedAt: row.SuppressedAt,
+		}
+	}
+	return out, nil
+}
+
+func (r *sqlNoteRepo) ListLabelSuppressions(ctx context.Context, limit int64) ([]repository.LabelSuppression, error) {
+	rows, err := r.q.ListLabelSuppressions(ctx, limit)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]repository.LabelSuppression, len(rows))
+	for i, row := range rows {
+		out[i] = repository.LabelSuppression{
+			PostID:       row.PostID,
+			Namespace:    row.Namespace,
+			Value:        row.Value,
+			SuppressedAt: row.SuppressedAt,
+		}
+	}
+	return out, nil
+}
+
 // ListFlagVotesForPost returns every vote on one post across all flags,
 // oldest first — ticket 09's read-time vote-to-row join reads this once
 // per tally and dedupes voters per (namespace, value) in the module.

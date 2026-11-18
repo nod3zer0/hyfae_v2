@@ -1,7 +1,23 @@
-# 12: Applied-hide transparency + show-anyway flow (H4)
+# 12: Applied-hide transparency + show-anyaway flow (H4)
 
 Type: task
-Status: open
+
+Status: implemented (backend: `label_suppressions` table + repository ops
+(sqlc; the firehose comment-only absorption trap worked around), the
+`setLabelSuppression` op, `FeedEffects` gating suppressed rows,
+`AppliedLabel.suppressed` on both postLabels reads, `hiddenLog` applied-tier
+sweep (one shared engine, bounded 100 posts/rows) + suppressions section
+with the `unsetLabelSuppression` undo name, `FeedHidden.verdicts` counted
+from every effect pass's drop list (moderateUntagged/detachOffTopic/
+detachOffTopicSet return hidden ids; discovery wired, shelf intentionally
+discard); frontend: `AppliedLabelView.suppressed`, `HiddenFeedSummary.verdicts`
++ the affordance line, hidden-log applied/suppression sections with
+show-anyaway and restore actions, and the card's show-anyaway flow (reveal
+→ acting rows ask agree/disagree; disagree records the vote AND the
+suppression); tests: the end-to-end hide→log→suppress→log→undo backend
+fixture, budget and wire decode suites; analyzer clean; a pre-existing
+twitter_post_screen overflow flake reproduced on the unmodified main
+workspace and left alone)
 Design: grilling 2026-11-18 rounds 1–3, spec § Moderation hardening.
 Audit: [.scratch/audits/2026-11-18-moderation.md](../../audits/2026-11-18-moderation.md) H4.
 

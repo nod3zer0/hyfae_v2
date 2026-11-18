@@ -7,6 +7,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine/enginetest"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/moderation"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/post"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/rating"
 )
 
 // TestModeration_HiddenLogAndFeedUndo is transparency ticket 01's
@@ -111,5 +112,85 @@ func TestModeration_HiddenFeedMultiTagScope(t *testing.T) {
 	alice.handle(t, "post", "feed", post.FeedRequest{Tags: []string{"fungi", "go"}, Exclude: []string{"go"}}, &feed)
 	if len(feed.Posts) != 1 || feed.Hidden.Muted != 1 || feed.Hidden.Total != 1 {
 		t.Fatalf("excluded feed = %d posts, hidden %+v; want Carol visible and only Bob's fungi-only row counted", len(feed.Posts), feed.Hidden)
+	}
+}
+
+// TestModeration_AppliedHideLogAndShowAnyway pins ticket 12's two halves:
+// an applied spam verdict — invisible before this ticket — now (a)
+// counts in the feed's hidden summary and lists in the hidden log with
+// its carriers' standing, and (b) yields to the viewer's show-anyaway
+// override: the suppression stops the acting effects (the post
+// re-appears in the feed), the row still renders with its Suppressed
+// flag, the log lists the suppression with its undo action, and the
+// undo (suppressed=false) restores the tally's verdict.
+func TestModeration_AppliedHideLogAndShowAnyway(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net, true, true)
+	bob := newUser(t, net, true, true)
+	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: bob.pubkey(), Score: 0.9}, nil)
+
+	var created post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "a post", Tags: []string{"golang"}}, &created)
+	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+
+	// Feed: the trusted spam verdict hides the post, and the hidden
+	// summary counts it as a verdict, not as a mute.
+	var feed post.FeedResponse
+	alice.handle(t, "post", "feed", post.FeedRequest{}, &feed)
+	if feedHas(feed, created.Note.ID) {
+		t.Fatal("the applied spam verdict did not hide the post")
+	}
+	if feed.Hidden.Verdicts != 1 {
+		t.Fatalf("hidden summary verdicts = %d, want 1 (%+v)", feed.Hidden.Verdicts, feed.Hidden)
+	}
+
+	// The log lists the acting verdict.
+	var log moderation.HiddenLogResponse
+	alice.handle(t, "moderation", "hiddenLog", moderation.HiddenLogRequest{}, &log)
+	if len(log.Applied) != 1 {
+		t.Fatalf("hidden log applied rows = %d, want 1: %+v", len(log.Applied), log.Applied)
+	}
+	row := log.Applied[0]
+	if row.PostID != created.Note.ID || row.Value != "spam" || row.FlagCount != 1 {
+		t.Fatalf("applied log row = %+v, want the spam verdict on the post", row)
+	}
+
+	// Show anyway: the suppression stops the acting effect.
+	alice.handle(t, "moderation", "setLabelSuppression", moderation.SetLabelSuppressionRequest{
+		PostID: created.Note.ID, Namespace: "ugc", Value: "spam", Suppressed: true,
+	}, &moderation.SetLabelSuppressionResponse{})
+	feed = post.FeedResponse{}
+	alice.handle(t, "post", "feed", post.FeedRequest{}, &feed)
+	if !feedHas(feed, created.Note.ID) {
+		t.Fatal("the suppression did not reveal the post")
+	}
+	if feed.Hidden.Verdicts != 0 {
+		t.Fatalf("suppressed verdict still counted: %d", feed.Hidden.Verdicts)
+	}
+	var summary moderation.PostLabelsResponse
+	alice.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: created.Note.ID}, &summary)
+	applied := findApplied(summary, "spam")
+	if applied == nil || !applied.Suppressed {
+		t.Fatalf("the suppressed row lost its flag: %+v", summary.Applied)
+	}
+
+	// The log lists the suppression with its undo action.
+	log = moderation.HiddenLogResponse{}
+	alice.handle(t, "moderation", "hiddenLog", moderation.HiddenLogRequest{}, &log)
+	if len(log.Applied) != 0 || len(log.Suppressions) != 1 {
+		t.Fatalf("hidden log after suppression = applied %d / suppressions %d, want 0/1", len(log.Applied), len(log.Suppressions))
+	}
+	if log.Suppressions[0].UndoAction != "unsetLabelSuppression" {
+		t.Fatalf("suppression undo action = %q", log.Suppressions[0].UndoAction)
+	}
+
+	// The undo restores the tally's verdict.
+	alice.handle(t, "moderation", "setLabelSuppression", moderation.SetLabelSuppressionRequest{
+		PostID: created.Note.ID, Namespace: "ugc", Value: "spam", Suppressed: false,
+	}, &moderation.SetLabelSuppressionResponse{})
+	feed = post.FeedResponse{}
+	alice.handle(t, "post", "feed", post.FeedRequest{}, &feed)
+	if feedHas(feed, created.Note.ID) {
+		t.Fatal("the undo did not restore the verdict's effect")
 	}
 }

@@ -127,6 +127,7 @@ class AppliedLabelView {
     required this.flagCount,
     required this.selfLabel,
     this.disagreeCount = 0,
+    this.suppressed = false,
   });
 
   factory AppliedLabelView.fromJson(Map<String, Object?> row) {
@@ -137,6 +138,7 @@ class AppliedLabelView {
       flagCount: (row['flagCount'] as num? ?? 0).toInt(),
       selfLabel: row['selfLabel'] as bool? ?? false,
       disagreeCount: (row['disagreeCount'] as num? ?? 0).toInt(),
+      suppressed: row['suppressed'] as bool? ?? false,
     );
   }
 
@@ -153,6 +155,11 @@ class AppliedLabelView {
   /// (moderation ticket 09): display beside the prompt question so the
   /// viewer votes informed; the weighting lives in [tally] itself.
   final int disagreeCount;
+
+  /// True when the viewer's show-anyaway verdict (moderation ticket 12)
+  /// stops this row's acting effects for them: the tally still renders,
+  /// the feed no longer hides/blurs/detaches on it.
+  final bool suppressed;
 
   ModerationEffect get effect => moderationEffectFor(value);
 }
@@ -243,6 +250,9 @@ class PostLabelsView {
   /// the post card's blur/hide checks.
   AppliedLabelView? firstAppliedWithEffect(ModerationEffect effect) {
     for (final AppliedLabelView label in applied) {
+      // A suppressed verdict (moderation ticket 12) no longer acts: the
+      // reveal affordance and the blur gate must not see it.
+      if (label.suppressed) continue;
       if (label.effect == effect) return label;
     }
     return null;
@@ -313,6 +323,30 @@ const int promptFlagBudgetPerFlagger = 3;
 /// publishes signed kind:8825, including after the label has applied. Agree
 /// also writes the viewer's label; disagree lowers the original flagger's
 /// trust without deleting signed history. Callers invalidate
+/// moderation.setLabelSuppression (moderation ticket 12): the viewer's
+/// local "this applied verdict stops acting on my feeds" verdict — the
+/// show-anyaway disagree's deterministic consequence. suppressed=false
+/// is the undo; the tally itself is untouched either way.
+Future<void> setModerationLabelSuppression(
+  HyfaeEngine engine, {
+  required String postId,
+  required String namespace,
+  required String value,
+  required bool suppressed,
+}) {
+  return EngineHelper.sendCommand(
+    engine: engine,
+    module: BackendEndpoints.moderationModule,
+    operation: BackendEndpoints.moderationSetLabelSuppression,
+    payload: <String, Object?>{
+      'postId': postId,
+      'namespace': namespace,
+      'value': value,
+      'suppressed': suppressed,
+    },
+  );
+}
+
 /// [postLabelsProvider] so the selected verdict and tally come from a fresh
 /// delivered-state read rather than local toggle state.
 Future<void> castModerationVote(
