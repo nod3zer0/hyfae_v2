@@ -428,6 +428,49 @@ func (q *Queries) ListFlagVotesForFlag(ctx context.Context, arg ListFlagVotesFor
 	return items, nil
 }
 
+const listFlagVotesForPost = `-- name: ListFlagVotesForPost :many
+SELECT post_id, labeler_pubkey, namespace, value, voter_pubkey, agree, created_at
+FROM flag_votes
+WHERE post_id = ?
+ORDER BY created_at ASC
+`
+
+// Every vote on one post across all flags, oldest first. Ticket 09's
+// read-time vote-to-row join reads this once per tally, never per flag:
+// the (post, value) rows fuse votes beside labels, deduping voters per
+// (namespace, value) in the module (the same voter may have rows under
+// several flaggers' flags of the same value).
+func (q *Queries) ListFlagVotesForPost(ctx context.Context, postID string) ([]FlagVote, error) {
+	rows, err := q.db.QueryContext(ctx, listFlagVotesForPost, postID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FlagVote{}
+	for rows.Next() {
+		var i FlagVote
+		if err := rows.Scan(
+			&i.PostID,
+			&i.LabelerPubkey,
+			&i.Namespace,
+			&i.Value,
+			&i.VoterPubkey,
+			&i.Agree,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLabelsByPostAuthor = `-- name: ListLabelsByPostAuthor :many
 
 SELECT pl.post_id, pl.labeler_pubkey, pl.namespace, pl.value, pl.reason, pl.created_at

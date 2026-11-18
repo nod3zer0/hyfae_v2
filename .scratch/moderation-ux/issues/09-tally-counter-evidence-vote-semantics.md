@@ -1,7 +1,16 @@
 # 09: Tally counter-evidence + vote semantics (H1 + M4 + M7)
 
 Type: task
-Status: open
+
+Status: implemented (backend: symmetric vote-to-row mass via `voteRowEvidence`
++ the per-post vote join in `tallyLabelsWith`, `AppliedLabel.DisagreeCount`
+wire field, agree label-write removed, act-count self-write removed on both
+vote paths, self-vote guard, exclusion gates vote accrual + row evidence +
+dispute count, implicit alignment branch in `scoreVoterAlignment` at
+`implicitVoterAlignmentMass`; new repository read `ListFlagVotesForPost`
+(sqlc regenerated); frontend: `AppliedLabelView.disagreeCount` +
+dispute-aware prompt copy en/cs; tests: five new behavior tests + the
+in-package vote ≡ flag unit pin; suite green under `-tags sqlite_fts5`)
 Design: grilling 2026-11-18 rounds 1–3, spec § Moderation hardening.
 Audit: [.scratch/audits/2026-11-18-moderation.md](../../audits/2026-11-18-moderation.md) H1, M4, M7.
 

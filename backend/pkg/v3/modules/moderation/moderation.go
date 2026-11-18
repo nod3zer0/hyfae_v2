@@ -68,6 +68,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"strings"
 	"time"
 
@@ -154,23 +155,32 @@ const (
 	// early call costs real earned ground to undo), which is the
 	// anti-gamification behavior the old [0,1] clamp faked.
 	voteEvidenceMass = 1.0
-	// voteSkillMass is the practice testimony one cast vote adds to the
-	// VOTER's own judgment-skill axes, positive-only, agree or disagree
-	// alike — the "everyone who votes accrues judgment skill, skill and
-	// not reputation" rule (ADR 0030), the old voteSkillStep. Half a
-	// flagged-side unit: the verdict's weight belongs on the flagger.
-	voteSkillMass = 0.5
+	// voteRowUnit is the row-side testimony one vote contributes to the
+	// (post, value) tally (ticket 09): a vote is an unpersisted
+	// assertion and a flag a persisted one, and both enter the row
+	// through the same Discount(trust, unit) rule — vote ≡ flag at
+	// every trust level, direction set by agree/disagree. Re-cut from
+	// flagEvidenceMass's value, never shared by reference.
+	voteRowUnit = 1.0
+	// implicitVoterAlignmentMass is the reduced testimony one implicit
+	// alignment comparison accrues (ticket 09's M7 extension): scoring
+	// a voter against a trust-derived verdict this node never cast is
+	// weaker evidence than scoring against its own vote
+	// (voterAlignmentMass). The echo reinforcement this manufactures
+	// is an accepted tradeoff, on the record in moderation-ux ticket
+	// 09; the network-resilience echo-chamber scenarios cover it.
+	// Re-cut from voterAlignmentMass's value, not shared by reference.
+	implicitVoterAlignmentMass = 0.25
 	// voterAlignmentMass is the testimony one (self-vote, other-vote)
 	// comparison adds to the OTHER voter's own judgment-skill axes —
-	// subjective-logic ticket 14's fix for `voteSkillMass` rewarding
-	// every cast vote equally regardless of whether it was any good. A
-	// match with this node's own eventual verdict on the same flag adds
-	// r-evidence, a mismatch adds w-evidence, re-cut from voteSkillMass's
-	// value rather than sharing it by reference (this codebase's "every
-	// module re-cuts its own constants" convention) — half a
-	// flagged-side unit, the same "verdict weight stays with the
-	// flagger, voters only ever earn or spend a softer currency" shape
-	// voteSkillMass already set.
+	// subjective-logic ticket 14's voter-accuracy scoring: a match with
+	// this node's own eventual verdict on the same flag adds
+	// r-evidence, a mismatch adds w-evidence, re-cut rather than shared
+	// by reference (this codebase's "every module re-cuts its own
+	// constants" convention) — half a flagged-side unit: the verdict's
+	// weight stays with the flagger, voters only ever earn or spend a
+	// softer currency. The implicit branch (ticket 09) scores at
+	// implicitVoterAlignmentMass, half this again.
 	voterAlignmentMass = 0.5
 	// domainBlendWeight is how much the post-tag domain axis pulls the
 	// opinion mix when the tally blends a flagger's general position
@@ -468,6 +478,11 @@ type AppliedLabel struct {
 	Tally float64 `json:"tally"`
 	// FlagCount is how many labelers currently carry this value.
 	FlagCount int `json:"flagCount"`
+	// DisagreeCount is how many distinct deduped voters cast a disagree
+	// on this row (ticket 09): the dispute surface the prompt tier
+	// renders so the viewer votes informed. Votes are evidence in the
+	// row itself now, so the count is display, not weighting.
+	DisagreeCount int `json:"disagreeCount"`
 	// SelfLabel is true when the post's own author is a carrier — their
 	// own-content claim (nsfw, spoiler), weighted at 1 by the
 	// self-label rule, never off-topic.
@@ -996,8 +1011,45 @@ func (m *Moderation) tallyLabelsWith(ctx context.Context, excl flaggerExclusions
 			row.applied.SelfLabel = true
 		}
 	}
+	// The vote join (ticket 09): every vote on the post contributes its
+	// row-side evidence beside the labels — per voter latest-wins,
+	// deduped across the flaggers of the same value, because one
+	// voter's verdict is one unit no matter how many flags of that
+	// value they voted on (SaveFlagVote keys on (flag, voter); the same
+	// voter legitimately holds rows under several flaggers). A row can
+	// now exist on votes alone — a pure-dispute row reads P below the
+	// prior and never acts; FlagCount still counts labels only.
+	votes, err := m.notes.ListFlagVotesForPost(ctx, postID)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	type voteKey struct{ ns, value, voter string }
+	latest := map[voteKey]repository.FlagVote{}
+	for _, v := range votes {
+		k := voteKey{v.Namespace, v.Value, v.VoterPubkey}
+		if prior, ok := latest[k]; !ok || v.CreatedAt >= prior.CreatedAt {
+			latest[k] = v
+		}
+	}
+	disagrees := map[[2]string]map[string]bool{}
+	for _, v := range latest {
+		key := [2]string{v.Namespace, v.Value}
+		row := tallies[key]
+		if row == nil {
+			row = &tallyRow{applied: AppliedLabel{Namespace: key[0], Value: key[1]}}
+			tallies[key] = row
+		}
+		row.evidence = row.evidence.Add(m.voteRowEvidence(excl, engine, graph, v, postTag))
+		if !v.Agree && !excl.excluded(v.VoterPubkey, postTag) {
+			if disagrees[key] == nil {
+				disagrees[key] = map[string]bool{}
+			}
+			disagrees[key][v.VoterPubkey] = true
+		}
+	}
 	for _, row := range tallies {
 		row.applied.Tally = row.evidence.P()
+		row.applied.DisagreeCount = len(disagrees[[2]string{row.applied.Namespace, row.applied.Value}])
 	}
 	return tallies, trusted, untrusted, nil
 }
@@ -1016,6 +1068,40 @@ func (m *Moderation) postPrimaryTag(ctx context.Context, postID string) string {
 		return ""
 	}
 	return n.Tags[0]
+}
+
+// composedFlaggingOpinion is one person's composed trust opinion for
+// flagging judgment on one (value, postTag): the more assertive of
+// overall trust and the accrued flag axis (the old max — an accrued
+// standing overrides a weak general read, never stacks with it), shrunk
+// toward the value-specific axis at 0.7 when it exists, blended with the
+// topical-domain axis at domainBlendWeight when the post carries one.
+// Shared by labelContribution and voteRowEvidence so a vote is
+// discounted exactly like the flag it endorses — ticket 09's
+// vote ≡ flag rule at every trust level.
+func composedFlaggingOpinion(engine *wot.WoTEngine, who, value, postTag string) (b, d, u float64, found bool) {
+	b, d, u, found = fusedOpinion(engine, "", who)
+	if fb, fd, fu, fFound := fusedOpinion(engine, trustTag, who); fFound && (!found || fb+wot.BaseRate*fu > b+wot.BaseRate*u) {
+		b, d, u, found = fb, fd, fu, true
+	}
+	if vb, vd, vu, vFound := fusedOpinion(engine, fmt.Sprintf(valueTrustFmt, value), who); vFound {
+		if found {
+			b, d, u = 0.3*b+0.7*vb, 0.3*d+0.7*vd, 0.3*u+0.7*vu
+		} else {
+			b, d, u, found = vb, vd, vu, true
+		}
+	}
+	if postTag != "" {
+		if gb, gd, gu, gFound := fusedOpinion(engine, tagAxis(postTag), who); gFound {
+			if found {
+				w := domainBlendWeight
+				b, d, u = (1-w)*b+w*gb, (1-w)*d+w*gd, (1-w)*u+w*gu
+			} else {
+				b, d, u, found = gb, gd, gu, true
+			}
+		}
+	}
+	return b, d, u, found
 }
 
 // labelContribution is one labeler's evidence toward one (post, value)
@@ -1056,34 +1142,7 @@ func (m *Moderation) labelContribution(excl flaggerExclusions, engine *wot.WoTEn
 	if l.LabelerPubkey == m.self || (author != "" && l.LabelerPubkey == author) {
 		return wot.Evidence{R: flagEvidenceMass}, 1
 	}
-	// The general position: the more assertive of overall trust and the
-	// accrued flag axis (the old max — an accrued standing overrides a
-	// weak general read, never stacks with it).
-	bT, dT, uT, found := fusedOpinion(engine, "", l.LabelerPubkey)
-	if fb, fd, fu, fFound := fusedOpinion(engine, trustTag, l.LabelerPubkey); fFound && (!found || fb+wot.BaseRate*fu > bT+wot.BaseRate*uT) {
-		bT, dT, uT, found = fb, fd, fu, true
-	}
-	// The value-specific shrinkage: 0.7 toward the flag:<value> opinion
-	// when it exists, the general figure whole when it doesn't.
-	if vb, vd, vu, vFound := fusedOpinion(engine, fmt.Sprintf(valueTrustFmt, l.Value), l.LabelerPubkey); vFound {
-		if found {
-			bT, dT, uT = 0.3*bT+0.7*vb, 0.3*dT+0.7*vd, 0.3*uT+0.7*vu
-		} else {
-			bT, dT, uT, found = vb, vd, vu, true
-		}
-	}
-	// The domain leg, softer: judgment is topical, but a post's primary
-	// tag is one coarse signal of the domain the flag judged in.
-	if postTag != "" {
-		if gb, gd, gu, gFound := fusedOpinion(engine, tagAxis(postTag), l.LabelerPubkey); gFound {
-			if found {
-				w := domainBlendWeight
-				bT, dT, uT = (1-w)*bT+w*gb, (1-w)*dT+w*gd, (1-w)*uT+w*gu
-			} else {
-				bT, dT, uT, found = gb, gd, gu, true
-			}
-		}
-	}
+	bT, dT, uT, found := composedFlaggingOpinion(engine, l.LabelerPubkey, l.Value, postTag)
 	if !found {
 		// Benefit of the doubt: an unscored flagger inside the follow
 		// graph contributes small pseudo-evidence, heavier the closer —
@@ -1095,6 +1154,46 @@ func (m *Moderation) labelContribution(excl flaggerExclusions, engine *wot.WoTEn
 		return wot.Evidence{}, 0
 	}
 	return wot.DiscountOpinion(bT, dT, uT, wot.Evidence{R: flagEvidenceMass}), bT
+}
+
+// voteRowEvidence is one vote's read-time testimony toward the (post,
+// value) tally row (ticket 09): the same Discount(trust, unit) rule a
+// flag goes through — vote ≡ flag at every trust level, direction set by
+// agree/disagree, the same composed opinion (composedFlaggingOpinion)
+// and the same benefit of the doubt for an unscored in-graph voter. The
+// exclusion gate zeroes an excluded voter like an excluded flagger: the
+// switch stops their moderation voice, votes included. This node's own
+// vote is a full undiscounted unit either way — the viewer's own verdict
+// is the one input to their own filtering that needs no trust
+// mediation. The returned mass lands in the row's evidence untouched;
+// direction is carried in the evidence itself (R for agree, W for
+// disagree).
+func (m *Moderation) voteRowEvidence(excl flaggerExclusions, engine *wot.WoTEngine, graph map[string]int, vote repository.FlagVote, postTag string) wot.Evidence {
+	if excl.excluded(vote.VoterPubkey, postTag) {
+		return wot.Evidence{}
+	}
+	if vote.VoterPubkey == m.self {
+		if vote.Agree {
+			return wot.Evidence{R: voteRowUnit}
+		}
+		return wot.Evidence{W: voteRowUnit}
+	}
+	bT, dT, uT, found := composedFlaggingOpinion(engine, vote.VoterPubkey, vote.Value, postTag)
+	if !found {
+		if dist, in := graph[vote.VoterPubkey]; in && dist > 0 {
+			// Benefit of the doubt, direction carried: an unscored
+			// in-graph voter's vote weighs what their flag would.
+			if vote.Agree {
+				return wot.Evidence{R: benefitOfDoubtMass / float64(dist)}
+			}
+			return wot.Evidence{W: benefitOfDoubtMass / float64(dist)}
+		}
+		return wot.Evidence{}
+	}
+	if vote.Agree {
+		return wot.DiscountOpinion(bT, dT, uT, wot.Evidence{R: voteRowUnit})
+	}
+	return wot.DiscountOpinion(bT, dT, uT, wot.Evidence{W: voteRowUnit})
 }
 
 // fusedOpinion reads one (axis, target) position from the engine as a
@@ -1328,11 +1427,10 @@ func voteEvidenceFor(agree bool) wot.Evidence {
 // discounted by this node's trust opinion of the voter for a foreign
 // one (Def 14.6 — the old flagThreshold gate and foreignVoteScale
 // curve retired; a stranger the discount zeroes never lands). The
-// voter accrues judgment skill on their own axes on their own node
-// only: every vote cast, agree or disagree alike, adds voteSkillMass
-// of positive testimony to the voter's flag / flag:<value> /
-// flag:tag/<tag> standing (voting is practice, and practice earns;
-// the penalty side of a verdict stays on the flagger).
+// voter's own judgment-skill accrual is gone (ticket 09 / M7): standing
+// now accrues only through scoreVoterAlignment's comparisons — explicit
+// against this node's own vote, implicit against the trust-weighted
+// direction of the other known votes.
 func (m *Moderation) applyVote(ctx context.Context, evt nostr.Event, delta wot.Evidence) error {
 	var verdict voteVerdict
 	if err := json.Unmarshal([]byte(evt.Content), &verdict); err != nil {
@@ -1357,47 +1455,49 @@ func (m *Moderation) applyVote(ctx context.Context, evt nostr.Event, delta wot.E
 	if postID == "" || labeler == "" || value == "" {
 		return nil // malformed, nothing usable
 	}
+	if labeler == evt.PubKey {
+		// Voting on your own flag is not a verdict: the flagger's own
+		// label already carries their full unit, and a self-agree would
+		// double-count it in the row (ticket 09). votePerson refuses
+		// self-votes the same way; a foreign node's self-vote event is
+		// skipped rather than failed so ingest never loops on it.
+		if evt.PubKey == m.self {
+			return fmt.Errorf("moderation: cannot vote on your own flag")
+		}
+		return nil
+	}
 
-	if err := m.adjustFlagTrust(ctx, labeler, trustTag, delta); err != nil {
-		return err
-	}
-	if err := m.adjustFlagTrust(ctx, labeler, fmt.Sprintf(valueTrustFmt, value), delta); err != nil {
-		return err
-	}
-	// The domain leg of the flagger's accrual, keyed to the moderated
-	// post's primary tag — the axis labelContribution's domain blend
-	// reads.
+	// The exclusion gate rides the vote too (ticket 09): an excluded
+	// voter's verdict accrues nothing on the flagger — the switch stops
+	// their moderation voice, votes included. The vote itself is still
+	// persisted (a fact), and scoreVoterAlignment skips an excluded
+	// castVoter below; the row-side half of the gate lives in
+	// voteRowEvidence.
 	postTag := m.postPrimaryTag(ctx, postID)
-	if postTag != "" {
-		if err := m.adjustFlagTrust(ctx, labeler, tagAxis(postTag), delta); err != nil {
+	if !m.loadFlaggerExclusions(ctx).excluded(evt.PubKey, postTag) {
+		if err := m.adjustFlagTrust(ctx, labeler, trustTag, delta); err != nil {
 			return err
 		}
-	}
-	// The voter's own accrual, on the voter's node only: a foreign node
-	// records what it thinks of the flagger, never judgment skill on
-	// the voter's behalf. Ships outward later through the ordinary
-	// self-vector share, so a well-calibrated voter's word about a
-	// domain gains weight where they are trusted.
-	skill := wot.Evidence{R: voteSkillMass}
-	if evt.PubKey == m.self {
-		if err := m.adjustFlagTrust(ctx, evt.PubKey, trustTag, skill); err != nil {
-			return err
-		}
-		if err := m.adjustFlagTrust(ctx, evt.PubKey, fmt.Sprintf(valueTrustFmt, value), skill); err != nil {
+		if err := m.adjustFlagTrust(ctx, labeler, fmt.Sprintf(valueTrustFmt, value), delta); err != nil {
 			return err
 		}
 		if postTag != "" {
-			if err := m.adjustFlagTrust(ctx, evt.PubKey, tagAxis(postTag), skill); err != nil {
+			if err := m.adjustFlagTrust(ctx, labeler, tagAxis(postTag), delta); err != nil {
 				return err
 			}
 		}
 	}
-
-	// Persist the vote itself (subjective-logic ticket 14): before this
-	// ticket a vote only ever existed as the momentary WoT-evidence
+	// (Ticket 09 / M7 removed the voter's own judgment-skill accrual
+	// from here: positive-only act-count evidence about the voter
+	// themselves had no Jøsang grounding once the retired community and
+	// wiki precedents were gone. Voter standing now accrues only
+	// through scoreVoterAlignment's comparisons, explicit and implicit.)
+	// The verdict itself persists (subjective-logic ticket 14): before
+	// that ticket a vote only ever existed as the momentary WoT-evidence
 	// write above, never as a queryable fact — there was no way to ask
 	// "what did everyone vote on this flag" later. This is what makes
-	// retroactive voter-accuracy scoring possible.
+	// retroactive voter-accuracy scoring and the read-time vote-to-row
+	// join possible.
 	castVote := repository.FlagVote{
 		PostID:        postID,
 		LabelerPubkey: labeler,
@@ -1414,22 +1514,12 @@ func (m *Moderation) applyVote(ctx context.Context, evt nostr.Event, delta wot.E
 		return err
 	}
 
-	if verdict.Agree {
-		// The label applies for the voter: their own current label row.
-		// A disagree never writes a label — the tally already had it
-		// below the apply line, and the trust drop is the undo.
-		label := repository.PostLabel{
-			PostID:        postID,
-			LabelerPubkey: evt.PubKey,
-			Namespace:     namespace,
-			Value:         value,
-			Reason:        "applied by agree vote",
-			CreatedAt:     int64(evt.CreatedAt),
-		}
-		if err := m.notes.SaveLabel(ctx, label); err != nil {
-			return fmt.Errorf("moderation: save agreed label: %w", err)
-		}
-	}
+	// (Ticket 09 / M4 removed the agree label write: "the label applies
+	// for the voter" was UI semantics, not a persisted own label row —
+	// an agree endorsement is enough, and the write made endorse and
+	// co-flag the same act at full strength. The vote's row-side mass
+	// is computed at read time instead; see voteRowEvidence.)
+
 	return nil
 }
 
@@ -1463,10 +1553,14 @@ func (m *Moderation) applyVote(ctx context.Context, evt nostr.Event, delta wot.E
 //     list here would double-count them for a vote they did not just
 //     cast.
 //
-// If this node has not voted on the flag at all, there is no comparison
-// point yet and nothing is scored — scoring against an absent verdict
-// would smuggle in the network-majority mistake ADR 0030 rejects, merely
-// relabeled "this node's opinion."
+// If this node has not voted on the flag at all, the comparison point is
+// the IMPLICIT verdict (ticket 09's M7 extension, which deliberately
+// reverses ticket 14's no-implicit-verdicts ruling): the trust-weighted
+// direction of the other known votes on the same flag, scored at
+// implicitVoterAlignmentMass — weaker evidence than an explicit
+// comparison, an accepted echo-reinforcement tradeoff recorded in
+// moderation-ux ticket 09 and covered by the network-resilience
+// echo-chamber scenarios. A thin or near-tied reference scores nothing.
 func (m *Moderation) scoreVoterAlignment(ctx context.Context, postID, labeler, namespace, value, postTag, castVoter string) error {
 	votes, err := m.notes.ListFlagVotes(ctx, postID, labeler, namespace, value)
 	if err != nil {
@@ -1480,38 +1574,87 @@ func (m *Moderation) scoreVoterAlignment(ctx context.Context, postID, labeler, n
 			break
 		}
 	}
-	if !selfVoted {
-		return nil
-	}
 	if castVoter == m.self {
+		if !selfVoted {
+			return nil
+		}
 		for _, v := range votes {
 			if v.VoterPubkey == m.self || v.VoterPubkey == "" {
 				continue
 			}
-			if err := m.applyVoterAlignment(ctx, v.VoterPubkey, value, postTag, v.Agree == selfAgree); err != nil {
+			if err := m.applyVoterAlignment(ctx, v.VoterPubkey, value, postTag, v.Agree == selfAgree, voterAlignmentMass); err != nil {
 				return err
 			}
 		}
 		return nil
 	}
+	if selfVoted {
+		for _, v := range votes {
+			if v.VoterPubkey != castVoter {
+				continue
+			}
+			return m.applyVoterAlignment(ctx, v.VoterPubkey, value, postTag, v.Agree == selfAgree, voterAlignmentMass)
+		}
+		return nil // castVoter's row vanished (shouldn't happen — just saved it)
+	}
+	return m.scoreImplicitAlignment(ctx, votes, value, postTag, castVoter)
+}
+
+// scoreImplicitAlignment scores one arriving voter against the implicit
+// verdict: the trust-weighted direction of the other known votes on the
+// same flag, each discounted the way the row assembly discounts votes
+// (voteRowEvidence), with the same exclusion gate. Skipped when the
+// reference is thin (less than one unit of total mass — a single vote is
+// its own echo) or near-tied (no direction to compare against). Excluded
+// voters contribute nothing in either role: the exclusion gate stops
+// their moderation voice, votes included (ticket 09).
+func (m *Moderation) scoreImplicitAlignment(ctx context.Context, votes []repository.FlagVote, value, postTag, castVoter string) error {
+	engine, err := wot.Rehydrate(ctx, m.wotStore)
+	if err != nil {
+		return fmt.Errorf("moderation: rehydrate trust graph: %w", err)
+	}
+	excl := m.loadFlaggerExclusions(ctx)
+	graph := m.followGraph(ctx)
+	var reference wot.Evidence
 	for _, v := range votes {
-		if v.VoterPubkey != castVoter {
+		if v.VoterPubkey == "" || v.VoterPubkey == castVoter {
 			continue
 		}
-		return m.applyVoterAlignment(ctx, v.VoterPubkey, value, postTag, v.Agree == selfAgree)
+		reference = reference.Add(m.voteRowEvidence(excl, engine, graph, v, postTag))
 	}
-	return nil // castVoter's row vanished (shouldn't happen — just saved it)
+	mass := reference.R + reference.W
+	if mass < voteRowUnit || math.Abs(reference.R-reference.W) < 0.25*mass {
+		return nil // thin or near-tied: no direction worth scoring against
+	}
+	implicitAgree := reference.R > reference.W
+	var castVerdict *repository.FlagVote
+	for i := range votes {
+		if votes[i].VoterPubkey == castVoter {
+			castVerdict = &votes[i]
+			break
+		}
+	}
+	if castVerdict == nil {
+		return nil // castVoter's row vanished (shouldn't happen — just saved it)
+	}
+	if excl.excluded(castVoter, postTag) {
+		return nil // the gate stops their moderation voice entirely
+	}
+	return m.applyVoterAlignment(ctx, castVoter, value, postTag, castVerdict.Agree == implicitAgree, implicitVoterAlignmentMass)
 }
 
 // applyVoterAlignment writes one matched/mismatched comparison's evidence
-// onto voter's existing flag-family axes — the same three legs
+// onto the voter's existing flag-family axes — the same three legs
 // adjustFlagTrust's callers already use (overall, value, and the post's
 // topical domain), so a voter's judgment skill is judged the same
-// per-domain way a flagger's trustworthiness already is.
-func (m *Moderation) applyVoterAlignment(ctx context.Context, voter, value, postTag string, matched bool) error {
-	ev := wot.Evidence{W: voterAlignmentMass}
+// per-domain way a flagger's trustworthiness already is. mass is the
+// comparison's testimony: voterAlignmentMass for an explicit comparison
+// against this node's own vote, implicitVoterAlignmentMass for the
+// trust-derived implicit one (ticket 09).
+func (m *Moderation) applyVoterAlignment(ctx context.Context, voter, value, postTag string, matched bool, mass float64) error {
+	ev := wot.Evidence{W: mass}
 	if matched {
-		ev = wot.Evidence{R: voterAlignmentMass}
+		ev = wot.Evidence{R: mass}
 	}
 	if err := m.adjustFlagTrust(ctx, voter, trustTag, ev); err != nil {
 		return err

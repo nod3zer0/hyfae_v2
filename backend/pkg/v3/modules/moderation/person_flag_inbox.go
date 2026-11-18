@@ -244,15 +244,9 @@ func (m *Moderation) applyPersonVote(
 	if err := m.adjustFlagTrust(ctx, labeler, fmt.Sprintf(valueTrustFmt, value), delta); err != nil {
 		return err
 	}
-	if evt.PubKey == m.self {
-		skill := wot.Evidence{R: voteSkillMass}
-		if err := m.adjustFlagTrust(ctx, evt.PubKey, trustTag, skill); err != nil {
-			return err
-		}
-		if err := m.adjustFlagTrust(ctx, evt.PubKey, fmt.Sprintf(valueTrustFmt, value), skill); err != nil {
-			return err
-		}
-	}
+	// (Ticket 09 / M7 removed the voter's own judgment-skill accrual
+	// from here, same as applyVote: standing accrues only through
+	// alignment comparisons, never from the act of voting.)
 
 	castVote := repository.PersonFlagVote{
 		LabelEventID:  labelEventID,

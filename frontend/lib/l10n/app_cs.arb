@@ -267,6 +267,7 @@
   "postHiddenFlaggedAsSpam": "Skryto — jako spam označeno {count, plural, one{{count} člověkem z tvé sítě} few{{count} lidmi z tvé sítě} many{{count} člověkem z tvé sítě} other{{count} lidmi z tvé sítě}}",
   "postHiddenShowAnyway": "Přesto zobrazit",
   "postFlagPrompt": "Někdo toto označil jako „{value}“ ({count, plural, one{{count} označení} few{{count} označení} many{{count} označení} other{{count} označení}}). Souhlasíš?",
+  "postFlagPromptDisputed": "Někdo toto označil jako „{value}“ ({count, plural, one{{count} označení} few{{count} označení} many{{count} označení} other{{count} označení}}); {disagrees, plural, one{{disagrees} nesouhlasí} few{{disagrees} nesouhlasí} many{{disagrees} nesouhlasí} other{{disagrees} nesouhlasí}}. Je to na tobě.",
   "postFlagAgree": "Souhlasím",
   "postFlagDisagree": "Nesouhlasím",
   "postFlagReview": "Zkontrolovat označení",

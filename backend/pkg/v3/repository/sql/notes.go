@@ -973,6 +973,29 @@ func (r *sqlNoteRepo) ListFlagVotes(ctx context.Context, postID, labeler, namesp
 	return out, nil
 }
 
+// ListFlagVotesForPost returns every vote on one post across all flags,
+// oldest first — ticket 09's read-time vote-to-row join reads this once
+// per tally and dedupes voters per (namespace, value) in the module.
+func (r *sqlNoteRepo) ListFlagVotesForPost(ctx context.Context, postID string) ([]repository.FlagVote, error) {
+	rows, err := r.q.ListFlagVotesForPost(ctx, postID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]repository.FlagVote, len(rows))
+	for i, row := range rows {
+		out[i] = repository.FlagVote{
+			PostID:        row.PostID,
+			LabelerPubkey: row.LabelerPubkey,
+			Namespace:     row.Namespace,
+			Value:         row.Value,
+			VoterPubkey:   row.VoterPubkey,
+			Agree:         row.Agree != 0,
+			CreatedAt:     row.CreatedAt,
+		}
+	}
+	return out, nil
+}
+
 // ─── by-flagger label reads (moderation-ux ticket 06) ────────────────────────
 
 // ListAllPostLabels returns the roster's whole-corpus read: every held

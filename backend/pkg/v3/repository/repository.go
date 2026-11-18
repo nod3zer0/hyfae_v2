@@ -468,6 +468,11 @@ type NoteRepository interface {
 	// oldest first — the raw material retroactive voter-accuracy scoring
 	// reads once the viewer's own vote is among the rows.
 	ListFlagVotes(ctx context.Context, postID, labeler, namespace, value string) ([]FlagVote, error)
+	// ListFlagVotesForPost returns every vote on one post across all
+	// flags, oldest first — ticket 09's read-time vote-to-row join reads
+	// this once per tally and dedupes voters per (namespace, value) in
+	// the module.
+	ListFlagVotesForPost(ctx context.Context, postID string) ([]FlagVote, error)
 
 	// --- Person-flag votes (moderation-ux ticket 03) ---
 

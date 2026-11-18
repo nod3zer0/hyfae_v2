@@ -899,6 +899,21 @@
       }
     }
   },
+  "postFlagPromptDisputed": "Someone flagged this as \"{value}\" ({count, plural, =1{1 flag} other{{count} flags}}); {disagrees, plural, =1{1 viewer disagrees} other{{disagrees} viewers disagree}}. Your call?",
+  "@postFlagPromptDisputed": {
+    "description": "The moderation prompt row when the tally carries disagreement (moderation ticket 09): same shape as postFlagPrompt plus the deduped disagree-voter count. Both plurals must be typed int placeholders so Czech one/few/many work.",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      },
+      "disagrees": {
+        "type": "int"
+      }
+    }
+  },
   "postFlagAgree": "Agree",
   "@postFlagAgree": {
     "description": "Button on the moderation prompt row that casts an agreeing vote (applies the label for this viewer)."

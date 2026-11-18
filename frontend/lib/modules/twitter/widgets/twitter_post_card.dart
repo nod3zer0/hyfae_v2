@@ -1705,7 +1705,13 @@ class _FlagPromptRowState extends ConsumerState<_FlagPromptRow> {
             const SizedBox(width: HyfaeTokens.space2),
             Expanded(
               child: Text(
-                l10n.postFlagPrompt(widget.label.value, widget.label.flagCount),
+                widget.label.disagreeCount > 0
+                    ? l10n.postFlagPromptDisputed(
+                        widget.label.value,
+                        widget.label.flagCount,
+                        widget.label.disagreeCount,
+                      )
+                    : l10n.postFlagPrompt(widget.label.value, widget.label.flagCount),
                 style: HyfaeText.caption.copyWith(
                   color: HyfaeTokens.textSecondary,
                 ),

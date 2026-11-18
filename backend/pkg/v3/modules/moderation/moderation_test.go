@@ -553,9 +553,11 @@ func TestModeration_AppliedFlagVoteCanReverseAndPersist(t *testing.T) {
 		t.Helper()
 		var summary moderation.PostLabelsResponse
 		alice.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: created.Note.ID}, &summary)
-		// Agreeing creates this voter's own trusted carrier. The original
-		// flagger need not gain overall trust, so its originating carrier
-		// remains inspectable (and reversible) on the untrusted side.
+		// (Ticket 09 / M4: agreeing no longer writes the voter's own label
+		// row — the vote's own full unit IS the row-side contribution. The
+		// original flagger need not gain overall trust, so its originating
+		// carrier remains inspectable (and reversible) on the untrusted
+		// side.)
 		for _, bucket := range [][]moderation.TrustedLabel{summary.Trusted, summary.Untrusted} {
 			for _, label := range bucket {
 				if label.LabelerPubkey != bob.pubkey() || label.Value != "misinformation" {
@@ -590,12 +592,11 @@ func TestModeration_AppliedFlagVoteCanReverseAndPersist(t *testing.T) {
 		t.Fatalf("flagger trust after applied agree -> disagree = %v, want 0.5", afterDisagree.FlaggerTrust)
 	}
 	agree, applied = readVote()
-	if agree || !applied {
-		t.Fatalf("fresh read after disagree = (agree %v, applied %v), want (false, true): disagreement is not fake event deletion", agree, applied)
+	if agree || applied {
+		t.Fatalf("fresh read after disagree = (agree %v, applied %v), want (false, false): the viewer's own contribution flips from a full agree unit to a disagree unit, and with the unscored flagger contributing nothing the row drops back under the apply cut", agree, applied)
 	}
-	if got := selfVector(t, alice)["flag"][alice.pubkey()]; math.Abs(got-2.0/3.0) > 1e-9 {
-		t.Fatalf("voter skill after agree -> disagree = %v, want positive practice P({r: 1}) = 2/3", got)
-	}
+	// (Ticket 09 / M7: no voter-skill self-vector row to check here —
+	// voting no longer accrues evidence about the voter themselves.)
 
 	var afterSecondAgree moderation.VoteResponse
 	alice.handle(t, "moderation", "vote", moderation.VoteRequest{PostID: created.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "misinformation", Agree: true}, &afterSecondAgree)
@@ -1119,13 +1120,14 @@ func selfVector(t *testing.T, u *user) map[string]map[string]float64 {
 	return out
 }
 
-// TestModeration_VoterAccruesJudgmentSkill proves the loop the vote
-// tally was missing: everyone who votes accrues judgment skill on
-// their own axes — overall, value, and the moderated post's domain.
-// The accrual is positive-only and unconditional: a dissent adds to
-// the voter's practice like an endorsement does, and the penalty side
-// of a verdict stays where it belongs, on the flagger.
-func TestModeration_VoterAccruesJudgmentSkill(t *testing.T) {
+// TestModeration_VoteAccruesNoSelfSkill pins ticket 09's M7 ruling:
+// casting a vote accrues NOTHING about the voter themselves on any
+// flag-family axis — the old positive-only "practice earns" self-write
+// had no Jøsung grounding once the retired community and wiki precedents
+// were gone, and the owner ruled it out. Voter standing now accrues only
+// through scoreVoterAlignment's comparisons. The flagger's accrual is
+// untouched: the same vote still prices bob at P({r: 1}) = 2/3.
+func TestModeration_VoteAccruesNoSelfSkill(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	alice := newUser(t, net, true, true)
 	bob := newUser(t, net, true, true)
@@ -1134,46 +1136,33 @@ func TestModeration_VoterAccruesJudgmentSkill(t *testing.T) {
 	alice.handle(t, "post", "create", post.CreateRequest{Content: "a post", Tags: []string{"golang"}}, &created)
 	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
 
-	// One vote already accrues skill on all three axes: {r: 0.5} of
-	// practice testimony each, P = 1.5/2.5 = 0.6 (ticket 05's Dirichlet
-	// accrual — the old lean step's (0.1·4+1)/6 pins are gone).
 	alice.handle(t, "moderation", "vote", moderation.VoteRequest{PostID: created.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "spam", Agree: true}, nil)
 	v := selfVector(t, alice)
 	for _, tag := range []string{"flag", "flag:spam", "flag:tag/golang"} {
-		if got := v[tag][alice.pubkey()]; math.Abs(got-0.6) > 1e-9 {
-			t.Fatalf("voter skill on %s = %v, want P({r: 0.5}) = 0.6 after one vote (vector %+v)", tag, got, v)
+		if _, ok := v[tag][alice.pubkey()]; ok {
+			t.Fatalf("voting accrued self-attested skill on %q — the act-count self-write must stay deleted (vector %+v)", tag, v[tag])
 		}
 	}
 	if got := v["flag"][bob.pubkey()]; math.Abs(got-2.0/3.0) > 1e-9 {
 		t.Fatalf("endorsed flagger trust = %v, want P({r: 1}) = 2/3 (vector %+v)", got, v)
 	}
 
-	// Dissenting adds to the voter too and prices the flagger.
-	var second post.CreateResponse
-	alice.handle(t, "post", "create", post.CreateRequest{Content: "another", Tags: []string{"golang"}}, &second)
-	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: second.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
-	alice.handle(t, "moderation", "vote", moderation.VoteRequest{PostID: second.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "spam", Agree: false}, nil)
-
-	v = selfVector(t, alice)
-	for _, tag := range []string{"flag", "flag:spam", "flag:tag/golang"} {
-		if got := v[tag][alice.pubkey()]; math.Abs(got-2.0/3.0) > 1e-9 {
-			t.Fatalf("voter skill on %s = %v, want P({r: 1}) = 2/3 — a dissent adds practice too (vector %+v)", tag, got, v)
-		}
-	}
-	// The flagger reads honestly contested — {r: 1, w: 1} under mass,
-	// P at the base rate — where the old step drained the lean to a
-	// fabricated "absence" of zero.
-	if got := v["flag"][bob.pubkey()]; math.Abs(got-0.5) > 1e-9 {
-		t.Fatalf("flagger trust after the disagree = %v, want 0.5 — the penalty lands on the flagger as disbelief, not forgetfulness", got)
+	// Voting on your own flag is rejected outright (the self-agree
+	// would double-count the flagger's own full unit in the row). The
+	// own flag is a self-label — spam is a community verdict and cannot
+	// be self-carried, so the guard is exercised on nsfw.
+	alice.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "annotation", Value: "nsfw"}, nil)
+	if _, err := alice.engine.Handle(context.Background(), "moderation", "vote", mustMarshal(t, moderation.VoteRequest{PostID: created.Note.ID, Labeler: alice.pubkey(), Namespace: "annotation", Value: "nsfw", Agree: true})); err == nil {
+		t.Fatal("voting on your own flag should be rejected")
 	}
 }
 
 // TestModeration_ForeignVoteAccruesFlaggerNotVoter pins the per-node
-// half of voter skill: judgment skill is recorded on the voter's own
-// node only. A foreign node weights the flagger by the vote (trust
-// gating, trust scaling), but never accrues skill on the stranger's
-// behalf — carol's skill rides carol's vector, and travels outward
-// through her ordinary self-vector shares.
+// scoping of vote effects: a foreign node weights the flagger by the
+// vote (trust gating, trust scaling) but never accrues anything about
+// the voter themselves — and neither does the voter's own node
+// (ticket 09 / M7: the act-count self-write is deleted; voter standing
+// accrues only through alignment comparisons).
 func TestModeration_ForeignVoteAccruesFlaggerNotVoter(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	alice := newUser(t, net, true, true)
@@ -1196,11 +1185,12 @@ func TestModeration_ForeignVoteAccruesFlaggerNotVoter(t *testing.T) {
 		}
 	}
 
-	// carol's own node recorded the accrual for the vote she cast —
-	// {r: 0.5} of practice testimony, P = 0.6.
+	// (Ticket 09 / M7: carol's own node records nothing about herself
+	// for the vote she cast either — the self-write is gone on every
+	// node, so there is no skill row to travel through her vector.)
 	cv := selfVector(t, carol)
-	if got := cv["flag"][carol.pubkey()]; math.Abs(got-0.6) > 1e-9 {
-		t.Fatalf("carol's own skill row = %v, want P({r: 0.5}) = 0.6 (vector %+v)", got, cv["flag"])
+	if _, ok := cv["flag"][carol.pubkey()]; ok {
+		t.Fatalf("carol's own node still accrues self-attested skill for her vote: %+v", cv["flag"])
 	}
 }
 
@@ -1375,8 +1365,10 @@ func TestModeration_FlagTrustAccruesWithoutRatingEngine(t *testing.T) {
 	if got := v["flag"][carol.pubkey()]; math.Abs(got-2.0/3.0) > 1e-9 {
 		t.Fatalf("endorsed flagger trust on the fallback path = %v, want P({r: 1}) = 2/3 (vector %+v)", got, v)
 	}
-	if got := v["flag"][alice.pubkey()]; math.Abs(got-0.6) > 1e-9 {
-		t.Fatalf("voter skill on the fallback path = %v, want P({r: 0.5}) = 0.6 (vector %+v)", got, v)
+	// (Ticket 09 / M7: no voter-skill self-row on the fallback path
+	// either — voting accrues nothing about the voter themselves.)
+	if _, ok := v["flag"][alice.pubkey()]; ok {
+		t.Fatalf("voting accrued self-attested skill on the fallback path: %+v", v["flag"])
 	}
 }
 
@@ -1481,5 +1473,221 @@ func TestModeration_VoterAlignmentScoredAgainstSelfVote(t *testing.T) {
 	}
 	if got := v["flag"][dave.pubkey()]; math.Abs(got-1.0/3.0) > 1e-9 {
 		t.Fatalf("dave's score moved after an unrelated vote: %v, want 1/3 still (vector %+v)", got, v)
+	}
+}
+
+// TestModeration_DisagreeVotesUnapplyAppliedRow is ticket 09's H1: the
+// (post, value) row is a two-sided opinion now. A disagree from a
+// trusted viewer adds real W mass to the row, so a verdict can be
+// argued back below the cuts instead of surviving until the flaggers'
+// standing collapses. One trusted agree applies an unscored flagger's
+// row through the vote's mass alone; one trusted disagree sinks it back
+// under the prompt floor. (The disagreeing voter faces a one-vote
+// reference — below the implicit-alignment mass floor — so her own
+// standing is untouched and her vote weighs her full trust.) The
+// dispute count is pinned on a second post whose row stays visible
+// under two light-weight dissents.
+func TestModeration_DisagreeVotesUnapplyAppliedRow(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net, true, true)
+	bob := newUser(t, net, true, true) // the flagger, unscored: zero evidence
+	carol := newUser(t, net, true, true)
+	erin := newUser(t, net, true, true)
+	frank := newUser(t, net, true, true)
+	gina := newUser(t, net, true, true)
+	for _, voter := range []*user{carol, erin} {
+		alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: voter.pubkey(), Score: 0.9}, nil)
+	}
+	for _, voter := range []*user{frank, gina} {
+		alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: voter.pubkey(), Score: 0.6}, nil)
+	}
+
+	var created post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "a post", Tags: []string{"golang"}}, &created)
+	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+	carol.handle(t, "moderation", "vote", moderation.VoteRequest{PostID: created.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "spam", Agree: true}, nil)
+
+	var summary moderation.PostLabelsResponse
+	alice.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: created.Note.ID}, &summary)
+	applied := findApplied(summary, "spam")
+	if applied == nil {
+		t.Fatalf("the trusted agree never applied the unscored flagger's row: %+v", summary)
+	}
+	if want := 0.6244721049122027; math.Abs(applied.Tally-want) > 1e-9 {
+		t.Fatalf("applied tally = %v, want the flagger's re-priced flag plus the agree's full-discount unit", applied.Tally)
+	}
+	if applied.DisagreeCount != 0 {
+		t.Fatalf("dispute count before any disagree = %d, want 0", applied.DisagreeCount)
+	}
+
+	erin.handle(t, "moderation", "vote", moderation.VoteRequest{PostID: created.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "spam", Agree: false}, nil)
+	summary = moderation.PostLabelsResponse{}
+	alice.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: created.Note.ID}, &summary)
+	if findApplied(summary, "spam") != nil || findPrompted(summary, "spam") != nil {
+		t.Fatalf("the trusted disagreement left the row surfaced: applied %+v / prompt %+v", summary.Applied, summary.Prompt)
+	}
+
+	// The dispute count, visible: a strongly-trusted flag plus a
+	// strongly-trusted agree keeps the row applied; two medium-trust
+	// dissents land enough W mass to drop it into the prompt band with
+	// the disagreement on display.
+	var second post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "another", Tags: []string{"golang"}}, &second)
+	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: bob.pubkey(), Score: 0.9}, nil)
+	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: second.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+	carol.handle(t, "moderation", "vote", moderation.VoteRequest{PostID: second.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "spam", Agree: true}, nil)
+	frank.handle(t, "moderation", "vote", moderation.VoteRequest{PostID: second.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "spam", Agree: false}, nil)
+	gina.handle(t, "moderation", "vote", moderation.VoteRequest{PostID: second.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "spam", Agree: false}, nil)
+	summary = moderation.PostLabelsResponse{}
+	alice.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: second.Note.ID}, &summary)
+	prompted := findPrompted(summary, "spam")
+	if prompted == nil {
+		t.Fatalf("the two medium-trust dissents never brought the row to the prompt band: %+v", summary)
+	}
+	if prompted.DisagreeCount != 2 {
+		t.Fatalf("dispute count after two disagrees = %d, want 2", prompted.DisagreeCount)
+	}
+}
+
+// TestModeration_VoteEqualsFlagInRowMass pins ticket 09's vote ≡ flag
+// rule at the row, feedback-immune: with the same base (one trusted
+// flag), the vote path and the flag path for the SAME person's testimony
+// produce the same row — endorsing weighs exactly what carrying would.
+// The unit-level equality (identical Discount rule, identical composed
+// opinion) is pinned in moderation_internal_test.go.
+func TestModeration_VoteEqualsFlagInRowMass(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net, true, true)
+	bob := newUser(t, net, true, true)
+	carol := newUser(t, net, true, true)
+	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: bob.pubkey(), Score: 0.9}, nil)
+	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: carol.pubkey(), Score: 0.9}, nil)
+
+	// Post A: bob flags, carol FLAGS — the flag path for carol's
+	// testimony.
+	var flagged post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "flagged", Tags: []string{"golang"}}, &flagged)
+	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: flagged.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+	carol.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: flagged.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+
+	// Post B: bob flags, carol VOTES — the vote path for the same
+	// testimony.
+	var voted post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "voted", Tags: []string{"golang"}}, &voted)
+	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: voted.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+	carol.handle(t, "moderation", "vote", moderation.VoteRequest{PostID: voted.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "spam", Agree: true}, nil)
+
+	var flagSummary, voteSummary moderation.PostLabelsResponse
+	alice.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: flagged.Note.ID}, &flagSummary)
+	alice.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: voted.Note.ID}, &voteSummary)
+	flagRow := findApplied(flagSummary, "spam")
+	if flagRow == nil {
+		t.Fatalf("two trusted flags never applied: %+v", flagSummary)
+	}
+	voteRow := findApplied(voteSummary, "spam")
+	if voteRow == nil {
+		t.Fatalf("flag plus agreeing vote never applied: %+v", voteSummary)
+	}
+	if math.Abs(flagRow.Tally-voteRow.Tally) > 1e-9 {
+		t.Fatalf("flag-path tally %v vs vote-path tally %v — carol's vote must weigh exactly what her flag weighs", flagRow.Tally, voteRow.Tally)
+	}
+	// The endorsement wrote no label row for carol (ticket 09 / M4):
+	// the vote lives in the row's evidence, not as a persisted carrier.
+	for _, bucket := range [][]moderation.TrustedLabel{voteSummary.Trusted, voteSummary.Untrusted} {
+		for _, label := range bucket {
+			if label.LabelerPubkey == carol.pubkey() {
+				t.Fatalf("carol's agree leaked a persisted label row: %+v", label)
+			}
+		}
+	}
+}
+
+// TestModeration_ExcludedVotersVerdictWeighsNothing extends the
+// exclusion gate to votes (ticket 09): an excluded person's disagree
+// contributes zero row evidence, shows in no dispute count, and accrues
+// nothing on the flagger — the switch stops their moderation voice,
+// votes included.
+func TestModeration_ExcludedVotersVerdictWeighsNothing(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net, true, true)
+	bob := newUser(t, net, true, true)   // the flagger, trusted
+	carol := newUser(t, net, true, true) // the voter, excluded
+	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: bob.pubkey(), Score: 0.9}, nil)
+	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: carol.pubkey(), Score: 0.9}, nil)
+
+	var created post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "a post", Tags: []string{"golang"}}, &created)
+	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+	alice.handle(t, "moderation", "setFlaggerExclusion", moderation.SetFlaggerExclusionRequest{Labeler: carol.pubkey(), Tag: "", Excluded: true}, nil)
+	carol.handle(t, "moderation", "vote", moderation.VoteRequest{PostID: created.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "spam", Agree: false}, nil)
+
+	var summary moderation.PostLabelsResponse
+	alice.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: created.Note.ID}, &summary)
+	applied := findApplied(summary, "spam")
+	if applied == nil {
+		t.Fatalf("the row without any excluded influence never applied: %+v", summary)
+	}
+	if want := 0.6025641025641025; math.Abs(applied.Tally-want) > 1e-9 {
+		t.Fatalf("applied tally with the excluded voter's disagree = %v, want the flagger's lone %.4f", applied.Tally, want)
+	}
+	if applied.DisagreeCount != 0 {
+		t.Fatalf("the excluded voter's dissent shows in the dispute count: %d", applied.DisagreeCount)
+	}
+	v := selfVector(t, alice)
+	if _, ok := v["flag"][bob.pubkey()]; ok {
+		t.Fatalf("the excluded voter's verdict still moved the flagger's axes: %+v", v["flag"])
+	}
+}
+
+// TestModeration_VoterCountedOnceAcrossFlaggers pins the dedupe,
+// feedback-immune by pairing: one voter's verdict on one (post, value)
+// is one unit, however many flaggers' flags of that value they endorsed.
+// Post A gets dave's vote once; post B gets the same vote twice (two
+// flaggers). Equal tallies prove the dedupe; both above the
+// vote-less baseline prove the vote carried mass at all.
+func TestModeration_VoterCountedOnceAcrossFlaggers(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net, true, true)
+	bob := newUser(t, net, true, true)
+	carol := newUser(t, net, true, true)
+	dave := newUser(t, net, true, true)
+	for _, voter := range []*user{bob, carol, dave} {
+		alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: voter.pubkey(), Score: 0.9}, nil)
+	}
+
+	var once, twice, base post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "once", Tags: []string{"golang"}}, &once)
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "twice", Tags: []string{"golang"}}, &twice)
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "base", Tags: []string{"golang"}}, &base)
+	for _, p := range []post.CreateResponse{once, twice, base} {
+		bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: p.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+		carol.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: p.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+	}
+	dave.handle(t, "moderation", "vote", moderation.VoteRequest{PostID: once.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "spam", Agree: true}, nil)
+	dave.handle(t, "moderation", "vote", moderation.VoteRequest{PostID: twice.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "spam", Agree: true}, nil)
+	dave.handle(t, "moderation", "vote", moderation.VoteRequest{PostID: twice.Note.ID, Labeler: carol.pubkey(), Namespace: "ugc", Value: "spam", Agree: true}, nil)
+
+	read := func(postID string) float64 {
+		t.Helper()
+		var summary moderation.PostLabelsResponse
+		alice.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: postID}, &summary)
+		row := findApplied(summary, "spam")
+		if row == nil {
+			// The flaggers' axes carry accruals from the votes on the
+			// sibling posts, which can drag a row below the apply cut;
+			// the pairing only needs the same row on both sides.
+			row = findPrompted(summary, "spam")
+		}
+		if row == nil {
+			t.Fatalf("two trusted flags never surfaced on %s: %+v", postID, summary)
+		}
+		return row.Tally
+	}
+	baseTally, onceTally, twiceTally := read(base.Note.ID), read(once.Note.ID), read(twice.Note.ID)
+	if math.Abs(onceTally-twiceTally) > 1e-9 {
+		t.Fatalf("voting on two flags of one value = %v vs one flag = %v — dave's verdict must count once across both", twiceTally, onceTally)
+	}
+	if twiceTally <= baseTally {
+		t.Fatalf("the deduped vote added no mass: twice %v <= base %v", twiceTally, baseTally)
 	}
 }

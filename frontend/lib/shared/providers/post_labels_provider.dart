@@ -126,6 +126,7 @@ class AppliedLabelView {
     required this.tally,
     required this.flagCount,
     required this.selfLabel,
+    this.disagreeCount = 0,
   });
 
   factory AppliedLabelView.fromJson(Map<String, Object?> row) {
@@ -135,6 +136,7 @@ class AppliedLabelView {
       tally: (row['tally'] as num? ?? 0).toDouble(),
       flagCount: (row['flagCount'] as num? ?? 0).toInt(),
       selfLabel: row['selfLabel'] as bool? ?? false,
+      disagreeCount: (row['disagreeCount'] as num? ?? 0).toInt(),
     );
   }
 
@@ -146,6 +148,11 @@ class AppliedLabelView {
   /// True when the post's own author carries this value — their
   /// own-content claim (nsfw, spoiler), never off-topic.
   final bool selfLabel;
+
+  /// How many distinct deduped voters cast a disagree on this row
+  /// (moderation ticket 09): display beside the prompt question so the
+  /// viewer votes informed; the weighting lives in [tally] itself.
+  final int disagreeCount;
 
   ModerationEffect get effect => moderationEffectFor(value);
 }

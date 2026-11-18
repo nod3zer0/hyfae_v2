@@ -247,6 +247,16 @@ SELECT post_id, labeler_pubkey, namespace, value, voter_pubkey, agree, created_a
 FROM flag_votes
 WHERE post_id = ? AND labeler_pubkey = ? AND namespace = ? AND value = ?
 ORDER BY created_at ASC;
+-- Every vote on one post across all flags, oldest first. Ticket 09's
+-- read-time vote-to-row join reads this once per tally, never per flag:
+-- the (post, value) rows fuse votes beside labels, deduping voters per
+-- (namespace, value) in the module (the same voter may have rows under
+-- several flaggers' flags of the same value).
+-- name: ListFlagVotesForPost :many
+SELECT post_id, labeler_pubkey, namespace, value, voter_pubkey, agree, created_at
+FROM flag_votes
+WHERE post_id = ?
+ORDER BY created_at ASC;
 
 
 -- Discovery ring (implicit-endorsement ticket 05): stranger posts
