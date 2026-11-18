@@ -19,6 +19,26 @@ import (
 	"time"
 )
 
+func TestInitEngineReportsAMalformedConfig(t *testing.T) {
+	// A truncated/corrupt host config must not silently become a zero-valued
+	// boot: every default would be invented on the caller's behalf, with the
+	// failure surfaces later and much further from the actual mistake.
+	initErr := InitEngine("{")
+	if initErr == nil {
+		t.Fatal("InitEngine accepted a config it cannot parse")
+	}
+	failure := decodeLastInitError(t)
+	if failure.Stage != "config" {
+		t.Errorf("stage = %q, want %q", failure.Stage, "config")
+	}
+	if failure.Reason != ReasonStorage {
+		t.Errorf("reason = %q, want %q", failure.Reason, ReasonStorage)
+	}
+	if !strings.Contains(failure.Message, "config") {
+		t.Errorf("message %q does not carry the stage", failure.Message)
+	}
+}
+
 func TestInitEngineReportsAStoreThatWillNotOpen(t *testing.T) {
 	// A DSN whose parent directory does not exist: sqlite refuses it for the
 	// same reason it refuses a full disk or a read-only folder on a real

@@ -239,7 +239,9 @@ func InitEngine(configJSON string) error {
 	}
 
 	var config engineConfigSpec
-	_ = json.Unmarshal([]byte(configJSON), &config)
+	if err := json.Unmarshal([]byte(configJSON), &config); err != nil {
+		return initFailed("config", err)
+	}
 
 	// The verbose switch is applied here, unconditionally, on every boot: the
 	// config's zero value is off, so a boot that did not ask is a boot that

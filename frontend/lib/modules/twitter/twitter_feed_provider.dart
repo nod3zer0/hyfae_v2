@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../shared/engine/engine_helper.dart';
 import '../../shared/engine_provider.dart';
 import '../../shared/models/post.dart';
 import '../../shared/models/profile.dart';
@@ -144,34 +145,17 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
   /// local state is authoritative, exactly like create.
   Future<bool> deletePost(String postId) async {
     try {
-      final int requestId = _nextRequestId();
-      // 'result' or 'error' only — no 'ack': unlike create's wait,
-      // post.delete always answers with a payload (the delete
-      // receipt), so an ack could only ever settle this early with
-      // no data, which would read as a false success here.
-      final Future<EngineEvent> result = ref
-          .read(engineProvider)
-          .events
-          .firstWhere(
-            (EngineEvent e) =>
-                e.module == BackendEndpoints.postModule &&
-                e.operation == BackendEndpoints.postDelete &&
-                e.requestId == requestId &&
-                (e.type == 'result' || e.type == 'error'),
-          )
-          .timeout(const Duration(seconds: 10));
-      await ref
-          .read(engineProvider)
-          .send(
-            EngineRequest(
-              requestId: requestId,
-              module: BackendEndpoints.postModule,
-              operation: BackendEndpoints.postDelete,
-              type: EngineOperationType.command,
-              payload: <String, Object?>{'id': postId},
-            ),
-          );
-      final EngineEvent event = await result;
+      // EngineHelper owns the subscription lifecycle: a hand-rolled
+      // firstWhere().timeout() leaves its predicate listener attached to the
+      // broadcast stream forever when a response never arrives.
+      final EngineEvent event = await EngineHelper.sendRequest(
+        engine: ref.read(engineProvider),
+        module: BackendEndpoints.postModule,
+        operation: BackendEndpoints.postDelete,
+        type: EngineOperationType.command,
+        payload: <String, Object?>{'id': postId},
+        timeout: const Duration(seconds: 10),
+      );
       if (event.type == 'error') {
         return false;
       }
@@ -226,46 +210,27 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
     state = state.copyWith(posts: <Post>[localPost, ...state.posts]);
 
     try {
-      final int requestId = _nextRequestId();
-      // Subscribed before send: a same-call engine (a test double, or
-      // a fast FFI callback) would otherwise emit the result with
-      // nobody listening — EngineHelper.sendRequest's own rule.
-      final Future<EngineEvent> result = ref
-          .read(engineProvider)
-          .events
-          .firstWhere(
-            (EngineEvent e) =>
-                e.module == BackendEndpoints.postModule &&
-                e.operation == BackendEndpoints.twitterPostCreate &&
-                e.requestId == requestId &&
-                (e.type == 'result' || e.type == 'error' || e.type == 'ack'),
-          )
-          .timeout(const Duration(seconds: 10));
-      await ref
-          .read(engineProvider)
-          .send(
-            EngineRequest(
-              requestId: requestId,
-              module: BackendEndpoints.postModule,
-              operation: BackendEndpoints.twitterPostCreate,
-              type: EngineOperationType.command,
-              payload: <String, Object?>{
-                'content': content,
-                if (tags != null && tags.isNotEmpty) 'tags': tags,
-                if (media != null && media.isNotEmpty)
-                  'media': media.map((m) => m.toJson()).toList(),
-                if (mentionsPostId != null && mentionsPostId.isNotEmpty)
-                  'mentionsPostId': mentionsPostId,
-                if (mentionPubkeys != null && mentionPubkeys.isNotEmpty)
-                  'mentionPubkeys': mentionPubkeys,
-                if (translateOf != null && translateOf.isNotEmpty)
-                  'translateOf': translateOf,
-                if (lang != null && lang.isNotEmpty) 'lang': lang,
-                if (quoteId != null && quoteId.isNotEmpty) 'quoteId': quoteId,
-              },
-            ),
-          );
-      final EngineEvent event = await result;
+      final EngineEvent event = await EngineHelper.sendRequest(
+        engine: ref.read(engineProvider),
+        module: BackendEndpoints.postModule,
+        operation: BackendEndpoints.twitterPostCreate,
+        type: EngineOperationType.command,
+        payload: <String, Object?>{
+          'content': content,
+          if (tags != null && tags.isNotEmpty) 'tags': tags,
+          if (media != null && media.isNotEmpty)
+            'media': media.map((m) => m.toJson()).toList(),
+          if (mentionsPostId != null && mentionsPostId.isNotEmpty)
+            'mentionsPostId': mentionsPostId,
+          if (mentionPubkeys != null && mentionPubkeys.isNotEmpty)
+            'mentionPubkeys': mentionPubkeys,
+          if (translateOf != null && translateOf.isNotEmpty)
+            'translateOf': translateOf,
+          if (lang != null && lang.isNotEmpty) 'lang': lang,
+          if (quoteId != null && quoteId.isNotEmpty) 'quoteId': quoteId,
+        },
+        timeout: const Duration(seconds: 10),
+      );
       if (event.type == 'error') {
         // The local-first flow keeps the optimistic post in the feed
         // (it is real state, not a lie about the engine), but the

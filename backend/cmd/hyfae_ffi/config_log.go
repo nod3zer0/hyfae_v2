@@ -27,8 +27,8 @@ import "encoding/json"
 // An unparseable config logs as "<unparseable>" rather than as its own text: the
 // point of the function is that nothing unvetted reaches the log, and a config
 // that will not parse into the struct is by definition not vetted by it.
-// (InitEngine's own unmarshal ignores the error and boots on a zero config, so
-// that case is reported by the engine itself, separately from this line.)
+// (InitEngine reports the same condition as a "config" boot failure, so the log
+// line and the screen agree about it.)
 func redactedConfigJSON(configStr string) string {
 	var config engineConfigSpec
 	if err := json.Unmarshal([]byte(configStr), &config); err != nil {
