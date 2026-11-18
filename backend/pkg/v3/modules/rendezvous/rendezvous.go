@@ -1262,6 +1262,7 @@ type RelayListFetchResponse struct {
 // uses (so a stale edition loses the updated_at guard and a re-fetch
 // is always safe), best-effort errors.
 func (r *Rendezvous) handleRelayListFetch(ctx context.Context, req RelayListFetchRequest) (RelayListFetchResponse, error) {
+	fmt.Println("DEBUG handleRelayListFetch req", req, "self", r.self, "conn", r.conn != nil, "followRepo", r.followRepo != nil)
 	if r.conn == nil {
 		return RelayListFetchResponse{}, nil
 	}
@@ -1303,6 +1304,13 @@ func (r *Rendezvous) handleRelayListFetch(ctx context.Context, req RelayListFetc
 		if err := r.ingestRelayList(ctx, &evt); err == nil {
 			fetched++
 		}
+	}
+	if fetched == 0 {
+		// The relays we can currently reach did not know the target's
+		// list. Peers that already hold it can still help, so publish the
+		// author-shaped want. This is best-effort by design; the next
+		// fetch/reconcile pass reads whatever it ingested.
+		_ = r.requestRelayLists(ctx, authors)
 	}
 	return RelayListFetchResponse{Fetched: fetched}, nil
 }
