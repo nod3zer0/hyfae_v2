@@ -140,6 +140,12 @@ type Post struct {
 	// package); nil in an engine without moderation, where tag feeds
 	// render exactly as before.
 	detacher labelDetacher
+	// The inline-embed burst window (perf-hardening ticket 07): how
+	// many notes the subscription loop embedded since the window
+	// opened, so a catch-up flood defers to the backfill worker past
+	// the threshold.
+	embedBurstOpen time.Time
+	embedBurstCount int
 	// checks is the community seam behind ADR 0034's check votes: the
 	// per-viewer tally and tier of each attached-article check on a
 	// post, so getContext can drop hidden-tier attachments and order
@@ -1106,7 +1112,7 @@ func (p *Post) handleCreate(ctx context.Context, req CreateRequest) (CreateRespo
 	// its own, and a failed embed only means this one note never
 	// votes in a suggestion (the on-demand path or a re-create
 	// backfills it; SaveEmbedding upserts).
-	p.embedNote(ctx, note)
+	p.embedNoteLive(ctx, note)
 	// A p-tag is a direct person mention (NIP-01): notify each named
 	// reader the same way a shelf-mention does, without a repeated row
 	// for self or duplicate p tags (AppendPersonMentionTags dedupes).

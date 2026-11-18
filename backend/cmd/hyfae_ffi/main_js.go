@@ -47,6 +47,15 @@ func enqueueEventJSON(jsonStr string) {
 		return
 	}
 	eventQueue = append(eventQueue, jsonStr)
+	// The wake primitive (perf-hardening ticket 06): notify the worker's
+	// JS that events are ready, so the fixed 50ms pump retires. The
+	// worker defines onEventsReady to drain immediately; the safety-net
+	// timer is the fallback. Best-effort: if the callback is not yet
+	// defined (the wasm boots before the worker's drain hook), the
+	// timer covers it.
+	if cb := js.Global().Get("onEventsReady"); !cb.IsUndefined() && !cb.IsNull() {
+		cb.Invoke()
+	}
 }
 
 // drainEvents returns every queued event and empties the queue, as a

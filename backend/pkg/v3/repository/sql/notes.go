@@ -250,6 +250,23 @@ func (r *sqlNoteRepo) ListByAuthor(ctx context.Context, pubkey string) ([]networ
 // per-author read (perf-hardening ticket 01): rows strictly past the
 // (timestamp, event-id) boundary.
 func (r *sqlNoteRepo) ListByAuthorKindLimitedBefore(ctx context.Context, pubkey string, kind, limit int, beforeTS int64, beforeID string) ([]network.Note, error) {
+	if r.pool == nil {
+		return r.listByAuthorKindLimitedBeforeInScope(ctx, pubkey, kind, limit, beforeTS, beforeID)
+	}
+	rows, err := r.q.ListNotesByAuthorKindLimitedBefore(ctx, db.ListNotesByAuthorKindLimitedBeforeParams{
+		AuthorPubkey: pubkey,
+		Kind:         int64(kind),
+		Timestamp:    beforeTS,
+		ID:           beforeID,
+		Limit:        int64(limit),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return r.attachTagsBatched(ctx, notesFromRows(rows))
+}
+
+func (r *sqlNoteRepo) listByAuthorKindLimitedBeforeInScope(ctx context.Context, pubkey string, kind, limit int, beforeTS int64, beforeID string) ([]network.Note, error) {
 	var notes []network.Note
 	err := withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
 		rows, err := q.ListNotesByAuthorKindLimitedBefore(ctx, db.ListNotesByAuthorKindLimitedBeforeParams{
@@ -271,6 +288,24 @@ func (r *sqlNoteRepo) ListByAuthorKindLimitedBefore(ctx context.Context, pubkey 
 // ListByAuthorTagLimitedBefore is the older-page half of the tagged
 // per-author read (perf-hardening ticket 01).
 func (r *sqlNoteRepo) ListByAuthorTagLimitedBefore(ctx context.Context, pubkey, tag string, kind, limit int, beforeTS int64, beforeID string) ([]network.Note, error) {
+	if r.pool == nil {
+		return r.listByAuthorTagLimitedBeforeInScope(ctx, pubkey, tag, kind, limit, beforeTS, beforeID)
+	}
+	rows, err := r.q.ListNotesByAuthorTagLimitedBefore(ctx, db.ListNotesByAuthorTagLimitedBeforeParams{
+		AuthorPubkey: pubkey,
+		Tag:          tag,
+		Kind:         int64(kind),
+		Timestamp:    beforeTS,
+		ID:           beforeID,
+		Limit:        int64(limit),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return r.attachTagsBatched(ctx, notesFromRows(rows))
+}
+
+func (r *sqlNoteRepo) listByAuthorTagLimitedBeforeInScope(ctx context.Context, pubkey, tag string, kind, limit int, beforeTS int64, beforeID string) ([]network.Note, error) {
 	var notes []network.Note
 	err := withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
 		rows, err := q.ListNotesByAuthorTagLimitedBefore(ctx, db.ListNotesByAuthorTagLimitedBeforeParams{
@@ -293,6 +328,22 @@ func (r *sqlNoteRepo) ListByAuthorTagLimitedBefore(ctx context.Context, pubkey, 
 // ListByAuthorTagLimited is the feed's tagged per-author read
 // (perf-hardening ticket 01): the tag filter rides the SQL join.
 func (r *sqlNoteRepo) ListByAuthorTagLimited(ctx context.Context, pubkey, tag string, kind, limit int) ([]network.Note, error) {
+	if r.pool == nil {
+		return r.listByAuthorTagLimitedInScope(ctx, pubkey, tag, kind, limit)
+	}
+	rows, err := r.q.ListNotesByAuthorTagLimited(ctx, db.ListNotesByAuthorTagLimitedParams{
+		AuthorPubkey: pubkey,
+		Tag:          tag,
+		Kind:         int64(kind),
+		Limit:        int64(limit),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return r.attachTagsBatched(ctx, notesFromRows(rows))
+}
+
+func (r *sqlNoteRepo) listByAuthorTagLimitedInScope(ctx context.Context, pubkey, tag string, kind, limit int) ([]network.Note, error) {
 	var notes []network.Note
 	err := withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
 		rows, err := q.ListNotesByAuthorTagLimited(ctx, db.ListNotesByAuthorTagLimitedParams{
@@ -313,6 +364,21 @@ func (r *sqlNoteRepo) ListByAuthorTagLimited(ctx context.Context, pubkey, tag st
 // ListByAuthorKindLimited is the feed's per-author read (perf-hardening
 // ticket 01): kind scope and page bound pushed into SQL.
 func (r *sqlNoteRepo) ListByAuthorKindLimited(ctx context.Context, pubkey string, kind, limit int) ([]network.Note, error) {
+	if r.pool == nil {
+		return r.listByAuthorKindLimitedInScope(ctx, pubkey, kind, limit)
+	}
+	rows, err := r.q.ListNotesByAuthorKindLimited(ctx, db.ListNotesByAuthorKindLimitedParams{
+		AuthorPubkey: pubkey,
+		Kind:         int64(kind),
+		Limit:        int64(limit),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return r.attachTagsBatched(ctx, notesFromRows(rows))
+}
+
+func (r *sqlNoteRepo) listByAuthorKindLimitedInScope(ctx context.Context, pubkey string, kind, limit int) ([]network.Note, error) {
 	var notes []network.Note
 	err := withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
 		rows, err := q.ListNotesByAuthorKindLimited(ctx, db.ListNotesByAuthorKindLimitedParams{
@@ -1860,24 +1926,21 @@ ORDER BY nt.note_id ASC, nt.tag ASC`
 	return notes, nil
 }
 
-// attachTagsToAll batches the tag attachment when the repo has a pool
-// (the feed's top-level reads do); inside a WithTx scope it falls back
-// to the per-note loop, which has no handle to batch on.
+// attachTagsToAll stays the PER-NOTE loop: it runs inside withTx
+// scopes, whose tx holds the pool's single SQLite connection — the
+// batched read's pool query would deadlock against it (measured). The
+// batched shape lives in the four pool-direct bounded reads
+// (ListByAuthorKindLimited and siblings, perf-hardening ticket 01),
+// which run outside any tx and own their connection lifecycle.
 func (r *sqlNoteRepo) attachTagsToAll(ctx context.Context, q *db.Queries, notes []network.Note) ([]network.Note, error) {
-	if len(notes) == 0 {
-		return notes, nil
-	}
-	if r.pool == nil {
-		for i, n := range notes {
-			tagged, err := attachTags(ctx, q, n)
-			if err != nil {
-				return nil, err
-			}
-			notes[i] = tagged
+	for i, n := range notes {
+		tagged, err := attachTags(ctx, q, n)
+		if err != nil {
+			return nil, err
 		}
-		return notes, nil
+		notes[i] = tagged
 	}
-	return r.attachTagsBatched(ctx, notes)
+	return notes, nil
 }
 
 func noteFromRow(row db.Note) network.Note {

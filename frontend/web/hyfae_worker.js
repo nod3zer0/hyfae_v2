@@ -147,26 +147,32 @@ async function bootWasm(base) {
   return result.instance;
 }
 
-// Event pump: drain the engine's bounded event ring every 50ms and
-// forward each event individually. One hy_poll_event_json call returns
-// everything accumulated since the last drain.
+// Event pump (perf-hardening ticket 06): the Go engine calls
+// onEventsReady when it queues an event, so the worker drains
+// immediately instead of waking on a fixed 50ms timer. The safety-net
+// timer covers the boot window before the engine's first event and
+// the picker's profile-cache flush, at a 10x longer interval.
 let pumpTimer = null;
+function drainAndPost() {
+  const events = self.hy_poll_event_json();
+  if (events) {
+    for (const e of events) {
+      postMessage({ t: "event", json: e });
+    }
+  }
+  // The picker's profile cache arrives through a global, not an event
+  // (the ingest that fired the hook asked for nothing), so the pump -
+  // the one recurring beat a booted engine has - is where it is relayed.
+  flushSlotProfile();
+}
 function startEventPump() {
   if (pumpTimer !== null) return;
-  pumpTimer = setInterval(() => {
-    const events = self.hy_poll_event_json();
-    if (events) {
-      for (const e of events) {
-        postMessage({ t: "event", json: e });
-      }
-    }
-    // The picker's profile cache arrives through a global, not an event
-    // (the ingest that fired the hook asked for nothing), so the pump —
-    // the one recurring beat a booted engine has — is where it is relayed.
-    flushSlotProfile();
-  }, 50);
+  // The wake primitive handles the event half; the safety-net timer
+  // covers the profile-cache flush and any missed wake, at a 10x
+  // longer interval than the old fixed pump.
+  self.onEventsReady = () => drainAndPost();
+  pumpTimer = setInterval(() => drainAndPost(), 500);
 }
-
 // The engine publishes a self-profile refresh for the picker's slot record
 // through hyfaeSlotProfile (identity_js.go's cacheSlotProfile) rather than an
 // op reply: the write that prompted it may be an ingest nobody asked about.

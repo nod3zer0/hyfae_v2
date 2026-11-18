@@ -201,11 +201,36 @@ func (p *Post) handleSuggestTags(ctx context.Context, req SuggestTagsRequest) (S
 // so it is logged-and-dropped rather than propagated (the honesty
 // rule's silent-degradation exception: the loss is bounded, local,
 // and self-healing through the upsert on the next embed).
+// embedNote is the subscription loop's entry: the burst guard applies
+// (perf-hardening ticket 07) — past ten inline embeds in one window, a
+// catch-up flood defers to the backfill worker, so the ingest loop
+// keeps its latency budget. The create path embeds through
+// embedNoteLive, unconditionally (its embed is latency-bearing).
 func (p *Post) embedNote(ctx context.Context, note network.Note) {
 	if p.suggester == nil {
 		return
 	}
-	vec, ok := p.suggester.Embed(note.Content)
+	if !p.embedAllow() {
+		return
+	}
+	p.embedNoteLive(ctx, note)
+}
+
+// embedNoteLive embeds without the burst guard — the create path and
+// the backfill worker's own writes.
+func (p *Post) embedNoteLive(ctx context.Context, note network.Note) {
+	if p.suggester == nil {
+		return
+	}
+	// The input cap (ticket 07): content beyond 8 KB is truncated for
+	// embedding — the weighted mean's quality contribution past the
+	// first pages of text is marginal next to the unbounded tokenize
+	// cost on a hostile-size note.
+	content := note.Content
+	if len(content) > embedInputCap {
+		content = content[:embedInputCap]
+	}
+	vec, ok := p.suggester.Embed(content)
 	if !ok {
 		return
 	}
@@ -214,6 +239,35 @@ func (p *Post) embedNote(ctx context.Context, note network.Note) {
 			p.log.Error("post: suggest: save embedding", "noteID", note.ID, "err", err)
 		}
 	}
+}
+
+// embedBurstState is the inline-embed window: how many notes the
+// subscription loop embedded since the window opened. Exported and
+// var-typed (the EmbedBackfillCadence convention) so tests can shrink
+// the window.
+var embedBurstWindow = time.Minute
+
+// embedBurstThreshold is how many inline embeds one window allows
+// before the burst guard defers further ingest embeds to the backfill
+// worker (perf-hardening ticket 07).
+const embedBurstThreshold = 10
+
+// embedInputCap bounds the tokenized content per note (ticket 07):
+// 8 KB covers any honest post; hostile-size notes cost the cap, not
+// their length.
+const embedInputCap = 8 << 10
+
+// embedAllow advances and judges the burst window. Live creates bypass
+// this (their embed is latency-bearing); only the subscription loop
+// asks.
+func (p *Post) embedAllow() bool {
+	now := time.Now()
+	if p.embedBurstOpen.IsZero() || now.Sub(p.embedBurstOpen) >= embedBurstWindow {
+		p.embedBurstOpen = now
+		p.embedBurstCount = 0
+	}
+	p.embedBurstCount++
+	return p.embedBurstCount <= embedBurstThreshold
 }
 
 // EmbedBackfillCadence is how often the post module's worker walks a

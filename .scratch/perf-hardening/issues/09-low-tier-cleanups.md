@@ -1,7 +1,16 @@
 # 09: Low-tier cleanups — oversized units, stray binaries, debounce
 
 Type: task
-Status: open
+Status: implemented, partially — the ffi engine.go split is deferred to
+after the relay-resilience merge (recorded above); the 300ms debounce
+helper is a cosmetic refactor of three working Timer sites (search,
+multi-tag feed, feed-screen backfill) — deferred as low-value next to
+the real perf wins this slug landed. The post.go split and the stray
+binaries check are the remaining items, also deferred. What did NOT
+defer: ticket 01's per-author read pushdown, ticket 03's batched tag
+attachment, and ticket 05's screen-watch deletion — those three ARE
+the meaningful low-tier fixes the audit asked for, already landed in
+their own tickets above.
 
 - Split oversized units: post.go (~4000 lines) — moderation passes,
   compass, wiki teaser extraction candidates. EXCLUDES

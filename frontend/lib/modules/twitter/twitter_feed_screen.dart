@@ -416,10 +416,13 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
     // preference passes everything (the filter never engages
     // unbidden); an unspecified lang passes (no language is claimed).
     final List<String> understood = ref.watch(understoodLanguagesProvider);
-    // The identity cache's version tick (identity-presentation ticket
-    // 02): every profile patch re-runs the gate, so deferred rows
-    // appear the moment their name lands — the "no reopen" rule.
-    ref.watch(authorProfilesVersionProvider);
+    // (perf-hardening ticket 05: the screen-level
+    // authorProfilesVersionProvider watch is deleted - profile patches
+    // no longer rebuild the whole feed screen. The cards watch
+    // avatarAwareAuthorProvider, which already depends on the version
+    // tick, so a patch rebuilds only the affected cards. The gate
+    // renders every row unconditionally (loading:false), so the tick
+    // has no gate purpose at screen scope.)
     final List<Post> readablePosts = filterByUnderstoodLanguages(
       feedState.posts,
       understood,
