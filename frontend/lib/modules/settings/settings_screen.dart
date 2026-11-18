@@ -36,6 +36,7 @@ class SettingsScreen extends StatelessWidget {
           const _FlaggerRosterTile(),
           const _HiddenContentLogTile(),
           _ModerationEffectsTile(),
+          _EffectPrefsTile(),
           _CwBlurTile(),
           // Ticket 01 localized only this section, to prove the machinery
           // end to end (ARB → delegate → widget → rebuild on change); ticket
@@ -79,8 +80,6 @@ class SettingsScreen extends StatelessWidget {
                   );
                 },
               ),
-
-
             ],
           ),
           _SettingsSection(
@@ -733,6 +732,180 @@ class _ModerationEffectsTileState
       subtitle: Text(l10n.settingsLabelEffectsSubtitle),
       value: _enabled ?? true,
       onChanged: _writing ? null : _write,
+    );
+  }
+}
+
+/// The viewer's per-value effect preferences (moderation ticket 14):
+/// for each acting base value, what an applied verdict does — hide,
+/// blur, nothing, or the default. Reads
+/// moderation.effectPrefs.get on open, writes the full map on every
+/// change; an unreadable setting reads as the defaults, the same
+/// fail-open direction every moderation setting chose.
+class _EffectPrefsTile extends ConsumerStatefulWidget {
+  const _EffectPrefsTile();
+
+  @override
+  ConsumerState<_EffectPrefsTile> createState() => _EffectPrefsTileState();
+}
+
+class _EffectPrefsTileState extends ConsumerState<_EffectPrefsTile> {
+  static const List<String> _values = <String>['spam', 'nsfw'];
+  static const List<String> _choices = <String>[
+    'default',
+    'hide',
+    'blur',
+    'none',
+  ];
+
+  Map<String, String> _prefs = <String, String>{};
+  bool _loaded = false;
+  bool _writing = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final Map<String, Object?> payload = await EngineHelper.sendQuery(
+        engine: ref.read(engineProvider),
+        module: BackendEndpoints.moderationModule,
+        operation: BackendEndpoints.moderationEffectPrefsGet,
+      );
+      final Map<String, Object?> raw =
+          (payload['prefs'] as Map? ?? <String, Object?>{})
+              .cast<String, Object?>();
+      setState(() {
+        _prefs = raw.map(
+          (String key, Object? value) => MapEntry(key, value?.toString() ?? ''),
+        );
+        _loaded = true;
+      });
+    } on Exception {
+      // Unreadable preferences read as the defaults — the same
+      // fail-open direction the backend chose.
+      setState(() => _loaded = true);
+    }
+  }
+
+  Future<void> _set(String value, String choice) async {
+    if (_writing) return;
+    setState(() {
+      _writing = true;
+      _error = null;
+      final Map<String, String> next = Map<String, String>.from(_prefs);
+      if (choice == 'default') {
+        next.remove(value);
+      } else {
+        next[value] = choice;
+      }
+      _prefs = next;
+    });
+    try {
+      await EngineHelper.sendCommand(
+        engine: ref.read(engineProvider),
+        module: BackendEndpoints.moderationModule,
+        operation: BackendEndpoints.moderationEffectPrefsSet,
+        payload: <String, Object?>{'prefs': _prefs},
+      );
+    } on Exception catch (error) {
+      setState(() => _error = '$error');
+      await _load();
+    } finally {
+      if (mounted) setState(() => _writing = false);
+    }
+  }
+
+  String _label(AppLocalizations l10n, String value) {
+    switch (value) {
+      case 'spam':
+        return l10n.moderationReasonSpam;
+      case 'nsfw':
+        return l10n.moderationReasonNsfw;
+    }
+    return value;
+  }
+
+  String _choiceLabel(AppLocalizations l10n, String choice) {
+    switch (choice) {
+      case 'hide':
+        return l10n.settingsEffectPrefsHide;
+      case 'blur':
+        return l10n.settingsEffectPrefsBlur;
+      case 'none':
+        return l10n.settingsEffectPrefsNone;
+    }
+    return l10n.settingsEffectPrefsDefault;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(
+        horizontal: HyfaeTokens.space3,
+      ),
+      title: Text(l10n.settingsEffectPrefsTitle),
+      subtitle: _loaded
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  l10n.settingsEffectPrefsSubtitle,
+                  style: HyfaeText.caption.copyWith(
+                    color: HyfaeTokens.textSecondary,
+                  ),
+                ),
+                if (_error != null)
+                  Text(
+                    _error!,
+                    style: HyfaeText.caption.copyWith(color: HyfaeColors.red),
+                  ),
+                for (final String value in _values)
+                  Row(
+                    children: <Widget>[
+                      SizedBox(
+                        width: 96,
+                        child: Text(
+                          _label(l10n, value),
+                          style: HyfaeText.bodySmall,
+                        ),
+                      ),
+                      Expanded(
+                        child: SegmentedButton<String>(
+                          segments: <ButtonSegment<String>>[
+                            for (final String choice in _choices)
+                              ButtonSegment<String>(
+                                value: choice,
+                                label: Text(
+                                  _choiceLabel(l10n, choice),
+                                  style: HyfaeText.caption,
+                                ),
+                              ),
+                          ],
+                          selected: <String>{_prefs[value] ?? 'default'},
+                          onSelectionChanged: _writing
+                              ? null
+                              : (Set<String> selection) =>
+                                    _set(value, selection.single),
+                        ),
+                      ),
+                    ],
+                  ),
+              ],
+            )
+          : const Padding(
+              padding: EdgeInsets.symmetric(vertical: HyfaeTokens.space2),
+              child: SizedBox(
+                height: 20,
+                width: 20,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            ),
     );
   }
 }

@@ -7520,5 +7520,29 @@
   "moderationOwnFlagHint": "Your own flag - you can retract it.",
   "@moderationOwnFlagHint": {
     "description": "Caption on the viewer's own label row in the review sheet."
+  },
+  "settingsEffectPrefsTitle": "What verdicts do",
+  "@settingsEffectPrefsTitle": {
+    "description": "Settings tile title (moderation ticket 14): the per-value effect preferences."
+  },
+  "settingsEffectPrefsSubtitle": "Per value: hide, blur, or nothing. The cw selection still steers warning blurs.",
+  "@settingsEffectPrefsSubtitle": {
+    "description": "Explanation under the per-value preference rows."
+  },
+  "settingsEffectPrefsHide": "Hide",
+  "@settingsEffectPrefsHide": {
+    "description": "Preference choice: an applied verdict hides the post."
+  },
+  "settingsEffectPrefsBlur": "Blur",
+  "@settingsEffectPrefsBlur": {
+    "description": "Preference choice: an applied verdict blurs the post."
+  },
+  "settingsEffectPrefsNone": "Nothing",
+  "@settingsEffectPrefsNone": {
+    "description": "Preference choice: an applied verdict does nothing for this viewer."
+  },
+  "settingsEffectPrefsDefault": "Default",
+  "@settingsEffectPrefsDefault": {
+    "description": "Preference choice: the stock value-to-effect mapping applies."
   }
 }

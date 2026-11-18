@@ -444,6 +444,34 @@ _None._
 | `label` | `repository.PersonLabel` |
 | `published` | `bool` |
 
+### moderation.effectPrefs.get
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `prefs` | `map[string]string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `prefs` | `map[string]string` |
+
+### moderation.effectPrefs.set
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `prefs` | `map[string]string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `prefs` | `map[string]string` |
+
 ### moderation.flag
 
 **Request**

@@ -165,10 +165,14 @@ void main() {
     // Forced English first, then back to follow-system: tapping the already
     // selected row is a no-op (Flutter's radio group does not re-fire
     // onChanged), so the round trip is what actually exercises the write.
+    await tester.ensureVisible(find.text('English'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('English'));
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
     expect(find.text('Settings'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('Follow system'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Follow system'));
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
     // Back to Czech, because the device speaks Czech again.

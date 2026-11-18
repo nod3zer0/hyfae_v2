@@ -616,6 +616,8 @@ func (m *Moderation) Operations() []module.Operation {
 		module.Op("cwSettings.get", m.handleGetCw),
 		module.Op("cwCategories", m.handleCwCategories),
 		module.Op("cwSettings.set", m.handleSetCw),
+		module.Op("effectPrefs.get", m.handleGetEffectPrefs),
+		module.Op("effectPrefs.set", m.handleSetEffectPrefs),
 		module.Op("mute", m.handleMute),
 		module.Op("unmute", m.handleUnmute),
 		module.Op("mutes", m.handleMutes),
@@ -2056,12 +2058,12 @@ func (m *Moderation) FeedEffects(ctx context.Context, postID string) (hidden, bl
 	// still renders (the tally is untouched); only the acting effects
 	// are gated off, the exclusion gate's per-label sibling.
 	suppressed := m.labelSuppressionsFor(ctx, postID)
-	// The viewer's cw blur selection (moderation.cw settings): read once
-	// per post, consulted only on the blur arm — the one effect the
-	// viewer was always meant to tune (hide and detach are the
-	// community's verdicts about reach; blur is the reader's own
-	// sensitivity choice, the owner's "which CW should be blurred for
-	// you").
+	// The viewer's per-value preferences (ticket 14) and the cw blur
+	// selection (moderation.cw settings): read once per post. The
+	// preference, when present, overrides the value→effect default; the
+	// cw selection still gates cw-* blurs (the folded-in "none" side of
+	// the cw rows).
+	prefs := m.effectPrefs(ctx)
 	unblurred := m.cwUnblurred(ctx)
 	for key, row := range tallies {
 		if !appliesTally(row) {
@@ -2070,7 +2072,23 @@ func (m *Moderation) FeedEffects(ctx context.Context, postID string) (hidden, bl
 		if suppressed[key] {
 			continue
 		}
-		switch effectFor(key[1]) {
+		effect := effectFor(key[1])
+		if pref, ok := prefs[key[1]]; ok {
+			switch pref {
+			case prefNone:
+				continue
+			case prefBlur:
+				if effect == EffectDetach {
+					continue // blur on an off-topic value is badge-only
+				}
+				effect = EffectBlur
+			case prefHide:
+				if effect != EffectDetach {
+					effect = EffectHide
+				}
+			}
+		}
+		switch effect {
 		case EffectHide:
 			hidden = true
 		case EffectBlur:

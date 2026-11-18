@@ -1798,5 +1798,11 @@
   "hiddenContentRestoreVerdict": "Obnovit",
   "hiddenFeedVerdictsSummary": "{count, plural, one{{count} skryto označením} few{{count} skryto označením} many{{count} skryto označením} other{{count} skryto označením}}",
   "moderationRetractFlag": "Odvolat své označení",
-  "moderationOwnFlagHint": "Tvůj vlastní štítek - můžeš ho odvolat."
+  "moderationOwnFlagHint": "Tvůj vlastní štítek - můžeš ho odvolat.",
+  "settingsEffectPrefsTitle": "Co dělají verdikty",
+  "settingsEffectPrefsSubtitle": "Podle hodnoty: skrýt, rozmazat, nebo nic. Výběr varování dál řídí jejich rozmazání.",
+  "settingsEffectPrefsHide": "Skrýt",
+  "settingsEffectPrefsBlur": "Rozmazat",
+  "settingsEffectPrefsNone": "Nic",
+  "settingsEffectPrefsDefault": "Výchozí"
 }
