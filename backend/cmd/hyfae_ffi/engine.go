@@ -197,6 +197,19 @@ const discoveryRingSize = 150
 // choice).
 const defaultMediaCacheBudget int64 = 2 * 1024 * 1024 * 1024
 
+// browserMediaCacheBudget is the wasm tier's default. Its cache lives in the
+// wasm heap, not in a filesystem-backed store, so the native disk ceiling
+// reads as "unbounded" to a browser tab; a fraction of it is already several
+// sessions' worth of attachment previews.
+const browserMediaCacheBudget int64 = 256 * 1024 * 1024
+
+func mediaCacheBudget() int64 {
+	if runtime.GOOS == "js" {
+		return browserMediaCacheBudget
+	}
+	return defaultMediaCacheBudget
+}
+
 // Wire kinds that ride the follow-scoped authors sub alongside postKind
 // (implicit-endorsement spec Q10): a NIP-18 repost (kind:6) and a NIP-25
 // reaction (kind:7) are endorsement signals we only ever derive from
@@ -509,7 +522,7 @@ func InitEngine(configJSON string) error {
 	if config.MediaCacheBudgetMB != 0 {
 		mediaMod.SetCacheBudget(config.MediaCacheBudgetMB * 1024 * 1024)
 	} else {
-		mediaMod.SetCacheBudget(defaultMediaCacheBudget)
+		mediaMod.SetCacheBudget(mediaCacheBudget())
 	}
 	mediaInfo := mediaMod.HyfaeModule()
 	mediaInfo.New = func() module.Module { return mediaMod }
