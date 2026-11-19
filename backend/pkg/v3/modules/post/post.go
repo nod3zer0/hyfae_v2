@@ -211,7 +211,10 @@ type checkTallier interface {
 	AttachmentVerdicts(ctx context.Context, postID string) (map[repository.ArticleRef]float64, map[repository.ArticleRef]string, error)
 	// AttachmentVerdictsForPosts is the batched form the feed-card
 	// marker reads — one trust-graph rehydrate for the whole page.
-	AttachmentVerdictsForPosts(ctx context.Context, postIDs []string) (map[string]map[repository.ArticleRef]float64, map[string]map[repository.ArticleRef]string, error)
+	// Engine rides the request-scoped thread (the sweep's performance
+	// M4, ticket 12): the feed read rehydrates once and hands the
+	// engine down; nil rehydrates here, the pre-threading shape.
+	AttachmentVerdictsForPosts(ctx context.Context, postIDs []string, engine *wot.WoTEngine) (map[string]map[repository.ArticleRef]float64, map[string]map[repository.ArticleRef]string, error)
 	// AttachmentSelfVotes is post-improve-flow ticket 02: the viewer's
 	// own latest attachment verdicts for one post, keyed the same way,
 	// so a getContext row can render a cast vote as cast.
@@ -260,7 +263,7 @@ type mediaTagEffectsProvider interface {
 // communityTagProvider returns one tag -> strongest contributor map per post.
 // It stays basic-typed so post does not import moderation for an optional badge.
 type communityTagProvider interface {
-	CommunityTagContributors(ctx context.Context, notes []network.Note) map[string]map[string]string
+	CommunityTagContributors(ctx context.Context, notes []network.Note, engine *wot.WoTEngine) map[string]map[string]string
 }
 
 // postReadStore is the feed's slice of the repository's PostRead
@@ -3506,11 +3509,24 @@ func (p *Post) loadEngagementBatch(ctx context.Context, notes []network.Note, id
 			b.ratingsByID = map[string][]repository.QualityRating{}
 		}
 	}
+	// The request-scoped engine (the sweep's performance M4, ticket
+	// 12): ONE rehydrate for the whole engagement batch, threaded
+	// through every moderation-plane seam this read touches -
+	// community tags, attachment verdicts, and b.engine's author-trust
+	// walk. The pre-threading shape rehydrated three times per page.
+	var engine *wot.WoTEngine
+	if p.wotStore != nil {
+		engine, err = wot.Rehydrate(ctx, p.wotStore)
+		if err != nil {
+			return engagementBatch{}, fmt.Errorf("post: rehydrate trust graph: %w", err)
+		}
+	}
+
 	// Community tags are best-effort enrichment, one batched label read and
 	// trust rehydration for the page. Note.Tags is never modified here.
 	b.communityTags = map[string]map[string]string{}
 	if p.communityTags != nil {
-		b.communityTags = p.communityTags.CommunityTagContributors(ctx, notes)
+		b.communityTags = p.communityTags.CommunityTagContributors(ctx, notes, engine)
 	}
 
 	// Comment counts (ADR 0032) are fail-open, unlike the counts above:
@@ -3527,17 +3543,12 @@ func (p *Post) loadEngagementBatch(ctx context.Context, notes []network.Note, id
 		}
 	}
 
-	// The author-trust walk (trust-surfacing ticket 01): one engine
-	// rehydrate for the whole batch, then one GetScore per distinct
-	// (author, tag) — the per-author memo means a multi-post,
-	// multi-tag feed never re-queries an author's tag twice. Same
-	// Rehydrate-per-call shape handleGetContext already established.
-	if p.wotStore != nil {
-		b.engine, err = wot.Rehydrate(ctx, p.wotStore)
-		if err != nil {
-			return engagementBatch{}, fmt.Errorf("post: rehydrate trust graph: %w", err)
-		}
-	}
+	// The author-trust walk (trust-surfacing ticket 01): the batch's
+	// engine rides the request-scoped rehydrate above, then one
+	// GetScore per distinct (author, tag) — the per-author memo means
+	// a multi-post, multi-tag feed never re-queries an author's tag
+	// twice.
+	b.engine = engine
 
 	// The author-profile walk (kind-0-profiles ticket 03): one
 	// nodes.Get per distinct author — the per-author memo the trust
@@ -3585,7 +3596,7 @@ func (p *Post) loadEngagementBatch(ctx context.Context, notes []network.Note, id
 	b.talliesByPost = map[string]map[repository.ArticleRef]float64{}
 	b.tiersByPost = map[string]map[repository.ArticleRef]string{}
 	if p.checks != nil && len(b.attachments) > 0 {
-		b.talliesByPost, b.tiersByPost, err = p.checks.AttachmentVerdictsForPosts(ctx, ids)
+		b.talliesByPost, b.tiersByPost, err = p.checks.AttachmentVerdictsForPosts(ctx, ids, engine)
 		if err != nil {
 			if p.log != nil {
 				p.log.Warn("post: attachment verdicts failed, markers degrade to tierless", "err", err)

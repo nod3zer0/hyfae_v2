@@ -600,9 +600,13 @@ func (c *Community) AttachmentSelfVotes(ctx context.Context, postID string) (map
 // — the feed-card marker's batch read (ADR 0034): ONE trust-graph
 // rehydrate serves every post, the moderation tallyLabelsWith shape.
 // Posts with no attachment votes are absent from the maps.
-func (c *Community) AttachmentVerdictsForPosts(ctx context.Context, postIDs []string) (map[string]map[repository.ArticleRef]float64, map[string]map[repository.ArticleRef]string, error) {
-	var engine *wot.WoTEngine
-	if c.wotStore != nil {
+func (c *Community) AttachmentVerdictsForPosts(ctx context.Context, postIDs []string, engine *wot.WoTEngine) (map[string]map[repository.ArticleRef]float64, map[string]map[repository.ArticleRef]string, error) {
+	// The caller-supplied engine (the sweep's performance M4, ticket
+	// 12): one feed read rehydrates once and threads the engine through
+	// every moderation-plane seam it touches. Nil rehydrates here, the
+	// pre-threading shape, so callers without an engine in scope keep
+	// working unchanged.
+	if engine == nil && c.wotStore != nil {
 		var err error
 		engine, err = wot.Rehydrate(ctx, c.wotStore)
 		if err != nil {

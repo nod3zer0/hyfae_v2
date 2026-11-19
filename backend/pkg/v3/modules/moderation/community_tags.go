@@ -42,7 +42,7 @@ func (m *Moderation) handleTagPost(ctx context.Context, req TagPostRequest) (Fla
 // Each returned post maps normalized tags to their strongest contributor.
 // Tags below the ordinary fused apply cut are absent. Store or trust failures
 // degrade to an empty enrichment rather than failing an otherwise valid feed.
-func (m *Moderation) CommunityTagContributors(ctx context.Context, notes []network.Note) map[string]map[string]string {
+func (m *Moderation) CommunityTagContributors(ctx context.Context, notes []network.Note, engine *wot.WoTEngine) map[string]map[string]string {
 	out := make(map[string]map[string]string, len(notes))
 	if len(notes) == 0 {
 		return out
@@ -55,9 +55,14 @@ func (m *Moderation) CommunityTagContributors(ctx context.Context, notes []netwo
 	if err != nil {
 		return out
 	}
-	engine, err := wot.Rehydrate(ctx, m.wotStore)
-	if err != nil {
-		return out
+	// The caller-supplied engine (the sweep's performance M4): nil
+	// rehydrates here, the pre-threading shape.
+	if engine == nil && m.wotStore != nil {
+		var err error
+		engine, err = wot.Rehydrate(ctx, m.wotStore)
+		if err != nil {
+			return out
+		}
 	}
 	graph := m.followGraph(ctx)
 	// The gate rides every weighting read (moderation-ux ticket 05):
