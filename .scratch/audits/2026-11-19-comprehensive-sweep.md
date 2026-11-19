@@ -206,3 +206,30 @@ Baseline health (what came back clean): zero TODO/FIXME/HACK in backend, no comm
 - Dead Dart public classes: only ShelfList/shelfProvider (M1)
 - Go exported symbols: spot-checked across modules — all referenced
 - Convention consistency: backend error prefixes uniform, best-effort discards commented, module registration test-gated
+
+
+## Addendum — post-rebase status (2026-11-19, relay-resilience merged first)
+
+The relay-resilience branch rebased onto main and resolved (relay tip
+`kqzymzuq` = "relay-resilience: rebased onto main + conflict resolutions";
+frontend conflicts resolved in BACKEND_API.json, app_en.arb, and the two
+conflicted test files; all ffi + understood-languages tests pass).
+Findings status after that rebase:
+
+- **Security M5 (relay-list cap): FIXED by relay-resilience** —
+  `rendezvous.go ingestRelayList` clips learned routes at
+  `maxLearnedRoutesPerPeer` (relays-as-trackers ticket 03).
+- **H3, M1, M2, M3, M4, M6**: still open on the merged tree. Note the
+  codebase documents M1/M2 as a *deliberately deferred* limitation
+  (comment.go: "no trust/volume gate exists yet"), and relay-resilience
+  added per-sender intake budgets (`BudgetIntakePerSenderMinute`,
+  `BudgetSignalPerSenderMinute`) that bound one sender's coordination
+  intake — the aggregate-across-senders ceiling (M4) remains open.
+- **Perf H2-H6 + M1-M6**: unchanged — the relay branch did not touch
+  moderation.go, post.go, or the repository layer; its Go overlap with
+  v2-next is confined to network/{backfill,netview,events}.go.
+- **Wiki module removal (owner decision 2026-11-19, engine.go:428)**:
+  wiki and community modules are deleted from the engine boot
+  unconditionally ("operations are absent, not hidden-only"). The four
+  wiki FFI round-trip tests the relay branch dropped were dropped
+  intentionally; the merge resolution keeps them out.
