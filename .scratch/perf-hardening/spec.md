@@ -169,3 +169,22 @@ All frontier questions answered; no open branches. Tickets 01–03, 05–07,
 
 Sequencing in ui-redesign/spec.md (perf 04 after the pins batch; 08
 last).
+
+### Ticket 08 — verified-fixed (2026-11-19)
+
+The boot fan-out finding does not stand against the merged plane:
+
+- Every dial converges through `ConnectionManager.dial`, which POOLS
+  connections per relay id (`c.conns[ep.Relay.ID]`) — the pump's plan
+  dial, the media signaling leg (`relayleg.Stand` over the same
+  `netConn`), the day-zero backfill, and the failover probers all
+  return the same pooled connection for a relay they both touch. The
+  ConnectionManager IS the shared gate the finding asked for.
+- The pump/replan architecture (`standPump`, `startMu`, supersede
+  rules) is the boot-time coordination: one standing plan, teardown
+  and restand serialized, filters read fresh per replan — not per
+  event.
+- Relay-resilience added the convergence/failover plane with its own
+  budgets on top of the same manager.
+
+The ticket closes as verified-fixed; no shared-gate work is needed.
