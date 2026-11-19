@@ -146,3 +146,29 @@ func noteFromRevision(rev repository.WikiRevision) network.Note {
 		Raw:     rev.RawEvent,
 	}
 }
+
+// ForEachNote streams the cached snapshot through fn (perf-hardening
+// ticket 04): the cache already materializes the held notes once per
+// snapshotCacheTTL window, so the walk adds no read the Snapshot
+// callers were not already paying. fn returning false stops the walk.
+func (s *Source) ForEachNote(fn func(network.Note) bool) {
+	for _, n := range s.Snapshot() {
+		if !fn(n) {
+			return
+		}
+	}
+}
+
+// CountWhere counts the cached snapshot against pred - the same read
+// the Snapshot callers already ran, with no extra copy.
+func (s *Source) CountWhere(pred func(network.Note) bool) int {
+	count := 0
+	for _, n := range s.Snapshot() {
+		if pred(n) {
+			count++
+		}
+	}
+	return count
+}
+
+var _ network.CountingSource = (*Source)(nil)

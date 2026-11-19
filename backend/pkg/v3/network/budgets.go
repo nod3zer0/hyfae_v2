@@ -108,14 +108,14 @@ const (
 	// Protocol-hardening caps (relays-as-trackers ticket 07). Each is a
 	// wire-shaped ceiling on what one coordination event may claim, so a
 	// hostile peer cannot spend our memory with an oversized ask.
-	BudgetWantIDsPerRequest      = 64  // ids one want or fetch may name
-	BudgetWantAuthorsPerRequest  = 16  // authors one want may name
-	BudgetFetchBatchIDs          = 32  // ids one outbound fetch batches
-	BudgetIntakePerSenderMinute  = 30  // coordination events one sender may send per minute
-	BudgetSignalPerSenderMinute  = 60  // media signaling events one sender may send per minute
-	BudgetClaimsSeenHandles      = 256 // WebRTC claim handles tracked at once
-	BudgetClaimsSeenPerHandle    = 8   // claimants one handle may have
-	BudgetWantLedgerKeys         = 64  // ids one fetch-wanted batch carries in the ledger
+	BudgetWantIDsPerRequest     = 64  // ids one want or fetch may name
+	BudgetWantAuthorsPerRequest = 16  // authors one want may name
+	BudgetFetchBatchIDs         = 32  // ids one outbound fetch batches
+	BudgetIntakePerSenderMinute = 30  // coordination events one sender may send per minute
+	BudgetSignalPerSenderMinute = 60  // media signaling events one sender may send per minute
+	BudgetClaimsSeenHandles     = 256 // WebRTC claim handles tracked at once
+	BudgetClaimsSeenPerHandle   = 8   // claimants one handle may have
+	BudgetWantLedgerKeys        = 64  // ids one fetch-wanted batch carries in the ledger
 
 	// BudgetDirectDeliveriesPerFetch caps how many peers this node may be
 	// while they all deliver for one fetch: the marker cap a fulfiller

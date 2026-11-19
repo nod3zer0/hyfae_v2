@@ -65,6 +65,11 @@ func DetectGaps(store ContentSource) []Gap {
 	hints := make(map[string]struct{})
 	oldest := make(map[string]time.Time)
 
+	// The full-cache walk keeps Snapshot deliberately (perf-hardening
+	// ticket 04): the walk needs every note's refs AND re-enters the
+	// store with Has per ref — a streaming callback that re-enters a
+	// lock-holding walk deadlocks, and the copy is intrinsic to a
+	// whole-cache consumer anyway.
 	for _, n := range notes {
 		for _, ref := range refIDs(n) {
 			if ref != "" && !store.Has(ref) {
@@ -1210,26 +1215,20 @@ func (b *Backfill) RequestReplies(parent Note) ShelfHistoryStatus {
 // or via thread root — the measure RequestReplies/checkRepliesReady
 // compare against to decide whether an ask actually turned up anything.
 func (b *Backfill) replyCount(parentID string) int {
-	count := 0
-	for _, n := range b.store.Snapshot() {
-		if n.ReplyTo != nil && (n.ReplyTo.ID == parentID || n.ReplyTo.Root == parentID) {
-			count++
-		}
-	}
-	return count
+	// The counted read (perf-hardening ticket 04): the predicate runs
+	// under the store's lock, no Snapshot copy per call.
+	return CountNotesWhere(b.store, func(n Note) bool {
+		return n.ReplyTo != nil && (n.ReplyTo.ID == parentID || n.ReplyTo.Root == parentID)
+	})
 }
 
 // countByAuthor counts notes in the store authored by pubkey — the
 // baseline RequestProfile measures "did anything new arrive" against,
 // replyCount's sibling for the profile case.
 func (b *Backfill) countByAuthor(pubkey string) int {
-	count := 0
-	for _, n := range b.store.Snapshot() {
-		if n.Author.Node.Pubkey == pubkey {
-			count++
-		}
-	}
-	return count
+	return CountNotesWhere(b.store, func(n Note) bool {
+		return n.Author.Node.Pubkey == pubkey
+	})
 }
 
 // RepliesStatus lets a full held-thread read rejoin its outstanding query.

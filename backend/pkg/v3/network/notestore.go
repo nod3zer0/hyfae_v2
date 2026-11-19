@@ -77,6 +77,35 @@ func (s *NoteStore) Has(id string) bool {
 	return ok
 }
 
+// ForEachNote streams every held note through fn under the store's
+// lock — no copy of the cache (perf-hardening ticket 04). fn returning
+// false stops the walk.
+func (s *NoteStore) ForEachNote(fn func(Note) bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, n := range s.notes {
+		if !fn(n) {
+			return
+		}
+	}
+}
+
+// CountWhere counts held notes satisfying pred, under the lock, no
+// copy.
+func (s *NoteStore) CountWhere(pred func(Note) bool) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	count := 0
+	for _, n := range s.notes {
+		if pred(n) {
+			count++
+		}
+	}
+	return count
+}
+
+var _ CountingSource = (*NoteStore)(nil)
+
 // Snapshot returns a copy of every held note. The slice is freshly allocated, so
 // callers may iterate without holding the store's lock (used by gap detection).
 func (s *NoteStore) Snapshot() []Note {

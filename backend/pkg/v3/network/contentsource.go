@@ -16,6 +16,59 @@ type ContentSource interface {
 	Snapshot() []Note
 }
 
+// CountingSource is the optional counted-read half of ContentSource
+// (perf-hardening ticket 04): a store that can count and stream its
+// held notes without materializing the whole cache implements it, and
+// the counted callers (Backfill's reply/author counters, DetectGaps'
+// full walk) go through CountNotesWhere/ForEachNote, which fall back
+// to Snapshot for sources that do not. Snapshot returns a fresh copy
+// of every held note; a counter that runs three times a tick pays
+// that copy three times for nothing.
+type CountingSource interface {
+	// CountWhere returns how many held notes satisfy pred.
+	CountWhere(pred func(Note) bool) int
+	// ForEachNote walks every held note through fn. fn returning
+	// false stops the walk early. The walk sees each id once, in the
+	// same first-source-wins order Snapshot deduplicates to.
+	//
+	// fn MUST NOT re-enter the store (Has/Get): a streaming walk may
+	// hold the store's lock for its whole duration, and a re-entrant
+	// Has deadlocks it. DetectGaps keeps Snapshot for exactly this
+	// reason — its callback calls Has per ref.
+	ForEachNote(fn func(Note) bool)
+}
+
+// CountNotesWhere counts held notes satisfying pred, using the
+// counted read when the store offers one and falling back to a
+// Snapshot scan when it does not.
+func CountNotesWhere(store ContentSource, pred func(Note) bool) int {
+	if cs, ok := store.(CountingSource); ok {
+		return cs.CountWhere(pred)
+	}
+	count := 0
+	for _, n := range store.Snapshot() {
+		if pred(n) {
+			count++
+		}
+	}
+	return count
+}
+
+// ForEachNote walks the store's held notes through fn, using the
+// streaming read when the store offers one and falling back to a
+// Snapshot scan when it does not.
+func ForEachNote(store ContentSource, fn func(Note) bool) {
+	if cs, ok := store.(CountingSource); ok {
+		cs.ForEachNote(fn)
+		return
+	}
+	for _, n := range store.Snapshot() {
+		if !fn(n) {
+			return
+		}
+	}
+}
+
 var _ ContentSource = (*NoteStore)(nil)
 
 // NoteSink accepts newly-fetched notes into local storage — the write side
@@ -74,6 +127,45 @@ func (m *MultiSource) Get(id string) (Note, bool) {
 		}
 	}
 	return Note{}, false
+}
+
+// ForEachNote walks the union walk Snapshot deduplicates to (first
+// source wins per id) without materializing the union: each source's
+// notes stream through fn once, ids already seen skipped.
+func (m *MultiSource) ForEachNote(fn func(Note) bool) {
+	seen := make(map[string]struct{})
+	for _, s := range m.sources {
+		stop := false
+		ForEachNote(s, func(n Note) bool {
+			if n.ID == "" {
+				return true
+			}
+			if _, dup := seen[n.ID]; dup {
+				return true
+			}
+			seen[n.ID] = struct{}{}
+			if !fn(n) {
+				stop = true
+				return false
+			}
+			return true
+		})
+		if stop {
+			return
+		}
+	}
+}
+
+// CountWhere counts over the deduplicated union, via the walk above.
+func (m *MultiSource) CountWhere(pred func(Note) bool) int {
+	count := 0
+	m.ForEachNote(func(n Note) bool {
+		if pred(n) {
+			count++
+		}
+		return true
+	})
+	return count
 }
 
 func (m *MultiSource) Snapshot() []Note {
