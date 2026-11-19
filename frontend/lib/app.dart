@@ -3,11 +3,8 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'l10n/generated/app_localizations.dart';
-import 'modules/bazaar/bazaar_home_screen.dart';
 import 'modules/dm/dm_home_screen.dart';
-import 'modules/profile/profile_screen.dart';
 import 'modules/twitter/twitter_feed_screen.dart';
-import 'modules/wiki/wiki_home_screen.dart';
 import 'shared/diagnostics/diagnostics_store.dart';
 import 'shared/telemetry/telemetry_service.dart';
 import 'shared/engine_provider.dart';
@@ -487,10 +484,7 @@ class _NavigationShellState extends ConsumerState<_NavigationShell> {
   // so a hidden wiki tab cannot mis-attribute the tab switch.
   List<String> _visibleTabNames = <String>[
     'feed',
-    'wiki',
-    'bazaar',
     'chat',
-    'profile',
   ];
 
   // Focus mode (focus-mode spec): each tab carries the module that
@@ -501,27 +495,18 @@ class _NavigationShellState extends ConsumerState<_NavigationShell> {
   // and destinations can never disagree.
   static const List<String> _tabModules = <String>[
     'post',
-    'wiki',
-    'bazaar',
     'dm',
-    'profile',
   ];
   final List<Widget> _screens = const <Widget>[
     TwitterFeedScreen(),
-    WikiHomeScreen(),
-    BazaarHomeScreen(),
     DmHomeScreen(),
-    ProfileScreen(),
   ];
 
   /// Tab names for telemetry (ticket 08), index-aligned with [_screens].
   /// The words on the wire; renaming one is renaming analytics vocabulary.
   static const List<String> _tabNames = <String>[
     'feed',
-    'wiki',
-    'bazaar',
     'chat',
-    'profile',
   ];
 
   /// The one tab-switch path for bar and rail alike: record the move, then
@@ -557,24 +542,9 @@ class _NavigationShellState extends ConsumerState<_NavigationShell> {
           label: l10n.navTabFeed,
         ),
         NavigationDestination(
-          icon: const Icon(Icons.menu_book_outlined),
-          selectedIcon: const Icon(Icons.menu_book),
-          label: l10n.navTabWiki,
-        ),
-        NavigationDestination(
-          icon: const Icon(Icons.handshake_outlined),
-          selectedIcon: const Icon(Icons.handshake),
-          label: l10n.navTabBazaar,
-        ),
-        NavigationDestination(
           icon: const Icon(Icons.chat_bubble_outline),
           selectedIcon: const Icon(Icons.chat_bubble),
           label: l10n.navTabChat,
-        ),
-        NavigationDestination(
-          icon: const Icon(Icons.person_outline),
-          selectedIcon: const Icon(Icons.person),
-          label: l10n.navTabProfile,
         ),
       ];
 

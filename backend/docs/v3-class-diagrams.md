@@ -143,7 +143,6 @@ classDiagram
 
     %% @src pkg/v3/module/module.go Module ModuleInfo Provisioner Validator Handler Subscriber Worker CleanerUpper Operation Subscription Op
     %% @src pkg/v3/module/context.go Context Notifier NewContext ContextParams
-    %% @src pkg/v3/modules/bazaar/bazaar.go Bazaar HyfaeModule
     %% @src pkg/v3/modules/post/post.go Post Provision Validate Operations Subscriptions
 ```
 
@@ -796,7 +795,6 @@ generated from the same registry.
 <!-- @module-census -->
 | ID | Provision | Validate | Operations | Subscriptions | Worker | Cleanup |
 |---|---|---|---|---|---|---|
-| bazaar | - | - | yes | - | - | - |
 | comment | yes | yes | yes | yes | - | - |
 | community | yes | yes | yes | yes | - | - |
 | dm | yes | yes | yes | yes | - | - |
@@ -818,7 +816,7 @@ generated from the same registry.
 
 `retention` is worth noticing: it provisions and exposes operations but validates
 nothing, having no signer, publisher, or store requirement. Every module exposes
-operations; only `bazaar` does it with no `Provision` at all.
+operations. (The bazaar module was removed outright - ui-redesign 2026-11-19.)
 
 ## What these diagrams deliberately leave out
 

@@ -1962,5 +1962,56 @@
   "moderationReasonRequired": "U osoby je nutné uvést důvod",
   "@moderationReasonRequired": {
     "description": "Validation message when the person-path reason is empty."
+  },
+  "drawerProfileSubtitle": "Vaše identita na tomto uzlu",
+  "@drawerProfileSubtitle": {
+    "description": "The drawer identity header's subtitle."
+  },
+  "drawerSaved": "Uložené",
+  "@drawerSaved": {
+    "description": "The drawer's saved-posts entry."
+  },
+  "drawerTags": "Štítky",
+  "@drawerTags": {
+    "description": "The drawer's tags entry."
+  },
+  "drawerTagsCount": "držených štítků: {count}",
+  "@drawerTagsCount": {
+    "description": "The tags section's count subtitle; {count} is the number.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "savedScreenTitle": "Uložené",
+  "@savedScreenTitle": {
+    "description": "The saved screen's title."
+  },
+  "savedScreenEmpty": "Zatím nic uloženo - záložka u příspěvku ho zde udrží.",
+  "@savedScreenEmpty": {
+    "description": "The saved screen's empty state."
+  },
+  "savedScreenLoadFailed": "Načtení uložených se nepodařilo: {error}",
+  "@savedScreenLoadFailed": {
+    "description": "Error line when the saved read fails; {error} is the message.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "tagsScreenEmpty": "Zatím žádné štítky - příspěvky, které čtete, jich sem nesou.",
+  "@tagsScreenEmpty": {
+    "description": "The tags screen's empty state."
+  },
+  "tagCountPosts": "{count, plural, =1{1 příspěvek} few{{count} příspěvky} other{{count} příspěvků}}",
+  "@tagCountPosts": {
+    "description": "A tag row's post count; {count} is the number.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   }
 }

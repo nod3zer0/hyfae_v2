@@ -2,37 +2,6 @@
 
 Generated from the module registry — do not hand-edit; regenerate instead (see cmd/apidocgen).
 
-## bazaar
-
-### bazaar.items.create
-
-**Request**
-
-| Field | Type |
-|---|---|
-| `title` | `string` |
-| `description` | `string` |
-| `type` | `string` |
-
-**Response**
-
-| Field | Type |
-|---|---|
-| `id` | `string` |
-| `status` | `string` |
-
-### bazaar.items.list
-
-**Request**
-
-_None._
-
-**Response**
-
-| Field | Type |
-|---|---|
-| `items` | `[]bazaar.Item` |
-
 ## comment
 
 ### comment.create
@@ -729,6 +698,7 @@ _None._
 | Field | Type |
 |---|---|
 | `posts` | `[]moderation.PostLabelsBatchItem` |
+| `effectsEnabled` | `bool` |
 
 ### moderation.setEffects
 
@@ -935,6 +905,19 @@ _None._
 | `raised` | `int` |
 
 ## post
+
+### post.answerDeletionAsk
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `noteId` | `string` |
+| `answer` | `string` |
+
+**Response**
+
+_None._
 
 ### post.attachContext
 
@@ -1162,6 +1145,68 @@ _None._
 |---|---|
 | `posts` | `[]post.PostWithEngagement` |
 
+### post.personContent
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `pubkey` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `posts` | `[]network.Note` |
+| `comments` | `[]network.Note` |
+
+### post.pinDeletionAsks
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `asks` | `[]post.DeletionAsk` |
+
+### post.pinNote
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `noteId` | `string` |
+| `scope` | `string` |
+| `value` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `noteId` | `string` |
+| `scope` | `string` |
+| `owner` | `string` |
+| `value` | `string` |
+| `pinnedAt` | `int64` |
+
+### post.pinState
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `noteId` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `saved` | `bool` |
+| `evidence` | `bool` |
+
 ### post.related
 
 **Request**
@@ -1191,6 +1236,18 @@ _None._
 |---|---|
 | `repost` | `repository.Repost` |
 | `published` | `bool` |
+
+### post.savedList
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `notes` | `[]network.Note` |
 
 ### post.shelf
 
@@ -1276,6 +1333,20 @@ _None._
 | Field | Type |
 |---|---|
 | `tag` | `string` |
+
+**Response**
+
+_None._
+
+### post.unpinNote
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `noteId` | `string` |
+| `scope` | `string` |
+| `value` | `string` |
 
 **Response**
 

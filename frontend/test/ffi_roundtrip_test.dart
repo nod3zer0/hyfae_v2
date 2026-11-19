@@ -101,20 +101,6 @@ void main() {
     expect(event.payload['posts'], isA<List>());
   });
 
-  test(
-    'bazaar.items.list round trips an empty store to an empty list',
-    () async {
-      final event = await _sendAndWait(
-        requestId: 102,
-        module: BackendEndpoints.bazaarModule,
-        operation: BackendEndpoints.bazaarItemsList,
-        type: EngineOperationType.query,
-      );
-
-      expect(event.type, equals('result'));
-      expect(event.payload['items'], isA<List>());
-    },
-  );
 
   test(
     'post.create persists a note and post.get returns its engagement summary',

@@ -9,7 +9,6 @@ import 'package:frontend/shared/models/post.dart';
 import 'package:frontend/shared/models/profile.dart';
 import 'package:frontend/shared/providers/post_labels_provider.dart';
 import 'package:frontend/shared/utils/npub.dart' as npub;
-import 'package:frontend/src/core/contracts/backend_contracts.dart';
 
 import 'localized_app_harness.dart';
 
@@ -66,6 +65,36 @@ void main() {
         Scaffold(body: TwitterPostCard(post: _post())),
         responses: <String, Map<String, Object?>>{
           'profile.get': <String, Object?>{'name': 'Author'},
+          'moderation.postLabelsBatch': <String, Object?>{
+            'posts': <Object>[
+              <String, Object?>{
+                'postId': 'post-1',
+                'trusted': <Object?>[],
+                'untrusted': <Object?>[
+                  <String, Object?>{
+                    'PostID': 'post-1',
+                    'LabelerPubkey': _flagger,
+                    'Namespace': 'ugc',
+                    'Value': 'spam',
+                    'flaggerTrust': 0.4,
+                    'weight': 0.5,
+                  },
+                ],
+                'applied': <Object?>[],
+                'prompt': <Object?>[
+                  <String, Object?>{
+                    'namespace': 'ugc',
+                    'value': 'spam',
+                    'tally': 0.6,
+                    'flagCount': 1,
+                    'selfLabel': false,
+                    'disagreeCount': 0,
+                  },
+                ],
+              },
+            ],
+            'effectsEnabled': true,
+          },
           'moderation.postLabels': <String, Object?>{
             'trusted': <Object?>[],
             'untrusted': <Object?>[

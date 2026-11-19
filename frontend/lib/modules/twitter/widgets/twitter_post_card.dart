@@ -1238,196 +1238,227 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: HyfaeColors.card,
+      // The save row joined the tiles (pins-and-saves ticket 02); the
+      // sheet scrolls rather than overflowing when the tile stack
+      // meets a short viewport.
+      isScrollControlled: true,
       builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            // The save tile (pins-and-saves ticket 02): every post can
-            // be saved — the bookmark is the reader's custody, not the
-            // author's. The label reads the pin state; saving and
-            // unsaving both invalidate the Saved list and this state
-            // read.
-            Consumer(
-              builder: (context, sheetRef, _) {
-                final pinState = sheetRef.watch(
-                  postPinStateProvider(_displayPost.id),
-                );
-                final saved = pinState.value?.saved ?? false;
-                // Captured before the await: the sheet is popped first,
-                // so the builder's context is gone by the time the
-                // command answers.
-                final messenger = ScaffoldMessenger.of(context);
-                return ListTile(
-                  leading: Icon(
-                    saved ? Icons.bookmark : Icons.bookmark_border,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.heightOf(sheetContext) * 0.8,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                // The save tile (pins-and-saves ticket 02): every post can
+                // be saved — the bookmark is the reader's custody, not the
+                // author's. The label reads the pin state; saving and
+                // unsaving both invalidate the Saved list and this state
+                // read.
+                Consumer(
+                  builder: (context, sheetRef, _) {
+                    final pinState = sheetRef.watch(
+                      postPinStateProvider(_displayPost.id),
+                    );
+                    final saved = pinState.value?.saved ?? false;
+                    // Captured before the await: the sheet is popped first,
+                    // so the builder's context is gone by the time the
+                    // command answers.
+                    final messenger = ScaffoldMessenger.of(context);
+                    return ListTile(
+                      leading: Icon(
+                        saved ? Icons.bookmark : Icons.bookmark_border,
+                        color: HyfaeColors.textMuted,
+                      ),
+                      title: Text(
+                        saved ? l10n.postOptionsUnsave : l10n.postOptionsSave,
+                        style: const TextStyle(
+                          color: HyfaeColors.text,
+                          fontSize: 13,
+                        ),
+                      ),
+                      onTap: () async {
+                        Navigator.of(sheetContext).pop();
+                        try {
+                          if (saved) {
+                            await unsavePost(
+                              ref.read(engineProvider),
+                              noteId: _displayPost.id,
+                            );
+                          } else {
+                            await savePost(
+                              ref.read(engineProvider),
+                              noteId: _displayPost.id,
+                            );
+                          }
+                          ref.invalidate(savedPostsProvider);
+                          ref.invalidate(postPinStateProvider(_displayPost.id));
+                        } catch (_) {
+                          // A failed save leaves the post unmarked; the
+                          // next sheet open re-reads the state. Named,
+                          // never silent.
+                          messenger.showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                saved
+                                    ? l10n.postUnsaveFailed
+                                    : l10n.postSaveFailed,
+                              ),
+                            ),
+                          );
+                        }
+                      },
+                    );
+                  },
+                ),
+                // "Edit" is own-posts-only, like translate: the author is
+                // correcting their own words. The composer opens in edit
+                // mode — same prefill as translate except the language
+                // chip keeps the displayed edition's language, so the
+                // correction lands in the same edition group and the
+                // group's newest-wins display rule surfaces it.
+                if (isOwn)
+                  ListTile(
+                    leading: const Icon(
+                      Icons.edit_outlined,
+                      color: HyfaeColors.textMuted,
+                    ),
+                    title: Text(
+                      l10n.postOptionsEdit,
+                      style: const TextStyle(
+                        color: HyfaeColors.text,
+                        fontSize: 13,
+                      ),
+                    ),
+                    onTap: () {
+                      Navigator.of(sheetContext).pop();
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) =>
+                              TwitterComposeScreen(editOf: _displayPost),
+                        ),
+                      );
+                    },
+                  ),
+                if (isOwn)
+                  ListTile(
+                    leading: const Icon(
+                      Icons.translate,
+                      color: HyfaeColors.textMuted,
+                    ),
+                    title: Text(
+                      l10n.postOptionsTranslate,
+                      style: const TextStyle(
+                        color: HyfaeColors.text,
+                        fontSize: 13,
+                      ),
+                    ),
+                    onTap: () {
+                      Navigator.of(sheetContext).pop();
+                      // Prefill, not blank-on-reference: the author is
+                      // translating, not starting over. The composer gets
+                      // the displayed edition's text, translateOf pinned to
+                      // it, and the language chip defaulted to a DIFFERENT
+                      // language than the source (an edition in the same
+                      // language as its original is noise on the wire).
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) =>
+                              TwitterComposeScreen(translateOf: _displayPost),
+                        ),
+                      );
+                    },
+                  ),
+                // "Delete" is own-posts-only, and destructive: a confirm
+                // dialog (the block-tag precedent — one tap on this row is
+                // one slip of the thumb away from permanent). The backend
+                // removes the post, its held comment tree, and its
+                // edition edges, then publishes a NIP-09 kind:5 asking
+                // relays to forget.
+                if (isOwn)
+                  ListTile(
+                    leading: const Icon(
+                      Icons.delete_outline,
+                      color: HyfaeColors.red,
+                    ),
+                    title: Text(
+                      l10n.postOptionsDelete,
+                      style: const TextStyle(
+                        color: HyfaeColors.red,
+                        fontSize: 13,
+                      ),
+                    ),
+                    onTap: () {
+                      Navigator.of(sheetContext).pop();
+                      _confirmDeletePost();
+                    },
+                  ),
+                ListTile(
+                  leading: const Icon(
+                    Icons.sell_outlined,
                     color: HyfaeColors.textMuted,
                   ),
                   title: Text(
-                    saved ? l10n.postOptionsUnsave : l10n.postOptionsSave,
+                    l10n.postOptionsSuggestCommunityTag,
                     style: const TextStyle(
                       color: HyfaeColors.text,
                       fontSize: 13,
                     ),
                   ),
-                  onTap: () async {
+                  onTap: () {
                     Navigator.of(sheetContext).pop();
-                    try {
-                      if (saved) {
-                        await unsavePost(
-                          ref.read(engineProvider),
-                          noteId: _displayPost.id,
-                        );
-                      } else {
-                        await savePost(
-                          ref.read(engineProvider),
-                          noteId: _displayPost.id,
-                        );
-                      }
-                      ref.invalidate(savedPostsProvider);
-                      ref.invalidate(postPinStateProvider(_displayPost.id));
-                    } catch (_) {
-                      // A failed save leaves the post unmarked; the
-                      // next sheet open re-reads the state. Named,
-                      // never silent.
-                      messenger.showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            saved ? l10n.postUnsaveFailed : l10n.postSaveFailed,
-                          ),
-                        ),
-                      );
-                    }
+                    _suggestCommunityTag();
                   },
-                );
-              },
-            ),
-            // "Edit" is own-posts-only, like translate: the author is
-            // correcting their own words. The composer opens in edit
-            // mode — same prefill as translate except the language
-            // chip keeps the displayed edition's language, so the
-            // correction lands in the same edition group and the
-            // group's newest-wins display rule surfaces it.
-            if (isOwn)
-              ListTile(
-                leading: const Icon(
-                  Icons.edit_outlined,
-                  color: HyfaeColors.textMuted,
                 ),
-                title: Text(
-                  l10n.postOptionsEdit,
-                  style: const TextStyle(color: HyfaeColors.text, fontSize: 13),
-                ),
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) =>
-                          TwitterComposeScreen(editOf: _displayPost),
-                    ),
-                  );
-                },
-              ),
-            if (isOwn)
-              ListTile(
-                leading: const Icon(
-                  Icons.translate,
-                  color: HyfaeColors.textMuted,
-                ),
-                title: Text(
-                  l10n.postOptionsTranslate,
-                  style: const TextStyle(color: HyfaeColors.text, fontSize: 13),
-                ),
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  // Prefill, not blank-on-reference: the author is
-                  // translating, not starting over. The composer gets
-                  // the displayed edition's text, translateOf pinned to
-                  // it, and the language chip defaulted to a DIFFERENT
-                  // language than the source (an edition in the same
-                  // language as its original is noise on the wire).
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) =>
-                          TwitterComposeScreen(translateOf: _displayPost),
-                    ),
-                  );
-                },
-              ),
-            // "Delete" is own-posts-only, and destructive: a confirm
-            // dialog (the block-tag precedent — one tap on this row is
-            // one slip of the thumb away from permanent). The backend
-            // removes the post, its held comment tree, and its
-            // edition edges, then publishes a NIP-09 kind:5 asking
-            // relays to forget.
-            if (isOwn)
-              ListTile(
-                leading: const Icon(
-                  Icons.delete_outline,
-                  color: HyfaeColors.red,
-                ),
-                title: Text(
-                  l10n.postOptionsDelete,
-                  style: const TextStyle(color: HyfaeColors.red, fontSize: 13),
-                ),
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  _confirmDeletePost();
-                },
-              ),
-            ListTile(
-              leading: const Icon(
-                Icons.sell_outlined,
-                color: HyfaeColors.textMuted,
-              ),
-              title: Text(
-                l10n.postOptionsSuggestCommunityTag,
-                style: const TextStyle(color: HyfaeColors.text, fontSize: 13),
-              ),
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                _suggestCommunityTag();
-              },
-            ),
-            ListTile(
-              leading: const Icon(
-                Icons.flag_outlined,
-                color: HyfaeColors.textMuted,
-              ),
-              title: Text(
-                l10n.postOptionsReport,
-                style: const TextStyle(color: HyfaeColors.text, fontSize: 13),
-              ),
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                ModerationSheet.show(
-                  context,
-                  postId: widget.post.id,
-                  authorNickname: widget.post.author.nickname ?? 'anon',
-                  postTags: widget.post.tags,
-                  postAuthorPubkey: widget.post.author.pubkey,
-                  media: widget.post.media,
-                );
-              },
-            ),
-            ListTile(
-              leading: const Icon(
-                Icons.data_object,
-                color: HyfaeColors.textMuted,
-              ),
-              title: Text(
-                l10n.postOptionsViewRawEvent,
-                style: const TextStyle(color: HyfaeColors.text, fontSize: 13),
-              ),
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => PostDebugScreen(postId: widget.post.id),
+                ListTile(
+                  leading: const Icon(
+                    Icons.flag_outlined,
+                    color: HyfaeColors.textMuted,
                   ),
-                );
-              },
+                  title: Text(
+                    l10n.postOptionsReport,
+                    style: const TextStyle(
+                      color: HyfaeColors.text,
+                      fontSize: 13,
+                    ),
+                  ),
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    ModerationSheet.show(
+                      context,
+                      postId: widget.post.id,
+                      authorNickname: widget.post.author.nickname ?? 'anon',
+                      postTags: widget.post.tags,
+                      postAuthorPubkey: widget.post.author.pubkey,
+                      media: widget.post.media,
+                    );
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(
+                    Icons.data_object,
+                    color: HyfaeColors.textMuted,
+                  ),
+                  title: Text(
+                    l10n.postOptionsViewRawEvent,
+                    style: const TextStyle(
+                      color: HyfaeColors.text,
+                      fontSize: 13,
+                    ),
+                  ),
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => PostDebugScreen(postId: widget.post.id),
+                      ),
+                    );
+                  },
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );

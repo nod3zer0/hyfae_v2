@@ -5,7 +5,6 @@
 package standard
 
 import (
-	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/bazaar"
 	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/comment"
 	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/community"
 	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/dm"

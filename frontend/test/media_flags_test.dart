@@ -25,6 +25,12 @@ Future<void> _chooseSpamAndSubmit(WidgetTester tester) async {
   await tester.ensureVisible(find.text('Spam'));
   await tester.tap(find.text('Spam'));
   await tester.pump();
+  // The person target requires the prose (pins-and-saves ticket 03):
+  // flagging the author is that path, so the harness always writes a
+  // reason before submitting.
+  await tester.ensureVisible(find.byType(TextField).last);
+  await tester.enterText(find.byType(TextField).last, 'they spam my feed');
+  await tester.pump();
   await tester.ensureVisible(find.text('Submit report'));
   await tester.tap(find.text('Submit report'));
   await tester.pumpAndSettle();

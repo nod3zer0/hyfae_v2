@@ -236,7 +236,6 @@ void main() {
 
   test('owned failure snackbars cannot revert to plain Text', () {
     const Map<String, int> expectedUsages = <String, int>{
-      'lib/modules/bazaar/bazaar_home_screen.dart': 1,
       'lib/modules/dm/dm_chat_screen.dart': 1,
       'lib/modules/profile/identity_state_section.dart': 2,
       'lib/modules/profile/profile_screen.dart': 7,

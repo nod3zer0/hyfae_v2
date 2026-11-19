@@ -35,24 +35,6 @@ func registeredOnly(t *testing.T, id string) map[string]module.ModuleInfo {
 	return map[string]module.ModuleInfo{id: info}
 }
 
-func TestBazaarModule_RoundTripsThroughRealRegistration(t *testing.T) {
-	infos := registeredOnly(t, "bazaar")
-
-	e, err := engine.New(infos)
-	if err != nil {
-		t.Fatalf("engine.New: %v", err)
-	}
-	t.Cleanup(func() { e.Shutdown(context.Background()) })
-
-	out, err := e.Handle(context.Background(), "bazaar", "items.list", json.RawMessage(`{}`))
-	if err != nil {
-		t.Fatalf("Handle(items.list): %v", err)
-	}
-	if string(out) == "" {
-		t.Fatal("items.list returned an empty response")
-	}
-}
-
 func TestIdentityModule_RoundTripsThroughRealRegistration(t *testing.T) {
 	infos := registeredOnly(t, "identity")
 

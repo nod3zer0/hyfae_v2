@@ -1263,6 +1263,68 @@ void main() {
     await _capture(tester, 'quote_source');
   });
 
+  testWidgets('drawer: identity, saved, tags; then the saved screen', (
+    tester,
+  ) async {
+    await _pumpFeed(
+      tester,
+      responseOverrides: <String, Map<String, Object?>>{
+        // The drawer reads the tag census inline and the saved list.
+        'post.tagCounts': <String, Object?>{
+          'tags': <Object>[
+            <String, Object?>{'tag': 'mycology', 'count': 12},
+            <String, Object?>{'tag': 'fermentation', 'count': 7},
+            <String, Object?>{'tag': 'kilning', 'count': 3},
+          ],
+        },
+        'post.savedList': <String, Object?>{
+          'notes': <Object>[
+            <String, Object?>{
+              'ID': 'saved1',
+              'Content': 'a post the reader kept',
+              'Kind': 1,
+              'Timestamp': '2026-11-01T12:00:00Z',
+              'Author': <String, Object?>{
+                'Node': <String, Object?>{'Pubkey': _selfPubkey},
+              },
+            },
+          ],
+        },
+        'post.pinState': <String, Object?>{'saved': false, 'evidence': false},
+      },
+    );
+
+    // The drawer: the hamburger slides the panel from the left -
+    // identity header, saved, tags, then the settings entries.
+    await tester.tap(find.byIcon(Icons.menu));
+    await _settle(tester);
+    await _showAndExpectOnScreen(tester, find.text('Saved'));
+    await _capture(tester, 'drawer_open');
+
+    // The saved screen: the custody list, rendered with the standard
+    // card. The tile is tapped through its bookmark icon.
+    await tester.tap(find.byIcon(Icons.bookmark_border), warnIfMissed: false);
+    await _settle(tester);
+    await _showAndExpectOnScreen(tester, find.text('a post the reader kept'));
+    await _capture(tester, 'saved_screen');
+    await _popTop(tester);
+
+    // The tags screen: the census, most-used first.
+    await tester.tap(find.byIcon(Icons.menu));
+    await _settle(tester);
+    await _popTop(tester);
+    // Back on the feed: reopen the drawer fresh - the saved screen
+    // pushed over the first drawer left it buried.
+    await tester.tap(find.byIcon(Icons.menu));
+    await _settle(tester);
+    // The tile is tapped through its icon: the label text sits under
+    // the drawer's own hit-test layers in the desktop embed.
+    await tester.tap(find.byIcon(Icons.tag), warnIfMissed: false);
+    await _settle(tester);
+    await _showAndExpectOnScreen(tester, find.text('#mycology'));
+    await _capture(tester, 'tags_screen');
+  });
+
   testWidgets('home feed: posts, activity card, tuning prompt', (tester) async {
     final List<String> sentOps = <String>[];
     await _pumpFeed(
@@ -1818,32 +1880,51 @@ void main() {
           },
           'relays': <Object?>[
             <String, Object?>{
-              'id': 'wss://relay-one.example/', 'type': 'outbox',
-              'connected': true, 'pinned': true, 'alive': true,
-              'latencyMs': 46, 'subCount': 3,
+              'id': 'wss://relay-one.example/',
+              'type': 'outbox',
+              'connected': true,
+              'pinned': true,
+              'alive': true,
+              'latencyMs': 46,
+              'subCount': 3,
             },
             <String, Object?>{
-              'id': 'wss://relay-two.example/', 'type': 'inbox',
-              'connected': true, 'pinned': false, 'alive': true,
-              'latencyMs': 91, 'subCount': 1,
+              'id': 'wss://relay-two.example/',
+              'type': 'inbox',
+              'connected': true,
+              'pinned': false,
+              'alive': true,
+              'latencyMs': 91,
+              'subCount': 1,
             },
             <String, Object?>{
-              'id': 'wss://relay-three.example/', 'type': 'temp',
-              'connected': false, 'alive': true, 'congested': true,
+              'id': 'wss://relay-three.example/',
+              'type': 'temp',
+              'connected': false,
+              'alive': true,
+              'congested': true,
               'latencyMs': 2600,
             },
             <String, Object?>{
-              'id': 'wss://relay-four.example/', 'type': 'temp',
-              'connected': false, 'alive': true,
+              'id': 'wss://relay-four.example/',
+              'type': 'temp',
+              'connected': false,
+              'alive': true,
             },
             <String, Object?>{
-              'id': 'wss://relay-five.example/', 'type': 'outbox',
-              'connected': false, 'alive': false, 'wipedForMe': true,
-              'latencyMs': 0, 'subCount': 0,
+              'id': 'wss://relay-five.example/',
+              'type': 'outbox',
+              'connected': false,
+              'alive': false,
+              'wipedForMe': true,
+              'latencyMs': 0,
+              'subCount': 0,
             },
             <String, Object?>{
-              'id': 'wss://relay-six.example/', 'type': 'outbox',
-              'connected': false, 'alive': true,
+              'id': 'wss://relay-six.example/',
+              'type': 'outbox',
+              'connected': false,
+              'alive': true,
               'facts': <String, Object?>{'paymentRequired': true},
               'peerVerdicts': <String, String>{
                 'reporter0000000000000000000000000000000000000000': 'dead',
@@ -1855,8 +1936,14 @@ void main() {
             <String, Object?>{
               'tag': 'mycology',
               'sources': <Object?>[
-                <String, Object?>{'relay': 'wss://relay-one.example/', 'kind': 'observed'},
-                <String, Object?>{'relay': 'wss://relay-three.example/', 'kind': 'observed'},
+                <String, Object?>{
+                  'relay': 'wss://relay-one.example/',
+                  'kind': 'observed',
+                },
+                <String, Object?>{
+                  'relay': 'wss://relay-three.example/',
+                  'kind': 'observed',
+                },
               ],
             },
             <String, Object?>{
@@ -2859,43 +2946,43 @@ void main() {
     final String muted = 'cc' * 32;
     final Map<String, Map<String, Object?>> responses =
         <String, Map<String, Object?>>{
-      'moderation.flaggerRoster': <String, Object?>{
-        'items': <Object?>[
-          <String, Object?>{
-            'labelerPubkey': active,
-            'overallTrust': 0.86,
-            'flagTrust': 0.71,
-            'postFlags': <String, Object?>{'held': 5, 'trusted': 4},
-            'personFlags': <String, Object?>{'held': 2, 'trusted': 1},
-            'mediaFlags': <String, Object?>{'held': 1, 'trusted': 1},
-            'actingPostFlags': 3,
-            'excludedTags': <String>[],
+          'moderation.flaggerRoster': <String, Object?>{
+            'items': <Object?>[
+              <String, Object?>{
+                'labelerPubkey': active,
+                'overallTrust': 0.86,
+                'flagTrust': 0.71,
+                'postFlags': <String, Object?>{'held': 5, 'trusted': 4},
+                'personFlags': <String, Object?>{'held': 2, 'trusted': 1},
+                'mediaFlags': <String, Object?>{'held': 1, 'trusted': 1},
+                'actingPostFlags': 3,
+                'excludedTags': <String>[],
+              },
+              <String, Object?>{
+                'labelerPubkey': scoped,
+                'overallTrust': 0.64,
+                'flagTrust': 0.42,
+                'postFlags': <String, Object?>{'held': 3, 'trusted': 2},
+                'personFlags': <String, Object?>{'held': 0, 'trusted': 0},
+                'mediaFlags': <String, Object?>{'held': 0, 'trusted': 0},
+                'actingPostFlags': 1,
+                'excludedTags': <String>['mycology'],
+              },
+              <String, Object?>{
+                'labelerPubkey': muted,
+                'overallTrust': 0.51,
+                'flagTrust': 0.09,
+                'postFlags': <String, Object?>{'held': 2, 'trusted': 0},
+                'personFlags': <String, Object?>{'held': 1, 'trusted': 0},
+                'mediaFlags': <String, Object?>{'held': 0, 'trusted': 0},
+                'actingPostFlags': 0,
+                'excludedTags': <String>[''],
+              },
+            ],
+            'actingIncomplete': false,
           },
-          <String, Object?>{
-            'labelerPubkey': scoped,
-            'overallTrust': 0.64,
-            'flagTrust': 0.42,
-            'postFlags': <String, Object?>{'held': 3, 'trusted': 2},
-            'personFlags': <String, Object?>{'held': 0, 'trusted': 0},
-            'mediaFlags': <String, Object?>{'held': 0, 'trusted': 0},
-            'actingPostFlags': 1,
-            'excludedTags': <String>['mycology'],
-          },
-          <String, Object?>{
-            'labelerPubkey': muted,
-            'overallTrust': 0.51,
-            'flagTrust': 0.09,
-            'postFlags': <String, Object?>{'held': 2, 'trusted': 0},
-            'personFlags': <String, Object?>{'held': 1, 'trusted': 0},
-            'mediaFlags': <String, Object?>{'held': 0, 'trusted': 0},
-            'actingPostFlags': 0,
-            'excludedTags': <String>[''],
-          },
-        ],
-        'actingIncomplete': false,
-      },
-      'moderation.mutes': <String, Object?>{'pubkeys': <String>[]},
-    };
+          'moderation.mutes': <String, Object?>{'pubkeys': <String>[]},
+        };
     await pumpLocalizedApp(
       tester,
       const FlaggerRosterScreen(),
@@ -2904,8 +2991,7 @@ void main() {
       responses: responses,
       onSend: (EngineRequest request) {
         if (request.module == 'profile' && request.operation == 'get') {
-          final String pubkey =
-              request.payload['pubkey']?.toString() ?? '';
+          final String pubkey = request.payload['pubkey']?.toString() ?? '';
           final String name;
           if (pubkey == active) {
             name = 'Dana Viharay';

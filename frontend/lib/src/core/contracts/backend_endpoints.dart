@@ -24,7 +24,6 @@ abstract final class BackendEndpoints {
   static const String participationGet = 'participation';
   static const String mediaModule = 'media';
   static const String identityModule = 'identity';
-  static const String bazaarModule = 'bazaar';
   static const String topicModule = 'topic';
   static const String dmModule = 'dm';
   static const String notificationModule = 'notification';
@@ -447,9 +446,6 @@ abstract final class BackendEndpoints {
   /// federated so every node's tally can count it.
   static const String communityVote = 'vote';
 
-  // ── bazaar ─────────────────────────────────────────────────────────────
-
-  static const String bazaarItemsList = 'items.list';
 
   // ── topic (relay-routing signals, ticket 20) ────────────────────────────
 
@@ -611,7 +607,6 @@ abstract final class BackendEndpoints {
     ],
     profileModule: [profileGet, profileSet, profileFetch],
     searchModule: [searchQuery],
-    bazaarModule: [bazaarItemsList],
     topicModule: [topicSignal, topicCandidates, topicRetract],
     dmModule: [dmSend, dmHistory, dmConversations],
     notificationModule: [

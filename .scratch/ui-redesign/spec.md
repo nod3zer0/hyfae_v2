@@ -58,3 +58,31 @@ screenshot evidence.
 
 Deferred stays deferred: sweep ticket 12 M3 / H2 stage 3 (the single
 author-IN query redesign) until measurement justifies the cursor change.
+
+## Status (2026-11-19)
+
+Implemented and verified:
+
+- Tabs cut to Feed + Chat; the shell's module list, telemetry names,
+  and destinations all index-aligned.
+- Bazaar deleted both sides: frontend module dir, backend module,
+  manifest blank import, the standard-package round-trip test, the
+  BackendEndpoints section, and the ffi round-trip coverage.
+- Wiki: the TAB removed; the wiki frontend module code (27 files,
+  ~8,950 lines, entangled with shared widgets) stays shippable but
+  unrouted — its demolition is a follow-up ticket, matching the
+  engine-side removal's "keep the module code shippable" precedent.
+- The drawer: the MenuSheet rebuilt as the left-slide panel (scrim +
+  304dp panel, ease-out slide) with the identity header
+  (AvatarWidget, the doctrine's one-avatar rule), the custody section
+  (Saved screen, Tags screen), and every settings entry it already
+  carried; the profile entry routes to ProfileScreen.
+- The options sheet scrolls instead of overflowing with the added
+  save row.
+- Screenshot gate: drawer_open, saved_screen, tags_screen captured on
+  the desktop embed and reviewed — hierarchy, rhythm, nothing clipped
+  or broken; the drawer's bottom stretch below Log out is the one
+  open taste note.
+- Full frontend suite green (892 tests) after the fixture updates the
+  redesign required (menu-sheet rows, avatar dialect, options-sheet
+  scroll, media-target harness reason, bazaar removals).

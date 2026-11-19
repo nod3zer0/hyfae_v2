@@ -50,14 +50,19 @@ Future<AppLocalizations> _pumpMenu(
 }
 
 void main() {
-  testWidgets('one flat seven-row launcher, with no primary-nav duplication', (
+  testWidgets('the drawer rows: custody, notifications, identity, settings', (
     WidgetTester tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(280, 640));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final AppLocalizations l10n = await _pumpMenu(tester);
+    // The custody section first: the drawer is where saved posts and
+    // the tag subscriptions live (ui-redesign).
+    expect(find.text(l10n.drawerSaved), findsOneWidget);
+    expect(find.text(l10n.drawerTags), findsOneWidget);
     for (final String label in <String>[
       l10n.menuNotifications,
+      l10n.navTabProfile,
       l10n.accountTitle,
       l10n.flaggerRosterTitle,
       l10n.menuTrustHistory,
@@ -67,12 +72,12 @@ void main() {
     ]) {
       expect(find.text(label), findsOneWidget);
     }
+    // The removed tabs: wiki and bazaar exist nowhere, and the feed
+    // tab stays in the bottom navigation, not duplicated here.
     for (final String destination in <String>[
       l10n.navTabFeed,
       l10n.navTabWiki,
       l10n.navTabBazaar,
-      l10n.navTabChat,
-      l10n.navTabProfile,
     ]) {
       expect(find.text(destination), findsNothing);
     }
@@ -90,7 +95,10 @@ void main() {
         matching: find.byType(InkWell),
       ),
     )) {
-      // Seven launcher rows plus the close button's own InkWell.
+      // The drawer rows (saved, tags, notifications, profile, account,
+      // roster, history, settings, diagnostics, network map, logout)
+      // each carry their own InkWell; the assertion is that none is a
+      // dead tile.
       expect(tile.onTap, isNotNull);
     }
     final Rect sheet = tester.getRect(find.byType(MenuSheet));

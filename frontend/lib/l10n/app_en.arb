@@ -7719,5 +7719,56 @@
   "moderationReasonRequired": "A reason is required when flagging a person",
   "@moderationReasonRequired": {
     "description": "Validation message when the person-path reason is empty."
+  },
+  "drawerProfileSubtitle": "Your identity on this node",
+  "@drawerProfileSubtitle": {
+    "description": "The drawer identity header's subtitle."
+  },
+  "drawerSaved": "Saved",
+  "@drawerSaved": {
+    "description": "The drawer's saved-posts entry."
+  },
+  "drawerTags": "Tags",
+  "@drawerTags": {
+    "description": "The drawer's tags entry."
+  },
+  "drawerTagsCount": "{count} tags held",
+  "@drawerTagsCount": {
+    "description": "The tags section's count subtitle; {count} is the number.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "savedScreenTitle": "Saved",
+  "@savedScreenTitle": {
+    "description": "The saved screen's title."
+  },
+  "savedScreenEmpty": "Nothing saved yet - the bookmark on any post keeps it here.",
+  "@savedScreenEmpty": {
+    "description": "The saved screen's empty state."
+  },
+  "savedScreenLoadFailed": "Loading saved posts failed: {error}",
+  "@savedScreenLoadFailed": {
+    "description": "Error line when the saved read fails; {error} is the message.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "tagsScreenEmpty": "No tags held yet - posts you read carry the tags this list grows from.",
+  "@tagsScreenEmpty": {
+    "description": "The tags screen's empty state."
+  },
+  "tagCountPosts": "{count, plural, =1{1 post} other{{count} posts}}",
+  "@tagCountPosts": {
+    "description": "A tag row's post count; {count} is the number.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   }
 }
