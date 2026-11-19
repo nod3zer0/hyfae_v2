@@ -33,6 +33,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 
 	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/standard"
 )
@@ -2161,6 +2162,17 @@ func newNetworkPublisher(self string, store repository.Store) network.EnginePubl
 	view := network.NewNetworkView()
 	view.SetTransportUsable(network.TransportWSS, true)
 
+	// The trust oracle (the sweep's security H1): peer relay signals
+	// (congestion, migration, relay verdicts) are trust-gated — without
+	// an oracle the gate accepts every stranger, letting a single
+	// foreign congestion notice demote a relay and two colluding keys
+	// mark relays wiped-content or dead. The oracle reads the WoT
+	// engine's overall projected score (the same axis the moderation
+	// module's trusted/untrusted split uses), thresholded at
+	// ServingTrustLine — the same band TrustGated.Decide already uses
+	// for ingest classification.
+	view.SetTrustOracle(wotTrustOracle{store: store}, network.ServingTrustLine)
+
 	// Network-pooling ticket 01: the NIP-11 facts fetcher, installed on
 	// every tier but only usable where real HTTP sockets exist — the js
 	// tier has no direct socket shape, and there a nil fetcher (the view's
@@ -2271,6 +2283,22 @@ type savedArticleSource struct {
 	wiki repository.WikiRepository
 }
 
+// wotTrustOracle adapts the WoT engine's overall projected score to the
+// network layer's TrustOracle interface. Rehydrates per call — the call
+// frequency is bounded by the emission limiter (3/hour/sender), so the
+// rehydrate cost is not on a hot path.
+type wotTrustOracle struct {
+	store repository.Store
+}
+
+func (w wotTrustOracle) Trust(pubkey string) float64 {
+	engine, err := wot.Rehydrate(context.Background(), w.store.WoT())
+	if err != nil {
+		return 0
+	}
+	score, _ := engine.GetScore("", pubkey)
+	return score
+}
 func (s savedArticleSource) ListSavedArticles(ctx context.Context) ([]network.SavedArticle, error) {
 	entries, err := s.wiki.ListLibrarySaved(ctx)
 	if err != nil {

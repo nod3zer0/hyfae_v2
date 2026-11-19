@@ -374,9 +374,14 @@ func (r *Rating) ingestDeletion(ctx module.Context, evt *nostr.Event) error {
 
 	retractedTags := map[string]struct{}{}
 	retracted := false
+	etagCount := 0
 	for _, tag := range evt.Tags {
 		if len(tag) < 2 || tag[0] != "e" {
 			continue
+		}
+		etagCount++
+		if etagCount > 256 {
+			break
 		}
 		// A NIP-09 deletion may name multiple targets; retract each
 		// derived row it names.

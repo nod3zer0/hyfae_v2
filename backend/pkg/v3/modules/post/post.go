@@ -3920,9 +3920,20 @@ func (p *Post) Subscriptions() []module.Subscription {
 				return nostr.Filter{Kinds: []int{nostr.KindDeletion}}
 			},
 			Handle: func(ctx module.Context, evt *nostr.Event) error {
+				// The e-tag cap (the sweep's security H2): a hostile
+				// kind:5 with ~400k e tags would otherwise drive one DB
+				// query per tag inside a synchronous DeliverEvent. NIP-09
+				// splits across events in practice; 256 is generous.
+				etagCount := 0
 				for _, tag := range evt.Tags {
 					if len(tag) < 2 {
 						continue
+					}
+					if tag[0] == "e" {
+						etagCount++
+						if etagCount > 256 {
+							break
+						}
 					}
 					if tag[0] == "a" {
 						// The kind:30007 address already identifies the

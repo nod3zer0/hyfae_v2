@@ -47,14 +47,17 @@ func enqueueEventJSON(jsonStr string) {
 		return
 	}
 	eventQueue = append(eventQueue, jsonStr)
-	// The wake primitive (perf-hardening ticket 06): notify the worker's
-	// JS that events are ready, so the fixed 50ms pump retires. The
-	// worker defines onEventsReady to drain immediately; the safety-net
-	// timer is the fallback. Best-effort: if the callback is not yet
-	// defined (the wasm boots before the worker's drain hook), the
-	// timer covers it.
+	// The wake primitive (perf-hardening ticket 06, deadlock fix from
+	// the sweep): notify the worker's JS that events are ready. The
+	// wake is DEFERRED to the event loop via setTimeout(0) — a
+	// synchronous Invoke() would run the drain callback on THIS
+	// goroutine while eventQueueMu is still held, and the drain's
+	// hy_poll_event_json re-locks the same non-reentrant mutex,
+	// deadlocking the wasm tab on the first event. Deferred, the drain
+	// runs on a fresh tick after this function has returned and the
+	// mutex is released.
 	if cb := js.Global().Get("onEventsReady"); !cb.IsUndefined() && !cb.IsNull() {
-		cb.Invoke()
+		js.Global().Call("setTimeout", cb, 0)
 	}
 }
 

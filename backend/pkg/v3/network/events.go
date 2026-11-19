@@ -163,7 +163,11 @@ func (n *CongestionNotice) stampFrom(pubkey string) { n.From = pubkey }
 // payload, so it always reflects who actually signed it.
 func ParseCongestion(note Note) (CongestionNotice, bool) {
 	return parseEvent[CongestionNotice](note, KindRelayCongestion, func(n CongestionNotice) bool {
-		return n.CrowdedRelay != ""
+		// The expiry bound (the sweep's security H1): a zero ExpiresAt
+		// makes the congestion permanent per congestedLocked's IsZero
+		// branch — one forged notice would demote a relay forever.
+		// Require a bounded, non-zero expiry.
+		return n.CrowdedRelay != "" && !n.ExpiresAt.IsZero()
 	})
 }
 

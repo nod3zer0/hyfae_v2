@@ -2347,9 +2347,16 @@ func (m *Moderation) Subscriptions() []module.Subscription {
 				return nostr.Filter{Kinds: []int{5}}
 			},
 			Handle: func(ctx module.Context, evt *nostr.Event) error {
+				// The e-tag cap (the sweep's security H2): same rationale
+				// as the post handler's cap.
+				etagCount := 0
 				for _, tag := range evt.Tags {
 					if len(tag) < 2 || tag[0] != "e" {
 						continue
+					}
+					etagCount++
+					if etagCount > 256 {
+						break
 					}
 					if err := m.retractLabelByEvent(ctx, tag[1], evt.PubKey, int64(evt.CreatedAt)); err != nil {
 						return err
