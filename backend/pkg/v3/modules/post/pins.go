@@ -210,6 +210,40 @@ func (p *Post) handleAnswerDeletionAsk(ctx context.Context, req AnswerDeletionAs
 	return struct{}{}, nil
 }
 
+
+// PinStateResponse reports one note's pin custodianship: whether it is
+// saved and whether it carries an evidence pin (either scope, active
+// status). The card's affordance reads this; the Saved screen reads
+// the list.
+type PinStateResponse struct {
+	Saved    bool `json:"saved"`
+	Evidence bool `json:"evidence"`
+}
+
+// handlePinState reports one note's active pin scopes.
+func (p *Post) handlePinState(ctx context.Context, req struct {
+	NoteID string `json:"noteId"`
+}) (PinStateResponse, error) {
+	pins := p.pins()
+	if pins == nil {
+		return PinStateResponse{}, fmt.Errorf("post: no pin store configured")
+	}
+	pinned, err := pins.PinnedAmong(ctx, []string{req.NoteID})
+	if err != nil {
+		return PinStateResponse{}, fmt.Errorf("post: pin state %q: %w", req.NoteID, err)
+	}
+	state := PinStateResponse{}
+	for _, row := range pinned[req.NoteID] {
+		switch row.Scope {
+		case repository.PinScopeSave:
+			state.Saved = true
+		case repository.PinScopeEvidence:
+			state.Evidence = true
+		}
+	}
+	return state, nil
+}
+
 // pinAttachments pins the note's imeta media blobs. Best-effort: a
 // missing media row (the attachment is not held locally) is skipped —
 // the pin protects what this node actually holds.

@@ -1857,5 +1857,50 @@
         "type": "int"
       }
     }
+  },
+  "postOptionsSave": "Uložit příspěvek",
+  "@postOptionsSave": {
+    "description": "The options sheet's save-post action."
+  },
+  "postOptionsUnsave": "Odebrat z uložených",
+  "@postOptionsUnsave": {
+    "description": "The options sheet's remove-from-saved action."
+  },
+  "postSaveFailed": "Uložení příspěvku se nepodařilo",
+  "@postSaveFailed": {
+    "description": "Snack when saving a post fails."
+  },
+  "postUnsaveFailed": "Odebrání příspěvku z uložených se nepodařilo",
+  "@postUnsaveFailed": {
+    "description": "Snack when removing a saved post fails."
+  },
+  "pinDeletionAskTitle": "{author} žádá o smazání uloženého příspěvku",
+  "@pinDeletionAskTitle": {
+    "description": "Title of a held deletion ask; {author} is the short author key.",
+    "placeholders": {
+      "author": {
+        "type": "String"
+      }
+    }
+  },
+  "pinDeletionAskKeep": "Ponechat uložené",
+  "@pinDeletionAskKeep": {
+    "description": "Keep-pinned action on a held deletion ask."
+  },
+  "pinDeletionAskDelete": "Smazat",
+  "@pinDeletionAskDelete": {
+    "description": "Delete action on a held deletion ask."
+  },
+  "pinDeletionAskKept": "Ponecháno - pokus autora o smazání je zaznamenán.",
+  "@pinDeletionAskKept": {
+    "description": "Confirmation after keep."
+  },
+  "pinDeletionAskDeleted": "Smazáno - štítek zaznamenává autorovo smazání.",
+  "@pinDeletionAskDeleted": {
+    "description": "Confirmation after delete."
+  },
+  "pinDeletionAskFailed": "Zaznamenání odpovědi se nepodařilo; dotaz zůstává otevřený",
+  "@pinDeletionAskFailed": {
+    "description": "Snack when recording the answer fails."
   }
 }

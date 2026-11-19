@@ -7614,5 +7614,50 @@
   "diagnosticsNetworkClassificationLeech": "leech",
   "@diagnosticsNetworkClassificationLeech": {
     "description": "A peer taking measurably more than it gives: below the leech line with the evidence to say so."
+  },
+  "postOptionsSave": "Save post",
+  "@postOptionsSave": {
+    "description": "The options sheet's save-post action."
+  },
+  "postOptionsUnsave": "Remove from saved",
+  "@postOptionsUnsave": {
+    "description": "The options sheet's remove-from-saved action."
+  },
+  "postSaveFailed": "Saving the post failed",
+  "@postSaveFailed": {
+    "description": "Snack when saving a post fails."
+  },
+  "postUnsaveFailed": "Removing the post from saved failed",
+  "@postUnsaveFailed": {
+    "description": "Snack when removing a saved post fails."
+  },
+  "pinDeletionAskTitle": "{author} asked to delete a post you pinned",
+  "@pinDeletionAskTitle": {
+    "description": "Title of a held deletion ask; {author} is the short author key.",
+    "placeholders": {
+      "author": {
+        "type": "String"
+      }
+    }
+  },
+  "pinDeletionAskKeep": "Keep pinned",
+  "@pinDeletionAskKeep": {
+    "description": "Keep-pinned action on a held deletion ask."
+  },
+  "pinDeletionAskDelete": "Delete",
+  "@pinDeletionAskDelete": {
+    "description": "Delete action on a held deletion ask."
+  },
+  "pinDeletionAskKept": "Kept pinned - the deletion attempt by the author is recorded.",
+  "@pinDeletionAskKept": {
+    "description": "Confirmation after keep."
+  },
+  "pinDeletionAskDeleted": "Deleted - the pin records that the author removed it.",
+  "@pinDeletionAskDeleted": {
+    "description": "Confirmation after delete."
+  },
+  "pinDeletionAskFailed": "Recording the answer failed; the ask stays pending",
+  "@pinDeletionAskFailed": {
+    "description": "Snack when recording the answer fails."
   }
 }

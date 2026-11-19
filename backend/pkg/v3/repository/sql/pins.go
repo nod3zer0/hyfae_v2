@@ -52,8 +52,8 @@ func (r *sqlPinRepo) UnpinEvidence(ctx context.Context, owner, value string) err
 // json_each parameter - the co_flags.sql lesson): which of these ids
 // carry an ACTIVE pin, one batched read for the kind:5 handler's
 // pre-check.
-func (r *sqlPinRepo) PinnedAmong(ctx context.Context, noteIDs []string) (map[string]repository.PinnedNote, error) {
-	out := map[string]repository.PinnedNote{}
+func (r *sqlPinRepo) PinnedAmong(ctx context.Context, noteIDs []string) (map[string][]repository.PinnedNote, error) {
+	out := map[string][]repository.PinnedNote{}
 	if len(noteIDs) == 0 {
 		return out, nil
 	}
@@ -77,7 +77,7 @@ WHERE status = 'active'
 		if err := rows.Scan(&noteID, &pinnedAt, &scope, &owner, &value, &status, &deletedAt); err != nil {
 			return nil, fmt.Errorf("pins: scan pinned row: %w", err)
 		}
-		out[noteID] = repository.PinnedNote{
+		out[noteID] = append(out[noteID], repository.PinnedNote{
 			NoteID:    noteID,
 			PinnedAt:  pinnedAt,
 			Scope:     scope,
@@ -85,7 +85,7 @@ WHERE status = 'active'
 			Value:     value,
 			Status:    status,
 			DeletedAt: nullInt64(deletedAt),
-		}
+		})
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("pins: iterate pinned rows: %w", err)

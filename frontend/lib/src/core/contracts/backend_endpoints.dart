@@ -99,6 +99,16 @@ abstract final class BackendEndpoints {
   // held comment tree, foreign comments included) locally.
   static const String postDelete = 'delete';
 
+  // The pinned-notes ops (pins-and-saves ticket 01): saves and
+  // evidence pins, plus the deletion-ask flow the pin protection
+  // feeds the notification centre.
+  static const String postPinNote = 'pinNote';
+  static const String postUnpinNote = 'unpinNote';
+  static const String postSavedList = 'savedList';
+  static const String postPinState = 'pinState';
+  static const String postPinDeletionAsks = 'pinDeletionAsks';
+  static const String postAnswerDeletionAsk = 'answerDeletionAsk';
+
   // kind-0 profile metadata (kind-0-profiles ticket 03): NIP-01 names
   // and avatars, ingested from the standard kind-0 event.
   static const String profileGet = 'get';
@@ -513,6 +523,12 @@ abstract final class BackendEndpoints {
       postTombstone,
       postEditions,
       postDelete,
+      postPinNote,
+      postUnpinNote,
+      postSavedList,
+      postPinState,
+      postPinDeletionAsks,
+      postAnswerDeletionAsk,
     ],
     wikiModule: [
       wikiTrending,

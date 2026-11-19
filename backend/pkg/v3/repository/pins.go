@@ -58,10 +58,11 @@ type PinRepository interface {
 	// UnpinEvidence removes every evidence pin one flag owns — the
 	// person-flag retraction's unpin-all leg.
 	UnpinEvidence(ctx context.Context, owner, value string) error
-	// PinnedAmong reports which of the given note ids carry an ACTIVE
-	// pin (either scope) — the kind:5 handler's pre-check, one batched
-	// read instead of one per tree node.
-	PinnedAmong(ctx context.Context, noteIDs []string) (map[string]PinnedNote, error)
+	// PinnedAmong reports the ACTIVE pins of the given note ids — the
+	// kind:5 handler's pre-check, one batched read instead of one per
+	// tree node. A note can carry both scopes (saved AND evidence), so
+	// the value is the pin list, not one row.
+	PinnedAmong(ctx context.Context, noteIDs []string) (map[string][]PinnedNote, error)
 	// IsPinned reports whether one note carries an ACTIVE pin.
 	IsPinned(ctx context.Context, noteID string) (bool, error)
 	// ListPinned returns one scope's pins newest first. Status filters

@@ -13,6 +13,7 @@ import '../../../shared/models/profile.dart';
 import '../../../shared/providers/author_profiles_provider.dart';
 import '../../../src/core/modules/active_modules_provider.dart';
 import '../../../shared/providers/post_editions_provider.dart';
+import '../../../shared/providers/saved_posts_provider.dart';
 import '../../../shared/utils/npub.dart' as npub;
 import '../../../shared/providers/media_labels_provider.dart';
 import '../../../shared/providers/media_provider.dart';
@@ -1241,6 +1242,65 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
+            // The save tile (pins-and-saves ticket 02): every post can
+            // be saved — the bookmark is the reader's custody, not the
+            // author's. The label reads the pin state; saving and
+            // unsaving both invalidate the Saved list and this state
+            // read.
+            Consumer(
+              builder: (context, sheetRef, _) {
+                final pinState = sheetRef.watch(
+                  postPinStateProvider(_displayPost.id),
+                );
+                final saved = pinState.value?.saved ?? false;
+                // Captured before the await: the sheet is popped first,
+                // so the builder's context is gone by the time the
+                // command answers.
+                final messenger = ScaffoldMessenger.of(context);
+                return ListTile(
+                  leading: Icon(
+                    saved ? Icons.bookmark : Icons.bookmark_border,
+                    color: HyfaeColors.textMuted,
+                  ),
+                  title: Text(
+                    saved ? l10n.postOptionsUnsave : l10n.postOptionsSave,
+                    style: const TextStyle(
+                      color: HyfaeColors.text,
+                      fontSize: 13,
+                    ),
+                  ),
+                  onTap: () async {
+                    Navigator.of(sheetContext).pop();
+                    try {
+                      if (saved) {
+                        await unsavePost(
+                          ref.read(engineProvider),
+                          noteId: _displayPost.id,
+                        );
+                      } else {
+                        await savePost(
+                          ref.read(engineProvider),
+                          noteId: _displayPost.id,
+                        );
+                      }
+                      ref.invalidate(savedPostsProvider);
+                      ref.invalidate(postPinStateProvider(_displayPost.id));
+                    } catch (_) {
+                      // A failed save leaves the post unmarked; the
+                      // next sheet open re-reads the state. Named,
+                      // never silent.
+                      messenger.showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            saved ? l10n.postUnsaveFailed : l10n.postSaveFailed,
+                          ),
+                        ),
+                      );
+                    }
+                  },
+                );
+              },
+            ),
             // "Edit" is own-posts-only, like translate: the author is
             // correcting their own words. The composer opens in edit
             // mode — same prefill as translate except the language

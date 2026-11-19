@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../../shared/providers/backfill_status_provider.dart';
+import '../../shared/engine_provider.dart';
 import '../../shared/providers/notification_provider.dart';
+import '../../shared/providers/saved_posts_provider.dart';
 import '../../shared/providers/person_flag_inbox_provider.dart';
 import '../../shared/providers/relay_list_provider.dart';
 import '../profile/mutes_provider.dart';
@@ -615,6 +617,13 @@ class _NotificationTile extends StatelessWidget {
                     ),
                   ),
                 ],
+                // The deletion ask's actions (pins-and-saves ticket 01):
+                // keep or delete the pinned note the author asked to
+                // remove. Rendered only for the ask type.
+                if (notification.type == 'pin.deletionAsk') ...<Widget>[
+                  const SizedBox(height: 4),
+                  _DeletionAskActions(notification: notification),
+                ],
                 const SizedBox(height: 4),
                 // The app's own timestamp widget, not a hand-rolled
                 // formatter: `_relativeTime` here rendered `now` / `5m` /
@@ -681,6 +690,87 @@ String? _targetPostId(AppNotification n) {
   }
 }
 
+/// The pinned-note deletion ask's two actions (pins-and-saves
+/// ticket 01): the author of a pinned note asked for deletion, the pin
+/// protection held it, and the user decides keep or delete here.
+/// Answering settles the ask row (the buttons retire) and marks the
+/// notification read - the question is answered, the row is history.
+class _DeletionAskActions extends ConsumerStatefulWidget {
+  const _DeletionAskActions({required this.notification});
+
+  final AppNotification notification;
+
+  @override
+  ConsumerState<_DeletionAskActions> createState() =>
+      _DeletionAskActionsState();
+}
+
+class _DeletionAskActionsState extends ConsumerState<_DeletionAskActions> {
+  bool _answering = false;
+  String? _answered;
+
+  Future<void> _answer(String answer) async {
+    if (_answering || _answered != null) return;
+    setState(() => _answering = true);
+    try {
+      await answerDeletionAsk(
+        ref.read(engineProvider),
+        noteId: widget.notification.payload['noteId']?.toString() ?? '',
+        answer: answer,
+      );
+      final noteId = widget.notification.id;
+      await ref
+          .read(notificationCenterProvider.notifier)
+          .markRead(ids: [noteId]);
+      if (mounted) setState(() => _answered = answer);
+    } catch (_) {
+      // The ask stays pending on a failed answer; the buttons stay
+      // live for a retry. Named, never silent.
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(AppLocalizations.of(context).pinDeletionAskFailed),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _answering = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    if (_answered != null) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Text(
+          _answered == 'keep'
+              ? l10n.pinDeletionAskKept
+              : l10n.pinDeletionAskDeleted,
+          style: const TextStyle(color: HyfaeColors.textDim, fontSize: 12),
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Row(
+        children: <Widget>[
+          TextButton(
+            onPressed: _answering ? null : () => _answer('delete'),
+            child: Text(l10n.pinDeletionAskDelete),
+          ),
+          const SizedBox(width: 8),
+          FilledButton(
+            onPressed: _answering ? null : () => _answer('keep'),
+            child: Text(l10n.pinDeletionAskKeep),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// One row's tap destination: a post id (String, opens the post
 /// screen) or an article ref (opens the article reader — the
 /// wiki.revised row's target). Null when the row is not navigable.
@@ -726,6 +816,13 @@ _NotificationSpec _specFor(AppNotification n, AppLocalizations l10n) {
         Icons.person_add_alt_1_outlined,
         l10n.notificationsFollowReceived,
         name.isNotEmpty ? name : npub.shortPubkey(pubkey),
+      );
+    case 'pin.deletionAsk':
+      final askAuthor = npub.shortPubkey(p['author']?.toString() ?? '');
+      return _NotificationSpec(
+        Icons.bookmark_border,
+        l10n.pinDeletionAskTitle(askAuthor),
+        null,
       );
     case 'dm.message.received':
       return _NotificationSpec(
