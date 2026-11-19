@@ -1127,3 +1127,36 @@ CREATE TABLE IF NOT EXISTS label_suppressions (
     suppressed_at INTEGER NOT NULL,
     PRIMARY KEY (post_id, namespace, value)
 );
+
+-- Pinned notes (pins-and-saves ticket 01): local custodianship the
+-- author's own deletion cannot silently undo. Two scopes share one
+-- table: "save" is the user's bookmark (owner = self, value empty),
+-- "evidence" is a person-flag fan-out item (owner + value record WHICH
+-- flag owns the pin, the retraction lookup's key). status tracks the
+-- deletion-ask lifecycle: "active" serves normally; "kept" records the
+-- author's deletion attempt the user declined; "deleted" is the
+-- tombstone stamp left when the user honored the deletion.
+CREATE TABLE IF NOT EXISTS pinned_notes (
+    note_id    TEXT NOT NULL,
+    pinned_at  INTEGER NOT NULL,
+    scope      TEXT NOT NULL,
+    owner      TEXT NOT NULL,
+    value      TEXT NOT NULL DEFAULT '',
+    status     TEXT NOT NULL DEFAULT 'active',
+    deleted_at INTEGER,
+    PRIMARY KEY (note_id, scope)
+);
+
+-- The pending deletion asks the notification centre renders: one row
+-- per (note, deletion event) the pin protection held. answer starts
+-- "pending" and becomes "keep" or "delete" on the user's action.
+CREATE TABLE IF NOT EXISTS pinned_deletion_asks (
+    note_id           TEXT NOT NULL,
+    deletion_event_id TEXT NOT NULL,
+    author            TEXT NOT NULL,
+    asked_at          INTEGER NOT NULL,
+    answer            TEXT NOT NULL DEFAULT 'pending',
+    PRIMARY KEY (note_id, deletion_event_id)
+);
+CREATE INDEX IF NOT EXISTS idx_pinned_notes_scope
+ON pinned_notes(scope, pinned_at DESC);

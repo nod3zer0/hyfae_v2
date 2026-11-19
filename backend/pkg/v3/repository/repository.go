@@ -165,6 +165,16 @@ type NoteRepository interface {
 	// wire deletion's author, whose keying would invert the rule on
 	// the ingest side). Returns how many notes were removed.
 	DeleteForAuthor(ctx context.Context, id, ownPubkey string) (int, error)
+	// TreeIDs lists the note and its held comment-tree descendants —
+	// the ids a DeleteForAuthor would remove — as a read-only walk the
+	// caller can consult before deleting (pins-and-saves ticket 01's
+	// pin-protection pre-check runs it outside the delete transaction).
+	TreeIDs(ctx context.Context, id string) ([]string, error)
+	// DeleteForAuthorExcept is DeleteForAuthor with a skip set: pinned
+	// note ids survive the author's deletion (the pin protection), the
+	// rest of the tree goes. Same own-comment exception, same edge
+	// cleanup; a skipped node's subtree is NOT pruned past it.
+	DeleteForAuthorExcept(ctx context.Context, id, ownPubkey string, skip map[string]struct{}) (int, error)
 	// List returns all stored notes ordered by timestamp descending.
 	List(context.Context) ([]network.Note, error)
 	// ListByAuthor returns notes by a specific author pubkey.
@@ -2276,6 +2286,9 @@ type P2PRepository interface {
 type Store interface {
 	Nodes() NodeRepository
 	Notes() NoteRepository
+	// Pins returns the pinned-notes custodianship store (pins-and-saves
+	// ticket 01): saves and evidence pins, the deletion-ask flow.
+	Pins() PinRepository
 	WoT() WoTRepository
 	Ratings() RatingRepository
 	Reposts() RepostRepository

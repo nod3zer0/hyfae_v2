@@ -999,6 +999,14 @@ func (p *Post) Operations() []module.Operation {
 		module.Op("editions", p.handleEditions),
 		module.Op("delete", p.handleDelete),
 		module.Op("suggestTags", p.handleSuggestTags),
+		// The pinned-notes ops (pins-and-saves ticket 01): saves,
+		// evidence pins, and the deletion-ask flow the pin protection
+		// feeds.
+		module.Op("pinNote", p.handlePin),
+		module.Op("unpinNote", p.handleUnpin),
+		module.Op("savedList", p.handleSavedList),
+		module.Op("pinDeletionAsks", p.handleDeletionAsks),
+		module.Op("answerDeletionAsk", p.handleAnswerDeletionAsk),
 	}
 }
 
@@ -4004,6 +4012,31 @@ func (p *Post) Subscriptions() []module.Subscription {
 					}
 					if target.Author.Node.Pubkey != evt.PubKey {
 						continue // not theirs to delete
+					}
+					// The pin protection (pins-and-saves ticket 01): a
+					// note this node pinned - as the user's save or as
+					// flagged evidence - is not silently deletable by
+					// its author. Pinned tree nodes stay held and
+					// served; one ask per pinned note goes to the
+					// notification centre and the user decides keep or
+					// delete; unanswered means keep. The local user's
+					// own deletion echo skips the protection: they just
+					// deleted it deliberately through the op.
+					if evt.PubKey != p.self {
+						treeIDs, err := ctx.Store.Notes().TreeIDs(ctx, target.ID)
+						if err != nil {
+							return fmt.Errorf("post: deletion tree %q: %w", target.ID, err)
+						}
+						skip, err := p.holdDeletionForPins(ctx, treeIDs, evt.ID, evt.PubKey, int64(evt.CreatedAt))
+						if err != nil {
+							return fmt.Errorf("post: pin protection %q: %w", target.ID, err)
+						}
+						if len(skip) > 0 {
+							if _, err := ctx.Store.Notes().DeleteForAuthorExcept(ctx, target.ID, p.self, skip); err != nil {
+								return fmt.Errorf("post: apply deletion %q: %w", evt.ID, err)
+							}
+							continue
+						}
 					}
 					// The own-comment exception runs with THIS
 					// device's key (spec D3), not the deleter's:

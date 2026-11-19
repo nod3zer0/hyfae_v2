@@ -182,6 +182,42 @@ func (r *sqlNoteRepo) Delete(ctx context.Context, id string) error {
 // (the schema's backfill-survival reasoning), so DeletePostEditionsFor
 // clears those rows explicitly.
 func (r *sqlNoteRepo) DeleteForAuthor(ctx context.Context, id, ownPubkey string) (int, error) {
+	return r.deleteForAuthorSkipping(ctx, id, ownPubkey, nil)
+}
+
+// DeleteForAuthorExcept is DeleteForAuthor with a skip set (pins-and-
+// saves ticket 01): pinned note ids survive the author's deletion, the
+// rest of the tree goes. The skip set arrives from the caller's
+// pre-check — this method runs no pin reads itself, so the pin store
+// never joins this transaction.
+func (r *sqlNoteRepo) DeleteForAuthorExcept(ctx context.Context, id, ownPubkey string, skip map[string]struct{}) (int, error) {
+	return r.deleteForAuthorSkipping(ctx, id, ownPubkey, skip)
+}
+
+// TreeIDs is the read-only half of the delete walk: the note and its
+// held comment-tree descendants, outside any transaction, so the pin
+// pre-check can consult the pin store before the delete runs.
+func (r *sqlNoteRepo) TreeIDs(ctx context.Context, id string) ([]string, error) {
+	var ids []string
+	err := withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
+		tree, err := q.ListNoteTree(ctx, id)
+		if err != nil {
+			return err
+		}
+		seen := make(map[string]struct{}, len(tree))
+		for _, noteID := range tree {
+			if _, dup := seen[noteID]; dup {
+				continue
+			}
+			seen[noteID] = struct{}{}
+			ids = append(ids, noteID)
+		}
+		return nil
+	})
+	return ids, err
+}
+
+func (r *sqlNoteRepo) deleteForAuthorSkipping(ctx context.Context, id, ownPubkey string, skip map[string]struct{}) (int, error) {
 	deleted := 0
 	err := withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
 		tree, err := q.ListNoteTree(ctx, id)
@@ -204,6 +240,9 @@ func (r *sqlNoteRepo) DeleteForAuthor(ctx context.Context, id, ownPubkey string)
 				if err == nil && owner == ownPubkey {
 					continue
 				}
+			}
+			if _, protected := skip[noteID]; protected {
+				continue
 			}
 			// The reverse-direction edition edges die with the note
 			// (no FK by design); the original_id direction cascades.

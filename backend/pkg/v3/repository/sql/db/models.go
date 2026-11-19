@@ -299,6 +299,24 @@ type PersonLabel struct {
 	EventID       string
 }
 
+type PinnedDeletionAsk struct {
+	NoteID          string
+	DeletionEventID string
+	Author          string
+	AskedAt         int64
+	Answer          string
+}
+
+type PinnedNote struct {
+	NoteID    string
+	PinnedAt  int64
+	Scope     string
+	Owner     string
+	Value     string
+	Status    string
+	DeletedAt sql.NullInt64
+}
+
 type PostEdition struct {
 	EditionID  string
 	OriginalID string

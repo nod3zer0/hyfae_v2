@@ -35,6 +35,7 @@ type SQLStore struct {
 	media               *sqlMediaRepo
 	accounting          *sqlAccountingRepo
 	retention           *sqlRetentionRepo
+	pins                *sqlPinRepo
 	purge               *sqlCachePurgeRepo
 	compaction          *sqlCompactionRepo
 	retentionController repository.RetentionController
@@ -411,6 +412,7 @@ func newStore(pool *sql.DB, q *db.Queries) *SQLStore {
 	s.media = &sqlMediaRepo{pool: pool, q: q}
 	s.accounting = &sqlAccountingRepo{pool: pool}
 	s.retention = &sqlRetentionRepo{pool: pool}
+	s.pins = &sqlPinRepo{pool: pool, q: q}
 	s.purge = &sqlCachePurgeRepo{pool: pool}
 	s.compaction = &sqlCompactionRepo{pool: pool}
 	s.follows = &sqlFollowRepo{pool: pool, q: q}
@@ -446,6 +448,7 @@ func newTxStore(pool *sql.DB, q *db.Queries, aliasDB aliasQueryDB) *SQLStore {
 	s.media = &sqlMediaRepo{pool: nil, q: q}
 	s.accounting = &sqlAccountingRepo{pool: nil}
 	s.retention = &sqlRetentionRepo{pool: nil}
+	s.pins = &sqlPinRepo{pool: nil, q: q}
 	s.purge = &sqlCachePurgeRepo{pool: nil}
 	s.compaction = &sqlCompactionRepo{pool: nil}
 	s.follows = &sqlFollowRepo{pool: nil, q: q}
@@ -465,6 +468,7 @@ func newTxStore(pool *sql.DB, q *db.Queries, aliasDB aliasQueryDB) *SQLStore {
 
 func (s *SQLStore) Nodes() repository.NodeRepository       { return s.nodes }
 func (s *SQLStore) Notes() repository.NoteRepository       { return s.notes }
+func (s *SQLStore) Pins() repository.PinRepository         { return s.pins }
 func (s *SQLStore) WoT() repository.WoTRepository          { return s.wot }
 func (s *SQLStore) Ratings() repository.RatingRepository   { return s.ratings }
 func (s *SQLStore) Reposts() repository.RepostRepository   { return s.reposts }
