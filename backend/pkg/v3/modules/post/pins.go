@@ -318,3 +318,42 @@ func (p *Post) holdDeletionForPins(ctx module.Context, treeIDs []string, deletio
 	}
 	return skip, nil
 }
+
+// PersonContentRequest asks for one author's held posts and comments —
+// the evidence picker's list (pins-and-saves ticket 03): the rows this
+// node actually holds, newest first, each kind capped so one prolific
+// author cannot make the picker unbounded.
+type PersonContentRequest struct {
+	Pubkey string `json:"pubkey"`
+}
+
+// PersonContentResponse carries the held posts and comments separately
+// — the picker renders both, labeled.
+type PersonContentResponse struct {
+	Posts    []network.Note `json:"posts"`
+	Comments []network.Note `json:"comments"`
+}
+
+// personContentCap bounds each kind's read for the picker: the
+// author's most recent held content of each kind. A picker page of
+// fifty-plus rows is a scroll the flagger will not read anyway; the
+// cap keeps one prolific author from making the read unbounded.
+const personContentCap = 50
+
+// handlePersonContent reads one author's held posts and comments for
+// the evidence picker. Either leg may be empty; the picker renders
+// what exists.
+func (p *Post) handlePersonContent(ctx context.Context, req PersonContentRequest) (PersonContentResponse, error) {
+	if req.Pubkey == "" {
+		return PersonContentResponse{}, fmt.Errorf("post: pubkey is required")
+	}
+	posts, err := p.notes.ListByAuthorKindLimited(ctx, req.Pubkey, network.KindTextNote, personContentCap)
+	if err != nil {
+		return PersonContentResponse{}, fmt.Errorf("post: person content posts: %w", err)
+	}
+	comments, err := p.notes.ListByAuthorKindLimited(ctx, req.Pubkey, network.KindComment, personContentCap)
+	if err != nil {
+		return PersonContentResponse{}, fmt.Errorf("post: person content comments: %w", err)
+	}
+	return PersonContentResponse{Posts: posts, Comments: comments}, nil
+}

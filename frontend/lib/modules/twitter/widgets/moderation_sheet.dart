@@ -10,10 +10,12 @@ import '../../../shared/providers/pinned_tags_provider.dart';
 import '../../../shared/providers/media_labels_provider.dart';
 import '../../../shared/providers/person_labels_provider.dart';
 import '../../../shared/providers/post_labels_provider.dart';
+import '../../../shared/providers/saved_posts_provider.dart';
 import '../../../shared/providers/tag_counts_provider.dart';
 import '../../../shared/theme/app_theme.dart';
 import '../../../src/core/contracts/backend_endpoints.dart';
 import 'content_warning_picker.dart';
+import 'moderation_evidence_picker.dart';
 
 /// The report sheet (ui-rework ticket 06, Penpot's "report -> (ataches
 /// label)" board): report a post as a NIP-32 kind:1985 label via
@@ -185,6 +187,11 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
   bool _reportAuthor = false;
   bool _reportPost = true;
   bool _reportMedia = false;
+  // The evidence picker's selection (pins-and-saves ticket 03): the
+  // author's held posts/comments the person flag concerns. The fan-out
+  // pins each one and fires a post flag per item beside the person
+  // flag.
+  final Set<String> _evidenceSelection = <String>{};
   final Set<String> _selectedMediaHashes = <String>{};
 
   List<MediaAttachment> get _addressableMedia => widget.media
@@ -296,6 +303,16 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
       return;
     }
     final bool personReport = widget.subjectPubkey != null;
+    // The required reason (pins-and-saves ticket 03): a person flag's
+    // prose IS the evidence trail's voice - submit stays blocked until
+    // it exists. Post and media flags keep the optional reason.
+    final bool personTarget = personReport || _reportAuthor;
+    if (personTarget && _reasonController.text.trim().isEmpty) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(l10n.moderationReasonRequired)));
+      return;
+    }
     final List<MediaAttachment> addressable = _addressableMedia;
     final List<String> mediaHashes = !personReport && _reportMedia
         ? (addressable.length == 1
@@ -320,6 +337,18 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
           operation: BackendEndpoints.moderationFlagPerson,
           payload: <String, Object?>{'pubkey': widget.subjectPubkey},
         ));
+        // The evidence fan-out (pins-and-saves ticket 03): one post
+        // flag per selected item - the same value, the same reason
+        // prose, the existing multi-target shape - plus the pin that
+        // keeps the item servable to peers who want-list it. The cap
+        // is the picker's own (10 evidence items; the person flag is
+        // outside it).
+        for (final noteId in _evidenceSelection) {
+          requests.add((
+            operation: BackendEndpoints.moderationFlag,
+            payload: <String, Object?>{'postId': noteId},
+          ));
+        }
       } else {
         if (_reportAuthor) {
           requests.add((
@@ -352,6 +381,25 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
             'reason': _reasonController.text.trim(),
           },
         );
+      }
+      // The evidence pins (pins-and-saves ticket 03): one per selected
+      // item, written after the flags so a failed flag aborts before
+      // custody is claimed. Each pin records the flag value it backs -
+      // the retraction lookup's key.
+      if (personReport || _reportAuthor) {
+        final evidenceAuthor = personReport
+            ? widget.subjectPubkey!
+            : widget.postAuthorPubkey!;
+        for (final noteId in _evidenceSelection) {
+          await pinEvidence(
+            ref.read(engineProvider),
+            noteId: noteId,
+            value: value,
+          );
+        }
+        if (_evidenceSelection.isNotEmpty) {
+          ref.invalidate(personContentProvider(evidenceAuthor));
+        }
       }
       // The viewer's own labels are trusted outright on their next reads.
       if (personReport || _reportAuthor) {
@@ -547,6 +595,48 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
                   ),
               const SizedBox(height: HyfaeTokens.space2),
             ],
+
+            // The evidence affordance (pins-and-saves ticket 03): when
+            // a person is the target, "select what it concerns" opens
+            // the picker over their held posts and comments. Evidence
+            // is optional - the flag fires alone when the picker
+            // returns empty or never opens.
+            if (personReport || _reportAuthor)
+              Padding(
+                padding: const EdgeInsets.only(bottom: HyfaeTokens.space2),
+                child: ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(
+                    Icons.fact_check_outlined,
+                    color: HyfaeColors.textMuted,
+                  ),
+                  title: Text(
+                    _evidenceSelection.isEmpty
+                        ? l10n.evidencePickerAffordance
+                        : l10n.evidencePickerSelected(
+                            _evidenceSelection.length,
+                          ),
+                    style: HyfaeText.body,
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () async {
+                    final author = personReport
+                        ? widget.subjectPubkey!
+                        : widget.postAuthorPubkey!;
+                    final selected = await EvidencePickerSheet.show(
+                      context,
+                      author,
+                    );
+                    if (!mounted) return;
+                    setState(() {
+                      _evidenceSelection
+                        ..clear()
+                        ..addAll(selected);
+                    });
+                  },
+                ),
+              ),
 
             if (!personReport && !_reportAuthor) ...<Widget>[
               ContentWarningPicker(

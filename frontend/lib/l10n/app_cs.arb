@@ -1902,5 +1902,65 @@
   "pinDeletionAskFailed": "Zaznamenání odpovědi se nepodařilo; dotaz zůstává otevřený",
   "@pinDeletionAskFailed": {
     "description": "Snack when recording the answer fails."
+  },
+  "evidencePickerTitle": "Vyberte, čeho se tíká",
+  "@evidencePickerTitle": {
+    "description": "The evidence picker sheet's title."
+  },
+  "evidencePickerCount": "vybráno: {count}",
+  "@evidencePickerCount": {
+    "description": "Selected-items counter; {count} is the number.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "evidencePickerLoadFailed": "Načtení uložených příspěvků se nepodařilo: {error}",
+  "@evidencePickerLoadFailed": {
+    "description": "Error line when the picker's read fails; {error} is the message.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "evidencePickerEmpty": "Od tohoto autora zde nic není - hlášení bude bez důkazů.",
+  "@evidencePickerEmpty": {
+    "description": "Empty state when the author has no held content locally."
+  },
+  "evidencePickerKindPost": "příspěvek",
+  "@evidencePickerKindPost": {
+    "description": "Row kind label for a post."
+  },
+  "evidencePickerKindComment": "komentář",
+  "@evidencePickerKindComment": {
+    "description": "Row kind label for a comment."
+  },
+  "evidencePickerDone": "Vybrat ({count})",
+  "@evidencePickerDone": {
+    "description": "The picker's confirm button; {count} is the selection size.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "evidencePickerAffordance": "Vyberte, čeho se tíká",
+  "@evidencePickerAffordance": {
+    "description": "The report sheet's affordance opening the picker."
+  },
+  "evidencePickerSelected": "počet vybraných důkazů: {count}",
+  "@evidencePickerSelected": {
+    "description": "The report sheet's selection summary; {count} is the number.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "moderationReasonRequired": "U osoby je nutné uvést důvod",
+  "@moderationReasonRequired": {
+    "description": "Validation message when the person-path reason is empty."
   }
 }

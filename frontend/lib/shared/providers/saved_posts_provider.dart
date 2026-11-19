@@ -26,6 +26,33 @@ final savedPostsProvider = FutureProvider.autoDispose<List<Post>>((ref) async {
   ];
 });
 
+/// One author's held posts and comments - the evidence picker's list
+/// (pins-and-saves ticket 03): the rows this node actually holds, each
+/// kind capped backend-side. Both legs deserialize through the note
+/// serializer; either may be empty.
+final personContentProvider = FutureProvider.autoDispose
+    .family<({List<Post> posts, List<Post> comments}), String>((
+      ref,
+      pubkey,
+    ) async {
+      final engine = ref.watch(engineProvider);
+      final payload = await EngineHelper.sendQuery(
+        engine: engine,
+        module: BackendEndpoints.postModule,
+        operation: BackendEndpoints.postPersonContent,
+        payload: <String, Object?>{'pubkey': pubkey},
+      );
+      List<Post> rows(Object? raw) => <Post>[
+        for (final note in (raw as List? ?? const []))
+          if (note is Map)
+            PostSerializer.fromNote(Map<String, Object?>.from(note)),
+      ];
+      return (
+        posts: rows(payload['posts']),
+        comments: rows(payload['comments']),
+      );
+    });
+
 /// One note's pin state for the card's affordance: saved, and whether
 /// an evidence pin also stands (the moderation flow owns that half).
 final postPinStateProvider = FutureProvider.autoDispose

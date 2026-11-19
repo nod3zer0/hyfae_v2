@@ -1006,6 +1006,7 @@ func (p *Post) Operations() []module.Operation {
 		module.Op("unpinNote", p.handleUnpin),
 		module.Op("savedList", p.handleSavedList),
 		module.Op("pinState", p.handlePinState),
+		module.Op("personContent", p.handlePersonContent),
 		module.Op("pinDeletionAsks", p.handleDeletionAsks),
 		module.Op("answerDeletionAsk", p.handleAnswerDeletionAsk),
 	}

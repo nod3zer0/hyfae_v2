@@ -7659,5 +7659,65 @@
   "pinDeletionAskFailed": "Recording the answer failed; the ask stays pending",
   "@pinDeletionAskFailed": {
     "description": "Snack when recording the answer fails."
+  },
+  "evidencePickerTitle": "Select what it concerns",
+  "@evidencePickerTitle": {
+    "description": "The evidence picker sheet's title."
+  },
+  "evidencePickerCount": "{count} selected",
+  "@evidencePickerCount": {
+    "description": "Selected-items counter; {count} is the number.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "evidencePickerLoadFailed": "Loading the held posts failed: {error}",
+  "@evidencePickerLoadFailed": {
+    "description": "Error line when the picker's read fails; {error} is the message.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "evidencePickerEmpty": "Nothing held from this author locally - the flag fires without evidence.",
+  "@evidencePickerEmpty": {
+    "description": "Empty state when the author has no held content locally."
+  },
+  "evidencePickerKindPost": "post",
+  "@evidencePickerKindPost": {
+    "description": "Row kind label for a post."
+  },
+  "evidencePickerKindComment": "comment",
+  "@evidencePickerKindComment": {
+    "description": "Row kind label for a comment."
+  },
+  "evidencePickerDone": "Select ({count})",
+  "@evidencePickerDone": {
+    "description": "The picker's confirm button; {count} is the selection size.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "evidencePickerAffordance": "Select what it concerns",
+  "@evidencePickerAffordance": {
+    "description": "The report sheet's affordance opening the picker."
+  },
+  "evidencePickerSelected": "{count} items selected as evidence",
+  "@evidencePickerSelected": {
+    "description": "The report sheet's selection summary; {count} is the number.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "moderationReasonRequired": "A reason is required when flagging a person",
+  "@moderationReasonRequired": {
+    "description": "Validation message when the person-path reason is empty."
   }
 }

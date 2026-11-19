@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/modules/profile/profile_screen.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
@@ -84,8 +85,15 @@ void main() {
       expect(find.textContaining('Block a tag'), findsNothing);
       expect(find.text('Off-topic'), findsNothing);
 
-      // Pick a reason and submit.
+      // Pick a reason, write the (now required) prose, submit. The
+      // reason is the sheet's LAST text field (the custom value input
+      // is the first).
       await tester.tap(find.text('Spam'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 300));
+      await tester.enterText(
+        find.byType(TextField).last,
+        'they spam my feed',
+      );
       await tester.pumpAndSettle(const Duration(milliseconds: 300));
       await tester.tap(find.text('Submit report'));
       await tester.pumpAndSettle(const Duration(seconds: 1));

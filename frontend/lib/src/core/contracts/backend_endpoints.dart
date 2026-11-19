@@ -108,6 +108,7 @@ abstract final class BackendEndpoints {
   static const String postPinState = 'pinState';
   static const String postPinDeletionAsks = 'pinDeletionAsks';
   static const String postAnswerDeletionAsk = 'answerDeletionAsk';
+  static const String postPersonContent = 'personContent';
 
   // kind-0 profile metadata (kind-0-profiles ticket 03): NIP-01 names
   // and avatars, ingested from the standard kind-0 event.
@@ -529,6 +530,7 @@ abstract final class BackendEndpoints {
       postPinState,
       postPinDeletionAsks,
       postAnswerDeletionAsk,
+      postPersonContent,
     ],
     wikiModule: [
       wikiTrending,
