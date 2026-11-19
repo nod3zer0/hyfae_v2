@@ -2,7 +2,8 @@
 
 Type: task
 
-Status: open — needs the grilling round's answers.
+Status: settled — grilling 2026-11-19; implementation tracked as
+pins-and-saves ticket 03 (.scratch/pins-and-saves/spec.md).
 
 ## Problem
 
@@ -26,8 +27,9 @@ comments and ability to select them)."
 - The person flag's `reason` carries the owner's prose; the selected
   items are the evidence, not prose.
 
-## Grill topic
+## Grill topic — SETTLED 2026-11-19
 
-Fan-out (N+1 events) vs a bundle event — the existing multi-target
-sheet already fans out (post + author + media as separate requests),
-so the fan-out is the house shape, but confirm the caps.
+Fan-out confirmed (the house shape; no bundle event). Caps: 10 selected
+evidence items; the person flag itself is outside the cap. Full record:
+pins-and-saves/spec.md (picker UX, required reason on the person path,
+pins + retraction-unpins, servability through the fan-out + wantlists).

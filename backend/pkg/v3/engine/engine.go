@@ -421,10 +421,27 @@ func (e *Engine) Handle(ctx context.Context, moduleID, operation string, payload
 	return op.Invoke(ctx, payload)
 }
 
+// maxIngestEventSize bounds one event's serialized size at the engine
+// ingest seam (the sweep's security H3). Emission budgets count events,
+// never bytes: without a byte bound, five 32 MiB revisions per hour per
+// key is within every per-kind budget while writing ~320 MiB/hour of
+// durable rows (content plus raw_event, stored twice). 256 KiB covers
+// every kind this engine carries now that wiki and community no longer
+// boot (their large revisions were the only legitimate oversized kind).
+const maxIngestEventSize = 256 << 10
+
 // DeliverEvent hands an event to every installed subscription whose
 // filter matches it. This is the seam a real transport (relays, direct
 // peer sessions) delivers into — for now it is called directly, by tests
 // and eventually by whatever ticket wires up live connections.
+//
+// The size cap (the sweep's security H3) holds here: an event whose
+// serialized form exceeds maxIngestEventSize is dropped before any
+// module handler — and any store write — sees it. Emission budgets
+// count events, never bytes; the serialized size is the honest measure
+// because tag inflation and content bulk both count, and a rejected
+// event costs one JSON serialization against the DB writes it would
+// otherwise drive.
 //
 // No engine lock is held while calling a module's Filter or Handle:
 // both are module-supplied closures that may legitimately call
@@ -432,6 +449,10 @@ func (e *Engine) Handle(ctx context.Context, moduleID, operation string, payload
 // a re-entrant call is a documented deadlock hazard for sync.RWMutex once
 // a writer is queued.
 func (e *Engine) DeliverEvent(evt *nostr.Event) {
+	if evt != nil && len(evt.Serialize()) > maxIngestEventSize {
+		e.logger.Error("event exceeds the ingest size cap", "kind", evt.Kind, "pubkey", evt.PubKey, "bytes", len(evt.Serialize()))
+		return
+	}
 	if !e.beginCall() {
 		return
 	}
@@ -454,6 +475,32 @@ func (e *Engine) DeliverEvent(evt *nostr.Event) {
 			e.logger.Error("subscription handler error", "module", inst.moduleID, "subscription", inst.sub.Name, "error", err)
 		}
 	}
+}
+
+// DeliverWireEvent is the ingest seam for untrusted bytes (the sweep's
+// security M6). DeliverEvent's dispatch assumes the caller checked the
+// event's authenticity — true of today's go-nostr relay loop, which
+// verifies before delivery, but an invariant held only by convention
+// until this method existed. A wire transport that forgot its check
+// would have handed the engine attacker-chosen rows with no trace; the
+// check here fails closed instead. The event id hash is checked first
+// (cheap sha256) and the signature second (one secp256k1 verify per
+// delivered event — negligible against the DB writes it guards).
+func (e *Engine) DeliverWireEvent(evt *nostr.Event) bool {
+	if evt == nil {
+		return false
+	}
+	if !evt.CheckID() {
+		e.logger.Error("wire event failed the id check", "kind", evt.Kind, "pubkey", evt.PubKey)
+		return false
+	}
+	ok, err := evt.CheckSignature()
+	if err != nil || !ok {
+		e.logger.Error("wire event failed the signature check", "kind", evt.Kind, "pubkey", evt.PubKey, "error", err)
+		return false
+	}
+	e.DeliverEvent(evt)
+	return true
 }
 
 // SubscriptionFilters evaluates every installed subscription's Filter and

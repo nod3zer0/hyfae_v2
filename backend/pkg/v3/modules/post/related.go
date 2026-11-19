@@ -6,8 +6,8 @@ import (
 	"sort"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
-	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 )
 
 // ShelfRequest asks for one author's posts — their public activity page

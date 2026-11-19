@@ -144,7 +144,7 @@ type Post struct {
 	// many notes the subscription loop embedded since the window
 	// opened, so a catch-up flood defers to the backfill worker past
 	// the threshold.
-	embedBurstOpen time.Time
+	embedBurstOpen  time.Time
 	embedBurstCount int
 	// checks is the community seam behind ADR 0034's check votes: the
 	// per-viewer tally and tier of each attached-article check on a
@@ -2827,6 +2827,34 @@ func (p *Post) moderateUntagged(ctx context.Context, notes []network.Note) ([]ne
 	if p.effects == nil || len(notes) == 0 {
 		return notes, blurred, verdictHidden
 	}
+	// The batched read (the sweep's performance H2, ticket 07): the
+	// untagged feeds — "All" and Discovery — paid one full moderation
+	// read (a WoT rehydrate plus an exclusion load) per note, the same
+	// shape the tag feeds' detachOffTopic already routes through
+	// FeedEffectsBatch. One batched read per page replaces the per-note
+	// walk; the per-note fallback stays for an effects receiver without
+	// the batch seam.
+	if p.effectsBatch != nil {
+		ids := make([]string, 0, len(notes))
+		for _, n := range notes {
+			ids = append(ids, n.ID)
+		}
+		hiddenByID, blurredByID, _ := p.effectsBatch.FeedEffectsBatch(ctx, ids)
+		out := notes[:0]
+		for _, n := range notes {
+			hidden := hiddenByID != nil && hiddenByID[n.ID]
+			blur := blurredByID != nil && blurredByID[n.ID]
+			if hidden {
+				verdictHidden = append(verdictHidden, n.ID)
+				continue
+			}
+			if blur {
+				blurred[n.ID] = true
+			}
+			out = append(out, n)
+		}
+		return out, blurred, verdictHidden
+	}
 	out := notes[:0]
 	for _, n := range notes {
 		hidden, blur, _ := p.effects.FeedEffects(ctx, n.ID)
@@ -3422,6 +3450,7 @@ type engagementBatch struct {
 	counts        map[string]int
 	self          map[string]bool
 	summaries     map[string]repository.RatingSummary
+	ratingsByID   map[string][]repository.QualityRating
 	comments      map[string]int
 	engine        *wot.WoTEngine
 	profiles      map[string]social.Node
@@ -3451,6 +3480,21 @@ func (p *Post) loadEngagementBatch(ctx context.Context, notes []network.Note, id
 	b.summaries, err = p.ratings.SummaryForPosts(ctx, ids)
 	if err != nil {
 		return engagementBatch{}, fmt.Errorf("post: load rating summaries: %w", err)
+	}
+	// The per-rater rows pre-load once for the page (the sweep's
+	// performance M1, ticket 12): the projection below used to fire one
+	// RatingsForPost per rated note. Rated posts are the minority, but
+	// the batch is one grouped read either way. Fail-open like every
+	// other enrichment here: a broken read renders the weighted fields
+	// absent, never a feed that was fine without them.
+	b.ratingsByID = map[string][]repository.QualityRating{}
+	if p.ratings != nil {
+		if b.ratingsByID, err = p.ratings.RatingsForPosts(ctx, ids); err != nil {
+			if p.log != nil {
+				p.log.Warn("post: page ratings failed, weighted fields rendered absent", "err", err)
+			}
+			b.ratingsByID = map[string][]repository.QualityRating{}
+		}
 	}
 	// Community tags are best-effort enrichment, one batched label read and
 	// trust rehydration for the page. Note.Tags is never modified here.
@@ -3591,7 +3635,7 @@ func (p *Post) assembleEngagement(
 		// the feed's queried set); the batch's engine is nil without a
 		// trust store and both fields stay absent.
 		if b.engine != nil && p.ratings != nil {
-			if rows, err := p.ratings.RatingsForPost(ctx, n.ID); err == nil {
+			if rows := b.ratingsByID[n.ID]; rows != nil {
 				if proj := projectQuality(rows, b.engine, n.Tags, n.Author.Node.Pubkey); proj.Qualified {
 					weighted := proj.P
 					raters := proj.Raters

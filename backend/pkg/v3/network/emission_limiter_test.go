@@ -115,3 +115,53 @@ func TestClassifyTrust_MatchesServePolicyThresholds(t *testing.T) {
 		})
 	}
 }
+
+// TestEmissionLimiter_AllowAggregateBoundsTheNodeWideWindow proves the
+// aggregate half of the ingest gate (the sweep's security M4, ticket 05
+// of the sweep-fix batch): unknown senders with per-sender room are
+// still refused once the node-wide window for their kind is exhausted,
+// trusted senders never consume it, and the window resets after
+// EmissionWindow — the botnet ceiling the per-sender math cannot give.
+func TestEmissionLimiter_AllowAggregateBoundsTheNodeWideWindow(t *testing.T) {
+	now := time.Unix(1_700_000_000, 0)
+	l := network.NewEmissionLimiter(func() time.Time { return now })
+
+	// BudgetAggregateIngest slots consumed by distinct senders, each with
+	// a fresh per-sender window: the per-sender gate passes every one of
+	// them, and the aggregate is what refuses.
+	perSender := network.EmissionBudgetSocialSignal / 5
+	for i := range network.BudgetAggregateIngest {
+		sender := "sybil" + string(rune('a'+i%26)) + string(rune('a'+i/26))
+		if !l.Allow(sender, 1111, network.VerdictUnknown, perSender) {
+			t.Fatalf("sender %s refused by its own window on aggregate attempt %d", sender, i)
+		}
+		if !l.AllowAggregate(1111, network.VerdictUnknown, network.BudgetAggregateIngest) {
+			t.Fatalf("aggregate refused on attempt %d (< budget %d), want allowed", i+1, network.BudgetAggregateIngest)
+		}
+	}
+	// One more unknown sender: per-sender window is fresh, aggregate is not.
+	if !l.Allow("fresh", 1111, network.VerdictUnknown, perSender) {
+		t.Fatalf("fresh sender refused by its own window; want allowed")
+	}
+	if l.AllowAggregate(1111, network.VerdictUnknown, network.BudgetAggregateIngest) {
+		t.Fatal("aggregate allowed past its node-wide budget")
+	}
+	// Trusted traffic does not consume the aggregate: it passes while the
+	// aggregate window is exhausted.
+	if !l.AllowAggregate(1111, network.VerdictTrusted, network.BudgetAggregateIngest) {
+		t.Fatal("aggregate refused a trusted sender; want uncapped")
+	}
+	// A different kind has its own node-wide window.
+	if !l.AllowAggregate(1985, network.VerdictUnknown, network.BudgetAggregateIngest) {
+		t.Fatal("aggregate refused a different kind; want a fresh window per kind")
+	}
+	// The window resets after EmissionWindow.
+	now = now.Add(network.EmissionWindow + time.Minute)
+	if !l.AllowAggregate(1111, network.VerdictUnknown, network.BudgetAggregateIngest) {
+		t.Fatal("aggregate did not reset after EmissionWindow")
+	}
+	// Distrusted senders are never allowed.
+	if l.AllowAggregate(1111, network.VerdictDistrusted, network.BudgetAggregateIngest) {
+		t.Fatal("aggregate allowed a distrusted sender")
+	}
+}

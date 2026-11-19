@@ -38,6 +38,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 )
 
 // backfillHost is the optional widening of relay.Host that exposes the
@@ -106,6 +107,13 @@ type Comment struct {
 	// host (the module-test setups) — AskNetwork then has nothing to
 	// call and handleList degrades to its pre-ticket-21 local-only read.
 	backfill *network.Backfill
+	// emission and wotStore back the ingest gate (the sweep's security
+	// M2, ticket 03): a comment is a durable row plus a notification on
+	// a held post, and nothing bounded how many a sender may add. Nil
+	// in a store-less test/degraded shape — the gate then degrades to
+	// allow, the same nil-gate posture every other gated module keeps.
+	emission *network.EmissionLimiter
+	wotStore repository.WoTRepository
 }
 
 func (*Comment) HyfaeModule() module.ModuleInfo {
@@ -134,6 +142,8 @@ func (c *Comment) Provision(ctx module.Context) error {
 		c.wiki = ctx.Store.Wiki()
 		c.nodes = ctx.Store.Nodes()
 		c.ratings = ctx.Store.Ratings()
+		// The ingest gate's inputs (the sweep's security M2, ticket 03).
+		c.wotStore = ctx.Store.WoT()
 	}
 	c.identity = ctx.Identity
 	c.self = ""
@@ -146,6 +156,7 @@ func (c *Comment) Provision(ctx module.Context) error {
 			c.backfill = bh.Backfill()
 		}
 	}
+	c.emission = network.NewEmissionLimiter(func() time.Time { return time.Now() })
 	return nil
 }
 
@@ -483,12 +494,39 @@ func (c *Comment) handleList(ctx context.Context, req ListRequest) (ListResponse
 // the same "can't be usefully used, so don't bother storing" reasoning
 // the post module applies to untagged posts.
 //
-// Known, deliberately deferred limitation, the same one carried by every
-// other broad-kind ingestion in this substrate (post's own kind:1
-// subscription, rating's ratings/disputes subscriptions): no trust/volume
-// gate exists yet: see those modules' own doc comments for why building
-// one here would preempt the project's dedicated WoT/anti-amplification
-// work rather than extend it.
+// The once-deliberately-deferred trust/volume gate is now real
+// (the sweep's security M2, ticket 03): gateIngest meters unknown-trust
+// senders per EmissionWindow. post's kind:1 subscription and rating's
+// ratings/disputes subscriptions carry the same deferral note; rating's
+// own labels/votes are already gated, and this module no longer waits.
+// gateIngest is the comment ingest gate (the sweep's security M2,
+// ticket 03). The deferral comment this gate replaces argued that
+// building one here would preempt the project's dedicated WoT work;
+// that work has since landed in the moderation module's emission gates,
+// and this is the same mechanism re-cut for this module. Unknown-trust
+// senders are metered per EmissionWindow against the social-signal
+// budget, per sender and node-wide (EmissionLimiter.AllowAggregate, the
+// M4 ceiling). Nil inputs degrade to allow: a store-less test shape has
+// no gate inputs, matching every other gated module's nil-gate posture.
+func (c *Comment) gateIngest(ctx module.Context, sender string) bool {
+	if c.emission == nil || c.wotStore == nil {
+		return true
+	}
+	engine, err := wot.Rehydrate(ctx, c.wotStore)
+	if err != nil {
+		// A failed trust read must not become a comment black hole:
+		// degrade to allow rather than refusing threads on an infra
+		// hiccup.
+		return true
+	}
+	score, _, known := engine.GetOpinion("", sender)
+	verdict := network.ClassifyTrust(score, known)
+	if !c.emission.Allow(sender, Kind, verdict, network.EmissionBudgetSocialSignal) {
+		return false
+	}
+	return c.emission.AllowAggregate(Kind, verdict, network.BudgetAggregateIngest)
+}
+
 func (c *Comment) Subscriptions() []module.Subscription {
 	return []module.Subscription{
 		{
@@ -497,6 +535,11 @@ func (c *Comment) Subscriptions() []module.Subscription {
 				return nostr.Filter{Kinds: []int{Kind}}
 			},
 			Handle: func(ctx module.Context, evt *nostr.Event) error {
+				// The ingest gate (the sweep's security M2, ticket 03):
+				// metered before the store write, silent drop on refusal.
+				if !c.gateIngest(ctx, evt.PubKey) {
+					return nil
+				}
 				return ingestComment(ctx, evt)
 			},
 		},

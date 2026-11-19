@@ -145,3 +145,27 @@ Consequences for this slug:
 
 All frontier questions answered; no open branches. Tickets 01–03, 05–07,
 09 land now; 04 and 08 stay deferred behind the relay-resilience merge.
+
+### Settled (round 4, 2026-11-19) — the relay-resilience merge landed
+
+- **Ticket 04 (H1 snapshots)**: unblocked and AGREED — implement now,
+  scoped against the merged backfill.go, exactly as round 2 settled
+  (counted/predicate read on ContentSource, three Snapshot sites).
+- **Ticket 08 (boot fan-out + shared gate)**: verify-then-fix —
+  re-verify against the merged boot plane; implement the shared gate
+  only on a confirmed standing finding; close as verified-fixed
+  otherwise.
+- **Ticket 06 deviation accepted**: the shipped wake primitive is
+  setTimeout(0) + a 500ms safety net, NOT the round-3 Atomics design.
+  The deadlock fix changed the landscape; the tick hop is
+  imperceptible against network-driven arrival. Atomics stays
+  unwritten; round 3's decision is amended.
+- **Sweep-ticket 12 M2 (mute-aware census count)**: in scope.
+- **Sweep-ticket 12 M4 (request-scoped engine)**: in scope — thread the
+  engine through CommunityTagContributors and
+  AttachmentVerdictsForPosts (nil-param keeps fakes compiling).
+- **M3 / H2 stage 3**: stays deferred until measurement justifies the
+  cursor redesign.
+
+Sequencing in ui-redesign/spec.md (perf 04 after the pins batch; 08
+last).

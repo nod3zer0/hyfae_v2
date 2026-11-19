@@ -128,6 +128,10 @@ func (m *Moderation) handleHiddenLog(ctx context.Context, _ HiddenLogRequest) (H
 	if err != nil {
 		return HiddenLogResponse{}, fmt.Errorf("moderation: hidden log rehydrate: %w", err)
 	}
+	// One follow graph and one pair memo per log pass (the sweep's
+	// performance H4/H5): the same hoist FeedEffectsBatch uses.
+	graph := m.followGraph(ctx)
+	pairMemo := map[[2]string][2]int{}
 	byPost := map[string][]repository.PostLabel{}
 	newest := map[string]int64{}
 	for _, label := range labels {
@@ -140,7 +144,7 @@ func (m *Moderation) handleHiddenLog(ctx context.Context, _ HiddenLogRequest) (H
 		}
 	}
 	for postID := range byPost {
-		tallies, _, _, err := m.tallyLabelsWith(ctx, excl, engine, postID)
+		tallies, _, _, err := m.tallyLabelsWith(ctx, excl, engine, graph, pairMemo, postID)
 		if err != nil {
 			continue // one post's tally failure never fails the log
 		}

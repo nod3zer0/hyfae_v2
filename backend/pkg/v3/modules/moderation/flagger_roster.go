@@ -85,6 +85,10 @@ func (m *Moderation) handleFlaggerRoster(ctx context.Context, _ FlaggerRosterReq
 		return FlaggerRosterResponse{}, fmt.Errorf("moderation: rehydrate trust graph: %w", err)
 	}
 	excl := m.loadFlaggerExclusions(ctx)
+	// One follow graph and one pair memo per roster pass (the sweep's
+	// performance H4/H5): the same hoist FeedEffectsBatch uses.
+	graph := m.followGraph(ctx)
+	pairMemo := map[[2]string][2]int{}
 
 	postRows, err := m.notes.ListAllPostLabels(ctx)
 	if err != nil {
@@ -165,7 +169,7 @@ func (m *Moderation) handleFlaggerRoster(ctx context.Context, _ FlaggerRosterReq
 			break
 		}
 		tallied++
-		tallies, trusted, untrusted, err := m.tallyLabelsWith(ctx, excl, engine, id)
+		tallies, trusted, untrusted, err := m.tallyLabelsWith(ctx, excl, engine, graph, pairMemo, id)
 		if err != nil {
 			// One unreadable post costs one post's acting state, not
 			// the roster: hold its labels' held counts from the raw
@@ -297,6 +301,10 @@ func (m *Moderation) handleFlaggerDetail(ctx context.Context, req FlaggerDetailR
 		return FlaggerDetailResponse{}, fmt.Errorf("moderation: rehydrate trust graph: %w", err)
 	}
 	excl := m.loadFlaggerExclusions(ctx)
+	// One follow graph and one pair memo per roster pass (the sweep's
+	// performance H4/H5): the same hoist FeedEffectsBatch uses.
+	graph := m.followGraph(ctx)
+	pairMemo := map[[2]string][2]int{}
 
 	out := FlaggerDetailResponse{
 		LabelerPubkey: labeler,
@@ -365,7 +373,7 @@ func (m *Moderation) handleFlaggerDetail(ctx context.Context, req FlaggerDetailR
 			break
 		}
 		tallied++
-		tallies, trusted, untrusted, err := m.tallyLabelsWith(ctx, excl, engine, id)
+		tallies, trusted, untrusted, err := m.tallyLabelsWith(ctx, excl, engine, graph, pairMemo, id)
 		if err != nil {
 			out.ActingIncomplete = true
 			for _, l := range byPost[id] {

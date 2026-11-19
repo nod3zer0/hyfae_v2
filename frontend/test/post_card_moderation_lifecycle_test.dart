@@ -64,9 +64,22 @@ void main() {
   testWidgets(
     'an applied agreed flag exposes persisted disagree and agree reversals',
     (WidgetTester tester) async {
+      // The card tier reads labels through the page batch (the sweep's
+      // ticket 11): one postLabelsBatch answer feeds every card; the
+      // sheet's vote refreshes keep going through the per-post op below.
       final Map<String, Map<String, Object?>> responses =
           <String, Map<String, Object?>>{
             'moderation.postLabels': _labels(agree: true, tally: 0.7),
+            'moderation.postLabelsBatch': <String, Object?>{
+              'posts': <Object>[
+                <String, Object?>{
+                  'postId': 'post1',
+                  'applied': _labels(agree: true, tally: 0.7)['applied'],
+                  'prompt': _labels(agree: true, tally: 0.7)['prompt'],
+                },
+              ],
+              'effectsEnabled': true,
+            },
           };
       final List<EngineRequest> votes = <EngineRequest>[];
       int labelReads = 0;

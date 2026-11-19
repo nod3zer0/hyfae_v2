@@ -310,6 +310,10 @@ abstract final class BackendEndpoints {
   static const String moderationFlag = 'flag';
   static const String moderationTagPost = 'tagPost';
   static const String moderationPostLabels = 'postLabels';
+  // The card tier's page batch (the sweep's performance H6, ticket 11):
+  // one call classifies every card on a page; the per-post read stays
+  // the sheets' shape.
+  static const String moderationPostLabelsBatch = 'postLabelsBatch';
   static const String moderationFriendFlags = 'friendFlags';
 
   // ── moderation, wayfinder ticket 02 (the vote tally) ─────────────────────

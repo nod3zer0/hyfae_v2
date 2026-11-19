@@ -36,16 +36,17 @@ real one" signature, better surfaced as a load error than an empty UI.
 
 ## Engine events: listen where they change state
 
-For surfaces that must react to engine-pushed events (notifications, feed
-insertions), subscribe in `build()` via
+For surfaces that must react to engine-pushed events (notifications, dm
+threads), subscribe in `build()` via
 `ref.read(engineProvider).events.listen(...)` and cancel in
-`ref.onDispose` — the `TwitterFeedController` shape. For pure
-request/response surfaces, don't subscribe at all: `EngineHelper`'s
-response matching already handles it.
-
-The push-notification path is the one global exception: a single
-`type == 'notification'` event filter and app-resume observer, owned by
-main.dart's notification plumbing, not per-surface.
+`ref.onDispose`, and register the app-resume refresh through the shared
+`observeAppResume` helper (shared/providers/app_resume_observer.dart) —
+the `NotificationController` and dm provider shapes. The historical
+central-owner claim ("a single notification filter owned by main.dart's
+plumbing, not per-surface") no longer holds: each stateful surface owns
+its own subscription and resume-refresh, filtered to its own event
+types. For pure request/response surfaces, don't subscribe at all:
+`EngineHelper`'s response matching already handles it.
 
 ## What not to do
 

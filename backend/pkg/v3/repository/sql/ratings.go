@@ -3,7 +3,9 @@ package sql
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
@@ -122,6 +124,48 @@ func (r *sqlRatingRepo) RatingsForPost(ctx context.Context, postID string) ([]re
 			PostID: postID, RaterPubkey: row.RaterPubkey,
 			AuthorPubkey: row.AuthorPubkey, Quality: row.Quality,
 		}
+	}
+	return out, nil
+}
+
+// RatingsForPosts is the batched per-rater read behind the crowd
+// summaries (the sweep's performance M1, ticket 12): one json_each
+// pass over the page's rated ids replaces the per-note
+// RatingsForPost loop the engagement walk otherwise pays. The pool
+// runs it directly (the attachTagsBatched shape) — the in-tx scopes
+// have no ratings batch caller, so the single-connection deadlock
+// never arises here.
+func (r *sqlRatingRepo) RatingsForPosts(ctx context.Context, postIDs []string) (map[string][]repository.QualityRating, error) {
+	out := make(map[string][]repository.QualityRating, len(postIDs))
+	if len(postIDs) == 0 {
+		return out, nil
+	}
+	idsJSON, err := json.Marshal(postIDs)
+	if err != nil {
+		return nil, fmt.Errorf("marshal post ids: %w", err)
+	}
+	const ratingsQuery = `SELECT r.post_id, r.rater_pubkey, r.author_pubkey, r.quality
+FROM ratings r
+WHERE r.post_id IN (SELECT value FROM json_each(?))
+ORDER BY r.post_id ASC, r.rater_pubkey ASC`
+	rows, err := r.aliasDB.QueryContext(ctx, ratingsQuery, string(idsJSON))
+	if err != nil {
+		return nil, fmt.Errorf("batch post ratings: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var postID, rater, author string
+		var quality float64
+		if err := rows.Scan(&postID, &rater, &author, &quality); err != nil {
+			return nil, fmt.Errorf("scan post rating: %w", err)
+		}
+		out[postID] = append(out[postID], repository.QualityRating{
+			PostID: postID, RaterPubkey: rater,
+			AuthorPubkey: author, Quality: quality,
+		})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate post ratings: %w", err)
 	}
 	return out, nil
 }

@@ -1,10 +1,10 @@
 import 'dart:async';
 
-import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/engine/engine_helper.dart';
 import '../../shared/engine_provider.dart';
+import '../../shared/providers/app_resume_observer.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../../src/core/contracts/backend_contracts.dart';
 
@@ -108,15 +108,7 @@ class DmConversationsController extends Notifier<DmConversationsState> {
   }
 
   void _observeAppResume() {
-    try {
-      final binding = WidgetsBinding.instance;
-      final observer = _ResumeObserver(onResumed: () => unawaited(_refresh()));
-      binding.addObserver(observer);
-      ref.onDispose(() => binding.removeObserver(observer));
-    } catch (_) {
-      // No WidgetsBinding available (a plain unit test) — the
-      // notification subscription still covers live updates.
-    }
+    observeAppResume(ref, () => unawaited(_refresh()));
   }
 
   Future<void> _refresh() async {
@@ -206,16 +198,7 @@ class DmThreadController extends Notifier<DmThreadState> {
   }
 
   void _observeAppResume() {
-    try {
-      final binding = WidgetsBinding.instance;
-      final observer = _ResumeObserver(onResumed: () => unawaited(_refresh()));
-      binding.addObserver(observer);
-      ref.onDispose(() => binding.removeObserver(observer));
-    } catch (e) {
-      // Defensive: a host without a WidgetsBinding (tests) simply gets
-      // no resume-refresh; named, never silent.
-      debugPrint('dm resume observer not attached: $e');
-    }
+    observeAppResume(ref, () => unawaited(_refresh()));
   }
 
   Future<void> _refresh() async {
@@ -248,19 +231,5 @@ class DmThreadController extends Notifier<DmThreadState> {
       payload: {'peerPubkey': _peer, 'content': content},
     );
     unawaited(_refresh());
-  }
-}
-
-/// Calls back when the app returns to the foreground.
-class _ResumeObserver with WidgetsBindingObserver {
-  _ResumeObserver({required this.onResumed});
-
-  final void Function() onResumed;
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      onResumed();
-    }
   }
 }

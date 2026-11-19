@@ -243,6 +243,20 @@ const (
 	// BudgetWelcomeItems already uses for content requests.
 	EmissionBudgetSocialSignal = 20
 
+	// BudgetAggregateIngest caps the node-wide total of UNKNOWN-trust
+	// social-signal events (the sweep's security M4): per-sender budgets
+	// bound one key, but a botnet of N keys multiplies every one of them.
+	// The aggregate is the ceiling the per-sender math cannot give —
+	// 1,000 keys x EmissionBudgetSocialSignal is 20,000 rows/hour unless
+	// a node-wide window also bounds the sum. Counted across the gated
+	// kinds (DMs, comments, labels, votes, ratings) at the same seams the
+	// per-sender gate runs. Trusted traffic does not count against it:
+	// the ceiling exists for the unevidenced middle, not for the readers
+	// the WoT graph already vouches for. Generous relative to one
+	// sender's twenty — a hundred strangers an hour is a very chatty
+	// fresh node — but a real ceiling, unlike unbounded.
+	BudgetAggregateIngest = 100
+
 	// EmissionBudgetStructural caps the more expensive, less frequent
 	// custom events — a wiki revision, a merge request, a merge response,
 	// an attached context claim — an UNKNOWN-trust sender may emit per

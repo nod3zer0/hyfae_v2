@@ -679,7 +679,6 @@
   "@wotScoreUnrated": {
     "description": "WoT accuracy badge label when no rating exists yet; a null score is honestly unrated rather than zero."
   },
-  "shelfLoadFailed": "shelf failed: {error}",
   "@shelfLoadFailed": {
     "description": "Inline error of an author's shelf list when loading failed.",
     "placeholders": {
@@ -688,11 +687,6 @@
       }
     }
   },
-  "shelfEmpty": "— nothing on this shelf yet —",
-  "@shelfEmpty": {
-    "description": "Empty state of an author's shelf with no tag filter."
-  },
-  "shelfEmptyTagged": "— nothing tagged #{tag} yet —",
   "@shelfEmptyTagged": {
     "description": "Empty state of an author's shelf scoped to a tag. {tag} is the raw tag name.",
     "placeholders": {
@@ -6508,17 +6502,14 @@
   "@diagnosticsNetworkNoRelays": {
     "description": "The empty reading, said as a true statement rather than an error - a fresh node honestly knows no relays, and the section that reads 'nothing here' would be the screen complaining about the user doing nothing wrong."
   },
-  "diagnosticsNetworkPending": "Pending: {wanted, plural, =1{1 wanted event} other{{wanted} wanted events}}, {fetching, plural, =1{1 fetch} other{{fetching} fetches}} in flight, {hints, plural, =1{1 referral hint} other{{hints} referral hints}}.",
+  "diagnosticsNetworkPending": "Pending: {wanted, plural, =1{1 wanted event} other{{wanted} wanted events}}, {fetching, plural, =1{1 fetch} other{{fetching} fetches}} in flight.",
   "@diagnosticsNetworkPending": {
-    "description": "The three pending counters under the relay rows: wanted events waiting for a reply, fetches running now, referral hints held. All three counts show on one line because the reader's question is 'is anything stuck', and the three are one answer.",
+    "description": "The two pending counters under the relay rows: wanted events waiting for a reply, fetches running now. Both counts show on one line because the reader's question is 'is anything stuck', and the two are one answer.",
     "placeholders": {
       "wanted": {
         "type": "int"
       },
       "fetching": {
-        "type": "int"
-      },
-      "hints": {
         "type": "int"
       }
     }

@@ -26,6 +26,23 @@ import (
 // is a label, and standard clients can render it as one.
 const Kind = 1985
 
+// maxLabelFieldBytes bounds one label's open-vocabulary value and its
+// free-text reason at the ingest seam (the sweep's security H3, ticket
+// 01's parse-side half). A label value is unbounded attacker text: the
+// l tag and the content both land verbatim in durable rows, and a row
+// per label per post is the exact growth a byte cap bounds. One KiB
+// holds every value this substrate's vocabulary uses with room for a
+// substantive reason.
+const maxLabelFieldBytes = 1 << 10
+
+// WithinBudget reports whether a label's value and reason fit the
+// ingest byte cap. Callers at the ingest seam reject the whole event
+// when this fails: a label whose value or reason exceeds the cap is
+// attacker bulk, not prose, and no part of it should land.
+func WithinBudget(value, reason string) bool {
+	return len(value) <= maxLabelFieldBytes && len(reason) <= maxLabelFieldBytes
+}
+
 // The three namespaces a label carries (the mechanism-level severity,
 // ADR 0022 as amended): a warning, a neutral note, or a positive signal.
 // Exactly these three — the namespace is a closed set, unlike the values

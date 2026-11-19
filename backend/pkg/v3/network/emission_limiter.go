@@ -131,3 +131,50 @@ func (l *EmissionLimiter) pruneLocked(now time.Time) {
 		}
 	}
 }
+
+// aggregateKey is one kind's node-wide window: the same window shape a
+// per-sender entry uses, keyed without a sender. The empty-pubkey key
+// cannot collide with a real sender (Allow rejects empty pubkeys, and
+// no wire event carries one).
+func aggregateKey(kind int) emissionKey {
+	return emissionKey{pubkey: "", kind: kind}
+}
+
+// AllowAggregate is the node-wide half of the ingest gate (the sweep's
+// security M4): a per-sender budget bounds one key, and a botnet of N
+// keys multiplies it. This method meters the SUM across senders for one
+// kind inside one EmissionWindow, against the aggregate limit the
+// caller supplies (BudgetAggregateIngest). Verdict semantics match
+// Allow: trusted senders pass without consuming the aggregate — the
+// ceiling exists for the unevidenced middle, not for vouched readers —
+// distrusted senders are refused outright, and unknown senders consume
+// one slot of the shared window. A module that gates a kind calls both
+// this and Allow at the same seam; a sender whose own window has room
+// can still be refused because the node's window does not.
+func (l *EmissionLimiter) AllowAggregate(kind int, verdict Verdict, limit int) bool {
+	switch verdict {
+	case VerdictTrusted:
+		return true
+	case VerdictDistrusted:
+		return false
+	default:
+		if limit <= 0 {
+			return false
+		}
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := l.now()
+	l.pruneLocked(now)
+	key := aggregateKey(kind)
+	w := l.windows[key]
+	if w == nil || now.Sub(w.start) >= EmissionWindow {
+		w = &emissionWindowState{start: now}
+		l.windows[key] = w
+	}
+	if w.count >= limit {
+		return false
+	}
+	w.count++
+	return true
+}

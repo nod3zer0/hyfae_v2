@@ -233,3 +233,35 @@ Findings status after that rebase:
   unconditionally ("operations are absent, not hidden-only"). The four
   wiki FFI round-trip tests the relay branch dropped were dropped
   intentionally; the merge resolution keeps them out.
+
+## Addendum 2 — implementation status (2026-11-19, sweep-fix batch)
+
+Grilling round 1 settled (see .scratch/sweep-fixes/spec.md). Landed in
+v2-next on top of the rebased perf stack:
+
+- **Security tickets 01-06, all implemented and tested**: the 256 KiB
+  event size cap at DeliverEvent (+ the 1 KB label field cap), the DM
+  ingest gate, the comment ingest gate (both EmissionBudgetSocialSignal,
+  per-sender + the new node-wide BudgetAggregateIngest), the HTTP fetch
+  hardening (scheme/loopback/private gates + 128 MiB cap, sim-tier
+  AllowPrivate opt-out), and DeliverWireEvent (id + signature check) on
+  all three production wire seams.
+- **Performance tickets 07-11, all implemented and tested**:
+  moderateUntagged batched, tallyLabelsWith early exit (labels AND
+  votes), the follow graph and CoFlagStats pair memo hoisted per batch
+  across five passes, and the frontend card tier reading through a
+  coalescing page batch (PostLabelsStore) whose items carry the carrier
+  rows and the page-constant kill-switch.
+- **Ticket 12**: M1 (batched page ratings) and M4 (one-second TTL engine
+  cache in the post module) implemented; M2 (tag census grouped count)
+  and M3 (author-feed alias multiplier) deferred with design notes —
+  the census count must reproduce ListByTag's mute exclusion, and the
+  alias query must preserve ticket 01's per-author cursor contract.
+- **Ticket 13 (code quality), all four implemented**: dead shelf code
+  deleted, the shared AppResumeObserver extracted, the README
+  notification-ownership paragraph rewritten, the retired doc-comment
+  blocks deleted.
+
+Remaining open: moderation-ux ticket 04 (interactive evidence
+selection), perf-hardening tickets 04/08 (H1 snapshots, boot gate —
+now unblocked for scoping against the merged backfill.go).

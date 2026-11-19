@@ -17,7 +17,9 @@ import (
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/messaging"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 )
 
 func init() {
@@ -37,6 +39,13 @@ type DM struct {
 	seal messaging.Sealer
 	self string
 	now  func() time.Time
+	// emission meters unknown-trust senders per EmissionWindow (the
+	// sweep's security M1, ticket 02) and wotStore supplies the verdict
+	// the gate classifies against. Nil in a store-less test/degraded
+	// shape: the gate is then absent, matching every other module's
+	// nil-gate posture.
+	emission *network.EmissionLimiter
+	wotStore repository.WoTRepository
 }
 
 func (*DM) HyfaeModule() module.ModuleInfo {
@@ -57,6 +66,11 @@ func (m *DM) Provision(ctx module.Context) error {
 	m.dm = nil
 	if ctx.Store != nil {
 		m.dm = ctx.Store.DMs()
+		// The ingest gate's inputs (the sweep's security M1, ticket 02):
+		// the limiter and the WoT store the verdict reads. Nil-safe at
+		// the gate itself, so a degraded shape degrades to the old
+		// ungated behavior rather than refusing every DM.
+		m.wotStore = ctx.Store.WoT()
 	}
 	m.seal = ctx.Seal
 	m.self = ""
@@ -64,6 +78,7 @@ func (m *DM) Provision(ctx module.Context) error {
 		m.self = ctx.Identity.Pubkey()
 	}
 	m.now = ctx.Now
+	m.emission = network.NewEmissionLimiter(func() time.Time { return m.now() })
 	return nil
 }
 
@@ -186,6 +201,35 @@ func (m *DM) handleHistory(ctx context.Context, req HistoryRequest) (HistoryResp
 	return HistoryResponse{Messages: msgs}, nil
 }
 
+// gateIngest is the DM ingest gate (the sweep's security M1, ticket
+// 02). It classifies the sender against the WoT projection — the same
+// ClassifyTrust vocabulary every other gated module uses — and meters
+// unknown-trust senders against the social-signal budget, both
+// per-sender and node-wide (EmissionLimiter.AllowAggregate, the M4
+// ceiling). Nil inputs degrade to allow: a store-less test shape has
+// no gate inputs, matching every other module's nil-gate posture.
+// The rehydrate cost rides the same path the moderation module's gate
+// uses; a flood pays it only for messages the per-sender window would
+// accept, and the perf batch's request-scoped trust engine work covers
+// the global cost.
+func (m *DM) gateIngest(ctx module.Context, sender string) bool {
+	if m.emission == nil || m.wotStore == nil {
+		return true
+	}
+	engine, err := wot.Rehydrate(ctx, m.wotStore)
+	if err != nil {
+		// A failed trust read must not become a DM black hole: degrade
+		// to allow rather than refusing mail on an infra hiccup.
+		return true
+	}
+	score, _, known := engine.GetOpinion("", sender)
+	verdict := network.ClassifyTrust(score, known)
+	if !m.emission.Allow(sender, Kind, verdict, network.EmissionBudgetSocialSignal) {
+		return false
+	}
+	return m.emission.AllowAggregate(Kind, verdict, network.BudgetAggregateIngest)
+}
+
 func (m *DM) Subscriptions() []module.Subscription {
 	return []module.Subscription{
 		{
@@ -205,6 +249,17 @@ func (m *DM) Subscriptions() []module.Subscription {
 				// The inner rumor kind distinguishes DMs from any other
 				// Sealer traffic sharing this outer filter.
 				if rumor.Kind != Kind {
+					return nil
+				}
+				// The ingest gate (the sweep's security M1, ticket 02): a
+				// gift wrap addressed to our pubkey is a durable row plus
+				// a notification, and nothing before this point bounded
+				// how many a sender may add. Unknown-trust senders are
+				// metered per EmissionWindow; a muted sender is refused
+				// first by the store, below. A refusal is a silent drop,
+				// not an error: the wire would otherwise re-deliver on
+				// every delivery attempt.
+				if !m.gateIngest(ctx, rumor.PubKey) {
 					return nil
 				}
 				return handleIncoming(ctx, rumor)

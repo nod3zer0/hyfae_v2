@@ -369,7 +369,10 @@ func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork
 		webrtcSrc = &media.WebRTCSource{}
 		mediaMod.AddSource(webrtcSrc)
 	}
-	mediaMod.AddSource(media.HTTPSource{})
+	// The sim's stand-in origins bind loopback, so its HTTP tier fetches
+	// under the AllowPrivate opt-out (the sweep's security M3, ticket 04):
+	// production keeps the strict public-address posture.
+	mediaMod.AddSource(media.HTTPSource{AllowPrivate: true})
 	mediaInfo := mediaMod.HyfaeModule()
 	mediaInfo.New = func() module.Module { return mediaMod }
 	modules["media"] = mediaInfo

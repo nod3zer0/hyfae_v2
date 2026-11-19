@@ -445,7 +445,7 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
     // prompt row, the badge row. Watching (not reading) so the async
     // data arriving re-renders the card into its acted-upon shape.
     final AsyncValue<PostLabelsView> labels = ref.watch(
-      postLabelsProvider(widget.post.id),
+      postLabelsCardProvider(widget.post.id),
     );
     final AppliedLabelView? spamHidden = _spamHidden(labels);
     final bool nsfwBlurred = _nsfwBlurred(labels);
@@ -718,7 +718,7 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
               Consumer(
                 builder: (context, ref, _) {
                   final AsyncValue<PostLabelsView> labels = ref.watch(
-                    postLabelsProvider(widget.post.id),
+                    postLabelsCardProvider(widget.post.id),
                   );
                   return labels.maybeWhen(
                     data: (view) => Column(
@@ -1676,12 +1676,16 @@ class _FlagPromptRowState extends ConsumerState<_FlagPromptRow> {
     final String flagger = _labeler();
     if (flagger.isEmpty) return;
     final String key = '${widget.postId}|$flagger';
-    final PromptFlagCounted counted = ref.read(promptFlagCountedProvider.notifier);
+    final PromptFlagCounted counted = ref.read(
+      promptFlagCountedProvider.notifier,
+    );
     if (!counted.counted(key)) {
       counted.mark(key);
       ref.read(promptFlagBudgetProvider.notifier).count(flagger);
     }
-    final int surfaced = ref.read(promptFlagBudgetProvider.notifier).surfaced(flagger);
+    final int surfaced = ref
+        .read(promptFlagBudgetProvider.notifier)
+        .surfaced(flagger);
     if (surfaced > promptFlagBudgetPerFlagger) {
       setState(() {
         _overBudget = true;
@@ -1741,8 +1745,12 @@ class _FlagPromptRowState extends ConsumerState<_FlagPromptRow> {
   /// target — the trust adjustment accrues to that flagger). Empty
   /// when no carrier row is visible yet.
   String _labeler() {
+    // The card tier's store-backed read (the sweep's ticket 11): the
+    // batch item carries the carrier rows, so the prompt row resolves
+    // its vote target from the same read every other card surface
+    // uses — no second per-post fetch behind the prompt.
     final AsyncValue<PostLabelsView> labels = ref.read(
-      postLabelsProvider(widget.postId),
+      postLabelsCardProvider(widget.postId),
     );
     return labels.maybeWhen(
       data: (view) {
@@ -1785,8 +1793,11 @@ class _FlagPromptRowState extends ConsumerState<_FlagPromptRow> {
             ),
             child: Row(
               children: <Widget>[
-                Icon(Icons.flag_outlined,
-                    size: 16, color: HyfaeTokens.textSecondary),
+                Icon(
+                  Icons.flag_outlined,
+                  size: 16,
+                  color: HyfaeTokens.textSecondary,
+                ),
                 const SizedBox(width: HyfaeTokens.space2),
                 Expanded(
                   child: Text(
@@ -1799,8 +1810,11 @@ class _FlagPromptRowState extends ConsumerState<_FlagPromptRow> {
                     ),
                   ),
                 ),
-                Icon(Icons.chevron_right,
-                    size: 16, color: HyfaeTokens.textSecondary),
+                Icon(
+                  Icons.chevron_right,
+                  size: 16,
+                  color: HyfaeTokens.textSecondary,
+                ),
               ],
             ),
           ),
@@ -1829,7 +1843,10 @@ class _FlagPromptRowState extends ConsumerState<_FlagPromptRow> {
                         widget.label.flagCount,
                         widget.label.disagreeCount,
                       )
-                    : l10n.postFlagPrompt(widget.label.value, widget.label.flagCount),
+                    : l10n.postFlagPrompt(
+                        widget.label.value,
+                        widget.label.flagCount,
+                      ),
                 style: HyfaeText.caption.copyWith(
                   color: HyfaeTokens.textSecondary,
                 ),

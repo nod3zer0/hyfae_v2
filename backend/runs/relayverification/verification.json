@@ -1,5 +1,5 @@
 {
-  "generated": "2026-11-18T11:23:20+01:00",
+  "generated": "2026-11-19T20:40:13+01:00",
   "steps": [
     {
       "step": "coverage_before_any_follow",
@@ -30,8 +30,8 @@
       "detail": {
         "author": "lena",
         "authorHub": 0,
-        "lagMs": 59,
-        "post": "d3a905012261742a7ac76de07bc686bceb0e7ac9e8a7bb043472d1ab5c028263",
+        "lagMs": 61,
+        "post": "3afedbe9494df17637dad71550153fbba765227c866d96f16fdeaadfcc7235c5",
         "reader": "eva",
         "readerHub": 2
       }
@@ -73,18 +73,18 @@
       "detail": [
         {
           "index": 0,
-          "stored": 8,
-          "url": "ws://127.0.0.1:46091"
+          "stored": 10,
+          "url": "ws://127.0.0.1:37683"
         },
         {
           "index": 1,
           "stored": 3,
-          "url": "ws://127.0.0.1:45821"
+          "url": "ws://127.0.0.1:34083"
         },
         {
           "index": 2,
           "stored": 6,
-          "url": "ws://127.0.0.1:32849"
+          "url": "ws://127.0.0.1:40311"
         }
       ]
     }

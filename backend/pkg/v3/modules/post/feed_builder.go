@@ -254,9 +254,10 @@ func (p *Post) buildFeed(ctx context.Context, notes []network.Note, req FeedRank
 	// failed ratings read falls back to the recency order rather than
 	// failing the feed.
 	var (
-		summaries map[string]repository.RatingSummary
-		engine    *wot.WoTEngine
-		err       error
+		summaries   map[string]repository.RatingSummary
+		engine      *wot.WoTEngine
+		ratingsByID map[string][]repository.QualityRating
+		err         error
 	)
 	if p.ratings != nil {
 		ids := make([]string, len(notes))
@@ -266,6 +267,13 @@ func (p *Post) buildFeed(ctx context.Context, notes []network.Note, req FeedRank
 		summaries, err = p.ratings.SummaryForPosts(ctx, ids)
 		if err != nil {
 			return capFeed(notes, limit)
+		}
+		// The per-rater rows pre-load once for the window (the sweep's
+		// performance M1, ticket 12): the order's projection below used
+		// to fire one RatingsForPost per rated note. Fail-open like the
+		// summaries: a broken read keeps the crowd-only behavior.
+		if ratingsByID, err = p.ratings.RatingsForPosts(ctx, ids); err != nil {
+			ratingsByID = map[string][]repository.QualityRating{}
 		}
 	}
 	if p.wotStore != nil {
@@ -300,7 +308,7 @@ func (p *Post) buildFeed(ctx context.Context, notes []network.Note, req FeedRank
 		// Without an engine there is no viewer projection at all and
 		// the pre-ticket crowd behavior stands, named here.
 		if engine != nil && p.ratings != nil && b.rated {
-			if rows, err := p.ratings.RatingsForPost(ctx, n.ID); err == nil {
+			if rows := ratingsByID[n.ID]; rows != nil {
 				proj := projectQuality(rows, engine, tagSet, n.Author.Node.Pubkey)
 				// Zero qualified raters (the viewer's graph knows
 				// nobody who judged this post) keeps the crowd's whole

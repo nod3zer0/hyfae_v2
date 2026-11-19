@@ -1211,6 +1211,12 @@ type RatingRepository interface {
 	// ticket 15). The post author's pubkey rides each row so the
 	// fold can exclude self-ratings without a second lookup.
 	RatingsForPost(ctx context.Context, postID string) ([]QualityRating, error)
+	// RatingsForPosts is the page-batched half of RatingsForPost (the
+	// sweep's performance M1, ticket 12): one grouped read for every
+	// rated post on a page, keyed by post id. A post with no ratings
+	// maps to no entry, the same "no ratings yet" reading
+	// SummaryForPosts gives an absent summary.
+	RatingsForPosts(ctx context.Context, postIDs []string) (map[string][]QualityRating, error)
 	// ListByRater returns rater's own rating history, newest first
 	// (lvp-finishing ticket 03): the reputation tab's and WoT history
 	// screen's data source. person filters to one ratee; empty means all.

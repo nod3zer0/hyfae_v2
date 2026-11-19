@@ -511,7 +511,10 @@ func TestMedia_HTTPSourceFetchesFromURL(t *testing.T) {
 
 	net := &enginetest.FakeNetwork{}
 	alice := newUser(t, net, func(m *media.Media) {
-		m.AddSource(media.HTTPSource{})
+		// The httptest origin binds loopback, so this test fetches under
+		// the sim-tier opt-out; production posture stays strict and is
+		// pinned by TestFetchToTempRejectsNonPublicAddresses.
+		m.AddSource(media.HTTPSource{AllowPrivate: true})
 	})
 
 	var got media.GetResponse

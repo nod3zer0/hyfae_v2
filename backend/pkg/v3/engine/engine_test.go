@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -256,6 +257,71 @@ func TestEngine_SubscriptionFiresOnMatchingEventAndNotifies(t *testing.T) {
 	}
 	if notifs[0].For != "abc" {
 		t.Fatalf("notification.For = %q, want %q", notifs[0].For, "abc")
+	}
+}
+
+// TestEngine_OversizedEventDroppedAtTheSeam proves the ingest size cap
+// (the sweep's security H3, ticket 01): an event whose serialized form
+// exceeds maxIngestEventSize never reaches a module handler — emission
+// budgets count events, never bytes, so the byte bound has to stand at
+// the seam itself.
+func TestEngine_OversizedEventDroppedAtTheSeam(t *testing.T) {
+	m := &fullModule{}
+	e, err := engine.New(map[string]module.ModuleInfo{
+		"full": m.HyfaeModule(),
+	})
+	if err != nil {
+		t.Fatalf("engine.New: %v", err)
+	}
+	// 256 KiB — engine's maxIngestEventSize; the literal keeps this
+	// external test file honest about the bound the seam enforces.
+	const cap = 256 << 10
+	bulk := strings.Repeat("x", cap)
+	e.DeliverEvent(&nostr.Event{Kind: 1, PubKey: "abc", Content: bulk})
+	if got := atomic.LoadInt32(&m.events); got != 0 {
+		t.Fatalf("oversized event reached handlers %d time(s), want 0", got)
+	}
+	// Just under the cap passes: the bound is on serialized size, not a
+	// blanket refusal of large content.
+	e.DeliverEvent(&nostr.Event{Kind: 1, PubKey: "abc", Content: strings.Repeat("y", cap/2)})
+	if got := atomic.LoadInt32(&m.events); got != 1 {
+		t.Fatalf("under-cap event handler invocations = %d, want 1", got)
+	}
+}
+
+// TestEngine_DeliverWireEventRejectsUnverified proves the wire seam's
+// signature gate (the sweep's security M6, ticket 06): an event whose
+// id hash or signature does not check is refused before dispatch, so a
+// transport that forgot its own verification fails closed here.
+func TestEngine_DeliverWireEventRejectsUnverified(t *testing.T) {
+	m := &fullModule{}
+	e, err := engine.New(map[string]module.ModuleInfo{
+		"full": m.HyfaeModule(),
+	})
+	if err != nil {
+		t.Fatalf("engine.New: %v", err)
+	}
+	if e.DeliverWireEvent(&nostr.Event{Kind: 1, PubKey: "abc", Content: "hello"}) {
+		t.Fatalf("DeliverWireEvent accepted an unsigned event")
+	}
+	if got := atomic.LoadInt32(&m.events); got != 0 {
+		t.Fatalf("unverified event reached handlers %d time(s), want 0", got)
+	}
+	// A genuinely signed event passes.
+	priv := nostr.GeneratePrivateKey()
+	pub, err := nostr.GetPublicKey(priv)
+	if err != nil {
+		t.Fatalf("GetPublicKey: %v", err)
+	}
+	signed := nostr.Event{Kind: 1, PubKey: pub, Content: "hello", CreatedAt: nostr.Now()}
+	if err := signed.Sign(priv); err != nil {
+		t.Fatalf("Sign: %v", err)
+	}
+	if !e.DeliverWireEvent(&signed) {
+		t.Fatalf("DeliverWireEvent rejected a properly signed event")
+	}
+	if got := atomic.LoadInt32(&m.events); got != 1 {
+		t.Fatalf("signed event handler invocations = %d, want 1", got)
 	}
 }
 

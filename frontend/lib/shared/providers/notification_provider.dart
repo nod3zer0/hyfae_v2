@@ -1,10 +1,10 @@
 import 'dart:async';
 
-import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../engine/engine_helper.dart';
 import '../engine_provider.dart';
+import 'app_resume_observer.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../../src/core/contracts/backend_contracts.dart';
 
@@ -92,9 +92,10 @@ class NotificationCenterState {
 }
 
 final notificationCenterProvider =
-    NotifierProvider.autoDispose<NotificationCenterController, NotificationCenterState>(
-      NotificationCenterController.new,
-    );
+    NotifierProvider.autoDispose<
+      NotificationCenterController,
+      NotificationCenterState
+    >(NotificationCenterController.new);
 
 /// The notification center's data source (lvp-finishing ticket 01):
 /// refreshes on every notification EngineEvent — whatever module emitted
@@ -121,15 +122,7 @@ class NotificationCenterController extends Notifier<NotificationCenterState> {
   }
 
   void _observeAppResume() {
-    try {
-      final binding = WidgetsBinding.instance;
-      final observer = _ResumeObserver(onResumed: () => unawaited(_refresh()));
-      binding.addObserver(observer);
-      ref.onDispose(() => binding.removeObserver(observer));
-    } catch (_) {
-      // No WidgetsBinding available (a plain unit test) — the
-      // notification subscription still covers live updates.
-    }
+    observeAppResume(ref, () => unawaited(_refresh()));
   }
 
   Future<void> _refresh() async {
@@ -143,7 +136,10 @@ class NotificationCenterController extends Notifier<NotificationCenterState> {
       if (!ref.mounted || generation != _refreshGeneration) return;
       final raw = payload['items'] as List? ?? [];
       final items = raw
-          .map((n) => AppNotification.fromJson(Map<String, dynamic>.from(n as Map)))
+          .map(
+            (n) =>
+                AppNotification.fromJson(Map<String, dynamic>.from(n as Map)),
+          )
           .toList();
       final unread = (payload['unreadCount'] as num?)?.toInt() ?? 0;
       state = state.copyWith(
@@ -193,19 +189,3 @@ final notificationUnreadCountProvider = Provider.autoDispose<int>((ref) {
   // keep the badge live everywhere.
   return ref.watch(notificationCenterProvider.select((s) => s.unreadCount));
 });
-
-/// _ResumeObserver is defined per-module elsewhere in the app; this local
-/// copy keeps this file self-contained, matching DmConversationsController's
-/// shape. (See dm_provider.dart for the original.)
-class _ResumeObserver extends WidgetsBindingObserver {
-  final void Function() onResumed;
-
-  _ResumeObserver({required this.onResumed});
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      onResumed();
-    }
-  }
-}

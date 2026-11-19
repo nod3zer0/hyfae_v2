@@ -362,7 +362,8 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
         );
       }
       if (!personReport && _reportPost) {
-        ref.invalidate(postLabelsProvider(widget.postId!));
+        // The store drop re-batches the card tier (the sweep's ticket 11).
+        ref.read(postLabelsStoreProvider.notifier).drop(widget.postId!);
       }
       for (final hash in mediaHashes) {
         ref.invalidate(mediaFlagsProvider(hash));

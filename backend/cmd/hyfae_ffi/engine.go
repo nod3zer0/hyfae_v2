@@ -664,7 +664,7 @@ func InitEngine(configJSON string) error {
 	// handler fires. Async on purpose: boot never waits on the network,
 	// and a cold-boot browser tier or a night-long outage degrades to
 	// today's live-only learning.
-	go bootNetworkBackfill(netConn, e.DeliverEvent)
+	go bootNetworkBackfill(netConn, func(evt *nostr.Event) { e.DeliverWireEvent(evt) })
 
 	// The same pin set is what this node advertises (relays-as-trackers
 	// ticket 01): every peer's list is ingested into nodeRelays and ours
@@ -1487,7 +1487,10 @@ func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds [
 					if err := json.Unmarshal(n.Raw, &evt); err != nil {
 						continue // not a signed event this engine could ever dispatch
 					}
-					e.DeliverEvent(&evt)
+					// The wire seam (the sweep's security M6): anything
+					// arriving over a relay connection is untrusted bytes
+					// until the id and signature check passes.
+					e.DeliverWireEvent(&evt)
 					// This stream has now read as far as this event, so the
 					// next stand of THIS subscription asks from here instead of
 					// from a minute ago. Recorded after delivery, not after
@@ -2340,7 +2343,10 @@ func startBackfill(self social.Contact, store repository.Store, signer network.S
 		Store: netNotes,
 		Deliver: func(evt *nostr.Event) {
 			if eng != nil {
-				eng.DeliverEvent(evt)
+				// The wire seam (the sweep's security M6): backfill
+				// answers are wire bytes like any other — verified here,
+				// not assumed verified upstream.
+				eng.DeliverWireEvent(evt)
 			}
 		},
 	}

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../src/core/contracts/backend_endpoints.dart';
@@ -263,6 +265,14 @@ class PostLabelsView {
 /// FutureProvider (not a Notifier) because there is nothing to write
 /// here: the sheet's flag submission and the prompt's votes invalidate
 /// this provider, and the next read picks up the change.
+///
+/// This is the SHEET shape (the full response: trusted/untrusted with
+/// viewer votes, applied, prompt, kill-switch). The CARD tier reads
+/// through [postLabelsCardProvider] and the page batch
+/// ([PostLabelsStore]) instead — the sweep's performance H6, ticket 11:
+/// one visible page of cards used to fire one full tally per card
+/// here, on top of the feed's own batched pass, and autoDispose
+/// re-fired it on every scroll.
 final postLabelsProvider = FutureProvider.autoDispose
     .family<PostLabelsView, String>((ref, postId) async {
       final engine = ref.watch(engineProvider);
@@ -276,6 +286,135 @@ final postLabelsProvider = FutureProvider.autoDispose
         retries: 2,
       );
       return PostLabelsView.fromJson(payload);
+    });
+
+/// PostLabelsStore is the card tier's coalescing cache (the sweep's
+/// performance H6, ticket 11). Cards watching [postLabelsCardProvider]
+/// register their post id; ids pending in the same frame flush as ONE
+/// `moderation.postLabelsBatch` call, so a page of N cards costs one
+/// batch read instead of N full tallies. Entries persist while any
+/// card watches, and a sheet's post-vote refresh goes through
+/// [drop] + [refresh] so the next card rebuild re-batches.
+///
+/// A batch item carrying an err caches as [PostLabelsView.empty]: the
+/// card renders unfiltered, the same shape the per-post provider's
+/// failure lands in after its retries, without one bad post wedging
+/// the whole page's batch.
+class PostLabelsStore extends Notifier<Map<String, PostLabelsView>> {
+  final Set<String> _pending = <String>{};
+  Timer? _flush;
+
+  @override
+  Map<String, PostLabelsView> build() {
+    ref.onDispose(() {
+      _flush?.cancel();
+      _flush = null;
+      _pending.clear();
+    });
+    return <String, PostLabelsView>{};
+  }
+
+  /// Registers a post id whose card needs labels. The flush is deferred
+  /// one microtask-scale tick so every card built in the same frame
+  /// lands in the same batch.
+  void schedule(String postId) {
+    _pending.add(postId);
+    _flush ??= Timer(Duration.zero, _flushPending);
+  }
+
+  /// Drops one post's cached view and re-schedules it: the sheet-side
+  /// invalidation, the same call the old `ref.invalidate` performed.
+  void drop(String postId) {
+    final next = Map.of(state)..remove(postId);
+    state = next;
+    schedule(postId);
+  }
+
+  /// Writes one freshly-read view into the cache: the sheet-side
+  /// write-through. The sheets read the full per-post response for
+  /// their own UI (trusted/untrusted with viewer votes) and push the
+  /// result here so the card tier re-renders off the same verdict
+  /// without re-batching.
+  void put(String postId, PostLabelsView view) {
+    state = Map.of(state)..[postId] = view;
+  }
+
+  Future<void> _flushPending() async {
+    _flush = null;
+    if (_pending.isEmpty) return;
+    final ids = _pending.toList(growable: false);
+    _pending.clear();
+    try {
+      final engine = ref.read(engineProvider);
+      final payload = await EngineHelper.sendQuery(
+        engine: engine,
+        module: BackendEndpoints.moderationModule,
+        operation: BackendEndpoints.moderationPostLabelsBatch,
+        payload: <String, Object?>{'postIds': ids},
+        retries: 2,
+      );
+      final effectsEnabled = payload['effectsEnabled'] is bool
+          ? payload['effectsEnabled']! as bool
+          : true;
+      final merged = Map.of(state);
+      for (final item in (payload['posts'] as List? ?? const [])) {
+        final map = Map<String, Object?>.from(item as Map);
+        final id = map['postId'];
+        if (id is! String || id.isEmpty) continue;
+        final err = map['err'];
+        if (err is String && err.isNotEmpty) {
+          // One unreadable post renders unfiltered, the same end shape
+          // the per-post read's failure lands in — never a wedged page.
+          merged[id] = PostLabelsView.empty;
+          continue;
+        }
+        merged[id] = PostLabelsView.fromJson(map);
+      }
+      // The kill-switch is page-constant: stamp it on every cached view
+      // so the card's effect gates honor exactly what the batch read
+      // answered.
+      for (final id in merged.keys.toList()) {
+        final v = merged[id]!;
+        if (v.effectsEnabled == effectsEnabled) continue;
+        merged[id] = PostLabelsView(
+          trusted: v.trusted,
+          untrusted: v.untrusted,
+          applied: v.applied,
+          prompt: v.prompt,
+          effectsEnabled: effectsEnabled,
+        );
+      }
+      state = merged;
+    } catch (_) {
+      // A failed batch leaves ids uncached: the cards keep their
+      // loading shape and the next rebuild re-schedules. One failed
+      // page read is a dropped answer, not a state to persist.
+    } finally {
+      if (_pending.isNotEmpty) {
+        await _flushPending();
+      }
+    }
+  }
+}
+
+final postLabelsStoreProvider =
+    NotifierProvider.autoDispose<PostLabelsStore, Map<String, PostLabelsView>>(
+      PostLabelsStore.new,
+    );
+
+/// The card tier's labels read: the store's cached view for one post,
+/// with a miss scheduling the coalesced batch. The AsyncValue keeps the
+/// card's `maybeWhen` shape intact — loading while the batch is in
+/// flight, data once it lands.
+final postLabelsCardProvider = Provider.autoDispose
+    .family<AsyncValue<PostLabelsView>, String>((ref, postId) {
+      final map = ref.watch(postLabelsStoreProvider);
+      final cached = map[postId];
+      if (cached != null) {
+        return AsyncValue.data(cached);
+      }
+      ref.read(postLabelsStoreProvider.notifier).schedule(postId);
+      return const AsyncValue<PostLabelsView>.loading();
     });
 
 /// Ticket 11's per-flagger prompt budget: how many interactive prompt

@@ -528,21 +528,31 @@ type PostLabelsBatchRequest struct {
 }
 
 // PostLabelsBatchItem is one post's classification: the applied and
-// prompt tiers exactly as postLabels would report them. An unknown
-// post id is empty tiers, not an error (the postAuthor two-leg rule:
-// neither note nor wiki revision); Err is reserved for a store-level
-// read failure on that one post — one bad post never fails the batch.
+// prompt tiers exactly as postLabels would report them, plus the
+// carrier rows (the sweep's ticket 11: the card tier's prompt row
+// resolves the flagger it is voting on from the same read — without
+// the carriers a prompt-tier card would fire a second per-post read
+// the batch exists to prevent). An unknown post id is empty tiers, not
+// an error (the postAuthor two-leg rule: neither note nor wiki
+// revision); Err is reserved for a store-level read failure on that
+// one post — one bad post never fails the batch.
 type PostLabelsBatchItem struct {
-	PostID  string         `json:"postId"`
-	Applied []AppliedLabel `json:"applied"`
-	Prompt  []AppliedLabel `json:"prompt"`
-	Err     string         `json:"err,omitempty"`
+	PostID    string         `json:"postId"`
+	Trusted   []TrustedLabel `json:"trusted"`
+	Untrusted []TrustedLabel `json:"untrusted"`
+	Applied   []AppliedLabel `json:"applied"`
+	Prompt    []AppliedLabel `json:"prompt"`
+	Err       string         `json:"err,omitempty"`
 }
 
 // PostLabelsBatchResponse carries one item per requested post, in
-// request order.
+// request order, plus the kill-switch: it is page-constant, so it rides
+// the response once instead of per item (the frontend card tier reads
+// acting effects from this response and must honor the same switch the
+// per-post read honors).
 type PostLabelsBatchResponse struct {
-	Posts []PostLabelsBatchItem `json:"posts"`
+	Posts          []PostLabelsBatchItem `json:"posts"`
+	EffectsEnabled bool                  `json:"effectsEnabled"`
 }
 
 // FriendFlagsRequest asks which direct friends have been flagged by
@@ -884,7 +894,10 @@ func (m *Moderation) attachViewerVotes(ctx context.Context, labels []TrustedLabe
 // postLabels classification; the trusted/untrusted split is omitted
 // (a batch consumer wants verdicts, not carrier detail).
 func (m *Moderation) handlePostLabelsBatch(ctx context.Context, req PostLabelsBatchRequest) (PostLabelsBatchResponse, error) {
-	out := PostLabelsBatchResponse{Posts: make([]PostLabelsBatchItem, 0, len(req.PostIDs))}
+	out := PostLabelsBatchResponse{
+		Posts:          make([]PostLabelsBatchItem, 0, len(req.PostIDs)),
+		EffectsEnabled: m.effectsEnabled(ctx),
+	}
 	if len(req.PostIDs) == 0 {
 		return out, nil
 	}
@@ -893,19 +906,36 @@ func (m *Moderation) handlePostLabelsBatch(ctx context.Context, req PostLabelsBa
 		return PostLabelsBatchResponse{}, fmt.Errorf("moderation: rehydrate trust graph: %w", err)
 	}
 	excl := m.loadFlaggerExclusions(ctx)
+	// One follow graph and one pair memo per batch (the sweep's
+	// performance H4/H5, tickets 09/10): the same hoist FeedEffectsBatch
+	// uses — the frontend's per-page read pays each once, not per card.
+	graph := m.followGraph(ctx)
+	pairMemo := map[[2]string][2]int{}
 	for _, id := range req.PostIDs {
 		item := PostLabelsBatchItem{PostID: id, Applied: []AppliedLabel{}, Prompt: []AppliedLabel{}}
-		tallies, _, _, err := m.tallyLabelsWith(ctx, excl, engine, id)
+		tallies, trusted, untrusted, err := m.tallyLabelsWith(ctx, excl, engine, graph, pairMemo, id)
 		if err != nil {
 			item.Err = err.Error()
 		} else {
-			suppressed := m.labelSuppressionsFor(ctx, id)
-			for key, row := range tallies {
-				row.applied.Suppressed = suppressed[key]
-				if appliesTally(row) {
-					item.Applied = append(item.Applied, row.applied)
-				} else if row.applied.Tally >= labelPromptP {
-					item.Prompt = append(item.Prompt, row.applied)
+			// The carrier rows ride the item (the sweep's ticket 11):
+			// the prompt row resolves its vote target from the same
+			// read, with the viewer's votes attached exactly as the
+			// per-post read attaches them.
+			if err := m.attachViewerVotes(ctx, trusted); err != nil {
+				item.Err = err.Error()
+			} else if err := m.attachViewerVotes(ctx, untrusted); err != nil {
+				item.Err = err.Error()
+			} else {
+				item.Trusted = trusted
+				item.Untrusted = untrusted
+				suppressed := m.labelSuppressionsFor(ctx, id)
+				for key, row := range tallies {
+					row.applied.Suppressed = suppressed[key]
+					if appliesTally(row) {
+						item.Applied = append(item.Applied, row.applied)
+					} else if row.applied.Tally >= labelPromptP {
+						item.Prompt = append(item.Prompt, row.applied)
+					}
 				}
 			}
 		}
@@ -914,10 +944,6 @@ func (m *Moderation) handlePostLabelsBatch(ctx context.Context, req PostLabelsBa
 	return out, nil
 }
 
-// tallyRow accumulates one (namespace, value) pair's weighted vote: the
-// tally total, the flag count, the author's self-label marker, and
-// whether any carrier cleared flagThreshold on raw trust (the outright
-// apply of the preserved pre-ticket-02 rule).
 // tallyRow is one (namespace, value) tally: the fused label opinion's
 // evidence counts the label loop accumulates, projected into the
 // wire's Tally (P) when the read returns (ticket 05 — Tally was the
@@ -943,17 +969,6 @@ type tallyRow struct {
 // appliesTally is the apply rule — the one decision point every reader
 // shares, so the wire and the feed can never disagree about what
 // "applied" means: the fused label opinion reads "confidently carries
-// the value" — P at or above labelApplyP. The old anyTrustedCarrier
-// shortcut (one trusted flagger applying against a thin tally) fell
-// out of the fusion: a trusted flagger's discounted flag is real
-// evidence toward the very opinion everyone else's flag fuses into, no
-// separate rule needed — the ticket-03 trusted-dissenter argument in
-// moderation's setting. A poster's own-content claim applies without
-// trust — the content-warning use is the author marking their own
-// work, not a moderation judgment.
-// appliesTally is the apply rule — the one decision point every reader
-// shares, so the wire and the feed can never disagree about what
-// "applied" means: the fused label opinion reads "confidently carries
 // the value" — P at or above labelApplyP — AND at least one scored
 // believer backs the row (ticket 11's believer gate: benefit-of-the-doubt
 // mass alone, however large a follow-graph ring makes it, never applies
@@ -973,7 +988,7 @@ func (m *Moderation) tallyLabels(ctx context.Context, postID string) (map[[2]str
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("moderation: rehydrate trust graph: %w", err)
 	}
-	return m.tallyLabelsWith(ctx, m.loadFlaggerExclusions(ctx), engine, postID)
+	return m.tallyLabelsWith(ctx, m.loadFlaggerExclusions(ctx), engine, m.followGraph(ctx), nil, postID)
 }
 
 // tallyLabelsWith is tallyLabels over a caller-rehydrated engine — the
@@ -982,16 +997,42 @@ func (m *Moderation) tallyLabels(ctx context.Context, postID string) (map[[2]str
 // timed out measuring verdicts that existed on disk all along). The
 // exclusion set rides the same seam: loaded once per batch by the
 // caller, never re-queried per post (moderation-ux ticket 05).
-func (m *Moderation) tallyLabelsWith(ctx context.Context, excl flaggerExclusions, engine *wot.WoTEngine, postID string) (map[[2]string]*tallyRow, []TrustedLabel, []TrustedLabel, error) {
+//
+// The follow graph and the CoFlagStats pair memo ride it too (the
+// sweep's performance H4/H5, tickets 09/10): the graph is viewer-static
+// for the whole page — rebuilding it per post cost 1 + follows queries
+// per tally — and the pair memo keyed on flagger pairs is per-batch, so
+// a co-flagging ring's stats are read once per page instead of once per
+// post per row. A caller that wants per-call isolation passes a nil
+// memo (one is allocated here) and builds its own graph.
+func (m *Moderation) tallyLabelsWith(ctx context.Context, excl flaggerExclusions, engine *wot.WoTEngine, graph map[string]int, pairMemo map[[2]string][2]int, postID string) (map[[2]string]*tallyRow, []TrustedLabel, []TrustedLabel, error) {
 	rows, err := m.notes.ListLabels(ctx, postID)
 	if err != nil {
 		return nil, nil, nil, err
+	}
+	// The vote fetch rides up with the label fetch (the sweep's
+	// performance H3, ticket 08): rows can be born from votes alone — a
+	// pure-dispute post — so the early exit needs BOTH empty, not just
+	// the labels. The overwhelming majority of posts carry neither, and
+	// the reads this saves (postAuthor, followGraph, postTags, plus the
+	// tally walk itself) are the per-post floor every tally consumer
+	// otherwise pays.
+	votes, err := m.notes.ListFlagVotesForPost(ctx, postID)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if len(rows) == 0 && len(votes) == 0 {
+		return map[[2]string]*tallyRow{}, []TrustedLabel{}, []TrustedLabel{}, nil
 	}
 	author, err := m.postAuthor(ctx, postID)
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	graph := m.followGraph(ctx)
+	if pairMemo == nil {
+		// Per-call isolation: a fresh memo behaves exactly as the old
+		// per-read one did (the sweep's performance H5, ticket 10).
+		pairMemo = map[[2]string][2]int{}
+	}
 	// The moderated post's topical domains, resolved once per read:
 	// the domain legs price the flagger's judgment in all of them
 	// (ticket 10).
@@ -1054,7 +1095,6 @@ func (m *Moderation) tallyLabelsWith(ctx context.Context, excl flaggerExclusions
 	// only: self/author claims and BoD pseudo-evidence skip the discount
 	// — self IS the viewer's own reading and BoD is the graph's
 	// cold-start floor, capped separately (ticket 11).
-	pairMemo := map[[2]string][2]int{}
 	pairIndependence := func(a, b string) float64 {
 		if a > b {
 			a, b = b, a
@@ -1136,10 +1176,8 @@ func (m *Moderation) tallyLabelsWith(ctx context.Context, excl flaggerExclusions
 	// voter legitimately holds rows under several flaggers). A row can
 	// now exist on votes alone — a pure-dispute row reads P below the
 	// prior and never acts; FlagCount still counts labels only.
-	votes, err := m.notes.ListFlagVotesForPost(ctx, postID)
-	if err != nil {
-		return nil, nil, nil, err
-	}
+	// (the fetch itself rides up with the label fetch at the function
+	// head — ticket 08.)
 	type voteKey struct{ ns, value, voter string }
 	latest := map[voteKey]repository.FlagVote{}
 	for _, v := range votes {
@@ -2151,11 +2189,16 @@ func (m *Moderation) FeedEffectsBatch(ctx context.Context, postIDs []string) (ma
 	excl := m.loadFlaggerExclusions(ctx)
 	prefs := m.effectPrefs(ctx)
 	unblurred := m.cwUnblurred(ctx)
+	// One follow graph and one pair memo per batch (the sweep's
+	// performance H4/H5, tickets 09/10): the graph is viewer-static and
+	// the co-flag pair stats repeat across posts a ring flagged together.
+	graph := m.followGraph(ctx)
+	pairMemo := map[[2]string][2]int{}
 	for _, postID := range postIDs {
 		if _, done := hidden[postID]; done {
 			continue
 		}
-		tallies, _, _, err := m.tallyLabelsWith(ctx, excl, engine, postID)
+		tallies, _, _, err := m.tallyLabelsWith(ctx, excl, engine, graph, pairMemo, postID)
 		if err != nil {
 			hidden[postID] = false
 			continue
@@ -2292,10 +2335,16 @@ func (m *Moderation) Subscriptions() []module.Subscription {
 						return nil // over budget: an open-vocabulary label value must not let one pubkey concentrate unbounded rows on one post
 					}
 				}
-				// One parse routes an x target to media_labels, p to
+				// The One parse routes an x target to media_labels, p to
 				// person_labels, or e to post_labels. Parse's last-target-wins
 				// rule guarantees exactly one route for a multi-target event.
 				parsed := labels.Parse(*evt)
+				// The label field cap (the sweep's security H3, ticket 01):
+				// the l value and the content land verbatim in durable
+				// rows; one byte check covers all three label routes.
+				if !labels.WithinBudget(parsed.Value, parsed.Reason) {
+					return nil // over the label byte cap: bulk, not prose
+				}
 				if media, ok := ingestedMediaLabel(parsed); ok {
 					// The resurrect guard (ticket 13): a re-delivered
 					// original whose event was retracted is dropped;

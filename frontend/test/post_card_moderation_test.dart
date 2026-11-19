@@ -24,8 +24,10 @@ Post _post() {
   );
 }
 
-/// Boots the card over a mock engine answering moderation.postLabels
-/// with the given tiers, and returns the pumped tester.
+/// Boots the card over a mock engine answering the card tier's
+/// moderation.postLabelsBatch (the sweep's ticket 11: the card reads
+/// through the page batch) and the sheets' moderation.postLabels with
+/// the given tiers, and returns the pumped tester.
 Future<MockHyfaeEngine> _pumpCard(
   WidgetTester tester, {
   Map<String, Object?> postLabels = const <String, Object?>{},
@@ -35,7 +37,19 @@ Future<MockHyfaeEngine> _pumpCard(
     Scaffold(
       body: ListView(children: <Widget>[TwitterPostCard(post: _post())]),
     ),
-    responses: {'moderation.postLabels': postLabels},
+    responses: {
+      'moderation.postLabels': postLabels,
+      'moderation.postLabelsBatch': <String, Object?>{
+        'posts': <Object>[
+          <String, Object?>{
+            'postId': _post().id,
+            'applied': postLabels['applied'] ?? const <Object>[],
+            'prompt': postLabels['prompt'] ?? const <Object>[],
+          },
+        ],
+        'effectsEnabled': postLabels['effectsEnabled'] ?? true,
+      },
+    },
   );
   // Let the labels provider resolve and the card re-render into its
   // acted-upon shape.
@@ -204,6 +218,40 @@ void main() {
                 'tally': 0.05,
                 'flagCount': 1,
                 'selfLabel': false,
+              },
+            ],
+            'effectsEnabled': true,
+          },
+          // The card tier's page batch (the sweep's ticket 11): the same
+          // prompt tier item-shaped, with the carrier row the prompt's
+          // vote target resolves from.
+          'moderation.postLabelsBatch': <String, Object?>{
+            'posts': <Object>[
+              <String, Object?>{
+                'postId': 'post1',
+                'trusted': <Object>[
+                  <String, Object?>{
+                    'PostID': 'post1',
+                    'LabelerPubkey': 'flaggerpk',
+                    'Namespace': 'ugc',
+                    'Value': 'spam',
+                    'Reason': '',
+                    'CreatedAt': 1,
+                    'flaggerTrust': 0.05,
+                    'weight': 0.05,
+                  },
+                ],
+                'untrusted': const <Object>[],
+                'applied': const <Object>[],
+                'prompt': <Object>[
+                  <String, Object?>{
+                    'namespace': 'ugc',
+                    'value': 'spam',
+                    'tally': 0.05,
+                    'flagCount': 1,
+                    'selfLabel': false,
+                  },
+                ],
               },
             ],
             'effectsEnabled': true,

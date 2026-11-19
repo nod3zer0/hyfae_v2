@@ -48,8 +48,11 @@ func TestSubscriber_RecordsTagActivityAndIngestsCongestion(t *testing.T) {
 
 	// A normal note carrying a tag.
 	conn.subCh <- Note{ID: "n1", Tags: []string{"go"}}
-	// A congestion event from a (trusted, no oracle) peer.
-	conn.subCh <- CongestionNotice{CrowdedRelay: "rX", SuggestedRelay: "rY"}.ToNote(contact("peer"))
+	// A congestion event from (trusted, no oracle) peer. The expiry is
+	// mandatory at the ingest seam (the sweep's security fix, ticket 01
+	// of the quick-fix batch): a zero ExpiresAt would read as a permanent
+	// demotion, and ParseCongestion refuses that shape.
+	conn.subCh <- CongestionNotice{CrowdedRelay: "rX", SuggestedRelay: "rY", ExpiresAt: time.Now().Add(time.Hour)}.ToNote(contact("peer"))
 
 	assert.Eventually(t, func() bool {
 		tagged := endpointIDsFromRelays(view.RelaysByTagActivity("go", 5))

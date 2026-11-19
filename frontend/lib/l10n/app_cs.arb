@@ -226,9 +226,6 @@
   "relatedLookupFailed": "vyhledání souvisejících se nezdařilo: {error}",
   "relatedRailHeader": "lidé, které sleduješ, o tom už psali:",
   "wotScoreUnrated": "neohodnoceno",
-  "shelfLoadFailed": "police se nepodařila načíst: {error}",
-  "shelfEmpty": "— na této polici zatím nic není —",
-  "shelfEmptyTagged": "— zatím nic se štítkem #{tag} —",
   "mentionedByCount": "zmíněno v {count, plural, one{{count} příspěvku} few{{count} příspěvcích} many{{count} příspěvku} other{{count} příspěvcích}}",
   "attachedContextTitle": "Připojený kontext:",
   "backfillQuerying": "Dotazuji síť...",
@@ -1618,7 +1615,7 @@
   "diagnosticsNetworkCopied": "Stav sítě je zkopírovaný do schránky.",
   "diagnosticsNetworkReading": "Čtení",
   "diagnosticsNetworkNoRelays": "Zatím nejsou známé žádné relaye.",
-  "diagnosticsNetworkPending": "Čeká: {wanted, plural, =1{1 hledání} few{{wanted} hledání} many{{wanted} hledání} other{{wanted} hledání}}, {fetching, plural, =1{1 stahování} few{{fetching} stahování} many{{fetching} stahování} other{{fetching} stahování}} běží.",
+  "diagnosticsNetworkPending": "Pending: {wanted, plural, =1{1 wanted event} other{{wanted} wanted events}}, {fetching, plural, =1{1 fetch} other{{fetching} fetches}} in flight.",
   "diagnosticsNetworkServing": "Servírování",
   "diagnosticsNetworkCounts": "{received, plural, =0{Žádné požadavky} =1{1 požadavek dorazil} few{{received} požadavky dorazily} many{{received} požadavků dorazilo} other{{received} požadavků dorazilo}}, {answered, plural, =0{nic zodpovězeno} =1{1 zodpovězen} few{{answered} zodpovězeny} many{{answered} zodpovězeno} other{{answered} zodpovězeno}}, {served, plural, =0{nic servírováno} =1{1 obsah servírován} few{{served} obsahy servírovány} many{{served} obsahů servírováno} other{{served} obsahů servírováno}}.",
   "diagnosticsNetworkDeclinedHeader": "Zamítnuto:",
@@ -1641,20 +1638,38 @@
   "diagnosticsNetworkParticipationSelf": "Vy: {served} servírováno, {taken} přijato ({ratio}), {classification}",
   "@diagnosticsNetworkParticipationSelf": {
     "placeholders": {
-      "served": {"type": "int"},
-      "taken": {"type": "int"},
-      "ratio": {"type": "String"},
-      "classification": {"type": "String"}
+      "served": {
+        "type": "int"
+      },
+      "taken": {
+        "type": "int"
+      },
+      "ratio": {
+        "type": "String"
+      },
+      "classification": {
+        "type": "String"
+      }
     }
   },
   "diagnosticsNetworkParticipationPeer": "{pubkey}: {served} servírováno, {taken} přijato ({ratio}), {classification}",
   "@diagnosticsNetworkParticipationPeer": {
     "placeholders": {
-      "pubkey": {"type": "String"},
-      "served": {"type": "int"},
-      "taken": {"type": "int"},
-      "ratio": {"type": "String"},
-      "classification": {"type": "String"}
+      "pubkey": {
+        "type": "String"
+      },
+      "served": {
+        "type": "int"
+      },
+      "taken": {
+        "type": "int"
+      },
+      "ratio": {
+        "type": "String"
+      },
+      "classification": {
+        "type": "String"
+      }
     }
   },
   "diagnosticsNetworkParticipationEmpty": "Zatím nebyly pozorovány žádné výměny.",
@@ -1831,5 +1846,16 @@
   "settingsEffectPrefsBlur": "Rozmazat",
   "settingsEffectPrefsNone": "Nic",
   "settingsEffectPrefsDefault": "Výchozí",
-  "personFlagInboxVoteSplit": "{agreed, plural, one{{agreed} souhlasil} few{{agreed} souhlasili} many{{agreed} souhlasilo} other{{agreed} souhlasilo}} · {disagreed, plural, one{{disagreed} nesouhlasil} few{{disagreed} nesouhlasili} many{{disagreed} nesouhlasilo} other{{disagreed} nesouhlasilo}}"
+  "personFlagInboxVoteSplit": "{agreed, plural, one{{agreed} souhlasil} few{{agreed} souhlasili} many{{agreed} souhlasilo} other{{agreed} souhlasilo}} · {disagreed, plural, one{{disagreed} nesouhlasil} few{{disagreed} nesouhlasili} many{{disagreed} nesouhlasilo} other{{disagreed} nesouhlasilo}}",
+  "@diagnosticsNetworkPending": {
+    "description": "The two pending counters under the relay rows: wanted events waiting for a reply, fetches running now. Both counts show on one line because the reader's question is 'is anything stuck', and the two are one answer.",
+    "placeholders": {
+      "wanted": {
+        "type": "int"
+      },
+      "fetching": {
+        "type": "int"
+      }
+    }
+  }
 }

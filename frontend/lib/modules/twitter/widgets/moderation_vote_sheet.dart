@@ -69,8 +69,13 @@ class _ModerationVoteSheetState extends ConsumerState<ModerationVoteSheet> {
       return;
     }
     try {
+      // The sheet re-reads the full per-post response and writes the
+      // result through to the card tier's store (the sweep's ticket
+      // 11): the card re-renders off the same fresh verdict without
+      // re-batching.
       ref.invalidate(postLabelsProvider(widget.postId));
-      await ref.read(postLabelsProvider(widget.postId).future);
+      final fresh = await ref.read(postLabelsProvider(widget.postId).future);
+      ref.read(postLabelsStoreProvider.notifier).put(widget.postId, fresh);
     } catch (_) {
       // AsyncError rendered below owns the retry path.
     }
@@ -106,8 +111,13 @@ class _ModerationVoteSheetState extends ConsumerState<ModerationVoteSheet> {
     // A refresh failure stays an ordinary provider error with Retry; the vote
     // itself already succeeded and must not be reported as rejected.
     try {
+      // The sheet re-reads the full per-post response and writes the
+      // result through to the card tier's store (the sweep's ticket
+      // 11): the card re-renders off the same fresh verdict without
+      // re-batching.
       ref.invalidate(postLabelsProvider(widget.postId));
-      await ref.read(postLabelsProvider(widget.postId).future);
+      final fresh = await ref.read(postLabelsProvider(widget.postId).future);
+      ref.read(postLabelsStoreProvider.notifier).put(widget.postId, fresh);
     } catch (_) {
       // AsyncError rendered below owns the retry path.
     }
@@ -143,8 +153,12 @@ class _ModerationVoteSheetState extends ConsumerState<ModerationVoteSheet> {
               Align(
                 alignment: Alignment.centerLeft,
                 child: TextButton(
-                  onPressed: () =>
-                      ref.invalidate(postLabelsProvider(widget.postId)),
+                  onPressed: () {
+                    ref.invalidate(postLabelsProvider(widget.postId));
+                    ref
+                        .read(postLabelsStoreProvider.notifier)
+                        .drop(widget.postId);
+                  },
                   child: Text(l10n.commonRetry),
                 ),
               ),
