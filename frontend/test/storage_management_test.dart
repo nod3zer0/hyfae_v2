@@ -454,6 +454,11 @@ void main() {
     'explicit transient post stays visible and does not refetch on redraw',
     (tester) async {
       final requests = <EngineRequest>[];
+      // The thread screen is scrollable; give the test enough height that the
+      // fetch affordance and fetched post are both visible without scrolling.
+      tester.view.physicalSize = const Size(800, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
       await pumpLocalizedApp(
         tester,
         const TwitterPostScreen(postId: 'transient-post'),
@@ -518,7 +523,11 @@ void main() {
         hasLength(1),
       );
       expect(
-        requests.where((r) => r.operation == BackendEndpoints.twitterPostGet),
+        requests.where(
+          (r) =>
+              r.module == BackendEndpoints.postModule &&
+              r.operation == BackendEndpoints.twitterPostGet,
+        ),
         hasLength(1),
       );
     },

@@ -53,6 +53,7 @@ type SQLStore struct {
 	postReads      *sqlPostReadRepo
 	settings       *sqlSettingsRepo
 	contribs       *sqlContributionRepo
+	participation  *sqlParticipationRepo
 	requestHistory *sqlRequestHistoryRepo
 	p2p            *sqlP2PRepo
 	tagActivity    *sqlTagActivityRepo
@@ -421,6 +422,7 @@ func newStore(pool *sql.DB, q *db.Queries) *SQLStore {
 	s.postReads = &sqlPostReadRepo{pool: pool, q: q}
 	s.settings = &sqlSettingsRepo{q: q}
 	s.contribs = &sqlContributionRepo{q: q}
+	s.participation = &sqlParticipationRepo{q: q}
 	s.requestHistory = &sqlRequestHistoryRepo{q: q}
 	s.p2p = &sqlP2PRepo{q: q}
 	s.tagActivity = &sqlTagActivityRepo{q: q}
@@ -455,6 +457,7 @@ func newTxStore(pool *sql.DB, q *db.Queries, aliasDB aliasQueryDB) *SQLStore {
 	s.postReads = &sqlPostReadRepo{pool: nil, q: q}
 	s.settings = &sqlSettingsRepo{q: q}
 	s.contribs = &sqlContributionRepo{q: q}
+	s.participation = &sqlParticipationRepo{q: q}
 	s.requestHistory = &sqlRequestHistoryRepo{q: q}
 	s.p2p = &sqlP2PRepo{q: q}
 	return s
@@ -499,6 +502,12 @@ func (s *SQLStore) PostReads() repository.PostReadRepository           { return 
 
 // Contributions returns the contribution ledger (wayfinder ticket 05).
 func (s *SQLStore) Contributions() repository.ContributionRepository { return s.contribs }
+
+// Participation returns the participation ledger (relays-as-trackers
+// ticket 05): per-day aggregate buckets, the ratios' durable half.
+func (s *SQLStore) Participation() repository.ParticipationRepository { return s.participation }
+
+var _ repository.ParticipationStore = (*SQLStore)(nil)
 
 // RequestHistory returns the optional completed standing-request ledger.
 // Keeping it outside Store lets module fakes remain small; startBackfill

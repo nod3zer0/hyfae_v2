@@ -99,6 +99,16 @@ var (
 	netFul      *network.Fulfiller
 	netHealer   *network.Healer
 	convergence *network.Convergence
+	// netFailover is this init cycle's failover service
+	// (relays-as-trackers ticket 03): the dial-result watcher, the
+	// candidate prober and the set_profile op's target. Nil before the
+	// relay-robustness start runs and after shutdown.
+	netFailover *network.Failover
+	// netServeQueue is this init cycle's fair serving queue
+	// (relays-as-trackers ticket 06): the set_serve_capacity op's target.
+	// Nil when the serving gate is off — the queue only exists wrapped
+	// around a gate.
+	netServeQueue *network.ServeQueue
 	// netState is this init cycle's coordination recorder and snapshot
 	// source (relays-as-trackers ticket 08): the fulfiller, the backfill and
 	// the rendezvous module report into it, and net.state reads it. Nil
@@ -163,6 +173,19 @@ func (relayHost) Queue() *network.DeliveryQueue    { return netQueue }
 // (RequestProfile/RequestReplies) without adding a method to relay.Host
 // itself, which every test fake would then need to grow for free.
 func (relayHost) Backfill() *network.Backfill { return netBackfill }
+
+// Failover satisfies the relay module's own failoverHost widening
+// (relays-as-trackers ticket 03): the set_profile op's write target, the
+// same opt-in pattern Backfill above uses — a host without the service
+// keeps relay.Host at four methods, and the op answers its documented
+// error.
+func (relayHost) Failover() *network.Failover { return netFailover }
+
+// ServeQueue satisfies the same widening's second handle
+// (relays-as-trackers ticket 06): the set_serve_capacity op's write
+// target, the fair serving queue whose capacity the user's budget sets
+// live.
+func (relayHost) ServeQueue() *network.ServeQueue { return netServeQueue }
 
 var _ interface {
 	View() *network.NetworkView
@@ -783,6 +806,17 @@ func InitEngine(configJSON string) error {
 		// the NEXT follow flip or boot refreshes; recorded in the ticket
 		// as the accepted scope.
 		go fireProfileFetch(e, "Profile fetch after follow change failed: %v\n")
+		// The edition's audience changed (the outbox-migration finding,
+		// relays-as-trackers ticket 09's showcase): a new follow is a new
+		// ear whose own hub the next edition should reach. The follower's
+		// edition publish plan gains the followed authors' outboxes, and
+		// without a republish the author never learns where the new
+		// follower listens — the follower-coverage leg of every later
+		// publish plan stays blind. The audience variant forces the
+		// edition past the body dedupe (the list did not change, the
+		// audience did); the debounce bounds the cost at one scheduled
+		// edition per flip.
+		rendezvousMod.RelayListAudienceChanged()
 	})
 
 	// Retention (implicit-endorsement ticket 04): one opportunistic
@@ -2174,8 +2208,22 @@ func newNetworkPublisher(self string, store repository.Store) network.EnginePubl
 	}
 
 	convergence = network.NewConvergence(conn, view, self, follows)
+	// The failover service (relays-as-trackers ticket 03) is wired here,
+	// before any module Provision dials a pin: SetDialWatcher is
+	// composition-time, and a dial that happened before the watcher was
+	// installed is a failure the trigger never counted. The wiring is the
+	// canary's shape — the watcher feeds the window, the window's
+	// transition into degraded kicks convergence, and convergence reads
+	// the service's profile budget and fallback ladder.
+	netFailover = network.NewFailover(conn, view, self)
+	view.SetDialWatcher(netFailover)
+	netFailover.SetKick(convergence.Kick)
+	convergence.SetFailover(netFailover)
 	if err := convergence.Start(); err != nil {
-		log.Printf("Failed to start relay convergence: %v\n", err)
+		log.Printf("Failed start relay convergence: %v\n", err)
+	}
+	if err := netFailover.Start(); err != nil {
+		log.Printf("Failed start relay failover: %v\n", err)
 	}
 
 	return network.EnginePublisher{Conn: conn}
@@ -2302,12 +2350,65 @@ func startBackfill(self social.Contact, store repository.Store, signer network.S
 			log.Printf("Contribution ledger write: %v\n", err)
 		}
 	}
+	// recordParticipation is the participation ledger's writer
+	// (relays-as-trackers ticket 05): the verified event lands in its UTC
+	// day bucket — upsert-add, retention and peer cap inside the write.
+	// A store without the ledger (a test fake) records nothing: the
+	// optional capability assertion keeps the fakes narrow.
+	recordParticipation := func(rec network.ParticipationRecord) {
+		if rec.At.IsZero() {
+			rec.At = time.Now()
+		}
+		participation, ok := store.(repository.ParticipationStore)
+		if !ok {
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := participation.Participation().Record(ctx, repository.ParticipationEntry{
+			Peer:      rec.Peer,
+			Direction: string(rec.Direction),
+			Plane:     string(rec.Plane),
+			Day:       repository.ParticipationDay(rec.At),
+			Items:     int64(rec.Items),
+			Bytes:     rec.Bytes,
+			Requests:  int64(rec.Requests),
+			Answered:  int64(rec.Answered),
+			Declined:  int64(rec.Declined),
+		}); err != nil {
+			log.Printf("Participation ledger write: %v\n", err)
+		}
+	}
 	// Measured usefulness (relays-as-trackers ticket 03): the relay credit that
 	// breaks ties in coverage selection, and the peer credit ticket 04's direct
 	// fetcher will rank candidates by. The peer leg hangs off the requester hook
 	// alone — the responder side below files our own serving under our own
 	// pubkey, which says nothing about a peer we might ask.
-	peerRank := wireUsefulness(netView, b, netState, store.Contributions(), netFollows, self.Node.Pubkey)
+	peerRank, relayRank := wireUsefulness(netView, b, netState, store.Contributions(), netFollows, self.Node.Pubkey)
+	if netFailover != nil {
+		// The failover service's 5% route-rank term reads the same relay
+		// credit the coverage tie-break reads (relays-as-trackers ticket
+		// 03): one measurement, not a second opinion. The ranker's own
+		// saturation cap is the normalizer's 1.0.
+		netFailover.SetParticipation(func(relayID string) float64 {
+			s := relayRank.Score(relayID)
+			if s >= network.UsefulnessCredit {
+				return 1
+			}
+			return s / network.UsefulnessCredit
+		})
+		// A convergence pass that gains a relay — a failover fallback
+		// that just made the node reachable again — also sweeps for the
+		// content missed while the old plan was down (relays-as-trackers
+		// ticket 03's re-stand rule): the same growth signal the pump
+		// replans on tells the backfill to fill the gap the outage
+		// opened.
+		convergence.OnConverged(func() {
+			if netBackfill != nil {
+				netBackfill.Kick()
+			}
+		})
+	}
 	b.SetServedRecorder(func(peer string, ids []string) {
 		recordContribution(peer, ids, repository.ContributionKindEvent, "")
 		peerRank.RecordServed(network.PeerID(peer), ids)
@@ -2393,14 +2494,9 @@ func startBackfill(self social.Contact, store repository.Store, signer network.S
 		}
 		return ids
 	})
-	// The referral directory (relays-as-trackers ticket 02): the stored
-	// kind-10002 table answers "where does this author publish" for a want this
-	// node holds nothing for. The adapter is in wire_coordination.go with the
-	// rest of the seam.
-	wireRelayReferrer(ful, store)
 	// The serving gate (relays-as-trackers ticket 05): who this node answers at
-	// all, and how much of each. Same reason the referral directory's adapter
-	// lives over there — the inputs are the follow graph, the contribution
+	// all, and how much of each. The adapter is in wire_coordination.go with the
+	// rest of the seam — the inputs are the follow graph, the contribution
 	// ledger and the trust store, and none of them belong to pkg/v3/network.
 	// "trustGating": {"enabled": false} installs nothing and leaves the node
 	// serving every peer that asks, as it did before the ticket.
@@ -2413,18 +2509,37 @@ func startBackfill(self social.Contact, store repository.Store, signer network.S
 	ful.SetServeRecorder(func(requester string, ids []string) {
 		recordContribution(self.Node.Pubkey, ids, repository.ContributionKindEvent, requester)
 	})
+	// The participation sink (relays-as-trackers ticket 05): the same
+	// delivered fetch as an event-plane out row rides the ledger's own
+	// writer, and the fulfiller's want-list outcomes land as relay-plane
+	// rows — answered or declined, the service ratio's inputs.
+	ful.SetParticipationSink(recordParticipation)
 	// blob-plane twin (media-webrtc ticket 09): one WebRTC fetch session
 	// served — first verified chunk out or a completed whole-file stream
 	// — files the same own-pubkey row with kind=blob, the served sha256
 	// as its one item, and the requesting peer. The panel count rides
 	// the same callback so the diagnostics ledger and the durable ledger
-	// cannot disagree about what this node served.
+	// cannot disagree about what this node served. The participation
+	// row rides the widened callback: the blob plane's bytes are the
+	// claim's size, the session's whole payload.
 	if netWebrtcLeg != nil {
-		netWebrtcLeg.SetServeRecorder(func(requester string, sha256 string) {
+		netWebrtcLeg.SetServeRecorder(func(requester string, sha256 string, bytes int64) {
 			recordContribution(self.Node.Pubkey, []string{sha256}, repository.ContributionKindBlob, requester)
 			netState.RecordServed(requester, 1)
+			recordParticipation(network.ParticipationRecord{
+				Peer:      requester,
+				Direction: network.ParticipationOut,
+				Plane:     network.ParticipationPlaneBlob,
+				Items:     1,
+				Bytes:     bytes,
+			})
 		})
 	}
+	// The requester-side participation rows (relays-as-trackers ticket
+	// 05): the backfill's marker attribution (event plane, in) and the
+	// verified Haves that answered this node's own wants (relay plane,
+	// in) — the in-direction half of the exchange ratios.
+	b.SetParticipationSink(recordParticipation)
 	// The serving panel of net.state: wants received, answers sent, and the
 	// reason for every refusal (ticket 08).
 	ful.SetCoordRecorder(netState)
@@ -2594,6 +2709,55 @@ func startRelayRobustness(self string, store repository.Store,
 		log.Printf("Relay robustness not started: %v\n", err)
 		return
 	}
+	// The automatic advertisement wiring (relays-as-trackers ticket 04):
+	// the failover service's promoted set feeds the rendezvous edition, a
+	// promotion or rollback tells the module to republish (its debounce is
+	// the stability rule), and a migration of one of our own advertised
+	// relays emits the kind-11002 the peers' ingest expects — the healer's
+	// migration branch's shape, applied on the failure trigger rather than
+	// the congestion one. Every closure re-reads the package var through a
+	// local: these fire from listener goroutines that can outlive
+	// shutdown, and shutdown nils the service — the wiring-time nil check
+	// above proves nothing about the call instant.
+	if netFailover != nil {
+		netFailover.SetOnPromoted(rendezvousMod.RelayListChanged)
+		netFailover.SetOnMigration(func(oldRelayID string, replacement network.Relay, role network.RelayType) {
+			if replacement.ID == "" {
+				return // no resolvable address yet: the local demotion stands, the wire event waits
+			}
+			m := network.RelayMigration{
+				OldRelay:  oldRelayID,
+				NewRelay:  replacement.ID,
+				Type:      role,
+				Addresses: replacement.Addresses,
+			}
+			view := netView
+			queue := netQueue
+			if view == nil || queue == nil {
+				return // shutdown owns the handles now; the wire event waits
+			}
+			view.ApplyMigration(network.RelayMigration{
+				From: self, OldRelay: oldRelayID, NewRelay: replacement.ID,
+				Type: role, Addresses: replacement.Addresses,
+			})
+			note := m.ToNote(social.Contact{Node: social.NewNode(self, "")})
+			signed, err := network.SignNote(signer, note)
+			if err != nil {
+				log.Printf("Relay migration sign: %v\n", err)
+				return
+			}
+			// Same handoff rule as wantlist.broadcast: Enqueue's immediate
+			// attempt can block on an unreachable relay, and this call is
+			// best-effort.
+			go queue.Enqueue(signed)
+		})
+		rendezvousMod.SetAutomaticRelays(func(ctx context.Context) []network.StableRoute {
+			if f := netFailover; f != nil {
+				return f.StableAutomatic()
+			}
+			return nil // shutdown took the service; the edition is pin-only
+		})
+	}
 	netHealer = healer
 }
 
@@ -2693,6 +2857,19 @@ func shutdownLocked() {
 	if netHealer != nil {
 		_ = netHealer.Stop()
 		netHealer = nil
+	}
+	// The failover service probes relays on its own minute, so it stops
+	// beside the healer — before the connection manager's dials are torn
+	// down below.
+	if netFailover != nil {
+		_ = netFailover.Stop()
+		netFailover = nil
+	}
+	// The fair serving queue dies with its gate: the closures the
+	// wiring installed read the package var through locals, so the nil
+	// here is what makes them degrade instead of dereference.
+	if netServeQueue != nil {
+		netServeQueue = nil
 	}
 	if netQueue != nil {
 		netQueue.Stop()

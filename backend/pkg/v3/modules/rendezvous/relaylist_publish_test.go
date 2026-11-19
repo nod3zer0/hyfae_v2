@@ -262,7 +262,7 @@ func TestRelayListPublish_RoundTripsThroughPeerIngest(t *testing.T) {
 		"what we publish must be a shape our own parser accepts and stores")
 
 	// And the peer's planner can now name our archive's home — the whole
-	// point of the directory for ticket 02's referrals.
+	// point of the directory for relay-list discovery.
 	assert.Equal(t, []string{"wss://write.example"}, relayIDs(peer.h.view.OutboxRelays(author.self)))
 }
 
@@ -550,4 +550,95 @@ func equalStrings(a, b []string) bool {
 		}
 	}
 	return true
+}
+
+// TestIngestRelayList_ClipsToFourLearnedRoutesPerPeer (relays-as-trackers
+// ticket 03): the learned-route cap. A peer's kind:10002 claiming more
+// than four relays enters the view with the outbox roles kept first —
+// reads are what a route exists to serve — and the tail dropped, so the
+// route table stays bounded against a pathological edition.
+func TestIngestRelayList_ClipsToFourLearnedRoutesPerPeer(t *testing.T) {
+	h, e, _ := newSetup(t)
+	_ = h
+
+	relays := []string{
+		"wss://inbox-a.example", "wss://inbox-b.example",
+		"wss://outbox-a.example", "wss://inbox-c.example",
+		"wss://outbox-b.example", "wss://inbox-d.example",
+	}
+	tags := nostr.Tags{}
+	for _, u := range relays {
+		tags = append(tags, nostr.Tag{"r", u, "read"})
+	}
+	tags = append(tags, nostr.Tag{"r", "wss://outbox-a.example", "write"}, nostr.Tag{"r", "wss://outbox-b.example", "write"})
+	evt := &nostr.Event{
+		Kind:      rendezvous.KindRelayList,
+		PubKey:    "peer-huge-list",
+		CreatedAt: nostr.Timestamp(time.Now().Unix()),
+		Tags:      tags,
+	}
+	e.DeliverEvent(evt)
+
+	got := h.view.PeerListRelays("")
+	require.Len(t, got, 4, "four learned routes per peer, not six")
+	outbox := 0
+	for _, r := range got {
+		if r.Type == network.RelayOutbox {
+			outbox++
+		}
+	}
+	assert.Equal(t, 2, outbox, "outbox roles survive the clip first")
+}
+
+// ─── automatic advertisement merge (relays-as-trackers ticket 04) ─────────────
+
+// TestOwnRelayList_MergesAutomaticRoutesAndDropsDemoted pins the ticket-04
+// edition rules: a promoted fallback relay joins the published edition under
+// the role the node actually uses it for, a demoted pin leaves it for the
+// window while its row stays put, and the wire shape stays NIP-65-plain —
+// the promoted route with no directional evidence carries an unmarked r
+// tag, which is what a generic NIP-65 client reads as "both".
+func TestOwnRelayList_MergesAutomaticRoutesAndDropsDemoted(t *testing.T) {
+	env := relayListSetupTiming(t,
+		[]repository.RelayConfig{{URL: "wss://home.example", RelayType: network.RelayOutbox}},
+		relayListTiming{debounce: 10 * time.Millisecond, reconcile: time.Hour})
+
+	// The stable-automatic set: one promoted fallback with no directional
+	// evidence (unmarked both), later removed by the rollback rule.
+	env.mod.SetAutomaticRelays(func(ctx context.Context) []network.StableRoute {
+		return []network.StableRoute{{RelayID: "wss://earned.example", Role: network.RelayUnknown}}
+	})
+
+	got := env.mod.AdvertisedRelayIDs(context.Background())
+	assert.ElementsMatch(t, []string{"wss://home.example", "wss://earned.example"}, got,
+		"the promoted fallback rides beside the pins")
+
+	// The wire edition: the promoted route is an unmarked r tag — the
+	// shape a generic NIP-65 client reads as "both".
+	_, evt := relayListNote(t, env, 1)
+	found := false
+	for _, tag := range evt.Tags {
+		if len(tag) >= 2 && tag[1] == "wss://earned.example" {
+			found = true
+			assert.Len(t, tag, 2, "no directional evidence advertises unmarked")
+		}
+	}
+	assert.True(t, found, "the promoted relay is in the published edition")
+
+	// The rollback: the promoted route leaves the set, and the demoted
+	// home pin leaves it too — while its row stays put, so the next boot
+	// starts from the user's config, not the migration's aftermath.
+	env.mod.SetAutomaticRelays(func(ctx context.Context) []network.StableRoute {
+		return nil
+	})
+	env.h.view.SetDemoted("wss://home.example", time.Now().Add(time.Hour))
+
+	got = env.mod.AdvertisedRelayIDs(context.Background())
+	assert.Empty(t, got, "a demoted pin leaves the edition for its window")
+
+	// Expiry restores it: the window ends, the user's pin is what the
+	// edition says again.
+	env.h.view.SetDemoted("wss://home.example", time.Time{})
+	got = env.mod.AdvertisedRelayIDs(context.Background())
+	assert.Equal(t, []string{"wss://home.example"}, got)
 }

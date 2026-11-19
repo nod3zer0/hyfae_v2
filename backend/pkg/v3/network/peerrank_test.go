@@ -12,6 +12,9 @@ import (
 // table and the arithmetic; peerrank_select_test.go fixes the consequence —
 // that SourceSelector's candidate order actually changes.
 
+// refNow is the shared deterministic clock for the decay tests.
+var refNow = time.Date(2026, 10, 31, 12, 0, 0, 0, time.UTC)
+
 func peerRankWith(follows ...PeerID) (*PeerRanker, *time.Time) {
 	clock := refNow
 	known := make(map[PeerID]bool, len(follows))

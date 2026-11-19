@@ -955,7 +955,7 @@ type MuteRepository interface {
 
 // FlaggerExclusion is one scope of the local-only "this flagger's
 // moderation influence stops here" verdict (moderation-ux ticket 05).
-// Tag is the scope: '' is everywhere, any other value is one topical
+// Tag is the scope: ” is everywhere, any other value is one topical
 // domain — the same string the domain leg's flag:tag/<tag> axis keys
 // on. Never published: the mute-list kind:10000 reversal's sibling.
 type FlaggerExclusion struct {
@@ -1922,6 +1922,81 @@ type ContributionRepository interface {
 	// bound, not a scoring change.
 	PruneContributions(ctx context.Context, olderThan int64) error
 }
+
+// Participation retention and shape bounds (relays-as-trackers ticket 05).
+// The ledger stores per-day aggregate buckets, never raw traffic: the
+// retention is the widest window the ratios read plus margin, and the peer
+// cap is what a Sybil flood cannot push past — the least-recently-active
+// peers beyond the cap lose their rows, so the table's size is bounded by
+// peers this account actually exchanged with recently, not by everyone who
+// ever sent a want.
+const (
+	// ParticipationRetention is how long aggregate buckets are kept: the
+	// 30-day window's span. Older buckets cannot change any ratio the
+	// spec reads, so dropping them is a size bound, not a display change.
+	ParticipationRetention = 30 * 24 * time.Hour
+	// ParticipationPeerCap is the distinct-peer bound. A flood of
+	// fabricated peers grows the table only up to this many
+	// least-recently-active evictions.
+	ParticipationPeerCap = 256
+)
+
+// ParticipationEntry is one per-day aggregate bucket (relays-as-trackers
+// ticket 05): peer × direction × plane × UTC day, with the counters the
+// ratios and classifications read. Written by upsert-adding into the day
+// the events happened; never a raw traffic log — no note ids, no bodies,
+// no paths, no per-event timeline. The direction and plane words are the
+// network package's ParticipationDirection/ParticipationPlane values;
+// repository keeps the dumb string, the network layer owns the meaning.
+type ParticipationEntry struct {
+	Peer string
+	// Direction: "in" (they served us) or "out" (we served them).
+	Direction string
+	// Plane: "event", "blob", or "relay".
+	Plane string
+	// Day is the UTC day bucket, "2006-01-02".
+	Day string
+	// Items is the event/item count that moved in this bucket.
+	Items int64
+	// Bytes is the payload volume that moved in this bucket.
+	Bytes int64
+	// Requests, Answered, Declined are the coordination-plane counters.
+	Requests int64
+	Answered int64
+	Declined int64
+}
+
+// ParticipationRepository is the durable participation ledger
+// (relays-as-trackers ticket 05): per-day aggregate buckets per account,
+// written by upsert, read as whole windows (24h/7d/30d), bounded by
+// retention and the peer cap.
+type ParticipationRepository interface {
+	// Record upsert-adds one observed event into its UTC day bucket.
+	// The store applies retention and the peer cap as part of the write.
+	Record(ctx context.Context, entry ParticipationEntry) error
+	// Rows returns every bucket with day >= since, ordered for
+	// deterministic aggregation.
+	Rows(ctx context.Context, since time.Time) ([]ParticipationEntry, error)
+}
+
+// ParticipationStore is the optional capability assertion for the
+// participation ledger, the RequestHistoryStore pattern: the interface
+// stays outside Store so module and engine test fakes remain small, and
+// the production SQLStore asserts it explicitly. Readers and writers
+// discover it with a plain type assertion.
+type ParticipationStore interface {
+	Participation() ParticipationRepository
+}
+
+// ParticipationDay is a timestamp's UTC day bucket, the ledger's row key.
+// Exposed because the writers and the reader must never invent two
+// spellings of "a day".
+func ParticipationDay(t time.Time) string {
+	return t.UTC().Format(ParticipationDayLayout)
+}
+
+// ParticipationDayLayout is the bucket string's format.
+const ParticipationDayLayout = "2006-01-02"
 
 // RequestHistoryRepository persists successful standing-request completions.
 // It uses network's readout type directly rather than adding a duplicate domain

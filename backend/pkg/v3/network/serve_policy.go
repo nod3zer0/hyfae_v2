@@ -20,7 +20,7 @@ package network
 // three-state form arriving here rather than being inferred from a number.
 //
 // The other thing this file is for: one author of the answer. The content path
-// (OnFetch) and the location path (OnDiscovery's referral answer) previously had
+// (OnFetch) and the location path (OnDiscovery's want answer) previously had
 // the same question and would each have needed their own copy of the answer.
 // Both now ask this policy, so "what may I say to this pubkey" cannot drift
 // between the two rungs the way two copies of a trust rule in one binary
@@ -44,12 +44,14 @@ const (
 	// inside the welcome allowance. Nothing about that combination starves a
 	// fresh identity, which is the failure this whole ticket exists to avoid.
 	VerdictUnknown Verdict = iota
-	// VerdictTrusted is full service: content bytes and referrals, uncapped.
+	// VerdictTrusted is full service: content bytes and location answers,
+	// uncapped.
 	VerdictTrusted
-	// VerdictDistrusted is silence — no content, no referrals, no rejection
-	// note. A FetchReject is an answer, and answering a peer we believe to be
-	// hostile tells it that we are here, what we hold and that its request
-	// reached someone (doctrine 3 counts emissions for exactly this reason).
+	// VerdictDistrusted is silence — no content, no location answers, no
+	// rejection note. A FetchReject is an answer, and answering a peer we
+	// believe to be hostile tells it that we are here, what we hold and that
+	// its request reached someone (doctrine 3 counts emissions for exactly
+	// this reason).
 	VerdictDistrusted
 )
 
@@ -70,17 +72,24 @@ func (v Verdict) String() string {
 type RequestClass int
 
 const (
-	// AskLocation is "where can I find this" — an id announcement or a
-	// referral. Small, deniable, and the answer that makes the network work,
-	// so it is the rung an unevidenced requester still gets.
+	// AskLocation is "where can I find this" — the Have announcement answering
+	// a want, or the reconciliation session answering a frame. Small,
+	// deniable, and the answer that makes the network work, so it is the rung
+	// an unevidenced requester still gets.
 	AskLocation RequestClass = iota
 	// AskContent is the bytes themselves: the expensive rung, and the one the
 	// DoS surface in fulfiller.go's own comment is about.
 	AskContent
+	// AskBlob is the blob plane's rung (relays-as-trackers ticket 06): the
+	// same expensive bytes, arriving over the WebRTC blob leg. The fair
+	// queue treats it as content for every policy answer and separately
+	// as the blob plane for the plane cap — blobs get their reserved share
+	// when scarce and cannot crowd out event serving.
+	AskBlob
 )
 
 func (c RequestClass) String() string {
-	if c == AskContent {
+	if c == AskContent || c == AskBlob {
 		return "content"
 	}
 	return "location"
@@ -147,23 +156,22 @@ type Decision struct {
 	Reason  string
 	// Content is the most this requester may receive as bytes on this ask.
 	//
-	// It is only meaningful for AskContent — a location answer is bounded by the
-	// referral budgets in budgets.go, not here, and is left at its zero value so
-	// that a call site treating an unset cap as "nothing" fails safe instead of
-	// serving unlimited. For AskContent: uncapped for a trusted peer, whatever
-	// the welcome window still holds for an unevidenced one, and zero for
-	// silence.
+	// It is only meaningful for AskContent — a location answer is bounded
+	// elsewhere, and Content is left at its zero value so that a call site
+	// treating an unset cap as "nothing" fails safe instead of serving
+	// unlimited. For AskContent: uncapped for a trusted peer, whatever the
+	// welcome window still holds for an unevidenced one, and zero for silence.
 	Content Allowance
-	// Locations says whether this requester may be told *where* things are: a
-	// referral naming the relays an author publishes on, bounded per want by
-	// BudgetReferralsPerWant by the referral path itself.
+	// Locations says whether this requester may be told *where* things are:
+	// relay-list guidance — which relays an author publishes on — that the
+	// discovery answers give out (fulfiller.go, negentropy.go).
 	//
 	// The field exists because the verdict alone does not answer it. Distrust
 	// means silence and trust means everything, but a spent welcome window is
 	// neither: it is a rate limit on someone we hold nothing against, and a rate
 	// limit you can step around by asking for the cheaper thing instead is not a
 	// rate limit. So an exhausted requester arrives here as VerdictUnknown with
-	// Locations false, and only a policy that says otherwise may refer them
+	// Locations false, and only a policy that says otherwise may point them
 	// anywhere. Inventory — the Have announcement listing what we hold — is not a
 	// field here because it is exactly what VerdictTrusted means: an inventory is
 	// an enumerable read of this node's store, and no unevidenced pubkey gets one.
@@ -297,7 +305,7 @@ func notesBytes(notes []Note) int64 {
 // Decision.Locations: an unset bool is "say nothing", which is the right default
 // for a policy this package has never seen and the wrong one for a policy that
 // forgot to fill it in. An AskLocation answer must leave Content alone, since
-// that rung is bounded by the referral budgets.
+// that rung grants no bytes.
 //
 // Metering is deliberately not on this interface (a small deviation from the
 // ticket's phrasing): a meter has to be implemented by anything that grants a
@@ -320,7 +328,7 @@ type ServePolicy interface {
 // answers yes. The fulfiller refuses below its numeric trust threshold.
 func legacyServing(what RequestClass) Decision {
 	d := Decision{Verdict: VerdictTrusted, Reason: ReasonTrustGate, Locations: true}
-	if what == AskContent {
+	if what == AskContent || what == AskBlob {
 		d.Content = NoLimit
 	}
 	return d
@@ -345,7 +353,7 @@ type ContentMeter interface {
 // the honest postures differ per binary: a browser boot with no WoT engine
 // synced yet, a node with no follow graph, a test standing one component.
 // Falling through to the next input is what makes those postures degrade to
-// "unevidenced" (referrals and an allowance) instead of to silence.
+// "unevidenced" (an allowance) instead of to silence.
 type ServingInputs struct {
 	// FollowsMe reports whether the requester reads what we publish
 	// (FollowGraph.Followers contains it).
@@ -458,11 +466,9 @@ func (g *TrustGated) Decide(requester string, what RequestClass) Decision {
 		// Nothing to weigh. Unknown rather than distrusted: a malformed want is
 		// most likely a client bug, and the action that follows keeps the reason
 		// distinct on a screen. Silence is the action, including for a location:
-		// the referral ledger damps on (requester, author), so an unnamed
-		// requester would have to share one suppression key with every other
-		// anonymous ask — which turns our one-hint-per-window discipline into a
-		// hint per anonymous event. Unknown, not distrusted, because a client bug
-		// is not a bad reputation.
+		// an unnamed requester is not something the gate can meter per-identity,
+		// so silence is the only safe answer. Unknown, not distrusted, because a
+		// client bug is not a bad reputation.
 		return Decision{Verdict: VerdictUnknown, Reason: ReasonEmptyRequester}
 	}
 	verdict, reason := VerdictUnknown, ReasonUnknown
@@ -495,7 +501,7 @@ func (g *TrustGated) Decide(requester string, what RequestClass) Decision {
 	switch verdict {
 	case VerdictTrusted:
 		d := Decision{Verdict: verdict, Reason: reason, Locations: true}
-		if what == AskContent {
+		if what == AskContent || what == AskBlob {
 			d.Content = NoLimit
 		}
 		return d
@@ -540,10 +546,10 @@ func ClassifyTrust(score float64, known bool) Verdict {
 // the window, nothing at all once the window is spent.
 func (g *TrustGated) welcomeDecision(requester string, what RequestClass, reason string) Decision {
 	// Locations starts true because the rung this branch is about is the cheap
-	// one: a hint about an author the requester named themselves, capped by
-	// BudgetReferralsPerWant, costs a query round if wrong. Only spending the
-	// window turns it off below — the absence of a *content* meter is not a
-	// reason to stop answering the directory, which that meter never metered.
+	// one: pointing at the relays an author the requester named themselves
+	// publishes on costs a query round if wrong. Only spending the window turns
+	// it off below — the absence of a *content* meter is not a reason to stop
+	// answering the directory, which that meter never metered.
 	d := Decision{Verdict: VerdictUnknown, Reason: reason, Locations: true}
 	if g.welcome == nil {
 		// Nothing to spend, which the requester did not cause and is not a
@@ -557,13 +563,13 @@ func (g *TrustGated) welcomeDecision(requester string, what RequestClass, reason
 		// Acceptance 3: an exhausted allowance is silence of *any* kind, so a
 		// location ask gets the same answer as a content one. A rate limit you
 		// can dodge by asking for something cheaper is not a rate limit; the
-		// window rolls over hourly, and the referral ledger would in any case
-		// have suppressed most of what a determined asker could collect.
+		// window rolls over hourly, which bounds what a determined asker could
+		// collect.
 		d.Reason = ReasonExhausted
 		d.Locations = false
 		return d
 	}
-	if what == AskContent {
+	if what == AskContent || what == AskBlob {
 		d.Content = left
 	}
 	return d

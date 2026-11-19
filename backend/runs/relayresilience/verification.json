@@ -1,0 +1,143 @@
+{
+  "generated": "2026-11-18T23:14:23+01:00",
+  "steps": [
+    {
+      "step": "route_health_before",
+      "detail": {
+        "declined": {},
+        "degraded": 0,
+        "home_alive": true,
+        "relays": 1,
+        "served_items": 0,
+        "served_peers": 0,
+        "temporary": 0
+      }
+    },
+    {
+      "step": "serving_queue_scarcity",
+      "detail": {
+        "both_requesters": {
+          "bob": 20,
+          "david": 20
+        },
+        "served_items": 40,
+        "served_peers": 2,
+        "served_to": {
+          "6ae8e8335fbf27bffc077b6d57c61bdadf857a84ec3b01c6f161d1cae97fb946": 20,
+          "b41bc6dc5123c458246a7e7aecb714306e7982429efafe1c060114cbdec0e863": 20
+        }
+      }
+    },
+    {
+      "step": "participation_seed_leech",
+      "detail": {
+        "carol_self": {
+          "classification": "seed",
+          "in_items": 0,
+          "out_items": 40,
+          "served_ratio": 1
+        },
+        "david_self": {
+          "classification": "leech",
+          "in_items": 20,
+          "out_items": 0,
+          "served_ratio": 0
+        }
+      }
+    },
+    {
+      "step": "sybil_flood_bounds",
+      "detail": {
+        "admitted": 60,
+        "declined_budget": 20,
+        "haves_sent": 40,
+        "note": "per-sender intake limiter admits 30/minute; the rest declined on arrival"
+      }
+    },
+    {
+      "step": "dead_home_relay_friend_fallback",
+      "detail": {
+        "fallback": "ws://127.0.0.1:40011",
+        "home_degraded": true,
+        "relays": [
+          {
+            "relay": "ws://127.0.0.1:40011",
+            "connected": true,
+            "alive": true,
+            "pinned": false,
+            "userDisabled": false,
+            "subscriptions": 0,
+            "latencyMs": 0,
+            "congested": false,
+            "wipedForMe": false,
+            "wipedAt": "0001-01-01T00:00:00Z",
+            "temporary": true,
+            "usefulness": 0
+          },
+          {
+            "relay": "ws://127.0.0.1:45169",
+            "connected": false,
+            "alive": false,
+            "pinned": true,
+            "userDisabled": false,
+            "subscriptions": 1,
+            "latencyMs": 0,
+            "congested": false,
+            "wipedForMe": false,
+            "wipedAt": "0001-01-01T00:00:00Z",
+            "lastError": "hyfsim: relay link 0 -\u003e 0 is down or partitioned",
+            "degraded": true,
+            "usefulness": 0
+          }
+        ]
+      }
+    },
+    {
+      "step": "relay_list_discovery_after_death",
+      "detail": {
+        "fallback_connected": true,
+        "fallback_degraded": false,
+        "fallback_temporary": true,
+        "home_connected": false,
+        "home_degraded": true,
+        "home_listed_while_dead": true,
+        "relay_list_rows": [
+          {
+            "url": "ws://127.0.0.1:40011",
+            "connected": true,
+            "source": "discovered",
+            "degraded": false,
+            "temporary": true
+          },
+          {
+            "url": "ws://127.0.0.1:45169",
+            "connected": false,
+            "source": "pinned",
+            "degraded": false,
+            "temporary": false
+          }
+        ]
+      }
+    },
+    {
+      "step": "relay_migration_promotes_fallback",
+      "detail": {
+        "stable": "ws://127.0.0.1:40011",
+        "temporary": false,
+        "uses": "three successful-use verdicts on the live fallback"
+      }
+    }
+  ],
+  "topology": {
+    "exchange": "20 roots, carol comments, david+bob dangle and fetch",
+    "hubs": 3,
+    "note": "alice+sybil on hub 0; carol+bob+david on hub 1; hub 2 spare",
+    "pins": {
+      "alice": 0,
+      "bob": 1,
+      "carol": 1,
+      "david": 1,
+      "sybil": 0
+    }
+  }
+}

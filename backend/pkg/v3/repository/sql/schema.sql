@@ -883,6 +883,28 @@ CREATE TABLE IF NOT EXISTS contribution_ledger (
 );
 CREATE INDEX IF NOT EXISTS idx_contribution_peer ON contribution_ledger(peer);
 
+-- Participation ledger (relays-as-trackers ticket 05): per-day aggregate
+-- buckets per (peer, direction, plane), upsert-added on every verified
+-- serving or coordination event. Aggregate rows, never a raw traffic log:
+-- no note ids, no bodies, no paths, no per-event timeline. The windowed
+-- reads (24h/7d/30d) sum whole day buckets; retention drops buckets older
+-- than the widest window, and the peer cap evicts the
+-- least-recently-active peers beyond it (both applied inside the write).
+CREATE TABLE IF NOT EXISTS participation_daily (
+    peer       TEXT NOT NULL, -- the counterparty: requester (out) or server (in)
+    direction  TEXT NOT NULL, -- in (they served us) | out (we served them)
+    plane      TEXT NOT NULL, -- event | blob | relay (verified coordination help)
+    day        TEXT NOT NULL, -- UTC day bucket, YYYY-MM-DD
+    items      INTEGER NOT NULL DEFAULT 0,
+    bytes      INTEGER NOT NULL DEFAULT 0,
+    requests   INTEGER NOT NULL DEFAULT 0,
+    answered   INTEGER NOT NULL DEFAULT 0,
+    declined   INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL DEFAULT (unixepoch()),
+    PRIMARY KEY (peer, direction, plane, day)
+);
+CREATE INDEX IF NOT EXISTS idx_participation_updated ON participation_daily(peer, updated_at);
+
 -- Completed standing requests (relays-as-trackers ticket 23). One row per
 -- successful local satisfaction, never per cancellation or timeout. The
 -- target is an opaque id, pubkey, or saved-article d-tag; kind carries both

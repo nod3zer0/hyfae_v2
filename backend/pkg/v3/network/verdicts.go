@@ -14,9 +14,9 @@ import (
 // until a second independent reporter agrees (K=2), a single healthy
 // observation clears everything, and the reports expire on their own.
 
-// KindRelayVerdict is the verdict notice's ephemeral kind — 21008, above
-// the referral (21007), inside the coordination family's numeric
-// neighborhood (21006 is the media plane's signal).
+// KindRelayVerdict is the verdict notice's ephemeral kind — 21008, inside
+// the coordination family's numeric neighborhood (21006 is the media
+// plane's signal).
 const KindRelayVerdict = 21008
 
 // The verdict vocabulary. Deliberately three fixed strings, never

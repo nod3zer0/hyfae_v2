@@ -20,10 +20,14 @@ import (
 
 // relayhost is the pseudo-module the FFI root registers: it owns the
 // NetworkView and ConnectionManager built by the composition root; the
-// relay module resolves it as a sibling at Provision.
+// relay module resolves it as a sibling at Provision. failover is nil in
+// setups that do not exercise the set_profile widening, which is exactly
+// the optional-host posture the op's error branch covers.
 type relayhost struct {
-	view *network.NetworkView
-	conn *network.ConnectionManager
+	view     *network.NetworkView
+	conn     *network.ConnectionManager
+	failover *network.Failover
+	queue    *network.ServeQueue
 }
 
 func (h *relayhost) HyfaeModule() module.ModuleInfo {
@@ -32,6 +36,8 @@ func (h *relayhost) HyfaeModule() module.ModuleInfo {
 
 func (h *relayhost) View() *network.NetworkView       { return h.view }
 func (h *relayhost) Conn() *network.ConnectionManager { return h.conn }
+func (h *relayhost) Failover() *network.Failover      { return h.failover }
+func (h *relayhost) ServeQueue() *network.ServeQueue  { return h.queue }
 
 // fakeDialer satisfies network.Dialer without doing real I/O.
 type fakeDialer struct{ transport network.Transport }
@@ -104,6 +110,15 @@ func invoke(t *testing.T, e *engine.Engine, moduleID, operation string, req any)
 	resp, err := e.Handle(context.Background(), moduleID, operation, raw)
 	require.NoError(t, err)
 	return resp
+}
+
+// invokeErr is invoke for the cases where the op is EXPECTED to fail: it
+// returns the handler's error instead of failing the test on it.
+func invokeErr(t *testing.T, e *engine.Engine, moduleID, operation string, req any) (json.RawMessage, error) {
+	t.Helper()
+	raw, err := json.Marshal(req)
+	require.NoError(t, err)
+	return e.Handle(context.Background(), moduleID, operation, raw)
 }
 
 type listResponse struct {
@@ -341,6 +356,49 @@ func TestSetEnabledPersistsAndRestoresAcrossRestart(t *testing.T) {
 	// the view the module restored into.
 	assert.True(t, host2.view.IsUserDisabled(network.DefaultBootstrapRelays[0].ID),
 		"the disabled verdict survived the restart into the view")
+}
+
+// TestSetProfileSwitchesBudgets (relays-as-trackers ticket 03): the op
+// switches the session's automatic-budget posture and reports the budget
+// it selected; an unknown posture is rejected, and a host without the
+// failover widening answers the documented error instead of panicking.
+func TestSetProfileSwitchesBudgets(t *testing.T) {
+	view := network.NewNetworkView()
+	view.SetTransportUsable(network.TransportWSS, true)
+	conn := network.NewConnectionManager(network.NewRendezvous(view, "self", nil), view)
+	conn.RegisterDialer(&fakeDialer{transport: network.TransportWSS})
+	host := &relayhost{view: view, conn: conn, failover: network.NewFailover(conn, view, "self")}
+	e, err := engine.New(map[string]module.ModuleInfo{
+		"relayhost": host.HyfaeModule(),
+		"relay":     (&relay.Relay{}).HyfaeModule(),
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = e.Shutdown(context.Background()) })
+
+	resp := invoke(t, e, "relay", "set_profile", map[string]string{"profile": "background"})
+	var out relay.SetProfileResponse
+	require.NoError(t, json.Unmarshal(resp, &out))
+	assert.True(t, out.OK)
+	assert.Equal(t, network.BudgetBackgroundRelays, out.Budget)
+	assert.Equal(t, network.BudgetBackgroundRelays, host.failover.RelayBudget())
+
+	resp = invoke(t, e, "relay", "set_profile", map[string]string{"profile": "foreground"})
+	require.NoError(t, json.Unmarshal(resp, &out))
+	assert.Equal(t, network.BudgetForegroundRelays, out.Budget)
+
+	_, err = invokeErr(t, e, "relay", "set_profile", map[string]string{"profile": "turbo"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "foreground")
+}
+
+// TestSetProfileWithoutFailoverServiceAnswersDocumentedError: a host that
+// satisfies relay.Host but not the widening keeps provisioning fine, and
+// the op says so rather than dereferencing nil.
+func TestSetProfileWithoutFailoverServiceAnswersDocumentedError(t *testing.T) {
+	_, e := newSetup(t)
+	_, err := invokeErr(t, e, "relay", "set_profile", map[string]string{"profile": "background"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "failover")
 }
 
 // TestSetEnabledRoundTripListsDisabledVerdicts: a disabled relay that is

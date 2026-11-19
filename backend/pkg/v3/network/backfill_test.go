@@ -562,11 +562,13 @@ func TestBackfill_RecordHaveKicksAnEarlySweep(t *testing.T) {
 	assert.Equal(t, []string{"fresh"}, fr.IDs)
 }
 
-// TestBackfill_RecordMarkerAttributesOurFetches (ticket 05): a
-// fulfillment marker naming one of our outstanding handles records a
-// ledger row for the serving peer, and the fetch leaves the tracked set
-// (a second marker on the same handle does not double-attribute). A
-// marker for someone else's handle is ignored entirely.
+// TestBackfill_RecordMarkerAttributesOurFetches (ticket 05, hardened by
+// ticket 07): a proven sender's marker naming one of our outstanding
+// handles records a ledger row for the serving peer and untracks the
+// fetch (a second marker does not double-attribute); a marker for
+// someone else's handle is ignored; an UNPROVEN sender's marker stays a
+// pending claim until its ids arrive (the forged-marker case lives in
+// hardening_test.go).
 func TestBackfill_RecordMarkerAttributesOurFetches(t *testing.T) {
 	view := NewNetworkView()
 	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
@@ -585,6 +587,10 @@ func TestBackfill_RecordMarkerAttributesOurFetches(t *testing.T) {
 	b.SetServedRecorder(func(peer string, ids []string) {
 		recorded = append(recorded, serving{peer, ids})
 	})
+	// The sender is proven (it completed a delivery before).
+	b.mu.Lock()
+	b.deliveredPeers["peer"] = struct{}{}
+	b.mu.Unlock()
 
 	// Our fetch for two unheld ids.
 	b.issueFetch([]string{"P", "Q"}, nil, nil)
@@ -629,6 +635,11 @@ func TestBackfill_RecordMarkerClipsToUnheldIds(t *testing.T) {
 	b.SetServedRecorder(func(peer string, ids []string) {
 		recorded = append(recorded, serving{peer, ids})
 	})
+	// The sender is proven (it completed a delivery before), so its
+	// marker is honored immediately (relays-as-trackers ticket 07).
+	b.mu.Lock()
+	b.deliveredPeers["peer"] = struct{}{}
+	b.mu.Unlock()
 
 	// We hold P already; the fetch asks for P and Q together.
 	store.Put(Note{ID: "P", Kind: 1, Author: contact("author"), Content: "held", Raw: []byte("signed-P")})

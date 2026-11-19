@@ -244,7 +244,6 @@ void main() {
       'lib/modules/settings/cached_media_screen.dart': 1,
       'lib/modules/settings/hidden_content_log_screen.dart': 1,
       'lib/modules/settings/node_status_screen.dart': 1,
-      'lib/modules/settings/swarm_settings_screen.dart': 1,
       'lib/shared/widgets/comment_thread_widget.dart': 1,
       'lib/shared/widgets/content_rating_mixin.dart': 2,
       'lib/shared/widgets/improve_sheet.dart': 2,

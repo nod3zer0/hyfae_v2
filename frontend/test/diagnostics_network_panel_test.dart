@@ -1,11 +1,12 @@
 // relays-as-trackers ticket 08's Network section on Settings → Diagnostics:
-// the third copy button and the three panels (reading / serving / index) as
-// the one net.state snapshot reports them. The pins are the section's own
-// honesty rules, tested, not argued: a populated snapshot reads as the
-// numbers the wire carried, the empty reading is a true statement rather
-// than a complaint, a load failure keeps its words on the text tier with a
-// way back - and the copy button pastes the wire truth, disabled until a
-// snapshot exists to copy.
+// the third copy button and the panels (reading / participation / serving /
+// index) as the one net.state snapshot reports them — plus the participation
+// readout's own wire contract, parsed from `rendezvous.participation`. The
+// pins are the section's honesty rules, tested, not argued: a populated
+// snapshot reads as the numbers the wire carried, the empty reading is a
+// true statement rather than a complaint, a load failure keeps its words on
+// the text tier with a way back - and the copy button pastes the wire
+// truth, disabled until a snapshot exists to copy.
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -63,7 +64,6 @@ Map<String, Object?> _populatedState() {
       'pending': <String, Object?>{
         'wantedIds': 2,
         'inFlightFetches': 1,
-        'referralHints': 0,
         'onDemandIds': 0,
         'onDemandProfiles': 0,
       },
@@ -163,7 +163,7 @@ void main() {
 
     expect(
       find.text(
-        'Pending: 2 wanted events, 1 fetch in flight, 0 referral hints.',
+        'Pending: 2 wanted events, 1 fetch in flight.',
       ),
       findsOneWidget,
     );
@@ -331,6 +331,115 @@ void main() {
       isNotNull,
     );
   });
+
+  testWidgets('the participation readout renders honestly', (
+    WidgetTester tester,
+  ) async {
+    // A populated ledger: the self line and the peer line read as the
+    // backend's numbers, with the classifications beside them. The mock
+    // answers `rendezvous.participation` — the fetch path's shape is the
+    // backend contract the op's own response pins.
+    await pumpLocalizedApp(
+      tester,
+      const DiagnosticsScreen(),
+      responses: <String, Map<String, Object?>>{
+        'net.state': _populatedState(),
+        'rendezvous.participation': _populatedParticipation(),
+      },
+    );
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+    await _scrollTo(tester, 'Participation');
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('Participation'), findsOneWidget);
+    expect(find.textContaining('You: 40 served, 20 taken'), findsOneWidget);
+    expect(find.textContaining('(seed)'), findsOneWidget);
+    expect(find.textContaining('(leech)'), findsOneWidget);
+
+    // A fresh ledger: the empty state is a true statement, not zeros
+    // reading as activity.
+    await pumpLocalizedApp(
+      tester,
+      const DiagnosticsScreen(),
+      responses: <String, Map<String, Object?>>{
+        'net.state': _populatedState(),
+        'rendezvous.participation': _emptyParticipation(),
+      },
+    );
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+    await _scrollTo(tester, 'Participation');
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('No exchanges observed yet.'), findsOneWidget);
+  });
+}
+
+/// One participation window's empty shape for the fresh-account fixture.
+Map<String, Object?> _emptyWindow() => <String, Object?>{
+        'out': <String, Object?>{
+          'items': 0, 'bytes': 0, 'requests': 0, 'answered': 0, 'declined': 0,
+        },
+        'in': <String, Object?>{
+          'items': 0, 'bytes': 0, 'requests': 0, 'answered': 0, 'declined': 0,
+        },
+        'servedRatio': -1.0,
+        'exchangeRatio': 0.0,
+      };
+
+/// One participation response's empty shape: a fresh account observed no
+/// exchange, which the backend answers as zeros and an empty peer list.
+Map<String, Object?> _emptyParticipation() => <String, Object?>{
+        'self': <String, Object?>{
+          'pubkey': 'self',
+          'day': _emptyWindow(),
+          'week': _emptyWindow(),
+          'month': _emptyWindow(),
+          'classification': '',
+          'relayHelpBonus': 0.0,
+        },
+        'peers': <Object?>[],
+      };
+
+/// One populated participation response, shaped as the backend's
+/// `rendezvous.participation` JSON spells it (self + peers, week window).
+Map<String, Object?> _populatedParticipation() {
+  Map<String, Object?> side(int items, {int bytes = 0}) => <String, Object?>{
+        'items': items, 'bytes': bytes,
+        'requests': 0, 'answered': 0, 'declined': 0,
+      };
+  Map<String, Object?> window(int out, int inb) => <String, Object?>{
+        'out': side(out),
+        'in': side(inb),
+        'servedRatio': out + inb > 0 ? out / (out + inb) : -1.0,
+        'exchangeRatio': inb > 0 ? out / inb : 0.0,
+      };
+  return <String, Object?>{
+    'self': <String, Object?>{
+      'pubkey': 'self',
+      'day': window(2, 1),
+      'week': window(40, 20),
+      'month': window(90, 45),
+      'classification': 'seed',
+      'relayHelpBonus': 0.1,
+    },
+    'peers': <Object?>[
+      <String, Object?>{
+        'pubkey': _stranger,
+        'day': window(1, 3),
+        'week': window(5, 30),
+        'month': window(12, 80),
+        'classification': 'leech',
+        'relayHelpBonus': 0.05,
+      },
+    ],
+  };
 }
 
 /// TextButton.icon builds a private subclass, not a TextButton, so the find

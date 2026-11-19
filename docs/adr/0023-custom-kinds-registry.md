@@ -36,7 +36,7 @@ One indexed answer to "which event kinds are Hyfae's own?" The reuse-NIP-by-defa
 | 21004 | `pkg/v3/network` | `KindFetchRequest`      | "Send me these ids over one of these transports" (NIP-HR phase B request). |
 | 21005 | `pkg/v3/network` | `KindFetchReject`       | A transport-only reject naming the transports the responder can serve. |
 | 21006 | `pkg/v3/network` | `KindMediaSignal`       | One WebRTC signaling message for one blob transfer, `p`-tagged to its recipients (ADR 0038). |
-| 21007 | `pkg/v3/network` | `KindReferral`          | "I do not hold this; its author was last seen publishing on these relays" (relays-as-trackers 02). Grants no bytes, which is why it is not a `Have` variant. |
+| 21007 | — | — (was `KindReferral`) | **Retired** (relays-as-trackers 02): relay-list discovery fetches the author's `kind:10002` list verbatim over `kind:30008` instead of taking location hints. Number not reused for media or any other payload. |
 | 21008 | — | — (was `KindPeerSignal`) | **Retired** (ADR 0051): direct WebRTC event sessions duplicated relay want-list retrieval. The event-ask payload is retired with it; the number is not reused for media or any other payload. |
 
 **Public, regular replaceable** — NIP-01's 10000-19999 space, where one current event per (kind, author) *is* the wanted semantics: a statement about the author's own infrastructure, superseded rather than accumulated. Numbers are taken above the NIP-assigned 10002-10006 block and clear of Blossom BUD-03's 10063 server list; both rows below were missing until 2026-11-01, when reserving 11003 is what put 11002 next to the constants.

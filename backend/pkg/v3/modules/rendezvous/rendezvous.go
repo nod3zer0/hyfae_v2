@@ -32,6 +32,7 @@ import (
 	"math"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -116,11 +117,24 @@ type Rendezvous struct {
 	// relayListQueuedAt when that happened (zero ⇒ never, which is also
 	// what tells a revocation from silence). relayListTrigger is Run's
 	// one-slot debounce signal. relayListMu guards the two records: the
-	// publish op and Run's leg both write them.
-	relayListMu       sync.Mutex
-	relayListQueued   string
-	relayListQueuedAt time.Time
-	relayListTrigger  chan struct{}
+	// publish op and Run's leg both write them. relayListForceQueued is
+	// the audience flip's override: a follow change does not change the
+	// list's body, but it changes who needs to hear it, so the next
+	// staged edition publishes even though the body matches.
+	relayListMu          sync.Mutex
+	relayListQueued      string
+	relayListQueuedAt    time.Time
+	relayListTrigger     chan struct{}
+	relayListForceQueued bool
+	// automaticRelays is the stable-automatic advertisement source
+	// (relays-as-trackers ticket 04): the failover service's promoted set,
+	// re-read on every edition build. Guarded by relayListMu with the rest
+	// of the publication state; nil keeps the pin-set-only edition.
+	automaticRelays func(ctx context.Context) []network.StableRoute
+	// participation is the ledger's read handle (relays-as-trackers
+	// ticket 05), resolved from the store's optional capability at
+	// Provision. nil keeps the op answering the empty shape.
+	participation repository.ParticipationRepository
 }
 
 func init() {
@@ -184,6 +198,13 @@ func (r *Rendezvous) Provision(ctx module.Context) error {
 		r.nodeRepo = ctx.Store.Nodes()
 		r.tagActivity = ctx.Store.TagActivity()
 		r.relayRepo = ctx.Store.Relay()
+		// The participation ledger's read handle (relays-as-trackers
+		// ticket 05): the optional capability assertion, the
+		// RequestHistoryStore pattern — a store without the ledger keeps
+		// every other read working and the op answers empty.
+		if ps, ok := ctx.Store.(repository.ParticipationStore); ok {
+			r.participation = ps.Participation()
+		}
 	}
 	if ctx.Identity != nil {
 		r.signer = ctx.Identity
@@ -800,6 +821,7 @@ func (r *Rendezvous) Operations() []module.Operation {
 			return r.handleGraph(ctx)
 		}),
 		module.Op("relayList.fetch", r.handleRelayListFetch),
+		module.Op("participation", r.handleParticipation),
 		module.Op("relayList.publish", r.handleRelayListPublish),
 	}
 }
@@ -1176,13 +1198,44 @@ func (r *Rendezvous) handleWatermarkCheck(ctx context.Context, req WatermarkChec
 // KindRelayList is NIP-65's kind 10002: a replaceable, per-author list
 // of the relays they advertise reading (inbox) and writing (outbox)
 // on. Picked by name here rather than importing a nostr SDK constant
-// the rest of this module never uses.
-const KindRelayList = 10002
+// the rest of this module never uses. The kind itself moved to the
+// network package (the publish planner's edition-audience leg needs it
+// there); this alias keeps the module's own references short.
+const KindRelayList = network.KindRelayList
 
 // relayListRoleToRelayType maps an advertised role onto the network
 // layer's RelayType. "both" degrades to Unknown — the network layer has
 // no both bucket (a Relay is classified by why WE hold it), and the
 // graph read goes back to the stored role string, never through here.
+
+// maxLearnedRoutesPerPeer is the learned-route cap (relays-as-trackers
+// ticket 03): how many of one peer's advertised relays enter the durable
+// table and the view. A NIP-65 list is a handful of addresses in practice;
+// four is the ceiling that keeps the route table bounded against a
+// pathological or hostile edition without clipping an honest list.
+const maxLearnedRoutesPerPeer = 4
+
+// clipRelayListRoles cuts a peer's relay list to n entries, outbox roles
+// kept first (reads — coverage, author-shaped queries — are what a route
+// exists to serve), then inbox, preserving each group's claimed order so
+// two nodes clipping the same edition clip it identically.
+func clipRelayListRoles(relays []repository.AdvertisedRelay, n int) []repository.AdvertisedRelay {
+	outbox := make([]repository.AdvertisedRelay, 0, len(relays))
+	rest := make([]repository.AdvertisedRelay, 0, len(relays))
+	for _, r := range relays {
+		if r.Role == repository.RelayListRoleOutbox {
+			outbox = append(outbox, r)
+		} else {
+			rest = append(rest, r)
+		}
+	}
+	out := append(outbox, rest...)
+	if len(out) > n {
+		out = out[:n]
+	}
+	return out
+}
+
 func relayListRoleToRelayType(role repository.RelayListRole) network.RelayType {
 	switch role {
 	case repository.RelayListRoleInbox:
@@ -1213,6 +1266,15 @@ func (r *Rendezvous) ingestRelayList(ctx context.Context, evt *nostr.Event) erro
 	// exactly that reason: builder and parser round-trip, so a published
 	// list can never be a shape this node would refuse to ingest).
 	relays := parseRelayListTags(evt.Tags)
+	// The learned-route cap (relays-as-trackers ticket 03): at most four
+	// routes per peer enter the durable table and the view, outbox roles
+	// kept first because reads — coverage, the author-shaped queries —
+	// are what a route exists to serve. A list claiming more is either
+	// misconfigured or gaming the table; either way the tail is what a
+	// bounded table drops, and the signature above it stays intact.
+	if len(relays) > maxLearnedRoutesPerPeer {
+		relays = clipRelayListRoles(relays, maxLearnedRoutesPerPeer)
+	}
 	if r.nodeRelays != nil {
 		if err := r.nodeRelays.ReplaceAll(ctx, evt.PubKey, relays, evt.CreatedAt.Time().Unix()); err != nil {
 			return fmt.Errorf("rendezvous: store relay list of %s: %w", evt.PubKey, err)
@@ -1229,10 +1291,26 @@ func (r *Rendezvous) ingestRelayList(ctx context.Context, evt *nostr.Event) erro
 	// entry in the registry is refreshed by the same call).
 	viewRelays := make([]network.Relay, len(relays))
 	for i, relay := range relays {
-		viewRelays[i] = network.Relay{
+		entry := network.Relay{
 			ID:   relay.RelayID,
 			Type: relayListRoleToRelayType(relay.Role),
 		}
+		// A NIP-65 row names the relay's URL, and the address-less shape
+		// it produces is undialable: every planner leg that returns it
+		// drops the row at the rank's address check, so a route learned
+		// only from the wire can never be dialed — the exact gap the
+		// outbox-migration showcase drove through. The URL is the
+		// dialable address for the WebSocket fleet this codebase speaks
+		// today (wss:// in production, ws:// for loopback test relays);
+		// the foldedLocked rule's objection was blind synthesis
+		// laundering a future non-WebSocket ID into the wrong transport,
+		// and the scheme-guarded shape check keeps that refusal for
+		// anything else while making the learned route dialable — the
+		// whole point of learning it.
+		if strings.HasPrefix(relay.RelayID, "wss://") || strings.HasPrefix(relay.RelayID, "ws://") {
+			entry.Addresses = []network.Address{{Transport: network.TransportWSS, Addr: relay.RelayID}}
+		}
+		viewRelays[i] = entry
 	}
 	r.view.SetRelayList(evt.PubKey, viewRelays)
 	return nil

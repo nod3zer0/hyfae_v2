@@ -70,7 +70,7 @@ wasm:
 # mandatory: the direct go test runner tries to fork/exec the wasm
 # binary on the host and dies with "exec format error" on this
 # toolchain.
-WASMTEST_PKGS = ./pkg/blobfile ./pkg/rtc ./pkg/v3/modules/media
+WASMTEST_PKGS = ./pkg/blobfile ./pkg/rtc ./pkg/v3/modules/media ./pkg/browsercheck
 # cmd/hyfae_ffi mixes native-only engine tests with js-only bridge
 # tests, so it joins with a -run filter instead of the whole package
 # (the store's sqlite refuses every fs op under wasm; the signer tests

@@ -292,6 +292,87 @@ func TestGetPublishRelays_CapsTagFanOutAtTheBudget(t *testing.T) {
 		"activity ranks the cut: the two most-seen hubs win the budget")
 }
 
+// Relays-as-trackers ticket 04's first sentence — "use temporary relays
+// before advertising them" — carried into the write plane: the failover's
+// fallback set joins the publish plan for every kind, so a node whose
+// outbox hub just died writes to the route its ears actually ride instead
+// of aiming every word at a hub that stopped answering. The fallback folds
+// through the registry (the address a dial recorded) exactly like the
+// capable-peer candidates; a fallback the registry never saw stays out,
+// and the plan drops it again on its own the moment the set does.
+func TestGetPublishRelays_CarriesTemporaryFallbacks(t *testing.T) {
+	view := NewNetworkView()
+	view.SetRelayList("self", []Relay{relayA("r-out", RelayOutbox)})
+	// The fallback: learned through a peer's list (so the registry holds
+	// its address), then claimed by the failover service.
+	view.SetRelayList("friend", []Relay{relayA("r-fallback", RelayOutbox)})
+	view.SetTemporary("r-fallback", true)
+
+	r := NewRendezvous(view, "self", nil)
+	ids := endpointIDs(r.GetPublishRelays(Note{Kind: KindTextNote, Tags: []string{"go"}}))
+
+	assert.Contains(t, ids, "r-out", "the dead outbox stays in the plan: its recovery is still the goal")
+	assert.Contains(t, ids, "r-fallback",
+		"the temporary fallback carries the write — use before advertise")
+
+	// The address-less shape the wire produces: a fallback whose relay
+	// list arrived over the wire names no transports, and the plan's rank
+	// drops what it cannot dial — unless the registry's folded copy (the
+	// address a dial recorded) backs it. Here the registry knows nothing
+	// of the fallback beyond the claim, so the plan keeps the folded
+	// entry only when an address exists; an address-less fallback is
+	// skipped rather than published into the void.
+	view2 := NewNetworkView()
+	view2.SetRelayList("self", []Relay{relayA("r-out", RelayOutbox)})
+	view2.SetRelayList("friend", []Relay{Relay{ID: "r-bare", Type: RelayOutbox}})
+	view2.SetTemporary("r-bare", true)
+
+	r2 := NewRendezvous(view2, "self", nil)
+	assert.NotContains(t, endpointIDs(r2.GetPublishRelays(Note{Kind: KindTextNote})), "r-bare",
+		"an address-less fallback is skipped, not published into the void")
+
+	// The set's own lifecycle ends the dual-write: a fallback that is no
+	// longer temporary leaves the plan without any caller change.
+	view.SetTemporary("r-fallback", false)
+	assert.NotContains(t, endpointIDs(r.GetPublishRelays(Note{Kind: KindTextNote})), "r-fallback",
+		"the plan drops the fallback when the failover set does")
+}
+
+// The edition's own audience: a relay list reaches the hubs of the
+// people self follows, so the followed authors learn where the new
+// follower listens and the coverage legs on both sides stay sighted.
+// Content notes don't get the leg — their audience never needed it.
+func TestGetPublishRelays_EditionReachesFollowedOutboxes(t *testing.T) {
+	view := NewNetworkView()
+	view.SetRelayList("self", []Relay{relayA("r-out", RelayOutbox)})
+	view.SetRelayList("author-a", []Relay{relayA("r-a", RelayOutbox)})
+	view.SetRelayList("author-b", []Relay{relayA("r-b", RelayOutbox)})
+	// A follower's list rides along; the typed coverage keeps the
+	// follower's own outbox turf out of the author's publish plan — the
+	// follower pulls the edition from the hubs their own plan reaches
+	// (the follow-churn pin: a read-side replan never widens the
+	// author's fan-out).
+	view.SetRelayList("fan", []Relay{relayA("r-fan", RelayOutbox)})
+
+	follows := social.NewFollowGraph()
+	follows.Follow("self", "author-a")
+	follows.Follow("self", "author-b")
+	follows.Follow("fan", "self")
+
+	r := NewRendezvous(view, "self", follows)
+	ids := endpointIDs(r.GetPublishRelays(Note{Kind: KindRelayList}))
+
+	assert.Contains(t, ids, "r-out", "the edition always rides the outbox")
+	assert.Contains(t, ids, "r-a", "the edition reaches followed author A's hub")
+	assert.Contains(t, ids, "r-b", "the edition reaches followed author B's hub")
+	assert.NotContains(t, ids, "r-fan",
+		"the follower's outbox is the follower's turf: the author doesn't spray there")
+
+	// A content note on the same view: no follows' outboxes.
+	contentIDs := endpointIDs(r.GetPublishRelays(Note{Kind: KindTextNote}))
+	assert.NotContains(t, contentIDs, "r-a", "content notes don't gain the edition's audience leg")
+}
+
 // Ticket 35: day-zero — no outbox list, no followers, no tag history — a
 // post's publish plan would be empty and the note stored-but-never-sent.
 // A manually pinned relay fills that gap: pins join the publish plan.

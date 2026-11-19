@@ -221,6 +221,11 @@ void main() {
     'the blocked-tag tombstone keeps both fetch paths and deep-links the log',
     (WidgetTester tester) async {
       final List<EngineRequest> requests = <EngineRequest>[];
+      // The thread screen is scrollable; give the test enough height that the
+      // fetch affordance and composer are both reachable without scrolling.
+      tester.view.physicalSize = const Size(800, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
       await pumpLocalizedApp(
         tester,
         const TwitterPostScreen(postId: 'missing-post'),

@@ -6,8 +6,7 @@ package main
 // and the wiring that joins them to this binary lives here, beside
 // wire_swarm.go and wire_webrtc.go, rather than in engine.go's body).
 //
-// Five adapters so far: making this node's own relay set public, answering a
-// peer's referral question from this node's stored relay lists, pointing the
+// Four adapters so far: making this node's own relay set public, pointing the
 // coordination components at one snapshot recorder, installing the
 // measured-usefulness ranking over the network view and the ledger, and
 // installing the serving gate over the follow graph, that same ranking and the
@@ -69,60 +68,6 @@ func wireOwnRelayList(relayMod *relay.Relay, rendezvousMod *v3rendezvous.Rendezv
 	return relayMod.OnPinsChanged(rendezvousMod.RelayListChanged)
 }
 
-// wireRelayReferrer gives the fulfiller its referral directory: the answer to
-// "where does this author publish", read out of the stored kind-10002 table
-// (relays-as-trackers ticket 02).
-//
-// Three decisions live here rather than in the network layer, because all three
-// are about what this binary's storage means:
-//
-//   - only outbox and "both" rows are referred. A referral answers where an
-//     author's POSTS are, and an inbox relay is where they read: the bytes are
-//     not there. A list of pure inboxes therefore refers nothing, which is the
-//     honest silence rather than a hint to a dead end.
-//   - the age comes from ListVersion, the version anchor, and not from the
-//     clock. The freshness floor is a claim about how old the AUTHOR's edition
-//     is, so a list this node synced from a backup yesterday is exactly as stale
-//     as the day it was stamped. ListVersion's 0 — nothing ever stored — is
-//     reported as unknown rather than as an edition at the epoch, which would
-//     read as ancient-but-referable.
-//   - any error reads as "unknown author". A directory that failed to answer
-//     must not become a referral to nowhere; the caller's own decline tally
-//     already separates "never heard of them" from "too old to say".
-func wireRelayReferrer(ful *network.Fulfiller, store repository.Store) {
-	ful.SetRelayReferrer(func(author string) (relays []string, seenAt time.Time, ok bool) {
-		if author == "" || store == nil {
-			return nil, time.Time{}, false
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		lists := store.NodeRelayLists()
-		advertised, err := lists.List(ctx, author)
-		if err != nil {
-			log.Printf("Referral directory: %v\n", err)
-			return nil, time.Time{}, false
-		}
-		stamp, err := lists.ListVersion(ctx, author)
-		if err != nil {
-			log.Printf("Referral directory age: %v\n", err)
-			return nil, time.Time{}, false
-		}
-		if stamp == 0 {
-			return nil, time.Time{}, false
-		}
-		for _, r := range advertised {
-			if r.Role == repository.RelayListRoleInbox || r.RelayID == "" {
-				continue
-			}
-			relays = append(relays, r.RelayID)
-		}
-		if len(relays) == 0 {
-			return nil, time.Time{}, false
-		}
-		return relays, time.Unix(stamp, 0), true
-	})
-}
-
 // wireUsefulness installs this node's measured-usefulness ranking: which relays
 // and which peers actually deliver for us, measured from the fetches this node
 // ran (relays-as-trackers ticket 03).
@@ -144,9 +89,14 @@ func wireRelayReferrer(ful *network.Fulfiller, store repository.Store) {
 // The peer ranker supplies measured contribution credit to relay serving policy.
 // It does not select or dial direct event sessions; that transport is retired
 // (ADR 0051).
-func wireUsefulness(view *network.NetworkView, b *network.Backfill, state *network.NetState, ledger repository.ContributionRepository, follows *social.FollowGraph, self string) *network.PeerRanker {
+//
+// The relay ranker is returned alongside the peer ranker so the failover
+// service's participation term (relays-as-trackers ticket 03) reads the same
+// one measurement — the 5% route-rank input is this file's credit, not a
+// second opinion about who delivers.
+func wireUsefulness(view *network.NetworkView, b *network.Backfill, state *network.NetState, ledger repository.ContributionRepository, follows *social.FollowGraph, self string) (*network.PeerRanker, *network.RelayRanker) {
 	if view == nil || b == nil {
-		return nil // a boot that never built the network layer has nothing to rank
+		return nil, nil // a boot that never built the network layer has nothing to rank
 	}
 	relayRank := network.NewRelayRanker()
 	b.SetRelayRanker(relayRank)
@@ -161,7 +111,7 @@ func wireUsefulness(view *network.NetworkView, b *network.Backfill, state *netwo
 		return follows != nil && self != "" && follows.IsFollowing(self, string(p))
 	})
 	seedPeerRank(ledger, peerRank, self)
-	return peerRank
+	return peerRank, relayRank
 }
 
 // seedPeerRank folds this node's own contribution ledger into the peer ranker at
@@ -291,7 +241,26 @@ func wireServePolicy(ful *network.Fulfiller, state *network.NetState, follows *s
 
 	in, reader := servingInputs(follows, rank, wotStore, self)
 	gate := network.NewTrustGated(in)
-	ful.SetServing(gate, gate.Welcome())
+	// The fair serving queue (relays-as-trackers ticket 06) wraps the
+	// gate: the gate still owns who may be served and what the welcome
+	// window holds, the queue adds the scarcity arithmetic — class
+	// shares, the blob plane cap, the junk demotion. The queue is ALSO
+	// the event plane's in-flight counter (the fulfiller's Begin/End
+	// hooks), so its share arithmetic reads what is actually being
+	// served; the blob side's counter is the rtc manager's own.
+	queue := network.NewServeQueue(gate, network.BudgetServeQueueCapacity)
+	queue.SetTrusted(func(peer string) bool {
+		return follows != nil && self != "" && follows.IsFollowing(self, peer)
+	})
+	queue.SetBlobLoad(func() int {
+		if netWebrtcLeg != nil {
+			return netWebrtcLeg.ActiveBlobServes()
+		}
+		return 0
+	})
+	ful.SetServing(queue, gate.Welcome())
+	ful.SetServeQueue(queue)
+	netServeQueue = queue
 	// The same allowance supplies relay serving and its diagnostics; there is no
 	// second direct-event server with its own spending window.
 	if state != nil {

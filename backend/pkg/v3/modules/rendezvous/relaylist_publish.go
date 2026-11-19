@@ -14,14 +14,19 @@ package rendezvous
 // entry has exactly one writer, the local relay config, and until this file
 // that writer never wrote.
 //
-// What we advertise is the pin set, and only the pin set. A pin is the
-// user saying "this relay is mine" (CONTEXT.md's "Pinned relay", and
-// GetPublishRelays' own words), which is what NIP-65 asks for; the
-// bootstrap seeds are RelayTemp — "opportunistic / discovery only", other
-// operators' boxes that convergence may drop — and advertising them as
-// ours would sell a retention promise we do not make. A node with no pins
-// therefore publishes nothing, which is the honest answer to "which relays
-// are yours", and ticket 02 refers from SeenOn provenance instead.
+// What we advertise is the pin set plus what the automatic migration
+// earned (relays-as-trackers ticket 04): a promoted fallback relay joins
+// the edition once it proved itself — three successful uses inside ten
+// minutes, at most two automatic slots — and a relay the migration demoted
+// leaves the edition for its window while staying pinned and dialable.
+// The user's verdicts still outrank both: a disabled relay is never
+// advertised from any source, and only the user's pin makes a relay
+// permanent. The bootstrap seeds are RelayTemp — "opportunistic /
+// discovery only", other operators' boxes that convergence may drop — and
+// advertising them as ours would sell a retention promise we do not make.
+// A node with no pins and no promotions therefore publishes nothing, the
+// honest answer to "which relays are yours", and ticket 02 refers from
+// SeenOn provenance instead.
 //
 // The wire shape stays NIP-65-plain on purpose: empty content, relays in
 // r tags, every tag carrying a read or write marker (relayListRoleForType
@@ -128,14 +133,88 @@ func (r *Rendezvous) ownAdvertisedRelays(ctx context.Context) ([]repository.Adve
 		if _, dup := seen[id]; dup {
 			continue
 		}
+		// The automatic migration's demotion (relays-as-trackers ticket
+		// 04): a relay inside its deprioritization window leaves the
+		// edition — the replacement is stable, the old route stays pinned
+		// and dialable, and the rollback rule restores it if the
+		// replacement fails while it still answers.
+		if r.view != nil && r.view.IsDemoted(id) {
+			continue
+		}
 		seen[id] = struct{}{}
 		advertised = append(advertised, repository.AdvertisedRelay{
 			RelayID: id,
 			Role:    relayListRoleForType(row.RelayType),
 		})
 	}
+	// The stable-automatic promotions (relays-as-trackers ticket 04): the
+	// fallback relays that earned their three uses, capped by the budget
+	// the failover service already applies, each under the role the node
+	// actually uses it for. The user's verdicts apply to them like to any
+	// other source.
+	if r.automaticRelays != nil {
+		for _, route := range r.automaticRelays(ctx) {
+			if _, dup := seen[route.RelayID]; dup {
+				continue
+			}
+			if r.view != nil && r.view.IsUserDisabled(route.RelayID) {
+				continue
+			}
+			if !nostr.IsValidRelayURL(route.RelayID) {
+				continue
+			}
+			if r.view != nil && r.view.IsDemoted(route.RelayID) {
+				continue
+			}
+			seen[route.RelayID] = struct{}{}
+			advertised = append(advertised, repository.AdvertisedRelay{
+				RelayID: route.RelayID,
+				Role:    automaticRoleFor(route.Role),
+			})
+		}
+	}
 	sort.Slice(advertised, func(i, j int) bool { return advertised[i].RelayID < advertised[j].RelayID })
 	return advertised, nil
+}
+
+// SetAutomaticRelays installs the stable-automatic advertisement source
+// (relays-as-trackers ticket 04): the failover service's promoted set,
+// re-read on every edition build so a promotion or a rollback is one
+// publish away. nil keeps the pin-set-only edition.
+func (r *Rendezvous) SetAutomaticRelays(fn func(ctx context.Context) []network.StableRoute) {
+	r.relayListMu.Lock()
+	r.automaticRelays = fn
+	r.relayListMu.Unlock()
+}
+
+// automaticRoleFor maps the failover service's actually-used role onto the
+// NIP-65 marker: outbox and inbox pass through; a relay with no directional
+// evidence advertises unmarked — NIP-65's "both", the honest claim for a
+// relay we read and may yet write through.
+func automaticRoleFor(t network.RelayType) repository.RelayListRole {
+	switch t {
+	case network.RelayOutbox:
+		return repository.RelayListRoleOutbox
+	case network.RelayInbox:
+		return repository.RelayListRoleInbox
+	default:
+		return ""
+	}
+}
+
+// AdvertisedRelayIDs is the effective advertised set as bare URLs,
+// URL-ordered — the composition root's migration rule input and the
+// diagnostics read.
+func (r *Rendezvous) AdvertisedRelayIDs(ctx context.Context) []string {
+	relays, err := r.ownAdvertisedRelays(ctx)
+	if err != nil {
+		return nil
+	}
+	urls := make([]string, 0, len(relays))
+	for _, relay := range relays {
+		urls = append(urls, relay.RelayID)
+	}
+	return urls
 }
 
 // relayListRoleForType maps the user's own classification onto the NIP-65
@@ -322,7 +401,7 @@ func (r *Rendezvous) CurrentRelayList(ctx context.Context) (network.Note, bool) 
 // timeout after the local decision was already made — and it is why the
 // staging half below returns a note instead of sending one.
 func (r *Rendezvous) handleRelayListPublish(ctx context.Context, _ struct{}) (RelayListPublishResponse, error) {
-	relays, note, queued, err := r.stageRelayList(ctx)
+	relays, note, queued, err := r.stageRelayList(ctx, false)
 	if err != nil {
 		return RelayListPublishResponse{}, err
 	}
@@ -354,7 +433,7 @@ func (r *Rendezvous) handleRelayListPublish(ctx context.Context, _ struct{}) (Re
 // revocation could cross a restart — which matters only for a user with zero
 // pins, whose stale peer entry costs a reader one failed query and is
 // replaced wholesale by the next list they ever publish.
-func (r *Rendezvous) stageRelayList(ctx context.Context) ([]repository.AdvertisedRelay, network.Note, bool, error) {
+func (r *Rendezvous) stageRelayList(ctx context.Context, force bool) ([]repository.AdvertisedRelay, network.Note, bool, error) {
 	if r.queue == nil { // Validate rejects this engine shape; check before recording anything
 		return nil, network.Note{}, false, fmt.Errorf("rendezvous: no delivery queue configured")
 	}
@@ -362,7 +441,10 @@ func (r *Rendezvous) stageRelayList(ctx context.Context) ([]repository.Advertise
 	if err != nil {
 		return nil, network.Note{}, false, err
 	}
-	if !r.markRelayListQueued(relayListBody(relays)) {
+	// force is the audience flip's override (RelayListAudienceChanged):
+	// the body is unchanged, but a new ear needs this edition, so the
+	// dedupe record is written rather than consulted.
+	if !force && !r.markRelayListQueued(relayListBody(relays)) {
 		return relays, network.Note{}, false, nil
 	}
 	// The snapshot records the edition we just took ownership of: which
@@ -436,6 +518,21 @@ func (r *Rendezvous) relayListChangedSinceQueue(ctx context.Context) bool {
 // not exist yet; Run's boot pass re-reads the set either way).
 func (r *Rendezvous) RelayListChanged() {
 	r.syncOwnRelayListView(context.Background())
+	r.scheduleRelayListPublish()
+}
+
+// RelayListAudienceChanged is the follow-flip half of the same signal: the
+// edition's body did not change (the relay set is the same), but its
+// audience did — a new followed author's hub is an ear the next edition
+// must reach, or the author never learns where the new follower listens
+// and the follower-coverage legs of every later publish plan stay blind.
+// The flag forces the leg's next staged edition past the body dedupe;
+// the debounce still bounds the cost at one scheduled edition per flip.
+// Safe before Run starts, same as RelayListChanged.
+func (r *Rendezvous) RelayListAudienceChanged() {
+	r.relayListMu.Lock()
+	r.relayListForceQueued = true
+	r.relayListMu.Unlock()
 	r.scheduleRelayListPublish()
 }
 
@@ -594,8 +691,14 @@ func (r *Rendezvous) runRelayListLeg(ctx context.Context, debounce time.Duration
 			// correctness property. A failed build (no pins, no signer, a
 			// store error) skips this round and the next signal or cadence
 			// tick retries it, exactly as the watermark leg skips a failed
-			// round.
-			if _, note, queued, err := r.stageRelayList(ctx); err == nil && queued {
+			// round. The force flag is the audience flip's (a follow
+			// change): the body matches the queued edition, but a new ear
+			// needs this edition, so the dedupe yields.
+			r.relayListMu.Lock()
+			force := r.relayListForceQueued
+			r.relayListForceQueued = false
+			r.relayListMu.Unlock()
+			if _, note, queued, err := r.stageRelayList(ctx, force); err == nil && queued {
 				r.deliverAsync(ctx, note)
 			}
 		}

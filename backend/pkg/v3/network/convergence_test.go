@@ -392,3 +392,102 @@ func TestConvergence_OnConvergedFiresOnlyOnceTheNewRelayIsReachable(t *testing.T
 	conv.converge()
 	assert.Equal(t, 1, fires, "and it is consumed, not repeated on every later tick")
 }
+
+// ─── failover (relays-as-trackers ticket 03) ──────────────────────────────────
+
+// failoverConvergenceSetup wires a Convergence with the failover service
+// attached, over a dialer whose failure set the test edits between passes —
+// the "the plan was healthy, then part of it died" shape the fallback runs
+// in. The plan is self's pinned r-home plus followed alice's outbox r-cov
+// (two relays, so partial and whole-plan failures are distinguishable), and
+// bob's list names r-friend as the learned route the ladder can fall back
+// to.
+func failoverConvergenceSetup(t *testing.T) (*Convergence, *ConnectionManager, *NetworkView, *Failover, *selectiveFailDialer, *int) {
+	t.Helper()
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+	dialer := &selectiveFailDialer{transport: TransportWSS, failAddr: map[string]bool{}}
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	mgr.RegisterDialer(dialer)
+
+	follows := social.NewFollowGraph()
+	follows.Follow("self", "alice")
+	view.SetRelayList("alice", []Relay{relayA("r-cov", RelayOutbox)})
+	view.SetRelayList("bob", []Relay{relayA("r-friend", RelayOutbox)})
+	view.PinRelay(relayA("r-home", RelayOutbox))
+
+	conv := NewConvergence(mgr, view, "self", follows)
+	f := NewFailover(mgr, view, "self")
+	conv.SetFailover(f)
+	f.SetKick(conv.Kick)
+
+	gained := 0
+	conv.OnConverged(func() { gained++ })
+	return conv, mgr, view, f, dialer, &gained
+}
+
+func TestConvergence_WholePlanFailureRunsFallbackLadder(t *testing.T) {
+	conv, mgr, view, _, dialer, gained := failoverConvergenceSetup(t)
+
+	// Pass 1: the whole plan is healthy. This is the baseline the growth
+	// signal measures against.
+	conv.converge()
+	require.Contains(t, mgr.ConnectedRelayIDs(), "r-home")
+	require.Contains(t, mgr.ConnectedRelayIDs(), "r-cov")
+
+	// Pass 2: every relay in the plan dies. A real dead relay's pooled
+	// connection dies with it — the stream closes and the pool evicts —
+	// so the test evicts both before the pass, the way the fabric's
+	// hub-stop does, and marks the addresses failed for the re-dial.
+	_ = mgr.Disconnect("r-home")
+	_ = mgr.Disconnect("r-cov")
+	dialer.failAddr["wss://r-home"] = true
+	dialer.failAddr["wss://r-cov"] = true
+	conv.converge()
+
+	// The ladder's first learned route — bob's list — is what answered,
+	// and it is marked temporary: a fallback is this outage's crutch,
+	// never an adoption.
+	assert.Contains(t, mgr.ConnectedRelayIDs(), "r-friend")
+	assert.True(t, view.IsTemporary("r-friend"))
+	assert.Equal(t, 1, *gained, "the fallback's connection is growth the pump replans on")
+
+	// Bootstrap stayed out of it: a learned route existed and answered,
+	// so the seed list was never dialed for this outage.
+	for _, r := range DefaultBootstrapRelays {
+		assert.NotContains(t, mgr.ConnectedRelayIDs(), r.ID,
+			"bootstrap is the last rung, not the first")
+	}
+}
+
+func TestConvergence_PartialFailureKeepsHealthyPlan(t *testing.T) {
+	conv, mgr, view, _, dialer, gained := failoverConvergenceSetup(t)
+
+	// Same two-pass shape: healthy first, then the pin's relay dies while
+	// the followed outbox's relay stays healthy.
+	conv.converge()
+	require.Contains(t, mgr.ConnectedRelayIDs(), "r-home")
+
+	_ = mgr.Disconnect("r-home")
+	dialer.failAddr["wss://r-home"] = true
+	conv.converge()
+
+	// A partial failure never reaches the fallback: some target
+	// connected, the healthy remainder carries the session, and nothing
+	// was marked temporary.
+	assert.False(t, view.IsTemporary("r-friend"),
+		"the fallback ladder is for a whole-plan failure, not a partial one")
+	assert.Equal(t, 0, *gained, "no fallback means no growth signal")
+	assert.Contains(t, mgr.ConnectedRelayIDs(), "r-cov",
+		"the healthy relay keeps the session while its plan-mate is down")
+}
+
+func TestConvergence_ProfileMovesTheCoverageBudget(t *testing.T) {
+	conv, _, _, f, _, _ := failoverConvergenceSetup(t)
+
+	assert.Equal(t, BudgetForegroundRelays, conv.relayBudget(),
+		"the foreground budget is the coverage plane's own number")
+	f.SetProfile(ProfileBackground)
+	assert.Equal(t, BudgetBackgroundRelays, conv.relayBudget(),
+		"the background posture shrinks what the next pass rebuilds to")
+}

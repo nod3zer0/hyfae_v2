@@ -10,7 +10,7 @@ erDiagram
     %% when this file and the schema disagree, the same way pkg/v3/API.md is
     %% gated against the module registry.
     %%
-    %% 64 tables, 5 enforced foreign keys, 22 soft references.
+    %% 65 tables, 5 enforced foreign keys, 22 soft references.
     %%
     %% Schema: pkg/v3/repository/sql/schema.sql, opened by pkg/v3/repository/sql.
     %% This is the only database the engine has now. It was one of two until
@@ -800,6 +800,31 @@ erDiagram
         string kind
         int requested_at
         int satisfied_at
+    }
+    %% Participation ledger (relays-as-trackers ticket 05): per-day aggregate buckets per (peer,
+    %% direction, plane), upsert-added on every verified serving or coordination event. Aggregate
+    %% rows, never a raw traffic log: no note ids, no bodies, no paths, no per-event timeline. The
+    %% windowed reads (24h/7d/30d) sum whole day buckets; retention drops buckets older than the
+    %% widest window, and the peer cap evicts the least-recently-active peers beyond it (both
+    %% applied inside the write).
+    %%
+    %% The participation ledger (relays-as-trackers ticket 05): per-day aggregate buckets per peer,
+    %% direction and plane, upsert-added per verified serving or coordination event. Aggregate rows
+    %% only - no note ids, no bodies, no paths - bounded by the 30-day retention and the peer cap
+    %% the write path applies, and read as the 24h/7d/30d windows the ratios and classifications
+    %% fold.
+
+    ParticipationDaily {
+        string peer PK "the counterparty: requester (out) or server (in)"
+        string direction PK "in (they served us) | out (we served them)"
+        string plane PK "event | blob | relay (verified coordination help)"
+        string day PK "UTC day bucket, YYYY-MM-DD"
+        int items
+        int bytes
+        int requests
+        int answered
+        int declined
+        int updated_at
     }
     %% Durable topic-activity atlas (network-resilience ticket 02): which relays -- and, for the
     %% people-discovery follow-up, which peers -- each tag is observed on, with raw observation

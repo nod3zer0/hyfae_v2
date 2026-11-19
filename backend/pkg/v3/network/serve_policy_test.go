@@ -14,7 +14,7 @@ package network_test
 //     quantity.
 //   - a verdict that is right and a capability that is wrong. The fulfiller acts
 //     on Decision.Locations and Decision.Content, not on the verdict, so a policy
-//     that reaches "unknown" and then refuses the referral budgets has answered
+//     that reaches "unknown" and then refuses the location rung has answered
 //     the question a screen asks and the question the wire does not. Those two
 //     are asserted separately, from per-case data, never derived from each other.
 //
@@ -267,7 +267,7 @@ func TestTrustGated_DecidesEveryRequesterFixture(t *testing.T) {
 			}
 			if tc.class != network.AskContent {
 				if !d.Content.IsZero() {
-					t.Errorf("a location answer carries a content cap (%s); the referral budgets govern that rung", d.Content)
+					t.Errorf("a location answer carries a content cap (%s); that rung grants no bytes", d.Content)
 				}
 				return
 			}
@@ -320,8 +320,8 @@ func TestTrustGated_BetterSignalsAnswerFirst(t *testing.T) {
 	}
 }
 
-// Decision.Locations is the capability the fulfiller reads before it emits a
-// referral, so it is pinned per requester state rather than derived from the
+// Decision.Locations is the capability the fulfiller reads before it answers a
+// want, so it is pinned per requester state rather than derived from the
 // verdict in an assertion: the bug this catches is a policy that answers the
 // right verdict and the wrong capability, which no screen would show and one
 // silent peer is indistinguishable from a busy network.

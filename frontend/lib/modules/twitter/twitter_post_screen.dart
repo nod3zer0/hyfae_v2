@@ -244,7 +244,10 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
           module: BackendEndpoints.postModule,
           operation: BackendEndpoints.twitterPostGet,
           payload: {'postId': widget.postId},
-          retries: 2,
+          // A missing durable row is a normal state, not a transient
+          // transport failure: retrying it only multiplies the work the
+          // explicit fetch path must then undo.
+          retries: 0,
         ),
         EngineHelper.sendQuery(
           engine: engine,
@@ -579,321 +582,346 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
       resizeToAvoidBottomInset: true,
       body: Column(
         children: <Widget>[
-          if (_blockedTag != null)
-            Padding(
-              padding: const EdgeInsets.all(16),
+          Flexible(
+            child: SingleChildScrollView(
               child: Column(
                 children: <Widget>[
-                  const Icon(Icons.block, size: 40, color: HyfaeColors.textDim),
-                  const SizedBox(height: 8),
-                  Text(
-                    l10n.threadBlockedTagTitle(_blockedTag!),
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: HyfaeColors.textDim,
-                      fontSize: 13,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    l10n.threadBlockedTagBody(_blockedTag!),
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: HyfaeColors.textDim,
-                      fontSize: 11,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    alignment: WrapAlignment.center,
-                    children: <Widget>[
-                      TextButton.icon(
-                        onPressed: () => _fetchAnyway(),
-                        icon: const Icon(
-                          Icons.download,
-                          size: 16,
-                          color: HyfaeColors.accent,
-                        ),
-                        label: Text(
-                          l10n.threadFetchAnyway,
-                          style: const TextStyle(color: HyfaeColors.accent),
-                        ),
-                      ),
-                      TextButton.icon(
-                        onPressed: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            settings: const RouteSettings(
-                              name: 'hidden-content-log',
-                            ),
-                            builder: (_) => const HiddenContentLogScreen(
-                              initialSection:
-                                  HiddenContentLogSection.blockedTags,
+                  if (_blockedTag != null)
+                    Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        children: <Widget>[
+                          const Icon(
+                            Icons.block,
+                            size: 40,
+                            color: HyfaeColors.textDim,
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            l10n.threadBlockedTagTitle(_blockedTag!),
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              color: HyfaeColors.textDim,
+                              fontSize: 13,
                             ),
                           ),
-                        ),
-                        icon: const Icon(
-                          Icons.manage_search_outlined,
-                          size: 16,
-                          color: HyfaeColors.accent,
-                        ),
-                        label: Text(
-                          l10n.hiddenFeedOpenLog,
-                          style: const TextStyle(color: HyfaeColors.accent),
-                        ),
-                      ),
-                      TextButton.icon(
-                        onPressed: () => _fetchAnyway(unblockTag: _blockedTag),
-                        icon: const Icon(
-                          Icons.block_flipped,
-                          size: 16,
-                          color: HyfaeColors.accent,
-                        ),
-                        label: Text(
-                          l10n.threadUnblockTagAndFetch(_blockedTag!),
-                          style: const TextStyle(color: HyfaeColors.accent),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            )
-          else if (_error != null)
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                children: <Widget>[
-                  const Icon(
-                    Icons.error_outline,
-                    size: 40,
-                    color: HyfaeColors.red,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    '$_error',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: HyfaeColors.textDim,
-                      fontSize: 13,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextButton.icon(
-                    onPressed: _fetchPostAndReplies,
-                    icon: const Icon(
-                      Icons.refresh,
-                      size: 18,
-                      color: HyfaeColors.accent,
-                    ),
-                    label: Text(
-                      l10n.commonRetry,
-                      style: const TextStyle(color: HyfaeColors.accent),
-                    ),
-                  ),
-                ],
-              ),
-            )
-          else if (_loading && _rootPost == null)
-            const Padding(
-              padding: EdgeInsets.all(24),
-              child: Center(
-                child: CircularProgressIndicator(color: HyfaeColors.accent),
-              ),
-            )
-          else if (_rootPost != null) ...[
-            if (_notKeptReason?.isNotEmpty == true)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                child: Semantics(
-                  liveRegion: true,
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      const Icon(
-                        Icons.info_outline,
-                        size: 18,
-                        color: HyfaeTokens.amber,
-                      ),
-                      const SizedBox(width: HyfaeTokens.space2),
-                      Expanded(
-                        child: Text(
-                          l10n.storageNotKept,
-                          style: HyfaeText.bodySmall,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            Builder(
-              builder: (BuildContext context) {
-                final Post root = _rootPost!;
-                return TwitterPostCard(
-                  post: root.copyWith(
-                    replyCount: childrenOf[widget.postId]?.length ?? 0,
-                  ),
-                  // The thread opens displaying the edition the feed
-                  // card was showing (initialEdition, scope 7) — reading
-                  // continues across the navigation.
-                  initialEdition: widget.initialEdition,
-                  replyAgreementMean: _agreementMeans[root.id],
-                  onOpen: () {},
-                  // Replying targets the edition being read (scope 7):
-                  // a Czech reader replying to the Czech edition threads
-                  // under that edition, not silently under the English
-                  // original. The card tells this screen which edition
-                  // is displayed at the moment "Thread" was tapped.
-                  onStartThread: (Post displayed) => _setReplyTarget(displayed),
-                  onRated: _fetchPostAndReplies,
-                  // Deleting the thread's root post leaves this screen
-                  // nothing to show — the delete handler already
-                  // refreshed whatever feed lies beneath this route;
-                  // popping returns to it rather than to a "post not
-                  // found" error state.
-                  onDeleted: () {
-                    if (mounted) {
-                      Navigator.of(context).pop();
-                    }
-                  },
-                );
-              },
-            ),
-            // The friend-split badge (subjective-logic ticket 09): one
-            // quiet line under the post card reporting this reader's
-            // own perception of conflict among their friends' stated
-            // stances. Thread view, not the rating sheet - surfacing
-            // it mid-rating would anchor the very stance it reports.
-            FriendSplitBadge(postId: widget.postId),
-            // The "not specified" reading (i18n ticket 03): the card's
-            // language chip shows only a declared language, so the
-            // thread view carries the unobtrusive counterpart — a
-            // muted line naming what an absent label means, rather
-            // than the card rendering a silent default.
-            if (_rootPost!.lang == null || _rootPost!.lang!.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Text(
-                  l10n.postLanguageNotSpecified,
-                  style: const TextStyle(
-                    color: HyfaeColors.textDim,
-                    fontSize: 10,
-                  ),
-                ),
-              ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  if (_tagRepairs.isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      l10n.threadTagRepairTitle,
-                      style: const TextStyle(
-                        color: HyfaeColors.textMuted,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    ..._tagRepairs.map((repair) {
-                      final r = repair as Map<String, dynamic>;
-                      final disputer =
-                          (r['disputerPubkey']?.toString() ?? 'anon');
-                      final disputerShort = npub.shortPubkey(disputer);
-                      final tag = r['tag']?.toString() ?? '';
-                      final status = r['status']?.toString() ?? '';
-                      return Container(
-                        margin: const EdgeInsets.only(bottom: 4),
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: HyfaeColors.card,
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(
-                            color: HyfaeColors.border,
-                            width: 0.5,
+                          const SizedBox(height: 12),
+                          Text(
+                            l10n.threadBlockedTagBody(_blockedTag!),
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              color: HyfaeColors.textDim,
+                              fontSize: 11,
+                            ),
                           ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                const Icon(
-                                  Icons.label_outline,
-                                  size: 12,
+                          const SizedBox(height: 12),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 4,
+                            alignment: WrapAlignment.center,
+                            children: <Widget>[
+                              TextButton.icon(
+                                onPressed: () => _fetchAnyway(),
+                                icon: const Icon(
+                                  Icons.download,
+                                  size: 16,
                                   color: HyfaeColors.accent,
                                 ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  disputerShort,
+                                label: Text(
+                                  l10n.threadFetchAnyway,
                                   style: const TextStyle(
-                                    color: HyfaeColors.textMuted,
-                                    fontSize: 10,
+                                    color: HyfaeColors.accent,
                                   ),
                                 ),
-                                Text(
-                                  l10n.threadDisputesWord,
-                                  style: const TextStyle(
-                                    color: HyfaeColors.textMuted,
-                                    fontSize: 10,
+                              ),
+                              TextButton.icon(
+                                onPressed: () => Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    settings: const RouteSettings(
+                                      name: 'hidden-content-log',
+                                    ),
+                                    builder: (_) =>
+                                        const HiddenContentLogScreen(
+                                          initialSection:
+                                              HiddenContentLogSection
+                                                  .blockedTags,
+                                        ),
                                   ),
                                 ),
-                                TagChip(tag: tag),
-                              ],
-                            ),
-                            if (status.isNotEmpty) ...[
-                              const SizedBox(height: 4),
-                              Text(
-                                status,
-                                style: const TextStyle(
-                                  color: HyfaeColors.textDim,
-                                  fontSize: 11,
+                                icon: const Icon(
+                                  Icons.manage_search_outlined,
+                                  size: 16,
+                                  color: HyfaeColors.accent,
+                                ),
+                                label: Text(
+                                  l10n.hiddenFeedOpenLog,
+                                  style: const TextStyle(
+                                    color: HyfaeColors.accent,
+                                  ),
+                                ),
+                              ),
+                              TextButton.icon(
+                                onPressed: () =>
+                                    _fetchAnyway(unblockTag: _blockedTag),
+                                icon: const Icon(
+                                  Icons.block_flipped,
+                                  size: 16,
+                                  color: HyfaeColors.accent,
+                                ),
+                                label: Text(
+                                  l10n.threadUnblockTagAndFetch(_blockedTag!),
+                                  style: const TextStyle(
+                                    color: HyfaeColors.accent,
+                                  ),
                                 ),
                               ),
                             ],
-                          ],
+                          ),
+                        ],
+                      ),
+                    )
+                  else if (_error != null)
+                    Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        children: <Widget>[
+                          const Icon(
+                            Icons.error_outline,
+                            size: 40,
+                            color: HyfaeColors.red,
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            '$_error',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              color: HyfaeColors.textDim,
+                              fontSize: 13,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          TextButton.icon(
+                            onPressed: _fetchPostAndReplies,
+                            icon: const Icon(
+                              Icons.refresh,
+                              size: 18,
+                              color: HyfaeColors.accent,
+                            ),
+                            label: Text(
+                              l10n.commonRetry,
+                              style: const TextStyle(color: HyfaeColors.accent),
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  else if (_loading && _rootPost == null)
+                    const Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Center(
+                        child: CircularProgressIndicator(
+                          color: HyfaeColors.accent,
                         ),
-                      );
-                    }),
-                  ],
-                  const SizedBox(height: 4),
-                  GestureDetector(
-                    onTap: () => TagRepairSheet.show(
-                      context,
-                      postId: widget.postId,
-                      currentTags: _rootPost!.tags,
+                      ),
+                    )
+                  else if (_rootPost != null) ...[
+                    if (_notKeptReason?.isNotEmpty == true)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                        child: Semantics(
+                          liveRegion: true,
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              const Icon(
+                                Icons.info_outline,
+                                size: 18,
+                                color: HyfaeTokens.amber,
+                              ),
+                              const SizedBox(width: HyfaeTokens.space2),
+                              Expanded(
+                                child: Text(
+                                  l10n.storageNotKept,
+                                  style: HyfaeText.bodySmall,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    Builder(
+                      builder: (BuildContext context) {
+                        final Post root = _rootPost!;
+                        return TwitterPostCard(
+                          post: root.copyWith(
+                            replyCount: childrenOf[widget.postId]?.length ?? 0,
+                          ),
+                          // The thread opens displaying the edition the feed
+                          // card was showing (initialEdition, scope 7) — reading
+                          // continues across the navigation.
+                          initialEdition: widget.initialEdition,
+                          replyAgreementMean: _agreementMeans[root.id],
+                          onOpen: () {},
+                          // Replying targets the edition being read (scope 7):
+                          // a Czech reader replying to the Czech edition threads
+                          // under that edition, not silently under the English
+                          // original. The card tells this screen which edition
+                          // is displayed at the moment "Thread" was tapped.
+                          onStartThread: (Post displayed) =>
+                              _setReplyTarget(displayed),
+                          onRated: _fetchPostAndReplies,
+                          // Deleting the thread's root post leaves this screen
+                          // nothing to show — the delete handler already
+                          // refreshed whatever feed lies beneath this route;
+                          // popping returns to it rather than to a "post not
+                          // found" error state.
+                          onDeleted: () {
+                            if (mounted) {
+                              Navigator.of(context).pop();
+                            }
+                          },
+                        );
+                      },
                     ),
-                    child: Text(
-                      l10n.threadSuggestTagRepair,
-                      style: const TextStyle(
-                        color: HyfaeColors.accent,
-                        fontSize: 11,
+                    // The friend-split badge (subjective-logic ticket 09): one
+                    // quiet line under the post card reporting this reader's
+                    // own perception of conflict among their friends' stated
+                    // stances. Thread view, not the rating sheet - surfacing
+                    // it mid-rating would anchor the very stance it reports.
+                    FriendSplitBadge(postId: widget.postId),
+                    // The "not specified" reading (i18n ticket 03): the card's
+                    // language chip shows only a declared language, so the
+                    // thread view carries the unobtrusive counterpart — a
+                    // muted line naming what an absent label means, rather
+                    // than the card rendering a silent default.
+                    if (_rootPost!.lang == null || _rootPost!.lang!.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: Text(
+                          l10n.postLanguageNotSpecified,
+                          style: const TextStyle(
+                            color: HyfaeColors.textDim,
+                            fontSize: 10,
+                          ),
+                        ),
+                      ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          if (_tagRepairs.isNotEmpty) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              l10n.threadTagRepairTitle,
+                              style: const TextStyle(
+                                color: HyfaeColors.textMuted,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            ..._tagRepairs.map((repair) {
+                              final r = repair as Map<String, dynamic>;
+                              final disputer =
+                                  (r['disputerPubkey']?.toString() ?? 'anon');
+                              final disputerShort = npub.shortPubkey(disputer);
+                              final tag = r['tag']?.toString() ?? '';
+                              final status = r['status']?.toString() ?? '';
+                              return Container(
+                                margin: const EdgeInsets.only(bottom: 4),
+                                padding: const EdgeInsets.all(8),
+                                decoration: BoxDecoration(
+                                  color: HyfaeColors.card,
+                                  borderRadius: BorderRadius.circular(6),
+                                  border: Border.all(
+                                    color: HyfaeColors.border,
+                                    width: 0.5,
+                                  ),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        const Icon(
+                                          Icons.label_outline,
+                                          size: 12,
+                                          color: HyfaeColors.accent,
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Text(
+                                          disputerShort,
+                                          style: const TextStyle(
+                                            color: HyfaeColors.textMuted,
+                                            fontSize: 10,
+                                          ),
+                                        ),
+                                        Text(
+                                          l10n.threadDisputesWord,
+                                          style: const TextStyle(
+                                            color: HyfaeColors.textMuted,
+                                            fontSize: 10,
+                                          ),
+                                        ),
+                                        TagChip(tag: tag),
+                                      ],
+                                    ),
+                                    if (status.isNotEmpty) ...[
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        status,
+                                        style: const TextStyle(
+                                          color: HyfaeColors.textDim,
+                                          fontSize: 11,
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              );
+                            }),
+                          ],
+                          const SizedBox(height: 4),
+                          GestureDetector(
+                            onTap: () => TagRepairSheet.show(
+                              context,
+                              postId: widget.postId,
+                              currentTags: _rootPost!.tags,
+                            ),
+                            child: Text(
+                              l10n.threadSuggestTagRepair,
+                              style: const TextStyle(
+                                color: HyfaeColors.accent,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+
+                          // "N posts mention this" (story 17): the backlinks panel
+                          // for this post, collapsible on the chip.
+                          MentionBacklinksPanel(
+                            postId: widget.postId,
+                            onOpenPost: (post) {
+                              Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) =>
+                                      TwitterPostScreen(postId: post.id),
+                                ),
+                              );
+                            },
+                          ),
+                        ],
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 4),
-
-                  // "N posts mention this" (story 17): the backlinks panel
-                  // for this post, collapsible on the chip.
-                  MentionBacklinksPanel(
-                    postId: widget.postId,
-                    onOpenPost: (post) {
-                      Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => TwitterPostScreen(postId: post.id),
-                        ),
-                      );
-                    },
-                  ),
+                  ],
+                  const Divider(height: 1),
                 ],
               ),
             ),
-            const Divider(height: 1),
-          ],
-          Expanded(
+          ),
+          Flexible(
             child: _loading && _replies.isEmpty
                 ? const Center(
                     child: CircularProgressIndicator(color: HyfaeColors.accent),

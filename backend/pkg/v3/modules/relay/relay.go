@@ -45,10 +45,13 @@ type Host interface {
 	Conn() *network.ConnectionManager
 }
 
-// Relay is the v3 module.
+// Relay is v3 module.
 type Relay struct {
-	view   *network.NetworkView
-	conn   *network.ConnectionManager
+	view *network.NetworkView
+	conn *network.ConnectionManager
+	// host is the raw relayhost sibling module Provision resolved, kept for
+	// the optional widenings (relays-as-trackers ticket 03's failoverHost).
+	host   any
 	relays repository.RelayRepository
 	// self is the running node's pubkey, captured at Provision for the
 	// map readout's own-node half (network-pooling ticket 05). Empty on a
@@ -149,6 +152,12 @@ func (r *Relay) Provision(ctx module.Context) error {
 	if !ok {
 		return fmt.Errorf("relay: %q does not satisfy relay.Host", HostID)
 	}
+	// The raw host module is kept for the optional widenings (the failover
+	// service's failoverHost, relays-as-trackers ticket 03): the narrow
+	// Host assertion above stays the only mandatory contract, and a later
+	// op checks the widening at call time rather than failing Provision on
+	// a host that simply has no service.
+	r.host = anyMod
 	r.view = host.View()
 	r.conn = host.Conn()
 	r.self = ""
@@ -285,6 +294,24 @@ type ListItem struct {
 	// "listed and up" — the notification center's network section
 	// reports live state, not plan membership.
 	Connected bool `json:"connected,omitempty"`
+	// Degraded is the failover trigger's verdict (relays-as-trackers
+	// ticket 08): FailoverFailureThreshold failed dials inside the
+	// window. The UI reads it as "unhealthy" — a dead home relay is
+	// visible as unhealthy with its replacement shown beside it.
+	Degraded bool `json:"degraded,omitempty"`
+	// Temporary marks a failover fallback (relays-as-trackers ticket
+	// 08): a learned route the node connected because its whole plan
+	// was unreachable, used before it is advertised. The UI renders it
+	// temporary — never as a pin, because only the user's pin is one.
+	Temporary bool `json:"temporary,omitempty"`
+	// Alive reports the relay's last dial result: true when it
+	// answered, false when the last attempt failed, and absent when the
+	// node has never dialed it (the health struct's own honesty).
+	Alive *bool `json:"alive,omitempty"`
+	// LastErr is the reason behind Alive: the verbatim dial error, for
+	// the row a reader is staring at trying to understand why nothing
+	// loads.
+	LastErr string `json:"lastErr,omitempty"`
 }
 
 // ListResponse is `relay.list`'s payload.
@@ -345,8 +372,25 @@ type SetEnabledResponse struct {
 	OK bool `json:"ok"`
 }
 
-// Operations exposes list / add / remove / set_type, all built through
-// module.Op so apidoc reflects their request/response types.
+// SetProfileRequest is `relay.set_profile`'s payload
+// (relays-as-trackers ticket 03): the session's automatic-budget posture.
+// "foreground" keeps the full automatic plan; "background" shrinks it to
+// the pinned home plus the background budget — the mobile posture a UI
+// lifecycle hook sets when the app stops being visible.
+type SetProfileRequest struct {
+	Profile string `json:"profile"`
+}
+
+// SetProfileResponse acknowledges the posture switch and names the budget
+// it selected, so a caller can log what actually took effect.
+type SetProfileResponse struct {
+	OK     bool `json:"ok"`
+	Budget int  `json:"budget"`
+}
+
+// Operations exposes list / add / remove / set_type / set_enabled /
+// set_profile, all built through module.Op so apidoc reflects their
+// request/response types.
 func (r *Relay) Operations() []module.Operation {
 	return []module.Operation{
 		module.Op("list", func(ctx context.Context, _ struct{}) (ListResponse, error) {
@@ -356,6 +400,8 @@ func (r *Relay) Operations() []module.Operation {
 		module.Op("remove", r.handleRemove),
 		module.Op("set_type", r.handleSetType),
 		module.Op("set_enabled", r.handleSetEnabled),
+		module.Op("set_profile", r.handleSetProfile),
+		module.Op("set_serve_capacity", r.handleSetServeCapacity),
 		module.Op("map", r.handleMap),
 	}
 }
@@ -400,6 +446,8 @@ func (r *Relay) handleList(_ context.Context) (ListResponse, error) {
 		} else if _, isFallback := fallback[id]; isFallback {
 			source = SourceFallback
 		}
+		health := r.view.Health(id)
+		alive := health.Alive
 		items = append(items, ListItem{
 			URL:       url,
 			IsCustom:  isCustom,
@@ -407,6 +455,10 @@ func (r *Relay) handleList(_ context.Context) (ListResponse, error) {
 			Source:    source,
 			Disabled:  r.view.IsUserDisabled(id),
 			Connected: true,
+			Degraded:  health.Degraded,
+			Temporary: r.view.IsTemporary(id),
+			Alive:     &alive,
+			LastErr:   health.LastErr,
 		})
 	}
 
@@ -739,6 +791,92 @@ func (r *Relay) handleSetEnabled(ctx context.Context, req SetEnabledRequest) (Se
 		_ = r.conn.Disconnect(url)
 	}
 	return SetEnabledResponse{OK: true}, nil
+}
+
+// failoverHost is the optional widening of relay.Host that exposes the
+// failover service (relays-as-trackers ticket 03) — the set_profile op's
+// write target. Same opt-in pattern as the backfill widening comment.go
+// defines: a host satisfies relay.Host without growing a Failover() method
+// it has no use for, and the op answers a documented error when the host
+// carries no service.
+type failoverHost interface {
+	Host
+	Failover() *network.Failover
+	// ServeQueue is the fair serving queue (relays-as-trackers ticket
+	// 06), the set_serve_capacity op's write target. The widening grew
+	// by one method when the queue landed; hosts that predate it fail
+	// the assertion and the op answers its documented error, the same
+	// degrade the missing Failover gets.
+	ServeQueue() *network.ServeQueue
+}
+
+// SetServeCapacityRequest is `relay.set_serve_capacity`'s payload
+// (relays-as-trackers ticket 06): the user's serving budget, applied to
+// the fair queue live — no restart.
+type SetServeCapacityRequest struct {
+	Capacity int `json:"capacity"`
+}
+
+// SetServeCapacityResponse acknowledges the new budget and names what
+// took effect, clamped into the sane range.
+type SetServeCapacityResponse struct {
+	OK       bool `json:"ok"`
+	Capacity int  `json:"capacity"`
+}
+
+// serveCapacityFloor and serveCapacityCeiling bound the user's budget:
+// one below is a queue that refuses everything, and anything past the
+// ceiling is a typo asking the node to serve the internet at once.
+const (
+	serveCapacityFloor   = 1
+	serveCapacityCeiling = 4096
+)
+
+// handleSetServeCapacity applies the user's serving budget to the fair
+// queue live (relays-as-trackers ticket 06): SetCapacity takes effect on
+// the very next admission, no restart, which is the acceptance the ticket
+// names.
+func (r *Relay) handleSetServeCapacity(_ context.Context, req SetServeCapacityRequest) (SetServeCapacityResponse, error) {
+	if req.Capacity < serveCapacityFloor || req.Capacity > serveCapacityCeiling {
+		return SetServeCapacityResponse{}, fmt.Errorf("relay: capacity must be between %d and %d, got %d",
+			serveCapacityFloor, serveCapacityCeiling, req.Capacity)
+	}
+	var svc *network.ServeQueue
+	if fh, ok := r.host.(failoverHost); ok {
+		svc = fh.ServeQueue()
+	}
+	if svc == nil {
+		return SetServeCapacityResponse{}, fmt.Errorf("relay: set_serve_capacity needs a serving queue; this host has none")
+	}
+	svc.SetCapacity(req.Capacity)
+	return SetServeCapacityResponse{OK: true, Capacity: svc.Capacity()}, nil
+}
+
+// handleSetProfile switches the session's automatic-budget posture
+// (relays-as-trackers ticket 03). The budgets live in the failover
+// service's profile; convergence reads them on its next pass, so the
+// switch takes effect on the plan level without tearing anything down
+// here — a background switch never disconnects a healthy relay mid-use,
+// it only shrinks what the NEXT plan rebuilds to.
+func (r *Relay) handleSetProfile(_ context.Context, req SetProfileRequest) (SetProfileResponse, error) {
+	var profile network.FailoverProfile
+	switch strings.ToLower(strings.TrimSpace(req.Profile)) {
+	case "foreground":
+		profile = network.ProfileForeground
+	case "background":
+		profile = network.ProfileBackground
+	default:
+		return SetProfileResponse{}, fmt.Errorf("relay: profile must be \"foreground\" or \"background\", got %q", req.Profile)
+	}
+	var svc *network.Failover
+	if fh, ok := r.host.(failoverHost); ok {
+		svc = fh.Failover()
+	}
+	if svc == nil {
+		return SetProfileResponse{}, fmt.Errorf("relay: set_profile needs a failover service; this host has none")
+	}
+	svc.SetProfile(profile)
+	return SetProfileResponse{OK: true, Budget: svc.RelayBudget()}, nil
 }
 
 // firstWSSAddress returns the relay's first WSS URL, falling back to

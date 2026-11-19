@@ -21,8 +21,26 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// authorWant builds "who holds these authors' posts?" — the shape Backfill's
+// gap-fill emits — seen on req-relay under the given handle.
+func authorWant(handle string, authors ...string) Note {
+	req := WantList{Handle: handle, Authors: authors}.ToNote(contact("requester"))
+	req.ID = handle
+	req.SeenOn = []string{"req-relay"}
+	return req
+}
+
+// serveSetup is fulfillerSetup with a live NetState wired as the recorder.
+func serveSetup(t *testing.T) (*Fulfiller, *recordingDialer, *NetState) {
+	t.Helper()
+	f, dialer, view := fulfillerSetup(t, nil, 0)
+	state := NewNetState(view, nil)
+	f.SetCoordRecorder(state)
+	return f, dialer, state
+}
+
 func TestFulfiller_AWantsHavesAreBudgetedPerWindow(t *testing.T) {
-	f, dialer, state := referralSetup(t, nil)
+	f, dialer, state := serveSetup(t)
 
 	require.True(t, f.OnDiscovery(authorWant("R1", "author")))
 	// The same want re-asked under the SAME handle finds the delta already
@@ -52,7 +70,7 @@ func TestFulfiller_AWantsHavesAreBudgetedPerWindow(t *testing.T) {
 }
 
 func TestFulfiller_HaveBudgetIsPerRelay(t *testing.T) {
-	f, dialer, _ := referralSetup(t, nil)
+	f, dialer, _ := serveSetup(t)
 
 	for i := 0; i < BudgetHaveAnswersPerWantPerRelay; i++ {
 		require.True(t, f.OnDiscovery(authorWant(fmt.Sprintf("R%d", i), "author")))
@@ -70,16 +88,16 @@ func TestFulfiller_HaveBudgetIsPerRelay(t *testing.T) {
 }
 
 func TestFulfiller_HaveBudgetIsPerWantNotPerRequester(t *testing.T) {
-	f, dialer, _ := referralSetup(t, nil)
+	f, dialer, _ := serveSetup(t)
 
 	for i := 0; i < BudgetHaveAnswersPerWantPerRelay; i++ {
 		require.True(t, f.OnDiscovery(authorWant(fmt.Sprintf("R%d", i), "author")))
 	}
 	require.False(t, f.OnDiscovery(authorWant("R-over", "author")))
 
-	// The referral ledger's key rule holds here too: silencing the
-	// requester's OTHER wants is not a saving, it is a lost answer. A want
-	// with a different filter is a different want however shared the asker.
+	// The same key rule holds here too: silencing the requester's OTHER wants
+	// is not a saving, it is a lost answer. A want with a different filter is a
+	// different want however shared the asker.
 	idsWant := WantList{IDs: []string{"n1"}}.ToNote(contact("requester"))
 	idsWant.ID = "R-ids"
 	idsWant.SeenOn = []string{"req-relay"}
@@ -88,7 +106,7 @@ func TestFulfiller_HaveBudgetIsPerWantNotPerRequester(t *testing.T) {
 }
 
 func TestFulfiller_HaveBudgetAgesOutOnAnswerTTL(t *testing.T) {
-	f, _, _ := referralSetup(t, nil)
+	f, _, _ := serveSetup(t)
 
 	for i := 0; i < BudgetHaveAnswersPerWantPerRelay; i++ {
 		require.True(t, f.OnDiscovery(authorWant(fmt.Sprintf("R%d", i), "author")))

@@ -168,6 +168,27 @@ type Backfill struct {
 	// attribution, like Fulfiller's own recordServing.
 	recordServedBy func(peer string, ids []string)
 
+	// participationSink is the participation ledger's writer
+	// (relays-as-trackers ticket 05): fired for the requester-side
+	// verified events this component observes — a marker's served fetch
+	// (event plane, in) and a Have answering one of our own tracked wants
+	// (relay plane, in). Wired from the composition root (see
+	// SetParticipationSink); nil in tests that do not care.
+	participationSink func(record ParticipationRecord)
+
+	// deliveredPeers is the set of peers with a verified completed
+	// delivery to this node (relays-as-trackers ticket 07): a marker or a
+	// Have from a peer in this set is honored immediately; one from an
+	// unknown peer must prove itself (the marker's ids arriving). Bounded
+	// at maxAnswered, oldest evicted.
+	deliveredPeers map[string]struct{}
+	// pendingClaims is the unproven marker claims waiting for their ids
+	// to arrive (relays-as-trackers ticket 07). Bounded at maxAnswered.
+	pendingClaims map[string]pendingClaim
+	// intake is the per-sender coordination-event budget
+	// (relays-as-trackers ticket 07). nil-safe at every call site.
+	intake *IntakeLimiter
+
 	// relayRank is the relay-usefulness sink (relays-as-trackers ticket 03):
 	// when this node had to go and dig for a note, the relays that actually
 	// handed it over get credited, so the next coverage plan prefers them.
@@ -223,12 +244,6 @@ type Backfill struct {
 	// learned — relays-as-trackers ticket 14's itemized readout needs an
 	// age for these the same way the on-demand maps already carry one.
 	wanted map[string]time.Time
-	// authorHints are the relays peers referred us to (kind 21007) for authors
-	// whose content we lack, keyed by author. Memory and not storage on
-	// purpose: a referral is a lead about where to LOOK, and a lead that
-	// outlives its own trust window is worse than no lead — it sends a query
-	// to a relay on the strength of gossip months old. See RecordReferral.
-	authorHints map[string]relayHint
 	// reconciliations are this node's outstanding author reconciliations
 	// (network-pooling ticket 09), keyed by handle: the requester half of
 	// the frame protocol. One outstanding per (author, peer); the
@@ -325,16 +340,6 @@ type wantTrack struct {
 	publishedAt time.Time
 }
 
-// relayHint is one author's referred relays and the instant the referral that
-// named them stops being worth a query: SeenAt plus the referrer's TTL, clipped
-// to ReferralFreshnessFloor when the hint was taken. Storing the deadline rather
-// than the stamp keeps the one question the read path asks — "is this still a
-// lead" — a comparison against the node's own clock.
-type relayHint struct {
-	relays    []string
-	expiresAt time.Time
-}
-
 // replyWait is one outstanding RequestReplies ask's baseline: how many
 // replies to Parent this node already held at RequestedAt, so a later
 // count above that is unambiguously new content, not a re-count of the
@@ -405,13 +410,6 @@ type SavedArticle struct {
 	HasRevision  bool
 }
 
-// alive reports whether the hint is still a lead as of now. The comparison is
-// deliberately the one Referral.trustableAt makes — inclusive at the deadline —
-// because the alternative is a hint the intake accepts and the read path then
-// refuses at the same instant, which reads as a hint that never arrived. Two
-// spellings of "is this still alive" is how that bug survives review.
-func (h relayHint) alive(now time.Time) bool { return !now.After(h.expiresAt) }
-
 // NewBackfill creates a backfiller that fills store's gaps over conn,
 // landing relay-fetched notes in sink, publishing requests through queue
 // as self. store and sink are ordinarily the same *NoteStore (which
@@ -430,10 +428,12 @@ func NewBackfill(conn *ConnectionManager, store ContentSource, sink NoteSink, se
 		newHandle:          randomHandle,
 		wantTrackPublished: make(map[string]wantTrack),
 		wantAnswered:       make(map[string]struct{}),
+		deliveredPeers:     make(map[string]struct{}),
+		pendingClaims:      make(map[string]pendingClaim),
+		intake:             NewIntakeLimiter(BudgetIntakePerSenderMinute, 1024),
 		wantTargetPending:  make(map[string]struct{}),
 		wanted:             make(map[string]time.Time),
 		closedWants:        make(map[string]closedWant),
-		authorHints:        make(map[string]relayHint),
 		fetches:            make(map[string]*fetchState),
 		pendingIDs:         make(map[string]time.Time),
 		pendingProfiles:    make(map[string]time.Time),
@@ -507,6 +507,7 @@ func (b *Backfill) sweep() {
 	b.checkIDsReady()
 	b.checkShelfReady()
 	b.prunePending()
+	b.promotePendingClaims()
 	b.retractSatisfiedWants()
 	for _, gap := range DetectGaps(b.store) {
 		b.fill(gap)
@@ -713,8 +714,12 @@ func (b *Backfill) fill(gap Gap) {
 	}
 }
 
-// fetchWanted drains the ids peers announced (via Have) that we still lack into a
-// single fetch, clearing them from the wanted set.
+// fetchWanted drains the ids peers announced (via Have) that we still lack into
+// fetches, clearing them from the wanted set — batched at
+// BudgetFetchBatchIDs per fetch (relays-as-trackers ticket 07): draining the
+// whole wanted set into one event let one sweep's worth of Haves mint an
+// arbitrarily large ask, an oversized emission the rest of this ticket
+// rejects. The remainder stays wanted; the next sweep fetches it.
 func (b *Backfill) fetchWanted() {
 	b.mu.Lock()
 	requested := maps.Clone(b.wanted)
@@ -735,7 +740,13 @@ func (b *Backfill) fetchWanted() {
 		}
 	}
 	if ids = b.unheld(ids); len(ids) > 0 {
-		b.issueFetch(ids, b.Transports, nil)
+		for batch := 0; batch < len(ids); batch += BudgetFetchBatchIDs {
+			end := batch + BudgetFetchBatchIDs
+			if end > len(ids) {
+				end = len(ids)
+			}
+			b.issueFetch(ids[batch:end], b.Transports, nil)
+		}
 	}
 }
 
@@ -802,6 +813,10 @@ func (b *Backfill) RecordHave(note Note) {
 	if !ok {
 		return
 	}
+	if !b.intake.allowIntake(note.Author.Node.Pubkey) {
+		b.coord.RecordDeclined("have-intake-budget")
+		return
+	}
 	// Network-pooling ticket 09: a Have correlated with one of our
 	// reconciliation handles is the responder's capped-set fallback —
 	// the session it answers is settled, never timed out.
@@ -809,23 +824,47 @@ func (b *Backfill) RecordHave(note Note) {
 	b.coord.RecordReceived("have")
 	added := 0
 	b.mu.Lock()
-	// Ticket 11's measurement: this want heard a peer — the opposite of
-	// a dead end, even if the peer held nothing new for us.
+	relayHelpFrom := ""
+	// Ticket 11's measurement: a want heard from a peer is the opposite
+	// of a dead end, even when the peer held nothing new for us — but the
+	// suppression a Have earns (the target freed for no re-issue) is
+	// reserved for peers that have completed a delivery for us before
+	// (relays-as-trackers ticket 07): an unknown peer's Have still adds
+	// its ids to the wanted set, and the want still re-issues on schedule,
+	// so a forged Have cannot silence the want while its forged ids never
+	// arrive.
+	_, proven := b.deliveredPeers[note.Author.Node.Pubkey]
 	if wt, tracked := b.wantTrackPublished[h.Request]; tracked {
+		// The report-only counter counts every Have the want heard,
+		// proven or not: it answers "is anyone answering this want at
+		// all", and a forged Have falsifies a panel line, not the wire.
+		// The suppression below is what a forged Have must not reach.
 		if _, seen := b.wantAnswered[h.Request]; !seen {
 			b.wantAnswered[h.Request] = struct{}{}
 			b.wantTotalAnswered++
 		}
-		if wt.target != "" {
+		if proven && wt.target != "" {
+			// The proven peer's Have frees the target — the no-re-issue
+			// rule an unknown peer's Have must not reach
+			// (relays-as-trackers ticket 07): the want still re-issues on
+			// schedule, so a forged Have cannot silence it while its
+			// forged ids never arrive.
 			delete(b.wantTargetPending, wt.target)
 		}
-		// People-discovery ticket 01: a Have answering our tag-shaped
-		// want is the serve half of "active in tag" — the scarcer
-		// cooperation signal the people read outranks posting on.
+		// People-discovery ticket 01: answering our tag-shaped want is the
+		// serve half of "active in tag" — the scarcer cooperation signal
+		// the people read outranks posting on.
 		if b.recordPeerServe != nil && note.Author.Node.Pubkey != "" {
 			for _, tag := range wt.tags {
 				b.recordPeerServe(tag, note.Author.Node.Pubkey)
 			}
+		}
+		// The relay-plane participation row (relays-as-trackers ticket
+		// 05): a Have answering one of OUR tracked wants is the verified
+		// in-direction coordination help. Fired per answering peer, our
+		// own echo excluded — the same rule recordPeerServe applies.
+		if note.Author.Node.Pubkey != "" && note.Author.Node.Pubkey != b.self.Node.Pubkey {
+			relayHelpFrom = note.Author.Node.Pubkey
 		}
 	}
 	for _, id := range h.IDs {
@@ -847,138 +886,22 @@ func (b *Backfill) RecordHave(note Note) {
 	if added > 0 {
 		b.sweepNow()
 	}
-}
-
-// RecordReferral folds a peer's "this author publishes here" hint (kind 21007,
-// relays-as-trackers ticket 02) into the targeting of our own author-shaped
-// reads. Implements Requester.
-//
-// The hint is a lead, not knowledge, and it is treated as one: it goes into
-// memory and never into the store, it is never re-published (the Subscriber
-// returns before the mirror sees a referral, so a hint dies with the node that
-// heard it — this path does not walk a suggestion by opening another direct
-// session), and acting on it costs one historical query whose results still have
-// to verify.
-//
-// The exposure is real and bounded rather than absent: a hint's relay strings
-// reach Filter.RelayHints, and GetHistoricalRelays dials a hint it cannot
-// resolve as a WSS address (relay.go). So a hostile peer can spend our
-// bandwidth on a relay of its choosing. That is the same exposure the note
-// payload already carries — ReplyTo.RelayHints, seeded from a stranger's own
-// NIP-10 field, lands in the same field today — and the answers to it are the
-// same two: the count is capped (BudgetReferralsPerWant per hint, one accepted
-// hint per author per window) and the value is nil, because nothing a relay
-// returns is believed without its signature.
-func (b *Backfill) RecordReferral(note Note) {
-	ref, ok := ParseReferral(note)
-	if !ok {
-		return
-	}
-	b.coord.RecordReceived("referral")
-	if ref.From == b.self.Node.Pubkey {
-		// Our own hint, echoed back by a relay we published it on. Not
-		// knowledge about ourselves we did not have, and counting it as an
-		// accepted hint would make the panel read "peers refer us to our own
-		// relays" on every round trip.
-		b.coord.RecordDeclined("referral-from-self")
-		return
-	}
-	if !ref.trustableAt(b.now()) {
-		b.coord.RecordDeclined("referral-expired")
-		return
-	}
-
-	hint := relayHint{
-		relays:    slices.Clip(ref.Relays),
-		expiresAt: ref.SeenAt.Add(referralTTL(ref.TTLSeconds)),
-	}
-	if len(hint.relays) > BudgetReferralsPerWant {
-		// Parse accepts what the wire can carry; the budget is what we keep.
-		hint.relays = hint.relays[:BudgetReferralsPerWant]
-	}
-	accepted := false
-	b.mu.Lock()
-	if prev, have := b.authorHints[ref.Author]; !have || prev.expiresAt.Before(hint.expiresAt) {
-		// The hint that stays trustable longer is the newer knowledge, since
-		// both halves age from the author's own edition stamp. A peer with a
-		// stale copy of the list therefore cannot overwrite a fresh one, and
-		// two honest peers referring the same edition agree either way.
-		if !have && len(b.authorHints) >= maxAnswered {
-			b.evictStalestHintLocked()
-		}
-		b.authorHints[ref.Author] = hint
-		accepted = true
-	}
-	b.mu.Unlock()
-
-	if accepted {
-		// The lead is worth acting on now, not on the next tick: an author gap
-		// we could not reach is reachable as of this message, which is the
-		// same "user-visible work, don't wait two minutes" reasoning a Have
-		// answer gets. inFlight collapses a burst of peer hints into one sweep.
-		b.sweepNow()
-		return
-	}
-	// Every non-acceptance is labelled, so "hints we were told" minus
-	// "hints we refused" is exactly the directory's growth: a tally that
-	// silently swallowed a case could not be reconciled against the panel.
-	b.coord.RecordDeclined("referral-not-newer")
-}
-
-// hintsFor is the relay hints our reads should prefer for these authors: what
-// peers referred, minus what has aged out. Sorted and deduped so two sweeps of
-// the same gap plan the same query, and empty for an author nobody referred —
-// the pre-ticket-02 shape, which every existing test relies on.
-func (b *Backfill) hintsFor(authors []string) []string {
-	if len(authors) == 0 {
-		return nil
-	}
-	now := b.now()
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	seen := make(map[string]struct{}, BudgetReferralsPerWant)
-	var out []string
-	for _, author := range authors {
-		hint, ok := b.authorHints[author]
-		if !ok {
-			continue
-		}
-		if !hint.alive(now) {
-			// Dead as a lead: drop it rather than keep steering reads at a
-			// relay a peer vouched for last month.
-			delete(b.authorHints, author)
-			continue
-		}
-		for _, id := range hint.relays {
-			if _, dup := seen[id]; dup {
-				continue
-			}
-			seen[id] = struct{}{}
-			out = append(out, id)
-		}
-	}
-	slices.Sort(out)
-	return out
-}
-
-// evictStalestHintLocked frees room in the hint memory by dropping the hint
-// that stops being trustable first — the one worth the least — rather than the
-// newest arrival. Called with b.mu held, and only at the ceiling, so normal
-// operation never pays for the scan.
-func (b *Backfill) evictStalestHintLocked() {
-	var stalest string
-	var expiry time.Time
-	for author, hint := range b.authorHints {
-		if stalest == "" || hint.expiresAt.Before(expiry) {
-			stalest, expiry = author, hint.expiresAt
-		}
-	}
-	if stalest != "" {
-		delete(b.authorHints, stalest)
+	if relayHelpFrom != "" {
+		// Off the lock, the same discipline the sweep handoff uses: the
+		// sink may do real work (a store write) and must not hold b.mu.
+		// The help event is the row's item — the relay plane's volume is
+		// its help count.
+		b.recordParticipation(ParticipationRecord{
+			Peer:      relayHelpFrom,
+			Direction: ParticipationIn,
+			Plane:     ParticipationPlaneRelay,
+			Items:     1,
+			Answered:  1,
+		})
 	}
 }
 
-// sweepNow runs one sweep on a fresh goroutine, skipping when another
+// sweepNow runs one sweep on a fresh goroutine, skipping another if an
 // early sweep is still running. Not the Loop's tick path: Loop owns the
 // periodic cadence, this owns the Have-triggered fast path, and the
 // inFlight flag is what keeps a flood of Have answers from stacking
@@ -1001,6 +924,16 @@ func (b *Backfill) sweepNow() {
 		}()
 		b.sweep()
 	}()
+}
+
+// Kick requests one immediate sweep from outside, coalescing with any
+// sweep already running the way sweepNow does (relays-as-trackers ticket
+// 03): the composition root fires it from Convergence's OnConverged, so a
+// failover fallback that just made the node reachable also goes looking for
+// the content the outage hid — the "re-stand and backfill" rule, with the
+// sweep's own fetchWanted draining whatever accumulated.
+func (b *Backfill) Kick() {
+	b.sweepNow()
 }
 
 // RecordReject re-issues a rejected fetch over the next transport the responder
@@ -1094,13 +1027,7 @@ func (b *Backfill) paginate(gap Gap) {
 
 func (b *Backfill) paginateLiteral(gap Gap) {
 	until := gap.Until
-	// Where peers said this author publishes (kind 21007, relays-as-trackers
-	// ticket 02) joins the author's own known outboxes for the read. The case a
-	// hint exists for is exactly the one where the outboxes we knew about did
-	// not answer. Read once rather than per page: a hint arriving mid-walk must
-	// not change the targets under a cursor that was set against the old ones.
-	hints := b.hintsFor(gap.Authors)
-	for page := 0; page < b.MaxPages; page++ {
+	for range b.MaxPages {
 		select {
 		case <-b.done:
 			return // Stop was called; don't start another page's network call
@@ -1108,7 +1035,7 @@ func (b *Backfill) paginateLiteral(gap Gap) {
 		}
 		filter := Filter{
 			Authors: gap.Authors, Kinds: gap.Kinds, Tags: gap.Tags,
-			Until: until, Mode: QueryHistorical, RelayHints: hints,
+			Until: until, Mode: QueryHistorical,
 		}
 		notes, err := b.conn.Query(filter)
 		if err != nil || len(notes) == 0 {
@@ -1511,6 +1438,35 @@ func (b *Backfill) SetServedRecorder(record func(peer string, ids []string)) {
 	b.mu.Unlock()
 }
 
+// SetParticipationSink wires the participation ledger's writer
+// (relays-as-trackers ticket 05): fired for the verified events this
+// component observes from the requester's side — the markers attributing a
+// served fetch (event plane, in) and the Haves that answered one of this
+// node's own tracked wants (relay plane, in). nil means participation is
+// not recorded.
+func (b *Backfill) SetParticipationSink(sink func(record ParticipationRecord)) {
+	b.mu.Lock()
+	b.participationSink = sink
+	b.mu.Unlock()
+}
+
+// recordParticipation hands one verified event to the sink, stamped with
+// the observation time. nil-safe; the sink is captured under b.mu the way
+// recordServedBy's fire site captures its recorder, so a setter racing a
+// serve never reads a torn field.
+func (b *Backfill) recordParticipation(rec ParticipationRecord) {
+	b.mu.Lock()
+	sink := b.participationSink
+	b.mu.Unlock()
+	if sink == nil {
+		return
+	}
+	if rec.At.IsZero() {
+		rec.At = time.Now()
+	}
+	sink(rec)
+}
+
 // SetRelayRanker installs the sink that turns this node's filled wants into
 // relay-usefulness credit (see recordRelayServing). It is the write half of the
 // ranking seam the composition root installs once; the read half is
@@ -1523,31 +1479,157 @@ func (b *Backfill) SetRelayRanker(rank *RelayRanker) {
 }
 
 // RecordMarker folds a peer's fulfillment marker into requester-side
-// attribution: a marker naming one of our outstanding fetch handles means
-// that peer is delivering what the fetch asked for, so it gets a
-// contribution ledger row for the ids (clipped to what we still lacked —
-// the ticket's anti-gaming rule: only matched-to-want serving accrues).
-// The fetch is removed from the tracked set, since it is now being served.
-// Implements Requester.
+// attribution (relays-as-trackers ticket 07's hardened shape): the marker
+// is a CLAIM ("I am delivering what this fetch asked for"), and a claim
+// from a peer that has never completed a delivery for us stays pending
+// until the delivery actually contributes — the claimed ids arrive in our
+// store within the AnswerTTL window. Only then is the fetch untracked,
+// the ids attributed and the sender admitted to the delivered set; a
+// forged marker's ids never arrive, its pending entry expires, and the
+// fetch stays tracked and re-fetchable. A peer already in the delivered
+// set (it completed a delivery before) is honored immediately, which is
+// what keeps repeat exchanges cheap. Implements Requester.
 func (b *Backfill) RecordMarker(note Note) {
 	m, ok := ParseMarker(note)
 	if !ok {
 		return
 	}
+	if !b.intake.allowIntake(m.From) {
+		b.coord.RecordDeclined("marker-intake-budget")
+		return
+	}
 	b.coord.RecordReceived("marker")
 	b.mu.Lock()
 	st, tracked := b.fetches[m.Request]
-	if tracked {
-		delete(b.fetches, m.Request)
-	}
-	record := b.recordServedBy
-	b.mu.Unlock()
-	if !tracked || record == nil || m.From == "" {
+	if !tracked || m.From == "" {
+		b.mu.Unlock()
 		return
 	}
-	ids := b.unheld(st.ids)
-	if len(ids) > 0 {
-		record(m.From, ids)
+	// The proven-peer fast path: an honored marker untracks the fetch and
+	// attributes the ids we still lacked (the anti-gaming clip).
+	if _, proven := b.deliveredPeers[m.From]; proven {
+		delete(b.fetches, m.Request)
+		record := b.recordServedBy
+		b.mu.Unlock()
+		ids := b.unheld(st.ids)
+		if len(ids) == 0 {
+			return
+		}
+		if record != nil {
+			record(m.From, ids)
+		}
+		// The participation row (relays-as-trackers ticket 05): the served
+		// fetch as an event-plane in row. Bytes stay zero here — the marker
+		// carries ids, not sizes, and the classification's evidence floor
+		// accepts items on their own.
+		b.recordParticipation(ParticipationRecord{
+			Peer:      m.From,
+			Direction: ParticipationIn,
+			Plane:     ParticipationPlaneEvent,
+			Items:     len(ids),
+		})
+		return
+	}
+	// The unproven path: the claim pends until the delivery contributes.
+	b.mu.Unlock()
+	b.pendingDelivery(m.Request, m.From, st.ids)
+}
+
+// pendingDelivery records one unproven marker claim against the handle's
+// ids. Called off b.mu; it takes the lock it needs.
+func (b *Backfill) pendingDelivery(handle, sender string, ids []string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.pendingClaims == nil {
+		b.pendingClaims = make(map[string]pendingClaim)
+	}
+	if len(b.pendingClaims) >= maxAnswered {
+		// Bounded like every ledger here: the oldest claim expires first,
+		// which is what a forged flood hits after maxAnswered entries.
+		for h := range b.pendingClaims {
+			delete(b.pendingClaims, h)
+			break
+		}
+	}
+	clipped := ids
+	if len(clipped) > BudgetWantIDsPerRequest {
+		clipped = clipped[:BudgetWantIDsPerRequest]
+	}
+	b.pendingClaims[handle] = pendingClaim{sender: sender, ids: clipped, at: b.now()}
+}
+
+// pendingClaim is one unproven marker claim: sender, the ids it claimed to
+// deliver, and when the claim was made (the AnswerTTL deadline's base).
+type pendingClaim struct {
+	sender string
+	ids    []string
+	at     time.Time
+}
+
+// promotePendingClaims fires on the sweep: every pending claim whose ids
+// have actually arrived in our store is promoted — the fetch untracked,
+// the ids attributed, the sender admitted to the delivered set. The
+// claims whose AnswerTTL passes without the ids arriving expire
+// unattributed: the forged marker's whole cost is one bounded entry.
+// Called from sweep with b.mu NOT held (the attribution fires the
+// recorder).
+func (b *Backfill) promotePendingClaims() {
+	b.mu.Lock()
+	if len(b.pendingClaims) == 0 {
+		b.mu.Unlock()
+		return
+	}
+	type promotion struct {
+		sender string
+		ids    []string
+		handle string
+	}
+	var promote []promotion
+	now := b.now()
+	for handle, claim := range b.pendingClaims {
+		if now.Sub(claim.at) >= b.PendingTTL {
+			delete(b.pendingClaims, handle)
+			continue
+		}
+		if len(claim.ids) == 0 {
+			delete(b.pendingClaims, handle)
+			continue
+		}
+		held := true
+		for _, id := range claim.ids {
+			if !b.store.Has(id) {
+				held = false
+				break
+			}
+		}
+		if !held {
+			continue
+		}
+		delete(b.pendingClaims, handle)
+		delete(b.fetches, handle)
+		promote = append(promote, promotion{sender: claim.sender, ids: claim.ids, handle: handle})
+	}
+	b.mu.Unlock()
+	for _, p := range promote {
+		b.mu.Lock()
+		if len(b.deliveredPeers) >= maxAnswered {
+			for peer := range b.deliveredPeers {
+				delete(b.deliveredPeers, peer)
+				break
+			}
+		}
+		b.deliveredPeers[p.sender] = struct{}{}
+		record := b.recordServedBy
+		b.mu.Unlock()
+		if record != nil {
+			record(p.sender, p.ids)
+		}
+		b.recordParticipation(ParticipationRecord{
+			Peer:      p.sender,
+			Direction: ParticipationIn,
+			Plane:     ParticipationPlaneEvent,
+			Items:     len(p.ids),
+		})
 	}
 }
 
@@ -1661,20 +1743,6 @@ func (b *Backfill) PendingContext(ctx context.Context) PendingReadout {
 			DeadEndWaitSeconds: int(b.wantDeadEndWait.Seconds()),
 			Reissued:           b.wantReissued,
 		},
-	}
-	// The live referral directory, counted rather than listed: the screen's
-	// question is "is the hint path doing anything at all", and a relay URL is
-	// not something to print to a log export. Expired leads are not counted —
-	// they are still in the map only until the next read drops them. The clock
-	// is read only when there is a directory to age, so a backfill scaffolded
-	// without one (a test's struct literal) still reports its other panels.
-	if len(b.authorHints) > 0 {
-		now := b.now()
-		for _, hint := range b.authorHints {
-			if hint.alive(now) {
-				out.ReferralHints++
-			}
-		}
 	}
 	for id, at := range b.pendingIDs {
 		out.OnDemandIDs = append(out.OnDemandIDs, RequestReadout{ID: id, RequestedAt: at})

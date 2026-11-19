@@ -1,6 +1,7 @@
 package network
 
 import (
+	"context"
 	"fmt"
 	"sync/atomic"
 	"testing"
@@ -149,6 +150,11 @@ func TestFulfiller_FetchRejectsWhenTransportUnusable(t *testing.T) {
 
 func TestFulfiller_FetchAbortsWhenCapReached(t *testing.T) {
 	f, dialer, _ := fulfillerSetup(t, nil, 0)
+	// The two markers' senders are proven (this node served them before),
+	// which is what admits their markers to the cap arithmetic
+	// (relays-as-trackers ticket 07).
+	f.noteServedRequester("peer-a")
+	f.noteServedRequester("peer-b")
 
 	// Two peers already claimed R before our jitter fires.
 	f.RecordMarker(FulfillmentMarker{Request: "R"}.ToNote(contact("peer-a")))
@@ -160,6 +166,7 @@ func TestFulfiller_FetchAbortsWhenCapReached(t *testing.T) {
 
 func TestFulfiller_FetchDistinctMarkersOnly(t *testing.T) {
 	f, dialer, _ := fulfillerSetup(t, nil, 0)
+	f.noteServedRequester("peer-a")
 
 	// The same peer's marker seen twice counts once, so the cap is not tripped.
 	f.RecordMarker(FulfillmentMarker{Request: "R"}.ToNote(contact("peer-a")))
@@ -569,8 +576,11 @@ func TestFulfiller_ServeRecorderSilentWhenCapped(t *testing.T) {
 	// BudgetDirectDeliveriesPerFetch, whose constructor binding
 	// budgets_test.go pins; the count is per-peer, so two markers from one
 	// peer count once) — OnFetch's jitter re-check then finds the cap
-	// already hit and backs off.
+	// already hit and backs off. The senders are proven (this node served
+	// them before), which is what admits their markers to the cap
+	// arithmetic (relays-as-trackers ticket 07).
 	for i := 0; i < f.MaxFulfillers; i++ {
+		f.noteServedRequester(fmt.Sprintf("peer-%d", i))
 		f.RecordMarker(FulfillmentMarker{Request: handleOf(fetchRequest(nil), "R")}.ToNote(contact(fmt.Sprintf("peer-%d", i))))
 	}
 
@@ -603,36 +613,29 @@ func trustInputs(trusted ...string) ServingInputs {
 // metered at EmissionBudgetDiscovery per EmissionWindow, checked before
 // the store is ever consulted.
 //
-// An unknown-trust requester never gets inventory (held-ids) answers at
-// all — only a referral, per the existing location-rung gate — so this
-// drives the budget through author-shaped (referrable) wants, a
-// DIFFERENT author each time so the referral ledger's own per-(requester,
-// author) dedup cannot be mistaken for the emission gate.
+// An unknown-trust requester never gets inventory (held-ids) answers, so every
+// ordinary discovery ask declines; the point here is that the budget is spent
+// by deciding to process the ask, not only by emitting an answer.
 func TestFulfiller_DiscoveryEmissionBudgetCapsUnknownSender(t *testing.T) {
-	f, dialer, _ := fulfillerSetup(t, nil, 0)
+	f, _, view := fulfillerSetup(t, nil, 0)
 	f.SetServing(NewTrustGated(trustInputs()), nil) // nobody is trusted
-	f.SetRelayReferrer(func(author string) ([]string, time.Time, bool) {
-		return []string{"relay1"}, time.Now(), true
-	})
+	state := NewNetState(view, nil)
+	f.SetCoordRecorder(state)
 
-	for i := 0; i < EmissionBudgetDiscovery; i++ {
+	for i := range EmissionBudgetDiscovery {
 		req := WantList{Handle: fmt.Sprintf("h%d", i), Authors: []string{fmt.Sprintf("author%d", i)}}.ToNote(contact("unknown-peer"))
 		req.SeenOn = []string{"req-relay"}
-		assert.True(t, f.OnDiscovery(req), "request %d is within the unknown-trust budget", i)
+		assert.False(t, f.OnDiscovery(req), "an unknown requester gets no inventory")
+		assert.NotContains(t, state.Snapshot(context.Background()).Providing.Declined,
+			"discovery-emission-budget", "request %d must still be inside the budget", i)
 	}
 
 	over := WantList{Handle: "h-over", Authors: []string{"author-over"}}.ToNote(contact("unknown-peer"))
 	over.SeenOn = []string{"req-relay"}
 	assert.False(t, f.OnDiscovery(over), "the request past the budget is declined")
-
-	referrals := 0
-	for _, n := range dialer.published("req-relay") {
-		if _, ok := ParseReferral(n); ok {
-			referrals++
-		}
-	}
-	assert.Equal(t, EmissionBudgetDiscovery, referrals,
-		"exactly the budgeted number of referrals went out, not one more")
+	snap := state.Snapshot(context.Background())
+	assert.Equal(t, 1, snap.Providing.Declined["discovery-emission-budget"],
+		"the over-budget request is named, not silently swallowed")
 }
 
 // A content search spends both the ordinary discovery allowance and its own

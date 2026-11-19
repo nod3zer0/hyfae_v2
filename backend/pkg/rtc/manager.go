@@ -14,6 +14,7 @@ import (
 	"github.com/pion/webrtc/v4"
 
 	"nod3zer0/hyfae-v2/backend/pkg/chunking"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 )
 
 // channelLabel names the single ordered, reliable data channel every
@@ -53,7 +54,14 @@ type Manager struct {
 	// (media-webrtc ticket 09), fired once per served fetch session.
 	// Composition-time assignment like the fulfiller's recordServing:
 	// set before sessions exist, never mutated mid-run.
-	serveRecorder func(requester, sha256 string)
+	serveRecorder func(requester, sha256 string, bytes int64)
+
+	// signalIntake is the per-sender budget for inbound kind-21006
+	// signaling events (relays-as-trackers ticket 07): a sender past its
+	// per-minute budget has its signals dropped at the door, so a signal
+	// flood costs the sender nothing but its own budget. nil-safe at the
+	// call site; a nil limiter admits everything, the pre-ticket posture.
+	signalIntake *network.IntakeLimiter
 
 	mu         sync.Mutex
 	fetches    map[string]*fetchSession        // ours, by handle
@@ -69,14 +77,15 @@ type Manager struct {
 // stalled out channel means the host's wire layer is stalled anyway.
 func New(cfg Config, self func() string, opener BlobOpener, out chan<- Signal) *Manager {
 	return &Manager{
-		cfg:        cfg.withDefaults(),
-		emitter:    emitter{self: self, out: out},
-		opener:     opener,
-		chunkGate:  cfg.ServeChunks,
-		fetches:    map[string]*fetchSession{},
-		claims:     map[string]*serveClaim{},
-		sessions:   map[string]*serveSession{},
-		claimsSeen: map[string]map[string]time.Time{},
+		cfg:          cfg.withDefaults(),
+		emitter:      emitter{self: self, out: out},
+		opener:       opener,
+		chunkGate:    cfg.ServeChunks,
+		fetches:      map[string]*fetchSession{},
+		claims:       map[string]*serveClaim{},
+		sessions:     map[string]*serveSession{},
+		claimsSeen:   map[string]map[string]time.Time{},
+		signalIntake: network.NewIntakeLimiter(network.BudgetSignalPerSenderMinute, 1024),
 	}
 }
 
@@ -96,7 +105,7 @@ func (m *Manager) SetServeChunks(gate ServeChunks) {
 // never moves content, fires nothing: a refused or failed transfer is
 // not a contribution, same rule the event plane's fulfiller applies.
 // Pass nil to stop recording.
-func (m *Manager) SetServeRecorder(record func(requester, sha256 string)) {
+func (m *Manager) SetServeRecorder(record func(requester, sha256 string, bytes int64)) {
 	m.serveRecorder = record
 }
 
@@ -108,14 +117,25 @@ func (m *Manager) recordServed(ss *serveSession) {
 		return
 	}
 	ss.served = true
-	m.serveRecorder(ss.claim.fetcher, ss.claim.sha256)
+	// The claim's size is the whole served session's payload: one fetch
+	// session = one row = one item, and the bytes are what actually sat
+	// behind the sha256 (relays-as-trackers ticket 05).
+	m.serveRecorder(ss.claim.fetcher, ss.claim.sha256, ss.claim.size)
 }
 
 func (m *Manager) allowChunk(peer string, bytes int64) bool {
 	m.mu.Lock()
 	gate := m.chunkGate
 	m.mu.Unlock()
-	return gate != nil && gate(peer, bytes)
+	if gate == nil {
+		// No serve policy installed: the "serving gate off" posture, this
+		// node answers every peer that asks — the same nil-policy meaning
+		// the fulfiller's nil ServePolicy carries. The whole-file opener
+		// path shares this: a host without a policy has no policy for the
+		// legacy dialect either (relays-as-trackers ticket 07).
+		return true
+	}
+	return gate(peer, bytes)
 }
 
 // emit is emitter's, promoted. SeenOn discipline stays this file's
@@ -130,6 +150,10 @@ func (m *Manager) Ingest(s Signal) {
 	if s.From != "" && s.From == m.emitter.self() {
 		return // our own fan-out echoed back; khatru does this to subscribers who publish
 	}
+	if !m.signalIntake.Allow(s.From) {
+		log.Printf("media: signal dropped: sender over intake budget from=%s op=%s\n", shortID(s.From), s.Op)
+		return
+	}
 	now := time.Now()
 	m.mu.Lock()
 	fs := m.fetches[s.Handle]
@@ -143,14 +167,48 @@ func (m *Manager) Ingest(s Signal) {
 		// only claimants a node ever overhears are its own — the set
 		// stays keyed by claimant because that is a property of the wire
 		// (MAX_SERVERS is opportunistic, see the NIP), not of the shape.
+		//
+		// Both maps are bounded (relays-as-trackers ticket 07): a
+		// fresh-handle Have flood mints handles faster than ServeTTL
+		// reaps them, so the handle set drops its oldest member at the
+		// budget and one handle's claimant set drops its oldest claimant
+		// at its own.
 		set := m.claimsSeen[s.Handle]
 		if set == nil {
 			set = map[string]time.Time{}
+			if len(m.claimsSeen) >= network.BudgetClaimsSeenHandles {
+				oldestHandle, oldestAt := "", time.Time{}
+				for h, claimants := range m.claimsSeen {
+					newest := time.Time{}
+					for _, at := range claimants {
+						if at.After(newest) {
+							newest = at
+						}
+					}
+					if oldestHandle == "" || newest.Before(oldestAt) {
+						oldestHandle, oldestAt = h, newest
+					}
+				}
+				if oldestHandle != "" && oldestHandle != s.Handle {
+					delete(m.claimsSeen, oldestHandle)
+				}
+			}
 			m.claimsSeen[s.Handle] = set
 		}
 		for who, at := range set {
 			if now.Sub(at) > m.cfg.ServeTTL {
 				delete(set, who) // an unseen claimant ages out like a claim
+			}
+		}
+		if len(set) >= network.BudgetClaimsSeenPerHandle {
+			if _, unknown := set[s.From]; !unknown {
+				oldestWho, oldestAt := "", time.Time{}
+				for who, at := range set {
+					if oldestWho == "" || at.Before(oldestAt) {
+						oldestWho, oldestAt = who, at
+					}
+				}
+				delete(set, oldestWho)
 			}
 		}
 		set[s.From] = now
@@ -408,6 +466,17 @@ func (m *Manager) peerServeLoadLocked(peer string) int {
 	return n
 }
 
+// ActiveBlobServes is the blob plane's total in-flight load: live
+// sessions plus accepted claims not yet chosen, across every fetcher
+// (relays-as-trackers ticket 06). The fair queue's plane cap reads it —
+// the blob plane's scarcity in the shared uplink is exactly this number,
+// and the queue must not guess it.
+func (m *Manager) ActiveBlobServes() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return len(m.sessions) + len(m.claims)
+}
+
 // freshClaimsLocked counts the claimants seen for handle within ServeTTL
 // — the anti-herd read, counting only claims that still mean something.
 // Callers hold m.mu.
@@ -611,7 +680,20 @@ func (m *Manager) streamBlob(ctx context.Context, ss *serveSession, dc *webrtc.D
 		// A missing/corrupt whole-file copy does not erase the native block
 		// possession claim. The production opener is always installed, so the
 		// chunk-backed compatibility view must also be tried after this error.
-		rc, size, err = m.opener(ctx, ss.claim.sha256)
+		var oerr error
+		rc, size, oerr = m.opener(ctx, ss.claim.sha256)
+		if oerr == nil && rc != nil {
+			// The opener path is policy-gated like the chunk path
+			// (relays-as-trackers ticket 07): a legacy OPEN chooses the
+			// dialect, not the rules — the whole-file response is one
+			// content allocation under the same serve policy and meter
+			// every other byte the leg sends answers to. A distrusted
+			// requester receives no DATA frames here either.
+			if !m.allowChunk(ss.claim.fetcher, size) {
+				rc.Close()
+				return errors.New("media whole-file serving refused by policy or allowance")
+			}
+		}
 	}
 	if rc == nil && m.cfg.ChunkStore != nil && ss.claim.cid != "" {
 		manifest, merr := m.cfg.ChunkStore.Manifest(ctx, ss.claim.sha256, ss.claim.cid)

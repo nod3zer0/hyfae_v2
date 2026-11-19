@@ -171,8 +171,7 @@ func SortedProtocolNames(protocols map[string]bool) []string {
 // capableActive tracks the recently-active capable peers the want planner
 // composes with their relay lists (network-pooling ticket 10, consumer 4):
 // peer → when last seen active. Written by the peer-activity recorders when
-// the peer has a published capabilities document, LRU-bounded — the
-// referral ledger's own bounding shape.
+// the peer has a published capabilities document, LRU-bounded.
 const capableActiveMax = 32
 
 // touchCapableActive records that a capable peer was just seen active.
@@ -231,6 +230,21 @@ func (v *NetworkView) CapablePeerRelays(max int) []Relay {
 		for _, relay := range relays {
 			if relay.Type != RelayOutbox {
 				continue
+			}
+			// A relay list that arrived over the wire names URLs, not
+			// transports — its rows are address-less, and a plan's own
+			// rank step drops address-less relays. The registry is the
+			// thing that knows the address (a pin or a dial recorded
+			// it); fold the row through it, the same rule the plan
+			// assembly's foldedLocked applies. Without this the want
+			// planner's candidates die in the rank, and an ask never
+			// leaves the sender's own outbox — a peer on another hub
+			// never hears it.
+			v.mu.RLock()
+			folded, known := v.registry[relay.ID]
+			v.mu.RUnlock()
+			if known && len(folded.Addresses) > 0 {
+				relay.Addresses = folded.Addresses
 			}
 			if _, dup := seen[relay.ID]; dup {
 				continue

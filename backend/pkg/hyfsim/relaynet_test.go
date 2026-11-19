@@ -95,9 +95,8 @@ func TestRelayFabric_CrossRelayDelivery(t *testing.T) {
 // machinery. Ticket 07's 2026-11-02 milestone run measured 615 turns of
 // zero 10002s because the sim seeded no store relay row for the leg to
 // advertise — peers' views were live while the NIP-65 directory stayed
-// empty, and with it the referral traffic the directory feeds. Both
-// reads the ticket 07 analyzer makes are pinned here: the stage (the
-// emitted counter) and the delivery (stored on the hub).
+// empty. Both reads the ticket 07 analyzer makes are pinned here: the
+// stage (the emitted counter) and the delivery (stored on the hub).
 func TestRelayFabric_OwnRelayListReachesTheHub(t *testing.T) {
 	cfg := &Config{
 		Net:      "relay",

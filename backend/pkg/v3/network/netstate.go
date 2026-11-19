@@ -71,6 +71,14 @@ type RelayReadout struct {
 	WipedForMe    bool      `json:"wipedForMe"`
 	WipedAt       time.Time `json:"wipedAt,omitempty"`
 	LastError     string    `json:"lastError,omitempty"`
+	// Degraded is the failover trigger's verdict (relays-as-trackers
+	// ticket 08): the relay's dial failures filled the window. The
+	// diagnostics panel reads it as "unhealthy" beside the relay row.
+	Degraded bool `json:"degraded,omitempty"`
+	// Temporary marks a failover fallback (relays-as-trackers ticket
+	// 08): the relay the node connected because its whole plan was
+	// unreachable. Rendered temporary — never as a pin.
+	Temporary bool `json:"temporary,omitempty"`
 	// Usefulness is what this node's own filled wants say about the relay, on
 	// the UsefulnessCredit scale (RelayRanker, relays-as-trackers ticket 03) —
 	// the number that broke the tie when two relays covered the same people.
@@ -88,12 +96,6 @@ type PendingReadout struct {
 	WantedIDs int `json:"wantedIds"`
 	// InFlightFetches counts fetch handles awaiting an answer.
 	InFlightFetches int `json:"inFlightFetches"`
-	// ReferralHints counts authors we currently hold a live peer referral for
-	// (kind 21007, relays-as-trackers ticket 02) — the authors our next
-	// historical read will aim at a relay because a peer said so. Zero with a
-	// non-zero declined["referral-*"] is the difference between "nobody refers
-	// us" and "peers refer us and we refuse it".
-	ReferralHints int `json:"referralHints"`
 	// OnDemandIDs and OnDemandProfiles are the "still loading" state the
 	// app shows when a client opens something cold. RequestedAt plus the
 	// snapshot's TakenAt is the age.
@@ -218,15 +220,6 @@ type RequestCounts struct {
 	Marker     int `json:"marker"`
 	Reject     int `json:"reject"`
 	RelayLists int `json:"relayLists"`
-	// Referrals counts kind-21007 hints: in the emitted/answered tallies the
-	// ones this node gave, in the received tally the ones it saw — which
-	// includes its own echo coming back off the relay it published to, so a
-	// consumer that wants accepted-only reads declined["referral-from-self"]
-	// off the same snapshot. Its own row rather than a bump of Have because a
-	// referral is a different answer — "where to look", not "I have it" — and
-	// the amplification question differs too: a Have is bounded by the delta,
-	// a hint only by the ledger.
-	Referrals int `json:"referrals"`
 }
 
 // IndexingPanel is "what do we actually have, and how stale is it". The
@@ -289,7 +282,7 @@ type IndexReader interface {
 // its other recorder (SetServeRecorder and friends).
 type CoordRecorder interface {
 	// RecordEmitted counts a coordination event this node sent: "discovery",
-	// "fetch", "have", "marker", "reject", "relayList", and "referral". A kind
+	// "fetch", "have", "marker", "reject", and "relayList". A kind
 	// the recorder does not know is dropped, so a new kind reaches the
 	// screen by adding a row to RequestCounts — never by silently
 	// disappearing into a default case.
@@ -496,8 +489,6 @@ func addRequestCount(c *RequestCounts, kind string) {
 		c.Reject++
 	case "relayList":
 		c.RelayLists++
-	case "referral":
-		c.Referrals++
 	}
 }
 
@@ -589,6 +580,8 @@ func (s *NetState) relayReadouts() []RelayReadout {
 			WipedForMe:    h.WipedForMe,
 			WipedAt:       h.WipedAt,
 			LastError:     h.LastErr,
+			Degraded:      h.Degraded,
+			Temporary:     s.view.IsTemporary(id),
 			Usefulness:    credit[id],
 		})
 	}

@@ -11,6 +11,7 @@ import '../../shared/providers/net_state_provider.dart';
 import '../../shared/telemetry/telemetry_service.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/utils/npub.dart' as npub;
+import '../../shared/providers/participation_provider.dart';
 
 /// How many verbose engine lines the diagnostics screen draws, newest first.
 ///
@@ -563,7 +564,10 @@ class _NetworkSection extends ConsumerWidget {
             data: (NetStateSnapshot snap) => Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Text(l10n.diagnosticsNetworkReading, style: sub),
+                Text(
+                  l10n.diagnosticsNetworkReading,
+                  style: sub,
+                ),
                 const SizedBox(height: HyfaeTokens.space1),
                 if (snap.relays.isEmpty)
                   Text(l10n.diagnosticsNetworkNoRelays, style: line)
@@ -575,10 +579,11 @@ class _NetworkSection extends ConsumerWidget {
                   l10n.diagnosticsNetworkPending(
                     snap.wantedIds,
                     snap.inFlightFetches,
-                    snap.referralHints,
                   ),
                   style: line,
                 ),
+                const SizedBox(height: HyfaeTokens.space3),
+                _ParticipationSection(line: line, sub: sub),
                 const SizedBox(height: HyfaeTokens.space3),
                 Text(l10n.diagnosticsNetworkServing, style: sub),
                 const SizedBox(height: HyfaeTokens.space1),
@@ -683,6 +688,116 @@ class _NetworkSection extends ConsumerWidget {
 /// it, then the state words. Status rides on icon plus text, never the hue
 /// alone; a failing relay's error is content (the reason the reader came),
 /// so it takes the text tier rather than the red the icon earns.
+/// The participation section (relays-as-trackers ticket 08): what this
+/// node and its peers give and take, read off the ledger's 7d window.
+/// The backend's empty shape is a valid answer — a fresh account reads as
+/// no exchanges observed, not as an error — and the section renders that
+/// honestly. Every value is local; the section publishes nothing.
+class _ParticipationSection extends ConsumerWidget {
+  const _ParticipationSection({required this.line, required this.sub});
+
+  final TextStyle line;
+  final TextStyle sub;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final AsyncValue<ParticipationSnapshot> state = ref.watch(
+      participationProvider,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        // The header renders in every state: a section the reader can
+        // scroll to must be findable before its data arrives, or the
+        // scroll helper that looks for it never stops dragging.
+        Text(l10n.diagnosticsNetworkParticipation, style: sub),
+        const SizedBox(height: HyfaeTokens.space1),
+        state.when(
+          data: (ParticipationSnapshot snap) =>
+              _participationRows(context, l10n, snap),
+          loading: () => const SizedBox.shrink(),
+          error: (Object err, StackTrace? st) => const SizedBox.shrink(),
+        ),
+      ],
+    );
+  }
+
+  Widget _participationRows(
+    BuildContext context,
+    AppLocalizations l10n,
+    ParticipationSnapshot snap,
+  ) {
+    String classificationWord(String classification) {
+      switch (classification) {
+        case 'seed':
+          return l10n.diagnosticsNetworkClassificationSeed;
+        case 'leech':
+          return l10n.diagnosticsNetworkClassificationLeech;
+        case 'balanced':
+          return l10n.diagnosticsNetworkClassificationBalanced;
+        default:
+          return '';
+      }
+    }
+
+    final List<Widget> rows = <Widget>[];
+    if (snap.peers.isEmpty &&
+        snap.self.day.out.items == 0 &&
+        snap.self.day.inbound.items == 0) {
+      rows.add(Text(l10n.diagnosticsNetworkParticipationEmpty, style: line));
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: rows,
+      );
+    }
+    // The self line rides the week window (the score's widest input), so
+    // the line stays stable across a day of churn.
+    final ParticipationWindow week = snap.self.week;
+    final String selfClass = classificationWord(snap.self.classification);
+    rows.add(
+      Text(
+        l10n.diagnosticsNetworkParticipationSelf(
+          week.out.items,
+          week.inbound.items,
+          _ratioWord(week.servedRatio),
+          selfClass.isEmpty ? '' : ' ($selfClass)',
+        ),
+        style: line,
+      ),
+    );
+    for (final ParticipationPeer peer in snap.peers) {
+      final ParticipationWindow w = peer.week;
+      final String cls = classificationWord(peer.classification);
+      rows.add(
+        Text(
+          l10n.diagnosticsNetworkParticipationPeer(
+            npub.shortPubkey(peer.pubkey),
+            w.out.items,
+            w.inbound.items,
+            _ratioWord(w.servedRatio),
+            cls.isEmpty ? '' : ' ($cls)',
+          ),
+          style: line,
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: rows,
+    );
+  }
+
+  /// The served ratio as a percentage word: "100%", "42%", or "—" when
+  /// neither side moved anything (the backend's -1 sentinel).
+  String _ratioWord(double servedRatio) {
+    if (servedRatio < 0) {
+      return '-';
+    }
+    return '${(servedRatio * 100).round()}%';
+  }
+}
+
 class _NetworkRelayRow extends StatelessWidget {
   const _NetworkRelayRow({required this.relay});
 
@@ -706,6 +821,8 @@ class _NetworkRelayRow extends StatelessWidget {
       'usefulness ${relay.usefulness.toStringAsFixed(1)}',
       if (relay.connected) '${relay.latencyMs} ms',
       if (relay.wipedForMe) l10n.diagnosticsNetworkStatusWiped,
+      if (relay.degraded) l10n.diagnosticsNetworkStatusDegraded,
+      if (relay.temporary) l10n.diagnosticsNetworkStatusTemporary,
     ];
     return Padding(
       padding: const EdgeInsets.only(bottom: HyfaeTokens.space1),

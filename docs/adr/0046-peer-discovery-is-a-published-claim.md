@@ -105,11 +105,12 @@ amplification line beyond the one published event per author.
   withdraw it is not shippable, so the two arrive in the same ticket —
   the announcement's first publisher is wired only where the peer plane
   is stood, and a node that does not stand the plane publishes nothing.
-- **A peer that stops republishing becomes undiallable after
-  `ReferralFreshnessFloor`** (the same seven days that govern published
-  knowledge of where someone is). Hence a reconcile cadence rather than
-  a boot-time publish, and hence the reuse: one number meaning "a week
-  of someone moving without telling us", not two that will drift.
+- **A peer that stops republishing becomes undiallable after a week**
+  (the same seven days that govern published knowledge of where someone
+  is — the route-precedence rules make a list older than seven days an
+  emergency fallback only). Hence a reconcile cadence rather than a
+  boot-time publish, and hence the reuse: one number meaning "a week of
+  someone moving without telling us", not two that will drift.
 - **The claim can be false and the network survives.** A peer that
   announces and does not answer costs one dial and one fetch cap; the
   ranker records the non-answer, so the second fetch goes elsewhere. The

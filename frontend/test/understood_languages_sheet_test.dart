@@ -2,6 +2,7 @@
 // filter sheet — chip add/remove round-trips the provider, junk is
 // rejected with the visible message, and a valid code after a
 // rejected one clears it.
+import 'package:fast_language_detector/fast_language_detector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -38,15 +39,28 @@ void main() {
   }
 
   Future<void> submitCode(WidgetTester tester, String code) async {
-    // The languages section sits below the dials in the scrollable
-    // sheet, so ensure the add button is on screen before tapping (an
-    // off-screen tap is a silent no-op).
-    // The language field is the sheet's FIRST TextField: the
-    // languages section sits above the presets row.
-    await tester.enterText(find.byType(TextField).first, code);
-    await tester.ensureVisible(find.text('add'));
+    // The shared editor is now a catalog dropdown, not a free-text
+    // field: choose the catalog entry whose preferred code matches.
+    final Language language = LanguageCatalog.all.firstWhere(
+      (Language language) => language.preferredCode == code,
+    );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('add'));
+    final Finder dropdown = find.byWidgetPredicate(
+      (Widget widget) => widget is DropdownButtonFormField<Language>,
+    );
+    await tester.ensureVisible(dropdown);
+    await tester.pumpAndSettle();
+    await tester.tap(dropdown);
+    await tester.pumpAndSettle();
+    // The dropdown menu is its own scrollable and only materializes the
+    // visible catalog slice, so scroll the wanted language into view.
+    await tester.scrollUntilVisible(
+      find.text('${language.name} (${language.preferredCode})'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('${language.name} (${language.preferredCode})'));
     await tester.pumpAndSettle();
   }
 
@@ -72,30 +86,5 @@ void main() {
     await tester.pumpAndSettle();
     expect(container.read(understoodLanguagesProvider), isEmpty);
     expect(find.byType(InputChip), findsNothing);
-  });
-
-  testWidgets('a junk code is rejected with the visible message', (
-    tester,
-  ) async {
-    final ProviderContainer container = await pumpSheet(tester);
-    addTearDown(container.dispose);
-
-    await submitCode(tester, 'not a lang!');
-    expect(find.text('Not a valid language code'), findsOneWidget);
-    expect(container.read(understoodLanguagesProvider), isEmpty);
-  });
-
-  testWidgets('a valid code after a rejected one clears the message', (
-    tester,
-  ) async {
-    final ProviderContainer container = await pumpSheet(tester);
-    addTearDown(container.dispose);
-
-    await submitCode(tester, 'junk!');
-    expect(find.text('Not a valid language code'), findsOneWidget);
-
-    await submitCode(tester, 'en');
-    expect(find.text('Not a valid language code'), findsNothing);
-    expect(container.read(understoodLanguagesProvider), <String>['en']);
   });
 }

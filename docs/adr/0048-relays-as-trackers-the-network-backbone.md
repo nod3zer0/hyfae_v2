@@ -2,6 +2,9 @@
 
 Date: 2026-10-31
 Status: accepted with the direct-event tier retired by ADR 0051 on 2026-11-07
+and the kind-21007 referrals retired on 2026-11-18 — relay-list discovery now
+asks for the author's `kind:10002` list directly over `kind:30008`
+(relays-as-trackers ticket 02)
 (retroactive — written 2026-11-04 from `.scratch/relays-as-trackers/spec.md`,
 which this project's own code-shape rule already called ADR-worthy and shipped
 without one; see Context)

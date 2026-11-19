@@ -1,6 +1,8 @@
 package network
 
 import (
+	"fmt"
+	"os"
 	"sort"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
@@ -203,7 +205,12 @@ func (r *Rendezvous) GetPublishRelays(note Note) []Endpoint {
 	relays = append(relays, r.view.PinnedRelays()...)
 
 	// Plus: relays covering the most of our followers, so a post reaches them
-	// with the fewest connections.
+	// with the fewest connections. The typed selector is deliberate (the
+	// follow-churn pin): the author publishes to the followers' inboxes —
+	// where they read — never onto the follower's own outbox turf. A
+	// follower whose author migrated pulls the content from the author's
+	// advertised route after their own reconciliation, which the edition's
+	// audience leg below serves.
 	if r.follows != nil {
 		audience := r.follows.Followers(r.self)
 		relays = append(relays, r.view.SelectByCoverage(audience, BudgetCoverageRelays, r.weight)...)
@@ -226,6 +233,41 @@ func (r *Rendezvous) GetPublishRelays(note Note) []Endpoint {
 	// pins, and bounded by the tag-relay budget.
 	if IsCoordinationKind(note.Kind) {
 		relays = append(relays, r.view.CapablePeerRelays(BudgetTagRelays)...)
+	}
+
+	// Relays-as-trackers ticket 04's own first sentence: use temporary
+	// relays before advertising them. The failover's fallback set is
+	// where this node's ears ride while its plan is dark, and a write
+	// that stays aimed at a dead outbox is a write nobody hears — so the
+	// fallback joins the publish plan for every kind, for as long as it
+	// lasts (the set drops a fallback the moment it is no longer
+	// connected, so a recovered node stops dual-writing on its own).
+	// Each fallback folds through the registry, which keeps the address
+	// a pin or a dial recorded — the same rule the capable-peer
+	// candidates above need — and the gate below still refuses kinds the
+	// relay itself refused, still honours pins and the outbox, and the
+	// rank still drops whatever has no dialable address.
+	for _, id := range r.view.TemporaryRelays() {
+		if relay, ok := r.view.RelayByID(id); ok {
+			relays = append(relays, relay)
+		}
+	}
+
+	// The edition's own audience (the outbox-migration finding): a relay
+	// list must reach the hubs of the people self follows — the same
+	// hubs the follow's introduction taught the follower — so the
+	// followed authors learn where the new follower listens and every
+	// coverage leg on both sides stays sighted. The FOLLOW edition
+	// (kind-3) needs the same leg for the same reason in the other
+	// direction: a new follow must reach the person being followed, or
+	// they never learn they have a follower, and their follower set —
+	// the audience every coverage plan reads — stays empty. Content
+	// notes don't get this leg: their audience rides coverage, tags, and
+	// the fallback set.
+	if r.follows != nil && (note.Kind == KindRelayList || note.Kind == KindFollowList) {
+		for _, followed := range r.follows.Following(r.self) {
+			relays = append(relays, r.view.OutboxRelays(followed)...)
+		}
 	}
 
 	// Plus: thread relay hints, so a reply lands where the thread already lives.
@@ -291,6 +333,13 @@ func (r *Rendezvous) GetPublishRelays(note Note) []Endpoint {
 		kept = append(kept, relay)
 	}
 
+	if os.Getenv("HYFSIM_PLAN_TRACE") != "" {
+		ids := make([]string, 0, len(relays))
+		for _, r := range relays {
+			ids = append(ids, r.ID)
+		}
+		fmt.Fprintf(os.Stderr, "plan-trace: kind=%d assembled=%v\n", note.Kind, ids)
+	}
 	return r.rankEndpoints(kept)
 }
 
@@ -362,9 +411,14 @@ func (r *Rendezvous) rankEndpoints(relays []Relay) []Endpoint {
 		seen[relay.ID] = struct{}{}
 		// Network-pooling ticket 04: an active dead verdict (K=2 reporters)
 		// demotes like congestion does — fallback tier, still present when
-		// nothing healthier exists, never removed: reachability is a
-		// demotion, not an exclusion, and a pin wins anyway above.
-		if r.view.RelayVerdictActive(relay.ID, VerdictDead) || r.view.CongestionPenalty(relay.ID) > 0 {
+		// nothing healthier exists, never removed: reachability
+		// demotion, not an exclusion, and pin wins anyway above.
+		// Relays-as-trackers ticket 03 adds the failover trigger's degraded mark
+		// to the same tier: two failures in the window sink the relay below every
+		// healthy candidate — the "prefer remaining healthy relays" rule — while
+		// staying dialable, because the next success clears the mark and a
+		// recovering relay must be able to prove it.
+		if r.view.RelayVerdictActive(relay.ID, VerdictDead) || r.view.CongestionPenalty(relay.ID) > 0 || r.view.Health(relay.ID).Degraded {
 			fallback = append(fallback, ep)
 			continue
 		}
@@ -406,6 +460,12 @@ func (r *Rendezvous) score(relayID string) float64 {
 	if h.WipedForMe {
 		s -= wipedPenalty
 	}
+	if r.view.IsDemoted(relayID) {
+		// The automatic migration's deprioritization (relays-as-trackers
+		// ticket 04): the old relay ranks below the healthy alternatives
+		// for its window, but stays above wiped and stays dialable.
+		s -= demotedPenalty
+	}
 	return s
 }
 
@@ -414,6 +474,14 @@ func (r *Rendezvous) score(relayID string) float64 {
 // penalty, so a wiped relay ranks below even a never-probed one until
 // the canary's next hit clears the verdict.
 const wipedPenalty = 50.0
+
+// demotedPenalty is what the automatic migration's deprioritization
+// subtracts (relays-as-trackers ticket 04): the old relay stays dialable —
+// pins always connect — but ranks below every healthy non-demoted
+// candidate. Half the wiped penalty: a demoted relay lost our confidence
+// for a day, not our content, and the rollback rule needs it dialable and
+// reachable the moment its replacement stumbles.
+const demotedPenalty = 25.0
 
 // bestEndpoint picks the preferred usable transport address for a relay. Address
 // order encodes preference; the first currently-usable transport wins.

@@ -25,7 +25,7 @@ func ChunkGate(policy network.ServePolicy, meter network.ContentMeter) rtc.Serve
 		if len(requester) != 64 || bytes <= 0 {
 			return false
 		}
-		decision := policy.Decide(requester, network.AskContent)
+		decision := policy.Decide(requester, network.AskBlob)
 		if decision.Verdict == network.VerdictDistrusted {
 			return false
 		}
@@ -61,6 +61,13 @@ func (l *Leg) ServeChunks(policy network.ServePolicy, meter network.ContentMeter
 // SetServeRecorder installs the blob-plane contribution recorder on the
 // standing Manager (media-webrtc ticket 09). Composition-time, one
 // writer, same posture as ServeChunks above.
-func (l *Leg) SetServeRecorder(record func(requester, sha256 string)) {
+func (l *Leg) SetServeRecorder(record func(requester, sha256 string, bytes int64)) {
 	l.mgr.SetServeRecorder(record)
+}
+
+// ActiveBlobServes is the manager's total in-flight blob load — live
+// sessions plus accepted claims — the fair queue's plane cap input
+// (relays-as-trackers ticket 06).
+func (l *Leg) ActiveBlobServes() int {
+	return l.mgr.ActiveBlobServes()
 }

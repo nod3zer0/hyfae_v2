@@ -11,9 +11,9 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/localrelay"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/follow"
-	v3retention "nod3zer0/hyfae-v2/backend/pkg/v3/modules/retention"
 	v3post "nod3zer0/hyfae-v2/backend/pkg/v3/modules/post"
 	v3relay "nod3zer0/hyfae-v2/backend/pkg/v3/modules/relay"
+	v3retention "nod3zer0/hyfae-v2/backend/pkg/v3/modules/retention"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
 )
@@ -117,6 +117,7 @@ type relayStack struct {
 	queue       *network.DeliveryQueue
 	follows     *social.FollowGraph
 	convergence *network.Convergence
+	failover    *network.Failover
 	publisher   network.EnginePublisher
 
 	// planMu guards the read shape the pump last stood, which the report
@@ -165,9 +166,24 @@ func newRelayStack(self string, home network.Relay, faults *relayFaults) (*relay
 		return nil, fmt.Errorf("start delivery queue: %w", err)
 	}
 	convergence := network.NewConvergence(conn, view, self, follows)
+	// The sim mirrors the app's failover wiring (relays-as-trackers
+	// ticket 03): the dial watcher is installed before anything dials, the
+	// window's degraded transition kicks the same convergence the canary
+	// kicks, and convergence reads the profile budget and fallback ladder
+	// from the service. Participation stays unwired — the sim asserts
+	// reachability, not credit ranking.
+	failover := network.NewFailover(conn, view, self)
+	view.SetDialWatcher(failover)
+	failover.SetKick(convergence.Kick)
+	convergence.SetFailover(failover)
 	if err := convergence.Start(); err != nil {
 		_ = queue.Stop()
 		return nil, fmt.Errorf("start convergence: %w", err)
+	}
+	if err := failover.Start(); err != nil {
+		_ = queue.Stop()
+		_ = convergence.Stop()
+		return nil, fmt.Errorf("start failover: %w", err)
 	}
 	return &relayStack{
 		view:        view,
@@ -175,6 +191,7 @@ func newRelayStack(self string, home network.Relay, faults *relayFaults) (*relay
 		queue:       queue,
 		follows:     follows,
 		convergence: convergence,
+		failover:    failover,
 		publisher:   network.EnginePublisher{Conn: conn},
 	}, nil
 }
@@ -182,6 +199,7 @@ func newRelayStack(self string, home network.Relay, faults *relayFaults) (*relay
 // stop tears the stack's background services down (the pump has its own
 // stop; persona close sequences them).
 func (s *relayStack) stop() {
+	_ = s.failover.Stop()
 	_ = s.convergence.Stop()
 	_ = s.queue.Stop()
 }
@@ -236,7 +254,7 @@ func startSimPump(eng *engine.Engine, stack *relayStack, followMod *follow.Follo
 		}
 	}
 
-	ingest = newSimIngest(eng)
+	ingest = newSimIngest(eng, stack.view)
 
 	var replanMu sync.Mutex
 	var current []*network.Subscription
@@ -256,21 +274,21 @@ func startSimPump(eng *engine.Engine, stack *relayStack, followMod *follow.Follo
 			}
 		}
 		// Network-pooling ticket 11's consumer, mirrored from the app's
-	// pump: a tags-scoped REQ for every subscribed tag, so strangers'
-	// posts carrying a followed tag arrive as ORDINARY rows. The set is
-	// read fresh at each stand; the retention hook re-stands on change.
-	if retentionMod != nil {
-		subscribedTags := retentionMod.SubscribedTags()
-		if len(subscribedTags) > 0 {
-			sub, err := stack.conn.Subscribe(network.Filter{Kinds: postKinds, Tags: subscribedTags, Since: since})
-			if err != nil {
-				fmt.Fprintf(os.Stderr, "hyfsim: pump %s: tags subscription not started: %v\n", self[:8], err)
-			} else {
-				subs = append(subs, sub)
+		// pump: a tags-scoped REQ for every subscribed tag, so strangers'
+		// posts carrying a followed tag arrive as ORDINARY rows. The set is
+		// read fresh at each stand; the retention hook re-stands on change.
+		if retentionMod != nil {
+			subscribedTags := retentionMod.SubscribedTags()
+			if len(subscribedTags) > 0 {
+				sub, err := stack.conn.Subscribe(network.Filter{Kinds: postKinds, Tags: subscribedTags, Since: since})
+				if err != nil {
+					fmt.Fprintf(os.Stderr, "hyfsim: pump %s: tags subscription not started: %v\n", self[:8], err)
+				} else {
+					subs = append(subs, sub)
+				}
 			}
 		}
-	}
-	if len(otherKinds) > 0 {
+		if len(otherKinds) > 0 {
 			// GraphScoped, exactly as the app's control REQ (ADR 0036):
 			// author-free on the wire so strangers' checks and labels
 			// still arrive, planned onto the relays the followed authors

@@ -162,6 +162,49 @@ func TestRelayFaultDropEveryCountsDeterministicallyPerDirection(t *testing.T) {
 	}
 }
 
+// TestRelayFault_DeadHomeDeliversThroughFriendRoute is ticket 03's
+// acceptance leg in the fabric world: the reader's pinned home relay dies
+// mid-session, the failover trigger degrades it (two failed dials inside
+// the window), and delivery continues through the followed author's hub —
+// a route the reader earned from the author's own kind:10002, not from
+// bootstrap (which relay mode neuters, so nothing here can silently pass
+// through the seed list).
+func TestRelayFault_DeadHomeDeliversThroughFriendRoute(t *testing.T) {
+	// Pin order: bob (the reader) on hub 0, alice (the author) on hub 1.
+	// Killing hub 0 kills the reader's home, not the author's.
+	w := relayFaultWorld(t, "bob", "alice")
+	bob, alice := w.Persona("bob"), w.Persona("alice")
+	followAcrossFaultLink(t, bob, alice)
+
+	if err := w.ApplyRelayCommand(RelayCommand{Operation: "stop", Hub: 0, PeerHub: -1}); err != nil {
+		t.Fatalf("stop: %v", err)
+	}
+
+	// The trigger: bob's dials to his dead home accumulate, and two inside
+	// the window mark the relay degraded in the view — the same state the
+	// planner's fallback tier reads.
+	if !waitFor(15*time.Second, func() bool {
+		return bob.stack.view.Health(bob.home.ID).Degraded
+	}) {
+		t.Fatal("dead home relay never degraded after repeated dial failures")
+	}
+
+	// The friend route carries the session: alice publishes to her own
+	// hub, and bob — whose standing plan still names that hub — receives
+	// the post without his home ever coming back.
+	id := posted(t, alice, "delivered through the friend's hub while home is dead")
+	if !waitFor(15*time.Second, func() bool { return holdsPost(t, bob, id) }) {
+		t.Fatal("reader never received the post through the friend's relay")
+	}
+
+	// The failure discarded nothing healthy: the friend's hub is still in
+	// the reader's plan (partial failure keeps the healthy remainder).
+	_, posts := bob.stack.plan()
+	if !hasID(posts, alice.home.ID) {
+		t.Fatalf("friend route left the reader's plan during the outage (posts %v)", posts)
+	}
+}
+
 func TestRelayFaultStopAndRestartUsesRetainedHub(t *testing.T) {
 	w := relayFaultWorld(t, "alice", "bob")
 	alice, bob := w.Persona("alice"), w.Persona("bob")

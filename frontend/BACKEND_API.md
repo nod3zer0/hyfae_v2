@@ -1755,6 +1755,36 @@ _None._
 |---|---|
 | `ok` | `bool` |
 
+### relay.set_profile
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `profile` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `ok` | `bool` |
+| `budget` | `int` |
+
+### relay.set_serve_capacity
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `capacity` | `int` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `ok` | `bool` |
+| `capacity` | `int` |
+
 ### relay.set_type
 
 **Request**
@@ -1815,6 +1845,19 @@ _None._
 | `follows` | `[]rendezvous.GraphFollowEdge` |
 | `relays` | `[]rendezvous.GraphRelay` |
 | `selfRelays` | `[]rendezvous.GraphSelfRelay` |
+
+### rendezvous.participation
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `self` | `rendezvous.ParticipationPeer` |
+| `peers` | `[]rendezvous.ParticipationPeer` |
 
 ### rendezvous.people.activeInTag
 

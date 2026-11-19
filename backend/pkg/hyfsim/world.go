@@ -118,6 +118,15 @@ func NewWorld(cfg *Config, runDir string) (*World, error) {
 		return nil, fmt.Errorf("hyfsim: create stores dir: %w", err)
 	}
 
+	// The relay-list edition's debounce is the app's 5-minute stability
+	// window; the sim compresses every cadence it compresses
+	// (BackfillSweep, the healer's tick) and this one rides the same
+	// rule — an edition that answers a follow flip or a promotion in
+	// 200ms is the same edition, timed for a run measured in seconds.
+	if cfg.relayMode() {
+		rendezvous.RelayListPublishDebounce = 200 * time.Millisecond
+	}
+
 	net := &enginetest.FakeNetwork{}
 	if !cfg.relayMode() {
 		// Subscriptions-up boot barrier (relay-robustness ticket 04): the
@@ -239,11 +248,11 @@ func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork
 		// the rendezvous relay-list leg advertises exactly this table:
 		// with it empty the boot leg builds no list, and everything
 		// downstream stays silent — the NIP-65 directory the outbox
-		// pours into, and the referral traffic that stands on it — which
-		// is what ticket 07's 2026-11-02 milestone run measured: zero
-		// kind-10002s over 615 turns of full peer traffic. The one-row
-		// seed is the state the op produces, not a fixture; every leg
-		// from here is the module's own session logic.
+		// pours into — which is what ticket 07's 2026-11-02 milestone
+		// run measured: zero kind-10002s over 615 turns of full peer
+		// traffic. The one-row seed is the state the op produces, not a
+		// fixture; every leg from here is the module's own session
+		// logic.
 		if err := store.Relay().Upsert(context.Background(), repository.RelayConfig{
 			URL:       home.Addresses[0].Addr,
 			RelayType: network.RelayOutbox,
@@ -315,16 +324,39 @@ func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork
 		// accounting, the FFI root's wire_coordination.go parity.
 		netState = network.NewNetState(stack.view, stack.conn)
 		rendezvousMod.SetCoordRecorder(netState)
+
+		// The promotion→edition leg, mirrored from the FFI root's
+		// startRelayRobustness: a fallback that earns its three uses
+		// republishes the relay-list edition (kind-10002 now carries the
+		// automatic set), which is how a migrated node's followers learn
+		// where it went. Without this the sim's failover recovers reads
+		// and leaves every write aimed at a dead hub, a shape the app
+		// does not have.
+		rendezvousMod.SetAutomaticRelays(func(_ context.Context) []network.StableRoute {
+			return stack.failover.StableAutomatic()
+		})
+		stack.failover.SetOnPromoted(rendezvousMod.RelayListChanged)
+		// The edition's audience changed on a follow flip, mirrored from
+		// the FFI root's own hook: a new follow is a new ear whose hub
+		// the next edition should reach, so the follower-coverage legs
+		// stay sighted. The audience variant forces the edition past the
+		// body dedupe — the list did not change, the audience did.
+		followMod.OnFollowsChanged(func() {
+			if os.Getenv("HYFSIM_PLAN_TRACE") != "" {
+				fmt.Fprintln(os.Stderr, "audience-flip: follow change fired")
+			}
+			rendezvousMod.RelayListAudienceChanged()
+		})
 	}
 
 	// Network-pooling ticket 11's consumer: a pre-made retention module
-// instance — the sim pump's tags REQ reads the subscribed-tag set
-// through it and re-plans on change, the followMod/relayMod pattern.
-retentionMod := &v3retention.Retention{}
-rInfo := modules["retention"]
-rInfo.New = func() module.Module { return retentionMod }
-modules["retention"] = rInfo
-mediaMod := &media.Media{}
+	// instance — the sim pump's tags REQ reads the subscribed-tag set
+	// through it and re-plans on change, the followMod/relayMod pattern.
+	retentionMod := &v3retention.Retention{}
+	rInfo := modules["retention"]
+	rInfo.New = func() module.Module { return retentionMod }
+	modules["retention"] = rInfo
+	mediaMod := &media.Media{}
 	// The webrtc rung joins before HTTP, in the production ladder order
 	// (local → bitswap → webrtc → http) — AddSource appends and handleGet
 	// walks in append order, so an install-after-HTTP test could never
@@ -382,6 +414,36 @@ mediaMod := &media.Media{}
 		// Match the FFI listener order: refresh self's advertised outbox
 		// before the pump replans, or relay.remove re-adds the removed hub.
 		unhookOwnRelayList := relayMod.OnPinsChanged(rendezvousMod.RelayListChanged)
+		// The automatic advertisement wiring (relays-as-trackers ticket
+		// 04), the sim's mirror of the FFI root's: promotions and rollbacks
+		// tell the module to republish, and a migration of one of our own
+		// advertised relays emits the kind-11002 peers' ingest applies.
+		if stack.failover != nil {
+			stack.failover.SetOnPromoted(rendezvousMod.RelayListChanged)
+			stack.failover.SetOnMigration(func(oldRelayID string, replacement network.Relay, role network.RelayType) {
+				if replacement.ID == "" {
+					return
+				}
+				m := network.RelayMigration{
+					OldRelay:  oldRelayID,
+					NewRelay:  replacement.ID,
+					Type:      role,
+					Addresses: replacement.Addresses,
+				}
+				stack.view.ApplyMigration(network.RelayMigration{
+					From: id.Signer.Pubkey(), OldRelay: oldRelayID, NewRelay: replacement.ID,
+					Type: role, Addresses: replacement.Addresses,
+				})
+				signed, err := network.SignNote(id.Signer, m.ToNote(social.Contact{Node: social.NewNode(id.Signer.Pubkey(), "")}))
+				if err != nil {
+					return
+				}
+				go stack.queue.Enqueue(signed)
+			})
+			rendezvousMod.SetAutomaticRelays(func(ctx context.Context) []network.StableRoute {
+				return stack.failover.StableAutomatic()
+			})
+		}
 		ingest, pumpStop := startSimPump(eng, stack, followMod, relayMod, retentionMod, id.Signer.Pubkey())
 		if !cfg.NoBackfill {
 			catchup, err = standSimCatchup(ingest, stack, store, id.Signer.Pubkey(), id.Signer, cfg, netState)

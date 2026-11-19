@@ -123,7 +123,7 @@ func standLeg(t *testing.T, p *Persona, candidates func(context.Context, string)
 	// assertions read. The two wirings must stay the same shape — if
 	// one changes, change both (see InitEngine's SetServeRecorder
 	// block beside ful.SetServeRecorder).
-	leg.SetServeRecorder(func(requester, sha256 string) {
+	leg.SetServeRecorder(func(requester, sha256 string, bytes int64) {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		raw, err := json.Marshal([]string{sha256})

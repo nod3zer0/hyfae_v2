@@ -63,9 +63,9 @@ func TestRelayRanker_OldServiceStopsBeingEvidence(t *testing.T) {
 
 	// Exactly six half-lives is 1/64 of the serve, which is the floor — and
 	// the floor is inclusive, so this is the last instant the evidence still
-	// counts. Spelled out because the referral deadline's same boundary was a
-	// real bug once: a gate that accepts at the deadline and a reader that
-	// refuses there is a value that exists nowhere.
+	// counts. Spelled out because an accept-at-the-deadline gate paired with
+	// a reader that refuses there was a real bug once: a value that exists
+	// nowhere is how such a boundary survives review.
 	*clock = refNow.Add(6 * UsefulnessHalfLife)
 	assert.InDelta(t, UsefulnessFloor, k.Score("r-good"), 1e-12,
 		"at the floor the tally is still evidence")

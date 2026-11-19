@@ -111,15 +111,12 @@ func (s *Subscriber) SetFulfiller(f *Fulfiller) {
 // hold, FetchReject answers (kind 21005) drive transport re-negotiation,
 // FulfillmentMarkers (kind 21001) name who is answering our outstanding fetch
 // handles — the contribution ledger's requester-side attribution
-// (main-functions ticket 05) — and Referrals (kind 21007) supply the relay to
-// ask next when nobody had the bytes (relays-as-trackers ticket 02). Backfill
-// implements it. Kept as an interface so the Subscriber does not depend on
-// Backfill concretely.
+// (main-functions ticket 05). Backfill implements it. Kept as an interface so
+// the Subscriber does not depend on Backfill concretely.
 type Requester interface {
 	RecordHave(Note)
 	RecordReject(Note)
 	RecordMarker(Note)
-	RecordReferral(Note)
 	// RecordFollowObserved folds a peer's kind-30009 report into the
 	// follow-observed comparison (network-pooling ticket 08): stamps the
 	// peer holds ahead of ours become author-shaped gap wants.
@@ -336,17 +333,6 @@ func (s *Subscriber) ingest(n Note) {
 		}
 		if s.requester != nil {
 			s.requester.RecordHave(n)
-		}
-		return
-	case KindReferral:
-		// A discovery answer of the "I don't hold it, but look here" kind
-		// (relays-as-trackers ticket 02): only our own requester consumes it.
-		// Deliberately not stored and not offered to the Mirror — a hint is a
-		// lead for the node that asked for it, and re-gossiping one is how a
-		// directory turns into an echo. Dying with the listener is this plane's
-		// loop guard, and why the kind carries no hop count.
-		if s.requester != nil {
-			s.requester.RecordReferral(n)
 		}
 		return
 	case KindFetchRequest:

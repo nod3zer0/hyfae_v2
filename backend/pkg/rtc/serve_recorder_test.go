@@ -20,7 +20,7 @@ type servedRecord struct {
 
 func recordServerServes(m *Manager) *serveRecorderSpy {
 	spy := &serveRecorderSpy{}
-	m.SetServeRecorder(func(requester, sha256 string) {
+	m.SetServeRecorder(func(requester, sha256 string, bytes int64) {
 		spy.mu.Lock()
 		spy.records = append(spy.records, servedRecord{requester: requester, sha256: sha256})
 		spy.mu.Unlock()

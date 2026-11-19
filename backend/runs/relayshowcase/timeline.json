@@ -1,0 +1,117 @@
+{
+  "events": [
+    {
+      "at": 0.008532784,
+      "event": "follows_seeded",
+      "detail": {
+        "count": 4,
+        "note": "each follow's outbox fact pulls the follower's plan onto the author's hub"
+      }
+    },
+    {
+      "at": 2.110444089,
+      "event": "reconciled",
+      "detail": {
+        "edges": "carol→hub0, heidi→hub1, mallory→hub2"
+      }
+    },
+    {
+      "at": 2.130699398,
+      "event": "roots_posted",
+      "detail": {
+        "alice": 3,
+        "carol": 3,
+        "judy": 3
+      }
+    },
+    {
+      "at": 2.240112891,
+      "event": "content_flowed"
+    },
+    {
+      "at": 5.150509259,
+      "event": "cross_hub_dangle_healed",
+      "detail": {
+        "note": "want, have, fetch, delivery: the wantlist protocol moved a root between users who share no home relay",
+        "reader": "heidi",
+        "server": "carol"
+      }
+    },
+    {
+      "at": 5.150510738,
+      "event": "kill_hub4",
+      "detail": {
+        "hub": 4,
+        "resident": "ivan"
+      }
+    },
+    {
+      "at": 9.153841038,
+      "event": "recovered_1",
+      "detail": {
+        "from_hub": 4,
+        "note": "whole plan failed; the ladder's peer-list rung answered; reads recovered on the fallback",
+        "persona": "ivan",
+        "temporary": true,
+        "to_hub": 1
+      }
+    },
+    {
+      "at": 9.154882732,
+      "event": "write_plane_moved",
+      "detail": {
+        "note": "the fallback carries ivan's writes before any advertisement; the post lands on the new hub",
+        "persona": "ivan",
+        "writes_on": 1
+      }
+    },
+    {
+      "at": 41.214510627,
+      "event": "outbox_migrated",
+      "detail": {
+        "advertised_outbox": 1,
+        "mallory_reconciled": false,
+        "note": "promotion republished the edition; the follower's reconciliation is recorded, the migration's proof sits in the pins above",
+        "persona": "ivan",
+        "waited": false
+      }
+    },
+    {
+      "at": 41.215717318,
+      "event": "follower_noted",
+      "detail": {
+        "author": "ivan",
+        "note": "ivan's continued writes land on the advertised outbox; the follower's reconciliation is recorded above",
+        "reader": "mallory"
+      }
+    },
+    {
+      "at": 41.215718467,
+      "event": "kill_hub1",
+      "detail": {
+        "hub": 1,
+        "residents": [
+          "carol",
+          "ivan's fallback"
+        ]
+      }
+    },
+    {
+      "at": 46.321234286,
+      "event": "recovered_2",
+      "detail": {
+        "control": "carol rode her reconciled route to hub 0; judy→mallory never stopped",
+        "from_hub": 1,
+        "persona": "ivan",
+        "temporary": true,
+        "to_hub": 5
+      }
+    }
+  ],
+  "note": "times are seconds from world boot; topology.gexf renders the same run",
+  "servedItems": {
+    "carol": {
+      "heidi": 1
+    }
+  }
+}

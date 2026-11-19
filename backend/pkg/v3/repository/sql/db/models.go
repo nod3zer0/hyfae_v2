@@ -266,6 +266,19 @@ type P2pSeeder struct {
 	ExpiresAt   int64
 }
 
+type ParticipationDaily struct {
+	Peer      string
+	Direction string
+	Plane     string
+	Day       string
+	Items     int64
+	Bytes     int64
+	Requests  int64
+	Answered  int64
+	Declined  int64
+	UpdatedAt int64
+}
+
 type PersonFlagVote struct {
 	LabelEventID  string
 	LabelerPubkey string

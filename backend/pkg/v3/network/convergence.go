@@ -43,6 +43,13 @@ type Convergence struct {
 	// on top of the pinned set.
 	MaxRelays int
 
+	// failover, when wired, is the ticket-03 failover service: it supplies
+	// the profile's relay budget (foreground/background) and the
+	// temporary-fallback ladder a pass walks when the whole target set is
+	// unreachable. Nil keeps the constructor's MaxRelays and disables the
+	// fallback — the pre-ticket-03 posture.
+	failover *Failover
+
 	// kick carries out-of-band convergence requests: events that should
 	// not wait for the next 5-minute tick (a canary wiped-verdict, the
 	// ticket-06 case) push one signal here and Loop runs an extra pass.
@@ -160,6 +167,27 @@ func (c *Convergence) SetCoverageWeight(weight func(pubkey string) float64) {
 	c.weight = weight
 }
 
+// SetFailover wires the failover service (relays-as-trackers ticket 03):
+// the profile budget source and the whole-plan-failure ladder. Composition
+// time — the field is read without a lock on the pass path, so it must be
+// set before Start, not swapped mid-loop. The wiring is mutual but not
+// automatic: the composition root also calls failover.SetKick(c.Kick) so a
+// degradation triggers an out-of-band pass.
+func (c *Convergence) SetFailover(f *Failover) {
+	c.failover = f
+}
+
+// relayBudget is the automatic plan size this pass rebuilds to: the
+// failover service's profile budget when one is wired (foreground
+// BudgetForegroundRelays, background BudgetBackgroundRelays —
+// relays-as-trackers ticket 03), the constructor's MaxRelays otherwise.
+func (c *Convergence) relayBudget() int {
+	if c.failover != nil {
+		return c.failover.RelayBudget()
+	}
+	return c.MaxRelays
+}
+
 func (c *Convergence) coverageWeight() func(pubkey string) float64 {
 	c.weightMu.RLock()
 	defer c.weightMu.RUnlock()
@@ -229,6 +257,7 @@ func (c *Convergence) converge() {
 	target := c.targetRelaysFor(pinned)
 
 	allConnected := true
+	connectedCount := 0
 	for _, r := range target {
 		// Shutdown-awareness: Stop can land mid-pass (it does not wait,
 		// by design — see its own doc), and dialing the rest of the
@@ -244,9 +273,22 @@ func (c *Convergence) converge() {
 		}
 		if err := c.conn.Connect(r); err != nil {
 			allConnected = false
+		} else {
+			connectedCount++
 		}
 	}
 	if !allConnected {
+		// Whole-plan unreachability (relays-as-trackers ticket 03): when
+		// not one target relay answered, the node has no working route at
+		// all, and the fallback ladder runs now rather than waiting for a
+		// relay-list refresh that also cannot get through. A PARTIAL
+		// failure never reaches this branch — some target connected, the
+		// healthy remainder carries the session, and the early return
+		// below skips pruning exactly so the healthy plan is not
+		// discarded while one member is down.
+		if connectedCount == 0 && len(target) > 0 && c.failover != nil {
+			c.failoverFallback(target)
+		}
 		return
 	}
 	// Only a pass that reached its whole target set may claim the node has
@@ -274,6 +316,59 @@ func (c *Convergence) converge() {
 			continue // a standing subscription is relying on this relay
 		}
 		_ = c.conn.Disconnect(id)
+	}
+}
+
+// failoverFallback connects the temporary fallback set (relays-as-trackers
+// ticket 03): the whole plan failed, so the ladder runs — fresh peer relay
+// lists, then topic signals, then bootstrap, capped at the profile's relay
+// budget — and every relay that answers is marked temporary in the view and
+// counted as growth, so OnConverged fires and the standing subscriptions
+// re-stand on whatever the fallback reached (the composition root's pump
+// replan listener, plus its backfill kick for the content missed while the
+// plan was down).
+//
+// The real plan is not abandoned here: nothing is pruned, and the failed
+// targets stay what the next pass tries first. A fallback relay is a crutch
+// for this outage — never advertised, dropped from the temporary set as
+// soon as it is no longer connected — and only the user's pin makes a relay
+// permanent.
+func (c *Convergence) failoverFallback(target []Relay) {
+	exclude := make(map[string]struct{}, len(target)+4)
+	for _, r := range target {
+		exclude[r.ID] = struct{}{}
+	}
+	for _, id := range c.conn.ConnectedRelayIDs() {
+		exclude[id] = struct{}{}
+	}
+	var connected []Relay
+	for _, r := range c.failover.FallbackCandidates(exclude) {
+		select {
+		case <-c.done:
+			return
+		default:
+		}
+		if err := c.conn.Connect(r); err != nil {
+			continue
+		}
+		// The dial this Connect just ran may be the very dial whose third
+		// success promoted the relay (NoteDial fires inside dial, before
+		// this line runs). A promoted relay is an advertised route, not a
+		// fallback — mark temporary only when the promotion has not
+		// already claimed it.
+		if !c.failover.IsStableAutomatic(r.ID) {
+			c.view.SetTemporary(r.ID, true)
+		}
+		connected = append(connected, r)
+		// One working route restores reachability, and the ladder's rungs
+		// are sequential by construction: the first success ends the
+		// pass, so a connected peer route means the topic and bootstrap
+		// entries behind it are never dialed. The probe loop, not this
+		// pass, widens the set later.
+		break
+	}
+	if len(connected) > 0 {
+		c.noteGained(connected)
 	}
 }
 
@@ -326,7 +421,7 @@ func (c *Convergence) targetRelaysFor(pinned []Relay) []Relay {
 	if c.follows != nil {
 		audience = c.follows.Following(c.self)
 	}
-	coverage := c.view.SelectByCoverageOutbox(audience, c.MaxRelays, c.coverageWeight())
+	coverage := c.view.SelectByCoverageOutbox(audience, c.relayBudget(), c.coverageWeight())
 	if len(coverage) == 0 {
 		coverage = DefaultBootstrapRelays
 	}

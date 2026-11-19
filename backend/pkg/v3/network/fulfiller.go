@@ -1,6 +1,8 @@
 package network
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"log"
 	"math/rand"
 	"slices"
@@ -98,22 +100,6 @@ type Fulfiller struct {
 	// means d-tag wants are not answered by this peer.
 	searchDTag func(dTag string, kind int) []string
 
-	// refer answers "where does this author publish, as far as this node
-	// knows" (relays-as-trackers ticket 02): the referral path consults it
-	// for an author-shaped want this node holds nothing for. A func hook
-	// rather than an interface for the reason searchNames above has: the
-	// directory it reads is the stored kind-10002 table, which lives on the
-	// module side of the storage split, so the composition root closes the
-	// repository over it. nil (unwired) means this node refers nobody
-	// anywhere — the degrade is today's silence, not a failed protocol.
-	refer func(author string) (relays []string, seenAt time.Time, ok bool)
-
-	// referred is the responder's memory of the hints it has given, so a
-	// peer sweeping an unfilled gap every two minutes is referred once per
-	// AnswerTTL and not once per sweep. Under f.mu like the rest of the
-	// coordination memory; see referralLedger for the key it damps on.
-	referred referralLedger
-
 	// emission is the want-list flood gate (flood-control ticket 01,
 	// wired here by relays-as-trackers ticket 12): every subscriber of the
 	// coordination plane pays the processing cost of every want it sees, so
@@ -127,9 +113,9 @@ type Fulfiller struct {
 	// haves is the discovery answer's own budget ledger (ticket 07's
 	// BudgetHaveAnswersPerWantPerRelay): how many Haves one want — by
 	// content identity, not handle — has drawn from this node per relay in
-	// the current AnswerTTL window. The referral ledger damps one hint per
-	// gap; this one caps the inventory answers the same gap keeps earning
-	// across fresh-handle sweeps. Under f.mu like the rest.
+	// the current AnswerTTL window. This ledger caps the inventory answers
+	// the same gap keeps earning across fresh-handle sweeps. Under f.mu like
+	// the rest.
 	haves haveLedger
 
 	// coord is the diagnostics recorder (ticket 08): every serve, decline
@@ -145,6 +131,32 @@ type Fulfiller struct {
 	// own-experience anchor stays dark without changing the
 	// protocol's behavior.
 	recordServing func(requester string, ids []string)
+
+	// participationSink is the participation ledger's writer
+	// (relays-as-trackers ticket 05): fired for the verified serving and
+	// coordination events this component observes — a delivered fetch
+	// (event plane, out), a Have that answered a peer's want (relay
+	// plane, out), a want the gate refused (relay plane, declined). nil
+	// means participation is not recorded.
+	participationSink func(record ParticipationRecord)
+
+	// servedRequesters is the peers this node has completed a delivery
+	// to (relays-as-trackers ticket 07): only their markers advance the
+	// per-fetch deliverer cap, so a set of never-served sybils cannot
+	// fill the cap and suppress a real deliverer. Bounded at
+	// maxAnswered, oldest evicted; noteServedRequester owns the bound.
+	servedRequesters map[string]struct{}
+	servedOrder      []string
+	// intake is the per-sender coordination-event budget
+	// (relays-as-trackers ticket 07). nil-safe at every call site.
+	intake *IntakeLimiter
+
+	// serveQueue is the fair serving queue (relays-as-trackers ticket
+	// 06): its Begin/End bracket each delivered fetch so the share
+	// arithmetic counts in-flight work, and its junk strikes ride the
+	// malformed-want declines. nil keeps the pre-queue posture: the
+	// serving policy alone decides.
+	serveQueue *ServeQueue
 
 	// JitterMax is the responder decorrelation window; the actual wait is
 	// random(0, JitterMax). MaxFulfillers is the soft cap on peers delivering one
@@ -215,22 +227,24 @@ type handleState struct {
 // with a ServePolicy instead, and that policy then owns the answer entirely.
 func NewFulfiller(conn *ConnectionManager, store ContentSource, self social.Contact, trust TrustOracle, minTrust float64) *Fulfiller {
 	return &Fulfiller{
-		conn:          conn,
-		store:         store,
-		self:          self,
-		trust:         trust,
-		minTrust:      minTrust,
-		JitterMax:     5 * time.Second,
-		MaxFulfillers: BudgetDirectDeliveriesPerFetch,
-		MaxHandlers:   64,
-		ServeTTL:      30 * time.Second,
-		AnswerTTL:     5 * time.Minute,
-		sleep:         time.Sleep,
-		rng:           rand.Int63n,
-		states:        make(map[string]*handleState),
-		answered:      make(map[string]time.Time),
-		emission:      NewEmissionLimiter(nil),
-		done:          make(chan struct{}),
+		conn:             conn,
+		store:            store,
+		self:             self,
+		trust:            trust,
+		minTrust:         minTrust,
+		JitterMax:        5 * time.Second,
+		MaxFulfillers:    BudgetDirectDeliveriesPerFetch,
+		MaxHandlers:      64,
+		ServeTTL:         30 * time.Second,
+		AnswerTTL:        5 * time.Minute,
+		servedRequesters: make(map[string]struct{}),
+		intake:           NewIntakeLimiter(BudgetIntakePerSenderMinute, 1024),
+		sleep:            time.Sleep,
+		rng:              rand.Int63n,
+		states:           make(map[string]*handleState),
+		answered:         make(map[string]time.Time),
+		emission:         NewEmissionLimiter(nil),
+		done:             make(chan struct{}),
 		// The counting zero, not a nil interface: see CoordRecorder.
 		coord: (*NetState)(nil),
 	}
@@ -291,18 +305,6 @@ func (f *Fulfiller) SetDTagSearcher(search func(dTag string, kind int) []string)
 	f.searchDTag = search
 }
 
-// SetRelayReferrer wires the referral hook (relays-as-trackers ticket 02)
-// the miss path of OnDiscovery consults. lookup returns the relay URLs this
-// node last saw author publishing on, together with the edition stamp of the
-// kind-10002 that said so, and ok=false when this node has never stored a
-// list for them. The hook reads the stored directory rather than the
-// in-memory view on purpose: the boot seed carries no timestamps, so the
-// view cannot answer "how old is this knowledge", which is the one thing a
-// hint must be able to say about itself. Pass nil to stop referring.
-func (f *Fulfiller) SetRelayReferrer(lookup func(author string) (relays []string, seenAt time.Time, ok bool)) {
-	f.refer = lookup
-}
-
 // SetServeRecorder wires the contribution ledger's responder-side
 // writer (main-functions ticket 05): fired once per fetch this node
 // delivers, with the requester's pubkey and the served ids — the
@@ -311,6 +313,34 @@ func (f *Fulfiller) SetRelayReferrer(lookup func(author string) (relays []string
 // to stop recording.
 func (f *Fulfiller) SetServeRecorder(record func(requester string, ids []string)) {
 	f.recordServing = record
+}
+
+// SetParticipationSink wires the participation ledger's writer
+// (relays-as-trackers ticket 05): fired for each verified event this
+// component contributes to the ledger — the delivered fetches (out, event
+// plane, items and bytes) and the want-list outcomes (out, relay plane,
+// answered or declined). Pass nil to stop recording.
+func (f *Fulfiller) SetParticipationSink(sink func(record ParticipationRecord)) {
+	f.participationSink = sink
+}
+
+// SetServeQueue installs the fair serving queue (relays-as-trackers
+// ticket 06): Begin/End bracket each delivered fetch, and the malformed
+// want declines feed the junk strikes. nil keeps the pre-queue posture.
+func (f *Fulfiller) SetServeQueue(q *ServeQueue) {
+	f.serveQueue = q
+}
+
+// recordParticipation hands one verified event to the sink, stamped with
+// the delivery time. nil-safe, like every recorder seam here.
+func (f *Fulfiller) recordParticipation(rec ParticipationRecord) {
+	if f.participationSink == nil {
+		return
+	}
+	if rec.At.IsZero() {
+		rec.At = time.Now()
+	}
+	f.participationSink(rec)
 }
 
 // OfferDiscovery hands the Fulfiller a discovery request to consider, answering in
@@ -390,6 +420,13 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 		// "this requester withdrew its own want" with every other reason
 		// this node has nothing to say.
 		f.coord.RecordDeclined("discovery-retracted")
+		if f.serveQueue != nil {
+			// The junk strike (relays-as-trackers ticket 06): a retracted
+			// want is the requester withdrawing its own ask — unwanted
+			// traffic by the sender's own word, and the queue's demotion
+			// input.
+			f.serveQueue.NoteJunk(w.From)
+		}
 		log.Printf("coord: want declined reason=discovery-retracted from=%s relays=%v\n",
 			shortID(w.From), request.SeenOn)
 		return false
@@ -397,26 +434,34 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 	handle := handleOf(request, w.Handle)
 	if handle == "" {
 		f.coord.RecordDeclined("discovery-missing-handle")
+		if f.serveQueue != nil {
+			// A malformed want is the other junk shape: unanswerable, and
+			// repeated it is noise, not a request.
+			f.serveQueue.NoteJunk(w.From)
+		}
 		log.Printf("coord: want declined reason=discovery-missing-handle from=%s relays=%v\n",
 			shortID(w.From), request.SeenOn)
 		return false
 	}
-	// The location rung of the gate (ticket 05). Three postures, not two: a peer
-	// with evidence gets our Have announcements, an unevidenced one gets only a
-	// referral — an answer about authors it named itself, bounded by
-	// BudgetReferralsPerWant, rather than an inventory of what this node holds —
-	// and silence is reserved for the cases that earned it: a distrusted
-	// requester, and one whose welcome window is spent. The last of those is why
-	// the capability comes from the policy rather than being read off the verdict
-	// here: a spent window is a rate limit on someone we hold no grudge against,
-	// and a rate limit you step around by asking for the cheaper emission is not
-	// one.
-	//
-	// The referral path below needs no second consult: it runs only when this
-	// call did not decline, so the policy has already answered for this request.
+	// The location rung of the gate (ticket 05): a peer with evidence gets our
+	// Have announcements; silence is reserved for the cases that earned it — a
+	// distrusted requester, and one whose welcome window is spent. The last of
+	// those is why the capability comes from the policy rather than being read
+	// off the verdict here: a spent window is a rate limit on someone we hold no
+	// grudge against.
 	dec := f.ask(w.From, AskLocation)
 	if !dec.Locations {
 		f.coord.RecordDeclined(dec.Reason)
+		// The relay-plane declined row (relays-as-trackers ticket 05): a
+		// well-formed want the gate refused. The score never counts a
+		// decline — the field exists so the service ratio can show it.
+		f.recordParticipation(ParticipationRecord{
+			Peer:      w.From,
+			Direction: ParticipationOut,
+			Plane:     ParticipationPlaneRelay,
+			Requests:  1,
+			Declined:  1,
+		})
 		log.Printf("coord: want declined reason=%s from=%s relays=%v query=%q\n",
 			dec.Reason, shortID(w.From), request.SeenOn, w.Query)
 		return false
@@ -484,21 +529,13 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 	// ContentSource.Get, which already bridges wiki revisions.
 	//
 	// held is what the note matcher found before delta-suppression, and only
-	// the default branch fills it: it is nil for the two hook-resolved wants,
-	// which the referral path below does not answer, and nil for a requester the
-	// gate will not give an inventory to, which is answered that way on purpose.
-	// It exists so the miss can tell "this node holds nothing for these authors"
-	// from "the match was already announced for this handle" — only the first is
-	// a referral's cue, and the decline reason used to conflate them and say so
-	// in a comment.
+	// the default branch fills it: it is nil for the hook-resolved wants and
+	// for a requester the gate will not give an inventory to.
 	var ids, held []string
 	switch {
 	case refuse != "":
-		// Both stay nil on purpose. The matcher is not consulted, so this reads
-		// to the block below exactly as a genuine miss does — which is the point:
-		// a referral is the one answer this requester is still owed. What is not
-		// conflated is the reason, which is why `refuse` survives to the decline
-		// instead of being reported as "nothing-new".
+		// The matcher is not consulted for a refused requester: the gate has
+		// already decided this request.
 	case w.Query != "":
 		kind, contentSearch := w.contentSearchKind()
 		unsupported := !contentSearch && len(w.Kinds) > 0 &&
@@ -554,29 +591,11 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 		ids = f.undiscovered(handle, held)
 	}
 	if len(ids) == 0 {
-		// Nothing to announce. Two cases reach here and get the same decline,
-		// except for one of them: a want naming authors whose content this node
-		// does not hold is the one miss that can still be answered — not with
-		// bytes, with a location. offerReferral returns "" when it said
-		// something and otherwise the reason it could not, so exactly one
-		// decline is recorded per request: two keys for one miss would break
-		// the answered/received ratio the providing panel exists to show.
+		// Nothing to announce. A refused requester keeps the gate's reason;
+		// a genuine miss is "nothing-new".
 		decline := "nothing-new"
 		if refuse != "" {
-			// "We hold it and will not tell you" is a different finding from
-			// "we hold nothing", and the actionable one is the gate's. A
-			// referral's own sub-reasons stay on the panel for the case where
-			// they are the whole story — an accepted requester we could not
-			// place — rather than overwriting a verdict that already decided
-			// this one.
 			decline = refuse
-		}
-		if len(held) == 0 && f.refer != nil && w.referrable() {
-			if why := f.offerReferral(request, handle, w); why == "" {
-				return true
-			} else if refuse == "" {
-				decline = why
-			}
 		}
 		f.coord.RecordDeclined(decline)
 		return false
@@ -588,6 +607,15 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 	if len(ids) == 0 {
 		f.coord.RecordDeclined("nothing-new")
 		return false
+	}
+	// The emission cap (relays-as-trackers ticket 07): a broad want can
+	// match thousands of held ids, and a Have naming all of them is an
+	// oversized event no receiver will accept past its own clip. The
+	// emission names the budget's prefix — the requester's own sweeps and
+	// re-asks pull the rest, which is what the two-phase protocol's
+	// repeat path is for.
+	if len(ids) > BudgetWantIDsPerRequest {
+		ids = ids[:BudgetWantIDsPerRequest]
 	}
 
 	// The answer budget is claimed per relay the answer would go to, before
@@ -620,103 +648,23 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 		// snapshot exists to bound.
 		f.coord.RecordEmitted("have")
 		f.coord.RecordAnswered("have")
+		// The relay-plane participation row (relays-as-trackers ticket 05):
+		// a want that got its answer, verified the same way the
+		// contribution ledger's matched-to-want rule verifies a delivery.
+		// The help event counts as the row's item — the relay plane's
+		// volume is its help count, and the ledger's rows are one event
+		// each.
+		f.recordParticipation(ParticipationRecord{
+			Peer:      w.From,
+			Direction: ParticipationOut,
+			Plane:     ParticipationPlaneRelay,
+			Items:     1,
+			Requests:  1,
+			Answered:  1,
+		})
 		_ = f.conn.Fulfill([]Note{signed}, audience)
 	}
 	return true
-}
-
-// offerReferral answers an author-shaped want this node holds nothing for with
-// where the named authors were last seen publishing (relays-as-trackers
-// ticket 02): the want-list's silence becoming the directory's answer.
-//
-// It returns "" when it emitted at least one hint, and otherwise the reason the
-// request is still declined — "nothing-new" when the directory simply never
-// heard of the authors named, which is the reason this path would not have been
-// taken at all, or the specific one (stale list, window already spent, no
-// signature) when it knew and could not say. An author nobody can place is thus
-// the same silence the miss always was, and never reads as an answer.
-//
-// The budget, spelled out because this is the emission the ticket's "cannot
-// overwhelm the network" test exists for: at most BudgetReferralsPerWant hints
-// per want per responder, each naming at most BudgetReferralsPerWant relays
-// (newReferral enforces the second half), each sent only to the relay the
-// request was seen on, and only once per (requester, author) per AnswerTTL
-// however many handles the same gap is re-asked under. A neighbourhood of N
-// peers that all hold the author's list therefore yields at most N hints per
-// AnswerTTL for one unfilled author while that peer sweeps every two minutes:
-// the ledger, not the requester's patience, is what bounds the traffic.
-//
-// The per-author key buys a second property for free. A want naming four
-// authors is served three of them on the first pass — the cap above — and the
-// fourth on the next sweep, once the first three are under suppression, so a
-// wide want is answered completely in two rounds instead of truncated forever.
-//
-// Answers go to SeenOn and never to a destination the payload names, the same
-// reflection rule the Have path follows above.
-func (f *Fulfiller) offerReferral(request Note, handle string, w WantList) string {
-	now := time.Now()
-	decline := "nothing-new"
-	// The first specific reason wins, and the loop keeps going in case another
-	// author is referable: a want naming three stale authors is one stale-list
-	// decline, not three, because the counter answers "which request failed and
-	// why", not "how many attempts were made".
-	refuse := func(reason string) {
-		if decline == "nothing-new" {
-			decline = reason
-		}
-	}
-	sent := 0
-	for _, author := range w.Authors {
-		if sent >= BudgetReferralsPerWant {
-			break
-		}
-		relays, seenAt, known := f.refer(author)
-		if !known {
-			continue
-		}
-		ref, ok := newReferral(handle, author, relays, seenAt, now)
-		if !ok {
-			// A list exists and is simply too old to speak for. Reported apart
-			// from the plain "never heard of them" silence because the two want
-			// different fixes: this one wants a sync, that one wants time.
-			refuse("referral-stale")
-			continue
-		}
-		// Signed before the ledger is written, so a node that cannot sign —
-		// the test posture, or a rotated identity — does not spend a window on
-		// a hint that never existed.
-		note, ok := f.signEmit(ref.ToNote(f.self))
-		if !ok {
-			refuse("referral-unsigned")
-			continue
-		}
-		if !f.claimReferral(w.From, author, now) {
-			refuse("referral-repeat")
-			continue
-		}
-		// Inside the claim: an answer the ledger refused never went out, and
-		// counting it would inflate the figure the snapshot exists to bound.
-		f.coord.RecordEmitted("referral")
-		f.coord.RecordAnswered("referral")
-		_ = f.conn.Fulfill([]Note{note}, request.SeenOn)
-		sent++
-	}
-	if sent > 0 {
-		return ""
-	}
-	return decline
-}
-
-// claimReferral records that we are referring (asker, author) now, reporting
-// false when that pair was referred less than AnswerTTL ago. The key is the
-// requester, not the handle: Backfill re-asks an unfilled gap under a fresh
-// handle every sweep, so the per-handle memory cannot see a re-ask at all. Like
-// claimFetch, a claim survives a failed send — this node tried, and the
-// requester's sweep owns the recovery, at worst after AnswerTTL.
-func (f *Fulfiller) claimReferral(requester, author string, now time.Time) bool {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.referred.claim(requester, author, now, f.AnswerTTL)
 }
 
 // OnFetch answers a fetch request: it delivers the requested originals verbatim if
@@ -801,6 +749,15 @@ func (f *Fulfiller) OnFetch(request Note) bool {
 
 	// Publish our marker to the request's home relays so still-waiting peers count
 	// it, then deliver the originals verbatim over the chosen transport.
+	// The fair queue's Begin/End bracket the delivery: the share arithmetic
+	// counts what is actually in flight on the event plane
+	// (relays-as-trackers ticket 06), and the delivery is the unit. The
+	// Begin's class rides to the End: a junk demotion between the two must
+	// not decrement the new class's counter.
+	var queueClass ServeClass
+	if f.serveQueue != nil {
+		queueClass = f.serveQueue.Begin(fr.From, AskContent)
+	}
 	marker := FulfillmentMarker{Request: handle}.ToNote(f.self)
 	if signed, ok := f.signEmit(marker); ok {
 		f.coord.RecordEmitted("marker")
@@ -811,7 +768,11 @@ func (f *Fulfiller) OnFetch(request Note) bool {
 		// recorded the attempt as.
 		_ = f.conn.Fulfill([]Note{signed}, request.SeenOn)
 	}
-	if err := f.conn.FulfillOn(send, targets, prefer); err != nil {
+	err := f.conn.FulfillOn(send, targets, prefer)
+	if f.serveQueue != nil {
+		f.serveQueue.End(fr.From, AskContent, queueClass)
+	}
+	if err != nil {
 		// Every endpoint's send failed (FulfillOn errors only when
 		// sent == 0; a partial success is a delivered fetch): nothing
 		// was served, so no ledger row — a failed delivery is not
@@ -839,14 +800,34 @@ func (f *Fulfiller) OnFetch(request Note) bool {
 		}
 		f.recordServing(fr.From, served)
 	}
+	// The participation row (relays-as-trackers ticket 05): the same
+	// delivered fetch as an event-plane out row, with the bytes that
+	// actually went out — the amounts are what moved, not what was asked.
+	f.recordParticipation(ParticipationRecord{
+		Peer:      fr.From,
+		Direction: ParticipationOut,
+		Plane:     ParticipationPlaneEvent,
+		Items:     len(send),
+		Bytes:     notesBytes(send),
+	})
 	return true
 }
 
 // RecordMarker folds a peer's fulfillment marker into the per-fetch count so the
-// cap check can see how many peers are already delivering.
+// cap check can see how many peers are already delivering — but only from
+// requesters this node has actually served before (relays-as-trackers
+// ticket 07): the marker cap is an amplification bound, and a set of
+// sybils we have never served must not be able to fill it and suppress a
+// real deliverer. An unproven sender's marker is still recorded as a
+// received event; it just does not advance the cap. The served set is
+// bounded like the answered ledger, oldest evicted.
 func (f *Fulfiller) RecordMarker(note Note) {
 	m, ok := ParseMarker(note)
 	if !ok {
+		return
+	}
+	if !f.intake.allowIntake(m.From) {
+		f.coord.RecordDeclined("marker-intake-budget")
 		return
 	}
 	f.coord.RecordReceived("marker")
@@ -856,7 +837,27 @@ func (f *Fulfiller) RecordMarker(note Note) {
 	if st.markers == nil {
 		st.markers = make(map[string]struct{})
 	}
-	st.markers[m.From] = struct{}{}
+	if _, served := f.servedRequesters[m.From]; served {
+		st.markers[m.From] = struct{}{}
+	}
+}
+
+// noteServedRequester records that this node completed a delivery to
+// requester, admitting their future markers to the cap arithmetic. Called
+// from the delivery path, under mu.
+func (f *Fulfiller) noteServedRequester(requester string) {
+	if f.servedRequesters == nil {
+		f.servedRequesters = make(map[string]struct{})
+	}
+	if _, known := f.servedRequesters[requester]; !known {
+		f.servedOrder = append(f.servedOrder, requester)
+	}
+	f.servedRequesters[requester] = struct{}{}
+	for len(f.servedRequesters) > maxAnswered && len(f.servedOrder) > 0 {
+		oldest := f.servedOrder[0]
+		f.servedOrder = f.servedOrder[1:]
+		delete(f.servedRequesters, oldest)
+	}
 }
 
 // RecordHave folds a peer's discovery response into our per-request id memory so
@@ -864,6 +865,10 @@ func (f *Fulfiller) RecordMarker(note Note) {
 func (f *Fulfiller) RecordHave(note Note) {
 	h, ok := ParseHave(note)
 	if !ok {
+		return
+	}
+	if !f.intake.allowIntake(note.Author.Node.Pubkey) {
+		f.coord.RecordDeclined("have-intake-budget")
 		return
 	}
 	f.coord.RecordReceived("have")
@@ -1111,6 +1116,13 @@ const maxAnswered = 4096
 // each served. Transports are in the key because a re-issue over an
 // untried transport after a FetchReject is a genuinely different ask, and
 // transport negotiation must stay open.
+//
+// The key is hashed before it becomes a map key or a ledger row
+// (relays-as-trackers ticket 07): the raw material is attacker-shaped
+// (handles and id strings a hostile peer chooses), and the ledger's key
+// space is bounded memory only when the keys are fixed-length. The hash is
+// over the canonical form above, so two spellings of one ask still collide
+// the way the dedupe needs.
 func fetchKey(fr FetchRequest) string {
 	ids := append([]string(nil), fr.IDs...)
 	slices.Sort(ids)
@@ -1119,7 +1131,9 @@ func fetchKey(fr FetchRequest) string {
 		trs[i] = strconv.Itoa(int(t))
 	}
 	slices.Sort(trs)
-	return fr.From + "\x00" + strings.Join(ids, ",") + "\x00" + strings.Join(trs, ",")
+	raw := fr.From + "\x00" + strings.Join(ids, ",") + "\x00" + strings.Join(trs, ",")
+	sum := sha256.Sum256([]byte(raw))
+	return hex.EncodeToString(sum[:])
 }
 
 // claimFetch records that this fetch request's content has been answered,
@@ -1177,15 +1191,12 @@ func wantKey(w WantList) string {
 
 // haveLedger is the discovery phase's per-want answer budget
 // (BudgetHaveAnswersPerWantPerRelay, ticket 07): how many Haves one want has
-// drawn from this node on one relay inside the current AnswerTTL window. It
-// mirrors the referral ledger's shape on purpose — "one bounded answer per
-// window" must mean the same window and the same bound in every phase, or
-// the memories drift into three different networks.
+// drawn from this node on one relay inside the current AnswerTTL window.
 type haveLedger struct {
 	spent map[haveKey]*haveSpend
 	// order is the FIFO eviction order, bounded by the same maxAnswered the
-	// fetch and referral memories share: one number for how much
-	// coordination history this node keeps.
+	// fetch memory shares: one number for how much coordination history this
+	// node keeps.
 	order []haveKey
 }
 
@@ -1320,7 +1331,7 @@ func (f *Fulfiller) Loop() {
 // The served-request memory (answered) ages on its own AnswerTTL — it must
 // outlive a sweep period, not a coordination round — and the FIFO queue is
 // compacted against the map so it cannot accumulate entries whose keys have
-// already aged out. The referral ledger ages here too, on that same AnswerTTL.
+// already aged out.
 func (f *Fulfiller) prune(now time.Time) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -1341,9 +1352,6 @@ func (f *Fulfiller) prune(now time.Time) {
 		}
 	}
 	f.answerOrder = keep
-	// The referral ledger ages on the same AnswerTTL it suppresses on, so
-	// "one hint per window" and "forget the window" cannot drift apart.
-	f.referred.prune(now, f.AnswerTTL)
 	// The have budget ages on the one AnswerTTL for the same reason, same
 	// sentence: a capped answer per window means this node also forgets the
 	// window, or the cap becomes a ban.

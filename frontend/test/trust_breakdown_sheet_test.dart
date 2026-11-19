@@ -314,7 +314,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Alice').first);
+    // The card renders the live profile cache's name; the fixture's
+    // profile.get answers Faye, so that is the tappable author row.
+    await tester.tap(find.text('Faye').first);
     await tester.pumpAndSettle();
     expect(find.text('Why this score'), findsOneWidget);
 

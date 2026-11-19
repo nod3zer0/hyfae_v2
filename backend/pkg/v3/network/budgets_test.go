@@ -60,8 +60,27 @@ func TestConvergence_MaxRelaysReadsTheCoverageBudget(t *testing.T) {
 	mgr := network.NewConnectionManager(network.NewRendezvous(view, "self", nil), view)
 	c := network.NewConvergence(mgr, view, "self", nil)
 	if c.MaxRelays != network.BudgetCoverageRelays {
-		t.Fatalf("NewConvergence MaxRelays = %d, want the budget %d — "+
-			"the coverage cap is the ratchet's number, never a constructor literal",
+		t.Fatalf("NewConvergence MaxRelays = %d, want budget %d — "+
+			"the coverage cap is ratchet's number, never constructor literal",
 			c.MaxRelays, network.BudgetCoverageRelays)
+	}
+}
+
+// TestFailover_ForegroundBudgetIsTheCoverageBudget pins the profiles'
+// relationship (relays-as-trackers ticket 03): the foreground budget is
+// the coverage plane's own symbol, not a second four, so the two can
+// never drift; the background number is its own ratchet row. The probe
+// cap reads the foreground budget too, which is why it is bound by the
+// same equality rather than a second constant.
+func TestFailover_ForegroundBudgetIsTheCoverageBudget(t *testing.T) {
+	if network.BudgetForegroundRelays != network.BudgetCoverageRelays {
+		t.Fatalf("BudgetForegroundRelays = %d, want the coverage budget %d — "+
+			"the profiles move the same dial, never two numbers that disagree",
+			network.BudgetForegroundRelays, network.BudgetCoverageRelays)
+	}
+	if network.BudgetFailoverProbeCandidates != network.BudgetForegroundRelays {
+		t.Fatalf("BudgetFailoverProbeCandidates = %d, want the foreground budget %d — "+
+			"probing is joining at the same cap, not a separate quota",
+			network.BudgetFailoverProbeCandidates, network.BudgetForegroundRelays)
 	}
 }

@@ -21,6 +21,7 @@ abstract final class BackendEndpoints {
   static const String followModule = 'follow';
   static const String relayModule = 'relay';
   static const String rendezvousModule = 'rendezvous';
+  static const String participationGet = 'participation';
   static const String mediaModule = 'media';
   static const String identityModule = 'identity';
   static const String bazaarModule = 'bazaar';

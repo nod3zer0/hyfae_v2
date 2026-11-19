@@ -168,21 +168,38 @@ type NetworkView struct {
 	// explicitly turned off. Excluded from every plan, both directions.
 	userDisabled map[string]bool
 
-	// publishTargets maps a relay ID to the newest note this node
-	// published there and when (main-functions ticket 06): the canary's
-	// probe input. Written by the ConnectionManager's publish path as
+	// publishTargets maps relay ID to the newest note this node
+	// published and when (main-functions ticket 06): the canary's
+	// probe input. Written by ConnectionManager's publish path as
 	// each relay accepts a note, so the set is exactly "where our own
-	// content actually is", not where a plan meant to put it.
+	// content actually is", not where the plan meant to put it.
 	publishTargets map[string]publishTarget
-	// identityTargets maps a relay ID to the newest event of each
-	// identity-critical kind (CanaryIdentityKinds) this node published
+	// identityTargets maps relay ID to the newest event of each
+	// identity-critical kind (CanaryIdentityKinds) the node published
 	// there (relays-as-trackers ticket 17): a dedicated per-kind probe
 	// input alongside publishTargets above, so the canary can notice a
-	// relay silently dropping just a profile or relay-list even while it
-	// still serves the author's newest ordinary note. Only kinds in
+	// relay silently dropping just the profile or the relay-list even while
+	// it still serves the author's newest ordinary note. Only kinds in
 	// CanaryIdentityKinds are ever stored here -- a small, fixed set, not
 	// a log of every kind ever published.
 	identityTargets map[string]map[int]publishTarget
+	// temporary holds the failover fallback's relays (relays-as-trackers
+	// ticket 03): learned routes the node connected because its whole plan
+	// was unreachable, used until the real plan recovers. Deliberately not
+	// durable and never advertised — a fallback is this session's crutch,
+	// and only the user's pin makes a relay permanent. Bounded: the oldest
+	// entry is evicted at TemporaryRelayCap.
+	temporary map[string]time.Time
+	// demoted holds the automatic migration's deprioritization windows
+	// (relays-as-trackers ticket 04): relay → demoted-until. Session
+	// state; a relay inside its window stays dialable but ranks below the
+	// healthy alternatives, so the old route survives without dominating.
+	demoted map[string]time.Time
+	// dialWatcher, when set, observes every dial result RecordDial
+	// records — the failover service's failure-window input
+	// (relays-as-trackers ticket 03). Invoked outside the view's lock;
+	// the watcher must not call back into view synchronously.
+	dialWatcher DialWatcher
 }
 
 // publishTarget is one relay's newest own-note record: the note id the
@@ -239,6 +256,14 @@ type RelayHealth struct {
 	// the relay, not the app"). User-testing ticket 02's seed report carries it
 	// verbatim for exactly that reason.
 	LastErr string
+	// Degraded is the failover trigger's verdict (relays-as-trackers
+	// ticket 03): FailoverFailureThreshold failed dials inside
+	// FailoverFailureWindow. Set by the failover service, cleared by the
+	// next successful dial — a working dial is the disproof — so
+	// degradation needs no recovery timer of its own. DegradedAt is when
+	// the verdict was set; zero when not degraded.
+	Degraded   bool
+	DegradedAt time.Time
 }
 
 // NewNetworkView creates an empty view.
@@ -266,6 +291,8 @@ func NewNetworkView() *NetworkView {
 		peerCongestion:         make(map[string][]congestionEntry),
 		pinned:                 make(map[string]Relay),
 		userDisabled:           make(map[string]bool),
+		temporary:              make(map[string]time.Time),
+		demoted:                make(map[string]time.Time),
 		publishTargets:         make(map[string]publishTarget),
 		identityTargets:        make(map[string]map[int]publishTarget),
 		emission:               NewEmissionLimiter(nil),
@@ -590,6 +617,36 @@ func (v *NetworkView) TrustedFriendRelays() []Relay {
 	return out
 }
 
+// PeerListRelays unions every peer's advertised relays — every pubkey's
+// kind:10002 the view holds, self's own excluded (its routes are the pin
+// set's business, not failover candidates). The failover ladder's first
+// step (relays-as-trackers ticket 03): the strongest learned evidence about
+// where traffic can go. Role is kept as claimed; the caller decides which
+// roles it can use.
+func (v *NetworkView) PeerListRelays(self string) []Relay {
+	v.mu.RLock()
+	pubkeys := make([]string, 0, len(v.relayLists))
+	for pubkey := range v.relayLists {
+		if pubkey != self {
+			pubkeys = append(pubkeys, pubkey)
+		}
+	}
+	v.mu.RUnlock()
+	sort.Strings(pubkeys) // deterministic order for tests and logs
+	out := make([]Relay, 0, len(pubkeys))
+	seen := make(map[string]struct{})
+	for _, pk := range pubkeys {
+		for _, r := range v.relayLists[pk] {
+			if _, dup := seen[r.ID]; dup {
+				continue
+			}
+			seen[r.ID] = struct{}{}
+			out = append(out, v.withKnownAddresses(r))
+		}
+	}
+	return out
+}
+
 // relaysOfType is the shared core of InboxRelays/OutboxRelays.
 //
 // The stored entry decides the ROLE and nothing else. A role is per (peer,
@@ -658,14 +715,28 @@ func (v *NetworkView) KnownRelayIDs() []string {
 // RecordDial folds a dial outcome into a relay's health. Called by
 // ConnectionManager after every connection attempt so Rendezvous can prefer live
 // relays on the next plan.
+//
+// The dialWatcher (relays-as-trackers ticket 03) is notified after the lock
+// is released — it decides degradation from the failure stream, and calling
+// it under v.mu would let a watcher that re-enters the view deadlock. The
+// watcher sees every observation the liveness record sees: dial attempts,
+// publish round failures, probe results, stream deaths.
 func (v *NetworkView) RecordDial(ep Endpoint, err error) {
+	relayID := ep.Relay.ID
+	var notify DialWatcher
 	v.mu.Lock()
-	defer v.mu.Unlock()
-	h := v.liveness[ep.Relay.ID]
+	h := v.liveness[relayID]
 	h.Alive = err == nil
 	h.LastSeen = time.Now()
 	if err == nil {
 		h.LastAlive = h.LastSeen
+		// A working dial is the disproof of the failover trigger's verdict
+		// (relays-as-trackers ticket 03): clear it here rather than making
+		// the watcher round-trip back into the view to do it.
+		if h.Degraded {
+			h.Degraded = false
+			h.DegradedAt = time.Time{}
+		}
 	}
 	// Cleared on success rather than kept as history: the field answers "why is
 	// this relay not working", and an old reason attached to a live relay is a
@@ -675,7 +746,135 @@ func (v *NetworkView) RecordDial(ep Endpoint, err error) {
 	if err != nil {
 		h.LastErr = err.Error()
 	}
-	v.liveness[ep.Relay.ID] = h
+	v.liveness[relayID] = h
+	notify = v.dialWatcher
+	v.mu.Unlock()
+	if notify != nil {
+		notify.NoteDial(relayID, err)
+	}
+}
+
+// SetDialWatcher installs the failover service's observation seam
+// (relays-as-trackers ticket 03). Pass nil to observe nothing. Composition
+// time, like the other installers: the watcher is read without a lock on
+// the read path, so it must be set before the first dial, not swapped while
+// one is in flight.
+func (v *NetworkView) SetDialWatcher(w DialWatcher) {
+	v.mu.Lock()
+	v.dialWatcher = w
+	v.mu.Unlock()
+}
+
+// DialWatcher observes every dial result the view records. The failover
+// service implements it to keep the per-relay failure window
+// (relays-as-trackers ticket 03).
+type DialWatcher interface {
+	NoteDial(relayID string, err error)
+}
+
+// SetDegraded records or clears the failover trigger's verdict on a relay
+// (relays-as-trackers ticket 03). Written by the failover service when the
+// failure window fills; cleared by RecordDial on the next success, so this
+// setter's false branch exists for teardown and tests.
+func (v *NetworkView) SetDegraded(relayID string, degraded bool) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	h := v.liveness[relayID]
+	h.Degraded = degraded
+	if degraded {
+		h.DegradedAt = time.Now()
+	} else {
+		h.DegradedAt = time.Time{}
+	}
+	v.liveness[relayID] = h
+}
+
+// TemporaryRelayCap bounds the fallback set (relays-as-trackers ticket
+// 03): the ladder's foreground budget is the most a whole-plan failure
+// ever connects at once, so the set cannot grow past it in steady state —
+// one headroom slot so a replacement candidate can be connected before
+// the stalest temporary is dropped.
+const TemporaryRelayCap = BudgetForegroundRelays + 1
+
+// SetTemporary marks or clears a relay's fallback membership
+// (relays-as-trackers ticket 03). Temporary is in-memory session state:
+// the fallback is a crutch for this session's outage, never advertised,
+// never persisted, and only the user's pin makes a relay permanent.
+// At the cap the oldest entry is evicted, so a pathological run of
+// whole-plan failures cannot grow the set without bound.
+func (v *NetworkView) SetTemporary(relayID string, temporary bool) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if temporary {
+		if len(v.temporary) >= TemporaryRelayCap {
+			oldestID, oldestAt := "", time.Time{}
+			for id, at := range v.temporary {
+				if oldestID == "" || at.Before(oldestAt) {
+					oldestID, oldestAt = id, at
+				}
+			}
+			delete(v.temporary, oldestID)
+		}
+		v.temporary[relayID] = time.Now()
+	} else {
+		delete(v.temporary, relayID)
+	}
+}
+
+// IsTemporary reports whether a relay is currently a failover fallback
+// (relays-as-trackers ticket 03).
+func (v *NetworkView) IsTemporary(relayID string) bool {
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	_, ok := v.temporary[relayID]
+	return ok
+}
+
+// TemporaryRelays returns the fallback set's relay IDs, oldest first, so
+// diagnostics read it as the order it was earned in.
+func (v *NetworkView) TemporaryRelays() []string {
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	ids := make([]string, 0, len(v.temporary))
+	for id := range v.temporary {
+		ids = append(ids, id)
+	}
+	sort.Slice(ids, func(i, j int) bool {
+		return v.temporary[ids[i]].Before(v.temporary[ids[j]])
+	})
+	return ids
+}
+
+// DemotionHorizon is how long an automatically migrated-away relay stays
+// deprioritized after it stopped being advertised (relays-as-trackers
+// ticket 04): a day. The old relay remains pinned and dialable the whole
+// time — the demotion is a ranking penalty, not an exclusion — so if it
+// comes back, plans can still find it, and a failing replacement can
+// roll back to it without a new discovery pass.
+const DemotionHorizon = 24 * time.Hour
+
+// SetDemoted deprioritizes a relay until until (relays-as-trackers ticket
+// 04): the migration's "keep the old relay usable but deprioritized for
+// 24h". A zero until clears the demotion — the rollback path and expiry
+// both land here. Demotion is session state like temporary: the user's pin
+// is untouched, and the next boot starts clean.
+func (v *NetworkView) SetDemoted(relayID string, until time.Time) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if until.IsZero() || !until.After(v.now()) {
+		delete(v.demoted, relayID)
+		return
+	}
+	v.demoted[relayID] = until
+}
+
+// IsDemoted reports whether a relay is inside its deprioritization window
+// (relays-as-trackers ticket 04).
+func (v *NetworkView) IsDemoted(relayID string) bool {
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	until, ok := v.demoted[relayID]
+	return ok && until.After(v.now())
 }
 
 // Health returns what we know about a relay's reachability.

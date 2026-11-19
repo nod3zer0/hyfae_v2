@@ -4,9 +4,8 @@ package network
 // ticket 05). serve_policy_test.go asks the policy what it would decide; these
 // ask the Fulfiller what it actually put on the wire, because the ticket's
 // acceptance is written in emissions and in snapshot rows: no bytes to a
-// stranger, a referral instead, silence to a peer that earned it, a stranger's
-// ask truncated to the welcome window, and a decline that names which of those
-// happened.
+// stranger, silence to a peer that earned it, a stranger's ask truncated to
+// the welcome window, and a decline that names which of those happened.
 //
 // Two doctrines are measured here rather than asserted on a returned bool:
 //
@@ -130,7 +129,7 @@ func payload(t *testing.T, dialer *recordingDialer, addr string) []Note {
 	var out []Note
 	for _, n := range dialer.published(addr) {
 		switch n.Kind {
-		case KindWantList, KindFulfillmentMarker, KindHave, KindFetchRequest, KindFetchReject, KindReferral:
+		case KindWantList, KindFulfillmentMarker, KindHave, KindFetchRequest, KindFetchReject:
 			continue
 		}
 		out = append(out, n)
@@ -159,7 +158,7 @@ func idsOfNotes(notes []Note) []string {
 // graph answers with no history at all — must see no difference at either rung.
 // Same Have announcement, same verbatim delivery, no cap, nothing declined.
 func TestServeGate_KnownPeerIsServedExactlyAsBefore(t *testing.T) {
-	f, dialer, state := referralSetup(t, nil)
+	f, dialer, state := serveSetup(t)
 	gateOn(t, f, state, serveScript{followsMe: []string{"requester"}})
 
 	require.True(t, f.OnDiscovery(discoveryRequest()), "an inventory is an answer")
@@ -185,39 +184,12 @@ func TestServeGate_KnownPeerIsServedExactlyAsBefore(t *testing.T) {
 	assert.Empty(t, snap.Providing.Welcome, "no window opened for a peer that did not need one")
 }
 
-// TestServeGate_StrangerKeepsTheReferralButNotTheInventory is the ticket's first
-// acceptance line: the want is not answered with an announcement of what we hold
-// — but it is not silence either, because the referral is the answer that makes
-// the network work and it names only authors the requester itself asked for.
-func TestServeGate_StrangerKeepsTheReferralButNotTheInventory(t *testing.T) {
-	// The directory knows "author" — the same pubkey whose note is in the store,
-	// so this is "we hold it and will not list it" rather than a genuine miss.
-	f, dialer, state := referralSetup(t, map[string]knownList{
-		"author": {relays: []string{"wss://r1"}, age: time.Hour},
-	})
-	gateOn(t, f, state, serveScript{}) // every input installed, nothing to report
-
-	require.True(t, f.OnDiscovery(authorWant("R", "author")), "a location is still an answer")
-
-	hints := referrals(t, dialer, "req-relay")
-	require.Len(t, hints, 1, "the referral survives the gate")
-	assert.Equal(t, "author", hints[0].Author)
-	for _, n := range dialer.published("req-relay") {
-		assert.NotEqual(t, KindHave, n.Kind, "no inventory for a peer with no evidence behind it")
-	}
-
-	snap := state.Snapshot(context.Background())
-	assert.Zero(t, snap.Providing.Answered.Have, "the panel agrees no ids were announced")
-	assert.Equal(t, 1, snap.Providing.Answered.Referrals)
-	assert.Empty(t, snap.Providing.Declined, "referring is an answer, not a decline")
-}
-
 // TestServeGate_StrangerNameSearchIsADirectoryAnswer pins the user-search
 // exception: a name-search want is a small public-index answer, not an
 // inventory of held content. An unknown requester still gets it; the gate
 // keeps expensive inventory behind a relationship, not the directory.
 func TestServeGate_StrangerNameSearchIsADirectoryAnswer(t *testing.T) {
-	f, dialer, state := referralSetup(t, nil)
+	f, dialer, state := serveSetup(t)
 	gateOn(t, f, state, serveScript{}) // no relationship, no WoT opinion
 	f.SetNameSearcher(func(query string, limit int) []string {
 		require.Equal(t, "alice", query)
@@ -246,7 +218,7 @@ func TestServeGate_StrangerNameSearchIsADirectoryAnswer(t *testing.T) {
 // is the difference between "my peer is empty" and "my peer is gated", and the
 // only way the new gate shows up on a screen at all.
 func TestServeGate_RefusedAskNamesTheGate(t *testing.T) {
-	f, dialer, state := referralSetup(t, nil) // no directory: nothing to refer to
+	f, dialer, state := serveSetup(t) // no directory: nothing to refer to
 	gateOn(t, f, state, serveScript{})
 
 	assert.False(t, f.OnDiscovery(authorWant("R", "author")))
@@ -262,9 +234,7 @@ func TestServeGate_RefusedAskNamesTheGate(t *testing.T) {
 // peer we believe to be hostile tells it that we are here and that its request
 // reached someone.
 func TestServeGate_DistrustedRequesterGetsSilence(t *testing.T) {
-	f, dialer, state := referralSetup(t, map[string]knownList{
-		"author": {relays: []string{"wss://r1"}, age: time.Hour},
-	})
+	f, dialer, state := serveSetup(t)
 	// One negative projection — the engine's own arithmetic (serve_policy_test.go
 	// spells it out), below the base rate, so a bad report rather than an absent
 	// one.
@@ -274,14 +244,14 @@ func TestServeGate_DistrustedRequesterGetsSilence(t *testing.T) {
 	assert.False(t, f.OnFetch(fetchRequest(nil)))
 
 	assert.Empty(t, dialer.published("req-relay"),
-		"no content, no referral, no marker and above all no reject")
+		"no content, no marker and above all no reject")
 
 	snap := state.Snapshot(context.Background())
 	assert.Equal(t, 2, snap.Providing.Declined[ReasonWoTDistrusted],
 		"unknown and distrusted are different keys; the first is absent here")
 	assert.NotContains(t, snap.Providing.Declined, ReasonUnknown)
 	assert.Zero(t, snap.Counters.Emitted.Have+snap.Counters.Emitted.Marker+
-		snap.Counters.Emitted.Reject+snap.Counters.Emitted.Referrals,
+		snap.Counters.Emitted.Reject,
 		"the emission panel shows the same silence the dialer did")
 }
 
@@ -294,7 +264,7 @@ func TestServeGate_DistrustedRequesterGetsSilence(t *testing.T) {
 // moving BudgetWelcomeBytes moves this test with it instead of quietly turning
 // it into a second copy of the item-cap case.
 func TestServeGate_ByteCapTruncatesRatherThanRefuses(t *testing.T) {
-	f, dialer, state := referralSetup(t, nil)
+	f, dialer, state := serveSetup(t)
 	gateOn(t, f, state, serveScript{})
 	var served [][]string
 	f.SetServeRecorder(func(_ string, ids []string) { served = append(served, ids) })
@@ -337,7 +307,7 @@ func TestServeGate_ByteCapTruncatesRatherThanRefuses(t *testing.T) {
 // exists because the byte cap cannot see it: an ask for a flood of small notes
 // moves almost nothing per item, so only a count bounds it.
 func TestServeGate_ItemCapTruncatesLargeAsks(t *testing.T) {
-	f, dialer, state := referralSetup(t, nil)
+	f, dialer, state := serveSetup(t)
 	gateOn(t, f, state, serveScript{})
 
 	const asked = BudgetWelcomeItems + 8
@@ -355,15 +325,13 @@ func TestServeGate_ItemCapTruncatesLargeAsks(t *testing.T) {
 // rather than reaching it through a delivery, so the two rungs are compared with
 // nothing else different about the fixture.
 func TestServeGate_SpentWindowIsSilenceOnBothRungs(t *testing.T) {
-	f, dialer, state := referralSetup(t, map[string]knownList{
-		"author": {relays: []string{"wss://r1"}, age: time.Hour},
-	})
+	f, dialer, state := serveSetup(t)
 	meter := gateOn(t, f, state, serveScript{})
 	meter.Reserve("requester", BudgetWelcomeItems, BudgetWelcomeBytes)
 
 	assert.False(t, f.OnFetch(fetchRequest(nil)))
 	assert.False(t, f.OnDiscovery(authorWant("R2", "author")))
-	assert.Empty(t, dialer.published("req-relay"), "not even the referral")
+	assert.Empty(t, dialer.published("req-relay"), "not even a location answer")
 
 	snap := state.Snapshot(context.Background())
 	assert.Equal(t, 2, snap.Providing.Declined[ReasonExhausted])
@@ -376,7 +344,7 @@ func TestServeGate_SpentWindowIsSilenceOnBothRungs(t *testing.T) {
 // over nothing, so it must cost the requester nothing either. Without the refund
 // a relay outage would spend every stranger's window for nothing.
 func TestServeGate_FailedDeliveryRefundsTheWindow(t *testing.T) {
-	f, dialer, state := referralSetup(t, nil)
+	f, dialer, state := serveSetup(t)
 	meter := gateOn(t, f, state, serveScript{})
 	var served [][]string
 	f.SetServeRecorder(func(_ string, ids []string) { served = append(served, ids) })
@@ -405,7 +373,7 @@ func TestServeGate_FailedDeliveryRefundsTheWindow(t *testing.T) {
 // the meter is the only thing that could bound the total: the handle claim does
 // not fire on a fresh handle, and claimFetch does not fire on a different id set.
 func TestServeGate_SweepCannotOutrunTheWindow(t *testing.T) {
-	f, dialer, state := referralSetup(t, nil)
+	f, dialer, state := serveSetup(t)
 	gateOn(t, f, state, serveScript{})
 
 	const rounds, width = 6, 6
@@ -454,7 +422,7 @@ func TestServeGate_NoPolicyKeepsTheLegacyReason(t *testing.T) {
 
 	// And this binary's pre-ticket posture — nil oracle, serve everyone — is
 	// untouched by any of the above: both rungs answer, nothing declined.
-	open, dialer, stateOpen := referralSetup(t, nil)
+	open, dialer, stateOpen := serveSetup(t)
 	require.True(t, open.OnDiscovery(discoveryRequest()))
 	require.True(t, open.OnFetch(fetchRequest(nil)))
 	assert.Len(t, payload(t, dialer, "req-relay"), 1)

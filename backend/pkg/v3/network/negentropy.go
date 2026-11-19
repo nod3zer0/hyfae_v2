@@ -49,7 +49,7 @@ const (
 	reconciliationSetCap = 10000
 	// serverReconciliationMax bounds the responder's per-handle sessions
 	// (LRU): a handle a requester abandons ages out rather than pinning
-	// memory — the referral ledger's own bounding shape.
+	// memory.
 	serverReconciliationMax = 8
 )
 

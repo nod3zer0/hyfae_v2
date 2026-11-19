@@ -7556,5 +7556,72 @@
         "type": "int"
       }
     }
+  },
+  "diagnosticsNetworkStatusDegraded": "unhealthy",
+  "@diagnosticsNetworkStatusDegraded": {
+    "description": "Status word on a relay row whose dial failures filled the failover window (relays-as-trackers ticket 08): the relay stopped answering, and the reader is looking at the row to learn why nothing loads."
+  },
+  "diagnosticsNetworkStatusTemporary": "temporary fallback",
+  "@diagnosticsNetworkStatusTemporary": {
+    "description": "Status word on a relay row the failover connected because the whole plan was unreachable (relays-as-trackers ticket 08). Rendered temporary, never as a pin: only the user's pin is one, and the label is what keeps a fallback from reading as adopted."
+  },
+  "diagnosticsNetworkParticipation": "Participation",
+  "@diagnosticsNetworkParticipation": {
+    "description": "Section header for the participation readout (relays-as-trackers ticket 08): what this node and its peers give and take, per window. Local-only data; the header stays short because the counters under it carry the detail."
+  },
+  "diagnosticsNetworkParticipationSelf": "You: {served} served, {taken} taken ({ratio}), {classification}",
+  "@diagnosticsNetworkParticipationSelf": {
+    "description": "The local node's own line: what it served, what it consumed, the served ratio, and its own classification. The values are the 7d window's — the score's widest input — so the line stays stable across a day of churn.",
+    "placeholders": {
+      "served": {
+        "type": "int"
+      },
+      "taken": {
+        "type": "int"
+      },
+      "ratio": {
+        "type": "String"
+      },
+      "classification": {
+        "type": "String"
+      }
+    }
+  },
+  "diagnosticsNetworkParticipationPeer": "{pubkey}: {served} served, {taken} taken ({ratio}), {classification}",
+  "@diagnosticsNetworkParticipationPeer": {
+    "description": "One counterparty's line: what we served them, what they served us, the exchange ratio, and their classification. Same 7d window as the self line.",
+    "placeholders": {
+      "pubkey": {
+        "type": "String"
+      },
+      "served": {
+        "type": "int"
+      },
+      "taken": {
+        "type": "int"
+      },
+      "ratio": {
+        "type": "String"
+      },
+      "classification": {
+        "type": "String"
+      }
+    }
+  },
+  "diagnosticsNetworkParticipationEmpty": "No exchanges observed yet.",
+  "@diagnosticsNetworkParticipationEmpty": {
+    "description": "The participation section's empty state: a fresh account has observed no exchange, and the section says so honestly rather than rendering zeros that read as activity."
+  },
+  "diagnosticsNetworkClassificationSeed": "seed",
+  "@diagnosticsNetworkClassificationSeed": {
+    "description": "A peer giving measurably more than it takes: the exchange ratio crossed the seed line with the evidence to say so."
+  },
+  "diagnosticsNetworkClassificationBalanced": "balanced",
+  "@diagnosticsNetworkClassificationBalanced": {
+    "description": "A peer giving and taking at comparable rates: between the seed and leech lines."
+  },
+  "diagnosticsNetworkClassificationLeech": "leech",
+  "@diagnosticsNetworkClassificationLeech": {
+    "description": "A peer taking measurably more than it gives: below the leech line with the evidence to say so."
   }
 }

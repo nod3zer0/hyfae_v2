@@ -23,6 +23,8 @@ class NetStateRelay {
     required this.subscriptions,
     required this.latencyMs,
     required this.usefulness,
+    required this.degraded,
+    required this.temporary,
     this.lastError,
   });
 
@@ -35,6 +37,13 @@ class NetStateRelay {
   final int latencyMs;
   final double usefulness;
   final String? lastError;
+  /// The failover trigger's verdict (relays-as-trackers ticket 08): the
+  /// relay's dial failures filled the window. Rendered "unhealthy".
+  final bool degraded;
+  /// A failover fallback (relays-as-trackers ticket 08): a learned route
+  /// the node connected because its whole plan was unreachable. Rendered
+  /// temporary — never as a pin.
+  final bool temporary;
 }
 
 /// One stranger's open welcome window (ticket 05): what this node has
@@ -64,7 +73,6 @@ class NetStateSnapshot {
     required this.relays,
     required this.wantedIds,
     required this.inFlightFetches,
-    required this.referralHints,
     required this.receivedTotal,
     required this.answeredTotal,
     required this.declined,
@@ -91,7 +99,6 @@ class NetStateSnapshot {
 
   final int wantedIds;
   final int inFlightFetches;
-  final int referralHints;
 
   /// Sum across the per-kind tallies: the panel's question is "is anyone
   /// asking me for anything", and the per-kind split is the answer a
@@ -187,6 +194,8 @@ final netStateProvider = FutureProvider<NetStateSnapshot>((ref) async {
         subscriptions: _intOf(row['subscriptions']),
         latencyMs: _intOf(row['latencyMs']),
         usefulness: _doubleOf(row['usefulness']),
+        degraded: row['degraded'] == true,
+        temporary: row['temporary'] == true,
         lastError: switch (row['lastError']) {
           (String s) when s.isNotEmpty => s,
           _ => null,
@@ -223,7 +232,6 @@ final netStateProvider = FutureProvider<NetStateSnapshot>((ref) async {
     relays: relays,
     wantedIds: _intOf(pending['wantedIds']),
     inFlightFetches: _intOf(pending['inFlightFetches']),
-    referralHints: _intOf(pending['referralHints']),
     receivedTotal: _sumKinds(providing['wantsReceived']),
     answeredTotal: _sumKinds(providing['answered']),
     declined: declined,

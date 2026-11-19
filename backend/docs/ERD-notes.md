@@ -103,6 +103,8 @@ comment copied through verbatim, for the reason a reference stays soft.
 @note retention_diagnostics Sanitized bounded cache-limit and retain-skip outcomes reported with current policy decisions, never fabricated as successful deletions or claim refetch is guaranteed.
 @table request_history
 @note request_history The completed half of the standing-requests screen (relays-as-trackers ticket 23): the network layer records only successful satisfaction, and the repository trims the ledger to its documented count bound after every write.
+@table participation_daily
+@note participation_daily The participation ledger (relays-as-trackers ticket 05): per-day aggregate buckets per peer, direction and plane, upsert-added per verified serving or coordination event. Aggregate rows only - no note ids, no bodies, no paths - bounded by the 30-day retention and the peer cap the write path applies, and read as the 24h/7d/30d windows the ratios and classifications fold.
 @table tag_activity
 @note tag_activity The durable topic-activity atlas (network-resilience ticket 02): which relays - and, for the people-discovery follow-up, which peers - each tag is observed on, with raw observation counts and a last-seen stamp. The view flushes deltas in on the healer's minute and seeds its map back at boot, so a restart does not forget where a topic lives.
 

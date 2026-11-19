@@ -22,26 +22,14 @@ import "time"
 // exceptions to the pull:
 //
 //   - AnswerTTL STAYS a Fulfiller field, by the table's own "reused, not
-//     duplicated" rule: it is the one answer-repeat window, the referral
-//     ledger shares the field rather than naming a second window, and the
-//     audit answer to "where is the repeat window" is that one symbol in
+//     duplicated" rule: it is the one answer-repeat window, and the audit
+//     answer to "where is the repeat window" is that one symbol in
 //     fulfiller.go — duplicating the number here would recreate the
 //     two-components-disagree failure this file exists to prevent.
 //   - JitterMax's assertion is the sim-scale spread of answers over the
 //     decorrelation window, which is a measurement the suite cannot take;
 //     it moves with the milestone run that measures it, not before.
 const (
-	// BudgetReferralsPerWant caps a referral in both directions, and the
-	// two halves are one number on purpose: a responder never names more
-	// relays than a requester will ever consume, so a peer that wants to
-	// push a relay list at us cannot do it in one packet.
-	//
-	// Three is BitTorrent-PEX-scale small on purpose. A referral is a hint
-	// about where to LOOK, and the content still has to verify, so the cost
-	// of the hint being wrong is one query round — the cheapest place in the
-	// protocol to be wrong, and therefore the place to keep the least traffic.
-	BudgetReferralsPerWant = 3
-
 	// BudgetCoverageRelays caps how many relays the greedy set-cover may
 	// pick to carry one audience: the graph-read plan, the publish plan,
 	// the mirror plan and Convergence's MaxRelays default all read it, so
@@ -71,6 +59,63 @@ const (
 	// made the move honest: coverage_test.go asserts a publish plan's tag
 	// fan-out is cut at exactly this symbol however wide the tag's reach).
 	BudgetTagRelays = 2
+
+	// Failover constants (relays-as-trackers ticket 03). The trigger is a
+	// burst, not a rate: FailoverFailureThreshold failed dials inside
+	// FailoverFailureWindow mark a relay degraded — two failures close
+	// together is "this relay stopped answering now", which one failure
+	// alone (a blip, a restart) is not. A successful dial clears both the
+	// streak and the degraded mark, so recovery needs no second timer.
+	FailoverFailureThreshold = 2
+	FailoverFailureWindow    = 30 * time.Second
+
+	// FailoverProbeCadence and BudgetFailoverProbeCandidates bound the
+	// candidate probe pass: every minute, up to four not-currently-connected
+	// learned relays get one dial each, so a route a peer's list named can
+	// prove itself without waiting for a gap to force the question. Four is
+	// the foreground budget — probing is the same act as joining, just
+	// unsolicited — and the cadence matches the healer's minute, so the two
+	// passes alternate on the same clock instead of interleaving.
+	FailoverProbeCadence          = time.Minute
+	BudgetFailoverProbeCandidates = 4
+
+	// BudgetForegroundRelays and BudgetBackgroundRelays are the automatic
+	// route budgets by session profile. The foreground number is
+	// BudgetCoverageRelays (same plane, same ratchet symbol — the profiles
+	// move the same dial); the background number is what a mobile node keeps
+	// connected while backgrounded: the pinned home plus one healthy learned
+	// route, not the full plan.
+	BudgetForegroundRelays = BudgetCoverageRelays
+	BudgetBackgroundRelays = 2
+
+	// BudgetTopicForegroundRelays and BudgetTopicBackgroundRelays cap how
+	// many topic-signal relays may enter the automatic plan per profile
+	// (relays-as-trackers ticket 03). Topic signals are the weakest route
+	// evidence — a tag's crowd, not a peer's signed list — so they may fill
+	// a plan's spare capacity but never dominate it: two foreground slots,
+	// one background.
+	BudgetTopicForegroundRelays = 2
+	BudgetTopicBackgroundRelays = 1
+
+	// BudgetAutomaticAdvertisedRelays caps how many promoted fallback
+	// routes the published edition may carry (relays-as-trackers ticket
+	// 04): two, the maximum the automatic half of the advertised set can
+	// grow to before the oldest promotion is evicted. The user's pins are
+	// not counted — they are the user's list, and this cap governs only
+	// what the node added to it on its own judgment.
+	BudgetAutomaticAdvertisedRelays = 2
+
+	// Protocol-hardening caps (relays-as-trackers ticket 07). Each is a
+	// wire-shaped ceiling on what one coordination event may claim, so a
+	// hostile peer cannot spend our memory with an oversized ask.
+	BudgetWantIDsPerRequest      = 64  // ids one want or fetch may name
+	BudgetWantAuthorsPerRequest  = 16  // authors one want may name
+	BudgetFetchBatchIDs          = 32  // ids one outbound fetch batches
+	BudgetIntakePerSenderMinute  = 30  // coordination events one sender may send per minute
+	BudgetSignalPerSenderMinute  = 60  // media signaling events one sender may send per minute
+	BudgetClaimsSeenHandles      = 256 // WebRTC claim handles tracked at once
+	BudgetClaimsSeenPerHandle    = 8   // claimants one handle may have
+	BudgetWantLedgerKeys         = 64  // ids one fetch-wanted batch carries in the ledger
 
 	// BudgetDirectDeliveriesPerFetch caps how many peers this node may be
 	// while they all deliver for one fetch: the marker cap a fulfiller
@@ -104,23 +149,9 @@ const (
 	//
 	// The claim is spent per relay in SeenOn at answer time (a want that was
 	// gated or had nothing new spends nothing), ages on the same AnswerTTL
-	// the fetch and referral memory ages on, and shares maxAnswered as the
-	// one ledger bound so "how much coordination history this node keeps"
-	// cannot become three numbers that disagree.
+	// the fetch memory ages on, and shares maxAnswered as the
+	// one ledger bound.
 	BudgetHaveAnswersPerWantPerRelay = 8
-
-	// ReferralFreshnessFloor is how old the kind-10002 behind a referral may
-	// be. Measured against the edition's own stamp (the relay list's version
-	// anchor), never against when this node happened to store it: a list
-	// synced from a backup yesterday is not fresh knowledge.
-	//
-	// Flat, and deliberately not a function of trust or churn. Seven days is
-	// "a week of someone moving house without telling us" — long enough that
-	// a normal author's list is still current, short enough that a relay
-	// that has since closed stops being recommended on the strength of stale
-	// gossip. Past the floor the answer is silence, which is what the
-	// want-list already gets from a peer that simply does not know.
-	ReferralFreshnessFloor = 7 * 24 * time.Hour
 
 	// UsefulnessHalfLife is how long a served want keeps voting: a relay or
 	// peer that delivered for us today counts half as much tomorrow.
@@ -128,9 +159,7 @@ const (
 	// The horizon is a day because the question it answers — "does this one
 	// actually deliver" — is worth re-answering daily (relays get congested,
 	// peers go mobile) while still outlasting a night with the laptop shut.
-	// Paired with UsefulnessFloor it gives ~six days of memory, which is the
-	// same "a week" the referral floor uses for location knowledge: two
-	// numbers in this file that mean "recently", not two that disagree.
+	// Paired with UsefulnessFloor it gives ~six days of memory.
 	UsefulnessHalfLife = 24 * time.Hour
 
 	// UsefulnessFloor is where a decayed tally is dropped rather than kept:
@@ -155,9 +184,8 @@ const (
 	PeerTierFollows = 10.0
 
 	// The welcome allowance is what an unevidenced requester gets from us:
-	// referrals always, content bytes only inside these three numbers
+	// content bytes only inside these numbers
 	// (relays-as-trackers ticket 05, spec decision 3).
-	//
 	// Both caps exist because they bind on different shapes of request. The
 	// item count bounds a flood of ordinary notes; the byte cap bounds the
 	// handful of large ones — a wiki revision, a long document — that would

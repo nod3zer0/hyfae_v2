@@ -115,8 +115,8 @@ func TestNodeRelayListRepo_ListAllAndHolders(t *testing.T) {
 	}, holders)
 }
 
-// TestNodeRelayListRepo_ListVersion is the age half of what a referral
-// has to prove: List says which relays an author advertised, this says
+// TestNodeRelayListRepo_ListVersion pins the age half of relay-list
+// discovery: List says which relays an author advertised, this says
 // how long ago they said it. The case worth a test is the emptied list —
 // reading MAX(updated_at) over the rows would report "never" for an
 // author who most recently said "nowhere", and the anchor is what keeps

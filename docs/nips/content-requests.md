@@ -166,7 +166,7 @@ it holds that have **not already been announced** for R (by itself or peers it
 has observed). This delta-suppression lets the id set converge without a cap — each
 peer contributes only what it uniquely adds.
 
-The ephemeral 2100x family (this kind, 21001, 21004, 21005, 21007) rides
+The ephemeral 2100x family (this kind, 21001, 21004, 21005) rides
 JSON-in-**content** — no tag grammar: a relay stores and forwards them like
 any event, and only the two coordination ends read the content (see the
 resolution note under *Anti-amplification: implementation status*).
@@ -456,7 +456,7 @@ on the `Fulfiller` today:
   `since`/`until`/`limit`/`handle`) a generic client can read, the
   content JSON remains the full-fidelity channel, and a tag-only note
   parses (see [Discovery request](#discovery-request--kind-30008)).
-  The ephemeral 2100x family (Have, fetch, marker, reject, referral)
+  The ephemeral 2100x family (Have, fetch, marker, reject)
   remains JSON-in-content with no tag grammar: relays store and
   forward them like any event, and only the two coordination ends read
   the content — their earlier tag tables in this doc were aspirational

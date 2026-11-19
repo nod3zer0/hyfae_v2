@@ -1,9 +1,12 @@
 package hyfsim
 
 import (
+	"context"
 	"fmt"
+	"log"
 	"os"
 	"sync"
+	"time"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
@@ -65,6 +68,12 @@ import (
 // store no matter which path carried the note.
 type simIngest struct {
 	eng *engine.Engine
+	// view is the persona's network view, the recorder the app's pump
+	// feeds for every delivered tagged note (see deliver): the want
+	// planner's capable-peer routing reads the recency this keeps, and
+	// without it the sim's coordination publishes stay homebound while
+	// the app's cross hubs.
+	view *network.NetworkView
 	// cache is the sim's stand-in for the app's netNotes: every note this
 	// node delivered, retained whole (FIFO, bounded — sim runs are hours
 	// long and unbounded retention would pay for a fidelity feature the
@@ -94,9 +103,10 @@ const simIngestSeenBound = 4096
 // run's recent working set, and both reset paths are loss-tolerant.
 const simIngestCacheBound = 4096
 
-func newSimIngest(eng *engine.Engine) *simIngest {
+func newSimIngest(eng *engine.Engine, view *network.NetworkView) *simIngest {
 	si := &simIngest{
 		eng:   eng,
+		view:  view,
 		cache: network.NewNoteStore(simIngestCacheBound),
 		seen:  make(map[string]struct{}, 256),
 	}
@@ -107,7 +117,11 @@ func newSimIngest(eng *engine.Engine) *simIngest {
 	return si
 }
 
-// deliver is the pump path: dedup, retain, dispatch.
+// deliver is the pump path: dedup, retain, dispatch. The tag-activity
+// half mirrors the app pump's own line (cmd/hyfae_ffi engine.go): every
+// delivered tagged note marks its author recently active in that tag —
+// the recency the want planner's capable-peer routing reads, which is
+// what lets a coordination ask travel to a peer on another hub.
 func (s *simIngest) deliver(n network.Note) {
 	if n.ID != "" {
 		s.mu.Lock()
@@ -121,6 +135,11 @@ func (s *simIngest) deliver(n network.Note) {
 		s.mu.Unlock()
 		if dup {
 			return
+		}
+	}
+	if s.view != nil && len(n.Tags) > 0 {
+		for _, tag := range n.Tags {
+			s.view.RecordPeerTagActivity(tag, n.Author.Node.Pubkey)
 		}
 	}
 	s.force(network.WithThreadRefs(n))
@@ -197,8 +216,40 @@ func standSimCatchup(ingest *simIngest, stack *relayStack, store repository.Stor
 	source := network.NewMultiSource(repobridge.New(store), ingest.cache)
 	selfContact := social.Contact{Node: social.NewNode(self, "")}
 
+	// The participation ledger's writer, mirrored from the FFI root's
+	// recordParticipation (verified event → its UTC day bucket, upsert-add;
+	// a store without the ledger records nothing — the optional capability
+	// assertion keeps fakes narrow). Without it the sim's ledgers stay
+	// empty and every serve-edge assertion reads nothing the app would
+	// have recorded.
+	recordParticipation := func(rec network.ParticipationRecord) {
+		if rec.At.IsZero() {
+			rec.At = time.Now()
+		}
+		participation, ok := store.(repository.ParticipationStore)
+		if !ok {
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := participation.Participation().Record(ctx, repository.ParticipationEntry{
+			Peer:      rec.Peer,
+			Direction: string(rec.Direction),
+			Plane:     string(rec.Plane),
+			Day:       repository.ParticipationDay(rec.At),
+			Items:     int64(rec.Items),
+			Bytes:     rec.Bytes,
+			Requests:  int64(rec.Requests),
+			Answered:  int64(rec.Answered),
+			Declined:  int64(rec.Declined),
+		}); err != nil {
+			log.Printf("Participation ledger write: %v\n", err)
+		}
+	}
+
 	b := network.NewBackfill(stack.conn, source, &simSink{ingest: ingest}, selfContact, stack.queue)
 	b.Signer = signer
+	b.SetParticipationSink(recordParticipation)
 	if cfg.BackfillSweep > 0 {
 		b.SweepInterval = cfg.BackfillSweep
 	}
@@ -208,6 +259,7 @@ func standSimCatchup(ingest *simIngest, stack *relayStack, store repository.Stor
 
 	ful := network.NewFulfiller(stack.conn, source, selfContact, nil, 0)
 	ful.Signer = signer
+	ful.SetParticipationSink(recordParticipation)
 	if err := ful.Start(); err != nil {
 		_ = b.Stop()
 		return nil, fmt.Errorf("hyfsim: persona %s: start fulfiller: %w", self[:8], err)
@@ -241,6 +293,35 @@ func standSimCatchup(ingest *simIngest, stack *relayStack, store repository.Stor
 	b.SetCoordRecorder(state)
 	ful.SetCoordRecorder(state)
 	state.SetBackfill(b)
+
+	// The participation sink (relays-as-trackers ticket 05), the FFI
+	// root's writer shape: the persona's own store is the per-account
+	// ledger, and a store without the capability (a fake) records nothing.
+	if ps, ok := store.(repository.ParticipationStore); ok {
+		ledger := ps.Participation()
+		sink := func(rec network.ParticipationRecord) {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			if rec.At.IsZero() {
+				rec.At = time.Now()
+			}
+			if err := ledger.Record(ctx, repository.ParticipationEntry{
+				Peer:      rec.Peer,
+				Direction: string(rec.Direction),
+				Plane:     string(rec.Plane),
+				Day:       repository.ParticipationDay(rec.At),
+				Items:     int64(rec.Items),
+				Bytes:     rec.Bytes,
+				Requests:  int64(rec.Requests),
+				Answered:  int64(rec.Answered),
+				Declined:  int64(rec.Declined),
+			}); err != nil {
+				fmt.Fprintf(os.Stderr, "hyfae: persona %s participation ledger write: %v\n", self[:8], err)
+			}
+		}
+		b.SetParticipationSink(sink)
+		ful.SetParticipationSink(sink)
+	}
 
 	return &simCatchup{backfill: b, fulfiller: ful, sub: sub, netState: state}, nil
 }

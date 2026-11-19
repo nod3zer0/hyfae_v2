@@ -231,7 +231,7 @@ void main() {
         }
       },
     );
-    await tester.binding.setSurfaceSize(const Size(600, 1500));
+    await tester.binding.setSurfaceSize(const Size(600, 2400));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpAndSettle();
     expect(find.text('agrees with parent'), findsNWidgets(2));

@@ -1618,7 +1618,7 @@
   "diagnosticsNetworkCopied": "Stav sítě je zkopírovaný do schránky.",
   "diagnosticsNetworkReading": "Čtení",
   "diagnosticsNetworkNoRelays": "Zatím nejsou známé žádné relaye.",
-  "diagnosticsNetworkPending": "Čeká: {wanted, plural, =1{1 hledání} few{{wanted} hledání} many{{wanted} hledání} other{{wanted} hledání}}, {fetching, plural, =1{1 stahování} few{{fetching} stahování} many{{fetching} stahování} other{{fetching} stahování}} běží, {hints, plural, =1{1 doporučení} few{{hints} doporučení} many{{hints} doporučení} other{{hints} doporučení}}.",
+  "diagnosticsNetworkPending": "Čeká: {wanted, plural, =1{1 hledání} few{{wanted} hledání} many{{wanted} hledání} other{{wanted} hledání}}, {fetching, plural, =1{1 stahování} few{{fetching} stahování} many{{fetching} stahování} other{{fetching} stahování}} běží.",
   "diagnosticsNetworkServing": "Servírování",
   "diagnosticsNetworkCounts": "{received, plural, =0{Žádné požadavky} =1{1 požadavek dorazil} few{{received} požadavky dorazily} many{{received} požadavků dorazilo} other{{received} požadavků dorazilo}}, {answered, plural, =0{nic zodpovězeno} =1{1 zodpovězen} few{{answered} zodpovězeny} many{{answered} zodpovězeno} other{{answered} zodpovězeno}}, {served, plural, =0{nic servírováno} =1{1 obsah servírován} few{{served} obsahy servírovány} many{{served} obsahů servírováno} other{{served} obsahů servírováno}}.",
   "diagnosticsNetworkDeclinedHeader": "Zamítnuto:",
@@ -1635,6 +1635,32 @@
   "diagnosticsNetworkStatusOffline": "offline",
   "diagnosticsNetworkStatusDisabled": "vypnuto vámi",
   "diagnosticsNetworkStatusWiped": "relay na tebe zapomněl",
+  "diagnosticsNetworkStatusDegraded": "nefunkční",
+  "diagnosticsNetworkStatusTemporary": "dočasný fallback",
+  "diagnosticsNetworkParticipation": "Účast",
+  "diagnosticsNetworkParticipationSelf": "Vy: {served} servírováno, {taken} přijato ({ratio}), {classification}",
+  "@diagnosticsNetworkParticipationSelf": {
+    "placeholders": {
+      "served": {"type": "int"},
+      "taken": {"type": "int"},
+      "ratio": {"type": "String"},
+      "classification": {"type": "String"}
+    }
+  },
+  "diagnosticsNetworkParticipationPeer": "{pubkey}: {served} servírováno, {taken} přijato ({ratio}), {classification}",
+  "@diagnosticsNetworkParticipationPeer": {
+    "placeholders": {
+      "pubkey": {"type": "String"},
+      "served": {"type": "int"},
+      "taken": {"type": "int"},
+      "ratio": {"type": "String"},
+      "classification": {"type": "String"}
+    }
+  },
+  "diagnosticsNetworkParticipationEmpty": "Zatím nebyly pozorovány žádné výměny.",
+  "diagnosticsNetworkClassificationSeed": "seed",
+  "diagnosticsNetworkClassificationBalanced": "vyrovnaný",
+  "diagnosticsNetworkClassificationLeech": "leech",
   "diagnosticsNetworkSubs": "{count, plural, =0{žádný odběr} =1{1 odběr} few{{count} odběry} many{{count} odběrů} other{{count} odběrů}}",
   "diagnosticsNetworkRelayError": "poslední chyba: {err}",
   "commonClose": "Zavřít",

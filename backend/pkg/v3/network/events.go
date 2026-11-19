@@ -34,7 +34,13 @@ const (
 	// Query-carrying want may address. They live with the want protocol so
 	// requesters and responders cannot silently disagree about which kind
 	// selects post FTS versus wiki FTS.
-	KindTextNote     = 1
+	KindTextNote = 1
+	// KindFollowList is the NIP-02 contact list (replaceable, latest per
+	// author wins): the wire kind the follow module publishes and the
+	// audience leg of the publish planner reads — a new follow must reach
+	// the person being followed, or they never learn they have a follower.
+	// The follow module's own KindFollow aliases the same protocol number.
+	KindFollowList   = 3
 	KindWikiRevision = 8818
 
 	// KindWantList is the discovery request (NIP-HR phase A): "which events matching
@@ -76,21 +82,17 @@ const (
 	// over any requested transport: it names the transports the responder does
 	// support, so the requester can re-issue over a compatible route. Ephemeral.
 	KindFetchReject = 21005
-	// KindReferral answers a want the responder cannot fill with where the
-	// named author was last seen publishing: relays, plus the stamp of the
-	// kind-10002 that said so. Ephemeral.
-	//
-	// It is its own kind rather than a Have variant because it grants no
-	// bytes: a Have means "I hold these", and overloading it with "I don't,
-	// but someone does" is the exact ambiguity Bitswap had to split back
-	// into HAVE/DONT_HAVE. A separate kind also gives the hint its own
-	// dampening budget and its own conformance parser, and lets a peer that
-	// predates it ignore it cleanly instead of mis-reading it as a claim.
-	KindReferral = 21007
-	// KindRelayMigration announces that the author moved one of its own
-	// outbox/inbox relays. Replaceable range (10000-19999). 11002 is used rather
-	// than 10063 to avoid the Blossom BUD-03 server-list overlap.
+	// KindRelayMigration announces that author moved one of its own
+	// outbox/inbox relays. Replaceable range (10000-19999). 11002 used rather
+	// than 10063 avoid Blossom BUD-03 server-list overlap.
 	KindRelayMigration = 11002
+	// KindRelayList is the NIP-65 relay-list edition (replaceable, latest per
+	// author wins): the wire's own name for the kind the rendezvous module
+	// publishes and every peer's relay-list subscription ingests. Defined here
+	// among the wire kinds because the publish planner needs it — the
+	// edition's audience leg targets the followed authors' hubs — and the
+	// module-side constant aliases this one.
+	KindRelayList = 10002
 )
 
 // IsCoordinationKind reports whether a kind is a relay-coordination event (the
@@ -101,7 +103,7 @@ const (
 func IsCoordinationKind(kind int) bool {
 	switch kind {
 	case KindWantList, KindFulfillmentMarker, KindRelayCongestion, KindHave,
-		KindFetchRequest, KindFetchReject, KindReferral, KindRelayMigration,
+		KindFetchRequest, KindFetchReject, KindRelayMigration,
 		KindFollowObserved, KindRelayVerdict, KindReconciliation:
 		return true
 	default:
@@ -120,7 +122,7 @@ func IsCoordinationKind(kind int) bool {
 func CoordinationKinds() []int {
 	return []int{
 		KindWantList, KindFulfillmentMarker, KindRelayCongestion, KindHave,
-		KindFetchRequest, KindFetchReject, KindReferral, KindRelayMigration,
+		KindFetchRequest, KindFetchReject, KindRelayMigration,
 		KindFollowObserved, KindRelayVerdict, KindReconciliation,
 	}
 }
@@ -680,8 +682,41 @@ func parseEvent[T any, PT interface {
 		return x, false
 	}
 	PT(&x).stampFrom(note.Author.Node.Pubkey)
+	// The wire-shaped ceiling (relays-as-trackers ticket 07): an
+	// oversized id or author list is clipped to the budget before any
+	// consumer sees it, so a hostile event cannot spend our memory on
+	// slices the protocol never meant to carry. Clipping, not rejecting:
+	// the honest prefix of an oversized ask is still an ask.
+	clampCoordinationSlices(PT(&x))
 	if !valid(x) {
 		return x, false
 	}
 	return x, true
+}
+
+// clampCoordinationSlices clips the id/author slices the ticket-07 budgets
+// bound. Each coordination type's getter is nil-ignored: a type without
+// the field is untouched. Implemented per type rather than reflectively —
+// the four coordination shapes are a fixed set, and a reflect walk on the
+// hot parse path costs more than four type switches.
+func clampCoordinationSlices(x any) {
+	switch v := x.(type) {
+	case *WantList:
+		v.IDs = clipStrings(v.IDs, BudgetWantIDsPerRequest)
+		v.Authors = clipStrings(v.Authors, BudgetWantAuthorsPerRequest)
+		v.RefEvents = clipStrings(v.RefEvents, BudgetWantIDsPerRequest)
+		v.RefPubkeys = clipStrings(v.RefPubkeys, BudgetWantAuthorsPerRequest)
+	case *Have:
+		v.IDs = clipStrings(v.IDs, BudgetWantIDsPerRequest)
+	case *FetchRequest:
+		v.IDs = clipStrings(v.IDs, BudgetWantIDsPerRequest)
+	}
+}
+
+// clipStrings returns the first n strings, the budget's cut.
+func clipStrings(in []string, n int) []string {
+	if len(in) <= n {
+		return in
+	}
+	return in[:n]
 }
