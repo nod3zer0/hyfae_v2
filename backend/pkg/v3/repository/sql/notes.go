@@ -470,6 +470,36 @@ func (r *sqlNoteRepo) ListByKindObserved(ctx context.Context, kind int) (reposit
 // user's own ingested notes) the simplicity is worth more than the extra
 // round trips. Revisit with a batched fetch if a tag feed's result size
 // ever makes that cost real.
+// CountNotesByTags is the census's grouped read (the sweep's
+// performance M2, ticket 12): how many DISTINCT held notes carry ANY of
+// the group's tags, kind-scoped, with the caller's mute exclusion
+// expressed in SQL — the same semantics the per-member ListByTag scan
+// produced (ListNotesByTag's kind+discovered join, minus
+// blocked_people, the local user's own rows never muted). One grouped
+// query replaces one unbounded scan per alias-group member; the
+// parity fixture pins the equivalence.
+func (r *sqlNoteRepo) CountNotesByTags(ctx context.Context, tags []string, kind int) (int, error) {
+	if len(tags) == 0 {
+		return 0, nil
+	}
+	tagsJSON, err := json.Marshal(tags)
+	if err != nil {
+		return 0, fmt.Errorf("marshal census tags: %w", err)
+	}
+	const countQuery = `SELECT COUNT(DISTINCT nt.note_id)
+FROM note_tags nt
+JOIN notes n ON n.id = nt.note_id
+WHERE nt.tag IN (SELECT value FROM json_each(?))
+  AND n.kind = ?
+  AND n.discovered = 0
+  AND (n.author_pubkey = ? OR n.author_pubkey NOT IN (SELECT pubkey FROM blocked_people))`
+	var count int64
+	if err := r.pool.QueryRowContext(ctx, countQuery, string(tagsJSON), int64(kind), r.localPubkey).Scan(&count); err != nil {
+		return 0, fmt.Errorf("census count: %w", err)
+	}
+	return int(count), nil
+}
+
 func (r *sqlNoteRepo) ListByTag(ctx context.Context, tag string, kind int) ([]network.Note, error) {
 	observed, err := r.ListByTagObserved(ctx, tag, kind)
 	return observed.Notes, err

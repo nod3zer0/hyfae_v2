@@ -184,6 +184,11 @@ type NoteRepository interface {
 	// one kind, the bound and scope pushed into SQL — the old read
 	// pulled every held row of every kind and truncated in Go.
 	ListByAuthorKindLimited(ctx context.Context, pubkey string, kind, limit int) ([]network.Note, error)
+	// CountNotesByTags is the census's grouped read (the sweep's
+	// performance M2, ticket 12): DISTINCT held notes carrying any of
+	// the tags, kind-scoped and mute-excluded — the same answer the
+	// per-member ListByTag scan produced, in one grouped query.
+	CountNotesByTags(ctx context.Context, tags []string, kind int) (int, error)
 	// ListByAuthorTagLimited is the feed's tagged per-author read
 	// (perf-hardening ticket 01): the tag filter rides the note_tags
 	// join in SQL, so the page bound cannot be starved by rows the tag

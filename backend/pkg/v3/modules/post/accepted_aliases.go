@@ -48,17 +48,16 @@ func (p *Post) mergeAcceptedTagCounts(ctx context.Context, rows []repository.Tag
 			continue
 		}
 		seen[key] = true
-		ids := map[string]bool{}
-		for _, member := range group {
-			notes, err := p.notes.ListByTag(ctx, member, Kind)
-			if err != nil {
-				return nil, err
-			}
-			for _, note := range notes {
-				ids[note.ID] = true
-			}
+		// The grouped count (the sweep's performance M2, ticket 12):
+		// one DISTINCT-id count over the whole group, kind-scoped and
+		// mute-excluded in SQL — the same answer the per-member
+		// ListByTag scan produced, without one unbounded scan per
+		// member. The notes repository owns the parity semantics.
+		count, err := p.notes.CountNotesByTags(ctx, group, Kind)
+		if err != nil {
+			return nil, err
 		}
-		aggregate := repository.TagCount{Tag: group[0], Count: len(ids), Members: append([]string(nil), group...)}
+		aggregate := repository.TagCount{Tag: group[0], Count: count, Members: append([]string(nil), group...)}
 		if resolver, ok := p.aliases.(interface {
 			AliasDisplayForGroup(context.Context, []string) (string, error)
 		}); ok {

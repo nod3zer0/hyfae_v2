@@ -500,9 +500,9 @@ func (s *SQLStore) Mutes() repository.MuteRepository                   { return 
 func (s *SQLStore) FlaggerExclusions() repository.FlaggerExclusionRepository {
 	return s.exclusions
 }
-func (s *SQLStore) Settings() repository.SettingsRepository            { return s.settings }
-func (s *SQLStore) Notifications() repository.NotificationRepository   { return s.notifs }
-func (s *SQLStore) PostReads() repository.PostReadRepository           { return s.postReads }
+func (s *SQLStore) Settings() repository.SettingsRepository          { return s.settings }
+func (s *SQLStore) Notifications() repository.NotificationRepository { return s.notifs }
+func (s *SQLStore) PostReads() repository.PostReadRepository         { return s.postReads }
 
 // Contributions returns the contribution ledger (wayfinder ticket 05).
 func (s *SQLStore) Contributions() repository.ContributionRepository { return s.contribs }

@@ -210,7 +210,6 @@ func (p *Post) handleAnswerDeletionAsk(ctx context.Context, req AnswerDeletionAs
 	return struct{}{}, nil
 }
 
-
 // PinStateResponse reports one note's pin custodianship: whether it is
 // saved and whether it carries an evidence pin (either scope, active
 // status). The card's affordance reads this; the Saved screen reads

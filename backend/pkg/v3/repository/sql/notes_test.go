@@ -1115,3 +1115,82 @@ func TestNotes_ListByAuthorKindLimitedBoundsAndScopes(t *testing.T) {
 		t.Fatalf("a stranger's post leaked into the author read: %+v", notes[0].Author)
 	}
 }
+
+// TestNotes_CountNotesByTagsMatchesPerMemberScan pins the grouped census
+// count's parity (the sweep's performance M2, ticket 12): the one-query
+// DISTINCT count over an alias group's tags must equal what the
+// per-member ListByTag scan it replaces produced — kind-scoped,
+// discovery-scoped, and mute-excluded, with the local user's own rows
+// never muted.
+func TestNotes_CountNotesByTagsMatchesPerMemberScan(t *testing.T) {
+	const local = "localuser"
+	store, err := sqlstore.NewStore(":memory:", sqlstore.WithLocalPubkey(local))
+	if err != nil {
+		t.Fatalf("NewStore: %v", err)
+	}
+	t.Cleanup(func() { store.Close() })
+	ctx := context.Background()
+
+	// Seed: three notes carrying group tags (some carrying both — the
+	// distinct-id rule), one kind-scoped miss, and two muted authors.
+	type seed struct {
+		id     string
+		author string
+		kind   int
+		tags   []string
+	}
+	seeds := []seed{
+		{"n1", "author-a", 1, []string{"rust", "systems"}},
+		{"n2", "author-b", 1, []string{"systems"}},
+		{"n3", "author-c", 1111, []string{"rust"}}, // wrong kind
+		{"n4", "author-d", 1, []string{"other"}},   // no group tag
+		{"n5", "author-e", 1, []string{"rust", "systems"}},
+	}
+	for _, s := range seeds {
+		note := network.Note{
+			ID:        s.id,
+			Content:   "content " + s.id,
+			Timestamp: time.Unix(1700000000, 0).UTC(),
+			Author:    social.Contact{Node: social.NewNode(s.author, "")},
+			Kind:      s.kind,
+			Tags:      s.tags,
+		}
+		if err := store.Notes().Save(ctx, note); err != nil {
+			t.Fatalf("save %s: %v", s.id, err)
+		}
+	}
+	for _, muted := range []string{"author-b", "author-e"} {
+		if err := store.Mutes().Mute(ctx, muted); err != nil {
+			t.Fatalf("mute %s: %v", muted, err)
+		}
+	}
+
+	const kind = 1
+	group := []string{"rust", "systems"}
+
+	count, err := store.Notes().CountNotesByTags(ctx, group, kind)
+	if err != nil {
+		t.Fatalf("CountNotesByTags: %v", err)
+	}
+
+	// The per-member scan the census ran before: ListByTag per member
+	// (mute-filtered), ids deduplicated.
+	ids := map[string]bool{}
+	for _, member := range group {
+		notes, err := store.Notes().ListByTag(ctx, member, kind)
+		if err != nil {
+			t.Fatalf("ListByTag(%s): %v", member, err)
+		}
+		for _, n := range notes {
+			ids[n.ID] = true
+		}
+	}
+	if count != len(ids) {
+		t.Fatalf("grouped count = %d, per-member scan = %d — parity broken", count, len(ids))
+	}
+	// And the mute exclusion actually did something: one surviving
+	// author (author-a) holds n1 only.
+	if count != 1 {
+		t.Fatalf("count = %d, want 1 (author-a's n1; b and e are muted)", count)
+	}
+}
