@@ -552,6 +552,15 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
                       ),
                     ],
                   ),
+            // The drawer affordance lives on the LEFT (owner feedback):
+            // the icon sits on the edge the panel slides from - the
+            // standard drawer posture, not a right-side menu button.
+            leading: IconButton(
+              tooltip: l10n.feedMenuTooltip,
+              icon: const Icon(Icons.menu, size: 20),
+              color: HyfaeTokens.textSecondary,
+              onPressed: () => MenuSheet.show(context),
+            ),
             actions: <Widget>[
               IconButton(
                 tooltip: l10n.feedSearchArticlesTooltip,
@@ -565,15 +574,7 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
               // center was reachable only through the menu sheet. Live in
               // the top chrome next to search, badge and all.
               const NotificationBell(),
-              const SizedBox(width: HyfaeTokens.space2),
-              // The hamburger (ui-rework ticket 11): destinations and
-              // settings in one sheet, next to search in the top chrome.
-              IconButton(
-                tooltip: l10n.feedMenuTooltip,
-                icon: const Icon(Icons.menu, size: 20),
-                color: HyfaeTokens.textSecondary,
-                onPressed: () => MenuSheet.show(context),
-              ),
+
               const SizedBox(width: HyfaeTokens.space2),
             ],
           ),

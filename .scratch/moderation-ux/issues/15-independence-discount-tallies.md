@@ -1,7 +1,7 @@
 # 15: Independence discount on tallies (M2)
 
 Type: task
-Status: open
+Status: landed
 Design: grilling 2026-11-18 rounds 1–2, spec § Moderation hardening.
 Audit: [.scratch/audits/2026-11-18-moderation.md](../../audits/2026-11-18-moderation.md) M2.
 Resolved concern: owner's fast-response worry — "even one trusted flagger
@@ -61,3 +61,5 @@ beyond this).
   (measure before/after).
 - hyfsim adversarial rerun: the coordinated-flagging scenario (network
   resilience suite, ticket 01 baselines) shows sublinear ring reach.
+
+Status: landed - independence.go + the tally fusion (tickets 09-16 batch, 2026-11-19).

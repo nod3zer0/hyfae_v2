@@ -1,6 +1,6 @@
 # Moderation UX rework — CW picker, flag options, flag inbox, interactive flagging
 
-Status: open — owner directions recorded 2026-11-14; design needs a
+Status: settled - tickets 09-17 and 04 landed (2026-11-19). Owner directions recorded 2026-11-14; design needs a
 grilling round before implementation.
 
 Owner notes, verbatim:

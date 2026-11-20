@@ -1,6 +1,6 @@
 # Performance hardening — the quality audit's still-actual findings
 
-Status: open — grilling session opened 2026-11-18. Source audit:
+Status: settled - all tickets landed, verified-fixed, or explicitly deferred (round 4, 2026-11-19). open — grilling session opened 2026-11-18. Source audit:
 [.scratch/audits/2026-11-18-quality-performance.md](../audits/2026-11-18-quality-performance.md),
 re-verified against the tree after the moderation-hardening round
 (tickets 09–16 merged into main).

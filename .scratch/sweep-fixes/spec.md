@@ -1,6 +1,6 @@
 # Sweep fixes — grilling + implementation
 
-Status: open — grilling session opened 2026-11-19.
+Status: settled - all grilled tickets landed (2026-11-19); ticket 12's M2/M3/M4 recorded with their outcomes.
 Source: [.scratch/audits/2026-11-19-comprehensive-sweep.md](../audits/2026-11-19-comprehensive-sweep.md)
 (the quick fixes — wake deadlock, trust oracle, e-tag cap, congestion
 expiry — are already landed in `nnxqlqwu`).

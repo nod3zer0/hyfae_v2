@@ -1,7 +1,7 @@
 # 14: Per-value effect preferences (M5 + Low prefs)
 
 Type: task
-Status: open
+Status: landed
 Design: grilling 2026-11-18 rounds 1–2, spec § Moderation hardening.
 Audit: [.scratch/audits/2026-11-18-moderation.md](../../audits/2026-11-18-moderation.md) M5, Low.
 
@@ -59,3 +59,5 @@ so you can create nsfw only feeds").
   hiding; kill-switch still overrides everything.
 - Existing cw settings tests migrated onto the table; settings UI widget
   tests via `pumpLocalizedApp`.
+
+Status: landed - effect_prefs.go + the settings screen tile (tickets 09-16 batch, 2026-11-19).

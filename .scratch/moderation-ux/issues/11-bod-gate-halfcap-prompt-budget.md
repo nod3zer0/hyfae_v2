@@ -1,7 +1,7 @@
 # 11: BoD believer gate + half-cap + per-flagger prompt budget (H3)
 
 Type: task
-Status: open
+Status: landed
 Design: grilling 2026-11-18 round 1, spec § Moderation hardening.
 Audit: [.scratch/audits/2026-11-18-moderation.md](../../audits/2026-11-18-moderation.md) H3.
 
@@ -60,3 +60,5 @@ attention.
   aggregate; two flaggers each keep their own budget.
 - Existing BoD anchor tests updated for the cap; adversarial scenario
   added to the network-resilience suite (ticket 01) baselines.
+
+Status: landed - the BoD cap and the prompt budget are in the moderation module (tickets 11 of the 09-16 batch, 2026-11-19); the prompt-budget frontend rides ticket 11 of the same batch (PromptFlagBudget).

@@ -1,7 +1,7 @@
 # 17: Shared base flag vocabulary — "AI" added
 
 Type: task
-Status: open
+Status: landed - the ai-generated base flag is in the shared vocabulary (ticket 17, 2026-11-19); the frontend chip + vocabulary sweep rode the moderation batch.
 Design: owner direction 2026-11-18 ("shared base flags so hyfae users have
 common vocabulary, although still can create custom flags; one of the labels
 that comes to mind is AI").
