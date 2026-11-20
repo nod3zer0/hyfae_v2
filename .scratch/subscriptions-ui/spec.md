@@ -55,3 +55,32 @@ does, what we compose from existing assets, what it costs), filed as
 the ticket's research answer — THEN the grill. The
 Home-slice-vs-dedicated-screen question is the grill's first question,
 not the research's.
+
+## Settled (grilling 2026-11-20 — all ten design questions agreed)
+
+1. The Tags screen = the single durable subscription home (state +
+   activity summaries); Home stays the aggregate reading view.
+2. "Subscribe" = three separately-labeled effects: subscription
+   inventory, Home contribution, relay/fetch plan. Pin-the-rail and
+   subscribe stop being one opaque action.
+3. Per-tag unread derives from ADR 0031 read state (rendered posts);
+   qualitative state until the impression seam lands; no numeric
+   badges before it.
+4. Multi-tag subscriptions = durable aggregate objects; single tags =
+   atomic subscriptions with inventory state. One semantic, two
+   arities.
+5. One consistent compact subscribe state on every canonical tag
+   surface (header/slice, census, people-in-tag row, tag-attributed
+   posts) — no sprinkled join buttons.
+6. Rail = shortcuts/pinned access; Tags screen = the subscription
+   home. The rail's demotion proceeds in this batch.
+7. The people-in-tag row stays "who is in this space" (observation +
+   WoT distance); no Boo Match card stack.
+8. Every activity number carries a provenance label (local observed
+   window / ADR 0031 unread / ADR 0032 new comments); never a naked
+   trending score.
+9. "New since last visit" = the locally-known pool + a data-window
+   note; never global completeness (Mastodon's wording is the
+   precedent).
+10. Saved stays private object custody; never silently converted into
+    topic subscriptions.
