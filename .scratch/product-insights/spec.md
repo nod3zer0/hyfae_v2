@@ -38,3 +38,24 @@ Status: open - both tickets need their grilling round (owner added
 - Screenshot capture on both tiers (the desktop embed and wasm have
   different capture paths) and the draw-to-annotate surface.
 - The category taxonomy (bug / improvement / UX / performance / ...).
+
+## Settled (grilling 2026-11-20)
+
+- **Q1**: all five metric groups, minimal per group (feed loads,
+  bytes/day, sessions, disk+resources, interaction counts). Full
+  capture at this scale; sampling later.
+- **Q2**: the consented TELEMETRY_URL upload — the build-config
+  posture (empty = sends nothing) extended with a visible settings
+  toggle naming what is collected, with an off that means off.
+- **Q3**: aggregate daily — daily counters per metric, raw events keep
+  24h, then drop.
+- **Q4 (amended by the owner)**: reports go through the TELEMETRY_URL
+  too, and **an ingester must be built** — a server-side receiver for
+  telemetry batches and reports (new component, not part of the
+  node's engine).
+- **Q5**: NOT ANSWERED — the recommendation stands provisionally:
+  no report entry on DM surfaces + a pre-send private-content check
+  everywhere else. Owner confirmation pending.
+- **Q6**: freehand draw only in v1 (one color, one width).
+- **Q7**: automatic context always attached (app version, screen id,
+  the last 20 telemetry events) — counters and durations, no content.
