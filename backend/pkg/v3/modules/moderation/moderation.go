@@ -952,6 +952,14 @@ func (m *Moderation) handlePostLabelsBatch(ctx context.Context, req PostLabelsBa
 type tallyRow struct {
 	applied  AppliedLabel
 	evidence wot.Evidence
+	// The cross-camp gate (network-resilience ticket 03): at least one
+	// PAIR of scored believers whose pair history says they habitually
+	// disagree with each other, or the viewer's own voice among them —
+	// one camp's word must not act alone. crossCampBelievers carries
+	// that verdict; viewerBeliever records the viewer's own flag in
+	// the row (the viewer's eyes are their own gate).
+	crossCampBelievers bool
+	viewerBeliever     bool
 	// Ticket 11's BoD accounting: evidence holds only SCORED testimony
 	// during accumulation (the benefit-of-the-doubt pseudo-evidence is
 	// parked directionally in bodR/bodW), so the finalize pass can cap
@@ -976,7 +984,14 @@ type tallyRow struct {
 // without trust — the content-warning use is the author marking their
 // own work, not a moderation judgment.
 func appliesTally(row *tallyRow) bool {
-	return row.applied.SelfLabel || (row.applied.Tally >= labelApplyP && row.scoredBeliever)
+	// The cross-camp gate (network-resilience ticket 03): a label ACTS
+	// only when its scored believers include a habitually-disagreeing
+	// pair or the viewer's own voice - one camp's word tops out at
+	// prompt. The viewer's own self-label is their own reading and
+	// needs no gate.
+	return row.applied.SelfLabel ||
+		(row.applied.Tally >= labelApplyP && row.scoredBeliever &&
+			(row.crossCampBelievers || row.viewerBeliever))
 }
 
 // tallyLabels is the single weighted-vote pass both readers share —
@@ -1114,9 +1129,18 @@ func (m *Moderation) tallyLabelsWith(ctx context.Context, excl flaggerExclusions
 	// reports. The per-row labelers keep their own TrustedLabel shape so
 	// the legacy split and the tally read from one pass.
 	tallies := map[[2]string]*tallyRow{}
+	believerKeys := map[[2]string][]string{}
 	for key, carriers := range carrierRows {
 		row := &tallyRow{applied: AppliedLabel{Namespace: key[0], Value: key[1]}}
 		tallies[key] = row
+		for _, c := range carriers {
+			if c.believer {
+				believerKeys[key] = append(believerKeys[key], c.label.LabelerPubkey)
+				if c.label.LabelerPubkey == m.self {
+					row.viewerBeliever = true
+				}
+			}
+		}
 		sort.Slice(carriers, func(i, j int) bool {
 			if carriers[i].contrib.weight != carriers[j].contrib.weight {
 				return carriers[i].contrib.weight > carriers[j].contrib.weight
@@ -1237,6 +1261,44 @@ func (m *Moderation) tallyLabelsWith(ctx context.Context, excl flaggerExclusions
 		row.applied.Tally = row.evidence.P()
 		row.applied.DisagreeCount = len(disagrees[[2]string{row.applied.Namespace, row.applied.Value}])
 	}
+	// The cross-camp gate (network-resilience ticket 03): a row acts
+	// only when its scored believers include a pair whose pair history
+	// says they habitually disagree with each other, or the viewer's
+	// own voice is among them. One camp's word tops out at prompt -
+	// the same bridge rule community's prominent tier runs, transposed
+	// to flags (community/bridge.go's floors: a pair counts when their
+	// co-rated history reaches five and the Laplace-smoothed conflict
+	// rate reaches one half).
+	for key, row := range tallies {
+		believers := believerKeys[key]
+		if row.viewerBeliever {
+			row.crossCampBelievers = true
+			continue
+		}
+		gate := false
+		for i, a := range believers {
+			for _, b := range believers[i+1:] {
+				lo, hi := a, b
+				if lo > hi {
+					lo, hi = hi, lo
+				}
+				stats, ok := pairMemo[[2]string{lo, hi}]
+				if !ok {
+					continue
+				}
+				coRated, conflicts := stats[0], stats[1]
+				if coRated >= 5 && float64(conflicts+1)/float64(coRated+2) >= 0.5 {
+					gate = true
+					break
+				}
+			}
+			if gate {
+				break
+			}
+		}
+		row.crossCampBelievers = gate
+	}
+
 	return tallies, trusted, untrusted, nil
 }
 

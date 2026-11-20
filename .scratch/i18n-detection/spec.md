@@ -1,6 +1,6 @@
 # Automatic language detection for untagged posts
 
-Status: open
+Status: settled - the work landed under feed-integrity ticket 07 (fast_language_detector, effectivePostLanguage, the 0.45 floor, the filter integration); this slug was the same ask under a second name. Sweeped 2026-11-20.
 Filed: 2026-11-14.
 
 Owner note, verbatim:
