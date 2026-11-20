@@ -338,3 +338,7 @@ func TestRelayReplay_RemapRecordedLoopbackURL(t *testing.T) {
 }
 
 func rawTestJSON(s string) RawJSON { return RawJSON(json.RawMessage(s)) }
+
+func (replayTestBrain) RetryDecide(context.Context, *Persona, *Driver, ScriptedAction, error) ScriptedAction {
+	return replayTestBrain{}.action
+}

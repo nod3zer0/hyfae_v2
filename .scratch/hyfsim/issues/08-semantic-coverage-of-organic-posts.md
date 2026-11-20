@@ -64,3 +64,11 @@ conversation, not only scenario seeds.
 - Changing feed ranking or moderation behavior.
 - Treating cross-persona repetition as an annotation failure.
 - Inferring a claim label from the persona's stated intention alone.
+
+## Progress 2026-11-21
+
+- The morning labeling pass prompt landed:
+  `.scratch/hyfsim/overnight-campaign-labeling-prompt.md` (per-post
+  topic/stance/claim/near-duplicate labels over the campaign run's
+  organic posts, output as `organic-labels.json`, then re-compare).
+- Open: the pass itself runs the morning after the campaign run.

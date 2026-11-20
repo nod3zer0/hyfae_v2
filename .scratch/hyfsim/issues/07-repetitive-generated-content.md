@@ -1,6 +1,6 @@
 # 07 — Reduce repetitive generated persona content
 
-Status: open
+Status: in-progress
 Type: task
 Blocked by: 05
 
@@ -58,3 +58,16 @@ silently deleting legitimate content or forcing a fake diversity quota.
   placement is wrong.
 - Hard-coding a minimum number of distinct topics or posts per persona.
 - Semantic classification of organic posts; ticket 08 owns reviewed labels.
+
+## Progress 2026-11-21
+
+- The own-post near-duplicate gate landed in the driver: deterministic
+  normalization (case/whitespace/punctuation), an 80-char normalized
+  prefix match, a ring of 20 per persona; near-duplicate -> ONE
+  RetryDecide with an explicit novelty instruction; a second duplicate
+  idles under the `dedup-own-post` marker. Short bodies (under 40
+  normalized chars) are never judged.
+  (`forcing_test.go` TestNormalizeOwnPostDedup.)
+- Open: any per-topic repetition beyond the own-post gate (the same
+  argument across DIFFERENT personas) — measured, not gated, in the
+  campaign run's morning report.

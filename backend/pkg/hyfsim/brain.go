@@ -28,6 +28,40 @@ func NewLLMBrain(client *LLMClient, space *ActionSpace) *LLMBrain {
 // engine gets exactly one retry with the failure explained; a second
 // failure idles the turn. Every LLM call and its token usage lands in
 // the event log.
+// RetryDecide is Decide after a backend rejection (the sweep's
+// product-insights... rather, hyfsim ticket 05): the persona sees its
+// failed action and the backend's EXACT reason, and answers with a
+// corrected action. The same parse and action-space validation
+// gauntlet runs; a second failure is the caller's idle.
+func (b *LLMBrain) RetryDecide(ctx context.Context, p *Persona, d *Driver, failed ScriptedAction, backendErr error) ScriptedAction {
+	obs := b.observe(ctx, p, d)
+	notable := b.notableEvents(ctx, p)
+	msgs := []Message{
+		{Role: "system", Content: personaSystemPrompt(p)},
+		{Role: "user", Content: b.turnPrompt(p, obs, notable)},
+		{Role: "assistant", Content: string(mustJSON(failed))},
+		{Role: "user", Content: fmt.Sprintf(
+			"The engine rejected your action with exactly this error: %v\n"+
+				"The request you sent was: %s\n"+
+				"Reply with ONE corrected JSON action using only targets that exist in the observation above — "+
+				"copy post ids, revision ids and label event ids exactly as rendered — or {\"op\":\"idle\"}.",
+			backendErr, mustJSON(failed))},
+	}
+	reply, usage, err := b.client.Complete(ctx, msgs)
+	b.logCall(p, d, 1, len(msgs), reply, usage, err)
+	if ctx.Err() != nil || err != nil {
+		return ScriptedAction{Op: "idle"}
+	}
+	action, perr := parseAction(reply)
+	if perr != nil {
+		return ScriptedAction{Op: "idle"}
+	}
+	if action.Op != "idle" && !b.space.Has(action.Module, action.Op) {
+		return ScriptedAction{Op: "idle"}
+	}
+	return action
+}
+
 func (b *LLMBrain) Decide(ctx context.Context, p *Persona, d *Driver) ScriptedAction {
 	obs := b.observe(ctx, p, d)
 	notable := b.notableEvents(ctx, p)
@@ -292,6 +326,26 @@ func (b *LLMBrain) observe(ctx context.Context, p *Persona, d *Driver) string {
 		Module: "post", Op: "feed",
 		Detail: mustJSON(map[string]any{"brain": true, "posts": len(feed.Posts),
 			"feedEntries": feedEntries})})
+	// The person-label inventory (the sweep's product-insights ticket
+	// 05): the labels this persona HOLDS on other people, with the
+	// exact identifiers votePerson targets — the model cannot vote on
+	// a label it cannot see. Best-effort: an unreadable inventory
+	// renders as its absence, never a failed turn.
+	var flags map[string]any
+	if err := p.ActJSON(ctx, "moderation", "personFlags", map[string]any{
+		"pubkey": p.Pubkey(),
+	}, &flags); err == nil && flags != nil {
+		if trusted, ok := flags["trusted"].([]any); ok && len(trusted) > 0 {
+			sb.WriteString("\nLabels you can vote on (other people's labels you hold):\n")
+			for _, row := range trusted {
+				if m, ok := row.(map[string]any); ok {
+					fmt.Fprintf(&sb, "  [labelEventId %s] %s by %s: %s\n",
+						m["eventId"], m["value"], m["labelerPubkey"], m["reason"])
+				}
+			}
+		}
+	}
+
 	digest := b.wikiDigest(ctx, p, d)
 	if sb.Len() == 0 {
 		if digest == "" {

@@ -1,6 +1,6 @@
 # 05 — Persona targeting and rejected-action cleanup
 
-Status: open
+Status: in-progress
 Type: task
 Blocked by: 02
 
@@ -76,3 +76,18 @@ coercion that invents a plausible-looking target.
 - Forcing all model turns to succeed.
 - Changes to moderation or feed semantics based on this defect.
 - The public-internet relay tier.
+
+## Progress 2026-11-21
+
+- The retry-with-error path landed: `LLMBrain.RetryDecide` renders the
+  failed action and the backend's EXACT reason into a one-shot re-ask;
+  the driver dispatches the correction once and idles on a second
+  failure. The failed attempt is logged before the retry runs
+  (`forcing_test.go` TestDriver_RetryWithError).
+- The person-label inventory landed in the observation: the persona's
+  held person labels render with their `labelEventId`/value/labeler —
+  the votePerson targeting half.
+- Open: the four deterministic failure-class tests (the mock-LLM
+  reproductions of the overnight trace's classes), the
+  attachContext-target tightening, and criterion 5's bounded real-LLM
+  rerun — the overnight campaign run is that rerun.

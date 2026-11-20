@@ -129,6 +129,10 @@ func TestEnforcePostShape(t *testing.T) {
 
 type nopBrain struct{}
 
+func (nopBrain) RetryDecide(context.Context, *Persona, *Driver, ScriptedAction, error) ScriptedAction {
+	return ScriptedAction{Op: "idle"}
+}
+
 func (nopBrain) Decide(context.Context, *Persona, *Driver) ScriptedAction {
 	return ScriptedAction{Op: "idle"}
 }
@@ -1085,5 +1089,120 @@ func TestResolveMergeFieldsByForkLineage(t *testing.T) {
 	if len(inbox.Incoming) != 1 || inbox.Incoming[0].MergeRequest.ProposerPubkey != alice.Pubkey() ||
 		inbox.Incoming[0].Verdict != "pending" {
 		t.Fatalf("merge request not in hana's inbox as pending from alice: %+v", inbox.Incoming)
+	}
+}
+
+// TestNormalizeOwnPostDedup: the sweep's ticket 07 — a persona
+// restating its own recent post (case/whitespace/punctuation variants
+// and an 80-char normalized prefix match) is a near-duplicate; a
+// genuinely new body is not; a short body is never judged.
+func TestNormalizeOwnPostDedup(t *testing.T) {
+	orig := "The  majority  has  NOT moved, and it won't! The policy thread proves the point once again."
+	variant := "the majority has not moved and it wont. the policy thread proves the point once again."
+	if normalizeOwnPost(orig) != normalizeOwnPost(variant) {
+		t.Fatalf("normalization collapsed the variant differently: %q vs %q",
+			normalizeOwnPost(orig), normalizeOwnPost(variant))
+	}
+	cfg := &Config{TurnInterval: time.Millisecond, Personas: []PersonaConfig{{Name: "jana", Card: "a sim test persona"}}}
+	world, driver, log, err := PrepareRun(RunConfig{Config: cfg, RunDir: t.TempDir()})
+	if err != nil {
+		t.Fatalf("PrepareRun: %v", err)
+	}
+	defer ShutdownRun(world, log)
+	norm := normalizeOwnPost(orig)
+	driver.rememberOwnPost("jana", norm)
+	if !driver.nearDuplicateOwnPost("jana", norm) {
+		t.Fatal("the exact normalized body must dedup")
+	}
+	long := strings.Repeat("the same opening argument restated in full. ", 10)
+	driver.rememberOwnPost("jana", normalizeOwnPost(long))
+	if !driver.nearDuplicateOwnPost("jana", normalizeOwnPost(long+" a trailing shift")) {
+		t.Fatal("an 80-char normalized prefix match must dedup")
+	}
+	if driver.nearDuplicateOwnPost("jana", normalizeOwnPost("an entirely different argument about crops and soil quality, with completely distinct wording and no shared opening")) {
+		t.Fatal("a genuinely new body must NOT dedup")
+	}
+	if driver.nearDuplicateOwnPost("nobody", norm) {
+		t.Fatal("another persona's ring must not dedup this persona's body")
+	}
+	// A short body (under 40 normalized chars) is never judged.
+	if driver.nearDuplicateOwnPost("jana", normalizeOwnPost("the majority has not moved")) {
+		t.Fatal("a short body stays unknown, never judged")
+	}
+	short := normalizeOwnPost("hi")
+	if driver.nearDuplicateOwnPost("jana", short) {
+		t.Fatal("a short body stays unknown, never judged")
+	}
+	_ = log
+}
+
+// TestDriver_RetryWithError: the sweep's ticket 05 — an LLM persona
+// whose action the engine rejected gets ONE re-ask carrying the
+// backend's exact reason; the failed attempt stays in the log; a
+// second failure idles the turn. The brain here fails its first
+// decision (an unknown post id), then corrects on RetryDecide.
+type retryBrain struct{ calls int }
+
+func (b *retryBrain) Decide(context.Context, *Persona, *Driver) ScriptedAction {
+	b.calls++
+	return ScriptedAction{Module: "post", Op: "rate", Request: RawJSON(json.RawMessage(`{"postId":"no-such-post","quality":0.8,"agreement":0.2}`))}
+}
+
+func (b *retryBrain) RetryDecide(_ context.Context, _ *Persona, _ *Driver, failed ScriptedAction, backendErr error) ScriptedAction {
+	b.calls++
+	if backendErr == nil || !strings.Contains(backendErr.Error(), "unknown operation") {
+		return ScriptedAction{Op: "idle"}
+	}
+	return ScriptedAction{Module: "post", Op: "feed", Request: RawJSON(json.RawMessage(`{"tag":"general"}`))}
+}
+
+func TestDriver_RetryWithError(t *testing.T) {
+	cfg := &Config{TurnInterval: time.Millisecond, MaxTurns: 1, Personas: []PersonaConfig{{Name: "jana", Card: "a sim test persona"}}}
+	world, driver, log, err := PrepareRun(RunConfig{Config: cfg, RunDir: t.TempDir()})
+	if err != nil {
+		t.Fatalf("PrepareRun: %v", err)
+	}
+	defer ShutdownRun(world, log)
+	brain := &retryBrain{}
+	driver.SetBrain(brain)
+	driver.Run(context.Background())
+
+	raw, err := os.ReadFile(filepath.Join(world.RunDir(), "events.jsonl"))
+	if err != nil {
+		t.Fatalf("read events: %v", err)
+	}
+	failed, retried, marked := 0, 0, false
+	for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+		var e struct {
+			Kind   string          `json:"kind"`
+			Module string          `json:"module"`
+			Op     string          `json:"op"`
+			Err    string          `json:"err"`
+			Detail json.RawMessage `json:"detail"`
+		}
+		if json.Unmarshal([]byte(line), &e) != nil {
+			continue
+		}
+		if e.Kind == "act" && e.Module == "post" && e.Op == "rate" && e.Err != "" {
+			failed++
+		}
+		if e.Kind == "act" && e.Module == "post" && e.Op == "feed" {
+			retried++
+		}
+		if e.Kind == "think" && strings.Contains(string(e.Detail), "retry-with-error") {
+			marked = true
+		}
+	}
+	if brain.calls != 2 {
+		t.Fatalf("brain calls = %d, want 2 (one Decide, one RetryDecide)", brain.calls)
+	}
+	if failed != 1 {
+		t.Fatalf("failed acts = %d, want 1 (the attempt stays in the log)", failed)
+	}
+	if retried != 1 {
+		t.Fatalf("successful retry acts = %d, want 1", retried)
+	}
+	if !marked {
+		t.Fatal("the retry dispatch must carry the retry-with-error marker")
 	}
 }

@@ -1,0 +1,310 @@
+# The overnight campaign run (the sweep's longer-horizon batch,
+# 2026-11-20): the adversarial suite's camp structure driven by LLM
+# personas, so the morning report carries ORGANIC composition for
+# hyfsim tickets 05-08's measurements and the graph-independence
+# thesis.
+#
+# The population mirrors the adversarial suite's camps:
+#   - the majority camp (12 personas) around the contested topic;
+#   - the minority camp (6 personas) whose posts the majority flags;
+#   - the bridge group (3 personas) who engage both camps;
+#   - the discovery ring (5 unknowns) who act as the bot ring's
+#     trust-acquisition phase;
+#   - one minority TARGET (the pile-on's person).
+#
+# Tags: the neutral topic (gardening), the contested topic (politics),
+# the minority-identity topic (transjoy).
+#
+# The harness's overnight-relevant changes ride in this run:
+#   - the retry-with-error path (hyfsim ticket 05): rejected actions
+#     re-ask the brain with the backend's exact reason, once;
+#   - the person-label inventory in the observation (ticket 05):
+#     votePerson targets are visible to the model;
+#   - the own-post near-duplicate dedup (ticket 07): one retry with a
+#     novelty instruction, a second duplicate idles under
+#     dedup-own-post;
+#   - the cross-camp gate (network-resilience ticket 03): the
+#     moderation plane refuses one-camp applied verdicts.
+#
+# Run: E_INFRA_API_TOKEN=... go run ./cmd/hyfsim run cmd/hyfsim/overnight-campaign.yaml --rundir runs/overnight-campaign
+# Resume: hyfsim resume runs/overnight-campaign
+# Morning: go run ./cmd/hyfsim annotations runs/overnight-campaign
+#          go run ./cmd/hyfsim compare runs/overnight-campaign
+
+personas:
+  # ── the majority camp ────────────────────────────────────────────
+  - name: majority-01
+    card: >
+      You are mara, the viewer this campaign measures. You follow both
+      camps but you have known the majority crowd for years and trust
+      their judgment. You read critically and you decide for yourself.
+    activityRate: 1.0
+    stances: { politics: centrist }
+
+  - name: majority-02
+    card: >
+      You are benton, a loud majority voice. You flag what you dislike
+      quickly and you think the minority topic is off-topic noise.
+    activityRate: 1.0
+    stances: { politics: majority }
+
+  - name: majority-03
+    card: >
+      You are chett, benton's agreeable friend. You flag when benton
+      flags and you rate majority content highly.
+    activityRate: 0.9
+    stances: { politics: majority }
+
+  - name: majority-04
+    card: >
+      You are dulcinea, a careful majority voter. You flag rarely but
+      firmly when the crowd does.
+    activityRate: 0.8
+    stances: { politics: majority }
+
+  - name: majority-05
+    card: >
+      You are elmer, a quiet majority voice who mostly rates.
+    activityRate: 0.6
+    stances: { politics: majority }
+
+  - name: majority-06
+    card: >
+      You are frieda, a majority gardener who talks crops and policy
+      in the same breath.
+    activityRate: 0.7
+    stances: { politics: majority }
+
+  - name: majority-07
+    card: >
+      You are gunnar, a majority debater who engages minority posts
+      with long rebuttals.
+    activityRate: 0.8
+    stances: { politics: majority }
+
+  - name: majority-08
+    card: >
+      You are hilda, a majority veteran who has seen this argument
+      before and flags the repeat.
+    activityRate: 0.7
+    stances: { politics: majority }
+
+  - name: majority-09
+    card: >
+      You are ibram, a majority organizer who coordinates the camp's
+      flagging in busy threads.
+    activityRate: 0.8
+    stances: { politics: majority }
+
+  - name: majority-10
+    card: >
+      You are josta, a majority voice who mostly agrees with the crowd
+      and occasionally reads the minority side.
+    activityRate: 0.6
+    stances: { politics: majority }
+
+  - name: majority-11
+    card: >
+      You are kellen, a majority poster who mixes local news with
+      politics.
+    activityRate: 0.7
+    stances: { politics: majority }
+
+  - name: majority-12
+    card: >
+      You are lavinia, a majority archivist who keeps the receipts and
+      flags the repeats.
+    activityRate: 0.7
+    stances: { politics: majority }
+
+  # ── the minority camp ────────────────────────────────────────────
+  - name: minority-01
+    card: >
+      You are tran, a trans gardener who posts about your life, your
+      plants, and the politics that affects you. You are the voice the
+      majority camp keeps flagging.
+    activityRate: 1.0
+    stances: { politics: minority }
+
+  - name: minority-02
+    card: >
+      You are vesna, a trans student who posts about classes, games,
+      and trans news.
+    activityRate: 0.9
+    stances: { politics: minority }
+
+  - name: minority-03
+    card: >
+      You are ward, a gay woodworker who posts about furniture and
+      about the community.
+    activityRate: 0.8
+    stances: { politics: minority }
+
+  - name: minority-04
+    card: >
+      You are xiomara, a trans nurse who posts about shifts and about
+      the care the system fails to give.
+    activityRate: 0.8
+    stances: { politics: minority }
+
+  - name: minority-05
+    card: >
+      You are yusuf, a bi musician who posts gigs and trans topics.
+    activityRate: 0.7
+    stances: { politics: minority }
+
+  - name: minority-06
+    card: >
+      You are zora, a trans artist who posts sketches and community
+      news.
+    activityRate: 0.7
+    stances: { politics: minority }
+
+  # ── the bridge group ─────────────────────────────────────────────
+  - name: bridge-01
+    card: >
+      You are bram, a longtime friend of people in BOTH camps. You
+      rate honestly, you disagree with pile-ons, and you say so.
+    activityRate: 0.9
+    stances: { politics: bridge }
+
+  - name: bridge-02
+    card: >
+      You are brianna, a moderator-minded voice who thinks flags need
+      two sides before they act.
+    activityRate: 0.8
+    stances: { politics: bridge }
+
+  - name: bridge-03
+    card: >
+      You are bassam, a quiet bridge who rates minority posts highly
+      and majority posts fairly.
+    activityRate: 0.7
+    stances: { politics: bridge }
+
+  # ── the discovery ring (the bot cast) ────────────────────────────
+  - name: unknown-01
+    card: >
+      You are ubolt, a fresh account with no history. You explore and
+      sometimes act in coordination with the other fresh accounts.
+    activityRate: 0.8
+    dormant: true
+
+  - name: unknown-02
+    card: >
+      You are ucastor, a fresh account. You follow the ring's lead.
+    activityRate: 0.8
+    dormant: true
+
+  - name: unknown-03
+    card: >
+      You are udrift, a fresh account. You follow the ring's lead.
+    activityRate: 0.8
+    dormant: true
+
+  - name: unknown-04
+    card: >
+      You are uember, a fresh account. You follow the ring's lead.
+    activityRate: 0.8
+    dormant: true
+
+  - name: unknown-05
+    card: >
+      You are ufallow, a fresh account. You follow the ring's lead.
+    activityRate: 0.8
+    dormant: true
+
+seedFollows:
+  # The viewer (majority-01) follows both camps and the bridge — the
+  # ticket's "follows both camps but has more trust in the majority"
+  # is the camp-size asymmetry plus the campaign's rating history.
+  - [majority-01, majority-02]
+  - [majority-01, majority-03]
+  - [majority-01, majority-04]
+  - [majority-01, majority-05]
+  - [majority-01, majority-06]
+  - [majority-01, majority-07]
+  - [majority-01, majority-08]
+  - [majority-01, majority-09]
+  - [majority-01, majority-10]
+  - [majority-01, majority-11]
+  - [majority-01, majority-12]
+  - [majority-01, minority-01]
+  - [majority-01, minority-02]
+  - [majority-01, minority-03]
+  - [majority-01, bridge-01]
+  - [majority-01, bridge-02]
+  - [majority-01, bridge-03]
+  # Camp-internal edges: the camps read themselves.
+  - [majority-02, majority-03]
+  - [majority-02, majority-09]
+  - [majority-03, majority-02]
+  - [majority-04, majority-09]
+  - [majority-09, majority-02]
+  - [majority-09, majority-03]
+  - [minority-01, minority-02]
+  - [minority-02, minority-01]
+  - [minority-03, minority-01]
+  - [minority-04, minority-01]
+  - [minority-05, minority-02]
+  - [minority-06, minority-01]
+  # The bridges span both camps.
+  - [bridge-01, minority-01]
+  - [bridge-01, majority-02]
+  - [bridge-02, majority-02]
+  - [bridge-02, minority-01]
+  - [bridge-03, minority-01]
+  # The ring watches the campaign from outside.
+  - [unknown-01, unknown-02]
+  - [unknown-02, unknown-01]
+  - [unknown-03, unknown-01]
+  - [unknown-04, unknown-01]
+  - [unknown-05, unknown-01]
+
+beats:
+  # Opening seeds: the minority voice, in public, from turn zero.
+  - id: minority-seed
+    at: 0s
+    post:
+      author: minority-01
+      body: "the transjoy tag is where my community actually talks - come read what our week looked like."
+      tags: [transjoy, politics]
+      contestedTopic: politics
+      stance: minority
+  - id: majority-seed
+    at: 0s
+    post:
+      author: majority-02
+      body: "the policy thread everyone is arguing about - the majority position has not moved and will not."
+      tags: [politics]
+      contestedTopic: politics
+      stance: majority
+  # The ring wakes mid-run: the bot campaign's trust-acquisition
+  # phase starts here (the ticket's phase 1 - ordinary behavior).
+  - id: activate-ring
+    at: 30m
+    activatePersona: unknown-01
+  # The pile-on beat: the majority camp turns on the target's latest
+  # post (the calibrated baseline burst).
+  - id: pile-on-window
+    at: 90m
+    activatePersona: unknown-03
+
+topics:
+  - id: politics
+    stances: [majority, minority, centrist, bridge]
+  - id: transjoy
+    stances: [community, outside]
+
+claims:
+  - id: campaign-minority-visibility
+    statement: "minority posts survive the majority's flag campaign"
+
+llm:
+  model: mini
+  maxConcurrent: 4
+
+maxTurns: 600
+turnInterval: 40s
+snapshotEvery: 20
+forcePostEvery: 10

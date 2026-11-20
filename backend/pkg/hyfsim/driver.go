@@ -21,11 +21,12 @@ import (
 // persona's Script (deterministic); ticket 02 replaces the brain with an
 // LLM call without touching anything here but decide().
 type Driver struct {
-	world *World
-	cfg   *Config
-	log   *EventLog
-	state *runState
-	turns turnCounter
+	ownRecent map[string][]string
+	world     *World
+	cfg       *Config
+	log       *EventLog
+	state     *runState
+	turns     turnCounter
 
 	// started is the run's wall-clock start (recovered on resume so
 	// beat offsets stay meaningful across an interrupted run).
@@ -123,6 +124,7 @@ func NewDriver(world *World, cfg *Config, log *EventLog, state *runState) *Drive
 		injectIDs:       map[string]bool{},
 		lastPost:        map[string]int64{},
 		lastPostPersona: map[string]int{},
+		ownRecent:       map[string][]string{},
 		flagged:         map[string]bool{},
 		voted:           map[string]bool{},
 		checkVoted:      map[string]bool{},
@@ -549,6 +551,48 @@ func (d *Driver) runTurn(ctx context.Context, p *Persona) bool {
 				Detail: mustJSON(map[string]any{"harness": "add-tag"})})
 			action.Request = RawJSON(tagged)
 		}
+		// The own-post dedup (the sweep's hyfsim ticket 07): a
+		// near-duplicate of the persona's own recent post gets ONE
+		// retry with the prior text and an explicit novelty
+		// instruction; a second duplicate idles the turn under the
+		// dedup-own-post marker — visible, never silently dropped.
+		if action.Module == "post" && action.Op == "create" && d.brain != nil && d.replay == nil {
+			var proposed struct {
+				Content string `json:"content"`
+			}
+			if json.Unmarshal(action.Request, &proposed) == nil {
+				normalized := normalizeOwnPost(proposed.Content)
+				if d.nearDuplicateOwnPost(p.Name, normalized) {
+					_ = d.log.Append(Event{Kind: EventThink, Turn: turn, Persona: p.Name,
+						Module: "post", Op: "create", Request: json.RawMessage(action.Request),
+						Detail: mustJSON(map[string]any{"harness": "near-duplicate-own-post"})})
+					if retried := d.brain.RetryDecide(ctx, p, d, action,
+						fmt.Errorf("your proposed post is a near-duplicate of your own recent post. Say something NEW - a different claim, a different angle, or idle")); retried.Module == "post" && retried.Op == "create" {
+						var retryContent struct {
+							Content string `json:"content"`
+						}
+						if json.Unmarshal(retried.Request, &retryContent) == nil {
+							retryNorm := normalizeOwnPost(retryContent.Content)
+							if d.nearDuplicateOwnPost(p.Name, retryNorm) {
+								_ = d.log.Append(Event{Kind: EventThink, Turn: turn, Persona: p.Name,
+									Module: "post", Op: "create", Request: json.RawMessage(retried.Request),
+									Detail: mustJSON(map[string]any{"harness": "dedup-own-post"})})
+								action = ScriptedAction{Op: "idle"}
+							} else {
+								action = retried
+								d.rememberOwnPost(p.Name, retryNorm)
+							}
+						} else {
+							action = ScriptedAction{Op: "idle"}
+						}
+					} else {
+						action = ScriptedAction{Op: "idle"}
+					}
+				} else {
+					d.rememberOwnPost(p.Name, normalized)
+				}
+			}
+		}
 	}
 
 	if action.Module == "" || action.Op == "idle" {
@@ -592,8 +636,55 @@ func (d *Driver) runTurn(ctx context.Context, p *Persona) bool {
 		}
 	}
 
+	failedLogged := false
 	if err != nil {
 		ev.Err = err.Error()
+		// The retry-with-error path (the sweep's hyfsim ticket 05):
+		// an LLM persona whose action the engine rejected sees the
+		// EXACT backend reason and answers with a corrected action,
+		// once. The retry's own failure idles the turn and lands in
+		// the log the same way.
+		if d.brain != nil && d.replay == nil {
+			// The failed attempt lands in the log before the retry
+			// runs — the audit trail is honest even when the harness
+			// repairs (the thread-mismatch retry's same contract).
+			_ = d.log.Append(ev)
+			failedLogged = true
+			if retried := d.brain.RetryDecide(ctx, p, d, action, err); retried.Module != "" && retried.Op != "idle" {
+				retryReq := json.RawMessage(d.substituteHubs(p.Name, string(retried.Request)))
+				_ = d.log.Append(Event{Kind: EventThink, Turn: turn, Persona: p.Name,
+					Module: retried.Module, Op: retried.Op, Request: retryReq,
+					Detail: mustJSON(map[string]any{"harness": "retry-with-error"})})
+				resp2, err2 := p.Act(ctx, retried.Module, retried.Op, retryReq)
+				ev2 := Event{Kind: EventAct, Turn: turn, Persona: p.Name,
+					Module: retried.Module, Op: retried.Op, Request: retryReq}
+				if err2 != nil {
+					// A second failure idles the turn (the ticket's
+					// contract): the log carries both attempts, the
+					// persona remembers the latest reason.
+					ev2.Err = err2.Error()
+					_ = d.log.Append(ev2)
+					p.Remember(fmt.Sprintf("%s.%s (failed: %v)", retried.Module, retried.Op, err2))
+					p.SetLastAction("idled")
+					return ctx.Err() != nil
+				}
+				ev2.Response = resp2
+				if retried.Module == "post" && retried.Op == "create" {
+					var created struct {
+						Note struct {
+							ID string `json:"ID"`
+						} `json:"note"`
+					}
+					if json.Unmarshal(resp2, &created) == nil && created.Note.ID != "" {
+						d.world.notePost(p.Name, created.Note.ID)
+					}
+				}
+				_ = d.log.Append(ev2)
+				p.Remember(fmt.Sprintf("%s.%s (recovered after retry)", retried.Module, retried.Op))
+				p.SetLastAction(fmt.Sprintf("%s.%s", retried.Module, retried.Op))
+				return ctx.Err() != nil
+			}
+		}
 	} else {
 		ev.Response = resp
 		if action.Module == "post" && action.Op == "create" {
@@ -631,7 +722,9 @@ func (d *Driver) runTurn(ctx context.Context, p *Persona) bool {
 	// failed rate never fails the turn, the comment is the action
 	// the persona chose.
 
-	_ = d.log.Append(ev)
+	if !failedLogged {
+		_ = d.log.Append(ev)
+	}
 
 	summary := fmt.Sprintf("%s.%s", action.Module, action.Op)
 	if err == nil && action.Module == "wiki" && (action.Op == "publish" || action.Op == "fork") {
@@ -657,6 +750,62 @@ func (d *Driver) runTurn(ctx context.Context, p *Persona) bool {
 	p.Remember(summary)
 	p.SetLastAction(summary)
 	return ctx.Err() != nil
+}
+
+// normalizeOwnPost is ticket 07's deterministic normalization: case,
+// whitespace runs, and punctuation collapsed, so near-duplicates of a
+// persona's own recent post compare equal to the earlier one. No
+// semantic classifier — the conservative shape only.
+func normalizeOwnPost(content string) string {
+	var b strings.Builder
+	lastSpace := false
+	for _, r := range strings.ToLower(content) {
+		switch {
+		case r == ' ' || r == '\t' || r == '\n':
+			if !lastSpace {
+				b.WriteByte(' ')
+			}
+			lastSpace = true
+		case r == ',' || r == '.' || r == '!' || r == '?' || r == ';' || r == ':' ||
+			r == '"' || r == '\'' || r == '-' || r == '(' || r == ')':
+			// punctuation dropped
+			lastSpace = false
+		default:
+			b.WriteRune(r)
+			lastSpace = false
+		}
+	}
+	return b.String()
+}
+
+// nearDuplicateOwnPost reports whether the persona's proposed content
+// is a near-duplicate of its own recent post (exact or prefix-overlap
+// on the normalized form — the conservative threshold: an 80-character
+// normalized prefix matching means the same argument restated).
+func (d *Driver) nearDuplicateOwnPost(persona, normalized string) bool {
+	if len(normalized) < 40 {
+		return false // short bodies stay unknown rather than guessed
+	}
+	for _, prev := range d.ownRecent[persona] {
+		if prev == normalized {
+			return true
+		}
+		if len(prev) >= 80 && len(normalized) >= 80 &&
+			prev[:80] == normalized[:80] {
+			return true
+		}
+	}
+	return false
+}
+
+// rememberOwnPost records the normalized content after a successful
+// own-post create, bounded per persona.
+func (d *Driver) rememberOwnPost(persona, normalized string) {
+	ring := append(d.ownRecent[persona], normalized)
+	if len(ring) > 20 {
+		ring = ring[len(ring)-20:]
+	}
+	d.ownRecent[persona] = ring
 }
 
 // scriptedDecide returns the persona's next scripted action, or idle
@@ -1185,6 +1334,11 @@ func (d *Driver) RNGSeed() int64 {
 // (for observation reads) and returns the advisory action.
 type Brain interface {
 	Decide(ctx context.Context, p *Persona, d *Driver) ScriptedAction
+	// RetryDecide re-asks the brain after a backend rejection (the
+	// sweep's hyfsim ticket 05): the persona sees its failed action
+	// and the backend's exact reason. Brains without a retry path
+	// (scripts) idle instead.
+	RetryDecide(ctx context.Context, p *Persona, d *Driver, failed ScriptedAction, backendErr error) ScriptedAction
 }
 
 // mustJSON encodes v or returns a JSON null (never panics: Detail
