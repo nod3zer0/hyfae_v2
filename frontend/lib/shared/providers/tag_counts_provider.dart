@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../engine/engine_helper.dart';
@@ -64,3 +65,45 @@ final tagCountsProvider = FutureProvider.autoDispose
           .map((row) => TagCountView.fromJson(row.cast<String, Object?>()))
           .toList(growable: false);
     });
+
+/// The subscription home's new-state input (the sweep's grilling,
+/// Q3/Q9): the newest held post's timestamp per tag. The Tags screen
+/// compares each row against that tag's last visit for the
+/// qualitative 'new posts since date' line - the local pool only.
+final tagNewestProvider = FutureProvider.autoDispose<Map<String, int>>((
+  ref,
+) async {
+  final payload = await EngineHelper.sendQuery(
+    engine: ref.watch(engineProvider),
+    module: BackendEndpoints.postModule,
+    operation: BackendEndpoints.postTagNewest,
+  );
+  final raw = payload['newest'];
+  if (raw is! Map) return const <String, int>{};
+  return <String, int>{
+    for (final entry in raw.entries)
+      if (entry.value is num)
+        entry.key.toString(): (entry.value! as num).toInt(),
+  };
+});
+
+/// The last time a tag's feed slice was opened (unix seconds). The
+/// subscription home's "new" comparison point: the newest held post
+/// newer than this means the tag has unseen posts - the qualitative
+/// line renders from that comparison, never a numeric unread.
+final tagLastVisitedProvider = FutureProvider.autoDispose.family<int, String>((
+  ref,
+  tag,
+) async {
+  final prefs = await SharedPreferences.getInstance();
+  return prefs.getInt('tag_last_visited:$tag') ?? 0;
+});
+
+Future<void> markTagVisited(dynamic ref, String tag) async {
+  final prefs = await SharedPreferences.getInstance();
+  await prefs.setInt(
+    'tag_last_visited:$tag',
+    DateTime.now().millisecondsSinceEpoch ~/ 1000,
+  );
+  ref.invalidate(tagLastVisitedProvider(tag));
+}

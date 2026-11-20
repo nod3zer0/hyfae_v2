@@ -65,6 +65,9 @@ abstract final class BackendEndpoints {
   // Tag census (ui-rework ticket 10): every flat tag on held posts with
   // its post count — the tag rail's counts and the tag browser's data.
   static const String postTagCounts = 'tagCounts';
+  // The subscription home's new-state input (the sweep's Q3/Q9): the
+  // newest held post's timestamp per tag.
+  static const String postTagNewest = 'tagNewest';
 
   // Trending tags (feed tailoring): the census's recency-windowed
   // sibling — which tags the posts this node HOLDS carry inside the
@@ -512,6 +515,7 @@ abstract final class BackendEndpoints {
       postRelated,
       postMentions,
       postTagCounts,
+      postTagNewest,
       postTrendingTags,
       postSuggestTags,
       postBlockTag,

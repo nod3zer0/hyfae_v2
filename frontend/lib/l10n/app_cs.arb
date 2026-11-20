@@ -2017,5 +2017,47 @@
   "networkIssueLabel": "problém se sítí",
   "@networkIssueLabel": {
     "description": "The identity gate's failed-fetch label beside an npub author name."
+  },
+  "tagsSubscribedSection": "Odebírané",
+  "@tagsSubscribedSection": {
+    "description": "The subscription home's subscribed section header."
+  },
+  "tagsAllSection": "Všechny držené štítky",
+  "@tagsAllSection": {
+    "description": "The subscription home's all-held-tags section header."
+  },
+  "tagsNewSince": "nové příspěvky od {when}",
+  "@tagsNewSince": {
+    "description": "The qualitative new-state line; {when} is the relative last-visit date.",
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "tagHeldPosts": "{count, plural, =1{1 držený} few{{count} držené} other{{count} držených}}",
+  "@tagHeldPosts": {
+    "description": "The provenance-labeled held count; {count} is the number.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "tagsSubscribeTooltip": "Odebírat: přidá do odběrů, zobrazí v Domů, dotáže relé",
+  "@tagsSubscribeTooltip": {
+    "description": "The subscribe toggle's tooltip naming the three effects."
+  },
+  "tagsUnsubscribeTooltip": "Zrušit odběr",
+  "@tagsUnsubscribeTooltip": {
+    "description": "The unsubscribe toggle's tooltip."
+  },
+  "tagsSubscribedEffects": "Odebíráno: v odběrech, zobrazuje se v Domů, relé dotázány",
+  "@tagsSubscribedEffects": {
+    "description": "The snackbar after subscribing, naming the three effects."
+  },
+  "tagsUnsubscribedEffects": "Zrušeno: odebráno z odběrů a Domova, plán relé uvolněn",
+  "@tagsUnsubscribedEffects": {
+    "description": "The snackbar after unsubscribing."
   }
 }

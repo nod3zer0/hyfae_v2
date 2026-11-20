@@ -671,6 +671,27 @@ type FeedRankParams struct {
 	TagWeights map[string]float64 `json:"tagWeights"`
 }
 
+// TagNewestRequest asks for the newest held post's timestamp per tag
+// (the sweep's subscriptions grilling, Q3/Q9): the subscription home's
+// qualitative new-state input. The map carries unix seconds; a tag
+// with no held posts is absent.
+type TagNewestRequest struct{}
+
+// TagNewestResponse carries one entry per held tag.
+type TagNewestResponse struct {
+	Newest map[string]int64 `json:"newest"`
+}
+
+// handleTagNewest reads the newest-per-tag map for the subscription
+// home's rows.
+func (p *Post) handleTagNewest(ctx context.Context, _ TagNewestRequest) (TagNewestResponse, error) {
+	newest, err := p.notes.NewestPostPerTag(ctx)
+	if err != nil {
+		return TagNewestResponse{}, fmt.Errorf("post: tag newest: %w", err)
+	}
+	return TagNewestResponse{Newest: newest}, nil
+}
+
 // TagCountsRequest asks for the tag census (ui-rework ticket 10): every
 // flat tag on held kind-1 posts with how many posts carry each, most
 // used first — the data behind the feed's tag rail and the tag
@@ -986,6 +1007,7 @@ func (p *Post) Operations() []module.Operation {
 		module.Op("markRead", p.handleMarkRead),
 		module.Op("discoveryFeed", p.handleDiscoveryFeed),
 		module.Op("tagCounts", p.handleTagCounts),
+		module.Op("tagNewest", p.handleTagNewest),
 		module.Op("trendingTags", p.handleTrendingTags),
 		module.Op("blockTag", p.handleBlockTag),
 		module.Op("unblockTag", p.handleUnblockTag),

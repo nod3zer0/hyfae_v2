@@ -212,6 +212,11 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
     // straight into that tag's slice.
     if (widget.initialTag != null) {
       _slice = _TagSlice(widget.initialTag!);
+      // The subscription home's new-state comparison point (the
+      // sweep's Q3/Q9): opening a tag slice stamps its last visit, so
+      // the Tags screen's "new posts since <date>" line compares
+      // against the moment the reader last looked.
+      unawaited(markTagVisited(ref, widget.initialTag!));
     }
   }
 

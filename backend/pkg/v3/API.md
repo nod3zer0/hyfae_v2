@@ -1295,6 +1295,18 @@ _None._
 | `tags` | `[]repository.TagCount` |
 | `blocked` | `[]string` |
 
+### post.tagNewest
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `newest` | `map[string]int64` |
+
 ### post.tombstone
 
 **Request**

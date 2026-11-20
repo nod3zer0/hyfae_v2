@@ -189,6 +189,11 @@ type NoteRepository interface {
 	// the tags, kind-scoped and mute-excluded — the same answer the
 	// per-member ListByTag scan produced, in one grouped query.
 	CountNotesByTags(ctx context.Context, tags []string, kind int) (int, error)
+	// NewestPostPerTag is the subscription home's new-state read: the
+	// newest held post's timestamp per tag, one grouped query. The
+	// Tags screen compares it against each tag's last visit for the
+	// qualitative "new posts since <date>" line.
+	NewestPostPerTag(ctx context.Context) (map[string]int64, error)
 	// ListByAuthorTagLimited is the feed's tagged per-author read
 	// (perf-hardening ticket 01): the tag filter rides the note_tags
 	// join in SQL, so the page bound cannot be starved by rows the tag

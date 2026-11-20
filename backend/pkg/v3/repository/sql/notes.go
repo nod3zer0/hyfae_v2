@@ -470,6 +470,38 @@ func (r *sqlNoteRepo) ListByKindObserved(ctx context.Context, kind int) (reposit
 // user's own ingested notes) the simplicity is worth more than the extra
 // round trips. Revisit with a batched fetch if a tag feed's result size
 // ever makes that cost real.
+// NewestPostPerTag is the subscription home's new-state read (the
+// sweep's subscriptions grilling, Q3/Q9): the newest held post's
+// timestamp per tag, one grouped query for the whole list. The
+// subscription home compares this against each tag's last visit to
+// render the qualitative "new posts since <date>" line - the local
+// pool only, never a completeness claim.
+func (r *sqlNoteRepo) NewestPostPerTag(ctx context.Context) (map[string]int64, error) {
+	const newestQuery = `SELECT nt.tag, MAX(n.timestamp) AS newest
+FROM note_tags nt
+JOIN notes n ON n.id = nt.note_id
+WHERE n.discovered = 0
+GROUP BY nt.tag`
+	rows, err := r.pool.QueryContext(ctx, newestQuery)
+	if err != nil {
+		return nil, fmt.Errorf("tag newest read: %w", err)
+	}
+	defer rows.Close()
+	out := make(map[string]int64)
+	for rows.Next() {
+		var tag string
+		var newest int64
+		if err := rows.Scan(&tag, &newest); err != nil {
+			return nil, fmt.Errorf("scan tag newest: %w", err)
+		}
+		out[tag] = newest
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate tag newest: %w", err)
+	}
+	return out, nil
+}
+
 // CountNotesByTags is the census's grouped read (the sweep's
 // performance M2, ticket 12): how many DISTINCT held notes carry ANY of
 // the group's tags, kind-scoped, with the caller's mute exclusion

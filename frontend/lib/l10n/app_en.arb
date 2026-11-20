@@ -7774,5 +7774,47 @@
   "networkIssueLabel": "network issue",
   "@networkIssueLabel": {
     "description": "The identity gate's failed-fetch label beside an npub author name."
+  },
+  "tagsSubscribedSection": "Subscribed",
+  "@tagsSubscribedSection": {
+    "description": "The subscription home's subscribed section header."
+  },
+  "tagsAllSection": "All held tags",
+  "@tagsAllSection": {
+    "description": "The subscription home's all-held-tags section header."
+  },
+  "tagsNewSince": "new posts since {when}",
+  "@tagsNewSince": {
+    "description": "The qualitative new-state line; {when} is the relative last-visit date.",
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "tagHeldPosts": "{count, plural, =1{1 held} other{{count} held}}",
+  "@tagHeldPosts": {
+    "description": "The provenance-labeled held count; {count} is the number.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "tagsSubscribeTooltip": "Subscribe: adds to your subscriptions, shows in Home, asks relays",
+  "@tagsSubscribeTooltip": {
+    "description": "The subscribe toggle's tooltip naming the three effects."
+  },
+  "tagsUnsubscribeTooltip": "Unsubscribe",
+  "@tagsUnsubscribeTooltip": {
+    "description": "The unsubscribe toggle's tooltip."
+  },
+  "tagsSubscribedEffects": "Subscribed: in your subscriptions, shows in Home, relays asked for this tag",
+  "@tagsSubscribedEffects": {
+    "description": "The snackbar after subscribing, naming the three effects."
+  },
+  "tagsUnsubscribedEffects": "Unsubscribed: removed from your subscriptions and Home, relay plan released",
+  "@tagsUnsubscribedEffects": {
+    "description": "The snackbar after unsubscribing."
   }
 }
