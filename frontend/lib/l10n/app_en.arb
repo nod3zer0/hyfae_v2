@@ -7770,5 +7770,9 @@
         "type": "int"
       }
     }
+  },
+  "networkIssueLabel": "network issue",
+  "@networkIssueLabel": {
+    "description": "The identity gate's failed-fetch label beside an npub author name."
   }
 }

@@ -2013,5 +2013,9 @@
         "type": "int"
       }
     }
+  },
+  "networkIssueLabel": "problém se sítí",
+  "@networkIssueLabel": {
+    "description": "The identity gate's failed-fetch label beside an npub author name."
   }
 }

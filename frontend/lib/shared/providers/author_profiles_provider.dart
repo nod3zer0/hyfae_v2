@@ -25,6 +25,7 @@ class AuthorProfile {
     this.avatarCid,
     this.avatarSha256,
     this.fetched = false,
+    this.failed = false,
   });
 
   /// The honest unknown: the node has no kind-0 for this author yet.
@@ -47,6 +48,14 @@ class AuthorProfile {
   /// known", the feed decides what that allows).
   final bool fetched;
 
+  /// The identity gate's failure stamp (identity-presentation ticket
+  /// 02, the owner's amended rule): a profile fetch that ERRORED - the
+  /// row renders with the npub plus a network-issue label, never a
+  /// disappearing slot. Distinct from fetched-and-nameless (a real
+  /// profile that simply carries no name), which renders without the
+  /// label.
+  final bool failed;
+
   bool get hasName => (name ?? '').isNotEmpty;
 }
 
@@ -67,6 +76,11 @@ class AuthorProfiles {
   // such pubkey once, rather than treating the partial seed as a
   // fetched complete profile and leaving URL-less avatars invisible.
   final Set<String> _avatarResolutionTried = <String>{};
+  // The identity gate's failure stamps (identity-presentation ticket
+  // 02): pubkeys whose last fetch ERRORED. A failed author renders the
+  // npub-plus-label form until a retry succeeds - the stamp clears the
+  // moment a fetch lands anything.
+  final Set<String> _failed = <String>{};
   final StreamController<String> _changes =
       StreamController<String>.broadcast();
 
@@ -74,7 +88,31 @@ class AuthorProfiles {
   /// profile changes. Providers rebuild rows on it without reopening.
   Stream<String> get changes => _changes.stream;
 
-  AuthorProfile of(String pubkey) => _cache[pubkey] ?? AuthorProfile.unknown;
+  AuthorProfile of(String pubkey) {
+    final AuthorProfile? held = _cache[pubkey];
+    if (held != null) {
+      if (!_failed.contains(pubkey)) return held;
+      return AuthorProfile(
+        pubkey: held.pubkey,
+        name: held.name,
+        avatarUrl: held.avatarUrl,
+        avatarCid: held.avatarCid,
+        avatarSha256: held.avatarSha256,
+        fetched: held.fetched,
+        failed: true,
+      );
+    }
+    if (_failed.contains(pubkey)) {
+      // The honest failure form: no kind-0, the fetch errored - the
+      // npub-plus-label shape, not a slot that pretends all is well.
+      return AuthorProfile(pubkey: pubkey, failed: true);
+    }
+    return AuthorProfile.unknown;
+  }
+
+  /// True when the author's LAST fetch errored (the network-issue
+  /// label's condition). A later successful fetch clears it.
+  bool failed(String pubkey) => _failed.contains(pubkey);
 
   /// True when the cache holds a fetched kind-0 for the author.
   bool has(String pubkey) => _cache[pubkey]?.fetched ?? false;
@@ -186,6 +224,14 @@ class AuthorProfiles {
         _store(fetched);
         return fetched;
       } on Exception {
+        // The failure stamp (identity-presentation ticket 02): the row
+        // renders npub-plus-network-issue-label; a retry that lands
+        // anything clears it.
+        _failed.add(pubkey);
+        // The version tick rides _notify: the watching providers
+        // rebuild only when the counter ticks, so the stamp must go
+        // through the same channel every other patch uses.
+        _notify(<String>[pubkey]);
         return null;
       } finally {
         _inFlight.remove(pubkey);
@@ -308,6 +354,7 @@ class AuthorProfiles {
   }
 
   void _store(AuthorProfile profile) {
+    _failed.remove(profile.pubkey);
     _cache[profile.pubkey] = profile;
     _notify(<String>[profile.pubkey]);
   }

@@ -2,7 +2,7 @@
 
 Type: task
 
-Status: open
+Status: done - the second pass (2026-11-14) landed the full avatar identity ladder: cid/sha256 through the kind-0 plane, AvatarWidget resolution, the camera-badge editor door.
 
 Blocked by: none
 

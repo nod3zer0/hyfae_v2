@@ -2502,9 +2502,35 @@ class _LiveAuthorName extends ConsumerWidget {
     final AuthorProfile profile = ref.watch(
       authorProfileProvider(post.author.pubkey),
     );
-    return Text(
-      profile.name ?? post.author.nickname ?? 'anon',
-      style: HyfaeText.heading.copyWith(height: 1.2),
+    // The network-issue stamp (identity-presentation ticket 02, the
+    // owner's amended rule): when the identity fetch ERRORED and no
+    // name exists, the npub stays but says why - the row never
+    // pretends everything is fine, and it patches away the moment a
+    // retry lands.
+    final Widget? issueMark = (profile.failed &&
+            (profile.name ?? '').isEmpty)
+        ? Padding(
+            padding: const EdgeInsets.only(left: 6),
+            child: Text(
+              AppLocalizations.of(context).networkIssueLabel,
+              style: HyfaeText.caption.copyWith(
+                color: HyfaeTokens.textSecondary,
+              ),
+            ),
+          )
+        : null;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        Flexible(
+          child: Text(
+            profile.name ?? post.author.nickname ?? 'anon',
+            style: HyfaeText.heading.copyWith(height: 1.2),
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        if (issueMark != null) issueMark,
+      ],
     );
   }
 }

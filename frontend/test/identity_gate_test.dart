@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:frontend/modules/twitter/twitter_feed_screen.dart';
+import 'package:frontend/modules/twitter/widgets/twitter_post_card.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 import 'package:frontend/src/core/ffi/mock_hyfae_engine.dart';
 
@@ -42,8 +43,9 @@ Map<String, Object?> _post(
 
 Future<MockHyfaeEngine> pumpTagFeed(
   WidgetTester tester,
-  Map<String, Map<String, Object?>> responses,
-) async {
+  Map<String, Map<String, Object?>> responses, {
+  Map<String, Map<String, Object?>>? failures,
+}) async {
   SharedPreferences.setMockInitialValues(<String, Object>{
     'app_locale_preference': 'en',
   });
@@ -52,6 +54,7 @@ Future<MockHyfaeEngine> pumpTagFeed(
     tester,
     const TwitterFeedScreen(initialTag: 'golang'),
     responses: responses,
+    failures: failures,
   ).then((MockHyfaeEngine engine) async {
     await tester.pumpAndSettle();
     return engine;
@@ -141,5 +144,41 @@ void main() {
 
     expect(find.text('Named Person'), findsOneWidget);
     expect(find.text('named author post'), findsOneWidget);
+  });
+
+  // The owner's amended rule (identity-presentation ticket 02, grilling
+  // 2026-11-20): an identity fetch that ERRORS keeps the row with the
+  // npub and stamps the network-issue label - the feed never loses its
+  // rows, and the row says why instead of pretending all is well.
+  testWidgets('a failed identity fetch keeps the npub with the issue label', (
+    WidgetTester tester,
+  ) async {
+    final Map<String, Map<String, Object?>> responses =
+        <String, Map<String, Object?>>{
+          'identity.whoami': <String, Object?>{
+            'pubkey': 'localkey',
+            'npub': 'npub1local',
+          },
+          'follow.list': <String, Object?>{'pubkeys': <String>[]},
+          'post.feed': <String, Object?>{
+            'posts': <Object>[
+              _post('p-failed', _namelessAuthor, 'the network-issue row'),
+            ],
+          },
+        };
+    // The identity reads FAIL (the mock's failure map produces error
+    // events): profile.get fails, profile.fetch fails - the failure
+    // stamp lands and the row renders the npub-plus-label form.
+    final Map<String, Map<String, Object?>> failures =
+        <String, Map<String, Object?>>{
+          'profile.get': <String, Object?>{'message': 'storage offline'},
+          'profile.fetch': <String, Object?>{'message': 'network unreachable'},
+        };
+    await pumpTagFeed(tester, responses, failures: failures);
+
+    // The row kept its slot (the npub fallback) and carries the label.
+    expect(find.text('the network-issue row'), findsOneWidget);
+    expect(find.byType(TwitterPostCard), findsOneWidget);
+    expect(find.text('network issue'), findsOneWidget);
   });
 }

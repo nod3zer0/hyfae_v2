@@ -249,6 +249,7 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
     _scrollDebounce?.cancel();
+    _identityWaitTimer?.cancel();
     super.dispose();
   }
 
@@ -257,6 +258,12 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
   // a failed fetch leaves the npub fallback in place rather than a retry
   // loop per rebuild; a later profile event still patches the row.
   final Set<String> _identityFetched = <String>{};
+  // The 600ms bounded wait's state (identity-presentation ticket 02):
+  // active while the first identity window runs, done forever after -
+  // later pages fetch without pausing the screen.
+  bool _identityWaitActive = false;
+  bool _identityWaitDone = false;
+  Timer? _identityWaitTimer;
 
   /// The identity enrichment pass (identity-presentation tickets 01+02,
   /// softened after the seeded-relay sample): it seeds the shared cache
@@ -302,12 +309,32 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
             .catchError((Object _) {}),
       );
     }
-    // Loading is not a gate anymore: the seeded relays' own sample says
-    // a meaningful minority of post authors has no kind-0 on the relay
-    // that carried the post, so hiding them turns a busy feed into an
-    // empty one. Render the rows now and let the shared cache patch the
-    // names/avatars in place as profiles arrive.
-    return (posts: posts, loading: false);
+    // The bounded wait (identity-presentation ticket 02, grilling
+    // 2026-11-20): the FIRST page carrying unknown authors holds the
+    // loading state for 600ms - most identity fetches are local hits
+    // or one relay round-trip, so most names land inside the window
+    // and the npub wall never paints. After the window EVERYTHING
+    // renders: unnamed rows keep the npub (the owner's amended rule -
+    // a failed fetch shows the npub plus the network-issue label, the
+    // feed never loses its rows), and late landings patch in place
+    // through the shared cache. The wait runs once; later pages with
+    // fresh unknowns fetch without pausing the screen.
+    final bool waiting =
+        unknown.isNotEmpty && !_identityWaitDone && !_identityWaitActive;
+    if (waiting) {
+      _identityWaitActive = true;
+      _identityWaitTimer = Timer(const Duration(milliseconds: 600), () {
+        if (!mounted) return;
+        setState(() {
+          _identityWaitActive = false;
+          _identityWaitDone = true;
+        });
+      });
+    }
+    final bool anyNamed = posts.any(
+      (final Post post) => cache.has(post.author.pubkey),
+    );
+    return (posts: posts, loading: waiting && !anyNamed);
   }
 
   // ~300ms viewport-idle debounce (per pkg/rendezvous/wantlist.go's own trigger

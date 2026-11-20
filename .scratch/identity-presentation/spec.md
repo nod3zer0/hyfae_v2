@@ -46,3 +46,26 @@ Owner notes, verbatim:
   re-includes an author's rows once the cache knows their name.
 - **03**: both tiers now — `media.put` already takes `dataBase64` for
   the browser picker; no split.
+
+## Settled (grilling 2026-11-20)
+
+- **One batch**: tickets 01+02 land together - the bounded wait (02)
+  is what makes the deferral (01) invisible.
+- **The frontend defers**: the backend keeps returning all rows; the
+  deferral is a render contract in the feed provider, which holds
+  deferred rows and patches them in when names land.
+- **The bounded wait: 600ms** - covers a local hit plus a typical
+  relay answer; the remainder render name-only and patch in live.
+- **The failed-fetch row keeps the npub with a "network issue"
+  label** (owner amendment): only the PENDING case defers. A failed
+  fetch must not make the feed lose its rows.
+- **The cold state has two copies**: the waiting copy while fetches
+  are in flight, the "Follow people to begin" copy once they have
+  settled empty. Conflating them is how the eternally-empty-Home bug
+  read to users.
+
+### Status (2026-11-20)
+
+- Ticket 03: DONE (the 2026-11-14 second pass - the avatar identity
+  ladder).
+- Tickets 01+02: in implementation (one batch).
