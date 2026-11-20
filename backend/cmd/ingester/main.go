@@ -1,0 +1,298 @@
+// Command ingester is the server-side receiver for the product-insights
+// pipeline (the sweep's grilling 2026-11-20, ticket 01+02): telemetry
+// batches the client aggregates daily, and user reports (screenshot +
+// description + category + automatic context). It is deliberately NOT
+// part of the node's engine — this is owner-side infrastructure,
+// deployed wherever the TELEMETRY_URL / report endpoint the client
+// builds with is reachable.
+//
+// Endpoints:
+//
+//	POST /v1/telemetry  — a JSON batch of events:
+//	    {"events": [{"ts": unix, "metric": "...", "value": n,
+//	                 "attrs": {...}}]}
+//	POST /v1/report     — multipart/form-data:
+//	    description (text), category (text), context (JSON text),
+//	    screenshot (PNG bytes, optional)
+//	GET  /v1/reports    — the stored reports, newest first (the
+//	                      owner's review read; bearer-gated)
+//
+// Storage is one SQLite file (the same driver the node uses). Every
+// write endpoint accepts an optional bearer token — when INGEST_TOKEN
+// is set, requests must carry `Authorization: Bearer <token>` or they
+// are rejected with 401. The token is deployment configuration, not a
+// user-facing secret: the client builds that ship a URL ship the
+// matching token in the same dart-define posture the telemetry URL
+// already uses.
+//
+// The service keeps no user identity. The client is trusted to have
+// aggregated locally and stripped content; the ingester stores what
+// arrives as received (its trust posture is the owner's own review
+// surface, not a public API).
+package main
+
+import (
+	"database/sql"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"os"
+	"strconv"
+	"time"
+
+	_ "github.com/mattn/go-sqlite3"
+)
+
+type config struct {
+	addr      string
+	dbPath    string
+	token     string
+	reports   string
+	maxUpload int64
+}
+
+// reportRow is one stored user report: the description, category,
+// automatic context, and the screenshot's on-disk path (or empty when
+// the report carried none).
+type reportRow struct {
+	id          int64
+	receivedAt  int64
+	description string
+	category    string
+	context     string
+	screenshot  string
+}
+
+// telemetryRow is one stored event: the aggregated counter or raw
+// event exactly as the client's batch carried it.
+type telemetryRow struct {
+	id     int64
+	ts     int64
+	metric string
+	value  float64
+	attrs  string
+}
+
+type server struct {
+	db      *sql.DB
+	token   string
+	reports string // the directory screenshots land in
+	maxUp   int64
+}
+
+func main() {
+	cfg := config{}
+	flag.StringVar(&cfg.addr, "addr", ":8787", "listen address")
+	flag.StringVar(&cfg.dbPath, "db", "ingest.db", "sqlite database path")
+	flag.StringVar(&cfg.token, "token", "", "bearer token; empty disables auth")
+	flag.StringVar(&cfg.reports, "reports", "reports", "screenshot storage directory")
+	flag.Int64Var(&cfg.maxUpload, "max-upload", 8<<20, "max request body bytes (8 MiB default)")
+	flag.Parse()
+
+	if err := os.MkdirAll(cfg.reports, 0o755); err != nil {
+		log.Fatalf("ingester: report dir: %v", err)
+	}
+	db, err := sql.Open("sqlite3", cfg.dbPath)
+	if err != nil {
+		log.Fatalf("ingester: open db: %v", err)
+	}
+	if _, err := db.Exec(schema); err != nil {
+		log.Fatalf("ingester: schema: %v", err)
+	}
+	s := &server{db: db, token: cfg.token, reports: cfg.reports, maxUp: cfg.maxUpload}
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /v1/telemetry", s.handleTelemetry)
+	mux.HandleFunc("POST /v1/report", s.handleReport)
+	mux.HandleFunc("GET /v1/reports", s.handleListReports)
+
+	srv := &http.Server{
+		Addr:              cfg.addr,
+		Handler:           s.auth(mux),
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+	log.Printf("ingester listening on %s (db %s, token %s)",
+		cfg.addr, cfg.dbPath, map[bool]string{true: "required", false: "disabled"}[cfg.token != ""])
+	log.Fatal(srv.ListenAndServe())
+}
+
+const schema = `
+CREATE TABLE IF NOT EXISTS telemetry_events (
+	id     INTEGER PRIMARY KEY AUTOINCREMENT,
+	ts     INTEGER NOT NULL,
+	metric TEXT NOT NULL,
+	value  REAL NOT NULL,
+	attrs  TEXT NOT NULL DEFAULT '{}'
+);
+CREATE INDEX IF NOT EXISTS idx_telemetry_metric_ts
+	ON telemetry_events(metric, ts DESC);
+CREATE TABLE IF NOT EXISTS reports (
+	id          INTEGER PRIMARY KEY AUTOINCREMENT,
+	received_at INTEGER NOT NULL,
+	description TEXT NOT NULL,
+	category    TEXT NOT NULL,
+	context     TEXT NOT NULL DEFAULT '{}',
+	screenshot  TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_reports_received
+	ON reports(received_at DESC);
+`
+
+// auth wraps every handler with the optional bearer check.
+func (s *server) auth(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.token != "" && r.Header.Get("Authorization") != "Bearer "+s.token {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// handleTelemetry appends one JSON batch. The body's shape is the
+// client aggregator's own: {"events": [...]} — stored verbatim per
+// event, no server-side interpretation.
+func (s *server) handleTelemetry(w http.ResponseWriter, r *http.Request) {
+	body, err := io.ReadAll(io.LimitReader(r.Body, s.maxUp))
+	if err != nil {
+		http.Error(w, "read body", http.StatusBadRequest)
+		return
+	}
+	var batch struct {
+		Events []struct {
+			Ts     int64           `json:"ts"`
+			Metric string          `json:"metric"`
+			Value  float64         `json:"value"`
+			Attrs  json.RawMessage `json:"attrs"`
+		} `json:"events"`
+	}
+	if err := json.Unmarshal(body, &batch); err != nil {
+		http.Error(w, "bad json", http.StatusBadRequest)
+		return
+	}
+	if len(batch.Events) == 0 {
+		http.Error(w, "empty batch", http.StatusBadRequest)
+		return
+	}
+	tx, err := s.db.BeginTx(r.Context(), nil)
+	if err != nil {
+		http.Error(w, "begin", http.StatusInternalServerError)
+		return
+	}
+	defer tx.Rollback()
+	stmt, err := tx.Prepare(
+		`INSERT INTO telemetry_events (ts, metric, value, attrs) VALUES (?, ?, ?, ?)`)
+	if err != nil {
+		http.Error(w, "prepare", http.StatusInternalServerError)
+		return
+	}
+	defer stmt.Close()
+	stored := 0
+	for _, e := range batch.Events {
+		attrs := e.Attrs
+		if len(attrs) == 0 {
+			attrs = json.RawMessage("{}")
+		}
+		if _, err := stmt.ExecContext(r.Context(), e.Ts, e.Metric, e.Value, string(attrs)); err != nil {
+			http.Error(w, "insert", http.StatusInternalServerError)
+			return
+		}
+		stored++
+	}
+	if err := tx.Commit(); err != nil {
+		http.Error(w, "commit", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]int{"stored": stored})
+}
+
+// handleReport stores one user report. Multipart: description,
+// category, context (JSON text), screenshot (optional PNG). The
+// screenshot lands on disk under the reports directory; the row
+// carries its path. The description is required — an empty report
+// tells the owner nothing.
+func (s *server) handleReport(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseMultipartForm(s.maxUp); err != nil {
+		http.Error(w, "bad multipart", http.StatusBadRequest)
+		return
+	}
+	description := r.FormValue("description")
+	category := r.FormValue("category")
+	context := r.FormValue("context")
+	if description == "" {
+		http.Error(w, "description required", http.StatusBadRequest)
+		return
+	}
+	if category == "" {
+		category = "other"
+	}
+	if context == "" {
+		context = "{}"
+	}
+	screenshot := ""
+	if file, header, err := r.FormFile("screenshot"); err == nil {
+		defer file.Close()
+		stored := fmt.Sprintf("%s/%d-%s", s.reports, time.Now().Unix(), header.Filename)
+		out, err := os.Create(stored)
+		if err != nil {
+			http.Error(w, "store screenshot", http.StatusInternalServerError)
+			return
+		}
+		defer out.Close()
+		if _, err := io.Copy(out, io.LimitReader(file, s.maxUp)); err != nil {
+			os.Remove(stored)
+			http.Error(w, "save screenshot", http.StatusInternalServerError)
+			return
+		}
+		screenshot = stored
+	}
+	res, err := s.db.ExecContext(r.Context(),
+		`INSERT INTO reports (received_at, description, category, context, screenshot)
+		 VALUES (?, ?, ?, ?, ?)`,
+		time.Now().Unix(), description, category, context, screenshot)
+	if err != nil {
+		http.Error(w, "insert", http.StatusInternalServerError)
+		return
+	}
+	id, _ := res.LastInsertId()
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{"id": id})
+}
+
+// handleListReports returns the stored reports, newest first — the
+// owner's review read.
+func (s *server) handleListReports(w http.ResponseWriter, r *http.Request) {
+	limit := 50
+	if v := r.URL.Query().Get("limit"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 && n <= 200 {
+			limit = n
+		}
+	}
+	rows, err := s.db.QueryContext(r.Context(),
+		`SELECT id, received_at, description, category, context, screenshot
+		 FROM reports ORDER BY received_at DESC, id DESC LIMIT ?`, limit)
+	if err != nil {
+		http.Error(w, "query", http.StatusInternalServerError)
+		return
+	}
+	defer rows.Close()
+	out := []reportRow{}
+	for rows.Next() {
+		var row reportRow
+		if err := rows.Scan(&row.id, &row.receivedAt, &row.description,
+			&row.category, &row.context, &row.screenshot); err != nil {
+			http.Error(w, "scan", http.StatusInternalServerError)
+			return
+		}
+		out = append(out, row)
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(out)
+}
+
+// keep the sql import referenced when only the schema string needs it.
+var _ = sql.Open
