@@ -320,7 +320,17 @@ void main() {
     // The tile read its state on open.
     expect(find.text('Label effects'), findsOneWidget);
 
-    await tester.tap(find.byType(Switch));
+    // The settings screen now carries a second switch (the usage-data
+    // consent tile, product-insights ticket 01) - the kill-switch is
+    // the one inside ITS tile.
+    final effectsTile = find.ancestor(
+      of: find.text('Label effects'),
+      matching: find.byType(SwitchListTile),
+    );
+    await tester.tap(find.descendant(
+      of: effectsTile,
+      matching: find.byType(Switch),
+    ));
     await tester.pumpAndSettle();
 
     expect(sent, isNotNull);

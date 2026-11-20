@@ -7816,5 +7816,13 @@
   "tagsUnsubscribedEffects": "Unsubscribed: removed from your subscriptions and Home, relay plan released",
   "@tagsUnsubscribedEffects": {
     "description": "The snackbar after unsubscribing."
+  },
+  "settingsTelemetryTitle": "Share usage data",
+  "@settingsTelemetryTitle": {
+    "description": "The usage-data consent toggle's title."
+  },
+  "settingsTelemetrySubtitle": "Feed load times, data volumes, feature usage counts - never post content. Off means nothing leaves this device.",
+  "@settingsTelemetrySubtitle": {
+    "description": "The consent toggle's subtitle naming what is collected and what off means."
   }
 }

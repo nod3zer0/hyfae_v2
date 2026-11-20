@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
@@ -216,6 +217,7 @@ class EngineHelper {
     required String operation,
     Map<String, Object?>? payload,
     Duration timeout = const Duration(seconds: 4),
+
     /// Re-issues the request on a bare timeout, up to [retries] times. The
     /// wait itself is one-shot on purpose: a longer window cannot rescue a
     /// response that was DROPPED on the way (the worker's bounded event
@@ -272,6 +274,14 @@ class EngineHelper {
         'is the real engine loaded?',
       );
     }
+
+    // The wire volume (product-insights ticket 01, "how much data per
+    // day"): this round trip's request + response payload sizes. The
+    // daily counter buckets it per day; the raw event carries the
+    // split only as the op's own record.
+    TelemetryService.instance.recordBytes(
+      jsonEncode(payload ?? {}).length + jsonEncode(event.payload).length,
+    );
 
     // Telemetry (ticket 08): page size is the count of the payload's first
     // list value - the page's extent, the items themselves stay right here.

@@ -68,6 +68,22 @@ class TelemetryEvent {
        message = null,
        detail = null;
 
+  /// The wire volume of one engine round trip: request + response
+  /// payload byte counts (identity-presentation ticket 01's "how much
+  /// data per day"). rows carries the byte count - the ingester reads
+  /// it as the value; the daily counter buckets it per day.
+  const TelemetryEvent.bytes({required int byteCount})
+    : kind = 'bytes',
+      screen = null,
+      module = null,
+      op = null,
+      result = null,
+      latencyMs = null,
+      rows = byteCount,
+      diagKind = null,
+      message = null,
+      detail = null;
+
   const TelemetryEvent.diag({
     required this.diagKind,
     this.module,
@@ -165,6 +181,15 @@ class TelemetryService extends ChangeNotifier {
   /// that never starts cannot grow. Spliced into the buffer once the install
   /// id is loaded, so a boot failure is never lost to the race with prefs.
   static const int _earlyCapacity = 64;
+  // The daily counters (the sweep's product-insights grilling, Q3):
+  // every event bumps its metric's count for today - the "how much per
+  // day" answers the owner asked for, kept in prefs so they survive
+  // restarts. The flush appends one daily summary line and rolls the
+  // counters into the new day; the raw events keep the existing
+  // buffer lifecycle.
+  static const String _dailyKey = 'telemetry_daily';
+  Map<String, int> _daily = <String, int>{};
+  String _dailyDay = '';
 
   final List<String> _pending = <String>[];
   final List<TelemetryEvent> _early = <TelemetryEvent>[];
@@ -216,6 +241,7 @@ class TelemetryService extends ChangeNotifier {
     if (_enabled) {
       await _ensureFlushing();
     }
+    await _loadDaily();
     _spliceEarly();
     if (!_enabled) await _dropPending();
     notifyListeners();
@@ -359,6 +385,13 @@ class TelemetryService extends ChangeNotifier {
     );
   }
 
+  /// The wire volume of one engine round trip (the sweep's
+  /// product-insights ticket 01, the "how much data per day" group).
+  void recordBytes(int byteCount) {
+    if (byteCount <= 0) return;
+    _enqueue(TelemetryEvent.bytes(byteCount: byteCount));
+  }
+
   /// Cold-start timing and friends, measured from [start]'s uptime clock.
   void recordBoot({required String op, required int latencyMs}) {
     _enqueue(TelemetryEvent.boot(op: op, latencyMs: latencyMs));
@@ -374,6 +407,99 @@ class TelemetryService extends ChangeNotifier {
     }
     if (!_enabled) return; // off means not even buffered
     _appendLine(jsonEncode(event.toJson(installId: _installId!)));
+    _bumpDaily(event);
+  }
+
+  /// The daily counter's metric name for one event: kind, or
+  /// kind.module.op when the kind carries a module - the same
+  /// vocabulary the ingester normalizes to.
+  String _metricOf(TelemetryEvent event) {
+    String metric = event.kind;
+    if (event.module != null && event.module!.isNotEmpty) {
+      metric += '.${event.module}';
+      if (event.op != null && event.op!.isNotEmpty) metric += '.${event.op}';
+    } else if (event.screen != null && event.screen!.isNotEmpty) {
+      metric += '.${event.screen}';
+    }
+    return metric;
+  }
+
+  /// Bumps today's counter for one event; rolls the counters at the
+  /// day boundary (yesterday's counters flush as their own summary
+  /// line before the reset, so a day boundary mid-session never loses
+  /// the day's totals).
+  void _bumpDaily(TelemetryEvent event) {
+    final String day = DateTime.now().toUtc().toIso8601String().substring(
+      0,
+      10,
+    );
+    if (_dailyDay != day) {
+      if (_dailyDay.isNotEmpty && _daily.isNotEmpty) {
+        _appendLine(_dailySummaryLine(_dailyDay, _daily));
+      }
+      _dailyDay = day;
+      _daily = <String, int>{};
+    }
+    final String metric = _metricOf(event);
+    _daily[metric] = (_daily[metric] ?? 0) + 1;
+    _persistDaily();
+  }
+
+  /// One daily summary line in the ingester's normalized shape: the
+  /// per-metric counts ride attrs, the value is the day's total event
+  /// count.
+  String _dailySummaryLine(String day, Map<String, int> metrics) {
+    int total = 0;
+    metrics.forEach((_, int count) => total += count);
+    return jsonEncode(<String, Object?>{
+      'v': 1,
+      'ts': DateTime.now().toUtc().toIso8601String(),
+      'installId': _installId,
+      'kind': 'daily',
+      'op': day,
+      'rows': total,
+      'metrics': metrics,
+    });
+  }
+
+  /// Persists the daily counters (the day key and the metric counts
+  /// ride one JSON blob in prefs).
+  Future<void> _persistDaily() async {
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _dailyKey,
+        jsonEncode(<String, Object?>{'day': _dailyDay, 'metrics': _daily}),
+      );
+    } on Object {
+      // No platform store: the counters degrade to in-memory, same
+      // posture start() takes.
+    }
+  }
+
+  /// Loads the persisted daily counters at start(); a counter whose
+  /// day is not today belongs to yesterday - it flushes as its own
+  /// summary line on the next flush, then the counters start fresh.
+  Future<void> _loadDaily() async {
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final String? raw = prefs.getString(_dailyKey);
+      if (raw == null || raw.isEmpty) return;
+      final Map<String, Object?> decoded =
+          jsonDecode(raw) as Map<String, Object?>;
+      final String day = decoded['day']?.toString() ?? '';
+      final Object? metrics = decoded['metrics'];
+      if (metrics is Map) {
+        _daily = <String, int>{
+          for (final entry in metrics.entries)
+            entry.key.toString(): (entry.value as num?)?.toInt() ?? 0,
+        };
+        _dailyDay = day;
+      }
+    } on Object {
+      // Corrupt daily state is dropped, never surfaced: the raw
+      // buffer is the source of truth the flush already trusts.
+    }
   }
 
   void _spliceEarly() {

@@ -9,6 +9,7 @@ import '../../shared/engine_provider.dart';
 import '../../shared/l10n/language_choice_row.dart';
 import '../../shared/l10n/locale_provider.dart';
 import '../../shared/l10n/locale_resolver.dart';
+import '../../shared/telemetry/telemetry_service.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../src/app/first_run_tour.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
@@ -33,6 +34,7 @@ class SettingsScreen extends StatelessWidget {
       appBar: AppBar(title: Text(l10n.settingsTitle)),
       body: ListView(
         children: <Widget>[
+          const _TelemetryTile(),
           const _FlaggerRosterTile(),
           const _HiddenContentLogTile(),
           _ModerationEffectsTile(),
@@ -732,6 +734,40 @@ class _ModerationEffectsTileState
       subtitle: Text(l10n.settingsLabelEffectsSubtitle),
       value: _enabled ?? true,
       onChanged: _writing ? null : _write,
+    );
+  }
+}
+
+/// The usage-data consent toggle (product-insights ticket 01, the
+/// sweep's grilling Q2): the visible switch that names what is
+/// collected - feed load times, data volumes, feature usage counts,
+/// never post content - and whose off means off (the service drops
+/// its pending batch and stops buffering). The build-config posture
+/// still governs whether a URL exists at all: a build without one
+/// sends nothing regardless of this switch.
+class _TelemetryTile extends ConsumerStatefulWidget {
+  const _TelemetryTile();
+
+  @override
+  ConsumerState<_TelemetryTile> createState() => _TelemetryTileState();
+}
+
+class _TelemetryTileState extends ConsumerState<_TelemetryTile> {
+  bool? _enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    _enabled ??= TelemetryService.instance.shareEnabled;
+    return SwitchListTile(
+      secondary: const Icon(Icons.insights_outlined, color: HyfaeColors.accent),
+      title: Text(l10n.settingsTelemetryTitle),
+      subtitle: Text(l10n.settingsTelemetrySubtitle),
+      value: _enabled ?? true,
+      onChanged: (on) async {
+        await TelemetryService.instance.setShareEnabled(on);
+        if (mounted) setState(() => _enabled = on);
+      },
     );
   }
 }

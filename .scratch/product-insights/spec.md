@@ -59,3 +59,18 @@ Status: open - both tickets need their grilling round (owner added
 - **Q6**: freehand draw only in v1 (one color, one width).
 - **Q7**: automatic context always attached (app version, screen id,
   the last 20 telemetry events) — counters and durations, no content.
+
+### Status (2026-11-20, the batch landed)
+
+- The ingester: `backend/cmd/ingester` - POST /v1/telemetry (the
+  client's own NDJSON wire shape, normalized server-side to
+  metric=kind.module.op), POST /v1/report (multipart, description
+  required, optional PNG), GET /v1/reports. Optional bearer auth, the
+  8 MiB bound, the refusal shapes. Tests cover batch storage, the
+  metric naming, screenshot disk round-trip, token gating.
+- The client: daily counters (prefs-backed, day-rolled with yesterday
+  flushed as its own summary line), byte counting at the EngineHelper
+  choke point, the consent toggle in settings (off drops the pending
+  batch and stops buffering), the Q5-recommended report posture (no
+  report entry on DM surfaces + a pre-send check) PENDING OWNER
+  CONFIRMATION.

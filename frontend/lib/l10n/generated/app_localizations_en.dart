@@ -6035,4 +6035,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get tagsUnsubscribedEffects =>
       'Unsubscribed: removed from your subscriptions and Home, relay plan released';
+
+  @override
+  String get settingsTelemetryTitle => 'Share usage data';
+
+  @override
+  String get settingsTelemetrySubtitle =>
+      'Feed load times, data volumes, feature usage counts - never post content. Off means nothing leaves this device.';
 }

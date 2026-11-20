@@ -9202,6 +9202,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Unsubscribed: removed from your subscriptions and Home, relay plan released'**
   String get tagsUnsubscribedEffects;
+
+  /// The usage-data consent toggle's title.
+  ///
+  /// In en, this message translates to:
+  /// **'Share usage data'**
+  String get settingsTelemetryTitle;
+
+  /// The consent toggle's subtitle naming what is collected and what off means.
+  ///
+  /// In en, this message translates to:
+  /// **'Feed load times, data volumes, feature usage counts - never post content. Off means nothing leaves this device.'**
+  String get settingsTelemetrySubtitle;
 }
 
 class _AppLocalizationsDelegate
