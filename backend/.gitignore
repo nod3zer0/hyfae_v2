@@ -11,3 +11,5 @@ libhyfae.h
 
 # make wasmtest output (js test binaries): regenerated per run
 /build/
+ingester
+ingest.db
