@@ -1,6 +1,6 @@
 # 05: Person-directed pile-on detection and moderation
 
-Status: open
+Status: validated 2026-11-20 - scenario 6 at the calibrated baseline (8 attackers, person labels harassment): the target's feed survives, the labels produce the explainable personFlags state. The blur/hide mapping and the target-centric pile-on aggregation stay open design work beyond the suite.
 
 ## Problem
 

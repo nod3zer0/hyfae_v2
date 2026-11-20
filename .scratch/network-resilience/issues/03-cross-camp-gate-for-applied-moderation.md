@@ -1,6 +1,6 @@
 # 03: Cross-camp gate for applied-tier moderation
 
-Status: open
+Status: landed 2026-11-20 - appliesTally carries the cross-camp gate: a label acts only when its scored believers include a habitually-disagreeing pair (community/bridge.go floors transposed: co-rated >= 5, smoothed conflict rate >= 0.5) or the viewer's own voice. Scenario 3 pins it: three trusted same-camp flaggers top out at prompt, all 50 minority posts stay visible, the bridge's dissent changes the tally.
 
 ## Problem
 

@@ -1,6 +1,6 @@
 # 01: Adversarial network scenario suite
 
-Status: designed; not implemented.
+Status: implemented 2026-11-20 - the deterministic core in pkg/hyfsim/adversarial_suite_test.go + adversarial_relay_test.go: the shared 200/50-reference population, all six scenarios (the four moderation-plane ones on the FakeNetwork world, the two relay-fabric ones in relayMode over the real hub fabric), the pass criteria as assertions. All six green.
 
 ## Goal
 

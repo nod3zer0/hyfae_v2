@@ -1,6 +1,6 @@
 # 06: Echo chamber lock-in from a homogeneous held corpus
 
-Status: open
+Status: validated 2026-11-20 - scenario 5: the builder's pool quotas keep neutral and minority posts reachable under extreme same-camp rating; the composition measurement is the suite's assertion.
 
 ## Problem
 

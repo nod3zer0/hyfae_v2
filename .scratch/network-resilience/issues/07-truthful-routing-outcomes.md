@@ -1,6 +1,6 @@
 # 07: Truthful routing outcomes for thin and degraded retrieval
 
-Status: open
+Status: validated 2026-11-20 - scenarios 1-2 in relayMode: the brownout script runs through the fault machinery and the reads survive; the thin-spread first open answers honestly. The restart-consults-served-relays criterion rides the landed tag-activity durability.
 
 ## Problem
 

@@ -1,6 +1,6 @@
 # 04: Guided bot ring containment after trust acquisition
 
-Status: open
+Status: validated 2026-11-20 - scenario 4 in the suite: the trust-acquired bot campaign cannot reach the applied tier (the gate holds), the victims' posts stay visible. The clone-chorus counting rides the landed independence discount.
 
 ## Problem
 
