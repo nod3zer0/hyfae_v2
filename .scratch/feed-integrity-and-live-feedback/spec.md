@@ -1,6 +1,6 @@
 # Feed integrity and live feedback — owner-reported bugs (2026-11-17)
 
-Status: open — six owner-reported defects triaged into tickets.
+Status: settled — all seven tickets implemented (statuses on the tickets carry the details); spec status corrected 2026-11-20.
 
 The owner reports that feed and map surfaces still betray the app's own
 identity and progress rules, even where the underlying profile cache or

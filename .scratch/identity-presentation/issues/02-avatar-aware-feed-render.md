@@ -2,7 +2,7 @@
 
 Type: task
 
-Status: open
+Status: landed
 
 Blocked by: 01
 
@@ -38,3 +38,5 @@ open profile → picture+name load; back to feed → still npubs.
   contract + the live patch path.
 - Feeds are lists of `PostWithEngagement`; the patch key is author
   pubkey, matching rows and updating `name`/`avatarUrl` in place.
+
+Status: landed - the 600ms bounded wait + the failure stamps + the live patch via the profile.updated channel (grilling 2026-11-20).

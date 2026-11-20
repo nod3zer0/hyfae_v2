@@ -2,7 +2,7 @@
 
 Type: research
 
-Status: open
+Status: parked - the community/fact-check module was removed from the engine boot (owner decision 2026-11-19); the research survives here if the direction returns.
 
 Blocked by: none
 

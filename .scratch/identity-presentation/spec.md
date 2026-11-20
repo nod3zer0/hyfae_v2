@@ -69,3 +69,12 @@ Owner notes, verbatim:
 - Ticket 03: DONE (the 2026-11-14 second pass - the avatar identity
   ladder).
 - Tickets 01+02: in implementation (one batch).
+
+### Status (2026-11-20, end of the batch)
+
+- Ticket 03: DONE.
+- Tickets 01+02: LANDED - the 600ms bounded wait, the failed-fetch
+  stamp (npub + network-issue label, cleared on any landing), the
+  label riding _notify so the watchers rebuild. The gate tests carry
+  the new failure-label coverage; the full affected feed families
+  green.

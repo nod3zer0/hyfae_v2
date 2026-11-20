@@ -2,7 +2,7 @@
 
 Type: task
 
-Status: open
+Status: landed
 
 Blocked by: none
 
@@ -34,3 +34,5 @@ A name is mandatory to be shown in feeds:
   assembly: a placeholder-holding queue rather than a gap.
 - Honest cold state: if the whole graph is unnamed (fresh install),
   the feed says so rather than showing a wall of npubs.
+
+Status: landed - the amended render contract (grilling 2026-11-20): rows render, a failed identity fetch keeps the npub with the network-issue label, the live patch rides the profile cache.

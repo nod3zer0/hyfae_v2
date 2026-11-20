@@ -35,4 +35,4 @@ never a global score).
 ## Tickets
 
 - [01-people-active-in-tag](issues/01-people-active-in-tag.md) —
-  open; design questions pending the grilling session.
+  done 2026-11-13 (the surface landed; the slug is complete).
