@@ -2067,5 +2067,49 @@
   "settingsTelemetrySubtitle": "Čas načítání feedu, objem dat, počty použití funkcí - nikdy obsah příspěvků. Vypnuto znamená, že nic neodejde z tohoto zařízení.",
   "@settingsTelemetrySubtitle": {
     "description": "The consent toggle's subtitle naming what is collected and what off means."
+  },
+  "reportTitle": "Nahlásit problém",
+  "@reportTitle": {
+    "description": "The report sheet's title."
+  },
+  "reportNoEndpoint": "V tomto buildu není nastaven adresa pro hlášení",
+  "@reportNoEndpoint": {
+    "description": "Error when no REPORT_URL is configured."
+  },
+  "reportSent": "Hlášení odesláno - děkujeme",
+  "@reportSent": {
+    "description": "The sent confirmation snack."
+  },
+  "reportSendFailed": "Odeslání hlášení se nepodařilo - zkuste to znovu",
+  "@reportSendFailed": {
+    "description": "The failure snack."
+  },
+  "reportClearDrawing": "Smazat kresbu",
+  "@reportClearDrawing": {
+    "description": "Clear-annotation action."
+  },
+  "reportDrawHint": "Nakreslete na snímek, čím označíte problém",
+  "@reportDrawHint": {
+    "description": "The draw hint beside the clear action."
+  },
+  "reportDescriptionHint": "Co se stalo?",
+  "@reportDescriptionHint": {
+    "description": "The description field's hint."
+  },
+  "reportPrivacyCheck": "Zkontrolujte snímek: před odesláním se ujistěte, že neobsahuje nic soukromého.",
+  "@reportPrivacyCheck": {
+    "description": "The pre-send private-content check line."
+  },
+  "reportSending": "Odesílá se...",
+  "@reportSending": {
+    "description": "The send button's in-flight label."
+  },
+  "reportSend": "Odeslat hlášení",
+  "@reportSend": {
+    "description": "The send button's label."
+  },
+  "reportDescriptionRequired": "Nejdřív popište, co se stalo",
+  "@reportDescriptionRequired": {
+    "description": "The description-required error."
   }
 }

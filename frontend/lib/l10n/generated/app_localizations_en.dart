@@ -6042,4 +6042,39 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get settingsTelemetrySubtitle =>
       'Feed load times, data volumes, feature usage counts - never post content. Off means nothing leaves this device.';
+
+  @override
+  String get reportTitle => 'Report an issue';
+
+  @override
+  String get reportNoEndpoint =>
+      'No report endpoint is configured in this build';
+
+  @override
+  String get reportSent => 'Report sent - thank you';
+
+  @override
+  String get reportSendFailed => 'Sending the report failed - try again';
+
+  @override
+  String get reportClearDrawing => 'Clear drawing';
+
+  @override
+  String get reportDrawHint => 'Draw on the screenshot to point at the problem';
+
+  @override
+  String get reportDescriptionHint => 'What happened?';
+
+  @override
+  String get reportPrivacyCheck =>
+      'Check the screenshot: make sure it carries nothing private before sending.';
+
+  @override
+  String get reportSending => 'Sending...';
+
+  @override
+  String get reportSend => 'Send report';
+
+  @override
+  String get reportDescriptionRequired => 'Describe what happened first';
 }

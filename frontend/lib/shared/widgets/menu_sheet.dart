@@ -19,6 +19,7 @@ import '../providers/notification_provider.dart';
 import 'avatar_widget.dart';
 import '../utils/npub.dart' as npub;
 import '../theme/app_theme.dart';
+import '../feedback/report_flow.dart';
 
 /// Compact launcher (auth-login 05/06), not a second primary
 /// navigation bar: Feed/Wiki/Bazaar/Chat/Profile belong to the bottom
@@ -249,6 +250,21 @@ class MenuSheet extends ConsumerWidget {
                                 context,
                                 const RelayMapScreen(),
                                 name: 'network-map',
+                              ),
+                            ),
+                            // The report flow (product-insights
+                            // ticket 02): the drawer is the one entry
+                            // point, and the drawer opens from the
+                            // feed - the DM surface has no report
+                            // affordance, so a DM can never ride a
+                            // report by accident (the grilling's Q5).
+                            _MenuTile(
+                              icon: Icons.report_problem_outlined,
+                              label: l10n.reportTitle,
+                              onTap: () => _push(
+                                context,
+                                const ReportIssueSheet(screenName: 'feed'),
+                                name: 'report',
                               ),
                             ),
                             _MenuTile(

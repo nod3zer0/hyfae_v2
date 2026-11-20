@@ -9214,6 +9214,72 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Feed load times, data volumes, feature usage counts - never post content. Off means nothing leaves this device.'**
   String get settingsTelemetrySubtitle;
+
+  /// The report sheet's title.
+  ///
+  /// In en, this message translates to:
+  /// **'Report an issue'**
+  String get reportTitle;
+
+  /// Error when no REPORT_URL is configured.
+  ///
+  /// In en, this message translates to:
+  /// **'No report endpoint is configured in this build'**
+  String get reportNoEndpoint;
+
+  /// The sent confirmation snack.
+  ///
+  /// In en, this message translates to:
+  /// **'Report sent - thank you'**
+  String get reportSent;
+
+  /// The failure snack.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending the report failed - try again'**
+  String get reportSendFailed;
+
+  /// Clear-annotation action.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear drawing'**
+  String get reportClearDrawing;
+
+  /// The draw hint beside the clear action.
+  ///
+  /// In en, this message translates to:
+  /// **'Draw on the screenshot to point at the problem'**
+  String get reportDrawHint;
+
+  /// The description field's hint.
+  ///
+  /// In en, this message translates to:
+  /// **'What happened?'**
+  String get reportDescriptionHint;
+
+  /// The pre-send private-content check line.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the screenshot: make sure it carries nothing private before sending.'**
+  String get reportPrivacyCheck;
+
+  /// The send button's in-flight label.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending...'**
+  String get reportSending;
+
+  /// The send button's label.
+  ///
+  /// In en, this message translates to:
+  /// **'Send report'**
+  String get reportSend;
+
+  /// The description-required error.
+  ///
+  /// In en, this message translates to:
+  /// **'Describe what happened first'**
+  String get reportDescriptionRequired;
 }
 
 class _AppLocalizationsDelegate

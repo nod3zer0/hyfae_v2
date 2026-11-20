@@ -6251,4 +6251,40 @@ class AppLocalizationsCs extends AppLocalizations {
   @override
   String get settingsTelemetrySubtitle =>
       'Čas načítání feedu, objem dat, počty použití funkcí - nikdy obsah příspěvků. Vypnuto znamená, že nic neodejde z tohoto zařízení.';
+
+  @override
+  String get reportTitle => 'Nahlásit problém';
+
+  @override
+  String get reportNoEndpoint =>
+      'V tomto buildu není nastaven adresa pro hlášení';
+
+  @override
+  String get reportSent => 'Hlášení odesláno - děkujeme';
+
+  @override
+  String get reportSendFailed =>
+      'Odeslání hlášení se nepodařilo - zkuste to znovu';
+
+  @override
+  String get reportClearDrawing => 'Smazat kresbu';
+
+  @override
+  String get reportDrawHint => 'Nakreslete na snímek, čím označíte problém';
+
+  @override
+  String get reportDescriptionHint => 'Co se stalo?';
+
+  @override
+  String get reportPrivacyCheck =>
+      'Zkontrolujte snímek: před odesláním se ujistěte, že neobsahuje nic soukromého.';
+
+  @override
+  String get reportSending => 'Odesílá se...';
+
+  @override
+  String get reportSend => 'Odeslat hlášení';
+
+  @override
+  String get reportDescriptionRequired => 'Nejdřív popište, co se stalo';
 }

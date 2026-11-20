@@ -23,6 +23,7 @@ import 'src/core/contracts/account_reasons.dart';
 import 'src/core/ffi/hyfae_engine.dart';
 import 'src/core/identity/identity_provider.dart';
 import 'src/core/modules/active_modules_provider.dart';
+import 'shared/feedback/report_flow.dart';
 
 /// The process's one nav observer (ticket 08). It holds no state, so one
 /// instance outliving every Navigator is exactly right.
@@ -482,10 +483,7 @@ class _NavigationShellState extends ConsumerState<_NavigationShell> {
   // The visible (post-focus-filter) telemetry names, kept index-aligned
   // with the shown destinations; _select reads this, not the full list,
   // so a hidden wiki tab cannot mis-attribute the tab switch.
-  List<String> _visibleTabNames = <String>[
-    'feed',
-    'chat',
-  ];
+  List<String> _visibleTabNames = <String>['feed', 'chat'];
 
   // Focus mode (focus-mode spec): each tab carries the module that
   // backs it; the registry's activeModules answer filters the disabled
@@ -493,10 +491,7 @@ class _NavigationShellState extends ConsumerState<_NavigationShell> {
   // the gate cannot drop, so they always show. The index-aligned lists
   // are derived in one place (_visibleTabs) so the screens, tab names,
   // and destinations can never disagree.
-  static const List<String> _tabModules = <String>[
-    'post',
-    'dm',
-  ];
+  static const List<String> _tabModules = <String>['post', 'dm'];
   final List<Widget> _screens = const <Widget>[
     TwitterFeedScreen(),
     DmHomeScreen(),
@@ -504,10 +499,7 @@ class _NavigationShellState extends ConsumerState<_NavigationShell> {
 
   /// Tab names for telemetry (ticket 08), index-aligned with [_screens].
   /// The words on the wire; renaming one is renaming analytics vocabulary.
-  static const List<String> _tabNames = <String>[
-    'feed',
-    'chat',
-  ];
+  static const List<String> _tabNames = <String>['feed', 'chat'];
 
   /// The one tab-switch path for bar and rail alike: record the move, then
   /// rebuild. A same-tab re-tap records nothing - a reader hammering the
@@ -576,7 +568,14 @@ class _NavigationShellState extends ConsumerState<_NavigationShell> {
             ];
         if (!desktop) {
           return Scaffold(
-            body: IndexedStack(index: _currentIndex, children: screens),
+            // The capture boundary (product-insights ticket 02): the
+            // report flow photographs whatever is on screen through
+            // this key - the boundary wraps the tab content, so the
+            // drawer and the report sheet itself stay out of the shot.
+            body: RepaintBoundary(
+              key: ReportIssueSheet.reportCaptureKey,
+              child: IndexedStack(index: _currentIndex, children: screens),
+            ),
             bottomNavigationBar: NavigationBar(
               selectedIndex: _currentIndex,
               onDestinationSelected: _select,
@@ -604,7 +603,10 @@ class _NavigationShellState extends ConsumerState<_NavigationShell> {
               ),
               const VerticalDivider(width: 1),
               Expanded(
-                child: IndexedStack(index: _currentIndex, children: screens),
+                child: RepaintBoundary(
+                  key: ReportIssueSheet.reportCaptureKey,
+                  child: IndexedStack(index: _currentIndex, children: screens),
+                ),
               ),
             ],
           ),
