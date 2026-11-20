@@ -1,0 +1,6 @@
+# build artifacts (the desktop embed's rebuilt engine + the wasm tier)
+frontend/linux/libhyfae.so
+frontend/linux/libhyfae.h
+frontend/web/hyfae.wasm
+frontend/build/
+frontend/.dart_tool/

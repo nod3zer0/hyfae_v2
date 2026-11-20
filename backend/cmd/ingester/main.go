@@ -32,6 +32,7 @@
 package main
 
 import (
+	"bytes"
 	"database/sql"
 	"encoding/json"
 	"flag"
@@ -152,31 +153,21 @@ func (s *server) auth(next http.Handler) http.Handler {
 	})
 }
 
-// handleTelemetry appends one JSON batch. The body's shape is the
-// client aggregator's own: {"events": [...]} — stored verbatim per
-// event, no server-side interpretation.
+// handleTelemetry appends one NDJSON batch: one JSON object per line,
+// the client's own TelemetryEvent wire shape (v, ts, installId, kind,
+// module, op, result, latencyMs, rows, diagKind, message, detail).
+// The server normalizes each line into (ts, metric, value, attrs):
+// metric names the event (kind, or kind.module.op when the kind
+// carries a module), value is its latency or row count or 1, attrs
+// keeps the whole line verbatim. No server-side interpretation beyond
+// that naming.
 func (s *server) handleTelemetry(w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(io.LimitReader(r.Body, s.maxUp))
 	if err != nil {
 		http.Error(w, "read body", http.StatusBadRequest)
 		return
 	}
-	var batch struct {
-		Events []struct {
-			Ts     int64           `json:"ts"`
-			Metric string          `json:"metric"`
-			Value  float64         `json:"value"`
-			Attrs  json.RawMessage `json:"attrs"`
-		} `json:"events"`
-	}
-	if err := json.Unmarshal(body, &batch); err != nil {
-		http.Error(w, "bad json", http.StatusBadRequest)
-		return
-	}
-	if len(batch.Events) == 0 {
-		http.Error(w, "empty batch", http.StatusBadRequest)
-		return
-	}
+	lines := bytes.Split(bytes.TrimRight(body, "\n"), []byte("\n"))
 	tx, err := s.db.BeginTx(r.Context(), nil)
 	if err != nil {
 		http.Error(w, "begin", http.StatusInternalServerError)
@@ -191,16 +182,58 @@ func (s *server) handleTelemetry(w http.ResponseWriter, r *http.Request) {
 	}
 	defer stmt.Close()
 	stored := 0
-	for _, e := range batch.Events {
-		attrs := e.Attrs
-		if len(attrs) == 0 {
-			attrs = json.RawMessage("{}")
+	for _, line := range lines {
+		if len(bytes.TrimSpace(line)) == 0 {
+			continue
 		}
-		if _, err := stmt.ExecContext(r.Context(), e.Ts, e.Metric, e.Value, string(attrs)); err != nil {
+		var evt struct {
+			Ts        string `json:"ts"`
+			InstallID string `json:"installId"`
+			Kind      string `json:"kind"`
+			Module    string `json:"module"`
+			Op        string `json:"op"`
+			Result    string `json:"result"`
+			LatencyMs *int64 `json:"latencyMs"`
+			Rows      *int64 `json:"rows"`
+			DiagKind  string `json:"diagKind"`
+		}
+		if err := json.Unmarshal(line, &evt); err != nil {
+			http.Error(w, "bad json", http.StatusBadRequest)
+			return
+		}
+		ts, tsErr := time.Parse(time.RFC3339, evt.Ts)
+		var tsVal int64
+		if tsErr != nil {
+			tsVal = time.Now().Unix()
+		} else {
+			tsVal = ts.Unix()
+		}
+		metric := evt.Kind
+		if metric == "" {
+			metric = "unknown"
+		}
+		if evt.Module != "" {
+			metric += "." + evt.Module
+		}
+		if evt.Op != "" {
+			metric += "." + evt.Op
+		}
+		value := float64(1)
+		switch {
+		case evt.LatencyMs != nil:
+			value = float64(*evt.LatencyMs)
+		case evt.Rows != nil:
+			value = float64(*evt.Rows)
+		}
+		if _, err := stmt.ExecContext(r.Context(), tsVal, metric, value, string(line)); err != nil {
 			http.Error(w, "insert", http.StatusInternalServerError)
 			return
 		}
 		stored++
+	}
+	if stored == 0 {
+		http.Error(w, "empty batch", http.StatusBadRequest)
+		return
 	}
 	if err := tx.Commit(); err != nil {
 		http.Error(w, "commit", http.StatusInternalServerError)

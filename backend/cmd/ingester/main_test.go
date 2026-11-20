@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -26,7 +27,14 @@ func TestIngester_TelemetryBatchStored(t *testing.T) {
 		return rec
 	}
 
-	rec := post(`{"events":[{"ts":1700000000,"metric":"feed_load_ms","value":420,"attrs":{"slice":"home"}},{"ts":1700000001,"metric":"bytes_in","value":9000}]}`)
+	// The client's wire shape: NDJSON, one TelemetryEvent JSON object
+	// per line (v, ts, installId, kind, module, op, latencyMs...).
+	ndjson := strings.Join([]string{
+		`{"v":1,"ts":"2026-11-20T12:00:00Z","installId":"abc","kind":"op","module":"post","op":"feed","result":"ok","latencyMs":420}`,
+		`{"v":1,"ts":"2026-11-20T12:00:01Z","installId":"abc","kind":"query","module":"post","op":"tagCounts","rows":12}`,
+		`{"v":1,"ts":"2026-11-20T12:00:02Z","installId":"abc","kind":"nav","screen":"feed","op":"in"}`,
+	}, "\n")
+	rec := post(ndjson)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("batch POST = %d, want 200", rec.Code)
 	}
@@ -36,14 +44,25 @@ func TestIngester_TelemetryBatchStored(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	if out.Stored != 2 {
-		t.Fatalf("stored = %d, want 2", out.Stored)
+	if out.Stored != 3 {
+		t.Fatalf("stored = %d, want 3", out.Stored)
 	}
-	if rec := post(`{"events":[]}`); rec.Code != http.StatusBadRequest {
+	if rec := post(""); rec.Code != http.StatusBadRequest {
 		t.Fatalf("empty batch = %d, want 400", rec.Code)
 	}
-	if rec := post(`not json`); rec.Code != http.StatusBadRequest {
+	if rec := post("not json"); rec.Code != http.StatusBadRequest {
 		t.Fatalf("bad json = %d, want 400", rec.Code)
+	}
+	// The metric naming: the op event reads kind.module.op.
+	row := s.db.QueryRow(
+		`SELECT metric, value FROM telemetry_events WHERE metric = 'op.post.feed'`)
+	var metric string
+	var value float64
+	if err := row.Scan(&metric, &value); err != nil {
+		t.Fatalf("metric row: %v", err)
+	}
+	if value != 420 {
+		t.Fatalf("latency value = %v, want 420", value)
 	}
 }
 
