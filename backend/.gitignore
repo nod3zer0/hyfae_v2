@@ -35,3 +35,4 @@ ingest.db
 /runs/overnight-campaign-seeded/provenance.jsonl
 /runs/overnight-campaign-seeded/run.yaml
 /runs/overnight-campaign-seeded/annotation-catalog.json
+!runs/overnight-campaign-seeded/final/

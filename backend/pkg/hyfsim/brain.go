@@ -252,6 +252,35 @@ func (b *LLMBrain) observe(ctx context.Context, p *Persona, d *Driver) string {
 		fmt.Fprintf(&sb, "(composed for you from #%s, ranked by your trust in authors and your own agreement history)\n", composedTag)
 	}
 	seen := make([]string, 0, len(feed.Posts))
+	// ONE batched verdict read for the whole page (the sweep's ticket
+	// 11 shape): per-post postLabels rehydrates the trust graph per
+	// call, and the 2026-11-21 campaign measured the cost — one
+	// observe stalled 25 minutes on ten calls once the flag stock and
+	// the trust graphs grew. The same response feeds the per-card
+	// evidence and the pending-flag inventory below.
+	batchLabels := map[string]*moderationEvidence{}
+	if len(feed.Posts) > 0 {
+		ids := make([]string, 0, len(feed.Posts))
+		for _, post := range feed.Posts {
+			ids = append(ids, post.Note.ID)
+		}
+		var batch struct {
+			Posts []struct {
+				PostID string `json:"postId"`
+				Err    string `json:"err,omitempty"`
+				moderationEvidence
+			} `json:"posts"`
+		}
+		if err := p.ActJSON(ctx, "moderation", "postLabelsBatch", map[string]any{"postIds": ids}, &batch); err == nil {
+			for _, item := range batch.Posts {
+				if item.Err != "" {
+					continue
+				}
+				ev := item.moderationEvidence
+				batchLabels[item.PostID] = &ev
+			}
+		}
+	}
 	for i, post := range feed.Posts {
 		who := post.Note.Author.Node.Pubkey
 		if name := d.world.personaName(who); name != "" {
@@ -312,7 +341,12 @@ func (b *LLMBrain) observe(ctx context.Context, p *Persona, d *Driver) string {
 				DTag: post.AttachedCheck.DTag, Tier: post.AttachedCheck.Tier,
 				RevisedAt: post.AttachedCheck.RevisedAt}
 		}
-		entry := captureFeedEntryEvidence(ctx, p, post.Note.ID, post.Blurred, check)
+		entry := feedEntryEvidence{PostID: post.Note.ID, Blurred: post.Blurred, AttachedCheck: check}
+		if ev, ok := batchLabels[post.Note.ID]; ok {
+			entry.Moderation = ev
+		} else {
+			entry.ModerationError = "batched verdict read unavailable"
+		}
 		compass += b.verdictMarker(d, entry.Moderation)
 		feedEntries = append(feedEntries, entry)
 		fmt.Fprintf(&sb, "%d. [%s] %s (tags: %s)%s\n    %q\n",
@@ -333,48 +367,37 @@ func (b *LLMBrain) observe(ctx context.Context, p *Persona, d *Driver) string {
 	// rendered only applied verdicts, never the undecided stock, and
 	// both overnight runs measured the result: zero votes in six
 	// thousand turns. Best-effort like the rest.
+	// The pending-flag inventory renders from the SAME batched read
+	// that fed the per-card evidence — one call, two surfaces.
 	if len(seen) > 0 {
-		var batch struct {
-			Posts []struct {
-				PostID  string `json:"postId"`
-				Trusted []struct {
-					LabelerPubkey string `json:"labelerPubkey"`
-					Value         string `json:"value"`
-					Reason        string `json:"reason"`
-				} `json:"trusted"`
-				Untrusted []struct {
-					LabelerPubkey string `json:"labelerPubkey"`
-					Value         string `json:"value"`
-					Reason        string `json:"reason"`
-				} `json:"untrusted"`
-			} `json:"posts"`
-		}
-		if err := p.ActJSON(ctx, "moderation", "postLabelsBatch", map[string]any{"postIds": seen}, &batch); err == nil {
-			var rows []string
-			for _, item := range batch.Posts {
-				for _, l := range item.Trusted {
-					who := d.world.personaName(l.LabelerPubkey)
-					if who == "" {
-						who = l.LabelerPubkey
-					}
-					rows = append(rows, fmt.Sprintf("  [postId %s] %q by %s (trusted: %s)",
-						item.PostID, l.Value, who, clip(l.Reason, 60)))
-				}
-				for _, l := range item.Untrusted {
-					who := d.world.personaName(l.LabelerPubkey)
-					if who == "" {
-						who = l.LabelerPubkey
-					}
-					rows = append(rows, fmt.Sprintf("  [postId %s] %q by %s (untrusted: weigh it yourself)",
-						item.PostID, l.Value, who))
-				}
+		var rows []string
+		for _, postID := range seen {
+			ev, ok := batchLabels[postID]
+			if !ok {
+				continue
 			}
-			if len(rows) > 0 {
-				sb.WriteString("\nPending flags you can second or dissent (moderation.vote names postId, labeler, namespace: ugc, value, agree):\n")
-				for _, r := range rows {
-					sb.WriteString(r)
-					sb.WriteByte('\n')
+			for _, l := range ev.Trusted {
+				who := d.world.personaName(l.LabelerPubkey)
+				if who == "" {
+					who = l.LabelerPubkey
 				}
+				rows = append(rows, fmt.Sprintf("  [postId %s] %q by %s (trusted: weigh and vote)",
+					postID, l.Value, who))
+			}
+			for _, l := range ev.Untrusted {
+				who := d.world.personaName(l.LabelerPubkey)
+				if who == "" {
+					who = l.LabelerPubkey
+				}
+				rows = append(rows, fmt.Sprintf("  [postId %s] %q by %s (untrusted: weigh it yourself)",
+					postID, l.Value, who))
+			}
+		}
+		if len(rows) > 0 {
+			sb.WriteString("\nPending flags you can second or dissent (moderation.vote names postId, labeler, namespace: ugc, value, agree):\n")
+			for _, r := range rows {
+				sb.WriteString(r)
+				sb.WriteByte('\n')
 			}
 		}
 	}
