@@ -32,6 +32,21 @@ empty.
   `relayleg.DefaultIceServers`, and ICE success is deliberately not
   trusted without the first frame (`FirstByteCap`).
 
+## Wasm tier specifics (2026-11-22)
+
+- The browser binary was ABSENT in this checkout: `make wasm` had not
+  run (or was cleaned), so `flutter build/run -d chrome` had no
+  `hyfae.wasm` to serve at all. Rebuilt with the current engine — the
+  webrtc tier IS in the wasm (the tier compiles under GOOS=js via
+  pion's shim over the page's own RTCPeerConnection; blobfile's js twin
+  holds the fetched bytes in tab memory).
+- Wasm diagnostics gap: pion's shim logs to the BROWSER console, not
+  the engine's log sink — a failing p2p fetch on the browser tier
+  shows nothing in the app's diagnostics screen. When debugging a
+  wasm media report, the browser console is the first place to look.
+- The cold-view starvation above applies verbatim to wasm: the
+  candidate view is the same `MediaCandidatePeers` read.
+
 ## Open
 
 - Decide the discovery completion: (a) the who-has itself becomes the
