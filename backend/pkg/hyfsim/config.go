@@ -310,6 +310,17 @@ type Beat struct {
 	// dormant (never scheduled) to active — the troll cluster's
 	// mid-run activation.
 	ActivatePersona string `yaml:"activatePersona,omitempty" json:"activatePersona,omitempty"`
+
+	// Action, when set, makes the beat dispatch ONE scripted action as
+	// persona As — the seeded moderation cascade. The 2026-11-11 runs
+	// proved the mini model never flags on its own (coaching in the
+	// persona card produced one flag in five personas' 400 turns), so
+	// a campaign that needs the moderation plane engaged seeds the
+	// first flags as beats and lets the model's votes (its one proven
+	// moderation behavior) take over on an existing flag stock.
+	Action *ScriptedAction `yaml:"action,omitempty" json:"action,omitempty"`
+	// As names the persona the action runs as. Required with Action.
+	As string `yaml:"as,omitempty" json:"as,omitempty"`
 }
 
 // BeatPost is the post a beat publishes.
@@ -557,8 +568,22 @@ func (reg beatRegistries) validateBeat(b Beat, beatIDs map[string]bool) error {
 	if b.Fault != nil {
 		actions++
 	}
+	if b.Action != nil {
+		actions++
+	}
 	if actions != 1 {
-		return fmt.Errorf("hyfsim: beat %q must set exactly one post, activatePersona, or fault", b.ID)
+		return fmt.Errorf("hyfsim: beat %q must set exactly one post, action, activatePersona, or fault", b.ID)
+	}
+	if b.Action != nil {
+		if b.As == "" {
+			return fmt.Errorf("hyfsim: beat %q action requires \"as\" naming the persona", b.ID)
+		}
+		if !reg.personas[b.As] {
+			return fmt.Errorf("hyfsim: beat %q acts as unknown persona %q", b.ID, b.As)
+		}
+		if b.Action.Module == "" || b.Action.Op == "" {
+			return fmt.Errorf("hyfsim: beat %q action requires module and op", b.ID)
+		}
 	}
 	if b.Post != nil {
 		if !reg.personas[b.Post.Author] {

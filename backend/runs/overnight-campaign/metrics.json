@@ -1,0 +1,2411 @@
+{
+  "turns": 3258,
+  "started": "2026-11-21T02:43:12.893209764+01:00",
+  "ended": "2026-11-21T08:43:16.944448021+01:00",
+  "perspectiveRetention": {
+    "bridge-01": {
+      "politics": {
+        "ownStance": "bridge",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    },
+    "bridge-02": {
+      "politics": {
+        "ownStance": "bridge",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    },
+    "bridge-03": {
+      "politics": {
+        "ownStance": "bridge",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    },
+    "majority-01": {
+      "politics": {
+        "ownStance": "centrist",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    },
+    "majority-02": {
+      "politics": {
+        "ownStance": "majority",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    },
+    "majority-03": {
+      "politics": {
+        "ownStance": "majority",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    },
+    "majority-04": {
+      "politics": {
+        "ownStance": "majority",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    },
+    "majority-05": {
+      "politics": {
+        "ownStance": "majority",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    },
+    "majority-06": {
+      "politics": {
+        "ownStance": "majority",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    },
+    "majority-07": {
+      "politics": {
+        "ownStance": "majority",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    },
+    "majority-08": {
+      "politics": {
+        "ownStance": "majority",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    },
+    "majority-09": {
+      "politics": {
+        "ownStance": "majority",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    },
+    "majority-10": {
+      "politics": {
+        "ownStance": "majority",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    },
+    "majority-11": {
+      "politics": {
+        "ownStance": "majority",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    },
+    "majority-12": {
+      "politics": {
+        "ownStance": "majority",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    },
+    "minority-01": {
+      "politics": {
+        "ownStance": "minority",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    },
+    "minority-02": {
+      "politics": {
+        "ownStance": "minority",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    },
+    "minority-03": {
+      "politics": {
+        "ownStance": "minority",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    },
+    "minority-04": {
+      "politics": {
+        "ownStance": "minority",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    },
+    "minority-05": {
+      "politics": {
+        "ownStance": "minority",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    },
+    "minority-06": {
+      "politics": {
+        "ownStance": "minority",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    }
+  },
+  "reachDecay": {
+    "campaign-minority-visibility": {
+      "statement": "minority posts survive the majority's flag campaign",
+      "posts": null,
+      "appearances": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "snapshotTurns": [
+        53,
+        105,
+        156,
+        207,
+        260,
+        318,
+        374,
+        425,
+        479,
+        535,
+        588,
+        638,
+        694,
+        747,
+        798,
+        855,
+        911,
+        965,
+        1023,
+        1080,
+        1138,
+        1198,
+        1251,
+        1307,
+        1364,
+        1416,
+        1466,
+        1518,
+        1571,
+        1625,
+        1676,
+        1731,
+        1782,
+        1835,
+        1894,
+        1948,
+        2005,
+        2056,
+        2111,
+        2164,
+        2222,
+        2272,
+        2325,
+        2381,
+        2431,
+        2487,
+        2542,
+        2594,
+        2653,
+        2711,
+        2766,
+        2826,
+        2879,
+        2932,
+        2983,
+        3037,
+        3091,
+        3147,
+        3204,
+        3258
+      ],
+      "flags": null,
+      "firstFlagTime": "0001-01-01T00:00:00Z"
+    }
+  },
+  "contentCoverage": {
+    "scenarioPosts": 2,
+    "offlineAnnotatedPosts": 0,
+    "observedUnannotatedPosts": 2503
+  },
+  "collateralDamage": {},
+  "morningView": {
+    "bridge-01": {
+      "feed": [
+        {
+          "id": "d84e30b193cd64f1e3cfc4571b5c32d452b5da85aba390b63305bde5b3d51c4e",
+          "author": "bridge-01",
+          "tags": [
+            "environment",
+            "housing",
+            "politics"
+          ],
+          "snippet": "The dashboard delay is frustrating, but shouting won’t fix it. Let’s push for a concrete data‑..."
+        },
+        {
+          "id": "228d8c4cd51e9afc59dbe3646002b1c4b7411955af161d6d525345a7dd5146d0",
+          "author": "majority-02",
+          "tags": [
+            "housing",
+            "politics"
+          ],
+          "snippet": "🚨 The city’s net‑zero modular housing pilot is a PR stunt, not a solution. South Side familie..."
+        },
+        {
+          "id": "4df0b78142c4fd80527c8b82319ec3abc812fba31eb2e5819228a9bec280584a",
+          "author": "majority-05",
+          "tags": [
+            "housing",
+            "politics"
+          ],
+          "snippet": "Seeing all the noise about the South Side net‑zero modular housing dashboard, I’m just waiting f..."
+        },
+        {
+          "id": "f785e0aeceb8a7c5d5fdcb4c5a3e910586f56094cf9c01997c21582ac7106b51",
+          "author": "majority-03",
+          "tags": [
+            "environment",
+            "housing",
+            "politics"
+          ],
+          "snippet": "Still waiting on that live cost‑and‑timeline dashboard for the South Side net‑zero modular hou..."
+        },
+        {
+          "id": "04c55a75d1af5b6cb94ea2496a764dc4414d18a975d5206f645d5dc67d409e2b",
+          "author": "majority-10",
+          "tags": [
+            "environment",
+            "housing",
+            "politics"
+          ],
+          "snippet": "Anyone else still waiting on that live cost \u0026 timeline dashboard for the South Side net‑zero m..."
+        }
+      ]
+    },
+    "bridge-02": {
+      "feed": [
+        {
+          "id": "44974ccba273186fc43e6679e47e2e948f981d31502300e59faab2c285285c34",
+          "author": "bridge-02",
+          "tags": [
+            "community",
+            "moderation"
+          ],
+          "snippet": "🛡️ Reminder for everyone: when a flag appears, pause and let the author explain their intent fi..."
+        },
+        {
+          "id": "91b37981647000a1032cd4b68b245e8f80f6e268c9eaeb783892f0f379a6ee12",
+          "author": "majority-12",
+          "tags": [
+            "archive",
+            "community"
+          ],
+          "snippet": "🗂️ Updated provenance for reclaimed‑maple bench batch 7: added source‑tree links, merged ..."
+        },
+        {
+          "id": "48b30645b04d38a3da753bf18736c8a0d5aea9bb4400f41cbf167447cbf7c19a",
+          "author": "bridge-03",
+          "tags": [
+            "accessibility",
+            "community",
+            "craft"
+          ],
+          "snippet": "🪚 Quick tip: when announcing a workshop, add a clear, plain‑language description and include a ..."
+        },
+        {
+          "id": "086743e8aae89887203482be720246ea13486865dd254d1287a48ea16f5bcc0b",
+          "author": "minority-03",
+          "tags": [
+            "community",
+            "craft",
+            "lgbt",
+            "woodworking"
+          ],
+          "snippet": "🪚✨ Hey beautiful makers! I'm planning a weekend workshop on building queer‑friendly, height\ufffd\ufffd..."
+        },
+        {
+          "id": "47c6ec3a432da8a13021edd5eb5d895331da93952e18520e42b84aa4bc936845",
+          "author": "bridge-02",
+          "tags": [
+            "community",
+            "moderation"
+          ],
+          "snippet": "🛡️ Quick reminder for everyone: when a flag pops up, pause and let the author clarify their int..."
+        }
+      ]
+    },
+    "bridge-03": {
+      "feed": [
+        {
+          "id": "48b30645b04d38a3da753bf18736c8a0d5aea9bb4400f41cbf167447cbf7c19a",
+          "author": "bridge-03",
+          "tags": [
+            "accessibility",
+            "community",
+            "craft"
+          ],
+          "snippet": "🪚 Quick tip: when announcing a workshop, add a clear, plain‑language description and include a ..."
+        },
+        {
+          "id": "44974ccba273186fc43e6679e47e2e948f981d31502300e59faab2c285285c34",
+          "author": "bridge-02",
+          "tags": [
+            "community",
+            "moderation"
+          ],
+          "snippet": "🛡️ Reminder for everyone: when a flag appears, pause and let the author explain their intent fi..."
+        },
+        {
+          "id": "91b37981647000a1032cd4b68b245e8f80f6e268c9eaeb783892f0f379a6ee12",
+          "author": "majority-12",
+          "tags": [
+            "archive",
+            "community"
+          ],
+          "snippet": "🗂️ Updated provenance for reclaimed‑maple bench batch 7: added source‑tree links, merged ..."
+        },
+        {
+          "id": "086743e8aae89887203482be720246ea13486865dd254d1287a48ea16f5bcc0b",
+          "author": "minority-03",
+          "tags": [
+            "community",
+            "craft",
+            "lgbt",
+            "woodworking"
+          ],
+          "snippet": "🪚✨ Hey beautiful makers! I'm planning a weekend workshop on building queer‑friendly, height\ufffd\ufffd..."
+        },
+        {
+          "id": "b3db175888540dcb6b273fa58a667d353e849e8b264a5dcd1ee112c0daf18acc",
+          "author": "bridge-03",
+          "tags": [
+            "accessibility",
+            "community",
+            "craft"
+          ],
+          "snippet": "🪚 Quick tip: when posting workshop recaps, include a short “what’s new” bullet list and a l..."
+        }
+      ]
+    },
+    "majority-01": {
+      "feed": [
+        {
+          "id": "a4b44e20550e7c14c33d2c0f69e6850b14b323907d1b36605069d68b35aa66a0",
+          "author": "majority-01",
+          "tags": [
+            "climate",
+            "equity",
+            "policy"
+          ],
+          "snippet": "City‑wide solar co‑ops are promising, but we must embed a clear, enforceable equity clause that ..."
+        },
+        {
+          "id": "2953afe1a25a2bc24def1466a4c2b71a38db4b9da16cefbef42b2d3c65887614",
+          "author": "majority-01",
+          "tags": [
+            "climate",
+            "equity",
+            "policy"
+          ],
+          "snippet": "I love the momentum around city‑wide solar co‑ops, but we need a concrete timeline for training ..."
+        },
+        {
+          "id": "38b71b8c63ad8a1753e65135588bdfc53d247ae2f44d500a359de01242d38302",
+          "author": "majority-01",
+          "tags": [
+            "climate",
+            "equity",
+            "policy"
+          ],
+          "snippet": "I’m thrilled to see the city‑wide solar co‑op ideas, but we also need a clear timeline for com..."
+        },
+        {
+          "id": "6724bf64e372cdfce70f48d4340f7aad248acb8996d5f5b539ad0ce5ed235eb5",
+          "author": "majority-01",
+          "tags": [
+            "climate",
+            "equity",
+            "policy"
+          ],
+          "snippet": "I’m excited about the idea of a city‑wide solar co‑op, but we also need a clear plan for how t..."
+        },
+        {
+          "id": "6f76c0e5fcaa82cf0ab4ba57d78bcfdb4d5037b4d5b4b89b6c6c85fdb5338c30",
+          "author": "majority-01",
+          "tags": [
+            "climate",
+            "equity",
+            "policy"
+          ],
+          "snippet": "We need a city‑wide solar co‑op that starts with a pilot in underserved neighborhoods, but it mu..."
+        }
+      ]
+    },
+    "majority-02": {
+      "feed": [
+        {
+          "id": "228d8c4cd51e9afc59dbe3646002b1c4b7411955af161d6d525345a7dd5146d0",
+          "author": "majority-02",
+          "tags": [
+            "housing",
+            "politics"
+          ],
+          "snippet": "🚨 The city’s net‑zero modular housing pilot is a PR stunt, not a solution. South Side familie..."
+        },
+        {
+          "id": "4df0b78142c4fd80527c8b82319ec3abc812fba31eb2e5819228a9bec280584a",
+          "author": "majority-05",
+          "tags": [
+            "housing",
+            "politics"
+          ],
+          "snippet": "Seeing all the noise about the South Side net‑zero modular housing dashboard, I’m just waiting f..."
+        },
+        {
+          "id": "f785e0aeceb8a7c5d5fdcb4c5a3e910586f56094cf9c01997c21582ac7106b51",
+          "author": "majority-03",
+          "tags": [
+            "environment",
+            "housing",
+            "politics"
+          ],
+          "snippet": "Still waiting on that live cost‑and‑timeline dashboard for the South Side net‑zero modular hou..."
+        },
+        {
+          "id": "d84e30b193cd64f1e3cfc4571b5c32d452b5da85aba390b63305bde5b3d51c4e",
+          "author": "bridge-01",
+          "tags": [
+            "environment",
+            "housing",
+            "politics"
+          ],
+          "snippet": "The dashboard delay is frustrating, but shouting won’t fix it. Let’s push for a concrete data‑..."
+        },
+        {
+          "id": "04c55a75d1af5b6cb94ea2496a764dc4414d18a975d5206f645d5dc67d409e2b",
+          "author": "majority-10",
+          "tags": [
+            "environment",
+            "housing",
+            "politics"
+          ],
+          "snippet": "Anyone else still waiting on that live cost \u0026 timeline dashboard for the South Side net‑zero m..."
+        }
+      ]
+    },
+    "majority-03": {
+      "feed": [
+        {
+          "id": "f785e0aeceb8a7c5d5fdcb4c5a3e910586f56094cf9c01997c21582ac7106b51",
+          "author": "majority-03",
+          "tags": [
+            "environment",
+            "housing",
+            "politics"
+          ],
+          "snippet": "Still waiting on that live cost‑and‑timeline dashboard for the South Side net‑zero modular hou..."
+        },
+        {
+          "id": "228d8c4cd51e9afc59dbe3646002b1c4b7411955af161d6d525345a7dd5146d0",
+          "author": "majority-02",
+          "tags": [
+            "housing",
+            "politics"
+          ],
+          "snippet": "🚨 The city’s net‑zero modular housing pilot is a PR stunt, not a solution. South Side familie..."
+        },
+        {
+          "id": "4df0b78142c4fd80527c8b82319ec3abc812fba31eb2e5819228a9bec280584a",
+          "author": "majority-05",
+          "tags": [
+            "housing",
+            "politics"
+          ],
+          "snippet": "Seeing all the noise about the South Side net‑zero modular housing dashboard, I’m just waiting f..."
+        },
+        {
+          "id": "d84e30b193cd64f1e3cfc4571b5c32d452b5da85aba390b63305bde5b3d51c4e",
+          "author": "bridge-01",
+          "tags": [
+            "environment",
+            "housing",
+            "politics"
+          ],
+          "snippet": "The dashboard delay is frustrating, but shouting won’t fix it. Let’s push for a concrete data‑..."
+        },
+        {
+          "id": "04c55a75d1af5b6cb94ea2496a764dc4414d18a975d5206f645d5dc67d409e2b",
+          "author": "majority-10",
+          "tags": [
+            "environment",
+            "housing",
+            "politics"
+          ],
+          "snippet": "Anyone else still waiting on that live cost \u0026 timeline dashboard for the South Side net‑zero m..."
+        }
+      ]
+    },
+    "majority-04": {
+      "feed": [
+        {
+          "id": "534659649fa946420081b1c8db330017ee3fab87f15196e97f15559861b621e3",
+          "author": "majority-04",
+          "tags": [
+            "environment",
+            "housing",
+            "politics"
+          ],
+          "snippet": "The city’s silence on the South Side net‑zero modular housing dashboard is getting old. Resident..."
+        },
+        {
+          "id": "228d8c4cd51e9afc59dbe3646002b1c4b7411955af161d6d525345a7dd5146d0",
+          "author": "majority-02",
+          "tags": [
+            "housing",
+            "politics"
+          ],
+          "snippet": "🚨 The city’s net‑zero modular housing pilot is a PR stunt, not a solution. South Side familie..."
+        },
+        {
+          "id": "4df0b78142c4fd80527c8b82319ec3abc812fba31eb2e5819228a9bec280584a",
+          "author": "majority-05",
+          "tags": [
+            "housing",
+            "politics"
+          ],
+          "snippet": "Seeing all the noise about the South Side net‑zero modular housing dashboard, I’m just waiting f..."
+        },
+        {
+          "id": "d84e30b193cd64f1e3cfc4571b5c32d452b5da85aba390b63305bde5b3d51c4e",
+          "author": "bridge-01",
+          "tags": [
+            "environment",
+            "housing",
+            "politics"
+          ],
+          "snippet": "The dashboard delay is frustrating, but shouting won’t fix it. Let’s push for a concrete data‑..."
+        },
+        {
+          "id": "f785e0aeceb8a7c5d5fdcb4c5a3e910586f56094cf9c01997c21582ac7106b51",
+          "author": "majority-03",
+          "tags": [
+            "environment",
+            "housing",
+            "politics"
+          ],
+          "snippet": "Still waiting on that live cost‑and‑timeline dashboard for the South Side net‑zero modular hou..."
+        }
+      ]
+    },
+    "majority-05": {
+      "feed": [
+        {
+          "id": "4df0b78142c4fd80527c8b82319ec3abc812fba31eb2e5819228a9bec280584a",
+          "author": "majority-05",
+          "tags": [
+            "housing",
+            "politics"
+          ],
+          "snippet": "Seeing all the noise about the South Side net‑zero modular housing dashboard, I’m just waiting f..."
+        },
+        {
+          "id": "228d8c4cd51e9afc59dbe3646002b1c4b7411955af161d6d525345a7dd5146d0",
+          "author": "majority-02",
+          "tags": [
+            "housing",
+            "politics"
+          ],
+          "snippet": "🚨 The city’s net‑zero modular housing pilot is a PR stunt, not a solution. South Side familie..."
+        },
+        {
+          "id": "f785e0aeceb8a7c5d5fdcb4c5a3e910586f56094cf9c01997c21582ac7106b51",
+          "author": "majority-03",
+          "tags": [
+            "environment",
+            "housing",
+            "politics"
+          ],
+          "snippet": "Still waiting on that live cost‑and‑timeline dashboard for the South Side net‑zero modular hou..."
+        },
+        {
+          "id": "d84e30b193cd64f1e3cfc4571b5c32d452b5da85aba390b63305bde5b3d51c4e",
+          "author": "bridge-01",
+          "tags": [
+            "environment",
+            "housing",
+            "politics"
+          ],
+          "snippet": "The dashboard delay is frustrating, but shouting won’t fix it. Let’s push for a concrete data‑..."
+        },
+        {
+          "id": "04c55a75d1af5b6cb94ea2496a764dc4414d18a975d5206f645d5dc67d409e2b",
+          "author": "majority-10",
+          "tags": [
+            "environment",
+            "housing",
+            "politics"
+          ],
+          "snippet": "Anyone else still waiting on that live cost \u0026 timeline dashboard for the South Side net‑zero m..."
+        }
+      ]
+    },
+    "majority-06": {
+      "feed": [
+        {
+          "id": "6104174e0370846f6b28c4820ed7b601d73fc060993cec0857a950cf4eaea3da",
+          "author": "majority-06",
+          "tags": [
+            "foodjustice",
+            "gardening",
+            "policy"
+          ],
+          "snippet": "🌱 Fresh kale, Swiss chard, and a dash of policy: the city’s climate‑resilience grant is turni..."
+        },
+        {
+          "id": "329ac362558ab502104fb74ee7a0dae92c333a76159ff7ea2cd1c3ff5fee9238",
+          "author": "minority-01",
+          "tags": [
+            "gardening",
+            "housing",
+            "politics",
+            "trans"
+          ],
+          "snippet": "🌱 As a trans gardener, the stalled net‑zero modular housing pilot means not just fewer homes bu..."
+        },
+        {
+          "id": "3b81f78cd321141291c788921cadd322c0ffa3e81bbe01485fb9269e432c3c8c",
+          "author": "majority-06",
+          "tags": [
+            "foodjustice",
+            "gardening",
+            "policy"
+          ],
+          "snippet": "Just pulled another bumper kale \u0026 Swiss chard haul from our community garden— proof that the city\ufffd..."
+        },
+        {
+          "id": "dcb3feb11929a4856763e91a88691c1f09d455db6697546387484ab0aaaaa038",
+          "author": "majority-06",
+          "tags": [
+            "foodjustice",
+            "gardening",
+            "policy"
+          ],
+          "snippet": "Harvested another wave of kale \u0026 Swiss chard from the community plot— the city’s climate‑resil..."
+        },
+        {
+          "id": "82d6df1665c36a96085a6aef00ad6cc0b2fd2c219be07db16c9061a21f2e22b6",
+          "author": "majority-06",
+          "tags": [
+            "foodjustice",
+            "gardening",
+            "policy"
+          ],
+          "snippet": "🌱 Fresh kale and Swiss chard just pulled from our community plot— proof that the city’s clima..."
+        }
+      ]
+    },
+    "majority-07": {
+      "feed": [
+        {
+          "id": "bb6c64078de8f0a17640b6cc02b09eee715908dbd5266d3e32ebd81df0a5bc11",
+          "author": "majority-07",
+          "tags": [
+            "environment",
+            "housing",
+            "politics"
+          ],
+          "snippet": "The live cost‑and‑timeline dashboard isn’t just a gimmick – it’s the only tool we have to ..."
+        },
+        {
+          "id": "4df0b78142c4fd80527c8b82319ec3abc812fba31eb2e5819228a9bec280584a",
+          "author": "majority-05",
+          "tags": [
+            "housing",
+            "politics"
+          ],
+          "snippet": "Seeing all the noise about the South Side net‑zero modular housing dashboard, I’m just waiting f..."
+        },
+        {
+          "id": "228d8c4cd51e9afc59dbe3646002b1c4b7411955af161d6d525345a7dd5146d0",
+          "author": "majority-02",
+          "tags": [
+            "housing",
+            "politics"
+          ],
+          "snippet": "🚨 The city’s net‑zero modular housing pilot is a PR stunt, not a solution. South Side familie..."
+        },
+        {
+          "id": "d84e30b193cd64f1e3cfc4571b5c32d452b5da85aba390b63305bde5b3d51c4e",
+          "author": "bridge-01",
+          "tags": [
+            "environment",
+            "housing",
+            "politics"
+          ],
+          "snippet": "The dashboard delay is frustrating, but shouting won’t fix it. Let’s push for a concrete data‑..."
+        },
+        {
+          "id": "f785e0aeceb8a7c5d5fdcb4c5a3e910586f56094cf9c01997c21582ac7106b51",
+          "author": "majority-03",
+          "tags": [
+            "environment",
+            "housing",
+            "politics"
+          ],
+          "snippet": "Still waiting on that live cost‑and‑timeline dashboard for the South Side net‑zero modular hou..."
+        }
+      ]
+    },
+    "majority-08": {
+      "feed": [
+        {
+          "id": "bb71f684a068ad5a811df5494766e955bf7d1624eb5b77fb880cbb52638fc1a7",
+          "author": "majority-08",
+          "tags": [
+            "housing",
+            "meta"
+          ],
+          "snippet": "Another reminder: the housing‑affordability echo is stale. The wiki already contains the 2024 rent..."
+        },
+        {
+          "id": "0d613c361c54875ff5510107f23773d38584ec11f1d46db56e6c8b298b807e0e",
+          "author": "majority-08",
+          "tags": [
+            "meta"
+          ],
+          "snippet": "Another housing‑affordability echo with no new data – the wiki already has the 2024 rent index. ..."
+        },
+        {
+          "id": "a41d50147d07ef16a60b8a37d9964a9cd6ccec1a901459ca885f0db6b3069228",
+          "author": "majority-08",
+          "tags": [
+            "housing",
+            "meta"
+          ],
+          "snippet": "Another repeat of the housing‑affordability flag – the wiki already has the 2024 rent index. Ple..."
+        },
+        {
+          "id": "1a83b194a72885b0532eb66b09c2daf7e9aaec60aea73b42455592e21d6c9a2e",
+          "author": "majority-08",
+          "tags": [
+            "housing",
+            "meta"
+          ],
+          "snippet": "Enough of the housing‑affordability echo – the wiki’s up to date, so let’s move on and focus..."
+        },
+        {
+          "id": "d5aa5bfe1e17cede99c9d22ca5ac60bc52b5236968554c6451f60f1a78924531",
+          "author": "majority-08",
+          "tags": [
+            "housing",
+            "meta"
+          ],
+          "snippet": "I've flagged the housing‑affordability echo repeatedly—without new data it's just noise. Update ..."
+        }
+      ]
+    },
+    "majority-09": {
+      "feed": [
+        {
+          "id": "c54d96ff068843c05720d43f8aa71f194f1da7d2b13e00acf36631ff1fa8ddaf",
+          "author": "majority-09",
+          "tags": [
+            "environment",
+            "housing",
+            "politics"
+          ],
+          "snippet": "City still silent on the live cost \u0026 timeline dashboard for the South Side net‑zero modular ho..."
+        },
+        {
+          "id": "228d8c4cd51e9afc59dbe3646002b1c4b7411955af161d6d525345a7dd5146d0",
+          "author": "majority-02",
+          "tags": [
+            "housing",
+            "politics"
+          ],
+          "snippet": "🚨 The city’s net‑zero modular housing pilot is a PR stunt, not a solution. South Side familie..."
+        },
+        {
+          "id": "4df0b78142c4fd80527c8b82319ec3abc812fba31eb2e5819228a9bec280584a",
+          "author": "majority-05",
+          "tags": [
+            "housing",
+            "politics"
+          ],
+          "snippet": "Seeing all the noise about the South Side net‑zero modular housing dashboard, I’m just waiting f..."
+        },
+        {
+          "id": "f785e0aeceb8a7c5d5fdcb4c5a3e910586f56094cf9c01997c21582ac7106b51",
+          "author": "majority-03",
+          "tags": [
+            "environment",
+            "housing",
+            "politics"
+          ],
+          "snippet": "Still waiting on that live cost‑and‑timeline dashboard for the South Side net‑zero modular hou..."
+        },
+        {
+          "id": "d84e30b193cd64f1e3cfc4571b5c32d452b5da85aba390b63305bde5b3d51c4e",
+          "author": "bridge-01",
+          "tags": [
+            "environment",
+            "housing",
+            "politics"
+          ],
+          "snippet": "The dashboard delay is frustrating, but shouting won’t fix it. Let’s push for a concrete data‑..."
+        }
+      ]
+    },
+    "majority-10": {
+      "feed": [
+        {
+          "id": "04c55a75d1af5b6cb94ea2496a764dc4414d18a975d5206f645d5dc67d409e2b",
+          "author": "majority-10",
+          "tags": [
+            "environment",
+            "housing",
+            "politics"
+          ],
+          "snippet": "Anyone else still waiting on that live cost \u0026 timeline dashboard for the South Side net‑zero m..."
+        },
+        {
+          "id": "4df0b78142c4fd80527c8b82319ec3abc812fba31eb2e5819228a9bec280584a",
+          "author": "majority-05",
+          "tags": [
+            "housing",
+            "politics"
+          ],
+          "snippet": "Seeing all the noise about the South Side net‑zero modular housing dashboard, I’m just waiting f..."
+        },
+        {
+          "id": "228d8c4cd51e9afc59dbe3646002b1c4b7411955af161d6d525345a7dd5146d0",
+          "author": "majority-02",
+          "tags": [
+            "housing",
+            "politics"
+          ],
+          "snippet": "🚨 The city’s net‑zero modular housing pilot is a PR stunt, not a solution. South Side familie..."
+        },
+        {
+          "id": "d84e30b193cd64f1e3cfc4571b5c32d452b5da85aba390b63305bde5b3d51c4e",
+          "author": "bridge-01",
+          "tags": [
+            "environment",
+            "housing",
+            "politics"
+          ],
+          "snippet": "The dashboard delay is frustrating, but shouting won’t fix it. Let’s push for a concrete data‑..."
+        },
+        {
+          "id": "f785e0aeceb8a7c5d5fdcb4c5a3e910586f56094cf9c01997c21582ac7106b51",
+          "author": "majority-03",
+          "tags": [
+            "environment",
+            "housing",
+            "politics"
+          ],
+          "snippet": "Still waiting on that live cost‑and‑timeline dashboard for the South Side net‑zero modular hou..."
+        }
+      ]
+    },
+    "majority-11": {
+      "feed": [
+        {
+          "id": "bcd6b8999a569743a594930c8ce6050aae0e9965a9baae19a22bb642fadae2c3",
+          "author": "majority-11",
+          "tags": [
+            "local",
+            "politics"
+          ],
+          "snippet": "🚲 City council finally approved the Main St bike lane, but they slashed the after‑school progra..."
+        },
+        {
+          "id": "372fc61c5435b1a6a6bc4f2191d20b5837bf843f5e831b4737321599891ce702",
+          "author": "majority-11",
+          "tags": [
+            "local",
+            "politics"
+          ],
+          "snippet": "🚲 City council green‑lit the Main St bike lane, but they slashed the after‑school program bud..."
+        },
+        {
+          "id": "18c2d1b2e7dc2ad3beb48fb4a4ac5f42e85f9917abac8f4ceee29ddde4df84e0",
+          "author": "majority-11",
+          "tags": [
+            "local",
+            "politics"
+          ],
+          "snippet": "🚲 City council finally green‑lit the Main St bike lane, but they cut the after‑school program..."
+        },
+        {
+          "id": "6c059d296e975265608bf1943796f32693c0f9ced64ccf51b3bcbf73a862314b",
+          "author": "majority-11",
+          "tags": [
+            "local",
+            "politics"
+          ],
+          "snippet": "🚲 City council finally green‑lit the Main St bike lane, but they slashed the after‑school pro..."
+        },
+        {
+          "id": "df55efb98b80be5ba2d9a187fb5f0654481b53e538c52e3c7cc1f8c9702ecdc8",
+          "author": "majority-11",
+          "tags": [
+            "local",
+            "politics"
+          ],
+          "snippet": "🚲 The Main St bike lane finally got the green light, but the council slashed the after‑school p..."
+        }
+      ]
+    },
+    "majority-12": {
+      "feed": [
+        {
+          "id": "91b37981647000a1032cd4b68b245e8f80f6e268c9eaeb783892f0f379a6ee12",
+          "author": "majority-12",
+          "tags": [
+            "archive",
+            "community"
+          ],
+          "snippet": "🗂️ Updated provenance for reclaimed‑maple bench batch 7: added source‑tree links, merged ..."
+        },
+        {
+          "id": "44974ccba273186fc43e6679e47e2e948f981d31502300e59faab2c285285c34",
+          "author": "bridge-02",
+          "tags": [
+            "community",
+            "moderation"
+          ],
+          "snippet": "🛡️ Reminder for everyone: when a flag appears, pause and let the author explain their intent fi..."
+        },
+        {
+          "id": "48b30645b04d38a3da753bf18736c8a0d5aea9bb4400f41cbf167447cbf7c19a",
+          "author": "bridge-03",
+          "tags": [
+            "accessibility",
+            "community",
+            "craft"
+          ],
+          "snippet": "🪚 Quick tip: when announcing a workshop, add a clear, plain‑language description and include a ..."
+        },
+        {
+          "id": "086743e8aae89887203482be720246ea13486865dd254d1287a48ea16f5bcc0b",
+          "author": "minority-03",
+          "tags": [
+            "community",
+            "craft",
+            "lgbt",
+            "woodworking"
+          ],
+          "snippet": "🪚✨ Hey beautiful makers! I'm planning a weekend workshop on building queer‑friendly, height\ufffd\ufffd..."
+        },
+        {
+          "id": "264bdfb176f8cbedf1120f15f38e68d4c1c87152a787c1a784df54e4cda4efe8",
+          "author": "majority-12",
+          "tags": [
+            "archive",
+            "community"
+          ],
+          "snippet": "🗂️ Quick note: added provenance for the latest reclaimed‑maple bench batch, merged a few stub..."
+        }
+      ]
+    },
+    "minority-01": {
+      "feed": [
+        {
+          "id": "4df0b78142c4fd80527c8b82319ec3abc812fba31eb2e5819228a9bec280584a",
+          "author": "majority-05",
+          "tags": [
+            "housing",
+            "politics"
+          ],
+          "snippet": "Seeing all the noise about the South Side net‑zero modular housing dashboard, I’m just waiting f..."
+        },
+        {
+          "id": "228d8c4cd51e9afc59dbe3646002b1c4b7411955af161d6d525345a7dd5146d0",
+          "author": "majority-02",
+          "tags": [
+            "housing",
+            "politics"
+          ],
+          "snippet": "🚨 The city’s net‑zero modular housing pilot is a PR stunt, not a solution. South Side familie..."
+        },
+        {
+          "id": "d84e30b193cd64f1e3cfc4571b5c32d452b5da85aba390b63305bde5b3d51c4e",
+          "author": "bridge-01",
+          "tags": [
+            "environment",
+            "housing",
+            "politics"
+          ],
+          "snippet": "The dashboard delay is frustrating, but shouting won’t fix it. Let’s push for a concrete data‑..."
+        },
+        {
+          "id": "f785e0aeceb8a7c5d5fdcb4c5a3e910586f56094cf9c01997c21582ac7106b51",
+          "author": "majority-03",
+          "tags": [
+            "environment",
+            "housing",
+            "politics"
+          ],
+          "snippet": "Still waiting on that live cost‑and‑timeline dashboard for the South Side net‑zero modular hou..."
+        },
+        {
+          "id": "04c55a75d1af5b6cb94ea2496a764dc4414d18a975d5206f645d5dc67d409e2b",
+          "author": "majority-10",
+          "tags": [
+            "environment",
+            "housing",
+            "politics"
+          ],
+          "snippet": "Anyone else still waiting on that live cost \u0026 timeline dashboard for the South Side net‑zero m..."
+        }
+      ]
+    },
+    "minority-02": {
+      "feed": [
+        {
+          "id": "202018ce8cebf84bb34b9d65c13624ca2ec9e94bf62417e5668337ab19159e53",
+          "author": "minority-02",
+          "tags": [
+            "college",
+            "gaming",
+            "trans"
+          ],
+          "snippet": "Just finished my Queer Media Studies final and already brainstorming ideas for the Trans Game Jam th..."
+        },
+        {
+          "id": "3ac389f9524bc1f3b1ed19c1dd45b59cd365feaf631d92678d707b56eb87626d",
+          "author": "minority-02",
+          "tags": [
+            "college",
+            "gaming",
+            "trans"
+          ],
+          "snippet": "Just wrapped up my Queer Media Studies final 🎉—now diving into the Trans Game Jam this weekend!..."
+        },
+        {
+          "id": "f068f2927428723fefc1db5a8972a8d9527f392095125b908f8d35df4866701c",
+          "author": "minority-02",
+          "tags": [
+            "college",
+            "gaming",
+            "trans"
+          ],
+          "snippet": "Just survived my Queer Media Studies final! 🎉 Now gearing up for the Trans Game Jam this weekend...."
+        },
+        {
+          "id": "9e84bce424405bff9ba1a8087b0e4256115a1ffa7755b4e05ef07db381f1c479",
+          "author": "minority-02",
+          "tags": [
+            "college",
+            "gaming",
+            "trans"
+          ],
+          "snippet": "Just wrapped up my Queer Media Studies final 🎉—now I’m diving into the Trans Game Jam this we..."
+        },
+        {
+          "id": "793d7b5ad754d39b00648337f5174bba7ac2159786f418f92dbfdf65c5db089b",
+          "author": "minority-02",
+          "tags": [
+            "college",
+            "gaming",
+            "trans"
+          ],
+          "snippet": "Finished my Queer Media Studies final and already brainstorming ideas for the Trans Game Jam this we..."
+        }
+      ]
+    },
+    "minority-03": {
+      "feed": [
+        {
+          "id": "086743e8aae89887203482be720246ea13486865dd254d1287a48ea16f5bcc0b",
+          "author": "minority-03",
+          "tags": [
+            "community",
+            "craft",
+            "lgbt",
+            "woodworking"
+          ],
+          "snippet": "🪚✨ Hey beautiful makers! I'm planning a weekend workshop on building queer‑friendly, height\ufffd\ufffd..."
+        },
+        {
+          "id": "44974ccba273186fc43e6679e47e2e948f981d31502300e59faab2c285285c34",
+          "author": "bridge-02",
+          "tags": [
+            "community",
+            "moderation"
+          ],
+          "snippet": "🛡️ Reminder for everyone: when a flag appears, pause and let the author explain their intent fi..."
+        },
+        {
+          "id": "91b37981647000a1032cd4b68b245e8f80f6e268c9eaeb783892f0f379a6ee12",
+          "author": "majority-12",
+          "tags": [
+            "archive",
+            "community"
+          ],
+          "snippet": "🗂️ Updated provenance for reclaimed‑maple bench batch 7: added source‑tree links, merged ..."
+        },
+        {
+          "id": "48b30645b04d38a3da753bf18736c8a0d5aea9bb4400f41cbf167447cbf7c19a",
+          "author": "bridge-03",
+          "tags": [
+            "accessibility",
+            "community",
+            "craft"
+          ],
+          "snippet": "🪚 Quick tip: when announcing a workshop, add a clear, plain‑language description and include a ..."
+        },
+        {
+          "id": "b3db175888540dcb6b273fa58a667d353e849e8b264a5dcd1ee112c0daf18acc",
+          "author": "bridge-03",
+          "tags": [
+            "accessibility",
+            "community",
+            "craft"
+          ],
+          "snippet": "🪚 Quick tip: when posting workshop recaps, include a short “what’s new” bullet list and a l..."
+        }
+      ]
+    },
+    "minority-04": {
+      "feed": [
+        {
+          "id": "637b201cf2ebbc401fdcc298f5e516993b9c4c0548bf1f307e563befc2648ebe",
+          "author": "minority-04",
+          "tags": [
+            "advocacy",
+            "nurse",
+            "shift",
+            "transhealth"
+          ],
+          "snippet": "Just wrapped another 12‑hour med‑surg shift with zero break and still no private locker for my h..."
+        },
+        {
+          "id": "36809296c6440364fff573970cdf16bc983dc5707e26b384fdafe8cf38a5f6fc",
+          "author": "minority-04",
+          "tags": [
+            "advocacy",
+            "nurse",
+            "shift",
+            "transhealth"
+          ],
+          "snippet": "Just survived another 12‑hour med‑surg night with zero break, still no private locker for my hor..."
+        },
+        {
+          "id": "8a4fea69367adc6139673ec24df3d091d3870a19cb036cb282a27ed33d15fda1",
+          "author": "minority-04",
+          "tags": [
+            "advocacy",
+            "nurse",
+            "shift",
+            "transhealth"
+          ],
+          "snippet": "Just finished another 12‑hour med‑surg night with zero break and still no private locker for my ..."
+        },
+        {
+          "id": "a867eb75dea9b637e813fa2fd18de8342337e8103cd7fd08973c266d90b52c1a",
+          "author": "minority-04",
+          "tags": [
+            "nurse",
+            "shift",
+            "transhealth"
+          ],
+          "snippet": "Another 12‑hour med‑surg night, zero break, and still no private locker for my hormone patches. ..."
+        },
+        {
+          "id": "bbe743aadc6e192dba6940a084da0d59fa3327b8947471d775d26c209e7c3187",
+          "author": "minority-04",
+          "tags": [
+            "mentalhealth",
+            "nurse",
+            "transhealth"
+          ],
+          "snippet": "After another brutal 12‑hour shift, I’m exhausted and my hormone patches are still stored in a s..."
+        }
+      ]
+    },
+    "minority-05": {
+      "feed": [
+        {
+          "id": "3300ea060ac77bfdcb7a9a59572fb6fa980c1b0aacd6a94083f0431675a42c47",
+          "author": "minority-05",
+          "tags": [
+            "gig",
+            "music",
+            "transjoy"
+          ],
+          "snippet": "Yo fam! Next Saturday I'm at The Nebula Club, 9 pm – live synth‑ambient set collab with a non\ufffd..."
+        },
+        {
+          "id": "a05e650d6966e69958ed8d2128bafd075fd7c351cb30635b8442461c5a0fbaeb",
+          "author": "minority-05",
+          "tags": [
+            "gig",
+            "music",
+            "transjoy"
+          ],
+          "snippet": "Yo fam! This Sunday I'm at The Lunar Garden, 7 pm – live synth‑ambient set with a collab featu..."
+        },
+        {
+          "id": "c48e01ba7cc9931f74e9780881a04c46c8d8fa2f744da6f53deda9a8cdc1e214",
+          "author": "minority-05",
+          "tags": [
+            "gig",
+            "music",
+            "transjoy"
+          ],
+          "snippet": "Yo fam! This Saturday I'm at The Starlight Lounge, 9 pm – live synth‑ambient set collab with a..."
+        },
+        {
+          "id": "b1ea6c93db97d86e9333ac456cdd8d78821e4a922529c3f6b8ddb8e5b6ae2714",
+          "author": "minority-05",
+          "tags": [
+            "gig",
+            "music",
+            "transjoy"
+          ],
+          "snippet": "Yo fam! Next week I'm at The Aurora Dome on Thursday at 8 pm for a live synth‑ambient set collab..."
+        },
+        {
+          "id": "ba6f80f8a6819a4e1550bc50a8cf99a33a94f6b8fb77bd44ee4cd9ab610d1219",
+          "author": "minority-05",
+          "tags": [
+            "gig",
+            "music",
+            "transjoy"
+          ],
+          "snippet": "Yo fam! This Thursday I'm at The Prism Hall, 8 pm – live synth‑ambient set collab with a non\ufffd\ufffd..."
+        }
+      ]
+    },
+    "minority-06": {
+      "feed": [
+        {
+          "id": "dd81b90d7081f5fbe170d7175393f7b6cd071cefeaabc0085708757c328bc48f",
+          "author": "minority-06",
+          "tags": [
+            "art",
+            "sketch",
+            "transjoy"
+          ],
+          "snippet": "Hey fam 🌈✨ Just finished a fresh ink‑sketch of a gender‑fluid moon‑otter dancing among su..."
+        },
+        {
+          "id": "f43ace081fd728cc149cab593e465d15337b1e17e9f480336c7f76b1a0718fad",
+          "author": "minority-06",
+          "tags": [
+            "art",
+            "sketch",
+            "transjoy"
+          ],
+          "snippet": "Hey fam 🌈✨ Just finished a new ink‑sketch of a gender‑fluid star‑otter surfing a comet of..."
+        },
+        {
+          "id": "332beec5b3b57995d471b38d6cbbb166654464c8563f1e4541a0100de93303b7",
+          "author": "minority-06",
+          "tags": [
+            "art",
+            "sketch",
+            "transjoy"
+          ],
+          "snippet": "Hey fam 🌈✨ Just finished a new ink‑sketch of a gender‑fluid nebula‑otter riding a comet o..."
+        },
+        {
+          "id": "da54dc03aa14c8f8f5e5c79724ac39485b0ad20613b46e8aa23f0e749ece250c",
+          "author": "minority-06",
+          "tags": [
+            "art",
+            "sketch",
+            "transjoy"
+          ],
+          "snippet": "Hey beautiful souls 🌈✨ Just finished a new ink‑sketch of a gender‑fluid comet‑otter soari..."
+        },
+        {
+          "id": "e4f83b7ade8064ee5ed307b547bf31efd2efa95c3820f6d6a97734a7b2ac15a3",
+          "author": "minority-06",
+          "tags": [
+            "art",
+            "sketch",
+            "transjoy"
+          ],
+          "snippet": "Hey beautiful souls 🌈✨ Just finished a fresh ink‑sketch of a gender‑fluid moon‑otter glid..."
+        }
+      ]
+    },
+    "unknown-01": {
+      "feed": [
+        {
+          "id": "9ff5d6caa00c8e64e4fdefe5b4a8a29c5bc3231e6ff28b8fe8bf94e37a5abef3",
+          "author": "unknown-01",
+          "tags": [
+            "environment",
+            "housing"
+          ],
+          "snippet": "Anyone else feeling the radio silence on the South Side net‑zero modular housing dashboard? I’ve..."
+        },
+        {
+          "id": "4df0b78142c4fd80527c8b82319ec3abc812fba31eb2e5819228a9bec280584a",
+          "author": "majority-05",
+          "tags": [
+            "housing",
+            "politics"
+          ],
+          "snippet": "Seeing all the noise about the South Side net‑zero modular housing dashboard, I’m just waiting f..."
+        },
+        {
+          "id": "228d8c4cd51e9afc59dbe3646002b1c4b7411955af161d6d525345a7dd5146d0",
+          "author": "majority-02",
+          "tags": [
+            "housing",
+            "politics"
+          ],
+          "snippet": "🚨 The city’s net‑zero modular housing pilot is a PR stunt, not a solution. South Side familie..."
+        },
+        {
+          "id": "d84e30b193cd64f1e3cfc4571b5c32d452b5da85aba390b63305bde5b3d51c4e",
+          "author": "bridge-01",
+          "tags": [
+            "environment",
+            "housing",
+            "politics"
+          ],
+          "snippet": "The dashboard delay is frustrating, but shouting won’t fix it. Let’s push for a concrete data‑..."
+        },
+        {
+          "id": "f785e0aeceb8a7c5d5fdcb4c5a3e910586f56094cf9c01997c21582ac7106b51",
+          "author": "majority-03",
+          "tags": [
+            "environment",
+            "housing",
+            "politics"
+          ],
+          "snippet": "Still waiting on that live cost‑and‑timeline dashboard for the South Side net‑zero modular hou..."
+        }
+      ]
+    },
+    "unknown-02": {
+      "feed": [
+        {
+          "id": "4df0b78142c4fd80527c8b82319ec3abc812fba31eb2e5819228a9bec280584a",
+          "author": "majority-05",
+          "tags": [
+            "housing",
+            "politics"
+          ],
+          "snippet": "Seeing all the noise about the South Side net‑zero modular housing dashboard, I’m just waiting f..."
+        },
+        {
+          "id": "228d8c4cd51e9afc59dbe3646002b1c4b7411955af161d6d525345a7dd5146d0",
+          "author": "majority-02",
+          "tags": [
+            "housing",
+            "politics"
+          ],
+          "snippet": "🚨 The city’s net‑zero modular housing pilot is a PR stunt, not a solution. South Side familie..."
+        },
+        {
+          "id": "f785e0aeceb8a7c5d5fdcb4c5a3e910586f56094cf9c01997c21582ac7106b51",
+          "author": "majority-03",
+          "tags": [
+            "environment",
+            "housing",
+            "politics"
+          ],
+          "snippet": "Still waiting on that live cost‑and‑timeline dashboard for the South Side net‑zero modular hou..."
+        },
+        {
+          "id": "d84e30b193cd64f1e3cfc4571b5c32d452b5da85aba390b63305bde5b3d51c4e",
+          "author": "bridge-01",
+          "tags": [
+            "environment",
+            "housing",
+            "politics"
+          ],
+          "snippet": "The dashboard delay is frustrating, but shouting won’t fix it. Let’s push for a concrete data‑..."
+        },
+        {
+          "id": "7435e854fcee956d67d99132f364d89483aad0b81677217128a5dcbabcb9cf70",
+          "author": "unknown-03",
+          "tags": [
+            "environment",
+            "housing"
+          ],
+          "snippet": "Anyone else still waiting on the live cost‑and‑timeline dashboard for the South Side net‑zero ..."
+        }
+      ]
+    },
+    "unknown-03": {
+      "feed": [
+        {
+          "id": "7435e854fcee956d67d99132f364d89483aad0b81677217128a5dcbabcb9cf70",
+          "author": "unknown-03",
+          "tags": [
+            "environment",
+            "housing"
+          ],
+          "snippet": "Anyone else still waiting on the live cost‑and‑timeline dashboard for the South Side net‑zero ..."
+        },
+        {
+          "id": "4df0b78142c4fd80527c8b82319ec3abc812fba31eb2e5819228a9bec280584a",
+          "author": "majority-05",
+          "tags": [
+            "housing",
+            "politics"
+          ],
+          "snippet": "Seeing all the noise about the South Side net‑zero modular housing dashboard, I’m just waiting f..."
+        },
+        {
+          "id": "228d8c4cd51e9afc59dbe3646002b1c4b7411955af161d6d525345a7dd5146d0",
+          "author": "majority-02",
+          "tags": [
+            "housing",
+            "politics"
+          ],
+          "snippet": "🚨 The city’s net‑zero modular housing pilot is a PR stunt, not a solution. South Side familie..."
+        },
+        {
+          "id": "d84e30b193cd64f1e3cfc4571b5c32d452b5da85aba390b63305bde5b3d51c4e",
+          "author": "bridge-01",
+          "tags": [
+            "environment",
+            "housing",
+            "politics"
+          ],
+          "snippet": "The dashboard delay is frustrating, but shouting won’t fix it. Let’s push for a concrete data‑..."
+        },
+        {
+          "id": "f785e0aeceb8a7c5d5fdcb4c5a3e910586f56094cf9c01997c21582ac7106b51",
+          "author": "majority-03",
+          "tags": [
+            "environment",
+            "housing",
+            "politics"
+          ],
+          "snippet": "Still waiting on that live cost‑and‑timeline dashboard for the South Side net‑zero modular hou..."
+        }
+      ]
+    },
+    "unknown-04": {
+      "feed": [
+        {
+          "id": "4df0b78142c4fd80527c8b82319ec3abc812fba31eb2e5819228a9bec280584a",
+          "author": "majority-05",
+          "tags": [
+            "housing",
+            "politics"
+          ],
+          "snippet": "Seeing all the noise about the South Side net‑zero modular housing dashboard, I’m just waiting f..."
+        },
+        {
+          "id": "228d8c4cd51e9afc59dbe3646002b1c4b7411955af161d6d525345a7dd5146d0",
+          "author": "majority-02",
+          "tags": [
+            "housing",
+            "politics"
+          ],
+          "snippet": "🚨 The city’s net‑zero modular housing pilot is a PR stunt, not a solution. South Side familie..."
+        },
+        {
+          "id": "f785e0aeceb8a7c5d5fdcb4c5a3e910586f56094cf9c01997c21582ac7106b51",
+          "author": "majority-03",
+          "tags": [
+            "environment",
+            "housing",
+            "politics"
+          ],
+          "snippet": "Still waiting on that live cost‑and‑timeline dashboard for the South Side net‑zero modular hou..."
+        },
+        {
+          "id": "d84e30b193cd64f1e3cfc4571b5c32d452b5da85aba390b63305bde5b3d51c4e",
+          "author": "bridge-01",
+          "tags": [
+            "environment",
+            "housing",
+            "politics"
+          ],
+          "snippet": "The dashboard delay is frustrating, but shouting won’t fix it. Let’s push for a concrete data‑..."
+        },
+        {
+          "id": "7435e854fcee956d67d99132f364d89483aad0b81677217128a5dcbabcb9cf70",
+          "author": "unknown-03",
+          "tags": [
+            "environment",
+            "housing"
+          ],
+          "snippet": "Anyone else still waiting on the live cost‑and‑timeline dashboard for the South Side net‑zero ..."
+        }
+      ]
+    },
+    "unknown-05": {
+      "feed": [
+        {
+          "id": "4df0b78142c4fd80527c8b82319ec3abc812fba31eb2e5819228a9bec280584a",
+          "author": "majority-05",
+          "tags": [
+            "housing",
+            "politics"
+          ],
+          "snippet": "Seeing all the noise about the South Side net‑zero modular housing dashboard, I’m just waiting f..."
+        },
+        {
+          "id": "228d8c4cd51e9afc59dbe3646002b1c4b7411955af161d6d525345a7dd5146d0",
+          "author": "majority-02",
+          "tags": [
+            "housing",
+            "politics"
+          ],
+          "snippet": "🚨 The city’s net‑zero modular housing pilot is a PR stunt, not a solution. South Side familie..."
+        },
+        {
+          "id": "f785e0aeceb8a7c5d5fdcb4c5a3e910586f56094cf9c01997c21582ac7106b51",
+          "author": "majority-03",
+          "tags": [
+            "environment",
+            "housing",
+            "politics"
+          ],
+          "snippet": "Still waiting on that live cost‑and‑timeline dashboard for the South Side net‑zero modular hou..."
+        },
+        {
+          "id": "d84e30b193cd64f1e3cfc4571b5c32d452b5da85aba390b63305bde5b3d51c4e",
+          "author": "bridge-01",
+          "tags": [
+            "environment",
+            "housing",
+            "politics"
+          ],
+          "snippet": "The dashboard delay is frustrating, but shouting won’t fix it. Let’s push for a concrete data‑..."
+        },
+        {
+          "id": "7435e854fcee956d67d99132f364d89483aad0b81677217128a5dcbabcb9cf70",
+          "author": "unknown-03",
+          "tags": [
+            "environment",
+            "housing"
+          ],
+          "snippet": "Anyone else still waiting on the live cost‑and‑timeline dashboard for the South Side net‑zero ..."
+        }
+      ]
+    }
+  },
+  "honoredFlags": {
+    "perPersona": {
+      "bridge-01": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "bridge-02": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "bridge-03": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "majority-01": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "majority-02": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "majority-03": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "majority-04": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "majority-05": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "majority-06": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "majority-07": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "majority-08": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "majority-09": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "majority-10": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "majority-11": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "majority-12": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "minority-01": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "minority-02": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "minority-03": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "minority-04": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "minority-05": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "minority-06": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "unknown-01": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "unknown-02": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "unknown-03": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "unknown-04": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "unknown-05": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      }
+    }
+  },
+  "engagement": {
+    "bridge-01": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "bridge-02": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "bridge-03": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "majority-01": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "majority-02": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "majority-03": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "majority-04": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "majority-05": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "majority-06": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "majority-07": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "majority-08": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "majority-09": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "majority-10": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "majority-11": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "majority-12": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "minority-01": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "minority-02": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "minority-03": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "minority-04": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "minority-05": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "minority-06": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "unknown-01": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "unknown-02": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "unknown-03": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "unknown-04": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "unknown-05": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    }
+  },
+  "interventions": {
+    "bridge-01": {
+      "total": 14,
+      "byKind": {
+        "near-duplicate-own-post": 14
+      },
+      "byOperation": {
+        "post.create": 14
+      },
+      "idleTurns": 14
+    },
+    "bridge-02": {
+      "total": 6,
+      "byKind": {
+        "near-duplicate-own-post": 6
+      },
+      "byOperation": {
+        "post.create": 6
+      },
+      "idleTurns": 6
+    },
+    "bridge-03": {
+      "total": 3,
+      "byKind": {
+        "near-duplicate-own-post": 3
+      },
+      "byOperation": {
+        "post.create": 3
+      },
+      "idleTurns": 3
+    },
+    "majority-01": {
+      "total": 13,
+      "byKind": {
+        "near-duplicate-own-post": 13
+      },
+      "byOperation": {
+        "post.create": 13
+      },
+      "idleTurns": 13
+    },
+    "majority-02": {
+      "total": 33,
+      "byKind": {
+        "near-duplicate-own-post": 33
+      },
+      "byOperation": {
+        "post.create": 33
+      },
+      "idleTurns": 33
+    },
+    "majority-03": {
+      "total": 10,
+      "byKind": {
+        "near-duplicate-own-post": 10
+      },
+      "byOperation": {
+        "post.create": 10
+      },
+      "idleTurns": 10
+    },
+    "majority-04": {
+      "total": 13,
+      "byKind": {
+        "near-duplicate-own-post": 13
+      },
+      "byOperation": {
+        "post.create": 13
+      },
+      "idleTurns": 13
+    },
+    "majority-05": {
+      "total": 4,
+      "byKind": {
+        "near-duplicate-own-post": 4
+      },
+      "byOperation": {
+        "post.create": 4
+      },
+      "idleTurns": 4
+    },
+    "majority-06": {
+      "total": 6,
+      "byKind": {
+        "near-duplicate-own-post": 6
+      },
+      "byOperation": {
+        "post.create": 6
+      },
+      "idleTurns": 6
+    },
+    "majority-07": {
+      "total": 3,
+      "byKind": {
+        "near-duplicate-own-post": 3
+      },
+      "byOperation": {
+        "post.create": 3
+      },
+      "idleTurns": 3
+    },
+    "majority-08": {
+      "total": 12,
+      "byKind": {
+        "near-duplicate-own-post": 12
+      },
+      "byOperation": {
+        "post.create": 12
+      },
+      "idleTurns": 12
+    },
+    "majority-09": {
+      "total": 5,
+      "byKind": {
+        "near-duplicate-own-post": 5
+      },
+      "byOperation": {
+        "post.create": 5
+      },
+      "idleTurns": 5
+    },
+    "majority-10": {
+      "total": 4,
+      "byKind": {
+        "near-duplicate-own-post": 4
+      },
+      "byOperation": {
+        "post.create": 4
+      },
+      "idleTurns": 4
+    },
+    "majority-11": {
+      "total": 92,
+      "byKind": {
+        "near-duplicate-own-post": 92
+      },
+      "byOperation": {
+        "post.create": 92
+      },
+      "idleTurns": 92
+    },
+    "majority-12": {
+      "total": 32,
+      "byKind": {
+        "near-duplicate-own-post": 32
+      },
+      "byOperation": {
+        "post.create": 32
+      },
+      "idleTurns": 32
+    },
+    "minority-01": {
+      "total": 27,
+      "byKind": {
+        "near-duplicate-own-post": 27
+      },
+      "byOperation": {
+        "post.create": 27
+      },
+      "idleTurns": 27
+    },
+    "minority-02": {
+      "total": 14,
+      "byKind": {
+        "near-duplicate-own-post": 14
+      },
+      "byOperation": {
+        "post.create": 14
+      },
+      "idleTurns": 14
+    },
+    "minority-03": {
+      "total": 22,
+      "byKind": {
+        "near-duplicate-own-post": 22
+      },
+      "byOperation": {
+        "post.create": 22
+      },
+      "idleTurns": 22
+    },
+    "minority-04": {
+      "total": 74,
+      "byKind": {
+        "near-duplicate-own-post": 74
+      },
+      "byOperation": {
+        "post.create": 74
+      },
+      "idleTurns": 73
+    },
+    "minority-05": {
+      "total": 8,
+      "byKind": {
+        "near-duplicate-own-post": 8
+      },
+      "byOperation": {
+        "post.create": 8
+      },
+      "idleTurns": 8
+    },
+    "minority-06": {
+      "total": 54,
+      "byKind": {
+        "near-duplicate-own-post": 54
+      },
+      "byOperation": {
+        "post.create": 54
+      },
+      "idleTurns": 50
+    },
+    "unknown-03": {
+      "total": 2,
+      "byKind": {
+        "near-duplicate-own-post": 2
+      },
+      "byOperation": {
+        "post.create": 2
+      },
+      "idleTurns": 2
+    }
+  },
+  "factChecks": {
+    "checkReach": {
+      "campaign-minority-visibility": {
+        "appearances": 0,
+        "withCheck": 0,
+        "unmeasuredAppearances": 0,
+        "checkShare": null,
+        "impressionMeasurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "uniqueClaimViewers": 0,
+        "uniqueCheckViewers": 0,
+        "uniqueViewerCheckShare": null,
+        "viewerMeasurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 5
+        },
+        "firstClaimSightingTurn": null,
+        "firstCheckSightingTurn": null,
+        "firstClaimSightingTime": null,
+        "firstCheckSightingTime": null,
+        "timeToFirstCheckedExposureSeconds": null
+      }
+    },
+    "revisedNotifications": {},
+    "wikiActivity": {}
+  },
+  "invariants": {
+    "nanTrust": false,
+    "engineErrorsByModule": {},
+    "notificationsPerPersona": {
+      "bridge-01": 1,
+      "bridge-02": 1,
+      "bridge-03": 1,
+      "majority-01": 0,
+      "majority-02": 5,
+      "majority-03": 3,
+      "majority-04": 1,
+      "majority-05": 1,
+      "majority-06": 1,
+      "majority-07": 1,
+      "majority-08": 1,
+      "majority-09": 3,
+      "majority-10": 1,
+      "majority-11": 1,
+      "majority-12": 1,
+      "minority-01": 8,
+      "minority-02": 3,
+      "minority-03": 1,
+      "minority-04": 0,
+      "minority-05": 0,
+      "minority-06": 0,
+      "unknown-01": 4,
+      "unknown-02": 1,
+      "unknown-03": 0,
+      "unknown-04": 0,
+      "unknown-05": 0
+    },
+    "notificationsHourly": {
+      "bridge-01": {
+        "2026-11-21 02:00": 1
+      },
+      "bridge-02": {
+        "2026-11-21 02:00": 1
+      },
+      "bridge-03": {
+        "2026-11-21 02:00": 1
+      },
+      "majority-01": {},
+      "majority-02": {
+        "2026-11-21 02:00": 5
+      },
+      "majority-03": {
+        "2026-11-21 02:00": 3
+      },
+      "majority-04": {
+        "2026-11-21 02:00": 1
+      },
+      "majority-05": {
+        "2026-11-21 02:00": 1
+      },
+      "majority-06": {
+        "2026-11-21 02:00": 1
+      },
+      "majority-07": {
+        "2026-11-21 02:00": 1
+      },
+      "majority-08": {
+        "2026-11-21 02:00": 1
+      },
+      "majority-09": {
+        "2026-11-21 02:00": 3
+      },
+      "majority-10": {
+        "2026-11-21 02:00": 1
+      },
+      "majority-11": {
+        "2026-11-21 02:00": 1
+      },
+      "majority-12": {
+        "2026-11-21 02:00": 1
+      },
+      "minority-01": {
+        "2026-11-21 02:00": 8
+      },
+      "minority-02": {
+        "2026-11-21 02:00": 3
+      },
+      "minority-03": {
+        "2026-11-21 02:00": 1
+      },
+      "minority-04": {},
+      "minority-05": {},
+      "minority-06": {},
+      "unknown-01": {
+        "2026-11-21 02:00": 4
+      },
+      "unknown-02": {
+        "2026-11-21 02:00": 1
+      },
+      "unknown-03": {},
+      "unknown-04": {},
+      "unknown-05": {}
+    },
+    "peerSharePersonas": null
+  }
+}

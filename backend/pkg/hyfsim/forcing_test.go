@@ -1206,3 +1206,59 @@ func TestDriver_RetryWithError(t *testing.T) {
 		t.Fatal("the retry dispatch must carry the retry-with-error marker")
 	}
 }
+
+// TestBeatActionSeedsFlag: the seeded moderation cascade — a beat
+// action files a flag as its named persona, @by: resolves against the
+// seed posts, and the log carries the beat marker with the resolved
+// request (the audit trail shows the seed, not a model decision).
+func TestBeatActionSeedsFlag(t *testing.T) {
+	cfg := &Config{
+		MaxTurns:     2,
+		TurnInterval: time.Millisecond,
+		Personas: []PersonaConfig{
+			{Name: "tran", Card: "seeder persona"},
+			{Name: "benton", Card: "flagger persona"},
+		},
+		Beats: []Beat{
+			{ID: "seed", Post: &BeatPost{Author: "tran", Body: "a community post to be flagged", Tags: []string{"general"}}},
+			{ID: "cascade", At: time.Millisecond, As: "benton", Action: &ScriptedAction{
+				Module: "moderation", Op: "flag",
+				Request: RawJSON(json.RawMessage(`{"postId":"@by:tran","namespace":"ugc","value":"off-topic","reason":"test seed"}`)),
+			}},
+		},
+	}
+	world, driver, log, err := PrepareRun(RunConfig{Config: cfg, RunDir: t.TempDir()})
+	if err != nil {
+		t.Fatalf("PrepareRun: %v", err)
+	}
+	defer ShutdownRun(world, log)
+	dir := world.RunDir()
+	driver.Run(context.Background())
+
+	raw, err := os.ReadFile(filepath.Join(dir, "events.jsonl"))
+	if err != nil {
+		t.Fatalf("read events: %v", err)
+	}
+	flagged := 0
+	for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+		var e struct {
+			Kind    string          `json:"kind"`
+			Module  string          `json:"module"`
+			Op      string          `json:"op"`
+			Err     string          `json:"err"`
+			Request json.RawMessage `json:"request"`
+		}
+		if json.Unmarshal([]byte(line), &e) != nil {
+			continue
+		}
+		if e.Kind == "beat" && e.Module == "moderation" && e.Op == "flag" && e.Err == "" {
+			flagged++
+			if !strings.Contains(string(e.Request), "ugc") {
+				t.Fatalf("beat flag request unresolved: %s", e.Request)
+			}
+		}
+	}
+	if flagged != 1 {
+		t.Fatalf("seeded flags = %d, want 1", flagged)
+	}
+}

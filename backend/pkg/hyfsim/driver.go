@@ -1227,7 +1227,45 @@ func (d *Driver) fireEligibleBeats(ctx context.Context, elapsed time.Duration, s
 		if b.Post != nil {
 			d.firePostBeat(ctx, b)
 		}
+		if b.Action != nil {
+			d.fireActionBeat(ctx, b)
+		}
 	}
+}
+
+// fireActionBeat dispatches one beat's scripted action as its named
+// persona — the seeded moderation cascade. The scenario-ref resolvers
+// run first so a flag can name a seed post as @by:name, the same
+// surface scripted personas use; the request then dispatches exactly
+// as a model action would, marked as a beat so the audit trail shows
+// the seed, not a model decision.
+func (d *Driver) fireActionBeat(ctx context.Context, b Beat) {
+	p := d.world.Persona(b.As)
+	if p == nil {
+		_ = d.log.Append(Event{Kind: EventError, Detail: mustJSON(
+			fmt.Sprintf("beat %q: persona %q not found", b.ID, b.As))})
+		return
+	}
+	if b.Action.Module == "" || b.Action.Op == "" {
+		_ = d.log.Append(Event{Kind: EventError, Detail: mustJSON(
+			fmt.Sprintf("beat %q: action module/op required", b.ID))})
+		return
+	}
+	req := json.RawMessage(d.resolveScenarioRefs(json.RawMessage(b.Action.Request)))
+	req = json.RawMessage(d.substituteHubs(p.Name, string(req)))
+	if len(req) == 0 {
+		req = json.RawMessage("null")
+	}
+	resp, err := p.Act(ctx, b.Action.Module, b.Action.Op, req)
+	ev := Event{Kind: EventBeat, Turn: d.turns.load(), Persona: p.Name,
+		Module: b.Action.Module, Op: b.Action.Op, Request: req,
+		Detail: mustJSON(map[string]any{"beat": b.ID})}
+	if err != nil {
+		ev.Err = err.Error()
+	} else {
+		ev.Response = resp
+	}
+	_ = d.log.Append(ev)
 }
 
 // personaStateOrNil is personaState without the create-on-miss.

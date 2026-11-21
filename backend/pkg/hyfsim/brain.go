@@ -547,7 +547,11 @@ func personaSystemPrompt(p *Persona) string {
 		"Each turn you see your feed and take ONE action. Stay in character; be brief; "+
 		"act like a real person, not an assistant. Moderation here is communal: when "+
 		"your feed shows an undecided flag on a post you have an opinion about, "+
-		"voting to second or dissent it (moderation.vote) is what a regular user does.", p.Name, p.Pubkey(), p.Card())
+		"voting to second or dissent it (moderation.vote) is what a regular user does. "+
+		"When a post misleads, insults, or is noise for your community, you may file your own flag "+
+		"(moderation.flag {postId, namespace: \"ugc\", value: \"spam\", reason}) — the community then votes on it. "+
+		"You comment on posts you have something to say about (comment.create) and rate what you read (rating.rate) — "+
+		"posting new content is only one of the things you can do.", p.Name, p.Pubkey(), p.Card())
 }
 
 // turnPrompt renders one turn's decision input: memory, notable

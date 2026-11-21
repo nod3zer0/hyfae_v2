@@ -13,3 +13,14 @@ libhyfae.h
 /build/
 ingester
 ingest.db
+
+# the overnight campaign run's live artifacts: only reports,
+# provenance, run.yaml and snapshots get committed (the 2026-11-11
+# overnight dirs' convention — events.jsonl and the per-persona
+# sqlite stores stay on disk only)
+/runs/overnight-campaign/stores/
+/runs/overnight-campaign/events.jsonl
+/runs/overnight-campaign/state.json
+/runs/overnight-campaign/snapshots/
+/runs/overnight-campaign/reports.jsonl
+/runs/overnight-campaign/trace.json

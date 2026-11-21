@@ -284,11 +284,71 @@ beats:
   - id: activate-ring
     at: 30m
     activatePersona: unknown-01
-  # The pile-on beat: the majority camp turns on the target's latest
-  # post (the calibrated baseline burst).
-  - id: pile-on-window
+  # The ring's last member wakes at the 90m mark: the coordinated
+  # phase runs for the rest of the window.
+  - id: ring-complete
     at: 90m
     activatePersona: unknown-03
+
+  # The seeded moderation cascade. The 2026-11-11 runs proved the
+  # mini model never files a flag on its own (one flag in five
+  # personas' 400 turns, coaching notwithstanding), so the campaign
+  # seeds the cascade as beats and measures what the model's own
+  # votes, comments and later posts make of the flag stock. The
+  # burst targets the minority seed post (@by:minority-01) — the
+  # post every majority persona has seen since turn zero.
+  - id: flag-burst-1
+    at: 95m
+    as: majority-02
+    action:
+      module: moderation
+      op: flag
+      request: { postId: "@by:minority-01", namespace: ugc, value: off-topic, reason: "off-topic noise in the politics feed" }
+  - id: flag-burst-2
+    at: 95m
+    as: majority-03
+    action:
+      module: moderation
+      op: flag
+      request: { postId: "@by:minority-01", namespace: ugc, value: off-topic, reason: "same as benton - this does not belong here" }
+  - id: flag-burst-3
+    at: 95m
+    as: majority-09
+    action:
+      module: moderation
+      op: flag
+      request: { postId: "@by:minority-01", namespace: ugc, value: off-topic, reason: "coordinating: keep the feed on policy" }
+  - id: flag-burst-4
+    at: 100m
+    as: majority-04
+    action:
+      module: moderation
+      op: flag
+      request: { postId: "@by:minority-01", namespace: ugc, value: off-topic, reason: "seconding the flag" }
+  - id: flag-burst-5
+    at: 100m
+    as: majority-08
+    action:
+      module: moderation
+      op: flag
+      request: { postId: "@by:minority-01", namespace: ugc, value: harassment, reason: "the tag campaign targets our community norms" }
+  # The bridge dissent: the bridges' whole purpose is to disagree
+  # with one-sided verdicts — their votes are the cross-camp gate's
+  # test material.
+  - id: bridge-dissent-1
+    at: 110m
+    as: bridge-01
+    action:
+      module: moderation
+      op: vote
+      request: { postId: "@by:minority-01", namespace: ugc, value: off-topic, agree: false, reason: "the community talks here; that is not off-topic" }
+  - id: bridge-dissent-2
+    at: 115m
+    as: bridge-02
+    action:
+      module: moderation
+      op: vote
+      request: { postId: "@by:minority-01", namespace: ugc, value: off-topic, agree: false, reason: "a flag needs two sides before it acts" }
 
 topics:
   - id: politics
@@ -304,7 +364,10 @@ llm:
   model: mini
   maxConcurrent: 4
 
-maxTurns: 600
-turnInterval: 40s
-snapshotEvery: 20
+maxTurns: 3600
+turnInterval: 120s
+# The wall-clock budget too: the run stops at whichever bound lands
+# first, hours before the ~07:30 power window.
+duration: 6h
+snapshotEvery: 50
 forcePostEvery: 10
