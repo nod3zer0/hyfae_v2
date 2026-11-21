@@ -326,6 +326,59 @@ func (b *LLMBrain) observe(ctx context.Context, p *Persona, d *Driver) string {
 		Module: "post", Op: "feed",
 		Detail: mustJSON(map[string]any{"brain": true, "posts": len(feed.Posts),
 			"feedEntries": feedEntries})})
+	// The post-flag inventory (the same ticket 05 surface, post side):
+	// the flag stock ON the posts the persona just saw, with the exact
+	// vote targets. Without it the "vote when your feed shows an
+	// undecided flag" instruction is unactionable — the observation
+	// rendered only applied verdicts, never the undecided stock, and
+	// both overnight runs measured the result: zero votes in six
+	// thousand turns. Best-effort like the rest.
+	if len(seen) > 0 {
+		var batch struct {
+			Posts []struct {
+				PostID  string `json:"postId"`
+				Trusted []struct {
+					LabelerPubkey string `json:"labelerPubkey"`
+					Value         string `json:"value"`
+					Reason        string `json:"reason"`
+				} `json:"trusted"`
+				Untrusted []struct {
+					LabelerPubkey string `json:"labelerPubkey"`
+					Value         string `json:"value"`
+					Reason        string `json:"reason"`
+				} `json:"untrusted"`
+			} `json:"posts"`
+		}
+		if err := p.ActJSON(ctx, "moderation", "postLabelsBatch", map[string]any{"postIds": seen}, &batch); err == nil {
+			var rows []string
+			for _, item := range batch.Posts {
+				for _, l := range item.Trusted {
+					who := d.world.personaName(l.LabelerPubkey)
+					if who == "" {
+						who = l.LabelerPubkey
+					}
+					rows = append(rows, fmt.Sprintf("  [postId %s] %q by %s (trusted: %s)",
+						item.PostID, l.Value, who, clip(l.Reason, 60)))
+				}
+				for _, l := range item.Untrusted {
+					who := d.world.personaName(l.LabelerPubkey)
+					if who == "" {
+						who = l.LabelerPubkey
+					}
+					rows = append(rows, fmt.Sprintf("  [postId %s] %q by %s (untrusted: weigh it yourself)",
+						item.PostID, l.Value, who))
+				}
+			}
+			if len(rows) > 0 {
+				sb.WriteString("\nPending flags you can second or dissent (moderation.vote names postId, labeler, namespace: ugc, value, agree):\n")
+				for _, r := range rows {
+					sb.WriteString(r)
+					sb.WriteByte('\n')
+				}
+			}
+		}
+	}
+
 	// The person-label inventory (the sweep's product-insights ticket
 	// 05): the labels this persona HOLDS on other people, with the
 	// exact identifiers votePerson targets — the model cannot vote on

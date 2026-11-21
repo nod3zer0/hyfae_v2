@@ -1251,7 +1251,20 @@ func (d *Driver) fireActionBeat(ctx context.Context, b Beat) {
 			fmt.Sprintf("beat %q: action module/op required", b.ID))})
 		return
 	}
-	req := json.RawMessage(d.resolveScenarioRefs(json.RawMessage(b.Action.Request)))
+	// The same resolution chain the model dispatch runs (forcing.go):
+	// a beat action is a seeded intent, and a seed that dispatches
+	// bytes the model path would never produce teaches the wrong
+	// contract — the first dissent leg failed exactly this way (the
+	// vote's labeler placeholder never resolved).
+	req := json.RawMessage(b.Action.Request)
+	req = coerceRequest(b.Action.Module, b.Action.Op, req)
+	req = d.resolveVoteLabeler(b.Action.Module, b.Action.Op, req)
+	req = d.resolveScenarioRefs(req)
+	req = d.resolveCheckFields(ctx, p, b.Action.Module, b.Action.Op, req)
+	req = d.resolveForkFields(ctx, p, b.Action.Module, b.Action.Op, req)
+	req = d.resolveAttachFields(ctx, p, b.Action.Module, b.Action.Op, req)
+	req = d.resolveMergeFields(ctx, p, b.Action.Module, b.Action.Op, req)
+	req = resolveEndorseVerdict(b.Action.Module, b.Action.Op, req)
 	req = json.RawMessage(d.substituteHubs(p.Name, string(req)))
 	if len(req) == 0 {
 		req = json.RawMessage("null")

@@ -1221,7 +1221,7 @@ func TestBeatActionSeedsFlag(t *testing.T) {
 		},
 		Beats: []Beat{
 			{ID: "seed", Post: &BeatPost{Author: "tran", Body: "a community post to be flagged", Tags: []string{"general"}}},
-			{ID: "cascade", At: time.Millisecond, As: "benton", Action: &ScriptedAction{
+			{ID: "cascade", As: "benton", Action: &ScriptedAction{
 				Module: "moderation", Op: "flag",
 				Request: RawJSON(json.RawMessage(`{"postId":"@by:tran","namespace":"ugc","value":"off-topic","reason":"test seed"}`)),
 			}},
@@ -1261,4 +1261,55 @@ func TestBeatActionSeedsFlag(t *testing.T) {
 	if flagged != 1 {
 		t.Fatalf("seeded flags = %d, want 1", flagged)
 	}
+}
+
+// TestObserveRendersPendingFlagStock: the sweep's ticket 05 surface,
+// post side — a flag in the persona's stock renders into the
+// observation with the exact vote targets; the vote instruction in the
+// system prompt is actionable only when the stock is visible.
+func mustTestSpace(t *testing.T) *ActionSpace {
+	t.Helper()
+	space, err := BuildActionSpace(moduleRegistered())
+	if err != nil {
+		t.Fatalf("BuildActionSpace: %v", err)
+	}
+	return space
+}
+
+func TestObserveRendersPendingFlagStock(t *testing.T) {
+	cfg := &Config{TurnInterval: time.Millisecond, MaxTurns: 1, Personas: []PersonaConfig{
+		{Name: "tran", Card: "poster persona"},
+		{Name: "benton", Card: "flagger persona"},
+		{Name: "vera", Card: "voter persona"},
+	}}
+	world, driver, log, err := PrepareRun(RunConfig{Config: cfg, RunDir: t.TempDir()})
+	if err != nil {
+		t.Fatalf("PrepareRun: %v", err)
+	}
+	defer ShutdownRun(world, log)
+	ctx := context.Background()
+	tran, benton, vera := world.Persona("tran"), world.Persona("benton"), world.Persona("vera")
+	var created struct {
+		Note struct {
+			ID string `json:"id"`
+		} `json:"note"`
+	}
+	if err := tran.ActJSON(ctx, "post", "create", map[string]any{
+		"content": "a post worth flagging in this test", "tags": []string{"general"},
+	}, &created); err != nil || created.Note.ID == "" {
+		t.Fatalf("seed post: %v", err)
+	}
+	if err := benton.ActJSON(ctx, "moderation", "flag", map[string]any{
+		"postId": created.Note.ID, "namespace": "ugc", "value": "off-topic", "reason": "test flag",
+	}, nil); err != nil {
+		t.Fatalf("seed flag: %v", err)
+	}
+	brain := &LLMBrain{space: mustTestSpace(t)}
+	obs := brain.observe(ctx, vera, driver)
+	if !strings.Contains(obs, created.Note.ID) || !strings.Contains(obs, "off-topic") ||
+		!strings.Contains(obs, "benton") {
+		t.Fatalf("the pending flag stock must render with the vote targets; observation:\n%s", obs)
+	}
+	_ = vera
+	_ = log
 }

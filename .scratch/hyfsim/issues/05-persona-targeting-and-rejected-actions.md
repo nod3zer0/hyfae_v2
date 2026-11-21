@@ -91,3 +91,21 @@ coercion that invents a plausible-looking target.
   reproductions of the overnight trace's classes), the
   attachContext-target tightening, and criterion 5's bounded real-LLM
   rerun — the overnight campaign run is that rerun.
+
+## Progress 2026-11-21 (second pass)
+
+- The beat-action path now runs the FULL model dispatch resolution
+  chain (forcing.go): the first dissent leg failed because the vote's
+  `labeler` placeholder never resolved outside the model path.
+- The observation renders the PENDING FLAG STOCK on the feed's posts
+  (postLabelsBatch -> "Pending flags you can second or dissent"),
+  with the exact postId/labeler/value targets. Before this the
+  observation showed only applied verdicts — the "vote when your feed
+  shows an undecided flag" instruction was unactionable, and both
+  overnight runs measured the result: zero model votes.
+- Campaign lesson: `@by:name` resolves to the persona's LATEST post at
+  fire time. A seeded cascade across time hits different posts; the
+  dissent beats pin the flagged post literally.
+- The seeded cascade's outcomes: 5 majority flags landed clean; 3
+  bridge dissent votes published (flaggerTrust 0.33); the model's own
+  vote response awaits the stock being visible in the observation.

@@ -30,3 +30,8 @@ ingest.db
 /runs/overnight-campaign-seeded/snapshots/
 /runs/overnight-campaign-seeded/reports.jsonl
 /runs/overnight-campaign-seeded/trace.json
+/runs/overnight-campaign-seeded/metrics*.json
+/runs/overnight-campaign-seeded/report*.md
+/runs/overnight-campaign-seeded/provenance.jsonl
+/runs/overnight-campaign-seeded/run.yaml
+/runs/overnight-campaign-seeded/annotation-catalog.json
