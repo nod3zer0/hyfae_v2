@@ -9440,6 +9440,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Someone flagged {name} as \"{value}\". Agree?'**
   String personFlagFeedPrompt(String name, String value);
+
+  /// The thread composer's compass label when the reader is replying to a COMMENT: the compass rates the reply being composed, not the root post - 'Rate this post' read as targeting the thread root and the reader rated the wrong thing.
+  ///
+  /// In en, this message translates to:
+  /// **'Rate the reply you are writing (it publishes with the reply):'**
+  String get threadRateYourReply;
 }
 
 class _AppLocalizationsDelegate

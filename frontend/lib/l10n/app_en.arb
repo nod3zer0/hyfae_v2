@@ -8046,5 +8046,9 @@
         "type": "String"
       }
     }
+  },
+  "threadRateYourReply": "Rate the reply you are writing (it publishes with the reply):",
+  "@threadRateYourReply": {
+    "description": "The thread composer's compass label when the reader is replying to a COMMENT: the compass rates the reply being composed, not the root post - 'Rate this post' read as targeting the thread root and the reader rated the wrong thing."
   }
 }

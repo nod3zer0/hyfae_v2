@@ -320,8 +320,13 @@ void main() {
           : feeds.last.payload;
       expect(
         again['widen'],
-        isTrue,
-        reason: 'an invalidate is a reopen: the widen flag rides again',
+        isNull,
+        reason:
+            'an immediate reopen does not re-consult: the widen throttle '
+            'keeps the responders discovery-emission budget for the want '
+            'that carries the actual catch-up (the offline-window '
+            'comments), instead of spending it on one want per slice '
+            're-entry',
       );
     },
   );

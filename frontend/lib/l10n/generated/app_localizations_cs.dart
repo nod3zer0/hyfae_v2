@@ -6391,4 +6391,8 @@ class AppLocalizationsCs extends AppLocalizations {
   String personFlagFeedPrompt(String name, String value) {
     return 'Někdo označil $name jako \"$value\". Souhlasíš?';
   }
+
+  @override
+  String get threadRateYourReply =>
+      'Ohodnoť odpověď, kterou právě píšeš (publikuje se s odpovědí):';
 }

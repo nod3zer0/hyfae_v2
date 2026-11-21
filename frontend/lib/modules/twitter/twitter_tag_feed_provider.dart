@@ -28,6 +28,11 @@ class TwitterTagFeedController extends Notifier<TwitterFeedState> {
   /// must not overwrite the state the fresh one is about to fill.
   int? _latestRequestId;
 
+  /// The last widen this tag's controller issued (the widen throttle's
+  /// window anchor): one network re-consult per five minutes per tag,
+  /// not one per slice re-entry.
+  DateTime? _lastWidenAt;
+
   /// Debounce for dial-move re-requests: the sliders fire onChanged on
   /// every drag frame, and each post.feed on a cold tag opens WSS REQs
   /// to the relays — one gesture used to open dozens of concurrent
@@ -66,11 +71,27 @@ class TwitterTagFeedController extends Notifier<TwitterFeedState> {
     });
     // The build-time request is a (re)open of the tag: this provider
     // is autoDispose, so re-entering the slice rebuilds it, and the
-    // request carries the widen flag — the backend re-consults the
-    // relays for whatever is newest even when the local feed is
-    // fresh (the user's Facebook-refresh gesture). The dial-move
-    // re-requests go through refresh(), which never widens.
-    unawaited(_requestTagFeed(widen: true));
+    // request asks the relays for whatever is newest — the user's
+    // Facebook-refresh gesture. Throttled to one widen per tag per
+    // five minutes (and skipped while the held feed already has
+    // nothing to widen past a fresh read): every slice re-entry used
+    // to fire a want, and a returning reader opening several slices
+    // burned the responders' discovery-emission budget (10 wants per
+    // hour from an unknown-trust sender) BEFORE the want that carries
+    // the actual catch-up — the offline-window comments the reader
+    // came back for — got declined. The pull-to-refresh keeps its
+    // explicit, one-at-a-time widen.
+    // build() has not set state yet — the held feed reads through the
+    // previous instance's state, which an autoDispose rebuild does not
+    // carry — so the gate is the throttle alone: first build widens
+    // (fresh controller, stale anchor), a re-entry inside the window
+    // does not.
+    final DateTime now = DateTime.now();
+    final bool lastWidenStale =
+        _lastWidenAt == null ||
+        now.difference(_lastWidenAt!) > const Duration(minutes: 5);
+    _lastWidenAt = now;
+    unawaited(_requestTagFeed(widen: lastWidenStale));
     return const TwitterFeedState(posts: <Post>[], loading: true);
   }
 

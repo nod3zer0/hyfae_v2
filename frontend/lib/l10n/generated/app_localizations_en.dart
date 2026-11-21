@@ -6180,4 +6180,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String personFlagFeedPrompt(String name, String value) {
     return 'Someone flagged $name as \"$value\". Agree?';
   }
+
+  @override
+  String get threadRateYourReply =>
+      'Rate the reply you are writing (it publishes with the reply):';
 }

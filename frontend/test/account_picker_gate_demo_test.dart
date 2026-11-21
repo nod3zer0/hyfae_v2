@@ -11,6 +11,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/l10n/generated/app_localizations.dart';
 import 'package:frontend/src/app/account_gate.dart';
@@ -19,7 +20,6 @@ import 'package:frontend/src/core/contracts/account_reasons.dart';
 import 'package:frontend/src/core/ffi/account_store_seam.dart';
 import 'package:frontend/src/core/ffi/hyfae_engine.dart';
 // ignore: depend_on_referenced_packages
-import 'package:riverpod/misc.dart' show Override;
 
 import 'localized_app_harness.dart';
 
