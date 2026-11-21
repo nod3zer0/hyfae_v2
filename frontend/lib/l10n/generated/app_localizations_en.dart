@@ -6184,4 +6184,9 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get threadRateYourReply =>
       'Rate the reply you are writing (it publishes with the reply):';
+
+  @override
+  String feedAliasPrompt(String a, String b) {
+    return 'Someone suggested #$a and #$b name the same community. Agree?';
+  }
 }

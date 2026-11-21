@@ -5,6 +5,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/modules/twitter/twitter_feed_screen.dart';
+import 'package:frontend/shared/providers/aliases_provider.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 
 import 'localized_app_harness.dart';
@@ -51,6 +52,91 @@ Future<void> _pump(WidgetTester tester, List<EngineRequest> requests) async {
 }
 
 void main() {
+  testWidgets('the feed shows a pending alias suggestion anonymously', (
+    WidgetTester tester,
+  ) async {
+    final List<EngineRequest> requests = <EngineRequest>[];
+    await pumpLocalizedApp(
+      tester,
+      const TwitterFeedScreen(),
+      responses: <String, Map<String, Object?>>{
+        'rating.aliasOverview': <String, Object?>{
+          'suggestions': <Object?>[
+            <String, Object?>{
+              'tagA': 'dune',
+              'tagB': 'dune-herbert',
+              'declarationIds': <String>['decl-1', 'decl-2'],
+              'strongestScore': 0.6,
+              'declarerCount': 1,
+              'latestAt': 1700000000,
+            },
+          ],
+        },
+        'rating.acceptAliases': <String, Object?>{},
+      },
+      onSend: requests.add,
+      appTheme: true,
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    // The prompt names the pair, never the declarer.
+    expect(find.textContaining('Someone suggested'), findsOneWidget);
+    expect(find.textContaining('dune-herbert'), findsOneWidget);
+    expect(find.textContaining('ddd'), findsNothing);
+
+    // Agree casts the accept op with the declarations it covers.
+    await tester.tap(find.text('Agree'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    final EngineRequest accept = requests.firstWhere(
+      (EngineRequest r) => r.operation == 'acceptAliases',
+    );
+    expect(accept.module, 'rating');
+    expect(accept.payload.toString(), contains('decl-1'));
+    expect(accept.payload.toString(), contains('decl-2'));
+  });
+
+  testWidgets('disagreeing dismisses the suggestion instead', (
+    WidgetTester tester,
+  ) async {
+    final List<EngineRequest> requests = <EngineRequest>[];
+    await pumpLocalizedApp(
+      tester,
+      const TwitterFeedScreen(),
+      responses: <String, Map<String, Object?>>{
+        'rating.aliasOverview': <String, Object?>{
+          'suggestions': <Object?>[
+            <String, Object?>{
+              'tagA': 'dune',
+              'tagB': 'dune-herbert',
+              'declarationIds': <String>['decl-1'],
+              'strongestScore': 0.6,
+              'declarerCount': 1,
+              'latestAt': 1700000000,
+            },
+          ],
+        },
+        'rating.dismissAliases': <String, Object?>{},
+      },
+      onSend: requests.add,
+      appTheme: true,
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    await tester.tap(find.text('Disagree'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(
+      requests.any((EngineRequest r) => r.operation == 'dismissAliases'),
+      isTrue,
+    );
+  });
+
   testWidgets('the feed shows an unanswered person flag anonymously', (
     WidgetTester tester,
   ) async {

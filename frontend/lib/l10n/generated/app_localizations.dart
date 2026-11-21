@@ -9446,6 +9446,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Rate the reply you are writing (it publishes with the reply):'**
   String get threadRateYourReply;
+
+  /// The feed's anonymous alias prompt card: who suggested is deliberately absent — the reader judges the claim against the tags themselves.
+  ///
+  /// In en, this message translates to:
+  /// **'Someone suggested #{a} and #{b} name the same community. Agree?'**
+  String feedAliasPrompt(String a, String b);
 }
 
 class _AppLocalizationsDelegate

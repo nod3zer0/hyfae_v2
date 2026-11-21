@@ -53,6 +53,11 @@ class NetworkMapScreen extends ConsumerStatefulWidget {
 }
 
 class _NetworkMapScreenState extends ConsumerState<NetworkMapScreen> {
+  /// The rendered canvas' handle: the fit-on-open transform measures the
+  /// GraphView's actual laid-out size instead of assuming the people
+  /// ring's radius — relays sit beyond the ring, and a radius-based fit
+  /// let the right edge run off-screen (the fresh artifact's own
+  /// complaint).
   /// Map / Expertise: two views of the SAME filter-sliced graph
   /// (ticket 09 finding 7) - the switch changes the body, never the
   /// data, so the filter keeps meaning what the reader set it to mean.
@@ -284,6 +289,12 @@ class _NetworkGraphView extends StatefulWidget {
 }
 
 class _NetworkGraphViewState extends State<_NetworkGraphView> {
+  /// The rendered canvas' handle: the fit-on-open transform measures the
+  /// GraphView's actual laid-out size instead of assuming the people
+  /// ring's radius — relays sit beyond the ring, and a radius-based fit
+  /// let the right edge run off-screen (the fresh artifact's own
+  /// complaint).
+  final GlobalKey _graphKey = GlobalKey();
   late final _RadialLayoutAlgorithm _algorithm;
   late final TransformationController _viewController;
 
@@ -436,6 +447,7 @@ class _NetworkGraphViewState extends State<_NetworkGraphView> {
       minScale: 0.2,
       maxScale: 3.0,
       child: GraphView(
+        key: _graphKey,
         graph: view,
         algorithm: _algorithm,
         paint: Paint()
@@ -502,33 +514,36 @@ class _NetworkGraphViewState extends State<_NetworkGraphView> {
       _openingCentered = true;
       return;
     }
+    // The fit measures the RENDERED canvas (feature-gap review of the
+    // fresh artifact): the ring-radius assumption missed two things —
+    // relays sit beyond the people ring, and GraphView's own spacing
+    // widens the canvas further — so the scale clamped at 1.0 and the
+    // right edge ran off-screen with nodes half-out. Contain the actual
+    // laid-out box: scale = min(vw/cw, vh/ch), then map the canvas
+    // centre onto the viewport centre. Unmeasurable canvas falls back
+    // to plain self-centering, the pre-fix behavior.
+    double s = 1.0;
+    Offset canvasCenter = self;
+    final BuildContext? keyContext = _graphKey.currentContext;
+    final RenderObject? graphBox =
+        keyContext?.findRenderObject();
+    if (graphBox is RenderBox && graphBox.hasSize && graphBox.size.width > 0) {
+      final Size canvas = graphBox.size;
+      s = (viewport.width / canvas.width)
+          .clamp(0.2, 1.0)
+          .toDouble();
+      final double byHeight = (viewport.height / canvas.height)
+          .clamp(0.2, 1.0)
+          .toDouble();
+      s = min(s, byHeight);
+      canvasCenter = Offset(canvas.width / 2, canvas.height / 2);
+    }
     _openingCentered = true;
-    // Fit the people ring at open, not just self: centering alone
-    // lands the nearest neighbours a flat personRingRadius (220dp)
-    // from center — past the right edge on a 390dp phone, which is
-    // how the tap-test's Alice first fell out of the viewport. The
-    // scale must also leave room for a node's own reach, and the
-    // margin belongs SUBTRACTED from the viewport, not added to the
-    // ring: 2·(r+m) divides the margin by (r+m), so 96 shrank to 59dp
-    // on the phone and the angle-0 chip still clipped (its green run
-    // measured to the last pixel column on the re-shot harness
-    // frame); (w − 2m)/2r guarantees the full 96dp at any width. The
-    // relay ring stays one pan away either way, the map's honest
-    // answer to showing everything at once.
-    final double s =
-        ((min(viewport.width, viewport.height) - 2 * 96) /
-                (2 * _RadialLayoutAlgorithm.personRingRadius))
-            .clamp(0.2, 1.0)
-            .toDouble();
-    // Built by entries — the fluent translate/scale helpers this used
-    // to chain are deprecated in favour of *ByVector/*ByDouble forms
-    // that read worse than the matrix itself for "scale s, then
-    // translate self onto the viewport center".
     _viewController.value = Matrix4.identity()
       ..setEntry(0, 0, s)
       ..setEntry(1, 1, s)
-      ..setEntry(0, 3, viewport.width / 2 - self.dx * s)
-      ..setEntry(1, 3, viewport.height / 2 - self.dy * s);
+      ..setEntry(0, 3, viewport.width / 2 - canvasCenter.dx * s)
+      ..setEntry(1, 3, viewport.height / 2 - canvasCenter.dy * s);
   }
 
   Color _relayEdgeColor(String kind) {

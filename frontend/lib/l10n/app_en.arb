@@ -8050,5 +8050,17 @@
   "threadRateYourReply": "Rate the reply you are writing (it publishes with the reply):",
   "@threadRateYourReply": {
     "description": "The thread composer's compass label when the reader is replying to a COMMENT: the compass rates the reply being composed, not the root post - 'Rate this post' read as targeting the thread root and the reader rated the wrong thing."
+  },
+  "feedAliasPrompt": "Someone suggested #{a} and #{b} name the same community. Agree?",
+  "@feedAliasPrompt": {
+    "description": "The feed's anonymous alias prompt card: who suggested is deliberately absent — the reader judges the claim against the tags themselves.",
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
   }
 }

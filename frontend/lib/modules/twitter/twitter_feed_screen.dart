@@ -64,6 +64,8 @@ import 'widgets/tag_alias_sheet.dart';
 import 'wiki_teaser_provider.dart';
 import 'widgets/twitter_post_card.dart';
 import 'widgets/block_mute_sheet.dart';
+import '../../../src/core/contracts/backend_endpoints.dart';
+import '../../../shared/engine/engine_helper.dart';
 import '../../../shared/providers/author_profiles_provider.dart';
 import '../../../shared/providers/person_flag_inbox_provider.dart';
 import 'widgets/tag_people_header.dart';
@@ -392,6 +394,16 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
       return;
     }
     if (_slice is _HomeSlice) {
+      final List<String> homeTags = ref
+          .read(tagAggregatesProvider.notifier)
+          .subscribedUnion(ref.read(pinnedTagsProvider));
+      final homeKey = MultiTagFeedKey(homeTags);
+      final homeState = ref.read(twitterHomeFeedProvider(homeKey));
+      if (homeState.pageHasMore) {
+        unawaited(
+          ref.read(twitterHomeFeedProvider(homeKey).notifier).loadMore(),
+        );
+      }
       return;
     }
     if (_slice is _AggregateSlice) {
@@ -768,6 +780,8 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
           // vote and the card leaves.
           if (showingAll)
             SliverToBoxAdapter(child: _PersonFlagPromptCard(ref: ref)),
+          if (showingAll)
+            SliverToBoxAdapter(child: _AliasPromptCard()),
           if (empty)
             SliverFillRemaining(
               hasScrollBody: false,
@@ -2964,6 +2978,121 @@ class _PersonFlagPromptCard extends ConsumerWidget {
       await ref.read(personFlagInboxProvider.notifier).vote(item, agree);
     } catch (e) {
       final AppLocalizations l10n = await AppLocalizations.delegate.load(locale);
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(l10n.personFlagInboxActionFailed('$e')),
+          backgroundColor: HyfaeColors.red,
+        ),
+      );
+    }
+  }
+}
+
+/// The feed's anonymous alias prompt: one pending alias suggestion from
+/// the overview's unfiltered read, rendered WITHOUT its declarer —
+/// "someone suggested" is the whole attribution, the reader judging
+/// the pair against the tags themselves. Agree accepts the
+/// declarations (the same op the alias sheet casts), disagree
+/// dismisses them; either answer removes the card, the next pending
+/// suggestion arrives with the overview's next read.
+class _AliasPromptCard extends ConsumerWidget {
+  const _AliasPromptCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AliasSuggestion? suggestion = ref.watch(aliasPromptProvider).value;
+    if (suggestion == null) {
+      return const SizedBox.shrink();
+    }
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    return Container(
+      margin: const EdgeInsets.symmetric(
+        horizontal: HyfaeTokens.space3,
+        vertical: HyfaeTokens.space1,
+      ),
+      padding: const EdgeInsets.all(HyfaeTokens.space3),
+      decoration: BoxDecoration(
+        color: HyfaeColors.card,
+        borderRadius: BorderRadius.circular(HyfaeTokens.radiusMd),
+        border: Border.all(color: HyfaeColors.border, width: 0.5),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              const Icon(
+                Icons.merge_outlined,
+                size: 16,
+                color: HyfaeColors.accent,
+              ),
+              const SizedBox(width: HyfaeTokens.space2),
+              Expanded(
+                child: Text(
+                  l10n.feedAliasPrompt(suggestion.tagA, suggestion.tagB),
+                  style: const TextStyle(
+                    color: HyfaeColors.text,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: HyfaeTokens.space2),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: <Widget>[
+              TextButton(
+                onPressed: () => _decide(context, ref, suggestion, false),
+                child: Text(
+                  l10n.compassAxisDisagree,
+                  style: const TextStyle(
+                    color: HyfaeTokens.textSecondary,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+              const SizedBox(width: HyfaeTokens.space2),
+              FilledButton.tonal(
+                onPressed: () => _decide(context, ref, suggestion, true),
+                child: Text(
+                  l10n.compassAxisAgree,
+                  style: const TextStyle(
+                    color: HyfaeColors.accent,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _decide(
+    BuildContext context,
+    WidgetRef ref,
+    AliasSuggestion suggestion,
+    bool agree,
+  ) async {
+    // Captured before the await: the failure copy is the frame the tap
+    // happened in.
+    final messenger = ScaffoldMessenger.of(context);
+    final Locale locale = Localizations.localeOf(context);
+    try {
+      await EngineHelper.sendCommand(
+        engine: ref.read(engineProvider),
+        module: BackendEndpoints.ratingModule,
+        operation: agree
+            ? BackendEndpoints.ratingAcceptAliases
+            : BackendEndpoints.ratingDismissAliases,
+        payload: <String, Object?>{'eventIds': suggestion.declarationIds},
+      );
+      ref.invalidate(aliasPromptProvider);
+    } catch (e) {
+      final AppLocalizations l10n =
+          await AppLocalizations.delegate.load(locale);
       messenger.showSnackBar(
         SnackBar(
           content: Text(l10n.personFlagInboxActionFailed('$e')),

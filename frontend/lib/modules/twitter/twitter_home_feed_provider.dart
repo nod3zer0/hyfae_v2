@@ -61,7 +61,26 @@ class TwitterHomeFeedController extends Notifier<TwitterFeedState> {
     unawaited(refresh());
   }
 
+  /// The per-branch load-more cursors (the home union's pagination):
+  /// the authors read and the tags read each own a wire cursor, and a
+  /// load-more asks BOTH branches past their own bounds, merging the
+  /// pages the same way the first page merged. Either branch saying
+  /// "another held page exists" keeps the feed's hasMore alive.
+  Map<String, Object?>? _authorsCursor;
+  Map<String, Object?>? _tagsCursor;
+  Map<String, Object?>? _allCursor;
+  bool _authorsHasMore = false;
+  bool _tagsHasMore = false;
+  bool _allHasMore = false;
+
   Future<void> refresh() async {
+    state = state.copyWith(loading: true);
+    await _requestFeed();
+  }
+
+  Future<void> loadMore() async {
+    if (state.loading) return;
+    if (!_authorsHasMore && !_tagsHasMore && !_allHasMore) return;
     state = state.copyWith(loading: true);
     await _requestFeed();
   }
@@ -90,11 +109,17 @@ class TwitterHomeFeedController extends Notifier<TwitterFeedState> {
           engine: engine,
           module: BackendEndpoints.postModule,
           operation: BackendEndpoints.twitterFeedGet,
-          payload: <String, Object?>{'limit': _pageSize},
+          payload: <String, Object?>{
+            'limit': _pageSize,
+            if (_allCursor != null) 'before': _allCursor!,
+          },
           timeout: const Duration(seconds: 12),
         );
         if (!_stillCurrent(generation)) return;
         posts.addAll(_parsePosts(payload));
+        _allCursor =
+            payload['nextCursor'] as Map<String, Object?>? ?? _allCursor;
+        _allHasMore = payload['hasMore'] as bool? ?? false;
         hidden = HiddenFeedSummary.fromJson(payload['hidden']);
       } else {
         if (authors.isNotEmpty) {
@@ -102,11 +127,18 @@ class TwitterHomeFeedController extends Notifier<TwitterFeedState> {
             engine: engine,
             module: BackendEndpoints.postModule,
             operation: BackendEndpoints.twitterFeedGet,
-            payload: <String, Object?>{'authors': authors, 'limit': _pageSize},
+            payload: <String, Object?>{
+              'authors': authors,
+              'limit': _pageSize,
+              if (_authorsCursor != null) 'before': _authorsCursor!,
+            },
             timeout: const Duration(seconds: 12),
           );
           if (!_stillCurrent(generation)) return;
           posts.addAll(_parsePosts(payload));
+          _authorsCursor =
+              payload['nextCursor'] as Map<String, Object?>? ?? _authorsCursor;
+          _authorsHasMore = payload['hasMore'] as bool? ?? false;
           if (tags.isEmpty) {
             hidden = HiddenFeedSummary.fromJson(payload['hidden']);
           }
@@ -127,11 +159,15 @@ class TwitterHomeFeedController extends Notifier<TwitterFeedState> {
               // open, while the standing tags REQ is the continuous
               // source afterwards.
               if (widen) 'widen': true,
+              if (_tagsCursor != null) 'before': _tagsCursor!,
             },
             timeout: const Duration(seconds: 12),
           );
           if (!_stillCurrent(generation)) return;
           posts.addAll(_parsePosts(payload));
+          _tagsCursor =
+              payload['nextCursor'] as Map<String, Object?>? ?? _tagsCursor;
+          _tagsHasMore = payload['hasMore'] as bool? ?? false;
           if (authors.isEmpty) {
             hidden = HiddenFeedSummary.fromJson(payload['hidden']);
           }
@@ -140,7 +176,12 @@ class TwitterHomeFeedController extends Notifier<TwitterFeedState> {
 
       final List<Post> merged = _mergePosts(posts);
       if (!_stillCurrent(generation)) return;
-      state = state.copyWith(posts: merged, loading: false, hidden: hidden);
+      state = state.copyWith(
+        posts: merged,
+        loading: false,
+        hidden: hidden,
+        pageHasMore: _authorsHasMore || _tagsHasMore || _allHasMore,
+      );
     } catch (error) {
       debugPrint('twitter home feed refresh failed: $error');
       if (_stillCurrent(generation)) {

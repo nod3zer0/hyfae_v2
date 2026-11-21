@@ -328,6 +328,22 @@ final aliasOverviewProvider = FutureProvider.autoDispose
       return AliasOverview.fromJson(payload);
     });
 
+/// The feed's alias prompt source (the engagement ask): every pending
+/// alias suggestion across all tags, the overview's tag filter empty.
+/// First pending wins the card; the agree/disagree pair rides the same
+/// accept/dismiss ops the alias sheet casts.
+final aliasPromptProvider =
+    FutureProvider.autoDispose<AliasSuggestion?>((ref) async {
+      final Map<String, Object?> payload = await EngineHelper.sendQuery(
+        engine: ref.watch(engineProvider),
+        module: BackendEndpoints.ratingModule,
+        operation: BackendEndpoints.ratingAliasOverview,
+        payload: <String, Object?>{'tag': ''},
+      );
+      final AliasOverview overview = AliasOverview.fromJson(payload);
+      return overview.pending.isEmpty ? null : overview.pending.first;
+    });
+
 /// Local pin values are deliberately supplied by Flutter: pin state lives in
 /// SharedPreferences, not the backend's accepted-alias store.
 final aliasPreviewProvider = FutureProvider.autoDispose

@@ -6395,4 +6395,9 @@ class AppLocalizationsCs extends AppLocalizations {
   @override
   String get threadRateYourReply =>
       'Ohodnoť odpověď, kterou právě píšeš (publikuje se s odpovědí):';
+
+  @override
+  String feedAliasPrompt(String a, String b) {
+    return 'Někdo navrhl, že #$a a #$b pojmenovávají stejnou komunitu. Souhlasíš?';
+  }
 }

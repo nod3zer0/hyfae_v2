@@ -2152,5 +2152,6 @@
   "hiddenByVerdictsTitle": "Skryto tvými verdikty",
   "reportNoCapture": "Na této ploše není snímek obrazovky k dispozici",
   "personFlagFeedPrompt": "Někdo označil {name} jako \"{value}\". Souhlasíš?",
-  "threadRateYourReply": "Ohodnoť odpověď, kterou právě píšeš (publikuje se s odpovědí):"
+  "threadRateYourReply": "Ohodnoť odpověď, kterou právě píšeš (publikuje se s odpovědí):",
+  "feedAliasPrompt": "Někdo navrhl, že #{a} a #{b} pojmenovávají stejnou komunitu. Souhlasíš?"
 }
