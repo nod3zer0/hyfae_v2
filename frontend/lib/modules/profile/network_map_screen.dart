@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:graphview/GraphView.dart';
 
 import '../../l10n/generated/app_localizations.dart';
@@ -53,11 +54,6 @@ class NetworkMapScreen extends ConsumerStatefulWidget {
 }
 
 class _NetworkMapScreenState extends ConsumerState<NetworkMapScreen> {
-  /// The rendered canvas' handle: the fit-on-open transform measures the
-  /// GraphView's actual laid-out size instead of assuming the people
-  /// ring's radius — relays sit beyond the ring, and a radius-based fit
-  /// let the right edge run off-screen (the fresh artifact's own
-  /// complaint).
   /// Map / Expertise: two views of the SAME filter-sliced graph
   /// (ticket 09 finding 7) - the switch changes the body, never the
   /// data, so the filter keeps meaning what the reader set it to mean.
@@ -208,6 +204,52 @@ class _NetworkMapScreenState extends ConsumerState<NetworkMapScreen> {
       );
     }
 
+    // The first-open hint (the engagement pass): the encodings nothing
+    // on the canvas names, one sentence, dismissed with Got it and
+    // never shown again — the legend sheet stays the deep reference.
+    final bool hintSeen = ref.watch(networkMapHintSeenProvider);
+    final Widget scaffoldBody = !hintSeen && !_showMatrix
+        ? Column(
+            children: <Widget>[
+              Material(
+                color: HyfaeColors.card,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: HyfaeTokens.space3,
+                    vertical: HyfaeTokens.space2,
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Text(
+                          l10n.networkMapHint,
+                          style: const TextStyle(
+                            color: HyfaeTokens.textSecondary,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => ref
+                            .read(networkMapHintSeenProvider.notifier)
+                            .dismiss(),
+                        child: Text(
+                          l10n.networkMapHintDismiss,
+                          style: const TextStyle(
+                            color: HyfaeColors.accent,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              Expanded(child: body),
+            ],
+          )
+        : body;
+
     return Scaffold(
       appBar: AppBar(
         title: Text(l10n.networkMapTitle),
@@ -267,7 +309,7 @@ class _NetworkMapScreenState extends ConsumerState<NetworkMapScreen> {
           ),
         ],
       ),
-      body: body,
+      body: scaffoldBody,
     );
   }
 }
@@ -1072,5 +1114,32 @@ class _NetworkMapLegendSheet extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// The network map's first-open hint state (the engagement pass): the
+/// encodings the canvas carries get one sentence the reader can
+/// dismiss, kept in prefs so the map opens clean on every visit after.
+final networkMapHintSeenProvider =
+    NotifierProvider<NetworkMapHintSeenController, bool>(
+      NetworkMapHintSeenController.new,
+    );
+
+class NetworkMapHintSeenController extends Notifier<bool> {
+  static const String _key = 'network_map_hint_seen';
+
+  @override
+  bool build() {
+    SharedPreferences.getInstance().then((SharedPreferences prefs) {
+      if (!ref.mounted) return;
+      state = prefs.getBool(_key) ?? false;
+    });
+    return false;
+  }
+
+  Future<void> dismiss() async {
+    state = true;
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_key, true);
   }
 }

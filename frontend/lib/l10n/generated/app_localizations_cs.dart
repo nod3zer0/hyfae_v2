@@ -6400,4 +6400,11 @@ class AppLocalizationsCs extends AppLocalizations {
   String feedAliasPrompt(String a, String b) {
     return 'Někdo navrhl, že #$a a #$b pojmenovávají stejnou komunitu. Souhlasíš?';
   }
+
+  @override
+  String get networkMapHint =>
+      'Důvěra barví uzly. Klepni na osobu pro její profil; posouvej a přibliž gesty. Legenda v menu výše.';
+
+  @override
+  String get networkMapHintDismiss => 'Rozumím';
 }

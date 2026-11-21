@@ -2153,5 +2153,7 @@
   "reportNoCapture": "Na této ploše není snímek obrazovky k dispozici",
   "personFlagFeedPrompt": "Někdo označil {name} jako \"{value}\". Souhlasíš?",
   "threadRateYourReply": "Ohodnoť odpověď, kterou právě píšeš (publikuje se s odpovědí):",
-  "feedAliasPrompt": "Někdo navrhl, že #{a} a #{b} pojmenovávají stejnou komunitu. Souhlasíš?"
+  "feedAliasPrompt": "Někdo navrhl, že #{a} a #{b} pojmenovávají stejnou komunitu. Souhlasíš?",
+  "networkMapHint": "Důvěra barví uzly. Klepni na osobu pro její profil; posouvej a přibliž gesty. Legenda v menu výše.",
+  "networkMapHintDismiss": "Rozumím"
 }

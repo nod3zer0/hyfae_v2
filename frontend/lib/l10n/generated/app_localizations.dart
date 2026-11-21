@@ -9452,6 +9452,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Someone suggested #{a} and #{b} name the same community. Agree?'**
   String feedAliasPrompt(String a, String b);
+
+  /// The network map's first-open hint: the encodings nothing on the canvas names, one sentence, dismissed with Got it and never shown again.
+  ///
+  /// In en, this message translates to:
+  /// **'Trust tints the nodes. Tap a person for their profile; pan and pinch to move. Legend in the menu above.'**
+  String get networkMapHint;
+
+  /// The hint bar's dismiss control.
+  ///
+  /// In en, this message translates to:
+  /// **'Got it'**
+  String get networkMapHintDismiss;
 }
 
 class _AppLocalizationsDelegate

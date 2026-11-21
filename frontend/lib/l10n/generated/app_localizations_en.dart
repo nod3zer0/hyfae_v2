@@ -6189,4 +6189,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String feedAliasPrompt(String a, String b) {
     return 'Someone suggested #$a and #$b name the same community. Agree?';
   }
+
+  @override
+  String get networkMapHint =>
+      'Trust tints the nodes. Tap a person for their profile; pan and pinch to move. Legend in the menu above.';
+
+  @override
+  String get networkMapHintDismiss => 'Got it';
 }
