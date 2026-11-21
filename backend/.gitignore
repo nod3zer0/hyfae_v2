@@ -24,3 +24,9 @@ ingest.db
 /runs/overnight-campaign/snapshots/
 /runs/overnight-campaign/reports.jsonl
 /runs/overnight-campaign/trace.json
+/runs/overnight-campaign-seeded/stores/
+/runs/overnight-campaign-seeded/events.jsonl
+/runs/overnight-campaign-seeded/state.json
+/runs/overnight-campaign-seeded/snapshots/
+/runs/overnight-campaign-seeded/reports.jsonl
+/runs/overnight-campaign-seeded/trace.json
