@@ -32,7 +32,6 @@ import 'moderation_sheet.dart';
 import 'quoted_post_block.dart';
 import 'moderation_vote_sheet.dart';
 import 'community_tag_dialog.dart';
-import '../../profile/profile_service.dart';
 import 'tag_repair_sheet.dart';
 import '../../trust/trust_breakdown_sheet.dart';
 import '../../../shared/widgets/avatar_widget.dart';
@@ -886,7 +885,19 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                       (tag) => TagChip(
                         tag: tag.tag,
                         community: true,
-                        onTap: () => _showCommunityTagProvenance(tag),
+                        // An applied tag acts as any other tag: the tap
+                        // opens the tag slice exactly like a plain tag
+                        // chip, and the long-press keeps the same block
+                        // fast path - same visual class, same gestures.
+                        // The provenance (who applied it) belongs on the
+                        // tag slice's own surface, which is where the
+                        // vote belongs too; until the engine's tag reads
+                        // include label-applied tags, that slice
+                        // assembles from the literal tag rows it holds.
+                        onTap: widget.onTapTag != null
+                            ? () => widget.onTapTag!(tag.tag)
+                            : null,
+                        onLongPress: () => _confirmBlockTag(tag.tag),
                       ),
                     )
                     .toList(),
@@ -1199,25 +1210,6 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
     );
   }
 
-  Future<void> _showCommunityTagProvenance(CommunityTag tag) async {
-    final engine = ref.read(engineProvider);
-    String name = npub.shortPubkey(tag.addedBy);
-    try {
-      final profile = await ProfileService.get(
-        engine: engine,
-        pubkey: tag.addedBy,
-      );
-      if ((profile.nickname ?? '').isNotEmpty) name = profile.nickname!;
-    } catch (_) {
-      // Profile metadata is best-effort. The contributor's short pubkey is
-      // still honest provenance when the profile read is unavailable.
-    }
-    if (!mounted) return;
-    final l10n = AppLocalizations.of(context);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(l10n.communityTagAddedBy(tag.tag, name))),
-    );
-  }
 
   Future<void> _suggestCommunityTag() async {
     final suggested = await CommunityTagDialog.show(
