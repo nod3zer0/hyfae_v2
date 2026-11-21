@@ -461,7 +461,16 @@ type NoteRepository interface {
 	ListLabels(ctx context.Context, postID string) ([]PostLabel, error)
 	// ListLabelsForPosts is the feed page's batched variant. Trust remains
 	// the caller's computation; SQL returns every raw label once for the page.
-	ListLabelsForPosts(ctx context.Context, postIDs []string) ([]PostLabel, error) // ListLabelsByPostAuthor returns every label whose target post was
+	ListLabelsForPosts(ctx context.Context, postIDs []string) ([]PostLabel, error)
+	// ListPostLabelsByNamespaceValue reads every standing label of one
+	// namespace carrying one value (the community-tag feed's by-value
+	// lookup, feature-gap ticket 04).
+	ListPostLabelsByNamespaceValue(ctx context.Context, namespace, value string) ([]PostLabel, error)
+	// CountAnnotationTagPosts is the tag census's label-side half: one
+	// row per annotation:tag/<name> value with the count of distinct
+	// held posts carrying it.
+	CountAnnotationTagPosts(ctx context.Context) ([]AnnotationTagCount, error)
+	// ListLabelsByPostAuthor returns every label whose target post was
 	// authored by authorPubkey, oldest first — the friend-flagged
 	// surface's storage: the caller iterates the friend set (one call
 	// per friend, the no-IN-list idiom) and trust-weights each label
@@ -850,6 +859,14 @@ type PostLabel struct {
 	// retraction names (moderation-ux ticket 13). Empty only for rows
 	// stored before the column existed; the app has never shipped.
 	EventID string `json:"eventId"`
+}
+
+// AnnotationTagCount is one applied tag's census row: the tag name
+// behind an annotation:tag/<name> label and the number of distinct
+// held posts carrying it.
+type AnnotationTagCount struct {
+	Tag   string
+	Count int
 }
 
 // PersonLabel is one labeler's current kind:1985 NIP-32 label on one

@@ -919,6 +919,36 @@ FROM post_labels
 WHERE post_id IN (SELECT value FROM json_each(?))
 ORDER BY created_at ASC, post_id ASC, labeler_pubkey ASC`
 
+// CountAnnotationTagPosts is the tag census's label-side half
+// (feature-gap ticket 04): one row per annotation:tag/<name> value and
+// the count of distinct held posts carrying it.
+func (r *sqlNoteRepo) CountAnnotationTagPosts(ctx context.Context) ([]repository.AnnotationTagCount, error) {
+	rows, err := r.q.CountAnnotationTagPosts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]repository.AnnotationTagCount, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, repository.AnnotationTagCount{Tag: row.Tag, Count: int(row.PostCount)})
+	}
+	return out, nil
+}
+
+// ListPostLabelsByNamespaceValue is the community-tag feed's by-value
+// read (feature-gap ticket 04): every standing label of one namespace
+// carrying one value — the annotation:tag/<name> lookup the tag feed
+// unions with its note_tags rows. Backed by idx_post_labels_value.
+func (r *sqlNoteRepo) ListPostLabelsByNamespaceValue(ctx context.Context, namespace, value string) ([]repository.PostLabel, error) {
+	rows, err := r.q.ListPostLabelsByNamespaceValue(ctx, db.ListPostLabelsByNamespaceValueParams{
+		Namespace: namespace,
+		Value:     value,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return postLabelsFromRows(rows), nil
+}
+
 func (r *sqlNoteRepo) ListLabelsForPosts(ctx context.Context, postIDs []string) ([]repository.PostLabel, error) {
 	if len(postIDs) == 0 {
 		return []repository.PostLabel{}, nil

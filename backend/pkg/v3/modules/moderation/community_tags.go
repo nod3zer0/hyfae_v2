@@ -132,3 +132,47 @@ func (m *Moderation) CommunityTagContributors(ctx context.Context, notes []netwo
 	}
 	return out
 }
+
+// HeldNotesWithAnnotationTags is the tag feed's by-value read
+// (feature-gap ticket 04): every HELD post carrying a standing
+// annotation:tag/<name> label naming one of the requested tags. The
+// feed unions these with its literal note_tags rows, so a community
+// tag behaves as any other tag — the applied tag's slice includes the
+// posts the label put there. Distrust gating is the caller's read-side
+// concern (the same engine that weights CommunityTagContributors
+// weighs the union's rendering); this method is the standing-label
+// lookup and nothing more. Nil notes degrade to an empty answer, the
+// store-less module shape.
+func (m *Moderation) HeldNotesWithAnnotationTags(ctx context.Context, tags []string) ([]network.Note, error) {
+	if m.notes == nil || len(tags) == 0 {
+		return []network.Note{}, nil
+	}
+	ids := make(map[string]struct{})
+	for _, raw := range tags {
+		tag := strings.ToLower(strings.TrimSpace(raw))
+		if tag == "" {
+			continue
+		}
+		rows, err := m.notes.ListPostLabelsByNamespaceValue(
+			ctx, NamespaceAnnotation, communityTagPrefix+tag,
+		)
+		if err != nil {
+			return nil, fmt.Errorf("moderation: annotation-tag lookup %q: %w", tag, err)
+		}
+		for _, row := range rows {
+			ids[row.PostID] = struct{}{}
+		}
+	}
+	out := make([]network.Note, 0, len(ids))
+	for id := range ids {
+		note, err := m.notes.Get(ctx, id)
+		if err != nil {
+			// A label naming an unheld (or since-purged) post is not an
+			// error: the feed simply cannot render what the store does
+			// not hold.
+			continue
+		}
+		out = append(out, note)
+	}
+	return out, nil
+}

@@ -178,6 +178,11 @@ type Post struct {
 	// communityTags is a read-only enrichment. Moderation batches the page's
 	// e-targeted tag labels; the author's stored Note.Tags remain untouched.
 	communityTags communityTagProvider
+	// annotationTags is the label-side read behind the community tag
+	// union (feature-gap ticket 04): the tag feed's held posts carrying
+	// a standing annotation:tag/<name> label. Nil degrades to literal
+	// tag rows only.
+	annotationTags annotationTagSource
 	// authors is the author leg of the same moderation seam: of the
 	// authors a feed is about to show, the ones this viewer holds a
 	// compromise alarm about, whose notes therefore leave this viewer's
@@ -269,6 +274,15 @@ type mediaTagEffectsProvider interface {
 // It stays basic-typed so post does not import moderation for an optional badge.
 type communityTagProvider interface {
 	CommunityTagContributors(ctx context.Context, notes []network.Note, engine *wot.WoTEngine) map[string]map[string]string
+}
+
+// annotationTagSource is the tag feed's label-side read (feature-gap
+// ticket 04): held posts carrying a standing annotation:tag/<name>
+// label naming one of the tag set's members. Optional like the
+// communityTagProvider seam — a build without moderation unions
+// nothing, and the feed stays what its literal tag rows say.
+type annotationTagSource interface {
+	HeldNotesWithAnnotationTags(ctx context.Context, tags []string) ([]network.Note, error)
 }
 
 // postReadStore is the feed's slice of the repository's PostRead
@@ -382,6 +396,7 @@ func (p *Post) Provision(ctx module.Context) error {
 	// noteEffects). authors is asked per feed pass rather than per note, so
 	// it is resolved even in an engine whose moderation answers only this leg.
 	p.detacher, p.effects, p.mediaEffects, p.communityTags, p.authors = nil, nil, nil, nil, nil
+	p.annotationTags = nil
 	if anyMod, err := ctx.Module("moderation"); err == nil {
 		if d, ok := anyMod.(labelDetacher); ok {
 			p.detacher = d
@@ -399,6 +414,9 @@ func (p *Post) Provision(ctx module.Context) error {
 		}
 		if media, ok := anyMod.(mediaTagEffectsProvider); ok {
 			p.mediaEffects = media
+		}
+		if ats, ok := anyMod.(annotationTagSource); ok {
+			p.annotationTags = ats
 		}
 		if community, ok := anyMod.(communityTagProvider); ok {
 			p.communityTags = community
@@ -1747,6 +1765,46 @@ func (p *Post) handleTagCounts(ctx context.Context, req TagCountsRequest) (TagCo
 	if err != nil {
 		return TagCountsResponse{}, fmt.Errorf("post: tag census: %w", err)
 	}
+	// The label-applied half (feature-gap ticket 04): an applied tag
+	// acts as any other tag, so its census row counts the held posts
+	// its labels put there — merged into the matching row (the tag or
+	// any alias member) or appended when no literal row exists. All
+	// standing labels count here; the trust-weighted read owns what
+	// renders inside the tag's feed.
+	if p.annotationTags != nil {
+		labeled, err := p.notes.CountAnnotationTagPosts(ctx)
+		if err != nil {
+			return TagCountsResponse{}, fmt.Errorf("post: tag census: annotation counts: %w", err)
+		}
+		for _, lc := range labeled {
+			if req.Prefix != "" && !strings.HasPrefix(lc.Tag, strings.ToLower(strings.TrimSpace(req.Prefix))) {
+				continue
+			}
+			merged := false
+			for i := range tags {
+				if tags[i].Tag == lc.Tag {
+					tags[i].Count += lc.Count
+					merged = true
+					break
+				}
+				mergedMember := false
+				for _, member := range tags[i].Members {
+					if member == lc.Tag {
+						tags[i].Count += lc.Count
+						mergedMember = true
+						break
+					}
+				}
+				if mergedMember {
+					merged = true
+					break
+				}
+			}
+			if !merged {
+				tags = append(tags, repository.TagCount{Tag: lc.Tag, Count: lc.Count})
+			}
+		}
+	}
 	tags, err = p.mergeAcceptedTagCounts(ctx, tags)
 	if err != nil {
 		return TagCountsResponse{}, fmt.Errorf("post: accepted tag groups: %w", err)
@@ -2725,6 +2783,29 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		}
 		hidden.add(observed)
 		notes = observed.Notes
+	}
+	// The label-applied union (feature-gap ticket 04): held posts
+	// carrying a standing annotation:tag/<member> label join the
+	// literal note_tags rows, so an applied tag acts as any other tag —
+	// its slice, its counts and its pagination all include what the
+	// label put there. Dedupe by id against the literal read; the union
+	// rides the same cursor, detach, order and cap as everything else.
+	if p.annotationTags != nil && len(tagSet) > 0 {
+		labeled, err := p.annotationTags.HeldNotesWithAnnotationTags(ctx, tagSet)
+		if err != nil {
+			return FeedResponse{}, fmt.Errorf("post: annotation tag union: %w", err)
+		}
+		seenNotes := make(map[string]struct{}, len(notes))
+		for _, n := range notes {
+			seenNotes[n.ID] = struct{}{}
+		}
+		for _, n := range labeled {
+			if _, dup := seenNotes[n.ID]; dup {
+				continue
+			}
+			seenNotes[n.ID] = struct{}{}
+			notes = append(notes, n)
+		}
 	}
 	// The older-page cursor (the tag feed's pagination, the Shelf
 	// read's own contract): rows at or past the boundary leave this

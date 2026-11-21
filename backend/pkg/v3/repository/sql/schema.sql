@@ -470,6 +470,12 @@ CREATE TABLE IF NOT EXISTS post_labels (
     PRIMARY KEY (post_id, labeler_pubkey, namespace, value)
 );
 
+-- The community-tag feed's by-value read (feature-gap ticket 04): the
+-- tag feed and the tag census union label-applied tags with literal
+-- note_tags rows, and this index is that lookup.
+CREATE INDEX IF NOT EXISTS idx_post_labels_value
+    ON post_labels(namespace, value);
+
 -- Retracted labels (moderation-ux ticket 13): the kind:5 deletions
 -- naming held label events. The registry outlives the row it retracts -
 -- a re-delivered original must not resurrect - while history stays in
