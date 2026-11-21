@@ -2150,5 +2150,6 @@
   "placeholderReasonTag": "štítek #{tag}",
   "placeholderReasonCross": "#{tag} od {name}",
   "hiddenByVerdictsTitle": "Skryto tvými verdikty",
-  "reportNoCapture": "Na této ploše není snímek obrazovky k dispozici"
+  "reportNoCapture": "Na této ploše není snímek obrazovky k dispozici",
+  "personFlagFeedPrompt": "Někdo označil {name} jako \"{value}\". Souhlasíš?"
 }

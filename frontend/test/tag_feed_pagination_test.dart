@@ -64,7 +64,7 @@ void main() {
     return container;
   }
 
-  Map<String, dynamic> _payloadOf(List<EngineRequest> requests, int index) {
+  Map<String, dynamic> payloadOf(List<EngineRequest> requests, int index) {
     final EngineRequest feed = requests[index];
     expect(feed.operation, BackendEndpoints.twitterFeedGet);
     final dynamic payload = feed.payload is String
@@ -144,7 +144,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // The load-more read went past the first page's boundary.
-    expect(_payloadOf(requests, 1)['before'], <String, Object?>{
+    expect(payloadOf(requests, 1)['before'], <String, Object?>{
       'createdAt': 90,
       'eventId': 'post-b',
     });

@@ -13,6 +13,10 @@ typedef _HySendJsonDart = int Function(Pointer<Utf8>);
 // ── callback registration ─────────────────────────────────────────────────────
 // C signature: int hy_set_event_callback(void (*callback)(const char* json))
 typedef _HyEventCallbackNative = Void Function(Pointer<Utf8>);
+
+// The public spelling: the FFI surface class exposes the callback type in
+// its API, so the native signature carries a public name too.
+typedef HyEventCallbackNative = _HyEventCallbackNative;
 typedef _HySetEventCallbackNative =
     Int32 Function(Pointer<NativeFunction<_HyEventCallbackNative>>);
 typedef _HySetEventCallbackDart =
@@ -154,9 +158,7 @@ class HyfaeBindings {
   /// [NativeCallable.listener] so it is callable from a non-Dart thread.
   ///
   /// Returns 0 on success, non-zero if the backend rejected the callback.
-  int setEventCallback(
-    Pointer<NativeFunction<_HyEventCallbackNative>> callback,
-  ) {
+  int setEventCallback(Pointer<NativeFunction<HyEventCallbackNative>> callback) {
     return _hySetEventCallback(callback);
   }
 

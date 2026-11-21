@@ -65,6 +65,7 @@ import 'wiki_teaser_provider.dart';
 import 'widgets/twitter_post_card.dart';
 import 'widgets/block_mute_sheet.dart';
 import '../../../shared/providers/author_profiles_provider.dart';
+import '../../../shared/providers/person_flag_inbox_provider.dart';
 import 'widgets/tag_people_header.dart';
 import 'widgets/wiki_article_teaser_card.dart';
 
@@ -381,8 +382,33 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
     // pages are exhausted (the pagination dead-end's other half — the
     // feed used to end at its first wire page even with a hundred
     // held posts).
-    if (_slice is _AllSlice || _slice is _HomeSlice) {
+    // Each union slice reads its own provider's cursor contract: the
+    // All feed is one provider, Home's merged union is the home
+    // family's (its per-branch cursor design is still open — until it
+    // lands Home declines quietly instead of asking the network), the
+    // aggregate is the multi-tag family over its tag set.
+    if (_slice is _AllSlice) {
       unawaited(ref.read(twitterFeedProvider.notifier).loadMore());
+      return;
+    }
+    if (_slice is _HomeSlice) {
+      return;
+    }
+    if (_slice is _AggregateSlice) {
+      final _AggregateSlice agg = _slice as _AggregateSlice;
+      final TwitterFeedState aggState = ref.read(
+        twitterMultiTagFeedProvider(MultiTagFeedKey(agg.tags)),
+      );
+      if (aggState.pageHasMore) {
+        unawaited(
+          ref
+              .read(
+                twitterMultiTagFeedProvider(MultiTagFeedKey(agg.tags))
+                    .notifier,
+              )
+              .loadMore(),
+        );
+      }
       return;
     }
     final tag = _slice is _TagSlice ? (_slice as _TagSlice).tag : null;
@@ -733,6 +759,15 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
             ),
           if (_slice is _DiscoverySlice)
             SliverToBoxAdapter(child: _PeopleRecommendations()),
+          // The anonymous person-flag prompt (the engagement ask,
+          // styled like the tag recommendations): one unanswered flag
+          // from the inbox, who flagged deliberately absent — the
+          // reader judges the claim, not the claimant. Top of the
+          // feed, every state: an empty feed is exactly where a
+          // question belongs. Agree and disagree both cast the signed
+          // vote and the card leaves.
+          if (showingAll)
+            SliverToBoxAdapter(child: _PersonFlagPromptCard(ref: ref)),
           if (empty)
             SliverFillRemaining(
               hasScrollBody: false,
@@ -2807,5 +2842,134 @@ class _HiddenEntryRow extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// The feed's anonymous person-flag prompt (the engagement ask): one
+/// unanswered flag from the decision inbox, rendered WITHOUT its
+/// flagger — "someone flagged" is the whole attribution the card
+/// claims, so the reader weighs the claim against the subject they can
+/// open, never the messenger. Agree and disagree both cast the signed
+/// vote the inbox screen casts; either answer removes the card, the
+/// next unanswered flag (if any) arrives with the inbox's next read.
+class _PersonFlagPromptCard extends ConsumerWidget {
+  const _PersonFlagPromptCard({required this.ref});
+
+  final WidgetRef ref;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final PersonFlagInboxState inbox = ref.watch(personFlagInboxProvider);
+    final PersonFlagInboxItem? item = inbox.items
+        .where(
+          (PersonFlagInboxItem i) =>
+              i.viewerVote == null && !i.blocked && !i.excluded,
+        )
+        .firstOrNull;
+    if (item == null) {
+      return const SizedBox.shrink();
+    }
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final String subject = npub.shortPubkey(item.subjectPubkey);
+    return FutureBuilder<String>(
+      future: _subjectName(ref, item.subjectPubkey),
+      builder: (BuildContext context, AsyncSnapshot<String> snap) {
+        final String name = snap.data ?? subject;
+        return Container(
+          margin: const EdgeInsets.symmetric(
+            horizontal: HyfaeTokens.space3,
+            vertical: HyfaeTokens.space1,
+          ),
+          padding: const EdgeInsets.all(HyfaeTokens.space3),
+          decoration: BoxDecoration(
+            color: HyfaeColors.card,
+            borderRadius: BorderRadius.circular(HyfaeTokens.radiusMd),
+            border: Border.all(color: HyfaeColors.border, width: 0.5),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  const Icon(
+                    Icons.flag_outlined,
+                    size: 16,
+                    color: HyfaeColors.amber,
+                  ),
+                  const SizedBox(width: HyfaeTokens.space2),
+                  Expanded(
+                    child: Text(
+                      l10n.personFlagFeedPrompt(name, item.value),
+                      style: const TextStyle(
+                        color: HyfaeColors.text,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: HyfaeTokens.space2),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: <Widget>[
+                  TextButton(
+                    onPressed: () => _vote(context, item, false),
+                    child: Text(
+                      l10n.compassAxisDisagree,
+                      style: const TextStyle(
+                        color: HyfaeTokens.textSecondary,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: HyfaeTokens.space2),
+                  FilledButton.tonal(
+                    onPressed: () => _vote(context, item, true),
+                    child: Text(
+                      l10n.compassAxisAgree,
+                      style: const TextStyle(
+                        color: HyfaeColors.accent,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Future<String> _subjectName(WidgetRef ref, String pubkey) async {
+    // One fetch, best-effort: the fallback is the short pubkey, which
+    // the card already renders while the future is pending.
+    final profile = await ref
+        .read(authorProfilesProvider)
+        .fetch(pubkey);
+    final nickname = profile?.name;
+    return (nickname == null || nickname.isEmpty || nickname == 'anon')
+        ? npub.shortPubkey(pubkey)
+        : nickname;
+  }
+
+  Future<void> _vote(BuildContext context, PersonFlagInboxItem item, bool agree) async {
+    // Both captured before the await: the failure copy is the frame the
+    // tap happened in, not whatever locale is current when the engine
+    // answers.
+    final messenger = ScaffoldMessenger.of(context);
+    final Locale locale = Localizations.localeOf(context);
+    try {
+      await ref.read(personFlagInboxProvider.notifier).vote(item, agree);
+    } catch (e) {
+      final AppLocalizations l10n = await AppLocalizations.delegate.load(locale);
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(l10n.personFlagInboxActionFailed('$e')),
+          backgroundColor: HyfaeColors.red,
+        ),
+      );
+    }
   }
 }

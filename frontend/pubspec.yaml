@@ -86,6 +86,10 @@ dev_dependencies:
   integration_test:
     sdk: flutter
 
+  # The tests import package:riverpod/misc.dart for Override — the core
+  # package flutter_riverpod re-exports but does not itself declare.
+  riverpod: ^3.3.1
+
   # The "flutter_lints" package below contains a set of recommended lints to
   # encourage good coding practices. The lint set provided by the package is
   # activated in the `analysis_options.yaml` file located at the root of your

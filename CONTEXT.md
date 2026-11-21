@@ -48,3 +48,16 @@ The editing workflow is iterative. You should cycle through these steps until th
 7. **Run tests**: Once `go_diagnostics` reports no errors (and ONLY once there are no errors), run the tests for the packages you have changed. You can do this with `go test [packagePath...]`. Don't run `go test ./...` unless the user explicitly requests it, as doing so may slow down the iteration loop.
 
 
+
+---
+
+# hyfae domain pointers (restored; the gopls section above is tooling)
+
+Single-context domain docs live beside this file: `docs/adr/` carries the
+architecture decisions (latest: ADR 0052, the two-verdict-tier model behind
+the post options' block/mute sheet), `docs/agents/` carries the agent-facing
+conventions (issue tracker, design doctrine), and per-feature specs and
+tickets live under `.scratch/<feature-slug>/`. Frontend design rules are
+enforced by `frontend/test/design_doctrine_guard_test.dart` and
+`frontend/test/theme_contrast_test.dart`; see
+`docs/agents/design-doctrine.md` before any UI work.

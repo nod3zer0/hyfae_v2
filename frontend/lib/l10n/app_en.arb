@@ -8034,5 +8034,17 @@
   "reportNoCapture": "No screenshot available on this surface",
   "@reportNoCapture": {
     "description": "The report sheet's capture placeholder: this surface is outside the shell boundary the report flow photographs, so the report continues text-only."
+  },
+  "personFlagFeedPrompt": "Someone flagged {name} as \"{value}\". Agree?",
+  "@personFlagFeedPrompt": {
+    "description": "The feed's anonymous person-flag prompt card: who flagged is deliberately absent — the reader judges the claim, not the claimant.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
   }
 }

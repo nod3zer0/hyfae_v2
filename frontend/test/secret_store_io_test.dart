@@ -18,7 +18,6 @@
 // process's id, and removed in tearDown. Nothing here touches an entry the person
 // made themselves: the attributes this app files real backups under are only ever
 // reached with an account value no npub can equal.
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -26,7 +25,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/src/core/ffi/secret_store_seam.dart';
 
 const String _service = 'hyfae';
-final String _tag = 'ticket02-${pid}';
+final String _tag = 'ticket02-$pid';
 
 /// The four attributes of one entry, spelled out here so the test can read the
 /// keyring back through a route that shares no code with the implementation.
@@ -113,19 +112,19 @@ Future<String?> _lookup({required String type, required String account}) async {
 }
 
 void main() {
-  final List<List<String>> _clean = <List<String>>[];
+  final List<List<String>> clean = <List<String>>[];
 
   /// Registers [account]/[type] for removal, before the assertion that may throw.
   void track({required String type, required String account}) {
     final List<String> attrs = _attrs(type: type, account: account);
-    _clean.add(attrs);
+    clean.add(attrs);
   }
 
   tearDown(() async {
-    for (final List<String> attrs in _clean) {
+    for (final List<String> attrs in clean) {
       await _tool(<String>['clear', ...attrs]);
     }
-    _clean.clear();
+    clean.clear();
   });
 
   test(

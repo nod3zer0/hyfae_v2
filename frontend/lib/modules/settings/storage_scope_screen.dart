@@ -72,8 +72,9 @@ class _StorageScopeScreenState extends ConsumerState<StorageScopeScreen> {
 
   Future<void> _purge(String part) async {
     if (widget.groupKey != null &&
-        (widget.members == null || widget.members!.isEmpty))
+        (widget.members == null || widget.members!.isEmpty)) {
       return;
+    }
     final result = await showStoragePurgeDialog(
       context,
       request: PurgeRequest(
@@ -174,8 +175,9 @@ class _StorageScopeScreenState extends ConsumerState<StorageScopeScreen> {
                         : ref.invalidate(tagStorageProvider(_tag!)),
                   ),
                   data: (usage) {
-                    if (usage is PersonUsage)
+                    if (usage is PersonUsage) {
                       return _UsageSummary(person: usage);
+                    }
                     if (usage is TagUsage) {
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -282,10 +284,11 @@ class _StorageScopeScreenState extends ConsumerState<StorageScopeScreen> {
                             showStorageSubscriptions(context),
                       );
                       invalidateStorage(ref);
-                      if (widget.groupKey != null)
+                      if (widget.groupKey != null) {
                         ref.invalidate(
                           acceptedGroupPolicyProvider(widget.groupKey!),
                         );
+                      }
                     },
                     icon: const Icon(Icons.tune, size: 18),
                     label: Text(l10n.storageEditLimits),
@@ -410,8 +413,9 @@ class _UsageSummary extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final Object? row = person ?? tag;
-    if (row == null)
+    if (row == null) {
       return Text(l10n.storageNoPersonUsage, style: HyfaeText.body);
+    }
     final usage = person?.usage ?? tag!.usage;
     return Card(
       child: Padding(

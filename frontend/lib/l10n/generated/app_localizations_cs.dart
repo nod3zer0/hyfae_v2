@@ -6386,4 +6386,9 @@ class AppLocalizationsCs extends AppLocalizations {
   @override
   String get reportNoCapture =>
       'Na této ploše není snímek obrazovky k dispozici';
+
+  @override
+  String personFlagFeedPrompt(String name, String value) {
+    return 'Někdo označil $name jako \"$value\". Souhlasíš?';
+  }
 }

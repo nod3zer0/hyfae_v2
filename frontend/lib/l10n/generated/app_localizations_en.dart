@@ -6175,4 +6175,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get reportNoCapture => 'No screenshot available on this surface';
+
+  @override
+  String personFlagFeedPrompt(String name, String value) {
+    return 'Someone flagged $name as \"$value\". Agree?';
+  }
 }

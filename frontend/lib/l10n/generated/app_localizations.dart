@@ -9434,6 +9434,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No screenshot available on this surface'**
   String get reportNoCapture;
+
+  /// The feed's anonymous person-flag prompt card: who flagged is deliberately absent — the reader judges the claim, not the claimant.
+  ///
+  /// In en, this message translates to:
+  /// **'Someone flagged {name} as \"{value}\". Agree?'**
+  String personFlagFeedPrompt(String name, String value);
 }
 
 class _AppLocalizationsDelegate
