@@ -6057,22 +6057,26 @@ class AppLocalizationsCs extends AppLocalizations {
   @override
   String diagnosticsNetworkParticipationSelf(
     int served,
+    String servedBytes,
     int taken,
+    String takenBytes,
     String ratio,
     String classification,
   ) {
-    return 'Vy: $served servírováno, $taken přijato ($ratio), $classification';
+    return 'Ty: $served naservírováno ($servedBytes), $taken staženo ($takenBytes), poměr $ratio, $classification';
   }
 
   @override
   String diagnosticsNetworkParticipationPeer(
     String pubkey,
     int served,
+    String servedBytes,
     int taken,
+    String takenBytes,
     String ratio,
     String classification,
   ) {
-    return '$pubkey: $served servírováno, $taken přijato ($ratio), $classification';
+    return '$pubkey: $served naservírováno ($servedBytes), $taken staženo ($takenBytes), poměr $ratio, $classification';
   }
 
   @override
@@ -6287,4 +6291,99 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get reportDescriptionRequired => 'Nejdřív popište, co se stalo';
+
+  @override
+  String get postOptionsBlock => 'Blokovat…';
+
+  @override
+  String get postOptionsMute => 'Ztlumit…';
+
+  @override
+  String get blockSheetTitle => 'Blokovat';
+
+  @override
+  String get muteSheetTitle => 'Ztlumit';
+
+  @override
+  String blockPersonScope(String name) {
+    return 'Zablokovat $name';
+  }
+
+  @override
+  String mutePersonScope(String name) {
+    return 'Ztlumit $name';
+  }
+
+  @override
+  String blockTagScope(String tag) {
+    return 'Zablokovat #$tag';
+  }
+
+  @override
+  String muteTagScope(String tag) {
+    return 'Ztlumit #$tag';
+  }
+
+  @override
+  String blockTagFromScope(String name, String tag) {
+    return 'Zablokovat #$tag od $name';
+  }
+
+  @override
+  String muteTagFromScope(String name, String tag) {
+    return 'Ztlumit #$tag od $name';
+  }
+
+  @override
+  String get verdictBlockConfirmTitle => 'Vzít blokace?';
+
+  @override
+  String get verdictBlockConfirmBody =>
+      'Blokovaný obsah se na tomto zařízení smaže a už se neukládá. Ztlumení jen skrývá; blokace maže. Z této karty příspěvku to můžeš vzít zpět.';
+
+  @override
+  String get verdictBlockConfirmAction => 'Blokovat';
+
+  @override
+  String get verdictTakenBlocked => 'Zablokováno';
+
+  @override
+  String get verdictTakenMuted => 'Ztlumeno';
+
+  @override
+  String get verdictFailed => 'To se nepovedlo';
+
+  @override
+  String get placeholderBlockedTitle => 'Příspěvek zablokován';
+
+  @override
+  String get placeholderMutedTitle => 'Příspěvek ztlumen';
+
+  @override
+  String get placeholderUndo => 'Zpět';
+
+  @override
+  String get placeholderReport => 'Nahlásit';
+
+  @override
+  String placeholderReasonPerson(String name) {
+    return 'od $name';
+  }
+
+  @override
+  String placeholderReasonTag(String tag) {
+    return 'štítek #$tag';
+  }
+
+  @override
+  String placeholderReasonCross(String name, String tag) {
+    return '#$tag od $name';
+  }
+
+  @override
+  String get hiddenByVerdictsTitle => 'Skryto tvými verdikty';
+
+  @override
+  String get reportNoCapture =>
+      'Na této ploše není snímek obrazovky k dispozici';
 }

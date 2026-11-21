@@ -864,6 +864,69 @@ CREATE TABLE IF NOT EXISTS note_tombstones (
     created_at  INTEGER NOT NULL DEFAULT (unixepoch())
 );
 
+-- Author blocks (block-and-report ticket 03): the standing verdict that
+-- never stores anything authored by this pubkey on this device -- unlike
+-- a mute (social, local hide) it is "nothing from this author is kept
+-- here". A row here is a standing ingest gate: sqlNoteRepo.Save and
+-- SaveDiscoveryNote reject any note whose author is the pubkey, except
+-- content authored by this device's own identity. The blockAuthor op
+-- also purges every non-own held note by the author (comment trees
+-- included), so the verdict applies to what is already stored, not just
+-- what arrives later. Same tier as blocked_tags: a store verdict, not a
+-- reading preference.
+CREATE TABLE IF NOT EXISTS blocked_authors (
+    pubkey     TEXT PRIMARY KEY,
+    blocked_at INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
+-- Tag mutes (block-and-report ticket 03): the local reading-choice hide
+-- list for tags. The read-side counterpart of a mute: held notes stay
+-- stored, feeds exclude by tag join (excludeMutedObserved), nothing is
+-- purged, no ingest gate, no tombstones -- "I do not want to read this
+-- topic" rather than "this device must not hold it". Same tier as
+-- blocked_people: a forward-looking reading choice, deliberately never
+-- published.
+CREATE TABLE IF NOT EXISTS muted_tags (
+    tag      TEXT PRIMARY KEY,
+    muted_at INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
+-- Per-author tag verdicts (block-and-report ticket 03): the narrow
+-- cross of the two verdict tiers, one row per (author, tag, verdict).
+-- verdict 'block' is the store tier scoped to the cross: the ingest
+-- gate refuses that author's notes carrying that tag, and the
+-- blockTagFrom op purges the author's held notes carrying it. verdict
+-- 'mute' is the reading tier scoped to the cross: held rows stay
+-- stored, reads exclude the join, nothing is refused at the gate.
+-- Distinct rows per verdict because the two tiers can legitimately
+-- coexist (a mute the user later upgraded to a block keeps the mute
+-- row; the read pass only consults the mute row, the gate only the
+-- block row).
+CREATE TABLE IF NOT EXISTS author_tag_verdicts (
+    author_pubkey TEXT NOT NULL,
+    tag           TEXT NOT NULL,
+    verdict       TEXT NOT NULL CHECK (verdict IN ('block', 'mute')),
+    created_at    INTEGER NOT NULL DEFAULT (unixepoch()),
+    PRIMARY KEY (author_pubkey, tag, verdict)
+);
+
+-- Tombstones for the verdicts that REMOVE held content and refuse
+-- arrivals but are not a plain blocked tag: an author block, or an
+-- author+tag block. The rescue dialog's fact for a dead reference
+-- ("this post is gone because its author is blocked" / "... because a
+-- blocked author carried tag #x"). The plain tag verdict keeps writing
+-- the original note_tombstones; a note is tombstoned in exactly one of
+-- the two tables -- the gate's first firing verdict wins, and the
+-- TombstonesFor read consults both. NOT REFERENCES notes(id): the
+-- tombstone exists precisely because the note is NOT held.
+CREATE TABLE IF NOT EXISTS note_verdict_tombstones (
+    note_id     TEXT PRIMARY KEY,
+    verdict     TEXT NOT NULL CHECK (verdict IN ('author', 'author_tag')),
+    author      TEXT NOT NULL DEFAULT '',
+    tag         TEXT NOT NULL DEFAULT '',
+    created_at  INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
 -- Contribution ledger (main-functions ticket 05, the fn:contribution
 -- axis's own-experience anchor): one row per matched-to-want serving
 -- this node OBSERVED -- either this node served a peer's fetch (the

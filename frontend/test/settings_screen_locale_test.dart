@@ -75,6 +75,15 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     platformLanguageCode = () => 'cs';
     await pumpSettings(tester);
+    // The settings screen grew: its ListView builds below-fold sections
+    // lazily, so the Appearance section the assertions name has to be
+    // scrolled into view before find can see it.
+    await tester.scrollUntilVisible(
+      find.text('Vzhled'),
+      120,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
 
     expect(find.text('Nastavení'), findsOneWidget); // app bar title
     expect(find.text('Vzhled'), findsOneWidget); // section header
@@ -95,6 +104,14 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     platformLanguageCode = () => 'de';
     await pumpSettings(tester);
+    // Same lazy-ListView rule as the Czech case: scroll the Appearance
+    // section into view before the finds.
+    await tester.scrollUntilVisible(
+      find.text('Appearance'),
+      120,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
 
     expect(find.text('Settings'), findsOneWidget);
     expect(find.text('Appearance'), findsOneWidget);
@@ -165,13 +182,24 @@ void main() {
     // Forced English first, then back to follow-system: tapping the already
     // selected row is a no-op (Flutter's radio group does not re-fire
     // onChanged), so the round trip is what actually exercises the write.
-    await tester.ensureVisible(find.text('English'));
+    // The picker rows sit in the lazy list's below-fold region, so drag
+    // them into view — ensureVisible needs a built element, which is
+    // exactly what a lazy list has not made yet.
+    await tester.scrollUntilVisible(
+      find.text('English'),
+      120,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('English'));
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
     expect(find.text('Settings'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('Follow system'));
+    await tester.scrollUntilVisible(
+      find.text('Follow system'),
+      120,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Follow system'));
     await tester.pumpAndSettle(const Duration(milliseconds: 100));

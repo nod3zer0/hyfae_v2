@@ -304,6 +304,7 @@ class _AnnotateCanvas extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     if (captured == null) {
       return Container(
         height: 120,
@@ -313,7 +314,7 @@ class _AnnotateCanvas extends StatelessWidget {
           borderRadius: BorderRadius.circular(HyfaeTokens.radiusMd),
         ),
         child: Text(
-          'no capture on this tier',
+          l10n.reportNoCapture,
           style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 12),
         ),
       );

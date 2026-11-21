@@ -159,3 +159,22 @@ final participationProvider = FutureProvider<ParticipationSnapshot>((ref) async 
 
   return parseParticipationPayload(payload);
 }, retry: (_, _) => null);
+
+/// One counterparty's row out of the snapshot, the profile's read
+/// (fix-continuation's Display section: participation shows on the
+/// profile too, not only diagnostics). Null when the peer carries no
+/// observed exchange in any window — an absent row is the honest
+/// answer, never a fabricated 0 the ledger never earned.
+final peerParticipationProvider =
+    Provider.family<ParticipationPeer?, String>((ref, pubkey) {
+  final ParticipationSnapshot? snap = ref.watch(participationProvider).value;
+  if (snap == null) {
+    return null;
+  }
+  for (final ParticipationPeer peer in snap.peers) {
+    if (peer.pubkey == pubkey) {
+      return peer;
+    }
+  }
+  return null;
+});

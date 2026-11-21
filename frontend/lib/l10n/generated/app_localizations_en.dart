@@ -5849,22 +5849,26 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String diagnosticsNetworkParticipationSelf(
     int served,
+    String servedBytes,
     int taken,
+    String takenBytes,
     String ratio,
     String classification,
   ) {
-    return 'You: $served served, $taken taken ($ratio), $classification';
+    return 'You: $served served ($servedBytes), $taken taken ($takenBytes), ratio $ratio, $classification';
   }
 
   @override
   String diagnosticsNetworkParticipationPeer(
     String pubkey,
     int served,
+    String servedBytes,
     int taken,
+    String takenBytes,
     String ratio,
     String classification,
   ) {
-    return '$pubkey: $served served, $taken taken ($ratio), $classification';
+    return '$pubkey: $served served ($servedBytes), $taken taken ($takenBytes), ratio $ratio, $classification';
   }
 
   @override
@@ -6077,4 +6081,98 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get reportDescriptionRequired => 'Describe what happened first';
+
+  @override
+  String get postOptionsBlock => 'Block...';
+
+  @override
+  String get postOptionsMute => 'Mute...';
+
+  @override
+  String get blockSheetTitle => 'Block';
+
+  @override
+  String get muteSheetTitle => 'Mute';
+
+  @override
+  String blockPersonScope(String name) {
+    return 'Block $name';
+  }
+
+  @override
+  String mutePersonScope(String name) {
+    return 'Mute $name';
+  }
+
+  @override
+  String blockTagScope(String tag) {
+    return 'Block #$tag';
+  }
+
+  @override
+  String muteTagScope(String tag) {
+    return 'Mute #$tag';
+  }
+
+  @override
+  String blockTagFromScope(String name, String tag) {
+    return 'Block #$tag from $name';
+  }
+
+  @override
+  String muteTagFromScope(String name, String tag) {
+    return 'Mute #$tag from $name';
+  }
+
+  @override
+  String get verdictBlockConfirmTitle => 'Take this block?';
+
+  @override
+  String get verdictBlockConfirmBody =>
+      'Blocked content is deleted from this device and never stored again. Mutes only hide; blocks delete. Undo lives on the placeholder card.';
+
+  @override
+  String get verdictBlockConfirmAction => 'Block';
+
+  @override
+  String get verdictTakenBlocked => 'Blocked';
+
+  @override
+  String get verdictTakenMuted => 'Muted';
+
+  @override
+  String get verdictFailed => 'That did not take effect';
+
+  @override
+  String get placeholderBlockedTitle => 'Post blocked';
+
+  @override
+  String get placeholderMutedTitle => 'Post muted';
+
+  @override
+  String get placeholderUndo => 'Undo';
+
+  @override
+  String get placeholderReport => 'Report';
+
+  @override
+  String placeholderReasonPerson(String name) {
+    return 'from $name';
+  }
+
+  @override
+  String placeholderReasonTag(String tag) {
+    return 'tag #$tag';
+  }
+
+  @override
+  String placeholderReasonCross(String name, String tag) {
+    return '#$tag from $name';
+  }
+
+  @override
+  String get hiddenByVerdictsTitle => 'Hidden by your verdicts';
+
+  @override
+  String get reportNoCapture => 'No screenshot available on this surface';
 }

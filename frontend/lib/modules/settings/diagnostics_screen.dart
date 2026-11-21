@@ -759,8 +759,10 @@ class _ParticipationSection extends ConsumerWidget {
       Text(
         l10n.diagnosticsNetworkParticipationSelf(
           week.out.items,
+          _byteWord(week.out.bytes),
           week.inbound.items,
-          _ratioWord(week.servedRatio),
+          _byteWord(week.inbound.bytes),
+          _ratioWord(week.exchangeRatio),
           selfClass.isEmpty ? '' : ' ($selfClass)',
         ),
         style: line,
@@ -774,8 +776,10 @@ class _ParticipationSection extends ConsumerWidget {
           l10n.diagnosticsNetworkParticipationPeer(
             npub.shortPubkey(peer.pubkey),
             w.out.items,
+            _byteWord(w.out.bytes),
             w.inbound.items,
-            _ratioWord(w.servedRatio),
+            _byteWord(w.inbound.bytes),
+            _ratioWord(w.exchangeRatio),
             cls.isEmpty ? '' : ' ($cls)',
           ),
           style: line,
@@ -788,13 +792,29 @@ class _ParticipationSection extends ConsumerWidget {
     );
   }
 
-  /// The served ratio as a percentage word: "100%", "42%", or "—" when
-  /// neither side moved anything (the backend's -1 sentinel).
+  /// The exchange ratio as a percentage word: "100%", "42%", or "—"
+  /// when neither side moved anything (the backend's -1 sentinel). The
+  /// spec's display names the exchange ratio (out / in), not the
+  /// served share — the number a seeder reads as their giving.
   String _ratioWord(double servedRatio) {
     if (servedRatio < 0) {
       return '-';
     }
     return '${(servedRatio * 100).round()}%';
+  }
+
+  /// A byte volume rounded the spec's way: "0 B", "64 KiB", "3 MiB".
+  String _byteWord(int bytes) {
+    if (bytes <= 0) {
+      return '0 B';
+    }
+    if (bytes < 1024) {
+      return '$bytes B';
+    }
+    if (bytes < 1024 * 1024) {
+      return '${(bytes / 1024).round()} KiB';
+    }
+    return '${(bytes / (1024 * 1024)).round()} MiB';
   }
 }
 

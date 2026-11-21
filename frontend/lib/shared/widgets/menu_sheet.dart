@@ -261,11 +261,19 @@ class MenuSheet extends ConsumerWidget {
                             _MenuTile(
                               icon: Icons.report_problem_outlined,
                               label: l10n.reportTitle,
-                              onTap: () => _push(
-                                context,
-                                const ReportIssueSheet(screenName: 'feed'),
-                                name: 'report',
-                              ),
+                              // The sheet, not a page: ReportIssueSheet
+                              // is a bottom-sheet body with no Scaffold
+                              // of its own, so a MaterialPageRoute push
+                              // rendered it without a Material ancestor
+                              // and every chip/field in it threw "No
+                              // Material widget found" — the report
+                              // screen's crash. Its show() API opens the
+                              // modal bottom sheet the widget was built
+                              // for.
+                              onTap: () {
+                                Navigator.of(context).pop();
+                                ReportIssueSheet.show(context, 'feed');
+                              },
                             ),
                             _MenuTile(
                               icon: Icons.logout,

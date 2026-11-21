@@ -7,6 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../shared/engine_provider.dart';
 import '../../shared/models/post.dart';
+import '../../shared/providers/verdicts_provider.dart';
+import '../profile/mutes_provider.dart';
 import '../../shared/models/profile.dart';
 import '../../shared/utils/npub.dart' as npub;
 import '../../shared/providers/blocked_tags_provider.dart';
@@ -53,12 +55,15 @@ import 'trending_tags_provider.dart';
 import 'widgets/feed_filter_sheet.dart';
 import 'widgets/feed_tuning_card.dart';
 import 'widgets/interest_picker_sheet.dart';
+import 'hidden_feed_summary.dart';
 import 'widgets/hidden_feed_affordance.dart';
+import 'widgets/moderation_sheet.dart';
 import 'widgets/tag_activity_card.dart';
 import 'widgets/tag_subscriptions_sheet.dart';
 import 'widgets/tag_alias_sheet.dart';
 import 'wiki_teaser_provider.dart';
 import 'widgets/twitter_post_card.dart';
+import 'widgets/block_mute_sheet.dart';
 import '../../../shared/providers/author_profiles_provider.dart';
 import 'widgets/tag_people_header.dart';
 import 'widgets/wiki_article_teaser_card.dart';
@@ -176,6 +181,16 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
   // answered. Dropped the moment its memoryKey lands in the answered
   // set.
   FeedTuningPrompt? _currentTuningPrompt;
+
+  // The verdicts this session took from a card's options sheet
+  // (block-and-report ticket 03): each entry replaces its post's card
+  // with the placeholder — "Post blocked"/"Post muted" with Undo and
+  // Report — in place, the same frame the verdict stuck, instead of
+  // letting the row vanish silently on the next refresh. Keyed by post
+  // id; a feed refresh that drops the row leaves the entry harmlessly
+  // unreferenced (the wire's hidden count carries the standing truth).
+  final Map<String, PostVerdictAction> _localVerdicts =
+      <String, PostVerdictAction>{};
 
   // Home is the default slice: followed people plus subscribed tags,
   // the tailored answer to "where do I look". All remains one chip
@@ -361,12 +376,28 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
       ref.read(twitterDiscoveryFeedProvider.notifier).loadMore();
       return;
     }
-
+    // The All/Home slice pages the same held store first: a load-more
+    // read is local and instant, the network ask only when the held
+    // pages are exhausted (the pagination dead-end's other half — the
+    // feed used to end at its first wire page even with a hundred
+    // held posts).
+    if (_slice is _AllSlice || _slice is _HomeSlice) {
+      unawaited(ref.read(twitterFeedProvider.notifier).loadMore());
+      return;
+    }
     final tag = _slice is _TagSlice ? (_slice as _TagSlice).tag : null;
     if (tag == null) return;
 
     final feedState = ref.read(twitterTagFeedProvider(tag));
     if (feedState.posts.isEmpty) return;
+    // The held store pages first (the wire's hasMore/nextCursor
+    // contract): what the node holds renders before anything is asked
+    // across the network, and the want below only fires once the held
+    // pages run out.
+    if (feedState.pageHasMore) {
+      unawaited(ref.read(twitterTagFeedProvider(tag).notifier).loadMore());
+      return;
+    }
 
     final oldest = feedState.posts
         .map((p) => p.timestamp)
@@ -587,12 +618,25 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
             // The drawer affordance lives on the LEFT (owner feedback):
             // the icon sits on the edge the panel slides from - the
             // standard drawer posture, not a right-side menu button.
-            leading: IconButton(
-              tooltip: l10n.feedMenuTooltip,
-              icon: const Icon(Icons.menu, size: 20),
-              color: HyfaeTokens.textSecondary,
-              onPressed: () => MenuSheet.show(context),
-            ),
+            // But a PUSHED feed (the search screen's tag hit lands
+            // here) must show the back affordance instead: a custom
+            // leading replaces AppBar's automatic back button, and the
+            // reader who arrived from search had no visible way back
+            // (search_screen_test's pageBack caught the regression).
+            leading: Navigator.canPop(context)
+                ? IconButton(
+                    tooltip:
+                        MaterialLocalizations.of(context).backButtonTooltip,
+                    icon: const Icon(Icons.arrow_back, size: 20),
+                    color: HyfaeTokens.textSecondary,
+                    onPressed: () => Navigator.of(context).maybePop(),
+                  )
+                : IconButton(
+                    tooltip: l10n.feedMenuTooltip,
+                    icon: const Icon(Icons.menu, size: 20),
+                    color: HyfaeTokens.textSecondary,
+                    onPressed: () => MenuSheet.show(context),
+                  ),
             actions: <Widget>[
               IconButton(
                 tooltip: l10n.feedSearchArticlesTooltip,
@@ -649,7 +693,35 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
             SliverToBoxAdapter(child: TagAliasSuggestionCard(tag: activeTag)),
           if (_slice is _TagSlice)
             SliverToBoxAdapter(
-              child: BackfillStatusBar(queryId: _activeBackfillQueryId),
+              child: BackfillStatusBar(
+                queryId: _activeBackfillQueryId,
+                // The pill's tap is the reveal: re-read the current
+                // slice's held page in place and bring the reader to
+                // its head, the same frame the count is tapped. What
+                // is held is already local — the backfill wrote it to
+                // the store — so the read is a local one, not another
+                // network ask.
+                onReveal: () {
+                  ref.read(backfillStatusProvider.notifier).clear(
+                        _activeBackfillQueryId!,
+                      );
+                  _slice is _TagSlice
+                      ? ref.invalidate(
+                          twitterTagFeedProvider(
+                            (_slice as _TagSlice).tag,
+                          ),
+                        )
+                      : ref.invalidate(twitterFeedProvider);
+                  if (_scrollController.hasClients &&
+                      _scrollController.offset > 0) {
+                    _scrollController.animateTo(
+                      0,
+                      duration: const Duration(milliseconds: 250),
+                      curve: Curves.easeOut,
+                    );
+                  }
+                },
+              ),
             ),
           // People-discovery ticket 01: the people section atop the tag
           // feed — the visible community that converts a cold tag into
@@ -753,18 +825,63 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
             ) {
               final FeedEntry entry = feedItems[index];
               return switch (entry) {
-                FeedPostEntry(:final post) => TwitterPostCard(
+                FeedPostEntry(:final post) =>
+                  _localVerdicts[post.id] != null
+                      ? _VerdictPlaceholderCard(
+                          action: _localVerdicts[post.id]!,
+                          authorLabel: npub.shortPubkey(post.author.pubkey),
+                          onUndo: () async {
+                            final AppLocalizations l10n =
+                                AppLocalizations.of(context);
+                            // Captured before the await: the failure
+                            // snack-bar needs the messenger of the
+                            // frame the undo started in.
+                            final messenger = ScaffoldMessenger.of(context);
+                            final bool undone = await undoPostVerdict(
+                              ref,
+                              _localVerdicts[post.id]!,
+                            );
+                            if (!mounted) return;
+                            setState(() => _localVerdicts.remove(post.id));
+                            if (undone) {
+                              ref
+                                  .read(twitterFeedProvider.notifier)
+                                  .refreshFeed();
+                            } else {
+                              messenger.showSnackBar(
+                                SnackBar(
+                                  content: Text(l10n.verdictFailed),
+                                  backgroundColor: HyfaeColors.red,
+                                ),
+                              );
+                            }
+                          },
+                          onReport: () => ModerationSheet.show(
+                            context,
+                            postId: post.id,
+                            authorNickname: post.author.nickname ?? 'anon',
+                            postTags: post.tags,
+                            postAuthorPubkey: post.author.pubkey,
+                            media: post.media,
+                          ),
+                        )
+                      : TwitterPostCard(
                   post: post,
                   // A rating changes the post's aggregate; re-run the
                   // feed query so the compass badge re-renders
                   // (lvp-finishing ticket 03, symptom A).
                   onRated: () =>
                       ref.read(twitterFeedProvider.notifier).refreshFeed(),
-                  // The All feed's own provider already optimistically
+                  // All feed's own provider already optimistically
                   // dropped the deleted post; the refresh reconciles
                   // everything around it (comment trees, engagement).
                   onDeleted: () =>
                       ref.read(twitterFeedProvider.notifier).refreshFeed(),
+                  // A verdict that stuck swaps this card for its
+                  // placeholder in the same frame (block-and-report
+                  // ticket 03's sheet contract).
+                  onVerdict: (PostVerdictAction action) =>
+                      setState(() => _localVerdicts[post.id] = action),
                   onOpen: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
                       settings: const RouteSettings(name: 'post'),
@@ -815,6 +932,75 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
           if (!loading && feedState.hidden.total > 0)
             SliverToBoxAdapter(
               child: HiddenFeedAffordance(hidden: feedState.hidden),
+            ),
+          // The hidden section (block-and-report ticket 03's placeholder
+          // contract, second half): each standing mute's removed row
+          // renders as its own compact card with the undo that reverses
+          // exactly its verdict, instead of the count being the only
+          // trace content left.
+          if (!loading && feedState.hidden.entries.isNotEmpty)
+            SliverList(
+              delegate: SliverChildBuilderDelegate(
+                (BuildContext context, int index) => _HiddenEntryRow(
+                  entry: feedState.hidden.entries[index],
+                  onUndo: () async {
+                    final AppLocalizations l10n =
+                        AppLocalizations.of(context);
+                    final messenger = ScaffoldMessenger.of(context);
+                    final HiddenFeedEntrySummary entry =
+                        feedState.hidden.entries[index];
+                    bool undone = false;
+                    switch (entry.reason) {
+                      case 'person':
+                        if (entry.author != null) {
+                          await ref
+                              .read(mutesProvider.notifier)
+                              .unmute(entry.author!, target: entry.author);
+                          undone = true;
+                        }
+                      case 'tag':
+                        undone = await ref
+                            .read(mutedTagsProvider.notifier)
+                            .unmuteTag(entry.tag ?? '');
+                      case 'cross':
+                        undone = await ref
+                            .read(authorTagVerdictsProvider.notifier)
+                            .unmuteTagFrom(entry.author ?? '', entry.tag ?? '');
+                    }
+                    if (!mounted) return;
+                    if (undone) {
+                      if (_slice is _TagSlice) {
+                        ref.invalidate(
+                          twitterTagFeedProvider(
+                            (_slice as _TagSlice).tag,
+                          ),
+                        );
+                      } else {
+                        ref.invalidate(twitterFeedProvider);
+                      }
+                    } else {
+                      messenger.showSnackBar(
+                        SnackBar(
+                          content: Text(l10n.verdictFailed),
+                          backgroundColor: HyfaeColors.red,
+                        ),
+                      );
+                    }
+                  },
+                  onReport: () => ModerationSheet.show(
+                    context,
+                    postId: feedState.hidden.entries[index].id,
+                    authorNickname: _shortAuthor(
+                      feedState.hidden.entries[index].author,
+                    ),
+                    postTags: const <String>[],
+                    postAuthorPubkey:
+                        feedState.hidden.entries[index].author ?? '',
+                    media: const <MediaAttachment>[],
+                  ),
+                ),
+                childCount: feedState.hidden.entries.length,
+              ),
             ),
           // The FAB band. Without trailing air the LAST card cannot
           // scroll clear of the floating row, so its action bar (rate,
@@ -2422,6 +2608,204 @@ class _CandidatesLine extends ConsumerWidget {
         );
       },
       orElse: () => const SizedBox.shrink(),
+    );
+  }
+}
+
+/// The placeholder card that replaces a post the reader just blocked or
+/// muted from its own options sheet (block-and-report ticket 03): the
+/// row states what happened and who or what it names, and carries the
+/// two actions the verdict's contract promises — Undo, which reverses
+/// exactly the verdict taken, and Report, the ordinary flag flow for
+/// the hidden post. The card renders in the post's slot the same frame
+/// the verdict stuck, so nothing silently disappears under the reader.
+class _VerdictPlaceholderCard extends StatelessWidget {
+  const _VerdictPlaceholderCard({
+    required this.action,
+    required this.authorLabel,
+    required this.onUndo,
+    required this.onReport,
+  });
+
+  final PostVerdictAction action;
+  final String authorLabel;
+  final VoidCallback onUndo;
+  final VoidCallback onReport;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final bool blocked = action.tier == VerdictTier.blocked;
+    final String reason = action.personScoped && action.tag == null
+        ? l10n.placeholderReasonPerson(authorLabel)
+        : action.personScoped
+        ? l10n.placeholderReasonCross(authorLabel, action.tag!)
+        : l10n.placeholderReasonTag(action.tag!);
+    return Container(
+      margin: const EdgeInsets.symmetric(
+        horizontal: HyfaeTokens.space3,
+        vertical: HyfaeTokens.space1,
+      ),
+      padding: const EdgeInsets.all(HyfaeTokens.space3),
+      decoration: BoxDecoration(
+        color: HyfaeColors.card,
+        borderRadius: BorderRadius.circular(HyfaeTokens.radiusMd),
+        border: Border.all(color: HyfaeColors.border, width: 0.5),
+      ),
+      child: Row(
+        children: <Widget>[
+          Icon(
+            blocked ? Icons.block_outlined : Icons.visibility_off_outlined,
+            color: HyfaeColors.textMuted,
+            size: 20,
+          ),
+          const SizedBox(width: HyfaeTokens.space2),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  blocked
+                      ? l10n.placeholderBlockedTitle
+                      : l10n.placeholderMutedTitle,
+                  style: const TextStyle(
+                    color: HyfaeColors.text,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  reason,
+                  style: const TextStyle(
+                    color: HyfaeTokens.textSecondary,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          TextButton(
+            onPressed: onUndo,
+            child: Text(
+              l10n.placeholderUndo,
+              style: const TextStyle(
+                color: HyfaeColors.accent,
+                fontSize: 12,
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: onReport,
+            child: Text(
+              l10n.placeholderReport,
+              style: const TextStyle(
+                color: HyfaeTokens.textSecondary,
+                fontSize: 12,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+String _shortAuthor(String? pubkey) =>
+    pubkey == null ? 'anon' : npub.shortPubkey(pubkey);
+
+/// One standing mute's placeholder row in the feed's hidden section
+/// (block-and-report ticket 03's wire contract): the compact "post
+/// muted" card naming the verdict kind and its scope, with the undo
+/// that reverses exactly that verdict and the report that flags the
+/// post. The row leaves on the next read, when the un-mute lets the
+/// post back into its page.
+class _HiddenEntryRow extends StatelessWidget {
+  const _HiddenEntryRow({
+    required this.entry,
+    required this.onUndo,
+    required this.onReport,
+  });
+
+  final HiddenFeedEntrySummary entry;
+  final VoidCallback onUndo;
+  final VoidCallback onReport;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final String authorLabel = entry.author == null
+        ? 'anon'
+        : npub.shortPubkey(entry.author!);
+    final String reason = switch (entry.reason) {
+      'tag' => l10n.placeholderReasonTag(entry.tag ?? ''),
+      'cross' => l10n.placeholderReasonCross(authorLabel, entry.tag ?? ''),
+      _ => l10n.placeholderReasonPerson(authorLabel),
+    };
+    return Container(
+      margin: const EdgeInsets.symmetric(
+        horizontal: HyfaeTokens.space3,
+        vertical: HyfaeTokens.space1,
+      ),
+      padding: const EdgeInsets.all(HyfaeTokens.space3),
+      decoration: BoxDecoration(
+        color: HyfaeColors.card,
+        borderRadius: BorderRadius.circular(HyfaeTokens.radiusMd),
+        border: Border.all(color: HyfaeColors.border, width: 0.5),
+      ),
+      child: Row(
+        children: <Widget>[
+          const Icon(
+            Icons.visibility_off_outlined,
+            color: HyfaeColors.textMuted,
+            size: 20,
+          ),
+          const SizedBox(width: HyfaeTokens.space2),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  l10n.placeholderMutedTitle,
+                  style: const TextStyle(
+                    color: HyfaeColors.text,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  reason,
+                  style: const TextStyle(
+                    color: HyfaeTokens.textSecondary,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          TextButton(
+            onPressed: onUndo,
+            child: Text(
+              l10n.placeholderUndo,
+              style: const TextStyle(
+                color: HyfaeColors.accent,
+                fontSize: 12,
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: onReport,
+            child: Text(
+              l10n.placeholderReport,
+              style: const TextStyle(
+                color: HyfaeTokens.textSecondary,
+                fontSize: 12,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

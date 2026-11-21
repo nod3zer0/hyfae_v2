@@ -47,8 +47,10 @@ import '../../profile/profile_screen.dart';
 import '../../wiki/wiki_article_screen.dart';
 import '../../wiki/wiki_providers.dart';
 import '../../../src/core/identity/identity_provider.dart';
+import '../../../shared/utils/npub.dart';
 import '../../wiki/models/wiki_block.dart';
 import '../edition_display.dart';
+import 'block_mute_sheet.dart';
 import '../media_viewer_screen.dart';
 import '../post_debug_screen.dart';
 import '../twitter_compose_screen.dart';
@@ -67,6 +69,7 @@ class TwitterPostCard extends ConsumerStatefulWidget {
     this.onTapTag,
     this.onRated,
     this.onDeleted,
+    this.onVerdict,
     this.initialEdition,
     this.commenterAgreement,
     this.replyAgreementMean,
@@ -111,6 +114,13 @@ class TwitterPostCard extends ConsumerStatefulWidget {
   /// post's new aggregate instead of the stale one; lvp-finishing
   /// ticket 03's symptom A).
   final VoidCallback? onRated;
+
+  /// Fired when a block/mute verdict from the options sheet stuck
+  /// (block-and-report ticket 03): the host swaps this card for its
+  /// placeholder — "Post blocked"/"Post muted" with Undo and Report —
+  /// instead of letting the row vanish on the next refresh. Null on
+  /// hosts with no placeholder contract.
+  final void Function(PostVerdictAction action)? onVerdict;
 
   /// Fired after the options sheet's Delete confirmed and the engine
   /// applied it (post-lifecycle ticket 02). The host owns the removal
@@ -1435,6 +1445,68 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                     );
                   },
                 ),
+                // The block/mute sheet (block-and-report ticket 03): two
+                // rows, one per tier. The sheet asks which scope the
+                // verdict names — this author, one of the post's tags,
+                // or the cross — because "block" without a scope is
+                // ambiguous on exactly the axis the verdict stores. On
+                // the reader's own post the rows are absent, not
+                // disabled: verdicts target other people's content, and
+                // a self-verdict is the one thing the gates refuse.
+                if (!isOwn) ...<Widget>[
+                  ListTile(
+                    leading: const Icon(
+                      Icons.block_outlined,
+                      color: HyfaeColors.textMuted,
+                    ),
+                    title: Text(
+                      l10n.postOptionsBlock,
+                      style: const TextStyle(
+                        color: HyfaeColors.text,
+                        fontSize: 13,
+                      ),
+                    ),
+                    onTap: () {
+                      Navigator.of(sheetContext).pop();
+                      showVerdictScopeSheet(
+                        context,
+                        tier: VerdictTier.blocked,
+                        authorPubkey: widget.post.author.pubkey,
+                        authorLabel: widget.post.author.nickname ??
+                            shortPubkey(widget.post.author.pubkey),
+                        postTags: widget.post.tags,
+                        postId: widget.post.id,
+                        onVerdict: widget.onVerdict,
+                      );
+                    },
+                  ),
+                  ListTile(
+                    leading: const Icon(
+                      Icons.visibility_off_outlined,
+                      color: HyfaeColors.textMuted,
+                    ),
+                    title: Text(
+                      l10n.postOptionsMute,
+                      style: const TextStyle(
+                        color: HyfaeColors.text,
+                        fontSize: 13,
+                      ),
+                    ),
+                    onTap: () {
+                      Navigator.of(sheetContext).pop();
+                      showVerdictScopeSheet(
+                        context,
+                        tier: VerdictTier.muted,
+                        authorPubkey: widget.post.author.pubkey,
+                        authorLabel: widget.post.author.nickname ??
+                            shortPubkey(widget.post.author.pubkey),
+                        postTags: widget.post.tags,
+                        postId: widget.post.id,
+                        onVerdict: widget.onVerdict,
+                      );
+                    },
+                  ),
+                ],
                 ListTile(
                   leading: const Icon(
                     Icons.data_object,

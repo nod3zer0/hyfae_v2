@@ -1635,14 +1635,21 @@
   "diagnosticsNetworkStatusDegraded": "nefunkční",
   "diagnosticsNetworkStatusTemporary": "dočasný fallback",
   "diagnosticsNetworkParticipation": "Účast",
-  "diagnosticsNetworkParticipationSelf": "Vy: {served} servírováno, {taken} přijato ({ratio}), {classification}",
+  "diagnosticsNetworkParticipationSelf": "Ty: {served} naservírováno ({servedBytes}), {taken} staženo ({takenBytes}), poměr {ratio}, {classification}",
   "@diagnosticsNetworkParticipationSelf": {
+    "description": "The participation section self line: week-window counters, byte volumes, served ratio, classification.",
     "placeholders": {
       "served": {
         "type": "int"
       },
+      "servedBytes": {
+        "type": "String"
+      },
       "taken": {
         "type": "int"
+      },
+      "takenBytes": {
+        "type": "String"
       },
       "ratio": {
         "type": "String"
@@ -1652,8 +1659,9 @@
       }
     }
   },
-  "diagnosticsNetworkParticipationPeer": "{pubkey}: {served} servírováno, {taken} přijato ({ratio}), {classification}",
+  "diagnosticsNetworkParticipationPeer": "{pubkey}: {served} naservírováno ({servedBytes}), {taken} staženo ({takenBytes}), poměr {ratio}, {classification}",
   "@diagnosticsNetworkParticipationPeer": {
+    "description": "One participation peer line: week-window counters, byte volumes, served ratio, classification.",
     "placeholders": {
       "pubkey": {
         "type": "String"
@@ -1661,8 +1669,14 @@
       "served": {
         "type": "int"
       },
+      "servedBytes": {
+        "type": "String"
+      },
       "taken": {
         "type": "int"
+      },
+      "takenBytes": {
+        "type": "String"
       },
       "ratio": {
         "type": "String"
@@ -2111,5 +2125,30 @@
   "reportDescriptionRequired": "Nejdřív popište, co se stalo",
   "@reportDescriptionRequired": {
     "description": "The description-required error."
-  }
+  },
+  "postOptionsBlock": "Blokovat…",
+  "postOptionsMute": "Ztlumit…",
+  "blockSheetTitle": "Blokovat",
+  "muteSheetTitle": "Ztlumit",
+  "blockPersonScope": "Zablokovat {name}",
+  "mutePersonScope": "Ztlumit {name}",
+  "blockTagScope": "Zablokovat #{tag}",
+  "muteTagScope": "Ztlumit #{tag}",
+  "blockTagFromScope": "Zablokovat #{tag} od {name}",
+  "muteTagFromScope": "Ztlumit #{tag} od {name}",
+  "verdictBlockConfirmTitle": "Vzít blokace?",
+  "verdictBlockConfirmBody": "Blokovaný obsah se na tomto zařízení smaže a už se neukládá. Ztlumení jen skrývá; blokace maže. Z této karty příspěvku to můžeš vzít zpět.",
+  "verdictBlockConfirmAction": "Blokovat",
+  "verdictTakenBlocked": "Zablokováno",
+  "verdictTakenMuted": "Ztlumeno",
+  "verdictFailed": "To se nepovedlo",
+  "placeholderBlockedTitle": "Příspěvek zablokován",
+  "placeholderMutedTitle": "Příspěvek ztlumen",
+  "placeholderUndo": "Zpět",
+  "placeholderReport": "Nahlásit",
+  "placeholderReasonPerson": "od {name}",
+  "placeholderReasonTag": "štítek #{tag}",
+  "placeholderReasonCross": "#{tag} od {name}",
+  "hiddenByVerdictsTitle": "Skryto tvými verdikty",
+  "reportNoCapture": "Na této ploše není snímek obrazovky k dispozici"
 }

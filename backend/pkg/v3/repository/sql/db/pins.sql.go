@@ -136,15 +136,12 @@ func (q *Queries) ListPendingDeletionAsks(ctx context.Context) ([]PinnedDeletion
 }
 
 const listPinnedNotesByScope = `-- name: ListPinnedNotesByScope :many
-
 SELECT note_id, pinned_at, scope, owner, value, status, deleted_at
 FROM pinned_notes
 WHERE scope = ?
 ORDER BY pinned_at DESC, note_id ASC
 `
 
-// ListActivePinsAmong is hand-written in pins.go: sqlc's parser drops
-// the json_each parameter (the co_flags.sql lesson).
 func (q *Queries) ListPinnedNotesByScope(ctx context.Context, scope string) ([]PinnedNote, error) {
 	rows, err := q.db.QueryContext(ctx, listPinnedNotesByScope, scope)
 	if err != nil {

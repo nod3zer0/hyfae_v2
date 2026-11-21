@@ -58,8 +58,23 @@ func (r *sqlNoteRepo) Save(ctx context.Context, note network.Note) error {
 		}
 		return repository.ErrBlockedTag
 	}
+	// The author-scoped store verdicts (block-and-report ticket 03): a
+	// blocked author, or a blocked author's note carrying the verdict's
+	// tag. Each writes its tombstone and returns ErrBlockedAuthor. The
+	// store tier outranks the mute tier: an author who is both blocked
+	// and muted gets the block's tombstone, not the mute's silent
+	// refusal.
+	if err := r.authorVerdictGate(ctx, note); err != nil {
+		return err
+	}
 	if r.mutedAuthor(ctx, note.Author.Node.Pubkey) {
 		return repository.ErrMutedAuthor
+	}
+	// The reading-tier verdicts: a muted tag, or a muted author-tag
+	// cross. Arrivals are refused without a tombstone (a mute is not a
+	// topic verdict), held rows stay stored and read-excluded.
+	if err := r.muteGate(ctx, note); err != nil {
+		return err
 	}
 	if decision, err := r.admit(ctx, note, repository.AdmissionBackground); err != nil {
 		return err
@@ -70,22 +85,33 @@ func (r *sqlNoteRepo) Save(ctx context.Context, note network.Note) error {
 }
 
 // SaveIgnoringBlock is Save past the blocked-tag gate (the
-// fetch-anyway exception, wayfinder ticket 03): an explicit user
-// request for one named note outranks the standing verdict. The
+// fetch-anyway exception, wayfinder ticket 03): an explicit user request
+// for one named note outranks the standing verdict. The
 // tombstone the gate may have written for this id is the caller's to
 // clear (fetchById does).
 //
-// The muted-author gate STAYS (block-and-report ticket 01): the fetch
-// exception is about a topic verdict — one named note the user asked
-// to see past a tag block. A person verdict is not about one note,
-// and the mute's whole promise is that nothing from that author
-// renders; a dead-reference fetch under a muted author is refused the
-// same as an ordinary ingest. (Unreachable today: the muted author's
-// notes are never referenced from a feed this device renders. Kept
-// anyway — see Save's own gate.)
+// The topic-scoped reading verdict — a muted tag — is skipped with the
+// tag block it mirrors: one named note the user asked to see outranks a
+// topic verdict either way.
+//
+// The person verdicts STAY (block-and-report tickets 01 and 03): the
+// fetch exception is about a topic — one named note the user asked to
+// see past a tag block. A person verdict is not about one note, and
+// the mute's whole promise is that nothing from that author renders;
+// a dead-reference fetch under a muted or blocked author is refused
+// the same as an ordinary ingest. (Unreachable today: the blocked or
+// muted author's notes are never referenced from a feed this device
+// renders. Kept anyway — see Save's own gate.) The author-tag cross
+// stays with them: it is a person-scoped verdict, not a topic one.
 func (r *sqlNoteRepo) SaveIgnoringBlock(ctx context.Context, note network.Note) error {
+	if err := r.authorVerdictGate(ctx, note); err != nil {
+		return err
+	}
 	if r.mutedAuthor(ctx, note.Author.Node.Pubkey) {
 		return repository.ErrMutedAuthor
+	}
+	if r.authorTagMutedFor(ctx, note.Tags, note.Author.Node.Pubkey) {
+		return repository.ErrMutedTag
 	}
 	if decision, err := r.admit(ctx, note, repository.AdmissionExplicit); err != nil {
 		return err
@@ -453,7 +479,7 @@ func (r *sqlNoteRepo) ListByKindObserved(ctx context.Context, kind int) (reposit
 		if err != nil {
 			return err
 		}
-		observed.Notes, observed.MutedNotes = excludeMutedObserved(ctx, q, r.localPubkey, notes)
+		observed.Notes, observed.MutedNotes, observed.MutedReasons = excludeMutedObserved(ctx, q, r.localPubkey, notes)
 		return nil
 	})
 	return observed, err
@@ -549,7 +575,7 @@ func (r *sqlNoteRepo) ListByTagObserved(ctx context.Context, tag string, kind in
 		if err != nil {
 			return err
 		}
-		observed.Notes, observed.MutedNotes = excludeMutedObserved(ctx, q, r.localPubkey, notes)
+		observed.Notes, observed.MutedNotes, observed.MutedReasons = excludeMutedObserved(ctx, q, r.localPubkey, notes)
 		return nil
 	})
 	return observed, err
@@ -637,33 +663,69 @@ func (r *sqlNoteRepo) TrendingPostsPerTag(ctx context.Context, kind int, sinceUn
 // the next feed query excludes the new mute. Nil localPubkey (module
 // tests) is inert, matching the write gate.
 func (r *sqlNoteRepo) excludeMuted(ctx context.Context, notes []network.Note) []network.Note {
-	visible, _ := excludeMutedObserved(ctx, r.q, r.localPubkey, notes)
+	visible, _, _ := excludeMutedObserved(ctx, r.q, r.localPubkey, notes)
 	return visible
 }
 
 // excludeMutedObserved also returns removed rows so a multi-member feed can
 // apply its own predicates before counting distinct hidden notes. The feed
 // response carries only their count, never the muted authors' content.
-func excludeMutedObserved(ctx context.Context, q *db.Queries, localPubkey string, notes []network.Note) ([]network.Note, []network.Note) {
+// It is the read pass that removes the reading
+// verdicts' held rows and names what removed each one (the wire's
+// hidden-entries contract): 'person' for the author mute, 'tag' for a
+// muted tag, 'cross' for the (author, tag) mute — the feed's hidden
+// section renders the reason beside the undo, which only the pass that
+// applied the exclusion knows.
+func excludeMutedObserved(ctx context.Context, q *db.Queries, localPubkey string, notes []network.Note) ([]network.Note, []network.Note, map[string]repository.HiddenReason) {
 	if localPubkey == "" || len(notes) == 0 {
-		return notes, nil
+		return notes, nil, nil
 	}
 	out := notes[:0]
 	var hidden []network.Note
+	reasons := make(map[string]repository.HiddenReason, len(notes))
 	for _, n := range notes {
 		author := n.Author.Node.Pubkey
+		own := author == localPubkey
 		muted := false
-		if author != "" && author != localPubkey {
+		reason := repository.HiddenReason{Kind: "person"}
+		if !own && author != "" {
 			count, err := q.IsPersonBlocked(ctx, author)
 			muted = err == nil && count > 0
 		}
+		// The tag reading verdicts (block-and-report ticket 03): a
+		// muted tag on the note, or the (author, tag) mute cross. Held
+		// rows leave the visible page into the same hidden bucket the
+		// person mute feeds, so the transparency count stays one
+		// number per hidden note no matter which verdict removed it.
+		// The own-content exception is the same one the person check
+		// keeps and the gate enforces: one's own posts are not the
+		// collateral of one's own verdict. Fail-open on a store error,
+		// the same direction the person check reads.
+		if !muted && !own {
+			mutedTags, err := q.IsTagMutedForNote(ctx, n.ID)
+			if err == nil && len(mutedTags) > 0 {
+				muted = true
+				reason = repository.HiddenReason{Kind: "tag", Tag: mutedTags[0]}
+			}
+		}
+		if !muted && !own && author != "" {
+			mutedCross, err := q.IsAuthorTagMutedForNote(ctx, db.IsAuthorTagMutedForNoteParams{
+				AuthorPubkey: author,
+				NoteID:       n.ID,
+			})
+			if err == nil && len(mutedCross) > 0 {
+				muted = true
+				reason = repository.HiddenReason{Kind: "cross", Tag: mutedCross[0]}
+			}
+		}
 		if muted {
 			hidden = append(hidden, n)
+			reasons[n.ID] = reason
 			continue
 		}
 		out = append(out, n)
 	}
-	return out, hidden
+	return out, hidden, reasons
 }
 
 // ListByRoot is a comment thread's storage (ticket 11): every note whose
@@ -735,11 +797,21 @@ func (r *sqlNoteRepo) SaveDiscoveryNote(ctx context.Context, note network.Note) 
 		}
 		return repository.ErrBlockedTag
 	}
+	// The author-scoped store verdicts, the same tier order Save runs:
+	// the block writes its tombstone and outranks the mute tier.
+	if err := r.authorVerdictGate(ctx, note); err != nil {
+		return err
+	}
 	// The muted-author half: no tombstone — a mute is a person
 	// verdict, not a topic verdict, and the rescue-dialog flow does
 	// not apply to it.
 	if r.mutedAuthor(ctx, note.Author.Node.Pubkey) {
 		return repository.ErrMutedAuthor
+	}
+	// The reading-tier verdicts (muted tag, muted author-tag cross):
+	// refused without a tombstone, the same contract Save runs.
+	if err := r.muteGate(ctx, note); err != nil {
+		return err
 	}
 	var rootID, parentID, parentAuthor sql.NullString
 	if note.ReplyTo != nil {
@@ -792,7 +864,7 @@ func (r *sqlNoteRepo) ListDiscoveryNotesObserved(ctx context.Context) (repositor
 		if err != nil {
 			return err
 		}
-		observed.Notes, observed.MutedNotes = excludeMutedObserved(ctx, q, r.localPubkey, notes)
+		observed.Notes, observed.MutedNotes, observed.MutedReasons = excludeMutedObserved(ctx, q, r.localPubkey, notes)
 		return nil
 	})
 	return observed, err

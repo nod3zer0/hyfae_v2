@@ -35,6 +35,8 @@ class TwitterFeedState {
     this.networkPending = false,
     this.hidden = const HiddenFeedSummary(),
     this.shelf = const ShelfRetrievalState(),
+    this.pageHasMore = false,
+    this.pageCursor,
   });
 
   final List<Post> posts;
@@ -46,12 +48,25 @@ class TwitterFeedState {
   final HiddenFeedSummary hidden;
   final ShelfRetrievalState shelf;
 
+  /// The wire's `hasMore` from the last page read: another held page
+  /// exists in this feed's scope, and [pageCursor] is its lower bound —
+  /// the scroll-to-bottom load-more's contract (the feed could not
+  /// scroll past its first page even when the node held a hundred
+  /// posts, the reported pagination dead-end). False when the read
+  /// carried no cursor contract at all (older engines, the composed
+  /// Rank path), which routes the scroll gesture to the network ask it
+  /// always was.
+  final bool pageHasMore;
+  final Map<String, Object?>? pageCursor;
+
   TwitterFeedState copyWith({
     List<Post>? posts,
     bool? loading,
     bool? networkPending,
     HiddenFeedSummary? hidden,
     ShelfRetrievalState? shelf,
+    bool? pageHasMore,
+    Map<String, Object?>? pageCursor,
   }) {
     return TwitterFeedState(
       posts: posts ?? this.posts,
@@ -59,6 +74,8 @@ class TwitterFeedState {
       networkPending: networkPending ?? this.networkPending,
       hidden: hidden ?? this.hidden,
       shelf: shelf ?? this.shelf,
+      pageHasMore: pageHasMore ?? this.pageHasMore,
+      pageCursor: pageCursor ?? this.pageCursor,
     );
   }
 }
@@ -110,7 +127,12 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
   /// badges re-render from fresh data instead of the stale copy.
   Future<void> refreshFeed() => _requestInitialFeed();
 
-  Future<void> _requestInitialFeed() async {
+  /// Set while a load-more read is in flight: its result appends to
+  /// the held page instead of replacing it (the tag feed's own
+  /// load-more contract).
+  bool _appending = false;
+
+  Future<void> _requestInitialFeed({Map<String, Object?>? before}) async {
     final int requestId = _nextRequestId();
     _latestRequestId = requestId;
     try {
@@ -127,6 +149,9 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
                 // feedPageSizeOf(context) in as soon as it can measure;
                 // the backend ceiling clamps the top.
                 'limit': _pageSize,
+                // The older-page cursor (the wire's nextCursor): the
+                // load-more read's lower bound.
+                if (before != null) 'before': before,
               },
             ),
           );
@@ -294,13 +319,39 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
               )
               .toList(growable: false) ??
           <Post>[];
+      final bool appending = _appending;
+      _appending = false;
+      final List<Post> merged = appending
+          ? <Post>[
+              ...state.posts,
+              ...parsed.where(
+                (Post p) => !state.posts.any((Post held) => held.id == p.id),
+              ),
+            ]
+          : parsed;
       state = state.copyWith(
         loading: false,
-        posts: parsed,
+        posts: merged,
         hidden: HiddenFeedSummary.fromJson(event.payload['hidden']),
+        pageHasMore: event.payload['hasMore'] as bool? ?? false,
+        pageCursor: event.payload['nextCursor'] as Map<String, Object?>?,
       );
       unawaited(_backfillProfiles(parsed));
     }
+  }
+
+  /// The scroll-to-bottom read (the pagination dead-end's fix, the tag
+  /// feed's own contract): asks for the next held page past the wire's
+  /// cursor and appends it. A feed without a cursor contract does
+  /// nothing — the scroll gesture then falls through to the network
+  /// ask it always was.
+  Future<void> loadMore() async {
+    if (state.loading || !state.pageHasMore) return;
+    final Map<String, Object?>? cursor = state.pageCursor;
+    if (cursor == null) return;
+    state = state.copyWith(loading: true);
+    _appending = true;
+    await _requestInitialFeed(before: cursor);
   }
 
   /// kind-0-profiles ticket 03: an author whose nickname came back as

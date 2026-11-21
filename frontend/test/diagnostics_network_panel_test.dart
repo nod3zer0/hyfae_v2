@@ -356,7 +356,13 @@ void main() {
     await tester.pump();
 
     expect(find.text('Participation'), findsOneWidget);
-    expect(find.textContaining('You: 40 served, 20 taken'), findsOneWidget);
+    // The line now carries the spec's byte volumes and the exchange
+    // ratio (out/in, the number the seed/leech thresholds classify on),
+    // not the served share.
+    expect(
+      find.textContaining('You: 40 served (0 B), 20 taken (0 B), ratio 200%'),
+      findsOneWidget,
+    );
     expect(find.textContaining('(seed)'), findsOneWidget);
     expect(find.textContaining('(leech)'), findsOneWidget);
 

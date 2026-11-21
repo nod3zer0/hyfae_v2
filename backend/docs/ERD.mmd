@@ -10,7 +10,7 @@ erDiagram
     %% when this file and the schema disagree, the same way pkg/v3/API.md is
     %% gated against the module registry.
     %%
-    %% 65 tables, 5 enforced foreign keys, 22 soft references.
+    %% 73 tables, 5 enforced foreign keys, 22 soft references.
     %%
     %% Schema: pkg/v3/repository/sql/schema.sql, opened by pkg/v3/repository/sql.
     %% This is the only database the engine has now. It was one of two until
@@ -111,8 +111,8 @@ erDiagram
         int discovered
     }
     %% Per-note static embeddings (tag-suggestion ticket 01): one vector per note, the KNN corpus
-    %% behind tag suggestions. Derived data — written by the embedder (ingest path or on demand),
-    %% never by the network — and it dies with the note, same FK cascade as note_tags. The vector
+    %% behind tag suggestions. Derived data - written by the embedder (ingest path or on demand),
+    %% never by the network - and it dies with the note, same FK cascade as note_tags. The vector
     %% is JSON ([f32]) rather than a packed blob: corpus sizes are thousands of rows and the reader
     %% scans the whole table anyway, so encode-time cost is not worth a bespoke binary format here.
 
@@ -149,9 +149,9 @@ erDiagram
     }
 
     %% === Tags ===
-    %% Flat tags (ADR 0010): a note carries any number of tags, each an independent membership —
-    %% no parent/child relationship between tags, and no separate tag table to own an identity
-    %% beyond the string itself.
+    %% Flat tags (ADR 0010): a note carries any number of tags, each an independent membership - no
+    %% parent/child relationship between tags, and no separate tag table to own an identity beyond
+    %% the string itself.
 
     NoteTags {
         string note_id PK
@@ -235,7 +235,7 @@ erDiagram
 
     %% === Trust and ratings ===
     %% Trust is stored as Dirichlet evidence counts (r units positive, w units negative), never as
-    %% a score — ADR 0038: writers only ever add testimony; the opinion ⟨b, d, u⟩ and the
+    %% a score - ADR 0038: writers only ever add testimony; the opinion ⟨b, d, u⟩ and the
     %% projected read P are derived at compute time with prior weight W = 2. materialized_at is the
     %% write-time stamp the ticket 08 forgetting operator decays each cell from. Zero (build
     %% predating the column) means the cell predates decay bookkeeping: it reads as ancient
@@ -333,7 +333,7 @@ erDiagram
     %% inline (plain, no-stance). One direction per edge. mentioning_id must NOT FK to notes with
     %% cascade delete: a mention whose mentioning post this node no longer holds (relay backfill
     %% delivered the reference before the post itself, or the post was pruned) is still a live
-    %% signal for the backlinks panel — the join in ListPostMentions degrades such a row to the
+    %% signal for the backlinks panel - the join in ListPostMentions degrades such a row to the
     %% bare reference rather than letting SQL vanish it. mentioned_id cascades because a mention of
     %% a post that is gone is noise regardless.
 
@@ -343,8 +343,8 @@ erDiagram
     }
     %% A language-edition edge (i18n ticket 04): the edition note names the note it translates via
     %% an ["e", id, ..., "i18n"] tag. Modeled on post_mentions above, including its reasoning:
-    %% edition_id must NOT FK to notes with cascade delete — an edge whose source note this node
-    %% no longer holds (relay backfill pruning) must survive rather than vanish, because the group
+    %% edition_id must NOT FK to notes with cascade delete - an edge whose source note this node no
+    %% longer holds (relay backfill pruning) must survive rather than vanish, because the group
     %% read re-derives over held notes either way. original_id cascades, mirroring mentioned_id: an
     %% edition of a post that is gone is noise regardless.
 
@@ -353,13 +353,13 @@ erDiagram
         string original_id PK
     }
     %% One reposter's NIP-18 kind:6 repost of one post (ticket 18). The pair (post, reposter) is
-    %% the identity — reposting twice does not create a second row, so "how many reposts" is a
+    %% the identity - reposting twice does not create a second row, so "how many reposts" is a
     %% straight row count, and the repost_event_id is what an unrepost (NIP-09 kind:5 deletion)
     %% must reference to be valid. Deliberately NOT REFERENCES notes(id): a repost (kind:6) can
     %% arrive before its target post does (a relay ordering that genuinely occurs during backfill),
     %% and the embedded original inside the repost's own content is already the authoritative
-    %% payload — the counter row is bookkeeping, not the repost itself. Orphaned rows are
-    %% harmless: only posts that surface in a feed ever get their count queried.
+    %% payload - the counter row is bookkeeping, not the repost itself. Orphaned rows are harmless:
+    %% only posts that surface in a feed ever get their count queried.
 
     PostReposts {
         string post_id PK
@@ -368,7 +368,7 @@ erDiagram
         int created_at
     }
     %% Check votes (ADR 0034): one voter's current verdict on whether ONE fact-check article
-    %% belongs to ONE post (target is always 'attachment' — community notes, kind 30005, were
+    %% belongs to ONE post (target is always 'attachment' - community notes, kind 30005, were
     %% retired, ticket 11). check_author is the article's author, attacher + d_tag complete the
     %% coordinates. One row per (post, voter, check): a re-vote replaces, guarded on created_at so
     %% a stale replay cannot flip a newer verdict back. FK-less - a vote can arrive before its post
@@ -383,6 +383,42 @@ erDiagram
         string d_tag PK
         int agree
         int created_at
+    }
+    %% Pinned notes (pins-and-saves ticket 01): local custodianship the author's own deletion
+    %% cannot silently undo. Two scopes share one table: "save" is the user's bookmark (owner =
+    %% self, value empty), "evidence" is a person-flag fan-out item (owner + value record WHICH
+    %% flag owns the pin, the retraction lookup's key). status tracks the deletion-ask lifecycle:
+    %% "active" serves normally; "kept" records the author's deletion attempt the user declined;
+    %% "deleted" is the tombstone stamp left when the user honored the deletion.
+    %%
+    %% pins-and-saves ticket 01: the user's bookmarks and the person-flag fan-out items. "save" is
+    %% custody (owner self, value empty); "evidence" records which flag owns the pin (the
+    %% retraction lookup's key). status tracks the deletion-ask lifecycle: active, kept (the
+    %% author's deletion attempt the user declined), deleted (the tombstone stamp when the user
+    %% honored it).
+
+    PinnedNotes {
+        string note_id PK
+        int pinned_at
+        string scope PK
+        string owner
+        string value
+        string status
+        int deleted_at
+    }
+    %% The pending deletion asks the notification centre renders: one row per (note, deletion
+    %% event) the pin protection held. answer starts "pending" and becomes "keep" or "delete" on
+    %% the user's action.
+    %%
+    %% pins-and-saves ticket 01: the pending deletion asks the notification centre renders, one row
+    %% per (note, deletion event) the pin protection held.
+
+    PinnedDeletionAsks {
+        string note_id PK
+        string deletion_event_id PK
+        string author
+        int asked_at
+        string answer
     }
 
     %% === Wiki ===
@@ -450,12 +486,11 @@ erDiagram
     %% One labeler's current verdict on one wiki revision (ticket 19 group B).
     %% Latest-per-(revision, labeler): an UpsertWikiEndorsement with a newer created_at replaces
     %% the labeler's previous verdict, so endorse→debunk flips rather than double-counts, and a
-    %% stale replay can't resurrect a retracted verdict — the same one-row-per-judge guard
-    %% pattern the pre-v3 wiki_endorsement_head table used. Deliberately NOT REFERENCES
-    %% wiki_revisions(id): an endorsement can arrive over the wire before the revision it targets
-    %% (relay ordering during backfill, the same reasoning as post_reposts and wiki_library), and
-    %% an orphaned row is harmless — counts are only ever queried for revisions a node already
-    %% holds.
+    %% stale replay can't resurrect a retracted verdict - the same one-row-per-judge guard pattern
+    %% the pre-v3 wiki_endorsement_head table used. Deliberately NOT REFERENCES wiki_revisions(id):
+    %% an endorsement can arrive over the wire before the revision it targets (relay ordering
+    %% during backfill, the same reasoning as post_reposts and wiki_library), and an orphaned row
+    %% is harmless - counts are only ever queried for revisions a node already holds.
 
     WikiEndorsements {
         string revision_id PK
@@ -558,6 +593,7 @@ erDiagram
         string value PK
         string reason
         int created_at
+        string event_id
     }
     %% One voter's current verdict on one kind:1985 moderation flag (subjective-logic ticket 14):
     %% the flag identified by (post, labeler, namespace, value). One row per (post, labeler,
@@ -627,6 +663,7 @@ erDiagram
         string value PK
         string reason
         int created_at
+        string event_id
     }
     %% Blocked tags (wayfinder ticket 03): a personal, local-only verdict -- "never store anything
     %% carrying this tag on this device" -- unlike a moderation flag (social, WoT-weighted). A row
@@ -682,6 +719,105 @@ erDiagram
     NoteTombstones {
         string note_id PK
         string blocked_tag
+        int created_at
+    }
+    %% Label suppressions (moderation-ux ticket 12): the viewer's local "this applied verdict stops
+    %% acting on my feeds" verdict, the show-anyaway flow's disagree consequence. Protected local
+    %% state, never published; re-enabling is deleting the row. The tally itself is untouched - a
+    %% suppressed (post, value) row still renders; only its acting effects are gated off for this
+    %% viewer.
+    %%
+    %% moderation ticket 12's show-anyway flow's disagree consequence: one local (post, value) row
+    %% whose acting effects this viewer gates off. Protected local state, never published;
+    %% re-enabling is deleting the row. The tally itself is untouched - a suppressed row still
+    %% renders.
+
+    LabelSuppressions {
+        string post_id PK
+        string namespace PK
+        string value PK
+        int suppressed_at
+    }
+    %% Retracted labels (moderation-ux ticket 13): the kind:5 deletions naming held label events.
+    %% The registry outlives the row it retracts - a re-delivered original must not resurrect -
+    %% while history stays in the raw event store.
+    %%
+    %% moderation-ux ticket 13: the kind:5 deletions naming held label events. The registry
+    %% outlives the row it retracts - a re-delivered original must not resurrect - while history
+    %% stays in the raw event store.
+
+    RetractedLabels {
+        string event_id PK
+        string labeler_pubkey
+        int retracted_at
+    }
+    %% Author blocks (block-and-report ticket 03): the standing verdict that never stores anything
+    %% authored by this pubkey on this device -- unlike a mute (social, local hide) it is "nothing
+    %% from this author is kept here". A row here is a standing ingest gate: sqlNoteRepo.Save and
+    %% SaveDiscoveryNote reject any note whose author is the pubkey, except content authored by
+    %% this device's own identity. The blockAuthor op also purges every non-own held note by the
+    %% author (comment trees included), so the verdict applies to what is already stored, not just
+    %% what arrives later. Same tier as blocked_tags: a store verdict, not a reading preference.
+    %%
+    %% block-and-report ticket 03: the store tier for a person. The ingest gate refuses every
+    %% arrival by this pubkey (own content excepted) and the blockAuthor op purges what is already
+    %% held, tombstoning each deleted note; a mute only hides, this verdict removes.
+
+    BlockedAuthors {
+        string pubkey PK
+        int blocked_at
+    }
+    %% Tag mutes (block-and-report ticket 03): the local reading-choice hide list for tags. The
+    %% read-side counterpart of a mute: held notes stay stored, feeds exclude by tag join
+    %% (excludeMutedObserved), nothing is purged, no ingest gate, no tombstones -- "I do not want
+    %% to read this topic" rather than "this device must not hold it". Same tier as blocked_people:
+    %% a forward-looking reading choice, deliberately never published.
+    %%
+    %% block-and-report ticket 03: the reading tier for a topic. Arrivals are refused without a
+    %% tombstone, held rows stay stored and the read paths exclude them, nothing is purged, and an
+    %% unmute is not lossy.
+
+    MutedTags {
+        string tag PK
+        int muted_at
+    }
+    %% Per-author tag verdicts (block-and-report ticket 03): the narrow cross of the two verdict
+    %% tiers, one row per (author, tag, verdict). verdict 'block' is the store tier scoped to the
+    %% cross: the ingest gate refuses that author's notes carrying that tag, and the blockTagFrom
+    %% op purges the author's held notes carrying it. verdict 'mute' is the reading tier scoped to
+    %% the cross: held rows stay stored, reads exclude the join, nothing is refused at the gate.
+    %% Distinct rows per verdict because the two tiers can legitimately coexist (a mute the user
+    %% later upgraded to a block keeps the mute row; the read pass only consults the mute row, the
+    %% gate only the block row).
+    %%
+    %% block-and-report ticket 03: the narrow cross of the two verdict tiers, one row per (author,
+    %% tag, verdict). verdict 'block' gates ingest and purges that author's held notes carrying the
+    %% tag; 'mute' read-excludes the held join. Distinct rows per verdict because the tiers can
+    %% coexist.
+
+    AuthorTagVerdicts {
+        string author_pubkey PK
+        string tag PK
+        string verdict PK
+        int created_at
+    }
+    %% Tombstones for the verdicts that REMOVE held content and refuse arrivals but are not a plain
+    %% blocked tag: an author block, or an author+tag block. The rescue dialog's fact for a dead
+    %% reference ("this post is gone because its author is blocked" / "... because a blocked author
+    %% carried tag #x"). The plain tag verdict keeps writing the original note_tombstones; a note
+    %% is tombstoned in exactly one of the two tables -- the gate's first firing verdict wins, and
+    %% the TombstonesFor read consults both. NOT REFERENCES notes(id): the tombstone exists
+    %% precisely because the note is NOT held.
+    %%
+    %% block-and-report ticket 03: the rescue dialog's fact for content removed by an author or
+    %% author-tag verdict. A note is tombstoned in exactly one of the two tombstone tables - the
+    %% gate's first firing verdict wins.
+
+    NoteVerdictTombstones {
+        string note_id PK
+        string verdict
+        string author
+        string tag
         int created_at
     }
 

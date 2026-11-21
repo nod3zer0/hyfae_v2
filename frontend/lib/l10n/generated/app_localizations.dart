@@ -8928,25 +8928,29 @@ abstract class AppLocalizations {
   /// **'Participation'**
   String get diagnosticsNetworkParticipation;
 
-  /// The local node's own line: what it served, what it consumed, the served ratio, and its own classification. The values are the 7d window's — the score's widest input — so the line stays stable across a day of churn.
+  /// The participation section self line: week-window counters, byte volumes, served ratio, classification.
   ///
   /// In en, this message translates to:
-  /// **'You: {served} served, {taken} taken ({ratio}), {classification}'**
+  /// **'You: {served} served ({servedBytes}), {taken} taken ({takenBytes}), ratio {ratio}, {classification}'**
   String diagnosticsNetworkParticipationSelf(
     int served,
+    String servedBytes,
     int taken,
+    String takenBytes,
     String ratio,
     String classification,
   );
 
-  /// One counterparty's line: what we served them, what they served us, the exchange ratio, and their classification. Same 7d window as the self line.
+  /// One participation peer line: week-window counters, byte volumes, served ratio, classification.
   ///
   /// In en, this message translates to:
-  /// **'{pubkey}: {served} served, {taken} taken ({ratio}), {classification}'**
+  /// **'{pubkey}: {served} served ({servedBytes}), {taken} taken ({takenBytes}), ratio {ratio}, {classification}'**
   String diagnosticsNetworkParticipationPeer(
     String pubkey,
     int served,
+    String servedBytes,
     int taken,
+    String takenBytes,
     String ratio,
     String classification,
   );
@@ -9280,6 +9284,156 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Describe what happened first'**
   String get reportDescriptionRequired;
+
+  /// Row in the post's overflow menu opening the block scope sheet (block-and-report ticket 03).
+  ///
+  /// In en, this message translates to:
+  /// **'Block...'**
+  String get postOptionsBlock;
+
+  /// Row in the post's overflow menu opening the mute scope sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Mute...'**
+  String get postOptionsMute;
+
+  /// Title of the block scope sheet: which scope the verdict names.
+  ///
+  /// In en, this message translates to:
+  /// **'Block'**
+  String get blockSheetTitle;
+
+  /// Title of the mute scope sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Mute'**
+  String get muteSheetTitle;
+
+  /// The person scope row: the whole author, store tier.
+  ///
+  /// In en, this message translates to:
+  /// **'Block {name}'**
+  String blockPersonScope(String name);
+
+  /// The person scope row: the whole author, reading tier.
+  ///
+  /// In en, this message translates to:
+  /// **'Mute {name}'**
+  String mutePersonScope(String name);
+
+  /// The topic scope row: the tag, store tier.
+  ///
+  /// In en, this message translates to:
+  /// **'Block #{tag}'**
+  String blockTagScope(String tag);
+
+  /// The topic scope row: the tag, reading tier.
+  ///
+  /// In en, this message translates to:
+  /// **'Mute #{tag}'**
+  String muteTagScope(String tag);
+
+  /// The cross scope row: one author under one tag, store tier.
+  ///
+  /// In en, this message translates to:
+  /// **'Block #{tag} from {name}'**
+  String blockTagFromScope(String name, String tag);
+
+  /// The cross scope row: one author under one tag, reading tier.
+  ///
+  /// In en, this message translates to:
+  /// **'Mute #{tag} from {name}'**
+  String muteTagFromScope(String name, String tag);
+
+  /// Title of the confirm dialog every store-tier verdict runs before it purges.
+  ///
+  /// In en, this message translates to:
+  /// **'Take this block?'**
+  String get verdictBlockConfirmTitle;
+
+  /// Body of the block confirm dialog: the tier difference and the undo.
+  ///
+  /// In en, this message translates to:
+  /// **'Blocked content is deleted from this device and never stored again. Mutes only hide; blocks delete. Undo lives on the placeholder card.'**
+  String get verdictBlockConfirmBody;
+
+  /// The confirming (destructive) button of the block confirm dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Block'**
+  String get verdictBlockConfirmAction;
+
+  /// Snack bar after a block verdict stuck.
+  ///
+  /// In en, this message translates to:
+  /// **'Blocked'**
+  String get verdictTakenBlocked;
+
+  /// Snack bar after a mute verdict stuck.
+  ///
+  /// In en, this message translates to:
+  /// **'Muted'**
+  String get verdictTakenMuted;
+
+  /// Snack bar when a verdict was refused by the engine.
+  ///
+  /// In en, this message translates to:
+  /// **'That did not take effect'**
+  String get verdictFailed;
+
+  /// Title of the placeholder card that replaces a post the reader blocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Post blocked'**
+  String get placeholderBlockedTitle;
+
+  /// Title of the placeholder card that replaces a post the reader muted.
+  ///
+  /// In en, this message translates to:
+  /// **'Post muted'**
+  String get placeholderMutedTitle;
+
+  /// The placeholder card's undo action: reverses exactly the verdict taken.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get placeholderUndo;
+
+  /// The placeholder card's report action: the ordinary flag flow for the hidden post.
+  ///
+  /// In en, this message translates to:
+  /// **'Report'**
+  String get placeholderReport;
+
+  /// The placeholder card's reason line for a person verdict.
+  ///
+  /// In en, this message translates to:
+  /// **'from {name}'**
+  String placeholderReasonPerson(String name);
+
+  /// The placeholder card's reason line for a tag verdict.
+  ///
+  /// In en, this message translates to:
+  /// **'tag #{tag}'**
+  String placeholderReasonTag(String tag);
+
+  /// The placeholder card's reason line for an author-tag verdict.
+  ///
+  /// In en, this message translates to:
+  /// **'#{tag} from {name}'**
+  String placeholderReasonCross(String name, String tag);
+
+  /// Section header of the feed's placeholder list for content hidden by standing verdicts.
+  ///
+  /// In en, this message translates to:
+  /// **'Hidden by your verdicts'**
+  String get hiddenByVerdictsTitle;
+
+  /// The report sheet's capture placeholder: this surface is outside the shell boundary the report flow photographs, so the report continues text-only.
+  ///
+  /// In en, this message translates to:
+  /// **'No screenshot available on this surface'**
+  String get reportNoCapture;
 }
 
 class _AppLocalizationsDelegate

@@ -27,6 +27,7 @@ import 'identity_state_section.dart';
 import 'network_map_screen.dart';
 import 'network_provider.dart';
 import 'mutes_provider.dart';
+import '../../shared/providers/participation_provider.dart';
 import '../../shared/providers/person_labels_provider.dart';
 import '../twitter/widgets/moderation_sheet.dart';
 import '../twitter/twitter_feed_provider.dart';
@@ -586,6 +587,13 @@ class _PostsTab extends ConsumerWidget {
           // the viewer's own follow action: the verdicts of people you
           // trust, after the relationship you control directly.
           if (viewingOther) _PersonFlagsSection(authorPubkey: authorPubkey!),
+          // The peer's media participation (fix-continuation Display):
+          // the seed/leech classification and exchange ratio this
+          // device has observed for them, right beside the trust
+          // surfaces. Renders nothing when no exchange was observed —
+          // a fabricated 0 would claim a reading the ledger never
+          // earned.
+          if (viewingOther) _PeerParticipationLine(authorPubkey: authorPubkey!),
 
           // The network map (only for local user): the restore of the
           // graph that used to sit here, removed in ui-rework ticket 25
@@ -2500,5 +2508,96 @@ class _NetworkMapTile extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// The viewed peer's media participation, one line (fix-continuation's
+/// Display section: participation shows on the profile, not only
+/// diagnostics). The line is the same wire shape the diagnostics
+/// section renders — classification word, exchange ratio, byte
+/// volumes — so the two surfaces cannot disagree about the same peer.
+/// Absent when the ledger holds no exchange with this pubkey: an
+/// empty row would be a fabricated reading, and the section header
+/// would promise a fact the ledger cannot answer.
+class _PeerParticipationLine extends ConsumerWidget {
+  const _PeerParticipationLine({required this.authorPubkey});
+
+  final String authorPubkey;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ParticipationPeer? peer = ref.watch(
+      peerParticipationProvider(authorPubkey),
+    );
+    if (peer == null) {
+      return const SizedBox.shrink();
+    }
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final String classification = switch (peer.classification) {
+      'seed' => l10n.diagnosticsNetworkClassificationSeed,
+      'leech' => l10n.diagnosticsNetworkClassificationLeech,
+      'balanced' => l10n.diagnosticsNetworkClassificationBalanced,
+      _ => '',
+    };
+    final ParticipationWindow week = peer.week;
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: 16.0,
+        vertical: 8.0,
+      ),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: HyfaeColors.card,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: HyfaeColors.border, width: 0.5),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              l10n.diagnosticsNetworkParticipation,
+              style: const TextStyle(
+                color: HyfaeColors.textDim,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 0.5,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              l10n.diagnosticsNetworkParticipationPeer(
+                npub.shortPubkey(peer.pubkey),
+                week.out.items,
+                _byteWord(week.out.bytes),
+                week.inbound.items,
+                _byteWord(week.inbound.bytes),
+                week.servedRatio < 0
+                    ? '-'
+                    : '${(week.exchangeRatio * 100).round()}%',
+                classification.isEmpty ? '' : ' ($classification)',
+              ),
+              style: const TextStyle(
+                color: HyfaeColors.text,
+                fontSize: 12,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _byteWord(int bytes) {
+    if (bytes <= 0) {
+      return '0 B';
+    }
+    if (bytes < 1024) {
+      return '$bytes B';
+    }
+    if (bytes < 1024 * 1024) {
+      return '${(bytes / 1024).round()} KiB';
+    }
+    return '${(bytes / (1024 * 1024)).round()} MiB';
   }
 }

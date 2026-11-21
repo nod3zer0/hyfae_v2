@@ -124,6 +124,11 @@ type Post struct {
 	// boundary filters here. Nil in an engine without a store —
 	// isMuted then answers false, the pre-ticket behavior.
 	mutes repository.MuteRepository
+	// verdictStore is the ticket-03 verdict set (author blocks, tag
+	// mutes, the per-author tag cross), resolved with mutes. Nil in an
+	// engine without a store — the verdict ops then answer with an
+	// error rather than pretending a verdict was taken.
+	verdictStore repository.VerdictRepository
 	// reads is the per-viewer read state (ADR 0031): what this user has
 	// already read, written only by the markRead op's impression
 	// reports and consulted by every feed branch's pre-cap pass. The
@@ -320,6 +325,7 @@ func (p *Post) Provision(ctx module.Context) error {
 	p.reposts = nil
 	p.ratings = nil
 	p.mutes = nil
+	p.verdictStore = nil
 	p.reads = nil
 	if ctx.Store != nil {
 		p.notes = ctx.Store.Notes()
@@ -329,6 +335,7 @@ func (p *Post) Provision(ctx module.Context) error {
 		p.wiki = ctx.Store.Wiki()
 		p.profiles = ctx.Store.Nodes()
 		p.mutes = ctx.Store.Mutes()
+		p.verdictStore = ctx.Store.Verdicts()
 		p.reads = ctx.Store.PostReads()
 	}
 	p.identity = ctx.Identity
@@ -1011,6 +1018,21 @@ func (p *Post) Operations() []module.Operation {
 		module.Op("trendingTags", p.handleTrendingTags),
 		module.Op("blockTag", p.handleBlockTag),
 		module.Op("unblockTag", p.handleUnblockTag),
+		// The ticket-03 verdict set: the author block, the tag mute,
+		// and the per-author tag cross of both tiers — the block/mute
+		// sheet's store side.
+		module.Op("blockAuthor", p.handleBlockAuthor),
+		module.Op("unblockAuthor", p.handleUnblockAuthor),
+		module.Op("blockedAuthors", p.handleBlockedAuthors),
+		module.Op("blockedAuthorVerdicts", p.handleBlockedAuthorVerdicts),
+		module.Op("muteTag", p.handleMuteTag),
+		module.Op("unmuteTag", p.handleUnmuteTag),
+		module.Op("mutedTags", p.handleMutedTags),
+		module.Op("blockTagFrom", p.handleBlockTagFrom),
+		module.Op("unblockTagFrom", p.handleUnblockTagFrom),
+		module.Op("muteTagFrom", p.handleMuteTagFrom),
+		module.Op("unmuteTagFrom", p.handleUnmuteTagFrom),
+		module.Op("authorTagVerdicts", p.handleAuthorTagVerdicts),
 		module.Op("fetchById", p.handleFetchById),
 		module.Op("tombstone", p.handleTombstone),
 		module.Op("get", p.handleGet),
@@ -1890,7 +1912,13 @@ type TombstoneRequest struct {
 // blocked-reference dialog.
 type TombstoneResponse struct {
 	Found bool   `json:"found"`
-	Tag   string `json:"tag"`
+	// Kind names the verdict that kept the note out: "tag" (the plain
+	// blocked-tag verdict, Tag names it), "author" (the author block,
+	// Author names it), or "author_tag" (the cross, both name it).
+	// Empty on older stores — the caller treats empty as "tag".
+	Kind   string `json:"kind,omitempty"`
+	Tag    string `json:"tag"`
+	Author string `json:"author,omitempty"`
 	// StillBlocked reports whether the tag is blocked right now: an
 	// unblock clears tombstones wholesale, so a found tombstone whose
 	// tag is no longer blocked is a stale row the caller can treat as
@@ -1902,11 +1930,28 @@ func (p *Post) handleTombstone(ctx context.Context, req TombstoneRequest) (Tombs
 	if strings.TrimSpace(req.ID) == "" {
 		return TombstoneResponse{}, fmt.Errorf("post: tombstone: id is required")
 	}
+	// The ticket-03 read spans both tombstone tables: the plain
+	// blocked-tag verdict, and the author / author-tag verdicts a
+	// person-scoped block wrote. A note is tombstoned in exactly one of
+	// the two, so the first hit is the note's one explanation.
+	if reader, ok := any(p.notes).(repository.VerdictTombstoneRepository); ok {
+		tombstone, found := reader.VerdictTombstonesFor(ctx, req.ID)
+		if !found {
+			return TombstoneResponse{Found: false}, nil
+		}
+		return TombstoneResponse{
+			Found:        true,
+			Kind:         tombstone.Kind,
+			Tag:          tombstone.Tag,
+			Author:       tombstone.Author,
+			StillBlocked: tombstone.StillBlocked,
+		}, nil
+	}
 	tag, still, ok := p.notes.TombstonesFor(ctx, req.ID)
 	if !ok {
 		return TombstoneResponse{Found: false}, nil
 	}
-	return TombstoneResponse{Found: true, Tag: tag, StillBlocked: still}, nil
+	return TombstoneResponse{Found: true, Kind: "tag", Tag: tag, StillBlocked: still}, nil
 }
 
 func (p *Post) retentionController() repository.RetentionController {
@@ -2578,8 +2623,28 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		// timeline re-read — this is the pass that makes the second
 		// read a different page, and the blend that keeps an active
 		// discussion in it.
+		// The All feed paginates on the same cursor the tag feed and
+		// the Shelf read share: one row past the page is the hasMore
+		// evidence, the page's last row is the next read's boundary.
+		// The home timeline scrolls deeper than its first page the
+		// same way its tag slices do.
+		if req.Before != nil {
+			if req.Before.EventID == "" {
+				return FeedResponse{}, fmt.Errorf("post: older-page cursor requires an event ID")
+			}
+			boundary := time.Unix(req.Before.CreatedAt, 0)
+			older := make([]network.Note, 0, len(notes))
+			for _, note := range notes {
+				if note.Timestamp.Before(boundary) ||
+					(note.Timestamp.Equal(boundary) && note.ID < req.Before.EventID) {
+					older = append(older, note)
+				}
+			}
+			notes = older
+		}
 		notes = p.orderFeed(ctx, notes)
 		notes, readSet, resurfaced := p.readPass(ctx, notes, req.Limit, req.IncludeRead)
+		hasMore := len(notes) > feedLimit(req.Limit)
 		notes = capFeed(notes, req.Limit)
 		engaged, err := p.attachEngagement(ctx, notes)
 		if err != nil {
@@ -2588,7 +2653,15 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		markBlurred(engaged, blurred)
 		stampRead(engaged, readSet)
 		stampResurfaced(engaged, resurfaced)
-		return FeedResponse{Posts: engaged, ConsultedRelays: []string{}, Hidden: hidden.response()}, nil
+		var nextCursor *FeedCursor
+		if hasMore && len(notes) > 0 {
+			last := notes[len(notes)-1]
+			nextCursor = &FeedCursor{CreatedAt: last.Timestamp.Unix(), EventID: last.ID}
+		}
+		return FeedResponse{
+			Posts: engaged, ConsultedRelays: []string{}, Hidden: hidden.response(),
+			HasMore: hasMore, NextCursor: nextCursor,
+		}, nil
 	}
 	hidden, err := p.newFeedHidden(ctx, tagSet)
 	if err != nil {
@@ -2653,6 +2726,26 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		hidden.add(observed)
 		notes = observed.Notes
 	}
+	// The older-page cursor (the tag feed's pagination, the Shelf
+	// read's own contract): rows at or past the boundary leave this
+	// page, the same client-side cut the author branch applies to its
+	// fetched set. The tag read is unbounded by shape, so the cut is
+	// client-side here the way it is there; the page bound itself stays
+	// capFeed's.
+	if req.Before != nil {
+		if req.Before.EventID == "" {
+			return FeedResponse{}, fmt.Errorf("post: older-page cursor requires an event ID")
+		}
+		boundary := time.Unix(req.Before.CreatedAt, 0)
+		older := make([]network.Note, 0, len(notes))
+		for _, note := range notes {
+			if note.Timestamp.Before(boundary) ||
+				(note.Timestamp.Equal(boundary) && note.ID < req.Before.EventID) {
+				older = append(older, note)
+			}
+		}
+		notes = older
+	}
 	// The off-topic detach (wayfinder ticket 02): an applied-tier
 	// off-topic/<tag> label removes the post from this tag's feed at
 	// read time — the post keeps existing, keeps its stored tags, stays
@@ -2697,6 +2790,13 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		}
 		return FeedResponse{Posts: engaged, ConsultedRelays: consulted, Hidden: hidden.response()}, nil
 	}
+	// The page bound and its cursor (the Shelf read's own shape): one
+	// row past the page says another held page exists, and the last
+	// row of THIS page is the next read's lower bound. The composed
+	// (Rank) path above returns without them — pagination through a
+	// composed pool is its own design, and a client that sees no
+	// hasMore falls back to the network ask it always did.
+	hasMore := len(notes) > feedLimit(req.Limit)
 	notes = capFeed(notes, req.Limit)
 	engaged, err := p.attachEngagement(ctx, notes)
 	if err != nil {
@@ -2708,7 +2808,15 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 	if consulted == nil {
 		consulted = []string{} // wire shape: always a JSON array
 	}
-	return FeedResponse{Posts: engaged, ConsultedRelays: consulted, Hidden: hidden.response()}, nil
+	var nextCursor *FeedCursor
+	if hasMore && len(notes) > 0 {
+		last := notes[len(notes)-1]
+		nextCursor = &FeedCursor{CreatedAt: last.Timestamp.Unix(), EventID: last.ID}
+	}
+	return FeedResponse{
+		Posts: engaged, ConsultedRelays: consulted, Hidden: hidden.response(),
+		HasMore: hasMore, NextCursor: nextCursor,
+	}, nil
 }
 
 // handleMarkRead records full-view impressions (ADR 0031): the ids of

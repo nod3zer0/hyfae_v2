@@ -85,7 +85,12 @@ class TwitterTagFeedController extends Notifier<TwitterFeedState> {
     unawaited(refresh());
   }
 
-  Future<void> _requestTagFeed({bool widen = false}) async {
+  /// Set while a load-more read is in flight: its result APPENDS to
+  /// the held page instead of replacing it, and the flag flips back the
+  /// moment the result lands (the stale-guard's own reset).
+  bool _appending = false;
+
+  Future<void> _requestTagFeed({bool widen = false, Map<String, Object?>? before}) async {
     // The dials re-meant as composition params (ticket 04's answer 4):
     // quality -> the soft floor, agreement -> the split, trust -> the
     // BoD share, recency -> the window. Neutral dials send the
@@ -113,6 +118,10 @@ class TwitterTagFeedController extends Notifier<TwitterFeedState> {
                 // The reopen gesture (only on build): forces the
                 // backend's thin-feed widen past its staleness gate.
                 if (widen) 'widen': true,
+                // The older-page cursor (the wire's nextCursor): the
+                // load-more read's lower bound, the same shape the
+                // Shelf read paginates with.
+                if (before != null) 'before': before,
               },
             ),
           );
@@ -141,10 +150,26 @@ class TwitterTagFeedController extends Notifier<TwitterFeedState> {
       final List<Post> posts = rawPosts
           .map((raw) => PostSerializer.fromJson(raw as Map<String, Object?>))
           .toList();
+      final bool appending = _appending;
+      _appending = false;
+      final List<Post> merged = appending
+          ? <Post>[
+              ...state.posts,
+              // Dedupe by id, keeping the held order: the page
+              // boundary's tie-breaking is deterministic, but an
+              // ingest that landed between the two reads can hand a
+              // held post back inside the new page.
+              ...posts.where(
+                (Post p) => !state.posts.any((Post held) => held.id == p.id),
+              ),
+            ]
+          : posts;
       state = state.copyWith(
-        posts: posts,
+        posts: merged,
         loading: false,
         hidden: HiddenFeedSummary.fromJson(event.payload['hidden']),
+        pageHasMore: event.payload['hasMore'] as bool? ?? false,
+        pageCursor: event.payload['nextCursor'] as Map<String, Object?>?,
       );
     }
   }
@@ -152,6 +177,20 @@ class TwitterTagFeedController extends Notifier<TwitterFeedState> {
   Future<void> refresh() async {
     state = state.copyWith(loading: true);
     await _requestTagFeed();
+  }
+
+  /// The scroll-to-bottom read (the pagination dead-end's fix): asks
+  /// for the next held page past the wire's cursor and appends it. A
+  /// feed whose last read carried no cursor contract does nothing —
+  /// the scroll gesture then falls through to the network ask it
+  /// always was.
+  Future<void> loadMore() async {
+    if (state.loading || !state.pageHasMore) return;
+    final Map<String, Object?>? cursor = state.pageCursor;
+    if (cursor == null) return;
+    state = state.copyWith(loading: true);
+    _appending = true;
+    await _requestTagFeed(before: cursor);
   }
 
   int _nextRequestId() => ++_requestCounter;

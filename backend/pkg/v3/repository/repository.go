@@ -48,13 +48,15 @@ var ErrBlockedTag = errors.New("note carries a blocked tag")
 var ErrMutedAuthor = errors.New("note is from a muted author")
 
 // IsStandingVerdict reports whether err is one of the user's standing
-// verdicts refusing a save — a blocked tag or a muted author (either
-// kind of ErrBlockedTag/ErrMutedAuthor wrapped form). Ingest sites
+// verdicts refusing a save — a blocked tag, a muted author, a blocked
+// author, or a muted tag (either kind of ErrBlockedTag/ErrMutedAuthor/
+// ErrBlockedAuthor/ErrMutedTag wrapped form). Ingest sites
 // gate on this instead of enumerating the sentinels: the absence is
 // the user's own doing, not a failure, and the next verdict kind
 // extends one function instead of six swallow sites.
 func IsStandingVerdict(err error) bool {
-	return errors.Is(err, ErrBlockedTag) || errors.Is(err, ErrMutedAuthor)
+	return errors.Is(err, ErrBlockedTag) || errors.Is(err, ErrMutedAuthor) ||
+		errors.Is(err, ErrBlockedAuthor) || errors.Is(err, ErrMutedTag)
 }
 
 // ErrAlreadyResolved is returned by DisputeRepository.Resolve when the
@@ -112,6 +114,20 @@ type BlockedTagVerdict struct {
 type ObservedNotes struct {
 	Notes      []network.Note
 	MutedNotes []network.Note
+	// MutedReasons names the verdict that removed each MutedNotes row
+	// (block-and-report ticket 03's placeholder contract): the feed's
+	// hidden section renders the reason and its undo, which only the
+	// read pass that applied the exclusion knows. Kind is 'person',
+	// 'tag', or 'cross'; Tag is empty for the person kind. Nil when the
+	// read predates the contract or removed nothing.
+	MutedReasons map[string]HiddenReason
+}
+
+// HiddenReason is one muted row's removal explanation: which verdict
+// tier hid it and the tag the topic-scoped ones named.
+type HiddenReason struct {
+	Kind string
+	Tag  string
 }
 
 // ObservedNoteRepository is the optional feed-read half implemented by the
@@ -129,6 +145,118 @@ type ObservedNoteRepository interface {
 // not have to manufacture timestamps and tombstone aggregates they never had.
 type HiddenVerdictRepository interface {
 	ListBlockedTagVerdicts(ctx context.Context) ([]BlockedTagVerdict, error)
+}
+
+// VerdictTombstoneRepository is the rescue dialog's read across both
+// tombstone tables (block-and-report ticket 03). Optional like
+// ObservedNoteRepository: a fake that never writes a tombstone has no
+// read to answer.
+type VerdictTombstoneRepository interface {
+	VerdictTombstonesFor(ctx context.Context, noteID string) (NoteTombstone, bool)
+}
+
+// ErrBlockedAuthor is returned by Notes().Save and Notes().SaveDiscoveryNote
+// when the note's author is a pubkey this device's user has blocked
+// (block-and-report ticket 03): the note is not stored — its id is recorded
+// as a verdict tombstone (naming the author), the same rescue-dialog fact a
+// blocked tag writes. Own content is the standing exception. Gate on it with
+// errors.Is the same way ErrBlockedTag is gated.
+var ErrBlockedAuthor = errors.New("note is from a blocked author")
+
+// ErrMutedTag is returned by Notes().Save and Notes().SaveDiscoveryNote
+// when the note carries a tag this device's user has muted
+// (block-and-report ticket 03): the note is not stored and no tombstone is
+// recorded — a mute is a reading choice, not a topic verdict, so the
+// rescue-dialog flow must not apply. Already-held rows stay stored and are
+// excluded at read time instead (the mute's forward-looking-only promise,
+// the same one the person mute keeps). The own-content exception holds.
+var ErrMutedTag = errors.New("note carries a muted tag")
+
+// AuthorBlockVerdict is one standing author verdict and the number of notes
+// its surviving verdict tombstones account for (the author block's shape of
+// BlockedTagVerdict).
+type AuthorBlockVerdict struct {
+	Pubkey     string
+	BlockedAt  int64
+	Tombstones int
+}
+
+// MutedTagVerdict is one standing tag mute with the timestamp the hidden
+// log renders.
+type MutedTagVerdict struct {
+	Tag     string
+	MutedAt int64
+}
+
+// AuthorTagVerdictRow is one standing (author, tag) verdict, either
+// tier. Verdict is 'block' (store tier) or 'mute' (reading tier).
+type AuthorTagVerdictRow struct {
+	AuthorPubkey string
+	Tag          string
+	Verdict      string
+	CreatedAt    int64
+}
+
+// NoteTombstone is one note's verdict shadow, the rescue dialog's fact
+// about why a referenced note id is absent from this store. Kind is
+// 'tag' (the plain blocked-tag verdict, Tag names it), 'author' (the
+// author block, Author names it), or 'author_tag' (the cross, both
+// name it). StillBlocked reports whether the verdict stands right now.
+type NoteTombstone struct {
+	Kind         string
+	Author       string
+	Tag          string
+	StillBlocked bool
+}
+
+// VerdictRepository is the block-and-report ticket 03 verdict set: the
+// author block (store tier for a person), the tag mute (reading tier for a
+// topic), and the per-author tag cross of both tiers. The SQL store
+// implements it on the note repository — the ingest gates and the purge
+// walks are note-store concerns — and it is optional the way
+// ObservedNoteRepository is: module fakes that never hold a verdict are
+// honest not to claim one.
+type VerdictRepository interface {
+	// BlockAuthor records the verdict and purges the author's held notes
+	// (comment trees included, own content excepted), tombstoning each
+	// deleted note. Returns how many notes the purge deleted.
+	BlockAuthor(ctx context.Context, pubkey string) (int, error)
+	// UnblockAuthor removes the verdict and its tombstones. Lossy by the
+	// same decision as UnblockTag: nothing arrived or stayed during the
+	// block, so the author starts cold.
+	UnblockAuthor(ctx context.Context, pubkey string) error
+	// BlockedAuthors lists the standing verdicts, newest first.
+	BlockedAuthors(ctx context.Context) ([]string, error)
+	// BlockedAuthorVerdicts joins each standing author verdict to the
+	// tombstones it still owns, the hidden log's shape.
+	BlockedAuthorVerdicts(ctx context.Context) ([]AuthorBlockVerdict, error)
+
+	// MuteTag records the reading verdict: arrivals refused, held rows
+	// read-excluded, nothing purged, no tombstone.
+	MuteTag(ctx context.Context, tag string) error
+	// UnmuteTag removes the verdict. Not lossy: held rows never left, so
+	// they re-appear with the unmute.
+	UnmuteTag(ctx context.Context, tag string) error
+	// MutedTags lists the standing tag mutes, newest first.
+	MutedTags(ctx context.Context) ([]string, error)
+	// MutedTagDetails is MutedTags with timestamps, the hidden log's shape.
+	MutedTagDetails(ctx context.Context) ([]MutedTagVerdict, error)
+
+	// BlockTagFrom records the (author, tag) block and purges the author's
+	// held notes carrying the tag (trees included, own content excepted),
+	// tombstoning each deleted note under the author-tag verdict.
+	BlockTagFrom(ctx context.Context, author, tag string) (int, error)
+	// UnblockTagFrom removes the (author, tag) block verdict and its
+	// tombstones. A standing mute row for the same cross is untouched.
+	UnblockTagFrom(ctx context.Context, author, tag string) error
+	// MuteTagFrom records the (author, tag) reading verdict.
+	MuteTagFrom(ctx context.Context, author, tag string) error
+	// UnmuteTagFrom removes the (author, tag) mute verdict. A standing
+	// block row for the same cross is untouched.
+	UnmuteTagFrom(ctx context.Context, author, tag string) error
+	// AuthorTagVerdicts lists every standing (author, tag) verdict, both
+	// tiers, newest first.
+	AuthorTagVerdicts(ctx context.Context) ([]AuthorTagVerdictRow, error)
 }
 
 // MuteDetailRepository adds the timestamps needed by the transparency log.
@@ -2314,6 +2442,9 @@ type Store interface {
 	// Mutes returns the person-mute repository (block-and-report
 	// ticket 01).
 	Mutes() MuteRepository
+	// Verdicts returns the ticket-03 verdict set: author blocks, tag
+	// mutes, and the per-author tag cross of both tiers.
+	Verdicts() VerdictRepository
 	// FlaggerExclusions returns the flagger-influence gate's storage
 	// (moderation-ux ticket 05).
 	FlaggerExclusions() FlaggerExclusionRepository

@@ -7560,15 +7560,21 @@
   "@diagnosticsNetworkParticipation": {
     "description": "Section header for the participation readout (relays-as-trackers ticket 08): what this node and its peers give and take, per window. Local-only data; the header stays short because the counters under it carry the detail."
   },
-  "diagnosticsNetworkParticipationSelf": "You: {served} served, {taken} taken ({ratio}), {classification}",
+  "diagnosticsNetworkParticipationSelf": "You: {served} served ({servedBytes}), {taken} taken ({takenBytes}), ratio {ratio}, {classification}",
   "@diagnosticsNetworkParticipationSelf": {
-    "description": "The local node's own line: what it served, what it consumed, the served ratio, and its own classification. The values are the 7d window's — the score's widest input — so the line stays stable across a day of churn.",
+    "description": "The participation section self line: week-window counters, byte volumes, served ratio, classification.",
     "placeholders": {
       "served": {
         "type": "int"
       },
+      "servedBytes": {
+        "type": "String"
+      },
       "taken": {
         "type": "int"
+      },
+      "takenBytes": {
+        "type": "String"
       },
       "ratio": {
         "type": "String"
@@ -7578,9 +7584,9 @@
       }
     }
   },
-  "diagnosticsNetworkParticipationPeer": "{pubkey}: {served} served, {taken} taken ({ratio}), {classification}",
+  "diagnosticsNetworkParticipationPeer": "{pubkey}: {served} served ({servedBytes}), {taken} taken ({takenBytes}), ratio {ratio}, {classification}",
   "@diagnosticsNetworkParticipationPeer": {
-    "description": "One counterparty's line: what we served them, what they served us, the exchange ratio, and their classification. Same 7d window as the self line.",
+    "description": "One participation peer line: week-window counters, byte volumes, served ratio, classification.",
     "placeholders": {
       "pubkey": {
         "type": "String"
@@ -7588,8 +7594,14 @@
       "served": {
         "type": "int"
       },
+      "servedBytes": {
+        "type": "String"
+      },
       "taken": {
         "type": "int"
+      },
+      "takenBytes": {
+        "type": "String"
       },
       "ratio": {
         "type": "String"
@@ -7868,5 +7880,159 @@
   "reportDescriptionRequired": "Describe what happened first",
   "@reportDescriptionRequired": {
     "description": "The description-required error."
+  },
+  "postOptionsBlock": "Block...",
+  "@postOptionsBlock": {
+    "description": "Row in the post's overflow menu opening the block scope sheet (block-and-report ticket 03)."
+  },
+  "postOptionsMute": "Mute...",
+  "@postOptionsMute": {
+    "description": "Row in the post's overflow menu opening the mute scope sheet."
+  },
+  "blockSheetTitle": "Block",
+  "@blockSheetTitle": {
+    "description": "Title of the block scope sheet: which scope the verdict names."
+  },
+  "muteSheetTitle": "Mute",
+  "@muteSheetTitle": {
+    "description": "Title of the mute scope sheet."
+  },
+  "blockPersonScope": "Block {name}",
+  "@blockPersonScope": {
+    "description": "The person scope row: the whole author, store tier.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mutePersonScope": "Mute {name}",
+  "@mutePersonScope": {
+    "description": "The person scope row: the whole author, reading tier.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "blockTagScope": "Block #{tag}",
+  "@blockTagScope": {
+    "description": "The topic scope row: the tag, store tier.",
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+  "muteTagScope": "Mute #{tag}",
+  "@muteTagScope": {
+    "description": "The topic scope row: the tag, reading tier.",
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+  "blockTagFromScope": "Block #{tag} from {name}",
+  "@blockTagFromScope": {
+    "description": "The cross scope row: one author under one tag, store tier.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+  "muteTagFromScope": "Mute #{tag} from {name}",
+  "@muteTagFromScope": {
+    "description": "The cross scope row: one author under one tag, reading tier.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+  "verdictBlockConfirmTitle": "Take this block?",
+  "@verdictBlockConfirmTitle": {
+    "description": "Title of the confirm dialog every store-tier verdict runs before it purges."
+  },
+  "verdictBlockConfirmBody": "Blocked content is deleted from this device and never stored again. Mutes only hide; blocks delete. Undo lives on the placeholder card.",
+  "@verdictBlockConfirmBody": {
+    "description": "Body of the block confirm dialog: the tier difference and the undo."
+  },
+  "verdictBlockConfirmAction": "Block",
+  "@verdictBlockConfirmAction": {
+    "description": "The confirming (destructive) button of the block confirm dialog."
+  },
+  "verdictTakenBlocked": "Blocked",
+  "@verdictTakenBlocked": {
+    "description": "Snack bar after a block verdict stuck."
+  },
+  "verdictTakenMuted": "Muted",
+  "@verdictTakenMuted": {
+    "description": "Snack bar after a mute verdict stuck."
+  },
+  "verdictFailed": "That did not take effect",
+  "@verdictFailed": {
+    "description": "Snack bar when a verdict was refused by the engine."
+  },
+  "placeholderBlockedTitle": "Post blocked",
+  "@placeholderBlockedTitle": {
+    "description": "Title of the placeholder card that replaces a post the reader blocked."
+  },
+  "placeholderMutedTitle": "Post muted",
+  "@placeholderMutedTitle": {
+    "description": "Title of the placeholder card that replaces a post the reader muted."
+  },
+  "placeholderUndo": "Undo",
+  "@placeholderUndo": {
+    "description": "The placeholder card's undo action: reverses exactly the verdict taken."
+  },
+  "placeholderReport": "Report",
+  "@placeholderReport": {
+    "description": "The placeholder card's report action: the ordinary flag flow for the hidden post."
+  },
+  "placeholderReasonPerson": "from {name}",
+  "@placeholderReasonPerson": {
+    "description": "The placeholder card's reason line for a person verdict.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "placeholderReasonTag": "tag #{tag}",
+  "@placeholderReasonTag": {
+    "description": "The placeholder card's reason line for a tag verdict.",
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+  "placeholderReasonCross": "#{tag} from {name}",
+  "@placeholderReasonCross": {
+    "description": "The placeholder card's reason line for an author-tag verdict.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+  "hiddenByVerdictsTitle": "Hidden by your verdicts",
+  "@hiddenByVerdictsTitle": {
+    "description": "Section header of the feed's placeholder list for content hidden by standing verdicts."
+  },
+  "reportNoCapture": "No screenshot available on this surface",
+  "@reportNoCapture": {
+    "description": "The report sheet's capture placeholder: this surface is outside the shell boundary the report flow photographs, so the report continues text-only."
   }
 }
