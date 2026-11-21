@@ -5,7 +5,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/modules/twitter/twitter_feed_screen.dart';
-import 'package:frontend/shared/providers/aliases_provider.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 
 import 'localized_app_harness.dart';

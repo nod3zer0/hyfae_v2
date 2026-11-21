@@ -148,3 +148,23 @@ still pass unchanged, proving the gate doesn't break legitimate traffic,
 but a dedicated "spam past the budget, confirm the drop" test per module
 would be a good, bounded follow-up if more confidence is wanted before this
 is trusted under real adversarial load.
+
+## Comments
+
+- **2026-11-21, live finding — the discovery budget priced a legitimate
+  catch-up out.** The offline-catch-up report (replies published while
+  the reader was away never arrived, "not even load older replies")
+  traced to `discovery-emission-budget`: a returning reader's own
+  reconnect burned the responder's 10-wants-per-hour unknown-trust
+  allowance before the want carrying the actual comments fired. The
+  client-side half is fixed (the tag feed's build-time widen is
+  throttled to one per five minutes per tag — a slice re-entry used to
+  emit a want every time). The remaining question is policy, and it is
+  the owner's: the designed relief already exists (a VERDICT-TRUSTED
+  sender is never capped — followed peers never hit this), so the
+  failing pairs are exactly the ones with no trust edge. Options: (a)
+  a higher per-sender discovery allowance sized against a measured
+  catch-up burst, (b) a reserved sub-budget for catch-up-shaped wants
+  (the replies ask carries RefEvents — distinguishable at the gate),
+  (c) leave it: the widen throttle alone may leave enough headroom.
+  Decide with numbers from a live two-node run.
