@@ -2726,10 +2726,9 @@ class _VerdictPlaceholderCard extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   reason,
-                  style: const TextStyle(
-                    color: HyfaeTokens.textSecondary,
-                    fontSize: 12,
-                  ),
+                  style: HyfaeText.caption.copyWith(
+                      color: HyfaeTokens.textSecondary,
+                      ),
                 ),
               ],
             ),
@@ -2748,10 +2747,9 @@ class _VerdictPlaceholderCard extends StatelessWidget {
             onPressed: onReport,
             child: Text(
               l10n.placeholderReport,
-              style: const TextStyle(
-                color: HyfaeTokens.textSecondary,
-                fontSize: 12,
-              ),
+              style: HyfaeText.caption.copyWith(
+                  color: HyfaeTokens.textSecondary,
+                  ),
             ),
           ),
         ],
@@ -2825,10 +2823,9 @@ class _HiddenEntryRow extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   reason,
-                  style: const TextStyle(
-                    color: HyfaeTokens.textSecondary,
-                    fontSize: 12,
-                  ),
+                  style: HyfaeText.caption.copyWith(
+                      color: HyfaeTokens.textSecondary,
+                      ),
                 ),
               ],
             ),
@@ -2847,10 +2844,9 @@ class _HiddenEntryRow extends StatelessWidget {
             onPressed: onReport,
             child: Text(
               l10n.placeholderReport,
-              style: const TextStyle(
-                color: HyfaeTokens.textSecondary,
-                fontSize: 12,
-              ),
+              style: HyfaeText.caption.copyWith(
+                  color: HyfaeTokens.textSecondary,
+                  ),
             ),
           ),
         ],
@@ -2930,10 +2926,9 @@ class _PersonFlagPromptCard extends ConsumerWidget {
                     onPressed: () => _vote(context, item, false),
                     child: Text(
                       l10n.compassAxisDisagree,
-                      style: const TextStyle(
-                        color: HyfaeTokens.textSecondary,
-                        fontSize: 12,
-                      ),
+                      style: HyfaeText.caption.copyWith(
+                          color: HyfaeTokens.textSecondary,
+                          ),
                     ),
                   ),
                   const SizedBox(width: HyfaeTokens.space2),
@@ -3046,10 +3041,9 @@ class _AliasPromptCard extends ConsumerWidget {
                 onPressed: () => _decide(context, ref, suggestion, false),
                 child: Text(
                   l10n.compassAxisDisagree,
-                  style: const TextStyle(
-                    color: HyfaeTokens.textSecondary,
-                    fontSize: 12,
-                  ),
+                  style: HyfaeText.caption.copyWith(
+                      color: HyfaeTokens.textSecondary,
+                      ),
                 ),
               ),
               const SizedBox(width: HyfaeTokens.space2),

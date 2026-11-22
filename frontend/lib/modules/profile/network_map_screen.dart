@@ -232,9 +232,8 @@ class _NetworkMapScreenState extends ConsumerState<NetworkMapScreen> {
                       Expanded(
                         child: Text(
                           l10n.networkMapHint,
-                          style: const TextStyle(
+                          style: HyfaeText.caption.copyWith(
                             color: HyfaeTokens.textSecondary,
-                            fontSize: 12,
                           ),
                         ),
                       ),
@@ -244,9 +243,8 @@ class _NetworkMapScreenState extends ConsumerState<NetworkMapScreen> {
                             .dismiss(),
                         child: Text(
                           l10n.networkMapHintDismiss,
-                          style: const TextStyle(
+                          style: HyfaeText.caption.copyWith(
                             color: HyfaeColors.accent,
-                            fontSize: 12,
                           ),
                         ),
                       ),
@@ -512,7 +510,10 @@ class _NetworkGraphViewState extends State<_NetworkGraphView> {
         builder: (Node node) {
           final String id = node.key!.value as String;
           if (id == 'self') {
-            return _SelfNode(label: AppLocalizations.of(context).networkMapYou);
+            return KeyedSubtree(
+              key: _selfNodeKey,
+              child: _SelfNode(label: AppLocalizations.of(context).networkMapYou),
+            );
           }
           if (id.startsWith('selfRelay:')) {
             final NetworkGraphSelfRelay relay = graph.selfRelays.firstWhere(
@@ -557,8 +558,18 @@ class _NetworkGraphViewState extends State<_NetworkGraphView> {
     if (!mounted || _openingCentered) {
       return;
     }
-    final Offset? self = _algorithm.selfPosition;
-    if (self == null) {
+    // Two-pass fit (the live test's contract: self opens near the
+    // viewport CENTER, and the people ring is the interactive area in
+    // view): the first paint is identity, so the self node's global
+    // position IS its canvas position — measured, never assumed from
+    // the algorithm's coordinates (the radius assumption put the right
+    // edge off-screen; box-centering moved self off-center because the
+    // canvas is asymmetric — measured self position, ring scale).
+    // The relay ring stays one pan away either way, the map's honest
+    // answer to showing everything at once.
+    final BuildContext? selfContext = _selfNodeKey.currentContext;
+    final RenderObject? selfBox = selfContext?.findRenderObject();
+    if (selfBox is! RenderBox || !selfBox.hasSize) {
       if (_centeringAttempts++ < 4) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           _centerSelfOnOpen();
@@ -568,43 +579,25 @@ class _NetworkGraphViewState extends State<_NetworkGraphView> {
       }
       return;
     }
+    final Offset selfInCanvas = selfBox.localToGlobal(Offset.zero);
     final Size? viewport = context.size;
     if (viewport == null || viewport.isEmpty) {
       _openingCentered = true;
       return;
     }
-    // The fit measures the RENDERED canvas (feature-gap review of the
-    // fresh artifact): the ring-radius assumption missed two things —
-    // relays sit beyond the people ring, and GraphView's own spacing
-    // widens the canvas further — so the scale clamped at 1.0 and the
-    // right edge ran off-screen with nodes half-out. Contain the actual
-    // laid-out box: scale = min(vw/cw, vh/ch), then map the canvas
-    // centre onto the viewport centre. Unmeasurable canvas falls back
-    // to plain self-centering, the pre-fix behavior.
-    double s = 1.0;
-    Offset canvasCenter = self;
-    final BuildContext? keyContext = _graphKey.currentContext;
-    final RenderObject? graphBox =
-        keyContext?.findRenderObject();
-    if (graphBox is RenderBox && graphBox.hasSize && graphBox.size.width > 0) {
-      final Size canvas = graphBox.size;
-      s = (viewport.width / canvas.width)
-          .clamp(0.2, 1.0)
-          .toDouble();
-      final double byHeight = (viewport.height / canvas.height)
-          .clamp(0.2, 1.0)
-          .toDouble();
-      s = min(s, byHeight);
-      canvasCenter = Offset(canvas.width / 2, canvas.height / 2);
-    }
+    final double s = ((min(viewport.width, viewport.height) - 2 * 96) /
+            (2 * _RadialLayoutAlgorithm.personRingRadius))
+        .clamp(0.2, 1.0)
+        .toDouble();
     _openingCentered = true;
     _viewController.value = Matrix4.identity()
       ..setEntry(0, 0, s)
       ..setEntry(1, 1, s)
-      ..setEntry(0, 3, viewport.width / 2 - canvasCenter.dx * s)
-      ..setEntry(1, 3, viewport.height / 2 - canvasCenter.dy * s);
+      ..setEntry(0, 3, viewport.width / 2 - selfInCanvas.dx * s)
+      ..setEntry(1, 3, viewport.height / 2 - selfInCanvas.dy * s);
   }
 
+  final GlobalKey _selfNodeKey = GlobalKey();
   Color _relayEdgeColor(String kind) {
     switch (kind) {
       case 'inbox':
@@ -1210,7 +1203,7 @@ class _ParticipationGlyph extends StatelessWidget {
           const SizedBox(width: 3),
           Text(
             label,
-            style: const TextStyle(color: HyfaeColors.textDim, fontSize: 10),
+            style: HyfaeText.caption.copyWith(color: HyfaeColors.textDim),
           ),
         ],
       ),
