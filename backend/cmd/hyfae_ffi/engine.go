@@ -2557,6 +2557,8 @@ func startBackfill(self social.Contact, store repository.Store, signer network.S
 	// row rides the widened callback: the blob plane's bytes are the
 	// claim's size, the session's whole payload.
 	if netWebrtcLeg != nil {
+		// The whole-file dialect: one completed stream books the whole
+		// payload once — correct there.
 		netWebrtcLeg.SetServeRecorder(func(requester string, sha256 string, bytes int64) {
 			recordContribution(self.Node.Pubkey, []string{sha256}, repository.ContributionKindBlob, requester)
 			netState.RecordServed(requester, 1)
@@ -2568,6 +2570,27 @@ func startBackfill(self social.Contact, store repository.Store, signer network.S
 				Bytes:     bytes,
 			})
 		})
+		// The chunk dialect's split (the participation ledger's own
+		// invariant — "amounts are what actually moved"): the
+		// contribution is once per session (ticket 09), the
+		// participation bytes are per delivered chunk with the actual
+		// moved size. A session that dies after one 16 KiB chunk books
+		// 16 KiB, not the whole advertised blob.
+		netWebrtcLeg.SetChunkRecorders(
+			func(requester string, sha256 string) {
+				recordContribution(self.Node.Pubkey, []string{sha256}, repository.ContributionKindBlob, requester)
+				netState.RecordServed(requester, 1)
+			},
+			func(requester string, bytes int64) {
+				recordParticipation(network.ParticipationRecord{
+					Peer:      requester,
+					Direction: network.ParticipationOut,
+					Plane:     network.ParticipationPlaneBlob,
+					Items:     0,
+					Bytes:     bytes,
+				})
+			},
+		)
 	}
 	// The requester-side participation rows (relays-as-trackers ticket
 	// 05): the backfill's marker attribution (event plane, in) and the

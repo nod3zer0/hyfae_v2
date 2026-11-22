@@ -50,6 +50,15 @@ type Manager struct {
 	emitter              // local pubkey + host's out channel; see emitter's two rules
 	opener    BlobOpener // nil ⇒ this node never serves (announce-only posture)
 	chunkGate ServeChunks
+	// contributionRecorder is the chunk dialect's once-per-session
+	// contribution writer (ticket 09: a peer who takes 12 of 40 chunks
+	// still helped one fetch). Split from serveRecorder so the chunk
+	// dialect's participation rows can book ACTUAL bytes per chunk
+	// while the contribution stays once-per-session.
+	contributionRecorder func(requester, sha256 string)
+	// chunkParticipation is the per-chunk participation writer: the
+	// ledger books what actually moved, not what was advertised.
+	chunkParticipation func(requester string, bytes int64)
 	// serveRecorder is the contribution ledger's blob-plane writer
 	// (media-webrtc ticket 09), fired once per served fetch session.
 	// Composition-time assignment like the fulfiller's recordServing:
@@ -112,6 +121,9 @@ func (m *Manager) SetServeRecorder(record func(requester, sha256 string, bytes i
 // recordServed fires the recorder once per session. Both call sites
 // run in serveTransfer's goroutine, so the plain flag is race-free;
 // the lock is not taken because nothing else reads it.
+// recordServed books the whole-file dialect's serve: one completed
+// stream, one row, the bytes are the whole payload — correct there,
+// where the stream completed or died after delivering everything.
 func (m *Manager) recordServed(ss *serveSession) {
 	if m.serveRecorder == nil || ss.served {
 		return
@@ -121,6 +133,34 @@ func (m *Manager) recordServed(ss *serveSession) {
 	// session = one row = one item, and the bytes are what actually sat
 	// behind the sha256 (relays-as-trackers ticket 05).
 	m.serveRecorder(ss.claim.fetcher, ss.claim.sha256, ss.claim.size)
+}
+
+// recordChunkServed books the CHUNK dialect's serving: the contribution
+// is once-per-session (ticket 09), the participation bytes are per
+// delivered chunk with the actual moved size — a session that dies
+// after one 16 KiB chunk books 16 KiB, not the whole advertised blob
+// (the participation ledger's own invariant: amounts are what actually
+// moved). The recorder fires after the frame left the buffer.
+func (m *Manager) recordChunkServed(ss *serveSession, bytes int64) {
+	if m.contributionRecorder != nil && !ss.served {
+		ss.served = true
+		m.contributionRecorder(ss.claim.fetcher, ss.claim.sha256)
+	}
+	if m.chunkParticipation != nil {
+		m.chunkParticipation(ss.claim.fetcher, bytes)
+	}
+}
+
+// SetContributionRecorder wires the chunk dialect's once-per-session
+// contribution writer.
+func (m *Manager) SetContributionRecorder(record func(requester, sha256 string)) {
+	m.contributionRecorder = record
+}
+
+// SetChunkParticipationRecorder wires the per-chunk participation
+// writer (feature-gap: the ledger books what moved).
+func (m *Manager) SetChunkParticipationRecorder(record func(requester string, bytes int64)) {
+	m.chunkParticipation = record
 }
 
 func (m *Manager) allowChunk(peer string, bytes int64) bool {
@@ -809,9 +849,9 @@ func (m *Manager) streamChunkRequests(ctx context.Context, ss *serveSession, dc 
 		}
 		// First content out is the session's one contribution record
 		// (ticket 09): a peer who takes 12 of 40 chunks still helped
-		// one fetch, and a session that only ever sent ERRs helped
-		// none.
-		m.recordServed(ss)
+		// one fetch. The participation bytes book per chunk — what
+		// actually moved, not the advertised size.
+		m.recordChunkServed(ss, int64(len(data)))
 	}
 }
 

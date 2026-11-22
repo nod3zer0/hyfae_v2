@@ -18,7 +18,28 @@ type servedRecord struct {
 	sha256    string
 }
 
+// recordServerServes wires the split chunk-dialect recording with one
+// spy answering both: the contribution fires once per session, the
+// participation fires per chunk with the actual moved bytes.
 func recordServerServes(m *Manager) *serveRecorderSpy {
+	spy := &serveRecorderSpy{}
+	m.SetContributionRecorder(func(requester, sha256 string) {
+		spy.mu.Lock()
+		spy.records = append(spy.records, servedRecord{requester: requester, sha256: sha256})
+		spy.mu.Unlock()
+	})
+	m.SetChunkParticipationRecorder(func(requester string, bytes int64) {
+		spy.mu.Lock()
+		spy.chunkBytes += bytes
+		spy.chunks++
+		spy.mu.Unlock()
+	})
+	return spy
+}
+
+// recordServerServesWholeFile keeps the whole-file dialect's recorder
+// (one completed stream, whole payload) for dialect-specific pins.
+func recordServerServesWholeFile(m *Manager) *serveRecorderSpy {
 	spy := &serveRecorderSpy{}
 	m.SetServeRecorder(func(requester, sha256 string, bytes int64) {
 		spy.mu.Lock()
@@ -28,9 +49,18 @@ func recordServerServes(m *Manager) *serveRecorderSpy {
 	return spy
 }
 
+
 type serveRecorderSpy struct {
-	mu      sync.Mutex
-	records []servedRecord
+	mu         sync.Mutex
+	records    []servedRecord
+	chunks     int
+	chunkBytes int64
+}
+
+func (s *serveRecorderSpy) chunkSnapshot() (int, int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.chunks, s.chunkBytes
 }
 
 func (s *serveRecorderSpy) snapshot() []servedRecord {
@@ -70,6 +100,13 @@ func TestServeRecorder_FiresOncePerServedSession(t *testing.T) {
 		got := spy.snapshot()
 		if len(got) != 1 {
 			t.Fatalf("server %d recorded %d serves, want exactly 1 (one session, many chunks): %+v", i, len(got), got)
+		}
+		// The participation half: bytes are per delivered chunk, not the
+		// advertised blob (the ledger's "amounts are what actually
+		// moved" invariant).
+		chunks, bytes := spy.chunkSnapshot()
+		if chunks == 0 || bytes == 0 || bytes >= int64(len(data)) {
+			t.Fatalf("server %d chunk participation chunks=%d bytes=%d, want per-chunk rows summing under the blob size", i, chunks, bytes)
 		}
 		if got[0].requester != fetcherPub {
 			t.Fatalf("server %d recorded requester %q, want fetcher %q", i, got[0].requester, fetcherPub)
