@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:graphview/GraphView.dart';
 
 import '../../l10n/generated/app_localizations.dart';
+import '../../shared/providers/participation_provider.dart';
 import '../../shared/theme/app_theme.dart';
 import 'network_expertise_matrix.dart';
 import 'network_graph_provider.dart';
@@ -144,7 +145,15 @@ class _NetworkMapScreenState extends ConsumerState<NetworkMapScreen> {
             ],
           );
         }
-        return _NetworkGraphView(graph: graph);
+        // One snapshot read for the whole map: the per-peer
+        // classification map the node glyphs render from.
+        final Map<String, ParticipationPeer> participations = {
+          for (final ParticipationPeer peer
+              in ref.watch(participationProvider).value?.peers ??
+                  const <ParticipationPeer>[])
+            peer.pubkey: peer,
+        };
+        return _NetworkGraphView(graph: graph, participations: participations);
       },
     );
 
@@ -322,9 +331,13 @@ class _NetworkMapScreenState extends ConsumerState<NetworkMapScreen> {
 /// data, not a cached arrangement of stale data) — and the viewport's
 /// transformation controller.
 class _NetworkGraphView extends StatefulWidget {
-  const _NetworkGraphView({required this.graph});
+  const _NetworkGraphView({required this.graph, required this.participations});
 
   final NetworkGraph graph;
+
+  /// Per-peer participation rows (the no-fabrication contract): the
+  /// glyph renders only when the ledger holds evidence for the peer.
+  final Map<String, ParticipationPeer> participations;
 
   @override
   State<_NetworkGraphView> createState() => _NetworkGraphViewState();
@@ -524,7 +537,11 @@ class _NetworkGraphViewState extends State<_NetworkGraphView> {
               : parents.isEmpty
               ? l10n.networkMapNotFollowed
               : l10n.networkMapFollowedVia(parents.join(', '));
-          return _PersonNode(person: person, relationship: relationship);
+          return _PersonNode(
+              person: person,
+              relationship: relationship,
+              participation: widget.participations[person.pubkey],
+            );
         },
       ),
     );
@@ -815,10 +832,20 @@ class _SelfNode extends StatelessWidget {
 /// trust is not a zero trust — no tint for the merely-known), the
 /// follow/follower badges the op reports, tap-through to the profile.
 class _PersonNode extends StatelessWidget {
-  const _PersonNode({required this.person, required this.relationship});
+  const _PersonNode({
+    required this.person,
+    required this.relationship,
+    required this.participation,
+  });
 
   final NetworkGraphPerson person;
   final String relationship;
+
+  /// The participation classification this device has observed for this
+  /// peer — passed down from the screen's one snapshot read rather than
+  /// watched per node: a provider watch inside GraphView's node builder
+  /// rebuilt the canvas every poll tick and starved the node subtree.
+  final ParticipationPeer? participation;
 
   @override
   Widget build(BuildContext context) {
@@ -881,6 +908,15 @@ class _PersonNode extends StatelessWidget {
               textAlign: TextAlign.center,
               style: const TextStyle(color: HyfaeColors.textDim, fontSize: 11),
             ),
+            // The participation badge (fix-continuation's Display
+            // section): the seed/leech classification this device has
+            // observed for this peer, one glyph beside the relationship
+            // line. Absent without ledger evidence — the map never
+            // fabricates a 0.
+            if (participation?.classification.isNotEmpty == true)
+              _ParticipationGlyph(
+                classification: participation!.classification,
+              ),
             if (person.follower) ...<Widget>[
               const SizedBox(height: 3),
               const Row(
@@ -1141,5 +1177,43 @@ class NetworkMapHintSeenController extends Notifier<bool> {
     state = true;
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_key, true);
+  }
+}
+
+/// One applied tag's participation glyph on a map node: seed (up arrow,
+/// accent), leech (down arrow, amber), balanced (double arrow, dim) —
+/// the same classifications the diagnostics participation section
+/// names, rendered as the icon plus a Semantics label so the glyph is
+/// never meaning-by-color alone.
+class _ParticipationGlyph extends StatelessWidget {
+  const _ParticipationGlyph({required this.classification});
+
+  final String classification;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final (IconData icon, String label) = switch (classification) {
+      'seed' => (Icons.north_east, l10n.diagnosticsNetworkClassificationSeed),
+      'leech' => (Icons.south_east, l10n.diagnosticsNetworkClassificationLeech),
+      _ => (
+        Icons.sync_alt,
+        l10n.diagnosticsNetworkClassificationBalanced,
+      ),
+    };
+    return Semantics(
+      label: label,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Icon(icon, size: 10, color: HyfaeColors.accent),
+          const SizedBox(width: 3),
+          Text(
+            label,
+            style: const TextStyle(color: HyfaeColors.textDim, fontSize: 10),
+          ),
+        ],
+      ),
+    );
   }
 }
