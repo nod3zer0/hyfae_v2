@@ -254,6 +254,12 @@ drain:
 	// BEFORE the offer so its m-line is in the SDP.
 	pc, err := newPeerConnection(m.cfg)
 	if err != nil {
+	pc.OnICEConnectionStateChange(func(state webrtc.ICEConnectionState) {
+		log.Printf("rtc: fetcher ice state %s handle=%s\n", state.String(), shortHash(h))
+	})
+	pc.OnConnectionStateChange(func(state webrtc.PeerConnectionState) {
+		log.Printf("rtc: fetcher peer state %s handle=%s\n", state.String(), shortHash(h))
+	})
 		m.emit(Signal{Op: OpEnd, To: []string{winner.From}, Handle: h, SHA256: sha256sum, Reason: EndFailed, SeenOn: winner.SeenOn})
 		return "", err
 	}
@@ -331,6 +337,7 @@ drain:
 			select {
 			case s := <-fs.cands:
 				if s.Ice != nil {
+					log.Printf("rtc: fetcher ice received %s handle=%s from=%s\n", candidateDesc(webrtc.ICECandidateInit{Candidate: s.Ice.Candidate, SDPMid: s.Ice.SDPMid}), shortHash(h), shortHash(winner.From))
 					if err := pc.AddICECandidate(iceToInit(*s.Ice)); err != nil {
 						log.Printf("rtc: handle %s add candidate: %v", shortHash(h), err)
 					}

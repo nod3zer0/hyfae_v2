@@ -539,6 +539,12 @@ func (m *Manager) serveTransfer(ss *serveSession) {
 	}
 	defer pc.Close()
 	ss.pc = pc
+	pc.OnICEConnectionStateChange(func(state webrtc.ICEConnectionState) {
+		log.Printf("rtc: server ice state %s handle=%s from=%s\n", state.String(), shortHash(ss.claim.handle), shortHash(ss.claim.fetcher))
+	})
+	pc.OnConnectionStateChange(func(state webrtc.PeerConnectionState) {
+		log.Printf("rtc: server peer state %s handle=%s from=%s\n", state.String(), shortHash(ss.claim.handle), shortHash(ss.claim.fetcher))
+	})
 
 	dcChan := make(chan *webrtc.DataChannel, 1)
 	fs := &frameSource{ch: make(chan Frame, 32)}
@@ -562,9 +568,11 @@ func (m *Manager) serveTransfer(ss *serveSession) {
 	})
 	pc.OnICECandidate(func(c *webrtc.ICECandidate) {
 		if c == nil {
+			log.Printf("rtc: server ice gathering complete handle=%s\n", shortHash(ss.claim.handle))
 			return
 		}
 		j := c.ToJSON()
+		log.Printf("rtc: server ice gathered %s mid=%s handle=%s\n", candidateDesc(j), derefMid(j.SDPMid), shortHash(ss.claim.handle))
 		m.emit(Signal{
 			Op: OpIce, To: []string{ss.claim.fetcher}, Handle: ss.claim.handle,
 			SHA256: ss.claim.sha256, Ice: iceFromInit(j), SeenOn: ss.claim.seenOn,
@@ -882,6 +890,7 @@ func (m *Manager) drainServerCandidates(ss *serveSession, ctx context.Context) {
 		select {
 		case s := <-ss.cands:
 			if s.Ice != nil && ss.pc != nil {
+				log.Printf("rtc: server ice received %s handle=%s from=%s\n", candidateDesc(webrtc.ICECandidateInit{Candidate: s.Ice.Candidate, SDPMid: s.Ice.SDPMid}), shortHash(ss.claim.handle), shortHash(ss.claim.fetcher))
 				_ = ss.pc.AddICECandidate(iceToInit(*s.Ice))
 			}
 		case <-ctx.Done():

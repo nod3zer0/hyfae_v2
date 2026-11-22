@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"strings"
 	"sync"
 	"time"
 
@@ -32,6 +33,29 @@ type swarmRoute struct {
 func newSwarmRoute(claim Signal) *swarmRoute {
 	return &swarmRoute{claim: claim, answer: make(chan Signal, 1), cands: make(chan Signal, 64),
 		frames: make(chan Frame, 128), opened: make(chan struct{}, 1)}
+}
+
+// candidateDesc renders one ICE candidate for the log: the fields that
+// answer "why did this pair fail" - address, port, transport and typ
+// (host / srflx / relay) - parsed from the SDP candidate line. Anything
+// that does not split that way logs verbatim rather than guessed.
+func candidateDesc(c webrtc.ICECandidateInit) string {
+	fields := strings.Fields(c.Candidate)
+	if len(fields) >= 8 && strings.HasPrefix(fields[0], "candidate:") {
+		return fmt.Sprintf("%s:%s typ=%s", fields[4], fields[5], fields[8])
+	}
+	if c.Candidate == "" {
+		return "(gathering-complete)"
+	}
+	return c.Candidate
+}
+
+// derefMid renders an optional SDP mid for the same log line.
+func derefMid(mid *string) string {
+	if mid == nil || *mid == "" {
+		return "-"
+	}
+	return *mid
 }
 
 // fetchSwarm collects a bounded responder set, then connects the selected
@@ -249,6 +273,12 @@ func (m *Manager) openPeer(ctx context.Context, fs *fetchSession, claim Signal, 
 	if err != nil {
 		return nil, err
 	}
+	pc.OnICEConnectionStateChange(func(state webrtc.ICEConnectionState) {
+		log.Printf("rtc: fetcher ice state %s handle=%s from=%s\n", state.String(), shortHash(handle), shortHash(claim.From))
+	})
+	pc.OnConnectionStateChange(func(state webrtc.PeerConnectionState) {
+		log.Printf("rtc: fetcher peer state %s handle=%s from=%s\n", state.String(), shortHash(handle), shortHash(claim.From))
+	})
 	route.pc = pc
 	defer func() {
 		if err != nil {
@@ -278,10 +308,13 @@ func (m *Manager) openPeer(ctx context.Context, fs *fetchSession, claim Signal, 
 	})
 	pc.OnICECandidate(func(c *webrtc.ICECandidate) {
 		if c == nil {
+			log.Printf("rtc: fetcher ice gathering complete handle=%s\n", shortHash(handle))
 			return
 		}
+		j := c.ToJSON()
+		log.Printf("rtc: fetcher ice gathered %s mid=%s handle=%s\n", candidateDesc(j), derefMid(j.SDPMid), shortHash(handle))
 		m.emit(Signal{Op: OpIce, To: []string{claim.From}, Handle: handle, SHA256: sha,
-			Ice: iceFromInit(c.ToJSON()), SeenOn: claim.SeenOn})
+			Ice: iceFromInit(j), SeenOn: claim.SeenOn})
 	})
 	offer, err := pc.CreateOffer(nil)
 	if err != nil {
@@ -310,6 +343,7 @@ func (m *Manager) openPeer(ctx context.Context, fs *fetchSession, claim Signal, 
 			select {
 			case s := <-route.cands:
 				if s.Ice != nil {
+					log.Printf("rtc: fetcher ice received %s handle=%s from=%s\n", candidateDesc(webrtc.ICECandidateInit{Candidate: s.Ice.Candidate, SDPMid: s.Ice.SDPMid}), shortHash(handle), shortHash(claim.From))
 					_ = pc.AddICECandidate(iceToInit(*s.Ice))
 				}
 			case <-ctx.Done():
