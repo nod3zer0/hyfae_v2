@@ -85,6 +85,15 @@ final twitterFeedProvider =
       TwitterFeedController.new,
     );
 
+/// The cache-first feed seam (the live report: "first use cached posts
+/// from database, then append new ones as they go — not wait with an
+/// empty feed"): every controller's last read lands here, and a
+/// rebuild (invalidate, re-entry, refresh) SEEDS from it instead of
+/// rendering an empty page while the read flies. Keyed by the feed's
+/// identity; the read still runs — the cache answers "what was held",
+/// the wire answers "what is new".
+final Map<String, TwitterFeedState> feedPageCache = <String, TwitterFeedState>{};
+
 class TwitterFeedController extends Notifier<TwitterFeedState> {
   StreamSubscription<EngineEvent>? _subscription;
   int _requestCounter = 0;
@@ -105,8 +114,13 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
   TwitterFeedState build() {
     _subscription = ref.read(engineProvider).events.listen(_onEvent);
     ref.onDispose(() => _subscription?.cancel());
+    // Cache-first: the last read's page renders immediately, and the
+    // refresh appends whatever the wire adds — the feed never blanks
+    // behind an in-flight read (the live report's directive).
+    final TwitterFeedState held = feedPageCache['all'] ??=
+        const TwitterFeedState();
     unawaited(_requestInitialFeed());
-    return const TwitterFeedState(posts: <Post>[], loading: true);
+    return held.copyWith(loading: held.posts.isEmpty);
   }
 
   /// Records the viewport-computed page size and refreshes when it
@@ -156,8 +170,10 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
             ),
           );
     } catch (e) {
-      // Keep local fallback data, named rather than silent.
+      // Keep local fallback data, named rather than silent. The held
+      // page stays on screen: a failed read never blanks the feed.
       debugPrint('twitter feed refresh failed: $e');
+      state = state.copyWith(loading: false);
     }
   }
 
@@ -336,6 +352,7 @@ class TwitterFeedController extends Notifier<TwitterFeedState> {
         pageHasMore: event.payload['hasMore'] as bool? ?? false,
         pageCursor: event.payload['nextCursor'] as Map<String, Object?>?,
       );
+      feedPageCache['all'] = state;
       unawaited(_backfillProfiles(parsed));
     }
   }

@@ -50,6 +50,18 @@ Future<void> _pump(WidgetTester tester, List<EngineRequest> requests) async {
   await tester.pump(const Duration(milliseconds: 300));
 }
 
+Future<void> _pumpUntilFound(WidgetTester tester, Finder finder) async {
+  // A loaded full-suite machine answers slower than the fixed pumps:
+  // poll until the surface appears, bounded.
+  for (int i = 0; i < 20; i++) {
+    await tester.pump(const Duration(milliseconds: 200));
+    if (finder.evaluate().isNotEmpty) {
+      await tester.pump(const Duration(milliseconds: 100));
+      return;
+    }
+  }
+}
+
 void main() {
   testWidgets('the feed shows a pending alias suggestion anonymously', (
     WidgetTester tester,
@@ -81,14 +93,16 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     // The prompt names the pair, never the declarer.
+    await _pumpUntilFound(tester, find.textContaining('Someone suggested'));
     expect(find.textContaining('Someone suggested'), findsOneWidget);
     expect(find.textContaining('dune-herbert'), findsOneWidget);
     expect(find.textContaining('ddd'), findsNothing);
 
     // Agree casts the accept op with the declarations it covers.
     await tester.tap(find.text('Agree'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
+    for (int i = 0; i < 20 && !requests.any((EngineRequest r) => r.operation == 'acceptAliases'); i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
 
     final EngineRequest accept = requests.firstWhere(
       (EngineRequest r) => r.operation == 'acceptAliases',
@@ -127,8 +141,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     await tester.tap(find.text('Disagree'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
+    for (int i = 0; i < 20 && !requests.any((EngineRequest r) => r.operation == 'dismissAliases'); i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
 
     expect(
       requests.any((EngineRequest r) => r.operation == 'dismissAliases'),
@@ -144,6 +159,7 @@ void main() {
 
     // The prompt names the SUBJECT and the value, never the flagger:
     // 'd' (the flagger's short pubkey) must appear nowhere in the card.
+    await _pumpUntilFound(tester, find.textContaining('Someone flagged'));
     expect(find.textContaining('Someone flagged'), findsOneWidget);
     expect(find.textContaining('spam'), findsOneWidget);
     expect(find.textContaining('ddddd'), findsNothing);

@@ -319,7 +319,39 @@ func (l *Leg) pumpPlane(p plane, sub *network.Subscription, stop <-chan struct{}
 					shortSHA(note.ID), note.Mentions, shortSHA(sig.SHA256), sig.Handle)
 			}
 			if err := l.deps.Conn.Fulfill([]network.Note{note}, relays); err != nil {
-				log.Printf("%s %s not delivered: %v\n", p.name, sig.Op, err)
+				// The SeenOn relays refused the whole batch — the live
+				// finding: one relay's editorial publish policy ("pubkey
+				// is not in our web of trust") severed the reply set and
+				// with it the entire session's ICE exchange, because a
+				// reply rode ONLY the request's provenance. Escalate to
+				// this leg's own subscription relays — the same set a
+				// conversation starter already uses; correlation is by
+				// handle, so cross-relay delivery is sound, and the
+				//WoT's ranking role stays where the owner put it: the
+				// serve queue, not the signaling plane.
+				escalated := make([]string, 0, len(sub.Relays))
+				for _, relay := range sub.Relays {
+					duplicate := false
+					for _, tried := range relays {
+						if relay == tried {
+							duplicate = true
+							break
+						}
+					}
+					if !duplicate {
+						escalated = append(escalated, relay)
+					}
+				}
+				if len(escalated) == 0 {
+					log.Printf("%s %s not delivered: %v\n", p.name, sig.Op, err)
+					continue
+				}
+				log.Printf("%s %s escalate relays=%v after %v\n", p.name, sig.Op, escalated, err)
+				if err := l.deps.Conn.Fulfill([]network.Note{note}, escalated); err != nil {
+					log.Printf("%s %s not delivered: %v\n", p.name, sig.Op, err)
+				} else if sig.Op == rtc.OpWhoHas {
+					log.Printf("media: who-has published relays=%d\n", len(escalated))
+				}
 			} else if sig.Op == rtc.OpWhoHas {
 				log.Printf("media: who-has published relays=%d\n", len(relays))
 			}

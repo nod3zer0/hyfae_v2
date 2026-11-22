@@ -41,3 +41,23 @@ first, assertion on visible copy, capture last), starting with
 "rating panel opens" (feed fixture → Home slice questions) and
 "storage overview" (likely the fixed-width 560 dialogs overflowing
 the harness viewport).
+
+## 2026-11-22: the cache-first fix (the empty-feed report)
+
+Live reports: "feeds being empty — posts previously there are gone on
+reopen", "when I sent a wantlist for more data about profile the posts
+are gone for some time". Root cause: the feed controllers' state
+lifecycle — an invalidate/rebuild re-ran `build()`, which returned an
+empty state until the read answered (the profile backfill's re-read
+plus a follow.list timeout produced exactly the blank window), and the
+home provider's catch path actively wiped posts on a failed read.
+
+Fixed with `feedPageCache` (twitter_feed_provider.dart): every
+controller's last read lands in a keyed cache and `build()` seeds from
+it — held posts render immediately, the refresh appends/merges, a
+failed read keeps the held page (home's wipe removed). All three
+controllers (all/tag/home) seed and write the cache.
+
+The user's phrasing is the design statement: "first use cached posts
+from database, then append to feed new ones as they go. Not wait for 5
+seconds if everything fails and have empty feed meanwhile."

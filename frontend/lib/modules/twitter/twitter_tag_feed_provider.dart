@@ -57,6 +57,12 @@ class TwitterTagFeedController extends Notifier<TwitterFeedState> {
       _subscription?.cancel();
       _filterDebounce?.cancel();
     });
+    // Cache-first (the live report): a rebuild seeds from the last
+    // read's page, so an invalidate or re-entry renders the held posts
+    // and the refresh appends — never an empty page behind an
+    // in-flight read.
+    final TwitterFeedState held = feedPageCache['tag:$tag'] ??=
+        const TwitterFeedState();
     // The feed builder (main-functions ticket 04): the tag feed's
     // default experience is COMPOSED, not recency-stacked — the
     // dials' current positions ride every request as composition
@@ -92,7 +98,8 @@ class TwitterTagFeedController extends Notifier<TwitterFeedState> {
         now.difference(_lastWidenAt!) > const Duration(minutes: 5);
     _lastWidenAt = now;
     unawaited(_requestTagFeed(widen: lastWidenStale));
-    return const TwitterFeedState(posts: <Post>[], loading: true);
+    // Cache-first: the held page renders while the read flies.
+    return held.copyWith(loading: held.posts.isEmpty);
   }
 
   /// Records the viewport-computed page size and refreshes when it
@@ -192,6 +199,7 @@ class TwitterTagFeedController extends Notifier<TwitterFeedState> {
         pageHasMore: event.payload['hasMore'] as bool? ?? false,
         pageCursor: event.payload['nextCursor'] as Map<String, Object?>?,
       );
+      feedPageCache['tag:$tag'] = state;
     }
   }
 

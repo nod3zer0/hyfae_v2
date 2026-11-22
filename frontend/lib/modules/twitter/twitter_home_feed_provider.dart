@@ -49,7 +49,11 @@ class TwitterHomeFeedController extends Notifier<TwitterFeedState> {
     // state across navigation — re-entering a tab re-renders instantly
     // from the held page instead of a blank re-fetch.
     ref.keepAlive();
-    return const TwitterFeedState(posts: <Post>[], loading: true);
+    // Cache-first (the live report): the held union page renders while
+    // the two reads fly.
+    return (feedPageCache['home:$tags'] ??= const TwitterFeedState())
+        .copyWith(loading: (feedPageCache['home:$tags']?.posts.isEmpty ??
+            true));
   }
 
   void setPageSize(int size) {
@@ -182,10 +186,13 @@ class TwitterHomeFeedController extends Notifier<TwitterFeedState> {
         hidden: hidden,
         pageHasMore: _authorsHasMore || _tagsHasMore || _allHasMore,
       );
+      feedPageCache['home:$tags'] = state;
     } catch (error) {
+      // The held page stays: a failed read never blanks the feed (the
+      // live report's directive).
       debugPrint('twitter home feed refresh failed: $error');
       if (_stillCurrent(generation)) {
-        state = state.copyWith(posts: <Post>[], loading: false);
+        state = state.copyWith(loading: false);
       }
     }
   }
