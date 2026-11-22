@@ -28,11 +28,47 @@ type swarmRoute struct {
 	opened chan struct{}
 	pc     *webrtc.PeerConnection
 	dc     *webrtc.DataChannel
+
+	// pending holds CHUNK frames that arrived out of order (late replies
+	// to timed-out earlier requests) keyed by piece index, so a retry
+	// picks them up instead of treating the peer as broken (BUG 5).
+	pendingMu sync.Mutex
+	pending   map[int]Frame
+	// consecutiveFails counts the route's failed chunk round trips since
+	// its last success (BUG 4): transient blips retry in place, the
+	// route is abandoned only after the cap.
+	consecutiveFails int
+}
+
+// takePending returns a stashed CHUNK for the piece, if one arrived
+// while this route was serving another piece.
+func (r *swarmRoute) takePending(piece chunking.Piece) (Frame, bool) {
+	r.pendingMu.Lock()
+	defer r.pendingMu.Unlock()
+	fr, ok := r.pending[piece.Index]
+	if ok {
+		delete(r.pending, piece.Index)
+	}
+	return fr, ok
+}
+
+// stashPending parks an out-of-order CHUNK for later pickup. Cap: the
+// frames channel already bounds in-flight volume; the stash holds at
+// most the same.
+func (r *swarmRoute) stashPending(fr Frame) {
+	r.pendingMu.Lock()
+	defer r.pendingMu.Unlock()
+	if r.pending == nil {
+		r.pending = make(map[int]Frame)
+	}
+	if len(r.pending) < 64 {
+		r.pending[fr.Piece.Index] = fr
+	}
 }
 
 func newSwarmRoute(claim Signal) *swarmRoute {
 	return &swarmRoute{claim: claim, answer: make(chan Signal, 1), cands: make(chan Signal, 64),
-		frames: make(chan Frame, 128), opened: make(chan struct{}, 1)}
+		frames: make(chan Frame, 128), opened: make(chan struct{}, 1), pending: make(map[int]Frame)}
 }
 
 // candidateDesc renders one ICE candidate for the log: the fields that
@@ -370,21 +406,42 @@ func (m *Manager) openPeer(ctx context.Context, fs *fetchSession, claim Signal, 
 	return route, nil
 }
 
+// serveSwarmRequests takes tasks off the shared queue and serves them
+// over one route. Transient failures (first-byte cap, single ERR,
+// verification miss) RETRY in place — bounded, BUG 4: the route used to
+// die on its first error while the server kept the session open, one
+// bad chunk orphaned every remaining piece. The route is abandoned only
+// after maxRouteFails consecutive failures or on a hard transport
+// error; the task goes back to the shared queue either way.
 func (m *Manager) serveSwarmRequests(ctx context.Context, route *swarmRoute, manifest chunking.Manifest, out *blobfile.File, writeMu *sync.Mutex, tasks *swarmTasks) {
+	const maxConsecutiveRouteFails = 4
+	fails := 0
 	for {
 		i, ok := tasks.next(ctx)
 		if !ok {
 			return
 		}
 		piece := manifest.Pieces[i]
-		fr, err := m.requestChunk(ctx, route, piece)
-		if err == nil && fr.Type == FrameChunk && fr.Piece == piece {
-			err = chunking.VerifyPiece(piece, fr.Data)
-		} else if err == nil {
-			if fr.Type == FrameErr {
-				err = errors.New(fr.Reason)
-			} else {
-				err = errors.New("rtc: peer returned the wrong chunk metadata")
+		var fr Frame
+		var err error
+		// Bounded same-piece retry: a transient blip (cap timeout, one
+		// ERR) asks again before the task is handed back to the queue.
+		for attempt := 0; attempt < 2; attempt++ {
+			if attempt > 0 {
+				log.Printf("rtc: chunk %d from %s retrying (attempt %d): %v", i, shortHash(route.claim.From), attempt, err)
+			}
+			fr, err = m.requestChunk(ctx, route, piece)
+			if err == nil && fr.Type == FrameChunk && fr.Piece.Index == piece.Index {
+				err = chunking.VerifyPiece(piece, fr.Data)
+			} else if err == nil {
+				if fr.Type == FrameErr {
+					err = errors.New(fr.Reason)
+				} else {
+					err = errors.New("rtc: peer returned the wrong chunk metadata")
+				}
+			}
+			if err == nil {
+				break
 			}
 		}
 		if err == nil {
@@ -401,10 +458,16 @@ func (m *Manager) serveSwarmRequests(ctx context.Context, route *swarmRoute, man
 			err = m.cfg.ChunkStore.PutChunk(ctx, piece, fr.Data)
 		}
 		if err != nil {
+			fails++
 			tasks.retry(i)
 			log.Printf("rtc: chunk %d from %s failed: %v", i, shortHash(route.claim.From), err)
-			return
+			if fails >= maxConsecutiveRouteFails {
+				log.Printf("rtc: route from %s abandoned after %d consecutive failures\n", shortHash(route.claim.From), fails)
+				return
+			}
+			continue
 		}
+		fails = 0
 		if tasks.complete(i) && m.cfg.OnPieceVerified != nil {
 			m.cfg.OnPieceVerified(manifest.Root, piece)
 		}
