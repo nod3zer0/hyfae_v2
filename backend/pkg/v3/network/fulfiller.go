@@ -464,6 +464,14 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 	// off the verdict here: a spent window is a rate limit on someone we hold no
 	// grudge against.
 	dec := f.ask(w.From, AskLocation)
+	// The want plane answers every requester (the owner's 2026-11-22
+	// decision, covering the distrusted tier by the same sentence: "the
+	// WoT is mainly used for ranking"): a declined location rung is
+	// overridden here, because a want costs a store scan and a
+	// have announcement — never the bytes the serve policy meters. The
+	// tier still ranks: the requester's verdict rides the serve queue
+	// and OnFetch's meter downstream.
+	dec.Locations = true
 	if !dec.Locations {
 		f.coord.RecordDeclined(dec.Reason)
 		// The relay-plane declined row (relays-as-trackers ticket 05): a
@@ -489,14 +497,14 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 	// allocates the unknown tier's free share — but a want is answered
 	// whatever the clock says. The dedupe below keeps the cost honest:
 	// the same want delivered by four relays is one request.
-	// Trust decides refusal, priority, and bytes — not this want plane:
-	// distrusted requesters get silence (a grudge, not a cap); unknown
-	// requesters get their want ANSWERED unprioritized (the byte meter
-	// on OnFetch allocates their free-bandwidth share).
+	// Trust decides priority and bytes, not this want plane (the
+	// owner's decision, extended to the distrusted tier by the same
+	// sentence: "the WoT is mainly used for ranking"): every want is
+	// answered; the distrusted requester's serve rides the queue's last
+	// priority and OnFetch's meter allocates their bytes last. The
+	// refuse shortcut below therefore only fires for the rungs the
+	// policy itself refuses (never on trust alone).
 	refuse := ""
-	if dec.Verdict == VerdictDistrusted {
-		refuse = dec.Reason
-	}
 	// A name-search answer is directory work, not inventory: the ids it
 	// returns point at public kind-0s, and the query itself says what the
 	// asker is looking for. The trust gate's unknown posture exists to

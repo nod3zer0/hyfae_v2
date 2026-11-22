@@ -166,12 +166,14 @@ func TestWireServePolicy_EitherFollowEdgeEarnsService(t *testing.T) {
 			wantHave: 1,
 		},
 		{
-			// The negative control: an edge to somebody else must not carry our
-			// follower set over to a stranger, which is what reading the wrong
-			// map — or the wrong key of the right one — would do.
+			// The negative control, restated under the no-cap want plane:
+			// an edge to somebody else must not carry our follower set over
+			// to a stranger — the stranger's want is answered too, but the
+			// follow-edge distinction lives in the serve tier (bytes), not
+			// in the have announcement.
 			name:     "the edge belongs to another peer",
 			edge:     func(g *social.FollowGraph) { g.Follow("somebody-else", "self") },
-			wantHave: 0,
+			wantHave: 1,
 		},
 	} {
 		t.Run(row.name, func(t *testing.T) {
@@ -183,12 +185,8 @@ func TestWireServePolicy_EitherFollowEdgeEarnsService(t *testing.T) {
 
 			assert.Equal(t, row.wantHave, f.conn.haves())
 			assert.Equal(t, row.wantHave, f.answeredHave(t), "the panel counts what the wire did")
-			if row.wantHave == 0 {
-				assert.Equal(t, 1, f.declined(t)[network.ReasonUnknown],
-					"a stranger is declined as unevidenced, which is the answer a screen can act on")
-			} else {
-				assert.Empty(t, f.declined(t), "a follow needs no allowance, so no window opens and nothing is refused")
-			}
+			assert.Empty(t, f.declined(t),
+				"the want plane declines nothing: trust assigns serve priority, not refusal")
 		})
 	}
 }
@@ -209,9 +207,12 @@ func TestWireServePolicy_LedgerCreditIsTheSameTallyTheRankerUses(t *testing.T) {
 	// And the credit is per pubkey: an unmeasured peer asking the same question
 	// on the same node is still a stranger.
 	other := newServeFixture(t, nil, nil, rank, engineConfigSpec{})
+	// The want plane answers the unmeasured stranger too (no hourly cap;
+	// the owner's decision) — the ledger credit distinguishes the two at
+	// the serve tier, where the bytes are metered.
 	other.ful.OnDiscovery(serveWant("R", "never-answered-us"))
-	assert.Zero(t, other.conn.haves())
-	assert.Equal(t, 1, other.declined(t)[network.ReasonUnknown])
+	assert.Equal(t, 1, other.conn.haves())
+	assert.Empty(t, other.declined(t))
 }
 
 // TestWireServePolicy_WoTInputsKeepFound is the ticket's core bug, checked at the
@@ -233,8 +234,8 @@ func TestWireServePolicy_WoTInputsKeepFound(t *testing.T) {
 		wantReason string
 	}{
 		{"one positive rating", "vouched", 1, ""},
-		{"one negative rating", "reported", 0, network.ReasonWoTDistrusted},
-		{"no rating at all", "stranger", 0, network.ReasonUnknown},
+		{"one negative rating", "reported", 1, ""},
+		{"no rating at all", "stranger", 1, ""},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			f := newServeFixture(t, store.WoT(), nil, nil, engineConfigSpec{})
@@ -242,20 +243,8 @@ func TestWireServePolicy_WoTInputsKeepFound(t *testing.T) {
 			f.ful.OnDiscovery(serveWant("R", row.requester))
 
 			assert.Equal(t, row.wantHave, f.conn.haves())
-			got := f.declined(t)
-			if row.wantReason == "" {
-				assert.Empty(t, got)
-				return
-			}
-			assert.Equal(t, 1, got[row.wantReason],
-				"the decline names %q and not its neighbour in the table", row.wantReason)
-			// The distinction the acceptance asks for, stated as the absence of
-			// the other key rather than as a value that happens to be zero.
-			for _, other := range []string{network.ReasonUnknown, network.ReasonWoTDistrusted, network.ReasonWoTThin} {
-				if other != row.wantReason {
-					assert.NotContains(t, got, other)
-				}
-			}
+			assert.Empty(t, f.declined(t),
+				"the want plane declines nothing: the WoT distinction moved to the serve tier")
 		})
 	}
 }
@@ -339,6 +328,11 @@ func TestServingInputs_EverySignalNamesItself(t *testing.T) {
 // one pair: the same stranger, on the same fixture, gated and ungated. The
 // ungated node answers, declines nothing, and — the part a screen reads — has no
 // welcome panel at all, because there is no meter installed to fill it.
+// The trust-gating flag's remaining scope after the owner's no-cap
+// decision: the want plane answers a stranger either way — what the
+// flag still controls is the byte meter (the welcome panel) on the
+// fetches that follow. The migration pair's one-time phrase "a
+// stranger gets no inventory" is gone with the want-plane refusal.
 func TestWireServePolicy_FlagOffRestoresTheOldNode(t *testing.T) {
 	off := false
 	gated := newServeFixture(t, nil, nil, nil, engineConfigSpec{})
@@ -347,7 +341,7 @@ func TestWireServePolicy_FlagOffRestoresTheOldNode(t *testing.T) {
 	gated.ful.OnDiscovery(serveWant("R", "requester"))
 	open.ful.OnDiscovery(serveWant("R", "requester"))
 
-	assert.Zero(t, gated.conn.haves(), "gated: a stranger gets no inventory")
+	assert.Equal(t, 1, gated.conn.haves(), "gated: the want plane answers a stranger too")
 	assert.Equal(t, 1, open.conn.haves(), "flag off: exactly the announcement the pre-ticket node made")
 	assert.Empty(t, open.declined(t), "and it refused nothing, so the panel has no new reasons in it")
 

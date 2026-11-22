@@ -26,18 +26,19 @@ func TestFulfiller_ParticipationRowsFollowTheServing(t *testing.T) {
 	assert.Positive(t, rows[0].Items)
 	assert.Positive(t, rows[0].Bytes)
 
-	// A distrusted requester's want: relay-plane out, declined, and the
-	// declined row carries no items — a refusal helped nobody.
+	// A distrusted requester's want: the want plane answers at every
+	// tier now (the no-cap decision) — the relay-plane row records the
+	// answered have, and the tier's rank lives in the serve queue.
 	f2, _, _ := fulfillerSetup(t, oracle{"requester": 0.1}, 0.5)
-	var declined []ParticipationRecord
-	f2.SetParticipationSink(func(rec ParticipationRecord) { declined = append(declined, rec) })
-	require.False(t, f2.OnDiscovery(discoveryRequest()))
-	require.Len(t, declined, 1)
-	assert.Equal(t, ParticipationPlaneRelay, declined[0].Plane)
-	assert.Equal(t, ParticipationOut, declined[0].Direction)
-	assert.Equal(t, 0, declined[0].Items)
-	assert.Equal(t, 1, declined[0].Declined)
-	assert.Equal(t, 1, declined[0].Requests)
+	var rows2 []ParticipationRecord
+	f2.SetParticipationSink(func(rec ParticipationRecord) { rows2 = append(rows2, rec) })
+	require.True(t, f2.OnDiscovery(discoveryRequest()))
+	require.Len(t, rows2, 1)
+	assert.Equal(t, ParticipationPlaneRelay, rows2[0].Plane)
+	assert.Equal(t, ParticipationOut, rows2[0].Direction)
+	assert.Positive(t, rows2[0].Items)
+	assert.Equal(t, 0, rows2[0].Declined)
+	assert.Equal(t, 1, rows2[0].Requests)
 }
 
 // TestBackfill_ParticipationRowsFollowTheRequesterSide pins the backfill's

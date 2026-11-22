@@ -99,10 +99,13 @@ func TestFulfiller_DiscoveryDeltaSuppressesAnnouncedIDs(t *testing.T) {
 }
 
 func TestFulfiller_DiscoveryTrustGate(t *testing.T) {
+	// The want plane answers a low-trust requester too (the owner's
+	// no-cap decision): the low trust ranks them last in the serve
+	// queue and meters their bytes, it does not silence the have.
 	f, dialer, _ := fulfillerSetup(t, oracle{"requester": 0.1}, 0.5)
 
-	assert.False(t, f.OnDiscovery(discoveryRequest()), "low-trust requester is not served")
-	assert.Empty(t, dialer.published("req-relay"))
+	assert.True(t, f.OnDiscovery(discoveryRequest()), "the have crosses at every trust tier")
+	assert.NotEmpty(t, dialer.published("req-relay"))
 }
 
 func TestFulfiller_FetchDeliversVerbatimAndMarks(t *testing.T) {

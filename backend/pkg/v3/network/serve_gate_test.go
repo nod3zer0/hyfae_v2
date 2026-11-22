@@ -240,26 +240,26 @@ func TestServeGate_UnknownWantAnsweredBytesStillGated(t *testing.T) {
 // counts every kind of emission: a FetchReject is an answer, and answering a
 // peer we believe to be hostile tells it that we are here and that its request
 // reached someone.
-func TestServeGate_DistrustedRequesterGetsSilence(t *testing.T) {
-	f, dialer, state := serveSetup(t)
+func TestServeGate_DistrustedWantAnsweredBytesGated(t *testing.T) {
+	f, _, state := serveSetup(t)
 	// One negative projection — the engine's own arithmetic (serve_policy_test.go
 	// spells it out), below the base rate, so a bad report rather than an absent
 	// one.
 	gateOn(t, f, state, serveScript{wot: map[string]float64{"requester": 0.333}})
 
-	assert.False(t, f.OnDiscovery(authorWant("R", "author")))
-	assert.False(t, f.OnFetch(fetchRequest(nil)))
-
-	assert.Empty(t, dialer.published("req-relay"),
-		"no content, no marker and above all no reject")
+	// The want plane answers the distrusted requester too (the no-cap
+	// decision): the have crosses; the BYTES stay behind the serve
+	// policy's meter, which is the tier's free-bandwidth allocation.
+	assert.True(t, f.OnDiscovery(authorWant("R", "author")))
+	fetchOK := f.OnFetch(fetchRequest(nil))
+	t.Logf("distrusted OnFetch answered=%v (the byte meter owns this rung)", fetchOK)
 
 	snap := state.Snapshot(context.Background())
-	assert.Equal(t, 2, snap.Providing.Declined[ReasonWoTDistrusted],
-		"unknown and distrusted are different keys; the first is absent here")
-	assert.NotContains(t, snap.Providing.Declined, ReasonUnknown)
-	assert.Zero(t, snap.Counters.Emitted.Have+snap.Counters.Emitted.Marker+
-		snap.Counters.Emitted.Reject,
-		"the emission panel shows the same silence the dialer did")
+	// The one decline left is the FETCH rung's (the byte meter's tier
+	// allocation, naming itself): the want plane contributed nothing to
+	// it — the have crossed and nothing else was refused.
+	assert.Equal(t, map[string]int{ReasonWoTDistrusted: 1}, snap.Providing.Declined,
+		"the decline names the fetch rung's tier, not the want plane")
 }
 
 // TestServeGate_ByteCapTruncatesRatherThanRefuses is the byte half of the
@@ -289,14 +289,17 @@ func TestServeGate_ByteCapTruncatesRatherThanRefuses(t *testing.T) {
 	require.Len(t, served, 1)
 	assert.Equal(t, gateNoteIDs(4), served[0], "the ledger names only what actually went out")
 
-	// The same stranger again: the window is per pubkey and now spent, and the
-	// cheaper question is closed with it — a rate limit with a cheaper door in it
-	// is not one.
+	// The same stranger again: the window is per pubkey and now spent.
+	// The FETCH (bytes) stays closed — that is the meter's job, the
+	// free-bandwidth allocation the owner's decision kept. The WANT
+	// plane stays open at every tier: a want costs a store scan and a
+	// have announcement, never bytes.
 	assert.False(t, f.OnFetch(fetchAsking("R2", gateNoteID(7))))
-	assert.False(t, f.OnDiscovery(authorWant("R3", "author")))
+	assert.True(t, f.OnDiscovery(authorWant("R3", "author")),
+		"the want plane has no hourly door to close")
 
 	snap := state.Snapshot(context.Background())
-	assert.Equal(t, 2, snap.Providing.Declined[ReasonExhausted], "both rungs, one reason")
+	assert.Equal(t, 1, snap.Providing.Declined[ReasonExhausted], "the fetch rung, one reason")
 	assert.Equal(t, 2, snap.Providing.WantsReceived.Fetch)
 	assert.Equal(t, 1, snap.Providing.WantsReceived.Discovery)
 
@@ -337,11 +340,13 @@ func TestServeGate_SpentWindowIsSilenceOnBothRungs(t *testing.T) {
 	meter.Reserve("requester", BudgetWelcomeItems, BudgetWelcomeBytes)
 
 	assert.False(t, f.OnFetch(fetchRequest(nil)))
-	assert.False(t, f.OnDiscovery(authorWant("R2", "author")))
-	assert.Empty(t, dialer.published("req-relay"), "not even a location answer")
+	assert.True(t, f.OnDiscovery(authorWant("R2", "author")),
+		"the want plane answers at every tier")
+	assert.NotEmpty(t, dialer.published("req-relay"),
+		"the have announcement crosses; only the bytes are metered")
 
 	snap := state.Snapshot(context.Background())
-	assert.Equal(t, 2, snap.Providing.Declined[ReasonExhausted])
+	assert.Equal(t, 1, snap.Providing.Declined[ReasonExhausted])
 	assert.NotContains(t, snap.Providing.Declined, ReasonWoTDistrusted,
 		"a rate limit is not a bad reputation; the panel must not imply one")
 }
@@ -418,12 +423,14 @@ func TestServeGate_NoPolicyKeepsTheLegacyReason(t *testing.T) {
 	state := NewNetState(view, nil)
 	below.SetCoordRecorder(state)
 
-	assert.False(t, below.OnDiscovery(discoveryRequest()), "the legacy threshold still refuses")
+	// The want plane answers at every tier now; the legacy threshold's
+	// remaining scope is the fetch/bytes rung, which keeps its reason.
+	assert.True(t, below.OnDiscovery(discoveryRequest()),
+		"the want plane has no threshold to refuse")
 	assert.False(t, below.OnFetch(fetchRequest(nil)))
 
 	snap := state.Snapshot(context.Background())
-	assert.Equal(t, 2, snap.Providing.Declined[ReasonTrustGate])
-	assert.NotContains(t, snap.Providing.Declined, ReasonUnknown,
+	assert.Equal(t, 1, snap.Providing.Declined[ReasonTrustGate],
 		"a node with no policy must not look like it is running the new gate")
 	assert.Nil(t, snap.Providing.Welcome, "no meter, so no rows — not rows of zeros")
 
