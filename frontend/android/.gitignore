@@ -17,3 +17,4 @@ key.properties
 # already covers the file; the directory line keeps a stray PEM or
 # certificate next to it untracked too.
 /keystore/
+**/jniLibs/

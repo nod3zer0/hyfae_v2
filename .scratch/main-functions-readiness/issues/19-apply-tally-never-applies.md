@@ -1,7 +1,14 @@
 # 19: The apply tally never promotes — trusted flags stay prompts
 
 Type: task
-Status: open
+Status: resolved-as-stale-tests — the cross-camp gate (network-resilience
+ticket 03, landed 2026-11-20) is deliberate design: a label acts only when
+its scored believers include a habitually-disagreeing pair or the viewer's
+own voice; single-camp mass tops out at prompt. The ~14 failing tests predate
+that gate and pin the old contract. The reconciliation is mechanical: each
+test's fixture gains a cross-camp believer or a viewer vote where the scenario
+warrants application, and the single-camp cases assert prompt-only. Tracked as
+the overnight agent task (2026-11-22).
 
 ## Question
 

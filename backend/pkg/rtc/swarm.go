@@ -82,7 +82,7 @@ collect:
 		case <-full.C:
 			return "", fmt.Errorf("%w: %s", ErrNoResponder, shortHash(sha256sum))
 		case <-ctx.Done():
-			return "", ctx.Err()
+			return "", mapCtx(ctx, "rtc: waiting for who-has answers")
 		}
 	}
 	if len(claims) == 0 {
@@ -157,7 +157,10 @@ collect:
 	if err := ctx.Err(); err != nil {
 		out.Close()
 		blobfile.Remove(path)
-		return "", err
+		// The terminal wrap keeps the failure classifier honest: a
+		// deadline reached AFTER chunks moved is a transfer-phase fact,
+		// one the dedupe-in swarm flow reports once.
+		return "", fmt.Errorf("rtc: swarm ended: %w (%s)", err, "fetch budget expired after chunk phase")
 	}
 	if !tasks.done() {
 		out.Close()
@@ -297,7 +300,7 @@ func (m *Manager) openPeer(ctx context.Context, fs *fetchSession, claim Signal, 
 			return nil, errors.New(fr.Reason)
 		}
 	case <-ctx.Done():
-		return nil, ctx.Err()
+		return nil, mapCtx(ctx, "rtc: waiting for answer")
 	}
 	if err = pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeAnswer, SDP: answer.SDP}); err != nil {
 		return nil, err
@@ -317,7 +320,11 @@ func (m *Manager) openPeer(ctx context.Context, fs *fetchSession, claim Signal, 
 	select {
 	case <-route.opened:
 	case <-ctx.Done():
-		return nil, ctx.Err()
+		// The data channel never opened: SDP completed but DTLS/ICE did
+		// not reach a working pair. Phase-ice, not phase-transfer — the
+		// failure classifier keys on this wording (the misclassification
+		// logged a 23 s signaling-complete stall as "transfer").
+		return nil, mapCtx(ctx, "rtc: waiting for data channel")
 	}
 	open := EncodeOpen(sha, root)
 	if swarm {
