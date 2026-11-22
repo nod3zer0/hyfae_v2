@@ -168,3 +168,17 @@ is trusted under real adversarial load.
   (the replies ask carries RefEvents — distinguishable at the gate),
   (c) leave it: the widen throttle alone may leave enough headroom.
   Decide with numbers from a live two-node run.
+
+- **2026-11-22, live finding — the content-search budget bites normal
+  use.** The user repeatedly sees `want declined:
+  content-search-emission-budget`: three free-text searches in an hour
+  from an unknown-trust key exhaust `EmissionBudgetContentSearch = 3`
+  on every subscriber, and later searches degrade to local-only with a
+  log line but no surfaced UX. Same family as the catch-up finding
+  above (2026-11-21): the unknown-trust tier starves ordinary
+  operations, not just abuse. Trust edges lift it entirely (the user's
+  own fix was voting, which established the edge). Tuning decision
+  parked with the catch-up one: decide against measured numbers from a
+  live two-node run — raise the constant, or surface the decline in
+  the search UI ("answered locally; network results throttled") so the
+  cap is at least visible when it bites.
