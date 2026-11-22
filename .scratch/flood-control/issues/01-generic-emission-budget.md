@@ -182,3 +182,28 @@ is trusted under real adversarial load.
   live two-node run — raise the constant, or surface the decline in
   the search UI ("answered locally; network results throttled") so the
   cap is at least visible when it bites.
+
+## 2026-11-22, later the same day: the owner's decision — implemented
+
+"Shouldn't cap it per hour; use it to assign free bandwidth
+(prioritize known, unprioritize unknown)." The want plane no longer
+declines on hourly budgets:
+
+- `Fulfiller.OnDiscovery` drops both want-plane gates
+  (discovery-emission-budget and content-search-emission-budget).
+- Trust still decides REFUSAL (distrusted requesters get silence — a
+  grudge, not a cap) and the BYTE meter on OnFetch allocates the
+  unknown tier's free-bandwidth share; the serve queue keeps the
+  prioritize-known weighting.
+- The want ARRIVAL DEDUPE landed with it (the user's report: the same
+  want loaded from four relays should count once): a handle whose want
+  was already answered is skipped (`discovery-duplicate` declined for
+  observability); a refused handle can retry through an accepting
+  relay. Pinned by `TestFulfiller_WantArrivalDedupeCountsOneRequest`.
+- Tests rewritten to the new contract:
+  `WantPlaneHasNoHourlyCap` (30+ wants from an unknown sender all
+  answered), `ContentSearchHasNoHourlyCap`,
+  `ServeGate_UnknownWantAnsweredBytesStillGated` (the have crosses;
+  only the bytes stay behind the relationship).
+- The emission constants remain only where they still gate: the ingest
+  gates (comment/rating M2/M4) and OnFetch's byte meter.

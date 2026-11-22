@@ -216,6 +216,7 @@ type handleState struct {
 	markers  map[string]struct{} // distinct responder pubkeys delivering a fetch
 	haveSeen map[string]struct{} // event ids already announced for a discovery
 	served   bool                // we have claimed (are answering) this fetch
+	answered bool                // the want was answered once (the arrival dedupe)
 	rejected bool                // a transport reject was seen or sent for this fetch
 	touched  time.Time           // last mutation, for TTL pruning
 }
@@ -443,6 +444,19 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 			shortID(w.From), request.SeenOn)
 		return false
 	}
+	// The arrival dedupe (the live report: the same want delivered by
+	// four relays is one request): a handle whose want this node already
+	// ANSWERED is skipped — the have went out once and delta-suppression
+	// holds from there. A handle answered=false (refused or gated on an
+	// earlier relay) is processed again: the retry may land on a relay
+	// whose policy accepts it.
+	f.mu.Lock()
+	duplicate := f.states[handle] != nil && f.states[handle].answered
+	f.mu.Unlock()
+	if duplicate {
+		f.coord.RecordDeclined("discovery-duplicate")
+		return false
+	}
 	// The location rung of the gate (ticket 05): a peer with evidence gets our
 	// Have announcements; silence is reserved for the cases that earned it — a
 	// distrusted requester, and one whose welcome window is spent. The last of
@@ -466,28 +480,21 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 			dec.Reason, shortID(w.From), request.SeenOn, w.Query)
 		return false
 	}
-	// The emission gate (flood-control ticket 01, wired here by ticket
-	// 12): reuses dec.Verdict rather than asking a second time — every
-	// subscriber of the coordination plane pays the processing cost of
-	// every want it sees, so the cap lives on the receiving side, keyed
-	// by the want's own sender. Checked after the location rung so a
-	// requester this node has already decided to refuse is declined for
-	// that reason, not relabeled as budget-exhausted.
-	if !f.emission.Allow(w.From, KindWantList, dec.Verdict, EmissionBudgetDiscovery) {
-		f.coord.RecordDeclined("discovery-emission-budget")
-		log.Printf("coord: want declined reason=discovery-emission-budget from=%s relays=%v query=%q\n",
-			shortID(w.From), request.SeenOn, w.Query)
-		return false
-	}
-	if _, contentSearch := w.contentSearchKind(); contentSearch &&
-		!f.emission.Allow(w.From, emissionKeyContentSearch, dec.Verdict, EmissionBudgetContentSearch) {
-		f.coord.RecordDeclined("content-search-emission-budget")
-		log.Printf("coord: want declined reason=content-search-emission-budget from=%s relays=%v query=%q\n",
-			shortID(w.From), request.SeenOn, w.Query)
-		return false
-	}
+	// The want plane carries NO hourly cap (the owner's 2026-11-22
+	// decision, revising flood-control ticket 01's want-plane gates):
+	// "you should be able to send and receive with any hyfae user; the
+	// WoT assigns free bandwidth — prioritize known, unprioritize
+	// unknown". Trust still decides REFUSAL (distrusted requesters get
+	// silence, the refuse shortcut below) and the byte meter on OnFetch
+	// allocates the unknown tier's free share — but a want is answered
+	// whatever the clock says. The dedupe below keeps the cost honest:
+	// the same want delivered by four relays is one request.
+	// Trust decides refusal, priority, and bytes — not this want plane:
+	// distrusted requesters get silence (a grudge, not a cap); unknown
+	// requesters get their want ANSWERED unprioritized (the byte meter
+	// on OnFetch allocates their free-bandwidth share).
 	refuse := ""
-	if dec.Verdict != VerdictTrusted {
+	if dec.Verdict == VerdictDistrusted {
 		refuse = dec.Reason
 	}
 	// A name-search answer is directory work, not inventory: the ids it
@@ -664,6 +671,9 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 		})
 		_ = f.conn.Fulfill([]Note{signed}, audience)
 	}
+	f.mu.Lock()
+	f.mkStateLocked(handle).answered = true
+	f.mu.Unlock()
 	return true
 }
 

@@ -217,16 +217,23 @@ func TestServeGate_StrangerNameSearchIsADirectoryAnswer(t *testing.T) {
 // refer. The decline has to say the gate refused, not that we hold nothing: that
 // is the difference between "my peer is empty" and "my peer is gated", and the
 // only way the new gate shows up on a screen at all.
-func TestServeGate_RefusedAskNamesTheGate(t *testing.T) {
+// The want plane no longer refuses unknown requesters (the owner's
+// decision: trust assigns free bandwidth — prioritize known,
+// unprioritize unknown — the byte meter on OnFetch allocates the
+// unknown share). The want is answered with its have; the BYTES stay
+// behind the relationship, which is where the expensive half always
+// was.
+func TestServeGate_UnknownWantAnsweredBytesStillGated(t *testing.T) {
 	f, dialer, state := serveSetup(t) // no directory: nothing to refer to
 	gateOn(t, f, state, serveScript{})
 
-	assert.False(t, f.OnDiscovery(authorWant("R", "author")))
-	assert.Empty(t, dialer.published("req-relay"), "a decline emits nothing at all")
+	assert.True(t, f.OnDiscovery(authorWant("R", "author")))
+	assert.NotEmpty(t, dialer.published("req-relay"),
+		"the have announcement crosses; only the bytes are gated")
 
 	snap := state.Snapshot(context.Background())
-	assert.Equal(t, 1, snap.Providing.Declined[ReasonUnknown],
-		"the reason is the policy's own string, not a label this file invented")
+	assert.Empty(t, snap.Providing.Declined,
+		"the want plane declines nothing for an unknown sender")
 }
 
 // TestServeGate_DistrustedRequesterGetsSilence covers both rungs at once and
