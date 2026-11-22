@@ -28,7 +28,6 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/l10n/generated/app_localizations.dart';
-import 'package:frontend/modules/profile/network_map_filter.dart';
 import 'package:frontend/modules/profile/network_map_screen.dart';
 import 'package:frontend/modules/profile/profile_editor_screen.dart';
 import 'package:frontend/modules/profile/profile_screen.dart';
@@ -2287,7 +2286,7 @@ void main() {
   // route off the own profile over `rendezvous.graph`, and the mock's bare
   // ack would have photographed the EMPTY state as if it were the design.
   // Reached the same way a reader reaches it: menu → profile → the tile.
-  Map<String, Object?> _emptyWindowMap() => <String, Object?>{
+  Map<String, Object?> emptyWindowMap() => <String, Object?>{
         'out': <String, Object?>{
           'items': 0, 'bytes': 0, 'requests': 0, 'answered': 0, 'declined': 0,
         },
@@ -2298,7 +2297,7 @@ void main() {
         'exchangeRatio': 0.0,
       };
 
-  Map<String, Object?> _windowMap(int out, int inb) => <String, Object?>{
+  Map<String, Object?> windowMap(int out, int inb) => <String, Object?>{
         'out': <String, Object?>{
           'items': out, 'bytes': 0, 'requests': 0, 'answered': 0, 'declined': 0,
         },
@@ -2319,26 +2318,26 @@ void main() {
         'rendezvous.participation': <String, Object?>{
           'self': <String, Object?>{
             'pubkey': _selfPubkey,
-            'day': _emptyWindowMap(),
-            'week': _emptyWindowMap(),
-            'month': _emptyWindowMap(),
+            'day': emptyWindowMap(),
+            'week': emptyWindowMap(),
+            'month': emptyWindowMap(),
             'classification': '',
             'relayHelpBonus': 0.0,
           },
           'peers': <Object?>[
             <String, Object?>{
               'pubkey': _authorPubkey,
-              'day': _windowMap(4, 2),
-              'week': _windowMap(40, 20),
-              'month': _windowMap(80, 40),
+              'day': windowMap(4, 2),
+              'week': windowMap(40, 20),
+              'month': windowMap(80, 40),
               'classification': 'seed',
               'relayHelpBonus': 0.0,
             },
             <String, Object?>{
               'pubkey': _namelessPubkey,
-              'day': _windowMap(1, 4),
-              'week': _windowMap(5, 30),
-              'month': _windowMap(12, 90),
+              'day': windowMap(1, 4),
+              'week': windowMap(5, 30),
+              'month': windowMap(12, 90),
               'classification': 'leech',
               'relayHelpBonus': 0.0,
             },
@@ -2370,15 +2369,6 @@ void main() {
     // The canvas' builders run for every node (no lazy list), so a found
     // chip only proves the graph PARSED — visibility in the raster is the
     // thing the PNG is for, not an assertion (see the pass-6 doc section).
-    debugPrint('MAP TEXTS: ' + [
-      ...tester.widgetList<Text>(find.byType(Text))
-          .map((Text t) => t.data ?? '')
-          .where((String s) => s.isNotEmpty)
-    ].take(30).join(' | '));
-    debugPrint('GRAPH ERR: ' + [
-      ...find.textContaining('timed out').evaluate(),
-      ...find.textContaining('could not').evaluate(),
-    ].length.toString() + ' error nodes');
     expect(
       find.text(_authorName),
       findsWidgets,
@@ -2426,26 +2416,26 @@ void main() {
         'rendezvous.participation': <String, Object?>{
           'self': <String, Object?>{
             'pubkey': _selfPubkey,
-            'day': _emptyWindowMap(),
-            'week': _emptyWindowMap(),
-            'month': _emptyWindowMap(),
+            'day': emptyWindowMap(),
+            'week': emptyWindowMap(),
+            'month': emptyWindowMap(),
             'classification': '',
             'relayHelpBonus': 0.0,
           },
           'peers': <Object?>[
             <String, Object?>{
               'pubkey': _authorPubkey,
-              'day': _windowMap(4, 2),
-              'week': _windowMap(40, 20),
-              'month': _windowMap(80, 40),
+              'day': windowMap(4, 2),
+              'week': windowMap(40, 20),
+              'month': windowMap(80, 40),
               'classification': 'seed',
               'relayHelpBonus': 0.0,
             },
             <String, Object?>{
               'pubkey': _namelessPubkey,
-              'day': _windowMap(1, 4),
-              'week': _windowMap(5, 30),
-              'month': _windowMap(12, 90),
+              'day': windowMap(1, 4),
+              'week': windowMap(5, 30),
+              'month': windowMap(12, 90),
               'classification': 'leech',
               'relayHelpBonus': 0.0,
             },
