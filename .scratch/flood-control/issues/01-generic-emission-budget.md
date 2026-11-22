@@ -207,3 +207,10 @@ declines on hourly budgets:
   only the bytes stay behind the relationship).
 - The emission constants remain only where they still gate: the ingest
   gates (comment/rating M2/M4) and OnFetch's byte meter.
+
+## 2026-11-22, flake note
+
+`TestRelayRemovalWhileSupersededPumpIsDialing` fails inside suite runs
+and passes isolated — a pre-existing timing race in the superseded-pump
+dialing window, unrelated to the want-plane change. Needs its own look
+when the flake budget allows.
