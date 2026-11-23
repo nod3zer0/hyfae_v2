@@ -325,6 +325,7 @@ func TestModeration_WeightedTallyTiers(t *testing.T) {
 	hank := newUser(t, net, true, true)  // a fourth friend-of-friend
 	frank := newUser(t, net, true, true) // a stranger outside the graph
 	gail := newUser(t, net, true, true)  // trusted at 0.9 — the fusion-era lone-apply anchor
+	iris := newUser(t, net, true, true)  // gail's disagreeing pair partner (the cross-camp gate)
 
 	var created post.CreateResponse
 	alice.handle(t, "post", "create", post.CreateRequest{Content: "a post", Tags: []string{"golang"}}, &created)
@@ -379,12 +380,30 @@ func TestModeration_WeightedTallyTiers(t *testing.T) {
 		t.Fatalf("prompt flag count = %d, want 3", prompted.FlagCount)
 	}
 
-	// A trusted flagger's lone flag applies — no carrier shortcut: the
-	// discounted flag fuses to P = 0.6, the apply cut, all on its own.
+	// A trusted flagger's lone flag prompts — the cross-camp gate
+	// (network-resilience ticket 03) tops one camp's word at prompt
+	// even at the apply cut: the discounted flag fuses to P = 0.6 with
+	// a scored believer behind it, but no habitually-disagreeing pair
+	// stands among the believers, so the row stops at prompt.
 	gail.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "ugc", Value: "trusted-value"}, nil)
 	alice.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: created.Note.ID}, &summary)
-	if findApplied(summary, "trusted-value") == nil {
-		t.Fatalf("a trusted flagger's flag never applied: %+v", summary)
+	if findPrompted(summary, "trusted-value") == nil {
+		t.Fatalf("a trusted flagger's lone flag never prompted: %+v", summary)
+	}
+	if findApplied(summary, "trusted-value") != nil {
+		t.Fatalf("a one-camp flag applied despite the cross-camp gate: %+v", summary)
+	}
+
+	// Two habitually-disagreeing trusted flaggers — five co-rated posts
+	// with conflicting agreement — satisfy the gate: their paired flag
+	// applies for alice.
+	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: iris.pubkey(), Score: 0.9}, nil)
+	seedDisagreeingPair(t, net, gail, iris)
+	gail.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "ugc", Value: "cross-camp-value"}, nil)
+	iris.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "ugc", Value: "cross-camp-value"}, nil)
+	alice.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: created.Note.ID}, &summary)
+	if findApplied(summary, "cross-camp-value") == nil {
+		t.Fatalf("a cross-camp pair's flag never applied: %+v", summary)
 	}
 }
 
