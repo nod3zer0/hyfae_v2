@@ -15,7 +15,9 @@ func TestModeration_CommunityTagsTrustProvenanceAndBatch(t *testing.T) {
 	bob := newUser(t, net, true, false)
 	carol := newUser(t, net, true, false)
 	stranger := newUser(t, net, true, false)
+	iris := newUser(t, net, true, false) // bob's disagreeing pair partner (the gate)
 	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: bob.pubkey(), Score: 0.9}, nil)
+	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: iris.pubkey(), Score: 0.9}, nil)
 
 	var tagged, ordinary post.CreateResponse
 	carol.handle(t, "post", "create", post.CreateRequest{
@@ -24,8 +26,15 @@ func TestModeration_CommunityTagsTrustProvenanceAndBatch(t *testing.T) {
 	carol.handle(t, "post", "create", post.CreateRequest{
 		Content: "second diagram", Tags: []string{"programming"},
 	}, &ordinary)
+	seedDisagreeingPair(t, net, bob, iris)
+	iris.handle(t, "moderation", "tagPost", moderation.TagPostRequest{
+		PostID: tagged.Note.ID, Tag: "rust",
+	}, nil)
 	bob.handle(t, "moderation", "tagPost", moderation.TagPostRequest{
 		PostID: tagged.Note.ID, Tag: " Rust ",
+	}, nil)
+	iris.handle(t, "moderation", "tagPost", moderation.TagPostRequest{
+		PostID: ordinary.Note.ID, Tag: "go",
 	}, nil)
 	bob.handle(t, "moderation", "tagPost", moderation.TagPostRequest{
 		PostID: ordinary.Note.ID, Tag: "Go",
@@ -63,12 +72,18 @@ func TestModeration_CommunityTagsTrustProvenanceAndBatch(t *testing.T) {
 			}
 		}
 	}
+	// Both taggers are trusted and the pair cleared the cross-camp
+	// gate; the map keeps one contributor per tag (the read order
+	// between the two same-second tags is the store's), so the
+	// provenance assertion is "a trusted tagger, never the stranger".
 	got := byID[tagged.Note.ID].CommunityTags
-	if len(got) != 1 || got[0].Tag != "rust" || got[0].AddedBy != bob.pubkey() {
-		t.Fatalf("trusted community tags = %+v, want only rust attributed to bob", got)
+	if len(got) != 1 || got[0].Tag != "rust" ||
+		(got[0].AddedBy != bob.pubkey() && got[0].AddedBy != iris.pubkey()) {
+		t.Fatalf("trusted community tags = %+v, want rust attributed to a trusted tagger", got)
 	}
 	other := byID[ordinary.Note.ID].CommunityTags
-	if len(other) != 1 || other[0].Tag != "go" || other[0].AddedBy != bob.pubkey() {
+	if len(other) != 1 || other[0].Tag != "go" ||
+		(other[0].AddedBy != bob.pubkey() && other[0].AddedBy != iris.pubkey()) {
 		t.Fatalf("second post's batched tags = %+v, want go attributed to bob", other)
 	}
 

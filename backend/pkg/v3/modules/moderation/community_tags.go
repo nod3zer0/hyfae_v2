@@ -82,6 +82,7 @@ func (m *Moderation) CommunityTagContributors(ctx context.Context, notes []netwo
 		postTags := note.Tags
 		author := note.Author.Node.Pubkey
 		tallies := map[string]*tallyRow{}
+		believers := map[string][]string{}
 		for _, label := range labels {
 			tag := strings.ToLower(strings.TrimSpace(strings.TrimPrefix(label.Value, communityTagPrefix)))
 			if tag == "" {
@@ -97,14 +98,20 @@ func (m *Moderation) CommunityTagContributors(ctx context.Context, notes []netwo
 			if contribution.bodMass == 0 && contribution.ev.R > 0 &&
 				(label.LabelerPubkey == m.self || flaggerCarriesBelief(engine, label.LabelerPubkey, label.Value, postTags)) {
 				row.scoredBeliever = true
+				believers[tag] = append(believers[tag], label.LabelerPubkey)
 			}
 			row.applied.FlagCount++
 			if label.LabelerPubkey == author && author != "" {
 				row.applied.SelfLabel = true
 			}
 		}
+		pairMemo := map[[2]string][2]int{}
 		for tag, row := range tallies {
 			row.applied.Tally = row.evidence.P()
+			// The tag rows clear the same cross-camp gate the value rows
+			// do (one tagger's word is one camp's word) — the believers
+			// gathered above are the gate's input.
+			row.crossCampBelievers = m.crossCampGate(ctx, believers[tag], pairMemo)
 			if !appliesTally(row) {
 				continue
 			}

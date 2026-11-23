@@ -19,15 +19,21 @@ func TestModeration_EffectPreferencesRetuneVerdicts(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	alice := newUser(t, net, true, true)
 	bob := newUser(t, net, true, true)
+	iris := newUser(t, net, true, true) // bob's disagreeing pair partner (the gate)
 	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: bob.pubkey(), Score: 0.9}, nil)
+	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: iris.pubkey(), Score: 0.9}, nil)
 
 	var nsfwPost, spamPost, topicPost post.CreateResponse
 	alice.handle(t, "post", "create", post.CreateRequest{Content: "nsfw", Tags: []string{"golang"}}, &nsfwPost)
 	alice.handle(t, "post", "create", post.CreateRequest{Content: "spam", Tags: []string{"golang"}}, &spamPost)
 	alice.handle(t, "post", "create", post.CreateRequest{Content: "topic", Tags: []string{"golang"}}, &topicPost)
+	seedDisagreeingPair(t, net, bob, iris)
 	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: nsfwPost.Note.ID, Namespace: "ugc", Value: "nsfw"}, nil)
+	iris.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: nsfwPost.Note.ID, Namespace: "ugc", Value: "nsfw"}, nil)
 	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: spamPost.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+	iris.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: spamPost.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
 	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: topicPost.Note.ID, Namespace: "annotation", Value: "off-topic/golang"}, nil)
+	iris.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: topicPost.Note.ID, Namespace: "annotation", Value: "off-topic/golang"}, nil)
 
 	feedHasPost := func(feed post.FeedResponse, id string) bool {
 		for _, p := range feed.Posts {

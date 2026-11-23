@@ -994,6 +994,38 @@ func appliesTally(row *tallyRow) bool {
 			(row.crossCampBelievers || row.viewerBeliever))
 }
 
+// crossCampGate prices one row's believer set: the pair loop over the
+// believers' co-flag history (community/bridge.go's floors transposed:
+// co-flagged ≥ 5, Laplace-smoothed conflict ≥ 0.5). The memo is filled
+// lazily — a pair the carrier fusion never priced still gets its real
+// history read from the stock, so the gate consults the evidence, not
+// the memo's luck. Shared by the tally pass and the community-tag
+// contributor pass (the tag rows must clear the same gate).
+func (m *Moderation) crossCampGate(ctx context.Context, believers []string, pairMemo map[[2]string][2]int) bool {
+	for i, a := range believers {
+		for _, b := range believers[i+1:] {
+			lo, hi := a, b
+			if lo > hi {
+				lo, hi = hi, lo
+			}
+			stats, ok := pairMemo[[2]string{lo, hi}]
+			if !ok {
+				coRated, conflicts, err := m.notes.CoFlagStats(ctx, lo, hi)
+				if err != nil {
+					continue
+				}
+				stats = [2]int{coRated, conflicts}
+				pairMemo[[2]string{lo, hi}] = stats
+			}
+			coRated, conflicts := stats[0], stats[1]
+			if coRated >= 5 && float64(conflicts+1)/float64(coRated+2) >= 0.5 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // tallyLabels is the single weighted-vote pass both readers share —
 // handlePostLabels (the wire) and FeedEffects (the feed) classify the
 // same tallies, never two passes that could drift. Returns one row per
@@ -1315,37 +1347,7 @@ func (m *Moderation) tallyLabelsWith(ctx context.Context, excl flaggerExclusions
 			row.crossCampBelievers = true
 			continue
 		}
-		gate := false
-		for i, a := range believers {
-			for _, b := range believers[i+1:] {
-				lo, hi := a, b
-				if lo > hi {
-					lo, hi = hi, lo
-				}
-				stats, ok := pairMemo[[2]string{lo, hi}]
-				if !ok {
-					// A pair the carrier fusion never priced (vote-formed
-					// believers, first-of-page rows) still gets its real
-					// history read — the gate consults the stock, not the
-					// memo's luck.
-					coRated, conflicts, err := m.notes.CoFlagStats(ctx, lo, hi)
-					if err != nil {
-						continue
-					}
-					stats = [2]int{coRated, conflicts}
-					pairMemo[[2]string{lo, hi}] = stats
-				}
-				coRated, conflicts := stats[0], stats[1]
-				if coRated >= 5 && float64(conflicts+1)/float64(coRated+2) >= 0.5 {
-					gate = true
-					break
-				}
-			}
-			if gate {
-				break
-			}
-		}
-		row.crossCampBelievers = gate
+		row.crossCampBelievers = m.crossCampGate(ctx, believers, pairMemo)
 	}
 
 	return tallies, trusted, untrusted, nil

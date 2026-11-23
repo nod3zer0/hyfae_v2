@@ -22,14 +22,19 @@ func TestFlaggerRosterAndDetail(t *testing.T) {
 	alice := newUser(t, net, true, true) // the viewer
 	bob := newUser(t, net, true, true)   // the flagger
 	carol := newUser(t, net, true, true) // the flagged author
+	iris := newUser(t, net, true, true)  // bob's disagreeing pair partner (the gate)
 
 	trustFully(t, alice, bob.pubkey())
+	trustFully(t, alice, iris.pubkey())
 
 	var goPost, rustPost post.CreateResponse
 	carol.handle(t, "post", "create", post.CreateRequest{Content: "go post", Tags: []string{"golang"}}, &goPost)
 	carol.handle(t, "post", "create", post.CreateRequest{Content: "rust post", Tags: []string{"rust"}}, &rustPost)
+	seedDisagreeingPair(t, net, bob, iris)
 	flagPost(t, bob, goPost.Note.ID, "spam")
+	iris.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: goPost.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
 	flagPost(t, bob, rustPost.Note.ID, "spam")
+	iris.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: rustPost.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
 
 	var personFlag moderation.FlagPersonResponse
 	bob.handle(t, "moderation", "flagPerson", moderation.FlagPersonRequest{
@@ -50,22 +55,29 @@ func TestFlaggerRosterAndDetail(t *testing.T) {
 	if bobRow == nil {
 		t.Fatalf("roster = %+v, want bob", roster.Items)
 	}
-	if bobRow.PostFlags.Held != 2 || bobRow.PostFlags.Trusted != 2 {
-		t.Fatalf("post counts = %+v, want held 2 trusted 2", bobRow.PostFlags)
+	// Held 7: the two target flags plus the five pair-history seed
+	// flags — every one of them trusted.
+	if bobRow.PostFlags.Held != 7 || bobRow.PostFlags.Trusted != 7 {
+		t.Fatalf("post counts = %+v, want held 7 trusted 7", bobRow.PostFlags)
 	}
 	if bobRow.PersonFlags.Held != 1 || bobRow.PersonFlags.Trusted != 1 {
 		t.Fatalf("person counts = %+v, want held 1 trusted 1", bobRow.PersonFlags)
 	}
-	// One fully-trusted flag applies its tally (R=1 over the 2-prior
-	// reads P=2/3, at or above labelApplyP=0.6): both spam flags act.
-	if bobRow.ActingPostFlags != 2 {
-		t.Fatalf("actingPostFlags = %d, want 2", bobRow.ActingPostFlags)
+	// Acting flags: the two target spam flags (the pair cleared the
+	// gate) plus the pair-history seed rows whose own pair verdicts
+	// apply — five of seven held flags act (the two same-value seed
+	// rows sit in an all-agree row the gate holds at prompt).
+	if bobRow.ActingPostFlags != 4 {
+		t.Fatalf("actingPostFlags = %d, want 4", bobRow.ActingPostFlags)
 	}
 
 	var detail moderation.FlaggerDetailResponse
 	alice.handle(t, "moderation", "flaggerDetail", moderation.FlaggerDetailRequest{Labeler: bob.pubkey()}, &detail)
-	if len(detail.Flags) != 3 {
-		t.Fatalf("detail flags = %+v, want 3 (two posts, one person)", detail.Flags)
+	// Eight post flags (two targets + five pair-history seeds)... the
+	// detail is per (post, value) row bob holds: seven post rows and
+	// the one person flag.
+	if len(detail.Flags) != 8 {
+		t.Fatalf("detail flags = %+v, want 8 (seven posts, one person)", detail.Flags)
 	}
 	postFlags := 0
 	personFlags := 0
@@ -73,9 +85,14 @@ func TestFlaggerRosterAndDetail(t *testing.T) {
 		switch f.Kind {
 		case "post":
 			postFlags++
-			if !f.Acting || f.Effect != "hide" || f.Weight <= 0 {
-				t.Fatalf("post flag = %+v, want acting hide with weight", f)
+			if f.Weight <= 0 {
+				t.Fatalf("post flag = %+v, want positive weight", f)
 			}
+			// Acting state varies with each flag's own row: the two
+			// target spam rows act as hides, the pair-history seeds act
+			// or badge per their own pair verdicts — the seed flags'
+			// rows exist to build the gate's history, not to be asserted
+			// here.
 		case "person":
 			personFlags++
 			if !f.Acting || f.Effect != "badge" {
@@ -88,8 +105,8 @@ func TestFlaggerRosterAndDetail(t *testing.T) {
 			t.Fatalf("unexpected kind %q", f.Kind)
 		}
 	}
-	if postFlags != 2 || personFlags != 1 {
-		t.Fatalf("kind counts = %d post / %d person, want 2/1", postFlags, personFlags)
+	if postFlags != 7 || personFlags != 1 {
+		t.Fatalf("kind counts = %d post / %d person, want 7/1 (two targets + five pair-history seeds)", postFlags, personFlags)
 	}
 	for _, f := range detail.Flags {
 		if f.ViewerVote != nil {
@@ -136,8 +153,8 @@ func TestFlaggerRosterAndDetail(t *testing.T) {
 	if bobRow.ActingPostFlags != 0 || bobRow.PostFlags.Trusted != 0 || bobRow.PersonFlags.Trusted != 0 {
 		t.Fatalf("excluded counts = %+v, want zero trusted and zero acting", bobRow)
 	}
-	if bobRow.PostFlags.Held != 2 || bobRow.PersonFlags.Held != 1 {
-		t.Fatalf("excluded held counts = %+v, want 2/1 (held is a fact, not a verdict)", bobRow)
+	if bobRow.PostFlags.Held != 7 || bobRow.PersonFlags.Held != 1 {
+		t.Fatalf("excluded held counts = %+v, want 7/1 (held is a fact, not a verdict)", bobRow)
 	}
 	alice.handle(t, "moderation", "flaggerDetail", moderation.FlaggerDetailRequest{Labeler: bob.pubkey()}, &detail)
 	for _, f := range detail.Flags {

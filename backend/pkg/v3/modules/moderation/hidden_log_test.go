@@ -127,11 +127,15 @@ func TestModeration_AppliedHideLogAndShowAnyway(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	alice := newUser(t, net, true, true)
 	bob := newUser(t, net, true, true)
+	iris := newUser(t, net, true, true) // bob's disagreeing pair partner (the gate)
 	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: bob.pubkey(), Score: 0.9}, nil)
+	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: iris.pubkey(), Score: 0.9}, nil)
 
 	var created post.CreateResponse
 	alice.handle(t, "post", "create", post.CreateRequest{Content: "a post", Tags: []string{"golang"}}, &created)
+	seedDisagreeingPair(t, net, bob, iris)
 	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+	iris.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
 
 	// Feed: the trusted spam verdict hides the post, and the hidden
 	// summary counts it as a verdict, not as a mute.
@@ -145,14 +149,23 @@ func TestModeration_AppliedHideLogAndShowAnyway(t *testing.T) {
 	}
 
 	// The log lists the acting verdict.
+	// The log lists the acting verdicts: the spam row under test plus
+	// the pair-history seed rows whose own pair verdicts apply (the
+	// same-value seed posts). The row under test is present with the
+	// pair's flag count.
 	var log moderation.HiddenLogResponse
 	alice.handle(t, "moderation", "hiddenLog", moderation.HiddenLogRequest{}, &log)
-	if len(log.Applied) != 1 {
-		t.Fatalf("hidden log applied rows = %d, want 1: %+v", len(log.Applied), log.Applied)
+	var row *moderation.HiddenAppliedVerdict
+	for i := range log.Applied {
+		if log.Applied[i].PostID == created.Note.ID && log.Applied[i].Value == "spam" {
+			row = &log.Applied[i]
+		}
 	}
-	row := log.Applied[0]
-	if row.PostID != created.Note.ID || row.Value != "spam" || row.FlagCount != 1 {
-		t.Fatalf("applied log row = %+v, want the spam verdict on the post", row)
+	if row == nil {
+		t.Fatalf("hidden log applied rows = %d, want the spam verdict present: %+v", len(log.Applied), log.Applied)
+	}
+	if row.FlagCount != 2 {
+		t.Fatalf("applied log row = %+v, want the pair's two flags", row)
 	}
 
 	// Show anyway: the suppression stops the acting effect.
@@ -177,8 +190,16 @@ func TestModeration_AppliedHideLogAndShowAnyway(t *testing.T) {
 	// The log lists the suppression with its undo action.
 	log = moderation.HiddenLogResponse{}
 	alice.handle(t, "moderation", "hiddenLog", moderation.HiddenLogRequest{}, &log)
-	if len(log.Applied) != 0 || len(log.Suppressions) != 1 {
-		t.Fatalf("hidden log after suppression = applied %d / suppressions %d, want 0/1", len(log.Applied), len(log.Suppressions))
+	// The suppressed spam row leaves the applied list; the
+	// pair-history seed rows' verdicts remain in it (they are real
+	// acting rows, not the one under test).
+	if len(log.Suppressions) != 1 {
+		t.Fatalf("hidden log after suppression = applied %d / suppressions %d, want 1 suppression", len(log.Applied), len(log.Suppressions))
+	}
+	for _, appliedRow := range log.Applied {
+		if appliedRow.PostID == created.Note.ID && appliedRow.Value == "spam" {
+			t.Fatalf("the suppressed spam row still lists as applied: %+v", appliedRow)
+		}
 	}
 	if log.Suppressions[0].UndoAction != "unsetLabelSuppression" {
 		t.Fatalf("suppression undo action = %q", log.Suppressions[0].UndoAction)

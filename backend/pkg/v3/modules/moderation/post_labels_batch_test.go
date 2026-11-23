@@ -19,6 +19,7 @@ func TestModeration_PostLabelsBatchMatchesSingle(t *testing.T) {
 	alice := newUser(t, net, true, true)
 	bob := newUser(t, net, true, true)
 	carol := newUser(t, net, true, true)
+	iris := newUser(t, net, true, true) // bob's disagreeing pair partner (the gate)
 
 	var one, two post.CreateResponse
 	alice.handle(t, "post", "create", post.CreateRequest{Content: "first", Tags: []string{"golang"}}, &one)
@@ -32,9 +33,13 @@ func TestModeration_PostLabelsBatchMatchesSingle(t *testing.T) {
 
 	// Both posts carry a trusted flag; the first also carries a
 	// stranger's, which must not reach the applied tier.
+	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: iris.pubkey(), Score: 0.9}, nil)
+	seedDisagreeingPair(t, net, bob, iris)
 	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: one.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+	iris.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: one.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
 	carol.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: one.Note.ID, Namespace: "ugc", Value: "misinformation"}, nil)
 	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: two.Note.ID, Namespace: "ugc", Value: "nsfw"}, nil)
+	iris.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: two.Note.ID, Namespace: "ugc", Value: "nsfw"}, nil)
 
 	var batch moderation.PostLabelsBatchResponse
 	alice.handle(t, "moderation", "postLabelsBatch",

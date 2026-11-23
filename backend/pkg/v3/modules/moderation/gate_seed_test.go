@@ -22,9 +22,12 @@ import (
 func seedDisagreeingPair(t *testing.T, net testNet, a, b *user) {
 	t.Helper()
 	author := newUser(t, net, true, true)
+	// Five posts: the pair conflicts on the first three values and
+	// agrees on the last two — distinct values everywhere, so no
+	// (labeler, value) dedup in any store can collapse the history.
 	values := [5][2]string{
-		{"alpha", "beta"}, {"alpha", "beta"}, {"alpha", "beta"},
-		{"gamma", "gamma"}, {"delta", "delta"},
+		{"alpha", "beta"}, {"gamma", "theta"}, {"delta", "kappa"},
+		{"epsilon", "epsilon"}, {"zeta", "zeta"},
 	}
 	for i := range values {
 		var created post.CreateResponse
