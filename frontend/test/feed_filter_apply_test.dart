@@ -74,13 +74,20 @@ void main() {
   );
 
   test(
-    'a neutral filter sends no rank overrides - the backend defaults compose',
+    'a neutral filter sends the backend defaults explicitly, not an empty block',
     () {
-      // Ticket 04: neutral is the default composition, not "unranked" —
-      // the provider omits the rank block entirely, so the backend
-      // composes with its own defaults (floor 0.4, BoD 0.3, even
-      // split, window 30).
-      expect(FeedFilter.neutral.toRankParams(), isEmpty);
+      // Ticket 04: neutral is the default composition, not "unranked".
+      // The empty block once sent here degraded the feed to recency —
+      // the backend's `rank == nil` path — the exact bug the user
+      // reported ("Rank by trust disabled in most feeds most of the
+      // time"). Neutral now sends the defaults it means: floor 0.4,
+      // BoD 0.3, even split, window 30.
+      expect(FeedFilter.neutral.toRankParams(), <String, Object?>{
+        'qualityFloor': 0.4,
+        'bodShare': 0.3,
+        'agreeSplit': 0.5,
+        'window': 30,
+      });
     },
   );
 

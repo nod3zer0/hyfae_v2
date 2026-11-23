@@ -81,7 +81,19 @@ class FeedFilter {
   /// window 30) — "neutral" is the default composition, not
   /// "unranked": the tag feed is composed at every dial position.
   Map<String, Object?> toRankParams() {
-    if (isNeutral) return const <String, Object?>{};
+    if (isNeutral) {
+      // Neutral maps to the backend's own composition defaults,
+      // EXPLICITLY: an empty rank block reads as "no rank params" and
+      // the backend degrades the feed to plain recency — the bug this
+      // once shipped as ("Rank by trust disabled in most feeds most of
+      // the time"). Neutral is the default composition, not unranked.
+      return const <String, Object?>{
+        'qualityFloor': 0.4,
+        'bodShare': 0.3,
+        'agreeSplit': 0.5,
+        'window': 30,
+      };
+    }
     return <String, Object?>{
       'qualityFloor': quality,
       'bodShare': trust,
@@ -144,13 +156,21 @@ class FeedFilterController extends Notifier<FeedFilterState> {
       });
       // State is only written after the await (build calls this).
       state = state.copyWith(presets: presets);
-    } on Exception catch (e) {
+    } on Object catch (e) {
+      // on Object, not on Exception: a tier without the platform channel
+      // (flutter test, a fresh web profile) must degrade to the neutral
+      // state, never crash the provider a feed request just mounted.
       debugPrint('feed-filter load failed: $e');
     }
   }
 
   Future<void> _persist() async {
-    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    final SharedPreferences prefs;
+    try {
+      prefs = await SharedPreferences.getInstance();
+    } on Object {
+      return; // same degradation as _load
+    }
     final Map<String, Object> encoded = <String, Object>{};
     state.presets.forEach((name, f) => encoded[name] = f.toJson());
     await prefs.setString(_storageKey, jsonEncode(encoded));

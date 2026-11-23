@@ -2604,6 +2604,30 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 			}
 			notes = older
 		}
+		// The composed (Rank) path on the author feeds too (user report:
+		// "Rank by trust disabled in most feeds"): the same trust-tilted
+		// composition the tag feeds run, over the author-matched set.
+		// The tag context ranks (the resolved alias set); without one the
+		// overall trust axis ranks. Composed pages return without the
+		// recency cursor — the tag feeds' own contract.
+		if req.Rank != nil {
+			notes, readSet, resurfaced := p.readPass(ctx, notes, req.Limit, req.IncludeRead)
+			tagSet := hiddenTags
+			if len(tagSet) == 0 {
+				tagSet = nil
+			}
+			notes = p.buildFeed(ctx, notes, *req.Rank, tagSet, req.Limit)
+			engaged, err := p.attachEngagement(ctx, notes)
+			if err != nil {
+				return FeedResponse{}, err
+			}
+			markBlurred(engaged, blurred)
+			stampRead(engaged, readSet)
+			stampResurfaced(engaged, resurfaced)
+			return FeedResponse{
+				Posts: engaged, ConsultedRelays: []string{}, Hidden: hidden.response(),
+			}, nil
+		}
 		// A single-author full-history Shelf keeps the chronological ordering
 		// supplied by listAuthorFeedNotes: hot-post interleaving would move a
 		// row across the tuple cursor and could skip it on the next page. Other

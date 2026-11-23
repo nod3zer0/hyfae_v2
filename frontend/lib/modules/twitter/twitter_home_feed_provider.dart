@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import './feed_filter_provider.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -115,6 +117,12 @@ class TwitterHomeFeedController extends Notifier<TwitterFeedState> {
           operation: BackendEndpoints.twitterFeedGet,
           payload: <String, Object?>{
             'limit': _pageSize,
+            // The composed (Rank) request: trust-tilted ordering for the
+            // home feed too, not recency — "Rank by trust disabled in
+            // most feeds" (user report). Neutral dials map to the
+            // backend's own composition defaults, so the feed is always
+            // composed.
+            'rank': ref.read(feedFilterProvider).filter.toRankParams(),
             if (_allCursor != null) 'before': _allCursor!,
           },
           timeout: const Duration(seconds: 12),
@@ -134,6 +142,8 @@ class TwitterHomeFeedController extends Notifier<TwitterFeedState> {
             payload: <String, Object?>{
               'authors': authors,
               'limit': _pageSize,
+              // Same composed request for the follows slice.
+              'rank': ref.read(feedFilterProvider).filter.toRankParams(),
               if (_authorsCursor != null) 'before': _authorsCursor!,
             },
             timeout: const Duration(seconds: 12),
