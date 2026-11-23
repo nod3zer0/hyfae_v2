@@ -547,6 +547,14 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 	// the default branch fills it: it is nil for the hook-resolved wants and
 	// for a requester the gate will not give an inventory to.
 	var ids, held []string
+	// nameSearchAuthors: the kind-0 authors behind a name-search
+	// answer's ids (user-search fix 2026-11-22). The Have carries them
+	// so the requester can run a recent-mode metadata query — the
+	// fetch-handshake delivery publishes the originals verbatim, and a
+	// profile's ORIGINAL kind-0 predates the requester's pump watermark,
+	// so the relay's since filter drops it and the profile never
+	// ingests (the "search found it, UI shows nothing" report).
+	var nameSearchAuthors []string
 	switch {
 	case refuse != "":
 		// The matcher is not consulted for a refused requester: the gate has
@@ -589,6 +597,13 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 		// which looks identical to "nobody asked" from the wire.
 		f.coord.RecordSearch("name", len(found))
 		ids = f.undiscovered(handle, found)
+		if len(ids) > 0 {
+			for _, n := range f.heldNotes(ids) {
+				if pk := n.Author.Node.Pubkey; pk != "" && !slices.Contains(nameSearchAuthors, pk) {
+					nameSearchAuthors = append(nameSearchAuthors, pk)
+				}
+			}
+		}
 	case w.DTag != "":
 		if f.searchDTag == nil {
 			f.coord.RecordDeclined("no-dtag-index")
@@ -656,7 +671,11 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 	// reflection hole). That is both where the requester reads and where peers
 	// still choosing their own delta see what we already claimed.
 	f.recordHave(handle, ids)
-	have := Have{Request: handle, IDs: ids}.ToNote(f.self)
+	nameSearchQuery := ""
+	if isNameSearch {
+		nameSearchQuery = w.Query
+	}
+	have := Have{Request: handle, IDs: ids, Authors: nameSearchAuthors, Query: nameSearchQuery}.ToNote(f.self)
 	if signed, ok := f.signEmit(have); ok {
 		// Inside the ok: an answer we could not sign never left the process,
 		// and counting it would inflate the very amplification figure the
@@ -799,7 +818,12 @@ func (f *Fulfiller) OnFetch(request Note) bool {
 		// handle stays claimed and no reject is sent: this fulfiller
 		// tried and failed, and the requester's own cap/timeout
 		// machinery owns the recovery, same as a crash mid-delivery
-		// would.
+		// would. Loud, because a silently failed delivery is
+		// indistinguishable from an absent holder on the requester's
+		// side — the relay-run harness chased this as a missing-post
+		// bug for an hour before the rate-limit rejections surfaced.
+		log.Printf("coord: fetch delivery failed from=%s handle=%s ids=%d targets=%v last=%v\n",
+			shortID(fr.From), fr.Handle, len(send), targets, err)
 		f.refund(fr.From, booked)
 		f.coord.RecordDeclined("delivery-failed")
 		return false

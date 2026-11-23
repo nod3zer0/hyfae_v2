@@ -1,3 +1,7 @@
+## No backward compatibility
+
+**Owner directive (2026-11-22): do not build or keep backward compatibility. There are no Hyfae users — nothing exists to be compatible with.** Wire and storage formats may change freely between builds; when a format changes, update every producer and consumer in the same change and delete the old shape. Never add "old peers ignore this field", fallbacks for pre-feature senders, dual-field encodings, or migration shims for prior wire/storage versions. If old code exists only to serve compatibility, delete it in the change that obsoletes it. (User-data migrations for the owner's own devices' live accounts are the one exception — ask before deleting a migration the owner's installed devices still need.)
+
 ## Version control
 
 This repo is backed by git but the user works exclusively through **jj (Jujutsu)**. Use `jj` subcommands (`jj status`, `jj diff`, `jj log`, `jj describe`, `jj new`, etc.) instead of `git` for all VCS operations here — never `git status`/`git commit`/`git branch`/etc.

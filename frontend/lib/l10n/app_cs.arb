@@ -487,6 +487,34 @@
   "settingsProfileDetailsSubtitle": "Změna přezdívky a avatara",
   "settingsSectionWot": "Web of Trust (WoT)",
   "settingsTrustThresholdsTitle": "Prahové hodnoty důvěry",
+  "trustRemoveSetting": "Odebrat toto nastavení důvěry",
+  "trustedContactsPerTagToggle": "Důvěra po značkách",
+  "@trustedContactsPerTagToggle": {
+    "description": "expand per-tag rows"
+  },
+  "trustSearchNoMatch": "Ničemu to neodpovídá.",
+  "@trustSearchNoMatch": {
+    "description": "empty search result"
+  },
+  "trustSearchHint": "Hledat podle jména, npub nebo značky",
+  "@trustSearchHint": {
+    "description": "hint of the trust screens search field"
+  },
+  "@trustRemoveSetting": {
+    "description": "delete button tooltip"
+  },
+  "trustAxisOverall": "Celková",
+  "@trustAxisOverall": {
+    "description": "overall axis row label"
+  },
+  "trustedContactsEmpty": "Zatím nikdo nedoporučen.",
+  "@trustedContactsEmpty": {
+    "description": "empty state"
+  },
+  "trustThresholdsEmpty": "Zatím žádná nastavení důvěry. Důvěra se nastavuje z čipů značek na příspěvcích nebo z radaru důvěry.",
+  "@trustThresholdsEmpty": {
+    "description": "empty state"
+  },
   "settingsTrustThresholdsSubtitle": "Filtrování obsahu podle minimální přesnosti sítě",
   "settingsTrustThresholdsComingSoon": "Nastavení prahových hodnot důvěry bude brzy",
   "settingsTrustedContactsTitle": "Důvěryhodné kontakty",
@@ -599,6 +627,10 @@
   "networkMapTitle": "Mapa sítě",
   "networkMapViewMap": "Mapa",
   "networkMapViewExpertise": "Odbornost",
+  "networkMapViewRelays": "Relé",
+  "@networkMapViewRelays": {
+    "description": "Segment label for the relay-atlas layer of the merged network map"
+  },
   "expertiseMatrixPersonColumn": "osoba",
   "expertiseMatrixEmpty": "Zatím tu není žádná důvěra po tazích - jakmile někomu pod tagem důvěru udělíte, matice se vyplní.",
   "networkMapYou": "Vy",
@@ -655,6 +687,10 @@
   "profileNoContent": "(bez obsahu)",
   "profilePostsInTag": "příspěvky se štítkem #{tag}",
   "profileClearFilter": "zrušit",
+  "profilePostsSearchHint": "Hledat v těchto příspěvcích",
+  "@profilePostsSearchHint": {
+    "description": "Hint text of the quick-search field above the post list"
+  },
   "profileNoPostsInTag": "— zatím žádné příspěvky se štítkem #{tag} —",
   "profileNoPostsYet": "— zatím žádné příspěvky —",
   "profileNoPostsFromNode": "— od tohoto uzlu zatím žádné příspěvky —",
@@ -1331,6 +1367,10 @@
   "subscriptionsTagSettingsTooltip": "Nastavení štítku",
   "subscriptionsNewDot": "Od vaší poslední návštěvy se tady něco změnilo",
   "subscriptionsNewAggregate": "Nová agregace",
+  "subscriptionsBrowseTags": "Procházet značky",
+  "@subscriptionsBrowseTags": {
+    "description": "Button opening the tag browser from the subscriptions sheet"
+  },
   "subscriptionsEditAggregate": "Upravit agregaci",
   "subscriptionsDeleteAggregate": "Smazat agregaci",
   "subscriptionsAggregateNameHint": "Název (např. tech)",
@@ -2155,5 +2195,417 @@
   "threadRateYourReply": "Ohodnoť odpověď, kterou právě píšeš (publikuje se s odpovědí):",
   "feedAliasPrompt": "Někdo navrhl, že #{a} a #{b} pojmenovávají stejnou komunitu. Souhlasíš?",
   "networkMapHint": "Důvěra barví uzly. Klepni na osobu pro její profil; posouvej a přibliž gesty. Legenda v menu výše.",
-  "networkMapHintDismiss": "Rozumím"
+  "networkMapHintDismiss": "Rozumím",
+  "trustedContactsScore": "důvěra {score}",
+  "@trustedContactsScore": {
+    "description": "Row trailing text naming the stated trust score; score is a typed double.",
+    "placeholders": {
+      "score": {
+        "type": "double"
+      }
+    }
+  },
+  "keysSecurityBackupPassword": "Heslo zálohy",
+  "@keysSecurityBackupPassword": {
+    "description": "backup password field label"
+  },
+  "keysSecurityBackupPasswordHint": "Nové heslo jen pro tuto zálohu - nikdy vaše přístupová fráze",
+  "@keysSecurityBackupPasswordHint": {
+    "description": "why it differs from the account passphrase"
+  },
+  "storagePostedCount": "{count, plural, =1{1 příspěvek}few{{count} příspěvky}many{{count} příspěvků}other{{count} příspěvků}}",
+  "@storagePostedCount": {
+    "description": "Per-author count of posts carrying this blob in the attributions list; typed int placeholder so Czech one/few/many work.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "storageOpenProfile": "Otevřít profil",
+  "@storageOpenProfile": {
+    "description": "Icon tooltip opening the person profile from a storage people row"
+  },
+  "profileNpubQrTitle": "QR veřejného klíče",
+  "@profileNpubQrTitle": {
+    "description": "Title of the dialog showing the npub as a scannable QR code"
+  },
+  "commonCopy": "Kopírovat",
+  "@commonCopy": {
+    "description": "Generic copy action label"
+  },
+  "mediaTransportTitle": "Přenos médií",
+  "@mediaTransportTitle": {},
+  "mediaTransportBlossomTitle": "Blossom mirror",
+  "@mediaTransportBlossomTitle": {},
+  "mediaTransportBlossomHint": "Adresa Blossom serveru pro zrcadlení příloh, nebo „off“ pro čisté P2P",
+  "@mediaTransportBlossomHint": {},
+  "mediaTransportTurnTitle": "TURN relé",
+  "@mediaTransportTurnTitle": {},
+  "mediaTransportTurnHint": "Adresy TURN, oddělené čárkou; prázdné použije vestavěné výchozí",
+  "@mediaTransportTurnHint": {},
+  "mediaTransportSave": "Uložit",
+  "@mediaTransportSave": {},
+  "mediaTransportSaving": "Ukládám…",
+  "@mediaTransportSaving": {},
+  "mediaTransportSaved": "Uloženo. TURN se projeví při dalším spuštění.",
+  "@mediaTransportSaved": {},
+  "mediaTransportTurnNextBoot": "TURN se projeví při dalším spuštění aplikace.",
+  "@mediaTransportTurnNextBoot": {},
+  "settingsMediaTransportTitle": "Přenos médií",
+  "@settingsMediaTransportTitle": {},
+  "settingsMediaTransportSubtitle": "Blossom zrcadlo a TURN relé pro přílohy",
+  "@settingsMediaTransportSubtitle": {},
+  "keysSecurityRevealTitle": "Obnovovací fráze",
+  "@keysSecurityRevealTitle": {
+    "description": "Recovery phrase"
+  },
+  "keysSecurityRevealAction": "Zobrazit obnovovací frázi",
+  "@keysSecurityRevealAction": {
+    "description": "Reveal recovery phrase"
+  },
+  "keysSecurityRevealWarn": "Kdo má těchto 24 slov, ovládá účet. Zobrazte jen tam, kde nikdo nekouká.",
+  "@keysSecurityRevealWarn": {
+    "description": "warning text"
+  },
+  "keysSecurityRevealConsentTitle": "Zobrazit obnovovací frázi",
+  "@keysSecurityRevealConsentTitle": {
+    "description": "dialog title"
+  },
+  "keysSecurityRevealConsentBody": "Kdo uvidí tato slova, může za vás psát a převzít účet. Revokace neexistuje. Fráze JE účet.",
+  "@keysSecurityRevealConsentBody": {
+    "description": "consent body"
+  },
+  "keysSecurityRevealConsentConfirm": "Jsem sám, zobrazit",
+  "@keysSecurityRevealConsentConfirm": {
+    "description": "confirm button"
+  },
+  "keysSecurityExportTitle": "Šifrovaná záloha",
+  "@keysSecurityExportTitle": {
+    "description": "backup section"
+  },
+  "keysSecurityExportAction": "Exportovat šifrovanou zálohu (NIP-49)",
+  "@keysSecurityExportAction": {
+    "description": "export button"
+  },
+  "keysSecurityExportWarn": "Exportuje šifrovaný klíč; obnova frází je upřednostňovaná",
+  "@keysSecurityExportWarn": {
+    "description": "export warning"
+  },
+  "keysSecurityExportDone": "Zkopírováno do schránky a zapsáno do",
+  "@keysSecurityExportDone": {
+    "description": "export done"
+  },
+  "keysSecurityPasswordTitle": "Změnit přístupovou frázi",
+  "@keysSecurityPasswordTitle": {
+    "description": "password section"
+  },
+  "keysSecurityOldPassword": "Současná fráze",
+  "@keysSecurityOldPassword": {
+    "description": "old passphrase field"
+  },
+  "keysSecurityNewPassword": "Nová fráze",
+  "@keysSecurityNewPassword": {
+    "description": "new passphrase field"
+  },
+  "keysSecurityNewPassword2": "Nová fráze, znovu",
+  "@keysSecurityNewPassword2": {
+    "description": "new passphrase again field"
+  },
+  "keysSecurityChangeAction": "Změnit frázi",
+  "@keysSecurityChangeAction": {
+    "description": "change button"
+  },
+  "keysSecurityChanging": "Měním…",
+  "@keysSecurityChanging": {
+    "description": "changing progress"
+  },
+  "keysSecurityPasswordsDiffer": "Nové fráze se neshodují",
+  "@keysSecurityPasswordsDiffer": {
+    "description": "mismatch error"
+  },
+  "keysSecurityPasswordChanged": "Fráze změněna",
+  "@keysSecurityPasswordChanged": {
+    "description": "changed snackbar"
+  },
+  "improveSheetTitle": "Improve this post",
+  "@improveSheetTitle": {
+    "description": "Title of the Improve sheet (post-improve-flow ticket 03): the one place a post''s wiki escalation lives."
+  },
+  "improveCommunitySection": "The community''s contexts",
+  "@improveCommunitySection": {
+    "description": "Section header in the Improve sheet above the articles other people attached to this post. Note the ICU-escaped apostrophe ('' renders as one quote)."
+  },
+  "improveCommunityEmpty": "No one has attached context to this post yet.",
+  "@improveCommunityEmpty": {
+    "description": "Empty state of the community-contexts section in the Improve sheet."
+  },
+  "improveYoursSection": "Yours",
+  "@improveYoursSection": {
+    "description": "Section header in the Improve sheet above the viewer''s own attachment slot. Note the ICU-escaped apostrophe ('' renders as one quote)."
+  },
+  "improveYoursEmpty": "You have not attached an article to this post yet.",
+  "@improveYoursEmpty": {
+    "description": "Empty state of the viewer''s own slot in the Improve sheet. Note the ICU-escaped apostrophe ('' renders as one quote)."
+  },
+  "improveReplaceSentence": "This replaces the article you attached before.",
+  "@improveReplaceSentence": {
+    "description": "Plain sentence next to the attach affordance in the Improve sheet when the viewer already attached a context: one attachment per person per post, so attaching another replaces it."
+  },
+  "improveSearchMineHint": "Search your articles",
+  "@improveSearchMineHint": {
+    "description": "Input hint of the attach-mine search field in the Improve sheet (scoped to the viewer''s own articles). Note the ICU-escaped apostrophe ('' renders as one quote)."
+  },
+  "improveNoMine": "None of your articles match.",
+  "@improveNoMine": {
+    "description": "Empty state after an attach-mine search in the Improve sheet found none of the viewer''s articles. Note the ICU-escaped apostrophe ('' renders as one quote)."
+  },
+  "improveAttach": "Attach",
+  "@improveAttach": {
+    "description": "Button attaching one of the viewer''s own articles from the Improve sheet''s search results. Note the ICU-escaped apostrophe ('' renders as one quote)."
+  },
+  "improveFork": "Improve",
+  "@improveFork": {
+    "description": "Button on each context row of the Improve sheet that opens the attached article in the wiki editor for active participation (ticket 11: renamed from \"Fork\" now that agree/disagree alone covers the fit vote)."
+  },
+  "improveForkUnavailable": "This revision is not on your node yet, so it cannot be improved here.",
+  "@improveForkUnavailable": {
+    "description": "Sentence beside a disabled Improve button in the Improve sheet when the pinned revision never reached this node (reference-only attachment)."
+  },
+  "improveNewFromPost": "Write a new article from this post",
+  "@improveNewFromPost": {
+    "description": "Button in the Improve sheet opening the wiki editor with a draft seeded from the post (wiki.seedFromPost)."
+  },
+  "improveDraftFailed": "Could not draft from this post: {error}",
+  "@improveDraftFailed": {
+    "description": "Snack-bar error when wiki.seedFromPost failed while drafting a new article from the Improve sheet.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "improveRowMeta": "article by {author}, attached by {attacher}",
+  "@improveRowMeta": {
+    "description": "Meta line of a context row in the Improve sheet. {author} is the article author''s short pubkey; {attacher} is the short pubkey of who attached it to this post. Note the ICU-escaped apostrophe ('' renders as one quote).",
+    "placeholders": {
+      "author": {
+        "type": "String"
+      },
+      "attacher": {
+        "type": "String"
+      }
+    }
+  },
+  "improveUnnamedRevision": "untitled revision",
+  "@improveUnnamedRevision": {
+    "description": "Title placeholder of a context row in the Improve sheet when the pinned revision never reached this node, so its title is unknown."
+  },
+  "wikiAttachBackToPost": "Attach as my context on the post",
+  "@wikiAttachBackToPost": {
+    "description": "Checkbox in the fork editor when the fork came from a post (post-improve-flow ticket 04): attach the published fork as the viewer''s own context on that post. Note the ICU-escaped apostrophe ('' renders as one quote)."
+  },
+  "wikiAttachBackToPostReplacing": "Attach as my context on the post (replaces my previous one)",
+  "@wikiAttachBackToPostReplacing": {
+    "description": "Same checkbox as wikiAttachBackToPost, with the replace wording the one-slot rule makes true when the viewer already attached a context to this post. Note the ICU-escaped apostrophe ('' renders as one quote)."
+  },
+  "wikiAttachBackFailed": "Published, but attaching it back to the post failed: {error}",
+  "@wikiAttachBackFailed": {
+    "description": "Snack-bar after a post-bound fork published but the attach-back step failed - a named partial success, never an error implying the publish was lost (wikiProposalFailed''s shape). Note the ICU-escaped apostrophe ('' renders as one quote).",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "checkTierProminent": "well supported",
+  "@checkTierProminent": {
+    "description": "The chip on a community note or attached check whose tally this viewer's trust graph strongly supports (fact-checks ticket 09)."
+  },
+  "checkTierPlain": "noted",
+  "@checkTierPlain": {
+    "description": "The chip on a check with a middling tally in this viewer's graph (fact-checks ticket 09)."
+  },
+  "checkTierHidden": "low support",
+  "@checkTierHidden": {
+    "description": "The chip on a check this viewer's trust graph does not support (fact-checks ticket 09)."
+  },
+  "checkVoteQuestion": "Is this a valid check of this post?",
+  "@checkVoteQuestion": {
+    "description": "The question above the agree/disagree buttons on a fact check (fact-checks tickets 06/09)."
+  },
+  "checkVoteValid": "Valid",
+  "@checkVoteValid": {
+    "description": "The agree button on a fact check: the check is valid (fact-checks ticket 09)."
+  },
+  "checkVoteInvalid": "Invalid",
+  "@checkVoteInvalid": {
+    "description": "The disagree button on a fact check: the check is invalid (fact-checks ticket 09)."
+  },
+  "checkVoteRecordedValid": "Your verdict was recorded — valid check",
+  "@checkVoteRecordedValid": {
+    "description": "Confirmation shown after the reader voted a fact check valid (fact-checks ticket 09)."
+  },
+  "checkVoteRecordedInvalid": "Your verdict was recorded — invalid check",
+  "@checkVoteRecordedInvalid": {
+    "description": "Confirmation shown after the reader voted a fact check invalid (fact-checks ticket 09)."
+  },
+  "checkVoteFailed": "Could not record your verdict: {error}",
+  "@checkVoteFailed": {
+    "description": "Snackbar when the check vote was rejected by the engine (fact-checks ticket 09).",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "postAttachedCheckLabel": "checked by “{dTag}”",
+  "@postAttachedCheckLabel": {
+    "description": "The feed card's attached-check marker: the d-tag of the wiki article attached to the post as a fact check (fact-checks ticket 09).",
+    "placeholders": {
+      "dTag": {
+        "type": "String"
+      }
+    }
+  },
+  "postAttachedCheckUpdated": "updated {ago}",
+  "@postAttachedCheckUpdated": {
+    "description": "The attached-check marker's revision time note on the feed card (fact-checks ticket 09).",
+    "placeholders": {
+      "ago": {
+        "type": "String"
+      }
+    }
+  },
+  "wikiChangedSinceRead": "This article changed since you last read it",
+  "@wikiChangedSinceRead": {
+    "description": "The changed-since-last-read badge on the article reader (fact-checks ticket 09)."
+  },
+  "wikiChangedSinceReadAction": "See changes",
+  "@wikiChangedSinceReadAction": {
+    "description": "The action on the changed-since-last-read badge, opening the diff against the revision last read (fact-checks ticket 09)."
+  },
+  "wikiLastReadLabel": "what you last read",
+  "@wikiLastReadLabel": {
+    "description": "The diff screen's label for the revision the reader last read (fact-checks ticket 09)."
+  },
+  "wikiResolveBasisTrusted": "current revision by trusted endorsement",
+  "@wikiResolveBasisTrusted": {
+    "description": "Caption on the article reader when the viewer-trust resolution picked the revision via an endorser the reader trusts (fact-checks ticket 09)."
+  },
+  "wikiResolveBasisGlobal": "current revision by strongest endorsement",
+  "@wikiResolveBasisGlobal": {
+    "description": "Caption on the article reader when the resolution fell back to the globally most-endorsed revision (fact-checks ticket 09)."
+  },
+  "wikiResolveBasisNewest": "current revision is the newest",
+  "@wikiResolveBasisNewest": {
+    "description": "Caption on the article reader when the resolution fell back to the newest revision, nobody having endorsed anything (fact-checks ticket 09)."
+  },
+  "wikiMuteTooltip": "Mute this article",
+  "@wikiMuteTooltip": {
+    "description": "Tooltip of the article reader's mute button, opening the two-switch sheet (fact-checks ticket 09)."
+  },
+  "wikiMuteTitle": "Article settings",
+  "@wikiMuteTitle": {
+    "description": "Title of the article's mute sheet (fact-checks ticket 09)."
+  },
+  "wikiMuteRevisions": "Mute revision notifications",
+  "@wikiMuteRevisions": {
+    "description": "The revision-notification mute switch in the article's mute sheet (fact-checks ticket 09)."
+  },
+  "wikiMuteHideAttachments": "Hide attachments of this article on posts",
+  "@wikiMuteHideAttachments": {
+    "description": "The hide-attachments switch in the article's mute sheet (fact-checks ticket 09)."
+  },
+  "wikiMuteFailed": "Could not save the setting: {error}",
+  "@wikiMuteFailed": {
+    "description": "Snackbar when a mute switch write was rejected by the engine (fact-checks ticket 09).",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "wikiDagLegendResolutions": "check badge: your current; count below a node: readers honoring it",
+  "@wikiDagLegendResolutions": {
+    "description": "The resolutions line in the DAG screen's legend (fact-checks ticket 09)."
+  },
+  "wikiDagHonoredBy": "{count, plural, =1{honored by 1 reader} other{honored by {count} readers}}",
+  "@wikiDagHonoredBy": {
+    "description": "The node action sheet's line for how many readers honor the revision (fact-checks ticket 09).",
+    "placeholders": {
+      "count": {
+        "type": "num"
+      }
+    }
+  },
+  "wikiDagHonoredByCount": "{count, plural, =1{1 honors} other{{count} honor}}",
+  "@wikiDagHonoredByCount": {
+    "description": "The compact count under a DAG node: how many readers honor that revision (fact-checks ticket 09).",
+    "placeholders": {
+      "count": {
+        "type": "num"
+      }
+    }
+  },
+  "notificationsWikiRevised": "an article you follow was revised",
+  "@notificationsWikiRevised": {
+    "description": "Title of a wiki.revised notification row: a foreign revision of an article this reader has stake in (fact-checks ticket 09)."
+  },
+  "accountGatePickerTitle": "This device''s accounts",
+  "@accountGatePickerTitle": {
+    "description": "Title of the account picker''s list, which the locked gate opens on when the device holds at least one account (multi-account ticket 04)."
+  },
+  "accountGatePickerBody": "Every account this device holds is listed here. Tap one to open it; the rest stay sealed.",
+  "@accountGatePickerBody": {
+    "description": "Body of the picker list. True with one row and with many: the choice is always which one opens, and the unchosen ones are always still sealed."
+  },
+  "accountGatePickerExtensionNote": "Signed by your browser extension; this device holds no key.",
+  "@accountGatePickerExtensionNote": {
+    "description": "The custody sentence under a marker slot's picker row (NIP-07). A list titled this device's accounts must never silently claim a key the device does not hold (multi-account ticket 01, decision 4)."
+  },
+  "accountGateAddAccount": "Add an account",
+  "@accountGateAddAccount": {
+    "description": "The picker list's last row, which opens the create/restore/import forms. The everyday verb is opening an account the device already holds; adding is behind this row (multi-account ticket 01, decision 3)."
+  },
+  "accountGateAddAccountHint": "a new key, a recovery phrase, or an encrypted backup",
+  "@accountGateAddAccountHint": {
+    "description": "The add-account row's subtitle: the three ways an account can arrive, so the row promises nothing the forms behind it cannot do."
+  },
+  "accountGateBackToAccounts": "All accounts",
+  "@accountGateBackToAccounts": {
+    "description": "Back link from a slot's passphrase form (and from the add flows) to the account list, when the device holds accounts to choose between."
+  },
+  "accountGateCreateAnotherTitle": "Add another account",
+  "@accountGateCreateAnotherTitle": {
+    "description": "Title of the create form when reached from the account picker, where the device already holds at least one account. The plain create title claims a cold device, which would be a lie here."
+  },
+  "accountGateCreateAnotherBody": "This account gets its own key, sealed under the passphrase below. The other accounts on this device stay exactly as they are.",
+  "@accountGateCreateAnotherBody": {
+    "description": "Body of the create form in the picker context: the addition changes nothing for the accounts the device already holds, which is the sentence somebody pausing to check actually needs."
+  },
+  "accountGateActionSignWithExtension": "I sign with my browser extension instead",
+  "@accountGateActionSignWithExtension": {
+    "description": "Fourth way in, on the create form beside the recovery-phrase and backup links (auth-login ticket 03). First person like its two neighbours, and it is the only one of the three that boots rather than opens another form: the key is behind window.nostr, so nothing is typed. Offered only when the browser reports a NIP-07 provider. This is the sentence the owner's report asked for - the extension holds an account, it is not a second login layered over one."
+  },
+  "accountGateExtensionRow": "Add the account in your browser extension",
+  "@accountGateExtensionRow": {
+    "description": "The picker's row for the extension-held account, worded as a peer of \"Add an account\" because it is one account among the rows (auth-login ticket 01's decision 3 keeps adding at the end of the list). Shown only when a provider is present and no marker slot names that account yet; the note under it is accountGatePickerExtensionNote, the app's one custody sentence for this."
+  },
+  "accountGateErrorExtensionRefused": "Your browser extension did not answer, so nothing opened. Allow the connection in the extension and try again.",
+  "@accountGateErrorExtensionRefused": {
+    "description": "Shown where a form error would show, when the extension's key was asked for and the boot opened nothing. Both true shapes fit in it: the reader refused the extension's own connect prompt, or the provider is present but silent. It never claims the extension is absent (the row is not offered then) and never blames the reader, and it is the only sentence this failure can produce - the refusal arrives before the engine exists, so the Go side has no reason for it and no state of the device changed. Without it the tap is invisible, which is the complaint this app already had about log out."
+  },
+  "accountGateKeepSignedIn": "Keep me signed in on this browser",
+  "@accountGateKeepSignedIn": {
+    "description": "The consent row under a passphrase field (ADR 0044). Unticked always, on every state and every load - ADR 0040's rule that a consent this wide is never pre-ticked and never automatic, in the form the web tier needs. First person like the passphrase fields it belongs to, because the reader is deciding what this browser may do with their secret. Offered only where the tier can keep anything, so it never appears on the native tiers."
+  },
+  "accountGateKeepSignedInNote": "Anyone using this browser could then open this account without asking you. Logging out ends that.",
+  "@accountGateKeepSignedInNote": {
+    "description": "The cost of the box above it, said in the same breath (ADR 0044). The wrapped passphrase and the key that opens it live in the same browser, so the property bought is convenience against a stranger at this machine, not security - the ADR refuses to call it secure, and a label that only said stay signed in would imply the stronger thing in the one sentence anybody reads. The second sentence is the way back, which is what makes ticking it safe to try: log out revokes the saved sign-ins, so the next load asks."
+  },
+  "accountGateErrorResumeFailed": "This browser could not open the sign-in it had saved, so it needs the passphrase again. Nothing about your account has changed.",
+  "@accountGateErrorResumeFailed": {
+    "description": "The one-shot sentence when this load discarded a saved sign-in it could not unwrap (ADR 0044): storage restored from another browser, an eviction that took the key and left the ciphertext, a passphrase the account no longer opens. It is a gate-side sentence rather than a boot reason for the reason auth-login ticket 03 gave for the extension one - no state of the device changed, and AccountReasons mirrors backend/pkg/v3/account. Worded as needing the passphrase rather than asking for it in this box, because the sentence can appear above the account list as well as above a field. The second sentence is the point of the whole message: a passphrase demanded of somebody who never typed one, with no explanation, reads as an account that is gone."
+  }
 }

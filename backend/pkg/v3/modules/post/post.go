@@ -1777,7 +1777,7 @@ func (p *Post) handleTagCounts(ctx context.Context, req TagCountsRequest) (TagCo
 			return TagCountsResponse{}, fmt.Errorf("post: tag census: annotation counts: %w", err)
 		}
 		for _, lc := range labeled {
-			if req.Prefix != "" && !strings.HasPrefix(lc.Tag, strings.ToLower(strings.TrimSpace(req.Prefix))) {
+			if needle := strings.ToLower(strings.TrimSpace(req.Prefix)); needle != "" && !strings.Contains(strings.ToLower(lc.Tag), needle) {
 				continue
 			}
 			merged := false

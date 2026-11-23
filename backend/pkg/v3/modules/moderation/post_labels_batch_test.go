@@ -31,10 +31,17 @@ func TestModeration_PostLabelsBatchMatchesSingle(t *testing.T) {
 	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: bob.pubkey(), Score: 0.9}, nil)
 
 	// Both posts carry a trusted flag; the first also carries a
-	// stranger's, which must not reach the applied tier.
+	// stranger's, which must not reach the applied tier. The cross-camp
+	// gate (ticket 03) holds bob's lone flags at prompt, so alice's
+	// agree verdict on the first post's flag is the own-voice leg that
+	// puts that row in the applied tier — the parity check then covers
+	// an applied row, a prompt row, and an empty post.
 	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: one.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
 	carol.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: one.Note.ID, Namespace: "ugc", Value: "misinformation"}, nil)
 	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: two.Note.ID, Namespace: "ugc", Value: "nsfw"}, nil)
+	alice.handle(t, "moderation", "vote", moderation.VoteRequest{
+		PostID: one.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "spam", Agree: true,
+	}, nil)
 
 	var batch moderation.PostLabelsBatchResponse
 	alice.handle(t, "moderation", "postLabelsBatch",

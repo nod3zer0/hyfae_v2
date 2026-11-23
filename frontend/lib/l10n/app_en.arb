@@ -1,6 +1,54 @@
 {
   "@@locale": "en",
   "settingsTitle": "Settings",
+  "mediaTransportTitle": "Media transport",
+  "@mediaTransportTitle": {},
+  "mediaTransportBlossomTitle": "Blossom mirror",
+  "@mediaTransportBlossomTitle": {},
+  "mediaTransportBlossomHint": "Attachments upload to this mirror (NIP-98 signed). Empty uses the built-in default server.",
+  "@mediaTransportBlossomHint": {},
+  "mediaTransportTurnTitle": "TURN relays",
+  "@mediaTransportTurnTitle": {},
+  "mediaTransportTurnHint": "One relay per line; used when a direct connection fails. Empty uses the built-in default list.",
+  "@mediaTransportTurnHint": {},
+  "mediaTransportSave": "Save",
+  "@mediaTransportSave": {},
+  "mediaTransportSaving": "Saving…",
+  "@mediaTransportSaving": {},
+  "mediaTransportSaved": "Saved at",
+  "@mediaTransportSaved": {},
+  "mediaTransportTurnNextBoot": "applies after restart",
+  "@mediaTransportTurnNextBoot": {},
+  "settingsMediaTransportTitle": "Media transport",
+  "@settingsMediaTransportTitle": {},
+  "settingsMediaTransportSubtitle": "Blossom mirror and TURN relays for attachments",
+  "@settingsMediaTransportSubtitle": {},
+  "keysSecurityRevealTitle": "Recovery phrase",
+  "keysSecurityRevealAction": "Reveal recovery phrase",
+  "keysSecurityRevealWarn": "Anyone with these 24 words controls the account. Reveal only where nobody is watching.",
+  "keysSecurityRevealConsentTitle": "Reveal recovery phrase",
+  "keysSecurityRevealConsentBody": "Somebody seeing these words can post as you, take the account, and there is no revocation. The phrase is the account.",
+  "keysSecurityRevealConsentConfirm": "I am alone, reveal",
+  "keysSecurityExportTitle": "Encrypted backup",
+  "keysSecurityExportAction": "Export encrypted backup (NIP-49)",
+  "keysSecurityExportWarn": "Exports the encrypted key; restore by words instead where possible",
+  "keysSecurityBackupPasswordHint": "A new password for this backup file only — never your account passphrase",
+  "@keysSecurityBackupPasswordHint": {
+    "description": "why it differs from the account passphrase"
+  },
+  "keysSecurityBackupPassword": "Backup password",
+  "@keysSecurityBackupPassword": {
+    "description": "backup password field label"
+  },
+  "keysSecurityExportDone": "Copied to clipboard and written to",
+  "keysSecurityPasswordTitle": "Change passphrase",
+  "keysSecurityOldPassword": "Current passphrase",
+  "keysSecurityNewPassword": "New passphrase",
+  "keysSecurityNewPassword2": "New passphrase, again",
+  "keysSecurityChangeAction": "Change passphrase",
+  "keysSecurityChanging": "Changing…",
+  "keysSecurityPasswordsDiffer": "The new passphrases differ",
+  "keysSecurityPasswordChanged": "Passphrase changed",
   "@settingsTitle": {
     "description": "Title of the app-wide settings screen, shown in its app bar."
   },
@@ -2079,6 +2127,34 @@
     "description": "Header of the Settings section for web-of-trust configuration. WoT is the established abbreviation of Web of Trust; keep it or expand per target-language convention."
   },
   "settingsTrustThresholdsTitle": "Trust Thresholds",
+  "trustRemoveSetting": "Remove this trust setting",
+  "trustedContactsPerTagToggle": "Per-tag trust",
+  "@trustedContactsPerTagToggle": {
+    "description": "expand per-tag rows"
+  },
+  "trustSearchNoMatch": "Nothing matches that search.",
+  "@trustSearchNoMatch": {
+    "description": "empty search result"
+  },
+  "trustSearchHint": "Search by name, npub or tag",
+  "@trustSearchHint": {
+    "description": "hint of the trust screens search field"
+  },
+  "@trustRemoveSetting": {
+    "description": "delete button tooltip"
+  },
+  "trustAxisOverall": "Overall",
+  "@trustAxisOverall": {
+    "description": "overall axis row label"
+  },
+  "trustedContactsEmpty": "Nobody vouched for yet.",
+  "@trustedContactsEmpty": {
+    "description": "empty state"
+  },
+  "trustThresholdsEmpty": "No trust settings yet. Trust is set from a post card''s tag chips or the trust radar.",
+  "@trustThresholdsEmpty": {
+    "description": "empty state"
+  },
   "@settingsTrustThresholdsTitle": {
     "description": "Title of the (placeholder) Settings row for web-of-trust thresholds."
   },
@@ -2453,6 +2529,10 @@
     "description": "Segment of the network map's view switch that shows the graph canvas."
   },
   "networkMapViewExpertise": "Expertise",
+  "networkMapViewRelays": "Relays",
+  "@networkMapViewRelays": {
+    "description": "Segment label for the relay-atlas layer of the merged network map"
+  },
   "@networkMapViewExpertise": {
     "description": "Segment of the network map's view switch that shows the people-by-tags expertise matrix."
   },
@@ -2631,6 +2711,10 @@
     }
   },
   "profileClearFilter": "clear",
+  "profilePostsSearchHint": "Search these posts",
+  "@profilePostsSearchHint": {
+    "description": "Hint text of the quick-search field above the post list"
+  },
   "@profileClearFilter": {
     "description": "Tap target that clears the profile's tag filter."
   },
@@ -3591,6 +3675,10 @@
     "description": "Subscriptions sheet (pinned-tags overhaul ticket 11)."
   },
   "subscriptionsNewAggregate": "New aggregate",
+  "subscriptionsBrowseTags": "Browse tags",
+  "@subscriptionsBrowseTags": {
+    "description": "Button opening the tag browser from the subscriptions sheet"
+  },
   "@subscriptionsNewAggregate": {
     "description": "Subscriptions sheet (pinned-tags overhaul ticket 11)."
   },
@@ -8070,5 +8158,89 @@
   "networkMapHintDismiss": "Got it",
   "@networkMapHintDismiss": {
     "description": "The hint bar's dismiss control."
+  },
+  "@keysSecurityRevealTitle": {
+    "description": "Recovery phrase"
+  },
+  "@keysSecurityRevealAction": {
+    "description": "Reveal recovery phrase"
+  },
+  "@keysSecurityRevealWarn": {
+    "description": "warning text"
+  },
+  "@keysSecurityRevealConsentTitle": {
+    "description": "dialog title"
+  },
+  "@keysSecurityRevealConsentBody": {
+    "description": "consent body"
+  },
+  "@keysSecurityRevealConsentConfirm": {
+    "description": "confirm button"
+  },
+  "@keysSecurityExportTitle": {
+    "description": "backup section"
+  },
+  "@keysSecurityExportAction": {
+    "description": "export button"
+  },
+  "@keysSecurityExportWarn": {
+    "description": "export warning"
+  },
+  "@keysSecurityExportDone": {
+    "description": "export done"
+  },
+  "@keysSecurityPasswordTitle": {
+    "description": "password section"
+  },
+  "@keysSecurityOldPassword": {
+    "description": "old passphrase field"
+  },
+  "@keysSecurityNewPassword": {
+    "description": "new passphrase field"
+  },
+  "@keysSecurityNewPassword2": {
+    "description": "new passphrase again field"
+  },
+  "@keysSecurityChangeAction": {
+    "description": "change button"
+  },
+  "@keysSecurityChanging": {
+    "description": "changing progress"
+  },
+  "@keysSecurityPasswordsDiffer": {
+    "description": "mismatch error"
+  },
+  "@keysSecurityPasswordChanged": {
+    "description": "changed snackbar"
+  },
+  "trustedContactsScore": "trust {score}",
+  "@trustedContactsScore": {
+    "description": "Row trailing text naming the stated trust score; score is a typed double.",
+    "placeholders": {
+      "score": {
+        "type": "double"
+      }
+    }
+  },
+  "storagePostedCount": "{count, plural, =1{1 post}other{{count} posts}}",
+  "@storagePostedCount": {
+    "description": "Per-author count of posts carrying this blob in the attributions list; typed int placeholder so Czech one/few/many work.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "storageOpenProfile": "Open profile",
+  "@storageOpenProfile": {
+    "description": "Icon tooltip opening the person profile from a storage people row"
+  },
+  "profileNpubQrTitle": "Public key QR",
+  "@profileNpubQrTitle": {
+    "description": "Title of the dialog showing the npub as a scannable QR code"
+  },
+  "commonCopy": "Copy",
+  "@commonCopy": {
+    "description": "Generic copy action label"
   }
 }

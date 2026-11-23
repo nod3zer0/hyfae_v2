@@ -95,3 +95,28 @@ Full backend suite, wasmtest, API-doc freshness gates green.
 Out of scope stays out: the profile-screen "active in" list (deferred,
 round 1's decision — it answers a browsing question, not a discovery
 one).
+
+## Live bug (2026-11-22, owner report): the answer lands, the UI never shows it
+
+Searcher's flow worked to the delivery hop: want answered (Have with
+the kind-0 ids), fetch issued and served — and the profile still never
+appeared, even after reload and re-search.
+
+**Root cause**: the fetch handshake delivers the originals as a
+verbatim relay publish (`FulfillOn` → `conn.Publish`), and the
+requester's live pump carries a since watermark (`marks.control()`)
+— a profile's ORIGINAL kind-0 predates the session, so the relay's
+since filter drops the delivered event and it never ingests. The
+established pattern for old-kind-0 retrieval is the recent-mode query
+(profile.fetch, relay-list backfill) — the publish-based delivery
+cannot serve it.
+
+**Fix**: the Have is now self-describing for name-search answers —
+`Query` (the ask) and `Authors` (the kind-0 authors behind the ids).
+The requester's `RecordHave` fires the new
+`SetNameSearchProfileFetcher` hook, wired in startBackfill to the
+profile module's recent-mode metadata query (`profile.fetch`'s shape
+via the engine dispatch), whose results ingest into the nodes table
+the searcher's re-query reads. The fetch handshake stays as the
+fallback for peers that predate the Authors field (their Haves answer
+with ids only, subject to the watermark limit as before).

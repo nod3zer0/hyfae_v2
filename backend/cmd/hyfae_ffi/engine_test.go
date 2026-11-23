@@ -192,6 +192,11 @@ func setupTestEngine(t *testing.T) (chan []byte, string) {
 	config, err := json.Marshal(map[string]any{
 		"dataDir":       dir,
 		"createAccount": true,
+		// The mirror upload is a network op; the roundtrip test pins the
+		// local store, not the fan-out. "off" is the explicit P2P-only
+		// posture the engine supports (the default blossom server is
+		// remote and would stretch the 5s result window).
+		"blossomServer": "off",
 		"password":      testPassphrase,
 	})
 	if err != nil {

@@ -16,6 +16,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'package:frontend/src/core/ffi/account_slot.dart';
 import 'package:frontend/src/core/ffi/hyfae_bindings.dart';
+import 'package:frontend/src/core/ffi/account_store_session.dart';
 import 'package:frontend/src/core/ffi/hyfae_loader.dart';
 
 Future<void> adoptSealedKey(
@@ -30,13 +31,11 @@ Future<void> adoptSealedKey(
   // next two members' subject.
 }
 
-/// ADR 0044: nothing to keep it in, because the tier has no browser. The sealing
-/// passphrase here lives where its owner's key already lives — a file on the
-/// machine, guarded by whatever that machine is guarded by — so "stay signed in
-/// on this device" describes today, not a change this tier could make. The gate
-/// therefore offers no box, which is the absent-rather-than-disabled rule and not
-/// a feature left unimplemented.
-bool canKeepSignedIn() => false;
+/// ADR 0044's native sibling ([account_store_session.dart]): on the mobile
+/// platforms the passphrase wraps under hardware-backed storage, so the gate
+/// offers the box; the desktop tiers keep the old none stance — nothing here
+/// stores a secret, so no box is offered rather than a disabled one.
+bool canKeepSignedIn() => nativeCanKeepSignedIn();
 
 /// Nothing was ever saved, so nothing was thrown away (ADR 0044). Also the body
 /// every widget test gets unless it assigns over the seam's variable — which is

@@ -8,6 +8,7 @@ import '../../../shared/providers/tag_aggregates_provider.dart';
 import '../../../shared/providers/tag_counts_provider.dart';
 import '../../../shared/providers/tag_visit_provider.dart';
 import '../../../shared/theme/app_theme.dart';
+import 'tag_browser_sheet.dart';
 import 'tag_alias_sheet.dart';
 
 /// The subscriptions management surface (pinned-tags overhaul ticket
@@ -112,6 +113,48 @@ class _TagSubscriptionsSheetState extends ConsumerState<TagSubscriptionsSheet> {
                   onPressed: () => _editAggregate(l10n, null),
                   icon: const Icon(Icons.add, size: 14),
                   label: Text(l10n.subscriptionsNewAggregate),
+                ),
+                TextButton.icon(
+                  onPressed: () async {
+                    // Browse tags: the feed's "+" browser (the sheet with
+                    // search, recents, active-now and free-text pinning —
+                    // the add-a-new-tag door), not the census list. Pins
+                    // made inside stay; the sheet's feeds are invalidated
+                    // on return so a new subscription shows up here.
+                    await showModalBottomSheet<void>(
+                      context: context,
+                      backgroundColor: HyfaeTokens.surface,
+                      isScrollControlled: true,
+                      shape: const RoundedRectangleBorder(
+                        borderRadius: BorderRadius.vertical(
+                          top: Radius.circular(HyfaeTokens.radiusLg),
+                        ),
+                      ),
+                      builder: (_) => TagBrowserSheet(
+                        onPin: (tag) =>
+                            ref.read(pinnedTagsProvider.notifier).pinTag(tag),
+                        onUnpin: (tag) => ref
+                            .read(pinnedTagsProvider.notifier)
+                            .unpinTag(tag),
+                        onBlock: (tag) {
+                          ref
+                              .read(pinnedTagsProvider.notifier)
+                              .unpinTag(tag);
+                          ref
+                              .read(blockedTagsProvider.notifier)
+                              .blockTag(tag);
+                        },
+                        onUnblock: (tag) => ref
+                            .read(blockedTagsProvider.notifier)
+                            .unblockTag(tag),
+                      ),
+                    );
+                    ref.invalidate(pinnedTagsProvider);
+                    ref.invalidate(tagCountsProvider(''));
+                    ref.invalidate(tagAggregatesProvider);
+                  },
+                  icon: const Icon(Icons.travel_explore, size: 14),
+                  label: Text(l10n.subscriptionsBrowseTags),
                 ),
               ],
             ),

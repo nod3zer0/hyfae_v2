@@ -104,6 +104,192 @@ abstract class AppLocalizations {
   /// **'Settings'**
   String get settingsTitle;
 
+  /// No description provided for @mediaTransportTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Media transport'**
+  String get mediaTransportTitle;
+
+  /// No description provided for @mediaTransportBlossomTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Blossom mirror'**
+  String get mediaTransportBlossomTitle;
+
+  /// No description provided for @mediaTransportBlossomHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Attachments upload to this mirror (NIP-98 signed). Empty uses the built-in default server.'**
+  String get mediaTransportBlossomHint;
+
+  /// No description provided for @mediaTransportTurnTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'TURN relays'**
+  String get mediaTransportTurnTitle;
+
+  /// No description provided for @mediaTransportTurnHint.
+  ///
+  /// In en, this message translates to:
+  /// **'One relay per line; used when a direct connection fails. Empty uses the built-in default list.'**
+  String get mediaTransportTurnHint;
+
+  /// No description provided for @mediaTransportSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get mediaTransportSave;
+
+  /// No description provided for @mediaTransportSaving.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving…'**
+  String get mediaTransportSaving;
+
+  /// No description provided for @mediaTransportSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved at'**
+  String get mediaTransportSaved;
+
+  /// No description provided for @mediaTransportTurnNextBoot.
+  ///
+  /// In en, this message translates to:
+  /// **'applies after restart'**
+  String get mediaTransportTurnNextBoot;
+
+  /// No description provided for @settingsMediaTransportTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Media transport'**
+  String get settingsMediaTransportTitle;
+
+  /// No description provided for @settingsMediaTransportSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Blossom mirror and TURN relays for attachments'**
+  String get settingsMediaTransportSubtitle;
+
+  /// Recovery phrase
+  ///
+  /// In en, this message translates to:
+  /// **'Recovery phrase'**
+  String get keysSecurityRevealTitle;
+
+  /// Reveal recovery phrase
+  ///
+  /// In en, this message translates to:
+  /// **'Reveal recovery phrase'**
+  String get keysSecurityRevealAction;
+
+  /// warning text
+  ///
+  /// In en, this message translates to:
+  /// **'Anyone with these 24 words controls the account. Reveal only where nobody is watching.'**
+  String get keysSecurityRevealWarn;
+
+  /// dialog title
+  ///
+  /// In en, this message translates to:
+  /// **'Reveal recovery phrase'**
+  String get keysSecurityRevealConsentTitle;
+
+  /// consent body
+  ///
+  /// In en, this message translates to:
+  /// **'Somebody seeing these words can post as you, take the account, and there is no revocation. The phrase is the account.'**
+  String get keysSecurityRevealConsentBody;
+
+  /// confirm button
+  ///
+  /// In en, this message translates to:
+  /// **'I am alone, reveal'**
+  String get keysSecurityRevealConsentConfirm;
+
+  /// backup section
+  ///
+  /// In en, this message translates to:
+  /// **'Encrypted backup'**
+  String get keysSecurityExportTitle;
+
+  /// export button
+  ///
+  /// In en, this message translates to:
+  /// **'Export encrypted backup (NIP-49)'**
+  String get keysSecurityExportAction;
+
+  /// export warning
+  ///
+  /// In en, this message translates to:
+  /// **'Exports the encrypted key; restore by words instead where possible'**
+  String get keysSecurityExportWarn;
+
+  /// why it differs from the account passphrase
+  ///
+  /// In en, this message translates to:
+  /// **'A new password for this backup file only — never your account passphrase'**
+  String get keysSecurityBackupPasswordHint;
+
+  /// backup password field label
+  ///
+  /// In en, this message translates to:
+  /// **'Backup password'**
+  String get keysSecurityBackupPassword;
+
+  /// export done
+  ///
+  /// In en, this message translates to:
+  /// **'Copied to clipboard and written to'**
+  String get keysSecurityExportDone;
+
+  /// password section
+  ///
+  /// In en, this message translates to:
+  /// **'Change passphrase'**
+  String get keysSecurityPasswordTitle;
+
+  /// old passphrase field
+  ///
+  /// In en, this message translates to:
+  /// **'Current passphrase'**
+  String get keysSecurityOldPassword;
+
+  /// new passphrase field
+  ///
+  /// In en, this message translates to:
+  /// **'New passphrase'**
+  String get keysSecurityNewPassword;
+
+  /// new passphrase again field
+  ///
+  /// In en, this message translates to:
+  /// **'New passphrase, again'**
+  String get keysSecurityNewPassword2;
+
+  /// change button
+  ///
+  /// In en, this message translates to:
+  /// **'Change passphrase'**
+  String get keysSecurityChangeAction;
+
+  /// changing progress
+  ///
+  /// In en, this message translates to:
+  /// **'Changing…'**
+  String get keysSecurityChanging;
+
+  /// mismatch error
+  ///
+  /// In en, this message translates to:
+  /// **'The new passphrases differ'**
+  String get keysSecurityPasswordsDiffer;
+
+  /// changed snackbar
+  ///
+  /// In en, this message translates to:
+  /// **'Passphrase changed'**
+  String get keysSecurityPasswordChanged;
+
   /// Header of the settings section that holds display preferences (currently the app language).
   ///
   /// In en, this message translates to:
@@ -2437,6 +2623,48 @@ abstract class AppLocalizations {
   /// **'Trust Thresholds'**
   String get settingsTrustThresholdsTitle;
 
+  /// delete button tooltip
+  ///
+  /// In en, this message translates to:
+  /// **'Remove this trust setting'**
+  String get trustRemoveSetting;
+
+  /// expand per-tag rows
+  ///
+  /// In en, this message translates to:
+  /// **'Per-tag trust'**
+  String get trustedContactsPerTagToggle;
+
+  /// empty search result
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing matches that search.'**
+  String get trustSearchNoMatch;
+
+  /// hint of the trust screens search field
+  ///
+  /// In en, this message translates to:
+  /// **'Search by name, npub or tag'**
+  String get trustSearchHint;
+
+  /// overall axis row label
+  ///
+  /// In en, this message translates to:
+  /// **'Overall'**
+  String get trustAxisOverall;
+
+  /// empty state
+  ///
+  /// In en, this message translates to:
+  /// **'Nobody vouched for yet.'**
+  String get trustedContactsEmpty;
+
+  /// empty state
+  ///
+  /// In en, this message translates to:
+  /// **'No trust settings yet. Trust is set from a post card\'\'s tag chips or the trust radar.'**
+  String get trustThresholdsEmpty;
+
   /// Subtitle of the Trust Thresholds row in Settings.
   ///
   /// In en, this message translates to:
@@ -2917,6 +3145,12 @@ abstract class AppLocalizations {
   /// **'Expertise'**
   String get networkMapViewExpertise;
 
+  /// Segment label for the relay-atlas layer of the merged network map
+  ///
+  /// In en, this message translates to:
+  /// **'Relays'**
+  String get networkMapViewRelays;
+
   /// Header of the expertise matrix's first column (the row header each person's name sits under).
   ///
   /// In en, this message translates to:
@@ -3156,6 +3390,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'clear'**
   String get profileClearFilter;
+
+  /// Hint text of the quick-search field above the post list
+  ///
+  /// In en, this message translates to:
+  /// **'Search these posts'**
+  String get profilePostsSearchHint;
 
   /// Empty state of the author's posts under the active tag filter.
   ///
@@ -4260,6 +4500,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'New aggregate'**
   String get subscriptionsNewAggregate;
+
+  /// Button opening the tag browser from the subscriptions sheet
+  ///
+  /// In en, this message translates to:
+  /// **'Browse tags'**
+  String get subscriptionsBrowseTags;
 
   /// Subscriptions sheet (pinned-tags overhaul ticket 11).
   ///
@@ -9464,6 +9710,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Got it'**
   String get networkMapHintDismiss;
+
+  /// Row trailing text naming the stated trust score; score is a typed double.
+  ///
+  /// In en, this message translates to:
+  /// **'trust {score}'**
+  String trustedContactsScore(double score);
+
+  /// Per-author count of posts carrying this blob in the attributions list; typed int placeholder so Czech one/few/many work.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 post}other{{count} posts}}'**
+  String storagePostedCount(int count);
+
+  /// Icon tooltip opening the person profile from a storage people row
+  ///
+  /// In en, this message translates to:
+  /// **'Open profile'**
+  String get storageOpenProfile;
+
+  /// Title of the dialog showing the npub as a scannable QR code
+  ///
+  /// In en, this message translates to:
+  /// **'Public key QR'**
+  String get profileNpubQrTitle;
+
+  /// Generic copy action label
+  ///
+  /// In en, this message translates to:
+  /// **'Copy'**
+  String get commonCopy;
 }
 
 class _AppLocalizationsDelegate

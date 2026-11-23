@@ -12,6 +12,109 @@ class AppLocalizationsCs extends AppLocalizations {
   String get settingsTitle => 'Nastavení';
 
   @override
+  String get mediaTransportTitle => 'Přenos médií';
+
+  @override
+  String get mediaTransportBlossomTitle => 'Blossom mirror';
+
+  @override
+  String get mediaTransportBlossomHint =>
+      'Adresa Blossom serveru pro zrcadlení příloh, nebo „off“ pro čisté P2P';
+
+  @override
+  String get mediaTransportTurnTitle => 'TURN relé';
+
+  @override
+  String get mediaTransportTurnHint =>
+      'Adresy TURN, oddělené čárkou; prázdné použije vestavěné výchozí';
+
+  @override
+  String get mediaTransportSave => 'Uložit';
+
+  @override
+  String get mediaTransportSaving => 'Ukládám…';
+
+  @override
+  String get mediaTransportSaved =>
+      'Uloženo. TURN se projeví při dalším spuštění.';
+
+  @override
+  String get mediaTransportTurnNextBoot =>
+      'TURN se projeví při dalším spuštění aplikace.';
+
+  @override
+  String get settingsMediaTransportTitle => 'Přenos médií';
+
+  @override
+  String get settingsMediaTransportSubtitle =>
+      'Blossom zrcadlo a TURN relé pro přílohy';
+
+  @override
+  String get keysSecurityRevealTitle => 'Obnovovací fráze';
+
+  @override
+  String get keysSecurityRevealAction => 'Zobrazit obnovovací frázi';
+
+  @override
+  String get keysSecurityRevealWarn =>
+      'Kdo má těchto 24 slov, ovládá účet. Zobrazte jen tam, kde nikdo nekouká.';
+
+  @override
+  String get keysSecurityRevealConsentTitle => 'Zobrazit obnovovací frázi';
+
+  @override
+  String get keysSecurityRevealConsentBody =>
+      'Kdo uvidí tato slova, může za vás psát a převzít účet. Revokace neexistuje. Fráze JE účet.';
+
+  @override
+  String get keysSecurityRevealConsentConfirm => 'Jsem sám, zobrazit';
+
+  @override
+  String get keysSecurityExportTitle => 'Šifrovaná záloha';
+
+  @override
+  String get keysSecurityExportAction =>
+      'Exportovat šifrovanou zálohu (NIP-49)';
+
+  @override
+  String get keysSecurityExportWarn =>
+      'Exportuje šifrovaný klíč; obnova frází je upřednostňovaná';
+
+  @override
+  String get keysSecurityBackupPasswordHint =>
+      'Nové heslo jen pro tuto zálohu - nikdy vaše přístupová fráze';
+
+  @override
+  String get keysSecurityBackupPassword => 'Heslo zálohy';
+
+  @override
+  String get keysSecurityExportDone => 'Zkopírováno do schránky a zapsáno do';
+
+  @override
+  String get keysSecurityPasswordTitle => 'Změnit přístupovou frázi';
+
+  @override
+  String get keysSecurityOldPassword => 'Současná fráze';
+
+  @override
+  String get keysSecurityNewPassword => 'Nová fráze';
+
+  @override
+  String get keysSecurityNewPassword2 => 'Nová fráze, znovu';
+
+  @override
+  String get keysSecurityChangeAction => 'Změnit frázi';
+
+  @override
+  String get keysSecurityChanging => 'Měním…';
+
+  @override
+  String get keysSecurityPasswordsDiffer => 'Nové fráze se neshodují';
+
+  @override
+  String get keysSecurityPasswordChanged => 'Fráze změněna';
+
+  @override
   String get settingsSectionAppearance => 'Vzhled';
 
   @override
@@ -1600,6 +1703,28 @@ class AppLocalizationsCs extends AppLocalizations {
   String get settingsTrustThresholdsTitle => 'Prahové hodnoty důvěry';
 
   @override
+  String get trustRemoveSetting => 'Odebrat toto nastavení důvěry';
+
+  @override
+  String get trustedContactsPerTagToggle => 'Důvěra po značkách';
+
+  @override
+  String get trustSearchNoMatch => 'Ničemu to neodpovídá.';
+
+  @override
+  String get trustSearchHint => 'Hledat podle jména, npub nebo značky';
+
+  @override
+  String get trustAxisOverall => 'Celková';
+
+  @override
+  String get trustedContactsEmpty => 'Zatím nikdo nedoporučen.';
+
+  @override
+  String get trustThresholdsEmpty =>
+      'Zatím žádná nastavení důvěry. Důvěra se nastavuje z čipů značek na příspěvcích nebo z radaru důvěry.';
+
+  @override
   String get settingsTrustThresholdsSubtitle =>
       'Filtrování obsahu podle minimální přesnosti sítě';
 
@@ -1888,6 +2013,9 @@ class AppLocalizationsCs extends AppLocalizations {
   String get networkMapViewExpertise => 'Odbornost';
 
   @override
+  String get networkMapViewRelays => 'Relé';
+
+  @override
   String get expertiseMatrixPersonColumn => 'osoba';
 
   @override
@@ -2049,6 +2177,9 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get profileClearFilter => 'zrušit';
+
+  @override
+  String get profilePostsSearchHint => 'Hledat v těchto příspěvcích';
 
   @override
   String profileNoPostsInTag(String tag) {
@@ -2784,6 +2915,9 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get subscriptionsNewAggregate => 'Nová agregace';
+
+  @override
+  String get subscriptionsBrowseTags => 'Procházet značky';
 
   @override
   String get subscriptionsEditAggregate => 'Upravit agregaci';
@@ -6407,4 +6541,31 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get networkMapHintDismiss => 'Rozumím';
+
+  @override
+  String trustedContactsScore(double score) {
+    return 'důvěra $score';
+  }
+
+  @override
+  String storagePostedCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count příspěvků',
+      many: '$count příspěvků',
+      few: '$count příspěvky',
+      one: '1 příspěvek',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get storageOpenProfile => 'Otevřít profil';
+
+  @override
+  String get profileNpubQrTitle => 'QR veřejného klíče';
+
+  @override
+  String get commonCopy => 'Kopírovat';
 }

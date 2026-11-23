@@ -7,8 +7,14 @@ its scored believers include a habitually-disagreeing pair or the viewer's
 own voice; single-camp mass tops out at prompt. The ~14 failing tests predate
 that gate and pin the old contract. The reconciliation is mechanical: each
 test's fixture gains a cross-camp believer or a viewer vote where the scenario
-warrants application, and the single-camp cases assert prompt-only. Tracked as
-the overnight agent task (2026-11-22).
+warrants application, and the single-camp cases assert prompt-only. DONE
+2026-11-22 overnight: 26 tests reconciled, AND three production bugs fixed —
+the ticket-03 transplant only reached the post-label path: (1) the vote join
+never set viewerBeliever for the viewer's own agree vote (agree-to-apply was
+dead); (2) tallyMediaLabelsWith left crossCampBelievers/viewerBeliever always
+false — every media automation effect was dead; (3) CommunityTagContributors
+had the same omission. All gate-completing (the crossCampGate helper), the
+gate itself untouched. Moderation + media + hyfsim suites green.
 
 ## Question
 

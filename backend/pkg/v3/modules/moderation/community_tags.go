@@ -81,30 +81,61 @@ func (m *Moderation) CommunityTagContributors(ctx context.Context, notes []netwo
 		}
 		postTags := note.Tags
 		author := note.Author.Node.Pubkey
-		tallies := map[string]*tallyRow{}
+		tallies := map[[2]string]*tallyRow{}
+		believerKeys := map[[2]string][]string{}
 		for _, label := range labels {
 			tag := strings.ToLower(strings.TrimSpace(strings.TrimPrefix(label.Value, communityTagPrefix)))
 			if tag == "" {
 				continue
 			}
-			row := tallies[tag]
+			key := [2]string{NamespaceAnnotation, communityTagPrefix + tag}
+			row := tallies[key]
 			if row == nil {
 				row = &tallyRow{applied: AppliedLabel{Namespace: NamespaceAnnotation, Value: communityTagPrefix + tag}}
-				tallies[tag] = row
+				tallies[key] = row
 			}
 			contribution := m.labelEvidenceFor(excl, engine, graph, label, author, postTags)
 			row.evidence = row.evidence.Add(contribution.ev)
 			if contribution.bodMass == 0 && contribution.ev.R > 0 &&
 				(label.LabelerPubkey == m.self || flaggerCarriesBelief(engine, label.LabelerPubkey, label.Value, postTags)) {
 				row.scoredBeliever = true
+				// The gate's own-voice leg (ticket 03): the viewer's own
+				// tag proposal is their own reading of the post.
+				if label.LabelerPubkey == m.self {
+					row.viewerBeliever = true
+				}
+				believerKeys[key] = append(believerKeys[key], label.LabelerPubkey)
 			}
 			row.applied.FlagCount++
 			if label.LabelerPubkey == author && author != "" {
 				row.applied.SelfLabel = true
 			}
 		}
-		for tag, row := range tallies {
+		for _, row := range tallies {
 			row.applied.Tally = row.evidence.P()
+		}
+		// The gate pass (ticket 03), the same one the post tally runs:
+		// one camp's tag word tops out at prompt — the viewer's own
+		// proposal, or a pair of believers whose co-flag history shows
+		// habitual dissent, opens the gate. Community tags label posts
+		// through the ordinary flag op, so the pair statistics are the
+		// same post_labels co-flag history the post tally consults; this
+		// pass runs no carrier fusion to memoize pairs, so the lookup
+		// fetches store stats on demand behind a per-read memo.
+		pairMemo := map[[2]string][2]int{}
+		m.crossCampGate(tallies, believerKeys, func(a, b string) ([2]int, bool) {
+			if stats, ok := pairMemo[[2]string{a, b}]; ok {
+				return stats, true
+			}
+			coRated, conflicts, err := m.notes.CoFlagStats(ctx, a, b)
+			if err != nil {
+				return [2]int{}, false
+			}
+			pairMemo[[2]string{a, b}] = [2]int{coRated, conflicts}
+			return pairMemo[[2]string{a, b}], true
+		})
+		for key, row := range tallies {
+			tag := strings.TrimPrefix(key[1], communityTagPrefix)
 			if !appliesTally(row) {
 				continue
 			}

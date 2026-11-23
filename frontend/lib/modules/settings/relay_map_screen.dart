@@ -18,14 +18,17 @@ import '../../shared/theme/app_theme.dart';
 /// Doctrine: tokens only (no raw colors, no fontSize literals), Semantics
 /// labels on the canvas, a list view alongside the canvas so the same
 /// data is readable without interpreting geometry, ARB-localized copy.
-class RelayMapScreen extends ConsumerStatefulWidget {
-  const RelayMapScreen({super.key});
+///
+/// The relay atlas body, extractable so the people network map can host
+/// it as a second layer (the merged network-map surface).
+class RelayMapView extends ConsumerStatefulWidget {
+  const RelayMapView({super.key});
 
   @override
-  ConsumerState<RelayMapScreen> createState() => _RelayMapScreenState();
+  ConsumerState<RelayMapView> createState() => _RelayMapBodyState();
 }
 
-class _RelayMapScreenState extends ConsumerState<RelayMapScreen> {
+class _RelayMapBodyState extends ConsumerState<RelayMapView> {
   String? _selectedTag;
 
   @override
@@ -33,18 +36,7 @@ class _RelayMapScreenState extends ConsumerState<RelayMapScreen> {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final mapAsync = ref.watch(relayMapProvider);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.relayMapTitle),
-        actions: <Widget>[
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            tooltip: l10n.relayMapRefresh,
-            onPressed: () => ref.read(relayMapProvider.notifier).refresh(),
-          ),
-        ],
-      ),
-      body: mapAsync.when(
+    return mapAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => _MapError(message: '$e'),
         data: (map) {
@@ -135,8 +127,7 @@ class _RelayMapScreenState extends ConsumerState<RelayMapScreen> {
             ],
           );
         },
-      ),
-    );
+      );
   }
 
   List<RelayMapRelay> _relaysForSelectedTag(
@@ -166,6 +157,31 @@ class _RelayMapScreenState extends ConsumerState<RelayMapScreen> {
     );
   }
 }
+
+/// The standalone relay-map screen (settings entry): a thin Scaffold
+/// around [RelayMapView].
+class RelayMapScreen extends ConsumerWidget {
+  const RelayMapScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(l10n.relayMapTitle),
+        actions: <Widget>[
+          IconButton(
+            icon: const Icon(Icons.refresh),
+            tooltip: l10n.relayMapRefresh,
+            onPressed: () => ref.read(relayMapProvider.notifier).refresh(),
+          ),
+        ],
+      ),
+      body: const RelayMapView(),
+    );
+  }
+}
+
 
 /// The graph canvas: this node's own position fixed left, relays on a
 /// deterministic ring (sorted by ID — the same fixture always paints the

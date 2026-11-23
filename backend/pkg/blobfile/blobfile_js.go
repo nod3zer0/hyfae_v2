@@ -281,3 +281,8 @@ func (m memInfo) Mode() fs.FileMode  { return 0 }
 func (m memInfo) ModTime() time.Time { return time.Time{} }
 func (m memInfo) IsDir() bool        { return false }
 func (m memInfo) Sys() any           { return nil }
+
+// SetTempBase is the native tier's seam; the js twin's temps are
+// in-memory keyed by path (the browser never gives Go a filesystem),
+// so there is no base to point anywhere.
+func SetTempBase(dir string) {}

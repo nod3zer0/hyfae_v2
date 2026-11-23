@@ -99,7 +99,21 @@ func (p *Post) handlePin(ctx context.Context, req PinRequest) (PinResponse, erro
 	}
 	note, err := p.notes.Get(ctx, req.NoteID)
 	if err != nil {
-		return PinResponse{}, fmt.Errorf("post: pin target %q: %w", req.NoteID, err)
+		// The note is not held — a discovery-ring row or a backfill
+		// delivery the main store never persisted (the netNotes cache
+		// half of the merged source; the discover-page save report).
+		// Fetch it by id (the same historical query fetchById rides),
+		// store it, and pin that: a save is the reader's custody ask,
+		// and the pin must not depend on which cache the feed read
+		// from.
+		fetched, ferr := p.handleFetchById(ctx, FetchByIdRequest{ID: req.NoteID})
+		if ferr != nil {
+			return PinResponse{}, fmt.Errorf("post: pin target %q: %w", req.NoteID, ferr)
+		}
+		if !fetched.Found || fetched.Note.ID == "" {
+			return PinResponse{}, fmt.Errorf("post: pin target %q: not held and not fetchable", req.NoteID)
+		}
+		note = fetched.Note
 	}
 	owner := p.self
 	at := time.Now().Unix()

@@ -602,15 +602,17 @@ func (r *sqlNoteRepo) ListByAuthorAndTag(ctx context.Context, author, tag string
 }
 
 // CountPostsPerTag is the tag census (ui-rework ticket 10): one GROUP
-// BY over the note_tags junction, kind-scoped, prefix-filtered for the
-// tag browser's search. No per-row attach, no N+1 — the census is a
-// pure aggregate, unlike every List method above it.
+// BY over the note_tags junction, kind-scoped, substring-filtered for
+// the tag browser's search — a fragment matches anywhere in the tag
+// ("lang" finds golang), which is what a search field means. No
+// per-row attach, no N+1 — the census is a pure aggregate, unlike
+// every List method above it.
 func (r *sqlNoteRepo) CountPostsPerTag(ctx context.Context, kind int, prefix string) ([]repository.TagCount, error) {
 	var counts []repository.TagCount
 	err := withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
 		rows, err := q.CountPostsPerTag(ctx, db.CountPostsPerTagParams{
 			Kind: int64(kind),
-			Tag:  prefix + "%",
+			Tag:  "%" + prefix + "%",
 		})
 		if err != nil {
 			return err

@@ -203,6 +203,14 @@ func (m *Moderation) tallyMediaLabelsWith(excl flaggerExclusions, engine *wot.Wo
 			row.evidence = row.evidence.Add(contribution.ev)
 			if contribution.ev.R > 0 && (label.LabelerPubkey == m.self || flaggerCarriesBelief(engine, label.LabelerPubkey, label.Value, postTags)) {
 				row.scoredBeliever = true
+				// The gate's own-voice leg (ticket 03), the same rule
+				// the post tally's carrier loop applies: the viewer's
+				// own media label is their own reading and acts for
+				// them. Media keeps no co-flag pair statistics, so a
+				// stranger camp's mass tops out at prompt here.
+				if label.LabelerPubkey == m.self {
+					row.viewerBeliever = true
+				}
 			}
 		} else {
 			// BoD parks outside the scored evidence; the finalize pass in

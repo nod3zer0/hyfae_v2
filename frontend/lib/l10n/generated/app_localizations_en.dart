@@ -12,6 +12,106 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsTitle => 'Settings';
 
   @override
+  String get mediaTransportTitle => 'Media transport';
+
+  @override
+  String get mediaTransportBlossomTitle => 'Blossom mirror';
+
+  @override
+  String get mediaTransportBlossomHint =>
+      'Attachments upload to this mirror (NIP-98 signed). Empty uses the built-in default server.';
+
+  @override
+  String get mediaTransportTurnTitle => 'TURN relays';
+
+  @override
+  String get mediaTransportTurnHint =>
+      'One relay per line; used when a direct connection fails. Empty uses the built-in default list.';
+
+  @override
+  String get mediaTransportSave => 'Save';
+
+  @override
+  String get mediaTransportSaving => 'Saving…';
+
+  @override
+  String get mediaTransportSaved => 'Saved at';
+
+  @override
+  String get mediaTransportTurnNextBoot => 'applies after restart';
+
+  @override
+  String get settingsMediaTransportTitle => 'Media transport';
+
+  @override
+  String get settingsMediaTransportSubtitle =>
+      'Blossom mirror and TURN relays for attachments';
+
+  @override
+  String get keysSecurityRevealTitle => 'Recovery phrase';
+
+  @override
+  String get keysSecurityRevealAction => 'Reveal recovery phrase';
+
+  @override
+  String get keysSecurityRevealWarn =>
+      'Anyone with these 24 words controls the account. Reveal only where nobody is watching.';
+
+  @override
+  String get keysSecurityRevealConsentTitle => 'Reveal recovery phrase';
+
+  @override
+  String get keysSecurityRevealConsentBody =>
+      'Somebody seeing these words can post as you, take the account, and there is no revocation. The phrase is the account.';
+
+  @override
+  String get keysSecurityRevealConsentConfirm => 'I am alone, reveal';
+
+  @override
+  String get keysSecurityExportTitle => 'Encrypted backup';
+
+  @override
+  String get keysSecurityExportAction => 'Export encrypted backup (NIP-49)';
+
+  @override
+  String get keysSecurityExportWarn =>
+      'Exports the encrypted key; restore by words instead where possible';
+
+  @override
+  String get keysSecurityBackupPasswordHint =>
+      'A new password for this backup file only — never your account passphrase';
+
+  @override
+  String get keysSecurityBackupPassword => 'Backup password';
+
+  @override
+  String get keysSecurityExportDone => 'Copied to clipboard and written to';
+
+  @override
+  String get keysSecurityPasswordTitle => 'Change passphrase';
+
+  @override
+  String get keysSecurityOldPassword => 'Current passphrase';
+
+  @override
+  String get keysSecurityNewPassword => 'New passphrase';
+
+  @override
+  String get keysSecurityNewPassword2 => 'New passphrase, again';
+
+  @override
+  String get keysSecurityChangeAction => 'Change passphrase';
+
+  @override
+  String get keysSecurityChanging => 'Changing…';
+
+  @override
+  String get keysSecurityPasswordsDiffer => 'The new passphrases differ';
+
+  @override
+  String get keysSecurityPasswordChanged => 'Passphrase changed';
+
+  @override
   String get settingsSectionAppearance => 'Appearance';
 
   @override
@@ -1552,6 +1652,28 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsTrustThresholdsTitle => 'Trust Thresholds';
 
   @override
+  String get trustRemoveSetting => 'Remove this trust setting';
+
+  @override
+  String get trustedContactsPerTagToggle => 'Per-tag trust';
+
+  @override
+  String get trustSearchNoMatch => 'Nothing matches that search.';
+
+  @override
+  String get trustSearchHint => 'Search by name, npub or tag';
+
+  @override
+  String get trustAxisOverall => 'Overall';
+
+  @override
+  String get trustedContactsEmpty => 'Nobody vouched for yet.';
+
+  @override
+  String get trustThresholdsEmpty =>
+      'No trust settings yet. Trust is set from a post card\'s tag chips or the trust radar.';
+
+  @override
   String get settingsTrustThresholdsSubtitle =>
       'Filter content by minimum network accuracy';
 
@@ -1834,6 +1956,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get networkMapViewExpertise => 'Expertise';
 
   @override
+  String get networkMapViewRelays => 'Relays';
+
+  @override
   String get expertiseMatrixPersonColumn => 'person';
 
   @override
@@ -1988,6 +2113,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get profileClearFilter => 'clear';
+
+  @override
+  String get profilePostsSearchHint => 'Search these posts';
 
   @override
   String profileNoPostsInTag(String tag) {
@@ -2697,6 +2825,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get subscriptionsNewAggregate => 'New aggregate';
+
+  @override
+  String get subscriptionsBrowseTags => 'Browse tags';
 
   @override
   String get subscriptionsEditAggregate => 'Edit aggregate';
@@ -6196,4 +6327,29 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get networkMapHintDismiss => 'Got it';
+
+  @override
+  String trustedContactsScore(double score) {
+    return 'trust $score';
+  }
+
+  @override
+  String storagePostedCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count posts',
+      one: '1 post',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get storageOpenProfile => 'Open profile';
+
+  @override
+  String get profileNpubQrTitle => 'Public key QR';
+
+  @override
+  String get commonCopy => 'Copy';
 }

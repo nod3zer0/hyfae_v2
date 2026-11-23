@@ -491,6 +491,17 @@ type Have struct {
 	From    string   `json:"from"`    // responder pubkey (from the note author on parse)
 	Request string   `json:"request"` // the discovery request handle these ids answer
 	IDs     []string `json:"ids"`     // event ids the responder holds for the request
+	// Authors names the kind-0 authors behind a name-search answer's
+	// ids (user-search fix 2026-11-22): the fetch handshake delivers
+	// the originals as a verbatim relay publish, which a requester's
+	// watermarked pump drops when the profile predates the session —
+	// with the authors the requester runs a recent-mode metadata
+	// query instead, the no-since shape profile.fetch established.
+	// Query carries the name-search ask the have answers (name-search
+	// answers only), so the requester's completion hook needs no
+	// want-side tracking: the Have is self-describing.
+	Authors []string `json:"authors,omitempty"`
+	Query   string   `json:"query,omitempty"`
 }
 
 // ToNote encodes the Have as a publishable note authored by the responder.

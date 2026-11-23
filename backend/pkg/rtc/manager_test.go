@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"runtime"
@@ -14,6 +15,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 )
 
 // The tests here pair two Managers inside one process over an in-memory
@@ -254,7 +257,7 @@ func TestIngestRoutesOnWinnerOnly(t *testing.T) {
 	m.mu.Unlock()
 
 	m.Ingest(Signal{Op: OpAnswer, From: malloryPub, Handle: "h1"})
-	m.Ingest(Signal{Op: OpIce, From: malloryPub, Handle: "h1", Ice: &IceCandidate{Candidate: "candidate:x"}})
+	m.Ingest(Signal{Op: OpIce, From: malloryPub, Handle: "h1", Ices: []IceCandidate{{Candidate: "candidate:x"}}})
 	m.Ingest(Signal{Op: OpEnd, From: malloryPub, Handle: "h1", Reason: EndFailed})
 	if n := len(fs.answer) + len(fs.cands) + len(fs.frames); n != 0 {
 		t.Fatalf("non-winner steered a chosen session (%d signals queued)", n)
@@ -331,6 +334,46 @@ func TestClaimGateCountsClaims(t *testing.T) {
 	}
 	if haves != claims {
 		t.Fatalf("%d claims emitted %d haves — the gate and the wire disagree", claims, haves)
+	}
+}
+
+// TestIntakeBudgetSparesMeaningfulEnd: the per-sender intake budget
+// bounds flood damage, and an end that maps to serve state we hold
+// REDUCES damage — dropping it leaks the claim until ServeTTL and
+// deadlocks the fetcher whose retry storm tripped the budget in the
+// first place (live 2026-11-22: dropped ends held "peer serve load
+// full" shut while the storm kept cycling). So: over-budget sender, a
+// who-has drops at the door, an end for a held claim still retires it,
+// and an end that maps to nothing still drops.
+func TestIntakeBudgetSparesMeaningfulEnd(t *testing.T) {
+	out := make(chan Signal, 8)
+	m := New(Config{ServeTTL: 5 * time.Second}, func() string { return serverPub }, nil, out)
+	m.mu.Lock()
+	m.claims["h1"] = &serveClaim{handle: "h1", fetcher: fetcherPub, sha256: "aa", at: time.Now()}
+	m.mu.Unlock()
+
+	// Burn the fetcher's whole signal budget on noise ends — ends for
+	// handles we hold nothing for. Each consumes one budget slot.
+	for i := range network.BudgetSignalPerSenderMinute {
+		m.Ingest(Signal{Op: OpEnd, From: fetcherPub, Handle: fmt.Sprintf("noise%d", i)})
+	}
+
+	// Budget spent: a who-has drops at the door.
+	m.Ingest(Signal{Op: OpWhoHas, From: fetcherPub, Handle: "h2", SHA256: "bb"})
+	m.mu.Lock()
+	_, h2Claim := m.claims["h2"]
+	m.mu.Unlock()
+	if h2Claim {
+		t.Fatal("over-budget who-has formed a claim — the budget does not bind")
+	}
+
+	// But the meaningful end still retires its claim.
+	m.Ingest(Signal{Op: OpEnd, From: fetcherPub, Handle: "h1"})
+	m.mu.Lock()
+	_, h1Claim := m.claims["h1"]
+	m.mu.Unlock()
+	if h1Claim {
+		t.Fatal("over-budget end left its claim squatting the serve slot")
 	}
 }
 
@@ -465,7 +508,7 @@ func TestDrainServerCandidatesRunsForSessionLife(t *testing.T) {
 	go m.drainServerCandidates(ss, ctx)
 
 	ice := func() {
-		ss.cands <- Signal{Op: OpIce, Handle: "h1", Ice: &IceCandidate{Candidate: "candidate:1 1 udp 1 1.2.3.4 5 typ srflx"}}
+		ss.cands <- Signal{Op: OpIce, Handle: "h1", Ices: []IceCandidate{{Candidate: "candidate:1 1 udp 1 1.2.3.4 5 typ srflx"}}}
 	}
 	ice()
 	time.Sleep(50 * time.Millisecond) // the "later trickle" a one-shot would strand

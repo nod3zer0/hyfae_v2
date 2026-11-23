@@ -120,8 +120,8 @@ func TestWebRTCSourcePassesThrough(t *testing.T) {
 	// The source applies its own FETCH_CAP on top of whatever the
 	// caller's ctx carries — a closure that ignores deadlines still
 	// cannot stall the walk past the ladder's patience.
-	if gotDeadline <= 0 || gotDeadline > 25*time.Second+time.Second {
-		t.Fatalf("fetch ctx deadline %v, want ≤ the 25s FETCH_CAP", gotDeadline)
+	if gotDeadline <= 0 || gotDeadline > 45*time.Second+time.Second {
+		t.Fatalf("fetch ctx deadline %v, want ≤ the 45s FETCH_CAP", gotDeadline)
 	}
 
 	// A closed parent reaches the closure as an already-dead ctx, and a

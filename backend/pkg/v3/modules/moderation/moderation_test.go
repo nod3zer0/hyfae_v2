@@ -312,9 +312,10 @@ func findPrompted(resp moderation.PostLabelsResponse, value string) *moderation.
 // invisible (pseudo-evidence 0.15, P = 1.15/2.15 ≈ 0.535 < labelPromptP);
 // three friend-of-friend flags reach the prompt tier (0.45, P = 1.45/2.45
 // ≈ 0.592 — the middle tier with the flag count); a trusted flagger's
-// lone flag applies when their trust carries the fused P to the apply
-// cut (trust-lean 0.9 at the override strength, exactly P = 0.6); and
-// the viewer's own flag applies at full belief.
+// lone flag carries the fused P past the apply cut (trust-lean 0.9 at the
+// override strength, P = 0.6026) — the cross-camp gate (ticket 03)
+// holds that single camp's word at the prompt tier, and the viewer's
+// own flag applies at full belief.
 func TestModeration_WeightedTallyTiers(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	alice := newUser(t, net, true, true)
@@ -379,18 +380,38 @@ func TestModeration_WeightedTallyTiers(t *testing.T) {
 		t.Fatalf("prompt flag count = %d, want 3", prompted.FlagCount)
 	}
 
-	// A trusted flagger's lone flag applies — no carrier shortcut: the
-	// discounted flag fuses to P = 0.6, the apply cut, all on its own.
+	// A trusted flagger's lone flag carries the fused P past the apply
+	// cut — no carrier shortcut: the discounted flag fuses to P = 0.6026,
+	// past the 0.6 apply cut, all on its own. The cross-camp gate
+	// (ticket 03) holds it at the prompt tier: one camp's word tops out
+	// at prompt, however confident.
 	gail.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "ugc", Value: "trusted-value"}, nil)
 	alice.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: created.Note.ID}, &summary)
-	if findApplied(summary, "trusted-value") == nil {
-		t.Fatalf("a trusted flagger's flag never applied: %+v", summary)
+	promptedGail := findPrompted(summary, "trusted-value")
+	if promptedGail == nil {
+		t.Fatalf("a trusted flagger's flag never reached the prompt tier: %+v", summary)
+	}
+	if want := 0.6025641025641025; math.Abs(promptedGail.Tally-want) > 1e-9 {
+		t.Fatalf("trusted flagger's prompt tally = %v, want the lone-flag %.16f at the apply cut", promptedGail.Tally, want)
+	}
+	if findApplied(summary, "trusted-value") != nil {
+		t.Fatalf("a single camp's word acted without cross-camp or the viewer's voice: %+v", summary.Applied)
+	}
+
+	// The viewer's own flag applies at full belief — the gate's
+	// own-voice leg: alice's eyes are alice's gate.
+	alice.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "ugc", Value: "own-value"}, nil)
+	alice.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: created.Note.ID}, &summary)
+	if findApplied(summary, "own-value") == nil {
+		t.Fatalf("the viewer's own flag never applied: %+v", summary)
 	}
 }
 
 // TestModeration_VoteAgreeAppliesAndAccrues proves the agree vote: the
-// label applies for the voter (their own label row, a full assertion),
-// the vote is a published kind:8825 event, and the flagger's
+// label applies for the voter (the vote join reads her own verdict as
+// a full row-side unit and the gate's own-voice leg — ticket 03 —
+// opens the apply tier for it), the vote is a published kind:8825
+// event, and the flagger's
 // flagging-trust accrues real evidence — one unit per agree, the
 // ticket-05 Dirichlet curve instead of the old 0.2 lean steps: one
 // endorsement lifts bob's next flag only to the prompt tier (P = 5/9),
@@ -428,8 +449,8 @@ func TestModeration_VoteAgreeAppliesAndAccrues(t *testing.T) {
 		t.Fatalf("p tag = %v, want the flagger", evt.Tags.Find("p"))
 	}
 
-	// The label now applies for alice: her own agreed label row counts
-	// as a full assertion.
+	// The label now applies for alice: her own agree verdict is her own
+	// voice on the row — the gate's own-voice leg (ticket 03).
 	var summary moderation.PostLabelsResponse
 	alice.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: created.Note.ID}, &summary)
 	if findApplied(summary, "spam") == nil {
@@ -472,12 +493,15 @@ func TestModeration_VoteAgreeAppliesAndAccrues(t *testing.T) {
 	}
 	{
 		s := flags("fourth follow-up")
-		applied := findApplied(s, "spam")
-		if applied == nil {
-			t.Fatalf("three endorsements never applied bob's next flag: %+v", s)
+		prompted := findPrompted(s, "spam")
+		if prompted == nil {
+			t.Fatalf("three endorsements never lifted bob's next flag into the prompt tier: %+v", s)
 		}
-		if math.Abs(applied.Tally-0.6) > 1e-9 {
-			t.Fatalf("three endorsements' tally = %v, want the fused 1.5/2.5 = 0.6 at the apply cut", applied.Tally)
+		if math.Abs(prompted.Tally-0.6) > 1e-9 {
+			t.Fatalf("three endorsements' tally = %v, want the fused 1.5/2.5 = 0.6 at the apply cut", prompted.Tally)
+		}
+		if findApplied(s, "spam") != nil {
+			t.Fatalf("bob's accrued standing acted alone — the cross-camp gate (ticket 03) holds one camp's word at prompt: %+v", s.Applied)
 		}
 	}
 
@@ -492,12 +516,28 @@ func TestModeration_VoteAgreeAppliesAndAccrues(t *testing.T) {
 		bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: p.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
 		alice.handle(t, "moderation", "vote", moderation.VoteRequest{PostID: p.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "spam", Agree: true}, nil)
 		s := flags("sixth follow-up")
-		applied := findApplied(s, "spam")
-		if applied == nil {
-			t.Fatalf("four endorsements never applied bob's fresh flag: %+v", s)
+		prompted := findPrompted(s, "spam")
+		if prompted == nil {
+			t.Fatalf("four endorsements never lifted bob's fresh flag: %+v", s)
 		}
-		if want := 11.0 / 18.0; math.Abs(applied.Tally-want) > 1e-9 {
-			t.Fatalf("four endorsements' tally = %v, want the fused 11/18 (%v) — the margin halved", applied.Tally, want)
+		if want := 11.0 / 18.0; math.Abs(prompted.Tally-want) > 1e-9 {
+			t.Fatalf("four endorsements' tally = %v, want the fused 11/18 (%v) — the margin halved", prompted.Tally, want)
+		}
+	}
+
+	// The accrual's purpose under the cross-camp gate (ticket 03): the
+	// standing alone still only prompts — the moment the viewer ALSO
+	// voices on the row (her own agree verdict), the row acts. Standing
+	// sets the evidence; the viewer's voice opens the gate.
+	{
+		var p post.CreateResponse
+		alice.handle(t, "post", "create", post.CreateRequest{Content: "seventh follow-up", Tags: []string{"golang"}}, &p)
+		bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: p.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+		alice.handle(t, "moderation", "vote", moderation.VoteRequest{PostID: p.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "spam", Agree: true}, nil)
+		var s moderation.PostLabelsResponse
+		alice.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: p.Note.ID}, &s)
+		if findApplied(s, "spam") == nil {
+			t.Fatalf("the viewer's own agree never opened the gate on the accrued flagger's row: %+v", s)
 		}
 	}
 }
@@ -735,6 +775,11 @@ func TestModeration_OffTopicDetachesTag(t *testing.T) {
 	// Carol (trusted by alice) flags the post off-topic for golang.
 	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: carol.pubkey(), Score: 0.9}, nil)
 	carol.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "annotation", Value: "off-topic/golang"}, nil)
+	// The cross-camp gate (ticket 03): one camp's word tops out at
+	// prompt, so alice — the viewer, and not the post's author — adds
+	// her own off-topic reading. Her own voice is her own gate; the
+	// trusted flag rides the same applied row.
+	alice.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "annotation", Value: "off-topic/golang"}, nil)
 
 	// The golang feed drops the post; the rust feed and the All feed
 	// keep it.
@@ -771,6 +816,12 @@ func TestModeration_EffectsKillSwitch(t *testing.T) {
 	alice.handle(t, "post", "create", post.CreateRequest{Content: "a post", Tags: []string{"golang"}}, &created)
 	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: carol.pubkey(), Score: 0.9}, nil)
 	carol.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "annotation", Value: "off-topic/golang"}, nil)
+	// The cross-camp gate (ticket 03): alice is the post's author, so
+	// her own voice here is her agree verdict on carol's flag — the
+	// gate's own-voice leg puts the row in the applied tier for her.
+	alice.handle(t, "moderation", "vote", moderation.VoteRequest{
+		PostID: created.Note.ID, Labeler: carol.pubkey(), Namespace: "annotation", Value: "off-topic/golang", Agree: true,
+	}, nil)
 
 	// Effects on by default: the post left the golang feed.
 	var feed post.FeedResponse
@@ -878,6 +929,12 @@ func TestModeration_OffTopicSetDetachRespectsMatchMode(t *testing.T) {
 	// Carol (trusted by alice) flags the post off-topic for golang.
 	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: carol.pubkey(), Score: 0.9}, nil)
 	carol.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "annotation", Value: "off-topic/golang"}, nil)
+	// The cross-camp gate (ticket 03): alice is the post's author, so
+	// her agree verdict on carol's flag is the own-voice leg that puts
+	// the row in the applied tier for her.
+	alice.handle(t, "moderation", "vote", moderation.VoteRequest{
+		PostID: created.Note.ID, Labeler: carol.pubkey(), Namespace: "annotation", Value: "off-topic/golang", Agree: true,
+	}, nil)
 
 	// Any-of {golang, rust}: the note still matches on rust, so it
 	// stays — the golang detach must not spill into rust's slice.
@@ -968,6 +1025,13 @@ func TestModeration_HonoredFlagHidesFromFeed(t *testing.T) {
 	alice.handle(t, "post", "create", post.CreateRequest{Content: "buy my coin", Tags: []string{"golang"}}, &created)
 	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: bob.pubkey(), Score: 0.9}, nil)
 	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+	// The cross-camp gate (ticket 03): alice is the post's author and
+	// cannot self-label spam, so her agree verdict on bob's flag is the
+	// own-voice leg that puts the row in the applied tier for her. Bob
+	// reads his own label as his own voice; carol never hears of either.
+	alice.handle(t, "moderation", "vote", moderation.VoteRequest{
+		PostID: created.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "spam", Agree: true,
+	}, nil)
 
 	var aliceFeed, carolFeed post.FeedResponse
 	alice.handle(t, "post", "feed", post.FeedRequest{}, &aliceFeed)
@@ -1022,6 +1086,15 @@ func TestModeration_CwFlagBlursNotHides(t *testing.T) {
 	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: bob.pubkey(), Score: 0.9}, nil)
 	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: spider.Note.ID, Namespace: "ugc", Value: "cw-spiders"}, nil)
 	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: coin.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+	// The cross-camp gate (ticket 03): alice is the post's author, so
+	// her agree verdicts on bob's flags are the own-voice legs that put
+	// both rows in the applied tier for her.
+	alice.handle(t, "moderation", "vote", moderation.VoteRequest{
+		PostID: spider.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "cw-spiders", Agree: true,
+	}, nil)
+	alice.handle(t, "moderation", "vote", moderation.VoteRequest{
+		PostID: coin.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "spam", Agree: true,
+	}, nil)
 
 	var feed post.FeedResponse
 	alice.handle(t, "post", "feed", post.FeedRequest{}, &feed)
@@ -1082,6 +1155,12 @@ func TestModeration_EffectsKillSwitchStopsHiding(t *testing.T) {
 	alice.handle(t, "post", "create", post.CreateRequest{Content: "buy my coin", Tags: []string{"golang"}}, &created)
 	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: bob.pubkey(), Score: 0.9}, nil)
 	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+	// The cross-camp gate (ticket 03): alice is the post's author, so
+	// her agree verdict on bob's flag is the own-voice leg that puts the
+	// row in the applied tier for her.
+	alice.handle(t, "moderation", "vote", moderation.VoteRequest{
+		PostID: created.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "spam", Agree: true,
+	}, nil)
 
 	var before post.FeedResponse
 	alice.handle(t, "post", "feed", post.FeedRequest{}, &before)
@@ -1503,8 +1582,10 @@ func TestModeration_VoterAlignmentScoredAgainstSelfVote(t *testing.T) {
 // (post, value) row is a two-sided opinion now. A disagree from a
 // trusted viewer adds real W mass to the row, so a verdict can be
 // argued back below the cuts instead of surviving until the flaggers'
-// standing collapses. One trusted agree applies an unscored flagger's
-// row through the vote's mass alone; one trusted disagree sinks it back
+// standing collapses. One trusted agree carries an unscored flagger's
+// row through the vote's mass alone to the top of the prompt band —
+// the cross-camp gate (ticket 03) holds the one-camp verdict there —
+// and one trusted disagree sinks it back
 // under the prompt floor. (The disagreeing voter faces a one-vote
 // reference — below the implicit-alignment mass floor — so her own
 // standing is untouched and her vote weighs her full trust.) The
@@ -1532,15 +1613,18 @@ func TestModeration_DisagreeVotesUnapplyAppliedRow(t *testing.T) {
 
 	var summary moderation.PostLabelsResponse
 	alice.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: created.Note.ID}, &summary)
-	applied := findApplied(summary, "spam")
-	if applied == nil {
-		t.Fatalf("the trusted agree never applied the unscored flagger's row: %+v", summary)
+	promptedAgree := findPrompted(summary, "spam")
+	if promptedAgree == nil {
+		t.Fatalf("the trusted agree never carried the unscored flagger's row into the prompt band: %+v", summary)
 	}
-	if want := 0.6244721049122027; math.Abs(applied.Tally-want) > 1e-9 {
-		t.Fatalf("applied tally = %v, want the flagger's re-priced flag plus the agree's full-discount unit", applied.Tally)
+	if want := 0.6244721049122027; math.Abs(promptedAgree.Tally-want) > 1e-9 {
+		t.Fatalf("prompt tally = %v, want the flagger's re-priced flag plus the agree's full-discount unit", promptedAgree.Tally)
 	}
-	if applied.DisagreeCount != 0 {
-		t.Fatalf("dispute count before any disagree = %d, want 0", applied.DisagreeCount)
+	if findApplied(summary, "spam") != nil {
+		t.Fatalf("the one-camp verdict acted — the cross-camp gate (ticket 03) must hold it at prompt: %+v", summary.Applied)
+	}
+	if promptedAgree.DisagreeCount != 0 {
+		t.Fatalf("dispute count before any disagree = %d, want 0", promptedAgree.DisagreeCount)
 	}
 
 	erin.handle(t, "moderation", "vote", moderation.VoteRequest{PostID: created.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "spam", Agree: false}, nil)
@@ -1551,9 +1635,10 @@ func TestModeration_DisagreeVotesUnapplyAppliedRow(t *testing.T) {
 	}
 
 	// The dispute count, visible: a strongly-trusted flag plus a
-	// strongly-trusted agree keeps the row applied; two medium-trust
-	// dissents land enough W mass to drop it into the prompt band with
-	// the disagreement on display.
+	// strongly-trusted agree keeps the row at the top of the prompt
+	// band (the gate's ceiling for one camp's word); two medium-trust
+	// dissents land enough W mass to drop it into the lower prompt band
+	// with the disagreement on display.
 	var second post.CreateResponse
 	alice.handle(t, "post", "create", post.CreateRequest{Content: "another", Tags: []string{"golang"}}, &second)
 	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: bob.pubkey(), Score: 0.9}, nil)
@@ -1603,13 +1688,21 @@ func TestModeration_VoteEqualsFlagInRowMass(t *testing.T) {
 	var flagSummary, voteSummary moderation.PostLabelsResponse
 	alice.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: flagged.Note.ID}, &flagSummary)
 	alice.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: voted.Note.ID}, &voteSummary)
-	flagRow := findApplied(flagSummary, "spam")
+	// Both paths land in the prompt band — bob and carol are one camp's
+	// word to alice (no dissent history between them, no own voice),
+	// so the cross-camp gate (ticket 03) holds the tier at prompt on
+	// both posts. The vote ≡ flag equality the test pins is a property
+	// of the row's evidence, not of the tier.
+	flagRow := findPrompted(flagSummary, "spam")
 	if flagRow == nil {
-		t.Fatalf("two trusted flags never applied: %+v", flagSummary)
+		t.Fatalf("two trusted flags never surfaced: %+v", flagSummary)
 	}
-	voteRow := findApplied(voteSummary, "spam")
+	voteRow := findPrompted(voteSummary, "spam")
 	if voteRow == nil {
-		t.Fatalf("flag plus agreeing vote never applied: %+v", voteSummary)
+		t.Fatalf("flag plus agreeing vote never surfaced: %+v", voteSummary)
+	}
+	if findApplied(flagSummary, "spam") != nil || findApplied(voteSummary, "spam") != nil {
+		t.Fatalf("a one-camp row acted — the cross-camp gate (ticket 03) must hold it at prompt: %+v / %+v", flagSummary.Applied, voteSummary.Applied)
 	}
 	if math.Abs(flagRow.Tally-voteRow.Tally) > 1e-9 {
 		t.Fatalf("flag-path tally %v vs vote-path tally %v — carol's vote must weigh exactly what her flag weighs", flagRow.Tally, voteRow.Tally)
@@ -1646,15 +1739,22 @@ func TestModeration_ExcludedVotersVerdictWeighsNothing(t *testing.T) {
 
 	var summary moderation.PostLabelsResponse
 	alice.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: created.Note.ID}, &summary)
-	applied := findApplied(summary, "spam")
-	if applied == nil {
-		t.Fatalf("the row without any excluded influence never applied: %+v", summary)
+	// The row lands in the prompt band: bob is one camp's word and the
+	// cross-camp gate (ticket 03) holds the tier there. The exclusion
+	// assertions are about the excluded voter's voice weighing nothing,
+	// which the prompt-band tally still pins exactly.
+	prompted := findPrompted(summary, "spam")
+	if prompted == nil {
+		t.Fatalf("the row without any excluded influence never surfaced: %+v", summary)
 	}
-	if want := 0.6025641025641025; math.Abs(applied.Tally-want) > 1e-9 {
-		t.Fatalf("applied tally with the excluded voter's disagree = %v, want the flagger's lone %.4f", applied.Tally, want)
+	if want := 0.6025641025641025; math.Abs(prompted.Tally-want) > 1e-9 {
+		t.Fatalf("prompt tally with the excluded voter's disagree = %v, want the flagger's lone %.4f", prompted.Tally, want)
 	}
-	if applied.DisagreeCount != 0 {
-		t.Fatalf("the excluded voter's dissent shows in the dispute count: %d", applied.DisagreeCount)
+	if findApplied(summary, "spam") != nil {
+		t.Fatalf("the one-camp verdict acted — the cross-camp gate (ticket 03) must hold it at prompt: %+v", summary.Applied)
+	}
+	if prompted.DisagreeCount != 0 {
+		t.Fatalf("the excluded voter's dissent shows in the dispute count: %d", prompted.DisagreeCount)
 	}
 	v := selfVector(t, alice)
 	if _, ok := v["flag"][bob.pubkey()]; ok {
@@ -1754,8 +1854,15 @@ func TestModeration_ThinAxisEvidenceStopsDraggingTheWeight(t *testing.T) {
 
 	var quietSummary moderation.PostLabelsResponse
 	alice.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: quiet.Note.ID}, &quietSummary)
-	if findApplied(quietSummary, "hype") == nil {
-		t.Fatalf("the vote-less row never applied: %+v", quietSummary)
+	// The vote-less row surfaces in the prompt band: bob's lone flag is
+	// one camp's word, so the cross-camp gate (ticket 03) holds the
+	// tier there. The weight pin is about the axis mixture, not the
+	// tier.
+	if findPrompted(quietSummary, "hype") == nil {
+		t.Fatalf("the vote-less row never surfaced: %+v", quietSummary)
+	}
+	if findApplied(quietSummary, "hype") != nil {
+		t.Fatalf("the one-camp verdict acted — the cross-camp gate (ticket 03) must hold it at prompt: %+v", quietSummary.Applied)
 	}
 	if want := 0.6153846153846154; math.Abs(weightFor(quietSummary, "hype")-want) > 1e-9 {
 		t.Fatalf("clean general weight = %v, want the overall figure %.4f whole", weightFor(quietSummary, "hype"), want)
@@ -1800,12 +1907,18 @@ func TestModeration_DomainLegsReadAllTagsAndOffTopic(t *testing.T) {
 	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: multi.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
 	var summary moderation.PostLabelsResponse
 	alice.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: multi.Note.ID}, &summary)
-	applied := findApplied(summary, "spam")
-	if applied == nil {
+	// The row surfaces in the prompt band — bob's lone flag is one
+	// camp's word and the cross-camp gate (ticket 03) holds the tier
+	// there; the pin is about the rust standing pricing the flag.
+	prompted := findPrompted(summary, "spam")
+	if prompted == nil {
 		t.Fatalf("the second tag's earned standing never priced the flag: %+v", summary)
 	}
-	if want := 0.6025641025641025; math.Abs(applied.Tally-want) > 1e-9 {
-		t.Fatalf("tally = %v, want the rust standing's lone-flag %.4f", applied.Tally, want)
+	if want := 0.6025641025641025; math.Abs(prompted.Tally-want) > 1e-9 {
+		t.Fatalf("tally = %v, want the rust standing's lone-flag %.4f", prompted.Tally, want)
+	}
+	if findApplied(summary, "spam") != nil {
+		t.Fatalf("the one-camp verdict acted — the cross-camp gate (ticket 03) must hold it at prompt: %+v", summary.Applied)
 	}
 	// The weight itself is the rust axis's own figure: the general leg
 	// is absent and golang carries no opinion of bob.
@@ -1826,8 +1939,11 @@ func TestModeration_DomainLegsReadAllTagsAndOffTopic(t *testing.T) {
 	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: misfiled.Note.ID, Namespace: "annotation", Value: "off-topic/rust"}, nil)
 	summary = moderation.PostLabelsResponse{}
 	alice.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: misfiled.Note.ID}, &summary)
-	if findApplied(summary, "off-topic/rust") == nil {
+	if findPrompted(summary, "off-topic/rust") == nil {
 		t.Fatalf("the off-topic value's own tag never priced the flag: %+v", summary)
+	}
+	if findApplied(summary, "off-topic/rust") != nil {
+		t.Fatalf("the one-camp verdict acted — the cross-camp gate (ticket 03) must hold it at prompt: %+v", summary.Applied)
 	}
 }
 
@@ -1871,19 +1987,26 @@ func TestModeration_BoDAlonePromptsButNeverApplies(t *testing.T) {
 
 	// One ring member becomes a scored believer: the half-cap clamps
 	// the other six's BoD to the believer's mass, so the row reads
-	// {r: 2×0.5161} and applies at .67 — not the uncapped {r: 2.6161}
-	// (P = .8184) the raw ring would have ridden.
+	// {r: 2×0.5161} at .67 — not the uncapped {r: 2.6161}
+	// (P = .8184) the raw ring would have ridden. The believer gate
+	// (ticket 11) admits the row to the apply cut's evidence; the
+	// cross-camp gate (ticket 03) holds the tier at prompt — one rated
+	// member is still one camp's word, and the cap arithmetic the test
+	// pins lives in the row's evidence, not its tier.
 	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: ring[0].pubkey(), Score: 0.9}, nil)
 	summary = moderation.PostLabelsResponse{}
 	alice.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: created.Note.ID}, &summary)
-	applied := findApplied(summary, "spam")
-	if applied == nil {
-		t.Fatalf("the scored believer's row never applied: %+v", summary)
+	cappedPrompt := findPrompted(summary, "spam")
+	if cappedPrompt == nil {
+		t.Fatalf("the scored believer's row lost its prompt surface: %+v", summary)
+	}
+	if findApplied(summary, "spam") != nil {
+		t.Fatalf("a single believer's camp acted — the cross-camp gate (ticket 03) must hold it at prompt: %+v", summary.Applied)
 	}
 	// {r: 2×0.5161}: the believer's unit plus the ring's BoD clamped to
 	// the same mass — P = (r+1)/(r+2) = 2.0322/3.0322.
-	if want := 2.032258064516129 / 3.032258064516129; math.Abs(applied.Tally-want) > 1e-9 {
-		t.Fatalf("capped tally = %v, want believer mass + equally clamped BoD at %.4f", applied.Tally, want)
+	if want := 2.032258064516129 / 3.032258064516129; math.Abs(cappedPrompt.Tally-want) > 1e-9 {
+		t.Fatalf("capped tally = %v, want believer mass + equally clamped BoD at %.4f", cappedPrompt.Tally, want)
 	}
 }
 
@@ -2008,8 +2131,11 @@ func TestModeration_UnflagRetractsOwnLabel(t *testing.T) {
 // 15's independence discount: a pair that always flags together counts
 // as less than the sum of its voices (five shared same-value flags put
 // the pair's weight at 2/7), while a thin history (under the floor)
-// counts in full and a LONE trusted flagger applies exactly as fast as
-// before — the owner's fast-response ruling, pinned as a regression.
+// counts in full and a LONE trusted flagger's evidence reaches the
+// apply cut exactly as fast as before — the owner's fast-response
+// ruling, pinned as a regression. The cross-camp gate (ticket 03)
+// holds every one-camp row here at the prompt tier; the pins are
+// about the evidence arithmetic, which the tier change does not touch.
 func TestModeration_CoFlagRingDiscountsButLoneFlaggerDoesNot(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	alice := newUser(t, net, true, true)
@@ -2058,9 +2184,12 @@ func TestModeration_CoFlagRingDiscountsButLoneFlaggerDoesNot(t *testing.T) {
 		t.Helper()
 		var summary moderation.PostLabelsResponse
 		alice.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: postID}, &summary)
-		row := findApplied(summary, "spam")
+		row := findPrompted(summary, "spam")
 		if row == nil {
-			t.Fatalf("trusted flags never applied on %s: %+v", postID, summary)
+			t.Fatalf("trusted flags never surfaced on %s: %+v", postID, summary)
+		}
+		if findApplied(summary, "spam") != nil {
+			t.Fatalf("the one-camp verdict on %s acted — the cross-camp gate (ticket 03) holds agreeing voices at prompt: %+v", postID, summary.Applied)
 		}
 		return row
 	}
@@ -2083,8 +2212,10 @@ func TestModeration_CoFlagRingDiscountsButLoneFlaggerDoesNot(t *testing.T) {
 		t.Fatalf("the echoed ring read as independent: %v >= %v", ringedRow.Tally, independentRow.Tally)
 	}
 
-	// The lone trusted flagger applies unchanged — the fast-response
-	// ruling the owner pinned.
+	// The lone trusted flagger's tally is unchanged — the fast-response
+	// ruling the owner pinned. The tier reads the prompt band now: the
+	// cross-camp gate (ticket 03) holds a lone camp's word at prompt,
+	// but the fused evidence the ruling prices is untouched.
 	if want := 0.6025641025641025; math.Abs(loneRow.Tally-want) > 1e-9 {
 		t.Fatalf("lone flagger tally = %v, want the unchanged %.4f", loneRow.Tally, want)
 	}

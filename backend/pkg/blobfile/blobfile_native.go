@@ -6,6 +6,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"sync/atomic"
 )
 
 // File is an open blob on the native tier: os.File verbatim. Every
@@ -16,9 +17,32 @@ import (
 // has always been tested against.
 type File struct{ *os.File }
 
+// tempBase is the directory "" (os.TempDir semantics) resolves to when
+// set. SetTempBase wires it to the engine's own data dir: on Android
+// Go's os.TempDir() falls back to /data/local/tmp, which the app's UID
+// cannot write — every media temp died there with "permission denied"
+// (live 2026-11-23) and android media never worked in the app at all.
+// The env-var route (Setenv TMPDIR) was tried first and leaked across
+// the process's other temp users.
+var tempBase atomic.Value // string; empty until SetTempBase
+
+// SetTempBase points ""-dir CreateTemp calls at dir. Call once at
+// engine boot, before any op; not concurrency-safe by design.
+func SetTempBase(dir string) {
+	if dir != "" {
+		_ = os.MkdirAll(dir, 0o755)
+		tempBase.Store(dir)
+	}
+}
+
 // CreateTemp creates a temp blob; dir/pattern mean what they mean to
-// os.CreateTemp.
+// os.CreateTemp — with "" resolving through the wired temp base.
 func CreateTemp(dir, pattern string) (*File, error) {
+	if dir == "" {
+		if base, ok := tempBase.Load().(string); ok && base != "" {
+			dir = base
+		}
+	}
 	f, err := os.CreateTemp(dir, pattern)
 	if err != nil {
 		return nil, err

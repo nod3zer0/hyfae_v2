@@ -11,6 +11,7 @@ import '../../shared/providers/participation_provider.dart';
 import '../../shared/theme/app_theme.dart';
 import 'network_expertise_matrix.dart';
 import 'network_graph_provider.dart';
+import '../settings/relay_map_screen.dart';
 import 'network_map_filter.dart';
 import 'network_map_filter_sheet.dart';
 import 'profile_screen.dart';
@@ -54,11 +55,15 @@ class NetworkMapScreen extends ConsumerStatefulWidget {
   ConsumerState<NetworkMapScreen> createState() => _NetworkMapScreenState();
 }
 
+enum _MapLayer { people, matrix, relays }
+
 class _NetworkMapScreenState extends ConsumerState<NetworkMapScreen> {
-  /// Map / Expertise: two views of the SAME filter-sliced graph
-  /// (ticket 09 finding 7) - the switch changes the body, never the
-  /// data, so the filter keeps meaning what the reader set it to mean.
-  bool _showMatrix = false;
+  /// People / Expertise / Relays: three views of the SAME
+  /// filter-sliced node (ticket 09 finding 7, then the merged
+  /// relay-atlas layer) - the switch changes the body, never the
+  /// data, so the filter keeps meaning what the reader set it to
+  /// mean.
+  _MapLayer _layer = _MapLayer.people;
 
   @override
   Widget build(BuildContext context) {
@@ -167,7 +172,11 @@ class _NetworkMapScreenState extends ConsumerState<NetworkMapScreen> {
         graphAsync.hasValue &&
         !(graphAsync.value?.isEmpty ?? true) &&
         !graphAsync.isRefreshing;
-    if (_showMatrix) {
+    if (_layer == _MapLayer.relays) {
+      // The relay atlas (extracted from the settings screen): the
+      // routing half of the merged network map.
+      body = const RelayMapView();
+    } else if (_layer == _MapLayer.matrix) {
       // The matrix is scrollable in every state (its empty/error
       // branches are ListViews by construction), so pull-to-refresh
       // wraps it safely - the graph's InteractiveViewer-drag reason
@@ -217,7 +226,7 @@ class _NetworkMapScreenState extends ConsumerState<NetworkMapScreen> {
     // on the canvas names, one sentence, dismissed with Got it and
     // never shown again — the legend sheet stays the deep reference.
     final bool hintSeen = ref.watch(networkMapHintSeenProvider);
-    final Widget scaffoldBody = !hintSeen && !_showMatrix
+    final Widget scaffoldBody = !hintSeen && _layer != _MapLayer.matrix
         ? Column(
             children: <Widget>[
               Material(
@@ -264,22 +273,27 @@ class _NetworkMapScreenState extends ConsumerState<NetworkMapScreen> {
           preferredSize: const Size.fromHeight(52),
           child: Padding(
             padding: const EdgeInsets.only(bottom: HyfaeTokens.space2),
-            child: SegmentedButton<bool>(
-              segments: <ButtonSegment<bool>>[
-                ButtonSegment<bool>(
-                  value: false,
+            child: SegmentedButton<_MapLayer>(
+              segments: <ButtonSegment<_MapLayer>>[
+                ButtonSegment<_MapLayer>(
+                  value: _MapLayer.people,
                   icon: const Icon(Icons.hub_outlined),
                   label: Text(l10n.networkMapViewMap),
                 ),
-                ButtonSegment<bool>(
-                  value: true,
+                ButtonSegment<_MapLayer>(
+                  value: _MapLayer.matrix,
                   icon: const Icon(Icons.grid_on),
                   label: Text(l10n.networkMapViewExpertise),
                 ),
+                ButtonSegment<_MapLayer>(
+                  value: _MapLayer.relays,
+                  icon: const Icon(Icons.lan_outlined),
+                  label: Text(l10n.networkMapViewRelays),
+                ),
               ],
-              selected: <bool>{_showMatrix},
-              onSelectionChanged: (Set<bool> selected) {
-                setState(() => _showMatrix = selected.first);
+              selected: <_MapLayer>{_layer},
+              onSelectionChanged: (Set<_MapLayer> selected) {
+                setState(() => _layer = selected.first);
               },
             ),
           ),

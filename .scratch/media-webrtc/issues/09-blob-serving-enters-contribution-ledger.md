@@ -1,6 +1,7 @@
 # 09: Blob-plane serving enters the contribution ledger and panel
 
-Status: done 2026-11-12
+Status: IMPLEMENTED 2026-11-22 (see bottom)
+Original status: done 2026-11-12
 
 Blocked by: none
 
@@ -111,3 +112,23 @@ Verification:
   green (after regenerating ERD/API doc freshness gates — the API.md
   staleness was from an earlier commit, not this change);
   `make wasmtest` green; `go build -tags nowebrtc ./...` green.
+
+
+## Implemented 2026-11-22 afternoon (owner's live logs opened the gate)
+
+Live evidence (linux sender's log, android fetcher session): every ICE
+candidate published as its own kind-21006 event tripped relay rate
+limiting ("rate-limited: slow down matey") mid-handshake; the android's
+pc CONNECTED exactly as its fetch cap expired and the connection died.
+
+- `Signal.Ices []IceCandidate` (additive; the first candidate still
+  rides `Ice` so a pre-batching peer receives at least one).
+- `iceBatcher` per session/route: one gathering pass → one signal at
+  gathering-complete; post-complete candidates emit individually;
+  capped at BudgetIcePerSignal (16).
+- `Signal.allIce()` flattens both wire shapes for every consumer
+  (whole-file fetcher, swarm fetcher routes, server drain).
+- Also fixed en route: the whole-file window-close `end` named ALL
+  candidates in one signal — the wire requires exactly one recipient —
+  so it was dropped at the network layer and holder claims leaked.
+- Pinned: TestIceBatcherEmitsOnceOnComplete; loopback suites green.

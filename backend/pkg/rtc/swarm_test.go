@@ -386,6 +386,29 @@ func TestSwarm_CorruptContributorCannotPoisonVerifiedStore(t *testing.T) {
 	}
 }
 
+// TestSwarm_DeadRouteDoesNotPinTheBarrier is BUG 3's acceptance: two
+// claimants answer the want; the second never completes its answer/ICE
+// (its peer connection is a black hole), and the FIRST route must still
+// deliver the blob within its budget instead of sitting behind the
+// connect barrier until the FetchCap expires.
+func TestSwarm_DeadRouteDoesNotPinTheBarrier(t *testing.T) {
+	data, sha := blob(600 << 10)
+	_, manifest := newSwarmMemoryStore(t, data, sha)
+	// Two servers; the second's serving is poisoned after the have: its
+	// answer/offer never completes, so its route never opens.
+	h := newSwarmHarness(t, data, sha, 2, func(i int, _ *swarmMemoryStore, cfg *Config) {
+		if i == 1 {
+			cfg.FirstByteCap = time.Duration(1<<62) // the black-hole route never opens
+		}
+	})
+
+	path, err := h.fetch(t, sha, manifest.Root)
+	if err != nil {
+		blobfile.Remove(path)
+		t.Fatalf("healthy route should complete within its budget despite the dead second route: %v", err)
+	}
+	defer blobfile.Remove(path)
+}
 func TestSwarm_RefusedChunksSharePolicyWithoutReset(t *testing.T) {
 	data, sha := blob(600 << 10)
 	_, manifest := newSwarmMemoryStore(t, data, sha)

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
@@ -33,6 +34,7 @@ import '../twitter/widgets/moderation_sheet.dart';
 import '../twitter/twitter_feed_provider.dart';
 import '../twitter/twitter_friends_feed_provider.dart';
 import '../twitter/edition_display.dart';
+import '../../shared/models/post.dart';
 import '../twitter/widgets/twitter_post_card.dart';
 import '../twitter/twitter_post_screen.dart';
 import '../../shared/widgets/network_ask_consent.dart';
@@ -498,23 +500,16 @@ class _PostsTab extends ConsumerWidget {
                     (identityState.value?['nostrNpub'] as String?) ?? '';
               }
               if (pubkeyNpub.isEmpty) return const SizedBox.shrink();
-              final short =
-                  '${pubkeyNpub.substring(0, 10)}...${pubkeyNpub.substring(pubkeyNpub.length - 6)}';
               return Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 16,
                   vertical: 4,
                 ),
                 child: InkWell(
-                  onTap: () {
-                    Clipboard.setData(ClipboardData(text: pubkeyNpub));
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(l10n.profileKeyCopied),
-                        duration: const Duration(seconds: 2),
-                      ),
-                    );
-                  },
+                  onTap: () => showDialog<void>(
+                    context: context,
+                    builder: (_) => _NpubQrDialog(npub: pubkeyNpub),
+                  ),
                   borderRadius: BorderRadius.circular(8),
                   child: Container(
                     padding: const EdgeInsets.symmetric(
@@ -542,12 +537,24 @@ class _PostsTab extends ConsumerWidget {
                         // cannot check before sending is how a wrong identity
                         // gets shared. Routing metadata is decoration; a
                         // credential you are handing to a stranger is not.
-                        Text(
-                          short,
-                          style: const TextStyle(
-                            color: HyfaeColors.textDim,
-                            fontSize: 11,
-                            fontFamily: 'monospace',
+                        // FULL, not truncated: a truncated key cannot be
+                        // verified by the person reading it, and the copy
+                        // affordance next to it copies the whole thing —
+                        // a visible half-key with a full-key clipboard is
+                        // exactly the trap the verified handoff avoids.
+                        // Flexible with a two-line wrap: a 63-character
+                        // bech32 string inside a min-size row overflows at
+                        // any phone width.
+                        Expanded(
+                          child: Text(
+                            pubkeyNpub,
+                            maxLines: 2,
+                            softWrap: true,
+                            style: const TextStyle(
+                              color: HyfaeColors.textDim,
+                              fontSize: 11,
+                              fontFamily: 'monospace',
+                            ),
                           ),
                         ),
                         const SizedBox(width: 6),
@@ -555,6 +562,16 @@ class _PostsTab extends ConsumerWidget {
                         // so it is a meaningful graphic (3:1), not ornament.
                         const Icon(
                           Icons.copy,
+                          size: 12,
+                          color: HyfaeColors.textDim,
+                        ),
+                        const SizedBox(width: 6),
+                        // The QR: two devices side by side is the verified
+                        // handoff the copy path cannot be — the receiver
+                        // scans instead of pasting, so nothing in between
+                        // can swap the key.
+                        const Icon(
+                          Icons.qr_code_2,
                           size: 12,
                           color: HyfaeColors.textDim,
                         ),
@@ -1607,11 +1624,138 @@ class _ReputationTabState extends ConsumerState<_ReputationTab> {
 /// feeds use. Backed by authorPostsProvider (post.feed {authors}); when
 /// the shelf-mentions track lands its post.shelf op, migrating is a
 /// one-line swap inside that provider, not here.
-class _AuthorPostsSection extends ConsumerWidget {
+class _AuthorPostsSection extends ConsumerStatefulWidget {
   const _AuthorPostsSection({required this.authorPubkey});
 
   /// The viewed profile's pubkey; null renders self's posts.
   final String? authorPubkey;
+
+  @override
+  ConsumerState<_AuthorPostsSection> createState() =>
+      _AuthorPostsSectionState();
+}
+
+/// The Posts tab's own filter row (user batch: "Posts should have the
+/// tag filter like Reputation tab + quick search + filters"): tag
+/// chips derived from the loaded posts (tap = server-side re-query
+/// through selectedProfileTagProvider, exactly the expertise cloud's
+/// contract) and a quick-search field that narrows the LOADED list by
+/// content substring — client-side, because the server-side fetch
+/// shape has no search axis and re-querying per keystroke would fetch
+/// the author's whole feed per letter.
+class _AuthorPostsSectionState extends ConsumerState<_AuthorPostsSection> {
+  final TextEditingController _searchController = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final String? selectedTag = ref.watch(
+      selectedProfileTagProvider(widget.authorPubkey),
+    );
+    final TwitterFeedState posts = ref.watch(
+      authorPostsProvider(
+        (author: widget.authorPubkey, tag: selectedTag),
+      ),
+    );
+
+    // The chip set: tags the loaded posts actually carry, most
+    // frequent first, capped — a filter row, not a census.
+    final Map<String, int> tagCounts = <String, int>{};
+    for (final Post post in posts.posts) {
+      for (final String tag in post.tags) {
+        tagCounts[tag] = (tagCounts[tag] ?? 0) + 1;
+      }
+    }
+    final List<String> chips = tagCounts.keys.toList()
+      ..sort((String a, String b) => (tagCounts[b] ?? 0).compareTo(
+            tagCounts[a] ?? 0,
+          ));
+    final List<String> visibleChips = chips.take(12).toList(growable: false);
+
+    final String needle = _query.trim().toLowerCase();
+    final List<Post> searched = needle.isEmpty
+        ? posts.posts
+        : posts.posts
+            .where((Post post) => post.content.toLowerCase().contains(needle))
+            .toList(growable: false);
+
+    return Column(
+      children: <Widget>[
+        if (visibleChips.isNotEmpty)
+          SizedBox(
+            height: 40,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              children: <Widget>[
+                for (final String tag in visibleChips)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: FilterChip(
+                      label: Text(tag),
+                      selected: selectedTag == tag,
+                      onSelected: (bool selectedTagNew) {
+                        ref
+                            .read(
+                              selectedProfileTagProvider(
+                                widget.authorPubkey,
+                              ).notifier,
+                            )
+                            .select(selectedTagNew ? tag : null);
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        TextField(
+          controller: _searchController,
+          onChanged: (String value) => setState(() => _query = value),
+          decoration: InputDecoration(
+            hintText: l10n.profilePostsSearchHint,
+            prefixIcon: const Icon(Icons.search, size: 18),
+            isDense: true,
+            suffixIcon: _query.isEmpty
+                ? null
+                : IconButton(
+                    icon: const Icon(Icons.close, size: 16),
+                    onPressed: () {
+                      _searchController.clear();
+                      setState(() => _query = '');
+                    },
+                  ),
+          ),
+        ),
+        _AuthorPostsList(
+          authorPubkey: widget.authorPubkey,
+          selectedTag: selectedTag,
+          posts: posts,
+          searched: searched,
+        ),
+      ],
+    );
+  }
+}
+
+class _AuthorPostsList extends ConsumerWidget {
+  const _AuthorPostsList({
+    required this.authorPubkey,
+    required this.selectedTag,
+    required this.posts,
+    required this.searched,
+  });
+
+  final String? authorPubkey;
+  final String? selectedTag;
+  final TwitterFeedState posts;
+  final List<Post> searched;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -2599,5 +2743,60 @@ class _PeerParticipationLine extends ConsumerWidget {
       return '${(bytes / 1024).round()} KiB';
     }
     return '${(bytes / (1024 * 1024)).round()} MiB';
+  }
+}
+
+
+/// The pubkey's QR: the share surface for two devices in one room. The
+/// full npub rides in the dialog (selectable, copyable) so the scan and
+/// the read stay the same fact.
+class _NpubQrDialog extends StatelessWidget {
+  const _NpubQrDialog({required this.npub});
+
+  final String npub;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    return AlertDialog(
+      title: Text(l10n.profileNpubQrTitle),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Container(
+            padding: const EdgeInsets.all(HyfaeTokens.space3),
+            color: Colors.white,
+            child: QrImageView(data: npub, size: 240),
+          ),
+          const SizedBox(height: HyfaeTokens.space2),
+          SelectableText(
+            npub,
+            style: const TextStyle(
+              color: HyfaeColors.textDim,
+              fontSize: 11,
+              fontFamily: 'monospace',
+            ),
+          ),
+        ],
+      ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () {
+            Clipboard.setData(ClipboardData(text: npub));
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(l10n.profileKeyCopied),
+                duration: const Duration(seconds: 2),
+              ),
+            );
+          },
+          child: Text(l10n.commonCopy),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l10n.commonCancel),
+        ),
+      ],
+    );
   }
 }

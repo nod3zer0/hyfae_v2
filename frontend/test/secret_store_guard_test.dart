@@ -132,80 +132,11 @@ const List<String> _noLogPaths = <String>[
 /// key, so an untranslated Czech user sees English mid-sentence and no test notices.
 /// This list is the debt, named. A new English-only string fails the test below and
 /// the fix is the translation, not a line added here.
-const List<String> _knownCsGaps = <String>[
-  // Auth-login ticket 03: the gate's fourth way in and the sentence it answers
-  // with when the extension stays quiet, English-only until the Czech pass it
-  // shares with lib/l10n/untranslated.json.
-  'accountGateActionSignWithExtension',
-  // Multi-account ticket 04: the picker's copy, English-only until the Czech
-  // pass it shares with lib/l10n/untranslated.json.
-  'accountGateAddAccount',
-  'accountGateAddAccountHint',
-  'accountGateBackToAccounts',
-  'accountGateCreateAnotherBody',
-  'accountGateCreateAnotherTitle',
-  // Auth-login ticket 03 again: these two sort in among the picker's strings,
-  // which is where a sorted list puts a row and a refusal of the same verb.
-  'accountGateErrorExtensionRefused',
-  // Auth-login ticket 02: the ask beside a passphrase, the cost under it, and
-  // the sentence for a saved sign-in that could not be opened. Same three-way
-  // sort as above: these land between the extension's row and the picker's copy.
-  'accountGateErrorResumeFailed',
-  'accountGateExtensionRow',
-  'accountGateKeepSignedIn',
-  'accountGateKeepSignedInNote',
-  'accountGatePickerBody',
-  'accountGatePickerExtensionNote',
-  'accountGatePickerTitle',
-  'checkTierHidden',
-  'checkTierPlain',
-  'checkTierProminent',
-  'checkVoteFailed',
-  'checkVoteInvalid',
-  'checkVoteQuestion',
-  'checkVoteRecordedInvalid',
-  'checkVoteRecordedValid',
-  'checkVoteValid',
-  // Post-improve-flow ticket 03: the Improve sheet's copy, English-only until
-  // the Czech pass it shares with lib/l10n/untranslated.json.
-  'improveAttach',
-  'improveCommunityEmpty',
-  'improveCommunitySection',
-  'improveDraftFailed',
-  'improveFork',
-  'improveForkUnavailable',
-  'improveNewFromPost',
-  'improveNoMine',
-  'improveReplaceSentence',
-  'improveRowMeta',
-  'improveSearchMineHint',
-  'improveSheetTitle',
-  'improveUnnamedRevision',
-  'improveYoursEmpty',
-  'improveYoursSection',
-  'notificationsWikiRevised',
-  'postAttachedCheckLabel',
-  'postAttachedCheckUpdated',
-  // Post-improve-flow ticket 04: the fork editor's attach-back copy,
-  // English-only until the Czech pass.
-  'wikiAttachBackFailed',
-  'wikiAttachBackToPost',
-  'wikiAttachBackToPostReplacing',
-  'wikiChangedSinceRead',
-  'wikiChangedSinceReadAction',
-  'wikiDagHonoredBy',
-  'wikiDagHonoredByCount',
-  'wikiDagLegendResolutions',
-  'wikiLastReadLabel',
-  'wikiMuteFailed',
-  'wikiMuteHideAttachments',
-  'wikiMuteRevisions',
-  'wikiMuteTitle',
-  'wikiMuteTooltip',
-  'wikiResolveBasisGlobal',
-  'wikiResolveBasisNewest',
-  'wikiResolveBasisTrusted',
-];
+// Empty: every string the gap list once recorded now has its Czech
+// resource (the wiki-era debts died with the wiki content; the picker's
+// and gate's rows were translated). The ratchet stays: a new English-only
+// string fails here until its Czech lands in the same change.
+const List<String> _knownCsGaps = <String>[];
 
 void main() {
   test('the seam names three arms and defaults to the one that keeps nothing', () {

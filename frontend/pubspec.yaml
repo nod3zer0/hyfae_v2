@@ -74,6 +74,7 @@ dependencies:
   # label (author never asserted one): pure Dart, no native deps, so it
   # stays available on every app target.
   fast_language_detector: ^1.0.0
+  qr_flutter: ^4.1.0
 
 dev_dependencies:
   flutter_test:

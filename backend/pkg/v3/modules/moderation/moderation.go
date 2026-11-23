@@ -1232,6 +1232,13 @@ func (m *Moderation) tallyLabelsWith(ctx context.Context, excl flaggerExclusions
 			row.evidence = row.evidence.Add(testimony.ev)
 			if v.Agree && (v.VoterPubkey == m.self || flaggerCarriesBelief(engine, v.VoterPubkey, v.Value, postTags)) {
 				row.scoredBeliever = true
+				// The gate's own-voice leg (ticket 03): this viewer's
+				// agree verdict IS their voice on the row — the same
+				// rule the carrier loop applies to the viewer's own
+				// label above. A stranger's agree never opens anything.
+				if v.VoterPubkey == m.self {
+					row.viewerBeliever = true
+				}
 			}
 		}
 		if !v.Agree && !excludedForAny(excl, v.VoterPubkey, postTags) {
@@ -1268,21 +1275,40 @@ func (m *Moderation) tallyLabelsWith(ctx context.Context, excl flaggerExclusions
 	// the same bridge rule community's prominent tier runs, transposed
 	// to flags (community/bridge.go's floors: a pair counts when their
 	// co-rated history reaches five and the Laplace-smoothed conflict
-	// rate reaches one half).
+	// rate reaches one half). The pair lookup consults only stats the
+	// carrier fusion already memoized — exactly the pairs that shared
+	// this row's evidence.
+	m.crossCampGate(tallies, believerKeys, func(a, b string) ([2]int, bool) {
+		stats, ok := pairMemo[[2]string{a, b}]
+		return stats, ok
+	})
+
+	return tallies, trusted, untrusted, nil
+}
+
+// crossCampGate is the gate pass every tally builder shares: the
+// viewer's own voice among a row's scored believers opens the gate
+// outright; otherwise a pair of believers whose co-flag history shows
+// habitual dissent does. lookup answers one labeler pair's
+// (coRated, conflicts) stat — the post tally consults only pairs its
+// carrier fusion memoized, while a builder that runs no carrier fusion
+// (community tags) fetches the store stat on demand through the same
+// seam.
+func (m *Moderation) crossCampGate(tallies map[[2]string]*tallyRow, believers map[[2]string][]string, lookup func(a, b string) ([2]int, bool)) {
 	for key, row := range tallies {
-		believers := believerKeys[key]
+		pool := believers[key]
 		if row.viewerBeliever {
 			row.crossCampBelievers = true
 			continue
 		}
 		gate := false
-		for i, a := range believers {
-			for _, b := range believers[i+1:] {
+		for i, a := range pool {
+			for _, b := range pool[i+1:] {
 				lo, hi := a, b
 				if lo > hi {
 					lo, hi = hi, lo
 				}
-				stats, ok := pairMemo[[2]string{lo, hi}]
+				stats, ok := lookup(lo, hi)
 				if !ok {
 					continue
 				}
@@ -1298,8 +1324,6 @@ func (m *Moderation) tallyLabelsWith(ctx context.Context, excl flaggerExclusions
 		}
 		row.crossCampBelievers = gate
 	}
-
-	return tallies, trusted, untrusted, nil
 }
 
 // postTags resolves the moderated post's topical domains: every hashtag

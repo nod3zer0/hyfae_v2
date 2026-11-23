@@ -275,6 +275,14 @@ class DiagnosticsStore extends ChangeNotifier {
     final Object? level = event.payload['level'];
     final Object? message = event.payload['message'];
     if (level is! String || message is! String) return;
+    // Mirror to logcat: the engine's native stderr is /dev/null on
+    // release builds, and adb logcat is the only capture a connected
+    // phone offers without the reader exporting by hand.
+    final errorSuffix = event.payload['error'] == null
+        ? ''
+        : ' | error: ${event.payload['error']}';
+    // ignore: avoid_print
+    print('[hyfae:$level] $message$errorSuffix');
     // operation is always 'log' from the Go side; keep it in the entry so
     // the backend half reads as one line with the client ones.
     _add(

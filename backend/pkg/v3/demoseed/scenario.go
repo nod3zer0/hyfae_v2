@@ -5,21 +5,6 @@ package demoseed
 const demoName = "demo"
 
 // The article dTag the fact-check story hangs off: bee publishes it
-// on day -14, demo attaches it to art's showcase post on day -10, and
-// bee revises it on day -2.
-const pasteDTag = "substrate-pasteurization"
-
-// The three articles ticket 07 (web-run Finding B) adds: one per empty
-// wiki surface the first browser pass showed. demo's fill My Articles
-// (the library's authored section is empty while the demo authors
-// zero); fay's and dee's widen Discover and the post-tag feeds past
-// the single bee card.
-const (
-	coffeeDTag  = "coffee-ground-oysters"
-	brineDTag   = "brined-oysters"
-	chickenDTag = "chicken-of-the-woods-id"
-)
-
 // castEntries is the scenario's dramatis personae. Mnemonics are
 // pinned constants — deterministic pubkeys on every device, which the
 // FFI layer's slot identity and any reproducible screenshot fixture
@@ -30,7 +15,7 @@ func castEntries() []castEntry {
 	return []castEntry{
 		{name: demoName, mnemonic: "deny bind melody alert invest gap bread expect genre under crunch turtle caution drift sign wire moment filter coach push critic negative main furnace"},         // Demo Explorer — the account being seeded
 		{name: "art", mnemonic: "exile card liquid direct author trap goose sad cargo grace kiwi until clump inherit next spring desk steel frost ready cabin tone age snap"},                        // Ari Tiller — showcase post author
-		{name: "bee", mnemonic: "path damage day victory keep bunker depend similar cause general raw oxygen term whale ozone mixed rescue episode provide cluster figure very country army"},        // Bea Morel — wiki author
+		{name: "bee", mnemonic: "path damage day victory keep bunker depend similar cause general raw oxygen term whale ozone mixed rescue episode provide cluster figure very country army"},        // Bea Morel
 		{name: "cay", mnemonic: "lady response assist glance rigid trend test obvious nominee smoke rebel dove industry kid dwarf spoon exact tuition language fashion tragic budget travel cherry"}, // Cato Moss — skeptic, disputed post
 		{name: "dee", mnemonic: "left lake save fruit rural attend beach flock giggle opinion weapon scatter insane brisk dance special upon benefit giraffe tiger man benefit mercy lemon"},         // Dana Field — a demo followee
 		{name: "elm", mnemonic: "theory effort kitchen family tonight wood attend female marriage drop smart odor minor food melt disorder tortoise bonus lock slight taxi auto mule joke"},          // Eli Spore — flagger
@@ -65,16 +50,13 @@ func DemoMnemonic() string {
 // trust chain from ticket 01 is preserved verbatim (edges first,
 // dissent from the friend, setTrust sender gating, a third share
 // sender on day -2); every other batch only adds surfaces the demo
-// account will show: the attached check cards on the showcase post and
-// dee's foraging find (ticket 11: article-backed only, community notes
-// retired), the disputed skeptic post with an untrusted-side
-// label, a flagged spam persona, reposts, a DM thread, the wiki
-// revision the demo staked on, comments, and a shelf-mention. Ticket
-// 07's web-run findings appended their deltas at the END of the
-// existing batches (day -14: three more wiki articles; day -2 and
-// day 0: the radar-splitting posts and ratings for Findings B and C)
-// because bare @by:/@wiki: refs resolve to the author's newest entry
-// - inserting before an existing ref would silently retarget it.
+// account will show: the disputed skeptic post with an untrusted-side
+// label, a flagged spam persona, reposts, a DM thread, comments, and a
+// shelf-mention. Ticket 07's web-run findings appended their deltas at
+// the END of the existing batches (day -2 and day 0: the
+// radar-splitting posts and ratings for Findings B and C) because bare
+// @by: refs resolve to the author's newest entry - inserting before an
+// existing ref would silently retarget it.
 func scenario() []Batch {
 	batches := []Batch{
 		{
@@ -127,45 +109,10 @@ func scenario() []Batch {
 				// The article demo will attach as the fact check on
 				// day -10 (and bee revises on day -2, so its revision
 				// history reads two-deep).
-				{Who: "bee", Module: "wiki", Op: "publish", Request: map[string]any{
-					"dTag":    pasteDTag,
-					"title":   "Substrate pasteurization",
-					"content": "Hold hydrated straw at 60-80 C for ninety minutes and let it drain hot. Never boil: the surviving thermophiles are the ones that keep mold out while mycelium takes the jar.",
-					"tags":    []any{"cultivation", "substrate"},
-				}},
 
-				// Ticket 07 Finding B: the wiki home's three surfaces
-				// were one-card affairs. demo authors one article (My
-				// Articles is the library's authored section - empty
-				// while the demo authors zero), fay and dee author one
-				// apiece under their own tag themes so Discover and the
-				// tag feeds show more than bee's. Appended after bee's
-				// act: nothing here names a ref, and later bare
-				// @wiki:bee refs are untouched.
-				{Who: demoName, Module: "wiki", Op: "publish", Request: map[string]any{
-					"dTag":    coffeeDTag,
-					"title":   "Oysters on spent coffee grounds",
-					"content": "Spent espresso grounds arrive pre-pasteurized and hungry for supplement. Fold them into sawdust at no more than one part grounds to two - a pure-ground block compacts and goes anaerobic at the core before the mycelium wins.",
-					"tags":    []any{"cultivation"},
-				}},
-				{Who: "fay", Module: "wiki", Op: "publish", Request: map[string]any{
-					"dTag":    brineDTag,
-					"title":   "Brining king oysters",
-					"content": "Trim the mushrooms and submerge in a 2.5 percent brine with summer savory and black pepper under a weight, lid loose. Two weeks at cellar temperature; the snap improves with cold.",
-					"tags":    []any{"fermentation"},
-				}},
-				{Who: "dee", Module: "wiki", Op: "publish", Request: map[string]any{
-					"dTag":    chickenDTag,
-					"title":   "Identifying chicken of the woods",
-					"content": "Bright orange shelves on living oak, sulphur-yellow pores beneath, never gills. Take at most a third of a shelf and leave the rest to spore - the log keeps fruiting for years.",
-					"tags":    []any{"foraging"},
-				}},
-
-				// Ticket 08: names and a wider following set. Without a
-				// profile.set each card renders a pubkey prefix - these
-				// kind-0 publishes are the names the cast comments only
-				// talk about. Appended after the wiki acts; a profile
-				// event rewrites no post/wiki ref.
+				// Ticket 08: names. Without a profile.set each card
+				// renders a pubkey prefix - these kind-0 publishes are
+				// the names the cast comments only talk about.
 				{Who: demoName, Module: "profile", Op: "set", Request: map[string]any{"name": "Demo Explorer"}},
 				{Who: "art", Module: "profile", Op: "set", Request: map[string]any{"name": "Ari Tiller"}},
 				{Who: "bee", Module: "profile", Op: "set", Request: map[string]any{"name": "Bea Morel"}},
@@ -225,24 +172,9 @@ func scenario() []Batch {
 				// own foraging article off dee's find — a second checked
 				// post so a seeded reader sees more than one. Two votes
 				// put the showcase check over the plain tier.
-				{Who: demoName, Module: "post", Op: "attachContext", Request: map[string]any{
-					"postId":       "@by:art",
-					"authorPubkey": "@pk:bee",
-					"dTag":         pasteDTag,
-					"revisionId":   "@wiki:bee",
-				}},
-				{Who: "bee", Module: "post", Op: "attachContext", Request: map[string]any{
-					"postId":       "@by:dee",
-					"authorPubkey": "@pk:dee",
-					"dTag":         chickenDTag,
-					"revisionId":   "@wiki:dee",
-				}},
-				{Who: "dee", Module: "community", Op: "vote", Request: map[string]any{"postId": "@by:art", "target": "attachment", "checkAuthor": "@pk:bee", "attacher": "@pk:demo", "dTag": pasteDTag, "agree": true}},
-				{Who: "fay", Module: "community", Op: "vote", Request: map[string]any{"postId": "@by:art", "target": "attachment", "checkAuthor": "@pk:bee", "attacher": "@pk:demo", "dTag": pasteDTag, "agree": true}},
 				// The foraging check gets its one vote so it clears the
 				// plain floor too — the showcase check is not the only
 				// one a seeded reader sees.
-				{Who: "fay", Module: "community", Op: "vote", Request: map[string]any{"postId": "@by:dee", "target": "attachment", "checkAuthor": "@pk:dee", "attacher": "@pk:bee", "dTag": chickenDTag, "agree": true}},
 				// art never votes on purpose: an attachment check's tier
 				// hides below the reader's check-vote thresholds until
 				// someone they hold fn:fact-checking judgment of vouches
@@ -310,16 +242,7 @@ func scenario() []Batch {
 		{
 			DayOffset: -2,
 			Acts: []Act{
-				// Stake before revision: wiki.revised fires to savers,
-				// so the demo must hold the article in its library
-				// before bee publishes the second revision.
-				{Who: demoName, Module: "wiki", Op: "save", Request: map[string]any{"authorPubkey": "@pk:bee", "dTag": pasteDTag}},
-				{Who: "bee", Module: "wiki", Op: "publish", Request: map[string]any{
-					"dTag":    pasteDTag,
-					"title":   "Substrate pasteurization",
-					"content": "Two valid roads: hold hydrated straw at 60-80 C for ninety minutes, or cold-pasteurize with hydrated lime at pH 12 for sixteen hours. Either way, never boil - the surviving thermophiles are the ones that keep mold out while mycelium takes the jar.",
-					"tags":    []any{"cultivation", "substrate"},
-				}},
+				// The skeptic debate's dissent.
 				{Who: "cay", Module: "comment", Op: "create", Request: map[string]any{
 					"rootId":    "@by:art",
 					"agreement": 0.3, "quality": 0.5,
@@ -505,11 +428,9 @@ func scenario() []Batch {
 	return batches
 }
 
-// socialAndCollaborativeActs gives the demo the ordinary density of a lived
-// social network and makes two wiki articles genuinely collaborative. All
-// content is emitted through public engine operations; in particular, forks
-// carry competing line edits, comments root at immutable revision event IDs,
-// and endorsements apply only to whole revisions.
+// socialAndCollaborativeActs gives the demo the ordinary density of a
+// lived social network. All content is emitted through public engine
+// operations.
 func socialAndCollaborativeActs() []Act {
 	acts := []Act{
 		// Names for the seven new members of the fifteen-person cast.
@@ -762,213 +683,6 @@ func socialAndCollaborativeActs() []Act {
 		{Who: "hal", Module: "post", Op: "repost", Request: map[string]any{"postId": "@by:ren#1"}},
 		{Who: "bee", Module: "post", Op: "repost", Request: map[string]any{"postId": "@by:art#2"}},
 	}
-
-	// Four contributors fork the same immutable pasteurization revision.
-	// Their disagreement is in concrete method lines, not invented metadata:
-	// art narrows the hot range, ivy preserves the broader cautious range,
-	// noa prefers the cold road, and ren adds a cooling-and-draining line.
-	acts = append(acts, []Act{
-		{Who: "art", Module: "wiki", Op: "fork", Request: map[string]any{
-			"sourceRevisionId": "@wiki:bee#1",
-			"dTag":             pasteDTag,
-			"title":            "Substrate pasteurization: measured hot bath",
-			"content":          "Two valid roads: hold hydrated straw at 65-70 C for ninety minutes, measured in the centre rather than the water near the heater, or cold-pasteurize with hydrated lime at pH 12 for sixteen hours. Never boil the straw; after either treatment, drain until no more than a few drops emerge from a firm squeeze before bagging.",
-			"tags":             []any{"cultivation", "substrate"},
-		}},
-		{Who: "ivy", Module: "wiki", Op: "fork", Request: map[string]any{
-			"sourceRevisionId": "@wiki:bee#1",
-			"dTag":             pasteDTag,
-			"title":            "Substrate pasteurization: home-kitchen margins",
-			"content":          "Two valid roads: hold hydrated straw between 60 and 75 C for at least ninety minutes, allowing extra time when a packed cooler warms slowly, or cold-pasteurize with hydrated lime at pH 12 for sixteen hours. Do not boil. Keep a second thermometer in the middle bag and spread hot straw thinly so it cools without staying wet.",
-			"tags":             []any{"cultivation", "substrate"},
-		}},
-		{Who: "noa", Module: "wiki", Op: "fork", Request: map[string]any{
-			"sourceRevisionId": "@wiki:bee#1",
-			"dTag":             pasteDTag,
-			"title":            "Substrate pasteurization: the cold-lime road",
-			"content":          "For a kitchen without a large hot-water bath, use the cold road: hydrated lime at pH 12 for sixteen hours, clean gloves, and a covered bucket. The hot alternative remains 60-80 C for ninety minutes, but do not describe an unheated bleach dunk as equivalent. Drain lime-treated straw thoroughly and let its surface stop dripping before inoculation.",
-			"tags":             []any{"cultivation", "substrate"},
-		}},
-		{Who: "ren", Module: "wiki", Op: "fork", Request: map[string]any{
-			"sourceRevisionId": "@wiki:bee#1",
-			"dTag":             pasteDTag,
-			"title":            "Substrate pasteurization: cooling and drainage",
-			"content":          "Two valid roads: hold hydrated straw at 60-80 C for ninety minutes, or cold-pasteurize with hydrated lime at pH 12 for sixteen hours. Never boil. The missing practical step is what happens next: lift the straw into a clean rack, cool it below 30 C, and inoculate only when a hard squeeze releases drops rather than a stream.",
-			"tags":             []any{"cultivation", "substrate"},
-		}},
-		{Who: "art", Module: "wiki", Op: "proposeMerge", Request: map[string]any{
-			"targetAuthorPubkey": "@pk:bee", "targetDTag": pasteDTag,
-			"baseRevisionId": "@wiki:bee#1", "proposedRevisionId": "@wiki:art#0",
-			"message": "Narrows the hot range to the centre-of-straw measurement I used and adds the field-capacity drainage test.",
-		}},
-		{Who: "ivy", Module: "wiki", Op: "proposeMerge", Request: map[string]any{
-			"targetAuthorPubkey": "@pk:bee", "targetDTag": pasteDTag,
-			"baseRevisionId": "@wiki:bee#1", "proposedRevisionId": "@wiki:ivy#0",
-			"message": "Keeps the wider range but explains slow cooler warm-up and why two thermometers prevent a false centre reading.",
-		}},
-		{Who: "noa", Module: "wiki", Op: "proposeMerge", Request: map[string]any{
-			"targetAuthorPubkey": "@pk:bee", "targetDTag": pasteDTag,
-			"baseRevisionId": "@wiki:bee#1", "proposedRevisionId": "@wiki:noa#0",
-			"message": "Prioritizes cold lime for kitchens without a large heater while explicitly ruling out an unheated bleach substitute.",
-		}},
-		{Who: "ren", Module: "wiki", Op: "proposeMerge", Request: map[string]any{
-			"targetAuthorPubkey": "@pk:bee", "targetDTag": pasteDTag,
-			"baseRevisionId": "@wiki:bee#1", "proposedRevisionId": "@wiki:ren#0",
-			"message": "Focuses on cooling below inoculation temperature and draining to drops rather than a stream.",
-		}},
-
-		// Bee's mainline now visibly synthesizes the useful parts of that
-		// debate. Demo saved this article earlier, so this is one additional
-		// genuine wiki.revised notification rather than a fabricated badge.
-		{Who: "bee", Module: "wiki", Op: "publish", Request: map[string]any{
-			"dTag":    pasteDTag,
-			"title":   "Substrate pasteurization",
-			"content": "Use either hot water or cold lime, never an unheated bleach dunk. For hot pasteurization, hold hydrated straw at 65-75 C for ninety minutes and verify the temperature in the centre of a packed bag. For cold pasteurization, use hydrated lime at pH 12 for sixteen hours with gloves and a covered bucket. After either road, cool below 30 C and drain in a clean rack until a hard squeeze yields drops, not a stream; never boil the straw.",
-			"tags":    []any{"cultivation", "substrate"},
-		}},
-
-		// Four different people edit the coffee-ground article's ratio,
-		// clumping, moisture, and particle-size lines. Same-dTag forks make
-		// comparable article lineages; merge requests expose each choice to
-		// demo instead of overwriting somebody else's immutable revision.
-		{Who: "dee", Module: "wiki", Op: "fork", Request: map[string]any{
-			"sourceRevisionId": "@wiki:demo#0",
-			"dTag":             coffeeDTag,
-			"title":            "Oysters on spent coffee grounds: looser mix",
-			"content":          "Spent espresso grounds can supplement sawdust, but do not let them become the dense core of the block. Use one part squeezed grounds to three parts hydrated sawdust by loose volume, breaking every cake apart with a clean fork. A pure-ground block compacts and turns anaerobic before the mycelium crosses it; if the mix smells sour rather than like coffee, discard it.",
-			"tags":             []any{"cultivation"},
-		}},
-		{Who: "fay", Module: "wiki", Op: "fork", Request: map[string]any{
-			"sourceRevisionId": "@wiki:demo#0",
-			"dTag":             coffeeDTag,
-			"title":            "Oysters on spent coffee grounds: small batches",
-			"content":          "Use fresh espresso grounds within a day and no more than one part grounds to four parts hydrated sawdust. Freeze is not a substitute for cleanliness: brew the grounds fresh or pasteurize the mixed substrate, then cool it before spawning. Break up pucks completely and keep trial bags shallow; a fist-thick layer colonizes more reliably than a compact bucket.",
-			"tags":             []any{"cultivation"},
-		}},
-		{Who: "kit", Module: "wiki", Op: "fork", Request: map[string]any{
-			"sourceRevisionId": "@wiki:demo#0",
-			"dTag":             coffeeDTag,
-			"title":            "Oysters on spent coffee grounds: moisture test",
-			"content":          "Fold one part espresso grounds into two parts hydrated sawdust, then judge the mixture by hand rather than by the brew's appearance. At field capacity a firm squeeze leaves the palm damp and releases only a drop or two. Break all compressed grounds into individual grains; dark compact pockets hold water, exclude air, and sour before white mycelium arrives.",
-			"tags":             []any{"cultivation"},
-		}},
-		{Who: "liv", Module: "wiki", Op: "fork", Request: map[string]any{
-			"sourceRevisionId": "@wiki:demo#0",
-			"dTag":             coffeeDTag,
-			"title":            "Oysters on spent coffee grounds: coarse structure",
-			"content":          "Keep spent grounds to one quarter of the loose mix and combine them with coarse hardwood fuel pellets as well as fine sawdust. The coarse particles leave air paths that fine espresso alone cannot. Sieve out clumps larger than a pea, hydrate to a damp-but-not-streaming squeeze, and use bags no thicker than a spread hand until pinning begins.",
-			"tags":             []any{"cultivation"},
-		}},
-		{Who: "dee", Module: "wiki", Op: "proposeMerge", Request: map[string]any{
-			"targetAuthorPubkey": "@pk:demo", "targetDTag": coffeeDTag,
-			"baseRevisionId": "@wiki:demo#0", "proposedRevisionId": "@wiki:dee#1",
-			"message": "Lowers grounds to 1:3, specifies loose volume, and adds a smell test for anaerobic cores.",
-		}},
-		{Who: "fay", Module: "wiki", Op: "proposeMerge", Request: map[string]any{
-			"targetAuthorPubkey": "@pk:demo", "targetDTag": coffeeDTag,
-			"baseRevisionId": "@wiki:demo#0", "proposedRevisionId": "@wiki:fay#1",
-			"message": "Uses smaller 1:4 trial bags and replaces the assumption that spent grounds are ready-made clean substrate.",
-		}},
-		{Who: "kit", Module: "wiki", Op: "proposeMerge", Request: map[string]any{
-			"targetAuthorPubkey": "@pk:demo", "targetDTag": coffeeDTag,
-			"baseRevisionId": "@wiki:demo#0", "proposedRevisionId": "@wiki:kit#0",
-			"message": "Keeps the original ratio but makes the handful squeeze test and clump size actionable.",
-		}},
-		{Who: "liv", Module: "wiki", Op: "proposeMerge", Request: map[string]any{
-			"targetAuthorPubkey": "@pk:demo", "targetDTag": coffeeDTag,
-			"baseRevisionId": "@wiki:demo#0", "proposedRevisionId": "@wiki:liv#0",
-			"message": "Adds coarse hardwood structure rather than treating fine sawdust and espresso as interchangeable textures.",
-		}},
-		{Who: demoName, Module: "wiki", Op: "publish", Request: map[string]any{
-			"dTag":    coffeeDTag,
-			"title":   "Oysters on spent coffee grounds",
-			"content": "Start with shallow trial bags, not a bucket. Use one part fresh espresso grounds to three parts hydrated coarse sawdust by loose volume, breaking every cake into grains smaller than a pea. Pasteurize the mixture rather than assuming yesterday's grounds are clean, cool it, then squeeze firmly: a damp palm and a drop or two is right, a stream means drain longer. Discard sour-smelling pockets; fine grounds without coarse structure compact and go anaerobic before mycelium crosses the block.",
-			"tags":    []any{"cultivation"},
-		}},
-
-		// Revision-rooted NIP-22 debate. Every rootId resolves to an
-		// immutable signed event ID, including roots on competing forks;
-		// no comment.address or synthetic discussion event is involved.
-		{Who: "cay", Module: "comment", Op: "create", Request: map[string]any{
-			"rootId": "@wiki:bee#1", "quote": "60-80 C",
-			"content": "That range is wide enough to hide a cold centre in a packed bag. Are you measuring the bath or the straw itself?",
-		}},
-		{Who: "elm", Module: "comment", Op: "create", Request: map[string]any{
-			"rootId": "@wiki:art#0", "quote": "65-70 C",
-			"content": "The centre measurement is useful, but I would not make 70 C an upper limit for every cooler; mine drops several degrees during loading.",
-		}},
-		{Who: "fay", Module: "comment", Op: "create", Request: map[string]any{
-			"rootId": "@wiki:ivy#0", "quote": "second thermometer",
-			"content": "This is the line that made me change my setup. My bath thermometer looked steady while the centre bag was still below 60 C.",
-		}},
-		{Who: "jo", Module: "comment", Op: "create", Request: map[string]any{
-			"rootId": "@wiki:noa#0", "quote": "unheated bleach dunk",
-			"content": "Thank you for separating cold lime from bleach. The two were being used interchangeably in a beginner group I read.",
-		}},
-		{Who: demoName, Module: "comment", Op: "create", Request: map[string]any{
-			"rootId": "@wiki:ren#0", "quote": "cool it below 30 C",
-			"content": "That cooling threshold belongs in the main article. Warm substrate is an easy way to damage spawn even after a correct bath.",
-		}},
-		{Who: "hal", Module: "comment", Op: "create", Request: map[string]any{
-			"rootId": "@wiki:noa#0", "content": "Do you use pH strips or a meter at the end of the soak? Starting at 12 does not tell me whether the finished batch stayed there.",
-		}},
-		{Who: "kit", Module: "comment", Op: "create", Request: map[string]any{
-			"rootId": "@wiki:ivy#0", "content": "The extra-time sentence explains why my small kettle batch and a packed cooler should not share one timer.",
-		}},
-
-		{Who: "art", Module: "comment", Op: "create", Request: map[string]any{
-			"rootId": "@wiki:demo#0", "quote": "no more than one part grounds to two",
-			"content": "Even 1:2 became a brick in my narrow jar. The loose-volume ratio needs the clump warning beside it, not several sentences later.",
-		}},
-		{Who: "bee", Module: "comment", Op: "create", Request: map[string]any{
-			"rootId": "@wiki:demo#0", "quote": "arrive pre-pasteurized",
-			"content": "Fresh out of the machine is not the same as clean on the following day. I would replace this phrase with a freshness-and-pasteurization instruction.",
-		}},
-		{Who: "hal", Module: "comment", Op: "create", Request: map[string]any{
-			"rootId": "@wiki:demo#1", "quote": "coarse sawdust",
-			"content": "Coarse fuel pellets worked for me when pure fine grounds sealed the top layer. Did anyone compare coarse sawdust alone with the pellet mix?",
-		}},
-		{Who: "ren", Module: "comment", Op: "create", Request: map[string]any{
-			"rootId": "@wiki:demo#1", "quote": "shallow trial bags",
-			"content": "The shallow-bag limit is more useful than a precise bucket mass. Could the next version give the spread-hand depth as a visual check?",
-		}},
-		{Who: "cay", Module: "comment", Op: "create", Request: map[string]any{
-			"rootId": "@wiki:dee#1", "quote": "three parts hydrated sawdust",
-			"content": "1:3 is safer than my first pure-ground attempt, but coarse versus fine sawdust changed drainage more than the ratio did.",
-		}},
-		{Who: "elm", Module: "comment", Op: "create", Request: map[string]any{
-			"rootId": "@wiki:fay#1", "quote": "Freeze is not a substitute for cleanliness",
-			"content": "Agreed. My frozen grounds smelled clean after thawing and still grew green first; the shallow-bag advice is worth merging too.",
-		}},
-		{Who: "ivy", Module: "comment", Op: "create", Request: map[string]any{
-			"rootId": "@wiki:kit#0", "quote": "only a drop or two",
-			"content": "This squeeze test reconciles ratios that look different by volume. Wet grounds otherwise make a 1:2 mix behave much wetter than a dry 1:2 mix.",
-		}},
-		{Who: "noa", Module: "comment", Op: "create", Request: map[string]any{
-			"rootId": "@wiki:liv#0", "quote": "coarse hardwood fuel pellets",
-			"content": "This explains why my fine-sawdust version stalled at the centre. Did you soak the pellets before weighing the quarter-grounds portion?",
-		}},
-
-		// Existing wiki.endorse is the complete endorsement model. Each
-		// verdict names one whole immutable revision; there is deliberately
-		// no span endorsement field or partial-endorsement operation here.
-		{Who: demoName, Module: "wiki", Op: "endorse", Request: map[string]any{
-			"revisionId": "@wiki:art#0", "verdict": "endorse",
-			"reason": "Endorse the centre-temperature measurement and drops-not-a-stream drainage test in this full revision.",
-		}},
-		{Who: demoName, Module: "wiki", Op: "endorse", Request: map[string]any{
-			"revisionId": "@wiki:ren#0", "verdict": "endorse",
-			"reason": "Endorse the complete cooling-before-inoculation edit.",
-		}},
-		{Who: demoName, Module: "wiki", Op: "endorse", Request: map[string]any{
-			"revisionId": "@wiki:dee#1", "verdict": "endorse",
-			"reason": "Endorse this loose-volume ratio, clump warning, and sour-smell discard rule as one revision.",
-		}},
-		{Who: demoName, Module: "wiki", Op: "endorse", Request: map[string]any{
-			"revisionId": "@wiki:liv#0", "verdict": "endorse",
-			"reason": "Endorse the whole coarse-structure version for readers whose fine-ground blocks compacted.",
-		}},
-	}...)
 	return acts
 }
 
@@ -977,9 +691,11 @@ func socialAndCollaborativeActs() []Act {
 // and no longer depends on a friend or follow audience; the demo's trust
 // threshold still decides which testimony the peer matrix honors.
 func expectShareSenders(cast map[string]*persona) []string {
-	// Cato's only current direct rating is neutral, so his self vector is empty.
-	// Bea, art, dee and fay supply the directional testimony expected here.
-	names := []string{"art", "bee", "dee", "fay"}
+	// Cato's only current direct rating is neutral, so his self vector is
+	// empty; Bea's single directional entry was the retired fact-check
+	// vote (the community module is gone), so her vector is empty too.
+	// Art, dee and fay supply the directional testimony expected here.
+	names := []string{"art", "dee", "fay"}
 	out := make([]string, 0, len(names))
 	for _, n := range names {
 		if p := cast[n]; p != nil {

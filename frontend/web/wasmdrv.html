@@ -1,0 +1,66 @@
+<!doctype html><html><body><pre id="out">booting</pre>
+<script src="hyfae_bridge.js"></script>
+<script>
+// The relay-run harness's wasm leg, driven through the REAL bridge: the
+// same worker, dispatcher, slots, and RTC host the app uses. The first
+// driver page hand-rolled the worker and dropped every t:"rtc" message
+// (the bridge's RTC host is IIFE-private), so all its media calls hung
+// — that failure was the harness's, not the app's.
+const log = [];
+function show() { document.getElementById("out").innerText = log.slice(-12).join("\n"); }
+function note(s) { log.push(s); show(); }
+
+let nextId = 1;
+const pending = new Map();
+
+window.hyfaeWorkerBridge.onEvent = (json) => {
+  try {
+    const evt = JSON.parse(json);
+    if (evt.type === "result" || evt.type === "error") {
+      const p = pending.get(evt.requestId);
+      if (p) {
+        pending.delete(evt.requestId);
+        if (evt.type === "error") p.reject(new Error(evt.payload ? JSON.stringify(evt.payload) : "op error"));
+        else p.resolve(evt.payload);
+      }
+    }
+  } catch (_) {}
+};
+
+function send(module, operation, payload, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    const id = nextId++;
+    pending.set(id, { resolve, reject, timer: setTimeout(() => { pending.delete(id); reject(new Error("timeout " + module + "." + operation)); }, timeoutMs || 20000) });
+    window.hyfaeWorkerBridge.send(JSON.stringify({ requestId: id, module: module, operation: operation, type: "query", payload: payload }));
+  });
+}
+
+async function run() {
+  note("init via bridge");
+  try {
+    await window.hyfaeWorkerBridge.init("relayrun-pass", true, "", "", "", "", false, false, false);
+    note("init ok");
+  } catch (e) { note("init fail: " + String(e.message || e).slice(0, 120)); return; }
+  let self = null;
+  try {
+    self = await send("identity", "whoami", null, 15000);
+    note("self " + JSON.stringify(self).slice(0, 90));
+  } catch (e) { note("whoami fail: " + e.message); return; }
+  try { await send("profile", "set", { name: "wasmdrv-a" }, 15000); note("name set"); }
+  catch (e) { note("setname fail: " + e.message); }
+  try {
+    const r = await send("post", "create", { content: "wasm-post-" + Date.now(), tags: ["relayrun"] }, 20000);
+    note("posted " + JSON.stringify(r).slice(0, 80));
+  } catch (e) { note("post fail: " + e.message); }
+  const sha = "ca96adb50da6a5f6cbfe03c9c5eb8ad8f1a6c88f526b8a4b9d9d7d3b9ef90157";
+  const author = "1163b64a2f4a9f0e7f3d4e413feaef703d6c4446f988ae8c43925512a8220b38";
+  note("media get " + sha.slice(0, 12));
+  try {
+    const r = await send("media", "get", { sha256: sha, author: author }, 90000);
+    note("MEDIA OK via " + (r.source || "?"));
+  } catch (e) { note("MEDIA FAIL: " + String(e.message || e).slice(0, 140)); }
+  note("done");
+}
+run();
+</script>
+<script src="/slowfinish"></script></body></html>

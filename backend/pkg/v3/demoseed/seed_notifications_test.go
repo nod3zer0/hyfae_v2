@@ -1,8 +1,8 @@
 package demoseed
 
-// The notifications surface: the seeded inbox spans six types the bell
-// renders, including the ingest-driven shelf-mention, saved-article revisions,
-// incoming merge proposals, and comments rooted at immutable wiki revisions.
+// The notifications surface: the seeded inbox spans the four types the
+// bell renders for the wiki-less scenario - the ingest-driven
+// shelf-mention, the DM, the mention, and the ratings behind comments.
 
 import (
 	"context"
@@ -15,25 +15,22 @@ func TestSeededNotificationsSpanTypes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list notifications: %v", err)
 	}
-	if len(nots) != 17 {
-		t.Fatalf("notifications = %d, want the prior 16 plus the required rating behind dee's comment", len(nots))
+	if len(nots) != 7 {
+		t.Fatalf("notifications = %d, want the wiki-less scenario's seven", len(nots))
 	}
 	types := map[string]int{}
 	for _, n := range nots {
 		types[n.Type]++
 	}
-	// Exact type ledger: the original DM and mention remain. Three previous
-	// ratings are joined by the required rating behind dee's comment; the
-	// comment and wiki revision are unchanged. Four proposals target demo's coffee
-	// article, four contributors discuss its immutable revisions, and bee's
-	// third mainline revision produces one more saved-article notification.
+	// Exact type ledger: the original DM and mention remain, the
+	// comment notification stays, and four ratings stand behind the
+	// comments (the wiki revision and merge-proposal paths retired
+	// with their module).
 	want := map[string]int{
-		"dm.message.received":    1,
-		"post.mentioned":         1,
-		"post.rated":             4,
-		"post.commented":         5,
-		"wiki.revised":           2,
-		"merge.request.received": 4,
+		"dm.message.received": 1,
+		"post.mentioned":      1,
+		"post.rated":          4,
+		"post.commented":      1,
 	}
 	for kind, count := range want {
 		if types[kind] != count {
@@ -41,6 +38,6 @@ func TestSeededNotificationsSpanTypes(t *testing.T) {
 		}
 	}
 	if len(types) != len(want) {
-		t.Fatalf("notification types = %v, want exactly the six proven paths", types)
+		t.Fatalf("notification types = %v, want exactly the four proven paths", types)
 	}
 }

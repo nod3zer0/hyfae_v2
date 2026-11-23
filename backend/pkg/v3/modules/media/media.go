@@ -26,12 +26,14 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -130,6 +132,12 @@ type Media struct {
 	// cacheBudget is the byte cap on unpinned blobs; 0 means unlimited
 	// (the default until a policy is applied).
 	cacheBudget int64
+	// log is the module-context logger Provision captured: the media
+	// plane's warnings must reach the app's diagnostics buffer, and
+	// slog.Default() is stderr-only on Android (the release build's
+	// stderr is /dev/null) — the relay-run session chased a failure the
+	// diagnostics could not show for exactly this reason.
+	log *slog.Logger
 	// now is the module-context clock Provision captured, so timestamp
 	// reads (Touch on access) are controllable rather than wall-clock.
 	now       func() time.Time
@@ -276,7 +284,7 @@ func (m *Media) Run(ctx context.Context) error {
 		case <-ticker.C:
 			m.purgeMediaTransients()
 			if _, err := m.enforceRetention(ctx); err != nil {
-				slog.Default().Warn("media: retention pass", "err", err)
+				m.warn("media: retention pass", "err", err)
 			}
 		case req := <-q:
 			_, err := m.handleGet(ctx, req)
@@ -299,6 +307,7 @@ func (m *Media) Provision(ctx module.Context) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.dataDir = ctx.DataDir
+	m.log = ctx.Log
 	m.chunks = newChunkStore(m)
 	m.transient = map[string]*transientMedia{}
 	m.denied = map[string]time.Time{}
@@ -466,7 +475,83 @@ func (m *Media) Operations() []module.Operation {
 		module.Op("pin", m.handlePin),
 		module.Op("unpin", m.handleUnpin),
 		module.Op("stats", m.handleStats),
+		// The transport settings (turn/blossom defaults ticket): the
+		// reader-configurable mirror and TURN relays, persisted in the
+		// node's settings table. Blossom applies on the next put; TURN
+		// applies on the next boot (the leg's ICE list is built there).
+		module.Op("transport.get", m.handleTransportGet),
+		module.Op("transport.set", m.handleTransportSet),
 	}
+}
+
+// settings keys the transport configuration persists under.
+const (
+	settingBlossomServer = "media.blossomServer"
+	settingTurnUrls      = "media.turnUrls"
+)
+
+// TransportConfigResponse is what the settings screen reads.
+type TransportConfigResponse struct {
+	BlossomServer string   `json:"blossomServer"`
+	TurnUrls      []string `json:"turnUrls"`
+}
+
+// TransportSetRequest names the fields the settings screen writes. Nil
+// leaves the field alone; an empty string/list clears it back to the
+// engine's built-in default.
+type TransportSetRequest struct {
+	BlossomServer *string   `json:"blossomServer,omitempty"`
+	TurnUrls      *[]string `json:"turnUrls,omitempty"`
+}
+
+// transportConfigured reads the persisted overrides (nil = none).
+func (m *Media) transportConfigured(ctx context.Context) (string, []string, error) {
+	if m.ownerStore == nil {
+		return "", nil, nil
+	}
+	blossom := ""
+	if v, err := m.ownerStore.Settings().Get(ctx, settingBlossomServer); err == nil {
+		blossom = v
+	}
+	var turn []string
+	if v, err := m.ownerStore.Settings().Get(ctx, settingTurnUrls); err == nil && v != "" {
+		if err := json.Unmarshal([]byte(v), &turn); err != nil {
+			turn = nil
+		}
+	}
+	return blossom, turn, nil
+}
+
+func (m *Media) handleTransportGet(ctx context.Context, _ struct{}) (TransportConfigResponse, error) {
+	blossom, turn, err := m.transportConfigured(ctx)
+	if err != nil {
+		return TransportConfigResponse{}, err
+	}
+	return TransportConfigResponse{BlossomServer: blossom, TurnUrls: turn}, nil
+}
+
+// handleTransportSet persists the reader's overrides and applies the
+// Blossom mirror live (the put fan-out reads the field on the next
+// put). TURN's ICE list is built at engine boot, so it applies on the
+// next boot — the settings screen says so.
+func (m *Media) handleTransportSet(ctx context.Context, req TransportSetRequest) (struct{}, error) {
+	if req.BlossomServer != nil {
+		v := strings.TrimSpace(*req.BlossomServer)
+		if err := m.ownerStore.Settings().Save(ctx, settingBlossomServer, v); err != nil {
+			return struct{}{}, err
+		}
+		m.SetBlossomServer(v)
+	}
+	if req.TurnUrls != nil {
+		b, err := json.Marshal(*req.TurnUrls)
+		if err != nil {
+			return struct{}{}, err
+		}
+		if err := m.ownerStore.Settings().Save(ctx, settingTurnUrls, string(b)); err != nil {
+			return struct{}{}, err
+		}
+	}
+	return struct{}{}, nil
 }
 
 // handlePut blockstores a file: derive its identity (sha256 plus the CID the
@@ -562,7 +647,7 @@ func (m *Media) handlePut(ctx context.Context, req PutRequest) (PutResponse, err
 		// storage, which has already happened — a seeding failure never
 		// fails the put.
 		if err := onPut(ctx, rootCID, sha256Hex, path); err != nil {
-			slog.Default().Warn("media: put fan-out failed", "cid", rootCID, "err", err)
+			m.warn("media: put fan-out failed", "cid", rootCID, "err", err)
 		}
 	}
 	resp := PutResponse{CID: rootCID, SHA256: sha256Hex, Size: size}
@@ -575,7 +660,7 @@ func (m *Media) handlePut(ctx context.Context, req PutRequest) (PutResponse, err
 		// fallback both tickets name.
 		url, err := blossomUpload(ctx, signer, blossomServer, sha256Hex, path)
 		if err != nil {
-			slog.Default().Warn("media: blossom upload failed", "cid", rootCID, "err", err)
+			m.warn("media: blossom upload failed", "cid", rootCID, "err", err)
 		} else {
 			resp.URL = url
 		}
@@ -591,6 +676,17 @@ func (m *Media) handlePut(ctx context.Context, req PutRequest) (PutResponse, err
 // verification replaces any need for WoT-ordered source preference).
 // A fetched blob enters the store unpinned (cache) — share-what-you-
 // have within the eviction budget.
+// warn routes the media plane's warnings through the module logger
+// (Provision's capture); nil falls back to the default logger, the
+// pre-capture posture.
+func (m *Media) warn(msg string, args ...any) {
+	if m.log != nil {
+		m.log.Warn(msg, args...)
+		return
+	}
+	slog.Default().Warn(msg, args...)
+}
+
 func (m *Media) handleGet(ctx context.Context, req GetRequest) (GetResponse, error) {
 	if req.CID == "" && req.SHA256 == "" {
 		return GetResponse{}, fmt.Errorf("media: cid or sha256 is required")
@@ -671,6 +767,18 @@ func (m *Media) handleGet(ctx context.Context, req GetRequest) (GetResponse, err
 			Author: req.Author,
 		})
 		if err != nil || path == "" {
+			// A real failure (not the silent ErrNotExist decline) must
+			// reach the diagnostics: on Android the release build's
+			// stderr is /dev/null, and a webrtc tier failure invisible
+			// there cost the relay-run session its diagnosis.
+			if err != nil && !errors.Is(err, os.ErrNotExist) {
+				// The attr key must be exactly "error": the log sink
+				// forwards the message plus the first error-named attr
+				// and drops the rest — "err" vanished from the
+				// diagnostics on the phone (2026-11-23) and cost the
+				// session its error text.
+				m.warn("media: source failed", "kind", src.Kind(), "sha256", req.SHA256, "error", err)
+			}
 			continue
 		}
 		if err := m.verifyPath(path, req.SHA256); err != nil {
@@ -741,7 +849,7 @@ func (m *Media) handleGet(ctx context.Context, req GetRequest) (GetResponse, err
 	// leave only the WebRTC warning above. One line here says whether a
 	// mirror address existed at all: no URL means "P2P-only content", not
 	// "the mirror failed".
-	slog.Default().Warn(
+	m.warn(
 		"media: no source supplied blob",
 		"cid", req.CID,
 		"sha256", req.SHA256,
@@ -940,7 +1048,7 @@ func (m *Media) storeBlob(cidStr string, src io.Reader) (string, error) {
 func (m *Media) evictOverBudget(ctx context.Context) {
 	if m.retentionController() != nil {
 		if _, err := m.enforceRetention(ctx); err != nil {
-			slog.Default().Warn("media: retention enforcement", "err", err)
+			m.warn("media: retention enforcement", "err", err)
 		}
 		return
 	}

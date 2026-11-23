@@ -153,6 +153,15 @@ type Backfill struct {
 	// other put-time recorders.
 	recordPeerServe func(tag, peer string)
 
+	// onNameSearchProfiles is the name-search completion hook
+	// (user-search fix 2026-11-22): fired when a Have answering one of
+	// OUR name-search wants names the kind-0 authors. The composition
+	// root points it at a recent-mode profile-metadata query — the
+	// fetch handshake's verbatim publish dies on the requester's pump
+	// watermark for any profile older than the session, and the search
+	// result must not depend on that. nil (tests) records nothing.
+	onNameSearchProfiles func(query string, authors []string)
+
 	self  social.Contact
 	queue *DeliveryQueue // outbound request publish path
 
@@ -856,6 +865,15 @@ func (b *Backfill) RecordHave(note Note) {
 			// forged ids never arrive.
 			delete(b.wantTargetPending, wt.target)
 		}
+		// Name-search completion (user-search fix 2026-11-22): the Have
+		// is self-describing — Query names the ask, Authors the kind-0
+		// authors. The fetch handshake's verbatim publish dies on our
+		// own pump watermark for any profile older than this session —
+		// the hook runs the recent-mode metadata query instead, the
+		// path profile.fetch established.
+		if b.onNameSearchProfiles != nil && h.Query != "" && len(h.Authors) > 0 {
+			go b.onNameSearchProfiles(h.Query, append([]string(nil), h.Authors...))
+		}
 		// People-discovery ticket 01: answering our tag-shaped want is the
 		// serve half of "active in tag" — the scarcer cooperation signal
 		// the people read outranks posting on.
@@ -1429,6 +1447,18 @@ func (b *Backfill) SetPeerServeRecorder(record func(tag, peer string)) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.recordPeerServe = record
+}
+
+// SetNameSearchProfileFetcher wires the name-search completion hook:
+// fired with the query and the answering peer's kind-0 authors when a
+// Have answers one of OUR name-search wants. The composition root
+// points it at the profile module's recent-mode metadata query
+// (profile.fetch's shape), whose results ingest into the nodes table
+// the searcher's own re-query reads. nil (tests) skips it.
+func (b *Backfill) SetNameSearchProfileFetcher(fetch func(query string, authors []string)) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.onNameSearchProfiles = fetch
 }
 
 func (b *Backfill) SetServedRecorder(record func(peer string, ids []string)) {

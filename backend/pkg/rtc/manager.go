@@ -187,13 +187,27 @@ func (m *Manager) allowChunk(peer string, bytes int64) bool {
 // Ingest feeds one verified inbound signal. It never blocks on session
 // work: every branch hands off to a buffered channel or a goroutine.
 func (m *Manager) Ingest(s Signal) {
-	if s.From != "" && s.From == m.emitter.self() {
-		return // our own fan-out echoed back; khatru does this to subscribers who publish
-	}
-	if !m.signalIntake.Allow(s.From) {
-		log.Printf("media: signal dropped: sender over intake budget from=%s op=%s\n", shortID(s.From), s.Op)
-		return
-	}
+if s.From != "" && s.From == m.emitter.self() {
+return // our own fan-out echoed back; khatru does this to subscribers who publish
+}
+// An end frees serve state — the claim it retires, the session it
+// closes — so a meaningful end must walk past the intake budget:
+// dropping it leaks the slot until ServeTTL, and a sender stuck in a
+// retry storm (exactly the one the budget throttles) is the one whose
+// ends matter most (live 2026-11-22: dropped ends held "peer serve
+// load full" shut while the storm kept cycling). The exemption stays
+// bounded: an end that maps to nothing we hold is pure flood, and the
+// budget still eats that one.
+endMeansSomething := false
+if s.Op == OpEnd {
+m.mu.Lock()
+endMeansSomething = m.claims[s.Handle] != nil || m.sessions[s.Handle] != nil
+m.mu.Unlock()
+}
+if !endMeansSomething && !m.signalIntake.Allow(s.From) {
+log.Printf("media: signal dropped: sender over intake budget from=%s op=%s\n", shortID(s.From), s.Op)
+return
+}
 	now := time.Now()
 	m.mu.Lock()
 	fs := m.fetches[s.Handle]
@@ -606,17 +620,16 @@ func (m *Manager) serveTransfer(ss *serveSession) {
 		})
 		tryPush(dcChan, dc, shortHash(ss.claim.sha256), "datachannel")
 	})
+	batch := newIceBatcher(ss.claim.handle, ss.claim.sha256, []string{ss.claim.fetcher}, ss.claim.seenOn, m.emit)
 	pc.OnICECandidate(func(c *webrtc.ICECandidate) {
 		if c == nil {
 			log.Printf("rtc: server ice gathering complete handle=%s\n", shortHash(ss.claim.handle))
+			batch.flush()
 			return
 		}
 		j := c.ToJSON()
 		log.Printf("rtc: server ice gathered %s mid=%s handle=%s\n", candidateDesc(j), derefMid(j.SDPMid), shortHash(ss.claim.handle))
-		m.emit(Signal{
-			Op: OpIce, To: []string{ss.claim.fetcher}, Handle: ss.claim.handle,
-			SHA256: ss.claim.sha256, Ice: iceFromInit(j), SeenOn: ss.claim.seenOn,
-		})
+		batch.add(*iceFromInit(j))
 	})
 
 	offer := webrtc.SessionDescription{Type: webrtc.SDPTypeOffer, SDP: sig.SDP}
@@ -635,6 +648,7 @@ func (m *Manager) serveTransfer(ss *serveSession) {
 		m.emitEnd(ss.claim, EndFailed)
 		return
 	}
+	answer.SDP = finalizeSDP(pc, batch, answer)
 	m.emit(Signal{
 		Op: OpAnswer, To: []string{ss.claim.fetcher}, Handle: ss.claim.handle,
 		SHA256: ss.claim.sha256, SDP: answer.SDP, SeenOn: ss.claim.seenOn,
@@ -929,9 +943,11 @@ func (m *Manager) drainServerCandidates(ss *serveSession, ctx context.Context) {
 	for {
 		select {
 		case s := <-ss.cands:
-			if s.Ice != nil && ss.pc != nil {
-				log.Printf("rtc: server ice received %s handle=%s from=%s\n", candidateDesc(webrtc.ICECandidateInit{Candidate: s.Ice.Candidate, SDPMid: s.Ice.SDPMid}), shortHash(ss.claim.handle), shortHash(ss.claim.fetcher))
-				_ = ss.pc.AddICECandidate(iceToInit(*s.Ice))
+			if ss.pc != nil {
+				for _, ice := range s.Ices {
+					log.Printf("rtc: server ice received %s handle=%s from=%s\n", candidateDesc(webrtc.ICECandidateInit{Candidate: ice.Candidate, SDPMid: ice.SDPMid}), shortHash(ss.claim.handle), shortHash(ss.claim.fetcher))
+					_ = ss.pc.AddICECandidate(iceToInit(ice))
+				}
 			}
 		case <-ctx.Done():
 			return

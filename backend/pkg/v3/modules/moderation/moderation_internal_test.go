@@ -90,11 +90,18 @@ func TestAppliesTallyRule(t *testing.T) {
 		t.Fatal("a prompt-tier tally must not apply")
 	}
 	// Confidence in the value applies — with a scored believer behind
-	// it (ticket 11's gate: the same tally without any believer is a
-	// pure-BoD row and stays un-appliable however high it climbs).
+	// it AND the cross-camp gate open (ticket 03: the believer gate
+	// alone admits the row to the apply cut's evidence, one camp's word
+	// still tops out at prompt).
 	vote := &tallyRow{applied: AppliedLabel{Tally: labelApplyP}, scoredBeliever: true}
-	if !appliesTally(vote) {
-		t.Fatal("a tally at the apply cut with a scored believer must apply")
+	if appliesTally(vote) {
+		t.Fatal("a single camp's tally at the apply cut must not act - prompt is the ceiling")
+	}
+	if !appliesTally(&tallyRow{applied: AppliedLabel{Tally: labelApplyP}, scoredBeliever: true, crossCampBelievers: true}) {
+		t.Fatal("a habitually-disagreeing believer pair must open the apply tier")
+	}
+	if !appliesTally(&tallyRow{applied: AppliedLabel{Tally: labelApplyP}, scoredBeliever: true, viewerBeliever: true}) {
+		t.Fatal("the viewer's own voice must open the apply tier")
 	}
 	bodOnly := &tallyRow{applied: AppliedLabel{Tally: labelApplyP + 0.3}}
 	if appliesTally(bodOnly) {

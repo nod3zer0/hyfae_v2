@@ -79,7 +79,7 @@ type MediaSignal struct {
 	CID       string           `json:"cid,omitempty"`
 	Size      int64            `json:"size,omitempty"`
 	SDP       string           `json:"sdp,omitempty"`
-	Candidate *SignalCandidate `json:"candidate,omitempty"`
+	Candidates []SignalCandidate `json:"candidates,omitempty"`
 	Reason    string           `json:"reason,omitempty"`
 	Chunks    []chunking.Piece `json:"chunks,omitempty"`
 

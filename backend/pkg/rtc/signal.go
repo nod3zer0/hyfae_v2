@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"log"
+	"sync"
 
 	"nod3zer0/hyfae-v2/backend/pkg/chunking"
 )
@@ -52,8 +53,13 @@ type Signal struct {
 	SHA256 string
 	CID    string
 	Size   int64
-	SDP    string
-	Ice    *IceCandidate
+	SDP string
+	// Ices carries a whole gathering pass in one signal (ticket 09,
+	// opened by live 2026-11-22 rate limiting: one event per candidate
+	// tripped relay rate limits mid-handshake, and the answer arrived
+	// after the fetcher's own cap had killed the connection it had just
+	// finished negotiating).
+	Ices   []IceCandidate
 	Reason string
 	Chunks []chunking.Piece // non-empty only on a manifest-capable have
 
@@ -64,6 +70,112 @@ type Signal struct {
 	// someone's SDP elsewhere. Inbound-only on requests; Manager fills
 	// it on every Signal it emits.
 	SeenOn []string
+}
+
+// BudgetIcePerSignal caps one batched gathering pass; a mobile node
+// with more interfaces than this emits the tail individually.
+const BudgetIcePerSignal = 16
+
+// iceBatcher collects one gathering pass. Over relays, trickle buys
+// nothing (each hop costs a round trip through the relay anyway) and
+// candidate-per-candidate events trip relay rate limits (live
+// 2026-11-22: the android's handshake died under "slow down matey").
+// Two-tier reduction:
+//
+//   - the offer/answer SDP waits (bounded) for the gather and carries
+//     the candidates inline — standard SDP — so the common handshake
+//     emits NO ice signal at all;
+//   - a gather that missed the SDP window emits as ONE batched signal;
+//   - candidates arriving after the SDP went out (interface churn)
+//     emit individually, exactly as they always did.
+type iceBatcher struct {
+	mu       sync.Mutex
+	ices     []IceCandidate
+	done     bool          // gathering complete seen (nil sentinel)
+	embedded bool          // the SDP took this pass
+	missed   bool          // the SDP window closed without embedding
+	emitted  bool          // the batch signal went out exactly once
+	gathered chan struct{} // closed at done; the SDP waiter selects on it
+	handle   string
+	sha      string
+	to       []string
+	seenOn   []string
+	emit     func(Signal)
+}
+
+func newIceBatcher(handle, sha string, to []string, seenOn []string, emit func(Signal)) *iceBatcher {
+	return &iceBatcher{handle: handle, sha: sha, to: to, seenOn: seenOn, emit: emit, gathered: make(chan struct{})}
+}
+
+// gatheredChannel is the SDP waiter's wake: closed when the nil
+// candidate sentinel says gathering is complete.
+func (b *iceBatcher) gatheredChannel() <-chan struct{} {
+	return b.gathered
+}
+
+// embed records that the SDP in flight carries this pass's candidates,
+// so the batch must not also go out as ice signals.
+func (b *iceBatcher) embed() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.embedded = true
+}
+
+// missSDP records that the SDP window closed bare; if the gather is
+// already complete the batch goes out as one signal now.
+func (b *iceBatcher) missSDP() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.missed = true
+	b.emitBatchLocked()
+}
+
+// drainIfMissed is the missSDP for a window that closed before the
+// gather did: the batch emits when the gather later completes.
+func (b *iceBatcher) drainIfMissed() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if !b.done {
+		return
+	}
+	b.emitBatchLocked()
+}
+
+func (b *iceBatcher) emitBatchLocked() {
+	if b.emitted || b.embedded || len(b.ices) == 0 {
+		return
+	}
+	b.emitted = true
+	b.emit(Signal{Op: OpIce, To: b.to, Handle: b.handle, SHA256: b.sha, Ices: b.ices, SeenOn: b.seenOn})
+}
+
+// flush completes the pass: it wakes the SDP waiter and leaves the
+// emit decision to it — embed() suppresses the batch (candidates ride
+// the SDP), missSDP() drains it. flush itself emits only when the
+// window already declared its miss.
+func (b *iceBatcher) flush() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.done {
+		return
+	}
+	b.done = true
+	close(b.gathered)
+	if b.missed {
+		b.emitBatchLocked()
+	}
+}
+
+func (b *iceBatcher) add(c IceCandidate) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.done || len(b.ices) >= BudgetIcePerSignal {
+		// pass closed (or full): back to one signal per candidate —
+		// interface churn and over-cap tails are the trickle that remains.
+		b.emit(Signal{Op: OpIce, To: b.to, Handle: b.handle, SHA256: b.sha, Ices: []IceCandidate{c}, SeenOn: b.seenOn})
+		return
+	}
+	b.ices = append(b.ices, c)
 }
 
 // BlobOpener is the serve-side possession fact handed in at the

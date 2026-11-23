@@ -132,6 +132,12 @@ func TestModeration_AppliedHideLogAndShowAnyway(t *testing.T) {
 	var created post.CreateResponse
 	alice.handle(t, "post", "create", post.CreateRequest{Content: "a post", Tags: []string{"golang"}}, &created)
 	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+	// The cross-camp gate (ticket 03): alice is the post's author, so
+	// her agree verdict on bob's flag is the own-voice leg that puts the
+	// row in the applied tier for her.
+	alice.handle(t, "moderation", "vote", moderation.VoteRequest{
+		PostID: created.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "spam", Agree: true,
+	}, nil)
 
 	// Feed: the trusted spam verdict hides the post, and the hidden
 	// summary counts it as a verdict, not as a mute.

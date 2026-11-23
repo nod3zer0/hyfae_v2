@@ -203,10 +203,24 @@ collect:
 			}
 		}()
 	}
-	// Bring up all selected routes before competing for pieces. A fast first
-	// route must not finish a short file while a second route is still in SDP;
-	// failed routes leave the set and healthy ones proceed together.
-	connected.Wait()
+	// Bring up all selected routes before competing for pieces — BOUNDED
+	// (BUG 3): a route whose ICE/DTLS never completes used to pin this
+	// barrier for the whole FetchCap while healthy routes sat idle. The
+	// grace window bounds route bring-up; when it expires the healthy
+	// routes proceed, and a late opener still joins (a closed dispatch
+	// channel receives immediately).
+	grace := time.NewTimer(m.cfg.connectGrace())
+	defer grace.Stop()
+	connectedDone := make(chan struct{})
+	go func() {
+		connected.Wait()
+		close(connectedDone)
+	}()
+	select {
+	case <-connectedDone:
+	case <-grace.C:
+		log.Printf("rtc: swarm connect grace expired; proceeding without the routes still opening\n")
+	}
 	close(dispatch)
 	wg.Wait()
 	// A source that ended cleanly after the last task emits done; a failed one
@@ -305,6 +319,11 @@ func (m *Manager) openSwarmRoute(ctx context.Context, fs *fetchSession, claim Si
 func (m *Manager) openPeer(ctx context.Context, fs *fetchSession, claim Signal, handle, sha, root string, swarm bool) (*swarmRoute, error) {
 	route := newSwarmRoute(claim)
 	fs.routes.Store(claim.From, route)
+	// step marks: the browser tier's failures surface as pion-recovered
+	// js errors whose phase classifier cannot place them (ticket 10) —
+	// these markers name the last milestone the fetcher reached.
+	const step = "media: fetcher step %s handle=%s from=%s\n"
+	log.Printf(step, "pc-new", shortHash(handle), shortID(claim.From))
 	pc, err := newPeerConnection(m.cfg)
 	if err != nil {
 		return nil, err
@@ -325,6 +344,7 @@ func (m *Manager) openPeer(ctx context.Context, fs *fetchSession, claim Signal, 
 	if err != nil {
 		return nil, err
 	}
+	log.Printf(step, "dc-created", shortHash(handle), shortID(claim.From))
 	route.dc = dc
 	dc.OnOpen(func() {
 		select {
@@ -342,25 +362,31 @@ func (m *Manager) openPeer(ctx context.Context, fs *fetchSession, claim Signal, 
 		}
 		tryPush(route.frames, f, handle, "chunk frame")
 	})
+	batch := newIceBatcher(handle, sha, []string{claim.From}, claim.SeenOn, m.emit)
 	pc.OnICECandidate(func(c *webrtc.ICECandidate) {
 		if c == nil {
 			log.Printf("rtc: fetcher ice gathering complete handle=%s\n", shortHash(handle))
+			batch.flush()
 			return
 		}
 		j := c.ToJSON()
 		log.Printf("rtc: fetcher ice gathered %s mid=%s handle=%s\n", candidateDesc(j), derefMid(j.SDPMid), shortHash(handle))
-		m.emit(Signal{Op: OpIce, To: []string{claim.From}, Handle: handle, SHA256: sha,
-			Ice: iceFromInit(j), SeenOn: claim.SeenOn})
+		batch.add(*iceFromInit(j))
 	})
 	offer, err := pc.CreateOffer(nil)
 	if err != nil {
 		return nil, err
 	}
+	log.Printf(step, "offer-created", shortHash(handle), shortID(claim.From))
 	if err = pc.SetLocalDescription(offer); err != nil {
 		return nil, err
 	}
+	log.Printf(step, "local-set", shortHash(handle), shortID(claim.From))
 	m.emit(Signal{Op: OpChoose, To: []string{claim.From}, Handle: handle, SHA256: sha, CID: root, SeenOn: claim.SeenOn})
+	offer.SDP = finalizeSDP(pc, batch, offer)
+	log.Printf(step, "offer-gathered", shortHash(handle), shortID(claim.From))
 	m.emit(Signal{Op: OpOffer, To: []string{claim.From}, Handle: handle, SHA256: sha, CID: root, SDP: offer.SDP, SeenOn: claim.SeenOn})
+	log.Printf(step, "offer-sent", shortHash(handle), shortID(claim.From))
 	var answer Signal
 	select {
 	case answer = <-route.answer:
@@ -374,13 +400,14 @@ func (m *Manager) openPeer(ctx context.Context, fs *fetchSession, claim Signal, 
 	if err = pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeAnswer, SDP: answer.SDP}); err != nil {
 		return nil, err
 	}
+	log.Printf(step, "remote-set", shortHash(handle), shortID(claim.From))
 	go func() {
 		for {
 			select {
 			case s := <-route.cands:
-				if s.Ice != nil {
-					log.Printf("rtc: fetcher ice received %s handle=%s from=%s\n", candidateDesc(webrtc.ICECandidateInit{Candidate: s.Ice.Candidate, SDPMid: s.Ice.SDPMid}), shortHash(handle), shortHash(claim.From))
-					_ = pc.AddICECandidate(iceToInit(*s.Ice))
+				for _, ice := range s.Ices {
+					log.Printf("rtc: fetcher ice received %s handle=%s from=%s\n", candidateDesc(webrtc.ICECandidateInit{Candidate: ice.Candidate, SDPMid: ice.SDPMid}), shortHash(handle), shortHash(claim.From))
+					_ = pc.AddICECandidate(iceToInit(ice))
 				}
 			case <-ctx.Done():
 				return
@@ -403,6 +430,7 @@ func (m *Manager) openPeer(ctx context.Context, fs *fetchSession, claim Signal, 
 	if err = dc.Send(open); err != nil {
 		return nil, err
 	}
+	log.Printf(step, "open-frame-sent", shortHash(handle), shortID(claim.From))
 	return route, nil
 }
 

@@ -30,6 +30,13 @@ func TestFlaggerRosterAndDetail(t *testing.T) {
 	carol.handle(t, "post", "create", post.CreateRequest{Content: "rust post", Tags: []string{"rust"}}, &rustPost)
 	flagPost(t, bob, goPost.Note.ID, "spam")
 	flagPost(t, bob, rustPost.Note.ID, "spam")
+	// The cross-camp gate (ticket 03): bob's lone flags are one camp's
+	// word to alice, so they top out at prompt on their own. Alice's
+	// own flags on the same posts are her own voice — the gate's
+	// own-voice leg — and put both rows in the applied tier for her,
+	// which is what the roster's acting counts count.
+	flagPost(t, alice, goPost.Note.ID, "spam")
+	flagPost(t, alice, rustPost.Note.ID, "spam")
 
 	var personFlag moderation.FlagPersonResponse
 	bob.handle(t, "moderation", "flagPerson", moderation.FlagPersonRequest{
@@ -56,8 +63,10 @@ func TestFlaggerRosterAndDetail(t *testing.T) {
 	if bobRow.PersonFlags.Held != 1 || bobRow.PersonFlags.Trusted != 1 {
 		t.Fatalf("person counts = %+v, want held 1 trusted 1", bobRow.PersonFlags)
 	}
-	// One fully-trusted flag applies its tally (R=1 over the 2-prior
-	// reads P=2/3, at or above labelApplyP=0.6): both spam flags act.
+	// Both spam rows act: the fully-trusted flag carries its tally past
+	// the apply cut, and alice's own flags on the same posts (the
+	// gate's own-voice leg, ticket 03) open the applied tier for her —
+	// which is exactly what the roster's acting counts read.
 	if bobRow.ActingPostFlags != 2 {
 		t.Fatalf("actingPostFlags = %d, want 2", bobRow.ActingPostFlags)
 	}

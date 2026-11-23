@@ -442,6 +442,31 @@ type TrustResponse struct {
 	Found bool    `json:"found"`
 }
 
+// SelfVectorRequest asks for the viewer's own trust settings: the
+// whole self vector (tag → target → evidence), the write side of the
+// web of trust. The trust-thresholds screen renders it and edits
+// through setTrust.
+type SelfVectorRequest struct{}
+
+// SelfVectorEntry is one self-vector cell: the viewer's trust toward
+// one person under one tag, as the projected probability P (the same
+// scalar rating.trust reads — ½ for a neutral setting, since the
+// evidence alone cannot recover the lean a mass-parameterized setter
+// chose) plus the evidence mass behind it (mass shrinks with
+// forgetting).
+type SelfVectorEntry struct {
+	Tag    string  `json:"tag"`
+	Person string  `json:"person"`
+	Score  float64 `json:"score"`
+	Mass   float64 `json:"mass"`
+}
+
+// SelfVectorResponse lists the cells. Empty-tag rows carry the
+// overall (untagged) axis — tag "" is a real key in the vector.
+type SelfVectorResponse struct {
+	Entries []SelfVectorEntry `json:"entries"`
+}
+
 // TrustForPersonRequest asks this node's current trust in one person
 // across several tags at once — the batched read the profile radar and
 // the post card's tag-chip expertise numbers need (one op, not one
@@ -638,6 +663,7 @@ func (r *Rating) Operations() []module.Operation {
 		module.Op("rate", r.handleRate),
 		module.Op("setTrust", r.handleSetTrust),
 		module.Op("trust", r.handleTrust),
+		module.Op("selfVector", r.handleSelfVector),
 		module.Op("dispute", r.handleDispute),
 		module.Op("resolveDispute", r.handleResolveDispute),
 		module.Op("friendAgreements", r.handleFriendAgreements),
@@ -1090,6 +1116,35 @@ func (r *Rating) handleFriendTrustOf(ctx context.Context, req struct{}) (FriendT
 		out = append(out, FriendTrustTag{Tag: tag, Score: score, Peers: peers})
 	}
 	return FriendTrustOfResponse{Tags: out}, nil
+}
+
+// handleSelfVector answers with the viewer's own trust settings, read
+// from the persisted self vector (display path: stored, not decayed —
+// the screen edits what was set, decay is the engine's own concern).
+func (r *Rating) handleSelfVector(ctx context.Context, req SelfVectorRequest) (SelfVectorResponse, error) {
+	st := r.snapshot()
+	vector, err := st.wotStore.LoadSelfVector(ctx)
+	if err != nil {
+		return SelfVectorResponse{}, fmt.Errorf("rating: self vector: %w", err)
+	}
+	resp := SelfVectorResponse{}
+	for tag, byTarget := range vector {
+		for target, ev := range byTarget {
+			resp.Entries = append(resp.Entries, SelfVectorEntry{
+				Tag:    tag,
+				Person: target,
+				Score:  ev.P(),
+				Mass:   ev.Mass(),
+			})
+		}
+	}
+	sort.Slice(resp.Entries, func(i, j int) bool {
+		if resp.Entries[i].Tag != resp.Entries[j].Tag {
+			return resp.Entries[i].Tag < resp.Entries[j].Tag
+		}
+		return resp.Entries[i].Person < resp.Entries[j].Person
+	})
+	return resp, nil
 }
 
 func (r *Rating) handleSetTrust(ctx context.Context, req SetTrustRequest) (SetTrustResponse, error) {

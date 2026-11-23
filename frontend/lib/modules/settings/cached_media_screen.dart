@@ -4,7 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../shared/l10n/locale_provider.dart';
 import '../../shared/l10n/relative_time.dart';
+import '../../shared/models/post.dart';
 import '../../shared/models/storage_models.dart';
+import '../../shared/providers/author_profiles_provider.dart';
+import '../../shared/utils/npub.dart' as npub;
+import '../../shared/widgets/avatar_widget.dart';
+import '../profile/profile_screen.dart';
+import '../twitter/media_viewer_screen.dart';
 import '../../shared/providers/retention_provider.dart';
 import '../../shared/providers/storage_provider.dart';
 import '../../shared/theme/app_theme.dart';
@@ -224,7 +230,7 @@ class _StatLine extends StatelessWidget {
   );
 }
 
-class _StoredMediaCard extends StatelessWidget {
+class _StoredMediaCard extends ConsumerWidget {
   const _StoredMediaCard({
     required this.item,
     required this.languageCode,
@@ -235,8 +241,28 @@ class _StoredMediaCard extends StatelessWidget {
   final String languageCode;
   final VoidCallback onDelete;
   final VoidCallback onPin;
+
+  /// The item's blob as a viewer attachment: identified by sha256 (cid
+  /// as fallback), no mime type — the viewer reads unknown mime as
+  /// image, which every stored census row is.
+  void _openViewer(BuildContext context) {
+    if (item.sha256.isEmpty && item.cid.isEmpty) return;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: 'cached-media-viewer'),
+        builder: (_) => MediaViewerScreen(
+          media: <MediaAttachment>[
+            MediaAttachment(
+              sha256: item.sha256.isEmpty ? null : item.sha256,
+              cid: item.cid.isEmpty ? null : item.cid,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final identity = item.sha256.isNotEmpty ? item.sha256 : item.cid;
     final short = identity.length > 16
@@ -255,13 +281,15 @@ class _StoredMediaCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                const Icon(
-                  Icons.insert_drive_file_outlined,
-                  color: HyfaeTokens.accent,
-                ),
+            InkWell(
+              onTap: () => _openViewer(context),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  const Icon(
+                    Icons.image_outlined,
+                    color: HyfaeTokens.accent,
+                  ),
                 const SizedBox(width: HyfaeTokens.space2),
                 Expanded(
                   child: Column(
@@ -298,6 +326,7 @@ class _StoredMediaCard extends StatelessWidget {
                   ],
                 ),
               ],
+              ),
             ),
             const SizedBox(height: HyfaeTokens.space2),
             Row(
@@ -324,15 +353,92 @@ class _StoredMediaCard extends StatelessWidget {
             if (item.attributions.isEmpty)
               Text(l10n.storageNoAttributions, style: HyfaeText.bodySmall)
             else
-              for (final attribution in item.attributions)
-                Text(
-                  <String>[
-                    if (attribution.author.isNotEmpty) attribution.author,
-                    ...attribution.exactTags.map((tag) => '#$tag'),
-                  ].join(' · '),
-                  style: HyfaeText.bodySmall,
+              // Which people posted it: one row per author with the
+              // posts-per-author count, named from the shared profile
+              // cache, tap opens the profile (the poster, not the blob,
+              // is what a reader follows up on).
+              for (final MapEntry<String, _AuthorAttribution> posted
+                  in _byAuthor(item.attributions).entries)
+                _AttributionRow(
+                  author: posted.key,
+                  postCount: posted.value.postCount,
+                  tags: posted.value.tags,
                 ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+
+/// Authors behind one blob's attributions, deduped with a per-author
+/// post count and the union of the tags their attributions carry.
+Map<String, _AuthorAttribution> _byAuthor(
+  List<MediaAttribution> attributions,
+) {
+  final Map<String, _AuthorAttribution> byAuthor = <String, _AuthorAttribution>{};
+  for (final MediaAttribution attribution in attributions) {
+    if (attribution.author.isEmpty) continue;
+    final _AuthorAttribution row =
+        byAuthor[attribution.author] ??= _AuthorAttribution();
+    row.postCount += 1;
+    for (final String tag in attribution.exactTags) {
+      if (!row.tags.contains(tag)) row.tags.add(tag);
+    }
+  }
+  return byAuthor;
+}
+
+class _AuthorAttribution {
+  int postCount = 0;
+  final List<String> tags = <String>[];
+}
+
+/// One person who posted this blob: name (npub fallback), the count,
+/// the tags — and a tap that opens their profile.
+class _AttributionRow extends ConsumerWidget {
+  const _AttributionRow({
+    required this.author,
+    required this.postCount,
+    required this.tags,
+  });
+
+  final String author;
+  final int postCount;
+  final List<String> tags;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final AuthorProfile profile = ref.watch(avatarAwareAuthorProvider(author));
+    final String name = profile.name?.trim().isNotEmpty == true
+        ? profile.name!.trim()
+        : npub.shortPubkey(author);
+    return ListTile(
+      dense: true,
+      contentPadding: EdgeInsets.zero,
+      leading: AvatarWidget(
+        radius: 12,
+        name: name,
+        url: profile.avatarUrl,
+        avatarSha256: profile.avatarSha256,
+        avatarCid: profile.avatarCid,
+        authorPubkey: author,
+      ),
+      title: Text(name, style: HyfaeText.bodySmall),
+      subtitle: tags.isEmpty
+          ? null
+          : Text(tags.map((String tag) => '#$tag').join(' '),
+              style: HyfaeText.caption),
+      trailing: Text(
+        l10n.storagePostedCount(postCount),
+        style: HyfaeText.caption,
+      ),
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          settings: RouteSettings(name: 'profile-$author'),
+          builder: (_) => ProfileScreen(authorPubkey: author),
         ),
       ),
     );

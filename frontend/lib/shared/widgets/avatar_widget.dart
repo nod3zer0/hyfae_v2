@@ -18,6 +18,7 @@ class AvatarWidget extends StatelessWidget {
     this.name,
     this.avatarSha256,
     this.avatarCid,
+    this.authorPubkey,
   });
 
   final String? url;
@@ -28,6 +29,11 @@ class AvatarWidget extends StatelessWidget {
   // attachments ride.
   final String? avatarSha256;
   final String? avatarCid;
+
+  /// The pubkey of the person this avatar stands for — the media
+  /// plane's strongest holder hint when the bytes resolve P2P (a cold
+  /// capability view still has one candidate to ask).
+  final String? authorPubkey;
 
   /// Whom this avatar stands for. The fallback mark is derived from it HERE,
   /// and nowhere else.
@@ -139,14 +145,16 @@ class AvatarWidget extends StatelessWidget {
           width: _isHero ? 2 : 1,
         ),
       ),
-      child: (url == null || url!.isEmpty) && (avatarSha256 ?? '').isNotEmpty
+      child: (url == null || url!.isEmpty) &&
+              ((avatarSha256 ?? '').isNotEmpty || (avatarCid ?? '').isNotEmpty)
           ? ClipOval(
               child: _ResolvedAvatar(
-                sha256: avatarSha256!,
+                sha256: avatarSha256 ?? '',
                 cid: avatarCid,
                 url: url,
                 radius: radius,
                 fallback: _fallback(mark),
+                authorPubkey: authorPubkey,
               ),
             )
           : url == null
@@ -183,6 +191,7 @@ class _ResolvedAvatar extends ConsumerWidget {
     this.url,
     required this.radius,
     required this.fallback,
+    this.authorPubkey,
   });
 
   final String sha256;
@@ -190,6 +199,7 @@ class _ResolvedAvatar extends ConsumerWidget {
   final String? url;
   final double radius;
   final Widget fallback;
+  final String? authorPubkey;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -198,6 +208,9 @@ class _ResolvedAvatar extends ConsumerWidget {
           .read(mediaPlaneProvider)
           .resolveRenderable(
             MediaAttachment(sha256: sha256, cid: cid, url: url),
+            // The avatar's owner is the strongest P2P holder hint: a
+            // cold capability view still has one candidate to ask.
+            author: authorPubkey,
           ),
       builder: (BuildContext context, AsyncSnapshot<ResolvedMedia?> snap) {
         final ResolvedMedia? media = snap.data;

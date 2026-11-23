@@ -9,7 +9,7 @@ import (
 // forty-one authored moments are the consumer-visible contract: every named
 // author and excerpt must survive seeding through post.feed, and each one
 // must carry one of its authored topic tags.
-func TestSeededTimelineContainsFortyOneAuthoredEverydayPosts(t *testing.T) {
+func TestSeededTimelineContainsAuthoredEverydayPosts(t *testing.T) {
 	demo, _ := seedAndBoot(t)
 	rows := feedOf(t, demo)
 	if len(rows) != 53 {

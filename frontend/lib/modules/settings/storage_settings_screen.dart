@@ -3,9 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../../shared/models/storage_models.dart';
+import '../../shared/providers/author_profiles_provider.dart';
 import '../../shared/providers/retention_provider.dart';
 import '../../shared/providers/storage_provider.dart';
 import '../../shared/theme/app_theme.dart';
+import '../../shared/widgets/avatar_widget.dart';
+import '../../shared/utils/npub.dart' as npub;
+import '../profile/profile_screen.dart';
 import 'cached_media_screen.dart';
 import 'storage_actions.dart';
 import 'storage_scope_screen.dart';
@@ -145,28 +149,7 @@ class _StorageSettingsScreenState extends ConsumerState<StorageSettingsScreen> {
                   value: ref.watch(storagePeopleProvider),
                   emptyText: l10n.storageEmptyPeople,
                   onRetry: () => ref.invalidate(storagePeopleProvider),
-                  row: (person) => ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(
-                      Icons.person_outline,
-                      color: HyfaeTokens.accent,
-                    ),
-                    title: Text(
-                      _shortKey(person.pubkey),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    subtitle: Text(usageText(person.usage, l10n)),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        settings: RouteSettings(
-                          name: 'storage-person-${person.pubkey}',
-                        ),
-                        builder: (_) =>
-                            StorageScopeScreen.person(person.pubkey),
-                      ),
-                    ),
-                  ),
+                  row: (person) => _StoragePersonRow(person: person),
                 ),
               ],
             ),
@@ -306,10 +289,6 @@ class _StorageSettingsScreenState extends ConsumerState<StorageSettingsScreen> {
       ),
     );
   }
-
-  static String _shortKey(String value) => value.length > 16
-      ? '${value.substring(0, 8)}…${value.substring(value.length - 6)}'
-      : value;
 
   String _limits(RetentionLimits? limits, AppLocalizations l10n) {
     if (limits == null) return l10n.storageInherited;
@@ -493,4 +472,57 @@ String usageText(StorageUsage usage, AppLocalizations l10n) {
     if (usage.mediaPhysicalBytes.bytes != null)
       measurementText(usage.mediaPhysicalBytes, l10n, l10n.localeName),
   ].join(' · ');
+}
+
+/// One person in the storage People section: named from the shared
+/// profile cache (npub fallback), avatar, the usage line — and two
+/// destinations: the tile opens this person's storage scope (as
+/// before), the profile icon opens the person's profile, because a
+/// person a reader is auditing storage for is a person they may need
+/// to see.
+class _StoragePersonRow extends ConsumerWidget {
+  const _StoragePersonRow({required this.person});
+
+  final PersonUsage person;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final AuthorProfile profile =
+        ref.watch(avatarAwareAuthorProvider(person.pubkey));
+    final String name = profile.name?.trim().isNotEmpty == true
+        ? profile.name!.trim()
+        : npub.shortPubkey(person.pubkey);
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: AvatarWidget(
+        radius: 14,
+        name: name,
+        url: profile.avatarUrl,
+        avatarSha256: profile.avatarSha256,
+        avatarCid: profile.avatarCid,
+        authorPubkey: person.pubkey,
+      ),
+      title: Text(name, overflow: TextOverflow.ellipsis),
+      subtitle: Text(usageText(person.usage, l10n)),
+      trailing: IconButton(
+        icon: const Icon(Icons.person_outline, color: HyfaeTokens.accent),
+        tooltip: l10n.storageOpenProfile,
+        onPressed: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            settings: RouteSettings(name: 'profile-${person.pubkey}'),
+            builder: (_) => ProfileScreen(authorPubkey: person.pubkey),
+          ),
+        ),
+      ),
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          settings: RouteSettings(
+            name: 'storage-person-${person.pubkey}',
+          ),
+          builder: (_) => StorageScopeScreen.person(person.pubkey),
+        ),
+      ),
+    );
+  }
 }

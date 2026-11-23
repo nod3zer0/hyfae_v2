@@ -4,11 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../modules/notifications/notification_center_screen.dart';
 import '../../modules/profile/profile_screen.dart';
+import '../../modules/profile/profile_service.dart';
 import '../../modules/twitter/saved_screen.dart';
 import '../../modules/twitter/tags_screen.dart';
 import '../../modules/settings/flagger_roster_screen.dart';
 import '../../modules/settings/network_diagnostics_screen.dart';
-import '../../modules/settings/relay_map_screen.dart';
+import '../../modules/profile/network_map_screen.dart';
 import '../../modules/settings/settings_screen.dart';
 import '../../modules/wot_history/wot_history_screen.dart';
 import '../../src/app/account_screen.dart';
@@ -18,6 +19,8 @@ import '../../src/core/identity/identity_provider.dart';
 import '../providers/notification_provider.dart';
 import 'avatar_widget.dart';
 import '../utils/npub.dart' as npub;
+import '../../shared/engine_provider.dart';
+import '../../shared/models/profile.dart';
 import '../theme/app_theme.dart';
 import '../feedback/report_flow.dart';
 
@@ -112,7 +115,11 @@ class MenuSheet extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
                     // The identity header: who this node is, and the
-                    // profile the old tab held.
+                    // profile the old tab held. Named from the stored
+                    // kind-0 (profile.get for self) — the raw npub is
+                    // what the row falls back to when no name was ever
+                    // set — and the whole row is the tap target into
+                    // the profile, like every other identity row.
                     Padding(
                       padding: const EdgeInsets.fromLTRB(
                         HyfaeTokens.space4,
@@ -120,32 +127,64 @@ class MenuSheet extends ConsumerWidget {
                         HyfaeTokens.space4,
                         HyfaeTokens.space2,
                       ),
-                      child: Row(
-                        children: <Widget>[
-                          AvatarWidget(radius: 18, name: selfPubkey),
-                          const SizedBox(width: HyfaeTokens.space2),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: <Widget>[
-                                Text(
-                                  selfPubkey == null
-                                      ? 'hyfae'
-                                      : npub.shortPubkey(selfPubkey),
-                                  style: HyfaeText.title.copyWith(fontSize: 15),
-                                  overflow: TextOverflow.ellipsis,
+                      child: FutureBuilder<Profile>(
+                        future: selfPubkey == null
+                            ? null
+                            : ProfileService.get(
+                                engine: ref.read(engineProvider),
+                                pubkey: selfPubkey,
+                              ),
+                        builder: (context, snap) {
+                          final String? name = snap.data?.nickname;
+                          // No identity, no tap target: a dead InkWell is
+                          // exactly what menu_sheet_navigation forbids.
+                          final Widget row = Row(
+                            children: <Widget>[
+                              AvatarWidget(
+                                radius: 18,
+                                name: name,
+                                url: snap.data?.avatarUrl,
+                                avatarSha256: snap.data?.avatarSha256,
+                                avatarCid: snap.data?.avatarCid,
+                                authorPubkey: selfPubkey,
+                              ),
+                              const SizedBox(width: HyfaeTokens.space2),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.start,
+                                  children: <Widget>[
+                                    Text(
+                                      name ??
+                                          (selfPubkey == null
+                                              ? 'hyfae'
+                                              : npub.shortPubkey(
+                                                  selfPubkey)),
+                                      style: HyfaeText.heading,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    Text(
+                                      l10n.drawerProfileSubtitle,
+                                      style: const TextStyle(
+                                        color: HyfaeTokens.textSecondary,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                Text(
-                                  l10n.drawerProfileSubtitle,
-                                  style: const TextStyle(
-                                    color: HyfaeTokens.textSecondary,
-                                    fontSize: 12,
-                                  ),
-                                ),
-                              ],
+                              ),
+                            ],
+                          );
+                          if (selfPubkey == null) return row;
+                          return InkWell(
+                            onTap: () => _push(
+                              context,
+                              const ProfileScreen(),
+                              name: 'profile',
                             ),
-                          ),
-                        ],
+                            child: row,
+                          );
+                        },
                       ),
                     ),
                     const Divider(height: 1),
@@ -248,7 +287,7 @@ class MenuSheet extends ConsumerWidget {
                               label: l10n.menuNetworkMap,
                               onTap: () => _push(
                                 context,
-                                const RelayMapScreen(),
+                                const NetworkMapScreen(),
                                 name: 'network-map',
                               ),
                             ),

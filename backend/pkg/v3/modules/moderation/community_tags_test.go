@@ -1,7 +1,9 @@
 package moderation_test
 
 import (
+	"fmt"
 	"testing"
+	"time"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine/enginetest"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/moderation"
@@ -14,8 +16,25 @@ func TestModeration_CommunityTagsTrustProvenanceAndBatch(t *testing.T) {
 	alice, counted := newCountedMediaUser(t, net)
 	bob := newUser(t, net, true, false)
 	carol := newUser(t, net, true, false)
+	dave := newUser(t, net, true, false)
 	stranger := newUser(t, net, true, false)
 	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: bob.pubkey(), Score: 0.9}, nil)
+	// Dave is the second camp: trusted less than bob (so the strongest-
+	// contributor attribution stays bob's), and carrying a co-tagging
+	// history with bob whose pair stats say they habitually propose
+	// different tags — the cross-camp gate's (ticket 03) dissenting
+	// pair, without which one camp's tag word would top out at prompt
+	// and no community tag would render at all.
+	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: dave.pubkey(), Score: 0.8}, nil)
+	for i := range 6 {
+		var history post.CreateResponse
+		carol.handle(t, "post", "create", post.CreateRequest{
+			Content: fmt.Sprintf("history diagram %d %s", i, time.Now().Format("150405.000000000")),
+			Tags:    []string{"history"},
+		}, &history)
+		bob.handle(t, "moderation", "tagPost", moderation.TagPostRequest{PostID: history.Note.ID, Tag: "rust"}, nil)
+		dave.handle(t, "moderation", "tagPost", moderation.TagPostRequest{PostID: history.Note.ID, Tag: "go"}, nil)
+	}
 
 	var tagged, ordinary post.CreateResponse
 	carol.handle(t, "post", "create", post.CreateRequest{
@@ -27,7 +46,13 @@ func TestModeration_CommunityTagsTrustProvenanceAndBatch(t *testing.T) {
 	bob.handle(t, "moderation", "tagPost", moderation.TagPostRequest{
 		PostID: tagged.Note.ID, Tag: " Rust ",
 	}, nil)
+	dave.handle(t, "moderation", "tagPost", moderation.TagPostRequest{
+		PostID: tagged.Note.ID, Tag: "Rust",
+	}, nil)
 	bob.handle(t, "moderation", "tagPost", moderation.TagPostRequest{
+		PostID: ordinary.Note.ID, Tag: "Go",
+	}, nil)
+	dave.handle(t, "moderation", "tagPost", moderation.TagPostRequest{
 		PostID: ordinary.Note.ID, Tag: "Go",
 	}, nil)
 	stranger.handle(t, "moderation", "tagPost", moderation.TagPostRequest{

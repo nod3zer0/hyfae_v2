@@ -92,14 +92,223 @@ async function writeModelFile(bytes) {
 }
 
 async function modelFileExists() {
-  const root = await navigator.storage.getDirectory();
-  try {
-    await root.getFileHandle(MODEL_NAME);
-    return true;
-  } catch (_) {
-    return false;
-  }
+const root = await navigator.storage.getDirectory();
+try {
+await root.getFileHandle(MODEL_NAME);
+return true;
+} catch (_) {
+return false;
 }
+}
+
+// ===== RTC proxy (media-webrtc ticket 10) =====
+//
+// A dedicated Worker's global scope has no RTCPeerConnection — the
+// spec exposes the interface to Window only — so pion's wasm bridge
+// died at NewPeerConnection and every browser fetch ended ~1 s after
+// its choose with end{failed}; no offer ever left the worker (live
+// 2026-11-22: one image request, zero bytes, hundreds of signals).
+//
+// This proxy shims exactly the surface pion's js bridge touches
+// (peerconnection_js.go, datachannel_js.go): asynchronous calls
+// forward to the main thread over the worker port and come back as
+// settled promises; the synchronous state properties the bridge reads
+// between calls (`Get("iceConnectionState")` at event time,
+// `Get("readyState")`) are mirrored locally and updated before the
+// handler fires. `self.window = self` in bootWasm makes the bridge's
+// `window.RTCPeerConnection` lookup reach this shim.
+//
+// IDs: the worker mints pc/dc ids ("pc<n>" / "dc<n>") so a
+// constructor or createDataChannel needs no round trip before use;
+// the main thread mints "rdc<n>" for channels that arrive through
+// ondatachannel. All of them live in one map on the main side.
+let rtcSeq = 1;
+let rtcIds = 1;
+const rtcPending = new Map();
+const rtcPCs = new Map();
+const rtcDCs = new Map();
+
+// Every shim → main message rides the worker's own port, which the
+// bridge's dispatcher routes by the `t: "rtc"` tag.
+function rtcSend(msg) {
+postMessage(msg);
+}
+
+function RTCProxyPC(config) {
+this.__id = "pc" + rtcIds++;
+rtcPCs.set(this.__id, this);
+this.iceConnectionState = "new";
+this.connectionState = "new";
+this.iceGatheringState = "new";
+this.signalingState = "stable";
+this.localDescription = undefined;
+this.remoteDescription = undefined;
+this.onicecandidate = undefined;
+this.oniceconnectionstatechange = undefined;
+this.onconnectionstatechange = undefined;
+this.ondatachannel = undefined;
+rtcSend({ t: "rtc", op: "new", id: this.__id, cfg: config || null });
+}
+RTCProxyPC.prototype.createDataChannel = function (label, init) {
+const id = "dc" + rtcIds++;
+const dc = new RTCProxyDC(id, { label: label, readyState: "connecting" }, init);
+rtcDCs.set(id, dc);
+rtcSend({ t: "rtc", op: "dccreate", pc: this.__id, id: id, label: label, init: init || null });
+return dc;
+};
+RTCProxyPC.prototype.createOffer = function (options) {
+return rtcCall(this.__id, "createOffer", [options || null]);
+};
+RTCProxyPC.prototype.createAnswer = function (options) {
+return rtcCall(this.__id, "createAnswer", [options || null]);
+};
+RTCProxyPC.prototype.setLocalDescription = function (desc) {
+return rtcCall(this.__id, "setLocalDescription", [desc || null]);
+};
+RTCProxyPC.prototype.setRemoteDescription = function (desc) {
+return rtcCall(this.__id, "setRemoteDescription", [desc || null]);
+};
+RTCProxyPC.prototype.addIceCandidate = function (candidate) {
+return rtcCall(this.__id, "addIceCandidate", [candidate || null]);
+};
+RTCProxyPC.prototype.getConfiguration = function () {
+return rtcCall(this.__id, "getConfiguration", []);
+};
+RTCProxyPC.prototype.close = function () {
+rtcSend({ t: "rtc", op: "call", pc: this.__id, name: "close", args: [], seq: 0 });
+};
+
+// One-shot main-thread call with a real reply: seq 0 marks
+// fire-and-forget (close, dc send/close) — no pending entry, no reply.
+function rtcCall(pc, name, args) {
+const seq = rtcSeq++;
+return new Promise((resolve, reject) => {
+rtcPending.set(seq, { resolve: resolve, reject: reject });
+rtcSend({ t: "rtc", op: "call", pc: pc, name: name, args: args || [], seq: seq });
+});
+}
+
+function RTCProxyDC(id, props, init) {
+this.__id = id;
+this.label = "";
+this.id = null;
+this.readyState = "connecting";
+this.ordered = true;
+this.maxPacketLifeTime = null;
+this.maxRetransmitTime = null;
+this.maxRetransmits = null;
+this.protocol = "";
+this.negotiated = false;
+this.bufferedAmount = 0;
+this.bufferedAmountLowThreshold = 0;
+if (init) {
+// The mirror takes what the caller's init named synchronously; the
+// main thread's real channel is built from the same init.
+for (const key of ["ordered", "maxPacketLifeTime", "maxRetransmits", "protocol", "negotiated", "id"]) {
+if (init[key] !== undefined) this[key] = init[key];
+}
+}
+if (props) Object.assign(this, props);
+this.onopen = undefined;
+this.onclose = undefined;
+this.onclosing = undefined;
+this.onerror = undefined;
+this.onmessage = undefined;
+}
+RTCProxyDC.prototype.send = function (data) {
+rtcSend({ t: "rtc", op: "dcsend", dc: this.__id, data: data });
+};
+RTCProxyDC.prototype.close = function () {
+rtcSend({ t: "rtc", op: "dcclose", dc: this.__id });
+};
+
+// Main-thread → worker: call replies settle promises; events update
+// the local mirror FIRST (the bridge reads the property synchronously
+// inside the handler) and then dispatch to the pion-installed handler.
+function rtcFromMain(msg) {
+if (msg.op === "reply") {
+const p = rtcPending.get(msg.seq);
+rtcPending.delete(msg.seq);
+// The description mirrors update in the SAME message as the reply:
+// the Go goroutine resumes on resolve and may read LocalDescription()
+// immediately — a separate desc event would race it and pion's
+// valueToSessionDescription would see undefined.
+const pc = msg.pc ? rtcPCs.get(msg.pc) : null;
+if (pc) {
+if (msg.val && msg.val.local) pc.localDescription = msg.val.local;
+if (msg.val && msg.val.remote) pc.remoteDescription = msg.val.remote;
+}
+if (!p) return;
+if (msg.ok) p.resolve(msg.val);
+else p.reject(new Error(msg.err || "rtc proxy call failed"));
+return;
+}
+const pc = rtcPCs.get(msg.pc);
+if (!pc) return;
+switch (msg.ev) {
+case "icecandidate":
+if (msg.gathering) pc.iceGatheringState = msg.gathering;
+// the mirror must track the browser's local description as
+// candidates gather — LocalDescription() reads it to build the
+// SDP the batcher embeds candidates into
+if (msg.local) pc.localDescription = msg.local;
+if (pc.onicecandidate) pc.onicecandidate({ candidate: msg.cand });
+break;
+case "gathering":
+pc.iceGatheringState = msg.gathering;
+break;
+case "state":
+pc.iceConnectionState = msg.ice;
+pc.connectionState = msg.conn;
+if (msg.evIce && pc.oniceconnectionstatechange) pc.oniceconnectionstatechange({});
+if (msg.evConn && pc.onconnectionstatechange) pc.onconnectionstatechange({});
+break;
+case "datachannel": {
+const dc = new RTCProxyDC(msg.dc.id, msg.dc);
+rtcDCs.set(msg.dc.id, dc);
+if (pc.ondatachannel) pc.ondatachannel({ channel: dc });
+break;
+}
+}
+const dc = rtcDCs.get(msg.dc);
+if (!dc) return;
+switch (msg.ev) {
+case "open":
+dc.readyState = "open";
+if (dc.onopen) dc.onopen({});
+break;
+      case "message":
+        // Binary frames cross as ArrayBuffer and wrap into Uint8Array
+        // (pion's valueToDataChannelMessage keys on the constructor
+        // name); string frames pass through untouched.
+        if (typeof msg.data === "string") {
+          if (dc.onmessage) dc.onmessage({ data: msg.data });
+        } else if (dc.onmessage) {
+          dc.onmessage({ data: new Uint8Array(msg.data) });
+        }
+        break;
+case "closing":
+if (dc.onclosing) dc.onclosing({});
+break;
+case "close":
+dc.readyState = "closed";
+if (dc.onclose) dc.onclose({});
+break;
+case "error":
+if (dc.onerror) dc.onerror({ error: { message: msg.err } });
+break;
+case "buffered":
+dc.bufferedAmount = msg.amount;
+break;
+}
+}
+
+// The shim must exist before the engine wasm boots: pion resolves
+// window.RTCPeerConnection at NewPeerConnection time, but installing
+// at script load costs nothing and keeps boot order irrelevant.
+self.RTCPeerConnection = function (config) {
+return new RTCProxyPC(config);
+};
 
 // Re-ingest the persisted model through the engine's op — the Go side
 // cannot read OPFS, so the bytes cross the wire contract on every
@@ -135,8 +344,24 @@ async function replayModelIntoEngine() {
 // for hy_prepare_account to name the account's file (see dbNameFor), and the
 // account half of a boot reads and writes no database.
 async function bootWasm(base) {
-  importScripts(resolveUrl("wasm_exec.js", base));
-  const go = new Go();
+importScripts(resolveUrl("wasm_exec.js", base));
+// pion's wasm bridge (webrtc v4, peerconnection_js.go) reaches the
+// page's RTCPeerConnection through `window` — a name that only exists
+// on the main thread. This engine runs in a dedicated Worker (OPFS
+// sync handles are Worker-only, see header), where `window` is
+// undefined — so the lookup returned undefined and every fetcher died
+// between choose and offer with end{failed} (live 2026-11-22, ticket
+// 10: one image request, zero bytes, hundreds of signals). The alias
+// alone is not enough — the spec exposes RTCPeerConnection to Window
+// only, so the Worker scope has none even aliased (reproduced in
+// Chrome 158) — which is why bootWasm pairs this alias with the
+// RTCProxyPC shim installed at script load below: the bridge finds
+// `window.RTCPeerConnection` and drives the main-thread pc through
+// the worker port. Alias before the wasm boots; only
+// peerconnection_js.go reads the name — every other pion js bridge
+// uses js.Global() directly, which is already self.
+self.window = self;
+const go = new Go();
   const result = await WebAssembly.instantiateStreaming(
     fetch(resolveUrl("hyfae.wasm", base)),
     go.importObject,
@@ -478,6 +703,10 @@ self.onmessage = async (e) => {
           id: msg.id,
           bytes: bytes === undefined ? null : bytes,
         });
+        break;
+      }
+      case "rtc": {
+        rtcFromMain(msg);
         break;
       }
       case "nip07res": {

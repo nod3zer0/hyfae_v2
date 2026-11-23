@@ -38,9 +38,13 @@ type Config struct {
 	// empty (host candidates only), which the HTTP tier absorbs.
 	IceServers []string
 
-	// WhoHasWait is the fetcher's have-collection window (8 s default);
+	// WhoHasWait is the fetcher's have-collection window (20 s default);
 	// the who-has is re-issued once at the halfway mark because ephemeral
-	// fan-out mutes silently when no listener is attached.
+	// fan-out mutes silently when no listener is attached. 20 s, not the
+	// original 8 s: relay rate limiting stretches one who-has→have round
+	// trip past 8 s (live 2026-11-22 — "no responder" while the holder
+	// was answering), and a window that closes before the have lands
+	// wastes the whole handshake.
 	WhoHasWait time.Duration
 	// JitterMax decorrelates server claims (2 s default): a server waits
 	// random(0, JitterMax) before answering who-has, then suppresses if
@@ -49,9 +53,16 @@ type Config struct {
 	// ServeTTL bounds one served session, including its idle waits
 	// (30 s default).
 	ServeTTL time.Duration
-	// FetchCap bounds one whole fetch attempt (25 s default) — the
-	// ladder must not be the reason media.get's 60 s budget expires.
+	// FetchCap bounds one whole fetch attempt (40 s default) — sized for
+	// relay-rate-limited signaling (the window plus the SDP/ICE hops at
+	// seconds-per-hop); the ladder's HTTP rung takes the remainder of
+	// media.get's 60 s budget.
 	FetchCap time.Duration
+	// ConnectBudget bounds route bring-up per swarm fetch (BUG 3): a
+	// route whose ICE/DTLS never completes must not pin the connect
+	// barrier for the whole FetchCap while healthy routes sit idle.
+	// Default FirstByteCap — the same budget a first DATA frame gets.
+	ConnectBudget time.Duration
 	// FirstByteCap bounds the wait for the first DATA frame after the
 	// SDP exchange (10 s default). Ticket 01 proved this is load-bearing
 	// rather than belt-and-braces: ICE can report connected while DTLS
@@ -74,12 +85,12 @@ type Config struct {
 	// SCTP message headroom, above the per-frame tax).
 	ChunkSize int
 
-	// ChunkStore enables negotiation with manifest-capable peers. Nil retains
-	// the compatible whole-file-only behavior used by isolated rtc harnesses.
+	// ChunkStore enables manifest-capable chunk negotiation. Nil keeps
+	// the whole-file-only behavior used by isolated rtc harnesses.
 	ChunkStore ChunkStore
 	// ServeChunks gates every piece using the host's shared serving policy and
-	// allowance. Nil is fail-closed for chunk requests; whole-file compatibility
-	// serving remains unchanged for older peers.
+	// allowance. Nil is fail-closed for chunk requests; whole-file serving
+	// remains unchanged.
 	ServeChunks ServeChunks
 	// OnPieceVerified is optional progressive-playback/observability plumbing.
 	// A callback means the leaf is already durable and independently verified,
@@ -114,7 +125,7 @@ type Config struct {
 
 func (c Config) withDefaults() Config {
 	if c.WhoHasWait <= 0 {
-		c.WhoHasWait = 8 * time.Second
+		c.WhoHasWait = 20 * time.Second
 	}
 	if c.JitterMax <= 0 {
 		c.JitterMax = 2 * time.Second
@@ -123,7 +134,7 @@ func (c Config) withDefaults() Config {
 		c.ServeTTL = 30 * time.Second
 	}
 	if c.FetchCap <= 0 {
-		c.FetchCap = 25 * time.Second
+		c.FetchCap = 40 * time.Second
 	}
 	if c.FirstByteCap <= 0 {
 		c.FirstByteCap = 10 * time.Second
@@ -146,6 +157,9 @@ func (c Config) withDefaults() Config {
 	if c.SwarmLookAhead <= 0 {
 		c.SwarmLookAhead = 8
 	}
+	if c.ConnectBudget <= 0 {
+		c.ConnectBudget = c.FirstByteCap
+	}
 	// ICE scheme filtering: STUN always, TURN only when the host
 	// configured it (ticket 07 reversed the no-TURN posture — a TURN
 	// URL is a relay client, so it never ships in the default list,
@@ -161,4 +175,13 @@ func (c Config) withDefaults() Config {
 	}
 	c.IceServers = ice
 	return c
+}
+
+// connectGrace returns the bounded route bring-up window (BUG 3),
+// defaulted to FirstByteCap when unset.
+func (c Config) connectGrace() time.Duration {
+	if c.ConnectBudget > 0 {
+		return c.ConnectBudget
+	}
+	return c.FirstByteCap
 }
