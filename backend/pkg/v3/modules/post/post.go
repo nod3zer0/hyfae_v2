@@ -3824,14 +3824,13 @@ func (p *Post) attachedCheckSummary(ctx context.Context, contexts []repository.P
 // filter surfaces them, so the pre-25 "no tag feed can ever show it"
 // argument for dropping them no longer holds.
 //
-// Known, deliberately deferred limitation: this filter still ingests any
-// kind:1 event from anywhere on the network, not just from this node's
-// own social graph. Bounding that (by trust,
-// by follow graph, by volume) is exactly what this project's WoT
-// integration and NIP-HR anti-amplification work is for (see the trust
-// propagation and topic-relay-discovery tickets); building an ad hoc cap
-// here would preempt and likely conflict with that dedicated design, so
-// it's left undone rather than half-solved.
+// The formerly deferred limitation is resolved at the sender-standing
+// level: the filter still hears the whole network (the newcomer
+// envelope — an unknown sender admits, or joining starves), but an
+// author this node's trust holds an acting person block on stops
+// landing here at all (the Handle below). Volume bounding rides the
+// emission limiter's per-(pubkey, kind) budget and the node-wide
+// aggregate, which kind:1 delivery pays like every other kind.
 func (p *Post) Subscriptions() []module.Subscription {
 	return []module.Subscription{
 		{
@@ -3840,6 +3839,24 @@ func (p *Post) Subscriptions() []module.Subscription {
 				return nostr.Filter{Kinds: []int{Kind}}
 			},
 			Handle: func(ctx module.Context, evt *nostr.Event) error {
+				// The sender-standing gate (the anti-abuse ticket):
+				// an author this node holds an acting person block on
+				// (bot, spam, impersonation, harassment — tallied under
+				// THIS viewer's trust) stops landing here at all. The
+				// newcomer envelope stays wide: an unknown, unflagged
+				// sender admits unconditionally (joining and
+				// participating is easy), and the removal is fast and
+				// reversible — one trusted flagger's bot label collapses
+				// the account on this node, retracting it reopens
+				// admission. Per-node, never a network-wide ban: each
+				// node that holds the verdict stops carrying; the rest
+				// of the network is untouched. Errors fail open (an
+				// unreadable predicate must not silence the network).
+				if p.authors != nil && evt != nil && evt.PubKey != p.self {
+					if p.authors.FeedAuthorsFlagBlocked(ctx, []string{evt.PubKey})[evt.PubKey] {
+						return nil
+					}
+				}
 				note := noteFromEvent(*evt)
 				if err := ctx.Store.Notes().Save(ctx, note); err != nil {
 					// A blocked tag is the user's standing verdict, not

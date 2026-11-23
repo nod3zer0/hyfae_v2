@@ -1,0 +1,133 @@
+package post_test
+
+import (
+	"context"
+	"testing"
+
+	"github.com/nbd-wtf/go-nostr"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/engine"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/engine/enginetest"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/comment"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/moderation"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/post"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/rating"
+	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
+)
+
+// TestPost_SenderStandingGate pins the anti-abuse ticket's two-sided
+// contract at the ingest line: an unknown, unflagged sender lands
+// unconditionally (joining and participating is easy), an author this
+// node holds an acting person block on stops landing at all (fake and
+// spam accounts are quickly removed), and the removal is reversible —
+// the viewer's own disagree vote dissolves the block and admission
+// reopens. Per-node by design: no other node's store is touched.
+// newUserModuleSet is newUser with an explicit module set — the
+// standing-gate test needs moderation booted beside post so the
+// person-block seam is live.
+func newUserModuleSet(t *testing.T, net *enginetest.FakeNetwork, mods map[string]module.ModuleInfo) *user {
+	t.Helper()
+	id, err := identity.Generate()
+	if err != nil {
+		t.Fatalf("identity.Generate: %v", err)
+	}
+	store, err := sqlstore.NewStore(":memory:")
+	if err != nil {
+		t.Fatalf("sqlstore.NewStore: %v", err)
+	}
+	t.Cleanup(func() { store.Close() })
+
+	e, err := engine.New(mods,
+		engine.WithSigner(id.Signer),
+		engine.WithPublisher(net),
+		engine.WithStore(store),
+	)
+	if err != nil {
+		t.Fatalf("engine.New: %v", err)
+	}
+	t.Cleanup(func() { e.Shutdown(context.Background()) })
+	net.Register(e)
+
+	return &user{id: id, store: store, engine: e}
+}
+
+func TestPost_SenderStandingGate(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	// The moderation module boots beside post on every node: the
+	// sender-standing gate reads the person-block seam through it.
+	withModeration := func() *user {
+		return newUserModuleSet(t, net, map[string]module.ModuleInfo{
+			"post":       (&post.Post{}).HyfaeModule(),
+			"comment":    (&comment.Comment{}).HyfaeModule(),
+			"rating":     (&rating.Rating{}).HyfaeModule(),
+			"moderation": (&moderation.Moderation{}).HyfaeModule(),
+		})
+	}
+	alice := withModeration() // the node under test
+	bob := withModeration()   // an uninvolved establishment voice
+	carol := withModeration() // the fresh account
+	iris := withModeration()  // the trusted flagger
+
+	alice.handleModule(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: iris.pubkey(), Score: 0.9}, nil)
+
+	publish := func(author *user, content string) nostr.Event {
+		t.Helper()
+		evt := nostr.Event{
+			PubKey:    author.pubkey(),
+			Kind:      post.Kind,
+			Content:   content,
+			CreatedAt: nostr.Now(),
+		}
+		if err := author.id.Signer.Sign(&evt); err != nil {
+			t.Fatalf("sign: %v", err)
+		}
+		if err := net.Publish(context.Background(), evt); err != nil {
+			t.Fatalf("publish: %v", err)
+		}
+		return evt
+	}
+
+	// The newcomer envelope: carol's first post lands on alice's node
+	// unconditionally — no trust, no history, no friction.
+	first := publish(carol, "hello, I just joined")
+	if _, err := alice.store.Notes().Get(context.Background(), first.ID); err != nil {
+		t.Fatalf("the unknown sender's first post never landed (the newcomer envelope is shut): %v", err)
+	}
+	// An uninvolved voice lands too.
+	established := publish(bob, "an ordinary post")
+	if _, err := alice.store.Notes().Get(context.Background(), established.ID); err != nil {
+		t.Fatalf("the established voice's post never landed: %v", err)
+	}
+
+	// The fast-removal path: one trusted flagger's bot person label on
+	// the fresh account, and carol's NEXT post stops landing at all.
+	var personFlag moderation.FlagPersonResponse
+	iris.handleModule(t, "moderation", "flagPerson", moderation.FlagPersonRequest{
+		Pubkey: carol.pubkey(), Namespace: "ugc", Value: "bot", Reason: "the standing gate test",
+	}, &personFlag)
+	second := publish(carol, "my second post")
+	if _, err := alice.store.Notes().Get(context.Background(), second.ID); err == nil {
+		t.Fatal("the flag-blocked author's post still landed (the standing gate is off)")
+	}
+	// The uninvolved voice keeps landing — the gate is per-sender.
+	still := publish(bob, "another ordinary post")
+	if _, err := alice.store.Notes().Get(context.Background(), still.ID); err != nil {
+		t.Fatalf("the standing gate swallowed an uninvolved sender: %v", err)
+	}
+
+	// Reversibility: the viewer's own disagree vote dissolves the block
+	// (the disagree lowers the flagger's standing; the next read
+	// unblocks), and admission reopens.
+	alice.handleModule(t, "moderation", "votePerson", moderation.VotePersonRequest{
+		LabelEventID: personFlag.Label.EventID,
+		Labeler:      iris.pubkey(),
+		Namespace:    "ugc",
+		Value:        "bot",
+		Agree:        false,
+	}, &moderation.VotePersonResponse{})
+	third := publish(carol, "back after the block dissolved")
+	if _, err := alice.store.Notes().Get(context.Background(), third.ID); err != nil {
+		t.Fatalf("the dissolved block still refuses admission: %v", err)
+	}
+}
