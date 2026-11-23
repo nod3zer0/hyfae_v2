@@ -10,6 +10,7 @@ import '../../shared/l10n/language_choice_row.dart';
 import '../../shared/l10n/locale_provider.dart';
 import '../../shared/l10n/locale_resolver.dart';
 import '../../shared/telemetry/telemetry_service.dart';
+import 'media_transport_screen.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../src/app/first_run_tour.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
@@ -20,9 +21,11 @@ import 'cached_media_screen.dart';
 import 'diagnostics_screen.dart';
 import 'flagger_roster_screen.dart';
 import 'hidden_content_log_screen.dart';
+import 'keys_security_screen.dart';
 import 'node_status_screen.dart';
 import 'standing_requests_screen.dart';
 import 'storage_settings_screen.dart';
+import 'trust_screens.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -71,17 +74,6 @@ class SettingsScreen extends StatelessWidget {
                   );
                 },
               ),
-              ListTile(
-                leading: const Icon(Icons.sync, color: HyfaeColors.accent),
-                title: Text(l10n.settingsDataSyncTitle),
-                subtitle: Text(l10n.settingsDataSyncSubtitle),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text(l10n.settingsDataSyncComingSoon)),
-                  );
-                },
-              ),
             ],
           ),
           _SettingsSection(
@@ -105,6 +97,26 @@ class SettingsScreen extends StatelessWidget {
                     MaterialPageRoute<void>(
                       settings: const RouteSettings(name: 'cached-media'),
                       builder: (_) => const CachedMediaScreen(),
+                    ),
+                  );
+                },
+              ),
+              // The transport settings (turn/blossom defaults ticket):
+              // which mirror attachments upload to and which TURN relays
+              // cross-network pairs fall back to.
+              ListTile(
+                leading: const Icon(
+                  Icons.import_export_outlined,
+                  color: HyfaeColors.accent,
+                ),
+                title: Text(l10n.settingsMediaTransportTitle),
+                subtitle: Text(l10n.settingsMediaTransportSubtitle),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      settings: const RouteSettings(name: 'media-transport'),
+                      builder: (_) => const MediaTransportScreen(),
                     ),
                   );
                 },
@@ -150,8 +162,11 @@ class SettingsScreen extends StatelessWidget {
                 subtitle: Text(l10n.settingsKeysSecuritySubtitle),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text(l10n.settingsKeysComingSoon)),
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      settings: const RouteSettings(name: 'keys-security'),
+                      builder: (_) => const KeysSecurityScreen(),
+                    ),
                   );
                 },
               ),
@@ -183,9 +198,10 @@ class SettingsScreen extends StatelessWidget {
                 subtitle: Text(l10n.settingsTrustThresholdsSubtitle),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(l10n.settingsTrustThresholdsComingSoon),
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      settings: const RouteSettings(name: 'trust-thresholds'),
+                      builder: (_) => const TrustThresholdsScreen(),
                     ),
                   );
                 },
@@ -199,9 +215,10 @@ class SettingsScreen extends StatelessWidget {
                 subtitle: Text(l10n.settingsTrustedContactsSubtitle),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(l10n.settingsTrustedContactsComingSoon),
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      settings: const RouteSettings(name: 'trusted-contacts'),
+                      builder: (_) => const TrustedContactsScreen(),
                     ),
                   );
                 },

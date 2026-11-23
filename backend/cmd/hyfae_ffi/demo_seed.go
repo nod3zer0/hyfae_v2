@@ -13,8 +13,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"nod3zer0/hyfae-v2/backend/pkg/sealedkey"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/demoseed"
@@ -27,6 +29,19 @@ import (
 type demoSeedRequest struct {
 	DataDir string `json:"dataDir"`
 	Force   bool   `json:"force"`
+}
+
+// demoSeedVersion stamps the showcase content's shape. Bump it when the
+// scenario changes in a way an old slot cannot grow into (removed
+// modules, retired content): a slot whose marker is missing or old is
+// rewritten on the next tap of the picker row.
+const demoSeedVersion = 2
+
+// demoSeedCurrent reads the slot's seed marker: true when the slot was
+// written by this seed version.
+func demoSeedCurrent(slotDir string) bool {
+	raw, err := os.ReadFile(filepath.Join(slotDir, "hyfae-demo-seed"))
+	return err == nil && strings.TrimSpace(string(raw)) == fmt.Sprint(demoSeedVersion)
 }
 
 // emptyNativePartialSlot distinguishes an unkeyed directory left by an
@@ -124,13 +139,17 @@ func demoSeedJSON(requestJSON string) (result string) {
 			// the same rule seen from the other side.
 			return fail("hyfae: slot %s already holds a %s account; the demo will not touch it", p8, existing.Mode)
 		}
-		if !req.Force {
+		if !req.Force && demoSeedCurrent(slotDir) {
 			out, _ := json.Marshal(demoSeedResponse{Ok: true, Pubkey: pubkey, Pubkey8: p8, Reseeded: false})
 			return string(out)
 		}
 		hadDemoSlot = true
 		// The only directory force may delete, and only after the
-		// checks above proved it is the demo's own slot.
+		// checks above proved it is the demo's own slot. A stale seed
+		// (a demo written by an older build — its showcase content no
+		// longer matches what this build would seed) re-seeds the same
+		// way: the slot is wholly the seeder's product, so nothing user-
+		// made is lost by rewriting it.
 		if err := os.RemoveAll(slotDir); err != nil {
 			return fail("hyfae: cannot remove the old demo slot: %v", err)
 		}
@@ -164,6 +183,14 @@ func demoSeedJSON(requestJSON string) (result string) {
 	// slot directory, and this marker with it.
 	if err := markBornPurged(filepath.Join(slotDir, "hyfae_v3.db")); err != nil {
 		return fail("hyfae: cannot mark the seeded store: %v", err)
+	}
+	// Stamp the seed version so the next build with a reshaped scenario
+	// can recognize this slot as stale and rewrite it on tap.
+	if err := os.WriteFile(
+		filepath.Join(slotDir, "hyfae-demo-seed"),
+		[]byte(fmt.Sprint(demoSeedVersion)), 0o600,
+	); err != nil {
+		return fail("hyfae: cannot stamp the demo seed: %v", err)
 	}
 
 	sealed, err := sealedkey.Seal(demoseed.DemoMnemonic(), demoPassphrase)

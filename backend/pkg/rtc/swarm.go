@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"strings"
 	"sync"
 	"time"
 
@@ -27,11 +28,70 @@ type swarmRoute struct {
 	opened chan struct{}
 	pc     *webrtc.PeerConnection
 	dc     *webrtc.DataChannel
+
+	// pending holds CHUNK frames that arrived out of order (late replies
+	// to timed-out earlier requests) keyed by piece index, so a retry
+	// picks them up instead of treating the peer as broken (BUG 5).
+	pendingMu sync.Mutex
+	pending   map[int]Frame
+	// consecutiveFails counts the route's failed chunk round trips since
+	// its last success (BUG 4): transient blips retry in place, the
+	// route is abandoned only after the cap.
+	consecutiveFails int
+}
+
+// takePending returns a stashed CHUNK for the piece, if one arrived
+// while this route was serving another piece.
+func (r *swarmRoute) takePending(piece chunking.Piece) (Frame, bool) {
+	r.pendingMu.Lock()
+	defer r.pendingMu.Unlock()
+	fr, ok := r.pending[piece.Index]
+	if ok {
+		delete(r.pending, piece.Index)
+	}
+	return fr, ok
+}
+
+// stashPending parks an out-of-order CHUNK for later pickup. Cap: the
+// frames channel already bounds in-flight volume; the stash holds at
+// most the same.
+func (r *swarmRoute) stashPending(fr Frame) {
+	r.pendingMu.Lock()
+	defer r.pendingMu.Unlock()
+	if r.pending == nil {
+		r.pending = make(map[int]Frame)
+	}
+	if len(r.pending) < 64 {
+		r.pending[fr.Piece.Index] = fr
+	}
 }
 
 func newSwarmRoute(claim Signal) *swarmRoute {
 	return &swarmRoute{claim: claim, answer: make(chan Signal, 1), cands: make(chan Signal, 64),
-		frames: make(chan Frame, 128), opened: make(chan struct{}, 1)}
+		frames: make(chan Frame, 128), opened: make(chan struct{}, 1), pending: make(map[int]Frame)}
+}
+
+// candidateDesc renders one ICE candidate for the log: the fields that
+// answer "why did this pair fail" - address, port, transport and typ
+// (host / srflx / relay) - parsed from the SDP candidate line. Anything
+// that does not split that way logs verbatim rather than guessed.
+func candidateDesc(c webrtc.ICECandidateInit) string {
+	fields := strings.Fields(c.Candidate)
+	if len(fields) >= 8 && strings.HasPrefix(fields[0], "candidate:") {
+		return fmt.Sprintf("%s:%s typ=%s", fields[4], fields[5], fields[8])
+	}
+	if c.Candidate == "" {
+		return "(gathering-complete)"
+	}
+	return c.Candidate
+}
+
+// derefMid renders an optional SDP mid for the same log line.
+func derefMid(mid *string) string {
+	if mid == nil || *mid == "" {
+		return "-"
+	}
+	return *mid
 }
 
 // fetchSwarm collects a bounded responder set, then connects the selected
@@ -82,7 +142,7 @@ collect:
 		case <-full.C:
 			return "", fmt.Errorf("%w: %s", ErrNoResponder, shortHash(sha256sum))
 		case <-ctx.Done():
-			return "", ctx.Err()
+			return "", mapCtx(ctx, "rtc: waiting for who-has answers")
 		}
 	}
 	if len(claims) == 0 {
@@ -143,10 +203,24 @@ collect:
 			}
 		}()
 	}
-	// Bring up all selected routes before competing for pieces. A fast first
-	// route must not finish a short file while a second route is still in SDP;
-	// failed routes leave the set and healthy ones proceed together.
-	connected.Wait()
+	// Bring up all selected routes before competing for pieces — BOUNDED
+	// (BUG 3): a route whose ICE/DTLS never completes used to pin this
+	// barrier for the whole FetchCap while healthy routes sat idle. The
+	// grace window bounds route bring-up; when it expires the healthy
+	// routes proceed, and a late opener still joins (a closed dispatch
+	// channel receives immediately).
+	grace := time.NewTimer(m.cfg.connectGrace())
+	defer grace.Stop()
+	connectedDone := make(chan struct{})
+	go func() {
+		connected.Wait()
+		close(connectedDone)
+	}()
+	select {
+	case <-connectedDone:
+	case <-grace.C:
+		log.Printf("rtc: swarm connect grace expired; proceeding without the routes still opening\n")
+	}
 	close(dispatch)
 	wg.Wait()
 	// A source that ended cleanly after the last task emits done; a failed one
@@ -157,7 +231,10 @@ collect:
 	if err := ctx.Err(); err != nil {
 		out.Close()
 		blobfile.Remove(path)
-		return "", err
+		// The terminal wrap keeps the failure classifier honest: a
+		// deadline reached AFTER chunks moved is a transfer-phase fact,
+		// one the dedupe-in swarm flow reports once.
+		return "", fmt.Errorf("rtc: swarm ended: %w (%s)", err, "fetch budget expired after chunk phase")
 	}
 	if !tasks.done() {
 		out.Close()
@@ -242,10 +319,21 @@ func (m *Manager) openSwarmRoute(ctx context.Context, fs *fetchSession, claim Si
 func (m *Manager) openPeer(ctx context.Context, fs *fetchSession, claim Signal, handle, sha, root string, swarm bool) (*swarmRoute, error) {
 	route := newSwarmRoute(claim)
 	fs.routes.Store(claim.From, route)
+	// step marks: the browser tier's failures surface as pion-recovered
+	// js errors whose phase classifier cannot place them (ticket 10) —
+	// these markers name the last milestone the fetcher reached.
+	const step = "media: fetcher step %s handle=%s from=%s\n"
+	log.Printf(step, "pc-new", shortHash(handle), shortID(claim.From))
 	pc, err := newPeerConnection(m.cfg)
 	if err != nil {
 		return nil, err
 	}
+	pc.OnICEConnectionStateChange(func(state webrtc.ICEConnectionState) {
+		log.Printf("rtc: fetcher ice state %s handle=%s from=%s\n", state.String(), shortHash(handle), shortHash(claim.From))
+	})
+	pc.OnConnectionStateChange(func(state webrtc.PeerConnectionState) {
+		log.Printf("rtc: fetcher peer state %s handle=%s from=%s\n", state.String(), shortHash(handle), shortHash(claim.From))
+	})
 	route.pc = pc
 	defer func() {
 		if err != nil {
@@ -256,6 +344,7 @@ func (m *Manager) openPeer(ctx context.Context, fs *fetchSession, claim Signal, 
 	if err != nil {
 		return nil, err
 	}
+	log.Printf(step, "dc-created", shortHash(handle), shortID(claim.From))
 	route.dc = dc
 	dc.OnOpen(func() {
 		select {
@@ -273,22 +362,31 @@ func (m *Manager) openPeer(ctx context.Context, fs *fetchSession, claim Signal, 
 		}
 		tryPush(route.frames, f, handle, "chunk frame")
 	})
+	batch := newIceBatcher(handle, sha, []string{claim.From}, claim.SeenOn, m.emit)
 	pc.OnICECandidate(func(c *webrtc.ICECandidate) {
 		if c == nil {
+			log.Printf("rtc: fetcher ice gathering complete handle=%s\n", shortHash(handle))
+			batch.flush()
 			return
 		}
-		m.emit(Signal{Op: OpIce, To: []string{claim.From}, Handle: handle, SHA256: sha,
-			Ice: iceFromInit(c.ToJSON()), SeenOn: claim.SeenOn})
+		j := c.ToJSON()
+		log.Printf("rtc: fetcher ice gathered %s mid=%s handle=%s\n", candidateDesc(j), derefMid(j.SDPMid), shortHash(handle))
+		batch.add(*iceFromInit(j))
 	})
 	offer, err := pc.CreateOffer(nil)
 	if err != nil {
 		return nil, err
 	}
+	log.Printf(step, "offer-created", shortHash(handle), shortID(claim.From))
 	if err = pc.SetLocalDescription(offer); err != nil {
 		return nil, err
 	}
+	log.Printf(step, "local-set", shortHash(handle), shortID(claim.From))
 	m.emit(Signal{Op: OpChoose, To: []string{claim.From}, Handle: handle, SHA256: sha, CID: root, SeenOn: claim.SeenOn})
+	offer.SDP = finalizeSDP(pc, batch, offer)
+	log.Printf(step, "offer-gathered", shortHash(handle), shortID(claim.From))
 	m.emit(Signal{Op: OpOffer, To: []string{claim.From}, Handle: handle, SHA256: sha, CID: root, SDP: offer.SDP, SeenOn: claim.SeenOn})
+	log.Printf(step, "offer-sent", shortHash(handle), shortID(claim.From))
 	var answer Signal
 	select {
 	case answer = <-route.answer:
@@ -297,17 +395,19 @@ func (m *Manager) openPeer(ctx context.Context, fs *fetchSession, claim Signal, 
 			return nil, errors.New(fr.Reason)
 		}
 	case <-ctx.Done():
-		return nil, ctx.Err()
+		return nil, mapCtx(ctx, "rtc: waiting for answer")
 	}
 	if err = pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeAnswer, SDP: answer.SDP}); err != nil {
 		return nil, err
 	}
+	log.Printf(step, "remote-set", shortHash(handle), shortID(claim.From))
 	go func() {
 		for {
 			select {
 			case s := <-route.cands:
-				if s.Ice != nil {
-					_ = pc.AddICECandidate(iceToInit(*s.Ice))
+				for _, ice := range s.Ices {
+					log.Printf("rtc: fetcher ice received %s handle=%s from=%s\n", candidateDesc(webrtc.ICECandidateInit{Candidate: ice.Candidate, SDPMid: ice.SDPMid}), shortHash(handle), shortHash(claim.From))
+					_ = pc.AddICECandidate(iceToInit(ice))
 				}
 			case <-ctx.Done():
 				return
@@ -317,7 +417,11 @@ func (m *Manager) openPeer(ctx context.Context, fs *fetchSession, claim Signal, 
 	select {
 	case <-route.opened:
 	case <-ctx.Done():
-		return nil, ctx.Err()
+		// The data channel never opened: SDP completed but DTLS/ICE did
+		// not reach a working pair. Phase-ice, not phase-transfer — the
+		// failure classifier keys on this wording (the misclassification
+		// logged a 23 s signaling-complete stall as "transfer").
+		return nil, mapCtx(ctx, "rtc: waiting for data channel")
 	}
 	open := EncodeOpen(sha, root)
 	if swarm {
@@ -326,24 +430,46 @@ func (m *Manager) openPeer(ctx context.Context, fs *fetchSession, claim Signal, 
 	if err = dc.Send(open); err != nil {
 		return nil, err
 	}
+	log.Printf(step, "open-frame-sent", shortHash(handle), shortID(claim.From))
 	return route, nil
 }
 
+// serveSwarmRequests takes tasks off the shared queue and serves them
+// over one route. Transient failures (first-byte cap, single ERR,
+// verification miss) RETRY in place — bounded, BUG 4: the route used to
+// die on its first error while the server kept the session open, one
+// bad chunk orphaned every remaining piece. The route is abandoned only
+// after maxRouteFails consecutive failures or on a hard transport
+// error; the task goes back to the shared queue either way.
 func (m *Manager) serveSwarmRequests(ctx context.Context, route *swarmRoute, manifest chunking.Manifest, out *blobfile.File, writeMu *sync.Mutex, tasks *swarmTasks) {
+	const maxConsecutiveRouteFails = 4
+	fails := 0
 	for {
 		i, ok := tasks.next(ctx)
 		if !ok {
 			return
 		}
 		piece := manifest.Pieces[i]
-		fr, err := m.requestChunk(ctx, route, piece)
-		if err == nil && fr.Type == FrameChunk && fr.Piece == piece {
-			err = chunking.VerifyPiece(piece, fr.Data)
-		} else if err == nil {
-			if fr.Type == FrameErr {
-				err = errors.New(fr.Reason)
-			} else {
-				err = errors.New("rtc: peer returned the wrong chunk metadata")
+		var fr Frame
+		var err error
+		// Bounded same-piece retry: a transient blip (cap timeout, one
+		// ERR) asks again before the task is handed back to the queue.
+		for attempt := 0; attempt < 2; attempt++ {
+			if attempt > 0 {
+				log.Printf("rtc: chunk %d from %s retrying (attempt %d): %v", i, shortHash(route.claim.From), attempt, err)
+			}
+			fr, err = m.requestChunk(ctx, route, piece)
+			if err == nil && fr.Type == FrameChunk && fr.Piece.Index == piece.Index {
+				err = chunking.VerifyPiece(piece, fr.Data)
+			} else if err == nil {
+				if fr.Type == FrameErr {
+					err = errors.New(fr.Reason)
+				} else {
+					err = errors.New("rtc: peer returned the wrong chunk metadata")
+				}
+			}
+			if err == nil {
+				break
 			}
 		}
 		if err == nil {
@@ -360,10 +486,16 @@ func (m *Manager) serveSwarmRequests(ctx context.Context, route *swarmRoute, man
 			err = m.cfg.ChunkStore.PutChunk(ctx, piece, fr.Data)
 		}
 		if err != nil {
+			fails++
 			tasks.retry(i)
 			log.Printf("rtc: chunk %d from %s failed: %v", i, shortHash(route.claim.From), err)
-			return
+			if fails >= maxConsecutiveRouteFails {
+				log.Printf("rtc: route from %s abandoned after %d consecutive failures\n", shortHash(route.claim.From), fails)
+				return
+			}
+			continue
 		}
+		fails = 0
 		if tasks.complete(i) && m.cfg.OnPieceVerified != nil {
 			m.cfg.OnPieceVerified(manifest.Root, piece)
 		}

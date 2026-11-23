@@ -5,6 +5,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/utils/npub.dart';
 import '../../shared/widgets/copyable_error_text.dart';
+import '../twitter/twitter_post_screen.dart';
 import '../../shared/widgets/relative_timestamp.dart';
 import 'hidden_content_log_provider.dart';
 
@@ -303,7 +304,21 @@ class _AppliedVerdictRow extends ConsumerWidget {
       reason: l10n.hiddenContentAppliedReason,
       decidedAt: 0,
       action: l10n.postHiddenShowAnyway,
-      onUndo: () => ref.read(hiddenContentLogProvider.notifier).suppress(row),
+      // "Show anyway" shows the post: the suppression that lifts the
+      // verdict from this post lands first, then the screen opens it
+      // directly - the reader asked to see THIS post, not to be sent
+      // back to the feed to find it (the log's one action that named a
+      // post and then made the reader hunt for it).
+      onUndo: () async {
+        await ref.read(hiddenContentLogProvider.notifier).suppress(row);
+        if (context.mounted) {
+          await Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => TwitterPostScreen(postId: row.postId),
+            ),
+          );
+        }
+      },
     );
   }
 }

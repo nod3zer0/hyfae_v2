@@ -32,7 +32,6 @@ import 'moderation_sheet.dart';
 import 'quoted_post_block.dart';
 import 'moderation_vote_sheet.dart';
 import 'community_tag_dialog.dart';
-import '../../profile/profile_service.dart';
 import 'tag_repair_sheet.dart';
 import '../../trust/trust_breakdown_sheet.dart';
 import '../../../shared/widgets/avatar_widget.dart';
@@ -47,8 +46,10 @@ import '../../profile/profile_screen.dart';
 import '../../wiki/wiki_article_screen.dart';
 import '../../wiki/wiki_providers.dart';
 import '../../../src/core/identity/identity_provider.dart';
+import '../../../shared/utils/npub.dart';
 import '../../wiki/models/wiki_block.dart';
 import '../edition_display.dart';
+import 'block_mute_sheet.dart';
 import '../media_viewer_screen.dart';
 import '../post_debug_screen.dart';
 import '../twitter_compose_screen.dart';
@@ -67,6 +68,7 @@ class TwitterPostCard extends ConsumerStatefulWidget {
     this.onTapTag,
     this.onRated,
     this.onDeleted,
+    this.onVerdict,
     this.initialEdition,
     this.commenterAgreement,
     this.replyAgreementMean,
@@ -111,6 +113,13 @@ class TwitterPostCard extends ConsumerStatefulWidget {
   /// post's new aggregate instead of the stale one; lvp-finishing
   /// ticket 03's symptom A).
   final VoidCallback? onRated;
+
+  /// Fired when a block/mute verdict from the options sheet stuck
+  /// (block-and-report ticket 03): the host swaps this card for its
+  /// placeholder — "Post blocked"/"Post muted" with Undo and Report —
+  /// instead of letting the row vanish on the next refresh. Null on
+  /// hosts with no placeholder contract.
+  final void Function(PostVerdictAction action)? onVerdict;
 
   /// Fired after the options sheet's Delete confirmed and the engine
   /// applied it (post-lifecycle ticket 02). The host owns the removal
@@ -876,7 +885,19 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                       (tag) => TagChip(
                         tag: tag.tag,
                         community: true,
-                        onTap: () => _showCommunityTagProvenance(tag),
+                        // An applied tag acts as any other tag: the tap
+                        // opens the tag slice exactly like a plain tag
+                        // chip, and the long-press keeps the same block
+                        // fast path - same visual class, same gestures.
+                        // The provenance (who applied it) belongs on the
+                        // tag slice's own surface, which is where the
+                        // vote belongs too; until the engine's tag reads
+                        // include label-applied tags, that slice
+                        // assembles from the literal tag rows it holds.
+                        onTap: widget.onTapTag != null
+                            ? () => widget.onTapTag!(tag.tag)
+                            : null,
+                        onLongPress: () => _confirmBlockTag(tag.tag),
                       ),
                     )
                     .toList(),
@@ -1189,25 +1210,6 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
     );
   }
 
-  Future<void> _showCommunityTagProvenance(CommunityTag tag) async {
-    final engine = ref.read(engineProvider);
-    String name = npub.shortPubkey(tag.addedBy);
-    try {
-      final profile = await ProfileService.get(
-        engine: engine,
-        pubkey: tag.addedBy,
-      );
-      if ((profile.nickname ?? '').isNotEmpty) name = profile.nickname!;
-    } catch (_) {
-      // Profile metadata is best-effort. The contributor's short pubkey is
-      // still honest provenance when the profile read is unavailable.
-    }
-    if (!mounted) return;
-    final l10n = AppLocalizations.of(context);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(l10n.communityTagAddedBy(tag.tag, name))),
-    );
-  }
 
   Future<void> _suggestCommunityTag() async {
     final suggested = await CommunityTagDialog.show(
@@ -1435,6 +1437,68 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                     );
                   },
                 ),
+                // The block/mute sheet (block-and-report ticket 03): two
+                // rows, one per tier. The sheet asks which scope the
+                // verdict names — this author, one of the post's tags,
+                // or the cross — because "block" without a scope is
+                // ambiguous on exactly the axis the verdict stores. On
+                // the reader's own post the rows are absent, not
+                // disabled: verdicts target other people's content, and
+                // a self-verdict is the one thing the gates refuse.
+                if (!isOwn) ...<Widget>[
+                  ListTile(
+                    leading: const Icon(
+                      Icons.block_outlined,
+                      color: HyfaeColors.textMuted,
+                    ),
+                    title: Text(
+                      l10n.postOptionsBlock,
+                      style: const TextStyle(
+                        color: HyfaeColors.text,
+                        fontSize: 13,
+                      ),
+                    ),
+                    onTap: () {
+                      Navigator.of(sheetContext).pop();
+                      showVerdictScopeSheet(
+                        context,
+                        tier: VerdictTier.blocked,
+                        authorPubkey: widget.post.author.pubkey,
+                        authorLabel: widget.post.author.nickname ??
+                            shortPubkey(widget.post.author.pubkey),
+                        postTags: widget.post.tags,
+                        postId: widget.post.id,
+                        onVerdict: widget.onVerdict,
+                      );
+                    },
+                  ),
+                  ListTile(
+                    leading: const Icon(
+                      Icons.visibility_off_outlined,
+                      color: HyfaeColors.textMuted,
+                    ),
+                    title: Text(
+                      l10n.postOptionsMute,
+                      style: const TextStyle(
+                        color: HyfaeColors.text,
+                        fontSize: 13,
+                      ),
+                    ),
+                    onTap: () {
+                      Navigator.of(sheetContext).pop();
+                      showVerdictScopeSheet(
+                        context,
+                        tier: VerdictTier.muted,
+                        authorPubkey: widget.post.author.pubkey,
+                        authorLabel: widget.post.author.nickname ??
+                            shortPubkey(widget.post.author.pubkey),
+                        postTags: widget.post.tags,
+                        postId: widget.post.id,
+                        onVerdict: widget.onVerdict,
+                      );
+                    },
+                  ),
+                ],
                 ListTile(
                   leading: const Icon(
                     Icons.data_object,

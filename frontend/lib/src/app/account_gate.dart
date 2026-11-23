@@ -347,7 +347,16 @@ class _AccountGateState extends ConsumerState<AccountGate> {
         _backupPasswordMissing = false;
       });
       _maybeReadLegacyKey();
-      if (relist) ref.invalidate(accountSlotsProvider);
+      if (relist) {
+        // Post-frame, not inline: didUpdateWidget runs inside the
+        // parent's build, and riverpod 3.3.2 marks a provider
+        // invalidated during a build phase as the build-phase
+        // setState error it always semantically was. The listing
+        // re-read belongs after the frame lands.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) ref.invalidate(accountSlotsProvider);
+        });
+      }
       return;
     }
     setState(() {

@@ -99,10 +99,13 @@ func TestFulfiller_DiscoveryDeltaSuppressesAnnouncedIDs(t *testing.T) {
 }
 
 func TestFulfiller_DiscoveryTrustGate(t *testing.T) {
+	// The want plane answers a low-trust requester too (the owner's
+	// no-cap decision): the low trust ranks them last in the serve
+	// queue and meters their bytes, it does not silence the have.
 	f, dialer, _ := fulfillerSetup(t, oracle{"requester": 0.1}, 0.5)
 
-	assert.False(t, f.OnDiscovery(discoveryRequest()), "low-trust requester is not served")
-	assert.Empty(t, dialer.published("req-relay"))
+	assert.True(t, f.OnDiscovery(discoveryRequest()), "the have crosses at every trust tier")
+	assert.NotEmpty(t, dialer.published("req-relay"))
 }
 
 func TestFulfiller_FetchDeliversVerbatimAndMarks(t *testing.T) {
@@ -616,53 +619,103 @@ func trustInputs(trusted ...string) ServingInputs {
 // An unknown-trust requester never gets inventory (held-ids) answers, so every
 // ordinary discovery ask declines; the point here is that the budget is spent
 // by deciding to process the ask, not only by emitting an answer.
-func TestFulfiller_DiscoveryEmissionBudgetCapsUnknownSender(t *testing.T) {
-	f, _, view := fulfillerSetup(t, nil, 0)
+// The owner's 2026-11-22 decision revising the flood-control want-plane
+// gates: no hourly cap on wants — trust assigns free bandwidth
+// (prioritize known, unprioritize unknown) — the serve queue's
+// contributor/best-effort split owns the allocation, not a decline.
+// The want-plane emission constants stay only for the ingest gates
+// they still meter.
+func TestFulfiller_WantPlaneHasNoHourlyCap(t *testing.T) {
+	// The trusted test's store wiring: a held matching note per author,
+	// so each want actually announces something.
+	store := NewNoteStore(EmissionBudgetDiscovery + 6)
+	for i := range EmissionBudgetDiscovery + 5 {
+		store.Put(Note{ID: fmt.Sprintf("n%d", i), Kind: 1, Author: contact(fmt.Sprintf("author%d", i)), Raw: []byte("signed")})
+	}
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+	dialer := &recordingDialer{transport: TransportWSS}
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	mgr.RegisterDialer(dialer)
+	f := NewFulfiller(mgr, store, contact("self"), nil, 0)
+	f.JitterMax = 0
 	f.SetServing(NewTrustGated(trustInputs()), nil) // nobody is trusted
 	state := NewNetState(view, nil)
 	f.SetCoordRecorder(state)
 
-	for i := range EmissionBudgetDiscovery {
+	for i := range EmissionBudgetDiscovery + 5 {
 		req := WantList{Handle: fmt.Sprintf("h%d", i), Authors: []string{fmt.Sprintf("author%d", i)}}.ToNote(contact("unknown-peer"))
 		req.SeenOn = []string{"req-relay"}
-		assert.False(t, f.OnDiscovery(req), "an unknown requester gets no inventory")
-		assert.NotContains(t, state.Snapshot(context.Background()).Providing.Declined,
-			"discovery-emission-budget", "request %d must still be inside the budget", i)
+		assert.True(t, f.OnDiscovery(req),
+			"an unknown requester's want is answered past the old budget: cap %d, want %d",
+			EmissionBudgetDiscovery, i)
 	}
+	assert.NotContains(t, state.Snapshot(context.Background()).Providing.Declined,
+		"discovery-emission-budget", "the hourly cap is gone from the want plane")
+}
 
-	over := WantList{Handle: "h-over", Authors: []string{"author-over"}}.ToNote(contact("unknown-peer"))
-	over.SeenOn = []string{"req-relay"}
-	assert.False(t, f.OnDiscovery(over), "the request past the budget is declined")
+// The arrival dedupe: the same want delivered by four relays is ONE
+// request — the first answered copy wins, re-deliveries of the same
+// handle are skipped, and a fresh handle is still processed.
+func TestFulfiller_WantArrivalDedupeCountsOneRequest(t *testing.T) {
+	store := NewNoteStore(8)
+	store.Put(Note{ID: "n-dup", Kind: 1, Author: contact("author-dup"), Raw: []byte("signed"), Content: "compost thermometer"})
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+	dialer := &recordingDialer{transport: TransportWSS}
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	mgr.RegisterDialer(dialer)
+	f := NewFulfiller(mgr, store, contact("self"), nil, 0)
+	f.JitterMax = 0
+	f.SetServing(NewTrustGated(trustInputs()), nil) // nobody is trusted
+	state := NewNetState(view, nil)
+	f.SetCoordRecorder(state)
+
+	req := WantList{Handle: "h-dup", Authors: []string{"author-dup"}}.ToNote(contact("unknown-peer"))
+	req.SeenOn = []string{"req-relay"}
+	for i := 0; i < 4; i++ {
+		req.SeenOn = []string{fmt.Sprintf("relay-%d", i)}
+		if i == 0 {
+			assert.True(t, f.OnDiscovery(req), "the first delivery answers")
+			continue
+		}
+		assert.False(t, f.OnDiscovery(req), "re-delivery %d is a duplicate", i)
+	}
 	snap := state.Snapshot(context.Background())
-	assert.Equal(t, 1, snap.Providing.Declined["discovery-emission-budget"],
-		"the over-budget request is named, not silently swallowed")
+	assert.Equal(t, 3, snap.Providing.Declined["discovery-duplicate"],
+		"the three re-deliveries are named as duplicates")
 }
 
 // A content search spends both the ordinary discovery allowance and its own
 // tighter allowance. The unknown sender reaches the content-specific ceiling
 // first, while ordinary discovery headroom and name-search behavior remain.
-func TestFulfiller_ContentSearchHasDedicatedTighterEmissionBudget(t *testing.T) {
-	require.Less(t, EmissionBudgetContentSearch, EmissionBudgetDiscovery)
-	f, _, _ := fulfillerSetup(t, nil, 0)
+// Content-search wants ride the same no-hourly-cap want plane (the
+// owner's decision): every distinct want is answered, the dedupe skips
+// only re-deliveries of the same handle.
+func TestFulfiller_ContentSearchHasNoHourlyCap(t *testing.T) {
+	store := NewNoteStore(8)
+	store.Put(Note{ID: "n-lichen", Kind: 1, Author: contact("author"), Raw: []byte("signed"), Content: "lichen on bark"})
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+	dialer := &recordingDialer{transport: TransportWSS}
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	mgr.RegisterDialer(dialer)
+	f := NewFulfiller(mgr, store, contact("self"), nil, 0)
+	f.JitterMax = 0
 	f.SetServing(NewTrustGated(trustInputs()), nil) // nobody is trusted
+	f.SetContentSearcher(func(query string, kind int, limit int) []string {
+		return []string{"n-lichen"} // the store's one matching note
+	})
 
-	for i := 0; i < EmissionBudgetContentSearch; i++ {
+	for i := 0; i < EmissionBudgetContentSearch + 4; i++ {
 		req := WantList{
 			Handle: fmt.Sprintf("search-%d", i), Query: "lichen",
 			Kinds: []int{KindTextNote},
 		}.ToNote(contact("unknown-peer"))
 		req.SeenOn = []string{"req-relay"}
-		// Unknown requesters still receive no inventory under the serving
-		// policy; this loop is specifically proving the pre-index gate spends
-		// the tighter counter before any local search can run.
-		assert.False(t, f.OnDiscovery(req))
+		assert.True(t, f.OnDiscovery(req),
+			"content-search want %d answered past the old budget", i)
 	}
-	assert.False(t, f.emission.Allow(
-		"unknown-peer", emissionKeyContentSearch, VerdictUnknown, EmissionBudgetContentSearch,
-	), "the content-search counter is exhausted at its smaller cap")
-	assert.True(t, f.emission.Allow(
-		"unknown-peer", KindWantList, VerdictUnknown, EmissionBudgetDiscovery,
-	), "ordinary discovery still has headroom when the search cap is reached")
 }
 
 // TestFulfiller_DiscoveryEmissionBudgetNeverCapsTrustedSender mirrors the

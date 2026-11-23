@@ -1,0 +1,162 @@
+// The tag feed's pagination contract (the reported dead-end's fix): the
+// wire's hasMore/nextCursor land in the state, the load-more read asks
+// past the cursor, and the returned page APPENDS with duplicates
+// removed — the feed scrolls into the held store instead of ending at
+// its first wire page.
+import 'dart:convert';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:frontend/modules/twitter/twitter_feed_provider.dart';
+import 'package:frontend/shared/models/post.dart';
+import 'package:frontend/modules/twitter/twitter_tag_feed_provider.dart';
+import 'package:frontend/shared/engine_provider.dart';
+import 'package:frontend/src/core/contracts/backend_contracts.dart';
+import 'package:frontend/src/core/contracts/backend_endpoints.dart';
+import 'package:frontend/src/core/ffi/mock_hyfae_engine.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  SharedPreferences.setMockInitialValues(<String, Object>{});
+
+  // post.feed's row shape: PostWithEngagement around the wire note.
+  Map<String, Object?> postJson(String id, String createdAt) =>
+      <String, Object?>{
+        'note': <String, Object?>{
+          'ID': id,
+          'Content': 'post $id',
+          'Author': <String, Object?>{
+            'Node': <String, Object?>{'Pubkey': 'a' * 64},
+          },
+          'Timestamp': createdAt,
+          'Tags': <String>['golang'],
+        },
+        'repostCount': 0,
+        'repostedBySelf': false,
+        'numRaters': 0,
+        'avgQuality': 0,
+        'avgAgreement': 0,
+      };
+
+  Future<ProviderContainer> pumpFeed(
+    WidgetTester tester,
+    Map<String, Map<String, Object?>> responses,
+    List<EngineRequest> requests,
+  ) async {
+    final engine = MockHyfaeEngine(
+      responses: responses,
+      onSend: requests.add,
+    );
+    final ProviderContainer container = ProviderContainer(
+      overrides: [engineProvider.overrideWithValue(engine)],
+    );
+    addTearDown(container.dispose);
+    final ProviderSubscription<TwitterFeedState> sub = container.listen(
+      twitterTagFeedProvider('golang'),
+      (_, _) {},
+    );
+    addTearDown(sub.close);
+    // The build's request lands through the mock's stream: pump the
+    // microtask queue until the state carries the page.
+    await tester.pumpAndSettle();
+    return container;
+  }
+
+  Map<String, dynamic> payloadOf(List<EngineRequest> requests, int index) {
+    final EngineRequest feed = requests[index];
+    expect(feed.operation, BackendEndpoints.twitterFeedGet);
+    final dynamic payload = feed.payload is String
+        ? jsonDecode(feed.payload as String)
+        : feed.payload;
+    return payload as Map<String, dynamic>;
+  }
+
+  testWidgets('the first page read carries the wire cursor contract', (
+    WidgetTester tester,
+  ) async {
+    final List<EngineRequest> requests = <EngineRequest>[];
+    final Map<String, Map<String, Object?>> responses =
+        <String, Map<String, Object?>>{
+      'post.feed': <String, Object?>{
+        'posts': <Object?>[
+          postJson('post-a', '2026-01-01T00:00:00Z'),
+          postJson('post-b', '2025-12-31T23:59:50Z'),
+        ],
+        'hasMore': true,
+        'nextCursor': <String, Object?>{'createdAt': 90, 'eventId': 'post-b'},
+        'hidden': <String, Object?>{},
+      },
+    };
+    final ProviderContainer container = await pumpFeed(
+      tester,
+      responses,
+      requests,
+    );
+
+    final TwitterFeedState state = container.read(
+      twitterTagFeedProvider('golang'),
+    );
+    expect(state.pageHasMore, isTrue);
+    expect(state.pageCursor, <String, Object?>{
+      'createdAt': 90,
+      'eventId': 'post-b',
+    });
+    expect(state.posts.map((Post p) => p.id), <String>['post-a', 'post-b']);
+  });
+
+  testWidgets('loadMore asks past the cursor and appends without dupes', (
+    WidgetTester tester,
+  ) async {
+    final List<EngineRequest> requests = <EngineRequest>[];
+    final Map<String, Map<String, Object?>> responses =
+        <String, Map<String, Object?>>{
+      'post.feed': <String, Object?>{
+        'posts': <Object?>[
+          postJson('post-a', '2026-01-01T00:00:00Z'),
+          postJson('post-b', '2025-12-31T23:59:50Z'),
+        ],
+        'hasMore': true,
+        'nextCursor': <String, Object?>{'createdAt': 90, 'eventId': 'post-b'},
+        'hidden': <String, Object?>{},
+      },
+    };
+    final ProviderContainer container = await pumpFeed(
+      tester,
+      responses,
+      requests,
+    );
+    expect(requests, hasLength(1));
+
+    // The second page: one new post and one the first page already
+    // carried (an ingest that landed between the reads hands it back).
+    responses['post.feed'] = <String, Object?>{
+      'posts': <Object?>[
+        postJson('post-c', '2025-12-31T23:59:40Z'),
+        postJson('post-b', '2025-12-31T23:59:50Z'),
+      ],
+      'hasMore': false,
+      'hidden': <String, Object?>{},
+    };
+
+    await container.read(twitterTagFeedProvider('golang').notifier).loadMore();
+    await tester.pumpAndSettle();
+
+    // The load-more read went past the first page's boundary.
+    expect(payloadOf(requests, 1)['before'], <String, Object?>{
+      'createdAt': 90,
+      'eventId': 'post-b',
+    });
+
+    final TwitterFeedState state = container.read(
+      twitterTagFeedProvider('golang'),
+    );
+    expect(
+      state.posts.map((Post p) => p.id),
+      <String>['post-a', 'post-b', 'post-c'],
+      reason: 'the returned page appends and the duplicate drops',
+    );
+    expect(state.pageHasMore, isFalse);
+  });
+}

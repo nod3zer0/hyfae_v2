@@ -2286,8 +2286,67 @@ void main() {
   // route off the own profile over `rendezvous.graph`, and the mock's bare
   // ack would have photographed the EMPTY state as if it were the design.
   // Reached the same way a reader reaches it: menu → profile → the tile.
+  Map<String, Object?> emptyWindowMap() => <String, Object?>{
+        'out': <String, Object?>{
+          'items': 0, 'bytes': 0, 'requests': 0, 'answered': 0, 'declined': 0,
+        },
+        'in': <String, Object?>{
+          'items': 0, 'bytes': 0, 'requests': 0, 'answered': 0, 'declined': 0,
+        },
+        'servedRatio': -1.0,
+        'exchangeRatio': 0.0,
+      };
+
+  Map<String, Object?> windowMap(int out, int inb) => <String, Object?>{
+        'out': <String, Object?>{
+          'items': out, 'bytes': 0, 'requests': 0, 'answered': 0, 'declined': 0,
+        },
+        'in': <String, Object?>{
+          'items': inb, 'bytes': 0, 'requests': 0, 'answered': 0, 'declined': 0,
+        },
+        'servedRatio': out + inb > 0 ? out / (out + inb) : -1.0,
+        'exchangeRatio': inb > 0 ? out / inb : 0.0,
+      };
+
   testWidgets('network map: the populated graph', (tester) async {
-    await _pumpFeed(tester, follows: <String>[_authorPubkey]);
+    await _pumpFeed(
+      tester,
+      follows: <String>[_authorPubkey],
+      responseOverrides: <String, Map<String, Object?>>{
+        // The participation badge's fixture (fix-continuation Display):
+        // one seed and one leech so the glyph row is exercised on the map.
+        'rendezvous.participation': <String, Object?>{
+          'self': <String, Object?>{
+            'pubkey': _selfPubkey,
+            'day': emptyWindowMap(),
+            'week': emptyWindowMap(),
+            'month': emptyWindowMap(),
+            'classification': '',
+            'relayHelpBonus': 0.0,
+          },
+          'peers': <Object?>[
+            <String, Object?>{
+              'pubkey': _authorPubkey,
+              'day': windowMap(4, 2),
+              'week': windowMap(40, 20),
+              'month': windowMap(80, 40),
+              'classification': 'seed',
+              'relayHelpBonus': 0.0,
+            },
+            <String, Object?>{
+              'pubkey': _namelessPubkey,
+              'day': windowMap(1, 4),
+              'week': windowMap(5, 30),
+              'month': windowMap(12, 90),
+              'classification': 'leech',
+              'relayHelpBonus': 0.0,
+            },
+          ],
+        },
+      },
+    );
+    await tester.pump();
+    await tester.pump();
     await tester.tap(find.byTooltip('Menu'));
     await _settle(tester);
     await tester.tap(find.text('profile'));
@@ -2333,6 +2392,10 @@ void main() {
       reason:
           'a disabled own relay stays visible so the verdict stays undoable',
     );
+    // The participation badges (fix-continuation Display): the map node
+    // names the tier, not just the profile line.
+    expect(find.text('seed'), findsWidgets);
+    expect(find.text('leech'), findsOneWidget);
     expect(
       tester.takeException(),
       isNull,
@@ -2344,7 +2407,44 @@ void main() {
   testWidgets('profile: another person, from a tap on the author', (
     tester,
   ) async {
-    await _pumpFeed(tester, follows: <String>[_authorPubkey]);
+    await _pumpFeed(
+      tester,
+      follows: <String>[_authorPubkey],
+      responseOverrides: <String, Map<String, Object?>>{
+        // The participation badge's fixture (fix-continuation Display):
+        // one seed and one leech so the glyph row is exercised on the map.
+        'rendezvous.participation': <String, Object?>{
+          'self': <String, Object?>{
+            'pubkey': _selfPubkey,
+            'day': emptyWindowMap(),
+            'week': emptyWindowMap(),
+            'month': emptyWindowMap(),
+            'classification': '',
+            'relayHelpBonus': 0.0,
+          },
+          'peers': <Object?>[
+            <String, Object?>{
+              'pubkey': _authorPubkey,
+              'day': windowMap(4, 2),
+              'week': windowMap(40, 20),
+              'month': windowMap(80, 40),
+              'classification': 'seed',
+              'relayHelpBonus': 0.0,
+            },
+            <String, Object?>{
+              'pubkey': _namelessPubkey,
+              'day': windowMap(1, 4),
+              'week': windowMap(5, 30),
+              'month': windowMap(12, 90),
+              'classification': 'leech',
+              'relayHelpBonus': 0.0,
+            },
+          ],
+        },
+      },
+    );
+    await tester.pump();
+    await tester.pump();
     // The reader's own route: the card's author line. Found through the
     // card's own model rather than a hardcoded string, so the finder cannot
     // drift from the fixture.

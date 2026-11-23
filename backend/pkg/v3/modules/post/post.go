@@ -124,6 +124,11 @@ type Post struct {
 	// boundary filters here. Nil in an engine without a store —
 	// isMuted then answers false, the pre-ticket behavior.
 	mutes repository.MuteRepository
+	// verdictStore is the ticket-03 verdict set (author blocks, tag
+	// mutes, the per-author tag cross), resolved with mutes. Nil in an
+	// engine without a store — the verdict ops then answer with an
+	// error rather than pretending a verdict was taken.
+	verdictStore repository.VerdictRepository
 	// reads is the per-viewer read state (ADR 0031): what this user has
 	// already read, written only by the markRead op's impression
 	// reports and consulted by every feed branch's pre-cap pass. The
@@ -173,6 +178,11 @@ type Post struct {
 	// communityTags is a read-only enrichment. Moderation batches the page's
 	// e-targeted tag labels; the author's stored Note.Tags remain untouched.
 	communityTags communityTagProvider
+	// annotationTags is the label-side read behind the community tag
+	// union (feature-gap ticket 04): the tag feed's held posts carrying
+	// a standing annotation:tag/<name> label. Nil degrades to literal
+	// tag rows only.
+	annotationTags annotationTagSource
 	// authors is the author leg of the same moderation seam: of the
 	// authors a feed is about to show, the ones this viewer holds a
 	// compromise alarm about, whose notes therefore leave this viewer's
@@ -266,6 +276,15 @@ type communityTagProvider interface {
 	CommunityTagContributors(ctx context.Context, notes []network.Note, engine *wot.WoTEngine) map[string]map[string]string
 }
 
+// annotationTagSource is the tag feed's label-side read (feature-gap
+// ticket 04): held posts carrying a standing annotation:tag/<name>
+// label naming one of the tag set's members. Optional like the
+// communityTagProvider seam — a build without moderation unions
+// nothing, and the feed stays what its literal tag rows say.
+type annotationTagSource interface {
+	HeldNotesWithAnnotationTags(ctx context.Context, tags []string) ([]network.Note, error)
+}
+
 // postReadStore is the feed's slice of the repository's PostRead
 // repository (ADR 0031): record impressions, ask which of these ids
 // were already read. Narrow and local like every other module-side
@@ -320,6 +339,7 @@ func (p *Post) Provision(ctx module.Context) error {
 	p.reposts = nil
 	p.ratings = nil
 	p.mutes = nil
+	p.verdictStore = nil
 	p.reads = nil
 	if ctx.Store != nil {
 		p.notes = ctx.Store.Notes()
@@ -329,6 +349,7 @@ func (p *Post) Provision(ctx module.Context) error {
 		p.wiki = ctx.Store.Wiki()
 		p.profiles = ctx.Store.Nodes()
 		p.mutes = ctx.Store.Mutes()
+		p.verdictStore = ctx.Store.Verdicts()
 		p.reads = ctx.Store.PostReads()
 	}
 	p.identity = ctx.Identity
@@ -375,6 +396,7 @@ func (p *Post) Provision(ctx module.Context) error {
 	// noteEffects). authors is asked per feed pass rather than per note, so
 	// it is resolved even in an engine whose moderation answers only this leg.
 	p.detacher, p.effects, p.mediaEffects, p.communityTags, p.authors = nil, nil, nil, nil, nil
+	p.annotationTags = nil
 	if anyMod, err := ctx.Module("moderation"); err == nil {
 		if d, ok := anyMod.(labelDetacher); ok {
 			p.detacher = d
@@ -392,6 +414,9 @@ func (p *Post) Provision(ctx module.Context) error {
 		}
 		if media, ok := anyMod.(mediaTagEffectsProvider); ok {
 			p.mediaEffects = media
+		}
+		if ats, ok := anyMod.(annotationTagSource); ok {
+			p.annotationTags = ats
 		}
 		if community, ok := anyMod.(communityTagProvider); ok {
 			p.communityTags = community
@@ -1011,6 +1036,21 @@ func (p *Post) Operations() []module.Operation {
 		module.Op("trendingTags", p.handleTrendingTags),
 		module.Op("blockTag", p.handleBlockTag),
 		module.Op("unblockTag", p.handleUnblockTag),
+		// The ticket-03 verdict set: the author block, the tag mute,
+		// and the per-author tag cross of both tiers — the block/mute
+		// sheet's store side.
+		module.Op("blockAuthor", p.handleBlockAuthor),
+		module.Op("unblockAuthor", p.handleUnblockAuthor),
+		module.Op("blockedAuthors", p.handleBlockedAuthors),
+		module.Op("blockedAuthorVerdicts", p.handleBlockedAuthorVerdicts),
+		module.Op("muteTag", p.handleMuteTag),
+		module.Op("unmuteTag", p.handleUnmuteTag),
+		module.Op("mutedTags", p.handleMutedTags),
+		module.Op("blockTagFrom", p.handleBlockTagFrom),
+		module.Op("unblockTagFrom", p.handleUnblockTagFrom),
+		module.Op("muteTagFrom", p.handleMuteTagFrom),
+		module.Op("unmuteTagFrom", p.handleUnmuteTagFrom),
+		module.Op("authorTagVerdicts", p.handleAuthorTagVerdicts),
 		module.Op("fetchById", p.handleFetchById),
 		module.Op("tombstone", p.handleTombstone),
 		module.Op("get", p.handleGet),
@@ -1725,6 +1765,46 @@ func (p *Post) handleTagCounts(ctx context.Context, req TagCountsRequest) (TagCo
 	if err != nil {
 		return TagCountsResponse{}, fmt.Errorf("post: tag census: %w", err)
 	}
+	// The label-applied half (feature-gap ticket 04): an applied tag
+	// acts as any other tag, so its census row counts the held posts
+	// its labels put there — merged into the matching row (the tag or
+	// any alias member) or appended when no literal row exists. All
+	// standing labels count here; the trust-weighted read owns what
+	// renders inside the tag's feed.
+	if p.annotationTags != nil {
+		labeled, err := p.notes.CountAnnotationTagPosts(ctx)
+		if err != nil {
+			return TagCountsResponse{}, fmt.Errorf("post: tag census: annotation counts: %w", err)
+		}
+		for _, lc := range labeled {
+			if needle := strings.ToLower(strings.TrimSpace(req.Prefix)); needle != "" && !strings.Contains(strings.ToLower(lc.Tag), needle) {
+				continue
+			}
+			merged := false
+			for i := range tags {
+				if tags[i].Tag == lc.Tag {
+					tags[i].Count += lc.Count
+					merged = true
+					break
+				}
+				mergedMember := false
+				for _, member := range tags[i].Members {
+					if member == lc.Tag {
+						tags[i].Count += lc.Count
+						mergedMember = true
+						break
+					}
+				}
+				if mergedMember {
+					merged = true
+					break
+				}
+			}
+			if !merged {
+				tags = append(tags, repository.TagCount{Tag: lc.Tag, Count: lc.Count})
+			}
+		}
+	}
 	tags, err = p.mergeAcceptedTagCounts(ctx, tags)
 	if err != nil {
 		return TagCountsResponse{}, fmt.Errorf("post: accepted tag groups: %w", err)
@@ -1890,7 +1970,13 @@ type TombstoneRequest struct {
 // blocked-reference dialog.
 type TombstoneResponse struct {
 	Found bool   `json:"found"`
-	Tag   string `json:"tag"`
+	// Kind names the verdict that kept the note out: "tag" (the plain
+	// blocked-tag verdict, Tag names it), "author" (the author block,
+	// Author names it), or "author_tag" (the cross, both name it).
+	// Empty on older stores — the caller treats empty as "tag".
+	Kind   string `json:"kind,omitempty"`
+	Tag    string `json:"tag"`
+	Author string `json:"author,omitempty"`
 	// StillBlocked reports whether the tag is blocked right now: an
 	// unblock clears tombstones wholesale, so a found tombstone whose
 	// tag is no longer blocked is a stale row the caller can treat as
@@ -1902,11 +1988,28 @@ func (p *Post) handleTombstone(ctx context.Context, req TombstoneRequest) (Tombs
 	if strings.TrimSpace(req.ID) == "" {
 		return TombstoneResponse{}, fmt.Errorf("post: tombstone: id is required")
 	}
+	// The ticket-03 read spans both tombstone tables: the plain
+	// blocked-tag verdict, and the author / author-tag verdicts a
+	// person-scoped block wrote. A note is tombstoned in exactly one of
+	// the two, so the first hit is the note's one explanation.
+	if reader, ok := any(p.notes).(repository.VerdictTombstoneRepository); ok {
+		tombstone, found := reader.VerdictTombstonesFor(ctx, req.ID)
+		if !found {
+			return TombstoneResponse{Found: false}, nil
+		}
+		return TombstoneResponse{
+			Found:        true,
+			Kind:         tombstone.Kind,
+			Tag:          tombstone.Tag,
+			Author:       tombstone.Author,
+			StillBlocked: tombstone.StillBlocked,
+		}, nil
+	}
 	tag, still, ok := p.notes.TombstonesFor(ctx, req.ID)
 	if !ok {
 		return TombstoneResponse{Found: false}, nil
 	}
-	return TombstoneResponse{Found: true, Tag: tag, StillBlocked: still}, nil
+	return TombstoneResponse{Found: true, Kind: "tag", Tag: tag, StillBlocked: still}, nil
 }
 
 func (p *Post) retentionController() repository.RetentionController {
@@ -2582,6 +2685,25 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		// timeline re-read — this is the pass that makes the second
 		// read a different page, and the blend that keeps an active
 		// discussion in it.
+		// The All feed paginates on the same cursor the tag feed and
+		// the Shelf read share: one row past the page is the hasMore
+		// evidence, the page's last row is the next read's boundary.
+		// The home timeline scrolls deeper than its first page the
+		// same way its tag slices do.
+		if req.Before != nil {
+			if req.Before.EventID == "" {
+				return FeedResponse{}, fmt.Errorf("post: older-page cursor requires an event ID")
+			}
+			boundary := time.Unix(req.Before.CreatedAt, 0)
+			older := make([]network.Note, 0, len(notes))
+			for _, note := range notes {
+				if note.Timestamp.Before(boundary) ||
+					(note.Timestamp.Equal(boundary) && note.ID < req.Before.EventID) {
+					older = append(older, note)
+				}
+			}
+			notes = older
+		}
 		notes = p.orderFeed(ctx, notes)
 		// The anti-astroturf spread (the anti-abuse ticket): the home
 		// timeline's All feed yields a slot to a distinct voice before
@@ -2589,6 +2711,7 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		// spread the tag feeds' builder runs.
 		notes = spreadByCampaign(notes)
 		notes, readSet, resurfaced := p.readPass(ctx, notes, req.Limit, req.IncludeRead)
+		hasMore := len(notes) > feedLimit(req.Limit)
 		notes = capFeed(notes, req.Limit)
 		engaged, err := p.attachEngagement(ctx, notes)
 		if err != nil {
@@ -2597,7 +2720,15 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		markBlurred(engaged, blurred)
 		stampRead(engaged, readSet)
 		stampResurfaced(engaged, resurfaced)
-		return FeedResponse{Posts: engaged, ConsultedRelays: []string{}, Hidden: hidden.response()}, nil
+		var nextCursor *FeedCursor
+		if hasMore && len(notes) > 0 {
+			last := notes[len(notes)-1]
+			nextCursor = &FeedCursor{CreatedAt: last.Timestamp.Unix(), EventID: last.ID}
+		}
+		return FeedResponse{
+			Posts: engaged, ConsultedRelays: []string{}, Hidden: hidden.response(),
+			HasMore: hasMore, NextCursor: nextCursor,
+		}, nil
 	}
 	hidden, err := p.newFeedHidden(ctx, tagSet)
 	if err != nil {
@@ -2662,6 +2793,49 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		hidden.add(observed)
 		notes = observed.Notes
 	}
+	// The label-applied union (feature-gap ticket 04): held posts
+	// carrying a standing annotation:tag/<member> label join the
+	// literal note_tags rows, so an applied tag acts as any other tag —
+	// its slice, its counts and its pagination all include what the
+	// label put there. Dedupe by id against the literal read; the union
+	// rides the same cursor, detach, order and cap as everything else.
+	if p.annotationTags != nil && len(tagSet) > 0 {
+		labeled, err := p.annotationTags.HeldNotesWithAnnotationTags(ctx, tagSet)
+		if err != nil {
+			return FeedResponse{}, fmt.Errorf("post: annotation tag union: %w", err)
+		}
+		seenNotes := make(map[string]struct{}, len(notes))
+		for _, n := range notes {
+			seenNotes[n.ID] = struct{}{}
+		}
+		for _, n := range labeled {
+			if _, dup := seenNotes[n.ID]; dup {
+				continue
+			}
+			seenNotes[n.ID] = struct{}{}
+			notes = append(notes, n)
+		}
+	}
+	// The older-page cursor (the tag feed's pagination, the Shelf
+	// read's own contract): rows at or past the boundary leave this
+	// page, the same client-side cut the author branch applies to its
+	// fetched set. The tag read is unbounded by shape, so the cut is
+	// client-side here the way it is there; the page bound itself stays
+	// capFeed's.
+	if req.Before != nil {
+		if req.Before.EventID == "" {
+			return FeedResponse{}, fmt.Errorf("post: older-page cursor requires an event ID")
+		}
+		boundary := time.Unix(req.Before.CreatedAt, 0)
+		older := make([]network.Note, 0, len(notes))
+		for _, note := range notes {
+			if note.Timestamp.Before(boundary) ||
+				(note.Timestamp.Equal(boundary) && note.ID < req.Before.EventID) {
+				older = append(older, note)
+			}
+		}
+		notes = older
+	}
 	// The off-topic detach (wayfinder ticket 02): an applied-tier
 	// off-topic/<tag> label removes the post from this tag's feed at
 	// read time — the post keeps existing, keeps its stored tags, stays
@@ -2710,6 +2884,13 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		}
 		return FeedResponse{Posts: engaged, ConsultedRelays: consulted, Hidden: hidden.response()}, nil
 	}
+	// The page bound and its cursor (the Shelf read's own shape): one
+	// row past the page says another held page exists, and the last
+	// row of THIS page is the next read's lower bound. The composed
+	// (Rank) path above returns without them — pagination through a
+	// composed pool is its own design, and a client that sees no
+	// hasMore falls back to the network ask it always did.
+	hasMore := len(notes) > feedLimit(req.Limit)
 	notes = capFeed(notes, req.Limit)
 	engaged, err := p.attachEngagement(ctx, notes)
 	if err != nil {
@@ -2721,7 +2902,15 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 	if consulted == nil {
 		consulted = []string{} // wire shape: always a JSON array
 	}
-	return FeedResponse{Posts: engaged, ConsultedRelays: consulted, Hidden: hidden.response()}, nil
+	var nextCursor *FeedCursor
+	if hasMore && len(notes) > 0 {
+		last := notes[len(notes)-1]
+		nextCursor = &FeedCursor{CreatedAt: last.Timestamp.Unix(), EventID: last.ID}
+	}
+	return FeedResponse{
+		Posts: engaged, ConsultedRelays: consulted, Hidden: hidden.response(),
+		HasMore: hasMore, NextCursor: nextCursor,
+	}, nil
 }
 
 // handleMarkRead records full-view impressions (ADR 0031): the ids of

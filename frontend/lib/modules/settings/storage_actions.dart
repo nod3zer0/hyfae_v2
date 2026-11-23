@@ -12,11 +12,13 @@ import '../../shared/theme/app_theme.dart';
 
 String formatStorageBytes(int bytes, String languageCode) {
   final format = NumberFormat('0.##', languageCode);
-  if (bytes.abs() < 1024)
+  if (bytes.abs() < 1024) {
     return '${NumberFormat.decimalPattern(languageCode).format(bytes)} B';
+  }
   if (bytes.abs() < 1024 * 1024) return '${format.format(bytes / 1024)} KiB';
-  if (bytes.abs() < 1024 * 1024 * 1024)
+  if (bytes.abs() < 1024 * 1024 * 1024) {
     return '${format.format(bytes / (1024 * 1024))} MiB';
+  }
   return '${format.format(bytes / (1024 * 1024 * 1024))} GiB';
 }
 
@@ -28,8 +30,9 @@ String measurementText(
   final bytes = measurement.bytes;
   if (bytes == null) return l10n.storageMeasurementUnavailable;
   final value = formatStorageBytes(bytes, languageCode);
-  if (measurement.partial)
+  if (measurement.partial) {
     return l10n.storageMeasurementPartial(value, measurement.missing);
+  }
   return value;
 }
 
@@ -650,8 +653,9 @@ class _RetentionLimitsDialogState
       if (prepared.status == 'pending-confirmation') {
         _setPending = true;
         final planId = result?.planId ?? '';
-        if (planId.isEmpty)
+        if (planId.isEmpty) {
           throw StateError('retention.set returned no plan id');
+        }
         result = await ref.read(retentionProvider.notifier).apply(planId);
       }
       if (result == null) throw StateError('retention.set returned no plan');

@@ -994,38 +994,6 @@ func appliesTally(row *tallyRow) bool {
 			(row.crossCampBelievers || row.viewerBeliever))
 }
 
-// crossCampGate prices one row's believer set: the pair loop over the
-// believers' co-flag history (community/bridge.go's floors transposed:
-// co-flagged ≥ 5, Laplace-smoothed conflict ≥ 0.5). The memo is filled
-// lazily — a pair the carrier fusion never priced still gets its real
-// history read from the stock, so the gate consults the evidence, not
-// the memo's luck. Shared by the tally pass and the community-tag
-// contributor pass (the tag rows must clear the same gate).
-func (m *Moderation) crossCampGate(ctx context.Context, believers []string, pairMemo map[[2]string][2]int) bool {
-	for i, a := range believers {
-		for _, b := range believers[i+1:] {
-			lo, hi := a, b
-			if lo > hi {
-				lo, hi = hi, lo
-			}
-			stats, ok := pairMemo[[2]string{lo, hi}]
-			if !ok {
-				coRated, conflicts, err := m.notes.CoFlagStats(ctx, lo, hi)
-				if err != nil {
-					continue
-				}
-				stats = [2]int{coRated, conflicts}
-				pairMemo[[2]string{lo, hi}] = stats
-			}
-			coRated, conflicts := stats[0], stats[1]
-			if coRated >= 5 && float64(conflicts+1)/float64(coRated+2) >= 0.5 {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 // tallyLabels is the single weighted-vote pass both readers share —
 // handlePostLabels (the wire) and FeedEffects (the feed) classify the
 // same tallies, never two passes that could drift. Returns one row per
@@ -1159,12 +1127,9 @@ func (m *Moderation) tallyLabelsWith(ctx context.Context, excl flaggerExclusions
 	}
 	// One tally row per (namespace, value), keyed by the pair the wire
 	// reports. The per-row labelers keep their own TrustedLabel shape so
-	// the legacy split and the tally read from one pass. countedByRow
-	// carries each row's counted voices across the vote pass: a vote is
-	// a later voice too (ticket 15's same-ring discount).
+	// the legacy split and the tally read from one pass.
 	tallies := map[[2]string]*tallyRow{}
 	believerKeys := map[[2]string][]string{}
-	countedByRow := map[[2]string][]string{}
 	for key, carriers := range carrierRows {
 		row := &tallyRow{applied: AppliedLabel{Namespace: key[0], Value: key[1]}}
 		tallies[key] = row
@@ -1182,7 +1147,7 @@ func (m *Moderation) tallyLabelsWith(ctx context.Context, excl flaggerExclusions
 			}
 			return carriers[i].label.LabelerPubkey < carriers[j].label.LabelerPubkey
 		})
-		counted := countedByRow[key]
+		counted := []string{}
 		for _, c := range carriers {
 			if c.contrib.bodMass == 0 && !c.excluded {
 				isSelfOrAuthor := c.label.LabelerPubkey == m.self || (author != "" && c.label.LabelerPubkey == author)
@@ -1197,8 +1162,7 @@ func (m *Moderation) tallyLabelsWith(ctx context.Context, excl flaggerExclusions
 							c.contrib.ev.W *= w
 						}
 					}
-					countedByRow[key] = append(counted, c.label.LabelerPubkey)
-					counted = countedByRow[key]
+					counted = append(counted, c.label.LabelerPubkey)
 				}
 			}
 			if c.believer {
@@ -1255,18 +1219,6 @@ func (m *Moderation) tallyLabelsWith(ctx context.Context, excl flaggerExclusions
 			tallies[key] = row
 		}
 		testimony := m.voteRowEvidence(excl, engine, graph, v, postTags)
-		if testimony.bodMass == 0 {
-			// A vote is a later voice on the row (ticket 15): the same
-			// smallest-independence attenuation a second flag carrier
-			// would take — the vote path had bypassed the pair discount,
-			// which let a co-voting ring count at full strength.
-			for _, other := range countedByRow[key] {
-				if w := pairIndependence(v.VoterPubkey, other); w < 1 {
-					testimony.ev.R *= w
-					testimony.ev.W *= w
-				}
-			}
-		}
 		if testimony.bodMass > 0 {
 			// BoD parks outside the row's scored evidence until the
 			// finalize pass caps it (ticket 11).
@@ -1280,8 +1232,14 @@ func (m *Moderation) tallyLabelsWith(ctx context.Context, excl flaggerExclusions
 			row.evidence = row.evidence.Add(testimony.ev)
 			if v.Agree && (v.VoterPubkey == m.self || flaggerCarriesBelief(engine, v.VoterPubkey, v.Value, postTags)) {
 				row.scoredBeliever = true
+				// The gate's own-voice leg (ticket 03): this viewer's
+				// agree verdict IS their voice on the row — the same
+				// rule the carrier loop applies to the viewer's own
+				// label above. A stranger's agree never opens anything.
+				if v.VoterPubkey == m.self {
+					row.viewerBeliever = true
+				}
 			}
-			countedByRow[key] = append(countedByRow[key], v.VoterPubkey)
 		}
 		if !v.Agree && !excludedForAny(excl, v.VoterPubkey, postTags) {
 			if disagrees[key] == nil {
@@ -1317,40 +1275,55 @@ func (m *Moderation) tallyLabelsWith(ctx context.Context, excl flaggerExclusions
 	// the same bridge rule community's prominent tier runs, transposed
 	// to flags (community/bridge.go's floors: a pair counts when their
 	// co-rated history reaches five and the Laplace-smoothed conflict
-	// rate reaches one half).
+	// rate reaches one half). The pair lookup consults only stats the
+	// carrier fusion already memoized — exactly the pairs that shared
+	// this row's evidence.
+	m.crossCampGate(tallies, believerKeys, func(a, b string) ([2]int, bool) {
+		stats, ok := pairMemo[[2]string{a, b}]
+		return stats, ok
+	})
+
+	return tallies, trusted, untrusted, nil
+}
+
+// crossCampGate is the gate pass every tally builder shares: the
+// viewer's own voice among a row's scored believers opens the gate
+// outright; otherwise a pair of believers whose co-flag history shows
+// habitual dissent does. lookup answers one labeler pair's
+// (coRated, conflicts) stat — the post tally consults only pairs its
+// carrier fusion memoized, while a builder that runs no carrier fusion
+// (community tags) fetches the store stat on demand through the same
+// seam.
+func (m *Moderation) crossCampGate(tallies map[[2]string]*tallyRow, believers map[[2]string][]string, lookup func(a, b string) ([2]int, bool)) {
 	for key, row := range tallies {
-		believers := believerKeys[key]
-		// Agreeing voters are believers too — ticket 11's own
-		// definition ("a carrier or agreeing voter whose trust opinion
-		// carries belief") and ticket 09's vote-is-testimony: their
-		// votes ride the carriers' mass, but the cross-camp gate reads
-		// the BELIEVER SET, and an agree vote puts the voter's voice
-		// in it. Disagree votes testify against the value and never
-		// join the believer set.
-		for _, v := range votes {
-			if v.Agree && v.Namespace == key[0] && v.Value == key[1] {
-				believers = append(believers, v.VoterPubkey)
-			}
-		}
-		// The viewer's own AGREE VOTE is their own voice (the gate's
-		// contract: "the viewer's eyes are their own gate") — asserting
-		// someone's flag by voting agree is the viewer speaking for
-		// themselves, no disagreeing pair needed.
-		for _, v := range votes {
-			if v.VoterPubkey == m.self && v.Agree &&
-				v.Namespace == key[0] && v.Value == key[1] {
-				row.viewerBeliever = true
-				break
-			}
-		}
+		pool := believers[key]
 		if row.viewerBeliever {
 			row.crossCampBelievers = true
 			continue
 		}
-		row.crossCampBelievers = m.crossCampGate(ctx, believers, pairMemo)
+		gate := false
+		for i, a := range pool {
+			for _, b := range pool[i+1:] {
+				lo, hi := a, b
+				if lo > hi {
+					lo, hi = hi, lo
+				}
+				stats, ok := lookup(lo, hi)
+				if !ok {
+					continue
+				}
+				coRated, conflicts := stats[0], stats[1]
+				if coRated >= 5 && float64(conflicts+1)/float64(coRated+2) >= 0.5 {
+					gate = true
+					break
+				}
+			}
+			if gate {
+				break
+			}
+		}
+		row.crossCampBelievers = gate
 	}
-
-	return tallies, trusted, untrusted, nil
 }
 
 // postTags resolves the moderated post's topical domains: every hashtag

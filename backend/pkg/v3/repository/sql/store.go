@@ -497,6 +497,11 @@ func (s *SQLStore) Follows() repository.FollowRepository               { return 
 func (s *SQLStore) NodeRelayLists() repository.NodeRelayListRepository { return s.nodeRelays }
 func (s *SQLStore) DMs() repository.DMRepository                       { return s.dms }
 func (s *SQLStore) Mutes() repository.MuteRepository                   { return s.mutes }
+
+// Verdicts returns the block-and-report ticket 03 verdict set (author
+// blocks, tag mutes, per-author tag verdicts), carried by the note
+// repository — the gates and purge walks are note-store concerns.
+func (s *SQLStore) Verdicts() repository.VerdictRepository { return s.notes }
 func (s *SQLStore) FlaggerExclusions() repository.FlaggerExclusionRepository {
 	return s.exclusions
 }

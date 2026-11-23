@@ -7,13 +7,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../shared/engine_provider.dart';
 import '../../shared/models/post.dart';
+import '../../shared/providers/verdicts_provider.dart';
+import '../profile/mutes_provider.dart';
 import '../../shared/models/profile.dart';
 import '../../shared/utils/npub.dart' as npub;
 import '../../shared/providers/blocked_tags_provider.dart';
 import '../../shared/providers/pinned_tags_provider.dart';
 import '../../shared/providers/tag_counts_provider.dart';
 import '../../shared/providers/topic_candidates_provider.dart';
-import '../../shared/providers/topic_provider.dart';
 import '../../shared/providers/relay_list_provider.dart';
 import '../../shared/providers/people_recommend_provider.dart';
 import '../../src/core/identity/identity_provider.dart';
@@ -28,7 +29,6 @@ import '../../shared/widgets/empty_state_placeholder.dart';
 import '../../shared/widgets/menu_sheet.dart';
 import '../notifications/notification_bell.dart';
 import '../search/search_screen.dart';
-import '../settings/storage_scope_screen.dart';
 import '../profile/profile_screen.dart';
 import '../wiki/wiki_article_screen.dart';
 import '../wiki/wiki_providers.dart';
@@ -53,13 +53,20 @@ import 'trending_tags_provider.dart';
 import 'widgets/feed_filter_sheet.dart';
 import 'widgets/feed_tuning_card.dart';
 import 'widgets/interest_picker_sheet.dart';
+import 'hidden_feed_summary.dart';
 import 'widgets/hidden_feed_affordance.dart';
+import 'widgets/moderation_sheet.dart';
 import 'widgets/tag_activity_card.dart';
 import 'widgets/tag_subscriptions_sheet.dart';
 import 'widgets/tag_alias_sheet.dart';
+import 'widgets/tag_browser_sheet.dart';
 import 'wiki_teaser_provider.dart';
 import 'widgets/twitter_post_card.dart';
+import 'widgets/block_mute_sheet.dart';
+import '../../../src/core/contracts/backend_endpoints.dart';
+import '../../../shared/engine/engine_helper.dart';
 import '../../../shared/providers/author_profiles_provider.dart';
+import '../../../shared/providers/person_flag_inbox_provider.dart';
 import 'widgets/tag_people_header.dart';
 import 'widgets/wiki_article_teaser_card.dart';
 
@@ -176,6 +183,16 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
   // answered. Dropped the moment its memoryKey lands in the answered
   // set.
   FeedTuningPrompt? _currentTuningPrompt;
+
+  // The verdicts this session took from a card's options sheet
+  // (block-and-report ticket 03): each entry replaces its post's card
+  // with the placeholder — "Post blocked"/"Post muted" with Undo and
+  // Report — in place, the same frame the verdict stuck, instead of
+  // letting the row vanish silently on the next refresh. Keyed by post
+  // id; a feed refresh that drops the row leaves the entry harmlessly
+  // unreferenced (the wire's hidden count carries the standing truth).
+  final Map<String, PostVerdictAction> _localVerdicts =
+      <String, PostVerdictAction>{};
 
   // Home is the default slice: followed people plus subscribed tags,
   // the tailored answer to "where do I look". All remains one chip
@@ -361,12 +378,63 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
       ref.read(twitterDiscoveryFeedProvider.notifier).loadMore();
       return;
     }
-
+    // The All/Home slice pages the same held store first: a load-more
+    // read is local and instant, the network ask only when the held
+    // pages are exhausted (the pagination dead-end's other half — the
+    // feed used to end at its first wire page even with a hundred
+    // held posts).
+    // Each union slice reads its own provider's cursor contract: the
+    // All feed is one provider, Home's merged union is the home
+    // family's (its per-branch cursor design is still open — until it
+    // lands Home declines quietly instead of asking the network), the
+    // aggregate is the multi-tag family over its tag set.
+    if (_slice is _AllSlice) {
+      unawaited(ref.read(twitterFeedProvider.notifier).loadMore());
+      return;
+    }
+    if (_slice is _HomeSlice) {
+      final List<String> homeTags = ref
+          .read(tagAggregatesProvider.notifier)
+          .subscribedUnion(ref.read(pinnedTagsProvider));
+      final homeKey = MultiTagFeedKey(homeTags);
+      final homeState = ref.read(twitterHomeFeedProvider(homeKey));
+      if (homeState.pageHasMore) {
+        unawaited(
+          ref.read(twitterHomeFeedProvider(homeKey).notifier).loadMore(),
+        );
+      }
+      return;
+    }
+    if (_slice is _AggregateSlice) {
+      final _AggregateSlice agg = _slice as _AggregateSlice;
+      final TwitterFeedState aggState = ref.read(
+        twitterMultiTagFeedProvider(MultiTagFeedKey(agg.tags)),
+      );
+      if (aggState.pageHasMore) {
+        unawaited(
+          ref
+              .read(
+                twitterMultiTagFeedProvider(MultiTagFeedKey(agg.tags))
+                    .notifier,
+              )
+              .loadMore(),
+        );
+      }
+      return;
+    }
     final tag = _slice is _TagSlice ? (_slice as _TagSlice).tag : null;
     if (tag == null) return;
 
     final feedState = ref.read(twitterTagFeedProvider(tag));
     if (feedState.posts.isEmpty) return;
+    // The held store pages first (the wire's hasMore/nextCursor
+    // contract): what the node holds renders before anything is asked
+    // across the network, and the want below only fires once the held
+    // pages run out.
+    if (feedState.pageHasMore) {
+      unawaited(ref.read(twitterTagFeedProvider(tag).notifier).loadMore());
+      return;
+    }
 
     final oldest = feedState.posts
         .map((p) => p.timestamp)
@@ -587,12 +655,25 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
             // The drawer affordance lives on the LEFT (owner feedback):
             // the icon sits on the edge the panel slides from - the
             // standard drawer posture, not a right-side menu button.
-            leading: IconButton(
-              tooltip: l10n.feedMenuTooltip,
-              icon: const Icon(Icons.menu, size: 20),
-              color: HyfaeTokens.textSecondary,
-              onPressed: () => MenuSheet.show(context),
-            ),
+            // But a PUSHED feed (the search screen's tag hit lands
+            // here) must show the back affordance instead: a custom
+            // leading replaces AppBar's automatic back button, and the
+            // reader who arrived from search had no visible way back
+            // (search_screen_test's pageBack caught the regression).
+            leading: Navigator.canPop(context)
+                ? IconButton(
+                    tooltip:
+                        MaterialLocalizations.of(context).backButtonTooltip,
+                    icon: const Icon(Icons.arrow_back, size: 20),
+                    color: HyfaeTokens.textSecondary,
+                    onPressed: () => Navigator.of(context).maybePop(),
+                  )
+                : IconButton(
+                    tooltip: l10n.feedMenuTooltip,
+                    icon: const Icon(Icons.menu, size: 20),
+                    color: HyfaeTokens.textSecondary,
+                    onPressed: () => MenuSheet.show(context),
+                  ),
             actions: <Widget>[
               IconButton(
                 tooltip: l10n.feedSearchArticlesTooltip,
@@ -649,7 +730,35 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
             SliverToBoxAdapter(child: TagAliasSuggestionCard(tag: activeTag)),
           if (_slice is _TagSlice)
             SliverToBoxAdapter(
-              child: BackfillStatusBar(queryId: _activeBackfillQueryId),
+              child: BackfillStatusBar(
+                queryId: _activeBackfillQueryId,
+                // The pill's tap is the reveal: re-read the current
+                // slice's held page in place and bring the reader to
+                // its head, the same frame the count is tapped. What
+                // is held is already local — the backfill wrote it to
+                // the store — so the read is a local one, not another
+                // network ask.
+                onReveal: () {
+                  ref.read(backfillStatusProvider.notifier).clear(
+                        _activeBackfillQueryId!,
+                      );
+                  _slice is _TagSlice
+                      ? ref.invalidate(
+                          twitterTagFeedProvider(
+                            (_slice as _TagSlice).tag,
+                          ),
+                        )
+                      : ref.invalidate(twitterFeedProvider);
+                  if (_scrollController.hasClients &&
+                      _scrollController.offset > 0) {
+                    _scrollController.animateTo(
+                      0,
+                      duration: const Duration(milliseconds: 250),
+                      curve: Curves.easeOut,
+                    );
+                  }
+                },
+              ),
             ),
           // People-discovery ticket 01: the people section atop the tag
           // feed — the visible community that converts a cold tag into
@@ -661,6 +770,17 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
             ),
           if (_slice is _DiscoverySlice)
             SliverToBoxAdapter(child: _PeopleRecommendations()),
+          // The anonymous person-flag prompt (the engagement ask,
+          // styled like the tag recommendations): one unanswered flag
+          // from the inbox, who flagged deliberately absent — the
+          // reader judges the claim, not the claimant. Top of the
+          // feed, every state: an empty feed is exactly where a
+          // question belongs. Agree and disagree both cast the signed
+          // vote and the card leaves.
+          if (showingAll)
+            SliverToBoxAdapter(child: _PersonFlagPromptCard(ref: ref)),
+          if (showingAll)
+            SliverToBoxAdapter(child: _AliasPromptCard()),
           if (empty)
             SliverFillRemaining(
               hasScrollBody: false,
@@ -753,18 +873,63 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
             ) {
               final FeedEntry entry = feedItems[index];
               return switch (entry) {
-                FeedPostEntry(:final post) => TwitterPostCard(
+                FeedPostEntry(:final post) =>
+                  _localVerdicts[post.id] != null
+                      ? _VerdictPlaceholderCard(
+                          action: _localVerdicts[post.id]!,
+                          authorLabel: npub.shortPubkey(post.author.pubkey),
+                          onUndo: () async {
+                            final AppLocalizations l10n =
+                                AppLocalizations.of(context);
+                            // Captured before the await: the failure
+                            // snack-bar needs the messenger of the
+                            // frame the undo started in.
+                            final messenger = ScaffoldMessenger.of(context);
+                            final bool undone = await undoPostVerdict(
+                              ref,
+                              _localVerdicts[post.id]!,
+                            );
+                            if (!mounted) return;
+                            setState(() => _localVerdicts.remove(post.id));
+                            if (undone) {
+                              ref
+                                  .read(twitterFeedProvider.notifier)
+                                  .refreshFeed();
+                            } else {
+                              messenger.showSnackBar(
+                                SnackBar(
+                                  content: Text(l10n.verdictFailed),
+                                  backgroundColor: HyfaeColors.red,
+                                ),
+                              );
+                            }
+                          },
+                          onReport: () => ModerationSheet.show(
+                            context,
+                            postId: post.id,
+                            authorNickname: post.author.nickname ?? 'anon',
+                            postTags: post.tags,
+                            postAuthorPubkey: post.author.pubkey,
+                            media: post.media,
+                          ),
+                        )
+                      : TwitterPostCard(
                   post: post,
                   // A rating changes the post's aggregate; re-run the
                   // feed query so the compass badge re-renders
                   // (lvp-finishing ticket 03, symptom A).
                   onRated: () =>
                       ref.read(twitterFeedProvider.notifier).refreshFeed(),
-                  // The All feed's own provider already optimistically
+                  // All feed's own provider already optimistically
                   // dropped the deleted post; the refresh reconciles
                   // everything around it (comment trees, engagement).
                   onDeleted: () =>
                       ref.read(twitterFeedProvider.notifier).refreshFeed(),
+                  // A verdict that stuck swaps this card for its
+                  // placeholder in the same frame (block-and-report
+                  // ticket 03's sheet contract).
+                  onVerdict: (PostVerdictAction action) =>
+                      setState(() => _localVerdicts[post.id] = action),
                   onOpen: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
                       settings: const RouteSettings(name: 'post'),
@@ -815,6 +980,75 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
           if (!loading && feedState.hidden.total > 0)
             SliverToBoxAdapter(
               child: HiddenFeedAffordance(hidden: feedState.hidden),
+            ),
+          // The hidden section (block-and-report ticket 03's placeholder
+          // contract, second half): each standing mute's removed row
+          // renders as its own compact card with the undo that reverses
+          // exactly its verdict, instead of the count being the only
+          // trace content left.
+          if (!loading && feedState.hidden.entries.isNotEmpty)
+            SliverList(
+              delegate: SliverChildBuilderDelegate(
+                (BuildContext context, int index) => _HiddenEntryRow(
+                  entry: feedState.hidden.entries[index],
+                  onUndo: () async {
+                    final AppLocalizations l10n =
+                        AppLocalizations.of(context);
+                    final messenger = ScaffoldMessenger.of(context);
+                    final HiddenFeedEntrySummary entry =
+                        feedState.hidden.entries[index];
+                    bool undone = false;
+                    switch (entry.reason) {
+                      case 'person':
+                        if (entry.author != null) {
+                          await ref
+                              .read(mutesProvider.notifier)
+                              .unmute(entry.author!, target: entry.author);
+                          undone = true;
+                        }
+                      case 'tag':
+                        undone = await ref
+                            .read(mutedTagsProvider.notifier)
+                            .unmuteTag(entry.tag ?? '');
+                      case 'cross':
+                        undone = await ref
+                            .read(authorTagVerdictsProvider.notifier)
+                            .unmuteTagFrom(entry.author ?? '', entry.tag ?? '');
+                    }
+                    if (!mounted) return;
+                    if (undone) {
+                      if (_slice is _TagSlice) {
+                        ref.invalidate(
+                          twitterTagFeedProvider(
+                            (_slice as _TagSlice).tag,
+                          ),
+                        );
+                      } else {
+                        ref.invalidate(twitterFeedProvider);
+                      }
+                    } else {
+                      messenger.showSnackBar(
+                        SnackBar(
+                          content: Text(l10n.verdictFailed),
+                          backgroundColor: HyfaeColors.red,
+                        ),
+                      );
+                    }
+                  },
+                  onReport: () => ModerationSheet.show(
+                    context,
+                    postId: feedState.hidden.entries[index].id,
+                    authorNickname: _shortAuthor(
+                      feedState.hidden.entries[index].author,
+                    ),
+                    postTags: const <String>[],
+                    postAuthorPubkey:
+                        feedState.hidden.entries[index].author ?? '',
+                    media: const <MediaAttachment>[],
+                  ),
+                ),
+                childCount: feedState.hidden.entries.length,
+              ),
             ),
           // The FAB band. Without trailing air the LAST card cannot
           // scroll clear of the floating row, so its action bar (rate,
@@ -1108,7 +1342,7 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
       // the rows, and a snapshot taken at open time would go stale the
       // moment any pin path ran. Recents, pins and blocks are all
       // providers the sheet can watch itself.
-      builder: (context) => _TagBrowserSheet(
+      builder: (context) => TagBrowserSheet(
         onPin: (tag) {
           ref.read(pinnedTagsProvider.notifier).pinTag(tag);
           if (mounted) Navigator.of(context).pop();
@@ -1815,570 +2049,233 @@ class _TagRail extends StatelessWidget {
   }
 }
 
-class _TagBrowserSheet extends ConsumerStatefulWidget {
-  const _TagBrowserSheet({
-    required this.onPin,
-    required this.onUnpin,
-    required this.onBlock,
-    required this.onUnblock,
+class _VerdictPlaceholderCard extends StatelessWidget {
+  const _VerdictPlaceholderCard({
+    required this.action,
+    required this.authorLabel,
+    required this.onUndo,
+    required this.onReport,
   });
 
-  final void Function(String) onPin;
-  final void Function(String) onUnpin;
-  final void Function(String) onBlock;
-  final void Function(String) onUnblock;
-
-  @override
-  ConsumerState<_TagBrowserSheet> createState() => _TagBrowserSheetState();
-}
-
-class _TagBrowserSheetState extends ConsumerState<_TagBrowserSheet> {
-  String _query = '';
+  final PostVerdictAction action;
+  final String authorLabel;
+  final VoidCallback onUndo;
+  final VoidCallback onReport;
 
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
-    final String normalizedQuery = _query.trim().toLowerCase();
-    // Every source is a watched provider (feed tailoring rework): a pin
-    // made anywhere — this sheet's own rows, the interest picker nested
-    // inside it — re-renders them; a snapshot taken at open time went
-    // stale the moment any pin path ran.
-    final Set<String> pinned = ref.watch(pinnedTagsProvider).toSet();
-    final Set<String> blocked = ref.watch(blockedTagsProvider).toSet();
-    final List<String> recentTags = ref.watch(tagSuggestionsProvider);
-    // "Active now" (feed tailoring): the recent-window read — what is
-    // being talked about among the posts this device holds, leading
-    // the browser because it is the question the census cannot answer.
-    // Local truth by construction; never a global trending claim.
-    final List<TrendingTagView> trending =
-        (ref.watch(trendingTagsProvider(20)).value ?? const <TrendingTagView>[])
-            .where((TrendingTagView t) => !blocked.contains(t.tag))
-            .toList(growable: false);
-    // Discovery is the census now (ticket 10): every tag on held posts,
-    // most-used first, prefix-filtered by the search box server-side.
-    // Recents ride alongside — a tag you used is a tag you may pin,
-    // whether or not this node holds any posts carrying it.
-    final AsyncValue<List<TagCountView>> census = ref.watch(
-      tagCountsProvider(normalizedQuery),
-    );
-    final Map<String, int> counts = <String, int>{
-      for (final TagCountView c in census.value ?? const <TagCountView>[])
-        c.tag: c.count,
-    };
-    final List<TagCountView> discovered =
-        (census.value ?? const <TagCountView>[])
-            .where((TagCountView view) => !blocked.contains(view.tag))
-            .toList(growable: false);
-    final List<String> recents = recentTags
-        .where((String t) => normalizedQuery.isEmpty && !counts.containsKey(t))
-        .toList(growable: false);
-    // Free-text tags have no registry — the typed query itself is always
-    // pinnable, listed first when it isn't among the suggestions.
-    final bool queryIsNew =
-        normalizedQuery.isNotEmpty &&
-        !counts.containsKey(normalizedQuery) &&
-        !recents.contains(normalizedQuery) &&
-        !pinned.contains(normalizedQuery);
-    final List<TrendingTagView> trendingHits = trending
-        .where(
-          (TrendingTagView t) =>
-              normalizedQuery.isEmpty || t.tag.startsWith(normalizedQuery),
-        )
-        .toList(growable: false);
-
-    return Padding(
-      padding: const EdgeInsets.all(HyfaeTokens.space4),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(l10n.tagBrowserTitle, style: HyfaeText.title),
-          const SizedBox(height: HyfaeTokens.space3),
-          TextField(
-            onChanged: (v) => setState(() => _query = v),
-            style: HyfaeText.body,
-            decoration: InputDecoration(
-              hintText: l10n.tagBrowserSearchHint,
-              isDense: true,
-            ),
+    final bool blocked = action.tier == VerdictTier.blocked;
+    final String reason = action.personScoped && action.tag == null
+        ? l10n.placeholderReasonPerson(authorLabel)
+        : action.personScoped
+        ? l10n.placeholderReasonCross(authorLabel, action.tag!)
+        : l10n.placeholderReasonTag(action.tag!);
+    return Container(
+      margin: const EdgeInsets.symmetric(
+        horizontal: HyfaeTokens.space3,
+        vertical: HyfaeTokens.space1,
+      ),
+      padding: const EdgeInsets.all(HyfaeTokens.space3),
+      decoration: BoxDecoration(
+        color: HyfaeColors.card,
+        borderRadius: BorderRadius.circular(HyfaeTokens.radiusMd),
+        border: Border.all(color: HyfaeColors.border, width: 0.5),
+      ),
+      child: Row(
+        children: <Widget>[
+          Icon(
+            blocked ? Icons.block_outlined : Icons.visibility_off_outlined,
+            color: HyfaeColors.textMuted,
+            size: 20,
           ),
-          const SizedBox(height: HyfaeTokens.space3),
-          Flexible(
-            child: census.when(
-              loading: () => const Center(
-                child: Padding(
-                  padding: EdgeInsets.all(HyfaeTokens.space4),
-                  child: SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: HyfaeTokens.accent,
-                    ),
+          const SizedBox(width: HyfaeTokens.space2),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  blocked
+                      ? l10n.placeholderBlockedTitle
+                      : l10n.placeholderMutedTitle,
+                  style: const TextStyle(
+                    color: HyfaeColors.text,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
-              ),
-              // A failure that whispers is a failure the user attributes to
-              // their own network. The copy carries what happened (not a
-              // color), and the tier is the one this fill supports at AA, so
-              // the sentence is at least readable when it appears.
-              error: (Object e, StackTrace _) => Text(
-                l10n.tagBrowserDiscoveryFailed('$e'),
-                style: HyfaeText.caption.copyWith(
-                  color: HyfaeTokens.textPrimary,
+                const SizedBox(height: 2),
+                Text(
+                  reason,
+                  style: HyfaeText.caption.copyWith(
+                      color: HyfaeTokens.textSecondary,
+                      ),
                 ),
-              ),
-              data: (List<TagCountView> rows) => Material(
-                color: Colors.transparent,
-                child: ListView(
-                  shrinkWrap: true,
-                  children: <Widget>[
-                    // The standing door back into the interest picker
-                    // (feed tailoring): first run happens from the Home
-                    // empty state; this row is how it is REACHED after,
-                    // instead of becoming dark-mode-only machinery.
-                    if (normalizedQuery.isEmpty)
-                      ListTile(
-                        dense: true,
-                        visualDensity: VisualDensity.compact,
-                        leading: const Icon(
-                          Icons.interests,
-                          size: 16,
-                          color: HyfaeTokens.accent,
-                        ),
-                        // The body tier, not `label`: the tag rows under
-                        // this one title themselves at body (13), so at 11
-                        // the door into the picker rendered smaller than
-                        // what was behind it (the menu sheet's inversion,
-                        // same cause - `label` is a chip style, and this is
-                        // a row). Trailing chevron because this row OPENS
-                        // something; the pin row below acts in place and so
-                        // wears none.
-                        title: Text(
-                          l10n.tagBrowserPickInterests,
-                          style: HyfaeText.body.copyWith(
-                            color: HyfaeTokens.accent,
-                          ),
-                        ),
-                        trailing: const Icon(
-                          Icons.chevron_right,
-                          size: 16,
-                          color: HyfaeTokens.textSecondary,
-                        ),
-                        onTap: () => showModalBottomSheet<void>(
-                          context: context,
-                          backgroundColor: _sheetFill,
-                          isScrollControlled: true,
-                          shape: const RoundedRectangleBorder(
-                            borderRadius: BorderRadius.vertical(
-                              top: Radius.circular(HyfaeTokens.radiusLg),
-                            ),
-                          ),
-                          builder: (_) => const InterestPickerSheet(),
-                        ),
-                      ),
-                    ListTile(
-                      dense: true,
-                      visualDensity: VisualDensity.compact,
-                      leading: const Icon(
-                        Icons.link,
-                        size: 16,
-                        color: HyfaeTokens.accent,
-                      ),
-                      title: Text(
-                        l10n.tagAliasManageEntry,
-                        style: HyfaeText.body.copyWith(
-                          color: HyfaeTokens.accent,
-                        ),
-                      ),
-                      trailing: const Icon(
-                        Icons.chevron_right,
-                        size: 16,
-                        color: HyfaeTokens.textSecondary,
-                      ),
-                      onTap: () =>
-                          TagAliasSheet.show(context, seedTag: normalizedQuery),
-                    ),
-                    if (queryIsNew)
-                      ListTile(
-                        dense: true,
-                        visualDensity: VisualDensity.compact,
-                        leading: const Icon(
-                          Icons.add,
-                          size: 16,
-                          color: HyfaeTokens.accent,
-                        ),
-                        title: Text(
-                          l10n.tagBrowserPinTag(normalizedQuery),
-                          // Body tier for the same reason as the row above:
-                          // it sits among 13px tag rows.
-                          style: HyfaeText.body.copyWith(
-                            color: HyfaeTokens.accent,
-                          ),
-                        ),
-                        onTap: () => widget.onPin(normalizedQuery),
-                      ),
-                    // Active now leads the browser (feed tailoring):
-                    // recent-window activity answers "what is being
-                    // talked about", the question the all-time census
-                    // below cannot. Empty or cold trending simply
-                    // skips the section — never a stuck placeholder.
-                    if (trendingHits.isNotEmpty) ...<Widget>[
-                      _sectionHeader(
-                        l10n.tagBrowserActiveNowHeader,
-                        l10n.tagBrowserActiveNowSubtitle,
-                        Icons.trending_up,
-                      ),
-                      for (final TrendingTagView t in trendingHits)
-                        _trendingTile(l10n, t, pinned.contains(t.tag)),
-                    ],
-                    if (discovered.isNotEmpty) ...<Widget>[
-                      _sectionHeader(
-                        l10n.tagBrowserMostPostsHeader,
-                        null,
-                        Icons.tag,
-                      ),
-                      ...discovered.map(
-                        (TagCountView view) =>
-                            _tagTile(l10n, view, view.count, pinned),
-                      ),
-                    ],
-                    ...recents.map(
-                      (tag) => _tagTile(
-                        l10n,
-                        TagCountView(tag: tag, count: 0),
-                        null,
-                        pinned,
-                      ),
-                    ),
-                    // The blocked list's home (wayfinder ticket 03):
-                    // struck-through rows with an unblock action, shown
-                    // only when the verdict list is non-empty and the
-                    // search box is not filtering (a blocked tag the user
-                    // types is un-blockable through the same rows).
-                    if (blocked.isNotEmpty &&
-                        (normalizedQuery.isEmpty ||
-                            blocked.any(
-                              (String b) => b.startsWith(normalizedQuery),
-                            ))) ...<Widget>[
-                      const SizedBox(height: HyfaeTokens.space2),
-                      Padding(
-                        padding: const EdgeInsets.only(
-                          bottom: HyfaeTokens.space1,
-                        ),
-                        child: Text(
-                          l10n.tagBrowserBlockedHeader,
-                          style: HyfaeText.label,
-                        ),
-                      ),
-                      for (final String tag in blocked)
-                        if (normalizedQuery.isEmpty ||
-                            tag.startsWith(normalizedQuery))
-                          _blockedTile(l10n, tag),
-                    ],
-                    // Relay routing for the exact tag being searched
-                    // (ticket 10's topic.candidates read): which relays
-                    // trusted peers signalled for this tag, WoT-weighted
-                    // — how the feed reaches beyond local posts.
-                    if (normalizedQuery.isNotEmpty)
-                      _CandidatesLine(tag: normalizedQuery),
-                  ],
-                ),
-              ),
+              ],
             ),
           ),
-        ],
-      ),
-    );
-  }
-
-  /// One section header in the browser: icon + label (status is never
-  /// carried by color alone) and an optional honest-scope subtitle.
-  Widget _sectionHeader(String label, String? subtitle, IconData icon) {
-    return Padding(
-      padding: const EdgeInsets.only(
-        top: HyfaeTokens.space2,
-        bottom: HyfaeTokens.space1,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Row(
-            children: <Widget>[
-              Icon(icon, size: 12, color: HyfaeTokens.textTertiary),
-              const SizedBox(width: HyfaeTokens.space1),
-              Text(label, style: HyfaeText.label),
-            ],
-          ),
-          // The scope sentence is this section's honesty: "Active now"
-          // without "recent posts among what this device holds" is a
-          // trending-worldwide claim the architecture cannot make. Copy
-          // that exists to keep a promise honest is not decoration, so it
-          // wears the tier that holds AA on this sheet rather than the one
-          // that says "dimmer than the header".
-          if (subtitle != null) Text(subtitle, style: HyfaeText.caption),
-        ],
-      ),
-    );
-  }
-
-  /// One "Active now" row: the recent-window count, not the census —
-  /// the same local-truth scoping the feed's activity cards carry.
-  Widget _trendingTile(
-    AppLocalizations l10n,
-    TrendingTagView t,
-    bool isPinned,
-  ) {
-    return ListTile(
-      dense: true,
-      visualDensity: VisualDensity.compact,
-      leading: Icon(
-        isPinned ? Icons.push_pin : Icons.trending_up,
-        size: 16,
-        color: isPinned ? HyfaeTokens.accent : HyfaeTokens.textSecondary,
-      ),
-      title: Text(
-        '#${t.tag}',
-        style: HyfaeText.body.copyWith(
-          color: isPinned ? HyfaeTokens.accent : HyfaeTokens.textPrimary,
-        ),
-      ),
-      // The windowed count, in the caption style's own tier: the number is
-      // the row's whole claim ("7 recent posts in your network"), and a
-      // count the user is meant to act on cannot live in the decoration
-      // tier. The size step (13 over 11) carries the hierarchy instead.
-      subtitle: Text(
-        l10n.feedActivityCardCount(t.count),
-        style: HyfaeText.caption,
-      ),
-      trailing: isPinned
-          ? TextButton(
-              onPressed: () => widget.onUnpin(t.tag),
-              child: Text(l10n.tagBrowserLeave),
-            )
-          : TextButton(
-              onPressed: () => widget.onPin(t.tag),
-              child: Text(l10n.tagBrowserJoin),
-            ),
-    );
-  }
-
-  Widget _tagTile(
-    AppLocalizations l10n,
-    TagCountView view,
-    int? count,
-    Set<String> pinned,
-  ) {
-    if (view.merged) return _mergedTagTile(l10n, view, pinned);
-    final String tag = view.tag;
-    final bool isPinned = pinned.contains(tag);
-    return ListTile(
-      dense: true,
-      visualDensity: VisualDensity.compact,
-      leading: Icon(
-        isPinned ? Icons.push_pin : Icons.tag,
-        size: 16,
-        color: isPinned ? HyfaeTokens.accent : HyfaeTokens.textSecondary,
-      ),
-      title: Text(
-        '#$tag',
-        style: HyfaeText.body.copyWith(
-          color: isPinned ? HyfaeTokens.accent : HyfaeTokens.textPrimary,
-        ),
-      ),
-      subtitle: count == null
-          ? null
-          : Text(l10n.tagBrowserPostCount(count), style: HyfaeText.caption),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          IconButton(
-            tooltip: l10n.storageExactTagControl,
-            icon: const Icon(Icons.storage_outlined, size: 20),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                settings: RouteSettings(name: 'storage-tag-$tag'),
-                builder: (_) => StorageScopeScreen.tag(tag),
-              ),
-            ),
-          ),
-          if (isPinned)
-            TextButton(
-              onPressed: () => widget.onUnpin(tag),
-              child: Text(l10n.tagBrowserLeave),
-            )
-          else
-            TextButton(
-              onPressed: () => widget.onPin(tag),
-              child: Text(l10n.tagBrowserJoin),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _mergedTagTile(
-    AppLocalizations l10n,
-    TagCountView view,
-    Set<String> pinned,
-  ) {
-    final List<String> members = view.exactMembers;
-    final bool allPinned = members.every(pinned.contains);
-    return ExpansionTile(
-      leading: const Icon(Icons.link, size: 16, color: HyfaeTokens.accent),
-      title: Text(
-        compactAliasLabel(members, displayTag: view.displayTag),
-        style: HyfaeText.body,
-      ),
-      subtitle: Text(
-        '${l10n.tagBrowserPostCount(view.count)} · '
-        '${l10n.tagAliasAllMembers(members.length)}',
-        style: HyfaeText.caption,
-      ),
-      childrenPadding: const EdgeInsets.symmetric(
-        horizontal: HyfaeTokens.space3,
-      ),
-      children: <Widget>[
-        for (final String member in members)
-          ListTile(
-            dense: true,
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(
-              pinned.contains(member) ? Icons.push_pin : Icons.tag,
-              size: 16,
-            ),
-            title: Text('#$member', style: HyfaeText.bodySmall),
-            trailing: TextButton(
-              onPressed: () => pinned.contains(member)
-                  ? ref.read(pinnedTagsProvider.notifier).unpinTag(member)
-                  : ref.read(pinnedTagsProvider.notifier).pinTag(member),
-              child: Text(
-                pinned.contains(member)
-                    ? l10n.tagBrowserLeave
-                    : l10n.tagBrowserJoin,
-              ),
-            ),
-          ),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            onPressed: () => _confirmMergedPin(l10n, members, !allPinned),
-            icon: const Icon(Icons.push_pin_outlined, size: 16),
-            label: Text(
-              allPinned ? l10n.tagAliasUnpinAll : l10n.tagAliasPinAll,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Future<void> _confirmMergedPin(
-    AppLocalizations l10n,
-    List<String> members,
-    bool pin,
-  ) async {
-    final String tags = members.map((String tag) => '#$tag').join(', ');
-    final bool? confirmed = await showDialog<bool>(
-      context: context,
-      builder: (BuildContext dialogContext) => AlertDialog(
-        title: Text(
-          pin
-              ? l10n.tagAliasPinConfirmTitle(tags)
-              : l10n.tagAliasUnpinConfirmTitle(tags),
-        ),
-        content: Text(
-          pin ? l10n.tagAliasPinConfirmBody : l10n.tagAliasUnpinConfirmBody,
-        ),
-        actions: <Widget>[
           TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(l10n.commonCancel),
+            onPressed: onUndo,
+            child: Text(
+              l10n.placeholderUndo,
+              style: const TextStyle(
+                color: HyfaeColors.accent,
+                fontSize: 12,
+              ),
+            ),
           ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(pin ? l10n.tagAliasPinAll : l10n.tagAliasUnpinAll),
+          TextButton(
+            onPressed: onReport,
+            child: Text(
+              l10n.placeholderReport,
+              style: HyfaeText.caption.copyWith(
+                  color: HyfaeTokens.textSecondary,
+                  ),
+            ),
           ),
         ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    for (final String member in members) {
-      final bool saved = pin
-          ? await ref.read(pinnedTagsProvider.notifier).pinTag(member)
-          : await ref.read(pinnedTagsProvider.notifier).unpinTag(member);
-      if (!saved) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(l10n.tagAliasActionFailed(member))),
-          );
-        }
-        return;
-      }
-    }
-  }
-
-  /// One blocked-tag row: struck through, with the unblock action
-  /// beside it (the browser is the single home for undo — wayfinder
-  /// ticket 03's decision). No count is shown: blocked content is never
-  /// stored, so any count would be zero and meaningless.
-  Widget _blockedTile(AppLocalizations l10n, String tag) {
-    return ListTile(
-      dense: true,
-      visualDensity: VisualDensity.compact,
-      leading: const Icon(
-        Icons.block,
-        size: 16,
-        color: HyfaeTokens.textSecondary,
-      ),
-      // Struck through, yes - that is the state marker, and the icon and
-      // the subtitle repeat it, so nothing rides on color alone. What must
-      // NOT ride on it is legibility: the whole row existed in the
-      // decoration tier, which reads as a disabled control, and this row
-      // is the OPPOSITE of disabled - it is the undo path, the one row the
-      // user needs to read carefully enough to un-block the right tag. The
-      // disabled look belongs to disabled controls; a blocked tag is a
-      // live fact with a live action beside it.
-      title: Text(
-        '#$tag',
-        style: HyfaeText.body.copyWith(
-          color: HyfaeTokens.textSecondary,
-          decoration: TextDecoration.lineThrough,
-          decorationColor: HyfaeTokens.textSecondary,
-        ),
-      ),
-      subtitle: Text(l10n.tagBrowserBlockedSubtitle, style: HyfaeText.caption),
-      trailing: TextButton(
-        onPressed: () => widget.onUnblock(tag),
-        child: Text(l10n.tagBrowserUnblock),
       ),
     );
   }
 }
 
-/// Relay candidates for one tag (topic.candidates, ticket 10's
-/// discovery read): the WoT-weighted relays trusted peers signalled as
-/// serving this tag. Rendered as routing information in the tag
-/// browser — a signaler count is entry into the idea space, never a
-/// moderation statement.
-class _CandidatesLine extends ConsumerWidget {
-  const _CandidatesLine({required this.tag});
+String _shortAuthor(String? pubkey) =>
+    pubkey == null ? 'anon' : npub.shortPubkey(pubkey);
 
-  final String tag;
+/// One standing mute's placeholder row in the feed's hidden section
+/// (block-and-report ticket 03's wire contract): the compact "post
+/// muted" card naming the verdict kind and its scope, with the undo
+/// that reverses exactly that verdict and the report that flags the
+/// post. The row leaves on the next read, when the un-mute lets the
+/// post back into its page.
+class _HiddenEntryRow extends StatelessWidget {
+  const _HiddenEntryRow({
+    required this.entry,
+    required this.onUndo,
+    required this.onReport,
+  });
+
+  final HiddenFeedEntrySummary entry;
+  final VoidCallback onUndo;
+  final VoidCallback onReport;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final String authorLabel = entry.author == null
+        ? 'anon'
+        : npub.shortPubkey(entry.author!);
+    final String reason = switch (entry.reason) {
+      'tag' => l10n.placeholderReasonTag(entry.tag ?? ''),
+      'cross' => l10n.placeholderReasonCross(authorLabel, entry.tag ?? ''),
+      _ => l10n.placeholderReasonPerson(authorLabel),
+    };
+    return Container(
+      margin: const EdgeInsets.symmetric(
+        horizontal: HyfaeTokens.space3,
+        vertical: HyfaeTokens.space1,
+      ),
+      padding: const EdgeInsets.all(HyfaeTokens.space3),
+      decoration: BoxDecoration(
+        color: HyfaeColors.card,
+        borderRadius: BorderRadius.circular(HyfaeTokens.radiusMd),
+        border: Border.all(color: HyfaeColors.border, width: 0.5),
+      ),
+      child: Row(
+        children: <Widget>[
+          const Icon(
+            Icons.visibility_off_outlined,
+            color: HyfaeColors.textMuted,
+            size: 20,
+          ),
+          const SizedBox(width: HyfaeTokens.space2),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  l10n.placeholderMutedTitle,
+                  style: const TextStyle(
+                    color: HyfaeColors.text,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  reason,
+                  style: HyfaeText.caption.copyWith(
+                      color: HyfaeTokens.textSecondary,
+                      ),
+                ),
+              ],
+            ),
+          ),
+          TextButton(
+            onPressed: onUndo,
+            child: Text(
+              l10n.placeholderUndo,
+              style: const TextStyle(
+                color: HyfaeColors.accent,
+                fontSize: 12,
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: onReport,
+            child: Text(
+              l10n.placeholderReport,
+              style: HyfaeText.caption.copyWith(
+                  color: HyfaeTokens.textSecondary,
+                  ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The feed's anonymous person-flag prompt (the engagement ask): one
+/// unanswered flag from the decision inbox, rendered WITHOUT its
+/// flagger — "someone flagged" is the whole attribution the card
+/// claims, so the reader weighs the claim against the subject they can
+/// open, never the messenger. Agree and disagree both cast the signed
+/// vote the inbox screen casts; either answer removes the card, the
+/// next unanswered flag (if any) arrives with the inbox's next read.
+class _PersonFlagPromptCard extends ConsumerWidget {
+  const _PersonFlagPromptCard({required this.ref});
+
+  final WidgetRef ref;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final PersonFlagInboxState inbox = ref.watch(personFlagInboxProvider);
+    final PersonFlagInboxItem? item = inbox.items
+        .where(
+          (PersonFlagInboxItem i) =>
+              i.viewerVote == null && !i.blocked && !i.excluded,
+        )
+        .firstOrNull;
+    if (item == null) {
+      return const SizedBox.shrink();
+    }
     final AppLocalizations l10n = AppLocalizations.of(context);
-    final AsyncValue<List<TopicCandidateView>> candidates = ref.watch(
-      topicCandidatesProvider(tag),
-    );
-    return candidates.maybeWhen(
-      data: (List<TopicCandidateView> rows) {
-        if (rows.isEmpty) return const SizedBox.shrink();
-        return Padding(
-          padding: const EdgeInsets.only(
-            left: HyfaeTokens.space2,
-            top: HyfaeTokens.space3,
+    final String subject = npub.shortPubkey(item.subjectPubkey);
+    return FutureBuilder<String>(
+      future: _subjectName(ref, item.subjectPubkey),
+      builder: (BuildContext context, AsyncSnapshot<String> snap) {
+        final String name = snap.data ?? subject;
+        return Container(
+          margin: const EdgeInsets.symmetric(
+            horizontal: HyfaeTokens.space3,
+            vertical: HyfaeTokens.space1,
+          ),
+          padding: const EdgeInsets.all(HyfaeTokens.space3),
+          decoration: BoxDecoration(
+            color: HyfaeColors.card,
+            borderRadius: BorderRadius.circular(HyfaeTokens.radiusMd),
+            border: Border.all(color: HyfaeColors.border, width: 0.5),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -2386,42 +2283,197 @@ class _CandidatesLine extends ConsumerWidget {
               Row(
                 children: <Widget>[
                   const Icon(
-                    Icons.alt_route,
-                    size: 12,
-                    color: HyfaeTokens.textSecondary,
+                    Icons.flag_outlined,
+                    size: 16,
+                    color: HyfaeColors.amber,
                   ),
-                  SizedBox(width: HyfaeTokens.space1),
-                  // Provenance copy: which of the user's own trusted
-                  // signals carried this tag here. It is the answer to
-                  // "why is this being suggested to me", the question a
-                  // centralized discover feed never has to answer - in the
-                  // decoration tier it was unreadable, which is the same
-                  // outcome as not shipping it.
-                  Text(
-                    l10n.tagBrowserRoutedViaTrustedSignals(rows.length),
-                    style: HyfaeText.caption,
+                  const SizedBox(width: HyfaeTokens.space2),
+                  Expanded(
+                    child: Text(
+                      l10n.personFlagFeedPrompt(name, item.value),
+                      style: const TextStyle(
+                        color: HyfaeColors.text,
+                        fontSize: 13,
+                      ),
+                    ),
                   ),
                 ],
               ),
-              for (final TopicCandidateView c in rows)
-                Padding(
-                  padding: const EdgeInsets.only(
-                    left: HyfaeTokens.space4,
-                    top: HyfaeTokens.space1,
+              const SizedBox(height: HyfaeTokens.space2),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: <Widget>[
+                  TextButton(
+                    onPressed: () => _vote(context, item, false),
+                    child: Text(
+                      l10n.compassAxisDisagree,
+                      style: HyfaeText.caption.copyWith(
+                          color: HyfaeTokens.textSecondary,
+                          ),
+                    ),
                   ),
-                  // Which relay, how many of the user's signalers agreed:
-                  // the per-item half of the provenance above.
-                  child: Text(
-                    '${c.relay} · '
-                    '${l10n.tagBrowserSignalers(c.signalerCount)}',
-                    style: HyfaeText.caption,
+                  const SizedBox(width: HyfaeTokens.space2),
+                  FilledButton.tonal(
+                    onPressed: () => _vote(context, item, true),
+                    child: Text(
+                      l10n.compassAxisAgree,
+                      style: const TextStyle(
+                        color: HyfaeColors.accent,
+                        fontSize: 12,
+                      ),
+                    ),
                   ),
-                ),
+                ],
+              ),
             ],
           ),
         );
       },
-      orElse: () => const SizedBox.shrink(),
     );
+  }
+
+  Future<String> _subjectName(WidgetRef ref, String pubkey) async {
+    // One fetch, best-effort: the fallback is the short pubkey, which
+    // the card already renders while the future is pending.
+    final profile = await ref
+        .read(authorProfilesProvider)
+        .fetch(pubkey);
+    final nickname = profile?.name;
+    return (nickname == null || nickname.isEmpty || nickname == 'anon')
+        ? npub.shortPubkey(pubkey)
+        : nickname;
+  }
+
+  Future<void> _vote(BuildContext context, PersonFlagInboxItem item, bool agree) async {
+    // Both captured before the await: the failure copy is the frame the
+    // tap happened in, not whatever locale is current when the engine
+    // answers.
+    final messenger = ScaffoldMessenger.of(context);
+    final Locale locale = Localizations.localeOf(context);
+    try {
+      await ref.read(personFlagInboxProvider.notifier).vote(item, agree);
+    } catch (e) {
+      final AppLocalizations l10n = await AppLocalizations.delegate.load(locale);
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(l10n.personFlagInboxActionFailed('$e')),
+          backgroundColor: HyfaeColors.red,
+        ),
+      );
+    }
+  }
+}
+
+/// The feed's anonymous alias prompt: one pending alias suggestion from
+/// the overview's unfiltered read, rendered WITHOUT its declarer —
+/// "someone suggested" is the whole attribution, the reader judging
+/// the pair against the tags themselves. Agree accepts the
+/// declarations (the same op the alias sheet casts), disagree
+/// dismisses them; either answer removes the card, the next pending
+/// suggestion arrives with the overview's next read.
+class _AliasPromptCard extends ConsumerWidget {
+  const _AliasPromptCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AliasSuggestion? suggestion = ref.watch(aliasPromptProvider).value;
+    if (suggestion == null) {
+      return const SizedBox.shrink();
+    }
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    return Container(
+      margin: const EdgeInsets.symmetric(
+        horizontal: HyfaeTokens.space3,
+        vertical: HyfaeTokens.space1,
+      ),
+      padding: const EdgeInsets.all(HyfaeTokens.space3),
+      decoration: BoxDecoration(
+        color: HyfaeColors.card,
+        borderRadius: BorderRadius.circular(HyfaeTokens.radiusMd),
+        border: Border.all(color: HyfaeColors.border, width: 0.5),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              const Icon(
+                Icons.merge_outlined,
+                size: 16,
+                color: HyfaeColors.accent,
+              ),
+              const SizedBox(width: HyfaeTokens.space2),
+              Expanded(
+                child: Text(
+                  l10n.feedAliasPrompt(suggestion.tagA, suggestion.tagB),
+                  style: const TextStyle(
+                    color: HyfaeColors.text,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: HyfaeTokens.space2),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: <Widget>[
+              TextButton(
+                onPressed: () => _decide(context, ref, suggestion, false),
+                child: Text(
+                  l10n.compassAxisDisagree,
+                  style: HyfaeText.caption.copyWith(
+                      color: HyfaeTokens.textSecondary,
+                      ),
+                ),
+              ),
+              const SizedBox(width: HyfaeTokens.space2),
+              FilledButton.tonal(
+                onPressed: () => _decide(context, ref, suggestion, true),
+                child: Text(
+                  l10n.compassAxisAgree,
+                  style: const TextStyle(
+                    color: HyfaeColors.accent,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _decide(
+    BuildContext context,
+    WidgetRef ref,
+    AliasSuggestion suggestion,
+    bool agree,
+  ) async {
+    // Captured before the await: the failure copy is the frame the tap
+    // happened in.
+    final messenger = ScaffoldMessenger.of(context);
+    final Locale locale = Localizations.localeOf(context);
+    try {
+      await EngineHelper.sendCommand(
+        engine: ref.read(engineProvider),
+        module: BackendEndpoints.ratingModule,
+        operation: agree
+            ? BackendEndpoints.ratingAcceptAliases
+            : BackendEndpoints.ratingDismissAliases,
+        payload: <String, Object?>{'eventIds': suggestion.declarationIds},
+      );
+      ref.invalidate(aliasPromptProvider);
+    } catch (e) {
+      final AppLocalizations l10n =
+          await AppLocalizations.delegate.load(locale);
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(l10n.personFlagInboxActionFailed('$e')),
+          backgroundColor: HyfaeColors.red,
+        ),
+      );
+    }
   }
 }

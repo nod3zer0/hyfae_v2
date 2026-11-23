@@ -74,10 +74,18 @@ dependencies:
   # label (author never asserted one): pure Dart, no native deps, so it
   # stays available on every app target.
   fast_language_detector: ^1.0.0
+  qr_flutter: ^4.1.0
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
+
+  # The tests import package:riverpod/misc.dart for Override — a symbol
+  # flutter_riverpod does not re-export. Pinned to the locked version:
+  # a caret range let pub drift the patch up once already, and 3.3.2's
+  # stricter build-phase notify turned the gate's latent
+  # invalidate-during-build into test failures.
+  riverpod: 3.3.2
 
   # Real-renderer screenshot harness (integration_test/screenshot_test.dart):
   # `flutter test integration_test -d linux` runs on the desktop embed with

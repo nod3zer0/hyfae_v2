@@ -81,37 +81,61 @@ func (m *Moderation) CommunityTagContributors(ctx context.Context, notes []netwo
 		}
 		postTags := note.Tags
 		author := note.Author.Node.Pubkey
-		tallies := map[string]*tallyRow{}
-		believers := map[string][]string{}
+		tallies := map[[2]string]*tallyRow{}
+		believerKeys := map[[2]string][]string{}
 		for _, label := range labels {
 			tag := strings.ToLower(strings.TrimSpace(strings.TrimPrefix(label.Value, communityTagPrefix)))
 			if tag == "" {
 				continue
 			}
-			row := tallies[tag]
+			key := [2]string{NamespaceAnnotation, communityTagPrefix + tag}
+			row := tallies[key]
 			if row == nil {
 				row = &tallyRow{applied: AppliedLabel{Namespace: NamespaceAnnotation, Value: communityTagPrefix + tag}}
-				tallies[tag] = row
+				tallies[key] = row
 			}
 			contribution := m.labelEvidenceFor(excl, engine, graph, label, author, postTags)
 			row.evidence = row.evidence.Add(contribution.ev)
 			if contribution.bodMass == 0 && contribution.ev.R > 0 &&
 				(label.LabelerPubkey == m.self || flaggerCarriesBelief(engine, label.LabelerPubkey, label.Value, postTags)) {
 				row.scoredBeliever = true
-				believers[tag] = append(believers[tag], label.LabelerPubkey)
+				// The gate's own-voice leg (ticket 03): the viewer's own
+				// tag proposal is their own reading of the post.
+				if label.LabelerPubkey == m.self {
+					row.viewerBeliever = true
+				}
+				believerKeys[key] = append(believerKeys[key], label.LabelerPubkey)
 			}
 			row.applied.FlagCount++
 			if label.LabelerPubkey == author && author != "" {
 				row.applied.SelfLabel = true
 			}
 		}
-		pairMemo := map[[2]string][2]int{}
-		for tag, row := range tallies {
+		for _, row := range tallies {
 			row.applied.Tally = row.evidence.P()
-			// The tag rows clear the same cross-camp gate the value rows
-			// do (one tagger's word is one camp's word) — the believers
-			// gathered above are the gate's input.
-			row.crossCampBelievers = m.crossCampGate(ctx, believers[tag], pairMemo)
+		}
+		// The gate pass (ticket 03), the same one the post tally runs:
+		// one camp's tag word tops out at prompt — the viewer's own
+		// proposal, or a pair of believers whose co-flag history shows
+		// habitual dissent, opens the gate. Community tags label posts
+		// through the ordinary flag op, so the pair statistics are the
+		// same post_labels co-flag history the post tally consults; this
+		// pass runs no carrier fusion to memoize pairs, so the lookup
+		// fetches store stats on demand behind a per-read memo.
+		pairMemo := map[[2]string][2]int{}
+		m.crossCampGate(tallies, believerKeys, func(a, b string) ([2]int, bool) {
+			if stats, ok := pairMemo[[2]string{a, b}]; ok {
+				return stats, true
+			}
+			coRated, conflicts, err := m.notes.CoFlagStats(ctx, a, b)
+			if err != nil {
+				return [2]int{}, false
+			}
+			pairMemo[[2]string{a, b}] = [2]int{coRated, conflicts}
+			return pairMemo[[2]string{a, b}], true
+		})
+		for key, row := range tallies {
+			tag := strings.TrimPrefix(key[1], communityTagPrefix)
 			if !appliesTally(row) {
 				continue
 			}
@@ -138,4 +162,48 @@ func (m *Moderation) CommunityTagContributors(ctx context.Context, notes []netwo
 		}
 	}
 	return out
+}
+
+// HeldNotesWithAnnotationTags is the tag feed's by-value read
+// (feature-gap ticket 04): every HELD post carrying a standing
+// annotation:tag/<name> label naming one of the requested tags. The
+// feed unions these with its literal note_tags rows, so a community
+// tag behaves as any other tag — the applied tag's slice includes the
+// posts the label put there. Distrust gating is the caller's read-side
+// concern (the same engine that weights CommunityTagContributors
+// weighs the union's rendering); this method is the standing-label
+// lookup and nothing more. Nil notes degrade to an empty answer, the
+// store-less module shape.
+func (m *Moderation) HeldNotesWithAnnotationTags(ctx context.Context, tags []string) ([]network.Note, error) {
+	if m.notes == nil || len(tags) == 0 {
+		return []network.Note{}, nil
+	}
+	ids := make(map[string]struct{})
+	for _, raw := range tags {
+		tag := strings.ToLower(strings.TrimSpace(raw))
+		if tag == "" {
+			continue
+		}
+		rows, err := m.notes.ListPostLabelsByNamespaceValue(
+			ctx, NamespaceAnnotation, communityTagPrefix+tag,
+		)
+		if err != nil {
+			return nil, fmt.Errorf("moderation: annotation-tag lookup %q: %w", tag, err)
+		}
+		for _, row := range rows {
+			ids[row.PostID] = struct{}{}
+		}
+	}
+	out := make([]network.Note, 0, len(ids))
+	for id := range ids {
+		note, err := m.notes.Get(ctx, id)
+		if err != nil {
+			// A label naming an unheld (or since-purged) post is not an
+			// error: the feed simply cannot render what the store does
+			// not hold.
+			continue
+		}
+		out = append(out, note)
+	}
+	return out, nil
 }

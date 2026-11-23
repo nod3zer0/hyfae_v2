@@ -11,9 +11,17 @@ import '../providers/backfill_status_provider.dart';
 /// deterministic timeout window. Shows nothing once the query resolves and is
 /// dismissed (or a fresh screen build never had one to begin with).
 class BackfillStatusBar extends ConsumerWidget {
-  const BackfillStatusBar({super.key, required this.queryId});
+  const BackfillStatusBar({super.key, required this.queryId, this.onReveal});
 
   final String? queryId;
+
+  /// The tap on the "History found (N)" pill: the count the bar
+  /// advertises is the reader's door to it — the tapped reveal asks the
+  /// host to re-read the held page in place, the same frame the pill is
+  /// tapped, instead of the tap only dismissing the advertisement (the
+  /// reader tapped a count and got nothing). Null keeps the old
+  /// dismiss-only tap.
+  final VoidCallback? onReveal;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -31,7 +39,8 @@ class BackfillStatusBar extends ConsumerWidget {
         return _HistoryFoundPill(
           count: status.newItemsCount,
           hasMore: status.hasMore,
-          onDismiss: () => ref.read(backfillStatusProvider.notifier).clear(id),
+          onTap: onReveal ??
+              () => ref.read(backfillStatusProvider.notifier).clear(id),
         );
       case BackfillState.timeout:
         return _TimeoutBar(
@@ -96,11 +105,11 @@ class _HistoryFoundPill extends StatelessWidget {
   const _HistoryFoundPill({
     required this.count,
     required this.hasMore,
-    required this.onDismiss,
+    required this.onTap,
   });
   final int count;
   final bool hasMore;
-  final VoidCallback onDismiss;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -109,7 +118,7 @@ class _HistoryFoundPill extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 6),
         child: GestureDetector(
-          onTap: onDismiss,
+          onTap: onTap,
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(

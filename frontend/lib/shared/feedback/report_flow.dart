@@ -212,6 +212,11 @@ class _ReportIssueSheetState extends ConsumerState<ReportIssueSheet> {
             _AnnotateCanvas(
               captured: _captured,
               strokes: _strokes,
+              // The tick repaints DURING the drag: without it the
+              // strokes list mutates silently and the canvas only
+              // repaints at pan end — the reader draws blind and the
+              // line pops in when the finger lifts.
+              onStrokeTick: () => setState(() {}),
               onStrokeEnd: () => setState(() {}),
             ),
             Row(
@@ -293,17 +298,20 @@ class _ReportIssueSheetState extends ConsumerState<ReportIssueSheet> {
 /// starts a new run.
 class _AnnotateCanvas extends StatelessWidget {
   const _AnnotateCanvas({
-    required this.captured,
-    required this.strokes,
-    required this.onStrokeEnd,
-  });
+required this.captured,
+required this.strokes,
+required this.onStrokeTick,
+required this.onStrokeEnd,
+});
 
   final ui.Image? captured;
   final List<Offset?> strokes;
-  final VoidCallback onStrokeEnd;
+  final VoidCallback onStrokeTick;
+final VoidCallback onStrokeEnd;
 
   @override
   Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     if (captured == null) {
       return Container(
         height: 120,
@@ -313,16 +321,20 @@ class _AnnotateCanvas extends StatelessWidget {
           borderRadius: BorderRadius.circular(HyfaeTokens.radiusMd),
         ),
         child: Text(
-          'no capture on this tier',
+          l10n.reportNoCapture,
           style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 12),
         ),
       );
     }
     return GestureDetector(
-      onPanStart: (DragStartDetails details) =>
-          strokes.add(details.localPosition),
-      onPanUpdate: (DragUpdateDetails details) =>
-          strokes.add(details.localPosition),
+      onPanStart: (DragStartDetails details) {
+          strokes.add(details.localPosition);
+          onStrokeTick();
+        },
+      onPanUpdate: (DragUpdateDetails details) {
+          strokes.add(details.localPosition);
+          onStrokeTick();
+        },
       onPanEnd: (DragEndDetails details) => strokes.add(null),
       child: AspectRatio(
         aspectRatio: 0.55,

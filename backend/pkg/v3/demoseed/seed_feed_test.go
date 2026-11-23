@@ -1,14 +1,10 @@
 package demoseed
 
-// The feed surface: engagement numbers, the trust chip, feed ordering,
-// and the attached check card — everything a feed card renders, read
-// back through the same ops the app uses.
+// The feed surface: engagement numbers, the trust chip, and feed
+// ordering — everything a feed card renders, read back through the
+// same ops the app uses.
 
-import (
-	"context"
-	"encoding/json"
-	"testing"
-)
+import "testing"
 
 func TestSeededFeedShowsEngagementTrustAndCheck(t *testing.T) {
 	demo, _ := seedAndBoot(t)
@@ -74,37 +70,4 @@ func TestSeededFeedShowsEngagementTrustAndCheck(t *testing.T) {
 			showIdx, cayIdx)
 	}
 
-	// The check card: art's post carries demo's attachment of bee's
-	// article, joined to the pinned revision's content.
-	payload, err := json.Marshal(map[string]any{"postId": art.ID})
-	if err != nil {
-		t.Fatal(err)
-	}
-	out, err := demo.eng.Handle(context.Background(), "post", "getContext", payload)
-	if err != nil {
-		t.Fatalf("post.getContext: %v", err)
-	}
-	var gc struct {
-		Contexts []struct {
-			Context struct {
-				AuthorPubkey string `json:"authorPubkey"`
-				DTag         string `json:"dTag"`
-				Revision     *struct {
-					Title string `json:"title"`
-				} `json:"revision"`
-			} `json:"context"`
-		} `json:"contexts"`
-	}
-	if err := json.Unmarshal(out, &gc); err != nil {
-		t.Fatalf("read getContext: %v", err)
-	}
-	if len(gc.Contexts) != 1 {
-		t.Fatalf("contexts on art's post = %d, want the one attached article: %s", len(gc.Contexts), out)
-	}
-	if gc.Contexts[0].Context.DTag != pasteDTag || gc.Contexts[0].Context.AuthorPubkey != castPubkey(t, "bee") {
-		t.Fatalf("attached article = (%s, %s), want bee's %q", gc.Contexts[0].Context.AuthorPubkey, gc.Contexts[0].Context.DTag, pasteDTag)
-	}
-	if gc.Contexts[0].Context.Revision == nil || gc.Contexts[0].Context.Revision.Title != "Substrate pasteurization" {
-		t.Fatalf("attached revision not joined to its content: %+v", gc.Contexts[0].Context.Revision)
-	}
 }

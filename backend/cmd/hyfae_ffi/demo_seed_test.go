@@ -142,6 +142,24 @@ func TestDemoSeedCreatesBootableIdempotentSlot(t *testing.T) {
 		t.Fatalf("repeat seed re-ran the scenario: %+v", again.Counters)
 	}
 
+	// A slot whose seed marker went missing (an older build's demo, or a
+	// directory copied wholesale) is stale: the next tap rewrites it, the
+	// same way force does, because the slot is wholly the seeder's product.
+	marker := filepath.Join(dataDir, demoPubkey(t)[:8], "hyfae-demo-seed")
+	if err := os.Remove(marker); err != nil {
+		t.Fatalf("remove the seed marker: %v", err)
+	}
+	stale := seedDemo(t, dataDir, false)
+	if !stale.Ok || stale.Error != "" {
+		t.Fatalf("stale-slot seed failed: %+v", stale)
+	}
+	if !stale.Reseeded {
+		t.Fatal("a slot without a seed marker did not re-seed")
+	}
+	if stale.Counters == nil || stale.Counters["feedRows"] != 53 {
+		t.Fatalf("stale re-seed counters = %+v, want a fresh scenario", stale.Counters)
+	}
+
 	// Force re-seeds: counters return, and the slot is still demo mode.
 	forced := seedDemo(t, dataDir, true)
 	if !forced.Ok || forced.Error != "" {

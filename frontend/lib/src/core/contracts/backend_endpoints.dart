@@ -96,6 +96,25 @@ abstract final class BackendEndpoints {
   static const String postTombstone = 'tombstone';
   static const String postEditions = 'editions';
 
+  // The block-and-report ticket 03 verdict set (the post options'
+  // block/mute sheet): the author block (store tier for a person —
+  // purge plus ingest gate), the tag mute (reading tier for a topic —
+  // arrivals refused, held rows read-excluded, nothing deleted), and
+  // the per-author tag cross of both tiers. blockedAuthorVerdicts and
+  // authorTagVerdicts are the hidden log's list reads.
+  static const String postBlockAuthor = 'blockAuthor';
+  static const String postUnblockAuthor = 'unblockAuthor';
+  static const String postBlockedAuthors = 'blockedAuthors';
+  static const String postBlockedAuthorVerdicts = 'blockedAuthorVerdicts';
+  static const String postMuteTag = 'muteTag';
+  static const String postUnmuteTag = 'unmuteTag';
+  static const String postMutedTags = 'mutedTags';
+  static const String postBlockTagFrom = 'blockTagFrom';
+  static const String postUnblockTagFrom = 'unblockTagFrom';
+  static const String postMuteTagFrom = 'muteTagFrom';
+  static const String postUnmuteTagFrom = 'unmuteTagFrom';
+  static const String postAuthorTagVerdicts = 'authorTagVerdicts';
+
   // Author-initiated delete (post-lifecycle ticket 02): signs and
   // publishes a NIP-09 kind:5 naming the post, then removes it (and its
   // held comment tree, foreign comments included) locally.
@@ -524,6 +543,18 @@ abstract final class BackendEndpoints {
       postTombstone,
       postEditions,
       postDelete,
+      postBlockAuthor,
+      postUnblockAuthor,
+      postBlockedAuthors,
+      postBlockedAuthorVerdicts,
+      postMuteTag,
+      postUnmuteTag,
+      postMutedTags,
+      postBlockTagFrom,
+      postUnblockTagFrom,
+      postMuteTagFrom,
+      postUnmuteTagFrom,
+      postAuthorTagVerdicts,
       postPinNote,
       postUnpinNote,
       postSavedList,

@@ -180,6 +180,44 @@ func (r *sqlNoteRepo) TombstonesFor(ctx context.Context, noteID string) (string,
 	return ts.BlockedTag, n > 0, true
 }
 
+// VerdictTombstonesFor is the rescue dialog's read across BOTH
+// tombstone tables (block-and-report ticket 03): the plain blocked-tag
+// table first, then the author / author-tag verdict tombstones. A note
+// is tombstoned in exactly one of the two (the gate's first firing
+// verdict wins), so the first hit is the note's one explanation.
+// StillBlocked mirrors TombstonesFor's rule: a tombstone whose verdict
+// has been reversed is a stale row the caller treats as not-found.
+func (r *sqlNoteRepo) VerdictTombstonesFor(ctx context.Context, noteID string) (repository.NoteTombstone, bool) {
+	if tag, still, ok := r.TombstonesFor(ctx, noteID); ok {
+		return repository.NoteTombstone{Kind: tombstoneKindTag, Tag: tag, StillBlocked: still}, true
+	}
+	vt, err := r.q.GetVerdictTombstone(ctx, noteID)
+	if err != nil {
+		return repository.NoteTombstone{}, false
+	}
+	var still bool
+	switch vt.Verdict {
+	case verdictAuthor:
+		n, err := r.q.IsAuthorBlocked(ctx, vt.Author)
+		still = err != nil || n > 0
+	case verdictAuthorTag:
+		n, err := r.q.CountAuthorTagVerdict(ctx, db.CountAuthorTagVerdictParams{
+			AuthorPubkey: vt.Author,
+			Tag:          vt.Tag,
+			Verdict:      verdictBlock,
+		})
+		still = err != nil || n > 0
+	default:
+		still = true
+	}
+	return repository.NoteTombstone{
+		Kind:         vt.Verdict,
+		Author:       vt.Author,
+		Tag:          vt.Tag,
+		StillBlocked: still,
+	}, true
+}
+
 // TombstoneBlockedTag records the (note, tag) tombstone.
 func (r *sqlNoteRepo) TombstoneBlockedTag(ctx context.Context, noteID, tag string) error {
 	return r.q.SaveTombstone(ctx, db.SaveTombstoneParams{NoteID: noteID, BlockedTag: tag})

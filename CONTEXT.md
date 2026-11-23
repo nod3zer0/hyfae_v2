@@ -1,236 +1,63 @@
-# Hyfae
+# The gopls MCP server
 
-Hyfae is an experimental, decentralized social network built on Nostr, whose core thesis is voluntary resource sharing — Web of Trust replaces payment as the anti-free-rider mechanism.
+These instructions describe how to efficiently work in the Go programming language using the gopls MCP server. You can load this file directly into a session where the gopls MCP server is connected.
 
-## Language
+## Detecting a Go workspace
 
-### Core primitives
+At the start of every session, you MUST use the `go_workspace` tool to learn about the Go workspace. ONLY if you are in a Go workspace, you MUST run `go_vulncheck` immediately afterwards to identify any existing security risks. The rest of these instructions apply whenever that tool indicates that the user is in a Go workspace.
 
-**Note**:
-The single wire content type. Post/Comment/Rating/Article are constructors that embed `Note`, differentiated by `Kind` — never an inheritance hierarchy.
-_Avoid_: treating Post/Comment/Article/Rating as subtypes
+## Go programming workflows
 
-**Follow**:
-A one-way, public declaration of interest in another identity (NIP-02 kind-3).
-_Avoid_: Friend, contact, connection
+These guidelines MUST be followed whenever working in a Go workspace. There are two workflows described below: the 'Read Workflow' must be followed when the user asks a question about a Go workspace. The 'Edit Workflow' must be followed when the user edits a Go workspace.
 
-**Friend** (legacy API terminology only):
-No longer a relationship in the system. Older operation and field names such as `friendAgreements` and `friendPubkey` now describe followed identities. Trust-shares are public signed events, not friend-scoped messages.
+You may re-do parts of each workflow as necessary to recover from errors. However, you must not skip any steps.
 
-**KindSpec**:
-The static, declared-at-init intent of an event kind — its `Reach` (Broadcast|Targeted), `Scope` (Public|Circle), and whether it's `Cacheable` in principle.
-_Avoid_: conflating with SharingPolicy
+### Read workflow
 
-**SharingPolicy**:
-The dynamic, per-peer decision of what to actually host/cache/bridge/relay right now — `f(WoT.Score(peer) × DeviceCapabilities)`.
-_Avoid_: KindSpec
+The goal of the read workflow is to understand the codebase.
 
-**Session**:
-The ergonomic composition-root facade (e.g. `session.Post(...)`) that wires a pure `Note` builder to `Sealer`/`Sender` so leaf types never import transport.
+1. **Understand the workspace layout**: Start by using `go_workspace` to understand the overall structure of the workspace, such as whether it's a module, a workspace, or a GOPATH project.
 
-**Engine**:
-The composition root that wires ports, registries, services, and modules together.
+2. **Find relevant symbols**: If you're looking for a specific type, function, or variable, use `go_search`. This is a fuzzy search that will help you locate symbols even if you don't know the exact name or location.
+   EXAMPLE: search for the 'Server' type: `go_search({"query":"server"})`
 
-**Profile**:
-The selection of which modules/services/adapters are active for a given deployment target (headless relay / library / browser).
+3. **Understand a file and its intra-package dependencies**: When you have a file path and want to understand its contents and how it connects to other files *in the same package*, use `go_file_context`. This tool will show you a summary of the declarations from other files in the same package that are used by the current file. `go_file_context` MUST be used immediately after reading any Go file for the first time, and MAY be re-used if dependencies have changed.
+   EXAMPLE: to understand `server.go`'s dependencies on other files in its package: `go_file_context({"file":"/path/to/server.go"})`
 
-### Identity & devices
+4. **Understand a package's public API**: When you need to understand what a package provides to external code (i.e., its public API), use `go_package_api`. This is especially useful for understanding third-party dependencies or other packages in the same monorepo.
+   EXAMPLE: to see the API of the `storage` package: `go_package_api({"packagePaths":["example.com/internal/storage"]})`
 
-**Identity**:
-One pubkey, shared across many `Device`s.
+### Editing workflow
 
-**Device**:
-A single client instance under one `Identity`, with its own `DeviceCapabilities` (e.g. `Stable`, `CanServeCache`).
+The editing workflow is iterative. You should cycle through these steps until the task is complete.
 
-**LocalSigner**:
-A `Signer` adapter that holds the private key directly.
+1. **Read first**: Before making any edits, follow the Read Workflow to understand the user's request and the relevant code.
 
-**RemoteSigner**:
-A `Signer` adapter that holds no key and delegates signing to another device (NIP-46).
+2. **Find references**: Before modifying the definition of any symbol, use the `go_symbol_references` tool to find all references to that identifier. This is critical for understanding the impact of your change. Read the files containing references to evaluate if any further edits are required.
+   EXAMPLE: `go_symbol_references({"file":"/path/to/server.go","symbol":"Server.Run"})`
 
-**DeviceLink** *(future, unbuilt)*:
-The record of one device delegating signing to another device's signer (remote-signing, NIP-46-style). Bigger than the LVP needs — deferred until cross-device signing, not just cross-device presence, is required.
+3. **Make edits**: Make the required edits, including edits to references you identified in the previous step. Don't proceed to the next step until all planned edits are complete.
 
-### Trust
+4. **Check for errors**: After every code modification, you MUST call the `go_diagnostics` tool. Pass the paths of the files you have edited. This tool will report any build or analysis errors.
+   EXAMPLE: `go_diagnostics({"files":["/path/to/server.go"]})`
 
-**WoT (Web of Trust)**:
-The trust-scoring engine that filters and ranks content; it never gates which tier content may move between.
-_Avoid_: "reputation system" (implies gating)
+5. **Fix errors**: If `go_diagnostics` reports any errors, fix them. The tool may provide suggested quick fixes in the form of diffs. You should review these diffs and apply them if they are correct. Once you've applied a fix, re-run `go_diagnostics` to confirm that the issue is resolved. It is OK to ignore 'hint' or 'info' diagnostics if they are not relevant to the current task. Note that Go diagnostic messages may contain a summary of the source code, which may not match its exact text.
 
-**Rating**:
-A judgement a user makes about a **post**, on two axes at once. The only thing a user rates directly in the normal flow.
-_Avoid_: vote, score
+6. **Check for vulnerabilities**: If your edits involved adding or updating dependencies in the go.mod file, you MUST run a vulnerability check on the entire workspace. This ensures that the new dependencies do not introduce any security risks. This step should be performed after all build errors are resolved. EXAMPLE: `go_vulncheck({"pattern":"./..."})`
 
-**Agreement**:
-The signed axis of a rating — whether the rater agrees with the claim, independent of how well it is made. Always **first-person and direct**: never derived or propagated from someone else's agreement, even via a trusted friend. The UI may order friends' real stated agreement by trust, but never blend it into a synthetic personal score — trusting someone's judgment does not mean sharing their opinion.
-_Avoid_: like, upvote; a "predicted" or "estimated" agreement value (none exists)
+7. **Run tests**: Once `go_diagnostics` reports no errors (and ONLY once there are no errors), run the tests for the packages you have changed. You can do this with `go test [packagePath...]`. Don't run `go test ./...` unless the user explicitly requests it, as doing so may slow down the iteration loop.
 
-**Quality**:
-The unsigned axis of a rating — how well-made the post is, independent of whether the rater agrees with it.
-_Avoid_: karma
 
-**Trust**:
-How far a user relies on a **person within one tag**. Derived by aggregating that person's ratings under that tag, and overridable directly.
-_Avoid_: reputation, score, weight
 
-**Tag-repair**:
-A proposal by a trusted member of a tag-community that a post's tag is irrelevant and should be removed. Wrongly disputing one costs the disputer trust in that tag.
+---
 
-**Flagger exclusion**:
-A viewer-local, reversible switch that zeroes one flagger's moderation influence — everywhere or per tag — so their labels still render but weigh zero in every tally and trusted split. General trust in the person, their content's ranking, and the vote record are untouched; the verdict is never published.
-_Avoid_: mute (hides a subject's content, not a flagger's verdicts); ignore (implies hiding the flagger's content too); distrust (a trust change leaks into every surface reading that trust)
+# hyfae domain pointers (restored; the gopls section above is tooling)
 
-**Pledge** *(future, unbuilt)*:
-A vouch that a person **has knowledge** in a tag, as distinct from a judgement of anything they have posted.
-
-**Intent** *(named, not fully designed)*:
-A lightweight agree/disagree stance attached when sharing, quoting, or commenting on content — feeds the Agreement axis only, without requiring a full `Rating`.
-_Avoid_: Rating (a heavier, two-axis judgement; Intent is agreement-only and casual)
-
-### Product surfaces
-
-Two surfaces, plus one relation that cuts across both. There is no third surface.
-
-**Idea space**:
-The low-friction, real-time, disposable posting surface (Twitter-like).
-
-**DM (direct message)**:
-One gift-wrapped, append-only message between exactly two identities (ADR 0025). A conversation is client-derived from stored messages, never a stored thread entity; no read receipts or deletion exist. Sent and received through the same Sealer path a Friend request uses.
-_Avoid_: Chat (the old engine's server-side thread-store model — retired with the old engine); kind-4 plaintext DM conventions
-
-**Wiki**:
-The persistence surface (NIP-54, `pkg/v3/modules/wiki`) — the network's cumulative memory, reached via an argument path (a debate written up as an article) or a reference path (a tip clipped directly from a casual post).
-
-**Comment**:
-The one relation for discussing or arguing about anything — a post, a wiki article, another comment. Freeform at write time; no stance, source, or for/against structure. One primitive (`pkg/v3/modules/comment`, NIP-22) for every surface, not a separate mechanism per content type.
-_Avoid_: Refinement (retired — was a third surface in an earlier, superseded model; discussion is not a tier of its own)
-
-**Fact check**:
-A trust-weighted verdict on whether an attached wiki article belongs on a post (ADR 0034): the check IS the attachment (`post.attachContext`, kind:30007) — there is no separate free-text annotation kind. Readers cast an agree/disagree vote (kind:8823) that tiers the check hidden/plain/prominent per viewer, weighted by the voter's own `fn:fact-checking` standing with that viewer; readers who disagree are pointed at "Improve" (open the article in the wiki editor) rather than a bare downvote. Never has any post-level effect — Label is the one post-moderation concept.
-_Avoid_: Community note (retired — ticket 11; the original free-text annotation, kind:30005, one per person per post, NIP-33 replaceable — folded into this, article-backed-only, surface because its tier gate degraded toward comment-spam under flooding instead of toward silence); Comment (threaded discussion, kind:1111, many per person, no verdict); Label (a NIP-32 namespace/value flag, open-vocabulary, never a trust-weighted per-viewer tier)
-
-**Escalation**:
-The always-manual, human-initiated act of turning a comment thread into a wiki article, pre-filled as a draft the author freely synthesizes; never automated, and does not attempt to structurally preserve which comments were for or against.
-
-**Shelf**:
-A person's public activity page — their posts, filterable by tag.
-_Avoid_: Profile (already means the deployment-target module/adapter selection — an unrelated concept; do not conflate)
-
-**Mention**:
-An inline, freeform reference embedded in a post's body pointing at a specific other post (e.g. `[[post x]]`). Carries no stance — a plain reference, not an argument-graph edge. *v1 scope*: one `Mention` per post; letting an author reference several prior posts at once is deferred future work, to avoid complicating the first version. *Tentative, unbuilt*: could later optionally carry an `Intent` on the mentioned post, so the network learns how the mentioning author views each mentioned post — deferred, since forcing a stance gesture on every mention risks adding friction to what should stay a lightweight, casual reference.
-_Avoid_: Cites (the topic-graph doc's stance-carrying shape — rejected; would resurrect the retired `Refinement` structure); conflating with the wire-level `Mentions` p-tag field (pubkeys addressed, for inbox-relay delivery routing) — a post-level `Mention` derives an entry there for the target's author, but the two are different granularities (a post vs. a person)
-
-### Circles & privacy
-
-**SharedCircle**:
-A mutual-consent, shared-key (or MLS) private group; protects against both outsiders and relays (metadata-private).
-_Avoid_: PersonalLens
-
-**PersonalLens**:
-A unilateral, WoT-derived private list used as a view filter or targeting set; a guardrail, not a privacy boundary.
-_Avoid_: SharedCircle, "Circle" when the meaning is ambiguous
-
-**CircleConfig**:
-A Circle's versioned, policy-driven configuration (governance, module set, relay, moderation, membership).
-
-**CirclePolicy**:
-A pluggable, registered implementation of one facet of a Circle's configuration (e.g. `GovernancePolicy`, `RelayPolicy`).
-
-**EmbeddedRelay**:
-An in-process Nostr relay a stable node runs for itself or, in circle-private mode, for a fixed set of allowed pubkeys.
-
-### Transport & relays
-
-**Relay convergence**:
-A client actively switching which relays it connects to as it learns which ones its friends use, to maximize coverage without needing a static list. The differentiator versus other Nostr clients, which sit on a fixed relay list.
-_Avoid_: relay selection (too static-sounding — convergence is ongoing, not one-time)
-
-**Topic-relay signal**:
-A social, WoT-filtered "I find this relay useful for this tag" declaration (`kind:30002`), read by others to learn which relay to ask about a tag they haven't found yet. Signaling, not a scored ranking.
-_Avoid_: relay set (implies curation/nomination, not an ambient signal)
-
-**Pinned relay**:
-A relay the user manually declared they want kept connected; relay convergence always includes it in its target set and never drops it, so manual choice and automatic convergence coexist instead of one overriding the other.
-_Avoid_: Custom relay (UI copy, ambiguous about persistence); static relay list (the anti-pattern Relay convergence exists to avoid — a Pin is a per-relay opt-out, not a fixed set)
-
-**Temp relay**:
-A TTL'd, ephemeral rendezvous relay for an active session; an optimization layer that always falls back to the permanent inbox/outbox.
-
-**Gateway**:
-A native node that proxies mesh access for a browser peer that can't dial in directly.
-
-**Publication watermark**:
-An author's signed, per-week replaceable event (kind 30006, d-tag = ISO week) carrying per-kind counters of everything the author published since Monday UTC. Followers compare the counters against what they've actually seen and gap-fill via wantlist on a shortfall. The detection half of relay-robustness; history beyond the current week stays the historical-ask mechanism's business.
-_Avoid_: sync marker (implies state reconciliation, not gap detection); heartbeat (that's the canary's business — liveness of the relay, not completeness of content)
-
-**Relay canary**:
-The per-relay loss detector riding the Healer's 1-minute tick: re-request one of the node's own recently-published events from each relay it published to, where 3 consecutive misses mark the relay as wiped in the NetworkView (a single hit clears it). A wiped verdict kicks one convergence pass and triggers self-redelivery.
-_Avoid_: health check (latency probing is the Healer's other half; the canary detects content loss, not slowness)
-
-**Self-redelivery**:
-Re-seeding a relay the canary convicted of wiping content: the last ~month of the node's own posts plus the current state events (profile, follow list, watermark), verdict-triggered with a per-relay daily cooldown — eventually-consistent healing, never periodic re-push.
-_Avoid_: re-publish (the events already existed; this re-pushes held content to a relay that lost it)
-
-**FriendBridge** *(future, unbuilt)*:
-A courier that rebroadcasts a signed event between two friends isolated on different transports (e.g. Tor-only and clearnet), who cannot otherwise share a relay. Not a fix for relay-convergence lag — ties to transports not yet built.
-
-**Notifier**:
-The in-app, author-aware alert that something happened to you specifically (a comment on your post, a reaction, an accepted friend request) — as opposed to a generic feed refresh signal. No OS push; distinct from and independent of `FriendBridge`. Surfaces an already-received event locally; it never delivers anything over the network itself — that's the note's `Mentions`/`Recipients()`-driven inbox-relay routing's job (NIP-65 inbox/outbox).
-
-### Tags
-
-**Tag**:
-A flat, global topic-community. Posts, comments, and wiki articles all carry tags; a piece of content may carry several and is visible through each independently. Not hierarchical — relatedness between tags comes from co-occurrence or a viewer-accepted equality declaration, never a declared parent.
-_Avoid_: Topic-as-node, category, subreddit (as an owned entity — a tag has no owner)
-
-**Space** *(future, unbuilt)*:
-A view aggregating several tags together. Mechanics undecided — whether persisted, shared, or a private saved filter.
-
-**Subscription**:
-A standing declaration of interest in a specific article, thread, or tag, distinct from following a person. Drives automatic backfill; content outside a subscription is only backfilled on demand when opened. Created either explicitly by the user or implicitly by reading/interacting with a tag enough to strengthen or create one — one editable list either way, not two parallel interest-tracking mechanisms.
-_Avoid_: follow (person-scoped, not content-scoped)
-
-**Alias declaration**:
-An identity's public, signed statement that two tag spellings name the same community (e.g. `#bio` and `#biology`). A declaration has an attributable author and remains a historical fact; it is neither ownerless canon nor a change to somebody else's view.
-_Avoid_: canonical tag, rename, merge (there is no naming authority and signed posts are not rewritten)
-
-**Accepted alias group**:
-A reader-local, reversible grouping formed by the symmetric, transitive closure of alias declarations that reader accepts. It joins matching, trust presentation and local tag moderation without erasing the original spellings. Suggestions do not join until accepted. Removing an accepted declaration recomputes the remaining groups; it does not delete another identity's declaration.
-_Avoid_: global alias table, permanent merge
-
-**Alias withdrawal**:
-A declarer's signed statement withdrawing one of their earlier alias declarations. Other readers may use it to recompute their local groups. It is not deletion of the historical declaration and gives the declarer no veto over other declarations.
-
-### NIP-HR (content backfill protocol)
-
-**Discovery request / Have**:
-Phase-A — "which events matching this filter do you hold?" and the additive, uncapped answer listing ids held.
-
-**Fetch request / Fulfillment marker / Fetch reject**:
-Phase-B — "send me these ids over one of these transports," a delivery claim used to cap duplicate responders, and a transport-negotiation response.
-
-**SeenOn**:
-The relay a responder itself received a request on — the only non-spoofable relay-mode delivery destination.
-
-### Local data
-
-**Refetchable cache**:
-Foreign content, evidence and media plus rebuildable artifacts that the active account can discard locally with later rediscovery possible. Rediscovery is not guaranteed. Refetchable-cache usage is distinct from protected records and from unrelated accounts on the same device.
-_Avoid_: disposable database (logical objects and physical disk overhead have different accounting)
-
-**Protected local state**:
-The active account's identity/device state, authored history, curated choices and evidence needed to preserve them, local read/navigation state, and explicitly retained media. It remains visible in physical storage accounting but is not eligible for generic cache purge or eviction.
-_Avoid_: cache trash (being stored locally does not make every record disposable)
-
-**Retention scope**:
-A global default or an explicitly configured person, exact-tag or accepted-alias-group retention choice for refetchable cache. Age means the content's authored age; a count means unique logical objects. When several explicit scopes apply to one object, any admitting scope preserves it. Media-byte ceilings govern unpinned media rather than implicit lifetime limits on protected media.
-
-**Cache purge**:
-A local, whole-object removal of currently held refetchable cache after preview of unique objects and shared effects. Ordinary subscriptions or explicit requests may repopulate it. Never an unsubscribe, unfollow, block, unalias, moderation verdict or relay deletion.
-_Avoid_: delete everywhere, permanent block
-
-**Orphan annotation**:
-An annotation whose referenced content is not currently held. It may be retained within a bounded buffer and expire or be evicted early, but it cannot establish that its missing root was locally held or verified. Protected own annotations remain protected independently of a foreign root's availability.
-
-**Physical storage usage**:
-Actual on-device file/page consumption for the active account, separately identifying media, database content, indexes, reusable free pages and write-ahead/temp files where measurable. It is not the sum of logical per-person or per-tag attributions and does not necessarily fall by the nominal size of purged content until space is reused or compacted.
+Single-context domain docs live beside this file: `docs/adr/` carries the
+architecture decisions (latest: ADR 0052, the two-verdict-tier model behind
+the post options' block/mute sheet), `docs/agents/` carries the agent-facing
+conventions (issue tracker, design doctrine), and per-feature specs and
+tickets live under `.scratch/<feature-slug>/`. Frontend design rules are
+enforced by `frontend/test/design_doctrine_guard_test.dart` and
+`frontend/test/theme_contrast_test.dart`; see
+`docs/agents/design-doctrine.md` before any UI work.

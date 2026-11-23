@@ -104,6 +104,192 @@ abstract class AppLocalizations {
   /// **'Settings'**
   String get settingsTitle;
 
+  /// No description provided for @mediaTransportTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Media transport'**
+  String get mediaTransportTitle;
+
+  /// No description provided for @mediaTransportBlossomTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Blossom mirror'**
+  String get mediaTransportBlossomTitle;
+
+  /// No description provided for @mediaTransportBlossomHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Attachments upload to this mirror (NIP-98 signed). Empty uses the built-in default server.'**
+  String get mediaTransportBlossomHint;
+
+  /// No description provided for @mediaTransportTurnTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'TURN relays'**
+  String get mediaTransportTurnTitle;
+
+  /// No description provided for @mediaTransportTurnHint.
+  ///
+  /// In en, this message translates to:
+  /// **'One relay per line; used when a direct connection fails. Empty uses the built-in default list.'**
+  String get mediaTransportTurnHint;
+
+  /// No description provided for @mediaTransportSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get mediaTransportSave;
+
+  /// No description provided for @mediaTransportSaving.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving…'**
+  String get mediaTransportSaving;
+
+  /// No description provided for @mediaTransportSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved at'**
+  String get mediaTransportSaved;
+
+  /// No description provided for @mediaTransportTurnNextBoot.
+  ///
+  /// In en, this message translates to:
+  /// **'applies after restart'**
+  String get mediaTransportTurnNextBoot;
+
+  /// No description provided for @settingsMediaTransportTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Media transport'**
+  String get settingsMediaTransportTitle;
+
+  /// No description provided for @settingsMediaTransportSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Blossom mirror and TURN relays for attachments'**
+  String get settingsMediaTransportSubtitle;
+
+  /// Recovery phrase
+  ///
+  /// In en, this message translates to:
+  /// **'Recovery phrase'**
+  String get keysSecurityRevealTitle;
+
+  /// Reveal recovery phrase
+  ///
+  /// In en, this message translates to:
+  /// **'Reveal recovery phrase'**
+  String get keysSecurityRevealAction;
+
+  /// warning text
+  ///
+  /// In en, this message translates to:
+  /// **'Anyone with these 24 words controls the account. Reveal only where nobody is watching.'**
+  String get keysSecurityRevealWarn;
+
+  /// dialog title
+  ///
+  /// In en, this message translates to:
+  /// **'Reveal recovery phrase'**
+  String get keysSecurityRevealConsentTitle;
+
+  /// consent body
+  ///
+  /// In en, this message translates to:
+  /// **'Somebody seeing these words can post as you, take the account, and there is no revocation. The phrase is the account.'**
+  String get keysSecurityRevealConsentBody;
+
+  /// confirm button
+  ///
+  /// In en, this message translates to:
+  /// **'I am alone, reveal'**
+  String get keysSecurityRevealConsentConfirm;
+
+  /// backup section
+  ///
+  /// In en, this message translates to:
+  /// **'Encrypted backup'**
+  String get keysSecurityExportTitle;
+
+  /// export button
+  ///
+  /// In en, this message translates to:
+  /// **'Export encrypted backup (NIP-49)'**
+  String get keysSecurityExportAction;
+
+  /// export warning
+  ///
+  /// In en, this message translates to:
+  /// **'Exports the encrypted key; restore by words instead where possible'**
+  String get keysSecurityExportWarn;
+
+  /// why it differs from the account passphrase
+  ///
+  /// In en, this message translates to:
+  /// **'A new password for this backup file only — never your account passphrase'**
+  String get keysSecurityBackupPasswordHint;
+
+  /// backup password field label
+  ///
+  /// In en, this message translates to:
+  /// **'Backup password'**
+  String get keysSecurityBackupPassword;
+
+  /// export done
+  ///
+  /// In en, this message translates to:
+  /// **'Copied to clipboard and written to'**
+  String get keysSecurityExportDone;
+
+  /// password section
+  ///
+  /// In en, this message translates to:
+  /// **'Change passphrase'**
+  String get keysSecurityPasswordTitle;
+
+  /// old passphrase field
+  ///
+  /// In en, this message translates to:
+  /// **'Current passphrase'**
+  String get keysSecurityOldPassword;
+
+  /// new passphrase field
+  ///
+  /// In en, this message translates to:
+  /// **'New passphrase'**
+  String get keysSecurityNewPassword;
+
+  /// new passphrase again field
+  ///
+  /// In en, this message translates to:
+  /// **'New passphrase, again'**
+  String get keysSecurityNewPassword2;
+
+  /// change button
+  ///
+  /// In en, this message translates to:
+  /// **'Change passphrase'**
+  String get keysSecurityChangeAction;
+
+  /// changing progress
+  ///
+  /// In en, this message translates to:
+  /// **'Changing…'**
+  String get keysSecurityChanging;
+
+  /// mismatch error
+  ///
+  /// In en, this message translates to:
+  /// **'The new passphrases differ'**
+  String get keysSecurityPasswordsDiffer;
+
+  /// changed snackbar
+  ///
+  /// In en, this message translates to:
+  /// **'Passphrase changed'**
+  String get keysSecurityPasswordChanged;
+
   /// Header of the settings section that holds display preferences (currently the app language).
   ///
   /// In en, this message translates to:
@@ -2437,6 +2623,48 @@ abstract class AppLocalizations {
   /// **'Trust Thresholds'**
   String get settingsTrustThresholdsTitle;
 
+  /// delete button tooltip
+  ///
+  /// In en, this message translates to:
+  /// **'Remove this trust setting'**
+  String get trustRemoveSetting;
+
+  /// expand per-tag rows
+  ///
+  /// In en, this message translates to:
+  /// **'Per-tag trust'**
+  String get trustedContactsPerTagToggle;
+
+  /// empty search result
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing matches that search.'**
+  String get trustSearchNoMatch;
+
+  /// hint of the trust screens search field
+  ///
+  /// In en, this message translates to:
+  /// **'Search by name, npub or tag'**
+  String get trustSearchHint;
+
+  /// overall axis row label
+  ///
+  /// In en, this message translates to:
+  /// **'Overall'**
+  String get trustAxisOverall;
+
+  /// empty state
+  ///
+  /// In en, this message translates to:
+  /// **'Nobody vouched for yet.'**
+  String get trustedContactsEmpty;
+
+  /// empty state
+  ///
+  /// In en, this message translates to:
+  /// **'No trust settings yet. Trust is set from a post card\'\'s tag chips or the trust radar.'**
+  String get trustThresholdsEmpty;
+
   /// Subtitle of the Trust Thresholds row in Settings.
   ///
   /// In en, this message translates to:
@@ -2917,6 +3145,12 @@ abstract class AppLocalizations {
   /// **'Expertise'**
   String get networkMapViewExpertise;
 
+  /// Segment label for the relay-atlas layer of the merged network map
+  ///
+  /// In en, this message translates to:
+  /// **'Relays'**
+  String get networkMapViewRelays;
+
   /// Header of the expertise matrix's first column (the row header each person's name sits under).
   ///
   /// In en, this message translates to:
@@ -3156,6 +3390,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'clear'**
   String get profileClearFilter;
+
+  /// Hint text of the quick-search field above the post list
+  ///
+  /// In en, this message translates to:
+  /// **'Search these posts'**
+  String get profilePostsSearchHint;
 
   /// Empty state of the author's posts under the active tag filter.
   ///
@@ -4260,6 +4500,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'New aggregate'**
   String get subscriptionsNewAggregate;
+
+  /// Button opening the tag browser from the subscriptions sheet
+  ///
+  /// In en, this message translates to:
+  /// **'Browse tags'**
+  String get subscriptionsBrowseTags;
 
   /// Subscriptions sheet (pinned-tags overhaul ticket 11).
   ///
@@ -8928,25 +9174,29 @@ abstract class AppLocalizations {
   /// **'Participation'**
   String get diagnosticsNetworkParticipation;
 
-  /// The local node's own line: what it served, what it consumed, the served ratio, and its own classification. The values are the 7d window's — the score's widest input — so the line stays stable across a day of churn.
+  /// The participation section self line: week-window counters, byte volumes, served ratio, classification.
   ///
   /// In en, this message translates to:
-  /// **'You: {served} served, {taken} taken ({ratio}), {classification}'**
+  /// **'You: {served} served ({servedBytes}), {taken} taken ({takenBytes}), ratio {ratio}, {classification}'**
   String diagnosticsNetworkParticipationSelf(
     int served,
+    String servedBytes,
     int taken,
+    String takenBytes,
     String ratio,
     String classification,
   );
 
-  /// One counterparty's line: what we served them, what they served us, the exchange ratio, and their classification. Same 7d window as the self line.
+  /// One participation peer line: week-window counters, byte volumes, served ratio, classification.
   ///
   /// In en, this message translates to:
-  /// **'{pubkey}: {served} served, {taken} taken ({ratio}), {classification}'**
+  /// **'{pubkey}: {served} served ({servedBytes}), {taken} taken ({takenBytes}), ratio {ratio}, {classification}'**
   String diagnosticsNetworkParticipationPeer(
     String pubkey,
     int served,
+    String servedBytes,
     int taken,
+    String takenBytes,
     String ratio,
     String classification,
   );
@@ -9280,6 +9530,216 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Describe what happened first'**
   String get reportDescriptionRequired;
+
+  /// Row in the post's overflow menu opening the block scope sheet (block-and-report ticket 03).
+  ///
+  /// In en, this message translates to:
+  /// **'Block...'**
+  String get postOptionsBlock;
+
+  /// Row in the post's overflow menu opening the mute scope sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Mute...'**
+  String get postOptionsMute;
+
+  /// Title of the block scope sheet: which scope the verdict names.
+  ///
+  /// In en, this message translates to:
+  /// **'Block'**
+  String get blockSheetTitle;
+
+  /// Title of the mute scope sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Mute'**
+  String get muteSheetTitle;
+
+  /// The person scope row: the whole author, store tier.
+  ///
+  /// In en, this message translates to:
+  /// **'Block {name}'**
+  String blockPersonScope(String name);
+
+  /// The person scope row: the whole author, reading tier.
+  ///
+  /// In en, this message translates to:
+  /// **'Mute {name}'**
+  String mutePersonScope(String name);
+
+  /// The topic scope row: the tag, store tier.
+  ///
+  /// In en, this message translates to:
+  /// **'Block #{tag}'**
+  String blockTagScope(String tag);
+
+  /// The topic scope row: the tag, reading tier.
+  ///
+  /// In en, this message translates to:
+  /// **'Mute #{tag}'**
+  String muteTagScope(String tag);
+
+  /// The cross scope row: one author under one tag, store tier.
+  ///
+  /// In en, this message translates to:
+  /// **'Block #{tag} from {name}'**
+  String blockTagFromScope(String name, String tag);
+
+  /// The cross scope row: one author under one tag, reading tier.
+  ///
+  /// In en, this message translates to:
+  /// **'Mute #{tag} from {name}'**
+  String muteTagFromScope(String name, String tag);
+
+  /// Title of the confirm dialog every store-tier verdict runs before it purges.
+  ///
+  /// In en, this message translates to:
+  /// **'Take this block?'**
+  String get verdictBlockConfirmTitle;
+
+  /// Body of the block confirm dialog: the tier difference and the undo.
+  ///
+  /// In en, this message translates to:
+  /// **'Blocked content is deleted from this device and never stored again. Mutes only hide; blocks delete. Undo lives on the placeholder card.'**
+  String get verdictBlockConfirmBody;
+
+  /// The confirming (destructive) button of the block confirm dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Block'**
+  String get verdictBlockConfirmAction;
+
+  /// Snack bar after a block verdict stuck.
+  ///
+  /// In en, this message translates to:
+  /// **'Blocked'**
+  String get verdictTakenBlocked;
+
+  /// Snack bar after a mute verdict stuck.
+  ///
+  /// In en, this message translates to:
+  /// **'Muted'**
+  String get verdictTakenMuted;
+
+  /// Snack bar when a verdict was refused by the engine.
+  ///
+  /// In en, this message translates to:
+  /// **'That did not take effect'**
+  String get verdictFailed;
+
+  /// Title of the placeholder card that replaces a post the reader blocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Post blocked'**
+  String get placeholderBlockedTitle;
+
+  /// Title of the placeholder card that replaces a post the reader muted.
+  ///
+  /// In en, this message translates to:
+  /// **'Post muted'**
+  String get placeholderMutedTitle;
+
+  /// The placeholder card's undo action: reverses exactly the verdict taken.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get placeholderUndo;
+
+  /// The placeholder card's report action: the ordinary flag flow for the hidden post.
+  ///
+  /// In en, this message translates to:
+  /// **'Report'**
+  String get placeholderReport;
+
+  /// The placeholder card's reason line for a person verdict.
+  ///
+  /// In en, this message translates to:
+  /// **'from {name}'**
+  String placeholderReasonPerson(String name);
+
+  /// The placeholder card's reason line for a tag verdict.
+  ///
+  /// In en, this message translates to:
+  /// **'tag #{tag}'**
+  String placeholderReasonTag(String tag);
+
+  /// The placeholder card's reason line for an author-tag verdict.
+  ///
+  /// In en, this message translates to:
+  /// **'#{tag} from {name}'**
+  String placeholderReasonCross(String name, String tag);
+
+  /// Section header of the feed's placeholder list for content hidden by standing verdicts.
+  ///
+  /// In en, this message translates to:
+  /// **'Hidden by your verdicts'**
+  String get hiddenByVerdictsTitle;
+
+  /// The report sheet's capture placeholder: this surface is outside the shell boundary the report flow photographs, so the report continues text-only.
+  ///
+  /// In en, this message translates to:
+  /// **'No screenshot available on this surface'**
+  String get reportNoCapture;
+
+  /// The feed's anonymous person-flag prompt card: who flagged is deliberately absent — the reader judges the claim, not the claimant.
+  ///
+  /// In en, this message translates to:
+  /// **'Someone flagged {name} as \"{value}\". Agree?'**
+  String personFlagFeedPrompt(String name, String value);
+
+  /// The thread composer's compass label when the reader is replying to a COMMENT: the compass rates the reply being composed, not the root post - 'Rate this post' read as targeting the thread root and the reader rated the wrong thing.
+  ///
+  /// In en, this message translates to:
+  /// **'Rate the reply you are writing (it publishes with the reply):'**
+  String get threadRateYourReply;
+
+  /// The feed's anonymous alias prompt card: who suggested is deliberately absent — the reader judges the claim against the tags themselves.
+  ///
+  /// In en, this message translates to:
+  /// **'Someone suggested #{a} and #{b} name the same community. Agree?'**
+  String feedAliasPrompt(String a, String b);
+
+  /// The network map's first-open hint: the encodings nothing on the canvas names, one sentence, dismissed with Got it and never shown again.
+  ///
+  /// In en, this message translates to:
+  /// **'Trust tints the nodes. Tap a person for their profile; pan and pinch to move. Legend in the menu above.'**
+  String get networkMapHint;
+
+  /// The hint bar's dismiss control.
+  ///
+  /// In en, this message translates to:
+  /// **'Got it'**
+  String get networkMapHintDismiss;
+
+  /// Row trailing text naming the stated trust score; score is a typed double.
+  ///
+  /// In en, this message translates to:
+  /// **'trust {score}'**
+  String trustedContactsScore(double score);
+
+  /// Per-author count of posts carrying this blob in the attributions list; typed int placeholder so Czech one/few/many work.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 post}other{{count} posts}}'**
+  String storagePostedCount(int count);
+
+  /// Icon tooltip opening the person profile from a storage people row
+  ///
+  /// In en, this message translates to:
+  /// **'Open profile'**
+  String get storageOpenProfile;
+
+  /// Title of the dialog showing the npub as a scannable QR code
+  ///
+  /// In en, this message translates to:
+  /// **'Public key QR'**
+  String get profileNpubQrTitle;
+
+  /// Generic copy action label
+  ///
+  /// In en, this message translates to:
+  /// **'Copy'**
+  String get commonCopy;
 }
 
 class _AppLocalizationsDelegate

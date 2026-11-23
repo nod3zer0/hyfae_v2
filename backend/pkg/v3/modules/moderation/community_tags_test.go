@@ -1,7 +1,9 @@
 package moderation_test
 
 import (
+	"fmt"
 	"testing"
+	"time"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine/enginetest"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/moderation"
@@ -14,10 +16,25 @@ func TestModeration_CommunityTagsTrustProvenanceAndBatch(t *testing.T) {
 	alice, counted := newCountedMediaUser(t, net)
 	bob := newUser(t, net, true, false)
 	carol := newUser(t, net, true, false)
+	dave := newUser(t, net, true, false)
 	stranger := newUser(t, net, true, false)
-	iris := newUser(t, net, true, false) // bob's disagreeing pair partner (the gate)
 	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: bob.pubkey(), Score: 0.9}, nil)
-	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: iris.pubkey(), Score: 0.9}, nil)
+	// Dave is the second camp: trusted less than bob (so the strongest-
+	// contributor attribution stays bob's), and carrying a co-tagging
+	// history with bob whose pair stats say they habitually propose
+	// different tags — the cross-camp gate's (ticket 03) dissenting
+	// pair, without which one camp's tag word would top out at prompt
+	// and no community tag would render at all.
+	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: dave.pubkey(), Score: 0.8}, nil)
+	for i := range 6 {
+		var history post.CreateResponse
+		carol.handle(t, "post", "create", post.CreateRequest{
+			Content: fmt.Sprintf("history diagram %d %s", i, time.Now().Format("150405.000000000")),
+			Tags:    []string{"history"},
+		}, &history)
+		bob.handle(t, "moderation", "tagPost", moderation.TagPostRequest{PostID: history.Note.ID, Tag: "rust"}, nil)
+		dave.handle(t, "moderation", "tagPost", moderation.TagPostRequest{PostID: history.Note.ID, Tag: "go"}, nil)
+	}
 
 	var tagged, ordinary post.CreateResponse
 	carol.handle(t, "post", "create", post.CreateRequest{
@@ -26,17 +43,16 @@ func TestModeration_CommunityTagsTrustProvenanceAndBatch(t *testing.T) {
 	carol.handle(t, "post", "create", post.CreateRequest{
 		Content: "second diagram", Tags: []string{"programming"},
 	}, &ordinary)
-	seedDisagreeingPair(t, net, bob, iris)
-	iris.handle(t, "moderation", "tagPost", moderation.TagPostRequest{
-		PostID: tagged.Note.ID, Tag: "rust",
-	}, nil)
 	bob.handle(t, "moderation", "tagPost", moderation.TagPostRequest{
 		PostID: tagged.Note.ID, Tag: " Rust ",
 	}, nil)
-	iris.handle(t, "moderation", "tagPost", moderation.TagPostRequest{
-		PostID: ordinary.Note.ID, Tag: "go",
+	dave.handle(t, "moderation", "tagPost", moderation.TagPostRequest{
+		PostID: tagged.Note.ID, Tag: "Rust",
 	}, nil)
 	bob.handle(t, "moderation", "tagPost", moderation.TagPostRequest{
+		PostID: ordinary.Note.ID, Tag: "Go",
+	}, nil)
+	dave.handle(t, "moderation", "tagPost", moderation.TagPostRequest{
 		PostID: ordinary.Note.ID, Tag: "Go",
 	}, nil)
 	stranger.handle(t, "moderation", "tagPost", moderation.TagPostRequest{
@@ -72,18 +88,12 @@ func TestModeration_CommunityTagsTrustProvenanceAndBatch(t *testing.T) {
 			}
 		}
 	}
-	// Both taggers are trusted and the pair cleared the cross-camp
-	// gate; the map keeps one contributor per tag (the read order
-	// between the two same-second tags is the store's), so the
-	// provenance assertion is "a trusted tagger, never the stranger".
 	got := byID[tagged.Note.ID].CommunityTags
-	if len(got) != 1 || got[0].Tag != "rust" ||
-		(got[0].AddedBy != bob.pubkey() && got[0].AddedBy != iris.pubkey()) {
-		t.Fatalf("trusted community tags = %+v, want rust attributed to a trusted tagger", got)
+	if len(got) != 1 || got[0].Tag != "rust" || got[0].AddedBy != bob.pubkey() {
+		t.Fatalf("trusted community tags = %+v, want only rust attributed to bob", got)
 	}
 	other := byID[ordinary.Note.ID].CommunityTags
-	if len(other) != 1 || other[0].Tag != "go" ||
-		(other[0].AddedBy != bob.pubkey() && other[0].AddedBy != iris.pubkey()) {
+	if len(other) != 1 || other[0].Tag != "go" || other[0].AddedBy != bob.pubkey() {
 		t.Fatalf("second post's batched tags = %+v, want go attributed to bob", other)
 	}
 

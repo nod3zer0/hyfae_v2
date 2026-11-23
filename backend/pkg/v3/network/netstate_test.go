@@ -250,8 +250,11 @@ func TestSnapshot_RecordsWhatTheFulfillerDecided(t *testing.T) {
 	require.False(t, f.OnDiscovery(WantList{Handle: "h1", Query: "alice"}.ToNote(contact(stranger))))
 	snap := state.Snapshot(context.Background())
 	assert.Equal(t, RequestCounts{Discovery: 1}, snap.Providing.WantsReceived,
-		"a request we refused was still a request we saw")
-	assert.Equal(t, map[string]int{"trust-gate": 1}, snap.Providing.Declined)
+		"a request we saw was still a request we saw")
+	// The trust gate no longer declines the want plane; the stranger's
+	// name-search want reaches the index seam and is declined there for
+	// the honest reason: no name index installed.
+	assert.Equal(t, map[string]int{"no-name-index": 1}, snap.Providing.Declined)
 
 	// A trusted peer, but this node has no name index installed: a different
 	// reason. The two must not collapse into one bucket, or the panel cannot
@@ -259,14 +262,15 @@ func TestSnapshot_RecordsWhatTheFulfillerDecided(t *testing.T) {
 	require.False(t, f.OnDiscovery(WantList{Handle: "h2", Query: "bob"}.ToNote(contact(friend))))
 	snap = state.Snapshot(context.Background())
 	assert.Equal(t, RequestCounts{Discovery: 2}, snap.Providing.WantsReceived)
-	assert.Equal(t, map[string]int{"trust-gate": 1, "no-name-index": 1}, snap.Providing.Declined)
+	assert.Equal(t, map[string]int{"no-name-index": 2}, snap.Providing.Declined)
 	assert.Zero(t, snap.Counters.Emitted.Discovery, "nothing left this node in either case")
 
 	// Unwired is the same code path with no recorder installed: the same
 	// answers, no counting, no panic — the reason the field defaults to
 	// (*NetState)(nil) instead of a nil interface.
 	quiet := NewFulfiller(nil, nil, contact("aa"), oracle{stranger: 0.1}, 0.5)
-	assert.False(t, quiet.OnDiscovery(WantList{Handle: "h3", Query: "alice"}.ToNote(contact(stranger))))
+	assert.False(t, quiet.OnDiscovery(WantList{Handle: "h3", Query: "alice"}.ToNote(contact(stranger))),
+		"still false: no name index installed is the decline now")
 }
 
 // indexReaderFunc adapts a closure to IndexReader for these tests.

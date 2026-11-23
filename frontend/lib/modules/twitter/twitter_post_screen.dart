@@ -968,7 +968,15 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
                   Align(
                     alignment: Alignment.centerLeft,
                     child: Text(
-                      l10n.threadRateThisPost,
+                      // The compass rates the reply being composed, not
+                      // the thread root: when the reader is replying to
+                      // a COMMENT, 'Rate this post' read as targeting
+                      // the main post and they rated the wrong thing
+                      // (the live report). The label names the target
+                      // the moment it differs from the root.
+                      _replyTargetLabel != null
+                          ? l10n.threadRateYourReply
+                          : l10n.threadRateThisPost,
                       style: HyfaeText.caption,
                     ),
                   ),

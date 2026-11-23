@@ -25,7 +25,7 @@ func TestSignalConversionRoundTrip(t *testing.T) {
 		Op: "offer", From: "peerA", To: []string{"peerB", "peerC"},
 		Handle: "h42", SHA256: strings.Repeat("ab", 32), CID: "bafyX", Size: 999,
 		SDP: "v=0 fake", Reason: "done",
-		Ice:    &rtc.IceCandidate{Candidate: "candidate:1 1 udp 2130706431 127.0.0.1 50000 typ host", SDPMid: &mid, SDPMLineIndex: &idx},
+		Ices:   []rtc.IceCandidate{{Candidate: "candidate:1 1 udp 2130706431 127.0.0.1 50000 typ host", SDPMid: &mid, SDPMLineIndex: &idx}},
 		SeenOn: []string{"relay1", "relay2"},
 	}
 	ms := signalTo(in)
@@ -44,14 +44,14 @@ func TestSignalConversionRoundTrip(t *testing.T) {
 	if len(ms.Recipients) != 2 || ms.Recipients[0] != "peerB" {
 		t.Fatalf("recipients: %v", ms.Recipients)
 	}
-	if ms.Candidate == nil || ms.Candidate.Candidate != in.Ice.Candidate || ms.Candidate.SDPMid == nil || *ms.Candidate.SDPMid != mid || ms.Candidate.SDPMLineIndex == nil || *ms.Candidate.SDPMLineIndex != idx {
-		t.Fatalf("candidate lost: %+v", ms.Candidate)
+	if len(ms.Candidates) != 1 || ms.Candidates[0].Candidate != in.Ices[0].Candidate || ms.Candidates[0].SDPMid == nil || *ms.Candidates[0].SDPMid != mid || ms.Candidates[0].SDPMLineIndex == nil || *ms.Candidates[0].SDPMLineIndex != idx {
+		t.Fatalf("candidate lost: %+v", ms.Candidates)
 	}
 	out := signalFrom(ms, in.SeenOn)
 	if out.From != "" {
 		t.Fatalf("outbound carried a payload From %q — the wire stamps it from the author", out.From)
 	}
-	if out.Handle != in.Handle || out.SDP != in.SDP || out.Ice == nil || out.Ice.Candidate != in.Ice.Candidate {
+	if out.Handle != in.Handle || out.SDP != in.SDP || len(out.Ices) != 1 || out.Ices[0].Candidate != in.Ices[0].Candidate {
 		t.Fatalf("inbound conversion lost fields: %+v", out)
 	}
 	if len(out.SeenOn) != 2 || out.SeenOn[0] != "relay1" {
@@ -60,10 +60,10 @@ func TestSignalConversionRoundTrip(t *testing.T) {
 	// A candidate-less signal converts to a nil pointer both ways, not
 	// a zero-valued one the engine would try to parse.
 	bare := signalTo(rtc.Signal{Op: "end", To: []string{"x"}, Handle: "h", SHA256: strings.Repeat("cd", 32)})
-	if bare.Candidate != nil {
+	if len(bare.Candidates) != 0 {
 		t.Fatal("candidate-less signal gained a candidate")
 	}
-	if signalFrom(network.MediaSignal{Op: "end", Handle: "h", SHA256: strings.Repeat("cd", 32)}, nil).Ice != nil {
+	if n := signalFrom(network.MediaSignal{Op: "end", Handle: "h", SHA256: strings.Repeat("cd", 32)}, nil).Ices; len(n) != 0 {
 		t.Fatal("inbound zero candidate became a pointer")
 	}
 }

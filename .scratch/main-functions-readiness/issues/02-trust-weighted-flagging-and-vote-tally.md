@@ -211,3 +211,28 @@ Tests: `TestModeration_HonoredFlagHidesFromFeed`,
 `_DomainStandingRepricesTheSameFlagger`, `_VoteBroadcastsFlagTrust`,
 `_FlagTrustAccruesWithoutRatingEngine` (+ in-package
 `moderation_internal_test.go` for the pure helpers).
+
+## Comments
+
+- **2026-11-21, live review finding — the apply path is broken on main.**
+  The full backend suite (`go test -tags sqlite_fts5 ./...`) fails ~10
+  moderation tests, all with the same signature: a trusted tally that
+  should apply never does — `TestAppliesTallyRule`,
+  `TestModeration_VoteEqualsFlagInRowMass` ("two trusted flags never
+  applied"), `TestModeration_ExcludedVotersVerdictWeighsNothing`,
+  `TestModeration_ThinAxisEvidenceStopsDraggingTheWeight`,
+  `TestModeration_BoDAlonePromptsButNeverApplies` ("the scored
+  believer's row never applied"),
+  `TestModeration_CoFlagRingDiscountsButLoneFlaggerDoesNot`,
+  `TestModeration_PostLabelsBatchMatchesSingle`,
+  `TestModeration_CommunityTagsTrustProvenanceAndBatch`,
+  `TestModeration_EffectPreferencesRetuneVerdicts`,
+  `TestModeration_AppliedHideLogAndShowAnyway` ("the applied spam
+  verdict did not hide the post"), and the media-label family.
+  The Prompt tier still computes (Tally values render in the failure
+  dumps); the step that promotes a prompt to an applied verdict does
+  not fire. Downstream product effect: wayfinder ticket 02's hide,
+  ticket 12's applied-hide log, and every acting effect are inert on
+  main. Not a verdicts regression — the block-and-report ticket 03
+  work touches neither the tally nor the apply path; this predates it.
+  Needs its own ticket with a bisect against the last green run.

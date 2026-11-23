@@ -937,6 +937,32 @@ _None._
 | `attached` | `bool` |
 | `published` | `bool` |
 
+### post.authorTagVerdicts
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `verdicts` | `[]repository.AuthorTagVerdictRow` |
+
+### post.blockAuthor
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `pubkey` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `purged` | `int` |
+
 ### post.blockTag
 
 **Request**
@@ -950,6 +976,45 @@ _None._
 | Field | Type |
 |---|---|
 | `purged` | `int` |
+
+### post.blockTagFrom
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `pubkey` | `string` |
+| `tag` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `purged` | `int` |
+
+### post.blockedAuthorVerdicts
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `verdicts` | `[]repository.AuthorBlockVerdict` |
+
+### post.blockedAuthors
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `pubkeys` | `[]string` |
 
 ### post.create
 
@@ -1145,6 +1210,45 @@ _None._
 |---|---|
 | `posts` | `[]post.PostWithEngagement` |
 
+### post.muteTag
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `tag` | `string` |
+
+**Response**
+
+_None._
+
+### post.muteTagFrom
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `pubkey` | `string` |
+| `tag` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `purged` | `int` |
+
+### post.mutedTags
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `tags` | `[]string` |
+
 ### post.personContent
 
 **Request**
@@ -1320,7 +1424,9 @@ _None._
 | Field | Type |
 |---|---|
 | `found` | `bool` |
+| `kind` | `string` |
 | `tag` | `string` |
+| `author` | `string` |
 | `stillBlocked` | `bool` |
 
 ### post.trendingTags
@@ -1338,6 +1444,18 @@ _None._
 |---|---|
 | `tags` | `[]repository.TagCount` |
 
+### post.unblockAuthor
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `pubkey` | `string` |
+
+**Response**
+
+_None._
+
 ### post.unblockTag
 
 **Request**
@@ -1349,6 +1467,48 @@ _None._
 **Response**
 
 _None._
+
+### post.unblockTagFrom
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `pubkey` | `string` |
+| `tag` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `purged` | `int` |
+
+### post.unmuteTag
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `tag` | `string` |
+
+**Response**
+
+_None._
+
+### post.unmuteTagFrom
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `pubkey` | `string` |
+| `tag` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `purged` | `int` |
 
 ### post.unpinNote
 

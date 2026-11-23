@@ -9,6 +9,45 @@ import (
 	"context"
 )
 
+const countAnnotationTagPosts = `-- name: CountAnnotationTagPosts :many
+SELECT substr(value, 5) AS tag, COUNT(DISTINCT post_id) AS post_count
+FROM post_labels
+WHERE namespace = 'annotation' AND value LIKE 'tag/%'
+GROUP BY value
+`
+
+type CountAnnotationTagPostsRow struct {
+	Tag       string
+	PostCount int64
+}
+
+// The tag census's label-side half (feature-gap ticket 04): one row per
+// annotation:tag/<name> value with the count of DISTINCT held posts
+// carrying it, so an applied tag is findable in the browser the way a
+// literal tag is.
+func (q *Queries) CountAnnotationTagPosts(ctx context.Context) ([]CountAnnotationTagPostsRow, error) {
+	rows, err := q.db.QueryContext(ctx, countAnnotationTagPosts)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CountAnnotationTagPostsRow{}
+	for rows.Next() {
+		var i CountAnnotationTagPostsRow
+		if err := rows.Scan(&i.Tag, &i.PostCount); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAllPostLabels = `-- name: ListAllPostLabels :many
 
 SELECT post_id, labeler_pubkey, namespace, value, reason, created_at, event_id
@@ -113,6 +152,53 @@ ORDER BY created_at DESC
 // view's post half. Backed by idx_post_labels_labeler.
 func (q *Queries) ListPostLabelsByLabeler(ctx context.Context, labelerPubkey string) ([]PostLabel, error) {
 	rows, err := q.db.QueryContext(ctx, listPostLabelsByLabeler, labelerPubkey)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PostLabel{}
+	for rows.Next() {
+		var i PostLabel
+		if err := rows.Scan(
+			&i.PostID,
+			&i.LabelerPubkey,
+			&i.Namespace,
+			&i.Value,
+			&i.Reason,
+			&i.CreatedAt,
+			&i.EventID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPostLabelsByNamespaceValue = `-- name: ListPostLabelsByNamespaceValue :many
+SELECT post_id, labeler_pubkey, namespace, value, reason, created_at, event_id
+FROM post_labels
+WHERE namespace = ? AND value = ?
+ORDER BY created_at DESC
+`
+
+type ListPostLabelsByNamespaceValueParams struct {
+	Namespace string
+	Value     string
+}
+
+// The community-tag feed's by-value read (feature-gap ticket 04): every
+// standing annotation:tag/<name> label naming one of the requested
+// values. Per-value queries, the no-IN-list idiom; backed by
+// idx_post_labels_value.
+func (q *Queries) ListPostLabelsByNamespaceValue(ctx context.Context, arg ListPostLabelsByNamespaceValueParams) ([]PostLabel, error) {
+	rows, err := q.db.QueryContext(ctx, listPostLabelsByNamespaceValue, arg.Namespace, arg.Value)
 	if err != nil {
 		return nil, err
 	}

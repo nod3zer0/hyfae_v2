@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
@@ -27,11 +28,13 @@ import 'identity_state_section.dart';
 import 'network_map_screen.dart';
 import 'network_provider.dart';
 import 'mutes_provider.dart';
+import '../../shared/providers/participation_provider.dart';
 import '../../shared/providers/person_labels_provider.dart';
 import '../twitter/widgets/moderation_sheet.dart';
 import '../twitter/twitter_feed_provider.dart';
 import '../twitter/twitter_friends_feed_provider.dart';
 import '../twitter/edition_display.dart';
+import '../../shared/models/post.dart';
 import '../twitter/widgets/twitter_post_card.dart';
 import '../twitter/twitter_post_screen.dart';
 import '../../shared/widgets/network_ask_consent.dart';
@@ -497,23 +500,16 @@ class _PostsTab extends ConsumerWidget {
                     (identityState.value?['nostrNpub'] as String?) ?? '';
               }
               if (pubkeyNpub.isEmpty) return const SizedBox.shrink();
-              final short =
-                  '${pubkeyNpub.substring(0, 10)}...${pubkeyNpub.substring(pubkeyNpub.length - 6)}';
               return Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 16,
                   vertical: 4,
                 ),
                 child: InkWell(
-                  onTap: () {
-                    Clipboard.setData(ClipboardData(text: pubkeyNpub));
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(l10n.profileKeyCopied),
-                        duration: const Duration(seconds: 2),
-                      ),
-                    );
-                  },
+                  onTap: () => showDialog<void>(
+                    context: context,
+                    builder: (_) => _NpubQrDialog(npub: pubkeyNpub),
+                  ),
                   borderRadius: BorderRadius.circular(8),
                   child: Container(
                     padding: const EdgeInsets.symmetric(
@@ -541,12 +537,24 @@ class _PostsTab extends ConsumerWidget {
                         // cannot check before sending is how a wrong identity
                         // gets shared. Routing metadata is decoration; a
                         // credential you are handing to a stranger is not.
-                        Text(
-                          short,
-                          style: const TextStyle(
-                            color: HyfaeColors.textDim,
-                            fontSize: 11,
-                            fontFamily: 'monospace',
+                        // FULL, not truncated: a truncated key cannot be
+                        // verified by the person reading it, and the copy
+                        // affordance next to it copies the whole thing —
+                        // a visible half-key with a full-key clipboard is
+                        // exactly the trap the verified handoff avoids.
+                        // Flexible with a two-line wrap: a 63-character
+                        // bech32 string inside a min-size row overflows at
+                        // any phone width.
+                        Expanded(
+                          child: Text(
+                            pubkeyNpub,
+                            maxLines: 2,
+                            softWrap: true,
+                            style: const TextStyle(
+                              color: HyfaeColors.textDim,
+                              fontSize: 11,
+                              fontFamily: 'monospace',
+                            ),
                           ),
                         ),
                         const SizedBox(width: 6),
@@ -554,6 +562,16 @@ class _PostsTab extends ConsumerWidget {
                         // so it is a meaningful graphic (3:1), not ornament.
                         const Icon(
                           Icons.copy,
+                          size: 12,
+                          color: HyfaeColors.textDim,
+                        ),
+                        const SizedBox(width: 6),
+                        // The QR: two devices side by side is the verified
+                        // handoff the copy path cannot be — the receiver
+                        // scans instead of pasting, so nothing in between
+                        // can swap the key.
+                        const Icon(
+                          Icons.qr_code_2,
                           size: 12,
                           color: HyfaeColors.textDim,
                         ),
@@ -586,6 +604,13 @@ class _PostsTab extends ConsumerWidget {
           // the viewer's own follow action: the verdicts of people you
           // trust, after the relationship you control directly.
           if (viewingOther) _PersonFlagsSection(authorPubkey: authorPubkey!),
+          // The peer's media participation (fix-continuation Display):
+          // the seed/leech classification and exchange ratio this
+          // device has observed for them, right beside the trust
+          // surfaces. Renders nothing when no exchange was observed —
+          // a fabricated 0 would claim a reading the ledger never
+          // earned.
+          if (viewingOther) _PeerParticipationLine(authorPubkey: authorPubkey!),
 
           // The network map (only for local user): the restore of the
           // graph that used to sit here, removed in ui-rework ticket 25
@@ -1599,11 +1624,138 @@ class _ReputationTabState extends ConsumerState<_ReputationTab> {
 /// feeds use. Backed by authorPostsProvider (post.feed {authors}); when
 /// the shelf-mentions track lands its post.shelf op, migrating is a
 /// one-line swap inside that provider, not here.
-class _AuthorPostsSection extends ConsumerWidget {
+class _AuthorPostsSection extends ConsumerStatefulWidget {
   const _AuthorPostsSection({required this.authorPubkey});
 
   /// The viewed profile's pubkey; null renders self's posts.
   final String? authorPubkey;
+
+  @override
+  ConsumerState<_AuthorPostsSection> createState() =>
+      _AuthorPostsSectionState();
+}
+
+/// The Posts tab's own filter row (user batch: "Posts should have the
+/// tag filter like Reputation tab + quick search + filters"): tag
+/// chips derived from the loaded posts (tap = server-side re-query
+/// through selectedProfileTagProvider, exactly the expertise cloud's
+/// contract) and a quick-search field that narrows the LOADED list by
+/// content substring — client-side, because the server-side fetch
+/// shape has no search axis and re-querying per keystroke would fetch
+/// the author's whole feed per letter.
+class _AuthorPostsSectionState extends ConsumerState<_AuthorPostsSection> {
+  final TextEditingController _searchController = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final String? selectedTag = ref.watch(
+      selectedProfileTagProvider(widget.authorPubkey),
+    );
+    final TwitterFeedState posts = ref.watch(
+      authorPostsProvider(
+        (author: widget.authorPubkey, tag: selectedTag),
+      ),
+    );
+
+    // The chip set: tags the loaded posts actually carry, most
+    // frequent first, capped — a filter row, not a census.
+    final Map<String, int> tagCounts = <String, int>{};
+    for (final Post post in posts.posts) {
+      for (final String tag in post.tags) {
+        tagCounts[tag] = (tagCounts[tag] ?? 0) + 1;
+      }
+    }
+    final List<String> chips = tagCounts.keys.toList()
+      ..sort((String a, String b) => (tagCounts[b] ?? 0).compareTo(
+            tagCounts[a] ?? 0,
+          ));
+    final List<String> visibleChips = chips.take(12).toList(growable: false);
+
+    final String needle = _query.trim().toLowerCase();
+    final List<Post> searched = needle.isEmpty
+        ? posts.posts
+        : posts.posts
+            .where((Post post) => post.content.toLowerCase().contains(needle))
+            .toList(growable: false);
+
+    return Column(
+      children: <Widget>[
+        if (visibleChips.isNotEmpty)
+          SizedBox(
+            height: 40,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              children: <Widget>[
+                for (final String tag in visibleChips)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: FilterChip(
+                      label: Text(tag),
+                      selected: selectedTag == tag,
+                      onSelected: (bool selectedTagNew) {
+                        ref
+                            .read(
+                              selectedProfileTagProvider(
+                                widget.authorPubkey,
+                              ).notifier,
+                            )
+                            .select(selectedTagNew ? tag : null);
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        TextField(
+          controller: _searchController,
+          onChanged: (String value) => setState(() => _query = value),
+          decoration: InputDecoration(
+            hintText: l10n.profilePostsSearchHint,
+            prefixIcon: const Icon(Icons.search, size: 18),
+            isDense: true,
+            suffixIcon: _query.isEmpty
+                ? null
+                : IconButton(
+                    icon: const Icon(Icons.close, size: 16),
+                    onPressed: () {
+                      _searchController.clear();
+                      setState(() => _query = '');
+                    },
+                  ),
+          ),
+        ),
+        _AuthorPostsList(
+          authorPubkey: widget.authorPubkey,
+          selectedTag: selectedTag,
+          posts: posts,
+          searched: searched,
+        ),
+      ],
+    );
+  }
+}
+
+class _AuthorPostsList extends ConsumerWidget {
+  const _AuthorPostsList({
+    required this.authorPubkey,
+    required this.selectedTag,
+    required this.posts,
+    required this.searched,
+  });
+
+  final String? authorPubkey;
+  final String? selectedTag;
+  final TwitterFeedState posts;
+  final List<Post> searched;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -2499,6 +2651,152 @@ class _NetworkMapTile extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// The viewed peer's media participation, one line (fix-continuation's
+/// Display section: participation shows on the profile, not only
+/// diagnostics). The line is the same wire shape the diagnostics
+/// section renders — classification word, exchange ratio, byte
+/// volumes — so the two surfaces cannot disagree about the same peer.
+/// Absent when the ledger holds no exchange with this pubkey: an
+/// empty row would be a fabricated reading, and the section header
+/// would promise a fact the ledger cannot answer.
+class _PeerParticipationLine extends ConsumerWidget {
+  const _PeerParticipationLine({required this.authorPubkey});
+
+  final String authorPubkey;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ParticipationPeer? peer = ref.watch(
+      peerParticipationProvider(authorPubkey),
+    );
+    if (peer == null) {
+      return const SizedBox.shrink();
+    }
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final String classification = switch (peer.classification) {
+      'seed' => l10n.diagnosticsNetworkClassificationSeed,
+      'leech' => l10n.diagnosticsNetworkClassificationLeech,
+      'balanced' => l10n.diagnosticsNetworkClassificationBalanced,
+      _ => '',
+    };
+    final ParticipationWindow week = peer.week;
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: 16.0,
+        vertical: 8.0,
+      ),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: HyfaeColors.card,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: HyfaeColors.border, width: 0.5),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              l10n.diagnosticsNetworkParticipation,
+              style: const TextStyle(
+                color: HyfaeColors.textDim,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 0.5,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              l10n.diagnosticsNetworkParticipationPeer(
+                npub.shortPubkey(peer.pubkey),
+                week.out.items,
+                _byteWord(week.out.bytes),
+                week.inbound.items,
+                _byteWord(week.inbound.bytes),
+                week.servedRatio < 0
+                    ? '-'
+                    : '${(week.exchangeRatio * 100).round()}%',
+                classification.isEmpty ? '' : ' ($classification)',
+              ),
+              style: const TextStyle(
+                color: HyfaeColors.text,
+                fontSize: 12,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _byteWord(int bytes) {
+    if (bytes <= 0) {
+      return '0 B';
+    }
+    if (bytes < 1024) {
+      return '$bytes B';
+    }
+    if (bytes < 1024 * 1024) {
+      return '${(bytes / 1024).round()} KiB';
+    }
+    return '${(bytes / (1024 * 1024)).round()} MiB';
+  }
+}
+
+
+/// The pubkey's QR: the share surface for two devices in one room. The
+/// full npub rides in the dialog (selectable, copyable) so the scan and
+/// the read stay the same fact.
+class _NpubQrDialog extends StatelessWidget {
+  const _NpubQrDialog({required this.npub});
+
+  final String npub;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    return AlertDialog(
+      title: Text(l10n.profileNpubQrTitle),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Container(
+            padding: const EdgeInsets.all(HyfaeTokens.space3),
+            color: Colors.white,
+            child: QrImageView(data: npub, size: 240),
+          ),
+          const SizedBox(height: HyfaeTokens.space2),
+          SelectableText(
+            npub,
+            style: const TextStyle(
+              color: HyfaeColors.textDim,
+              fontSize: 11,
+              fontFamily: 'monospace',
+            ),
+          ),
+        ],
+      ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () {
+            Clipboard.setData(ClipboardData(text: npub));
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(l10n.profileKeyCopied),
+                duration: const Duration(seconds: 2),
+              ),
+            );
+          },
+          child: Text(l10n.commonCopy),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l10n.commonCancel),
+        ),
+      ],
     );
   }
 }

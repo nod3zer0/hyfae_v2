@@ -65,6 +65,18 @@ func (l *Leg) SetServeRecorder(record func(requester, sha256 string, bytes int64
 	l.mgr.SetServeRecorder(record)
 }
 
+// SetChunkRecorders installs the chunk dialect's split recording (the
+// participation ledger's invariant: bytes are what actually moved):
+// once-per-session contribution, per-chunk participation with the
+// actual moved size.
+func (l *Leg) SetChunkRecorders(
+	contribution func(requester, sha256 string),
+	participation func(requester string, bytes int64),
+) {
+	l.mgr.SetContributionRecorder(contribution)
+	l.mgr.SetChunkParticipationRecorder(participation)
+}
+
 // ActiveBlobServes is the manager's total in-flight blob load — live
 // sessions plus accepted claims — the fair queue's plane cap input
 // (relays-as-trackers ticket 06).

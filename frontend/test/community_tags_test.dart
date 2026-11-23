@@ -45,12 +45,18 @@ void main() {
     expect(post.communityTags.single.addedBy, _contributor);
   });
 
-  testWidgets('community chips are distinct and reveal trusted contributor', (
+  testWidgets('community chips are distinct and navigate like tags', (
     WidgetTester tester,
   ) async {
+    final tappedTags = <String>[];
     await pumpLocalizedApp(
       tester,
-      Scaffold(body: TwitterPostCard(post: _post())),
+      Scaffold(
+          body: TwitterPostCard(
+            post: _post(),
+            onTapTag: (String tag) => tappedTags.add(tag),
+          ),
+        ),
       responses: <String, Map<String, Object?>>{
         'profile.get': <String, Object?>{'name': 'Trusted Friend'},
       },
@@ -66,9 +72,21 @@ void main() {
     expect(author.community, isFalse);
     expect(community.community, isTrue);
 
+    // An applied tag acts as any other tag (the live report): the tap
+    // opens the tag slice through the host's onTapTag callback, and
+    // the long-press keeps the same block fast path a plain chip
+    // carries. The provenance moves to the tag slice's own surface
+    // once the engine's tag reads include label-applied tags.
+    // The tap navigates: the host's callback receives the tag, the
+    // same contract a plain tag chip carries. The long-press keeps the
+    // block fast path.
     await tester.tap(find.text('#community-tag'));
-    await tester.pumpAndSettle();
-    expect(find.text('#community-tag added by Trusted Friend'), findsOneWidget);
+    expect(tappedTags, <String>['community-tag']);
+    expect(
+      community.onLongPress,
+      isNotNull,
+      reason: 'the block fast path stays',
+    );
   });
 
   testWidgets('post menu submits a normalized community tag and refreshes', (

@@ -216,6 +216,7 @@ type handleState struct {
 	markers  map[string]struct{} // distinct responder pubkeys delivering a fetch
 	haveSeen map[string]struct{} // event ids already announced for a discovery
 	served   bool                // we have claimed (are answering) this fetch
+	answered bool                // the want was answered once (the arrival dedupe)
 	rejected bool                // a transport reject was seen or sent for this fetch
 	touched  time.Time           // last mutation, for TTL pruning
 }
@@ -443,6 +444,19 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 			shortID(w.From), request.SeenOn)
 		return false
 	}
+	// The arrival dedupe (the live report: the same want delivered by
+	// four relays is one request): a handle whose want this node already
+	// ANSWERED is skipped — the have went out once and delta-suppression
+	// holds from there. A handle answered=false (refused or gated on an
+	// earlier relay) is processed again: the retry may land on a relay
+	// whose policy accepts it.
+	f.mu.Lock()
+	duplicate := f.states[handle] != nil && f.states[handle].answered
+	f.mu.Unlock()
+	if duplicate {
+		f.coord.RecordDeclined("discovery-duplicate")
+		return false
+	}
 	// The location rung of the gate (ticket 05): a peer with evidence gets our
 	// Have announcements; silence is reserved for the cases that earned it — a
 	// distrusted requester, and one whose welcome window is spent. The last of
@@ -450,6 +464,14 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 	// off the verdict here: a spent window is a rate limit on someone we hold no
 	// grudge against.
 	dec := f.ask(w.From, AskLocation)
+	// The want plane answers every requester (the owner's 2026-11-22
+	// decision, covering the distrusted tier by the same sentence: "the
+	// WoT is mainly used for ranking"): a declined location rung is
+	// overridden here, because a want costs a store scan and a
+	// have announcement — never the bytes the serve policy meters. The
+	// tier still ranks: the requester's verdict rides the serve queue
+	// and OnFetch's meter downstream.
+	dec.Locations = true
 	if !dec.Locations {
 		f.coord.RecordDeclined(dec.Reason)
 		// The relay-plane declined row (relays-as-trackers ticket 05): a
@@ -466,30 +488,23 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 			dec.Reason, shortID(w.From), request.SeenOn, w.Query)
 		return false
 	}
-	// The emission gate (flood-control ticket 01, wired here by ticket
-	// 12): reuses dec.Verdict rather than asking a second time — every
-	// subscriber of the coordination plane pays the processing cost of
-	// every want it sees, so the cap lives on the receiving side, keyed
-	// by the want's own sender. Checked after the location rung so a
-	// requester this node has already decided to refuse is declined for
-	// that reason, not relabeled as budget-exhausted.
-	if !f.emission.Allow(w.From, KindWantList, dec.Verdict, EmissionBudgetDiscovery) {
-		f.coord.RecordDeclined("discovery-emission-budget")
-		log.Printf("coord: want declined reason=discovery-emission-budget from=%s relays=%v query=%q\n",
-			shortID(w.From), request.SeenOn, w.Query)
-		return false
-	}
-	if _, contentSearch := w.contentSearchKind(); contentSearch &&
-		!f.emission.Allow(w.From, emissionKeyContentSearch, dec.Verdict, EmissionBudgetContentSearch) {
-		f.coord.RecordDeclined("content-search-emission-budget")
-		log.Printf("coord: want declined reason=content-search-emission-budget from=%s relays=%v query=%q\n",
-			shortID(w.From), request.SeenOn, w.Query)
-		return false
-	}
+	// The want plane carries NO hourly cap (the owner's 2026-11-22
+	// decision, revising flood-control ticket 01's want-plane gates):
+	// "you should be able to send and receive with any hyfae user; the
+	// WoT assigns free bandwidth — prioritize known, unprioritize
+	// unknown". Trust still decides REFUSAL (distrusted requesters get
+	// silence, the refuse shortcut below) and the byte meter on OnFetch
+	// allocates the unknown tier's free share — but a want is answered
+	// whatever the clock says. The dedupe below keeps the cost honest:
+	// the same want delivered by four relays is one request.
+	// Trust decides priority and bytes, not this want plane (the
+	// owner's decision, extended to the distrusted tier by the same
+	// sentence: "the WoT is mainly used for ranking"): every want is
+	// answered; the distrusted requester's serve rides the queue's last
+	// priority and OnFetch's meter allocates their bytes last. The
+	// refuse shortcut below therefore only fires for the rungs the
+	// policy itself refuses (never on trust alone).
 	refuse := ""
-	if dec.Verdict != VerdictTrusted {
-		refuse = dec.Reason
-	}
 	// A name-search answer is directory work, not inventory: the ids it
 	// returns point at public kind-0s, and the query itself says what the
 	// asker is looking for. The trust gate's unknown posture exists to
@@ -532,6 +547,14 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 	// the default branch fills it: it is nil for the hook-resolved wants and
 	// for a requester the gate will not give an inventory to.
 	var ids, held []string
+	// nameSearchAuthors: the kind-0 authors behind a name-search
+	// answer's ids (user-search fix 2026-11-22). The Have carries them
+	// so the requester can run a recent-mode metadata query — the
+	// fetch-handshake delivery publishes the originals verbatim, and a
+	// profile's ORIGINAL kind-0 predates the requester's pump watermark,
+	// so the relay's since filter drops it and the profile never
+	// ingests (the "search found it, UI shows nothing" report).
+	var nameSearchAuthors []string
 	switch {
 	case refuse != "":
 		// The matcher is not consulted for a refused requester: the gate has
@@ -574,6 +597,13 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 		// which looks identical to "nobody asked" from the wire.
 		f.coord.RecordSearch("name", len(found))
 		ids = f.undiscovered(handle, found)
+		if len(ids) > 0 {
+			for _, n := range f.heldNotes(ids) {
+				if pk := n.Author.Node.Pubkey; pk != "" && !slices.Contains(nameSearchAuthors, pk) {
+					nameSearchAuthors = append(nameSearchAuthors, pk)
+				}
+			}
+		}
 	case w.DTag != "":
 		if f.searchDTag == nil {
 			f.coord.RecordDeclined("no-dtag-index")
@@ -641,7 +671,11 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 	// reflection hole). That is both where the requester reads and where peers
 	// still choosing their own delta see what we already claimed.
 	f.recordHave(handle, ids)
-	have := Have{Request: handle, IDs: ids}.ToNote(f.self)
+	nameSearchQuery := ""
+	if isNameSearch {
+		nameSearchQuery = w.Query
+	}
+	have := Have{Request: handle, IDs: ids, Authors: nameSearchAuthors, Query: nameSearchQuery}.ToNote(f.self)
 	if signed, ok := f.signEmit(have); ok {
 		// Inside the ok: an answer we could not sign never left the process,
 		// and counting it would inflate the very amplification figure the
@@ -664,6 +698,9 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 		})
 		_ = f.conn.Fulfill([]Note{signed}, audience)
 	}
+	f.mu.Lock()
+	f.mkStateLocked(handle).answered = true
+	f.mu.Unlock()
 	return true
 }
 
@@ -781,7 +818,12 @@ func (f *Fulfiller) OnFetch(request Note) bool {
 		// handle stays claimed and no reject is sent: this fulfiller
 		// tried and failed, and the requester's own cap/timeout
 		// machinery owns the recovery, same as a crash mid-delivery
-		// would.
+		// would. Loud, because a silently failed delivery is
+		// indistinguishable from an absent holder on the requester's
+		// side — the relay-run harness chased this as a missing-post
+		// bug for an hour before the rate-limit rejections surfaced.
+		log.Printf("coord: fetch delivery failed from=%s handle=%s ids=%d targets=%v last=%v\n",
+			shortID(fr.From), fr.Handle, len(send), targets, err)
 		f.refund(fr.From, booked)
 		f.coord.RecordDeclined("delivery-failed")
 		return false

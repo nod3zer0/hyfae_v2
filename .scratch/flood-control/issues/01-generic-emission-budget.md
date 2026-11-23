@@ -148,3 +148,69 @@ still pass unchanged, proving the gate doesn't break legitimate traffic,
 but a dedicated "spam past the budget, confirm the drop" test per module
 would be a good, bounded follow-up if more confidence is wanted before this
 is trusted under real adversarial load.
+
+## Comments
+
+- **2026-11-21, live finding — the discovery budget priced a legitimate
+  catch-up out.** The offline-catch-up report (replies published while
+  the reader was away never arrived, "not even load older replies")
+  traced to `discovery-emission-budget`: a returning reader's own
+  reconnect burned the responder's 10-wants-per-hour unknown-trust
+  allowance before the want carrying the actual comments fired. The
+  client-side half is fixed (the tag feed's build-time widen is
+  throttled to one per five minutes per tag — a slice re-entry used to
+  emit a want every time). The remaining question is policy, and it is
+  the owner's: the designed relief already exists (a VERDICT-TRUSTED
+  sender is never capped — followed peers never hit this), so the
+  failing pairs are exactly the ones with no trust edge. Options: (a)
+  a higher per-sender discovery allowance sized against a measured
+  catch-up burst, (b) a reserved sub-budget for catch-up-shaped wants
+  (the replies ask carries RefEvents — distinguishable at the gate),
+  (c) leave it: the widen throttle alone may leave enough headroom.
+  Decide with numbers from a live two-node run.
+
+- **2026-11-22, live finding — the content-search budget bites normal
+  use.** The user repeatedly sees `want declined:
+  content-search-emission-budget`: three free-text searches in an hour
+  from an unknown-trust key exhaust `EmissionBudgetContentSearch = 3`
+  on every subscriber, and later searches degrade to local-only with a
+  log line but no surfaced UX. Same family as the catch-up finding
+  above (2026-11-21): the unknown-trust tier starves ordinary
+  operations, not just abuse. Trust edges lift it entirely (the user's
+  own fix was voting, which established the edge). Tuning decision
+  parked with the catch-up one: decide against measured numbers from a
+  live two-node run — raise the constant, or surface the decline in
+  the search UI ("answered locally; network results throttled") so the
+  cap is at least visible when it bites.
+
+## 2026-11-22, later the same day: the owner's decision — implemented
+
+"Shouldn't cap it per hour; use it to assign free bandwidth
+(prioritize known, unprioritize unknown)." The want plane no longer
+declines on hourly budgets:
+
+- `Fulfiller.OnDiscovery` drops both want-plane gates
+  (discovery-emission-budget and content-search-emission-budget).
+- Trust still decides REFUSAL (distrusted requesters get silence — a
+  grudge, not a cap) and the BYTE meter on OnFetch allocates the
+  unknown tier's free-bandwidth share; the serve queue keeps the
+  prioritize-known weighting.
+- The want ARRIVAL DEDUPE landed with it (the user's report: the same
+  want loaded from four relays should count once): a handle whose want
+  was already answered is skipped (`discovery-duplicate` declined for
+  observability); a refused handle can retry through an accepting
+  relay. Pinned by `TestFulfiller_WantArrivalDedupeCountsOneRequest`.
+- Tests rewritten to the new contract:
+  `WantPlaneHasNoHourlyCap` (30+ wants from an unknown sender all
+  answered), `ContentSearchHasNoHourlyCap`,
+  `ServeGate_UnknownWantAnsweredBytesStillGated` (the have crosses;
+  only the bytes stay behind the relationship).
+- The emission constants remain only where they still gate: the ingest
+  gates (comment/rating M2/M4) and OnFetch's byte meter.
+
+## 2026-11-22, flake note
+
+`TestRelayRemovalWhileSupersededPumpIsDialing` fails inside suite runs
+and passes isolated — a pre-existing timing race in the superseded-pump
+dialing window, unrelated to the want-plane change. Needs its own look
+when the flake budget allows.

@@ -499,6 +499,9 @@ function stringifyNip07(result) {
                 );
                 break;
               }
+              case "rtc":
+                rtcFromWorker(w, msg);
+                break;
               case "error":
                 console.error("[hyfae worker]", msg.message);
                 break;
@@ -1399,4 +1402,159 @@ function stringifyNip07(result) {
       }
     },
   };
+
+  // ===== RTC host (media-webrtc ticket 10) =====
+  //
+  // The engine Worker has no RTCPeerConnection (spec exposes it to
+  // Window only), so hyfae_worker.js installs a proxy shim and every
+  // real peer connection lives HERE. This side owns the actual objects:
+  // "pc<n>" ids from the shim's constructor, "dc<n>" ids from its
+  // createDataChannel, "rdc<n>" ids for channels arriving through
+  // ondatachannel. Async calls answer with {ok, val} / {ok:false, err};
+  // events mirror-and-forward; the shim's synchronous property reads
+  // are served by its local mirror, which these events keep current.
+  const rtcObjs = new Map(); // id -> {kind:"pc", pc} | {kind:"dc", dc, pcId}
+  let rtcIds = 1;
+
+  function rtcReply(w, seq, ok, val, err) {
+    if (!seq) return; // fire-and-forget (close, dc send)
+    w.postMessage({ t: "rtc", op: "reply", seq: seq, ok: ok, val: val || null, err: err || "" });
+  }
+
+  function rtcDesc(d) {
+    return d ? { sdp: d.sdp, type: d.type } : null;
+  }
+
+  function rtcFromWorker(w, msg) {
+    // The relay-run harness chased a wasm media failure to this seam:
+    // without this line a silent host-side hang looks like a vanished
+    // reply, and the shim's pending promise waits out the fetch cap.
+    console.log("[rtc-host] op=" + msg.op + (msg.name ? " call=" + msg.name : "") + (msg.ev ? " ev=" + msg.ev : "") + " pc=" + msg.pc + " seq=" + msg.seq);
+    try {
+      if (msg.op === "new") {
+        const pc = new RTCPeerConnection(msg.cfg || undefined);
+        rtcObjs.set(msg.id, { kind: "pc", pc: pc });
+        pc.onicecandidate = (e) => {
+          w.postMessage({
+            t: "rtc", pc: msg.id, ev: "icecandidate",
+            cand: e.candidate ? e.candidate.toJSON() : null,
+            gathering: pc.iceGatheringState,
+            // the shim mirrors localDescription so the bridge's
+            // LocalDescription() read (the SDP the batcher embeds
+            // candidates into) is current, not the set-time snapshot
+            local: rtcDesc(pc.localDescription),
+          });
+        };
+        pc.oniceconnectionstatechange = () => {
+          w.postMessage({
+            t: "rtc", pc: msg.id, ev: "state",
+            ice: pc.iceConnectionState, conn: pc.connectionState,
+            evIce: true, evConn: false,
+          });
+        };
+        pc.onconnectionstatechange = () => {
+          w.postMessage({
+            t: "rtc", pc: msg.id, ev: "state",
+            ice: pc.iceConnectionState, conn: pc.connectionState,
+            evIce: false, evConn: true,
+          });
+        };
+        pc.onicegatheringstatechange = () => {
+          w.postMessage({ t: "rtc", pc: msg.id, ev: "gathering", gathering: pc.iceGatheringState });
+        };
+        pc.ondatachannel = (e) => {
+          const id = "rdc" + rtcIds++;
+          rtcObjs.set(id, { kind: "dc", dc: e.channel, pcId: msg.id });
+          wireWorkerDC(w, id, e.channel, msg.id);
+          w.postMessage({
+            t: "rtc", pc: msg.id, ev: "datachannel",
+            dc: { id: id, label: e.channel.label, readyState: e.channel.readyState },
+          });
+        };
+        return;
+      }
+      if (msg.op === "dccreate") {
+        const host = rtcObjs.get(msg.pc);
+        if (!host) return rtcReply(w, 0, false, null, "unknown pc " + msg.pc);
+        const dc = host.pc.createDataChannel(msg.label, msg.init || undefined);
+        rtcObjs.set(msg.id, { kind: "dc", dc: dc, pcId: msg.pc });
+        wireWorkerDC(w, msg.id, dc, msg.pc);
+        return;
+      }
+      if (msg.op === "dcsend") {
+        const host = rtcObjs.get(msg.dc);
+        if (!host) return;
+        host.dc.send(new Uint8Array(msg.data));
+        return;
+      }
+      if (msg.op === "dcclose") {
+        const host = rtcObjs.get(msg.dc);
+        if (host) host.dc.close();
+        return;
+      }
+      if (msg.op === "call") {
+        const host = rtcObjs.get(msg.pc);
+        if (!host) return rtcReply(w, msg.seq, false, null, "unknown pc " + msg.pc);
+        const pc = host.pc;
+        const args = msg.args || [];
+        let p;
+        switch (msg.name) {
+          case "createOffer":
+          case "createAnswer":
+            p = pc[msg.name](args[0] || undefined).then((d) => ({ sdp: d.sdp, type: d.type }));
+            break;
+          case "setLocalDescription":
+            p = pc.setLocalDescription(args[0] || undefined).then(() => ({ local: rtcDesc(pc.localDescription) }));
+            break;
+          case "setRemoteDescription":
+            p = pc.setRemoteDescription(args[0] || undefined).then(() => ({ remote: rtcDesc(pc.remoteDescription) }));
+            break;
+          case "addIceCandidate":
+            p = pc.addIceCandidate(args[0] || undefined).then(() => null);
+            break;
+          case "getConfiguration":
+            p = Promise.resolve(pc.getConfiguration());
+            break;
+          case "close":
+            pc.close();
+            p = Promise.resolve(null);
+            break;
+          default:
+            return rtcReply(w, msg.seq, false, null, "rtc host: no such call " + msg.name);
+        }
+        p.then(
+          (val) => {
+            rtcReply(w, msg.seq, true, val, "");
+          },
+          (err) => rtcReply(w, msg.seq, false, null, String(err && err.message || err)),
+        );
+      }
+    } catch (err) {
+      rtcReply(w, msg.seq || 0, false, null, String(err && err.message || err));
+    }
+  }
+
+  // Push a real data channel's events across: the shim mirrors
+  // readyState before each handler fires, because pion's bridge reads
+  // the property synchronously inside its handlers.
+  function wireWorkerDC(w, id, dc, pcId) {
+    dc.onopen = () => {
+      w.postMessage({ t: "rtc", pc: pcId, dc: id, ev: "open" });
+    };
+    dc.onmessage = (e) => {
+      w.postMessage({ t: "rtc", pc: pcId, dc: id, ev: "message", data: e.data });
+    };
+    dc.onclosing = () => {
+      w.postMessage({ t: "rtc", pc: pcId, dc: id, ev: "closing" });
+    };
+    dc.onclose = () => {
+      w.postMessage({ t: "rtc", pc: pcId, dc: id, ev: "close" });
+    };
+    dc.onerror = (e) => {
+      w.postMessage({
+        t: "rtc", pc: pcId, dc: id, ev: "error",
+        err: (e.error && e.error.message) || "data channel error",
+      });
+    };
+  }
 })();

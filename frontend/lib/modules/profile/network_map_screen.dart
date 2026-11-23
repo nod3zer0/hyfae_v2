@@ -3,12 +3,15 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:graphview/GraphView.dart';
 
 import '../../l10n/generated/app_localizations.dart';
+import '../../shared/providers/participation_provider.dart';
 import '../../shared/theme/app_theme.dart';
 import 'network_expertise_matrix.dart';
 import 'network_graph_provider.dart';
+import '../settings/relay_map_screen.dart';
 import 'network_map_filter.dart';
 import 'network_map_filter_sheet.dart';
 import 'profile_screen.dart';
@@ -52,11 +55,15 @@ class NetworkMapScreen extends ConsumerStatefulWidget {
   ConsumerState<NetworkMapScreen> createState() => _NetworkMapScreenState();
 }
 
+enum _MapLayer { people, matrix, relays }
+
 class _NetworkMapScreenState extends ConsumerState<NetworkMapScreen> {
-  /// Map / Expertise: two views of the SAME filter-sliced graph
-  /// (ticket 09 finding 7) - the switch changes the body, never the
-  /// data, so the filter keeps meaning what the reader set it to mean.
-  bool _showMatrix = false;
+  /// People / Expertise / Relays: three views of the SAME
+  /// filter-sliced node (ticket 09 finding 7, then the merged
+  /// relay-atlas layer) - the switch changes the body, never the
+  /// data, so the filter keeps meaning what the reader set it to
+  /// mean.
+  _MapLayer _layer = _MapLayer.people;
 
   @override
   Widget build(BuildContext context) {
@@ -143,7 +150,15 @@ class _NetworkMapScreenState extends ConsumerState<NetworkMapScreen> {
             ],
           );
         }
-        return _NetworkGraphView(graph: graph);
+        // One snapshot read for the whole map: the per-peer
+        // classification map the node glyphs render from.
+        final Map<String, ParticipationPeer> participations = {
+          for (final ParticipationPeer peer
+              in ref.watch(participationProvider).value?.peers ??
+                  const <ParticipationPeer>[])
+            peer.pubkey: peer,
+        };
+        return _NetworkGraphView(graph: graph, participations: participations);
       },
     );
 
@@ -157,7 +172,11 @@ class _NetworkMapScreenState extends ConsumerState<NetworkMapScreen> {
         graphAsync.hasValue &&
         !(graphAsync.value?.isEmpty ?? true) &&
         !graphAsync.isRefreshing;
-    if (_showMatrix) {
+    if (_layer == _MapLayer.relays) {
+      // The relay atlas (extracted from the settings screen): the
+      // routing half of the merged network map.
+      body = const RelayMapView();
+    } else if (_layer == _MapLayer.matrix) {
       // The matrix is scrollable in every state (its empty/error
       // branches are ListViews by construction), so pull-to-refresh
       // wraps it safely - the graph's InteractiveViewer-drag reason
@@ -203,6 +222,50 @@ class _NetworkMapScreenState extends ConsumerState<NetworkMapScreen> {
       );
     }
 
+    // The first-open hint (the engagement pass): the encodings nothing
+    // on the canvas names, one sentence, dismissed with Got it and
+    // never shown again — the legend sheet stays the deep reference.
+    final bool hintSeen = ref.watch(networkMapHintSeenProvider);
+    final Widget scaffoldBody = !hintSeen && _layer != _MapLayer.matrix
+        ? Column(
+            children: <Widget>[
+              Material(
+                color: HyfaeColors.card,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: HyfaeTokens.space3,
+                    vertical: HyfaeTokens.space2,
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Text(
+                          l10n.networkMapHint,
+                          style: HyfaeText.caption.copyWith(
+                            color: HyfaeTokens.textSecondary,
+                          ),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => ref
+                            .read(networkMapHintSeenProvider.notifier)
+                            .dismiss(),
+                        child: Text(
+                          l10n.networkMapHintDismiss,
+                          style: HyfaeText.caption.copyWith(
+                            color: HyfaeColors.accent,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              Expanded(child: body),
+            ],
+          )
+        : body;
+
     return Scaffold(
       appBar: AppBar(
         title: Text(l10n.networkMapTitle),
@@ -210,22 +273,27 @@ class _NetworkMapScreenState extends ConsumerState<NetworkMapScreen> {
           preferredSize: const Size.fromHeight(52),
           child: Padding(
             padding: const EdgeInsets.only(bottom: HyfaeTokens.space2),
-            child: SegmentedButton<bool>(
-              segments: <ButtonSegment<bool>>[
-                ButtonSegment<bool>(
-                  value: false,
+            child: SegmentedButton<_MapLayer>(
+              segments: <ButtonSegment<_MapLayer>>[
+                ButtonSegment<_MapLayer>(
+                  value: _MapLayer.people,
                   icon: const Icon(Icons.hub_outlined),
                   label: Text(l10n.networkMapViewMap),
                 ),
-                ButtonSegment<bool>(
-                  value: true,
+                ButtonSegment<_MapLayer>(
+                  value: _MapLayer.matrix,
                   icon: const Icon(Icons.grid_on),
                   label: Text(l10n.networkMapViewExpertise),
                 ),
+                ButtonSegment<_MapLayer>(
+                  value: _MapLayer.relays,
+                  icon: const Icon(Icons.lan_outlined),
+                  label: Text(l10n.networkMapViewRelays),
+                ),
               ],
-              selected: <bool>{_showMatrix},
-              onSelectionChanged: (Set<bool> selected) {
-                setState(() => _showMatrix = selected.first);
+              selected: <_MapLayer>{_layer},
+              onSelectionChanged: (Set<_MapLayer> selected) {
+                setState(() => _layer = selected.first);
               },
             ),
           ),
@@ -262,7 +330,7 @@ class _NetworkMapScreenState extends ConsumerState<NetworkMapScreen> {
           ),
         ],
       ),
-      body: body,
+      body: scaffoldBody,
     );
   }
 }
@@ -275,15 +343,25 @@ class _NetworkMapScreenState extends ConsumerState<NetworkMapScreen> {
 /// data, not a cached arrangement of stale data) — and the viewport's
 /// transformation controller.
 class _NetworkGraphView extends StatefulWidget {
-  const _NetworkGraphView({required this.graph});
+  const _NetworkGraphView({required this.graph, required this.participations});
 
   final NetworkGraph graph;
+
+  /// Per-peer participation rows (the no-fabrication contract): the
+  /// glyph renders only when the ledger holds evidence for the peer.
+  final Map<String, ParticipationPeer> participations;
 
   @override
   State<_NetworkGraphView> createState() => _NetworkGraphViewState();
 }
 
 class _NetworkGraphViewState extends State<_NetworkGraphView> {
+  /// The rendered canvas' handle: the fit-on-open transform measures the
+  /// GraphView's actual laid-out size instead of assuming the people
+  /// ring's radius — relays sit beyond the ring, and a radius-based fit
+  /// let the right edge run off-screen (the fresh artifact's own
+  /// complaint).
+  final GlobalKey _graphKey = GlobalKey();
   late final _RadialLayoutAlgorithm _algorithm;
   late final TransformationController _viewController;
 
@@ -436,6 +514,7 @@ class _NetworkGraphViewState extends State<_NetworkGraphView> {
       minScale: 0.2,
       maxScale: 3.0,
       child: GraphView(
+        key: _graphKey,
         graph: view,
         algorithm: _algorithm,
         paint: Paint()
@@ -445,7 +524,10 @@ class _NetworkGraphViewState extends State<_NetworkGraphView> {
         builder: (Node node) {
           final String id = node.key!.value as String;
           if (id == 'self') {
-            return _SelfNode(label: AppLocalizations.of(context).networkMapYou);
+            return KeyedSubtree(
+              key: _selfNodeKey,
+              child: _SelfNode(label: AppLocalizations.of(context).networkMapYou),
+            );
           }
           if (id.startsWith('selfRelay:')) {
             final NetworkGraphSelfRelay relay = graph.selfRelays.firstWhere(
@@ -470,7 +552,11 @@ class _NetworkGraphViewState extends State<_NetworkGraphView> {
               : parents.isEmpty
               ? l10n.networkMapNotFollowed
               : l10n.networkMapFollowedVia(parents.join(', '));
-          return _PersonNode(person: person, relationship: relationship);
+          return _PersonNode(
+              person: person,
+              relationship: relationship,
+              participation: widget.participations[person.pubkey],
+            );
         },
       ),
     );
@@ -486,8 +572,18 @@ class _NetworkGraphViewState extends State<_NetworkGraphView> {
     if (!mounted || _openingCentered) {
       return;
     }
-    final Offset? self = _algorithm.selfPosition;
-    if (self == null) {
+    // Two-pass fit (the live test's contract: self opens near the
+    // viewport CENTER, and the people ring is the interactive area in
+    // view): the first paint is identity, so the self node's global
+    // position IS its canvas position — measured, never assumed from
+    // the algorithm's coordinates (the radius assumption put the right
+    // edge off-screen; box-centering moved self off-center because the
+    // canvas is asymmetric — measured self position, ring scale).
+    // The relay ring stays one pan away either way, the map's honest
+    // answer to showing everything at once.
+    final BuildContext? selfContext = _selfNodeKey.currentContext;
+    final RenderObject? selfBox = selfContext?.findRenderObject();
+    if (selfBox is! RenderBox || !selfBox.hasSize) {
       if (_centeringAttempts++ < 4) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           _centerSelfOnOpen();
@@ -497,40 +593,25 @@ class _NetworkGraphViewState extends State<_NetworkGraphView> {
       }
       return;
     }
+    final Offset selfInCanvas = selfBox.localToGlobal(Offset.zero);
     final Size? viewport = context.size;
     if (viewport == null || viewport.isEmpty) {
       _openingCentered = true;
       return;
     }
+    final double s = ((min(viewport.width, viewport.height) - 2 * 96) /
+            (2 * _RadialLayoutAlgorithm.personRingRadius))
+        .clamp(0.2, 1.0)
+        .toDouble();
     _openingCentered = true;
-    // Fit the people ring at open, not just self: centering alone
-    // lands the nearest neighbours a flat personRingRadius (220dp)
-    // from center — past the right edge on a 390dp phone, which is
-    // how the tap-test's Alice first fell out of the viewport. The
-    // scale must also leave room for a node's own reach, and the
-    // margin belongs SUBTRACTED from the viewport, not added to the
-    // ring: 2·(r+m) divides the margin by (r+m), so 96 shrank to 59dp
-    // on the phone and the angle-0 chip still clipped (its green run
-    // measured to the last pixel column on the re-shot harness
-    // frame); (w − 2m)/2r guarantees the full 96dp at any width. The
-    // relay ring stays one pan away either way, the map's honest
-    // answer to showing everything at once.
-    final double s =
-        ((min(viewport.width, viewport.height) - 2 * 96) /
-                (2 * _RadialLayoutAlgorithm.personRingRadius))
-            .clamp(0.2, 1.0)
-            .toDouble();
-    // Built by entries — the fluent translate/scale helpers this used
-    // to chain are deprecated in favour of *ByVector/*ByDouble forms
-    // that read worse than the matrix itself for "scale s, then
-    // translate self onto the viewport center".
     _viewController.value = Matrix4.identity()
       ..setEntry(0, 0, s)
       ..setEntry(1, 1, s)
-      ..setEntry(0, 3, viewport.width / 2 - self.dx * s)
-      ..setEntry(1, 3, viewport.height / 2 - self.dy * s);
+      ..setEntry(0, 3, viewport.width / 2 - selfInCanvas.dx * s)
+      ..setEntry(1, 3, viewport.height / 2 - selfInCanvas.dy * s);
   }
 
+  final GlobalKey _selfNodeKey = GlobalKey();
   Color _relayEdgeColor(String kind) {
     switch (kind) {
       case 'inbox':
@@ -758,10 +839,20 @@ class _SelfNode extends StatelessWidget {
 /// trust is not a zero trust — no tint for the merely-known), the
 /// follow/follower badges the op reports, tap-through to the profile.
 class _PersonNode extends StatelessWidget {
-  const _PersonNode({required this.person, required this.relationship});
+  const _PersonNode({
+    required this.person,
+    required this.relationship,
+    required this.participation,
+  });
 
   final NetworkGraphPerson person;
   final String relationship;
+
+  /// The participation classification this device has observed for this
+  /// peer — passed down from the screen's one snapshot read rather than
+  /// watched per node: a provider watch inside GraphView's node builder
+  /// rebuilt the canvas every poll tick and starved the node subtree.
+  final ParticipationPeer? participation;
 
   @override
   Widget build(BuildContext context) {
@@ -824,6 +915,15 @@ class _PersonNode extends StatelessWidget {
               textAlign: TextAlign.center,
               style: const TextStyle(color: HyfaeColors.textDim, fontSize: 11),
             ),
+            // The participation badge (fix-continuation's Display
+            // section): the seed/leech classification this device has
+            // observed for this peer, one glyph beside the relationship
+            // line. Absent without ledger evidence — the map never
+            // fabricates a 0.
+            if (participation?.classification.isNotEmpty == true)
+              _ParticipationGlyph(
+                classification: participation!.classification,
+              ),
             if (person.follower) ...<Widget>[
               const SizedBox(height: 3),
               const Row(
@@ -1054,6 +1154,71 @@ class _NetworkMapLegendSheet extends StatelessWidget {
           SizedBox(width: 48, child: Center(child: sample)),
           const SizedBox(width: HyfaeTokens.space2),
           Expanded(child: Text(label, style: HyfaeText.bodySmall)),
+        ],
+      ),
+    );
+  }
+}
+
+/// The network map's first-open hint state (the engagement pass): the
+/// encodings the canvas carries get one sentence the reader can
+/// dismiss, kept in prefs so the map opens clean on every visit after.
+final networkMapHintSeenProvider =
+    NotifierProvider<NetworkMapHintSeenController, bool>(
+      NetworkMapHintSeenController.new,
+    );
+
+class NetworkMapHintSeenController extends Notifier<bool> {
+  static const String _key = 'network_map_hint_seen';
+
+  @override
+  bool build() {
+    SharedPreferences.getInstance().then((SharedPreferences prefs) {
+      if (!ref.mounted) return;
+      state = prefs.getBool(_key) ?? false;
+    });
+    return false;
+  }
+
+  Future<void> dismiss() async {
+    state = true;
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_key, true);
+  }
+}
+
+/// One applied tag's participation glyph on a map node: seed (up arrow,
+/// accent), leech (down arrow, amber), balanced (double arrow, dim) —
+/// the same classifications the diagnostics participation section
+/// names, rendered as the icon plus a Semantics label so the glyph is
+/// never meaning-by-color alone.
+class _ParticipationGlyph extends StatelessWidget {
+  const _ParticipationGlyph({required this.classification});
+
+  final String classification;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final (IconData icon, String label) = switch (classification) {
+      'seed' => (Icons.north_east, l10n.diagnosticsNetworkClassificationSeed),
+      'leech' => (Icons.south_east, l10n.diagnosticsNetworkClassificationLeech),
+      _ => (
+        Icons.sync_alt,
+        l10n.diagnosticsNetworkClassificationBalanced,
+      ),
+    };
+    return Semantics(
+      label: label,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Icon(icon, size: 10, color: HyfaeColors.accent),
+          const SizedBox(width: 3),
+          Text(
+            label,
+            style: HyfaeText.caption.copyWith(color: HyfaeColors.textDim),
+          ),
         ],
       ),
     );

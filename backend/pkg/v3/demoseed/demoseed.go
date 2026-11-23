@@ -110,7 +110,7 @@ func Seed(ctx context.Context, opts Options) (Result, error) {
 	}()
 	net.ReleaseBoot()
 
-	reg := &registry{posts: map[string][]string{}, wikis: map[string][]string{}}
+	reg := &registry{posts: map[string][]string{}}
 	for _, b := range batches {
 		setClockDay(anchor, b.DayOffset)
 		if err := runBatch(ctx, cast, reg, b); err != nil {
@@ -273,15 +273,6 @@ func collectCounters(ctx context.Context, cast map[string]*persona, demo *person
 		return nil, err
 	}
 
-	attachedChecks := 0
-	for _, id := range postIDs {
-		n, err := countAttachedChecks(ctx, demo, id)
-		if err != nil {
-			return nil, err
-		}
-		attachedChecks += n
-	}
-
 	var dmConversations int
 	if out, err := demo.eng.Handle(ctx, "dm", "conversations", []byte("{}")); err != nil {
 		return nil, fmt.Errorf("demoseed: counters: dm.conversations: %w", err)
@@ -295,29 +286,6 @@ func collectCounters(ctx context.Context, cast map[string]*persona, demo *person
 		dmConversations = len(resp.Conversations)
 	}
 
-	var wikiRevisions int
-	bee := cast["bee"]
-	if bee == nil {
-		return nil, fmt.Errorf("demoseed: counters: cast has no bee for wiki revision count")
-	}
-	{
-		payload, err := json.Marshal(map[string]any{"authorPubkey": bee.pubkey(), "dTag": pasteDTag})
-		if err != nil {
-			return nil, fmt.Errorf("demoseed: counters: marshal listRevisions: %w", err)
-		}
-		out, err := demo.eng.Handle(ctx, "wiki", "listRevisions", payload)
-		if err != nil {
-			return nil, fmt.Errorf("demoseed: counters: wiki.listRevisions: %w", err)
-		}
-		var resp struct {
-			Revisions []json.RawMessage `json:"revisions"`
-		}
-		if err := json.Unmarshal(out, &resp); err != nil {
-			return nil, fmt.Errorf("demoseed: counters: read wiki.listRevisions: %w", err)
-		}
-		wikiRevisions = len(resp.Revisions)
-	}
-
 	return map[string]int{
 		"peerShareSenders": len(senders),
 		"notifications":    len(nots),
@@ -326,8 +294,6 @@ func collectCounters(ctx context.Context, cast map[string]*persona, demo *person
 		"repostedBySelf":   repostedBySelf,
 		"labeledPosts":     labeled,
 		"dmConversations":  dmConversations,
-		"wikiRevisions":    wikiRevisions,
-		"attachedChecks":   attachedChecks,
 	}, nil
 }
 
@@ -401,25 +367,6 @@ func countLabeledPosts(ctx context.Context, demo *persona, postIDs []string) (in
 	return n, nil
 }
 
-// countAttachedChecks reads one post's attached articles — the check
-// cards' data path (post.getContext, post.go:1278).
-func countAttachedChecks(ctx context.Context, demo *persona, postID string) (int, error) {
-	payload, err := json.Marshal(map[string]any{"postId": postID})
-	if err != nil {
-		return 0, fmt.Errorf("demoseed: counters: marshal getContext: %w", err)
-	}
-	out, err := demo.eng.Handle(ctx, "post", "getContext", payload)
-	if err != nil {
-		return 0, fmt.Errorf("demoseed: counters: post.getContext: %w", err)
-	}
-	var resp struct {
-		Contexts []json.RawMessage `json:"contexts"`
-	}
-	if err := json.Unmarshal(out, &resp); err != nil {
-		return 0, fmt.Errorf("demoseed: counters: read getContext: %w", err)
-	}
-	return len(resp.Contexts), nil
-}
 
 // workdirEmpty is used by tests to assert Seed leaves no state outside
 // the two directories it was handed.

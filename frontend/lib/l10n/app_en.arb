@@ -1,6 +1,54 @@
 {
   "@@locale": "en",
   "settingsTitle": "Settings",
+  "mediaTransportTitle": "Media transport",
+  "@mediaTransportTitle": {},
+  "mediaTransportBlossomTitle": "Blossom mirror",
+  "@mediaTransportBlossomTitle": {},
+  "mediaTransportBlossomHint": "Attachments upload to this mirror (NIP-98 signed). Empty uses the built-in default server.",
+  "@mediaTransportBlossomHint": {},
+  "mediaTransportTurnTitle": "TURN relays",
+  "@mediaTransportTurnTitle": {},
+  "mediaTransportTurnHint": "One relay per line; used when a direct connection fails. Empty uses the built-in default list.",
+  "@mediaTransportTurnHint": {},
+  "mediaTransportSave": "Save",
+  "@mediaTransportSave": {},
+  "mediaTransportSaving": "Saving…",
+  "@mediaTransportSaving": {},
+  "mediaTransportSaved": "Saved at",
+  "@mediaTransportSaved": {},
+  "mediaTransportTurnNextBoot": "applies after restart",
+  "@mediaTransportTurnNextBoot": {},
+  "settingsMediaTransportTitle": "Media transport",
+  "@settingsMediaTransportTitle": {},
+  "settingsMediaTransportSubtitle": "Blossom mirror and TURN relays for attachments",
+  "@settingsMediaTransportSubtitle": {},
+  "keysSecurityRevealTitle": "Recovery phrase",
+  "keysSecurityRevealAction": "Reveal recovery phrase",
+  "keysSecurityRevealWarn": "Anyone with these 24 words controls the account. Reveal only where nobody is watching.",
+  "keysSecurityRevealConsentTitle": "Reveal recovery phrase",
+  "keysSecurityRevealConsentBody": "Somebody seeing these words can post as you, take the account, and there is no revocation. The phrase is the account.",
+  "keysSecurityRevealConsentConfirm": "I am alone, reveal",
+  "keysSecurityExportTitle": "Encrypted backup",
+  "keysSecurityExportAction": "Export encrypted backup (NIP-49)",
+  "keysSecurityExportWarn": "Exports the encrypted key; restore by words instead where possible",
+  "keysSecurityBackupPasswordHint": "A new password for this backup file only — never your account passphrase",
+  "@keysSecurityBackupPasswordHint": {
+    "description": "why it differs from the account passphrase"
+  },
+  "keysSecurityBackupPassword": "Backup password",
+  "@keysSecurityBackupPassword": {
+    "description": "backup password field label"
+  },
+  "keysSecurityExportDone": "Copied to clipboard and written to",
+  "keysSecurityPasswordTitle": "Change passphrase",
+  "keysSecurityOldPassword": "Current passphrase",
+  "keysSecurityNewPassword": "New passphrase",
+  "keysSecurityNewPassword2": "New passphrase, again",
+  "keysSecurityChangeAction": "Change passphrase",
+  "keysSecurityChanging": "Changing…",
+  "keysSecurityPasswordsDiffer": "The new passphrases differ",
+  "keysSecurityPasswordChanged": "Passphrase changed",
   "@settingsTitle": {
     "description": "Title of the app-wide settings screen, shown in its app bar."
   },
@@ -2079,6 +2127,34 @@
     "description": "Header of the Settings section for web-of-trust configuration. WoT is the established abbreviation of Web of Trust; keep it or expand per target-language convention."
   },
   "settingsTrustThresholdsTitle": "Trust Thresholds",
+  "trustRemoveSetting": "Remove this trust setting",
+  "trustedContactsPerTagToggle": "Per-tag trust",
+  "@trustedContactsPerTagToggle": {
+    "description": "expand per-tag rows"
+  },
+  "trustSearchNoMatch": "Nothing matches that search.",
+  "@trustSearchNoMatch": {
+    "description": "empty search result"
+  },
+  "trustSearchHint": "Search by name, npub or tag",
+  "@trustSearchHint": {
+    "description": "hint of the trust screens search field"
+  },
+  "@trustRemoveSetting": {
+    "description": "delete button tooltip"
+  },
+  "trustAxisOverall": "Overall",
+  "@trustAxisOverall": {
+    "description": "overall axis row label"
+  },
+  "trustedContactsEmpty": "Nobody vouched for yet.",
+  "@trustedContactsEmpty": {
+    "description": "empty state"
+  },
+  "trustThresholdsEmpty": "No trust settings yet. Trust is set from a post card''s tag chips or the trust radar.",
+  "@trustThresholdsEmpty": {
+    "description": "empty state"
+  },
   "@settingsTrustThresholdsTitle": {
     "description": "Title of the (placeholder) Settings row for web-of-trust thresholds."
   },
@@ -2453,6 +2529,10 @@
     "description": "Segment of the network map's view switch that shows the graph canvas."
   },
   "networkMapViewExpertise": "Expertise",
+  "networkMapViewRelays": "Relays",
+  "@networkMapViewRelays": {
+    "description": "Segment label for the relay-atlas layer of the merged network map"
+  },
   "@networkMapViewExpertise": {
     "description": "Segment of the network map's view switch that shows the people-by-tags expertise matrix."
   },
@@ -2631,6 +2711,10 @@
     }
   },
   "profileClearFilter": "clear",
+  "profilePostsSearchHint": "Search these posts",
+  "@profilePostsSearchHint": {
+    "description": "Hint text of the quick-search field above the post list"
+  },
   "@profileClearFilter": {
     "description": "Tap target that clears the profile's tag filter."
   },
@@ -3591,6 +3675,10 @@
     "description": "Subscriptions sheet (pinned-tags overhaul ticket 11)."
   },
   "subscriptionsNewAggregate": "New aggregate",
+  "subscriptionsBrowseTags": "Browse tags",
+  "@subscriptionsBrowseTags": {
+    "description": "Button opening the tag browser from the subscriptions sheet"
+  },
   "@subscriptionsNewAggregate": {
     "description": "Subscriptions sheet (pinned-tags overhaul ticket 11)."
   },
@@ -7560,15 +7648,21 @@
   "@diagnosticsNetworkParticipation": {
     "description": "Section header for the participation readout (relays-as-trackers ticket 08): what this node and its peers give and take, per window. Local-only data; the header stays short because the counters under it carry the detail."
   },
-  "diagnosticsNetworkParticipationSelf": "You: {served} served, {taken} taken ({ratio}), {classification}",
+  "diagnosticsNetworkParticipationSelf": "You: {served} served ({servedBytes}), {taken} taken ({takenBytes}), ratio {ratio}, {classification}",
   "@diagnosticsNetworkParticipationSelf": {
-    "description": "The local node's own line: what it served, what it consumed, the served ratio, and its own classification. The values are the 7d window's — the score's widest input — so the line stays stable across a day of churn.",
+    "description": "The participation section self line: week-window counters, byte volumes, served ratio, classification.",
     "placeholders": {
       "served": {
         "type": "int"
       },
+      "servedBytes": {
+        "type": "String"
+      },
       "taken": {
         "type": "int"
+      },
+      "takenBytes": {
+        "type": "String"
       },
       "ratio": {
         "type": "String"
@@ -7578,9 +7672,9 @@
       }
     }
   },
-  "diagnosticsNetworkParticipationPeer": "{pubkey}: {served} served, {taken} taken ({ratio}), {classification}",
+  "diagnosticsNetworkParticipationPeer": "{pubkey}: {served} served ({servedBytes}), {taken} taken ({takenBytes}), ratio {ratio}, {classification}",
   "@diagnosticsNetworkParticipationPeer": {
-    "description": "One counterparty's line: what we served them, what they served us, the exchange ratio, and their classification. Same 7d window as the self line.",
+    "description": "One participation peer line: week-window counters, byte volumes, served ratio, classification.",
     "placeholders": {
       "pubkey": {
         "type": "String"
@@ -7588,8 +7682,14 @@
       "served": {
         "type": "int"
       },
+      "servedBytes": {
+        "type": "String"
+      },
       "taken": {
         "type": "int"
+      },
+      "takenBytes": {
+        "type": "String"
       },
       "ratio": {
         "type": "String"
@@ -7868,5 +7968,279 @@
   "reportDescriptionRequired": "Describe what happened first",
   "@reportDescriptionRequired": {
     "description": "The description-required error."
+  },
+  "postOptionsBlock": "Block...",
+  "@postOptionsBlock": {
+    "description": "Row in the post's overflow menu opening the block scope sheet (block-and-report ticket 03)."
+  },
+  "postOptionsMute": "Mute...",
+  "@postOptionsMute": {
+    "description": "Row in the post's overflow menu opening the mute scope sheet."
+  },
+  "blockSheetTitle": "Block",
+  "@blockSheetTitle": {
+    "description": "Title of the block scope sheet: which scope the verdict names."
+  },
+  "muteSheetTitle": "Mute",
+  "@muteSheetTitle": {
+    "description": "Title of the mute scope sheet."
+  },
+  "blockPersonScope": "Block {name}",
+  "@blockPersonScope": {
+    "description": "The person scope row: the whole author, store tier.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mutePersonScope": "Mute {name}",
+  "@mutePersonScope": {
+    "description": "The person scope row: the whole author, reading tier.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "blockTagScope": "Block #{tag}",
+  "@blockTagScope": {
+    "description": "The topic scope row: the tag, store tier.",
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+  "muteTagScope": "Mute #{tag}",
+  "@muteTagScope": {
+    "description": "The topic scope row: the tag, reading tier.",
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+  "blockTagFromScope": "Block #{tag} from {name}",
+  "@blockTagFromScope": {
+    "description": "The cross scope row: one author under one tag, store tier.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+  "muteTagFromScope": "Mute #{tag} from {name}",
+  "@muteTagFromScope": {
+    "description": "The cross scope row: one author under one tag, reading tier.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+  "verdictBlockConfirmTitle": "Take this block?",
+  "@verdictBlockConfirmTitle": {
+    "description": "Title of the confirm dialog every store-tier verdict runs before it purges."
+  },
+  "verdictBlockConfirmBody": "Blocked content is deleted from this device and never stored again. Mutes only hide; blocks delete. Undo lives on the placeholder card.",
+  "@verdictBlockConfirmBody": {
+    "description": "Body of the block confirm dialog: the tier difference and the undo."
+  },
+  "verdictBlockConfirmAction": "Block",
+  "@verdictBlockConfirmAction": {
+    "description": "The confirming (destructive) button of the block confirm dialog."
+  },
+  "verdictTakenBlocked": "Blocked",
+  "@verdictTakenBlocked": {
+    "description": "Snack bar after a block verdict stuck."
+  },
+  "verdictTakenMuted": "Muted",
+  "@verdictTakenMuted": {
+    "description": "Snack bar after a mute verdict stuck."
+  },
+  "verdictFailed": "That did not take effect",
+  "@verdictFailed": {
+    "description": "Snack bar when a verdict was refused by the engine."
+  },
+  "placeholderBlockedTitle": "Post blocked",
+  "@placeholderBlockedTitle": {
+    "description": "Title of the placeholder card that replaces a post the reader blocked."
+  },
+  "placeholderMutedTitle": "Post muted",
+  "@placeholderMutedTitle": {
+    "description": "Title of the placeholder card that replaces a post the reader muted."
+  },
+  "placeholderUndo": "Undo",
+  "@placeholderUndo": {
+    "description": "The placeholder card's undo action: reverses exactly the verdict taken."
+  },
+  "placeholderReport": "Report",
+  "@placeholderReport": {
+    "description": "The placeholder card's report action: the ordinary flag flow for the hidden post."
+  },
+  "placeholderReasonPerson": "from {name}",
+  "@placeholderReasonPerson": {
+    "description": "The placeholder card's reason line for a person verdict.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "placeholderReasonTag": "tag #{tag}",
+  "@placeholderReasonTag": {
+    "description": "The placeholder card's reason line for a tag verdict.",
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+  "placeholderReasonCross": "#{tag} from {name}",
+  "@placeholderReasonCross": {
+    "description": "The placeholder card's reason line for an author-tag verdict.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+  "hiddenByVerdictsTitle": "Hidden by your verdicts",
+  "@hiddenByVerdictsTitle": {
+    "description": "Section header of the feed's placeholder list for content hidden by standing verdicts."
+  },
+  "reportNoCapture": "No screenshot available on this surface",
+  "@reportNoCapture": {
+    "description": "The report sheet's capture placeholder: this surface is outside the shell boundary the report flow photographs, so the report continues text-only."
+  },
+  "personFlagFeedPrompt": "Someone flagged {name} as \"{value}\". Agree?",
+  "@personFlagFeedPrompt": {
+    "description": "The feed's anonymous person-flag prompt card: who flagged is deliberately absent — the reader judges the claim, not the claimant.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "threadRateYourReply": "Rate the reply you are writing (it publishes with the reply):",
+  "@threadRateYourReply": {
+    "description": "The thread composer's compass label when the reader is replying to a COMMENT: the compass rates the reply being composed, not the root post - 'Rate this post' read as targeting the thread root and the reader rated the wrong thing."
+  },
+  "feedAliasPrompt": "Someone suggested #{a} and #{b} name the same community. Agree?",
+  "@feedAliasPrompt": {
+    "description": "The feed's anonymous alias prompt card: who suggested is deliberately absent — the reader judges the claim against the tags themselves.",
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
+  "networkMapHint": "Trust tints the nodes. Tap a person for their profile; pan and pinch to move. Legend in the menu above.",
+  "@networkMapHint": {
+    "description": "The network map's first-open hint: the encodings nothing on the canvas names, one sentence, dismissed with Got it and never shown again."
+  },
+  "networkMapHintDismiss": "Got it",
+  "@networkMapHintDismiss": {
+    "description": "The hint bar's dismiss control."
+  },
+  "@keysSecurityRevealTitle": {
+    "description": "Recovery phrase"
+  },
+  "@keysSecurityRevealAction": {
+    "description": "Reveal recovery phrase"
+  },
+  "@keysSecurityRevealWarn": {
+    "description": "warning text"
+  },
+  "@keysSecurityRevealConsentTitle": {
+    "description": "dialog title"
+  },
+  "@keysSecurityRevealConsentBody": {
+    "description": "consent body"
+  },
+  "@keysSecurityRevealConsentConfirm": {
+    "description": "confirm button"
+  },
+  "@keysSecurityExportTitle": {
+    "description": "backup section"
+  },
+  "@keysSecurityExportAction": {
+    "description": "export button"
+  },
+  "@keysSecurityExportWarn": {
+    "description": "export warning"
+  },
+  "@keysSecurityExportDone": {
+    "description": "export done"
+  },
+  "@keysSecurityPasswordTitle": {
+    "description": "password section"
+  },
+  "@keysSecurityOldPassword": {
+    "description": "old passphrase field"
+  },
+  "@keysSecurityNewPassword": {
+    "description": "new passphrase field"
+  },
+  "@keysSecurityNewPassword2": {
+    "description": "new passphrase again field"
+  },
+  "@keysSecurityChangeAction": {
+    "description": "change button"
+  },
+  "@keysSecurityChanging": {
+    "description": "changing progress"
+  },
+  "@keysSecurityPasswordsDiffer": {
+    "description": "mismatch error"
+  },
+  "@keysSecurityPasswordChanged": {
+    "description": "changed snackbar"
+  },
+  "trustedContactsScore": "trust {score}",
+  "@trustedContactsScore": {
+    "description": "Row trailing text naming the stated trust score; score is a typed double.",
+    "placeholders": {
+      "score": {
+        "type": "double"
+      }
+    }
+  },
+  "storagePostedCount": "{count, plural, =1{1 post}other{{count} posts}}",
+  "@storagePostedCount": {
+    "description": "Per-author count of posts carrying this blob in the attributions list; typed int placeholder so Czech one/few/many work.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "storageOpenProfile": "Open profile",
+  "@storageOpenProfile": {
+    "description": "Icon tooltip opening the person profile from a storage people row"
+  },
+  "profileNpubQrTitle": "Public key QR",
+  "@profileNpubQrTitle": {
+    "description": "Title of the dialog showing the npub as a scannable QR code"
+  },
+  "commonCopy": "Copy",
+  "@commonCopy": {
+    "description": "Generic copy action label"
   }
 }

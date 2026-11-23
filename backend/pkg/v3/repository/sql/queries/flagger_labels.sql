@@ -29,3 +29,23 @@ SELECT post_id, labeler_pubkey, namespace, value, voter_pubkey, agree, created_a
 FROM flag_votes
 WHERE voter_pubkey = ? AND labeler_pubkey = ?
 ORDER BY created_at ASC;
+
+-- The community-tag feed's by-value read (feature-gap ticket 04): every
+-- standing annotation:tag/<name> label naming one of the requested
+-- values. Per-value queries, the no-IN-list idiom; backed by
+-- idx_post_labels_value.
+-- name: ListPostLabelsByNamespaceValue :many
+SELECT post_id, labeler_pubkey, namespace, value, reason, created_at, event_id
+FROM post_labels
+WHERE namespace = ? AND value = ?
+ORDER BY created_at DESC;
+
+-- The tag census's label-side half (feature-gap ticket 04): one row per
+-- annotation:tag/<name> value with the count of DISTINCT held posts
+-- carrying it, so an applied tag is findable in the browser the way a
+-- literal tag is.
+-- name: CountAnnotationTagPosts :many
+SELECT substr(value, 5) AS tag, COUNT(DISTINCT post_id) AS post_count
+FROM post_labels
+WHERE namespace = 'annotation' AND value LIKE 'tag/%'
+GROUP BY value;

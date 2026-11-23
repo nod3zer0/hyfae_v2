@@ -61,6 +61,10 @@ comment copied through verbatim, for the reason a reference stays soft.
 @table post_editions
 @table post_reposts
 @table check_votes
+@table pinned_notes
+@note pinned_notes pins-and-saves ticket 01: the user's bookmarks and the person-flag fan-out items. "save" is custody (owner self, value empty); "evidence" records which flag owns the pin (the retraction lookup's key). status tracks the deletion-ask lifecycle: active, kept (the author's deletion attempt the user declined), deleted (the tombstone stamp when the user honored it).
+@table pinned_deletion_asks
+@note pinned_deletion_asks pins-and-saves ticket 01: the pending deletion asks the notification centre renders, one row per (note, deletion event) the pin protection held.
 
 @group Wiki
 @table wiki_revisions
@@ -87,6 +91,18 @@ comment copied through verbatim, for the reason a reference stays soft.
 @table flagger_exclusions
 @note flagger_exclusions moderation-ux ticket 05: local-only per-scope switch zeroing one labeler's moderation influence. tag empty is the everywhere scope; any other value is one topical domain. Never published, no version anchor.
 @table note_tombstones
+@table label_suppressions
+@note label_suppressions moderation ticket 12's show-anyway flow's disagree consequence: one local (post, value) row whose acting effects this viewer gates off. Protected local state, never published; re-enabling is deleting the row. The tally itself is untouched - a suppressed row still renders.
+@table retracted_labels
+@note retracted_labels moderation-ux ticket 13: the kind:5 deletions naming held label events. The registry outlives the row it retracts - a re-delivered original must not resurrect - while history stays in the raw event store.
+@table blocked_authors
+@note blocked_authors block-and-report ticket 03: the store tier for a person. The ingest gate refuses every arrival by this pubkey (own content excepted) and the blockAuthor op purges what is already held, tombstoning each deleted note; a mute only hides, this verdict removes.
+@table muted_tags
+@note muted_tags block-and-report ticket 03: the reading tier for a topic. Arrivals are refused without a tombstone, held rows stay stored and the read paths exclude them, nothing is purged, and an unmute is not lossy.
+@table author_tag_verdicts
+@note author_tag_verdicts block-and-report ticket 03: the narrow cross of the two verdict tiers, one row per (author, tag, verdict). verdict 'block' gates ingest and purges that author's held notes carrying the tag; 'mute' read-excludes the held join. Distinct rows per verdict because the tiers can coexist.
+@table note_verdict_tombstones
+@note note_verdict_tombstones block-and-report ticket 03: the rescue dialog's fact for content removed by an author or author-tag verdict. A note is tombstoned in exactly one of the two tombstone tables - the gate's first firing verdict wins.
 
 @group Network, relays and media
 @table relays

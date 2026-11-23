@@ -192,6 +192,11 @@ func setupTestEngine(t *testing.T) (chan []byte, string) {
 	config, err := json.Marshal(map[string]any{
 		"dataDir":       dir,
 		"createAccount": true,
+		// The mirror upload is a network op; the roundtrip test pins the
+		// local store, not the fan-out. "off" is the explicit P2P-only
+		// posture the engine supports (the default blossom server is
+		// remote and would stretch the 5s result window).
+		"blossomServer": "off",
 		"password":      testPassphrase,
 	})
 	if err != nil {
@@ -223,8 +228,8 @@ func TestRequestResponseRoundtrip(t *testing.T) {
 
 	req := EngineRequest{
 		RequestID: 42,
-		Module:    "bazaar",
-		Operation: "items.list",
+		Module:    "identity",
+		Operation: "whoami",
 		Type:      "query",
 	}
 	reqJSON, _ := json.Marshal(req)
@@ -235,11 +240,11 @@ func TestRequestResponseRoundtrip(t *testing.T) {
 	// testing nothing.
 	evt := waitForRequest(t, ch, 42, 5*time.Second)
 
-	if evt.Module != "bazaar" {
-		t.Errorf("expected module bazaar, got %s", evt.Module)
+	if evt.Module != "identity" {
+		t.Errorf("expected module identity, got %s", evt.Module)
 	}
-	if evt.Operation != "items.list" {
-		t.Errorf("expected operation items.list, got %s", evt.Operation)
+	if evt.Operation != "whoami" {
+		t.Errorf("expected operation whoami, got %s", evt.Operation)
 	}
 	if evt.Type != "result" && evt.Type != "ack" {
 		t.Errorf("expected result or ack event, got %s", evt.Type)
@@ -278,8 +283,8 @@ func TestQueueOverflowNoPanic(t *testing.T) {
 	// another test is waiting on.
 	req := EngineRequest{
 		RequestID: 900,
-		Module:    "bazaar",
-		Operation: "items.list",
+		Module:    "identity",
+		Operation: "whoami",
 		Type:      "query",
 	}
 	reqJSON, _ := json.Marshal(req)
@@ -296,8 +301,8 @@ func TestMultipleRequestsGetCorrectResponses(t *testing.T) {
 	for i := 1; i <= 3; i++ {
 		req := EngineRequest{
 			RequestID: i,
-			Module:    "bazaar",
-			Operation: "items.list",
+			Module:    "identity",
+			Operation: "whoami",
 			Type:      "query",
 		}
 		reqJSON, _ := json.Marshal(req)
@@ -312,8 +317,8 @@ func TestMultipleRequestsGetCorrectResponses(t *testing.T) {
 	answers := collectResponses(t, ch, 5*time.Second, 1, 2, 3)
 	for i := 1; i <= 3; i++ {
 		evt := answers[i]
-		if evt.Module != "bazaar" || evt.Operation != "items.list" {
-			t.Errorf("requestId %d answered by %s/%s, want bazaar/items.list", i, evt.Module, evt.Operation)
+		if evt.Module != "identity" || evt.Operation != "whoami" {
+			t.Errorf("requestId %d answered by %s/%s, want identity/whoami", i, evt.Module, evt.Operation)
 		}
 		if evt.Type != "result" && evt.Type != "ack" {
 			t.Errorf("requestId %d answered with type %s, want result or ack", i, evt.Type)
@@ -372,7 +377,7 @@ func TestInitEngine_CalledTwiceTearsDownThePreviousInstanceRatherThanLeakingIt(t
 
 	// The second engine must actually be the live one: a request now
 	// reaches secondCh, not the first setup's channel.
-	req := EngineRequest{RequestID: 7, Module: "bazaar", Operation: "items.list", Type: "query"}
+	req := EngineRequest{RequestID: 7, Module: "identity", Operation: "whoami", Type: "query"}
 	reqJSON, _ := json.Marshal(req)
 	EnqueueRequest(string(reqJSON))
 	waitForEvent(t, secondCh, 5*time.Second)

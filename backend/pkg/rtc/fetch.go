@@ -140,6 +140,12 @@ func (t *swarmTasks) done() bool {
 	return t.verified == len(t.completed)
 }
 
+// stepFmt is the whole-file fetch's milestone marker (the swarm path's
+// openPeer carries its own): the browser tier's failures surface as
+// pion-recovered js errors the phase classifier cannot place — these
+// name the last milestone reached.
+const stepFmt = "media: fetcher step %s handle=%s from=%s\n"
+
 // ErrNoResponder marks a who-has window that closed with no have from any
 // candidate — a source decline, not an error the app shows: the ladder
 // walks on to HTTP exactly as it does when this tier is absent.
@@ -209,17 +215,24 @@ collect:
 			// is over; otherwise a holder that claimed during a late
 			// delivery keeps its serve slot warm until ServeTTL, and the
 			// user's next retry reads "peer serve load full" even though
-			// the previous fetch never chose it.
-			m.emit(Signal{
-				Op: OpEnd, To: append([]string(nil), candidates...),
-				Handle: h, SHA256: sha256sum, Reason: EndFailed,
-			})
+			// the previous fetch never chose it. One signal per recipient:
+			// the wire requires exactly one named recipient (live
+			// 2026-11-22: a two-candidate end was dropped unsigned at the
+			// network layer, leaking every holder's claim).
+			for _, c := range candidates {
+				m.emit(Signal{
+					Op: OpEnd, To: []string{c},
+					Handle: h, SHA256: sha256sum, Reason: EndFailed,
+				})
+			}
 			return "", fmt.Errorf("%w: %s", ErrNoResponder, shortHash(sha256sum))
 		case <-ctx.Done():
-			m.emit(Signal{
-				Op: OpEnd, To: append([]string(nil), candidates...),
-				Handle: h, SHA256: sha256sum, Reason: endReasonForCtx(ctx),
-			})
+			for _, c := range candidates {
+				m.emit(Signal{
+					Op: OpEnd, To: []string{c},
+					Handle: h, SHA256: sha256sum, Reason: endReasonForCtx(ctx),
+				})
+			}
 			return "", ctx.Err()
 		}
 	}
@@ -252,8 +265,15 @@ drain:
 	// The fetcher always offers (glare-free, WebTorrent convention): pc,
 	// channel, offer, trickle — in that order, with the channel created
 	// BEFORE the offer so its m-line is in the SDP.
+	log.Printf(stepFmt, "pc-new", shortHash(h), shortID(winner.From))
 	pc, err := newPeerConnection(m.cfg)
 	if err != nil {
+		pc.OnICEConnectionStateChange(func(state webrtc.ICEConnectionState) {
+			log.Printf("rtc: fetcher ice state %s handle=%s\n", state.String(), shortHash(h))
+		})
+		pc.OnConnectionStateChange(func(state webrtc.PeerConnectionState) {
+			log.Printf("rtc: fetcher peer state %s handle=%s\n", state.String(), shortHash(h))
+		})
 		m.emit(Signal{Op: OpEnd, To: []string{winner.From}, Handle: h, SHA256: sha256sum, Reason: EndFailed, SeenOn: winner.SeenOn})
 		return "", err
 	}
@@ -282,16 +302,16 @@ drain:
 		}
 		tryPush(fs.frames, f, h, "frame")
 	})
+	batch := newIceBatcher(h, sha256sum, []string{winner.From}, winner.SeenOn, m.emit)
 	pc.OnICECandidate(func(c *webrtc.ICECandidate) {
 		if c == nil { // gathering-complete sentinel
+			batch.flush()
 			return
 		}
-		m.emit(Signal{
-			Op: OpIce, To: []string{winner.From}, Handle: h, SHA256: sha256sum,
-			Ice: iceFromInit(c.ToJSON()), SeenOn: winner.SeenOn,
-		})
+		batch.add(*iceFromInit(c.ToJSON()))
 	})
 
+	log.Printf(stepFmt, "offer-created", shortHash(h), shortID(winner.From))
 	offer, err := pc.CreateOffer(nil)
 	if err != nil {
 		m.emitEndTo(winner, h, sha256sum, EndFailed)
@@ -301,6 +321,9 @@ drain:
 		m.emitEndTo(winner, h, sha256sum, EndFailed)
 		return "", err
 	}
+	log.Printf(stepFmt, "local-set", shortHash(h), shortID(winner.From))
+	log.Printf(stepFmt, "sdp-finalized", shortHash(h), shortID(winner.From))
+	offer.SDP = finalizeSDP(pc, batch, offer)
 	m.emit(Signal{Op: OpOffer, To: []string{winner.From}, Handle: h, SHA256: sha256sum, CID: cid, SDP: offer.SDP, SeenOn: winner.SeenOn})
 
 	// The answer completes the SDP pair; only now do the winner's queued
@@ -322,16 +345,19 @@ drain:
 		m.emitEndTo(winner, h, sha256sum, endReasonForCtx(ctx))
 		return "", mapCtx(ctx, "rtc: waiting for answer")
 	}
+	log.Printf(stepFmt, "answer-received", shortHash(h), shortID(winner.From))
 	if err := pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeAnswer, SDP: answerSig.SDP}); err != nil {
 		m.emitEndTo(winner, h, sha256sum, EndFailed)
 		return "", fmt.Errorf("rtc: set answer: %w", err)
 	}
+	log.Printf(stepFmt, "remote-set", shortHash(h), shortID(winner.From))
 	go func() {
 		for {
 			select {
 			case s := <-fs.cands:
-				if s.Ice != nil {
-					if err := pc.AddICECandidate(iceToInit(*s.Ice)); err != nil {
+				for _, ice := range s.Ices {
+					log.Printf("rtc: fetcher ice received %s handle=%s from=%s\n", candidateDesc(webrtc.ICECandidateInit{Candidate: ice.Candidate, SDPMid: ice.SDPMid}), shortHash(h), shortHash(winner.From))
+					if err := pc.AddICECandidate(iceToInit(ice)); err != nil {
 						log.Printf("rtc: handle %s add candidate: %v", shortHash(h), err)
 					}
 				}

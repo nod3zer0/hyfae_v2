@@ -64,7 +64,7 @@ void main() {
         .timeout(const Duration(seconds: 10));
   }
 
-  Future<List<String>> _readModules() async {
+  Future<List<String>> readModules() async {
     final event = await ask(
       BackendEndpoints.netModule,
       BackendEndpoints.netModules,
@@ -81,7 +81,7 @@ void main() {
     'net.modules omits disabled modules, keeps the microblog standing',
     () async {
       boot(<String>['wiki', 'community']);
-      final List<String> modules = await _readModules();
+      final List<String> modules = await readModules();
       expect(modules, isNot(contains('wiki')));
       expect(modules, isNot(contains('community')));
       expect(modules, isNot(contains('swarm')));
@@ -93,7 +93,7 @@ void main() {
     'discontinued wiki/fact checks are unavailable with no disabled config',
     () async {
       boot();
-      final List<String> modules = await _readModules();
+      final List<String> modules = await readModules();
       expect(modules, isNot(contains('wiki')));
       expect(modules, isNot(contains('community')));
       expect(modules, isNot(contains('swarm')));

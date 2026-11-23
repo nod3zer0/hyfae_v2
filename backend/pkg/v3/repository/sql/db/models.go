@@ -8,6 +8,18 @@ import (
 	"database/sql"
 )
 
+type AuthorTagVerdict struct {
+	AuthorPubkey string
+	Tag          string
+	Verdict      string
+	CreatedAt    int64
+}
+
+type BlockedAuthor struct {
+	Pubkey    string
+	BlockedAt int64
+}
+
 type BlockedPerson struct {
 	Pubkey    string
 	BlockedAt int64
@@ -127,6 +139,11 @@ type MediaLabel struct {
 	EventID       string
 }
 
+type MutedTag struct {
+	Tag     string
+	MutedAt int64
+}
+
 type Node struct {
 	Pubkey       string
 	Description  string
@@ -182,6 +199,14 @@ type NoteTombstone struct {
 	NoteID     string
 	BlockedTag string
 	CreatedAt  int64
+}
+
+type NoteVerdictTombstone struct {
+	NoteID    string
+	Verdict   string
+	Author    string
+	Tag       string
+	CreatedAt int64
 }
 
 type Notification struct {

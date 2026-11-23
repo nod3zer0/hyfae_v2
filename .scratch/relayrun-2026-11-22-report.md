@@ -49,33 +49,3 @@ Visibility fixes that got here:
   TestRelayRemovalWhileSupersededPumpIsDialing,
   TestRelayFaultStopAndRestartUsesRetainedHub — load-induced unless
   reproduced isolated.
-
-## Second bug found in the morning run (2026-11-23 15:10)
-
-The wasm's who-hases were accepted by all 4 relays but the holder
-received ZERO inbound signals in its whole 50-minute session (its own
-log: 4 REQs stood at boot, "signaling event observed" count = 0) —
-while the holder's PUBLISH path worked fine (its own who-hases went
-out at 15:08). The relay dropped the standing media REQ server-side
-without closing the client's websocket: no stream-end event, no
-error, silence indistinguishable from "nobody needs me".
-
-**Fix** (rqlmqvkz): the signaling leg gained a resubscribe watchdog —
-after 10 quiet minutes it cancels and re-issues the REQ (one filter
-per relay per window); any inbound signal resets the clock so a live
-sub is never torn down mid-handshake. All targets rebuilt (android
-.so, wasm, apk).
-
-## Where things stand for the owner's return
-
-- Head `mnpyszkp`+ — every fix committed, all suites green.
-- The apk at `frontend/build/app/outputs/flutter-apk/app-release.apk`
-  is built from the current head and installs with MY keystore (the
-  phone's current install is also mine, so `adb install -r` works
-  when the phone is back on adb).
-- The phone is currently OFF adb (dropped at ~11:40 during the
-  session). Once reconnected: install, pick an account, open an
-  image. The diagnostics/logcat now show any failure with its error
-  text.
-- The wasm is rebuilt with all fixes; one browser run verifies the
-  media path with the raised budgets end-to-end.

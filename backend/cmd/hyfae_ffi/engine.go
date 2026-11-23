@@ -19,6 +19,7 @@ import (
 	"github.com/nbd-wtf/go-nostr"
 
 	v3engine "nod3zer0/hyfae-v2/backend/pkg/v3/engine"
+	"nod3zer0/hyfae-v2/backend/pkg/blobfile"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	v3follow "nod3zer0/hyfae-v2/backend/pkg/v3/modules/follow"
 	v3identity "nod3zer0/hyfae-v2/backend/pkg/v3/modules/identity"
@@ -115,10 +116,15 @@ var (
 	// the rendezvous module report into it, and net.state reads it. Nil
 	// before the network publisher is built and after shutdown, which the
 	// op answers as an empty snapshot rather than an error.
-	netState    *network.NetState
-	reqQueue    chan string
-	done        chan struct{}
-	netPumpDone chan struct{}
+	netState *network.NetState
+	reqQueue chan string
+	// tmpdirRestore puts the process's pre-boot TMPDIR back at shutdown:
+	// the env is process-global and the engine's temp dir dies with its
+	// data dir, so a second InitEngine must not inherit a deleted
+	// directory (the demo-seed tests tripped this on the first cut).
+	tmpdirRestore func()
+	done          chan struct{}
+	netPumpDone   chan struct{}
 	// selfPubkey is this init cycle's identity pubkey, for callers that
 	// run outside InitEngine's own scope (replanNetPump building the
 	// follow-scoped posts sub) but still inside the cycle.
@@ -319,6 +325,17 @@ func InitEngine(configJSON string) error {
 		// not before, because the account's pubkey is only knowable after the
 		// envelope opens.
 		dbDsn = filepath.Join(config.DataDir, slotKey(id.Signer.Pubkey()), "hyfae_v3.db")
+	}
+	// Go's os.TempDir() on Android falls back to /data/local/tmp, which
+	// the app's own UID cannot write — every blobfile temp (media put
+	// staging, the webrtc fetcher's received bytes) died there with
+	// "permission denied" and android media never worked in the app at
+	// all (live 2026-11-23: the transfer completed and the write failed).
+	// The engine's data dir is the one directory the host guaranteed, so
+	// the blobfile temps live under it. The env-var route was tried
+	// first and leaked across the process's other temp users.
+	if config.DataDir != "" {
+		blobfile.SetTempBase(filepath.Join(config.DataDir, "tmp"))
 	}
 	s, err := sqlstore.NewStore(dbDsn,
 		// The blocked-tag gate's own-content exception (wayfinder
@@ -532,10 +549,19 @@ func InitEngine(configJSON string) error {
 	// The write fan-out's HTTP leg (media-webrtc tickets 06/07): a
 	// configured BUD-02 mirror receives composer-created attachments and
 	// the resulting URL rides media.put's response into the post's
-	// imeta — the plain-Nostr-compatibility path. Unconfigured stays
-	// P2P-only, byte-for-byte the pre-ticket behavior.
-	if config.BlossomServer != "" {
+	// imeta — the plain-Nostr-compatibility path. The mirror resolves
+	// reader-configured first (the transport.set persisted override),
+	// then the built-in default; an explicitly configured server wins.
+	if config.BlossomServer == "off" {
+		// P2P-only: no mirror, no upload attempt.
+	} else if config.BlossomServer != "" {
 		mediaMod.SetBlossomServer(config.BlossomServer)
+	} else if store != nil {
+		if v, err := store.Settings().Get(context.Background(), "media.blossomServer"); err == nil && strings.TrimSpace(v) != "" {
+			mediaMod.SetBlossomServer(strings.TrimSpace(v))
+		} else {
+			mediaMod.SetBlossomServer(defaultBlossomServer)
+		}
 	}
 	// The eviction budget is a composition decision the module stays
 	// out of (SetCacheBudget exists exactly for this): without a wired
@@ -618,7 +644,7 @@ func InitEngine(configJSON string) error {
 	// module's live friend addresses — nil under nop2p, where the rung
 	// then declines unseen and the media walk never notices it exists.
 	if webrtcOn {
-		startWebrtcTier(id.Signer, id.Signer.Pubkey(), mediaMod, webrtcSource, webrtcCandidates, config)
+		startWebrtcTier(id.Signer, id.Signer.Pubkey(), mediaMod, webrtcSource, webrtcCandidates, config, store)
 	}
 
 	purgeFirehose(id.Signer.Pubkey())
@@ -2451,6 +2477,25 @@ func startBackfill(self social.Contact, store repository.Store, signer network.S
 	// tag-shaped wants records the answering peer as serving that tag
 	// — the evidence the people read outranks plain posting on.
 	b.SetPeerServeRecorder(netView.RecordPeerServe)
+	// Name-search completion (user-search fix 2026-11-22): a Have answering
+	// one of OUR name-search wants names the kind-0 authors. The fetch
+	// handshake's verbatim publish dies on our own pump watermark for any
+	// profile older than this session, so the profiles come through the
+	// recent-mode metadata query profile.fetch established — the no-since
+	// shape the relay-list backfill rides — and ingest into the nodes
+	// table the searcher's re-query reads.
+	b.SetNameSearchProfileFetcher(func(query string, authors []string) {
+		if eng == nil {
+			return // pre-boot Have: the engine dispatch does not exist yet
+		}
+		payload, err := json.Marshal(v3profile.FetchRequest{Pubkeys: authors})
+		if err != nil {
+			return
+		}
+		if _, err := eng.Handle(context.Background(), "profile", "fetch", payload); err != nil {
+			log.Printf("Name-search profile fetch: %v\n", err)
+		}
+	})
 	// The same reason the ledger gets a recorder: this component's emissions
 	// and answers are the "reading" panel of net.state, and nobody else sees
 	// them (ticket 08).
@@ -2557,6 +2602,8 @@ func startBackfill(self social.Contact, store repository.Store, signer network.S
 	// row rides the widened callback: the blob plane's bytes are the
 	// claim's size, the session's whole payload.
 	if netWebrtcLeg != nil {
+		// The whole-file dialect: one completed stream books the whole
+		// payload once — correct there.
 		netWebrtcLeg.SetServeRecorder(func(requester string, sha256 string, bytes int64) {
 			recordContribution(self.Node.Pubkey, []string{sha256}, repository.ContributionKindBlob, requester)
 			netState.RecordServed(requester, 1)
@@ -2568,6 +2615,27 @@ func startBackfill(self social.Contact, store repository.Store, signer network.S
 				Bytes:     bytes,
 			})
 		})
+		// The chunk dialect's split (the participation ledger's own
+		// invariant — "amounts are what actually moved"): the
+		// contribution is once per session (ticket 09), the
+		// participation bytes are per delivered chunk with the actual
+		// moved size. A session that dies after one 16 KiB chunk books
+		// 16 KiB, not the whole advertised blob.
+		netWebrtcLeg.SetChunkRecorders(
+			func(requester string, sha256 string) {
+				recordContribution(self.Node.Pubkey, []string{sha256}, repository.ContributionKindBlob, requester)
+				netState.RecordServed(requester, 1)
+			},
+			func(requester string, bytes int64) {
+				recordParticipation(network.ParticipationRecord{
+					Peer:      requester,
+					Direction: network.ParticipationOut,
+					Plane:     network.ParticipationPlaneBlob,
+					Items:     0,
+					Bytes:     bytes,
+				})
+			},
+		)
 	}
 	// The requester-side participation rows (relays-as-trackers ticket
 	// 05): the backfill's marker attribution (event plane, in) and the

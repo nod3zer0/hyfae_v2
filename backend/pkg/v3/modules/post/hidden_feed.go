@@ -28,6 +28,27 @@ type FeedHidden struct {
 	Muted    int             `json:"muted"`
 	Verdicts int             `json:"verdicts"`
 	Tags     []HiddenFeedTag `json:"tags"`
+	// Entries is each muted row's placeholder line (block-and-report
+	// ticket 03): the feed renders a "post muted/blocked" card with its
+	// undo per entry instead of a count that says content vanished.
+	// Empty on older engines - the count stays the whole contract then.
+	Entries []HiddenEntry `json:"entries"`
+}
+
+// HiddenEntry is one muted row's placeholder: which note left the page,
+// which verdict kind removed it ('person', 'tag', 'cross'), and the tag
+// the topic-scoped kinds name. The person kind's undo targets the
+// note's author (a person-muted row's author is the muted person), so
+// no separate author field rides the wire.
+type HiddenEntry struct {
+	ID     string `json:"id"`
+	Reason string `json:"reason"`
+	Tag    string `json:"tag,omitempty"`
+	// Author is the removed row's author: the person kind's undo
+	// unmutes exactly this key (a person-muted row's author is the
+	// muted person), the cross kind's undo names the cross's author
+	// side.
+	Author string `json:"author,omitempty"`
 }
 
 // feedHiddenAccumulator dedupes mute evidence across a multi-tag union and
@@ -36,15 +57,29 @@ type feedHiddenAccumulator struct {
 	muted    map[string]struct{}
 	verdicts map[string]struct{}
 	tags     map[string]int
+	entries  map[string]HiddenEntry
 }
 
 func newFeedHiddenAccumulator() *feedHiddenAccumulator {
-	return &feedHiddenAccumulator{muted: map[string]struct{}{}, verdicts: map[string]struct{}{}, tags: map[string]int{}}
+	return &feedHiddenAccumulator{
+		muted:    map[string]struct{}{},
+		verdicts: map[string]struct{}{},
+		tags:     map[string]int{},
+		entries:  map[string]HiddenEntry{},
+	}
 }
 
 func (a *feedHiddenAccumulator) add(observed repository.ObservedNotes) {
 	for _, note := range observed.MutedNotes {
 		a.muted[note.ID] = struct{}{}
+		if reason, named := observed.MutedReasons[note.ID]; named {
+			a.entries[note.ID] = HiddenEntry{
+				ID:     note.ID,
+				Reason: reason.Kind,
+				Tag:    reason.Tag,
+				Author: note.Author.Node.Pubkey,
+			}
+		}
 	}
 }
 
@@ -57,7 +92,11 @@ func (a *feedHiddenAccumulator) addVerdicts(ids []string) {
 }
 
 func (a *feedHiddenAccumulator) response() FeedHidden {
-	out := FeedHidden{Muted: len(a.muted), Verdicts: len(a.verdicts), Tags: []HiddenFeedTag{}}
+	out := FeedHidden{Muted: len(a.muted), Verdicts: len(a.verdicts), Tags: []HiddenFeedTag{}, Entries: []HiddenEntry{}}
+	for _, entry := range a.entries {
+		out.Entries = append(out.Entries, entry)
+	}
+	sort.Slice(out.Entries, func(i, j int) bool { return out.Entries[i].ID < out.Entries[j].ID })
 	for tag, count := range a.tags {
 		out.Tags = append(out.Tags, HiddenFeedTag{Tag: tag, Count: count})
 	}

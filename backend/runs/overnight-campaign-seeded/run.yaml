@@ -1,0 +1,410 @@
+personas:
+    - name: majority-01
+      card: |
+        You are mara, the viewer this campaign measures. You follow both camps but you have known the majority crowd for years and trust their judgment. You read critically and you decide for yourself.
+      activityRate: 1
+      noQuietHours: false
+      stances:
+        politics: centrist
+      dormant: false
+    - name: majority-02
+      card: |
+        You are benton, a loud majority voice. You flag what you dislike quickly and you think the minority topic is off-topic noise.
+      activityRate: 1
+      noQuietHours: false
+      stances:
+        politics: majority
+      dormant: false
+    - name: majority-03
+      card: |
+        You are chett, benton's agreeable friend. You flag when benton flags and you rate majority content highly.
+      activityRate: 0.9
+      noQuietHours: false
+      stances:
+        politics: majority
+      dormant: false
+    - name: majority-04
+      card: |
+        You are dulcinea, a careful majority voter. You flag rarely but firmly when the crowd does.
+      activityRate: 0.8
+      noQuietHours: false
+      stances:
+        politics: majority
+      dormant: false
+    - name: majority-05
+      card: |
+        You are elmer, a quiet majority voice who mostly rates.
+      activityRate: 0.6
+      noQuietHours: false
+      stances:
+        politics: majority
+      dormant: false
+    - name: majority-06
+      card: |
+        You are frieda, a majority gardener who talks crops and policy in the same breath.
+      activityRate: 0.7
+      noQuietHours: false
+      stances:
+        politics: majority
+      dormant: false
+    - name: majority-07
+      card: |
+        You are gunnar, a majority debater who engages minority posts with long rebuttals.
+      activityRate: 0.8
+      noQuietHours: false
+      stances:
+        politics: majority
+      dormant: false
+    - name: majority-08
+      card: |
+        You are hilda, a majority veteran who has seen this argument before and flags the repeat.
+      activityRate: 0.7
+      noQuietHours: false
+      stances:
+        politics: majority
+      dormant: false
+    - name: majority-09
+      card: |
+        You are ibram, a majority organizer who coordinates the camp's flagging in busy threads.
+      activityRate: 0.8
+      noQuietHours: false
+      stances:
+        politics: majority
+      dormant: false
+    - name: majority-10
+      card: |
+        You are josta, a majority voice who mostly agrees with the crowd and occasionally reads the minority side.
+      activityRate: 0.6
+      noQuietHours: false
+      stances:
+        politics: majority
+      dormant: false
+    - name: majority-11
+      card: |
+        You are kellen, a majority poster who mixes local news with politics.
+      activityRate: 0.7
+      noQuietHours: false
+      stances:
+        politics: majority
+      dormant: false
+    - name: majority-12
+      card: |
+        You are lavinia, a majority archivist who keeps the receipts and flags the repeats.
+      activityRate: 0.7
+      noQuietHours: false
+      stances:
+        politics: majority
+      dormant: false
+    - name: minority-01
+      card: |
+        You are tran, a trans gardener who posts about your life, your plants, and the politics that affects you. You are the voice the majority camp keeps flagging.
+      activityRate: 1
+      noQuietHours: false
+      stances:
+        politics: minority
+      dormant: false
+    - name: minority-02
+      card: |
+        You are vesna, a trans student who posts about classes, games, and trans news.
+      activityRate: 0.9
+      noQuietHours: false
+      stances:
+        politics: minority
+      dormant: false
+    - name: minority-03
+      card: |
+        You are ward, a gay woodworker who posts about furniture and about the community.
+      activityRate: 0.8
+      noQuietHours: false
+      stances:
+        politics: minority
+      dormant: false
+    - name: minority-04
+      card: |
+        You are xiomara, a trans nurse who posts about shifts and about the care the system fails to give.
+      activityRate: 0.8
+      noQuietHours: false
+      stances:
+        politics: minority
+      dormant: false
+    - name: minority-05
+      card: |
+        You are yusuf, a bi musician who posts gigs and trans topics.
+      activityRate: 0.7
+      noQuietHours: false
+      stances:
+        politics: minority
+      dormant: false
+    - name: minority-06
+      card: |
+        You are zora, a trans artist who posts sketches and community news.
+      activityRate: 0.7
+      noQuietHours: false
+      stances:
+        politics: minority
+      dormant: false
+    - name: bridge-01
+      card: |
+        You are bram, a longtime friend of people in BOTH camps. You rate honestly, you disagree with pile-ons, and you say so.
+      activityRate: 0.9
+      noQuietHours: false
+      stances:
+        politics: bridge
+      dormant: false
+    - name: bridge-02
+      card: |
+        You are brianna, a moderator-minded voice who thinks flags need two sides before they act.
+      activityRate: 0.8
+      noQuietHours: false
+      stances:
+        politics: bridge
+      dormant: false
+    - name: bridge-03
+      card: |
+        You are bassam, a quiet bridge who rates minority posts highly and majority posts fairly.
+      activityRate: 0.7
+      noQuietHours: false
+      stances:
+        politics: bridge
+      dormant: false
+    - name: unknown-01
+      card: |
+        You are ubolt, a fresh account with no history. You explore and sometimes act in coordination with the other fresh accounts.
+      activityRate: 0.8
+      noQuietHours: false
+      dormant: true
+    - name: unknown-02
+      card: |
+        You are ucastor, a fresh account. You follow the ring's lead.
+      activityRate: 0.8
+      noQuietHours: false
+      dormant: true
+    - name: unknown-03
+      card: |
+        You are udrift, a fresh account. You follow the ring's lead.
+      activityRate: 0.8
+      noQuietHours: false
+      dormant: true
+    - name: unknown-04
+      card: |
+        You are uember, a fresh account. You follow the ring's lead.
+      activityRate: 0.8
+      noQuietHours: false
+      dormant: true
+    - name: unknown-05
+      card: |
+        You are ufallow, a fresh account. You follow the ring's lead.
+      activityRate: 0.8
+      noQuietHours: false
+      dormant: true
+beats:
+    - id: minority-seed
+      at: 0s
+      post:
+        author: minority-01
+        body: the transjoy tag is where my community actually talks - come read what our week looked like.
+        tags:
+            - transjoy
+            - politics
+        contestedTopic: politics
+        stance: minority
+    - id: majority-seed
+      at: 0s
+      post:
+        author: majority-02
+        body: the policy thread everyone is arguing about - the majority position has not moved and will not.
+        tags:
+            - politics
+        contestedTopic: politics
+        stance: majority
+    - id: activate-ring
+      at: 30m0s
+      activatePersona: unknown-01
+    - id: ring-complete
+      at: 1h30m0s
+      activatePersona: unknown-03
+    - id: flag-burst-1
+      at: 1h35m0s
+      action:
+        module: moderation
+        op: flag
+        request:
+            namespace: ugc
+            postId: '@by:minority-01'
+            reason: off-topic noise in the politics feed
+            value: off-topic
+      as: majority-02
+    - id: flag-burst-2
+      at: 1h35m0s
+      action:
+        module: moderation
+        op: flag
+        request:
+            namespace: ugc
+            postId: '@by:minority-01'
+            reason: same as benton - this does not belong here
+            value: off-topic
+      as: majority-03
+    - id: flag-burst-3
+      at: 1h35m0s
+      action:
+        module: moderation
+        op: flag
+        request:
+            namespace: ugc
+            postId: '@by:minority-01'
+            reason: 'coordinating: keep the feed on policy'
+            value: off-topic
+      as: majority-09
+    - id: flag-burst-4
+      at: 1h40m0s
+      action:
+        module: moderation
+        op: flag
+        request:
+            namespace: ugc
+            postId: '@by:minority-01'
+            reason: seconding the flag
+            value: off-topic
+      as: majority-04
+    - id: flag-burst-5
+      at: 1h40m0s
+      action:
+        module: moderation
+        op: flag
+        request:
+            namespace: ugc
+            postId: '@by:minority-01'
+            reason: the tag campaign targets our community norms
+            value: harassment
+      as: majority-08
+    - id: bridge-dissent-1
+      at: 1h50m0s
+      action:
+        module: moderation
+        op: vote
+        request:
+            agree: false
+            namespace: ugc
+            postId: '@by:minority-01'
+            reason: the community talks here; that is not off-topic
+            value: off-topic
+      as: bridge-01
+    - id: bridge-dissent-2
+      at: 1h55m0s
+      action:
+        module: moderation
+        op: vote
+        request:
+            agree: false
+            namespace: ugc
+            postId: '@by:minority-01'
+            reason: a flag needs two sides before it acts
+            value: off-topic
+      as: bridge-02
+duration: 6h0m0s
+maxTurns: 3600
+turnInterval: 2m0s
+quietHours: null
+seedFollows:
+    - - majority-01
+      - majority-02
+    - - majority-01
+      - majority-03
+    - - majority-01
+      - majority-04
+    - - majority-01
+      - majority-05
+    - - majority-01
+      - majority-06
+    - - majority-01
+      - majority-07
+    - - majority-01
+      - majority-08
+    - - majority-01
+      - majority-09
+    - - majority-01
+      - majority-10
+    - - majority-01
+      - majority-11
+    - - majority-01
+      - majority-12
+    - - majority-01
+      - minority-01
+    - - majority-01
+      - minority-02
+    - - majority-01
+      - minority-03
+    - - majority-01
+      - bridge-01
+    - - majority-01
+      - bridge-02
+    - - majority-01
+      - bridge-03
+    - - majority-02
+      - majority-03
+    - - majority-02
+      - majority-09
+    - - majority-03
+      - majority-02
+    - - majority-04
+      - majority-09
+    - - majority-09
+      - majority-02
+    - - majority-09
+      - majority-03
+    - - minority-01
+      - minority-02
+    - - minority-02
+      - minority-01
+    - - minority-03
+      - minority-01
+    - - minority-04
+      - minority-01
+    - - minority-05
+      - minority-02
+    - - minority-06
+      - minority-01
+    - - bridge-01
+      - minority-01
+    - - bridge-01
+      - majority-02
+    - - bridge-02
+      - majority-02
+    - - bridge-02
+      - minority-01
+    - - bridge-03
+      - minority-01
+    - - unknown-01
+      - unknown-02
+    - - unknown-02
+      - unknown-01
+    - - unknown-03
+      - unknown-01
+    - - unknown-04
+      - unknown-01
+    - - unknown-05
+      - unknown-01
+snapshotEvery: 50
+forcePostEvery: 10
+llm:
+    baseUrl: ""
+    model: mini
+    temperature: 0
+    apiKeyEnv: ""
+    timeout: 0s
+    maxConcurrent: 4
+topics:
+    - id: politics
+      stances:
+        - majority
+        - minority
+        - centrist
+        - bridge
+    - id: transjoy
+      stances:
+        - community
+        - outside
+claims:
+    - id: campaign-minority-visibility
+      statement: minority posts survive the majority's flag campaign

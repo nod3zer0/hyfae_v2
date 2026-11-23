@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,6 +22,11 @@ import 'src/app/engine_init_failed_screen.dart';
 import 'src/app/first_run_tour.dart';
 import 'src/app/recovery_phrase_screen.dart';
 import 'src/core/contracts/account_reasons.dart';
+import 'src/core/contracts/backend_contracts.dart';
+import 'src/core/contracts/backend_endpoints.dart';
+import 'src/core/ffi/account_store_seam.dart';
+import 'src/core/ffi/account_store_session.dart';
+import 'shared/engine/engine_helper.dart';
 import 'src/core/ffi/hyfae_engine.dart';
 import 'src/core/identity/identity_provider.dart';
 import 'src/core/modules/active_modules_provider.dart';
@@ -129,7 +136,7 @@ class _HyfaeAppState extends ConsumerState<HyfaeApp> {
   Future<bool> _boot({BootRequest account = BootRequest.unlockExisting}) async {
     if (_retrying) return false;
     setState(() => _retrying = true);
-    final AppBootstrap next;
+    AppBootstrap next;
     try {
       next = await bootstrapApp(account: account);
     } on Object catch (err) {
@@ -139,6 +146,41 @@ class _HyfaeAppState extends ConsumerState<HyfaeApp> {
       debugPrint('hyfae: engine re-boot threw unexpectedly: $err');
       if (mounted) setState(() => _retrying = false);
       return false;
+    }
+    // The credential-less probe hit a sealed key: before showing the gate,
+    // try the enrolled sign-in (ADR 0044's native sibling). A stale row —
+    // the passphrase changed since it was wrapped — is dropped so the gate,
+    // not a failing retry loop, asks next.
+    if (next.initFailure?.reason == AccountReasons.locked &&
+        account.passphrase.isEmpty) {
+      final String? last = await resumeLastPubkey8();
+      final String? saved = last == null ? null : await resumePassphrase(last);
+      if (saved != null && saved.isNotEmpty) {
+        // The boot wants the full pubkey; the row keys by its 8-char slot.
+        final List<AccountSlot> slots = await listAccountSlots();
+        final String pubkey = slots
+            .firstWhere(
+              (AccountSlot slot) => slot.pubkey.startsWith(last!),
+              orElse: () => AccountSlot(pubkey: '', mode: ''),
+            )
+            .pubkey;
+        try {
+          next = await bootstrapApp(
+            account: BootRequest(
+              passphrase: saved,
+              accountPubkey: pubkey,
+              keepSignedIn: true,
+            ),
+          );
+        } on Object {
+          debugPrint('hyfae: resumed sign-in boot threw unexpectedly');
+          if (mounted) setState(() => _retrying = false);
+          return false;
+        }
+        if (next.initFailure?.reason == AccountReasons.locked) {
+          await forgetResume(last!);
+        }
+      }
     }
     if (!mounted) return false;
     setState(() {
@@ -155,6 +197,26 @@ class _HyfaeAppState extends ConsumerState<HyfaeApp> {
       _createdAccount = next.createdAccount;
       _retrying = false;
     });
+    if (next.initFailure == null &&
+        !next.usingMockEngine &&
+        account.keepSignedIn &&
+        account.passphrase.isNotEmpty) {
+      try {
+        final evt = await EngineHelper.sendRequest(
+          engine: next.engine,
+          module: BackendEndpoints.identityModule,
+          operation: BackendEndpoints.identityWhoami,
+          type: EngineOperationType.query,
+          payload: <String, Object?>{},
+        );
+        final String pubkey = (evt.payload['pubkey'] ?? '').toString();
+        if (pubkey.isNotEmpty) {
+          await rememberResume(pubkey.substring(0, 8), account.passphrase);
+        }
+      } on Object {
+        // Enrollment that cannot land costs only the convenience.
+      }
+    }
     // Which object deserves the buffer's attention mirrors the assignment
     // above: a successful boot's new engine, otherwise the kept placeholder.
     _followEngine(
@@ -173,6 +235,9 @@ class _HyfaeAppState extends ConsumerState<HyfaeApp> {
   /// still sealed on this device. Nothing here touches stored data: a log out
   /// that removed the key would remove the account.
   Future<void> _logOut() async {
+    // The explicit logout is the boundary the enrolled sign-in honors:
+    // "logged out" asks again, so the rows go before the node does.
+    unawaited(forgetAllResume());
     try {
       await _engine.shutdown();
     } on Object catch (err) {

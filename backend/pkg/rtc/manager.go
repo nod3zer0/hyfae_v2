@@ -50,6 +50,15 @@ type Manager struct {
 	emitter              // local pubkey + host's out channel; see emitter's two rules
 	opener    BlobOpener // nil ⇒ this node never serves (announce-only posture)
 	chunkGate ServeChunks
+	// contributionRecorder is the chunk dialect's once-per-session
+	// contribution writer (ticket 09: a peer who takes 12 of 40 chunks
+	// still helped one fetch). Split from serveRecorder so the chunk
+	// dialect's participation rows can book ACTUAL bytes per chunk
+	// while the contribution stays once-per-session.
+	contributionRecorder func(requester, sha256 string)
+	// chunkParticipation is the per-chunk participation writer: the
+	// ledger books what actually moved, not what was advertised.
+	chunkParticipation func(requester string, bytes int64)
 	// serveRecorder is the contribution ledger's blob-plane writer
 	// (media-webrtc ticket 09), fired once per served fetch session.
 	// Composition-time assignment like the fulfiller's recordServing:
@@ -112,6 +121,9 @@ func (m *Manager) SetServeRecorder(record func(requester, sha256 string, bytes i
 // recordServed fires the recorder once per session. Both call sites
 // run in serveTransfer's goroutine, so the plain flag is race-free;
 // the lock is not taken because nothing else reads it.
+// recordServed books the whole-file dialect's serve: one completed
+// stream, one row, the bytes are the whole payload — correct there,
+// where the stream completed or died after delivering everything.
 func (m *Manager) recordServed(ss *serveSession) {
 	if m.serveRecorder == nil || ss.served {
 		return
@@ -121,6 +133,34 @@ func (m *Manager) recordServed(ss *serveSession) {
 	// session = one row = one item, and the bytes are what actually sat
 	// behind the sha256 (relays-as-trackers ticket 05).
 	m.serveRecorder(ss.claim.fetcher, ss.claim.sha256, ss.claim.size)
+}
+
+// recordChunkServed books the CHUNK dialect's serving: the contribution
+// is once-per-session (ticket 09), the participation bytes are per
+// delivered chunk with the actual moved size — a session that dies
+// after one 16 KiB chunk books 16 KiB, not the whole advertised blob
+// (the participation ledger's own invariant: amounts are what actually
+// moved). The recorder fires after the frame left the buffer.
+func (m *Manager) recordChunkServed(ss *serveSession, bytes int64) {
+	if m.contributionRecorder != nil && !ss.served {
+		ss.served = true
+		m.contributionRecorder(ss.claim.fetcher, ss.claim.sha256)
+	}
+	if m.chunkParticipation != nil {
+		m.chunkParticipation(ss.claim.fetcher, bytes)
+	}
+}
+
+// SetContributionRecorder wires the chunk dialect's once-per-session
+// contribution writer.
+func (m *Manager) SetContributionRecorder(record func(requester, sha256 string)) {
+	m.contributionRecorder = record
+}
+
+// SetChunkParticipationRecorder wires the per-chunk participation
+// writer (feature-gap: the ledger books what moved).
+func (m *Manager) SetChunkParticipationRecorder(record func(requester string, bytes int64)) {
+	m.chunkParticipation = record
 }
 
 func (m *Manager) allowChunk(peer string, bytes int64) bool {
@@ -147,13 +187,27 @@ func (m *Manager) allowChunk(peer string, bytes int64) bool {
 // Ingest feeds one verified inbound signal. It never blocks on session
 // work: every branch hands off to a buffered channel or a goroutine.
 func (m *Manager) Ingest(s Signal) {
-	if s.From != "" && s.From == m.emitter.self() {
-		return // our own fan-out echoed back; khatru does this to subscribers who publish
-	}
-	if !m.signalIntake.Allow(s.From) {
-		log.Printf("media: signal dropped: sender over intake budget from=%s op=%s\n", shortID(s.From), s.Op)
-		return
-	}
+if s.From != "" && s.From == m.emitter.self() {
+return // our own fan-out echoed back; khatru does this to subscribers who publish
+}
+// An end frees serve state — the claim it retires, the session it
+// closes — so a meaningful end must walk past the intake budget:
+// dropping it leaks the slot until ServeTTL, and a sender stuck in a
+// retry storm (exactly the one the budget throttles) is the one whose
+// ends matter most (live 2026-11-22: dropped ends held "peer serve
+// load full" shut while the storm kept cycling). The exemption stays
+// bounded: an end that maps to nothing we hold is pure flood, and the
+// budget still eats that one.
+endMeansSomething := false
+if s.Op == OpEnd {
+m.mu.Lock()
+endMeansSomething = m.claims[s.Handle] != nil || m.sessions[s.Handle] != nil
+m.mu.Unlock()
+}
+if !endMeansSomething && !m.signalIntake.Allow(s.From) {
+log.Printf("media: signal dropped: sender over intake budget from=%s op=%s\n", shortID(s.From), s.Op)
+return
+}
 	now := time.Now()
 	m.mu.Lock()
 	fs := m.fetches[s.Handle]
@@ -539,6 +593,12 @@ func (m *Manager) serveTransfer(ss *serveSession) {
 	}
 	defer pc.Close()
 	ss.pc = pc
+	pc.OnICEConnectionStateChange(func(state webrtc.ICEConnectionState) {
+		log.Printf("rtc: server ice state %s handle=%s from=%s\n", state.String(), shortHash(ss.claim.handle), shortHash(ss.claim.fetcher))
+	})
+	pc.OnConnectionStateChange(func(state webrtc.PeerConnectionState) {
+		log.Printf("rtc: server peer state %s handle=%s from=%s\n", state.String(), shortHash(ss.claim.handle), shortHash(ss.claim.fetcher))
+	})
 
 	dcChan := make(chan *webrtc.DataChannel, 1)
 	fs := &frameSource{ch: make(chan Frame, 32)}
@@ -560,15 +620,16 @@ func (m *Manager) serveTransfer(ss *serveSession) {
 		})
 		tryPush(dcChan, dc, shortHash(ss.claim.sha256), "datachannel")
 	})
+	batch := newIceBatcher(ss.claim.handle, ss.claim.sha256, []string{ss.claim.fetcher}, ss.claim.seenOn, m.emit)
 	pc.OnICECandidate(func(c *webrtc.ICECandidate) {
 		if c == nil {
+			log.Printf("rtc: server ice gathering complete handle=%s\n", shortHash(ss.claim.handle))
+			batch.flush()
 			return
 		}
 		j := c.ToJSON()
-		m.emit(Signal{
-			Op: OpIce, To: []string{ss.claim.fetcher}, Handle: ss.claim.handle,
-			SHA256: ss.claim.sha256, Ice: iceFromInit(j), SeenOn: ss.claim.seenOn,
-		})
+		log.Printf("rtc: server ice gathered %s mid=%s handle=%s\n", candidateDesc(j), derefMid(j.SDPMid), shortHash(ss.claim.handle))
+		batch.add(*iceFromInit(j))
 	})
 
 	offer := webrtc.SessionDescription{Type: webrtc.SDPTypeOffer, SDP: sig.SDP}
@@ -587,6 +648,7 @@ func (m *Manager) serveTransfer(ss *serveSession) {
 		m.emitEnd(ss.claim, EndFailed)
 		return
 	}
+	answer.SDP = finalizeSDP(pc, batch, answer)
 	m.emit(Signal{
 		Op: OpAnswer, To: []string{ss.claim.fetcher}, Handle: ss.claim.handle,
 		SHA256: ss.claim.sha256, SDP: answer.SDP, SeenOn: ss.claim.seenOn,
@@ -801,9 +863,9 @@ func (m *Manager) streamChunkRequests(ctx context.Context, ss *serveSession, dc 
 		}
 		// First content out is the session's one contribution record
 		// (ticket 09): a peer who takes 12 of 40 chunks still helped
-		// one fetch, and a session that only ever sent ERRs helped
-		// none.
-		m.recordServed(ss)
+		// one fetch. The participation bytes book per chunk — what
+		// actually moved, not the advertised size.
+		m.recordChunkServed(ss, int64(len(data)))
 	}
 }
 
@@ -881,8 +943,11 @@ func (m *Manager) drainServerCandidates(ss *serveSession, ctx context.Context) {
 	for {
 		select {
 		case s := <-ss.cands:
-			if s.Ice != nil && ss.pc != nil {
-				_ = ss.pc.AddICECandidate(iceToInit(*s.Ice))
+			if ss.pc != nil {
+				for _, ice := range s.Ices {
+					log.Printf("rtc: server ice received %s handle=%s from=%s\n", candidateDesc(webrtc.ICECandidateInit{Candidate: ice.Candidate, SDPMid: ice.SDPMid}), shortHash(ss.claim.handle), shortHash(ss.claim.fetcher))
+					_ = ss.pc.AddICECandidate(iceToInit(ice))
+				}
 			}
 		case <-ctx.Done():
 			return

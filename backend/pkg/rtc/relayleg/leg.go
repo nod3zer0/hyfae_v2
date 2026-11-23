@@ -87,11 +87,13 @@ type Leg struct {
 	self  social.Contact
 	limit int
 
-	mu      sync.Mutex
-	sub     *network.Subscription
-	stopCh  chan struct{} // closed by Stop, read by the pump
-	doneCh  chan struct{} // closed when the stand goroutine ends (sub settled or refused)
-	stopped bool
+	mu  sync.Mutex
+	sub *network.Subscription
+	// quietReset re-arms the resubscribe watchdog on any inbound signal.
+	quietReset chan struct{}
+	stopCh     chan struct{} // closed by Stop, read by the pump
+	doneCh     chan struct{} // closed when the stand goroutine ends (sub settled or refused)
+	stopped    bool
 }
 
 // Stand wires the ladder slot and starts the leg. It never fails
@@ -110,10 +112,11 @@ type Leg struct {
 // broadcast does.
 func Stand(deps Deps) *Leg {
 	l := &Leg{
-		deps:  deps,
-		out:   make(chan rtc.Signal, signalBuffer),
-		self:  social.Contact{Node: social.NewNode(deps.SelfPubkey, "")},
-		limit: deps.CandidateLimit,
+		deps:       deps,
+		out:        make(chan rtc.Signal, signalBuffer),
+		quietReset: make(chan struct{}, 1),
+		self:       social.Contact{Node: social.NewNode(deps.SelfPubkey, "")},
+		limit:      deps.CandidateLimit,
 	}
 	if l.limit <= 0 {
 		l.limit = DefaultCandidateLimit
@@ -139,24 +142,24 @@ func Stand(deps Deps) *Leg {
 	// worth a warn per media item.
 	src := deps.Source
 	src.SetFetch(func(ctx context.Context, sha, cid string, peers []string) (string, error) {
-		// Resolve and cap here, not inside the manager, so the one thing
-		// a failed signaling attempt still says is how large the ask's
-		// candidate set actually was. A zero means "capability discovery
-		// found nobody"; a non-zero no-responder means the peers were
-		// named but did not answer.
-		all := deps.Candidates(ctx, sha)
-		if len(all) > l.limit {
-			all = all[:l.limit]
+		// peers IS the candidate set: the source built it (capability
+		// view, author hint first). Re-deriving here dropped the author
+		// hint — the one candidate a cold view still has (live
+		// 2026-11-22: a post image with a known author fetched against
+		// an empty roster and "candidates=0"). The leg only trims and
+		// logs.
+		if len(peers) > l.limit {
+			peers = peers[:l.limit]
 		}
-		path, err := l.mgr.Fetch(ctx, sha, cid, all)
+		path, err := l.mgr.Fetch(ctx, sha, cid, peers)
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
-			ids := make([]string, 0, len(all))
-			for _, peer := range all {
+			ids := make([]string, 0, len(peers))
+			for _, peer := range peers {
 				ids = append(ids, shortPubkey(peer))
 			}
 			slog.Warn("media: webrtc tier failed",
 				"phase", FailurePhase(err), "sha256", shortSHA(sha),
-				"candidates", len(all), "candidate_peers", ids, "err", err)
+				"candidates", len(peers), "candidate_peers", ids, "err", err)
 		}
 		return path, err
 	}, deps.Candidates)
@@ -213,6 +216,57 @@ func (l *Leg) stand() {
 	}, sub, stop)
 }
 
+// resubscribeQuiet is how long the leg tolerates zero inbound signals
+// before deciding the standing REQ is dead. A relay can drop a
+// subscription server-side without closing the client's websocket —
+// the channel stays open, nothing arrives, and the client sees no
+// error at all. Live 2026-11-23: the holder stood 4 REQs and received
+// ZERO signals for 50 minutes while fetchers' who-hases were accepted
+// by the same relays — the wasm's fetcher then read "no responder" for
+// a blob the holder demonstrably held. The pump's watermark machinery
+// covers the coordination plane; the media leg had nothing.
+const resubscribeQuiet = 10 * time.Minute
+
+// inboundSeen stamps the quiet-window clock: any inbound signal proves
+// the standing REQ is alive, so the watchdog's next tick re-arms.
+func (l *Leg) inboundSeen() {
+	select {
+	case l.quietReset <- struct{}{}:
+	default:
+	}
+}
+
+// resubscribeWatchdog re-issues the signaling REQ after a quiet window:
+// the inbound dispatcher touches the clock, so any signal resets it.
+// Re-REQ is one filter per relay per window — cheap against the
+// alternative, where a fetcher's whole handshake dies because the
+// holder's ears went deaf.
+func (l *Leg) resubscribeWatchdog(stop <-chan struct{}) {
+	timer := time.NewTimer(resubscribeQuiet)
+	defer timer.Stop()
+	for {
+		select {
+		case <-stop:
+			return
+		case <-l.quietReset:
+			timer.Reset(resubscribeQuiet)
+		case <-timer.C:
+			l.mu.Lock()
+			old := l.sub
+			dead := l.stopped
+			l.mu.Unlock()
+			if old == nil || dead {
+				return
+			}
+			log.Printf("media: signaling REQ quiet %s — re-subscribing self=%s\n",
+				resubscribeQuiet, shortPubkey(l.deps.SelfPubkey))
+			old.Cancel()
+			l.stand()
+			return
+		}
+	}
+}
+
 // subscriptionKinds lists the media signaling kind after the event peer
 // plane's retirement; media ticket 05 owns any future swarming vocabulary.
 func (l *Leg) subscriptionKinds() []int {
@@ -232,6 +286,10 @@ func (l *Leg) routeInbound(sub *network.Subscription, stop <-chan struct{}) {
 					shortPubkey(l.deps.SelfPubkey), sub.Relays)
 				return
 			}
+			// Any inbound signal resets the resubscribe watchdog: the
+			// quiet window exists to catch a DEAD subscription, and a
+			// live one must not be torn down mid-handshake.
+			l.inboundSeen()
 			log.Printf("media: signaling event observed kind=%d from=%s relays=%v\n",
 				note.Kind, shortPubkey(note.Author.Node.Pubkey), note.SeenOn)
 			l.dispatch(note)
@@ -319,7 +377,39 @@ func (l *Leg) pumpPlane(p plane, sub *network.Subscription, stop <-chan struct{}
 					shortSHA(note.ID), note.Mentions, shortSHA(sig.SHA256), sig.Handle)
 			}
 			if err := l.deps.Conn.Fulfill([]network.Note{note}, relays); err != nil {
-				log.Printf("%s %s not delivered: %v\n", p.name, sig.Op, err)
+				// The SeenOn relays refused the whole batch — the live
+				// finding: one relay's editorial publish policy ("pubkey
+				// is not in our web of trust") severed the reply set and
+				// with it the entire session's ICE exchange, because a
+				// reply rode ONLY the request's provenance. Escalate to
+				// this leg's own subscription relays — the same set a
+				// conversation starter already uses; correlation is by
+				// handle, so cross-relay delivery is sound, and the
+				//WoT's ranking role stays where the owner put it: the
+				// serve queue, not the signaling plane.
+				escalated := make([]string, 0, len(sub.Relays))
+				for _, relay := range sub.Relays {
+					duplicate := false
+					for _, tried := range relays {
+						if relay == tried {
+							duplicate = true
+							break
+						}
+					}
+					if !duplicate {
+						escalated = append(escalated, relay)
+					}
+				}
+				if len(escalated) == 0 {
+					log.Printf("%s %s not delivered: %v\n", p.name, sig.Op, err)
+					continue
+				}
+				log.Printf("%s %s escalate relays=%v after %v\n", p.name, sig.Op, escalated, err)
+				if err := l.deps.Conn.Fulfill([]network.Note{note}, escalated); err != nil {
+					log.Printf("%s %s not delivered: %v\n", p.name, sig.Op, err)
+				} else if sig.Op == rtc.OpWhoHas {
+					log.Printf("media: who-has published relays=%d\n", len(escalated))
+				}
 			} else if sig.Op == rtc.OpWhoHas {
 				log.Printf("media: who-has published relays=%d\n", len(relays))
 			}
@@ -419,36 +509,37 @@ func signalFrom(ms network.MediaSignal, seenOn []string) rtc.Signal {
 		Reason: ms.Reason,
 		SeenOn: append([]string(nil), seenOn...),
 	}
-	s.Ice = candidateFrom(ms.Candidate)
+	s.Ices = candidatesFrom(ms.Candidates)
 	return s
 }
 
-// candidateFrom and candidateTo map one trickle candidate between the wire shape
-// and the transport shape. Both planes carry candidates, so they share these two:
-// an ICE field added to one and not the other would not be a compile error or a
-// failed test in either package, just a candidate that arrives with its sdpMid
-// missing and a pair that silently never connects.
-func candidateFrom(c *network.SignalCandidate) *rtc.IceCandidate {
-	if c == nil {
+// candidatesFrom and candidatesTo map the gathering pass between the
+// wire shape and the transport shape. Both planes carry candidates, so
+// they share these two: an ICE field added to one and not the other
+// would not be a compile error or a failed test in either package,
+// just a candidate that arrives with its sdpMid missing and a pair
+// that silently never connects.
+func candidatesFrom(cs []network.SignalCandidate) []rtc.IceCandidate {
+	if len(cs) == 0 {
 		return nil
 	}
-	return &rtc.IceCandidate{
-		Candidate:     c.Candidate,
-		SDPMid:        c.SDPMid,
-		SDPMLineIndex: c.SDPMLineIndex,
+	out := make([]rtc.IceCandidate, len(cs))
+	for i, c := range cs {
+		out[i] = rtc.IceCandidate{Candidate: c.Candidate, SDPMid: c.SDPMid, SDPMLineIndex: c.SDPMLineIndex}
 	}
+	return out
 }
 
-// candidateTo is candidateFrom's other direction.
-func candidateTo(c *rtc.IceCandidate) *network.SignalCandidate {
-	if c == nil {
+// candidatesTo is candidatesFrom's other direction.
+func candidatesTo(ices []rtc.IceCandidate) []network.SignalCandidate {
+	if len(ices) == 0 {
 		return nil
 	}
-	return &network.SignalCandidate{
-		Candidate:     c.Candidate,
-		SDPMid:        c.SDPMid,
-		SDPMLineIndex: c.SDPMLineIndex,
+	out := make([]network.SignalCandidate, len(ices))
+	for i, c := range ices {
+		out[i] = network.SignalCandidate{Candidate: c.Candidate, SDPMid: c.SDPMid, SDPMLineIndex: c.SDPMLineIndex}
 	}
+	return out
 }
 
 // signalTo is the outbound direction: an rtc.Signal becomes the event
@@ -465,13 +556,7 @@ func signalTo(s rtc.Signal) network.MediaSignal {
 		Chunks:     append([]chunking.Piece(nil), s.Chunks...),
 		Recipients: append([]string(nil), s.To...),
 	}
-	if s.Ice != nil {
-		ms.Candidate = &network.SignalCandidate{
-			Candidate:     s.Ice.Candidate,
-			SDPMid:        s.Ice.SDPMid,
-			SDPMLineIndex: s.Ice.SDPMLineIndex,
-		}
-	}
+	ms.Candidates = candidatesTo(s.Ices)
 	return ms
 }
 

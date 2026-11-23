@@ -113,7 +113,12 @@ class TwitterMultiTagFeedController extends Notifier<TwitterFeedState> {
     unawaited(refresh());
   }
 
-  Future<void> _requestFeed() async {
+  /// Set while a load-more read is in flight: its result appends to
+  /// the held page (the tag feed's own contract — the aggregate is one
+  /// tags-union read, so one cursor pages it).
+  bool _appending = false;
+
+  Future<void> _requestFeed({Map<String, Object?>? before}) async {
     // The dials ride as composition params exactly as the tag feed's
     // do — an aggregate is composed by the same builder. The interest
     // profile's tagWeights ride the same rank block (feed tailoring):
@@ -150,6 +155,10 @@ class TwitterMultiTagFeedController extends Notifier<TwitterFeedState> {
                 'matchAll': false,
                 'limit': _pageSize,
                 if (rank.isNotEmpty) 'rank': rank,
+                // The older-page cursor (the wire's nextCursor): the
+                // load-more read's lower bound, the tag feed's own
+                // contract.
+                if (before != null) 'before': before,
               },
             ),
           );
@@ -170,12 +179,35 @@ class TwitterMultiTagFeedController extends Notifier<TwitterFeedState> {
       final List<Post> posts = rawPosts
           .map((raw) => PostSerializer.fromJson(raw as Map<String, Object?>))
           .toList();
+      final bool appending = _appending;
+      _appending = false;
+      final List<Post> merged = appending
+          ? <Post>[
+              ...state.posts,
+              ...posts.where(
+                (Post p) => !state.posts.any((Post held) => held.id == p.id),
+              ),
+            ]
+          : posts;
       state = state.copyWith(
-        posts: posts,
+        posts: merged,
         loading: false,
         hidden: HiddenFeedSummary.fromJson(event.payload['hidden']),
+        pageHasMore: event.payload['hasMore'] as bool? ?? false,
+        pageCursor: event.payload['nextCursor'] as Map<String, Object?>?,
       );
     }
+  }
+
+  /// The scroll-to-bottom read (the tag feed's own contract): asks for
+  /// the next held union page past the wire's cursor and appends it.
+  Future<void> loadMore() async {
+    if (state.loading || !state.pageHasMore) return;
+    final Map<String, Object?>? cursor = state.pageCursor;
+    if (cursor == null) return;
+    state = state.copyWith(loading: true);
+    _appending = true;
+    await _requestFeed(before: cursor);
   }
 
   Future<void> refresh() async {

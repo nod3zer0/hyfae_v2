@@ -65,6 +65,14 @@ void main() {
     tester,
   ) async {
     await pumpSettings(tester);
+    // The tile starts below the lazy list's fold (the sibling round-trip
+    // test's scroll rule): drag it into view before the finds.
+    await tester.scrollUntilVisible(
+      find.text('Languages you understand'),
+      120,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
 
     expect(find.text('Languages you understand'), findsOneWidget);
     // The subtitle explains the semantics: empty is a real state (the
