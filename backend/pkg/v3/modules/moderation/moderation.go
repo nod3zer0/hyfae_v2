@@ -1271,6 +1271,17 @@ func (m *Moderation) tallyLabelsWith(ctx context.Context, excl flaggerExclusions
 	// rate reaches one half).
 	for key, row := range tallies {
 		believers := believerKeys[key]
+		// The viewer's own AGREE VOTE is their own voice too (the
+		// gate's contract: "the viewer's eyes are their own gate") —
+		// asserting someone's flag by voting agree is the viewer
+		// speaking for themselves, no disagreeing pair needed.
+		for _, v := range votes {
+			if v.VoterPubkey == m.self && v.Agree &&
+				v.Namespace == key[0] && v.Value == key[1] {
+				row.viewerBeliever = true
+				break
+			}
+		}
 		if row.viewerBeliever {
 			row.crossCampBelievers = true
 			continue

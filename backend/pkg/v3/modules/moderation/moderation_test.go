@@ -490,13 +490,21 @@ func TestModeration_VoteAgreeAppliesAndAccrues(t *testing.T) {
 		alice.handle(t, "moderation", "vote", moderation.VoteRequest{PostID: p.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "spam", Agree: true}, nil)
 	}
 	{
+		// The cross-camp gate (network-resilience ticket 03) holds the
+		// accrued flag at prompt even at the apply cut: bob's own
+		// accrual reaches P = 0.6 exactly, but one voice — however
+		// trusted — still cannot act alone. The accrual curve the test
+		// verifies lives in the tally, not the tier.
 		s := flags("fourth follow-up")
-		applied := findApplied(s, "spam")
-		if applied == nil {
-			t.Fatalf("three endorsements never applied bob's next flag: %+v", s)
+		prompted := findPrompted(s, "spam")
+		if prompted == nil {
+			t.Fatalf("three endorsements never lifted bob's next flag to prompt: %+v", s)
 		}
-		if math.Abs(applied.Tally-0.6) > 1e-9 {
-			t.Fatalf("three endorsements' tally = %v, want the fused 1.5/2.5 = 0.6 at the apply cut", applied.Tally)
+		if math.Abs(prompted.Tally-0.6) > 1e-9 {
+			t.Fatalf("three endorsements' tally = %v, want the fused 1.5/2.5 = 0.6 at the apply cut", prompted.Tally)
+		}
+		if findApplied(s, "spam") != nil {
+			t.Fatalf("a one-voice flag applied despite the cross-camp gate: %+v", s)
 		}
 	}
 
@@ -511,12 +519,15 @@ func TestModeration_VoteAgreeAppliesAndAccrues(t *testing.T) {
 		bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: p.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
 		alice.handle(t, "moderation", "vote", moderation.VoteRequest{PostID: p.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "spam", Agree: true}, nil)
 		s := flags("sixth follow-up")
-		applied := findApplied(s, "spam")
-		if applied == nil {
-			t.Fatalf("four endorsements never applied bob's fresh flag: %+v", s)
+		prompted := findPrompted(s, "spam")
+		if prompted == nil {
+			t.Fatalf("four endorsements never lifted bob's fresh flag to prompt: %+v", s)
 		}
-		if want := 11.0 / 18.0; math.Abs(applied.Tally-want) > 1e-9 {
-			t.Fatalf("four endorsements' tally = %v, want the fused 11/18 (%v) — the margin halved", applied.Tally, want)
+		if want := 11.0 / 18.0; math.Abs(prompted.Tally-want) > 1e-9 {
+			t.Fatalf("four endorsements' tally = %v, want the fused 11/18 (%v) — the margin halved", prompted.Tally, want)
+		}
+		if findApplied(s, "spam") != nil {
+			t.Fatalf("a one-voice flag applied despite the cross-camp gate: %+v", s)
 		}
 	}
 }
