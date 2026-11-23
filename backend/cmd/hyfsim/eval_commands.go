@@ -36,6 +36,19 @@ func cmdAnnotations(args []string) {
 	fmt.Printf("hyfsim: wrote %s; independently reviewed labels belong in annotations.json\n", *out)
 }
 
+// cmdArchitectures runs the deterministic architecture comparison over
+// one run dir: the same scripted flag/vote stream aggregated under the
+// four moderation architectures, the camp-split table out.
+func cmdArchitectures(args []string) {
+	if len(args) != 1 || args[0] == "" {
+		usage()
+	}
+	if err := hyfsim.WriteArchitectureComparison(args[0]); err != nil {
+		fatal(err)
+	}
+	fmt.Printf("hyfsim: wrote %s architectures.md and architectures.json\n", args[0])
+}
+
 func cmdCompare(args []string) {
 	if len(args) < 2 || args[0] == "" || args[1] == "" {
 		usage()

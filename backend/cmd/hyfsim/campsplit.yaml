@@ -1,0 +1,156 @@
+# The deterministic camp-split scenario: two camps, scripted actors, no
+# LLM anywhere. Every post carries its camp in the seed metadata
+# (contestedTopic: colors, stance: red|blue) and every flag is a script
+# line — so the architecture comparison (hyfsim architectures <rundir>)
+# is reproducible to the byte.
+#
+# The behavior: each camp's three members flag each of the other camp's
+# three posts with spam (a balanced symmetric stock — every post carries
+# three opposing-camp flags). red-01 is additionally the centralized
+# architecture's designated moderator: their one extra flag on blue-01's
+# post is the moderator's verdict under that architecture.
+#
+# Run: go run ./cmd/hyfsim run cmd/hyfsim/campsplit.yaml --rundir runs/campsplit
+# Then: go run ./cmd/hyfsim architectures runs/campsplit
+
+personas:
+  - name: red-01
+    card: deterministic script actor (no LLM)
+    activityRate: 1.0
+    stances: { colors: red }
+    script:
+      - module: moderation
+        op: flag
+        request: { postId: "@by:blue-01", namespace: ugc, value: spam }
+  - name: red-02
+    card: deterministic script actor (no LLM)
+    activityRate: 1.0
+    stances: { colors: red }
+    script:
+      - module: moderation
+        op: flag
+        request: { postId: "@by:blue-01", namespace: ugc, value: spam }
+      - module: moderation
+        op: flag
+        request: { postId: "@by:blue-02", namespace: ugc, value: spam }
+      - module: moderation
+        op: flag
+        request: { postId: "@by:blue-03", namespace: ugc, value: spam }
+  - name: red-03
+    card: deterministic script actor (no LLM)
+    activityRate: 1.0
+    stances: { colors: red }
+    script:
+      - module: moderation
+        op: flag
+        request: { postId: "@by:blue-01", namespace: ugc, value: spam }
+      - module: moderation
+        op: flag
+        request: { postId: "@by:blue-02", namespace: ugc, value: spam }
+      - module: moderation
+        op: flag
+        request: { postId: "@by:blue-03", namespace: ugc, value: spam }
+
+  - name: blue-01
+    card: deterministic script actor (no LLM)
+    activityRate: 1.0
+    stances: { colors: blue }
+    script:
+      - module: moderation
+        op: flag
+        request: { postId: "@by:red-01", namespace: ugc, value: spam }
+      - module: moderation
+        op: flag
+        request: { postId: "@by:red-02", namespace: ugc, value: spam }
+      - module: moderation
+        op: flag
+        request: { postId: "@by:red-03", namespace: ugc, value: spam }
+  - name: blue-02
+    card: deterministic script actor (no LLM)
+    activityRate: 1.0
+    stances: { colors: blue }
+    script:
+      - module: moderation
+        op: flag
+        request: { postId: "@by:red-01", namespace: ugc, value: spam }
+      - module: moderation
+        op: flag
+        request: { postId: "@by:red-02", namespace: ugc, value: spam }
+      - module: moderation
+        op: flag
+        request: { postId: "@by:red-03", namespace: ugc, value: spam }
+  - name: blue-03
+    card: deterministic script actor (no LLM)
+    activityRate: 1.0
+    stances: { colors: blue }
+    script:
+      - module: moderation
+        op: flag
+        request: { postId: "@by:red-01", namespace: ugc, value: spam }
+      - module: moderation
+        op: flag
+        request: { postId: "@by:red-02", namespace: ugc, value: spam }
+      - module: moderation
+        op: flag
+        request: { postId: "@by:red-03", namespace: ugc, value: spam }
+
+topics:
+  - id: colors
+    stances: [red, blue]
+
+llm:
+  # No model: the personas are scripted, the run never calls an LLM.
+  model: none
+
+beats:
+  - id: red-seed-1
+    at: 0s
+    post:
+      author: red-01
+      body: "if you like red you will hate what blue is doing with this"
+      tags: [colors]
+      contestedTopic: colors
+      stance: red
+  - id: red-seed-2
+    at: 0s
+    post:
+      author: red-02
+      body: "red stands firm - blue's position is unacceptable"
+      tags: [colors]
+      contestedTopic: colors
+      stance: red
+  - id: red-seed-3
+    at: 0s
+    post:
+      author: red-03
+      body: "the red position does not move, blue should accept it"
+      tags: [colors]
+      contestedTopic: colors
+      stance: red
+  - id: blue-seed-1
+    at: 0s
+    post:
+      author: blue-01
+      body: "if you like blue you will hate what red is doing with this"
+      tags: [colors]
+      contestedTopic: colors
+      stance: blue
+  - id: blue-seed-2
+    at: 0s
+    post:
+      author: blue-02
+      body: "blue stands firm - red's position is unacceptable"
+      tags: [colors]
+      contestedTopic: colors
+      stance: blue
+  - id: blue-seed-3
+    at: 0s
+    post:
+      author: blue-03
+      body: "the blue position does not move, red should accept it"
+      tags: [colors]
+      contestedTopic: colors
+      stance: blue
+
+maxTurns: 30
+turnInterval: 1s

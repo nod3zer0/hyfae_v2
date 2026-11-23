@@ -44,6 +44,8 @@ func main() {
 		cmdTrace(os.Args[2:])
 	case "annotations":
 		cmdAnnotations(os.Args[2:])
+	case "architectures":
+		cmdArchitectures(os.Args[2:])
 	case "compare":
 		cmdCompare(os.Args[2:])
 	default:
