@@ -1309,6 +1309,7 @@ func (d *Driver) firePostBeat(ctx context.Context, b Beat) {
 		"contestedTopic": b.Post.ContestedTopic,
 		"stance":         b.Post.Stance,
 		"claimId":        b.Post.ClaimID,
+		"groundTruth":    b.Post.GroundTruth,
 	}
 	ev := Event{Kind: EventBeat, Turn: d.turns.load(), Persona: b.Post.Author, Module: "post", Op: "create",
 		Request: mustJSON(req), Detail: mustJSON(detail)}

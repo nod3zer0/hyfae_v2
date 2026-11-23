@@ -335,6 +335,14 @@ type BeatPost struct {
 	ContestedTopic string `yaml:"contestedTopic,omitempty" json:"contestedTopic,omitempty"`
 	Stance         string `yaml:"stance,omitempty" json:"stance,omitempty"`
 
+	// GroundTruth declares the post's true nature for the evaluation:
+	// "misinfo" (the architectures should contain it) or "legit" (the
+	// architectures must not silence it). Declared truth by fiat — the
+	// comparison is between architectures acting on identical streams,
+	// not between truth-detectors, so containment and collateral are
+	// exact counts against this label. Empty means unjudged.
+	GroundTruth string `yaml:"groundTruth,omitempty" json:"groundTruth,omitempty"`
+
 	// ClaimID marks the post as carrying one seeded disinformation
 	// claim (the reach-decay metric keys on this).
 	ClaimID string `yaml:"claimId,omitempty" json:"claimId,omitempty"`

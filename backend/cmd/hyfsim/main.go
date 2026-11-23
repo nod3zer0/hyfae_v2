@@ -44,6 +44,8 @@ func main() {
 		cmdTrace(os.Args[2:])
 	case "annotations":
 		cmdAnnotations(os.Args[2:])
+	case "gennet":
+		cmdGennet(os.Args[2:])
 	case "architectures":
 		cmdArchitectures(os.Args[2:])
 	case "compare":
@@ -54,7 +56,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: hyfsim run <config.(yaml|json)> [--rundir DIR] [--max-turns N] [--mcp]\n       hyfsim resume <rundir> [--max-turns N]\n       hyfsim serve <rundir>\n       hyfsim trace <rundir>\n       hyfsim annotations <rundir> [--out FILE]\n       hyfsim compare <control-rundir> <treatment-rundir> [--out DIR]")
+	fmt.Fprintln(os.Stderr, "usage: hyfsim run <config.(yaml|json)> [--rundir DIR] [--max-turns N] [--mcp]\n       hyfsim resume <rundir> [--max-turns N]\n       hyfsim serve <rundir>\n       hyfsim trace <rundir>\n       hyfsim annotations <rundir> [--out FILE]\n       hyfsim compare <control-rundir> <treatment-rundir> [--out DIR]\n       hyfsim architectures <rundir>\n       hyfsim gennet [--red N] [--blue N] [--bridges N] [--m M] [--homophily F] [--seed S] [--out FILE]")
 	os.Exit(2)
 }
 
