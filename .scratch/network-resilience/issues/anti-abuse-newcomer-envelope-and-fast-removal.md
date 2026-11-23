@@ -91,3 +91,58 @@ established diverse voice through this path.
 - [ ] Newcomer metering differentiation.
 - [ ] The scam-pattern prompt signal.
 - [ ] Cross-node aggregate ceilings.
+
+## The architecture-comparison design — settled (the grilling round, 2026-11-23)
+
+All eight decisions answered (recommended positions taken), plus three
+owner inputs. The settled shape:
+
+1. **Best-known-form baselines** — Community Notes' actual
+   matrix-factorization bridge score (public, deterministic),
+   reputation-weighted global majority, a backlog-constrained
+   centralized moderator. No strawmen.
+2. **All four adversarial scenarios** — the ring, the pile-on, the
+   infiltrated camp (abusers posing as the victim camp), the honest
+   mixed camp. One population config, four scenario files.
+3. **Content understanding = the shared stub** — the stance metadata is
+   the shared input; the comparison isolates the aggregation layer.
+   Stated in the report.
+4. **Engine replay for ours** — after the scripted run, boot each
+   viewer's world and read their actual postLabels; the baselines stay
+   aggregators (they ARE aggregations).
+5. **The metric panel** — containment, collateral, latency, reach, camp
+   echo. Reversibility excluded (the owner's selection).
+6. **The sweep harness** — a generator emits configs from a parameter
+   grid (camp ratios, flag propensity, ring size); the fixed 3v3
+   campsplit stays as the readable example.
+7. **Two layers, separated** — the verdict aggregation table and the
+   pre-flag defenses table never blend.
+8. **The minimal ModerationArchitecture interface** — event stream in,
+   per-(post, viewer-camp) verdicts out; the seam is citable.
+
+### The owner's three additional inputs (this round)
+
+- **True/false = declared ground truth.** `BeatPost.GroundTruth`
+  (misinfo | legit) labels every seed post at creation; containment and
+  collateral are exact counts against the declared label — the
+  comparison is between architectures acting on identical streams, not
+  between truth-detectors. Landed (config + event threading).
+- **Who the bots trust = declared, then observable.** The bot ring's
+  edges are scenario inputs (seed follows + scripted actions); the real
+  trust plane is observable per node from the ingested wot events.
+  Dataset-mapped runs (TwiBot-22) substitute the real interaction graph.
+- **The starting network is scale-free.** Landed:
+  `networkgen.go` — seeded deterministic Barabasi-Albert preferential
+  attachment with planted camps, a homophily weight, declared bridges,
+  hub marking by total degree; `hyfsim gennet` emits the population
+  config. Tests pin determinism, the heavy-tailed degree distribution
+  and camp homophily.
+
+### The implementation queue from the settled design
+
+1. The ModerationArchitecture interface extraction (the seam first —
+   the baselines and the engine replay slot behind it).
+2. The four adversarial scenario files on a scale-free population.
+3. The engine-replay verdict reader for ours.
+4. The best-known-form baselines (the CN bridge score first).
+5. The metric panel + the sweep harness.
