@@ -1127,9 +1127,12 @@ func (m *Moderation) tallyLabelsWith(ctx context.Context, excl flaggerExclusions
 	}
 	// One tally row per (namespace, value), keyed by the pair the wire
 	// reports. The per-row labelers keep their own TrustedLabel shape so
-	// the legacy split and the tally read from one pass.
+	// the legacy split and the tally read from one pass. countedByRow
+	// carries each row's counted voices across the vote pass: a vote is
+	// a later voice too (ticket 15's same-ring discount).
 	tallies := map[[2]string]*tallyRow{}
 	believerKeys := map[[2]string][]string{}
+	countedByRow := map[[2]string][]string{}
 	for key, carriers := range carrierRows {
 		row := &tallyRow{applied: AppliedLabel{Namespace: key[0], Value: key[1]}}
 		tallies[key] = row
@@ -1147,7 +1150,7 @@ func (m *Moderation) tallyLabelsWith(ctx context.Context, excl flaggerExclusions
 			}
 			return carriers[i].label.LabelerPubkey < carriers[j].label.LabelerPubkey
 		})
-		counted := []string{}
+		counted := countedByRow[key]
 		for _, c := range carriers {
 			if c.contrib.bodMass == 0 && !c.excluded {
 				isSelfOrAuthor := c.label.LabelerPubkey == m.self || (author != "" && c.label.LabelerPubkey == author)
@@ -1162,7 +1165,8 @@ func (m *Moderation) tallyLabelsWith(ctx context.Context, excl flaggerExclusions
 							c.contrib.ev.W *= w
 						}
 					}
-					counted = append(counted, c.label.LabelerPubkey)
+					countedByRow[key] = append(counted, c.label.LabelerPubkey)
+					counted = countedByRow[key]
 				}
 			}
 			if c.believer {
@@ -1219,6 +1223,18 @@ func (m *Moderation) tallyLabelsWith(ctx context.Context, excl flaggerExclusions
 			tallies[key] = row
 		}
 		testimony := m.voteRowEvidence(excl, engine, graph, v, postTags)
+		if testimony.bodMass == 0 {
+			// A vote is a later voice on the row (ticket 15): the same
+			// smallest-independence attenuation a second flag carrier
+			// would take — the vote path had bypassed the pair discount,
+			// which let a co-voting ring count at full strength.
+			for _, other := range countedByRow[key] {
+				if w := pairIndependence(v.VoterPubkey, other); w < 1 {
+					testimony.ev.R *= w
+					testimony.ev.W *= w
+				}
+			}
+		}
 		if testimony.bodMass > 0 {
 			// BoD parks outside the row's scored evidence until the
 			// finalize pass caps it (ticket 11).
@@ -1233,6 +1249,7 @@ func (m *Moderation) tallyLabelsWith(ctx context.Context, excl flaggerExclusions
 			if v.Agree && (v.VoterPubkey == m.self || flaggerCarriesBelief(engine, v.VoterPubkey, v.Value, postTags)) {
 				row.scoredBeliever = true
 			}
+			countedByRow[key] = append(countedByRow[key], v.VoterPubkey)
 		}
 		if !v.Agree && !excludedForAny(excl, v.VoterPubkey, postTags) {
 			if disagrees[key] == nil {
@@ -1271,10 +1288,22 @@ func (m *Moderation) tallyLabelsWith(ctx context.Context, excl flaggerExclusions
 	// rate reaches one half).
 	for key, row := range tallies {
 		believers := believerKeys[key]
-		// The viewer's own AGREE VOTE is their own voice too (the
-		// gate's contract: "the viewer's eyes are their own gate") —
-		// asserting someone's flag by voting agree is the viewer
-		// speaking for themselves, no disagreeing pair needed.
+		// Agreeing voters are believers too — ticket 11's own
+		// definition ("a carrier or agreeing voter whose trust opinion
+		// carries belief") and ticket 09's vote-is-testimony: their
+		// votes ride the carriers' mass, but the cross-camp gate reads
+		// the BELIEVER SET, and an agree vote puts the voter's voice
+		// in it. Disagree votes testify against the value and never
+		// join the believer set.
+		for _, v := range votes {
+			if v.Agree && v.Namespace == key[0] && v.Value == key[1] {
+				believers = append(believers, v.VoterPubkey)
+			}
+		}
+		// The viewer's own AGREE VOTE is their own voice (the gate's
+		// contract: "the viewer's eyes are their own gate") — asserting
+		// someone's flag by voting agree is the viewer speaking for
+		// themselves, no disagreeing pair needed.
 		for _, v := range votes {
 			if v.VoterPubkey == m.self && v.Agree &&
 				v.Namespace == key[0] && v.Value == key[1] {
@@ -1295,7 +1324,16 @@ func (m *Moderation) tallyLabelsWith(ctx context.Context, excl flaggerExclusions
 				}
 				stats, ok := pairMemo[[2]string{lo, hi}]
 				if !ok {
-					continue
+					// A pair the carrier fusion never priced (vote-formed
+					// believers, first-of-page rows) still gets its real
+					// history read — the gate consults the stock, not the
+					// memo's luck.
+					coRated, conflicts, err := m.notes.CoFlagStats(ctx, lo, hi)
+					if err != nil {
+						continue
+					}
+					stats = [2]int{coRated, conflicts}
+					pairMemo[[2]string{lo, hi}] = stats
 				}
 				coRated, conflicts := stats[0], stats[1]
 				if coRated >= 5 && float64(conflicts+1)/float64(coRated+2) >= 0.5 {

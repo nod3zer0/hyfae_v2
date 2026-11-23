@@ -29,7 +29,7 @@ func seedDisagreeingPair(t *testing.T, net testNet, a, b *user) {
 	for i := range values {
 		var created post.CreateResponse
 		author.handle(t, "post", "create", post.CreateRequest{
-			Content: "pair-history seed post", Tags: []string{"golang"},
+			Content: "pair-history seed post", Tags: []string{"pair-seed"},
 		}, &created)
 		a.handle(t, "moderation", "flag", moderation.FlagRequest{
 			PostID: created.Note.ID, Namespace: "ugc", Value: values[i][0], Reason: "pair history",

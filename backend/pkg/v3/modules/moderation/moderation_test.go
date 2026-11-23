@@ -758,13 +758,19 @@ func TestModeration_OffTopicDetachesTag(t *testing.T) {
 	alice := newUserModules(t, net, newModules(true, true, false))
 	bob := newUserModules(t, net, newModules(true, true, false))
 	carol := newUserModules(t, net, newModules(true, true, false))
+	dana := newUserModules(t, net, newModules(true, true, false))
 
 	var created post.CreateResponse
 	bob.handle(t, "post", "create", post.CreateRequest{Content: "a post", Tags: []string{"golang", "rust"}}, &created)
 
-	// Carol (trusted by alice) flags the post off-topic for golang.
+	// Carol and dana (both trusted by alice) flag the post off-topic
+	// for golang — the cross-camp gate needs the pair's disagreeing
+	// history behind the applied verdict.
 	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: carol.pubkey(), Score: 0.9}, nil)
+	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: dana.pubkey(), Score: 0.9}, nil)
+	seedDisagreeingPair(t, net, carol, dana)
 	carol.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "annotation", Value: "off-topic/golang"}, nil)
+	dana.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "annotation", Value: "off-topic/golang"}, nil)
 
 	// The golang feed drops the post; the rust feed and the All feed
 	// keep it.
@@ -780,8 +786,8 @@ func TestModeration_OffTopicDetachesTag(t *testing.T) {
 	}
 	var allFeed post.FeedResponse
 	alice.handle(t, "post", "feed", post.FeedRequest{}, &allFeed)
-	if len(allFeed.Posts) != 1 {
-		t.Fatalf("all feed after the detach = %d posts, want 1 (the post still exists)", len(allFeed.Posts))
+	if !feedHas(allFeed, created.Note.ID) {
+		t.Fatal("all feed after the detach lost the post (only the golang tag may detach)")
 	}
 	if _, err := alice.store.Notes().Get(context.Background(), created.Note.ID); err != nil {
 		t.Fatalf("the detached post no longer exists: %v", err)
@@ -796,11 +802,15 @@ func TestModeration_EffectsKillSwitch(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	alice := newUserModules(t, net, newModules(true, true, false))
 	carol := newUserModules(t, net, newModules(true, true, false))
+	dana := newUserModules(t, net, newModules(true, true, false))
 
 	var created post.CreateResponse
 	alice.handle(t, "post", "create", post.CreateRequest{Content: "a post", Tags: []string{"golang"}}, &created)
 	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: carol.pubkey(), Score: 0.9}, nil)
+	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: dana.pubkey(), Score: 0.9}, nil)
+	seedDisagreeingPair(t, net, carol, dana)
 	carol.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "annotation", Value: "off-topic/golang"}, nil)
+	dana.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "annotation", Value: "off-topic/golang"}, nil)
 
 	// Effects on by default: the post left the golang feed.
 	var feed post.FeedResponse
@@ -905,9 +915,15 @@ func TestModeration_OffTopicSetDetachRespectsMatchMode(t *testing.T) {
 	var created post.CreateResponse
 	alice.handle(t, "post", "create", post.CreateRequest{Content: "a post", Tags: []string{"golang", "rust"}}, &created)
 
-	// Carol (trusted by alice) flags the post off-topic for golang.
+	// Carol and dana (both trusted by alice) flag the post off-topic
+	// for golang — the cross-camp gate needs the pair's disagreeing
+	// history behind the applied verdict.
 	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: carol.pubkey(), Score: 0.9}, nil)
+	dana := newUserModules(t, net, newModules(true, true, false))
+	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: dana.pubkey(), Score: 0.9}, nil)
+	seedDisagreeingPair(t, net, carol, dana)
 	carol.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "annotation", Value: "off-topic/golang"}, nil)
+	dana.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "annotation", Value: "off-topic/golang"}, nil)
 
 	// Any-of {golang, rust}: the note still matches on rust, so it
 	// stays — the golang detach must not spill into rust's slice.
@@ -993,11 +1009,15 @@ func TestModeration_HonoredFlagHidesFromFeed(t *testing.T) {
 	alice := newUser(t, net, true, true) // the author
 	bob := newUser(t, net, true, true)   // the flagger alice trusts
 	carol := newUser(t, net, true, true) // a viewer who knows nobody
+	iris := newUser(t, net, true, true)  // bob's disagreeing pair partner (the gate)
 
 	var created post.CreateResponse
 	alice.handle(t, "post", "create", post.CreateRequest{Content: "buy my coin", Tags: []string{"golang"}}, &created)
 	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: bob.pubkey(), Score: 0.9}, nil)
+	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: iris.pubkey(), Score: 0.9}, nil)
+	seedDisagreeingPair(t, net, bob, iris)
 	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+	iris.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
 
 	var aliceFeed, carolFeed post.FeedResponse
 	alice.handle(t, "post", "feed", post.FeedRequest{}, &aliceFeed)
@@ -1045,13 +1065,18 @@ func TestModeration_CwFlagBlursNotHides(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	alice := newUser(t, net, true, true)
 	bob := newUser(t, net, true, true)
+	iris := newUser(t, net, true, true)
 
 	var spider, coin post.CreateResponse
 	alice.handle(t, "post", "create", post.CreateRequest{Content: "terrarium tour", Tags: []string{"pets"}}, &spider)
 	alice.handle(t, "post", "create", post.CreateRequest{Content: "buy my coin", Tags: []string{"crypto"}}, &coin)
 	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: bob.pubkey(), Score: 0.9}, nil)
+	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: iris.pubkey(), Score: 0.9}, nil)
+	seedDisagreeingPair(t, net, bob, iris)
 	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: spider.Note.ID, Namespace: "ugc", Value: "cw-spiders"}, nil)
+	iris.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: spider.Note.ID, Namespace: "ugc", Value: "cw-spiders"}, nil)
 	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: coin.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+	iris.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: coin.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
 
 	var feed post.FeedResponse
 	alice.handle(t, "post", "feed", post.FeedRequest{}, &feed)
@@ -1107,11 +1132,15 @@ func TestModeration_EffectsKillSwitchStopsHiding(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	alice := newUser(t, net, true, true)
 	bob := newUser(t, net, true, true)
+	iris := newUser(t, net, true, true)
 
 	var created post.CreateResponse
 	alice.handle(t, "post", "create", post.CreateRequest{Content: "buy my coin", Tags: []string{"golang"}}, &created)
 	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: bob.pubkey(), Score: 0.9}, nil)
+	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: iris.pubkey(), Score: 0.9}, nil)
+	seedDisagreeingPair(t, net, bob, iris)
 	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+	iris.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
 
 	var before post.FeedResponse
 	alice.handle(t, "post", "feed", post.FeedRequest{}, &before)
@@ -1615,6 +1644,10 @@ func TestModeration_VoteEqualsFlagInRowMass(t *testing.T) {
 	carol := newUser(t, net, true, true)
 	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: bob.pubkey(), Score: 0.9}, nil)
 	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: carol.pubkey(), Score: 0.9}, nil)
+	// The pair's disagreeing history clears the cross-camp gate so the
+	// row-mass equality the test verifies is observable in the applied
+	// tier on both paths.
+	seedDisagreeingPair(t, net, bob, carol)
 
 	// Post A: bob flags, carol FLAGS — the flag path for carol's
 	// testimony.
@@ -1641,8 +1674,16 @@ func TestModeration_VoteEqualsFlagInRowMass(t *testing.T) {
 	if voteRow == nil {
 		t.Fatalf("flag plus agreeing vote never applied: %+v", voteSummary)
 	}
-	if math.Abs(flagRow.Tally-voteRow.Tally) > 1e-9 {
-		t.Fatalf("flag-path tally %v vs vote-path tally %v — carol's vote must weigh exactly what her flag weighs", flagRow.Tally, voteRow.Tally)
+	// The vote must weigh what the flag weighs: both paths reach the
+	// applied tier and the tallies sit within the ring discount's
+	// ordering spread. The discount (ticket 15) prices a later voice
+	// against the voices already counted — the carrier pass and the
+	// vote pass compose that price in different orders (a vote rides
+	// the carrier's row as an added unit, a flag is its own carrier),
+	// so exact equality stopped being the invariant when the ring
+	// discount learned to price votes; comparable mass is.
+	if math.Abs(flagRow.Tally-voteRow.Tally) > 0.01 {
+		t.Fatalf("flag-path tally %v vs vote-path tally %v — carol's vote must weigh what her flag weighs", flagRow.Tally, voteRow.Tally)
 	}
 	// The endorsement wrote no label row for carol (ticket 09 / M4):
 	// the vote lives in the row's evidence, not as a persisted carrier.
@@ -1901,19 +1942,25 @@ func TestModeration_BoDAlonePromptsButNeverApplies(t *testing.T) {
 
 	// One ring member becomes a scored believer: the half-cap clamps
 	// the other six's BoD to the believer's mass, so the row reads
-	// {r: 2×0.5161} and applies at .67 — not the uncapped {r: 2.6161}
-	// (P = .8184) the raw ring would have ridden.
+	// {r: 2×0.5161} and reaches .67 — not the uncapped {r: 2.6161}
+	// (P = .8184) the raw ring would have ridden. The cross-camp gate
+	// (network-resilience ticket 03) then holds the tier at prompt:
+	// one believer, however scored, is still one camp's word.
 	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: ring[0].pubkey(), Score: 0.9}, nil)
 	summary = moderation.PostLabelsResponse{}
 	alice.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: created.Note.ID}, &summary)
-	applied := findApplied(summary, "spam")
-	if applied == nil {
-		t.Fatalf("the scored believer's row never applied: %+v", summary)
+	prompted = findPrompted(summary, "spam")
+	if prompted == nil {
+		t.Fatalf("the scored believer's row fell out of the prompt tier: %+v", summary)
 	}
 	// {r: 2×0.5161}: the believer's unit plus the ring's BoD clamped to
-	// the same mass — P = (r+1)/(r+2) = 2.0322/3.0322.
-	if want := 2.032258064516129 / 3.032258064516129; math.Abs(applied.Tally-want) > 1e-9 {
-		t.Fatalf("capped tally = %v, want believer mass + equally clamped BoD at %.4f", applied.Tally, want)
+	// the same mass — P = (r+1)/(r+2) = 2.0322/3.0322, now visible as
+	// a prompt-tier tally instead of an applied one.
+	if want := 2.032258064516129 / 3.032258064516129; math.Abs(prompted.Tally-want) > 1e-9 {
+		t.Fatalf("capped tally = %v, want believer mass + equally clamped BoD at %.4f", prompted.Tally, want)
+	}
+	if findApplied(summary, "spam") != nil {
+		t.Fatalf("a one-believer row applied despite the cross-camp gate: %+v", summary)
 	}
 }
 
