@@ -165,7 +165,10 @@ void main() {
     expect(booted.single.passphrase, kDemoPassphrase);
     expect(booted.single.accountPubkey, _demoKey);
     expect(booted.single.createAccount, isFalse);
-    expect(booted.single.keepSignedIn, isFalse);
+    // The demo enrolls for keeps too: its passphrase is the seed's own
+    // public constant, so wrapping it buys a picker tap back at zero
+    // secrecy cost (the stay-signed-in seam's native sibling).
+    expect(booted.single.keepSignedIn, isTrue);
   });
 
   testWidgets('a failed seed says so, sends no boot, and stays re-tappable', (

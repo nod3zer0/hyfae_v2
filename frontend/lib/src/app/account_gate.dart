@@ -569,6 +569,10 @@ class _AccountGateState extends ConsumerState<AccountGate> {
           // Same as the listed-demo boot above: the seeded world has no
           // relays, so the boot must not rediscover that by dialing.
           disableBootstrapRelays: true,
+          // The demo signs in for keeps too: its passphrase is public
+          // (the seed's own constant), so wrapping it buys back a picker
+          // tap on every cold start at zero secrecy cost.
+          keepSignedIn: true,
         ),
       );
       if (mounted) setState(() => _demoSeeding = false);
