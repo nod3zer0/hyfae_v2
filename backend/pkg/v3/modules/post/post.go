@@ -2508,6 +2508,10 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		if len(authors) != 1 || !req.IncludeRead {
 			notes = p.orderFeed(ctx, notes)
 		}
+		// The anti-astroturf spread (the anti-abuse ticket): the All
+		// feed's composed order yields a slot to a distinct voice
+		// before a campaign wall of fresh accounts fills the page.
+		notes = spreadByCampaign(notes)
 		notes, readSet, resurfaced := p.readPass(ctx, notes, req.Limit, req.IncludeRead)
 		hasMore := len(notes) > feedLimit(req.Limit)
 		notes = capFeed(notes, req.Limit)
@@ -2579,6 +2583,11 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		// read a different page, and the blend that keeps an active
 		// discussion in it.
 		notes = p.orderFeed(ctx, notes)
+		// The anti-astroturf spread (the anti-abuse ticket): the home
+		// timeline's All feed yields a slot to a distinct voice before
+		// a campaign wall of fresh accounts fills the page — the same
+		// spread the tag feeds' builder runs.
+		notes = spreadByCampaign(notes)
 		notes, readSet, resurfaced := p.readPass(ctx, notes, req.Limit, req.IncludeRead)
 		notes = capFeed(notes, req.Limit)
 		engaged, err := p.attachEngagement(ctx, notes)
@@ -2678,6 +2687,10 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 	// either cap.
 	if req.Rank == nil {
 		notes = p.orderFeed(ctx, notes)
+		// The anti-astroturf spread on the recency path too: the wall
+		// yields a slot to a distinct voice before it fills the page
+		// (the composed path's builder carries the same spread).
+		notes = spreadByCampaign(notes)
 	}
 	notes, readSet, resurfaced := p.readPass(ctx, notes, req.Limit, req.IncludeRead)
 	if req.Rank != nil {

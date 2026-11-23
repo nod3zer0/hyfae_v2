@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"sort"
+	"strings"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
@@ -514,7 +515,9 @@ func (p *Post) buildFeed(ctx context.Context, notes []network.Note, req FeedRank
 	batchSize := capFeedLen(len(notes), limit)
 	out := make([]network.Note, 0, batchSize)
 	recentAuthors := make([]string, 0, authorSpreadSlots)
+	recentClusters := make([]string, 0, authorSpreadSlots)
 	served := map[string]int{}
+	clusters := make(map[string]string, batchSize)
 
 	for len(out) < batchSize {
 		// The pool with the highest remaining demand picks next:
@@ -559,9 +562,9 @@ func (p *Post) buildFeed(ctx context.Context, notes []network.Note, req FeedRank
 		// Quota demand yields to spread only at the margin (one slot
 		// at a time), so the interleave's proportions survive; only
 		// the wall breaks.
-		if repeatsInPool(pools[best], recentAuthors) {
+		if repeatsInPool(pools[best], recentAuthors, recentClusters, clusters) {
 			for _, pool := range poolOrder {
-				if pool != best && !repeatsInPool(pools[pool], recentAuthors) {
+				if pool != best && !repeatsInPool(pools[pool], recentAuthors, recentClusters, clusters) {
 					best = pool
 					break
 				}
@@ -574,7 +577,14 @@ func (p *Post) buildFeed(ctx context.Context, notes []network.Note, req FeedRank
 		s := pools[pool]
 		pick := -1
 		for i, b := range s {
+			key := campaignKey(b.note.Content)
 			repeated := false
+			for _, a := range recentClusters {
+				if a == key {
+					repeated = true
+					break
+				}
+			}
 			for _, a := range recentAuthors {
 				if a == b.note.Author.Node.Pubkey {
 					repeated = true
@@ -595,15 +605,119 @@ func (p *Post) buildFeed(ctx context.Context, notes []network.Note, req FeedRank
 		pools[pool] = append(s[:pick], s[pick+1:]...)
 		served[pool]++
 		out = append(out, chosen.note)
+		chosenKey := campaignKey(chosen.note.Content)
+		clusters[chosen.note.ID] = chosenKey
 		recentAuthors = append(recentAuthors, chosen.note.Author.Node.Pubkey)
 		if len(recentAuthors) > authorSpreadSlots {
 			recentAuthors = recentAuthors[1:]
+		}
+		recentClusters = append(recentClusters, chosenKey)
+		if len(recentClusters) > authorSpreadSlots {
+			recentClusters = recentClusters[1:]
 		}
 	}
 	if len(out) == 0 {
 		return capFeed(notes, limit)
 	}
 	return out
+}
+
+// spreadByCampaign is the All/follow feed's share of the anti-astroturf
+// spread (the tag feeds' buildFeed carries its own): one greedy walk
+// over the composed page, emitting the first note whose campaign
+// cluster AND author are absent from the last authorSpreadSlots slots —
+// a wall of fresh accounts restating one argument occupies at most the
+// spread window before a distinct voice takes a slot. A full wall with
+// no distinct voice left degrades to the head (a full feed beats pure
+// spread), the same rule buildFeed's pick loop runs.
+func spreadByCampaign(notes []network.Note) []network.Note {
+	if len(notes) <= authorSpreadSlots+1 {
+		return notes
+	}
+	recentAuthors := make([]string, 0, authorSpreadSlots)
+	recentClusters := make([]string, 0, authorSpreadSlots)
+	out := make([]network.Note, 0, len(notes))
+	rest := append([]network.Note{}, notes...)
+	for len(out) < len(notes) {
+		pick := -1
+		for i, n := range rest {
+			repeated := false
+			key := campaignKey(n.Content)
+			for _, a := range recentClusters {
+				if a == key {
+					repeated = true
+					break
+				}
+			}
+			// An empty author is not an identity: authorless notes
+			// never repeat each other through the author leg (the
+			// cluster leg still applies to them).
+			if n.Author.Node.Pubkey != "" {
+				for _, a := range recentAuthors {
+					if a == n.Author.Node.Pubkey {
+						repeated = true
+						break
+					}
+				}
+			}
+			if !repeated {
+				pick = i
+				break
+			}
+		}
+		if pick < 0 {
+			pick = 0
+		}
+		chosen := rest[pick]
+		rest = append(rest[:pick], rest[pick+1:]...)
+		out = append(out, chosen)
+		recentAuthors = append(recentAuthors, chosen.Author.Node.Pubkey)
+		if len(recentAuthors) > authorSpreadSlots {
+			recentAuthors = recentAuthors[1:]
+		}
+		recentClusters = append(recentClusters, campaignKey(chosen.Content))
+		if len(recentClusters) > authorSpreadSlots {
+			recentClusters = recentClusters[1:]
+		}
+	}
+	return out
+}
+
+// campaignKey is the anti-astroturf cluster key: the note content's
+// normalized 80-character prefix (case, whitespace runs and punctuation
+// collapsed — the same conservative shape the harness's own-post dedup
+// uses). A wall of fresh accounts restating one argument shares one
+// key, and the spread treats the cluster as ONE voice: the Sybil
+// question ("hundreds of accounts sway the feed") is answered at the
+// composition line, where a coordinated campaign's total stranger-band
+// share collapses to what any single author could hold. Genuinely
+// distinct posts from distinct authors share nothing and spread
+// normally.
+func campaignKey(content string) string {
+	var b strings.Builder
+	lastSpace := false
+	n := 0
+	for _, r := range strings.ToLower(content) {
+		if n >= 80 {
+			break
+		}
+		switch {
+		case r == ' ' || r == '\t' || r == '\n':
+			if !lastSpace {
+				b.WriteByte(' ')
+				n++
+			}
+			lastSpace = true
+		case r == ',' || r == '.' || r == '!' || r == '?' || r == ';' || r == ':' ||
+			r == '"' || r == '\'' || r == '-' || r == '(' || r == ')':
+			lastSpace = false
+		default:
+			b.WriteRune(r)
+			n++
+			lastSpace = false
+		}
+	}
+	return b.String()
 }
 
 // poolOrder is the deterministic iteration order over the pools —
@@ -615,9 +729,20 @@ var poolOrder = []string{PoolRatedGood, PoolDisagreeing, PoolRatedBad, PoolBoD, 
 // every candidate repeats one of recentAuthors, or the pool is empty
 // (an empty pool has nothing to offer by definition — the spread
 // override must not switch to it).
-func repeatsInPool(pool []builderNote, recentAuthors []string) bool {
+func repeatsInPool(pool []builderNote, recentAuthors, recentClusters []string, clusters map[string]string) bool {
 	for _, b := range pool {
 		r := false
+		key := clusters[b.note.ID]
+		if key == "" {
+			key = campaignKey(b.note.Content)
+			clusters[b.note.ID] = key
+		}
+		for _, a := range recentClusters {
+			if a == key {
+				r = true
+				break
+			}
+		}
 		for _, a := range recentAuthors {
 			if a == b.note.Author.Node.Pubkey {
 				r = true

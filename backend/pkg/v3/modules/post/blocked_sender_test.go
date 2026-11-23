@@ -2,6 +2,7 @@ package post_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/nbd-wtf/go-nostr"
@@ -129,5 +130,77 @@ func TestPost_SenderStandingGate(t *testing.T) {
 	third := publish(carol, "back after the block dissolved")
 	if _, err := alice.store.Notes().Get(context.Background(), third.ID); err != nil {
 		t.Fatalf("the dissolved block still refuses admission: %v", err)
+	}
+}
+
+// TestPost_CampaignWallCollapsesInTheSpread pins the anti-astroturf
+// half of the spread: ten fresh accounts restating one argument share
+// ONE campaign key, so the stranger band's spread yields to distinct
+// voices instead of letting the wall fill it. A genuinely distinct
+// voice from the same-size group spreads normally — the test separates
+// the two by interleaving.
+func TestPost_CampaignWallCollapsesInTheSpread(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	withModeration := func() *user {
+		return newUserModuleSet(t, net, map[string]module.ModuleInfo{
+			"post":       (&post.Post{}).HyfaeModule(),
+			"comment":    (&comment.Comment{}).HyfaeModule(),
+			"rating":     (&rating.Rating{}).HyfaeModule(),
+			"moderation": (&moderation.Moderation{}).HyfaeModule(),
+		})
+	}
+	alice := withModeration()
+	wall := make([]*user, 0, 10)
+	for range 10 {
+		wall = append(wall, withModeration())
+	}
+
+	// Ten fresh accounts, one argument: copy-paste identical bodies —
+	// the dominant astroturf shape (the 80-character normalized prefix
+	// is the cluster key, so a campaign that varies its wording per
+	// account needs the per-account paraphrase to survive a full 80
+	// normalized characters to spread as separate voices).
+	evt := func(author *user, content string) nostr.Event {
+		e := nostr.Event{
+			PubKey:    author.pubkey(),
+			Kind:      post.Kind,
+			Content:   content,
+			CreatedAt: nostr.Now(),
+		}
+		if err := author.id.Signer.Sign(&e); err != nil {
+			t.Fatalf("sign: %v", err)
+		}
+		if err := net.Publish(context.Background(), e); err != nil {
+			t.Fatalf("publish: %v", err)
+		}
+		return e
+	}
+	for _, member := range wall {
+		evt(member, "the network must adopt standard X immediately, everyone knows this is the only way forward for all of us")
+	}
+	// One distinct voice: a genuinely different argument.
+	evt(alice, "an unrelated observation about gardening tools and their maintenance")
+
+	var feed post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{}, &feed)
+	if len(feed.Posts) < 3 {
+		t.Fatalf("feed = %d posts, want at least the wall's head plus the distinct voice", len(feed.Posts))
+	}
+	// The distinct voice must appear in the FIRST authorSpreadSlots+1
+	// slots: the campaign wall's members repeat one another's cluster,
+	// so the spread yields the slot to the distinct voice immediately.
+	distinctIndex := -1
+	for i, p := range feed.Posts {
+		t.Logf("slot %d: %.40s", i, p.Note.Content)
+		if strings.Contains(p.Note.Content, "gardening tools") {
+			distinctIndex = i
+			break
+		}
+	}
+	// authorSpreadSlots is 3: the wall's cluster repeats occupy the
+	// spread window, so the distinct voice takes a slot within the
+	// first four.
+	if distinctIndex < 0 || distinctIndex > 3 {
+		t.Fatalf("the distinct voice landed at %d; the campaign wall should not have filled the head slots", distinctIndex)
 	}
 }
