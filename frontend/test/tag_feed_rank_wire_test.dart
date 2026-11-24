@@ -78,7 +78,7 @@ void main() {
   );
 
   test(
-    'a neutral filter sends no rank block - the backend defaults compose',
+    'a neutral filter sends the backend defaults as the rank block',
     () async {
       final List<EngineRequest> requests = <EngineRequest>[];
       final engine = MockHyfaeEngine(
@@ -110,13 +110,18 @@ void main() {
       final dynamic payload = feed.payload is String
           ? jsonDecode(feed.payload as String)
           : feed.payload;
-      // Neutral sends NO rank block: the backend still composes (the
-      // tag feed's default experience), with its own defaults.
-      expect(
-        payload.containsKey('rank'),
-        isFalse,
-        reason: 'neutral dials must omit the rank overrides',
-      );
+      // Neutral sends the defaults it means, EXPLICITLY: the empty
+      // block this test once pinned read as rank==nil on the backend
+      // and degraded the feed to recency — the bug the user reported
+      // ("Rank by trust disabled in most feeds most of the time").
+      // Neutral is the default composition: floor 0.4, BoD 0.3, even
+      // split, window 30.
+      expect(payload['rank'], <String, Object?>{
+        'qualityFloor': 0.4,
+        'bodShare': 0.3,
+        'agreeSplit': 0.5,
+        'window': 30,
+      });
     },
   );
 

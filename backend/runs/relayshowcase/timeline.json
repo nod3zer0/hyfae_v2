@@ -1,7 +1,7 @@
 {
   "events": [
     {
-      "at": 0.00186263,
+      "at": 0.001333294,
       "event": "follows_seeded",
       "detail": {
         "count": 4,
@@ -9,14 +9,14 @@
       }
     },
     {
-      "at": 2.103882412,
+      "at": 2.102538382,
       "event": "reconciled",
       "detail": {
         "edges": "carol→hub0, heidi→hub1, mallory→hub2"
       }
     },
     {
-      "at": 2.163813063,
+      "at": 2.1506512,
       "event": "roots_posted",
       "detail": {
         "alice": 3,
@@ -25,11 +25,11 @@
       }
     },
     {
-      "at": 2.279268478,
+      "at": 2.268284287,
       "event": "content_flowed"
     },
     {
-      "at": 4.692570437,
+      "at": 9.339632564,
       "event": "cross_hub_dangle_healed",
       "detail": {
         "note": "want, have, fetch, delivery: the wantlist protocol moved a root between users who share no home relay",
@@ -38,7 +38,7 @@
       }
     },
     {
-      "at": 4.692580635,
+      "at": 9.339638564,
       "event": "kill_hub4",
       "detail": {
         "hub": 4,
@@ -46,7 +46,7 @@
       }
     },
     {
-      "at": 8.701193215,
+      "at": 13.344310128,
       "event": "recovered_1",
       "detail": {
         "from_hub": 4,
@@ -57,7 +57,7 @@
       }
     },
     {
-      "at": 8.703435409,
+      "at": 13.345989533000001,
       "event": "write_plane_moved",
       "detail": {
         "note": "the fallback carries ivan's writes before any advertisement; the post lands on the new hub",
@@ -66,7 +66,7 @@
       }
     },
     {
-      "at": 40.728304193,
+      "at": 45.445839335,
       "event": "outbox_migrated",
       "detail": {
         "advertised_outbox": 1,
@@ -77,7 +77,7 @@
       }
     },
     {
-      "at": 40.730176058,
+      "at": 45.447301849,
       "event": "follower_noted",
       "detail": {
         "author": "ivan",
@@ -86,7 +86,7 @@
       }
     },
     {
-      "at": 40.730177905,
+      "at": 45.44730324,
       "event": "kill_hub1",
       "detail": {
         "hub": 1,
@@ -97,7 +97,7 @@
       }
     },
     {
-      "at": 45.843042622,
+      "at": 50.55541206,
       "event": "recovered_2",
       "detail": {
         "control": "carol rode her reconciled route to hub 0; judy→mallory never stopped",
