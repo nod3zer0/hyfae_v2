@@ -26,6 +26,7 @@ package network_test
 // than re-counting here.
 
 import (
+	"golang.org/x/time/rate"
 	"testing"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
@@ -82,5 +83,24 @@ func TestFailover_ForegroundBudgetIsTheCoverageBudget(t *testing.T) {
 		t.Fatalf("BudgetFailoverProbeCandidates = %d, want the foreground budget %d — "+
 			"probing is joining at the same cap, not a separate quota",
 			network.BudgetFailoverProbeCandidates, network.BudgetForegroundRelays)
+	}
+}
+
+// TestBudgets_BackgroundAdmitPacer pins the background ingest pacer's
+// numbers: the dispatch sink's rate limiter is the resource-management
+// contract the 2026-11-24 live-relay measurement bought (a fresh
+// account's backfill drove the pipeline at 70-106% of a core). The
+// symbols are the contract's text — a constructor literal beside them
+// would say one number and run another.
+func TestBudgets_BackgroundAdmitPacer(t *testing.T) {
+	if network.BudgetBackgroundAdmitPerSecond <= 0 || network.BudgetBackgroundAdmitPerSecond >= 60 {
+		t.Fatalf("BudgetBackgroundAdmitPerSecond = %d, want a small positive rate (the pacer's whole point is a cheap background)", network.BudgetBackgroundAdmitPerSecond)
+	}
+	if network.BudgetBackgroundAdmitBurst < network.BudgetBackgroundAdmitPerSecond {
+		t.Fatalf("BudgetBackgroundAdmitBurst = %d, want at least one second's worth of burst", network.BudgetBackgroundAdmitBurst)
+	}
+	limiter := rate.NewLimiter(rate.Limit(network.BudgetBackgroundAdmitPerSecond), network.BudgetBackgroundAdmitBurst)
+	if limiter.Burst() != network.BudgetBackgroundAdmitBurst {
+		t.Fatalf("pacer burst = %d, want %d", limiter.Burst(), network.BudgetBackgroundAdmitBurst)
 	}
 }

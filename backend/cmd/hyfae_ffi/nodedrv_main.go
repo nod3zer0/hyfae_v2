@@ -20,6 +20,8 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"net/http"
+	_ "net/http/pprof"
 	"os"
 	"path/filepath"
 	"strings"
@@ -103,6 +105,10 @@ func (d *driver) call(module, op string, payload any, timeout time.Duration) (js
 }
 
 func main() {
+	// The driver is the profiling harness: a CPU/heap profile endpoint on
+	// loopback answers the "where do the resources go" questions without
+	// touching the product binary.
+	go func() { _ = http.ListenAndServe("127.0.0.1:6060", nil) }()
 	dir := flag.String("dir", "", "datadir (scratch)")
 	script := flag.String("script", "", "semicolon-separated steps")
 	flag.Parse()

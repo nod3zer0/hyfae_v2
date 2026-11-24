@@ -85,6 +85,23 @@ const (
 	// move the same dial); the background number is what a mobile node keeps
 	// connected while backgrounded: the pinned home plus one healthy learned
 	// route, not the full plan.
+	// BudgetBackgroundAdmitPerSecond caps how many network-delivered notes
+	// the background ingest path (the backfill dispatch sink) pushes through
+	// the full pipeline per second, burst allowed above. The measured
+	// problem (2026-11-24, live-relay run): a fresh account's backfill drove
+	// the pipeline at 70-106%% of a core for minutes — on a laptop a fan
+	// heater, on a phone a battery drain, and the network dies if its nodes
+	// are that expensive to run. Five per second (burst 20) keeps a node
+	// useful — a full backfill sweep still drains — while capping the
+	// pipeline's share of the machine; the sweep loop blocks on the pacer,
+	// so the throttle lands on the backfill's own loop, not the live pump.
+	BudgetBackgroundAdmitPerSecond = 5
+
+	// BudgetBackgroundAdmitBurst is the pacer's burst: how many notes the
+	// background path may admit back-to-back before the per-second rate
+	// bites. Twenty covers a sweep's first page without waiting.
+	BudgetBackgroundAdmitBurst = 20
+
 	BudgetForegroundRelays = BudgetCoverageRelays
 	BudgetBackgroundRelays = 2
 

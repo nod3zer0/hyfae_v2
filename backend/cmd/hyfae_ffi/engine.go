@@ -18,8 +18,10 @@ import (
 
 	"github.com/nbd-wtf/go-nostr"
 
-	v3engine "nod3zer0/hyfae-v2/backend/pkg/v3/engine"
+	"golang.org/x/time/rate"
+
 	"nod3zer0/hyfae-v2/backend/pkg/blobfile"
+	v3engine "nod3zer0/hyfae-v2/backend/pkg/v3/engine"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	v3follow "nod3zer0/hyfae-v2/backend/pkg/v3/modules/follow"
 	v3identity "nod3zer0/hyfae-v2/backend/pkg/v3/modules/identity"
@@ -2367,6 +2369,12 @@ func startBackfill(self social.Contact, store repository.Store, signer network.S
 	// after init assigned eng.
 	sink := &network.DispatchSink{
 		Store: netNotes,
+		// The background ingest pacer (the 2026-11-24 live-relay
+		// measurement): a fresh account's backfill drove the pipeline at
+		// 70-106% of a core for minutes. The budget's rate meters the
+		// sweep's own loop — usefulness (the backfill still drains) at a
+		// resource cost a laptop can idle through.
+		Pace: rate.NewLimiter(rate.Limit(network.BudgetBackgroundAdmitPerSecond), network.BudgetBackgroundAdmitBurst),
 		Deliver: func(evt *nostr.Event) {
 			if eng != nil {
 				// The wire seam (the sweep's security M6): backfill

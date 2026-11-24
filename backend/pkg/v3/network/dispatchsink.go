@@ -1,6 +1,10 @@
 package network
 
 import (
+	"context"
+
+	"golang.org/x/time/rate"
+
 	"encoding/json"
 	"strings"
 
@@ -34,6 +38,15 @@ import (
 type DispatchSink struct {
 	Store   *NoteStore
 	Deliver func(*nostr.Event)
+
+	// pace meters the background ingest: the sink is the backfill's
+	// injection point, and its caller (the sweep loop) blocks on the
+	// pacer — so the pipeline's per-note cost lands on the backfill's
+	// budget of time, not on whatever CPU the machine has to spare.
+	// Nil means unpaced (tests, and the explicit single-note fetches
+	// a user asked for keep their responsiveness by never batching
+	// enough to feel the rate).
+	Pace *rate.Limiter
 }
 
 // Put keeps the note, dispatches it, then replays the notes that were
@@ -44,6 +57,12 @@ type DispatchSink struct {
 func (s *DispatchSink) Put(n Note) {
 	if n.ID == "" {
 		return
+	}
+	if s.Pace != nil {
+		// The pacer's wait IS the resource-management contract: a sweep
+		// that found a firehose waits its way through it instead of
+		// pinning a core (the 2026-11-24 live-relay measurement).
+		_ = s.Pace.Wait(context.Background())
 	}
 	s.Keep(n)
 	for _, m := range s.Store.Snapshot() {
