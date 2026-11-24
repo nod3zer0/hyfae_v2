@@ -6568,4 +6568,14 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get commonCopy => 'Kopírovat';
+
+  @override
+  String get qrScanTitle => 'Naskenovat QR kód';
+
+  @override
+  String get qrScanFromImage => 'Naskenovat z obrázku';
+
+  @override
+  String get qrScanHint =>
+      'Držte QR druhého zařízení v záběru — follow se otevře hned tady.';
 }

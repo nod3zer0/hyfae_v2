@@ -2607,5 +2607,17 @@
   "accountGateErrorResumeFailed": "This browser could not open the sign-in it had saved, so it needs the passphrase again. Nothing about your account has changed.",
   "@accountGateErrorResumeFailed": {
     "description": "The one-shot sentence when this load discarded a saved sign-in it could not unwrap (ADR 0044): storage restored from another browser, an eviction that took the key and left the ciphertext, a passphrase the account no longer opens. It is a gate-side sentence rather than a boot reason for the reason auth-login ticket 03 gave for the extension one - no state of the device changed, and AccountReasons mirrors backend/pkg/v3/account. Worded as needing the passphrase rather than asking for it in this box, because the sentence can appear above the account list as well as above a field. The second sentence is the point of the whole message: a passphrase demanded of somebody who never typed one, with no explanation, reads as an account that is gone."
+  },
+  "qrScanTitle": "Naskenovat QR kód",
+  "@qrScanTitle": {
+    "description": "title of the QR scan screen"
+  },
+  "qrScanFromImage": "Naskenovat z obrázku",
+  "@qrScanFromImage": {
+    "description": "gallery image scan button"
+  },
+  "qrScanHint": "Držte QR druhého zařízení v záběru — follow se otevře hned tady.",
+  "@qrScanHint": {
+    "description": "framing hint over the camera"
   }
 }

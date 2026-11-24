@@ -8242,5 +8242,17 @@
   "commonCopy": "Copy",
   "@commonCopy": {
     "description": "Generic copy action label"
+  },
+  "qrScanTitle": "Scan a QR code",
+  "@qrScanTitle": {
+    "description": "title of the QR scan screen"
+  },
+  "qrScanFromImage": "Scan from an image",
+  "@qrScanFromImage": {
+    "description": "gallery image scan button"
+  },
+  "qrScanHint": "Hold the other device''s QR in view — it opens the follow right here.",
+  "@qrScanHint": {
+    "description": "framing hint over the camera"
   }
 }

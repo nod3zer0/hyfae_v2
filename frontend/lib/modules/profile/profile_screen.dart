@@ -1,5 +1,8 @@
 import 'dart:async';
 
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -27,6 +30,7 @@ import 'hyfae_node_marker.dart';
 import 'identity_state_section.dart';
 import 'network_map_screen.dart';
 import 'network_provider.dart';
+import 'qr_scan_screen.dart';
 import 'mutes_provider.dart';
 import '../../shared/providers/participation_provider.dart';
 import '../../shared/providers/person_labels_provider.dart';
@@ -272,6 +276,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
   ) {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final TextEditingController npubController = TextEditingController();
+    // The camera is a mobile capability (mobile_scanner's native tiers);
+    // desktop and web keep the paste field, no dead scanner control.
+    final bool scanAvailable =
+        !kIsWeb && (Platform.isAndroid || Platform.isIOS);
 
     // The controller outlives the sheet's builders; dispose it once the
     // sheet is gone (the showQuoteDialog rule — a leaked
@@ -325,10 +333,32 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                     decoration: InputDecoration(
                       labelText: l10n.profileTargetNodeIdentifier,
                       labelStyle: const TextStyle(color: HyfaeColors.textDim),
-                      prefixIcon: const Icon(
-                        Icons.qr_code_scanner,
-                        color: HyfaeColors.accentDim,
-                      ),
+                      // The scan entry (was a decorative prefix icon): the
+                      // camera reads the other device's QR — or an image
+                      // of one — and hands the payload to this field.
+                      suffixIcon: scanAvailable
+                          ? IconButton(
+                              icon: const Icon(
+                                Icons.qr_code_scanner,
+                                color: HyfaeColors.accent,
+                              ),
+                              tooltip: l10n.qrScanTitle,
+                              onPressed: () async {
+                                final String? scanned =
+                                    await Navigator.of(context).push(
+                                  MaterialPageRoute<String>(
+                                    settings: const RouteSettings(
+                                      name: 'qr-scan',
+                                    ),
+                                    builder: (_) => const QrScanScreen(),
+                                  ),
+                                );
+                                if (scanned != null && scanned.isNotEmpty) {
+                                  npubController.text = scanned;
+                                }
+                              },
+                            )
+                          : null,
                       enabledBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
                         borderSide: const BorderSide(color: HyfaeColors.border),
@@ -2760,24 +2790,39 @@ class _NpubQrDialog extends StatelessWidget {
     final AppLocalizations l10n = AppLocalizations.of(context);
     return AlertDialog(
       title: Text(l10n.profileNpubQrTitle),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          Container(
-            padding: const EdgeInsets.all(HyfaeTokens.space3),
-            color: Colors.white,
-            child: QrImageView(data: npub, size: 240),
-          ),
-          const SizedBox(height: HyfaeTokens.space2),
-          SelectableText(
-            npub,
-            style: const TextStyle(
-              color: HyfaeColors.textDim,
-              fontSize: 11,
-              fontFamily: 'monospace',
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            // The quiet zone the spec asks scanners to see: the white pad
+            // IS the scannability requirement (dark modules need a light
+            // border), and the size follows the screen, not a constant —
+            // a 240px square on a narrow dialog overflowed on phones.
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final double side =
+                    (constraints.maxWidth - HyfaeTokens.space6)
+                        .clamp(160.0, 280.0);
+                return Center(
+                  child: Container(
+                    padding: const EdgeInsets.all(HyfaeTokens.space3),
+                    color: Colors.white,
+                    child: QrImageView(data: npub, size: side),
+                  ),
+                );
+              },
             ),
-          ),
-        ],
+            const SizedBox(height: HyfaeTokens.space2),
+            SelectableText(
+              npub,
+              style: const TextStyle(
+                color: HyfaeColors.textDim,
+                fontSize: 11,
+                fontFamily: 'monospace',
+              ),
+            ),
+          ],
+        ),
       ),
       actions: <Widget>[
         TextButton(

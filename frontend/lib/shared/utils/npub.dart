@@ -151,7 +151,12 @@ String? decodeNpub(String npub) {
 /// null when neither parses — the caller decides whether that is a
 /// request error or a display fallback.
 String? normalizePubkey(String input) {
-  final String trimmed = input.trim();
+  // NIP-21 spells the URI as nostr:npub1... — a scanned QR carries the
+  // URI form, a pasted key either. Strip the scheme before decoding.
+  String trimmed = input.trim();
+  while (trimmed.toLowerCase().startsWith('nostr:')) {
+    trimmed = trimmed.substring(6);
+  }
   if (trimmed.length == 64 && RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(trimmed)) {
     return trimmed.toLowerCase();
   }

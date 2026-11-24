@@ -9740,6 +9740,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Copy'**
   String get commonCopy;
+
+  /// title of the QR scan screen
+  ///
+  /// In en, this message translates to:
+  /// **'Scan a QR code'**
+  String get qrScanTitle;
+
+  /// gallery image scan button
+  ///
+  /// In en, this message translates to:
+  /// **'Scan from an image'**
+  String get qrScanFromImage;
+
+  /// framing hint over the camera
+  ///
+  /// In en, this message translates to:
+  /// **'Hold the other device\'\'s QR in view — it opens the follow right here.'**
+  String get qrScanHint;
 }
 
 class _AppLocalizationsDelegate
