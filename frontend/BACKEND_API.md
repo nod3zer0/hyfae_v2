@@ -311,6 +311,32 @@ _None._
 | `physicalSemantics` | `string` |
 | `authorshipSemantics` | `string` |
 
+### media.transport.get
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `blossomServer` | `string` |
+| `turnUrls` | `[]string` |
+
+### media.transport.set
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `blossomServer` | `string` |
+| `turnUrls` | `[]string` |
+
+**Response**
+
+_None._
+
 ### media.unpin
 
 **Request**
@@ -1807,6 +1833,18 @@ _None._
 | Field | Type |
 |---|---|
 | `dispute` | `repository.TagDispute` |
+
+### rating.selfVector
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `entries` | `[]rating.SelfVectorEntry` |
 
 ### rating.setAliasDisplay
 
