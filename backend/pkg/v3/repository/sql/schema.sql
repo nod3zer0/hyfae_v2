@@ -1,4 +1,11 @@
 PRAGMA journal_mode=WAL;
+-- WAL's standard pairing: commits stop fsync-per-transaction. The
+-- durability trade is honest here — a power loss can drop the last
+-- commits, never corrupt the store, and everything a dropped commit held
+-- was network-delivered content the backfill can refetch. The 2026-11-24
+-- ingest profile had every per-note commit paying that fsync (the store's
+-- measured 2 -> 17 MB backfill burst wrote thousands of them).
+PRAGMA synchronous=NORMAL;
 PRAGMA foreign_keys=ON;
 
 CREATE TABLE IF NOT EXISTS nodes (
