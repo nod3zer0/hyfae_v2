@@ -224,6 +224,10 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
   /// (ticket 11 unified replies into comments), rating.disputesFor for
   /// the tag-repair list. post.get returns PostWithEngagement;
   /// comment.list returns bare network.Notes.
+  /// The dead-reference rescue runs at most once per post id: a failed
+  /// fetchById must land in the ordinary error state, not loop.
+  String? _rescueAttempted;
+
   Future<void> _fetchPostAndReplies({bool askNetwork = false}) async {
     setState(() {
       _loading = _rootPost == null && _replies.isEmpty;
@@ -323,7 +327,19 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
       // A dead reference under a blocked tag (wayfinder ticket 03):
       // post.get fails, but the tombstone read names the tag, and the
       // rescue dialog offers "fetch it anyway" / "unblock and fetch".
-      // Any other failure keeps the ordinary error state.
+      // Any other failure keeps the ordinary error state — EXCEPT the
+      // discovery half (user report: commenting on a stranger's post
+      // failed "look up post: not found"): a note the standing pump
+      // cached is visible in the feed but not durably held, so post.get
+      // misses it. The dead-reference rescue IS the designed answer:
+      // one fetchById stores it past the gate, and the ordinary load
+      // re-runs over the now-held thread (once per id — a failed fetch
+      // lands in the error state, not a loop).
+      if (_rescueAttempted != widget.postId && !askNetwork) {
+        _rescueAttempted = widget.postId;
+        await _fetchAnyway();
+        return;
+      }
       final String? blockedTag = await _tombstoneTag();
       if (!mounted) return;
       if (blockedTag != null) {
