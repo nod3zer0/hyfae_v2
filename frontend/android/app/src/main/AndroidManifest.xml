@@ -4,6 +4,8 @@
          explicitly, a release build would silently lose all networking
          (Blossom/gateway image and video loading included). -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- mobile_scanner's camera leg: the QR scan entry (extend-network sheet) reads the other device's screen through it; without this the preview is a black frame -->
+    <uses-permission android:name="android.permission.CAMERA"/>
     <application
         android:label="hyfae"
         android:name="${applicationName}"
