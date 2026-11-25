@@ -7,9 +7,10 @@ import (
 	"database/sql"
 	_ "embed"
 	"errors"
-	"strings"
 	"fmt"
+	"strings"
 
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql/db"
 )
@@ -117,6 +118,10 @@ func NewStore(dsn string, opts ...StoreOption) (*SQLStore, error) {
 	if err := ensureInterestKinds(pool); err != nil {
 		pool.Close()
 		return nil, fmt.Errorf("rebuild retention interests for object kinds: %w", err)
+	}
+	if err := ensureRetentionInterestScopes(pool); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("rebuild retention_active_interests for notice scopes: %w", err)
 	}
 	if err := ensureNodeColumns(pool); err != nil {
 		pool.Close()
@@ -280,6 +285,49 @@ func ensureWoTPeerColumns(pool *sql.DB) error {
 		"UPDATE wot_peers SET stamp = strftime('%s','now'), " +
 			"last_seen = strftime('%s','now') WHERE stamp = 0 AND last_seen = 0"); err != nil {
 		return fmt.Errorf("backfill legacy wot_peers stamps: %w", err)
+	}
+	return nil
+}
+
+// ensureRetentionInterestScopes rebuilds retention_active_interests when it
+// was created by a build predating the notification-forwarding ticket 03
+// notice scopes: the legacy CHECK(kind IN ('exact-tag', 'person')) rejects
+// every new kind at insert time, and SQLite cannot alter a CHECK constraint
+// in place, so the table is rebuilt data-preserving — same shape as
+// ensureLabelMultiplicityKey. notify_only rides the same rebuild because the
+// migration's trigger is detecting its absence (any table that has it was
+// already created with the extended CHECK). A no-op when the table doesn't
+// exist yet: the schema below creates it with every column already.
+func ensureRetentionInterestScopes(pool *sql.DB) error {
+	var columns int
+	if err := pool.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('retention_active_interests')`).Scan(&columns); err != nil {
+		return fmt.Errorf("read retention_active_interests shape: %w", err)
+	}
+	if columns == 0 {
+		return nil
+	}
+	var hasNotifyOnly int
+	if err := pool.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('retention_active_interests') WHERE name = 'notify_only'`).Scan(&hasNotifyOnly); err != nil {
+		return fmt.Errorf("read retention_active_interests columns: %w", err)
+	}
+	if hasNotifyOnly > 0 {
+		return nil
+	}
+	rebuild := `CREATE TABLE retention_active_interests_scoped (
+scope TEXT PRIMARY KEY,
+kind TEXT NOT NULL CHECK(kind IN ('exact-tag', 'person', 'person-notice', 'exact-tag-notice', 'thread')),
+value TEXT NOT NULL,
+subscribed INTEGER NOT NULL DEFAULT 1,
+notify_only INTEGER NOT NULL DEFAULT 0,
+updated_at INTEGER NOT NULL,
+last_activity INTEGER NOT NULL
+);
+INSERT INTO retention_active_interests_scoped (scope, kind, value, subscribed, updated_at, last_activity)
+SELECT scope, kind, value, subscribed, updated_at, last_activity FROM retention_active_interests;
+DROP TABLE retention_active_interests;
+ALTER TABLE retention_active_interests_scoped RENAME TO retention_active_interests;`
+	if _, err := pool.Exec(rebuild); err != nil {
+		return fmt.Errorf("rebuild retention_active_interests: %w", err)
 	}
 	return nil
 }
@@ -562,7 +610,15 @@ func (s *SQLStore) Media() repository.MediaRepository      { return s.media }
 func (s *SQLStore) StorageAccounting() repository.StorageAccountingRepository {
 	return s.accounting
 }
-func (s *SQLStore) Retention() repository.RetentionRepository                   { return s.retention }
+func (s *SQLStore) Retention() repository.RetentionRepository { return s.retention }
+
+// SubscriptionWants exposes the notice-subscription want ledger the Backfill
+// sweep reconciles against (notification-forwarding ticket 03). The
+// composition root wires it through a capability assertion, so test fakes
+// that implement repository.Store without it keep compiling.
+func (s *SQLStore) SubscriptionWants() network.SubscriptionWantLedger {
+	return s.retention
+}
 func (s *SQLStore) CachePurge() repository.CachePurgeRepository                 { return s.purge }
 func (s *SQLStore) DatabaseCompaction() repository.DatabaseCompactionRepository { return s.compaction }
 

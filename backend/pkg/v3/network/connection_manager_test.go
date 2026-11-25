@@ -30,6 +30,8 @@ type fakeConn struct {
 
 func (c *fakeConn) Endpoint() Endpoint { return c.ep }
 
+func (c *fakeConn) Healthy() bool { return true }
+
 // Close counts under mu: a fake conn can stand for the connection several
 // concurrent dials raced for, and `dial` closes every loser.
 func (c *fakeConn) Close() error {
@@ -668,7 +670,11 @@ func TestDisconnect_ClosesAndRemovesThePooledConnection(t *testing.T) {
 
 	require.NoError(t, mgr.Disconnect("relay-1"))
 	assert.NotContains(t, mgr.ConnectedRelayIDs(), "relay-1")
-	assert.Equal(t, 1, conn.closeCount)
+	// The close runs on its own goroutine (a half-dead socket's close
+	// handshake can block, and Disconnect must not wait on it), so the
+	// close count is eventual.
+	assert.Eventually(t, func() bool { return conn.closeCount == 1 },
+		time.Second, 5*time.Millisecond)
 }
 
 func TestDisconnect_OnUnpooledRelayIsANoOp(t *testing.T) {
@@ -691,7 +697,8 @@ func TestDisconnectAll_ClosesAndRemovesEveryPooledConnection(t *testing.T) {
 	mgr.DisconnectAll()
 
 	assert.Empty(t, mgr.ConnectedRelayIDs())
-	assert.Equal(t, 2, conn.closeCount)
+	assert.Eventually(t, func() bool { return conn.closeCount == 2 },
+		time.Second, 5*time.Millisecond)
 }
 
 func TestDisconnectAll_OnAnEmptyManagerIsANoOp(t *testing.T) {

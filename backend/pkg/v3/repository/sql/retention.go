@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 )
 
@@ -87,7 +88,7 @@ ON CONFLICT(scope) DO UPDATE SET subscribed = 1, updated_at = excluded.updated_a
 }
 
 func (r *sqlRetentionRepo) ListActiveInterests(ctx context.Context) ([]repository.ActiveInterest, error) {
-	rows, err := r.pool.QueryContext(ctx, `SELECT scope, kind, value, subscribed, updated_at, last_activity FROM retention_active_interests ORDER BY scope`)
+	rows, err := r.pool.QueryContext(ctx, `SELECT scope, kind, value, subscribed, notify_only, updated_at, last_activity FROM retention_active_interests ORDER BY scope`)
 	if err != nil {
 		return nil, err
 	}
@@ -95,11 +96,12 @@ func (r *sqlRetentionRepo) ListActiveInterests(ctx context.Context) ([]repositor
 	out := []repository.ActiveInterest{}
 	for rows.Next() {
 		var item repository.ActiveInterest
-		var subscribed int
-		if err := rows.Scan(&item.Scope, &item.Kind, &item.Value, &subscribed, &item.UpdatedAt, &item.LastActivity); err != nil {
+		var subscribed, notifyOnly int
+		if err := rows.Scan(&item.Scope, &item.Kind, &item.Value, &subscribed, &notifyOnly, &item.UpdatedAt, &item.LastActivity); err != nil {
 			return nil, err
 		}
 		item.Subscribed = subscribed != 0
+		item.NotifyOnly = notifyOnly != 0
 		out = append(out, item)
 	}
 	return out, rows.Err()
@@ -107,6 +109,94 @@ func (r *sqlRetentionRepo) ListActiveInterests(ctx context.Context) ([]repositor
 
 func (r *sqlRetentionRepo) TouchActiveInterest(ctx context.Context, scope string, at int64) error {
 	_, err := r.pool.ExecContext(ctx, `UPDATE retention_active_interests SET last_activity = ? WHERE scope = ?`, at, scope)
+	return err
+}
+
+func (r *sqlRetentionRepo) SubscribeNoticeInterest(ctx context.Context, sub repository.NoticeSubscription, at int64) error {
+	if r.pool == nil {
+		return fmt.Errorf("retention interests: no database connection")
+	}
+	notifyOnly := 0
+	if sub.NotifyOnly {
+		notifyOnly = 1
+	}
+	_, err := r.pool.ExecContext(ctx, `INSERT INTO retention_active_interests
+(scope, kind, value, subscribed, notify_only, updated_at, last_activity) VALUES (?, ?, ?, 1, ?, ?, ?)
+ON CONFLICT(scope) DO UPDATE SET subscribed = 1, notify_only = excluded.notify_only, updated_at = excluded.updated_at, last_activity = excluded.last_activity`,
+		sub.Kind+":"+sub.Value, sub.Kind, sub.Value, notifyOnly, at, at)
+	return err
+}
+
+func (r *sqlRetentionRepo) UnsubscribeNoticeInterest(ctx context.Context, kind, value string) error {
+	if r.pool == nil {
+		return fmt.Errorf("retention interests: no database connection")
+	}
+	_, err := r.pool.ExecContext(ctx, `DELETE FROM retention_active_interests WHERE scope = ? AND kind = ?`, kind+":"+value, kind)
+	return err
+}
+
+// The want ledger below is network.SubscriptionWantLedger's persistence half
+// (notification-forwarding ticket 03): Backfill's sweep reconciles published
+// notice-subscription wants against the subscriptions themselves, so it needs
+// the desired scopes with their last-published handles, the ledger rows whose
+// subscription is gone, and the record/clear writes. Kind strings come from
+// the network constants so the wire shape and the SQL filter cannot drift.
+
+func (r *sqlRetentionRepo) DesiredSubscriptionWants(ctx context.Context) ([]network.SubscriptionWant, error) {
+	// updated_at rides along (post-notice forwarding ticket 05): it is
+	// the publish-time anchor the renegotiation window is measured from,
+	// so a want's age survives restarts instead of living only in the
+	// process that published it. Zero (never published, or a pre-ticket-05
+	// row) reads as "unknown age" and never rotates.
+	rows, err := r.pool.QueryContext(ctx, `SELECT i.scope, i.kind, i.value, COALESCE(w.handle, ''), COALESCE(w.updated_at, 0)
+FROM retention_active_interests i
+LEFT JOIN retention_subscription_wants w ON w.scope = i.scope
+WHERE i.subscribed = 1 AND i.kind IN (?, ?, ?)
+ORDER BY i.scope`, network.NoticeScopePerson, network.NoticeScopeTag, network.NoticeScopeThread)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []network.SubscriptionWant{}
+	for rows.Next() {
+		var w network.SubscriptionWant
+		if err := rows.Scan(&w.Scope, &w.Kind, &w.Value, &w.Handle, &w.UpdatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, w)
+	}
+	return out, rows.Err()
+}
+
+func (r *sqlRetentionRepo) OrphanedSubscriptionWants(ctx context.Context) ([]network.SubscriptionWant, error) {
+	rows, err := r.pool.QueryContext(ctx, `SELECT w.scope, w.handle
+FROM retention_subscription_wants w
+WHERE NOT EXISTS (SELECT 1 FROM retention_active_interests i
+WHERE i.scope = w.scope AND i.subscribed = 1 AND i.kind IN (?, ?, ?))
+ORDER BY w.scope`, network.NoticeScopePerson, network.NoticeScopeTag, network.NoticeScopeThread)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []network.SubscriptionWant{}
+	for rows.Next() {
+		var w network.SubscriptionWant
+		if err := rows.Scan(&w.Scope, &w.Handle); err != nil {
+			return nil, err
+		}
+		out = append(out, w)
+	}
+	return out, rows.Err()
+}
+
+func (r *sqlRetentionRepo) RecordSubscriptionWant(ctx context.Context, scope, handle string, at int64) error {
+	_, err := r.pool.ExecContext(ctx, `INSERT INTO retention_subscription_wants (scope, handle, updated_at) VALUES (?, ?, ?)
+ON CONFLICT(scope) DO UPDATE SET handle = excluded.handle, updated_at = excluded.updated_at`, scope, handle, at)
+	return err
+}
+
+func (r *sqlRetentionRepo) ClearSubscriptionWant(ctx context.Context, scope string) error {
+	_, err := r.pool.ExecContext(ctx, `DELETE FROM retention_subscription_wants WHERE scope = ?`, scope)
 	return err
 }
 

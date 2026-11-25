@@ -1,0 +1,350 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gexf xmlns="http://gexf.net/1.2" version="1.2" xmlns:viz="http://gexf.net/1.2/viz">
+  <meta lastmodifieddate="2026-11-24">
+    <creator>hyfae notice-forwarding scale study</creator>
+    <description>Post-notice forwarding at group scale: personas and relay hubs; edges are follows, home pins, measured connection spells, and forwards-for claims. Roles: author, claimant, subscriber, follower.</description>
+  </meta>
+  <graph defaultedgetype="directed" mode="dynamic" timeformat="double" start="0" end="2.00">
+    <attributes class="node">
+      <attribute id="0" title="type" type="string"/>
+      <attribute id="1" title="role" type="string"/>
+      <attribute id="2" title="home hub" type="string"/>
+    </attributes>
+    <attributes class="edge">
+      <attribute id="0" title="kind" type="string"/>
+      <attribute id="1" title="subject" type="string"/>
+    </attributes>
+    <nodes>
+      <node id="p:author" label="author">
+        <attvalues>
+          <attvalue for="0" value="persona"/>
+          <attvalue for="1" value="author"/>
+          <attvalue for="2" value="hub0"/>
+        </attvalues>
+        <viz:color r="84" g="110" b="122" a="1"/>
+      </node>
+      <node id="p:c0" label="c0">
+        <attvalues>
+          <attvalue for="0" value="persona"/>
+          <attvalue for="1" value="claimant"/>
+          <attvalue for="2" value="hub1"/>
+        </attvalues>
+        <viz:color r="84" g="110" b="122" a="1"/>
+      </node>
+      <node id="p:c1" label="c1">
+        <attvalues>
+          <attvalue for="0" value="persona"/>
+          <attvalue for="1" value="claimant"/>
+          <attvalue for="2" value="hub2"/>
+        </attvalues>
+        <viz:color r="84" g="110" b="122" a="1"/>
+      </node>
+      <node id="p:s0" label="s0">
+        <attvalues>
+          <attvalue for="0" value="persona"/>
+          <attvalue for="1" value="subscriber"/>
+          <attvalue for="2" value="hub1"/>
+        </attvalues>
+        <viz:color r="84" g="110" b="122" a="1"/>
+      </node>
+      <node id="p:s1" label="s1">
+        <attvalues>
+          <attvalue for="0" value="persona"/>
+          <attvalue for="1" value="subscriber"/>
+          <attvalue for="2" value="hub2"/>
+        </attvalues>
+        <viz:color r="84" g="110" b="122" a="1"/>
+      </node>
+      <node id="p:f0" label="f0">
+        <attvalues>
+          <attvalue for="0" value="persona"/>
+          <attvalue for="1" value="follower"/>
+          <attvalue for="2" value="hub3"/>
+        </attvalues>
+        <viz:color r="84" g="110" b="122" a="1"/>
+      </node>
+      <node id="p:f1" label="f1">
+        <attvalues>
+          <attvalue for="0" value="persona"/>
+          <attvalue for="1" value="follower"/>
+          <attvalue for="2" value="hub3"/>
+        </attvalues>
+        <viz:color r="84" g="110" b="122" a="1"/>
+      </node>
+      <node id="r:0" label="hub0">
+        <attvalues><attvalue for="0" value="relay"/></attvalues>
+        <viz:color r="249" g="168" b="37" a="1"/>
+      </node>
+      <node id="r:1" label="hub1">
+        <attvalues><attvalue for="0" value="relay"/></attvalues>
+        <viz:color r="249" g="168" b="37" a="1"/>
+      </node>
+      <node id="r:2" label="hub2">
+        <attvalues><attvalue for="0" value="relay"/></attvalues>
+        <viz:color r="249" g="168" b="37" a="1"/>
+      </node>
+      <node id="r:3" label="hub3">
+        <attvalues><attvalue for="0" value="relay"/></attvalues>
+        <viz:color r="249" g="168" b="37" a="1"/>
+      </node>
+    </nodes>
+    <edges>
+      <edge id="e1" source="p:c0" target="p:author" weight="1">
+        <attvalues><attvalue for="0" value="follows"/></attvalues>
+        <viz:color r="158" g="158" b="158" a="0.5"/>
+      </edge>
+      <edge id="e2" source="p:c1" target="p:author" weight="1">
+        <attvalues><attvalue for="0" value="follows"/></attvalues>
+        <viz:color r="158" g="158" b="158" a="0.5"/>
+      </edge>
+      <edge id="e3" source="p:s0" target="p:author" weight="1">
+        <attvalues><attvalue for="0" value="follows"/></attvalues>
+        <viz:color r="158" g="158" b="158" a="0.5"/>
+      </edge>
+      <edge id="e4" source="p:s1" target="p:author" weight="1">
+        <attvalues><attvalue for="0" value="follows"/></attvalues>
+        <viz:color r="158" g="158" b="158" a="0.5"/>
+      </edge>
+      <edge id="e5" source="p:f0" target="p:author" weight="1">
+        <attvalues><attvalue for="0" value="follows"/></attvalues>
+        <viz:color r="158" g="158" b="158" a="0.5"/>
+      </edge>
+      <edge id="e6" source="p:f1" target="p:author" weight="1">
+        <attvalues><attvalue for="0" value="follows"/></attvalues>
+        <viz:color r="158" g="158" b="158" a="0.5"/>
+      </edge>
+      <edge id="e7" source="p:author" target="r:0" weight="0.5">
+        <attvalues><attvalue for="0" value="pinned"/></attvalues>
+        <viz:color r="192" g="192" b="192" a="0.4"/>
+      </edge>
+      <edge id="e8" source="p:c0" target="r:1" weight="0.5">
+        <attvalues><attvalue for="0" value="pinned"/></attvalues>
+        <viz:color r="192" g="192" b="192" a="0.4"/>
+      </edge>
+      <edge id="e9" source="p:c1" target="r:2" weight="0.5">
+        <attvalues><attvalue for="0" value="pinned"/></attvalues>
+        <viz:color r="192" g="192" b="192" a="0.4"/>
+      </edge>
+      <edge id="e10" source="p:s0" target="r:1" weight="0.5">
+        <attvalues><attvalue for="0" value="pinned"/></attvalues>
+        <viz:color r="192" g="192" b="192" a="0.4"/>
+      </edge>
+      <edge id="e11" source="p:s1" target="r:2" weight="0.5">
+        <attvalues><attvalue for="0" value="pinned"/></attvalues>
+        <viz:color r="192" g="192" b="192" a="0.4"/>
+      </edge>
+      <edge id="e12" source="p:f0" target="r:3" weight="0.5">
+        <attvalues><attvalue for="0" value="pinned"/></attvalues>
+        <viz:color r="192" g="192" b="192" a="0.4"/>
+      </edge>
+      <edge id="e13" source="p:f1" target="r:3" weight="0.5">
+        <attvalues><attvalue for="0" value="pinned"/></attvalues>
+        <viz:color r="192" g="192" b="192" a="0.4"/>
+      </edge>
+      <edge id="e14" source="p:author" target="r:1" weight="2">
+        <attvalues><attvalue for="0" value="connected"/></attvalues>
+        <spells>
+          <spell start="1.00" end="2.00"/>
+        </spells>
+        <viz:color r="46" g="125" b="50" a="0.7"/>
+      </edge>
+      <edge id="e15" source="p:author" target="r:0" weight="2">
+        <attvalues><attvalue for="0" value="connected"/></attvalues>
+        <spells>
+          <spell start="1.00" end="2.00"/>
+        </spells>
+        <viz:color r="46" g="125" b="50" a="0.7"/>
+      </edge>
+      <edge id="e16" source="p:author" target="r:2" weight="2">
+        <attvalues><attvalue for="0" value="connected"/></attvalues>
+        <spells>
+          <spell start="1.00" end="2.00"/>
+        </spells>
+        <viz:color r="46" g="125" b="50" a="0.7"/>
+      </edge>
+      <edge id="e17" source="p:author" target="r:3" weight="2">
+        <attvalues><attvalue for="0" value="connected"/></attvalues>
+        <spells>
+          <spell start="1.00" end="2.00"/>
+        </spells>
+        <viz:color r="46" g="125" b="50" a="0.7"/>
+      </edge>
+      <edge id="e18" source="p:c0" target="r:1" weight="2">
+        <attvalues><attvalue for="0" value="connected"/></attvalues>
+        <spells>
+          <spell start="1.00" end="2.00"/>
+        </spells>
+        <viz:color r="46" g="125" b="50" a="0.7"/>
+      </edge>
+      <edge id="e19" source="p:c0" target="r:0" weight="2">
+        <attvalues><attvalue for="0" value="connected"/></attvalues>
+        <spells>
+          <spell start="1.00" end="2.00"/>
+        </spells>
+        <viz:color r="46" g="125" b="50" a="0.7"/>
+      </edge>
+      <edge id="e20" source="p:c0" target="r:2" weight="2">
+        <attvalues><attvalue for="0" value="connected"/></attvalues>
+        <spells>
+          <spell start="1.00" end="2.00"/>
+        </spells>
+        <viz:color r="46" g="125" b="50" a="0.7"/>
+      </edge>
+      <edge id="e21" source="p:c0" target="r:3" weight="2">
+        <attvalues><attvalue for="0" value="connected"/></attvalues>
+        <spells>
+          <spell start="1.00" end="2.00"/>
+        </spells>
+        <viz:color r="46" g="125" b="50" a="0.7"/>
+      </edge>
+      <edge id="e22" source="p:c1" target="r:1" weight="2">
+        <attvalues><attvalue for="0" value="connected"/></attvalues>
+        <spells>
+          <spell start="1.00" end="2.00"/>
+        </spells>
+        <viz:color r="46" g="125" b="50" a="0.7"/>
+      </edge>
+      <edge id="e23" source="p:c1" target="r:0" weight="2">
+        <attvalues><attvalue for="0" value="connected"/></attvalues>
+        <spells>
+          <spell start="1.00" end="2.00"/>
+        </spells>
+        <viz:color r="46" g="125" b="50" a="0.7"/>
+      </edge>
+      <edge id="e24" source="p:c1" target="r:2" weight="2">
+        <attvalues><attvalue for="0" value="connected"/></attvalues>
+        <spells>
+          <spell start="1.00" end="2.00"/>
+        </spells>
+        <viz:color r="46" g="125" b="50" a="0.7"/>
+      </edge>
+      <edge id="e25" source="p:c1" target="r:3" weight="2">
+        <attvalues><attvalue for="0" value="connected"/></attvalues>
+        <spells>
+          <spell start="1.00" end="2.00"/>
+        </spells>
+        <viz:color r="46" g="125" b="50" a="0.7"/>
+      </edge>
+      <edge id="e26" source="p:f0" target="r:1" weight="2">
+        <attvalues><attvalue for="0" value="connected"/></attvalues>
+        <spells>
+          <spell start="1.00" end="2.00"/>
+        </spells>
+        <viz:color r="46" g="125" b="50" a="0.7"/>
+      </edge>
+      <edge id="e27" source="p:f0" target="r:0" weight="2">
+        <attvalues><attvalue for="0" value="connected"/></attvalues>
+        <spells>
+          <spell start="1.00" end="2.00"/>
+        </spells>
+        <viz:color r="46" g="125" b="50" a="0.7"/>
+      </edge>
+      <edge id="e28" source="p:f0" target="r:2" weight="2">
+        <attvalues><attvalue for="0" value="connected"/></attvalues>
+        <spells>
+          <spell start="1.00" end="2.00"/>
+        </spells>
+        <viz:color r="46" g="125" b="50" a="0.7"/>
+      </edge>
+      <edge id="e29" source="p:f0" target="r:3" weight="2">
+        <attvalues><attvalue for="0" value="connected"/></attvalues>
+        <spells>
+          <spell start="1.00" end="2.00"/>
+        </spells>
+        <viz:color r="46" g="125" b="50" a="0.7"/>
+      </edge>
+      <edge id="e30" source="p:f1" target="r:1" weight="2">
+        <attvalues><attvalue for="0" value="connected"/></attvalues>
+        <spells>
+          <spell start="1.00" end="2.00"/>
+        </spells>
+        <viz:color r="46" g="125" b="50" a="0.7"/>
+      </edge>
+      <edge id="e31" source="p:f1" target="r:0" weight="2">
+        <attvalues><attvalue for="0" value="connected"/></attvalues>
+        <spells>
+          <spell start="1.00" end="2.00"/>
+        </spells>
+        <viz:color r="46" g="125" b="50" a="0.7"/>
+      </edge>
+      <edge id="e32" source="p:f1" target="r:2" weight="2">
+        <attvalues><attvalue for="0" value="connected"/></attvalues>
+        <spells>
+          <spell start="1.00" end="2.00"/>
+        </spells>
+        <viz:color r="46" g="125" b="50" a="0.7"/>
+      </edge>
+      <edge id="e33" source="p:f1" target="r:3" weight="2">
+        <attvalues><attvalue for="0" value="connected"/></attvalues>
+        <spells>
+          <spell start="1.00" end="2.00"/>
+        </spells>
+        <viz:color r="46" g="125" b="50" a="0.7"/>
+      </edge>
+      <edge id="e34" source="p:s0" target="r:1" weight="2">
+        <attvalues><attvalue for="0" value="connected"/></attvalues>
+        <spells>
+          <spell start="1.00" end="2.00"/>
+        </spells>
+        <viz:color r="46" g="125" b="50" a="0.7"/>
+      </edge>
+      <edge id="e35" source="p:s0" target="r:0" weight="2">
+        <attvalues><attvalue for="0" value="connected"/></attvalues>
+        <spells>
+          <spell start="1.00" end="2.00"/>
+        </spells>
+        <viz:color r="46" g="125" b="50" a="0.7"/>
+      </edge>
+      <edge id="e36" source="p:s0" target="r:2" weight="2">
+        <attvalues><attvalue for="0" value="connected"/></attvalues>
+        <spells>
+          <spell start="1.00" end="2.00"/>
+        </spells>
+        <viz:color r="46" g="125" b="50" a="0.7"/>
+      </edge>
+      <edge id="e37" source="p:s0" target="r:3" weight="2">
+        <attvalues><attvalue for="0" value="connected"/></attvalues>
+        <spells>
+          <spell start="1.00" end="2.00"/>
+        </spells>
+        <viz:color r="46" g="125" b="50" a="0.7"/>
+      </edge>
+      <edge id="e38" source="p:s1" target="r:1" weight="2">
+        <attvalues><attvalue for="0" value="connected"/></attvalues>
+        <spells>
+          <spell start="1.00" end="2.00"/>
+        </spells>
+        <viz:color r="46" g="125" b="50" a="0.7"/>
+      </edge>
+      <edge id="e39" source="p:s1" target="r:0" weight="2">
+        <attvalues><attvalue for="0" value="connected"/></attvalues>
+        <spells>
+          <spell start="1.00" end="2.00"/>
+        </spells>
+        <viz:color r="46" g="125" b="50" a="0.7"/>
+      </edge>
+      <edge id="e40" source="p:s1" target="r:2" weight="2">
+        <attvalues><attvalue for="0" value="connected"/></attvalues>
+        <spells>
+          <spell start="1.00" end="2.00"/>
+        </spells>
+        <viz:color r="46" g="125" b="50" a="0.7"/>
+      </edge>
+      <edge id="e41" source="p:s1" target="r:3" weight="2">
+        <attvalues><attvalue for="0" value="connected"/></attvalues>
+        <spells>
+          <spell start="1.00" end="2.00"/>
+        </spells>
+        <viz:color r="46" g="125" b="50" a="0.7"/>
+      </edge>
+      <edge id="e42" source="p:6034638f0f217f8b485068030e83442cc84f9c40b8ebffa2212c050678769253" target="p:author" weight="3">
+        <attvalues><attvalue for="0" value="forwards-for"/><attvalue for="1" value="author"/></attvalues>
+        <viz:color r="216" g="27" b="96" a="0.9"/>
+      </edge>
+      <edge id="e43" source="p:d9ba124fe5efa48d710cfa441b4dd1f4eb71b73fff339ce6ab4da0499b6a274a" target="p:author" weight="3">
+        <attvalues><attvalue for="0" value="forwards-for"/><attvalue for="1" value="author"/></attvalues>
+        <viz:color r="216" g="27" b="96" a="0.9"/>
+      </edge>
+    </edges>
+  </graph>
+</gexf>

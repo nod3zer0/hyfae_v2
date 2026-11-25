@@ -18,6 +18,8 @@ type slowQueryConn struct {
 }
 
 func (c *slowQueryConn) Endpoint() Endpoint { return c.ep }
+
+func (c *slowQueryConn) Healthy() bool { return true }
 func (c *slowQueryConn) Query(_ Filter) ([]Note, error) {
 	time.Sleep(c.delay)
 	return c.notes, nil
@@ -186,6 +188,8 @@ type gateProbeConn struct {
 }
 
 func (c *gateProbeConn) Endpoint() Endpoint { return Endpoint{} }
+
+func (c *gateProbeConn) Healthy() bool { return true }
 func (c *gateProbeConn) Query(_ Filter) ([]Note, error) {
 	c.probes <- struct{}{}
 	<-c.release

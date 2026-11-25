@@ -4225,20 +4225,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get feedObjectCardOverline => 'Being shared in your network';
-
-  @override
-  String feedObjectCardCount(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count recent posts in your network',
-      one: '1 recent post in your network',
-    );
-    return '$_temp0';
-  }
-
-  @override
   String feedActivityCardSemanticLabel(String tag, int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -6186,70 +6172,67 @@ class AppLocalizationsEn extends AppLocalizations {
       'Unsubscribed: removed from your subscriptions and Home, relay plan released';
 
   @override
-  String get drawerObjects => 'Objects';
+  String get tagsSubscribeFailed => 'Not subscribed - the node did not answer.';
 
   @override
-  String get objectsScreenEmpty =>
-      'No objects held yet - links and images in the posts you read grow this list.';
+  String get tagsUnsubscribeFailed =>
+      'Still subscribed - the node did not answer.';
 
   @override
-  String get objectsSubscribedSection => 'Subscribed';
+  String get tagsNoticeOnlyUnsubscribed =>
+      'Unsubscribed: the notice subscription for this tag is released.';
 
   @override
-  String get objectsAllSection => 'All held objects';
+  String get fetchPlanNotifyOnly => 'Notify only';
 
   @override
-  String get objectsBlockedSection => 'Blocked';
+  String get fetchPlanNotifyOnlyTooltip =>
+      'Relay plan: you hear about new posts; content is fetched when you open them. Tap to fetch everything instead.';
 
   @override
-  String objectHeldPosts(num count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count held posts',
-      one: '1 held post',
-    );
-    return '$_temp0';
-  }
+  String get fetchPlanFetchAll => 'Fetch all';
 
   @override
-  String get objectsSubscribeTooltip =>
-      'Subscribe: adds to your subscriptions, shows in Home';
+  String get fetchPlanFetchAllTooltip =>
+      'Relay plan: new posts are fetched as they arrive. Tap to switch to notices only.';
 
   @override
-  String get objectsUnsubscribeTooltip => 'Unsubscribe';
+  String get fetchPlanSetNotifyOnly =>
+      'Relay plan: you will hear about new posts; content is fetched when you open them.';
 
   @override
-  String get objectsSubscribedEffects =>
-      'Subscribed: in your subscriptions, shows in Home';
+  String get fetchPlanSetFetchAll =>
+      'Relay plan: new posts will be fetched as they arrive.';
 
   @override
-  String get objectsUnsubscribedEffects =>
-      'Unsubscribed: removed from your subscriptions and Home';
+  String get fetchPlanChangeFailed =>
+      'The relay plan did not change - the node did not answer.';
 
   @override
-  String get objectBlockedEffects =>
-      'Blocked: struck from Objects and the trend cards';
+  String get tagsWatchedThreadsSection => 'Watched threads';
 
   @override
-  String get objectUnblockedEffects => 'Unblocked: counts again';
+  String get tagsThreadRootNotHeld => 'Thread root not held yet';
 
   @override
-  String get feedObjectSliceReading => 'Reading object';
+  String get threadWatchAction => 'Watch this thread';
 
   @override
-  String get moreInNetwork => 'More in network';
+  String get threadWatchingLabel => 'Watching this thread';
 
   @override
-  String feedEmptyObject(String object) {
-    return 'No held posts carry $object yet - what this node holds, not what the network knows.';
-  }
+  String get threadWatchedSnackbar =>
+      'Watching: you will hear about new replies; content is fetched when you open them.';
 
   @override
-  String get mediaObjectsSection => 'Media';
+  String get threadUnwatchedSnackbar =>
+      'No longer watching; the relay plan for this thread is released.';
 
   @override
-  String get linkObjectsSection => 'Links';
+  String get threadWatchFailed => 'Not watching - the node did not answer.';
+
+  @override
+  String get threadUnwatchFailed => 'Still watching - the node did not answer.';
 
   @override
   String get settingsTelemetryTitle => 'Share usage data';
@@ -6409,6 +6392,165 @@ class AppLocalizationsEn extends AppLocalizations {
   String get networkMapHintDismiss => 'Got it';
 
   @override
+  String get menuNetworkCoverage => 'network coverage';
+
+  @override
+  String get networkCoverageTitle => 'Network coverage';
+
+  @override
+  String get networkCoverageScope =>
+      'What this node holds: the relays it is connected to, who you follow, and who covers your subjects for you right now. Nothing here is a claim about the network at large.';
+
+  @override
+  String get networkCoverageMapCaption =>
+      'who serves what, as this node sees it';
+
+  @override
+  String get networkCoverageMapSemantics =>
+      'Coverage map: relay hubs along the top, people you follow below left, covered subjects below right. Lines connect people to the relays they advertise, and forwarders to the subjects they cover for you.';
+
+  @override
+  String get networkCoverageMapEmpty =>
+      'Nothing to map yet: no relays held and nobody followed.';
+
+  @override
+  String get networkCoverageLegendTooltip => 'How to read the coverage map';
+
+  @override
+  String get networkCoverageLegendTitle => 'How to read the coverage map';
+
+  @override
+  String get networkCoverageLegendRelayServing => 'connected and serving';
+
+  @override
+  String get networkCoverageLegendRelayDegraded =>
+      'unhealthy: repeated dial failures';
+
+  @override
+  String get networkCoverageLegendRelayIdle => 'known, not connected';
+
+  @override
+  String get networkCoverageLegendRelayOff => 'switched off by you';
+
+  @override
+  String get networkCoverageLegendPerson =>
+      'a person this node knows; a forwarder shows the age of their latest presence';
+
+  @override
+  String get networkCoverageLegendSubject =>
+      'a subject forwarders cover for you: a tag, an author, or a thread';
+
+  @override
+  String get networkCoverageLegendEdgeOutbox =>
+      'this person advertises this relay';
+
+  @override
+  String get networkCoverageLegendEdgeForward =>
+      'this forwarder covers this subject for you';
+
+  @override
+  String get networkCoverageRelaysTitle => 'Relays held';
+
+  @override
+  String get networkCoverageRelaysIntro =>
+      'The standing connections this node holds right now, with how much of your follow list each one carries.';
+
+  @override
+  String networkCoverageRelayCovers(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'covers $count of your follows',
+      one: 'covers 1 of your follows',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get networkCoverageRelayEmpty =>
+      'No relays held yet. Add one in settings and this node has somewhere to read and publish.';
+
+  @override
+  String get networkCoverageAuthorsTitle => 'Followed authors';
+
+  @override
+  String get networkCoverageAuthorsIntro =>
+      'Which relays each author you follow advertises.';
+
+  @override
+  String networkCoverageAuthorVia(String relays) {
+    return 'advertises $relays';
+  }
+
+  @override
+  String get networkCoverageAuthorNoOutbox => 'no relay advertised yet';
+
+  @override
+  String get networkCoverageAuthorsEmpty =>
+      'Nobody followed yet. Follow an author and where their posts land shows up here.';
+
+  @override
+  String get networkCoverageSubjectsTitle => 'Covered subjects';
+
+  @override
+  String get networkCoverageSubjectsIntro =>
+      'A subject is covered when at least two forwarders this node trusts claim it and their presence is fresh. This list is what your node counted just now, not a network-wide fact.';
+
+  @override
+  String networkCoverageSubjectForwarders(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count forwarders',
+      one: '1 forwarder',
+      zero: 'no forwarders',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String networkCoverageClaimantRelays(String relays) {
+    return 'notices via $relays';
+  }
+
+  @override
+  String get networkCoverageSubjectsEmpty =>
+      'No forwarder coverage yet. Subjects appear here once trusted forwarders claim them and their presence is fresh.';
+
+  @override
+  String networkCoverageThreadFallback(String id) {
+    return 'thread $id';
+  }
+
+  @override
+  String get networkCoverageTagsTitle => 'Tag evidence';
+
+  @override
+  String get networkCoverageTagsIntro =>
+      'Where this node has seen each tag, and how it learned that: observed on the relay\'s own traffic, or adopted from a peer signal.';
+
+  @override
+  String get networkCoverageTagObserved => 'observed';
+
+  @override
+  String networkCoverageTagAdopted(String via) {
+    return 'adopted via $via';
+  }
+
+  @override
+  String get networkCoverageTagsEmpty =>
+      'No tag evidence yet. Tags this node watches fill this in as relays carry them.';
+
+  @override
+  String networkCoverageLoadFailed(String error) {
+    return 'Could not load: $error';
+  }
+
+  @override
+  String get networkCoverageLoadTimedOut =>
+      'The read took too long to answer. Pull down to retry.';
+
+  @override
   String trustedContactsScore(double score) {
     return 'trust $score';
   }
@@ -6460,4 +6602,84 @@ class AppLocalizationsEn extends AppLocalizations {
   String urlUnreachable(Object error) {
     return 'unreachable ($error)';
   }
+
+  @override
+  String get feedObjectCardOverline => 'Being shared in your network';
+
+  @override
+  String feedObjectCardCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count recent posts in your network',
+      one: '1 recent post in your network',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get drawerObjects => 'Objects';
+
+  @override
+  String get objectsScreenEmpty =>
+      'No objects held yet - links and images in the posts you read grow this list.';
+
+  @override
+  String get objectsSubscribedSection => 'Subscribed';
+
+  @override
+  String get objectsAllSection => 'All held objects';
+
+  @override
+  String get objectsBlockedSection => 'Blocked';
+
+  @override
+  String objectHeldPosts(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count held posts',
+      one: '1 held post',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get objectsSubscribeTooltip =>
+      'Subscribe: adds to your subscriptions, shows in Home';
+
+  @override
+  String get objectsUnsubscribeTooltip => 'Unsubscribe';
+
+  @override
+  String get objectsSubscribedEffects =>
+      'Subscribed: in your subscriptions, shows in Home';
+
+  @override
+  String get objectsUnsubscribedEffects =>
+      'Unsubscribed: removed from your subscriptions and Home';
+
+  @override
+  String get objectBlockedEffects =>
+      'Blocked: struck from Objects and the trend cards';
+
+  @override
+  String get objectUnblockedEffects => 'Unblocked: counts again';
+
+  @override
+  String get feedObjectSliceReading => 'Reading object';
+
+  @override
+  String get moreInNetwork => 'More in network';
+
+  @override
+  String feedEmptyObject(String object) {
+    return 'No held posts carry $object yet - what this node holds, not what the network knows.';
+  }
+
+  @override
+  String get mediaObjectsSection => 'Media';
+
+  @override
+  String get linkObjectsSection => 'Links';
 }

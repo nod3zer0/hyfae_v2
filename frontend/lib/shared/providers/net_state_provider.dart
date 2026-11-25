@@ -125,6 +125,101 @@ class NetStateSnapshot {
   final List<String> ownListRelays;
   final DateTime? ownListPublishedAt;
   final int heldAuthors;
+
+  /// The wire parser, public for provider and screen tests (the
+  /// networkGraphProvider.parseForTest idiom): parsing is this model's
+  /// whole job, so tests pin it without an engine or a poll timer.
+  static NetStateSnapshot parseForTest(Map<String, Object?> payload) {
+    final Map<dynamic, dynamic> reading =
+        payload['reading'] as Map<dynamic, dynamic>? ??
+        const <dynamic, dynamic>{};
+    final Map<dynamic, dynamic> pending =
+        reading['pending'] as Map<dynamic, dynamic>? ??
+        const <dynamic, dynamic>{};
+    final Map<dynamic, dynamic> providing =
+        payload['providing'] as Map<dynamic, dynamic>? ??
+        const <dynamic, dynamic>{};
+    final Map<dynamic, dynamic> indexing =
+        payload['indexing'] as Map<dynamic, dynamic>? ??
+        const <dynamic, dynamic>{};
+    final Map<dynamic, dynamic> ownList =
+        indexing['ownList'] as Map<dynamic, dynamic>? ??
+        const <dynamic, dynamic>{};
+
+    final relays = <NetStateRelay>[];
+    for (final Object? row
+        in reading['relays'] as List<Object?>? ?? const <Object?>[]) {
+      if (row is! Map) continue;
+      final Object? id = row['relay'];
+      if (id is! String || id.isEmpty) continue;
+      relays.add(
+        NetStateRelay(
+          id: id,
+          connected: row['connected'] == true,
+          alive: row['alive'] == true,
+          userDisabled: row['userDisabled'] == true,
+          wipedForMe: row['wipedForMe'] == true,
+          subscriptions: _intOf(row['subscriptions']),
+          latencyMs: _intOf(row['latencyMs']),
+          usefulness: _doubleOf(row['usefulness']),
+          degraded: row['degraded'] == true,
+          temporary: row['temporary'] == true,
+          lastError: switch (row['lastError']) {
+            (String s) when s.isNotEmpty => s,
+            _ => null,
+          },
+        ),
+      );
+    }
+
+    final declined = <String, int>{};
+    final Object? declinedRaw = providing['declined'];
+    if (declinedRaw is Map) {
+      declinedRaw.forEach((Object? k, Object? v) {
+        if (k is String && v is num) declined[k] = v.toInt();
+      });
+    }
+
+    final welcome = <NetStateWelcome>[];
+    for (final Object? row
+        in providing['welcome'] as List<Object?>? ?? const <Object?>[]) {
+      if (row is! Map) continue;
+      final Object? pubkey = row['pubkey'];
+      if (pubkey is! String || pubkey.isEmpty) continue;
+      welcome.add(
+        NetStateWelcome(
+          pubkey: pubkey,
+          itemsUsed: _intOf(row['itemsUsed']),
+          windowEndsAt: _timeOf(row['windowEndsAt']),
+        ),
+      );
+    }
+
+    return NetStateSnapshot(
+      rawJson: jsonEncode(payload),
+      relays: relays,
+      wantedIds: _intOf(pending['wantedIds']),
+      inFlightFetches: _intOf(pending['inFlightFetches']),
+      receivedTotal: _sumKinds(providing['wantsReceived']),
+      answeredTotal: _sumKinds(providing['answered']),
+      declined: declined,
+      servedItems: _intOf(providing['servedItems']),
+      welcome: welcome,
+      nameSearches: _intOf(providing['nameSearches']),
+      nameSearchHits: _intOf(providing['nameSearchHits']),
+      dTagSearches: _intOf(providing['dtagSearches']),
+      dTagSearchHits: _intOf(providing['dtagSearchHits']),
+      nodeRelayRows: _intOf(indexing['nodeRelayRows']),
+      nodeRelayHolders: _intOf(indexing['nodeRelayHolders']),
+      ownListPublished: ownList['published'] == true,
+      ownListRelays: <String>[
+        for (final Object? r in ownList['relays'] as List<Object?>? ?? const [])
+          if (r is String) r,
+      ],
+      ownListPublishedAt: _timeOf(ownList['publishedAt']),
+      heldAuthors: _intOf(indexing['heldAuthors']),
+    );
+  }
 }
 
 int _intOf(Object? v) => v is num ? v.toInt() : 0;
@@ -161,96 +256,7 @@ final netStateProvider = FutureProvider<NetStateSnapshot>((ref) async {
     module: BackendEndpoints.netModule,
     operation: BackendEndpoints.netState,
   );
-
-  final Map<dynamic, dynamic> reading =
-      payload['reading'] as Map<dynamic, dynamic>? ??
-      const <dynamic, dynamic>{};
-  final Map<dynamic, dynamic> pending =
-      reading['pending'] as Map<dynamic, dynamic>? ??
-      const <dynamic, dynamic>{};
-  final Map<dynamic, dynamic> providing =
-      payload['providing'] as Map<dynamic, dynamic>? ??
-      const <dynamic, dynamic>{};
-  final Map<dynamic, dynamic> indexing =
-      payload['indexing'] as Map<dynamic, dynamic>? ??
-      const <dynamic, dynamic>{};
-  final Map<dynamic, dynamic> ownList =
-      indexing['ownList'] as Map<dynamic, dynamic>? ??
-      const <dynamic, dynamic>{};
-
-  final relays = <NetStateRelay>[];
-  for (final Object? row
-      in reading['relays'] as List<Object?>? ?? const <Object?>[]) {
-    if (row is! Map) continue;
-    final Object? id = row['relay'];
-    if (id is! String || id.isEmpty) continue;
-    relays.add(
-      NetStateRelay(
-        id: id,
-        connected: row['connected'] == true,
-        alive: row['alive'] == true,
-        userDisabled: row['userDisabled'] == true,
-        wipedForMe: row['wipedForMe'] == true,
-        subscriptions: _intOf(row['subscriptions']),
-        latencyMs: _intOf(row['latencyMs']),
-        usefulness: _doubleOf(row['usefulness']),
-        degraded: row['degraded'] == true,
-        temporary: row['temporary'] == true,
-        lastError: switch (row['lastError']) {
-          (String s) when s.isNotEmpty => s,
-          _ => null,
-        },
-      ),
-    );
-  }
-
-  final declined = <String, int>{};
-  final Object? declinedRaw = providing['declined'];
-  if (declinedRaw is Map) {
-    declinedRaw.forEach((Object? k, Object? v) {
-      if (k is String && v is num) declined[k] = v.toInt();
-    });
-  }
-
-  final welcome = <NetStateWelcome>[];
-  for (final Object? row
-      in providing['welcome'] as List<Object?>? ?? const <Object?>[]) {
-    if (row is! Map) continue;
-    final Object? pubkey = row['pubkey'];
-    if (pubkey is! String || pubkey.isEmpty) continue;
-    welcome.add(
-      NetStateWelcome(
-        pubkey: pubkey,
-        itemsUsed: _intOf(row['itemsUsed']),
-        windowEndsAt: _timeOf(row['windowEndsAt']),
-      ),
-    );
-  }
-
-  return NetStateSnapshot(
-    rawJson: jsonEncode(payload),
-    relays: relays,
-    wantedIds: _intOf(pending['wantedIds']),
-    inFlightFetches: _intOf(pending['inFlightFetches']),
-    receivedTotal: _sumKinds(providing['wantsReceived']),
-    answeredTotal: _sumKinds(providing['answered']),
-    declined: declined,
-    servedItems: _intOf(providing['servedItems']),
-    welcome: welcome,
-    nameSearches: _intOf(providing['nameSearches']),
-    nameSearchHits: _intOf(providing['nameSearchHits']),
-    dTagSearches: _intOf(providing['dtagSearches']),
-    dTagSearchHits: _intOf(providing['dtagSearchHits']),
-    nodeRelayRows: _intOf(indexing['nodeRelayRows']),
-    nodeRelayHolders: _intOf(indexing['nodeRelayHolders']),
-    ownListPublished: ownList['published'] == true,
-    ownListRelays: <String>[
-      for (final Object? r in ownList['relays'] as List<Object?>? ?? const [])
-        if (r is String) r,
-    ],
-    ownListPublishedAt: _timeOf(ownList['publishedAt']),
-    heldAuthors: _intOf(indexing['heldAuthors']),
-  );
+  return NetStateSnapshot.parseForTest(payload);
 }, retry: (_, _) => null);
 
 /// The poll cadence behind [netStateProvider]. A widget test's fake clock would

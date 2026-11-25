@@ -180,15 +180,50 @@ func (q *DeliveryQueue) drainDue(now time.Time) {
 //	attempt 5 →  1 h
 //	attempt 6 →  1 h
 //	attempt 7+ → 4 h
+//
+// retryBackoffLadder is the wait before the nth delivery attempt, in
+// ascending steps. Package-level so the sim's shrinkForwardingCadences can
+// compress it alongside the freshness windows it serves: a first retry 5
+// minutes out is safe against the production 30-minute coordination
+// freshness windows, but against a shrunk 20s window the note is long
+// stale before its first retry ever runs — the queue's at-least-once
+// contract collapses to at-most-once for exactly the notes that needed
+// the retry.
+var retryBackoffLadder = []time.Duration{
+	5 * time.Minute,
+	15 * time.Minute,
+	time.Hour,
+	4 * time.Hour,
+}
+
+// RetryBackoffLadder returns a copy of the package's current retry ladder
+// (the wait before the nth delivery attempt, ascending). Callers that
+// temporarily override it — the sim's shrinkForwardingCadences — snapshot
+// this and restore it through SetRetryBackoffLadder in their cleanup.
+func RetryBackoffLadder() []time.Duration {
+	out := make([]time.Duration, len(retryBackoffLadder))
+	copy(out, retryBackoffLadder)
+	return out
+}
+
+// SetRetryBackoffLadder replaces the retry ladder wholesale. The sim's
+// cadence shrink uses this to keep the queue's retry contract aligned
+// with the shrunk freshness windows; production never calls it.
+func SetRetryBackoffLadder(steps ...time.Duration) {
+	ladder := make([]time.Duration, len(steps))
+	copy(ladder, steps)
+	retryBackoffLadder = ladder
+}
+
 func retryBackoff(attempts int) time.Duration {
 	switch {
 	case attempts <= 1:
-		return 5 * time.Minute
+		return retryBackoffLadder[0]
 	case attempts <= 3:
-		return 15 * time.Minute
+		return retryBackoffLadder[1]
 	case attempts <= 6:
-		return time.Hour
+		return retryBackoffLadder[2]
 	default:
-		return 4 * time.Hour
+		return retryBackoffLadder[3]
 	}
 }

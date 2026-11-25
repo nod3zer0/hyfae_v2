@@ -196,10 +196,61 @@ type NetworkView struct {
 	// healthy alternatives, so the old route survives without dominating.
 	demoted map[string]time.Time
 	// dialWatcher, when set, observes every dial result RecordDial
-	// records — the failover service's failure-window input
-	// (relays-as-trackers ticket 03). Invoked outside the view's lock;
-	// the watcher must not call back into view synchronously.
+	// records — failover service's failure-window input
+	// (relays-as-trackers ticket 03). Invoked outside view's lock;
+	// watcher must not call back into view synchronously.
 	dialWatcher DialWatcher
+
+	// Post-notice forwarding state (forwarding ticket): the covered-set
+	// gate's raw inputs. Claims are recorded ungated by trust — adoption
+	// is computed at read time from the notice-trust reader plus the
+	// presence cross-check — and everything ages out with the claimant's
+	// presence freshness, so no reaper runs.
+	//
+	// forwarderClaims: subject key (ClaimDTag form) -> claimant ->
+	// edition time. A Retracted edition deletes the claimant's entry.
+	// forwarderPresence: claimant -> the relays its latest presence
+	// edition lists, with that edition's timestamp.
+	// forwarderAcks (ticket 12): subject key -> claimant -> the last
+	// SubscriptionAck that claimant's subscriber-side receipt recorded
+	// here — the ack-backed half of the covered-set gate, fed through
+	// Backfill's seam (SetNoticeAckSink), aged by the same freshness
+	// window, pruned with the claims.
+	// noticeDeliveries (ticket 12): claimant -> the count of notices
+	// this viewer actually surfaced from that forwarder — the
+	// viewer-local delivery ordering's In-counter. Bounded with the
+	// claim set: a pubkey that no longer holds claim, ack or presence
+	// keeps no counter.
+	forwarderClaims   map[string]map[string]time.Time
+	forwarderPresence map[string]forwarderPresence
+	forwarderAcks     map[string]map[string]time.Time
+	noticeDeliveries  map[string]int
+	// coveredGrace/coveredHold (ticket 12's hysteresis): subjectKey →
+	// the last time the subject held ≥2 qualifying claimants, and that
+	// last-good set. The hysteresis keeps the covered set closed through
+	// the replan storms' timing gaps (the death spiral the static-overlay
+	// study observed: without the hold, the trim starves the claim/
+	// presence ingestion, the qualifying count falls under K, the plan
+	// flaps). Past NoticeRenegotiationWindow the set opens honestly and
+	// the renegotiation decides.
+	coveredGrace map[string]time.Time
+	coveredHold  map[string][]string
+	// noticeTrustReader, when set, scores a claimant's notice
+	// truthfulness (the fn:notifications axis). Injected so the network
+	// layer never imports the WoT engine; nil means no claim is ever
+	// adoptable (fail-closed).
+	noticeTrustReader func(pubkey string) float64
+	// onNoticeAcksChanged, when set, fires whenever a subscription ack
+	// is recorded — the covered set's input changed, and the notice REQ
+	// leg's Authors need a replan to pick the new set up. nil (the
+	// tests' default) keeps the record silent.
+	onNoticeAcksChanged func()
+}
+
+// forwarderPresence is one claimant's latest presence edition.
+type forwarderPresence struct {
+	relays []string
+	at     time.Time
 }
 
 // publishTarget is one relay's newest own-note record: the note id the
@@ -297,6 +348,12 @@ func NewNetworkView() *NetworkView {
 		identityTargets:        make(map[string]map[int]publishTarget),
 		emission:               NewEmissionLimiter(nil),
 		trustedFriends:         make(map[string]struct{}),
+		forwarderClaims:        make(map[string]map[string]time.Time),
+		forwarderPresence:      make(map[string]forwarderPresence),
+		forwarderAcks:          make(map[string]map[string]time.Time),
+		noticeDeliveries:       make(map[string]int),
+		coveredGrace:           make(map[string]time.Time),
+		coveredHold:            make(map[string][]string),
 	}
 }
 

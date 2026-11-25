@@ -48,10 +48,17 @@ Future<MockHyfaeEngine> pumpLocalizedApp(
   Widget Function(Widget app)? outerWrap,
   bool appTheme = false,
   List<Override> overrides = const <Override>[],
+  List<Map<String, Object?>> noticeSubscriptions =
+      const <Map<String, Object?>>[],
 }) async {
   final MockHyfaeEngine injectedEngine =
       engine ??
-      MockHyfaeEngine(responses: responses, failures: failures, onSend: onSend);
+      MockHyfaeEngine(
+        responses: responses,
+        failures: failures,
+        onSend: onSend,
+        noticeSubscriptions: noticeSubscriptions,
+      );
   await injectedEngine.initialize();
   addTearDown(injectedEngine.shutdown);
   Widget app = ProviderScope(

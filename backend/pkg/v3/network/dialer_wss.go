@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"os"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/nbd-wtf/go-nostr"
@@ -15,6 +17,14 @@ import (
 // defaultWSSTimeout bounds a single publish/query round trip when no explicit
 // timeout is configured.
 const defaultWSSTimeout = 10 * time.Second
+
+// subscribeOutBuffer bounds each subscription's delivery channel. The
+// forwarding goroutine drops the oldest buffered note when the consumer
+// falls behind instead of blocking — a blocked forward backpressures the
+// library's read loop and, through the TCP receive window, parks the
+// hub's synchronous-write read loop (ticket 13's deaf-connection
+// mechanism).
+const subscribeOutBuffer = 1024
 
 // defaultDialTimeout bounds establishing a connection, which is separate
 // because it fails differently: a healthy relay handshakes in well under a
@@ -66,6 +76,19 @@ var _ Conn = (*wssConn)(nil)
 
 func (c *wssConn) Endpoint() Endpoint { return c.endpoint }
 
+// Healthy reports whether the relay connection is still live — the pool's
+// reuse check reads it before handing the conn to another Subscribe. When
+// it reports false it also logs the library's recorded connection error:
+// the read loop's death reason, which is how the fabric's connection
+// churn gets attributed.
+func (c *wssConn) Healthy() bool {
+	if c.relay.IsConnected() {
+		return true
+	}
+	log.Printf("network: wss conn to %s is dead: %v", c.endpoint.Address.Addr, c.relay.ConnectionError)
+	return false
+}
+
 // Publish requires note.Raw to already be a signed wire event — carry,
 // don't transcode (ADR 0002). Signing happens above this layer, at
 // whatever point a module builds and signs a Note; a Dialer never signs
@@ -115,7 +138,18 @@ func (c *wssConn) Subscribe(filter Filter) (<-chan Note, func(), error) {
 		return nil, nil, fmt.Errorf("network: wss subscribe: %w", err)
 	}
 
-	out := make(chan Note)
+	// out is bounded with drop-oldest on purpose. The forwarding
+	// goroutine must never block on its consumer: a blocked forward
+	// backpressures the library's read loop, the client's TCP receive
+	// window fills, the hub's writes (including the inline pong a ping
+	// gets) block, and khatru's read loop — which writes synchronously
+	// — parks with it. That is the deaf-connection mechanism ticket 13
+	// fingerprinted: TCP ESTABLISHED, the hub's un-read REQ frames
+	// sitting in its receive buffer, every later REQ on the connection
+	// vanishing. The consumer (the pump) drains at its own pace; a
+	// sustained overflow drops the oldest replayed events, which the
+	// since-window re-request recovers, rather than stalling the wire.
+	out := make(chan Note, subscribeOutBuffer)
 	done := make(chan struct{})
 	var once sync.Once
 	cancel := func() {
@@ -133,10 +167,38 @@ func (c *wssConn) Subscribe(filter Filter) (<-chan Note, func(), error) {
 				if !ok {
 					return
 				}
+				// Every event the library hands this leg. Cross-check
+				// against the hub's own store count to split "the hub
+				// never sent it" from "the subscriber never read it".
+				// The counters increment unconditionally — the atomic
+				// add is negligible per event, and a diagnostic read
+				// without the env set must still see the totals. The
+				// replay dedup does NOT live here: marking at wire-read
+				// time branded events that the leg's drop-oldest buffer
+				// then evicted as seen-forever. It lives in pumpLeg,
+				// after successful downstream handoff.
+				wsReads.Add(1)
+				if evt.Kind == 31007 {
+					wsAckReads.Add(1)
+				}
+				if os.Getenv("HYFSIM_NOTICE_TRACE") != "" && evt.Kind == KindWantList {
+					wssWantReads.Add(1)
+				}
 				select {
 				case out <- NoteFromEvent(*evt):
-				case <-done:
-					return
+				default:
+					// Drop the oldest buffered note to make room,
+					// then retry once; if the send still races a
+					// full buffer the newest note is dropped, which
+					// a re-request recovers.
+					select {
+					case <-out:
+					default:
+					}
+					select {
+					case out <- NoteFromEvent(*evt):
+					default:
+					}
 				}
 			case <-done:
 				return
@@ -187,3 +249,22 @@ func toNostrFilter(f Filter) nostr.Filter {
 	}
 	return nf
 }
+
+// wssWantReads counts want editions read off the wire by this process's
+// websocket subscription pumps — the diagnostic counter the studies read
+// against the Subscriber's kind-switch counter to split socket-read loss
+// from ingest-pipeline loss.
+var wssWantReads atomic.Int64
+
+// WSSWantReads reads the diagnostic counter for the studies.
+func WSSWantReads() int64 { return wssWantReads.Load() }
+
+// wsReads and wsAckReads count every event this process's subscription
+// pumps read off the wire, and the kind-31007 subset, under
+// HYFSIM_WS_TRACE. The hub's own store count minus wsAckReads convicts
+// the wire/broadcast half; wsAckReads minus the ingest trace's ack count
+// convicts the pumpLeg/out/funnel chain.
+var wsReads, wsAckReads atomic.Int64
+
+// WSReadStats reads the diagnostic counters (total reads, ack reads).
+func WSReadStats() (int64, int64) { return wsReads.Load(), wsAckReads.Load() }

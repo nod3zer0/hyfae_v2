@@ -266,6 +266,16 @@ func (c *ConnectionManager) pumpLeg(leg subLeg, relayID string, out chan<- Note,
 			if n.Timestamp.After(*watermark) {
 				*watermark = n.Timestamp
 			}
+			// No replay dedup here. A ConnectionManager-scoped dedup
+			// marks an event delivered when ANY leg hands it to ANY
+			// consumer — but the pump's control leg and a Subscriber's
+			// coordination REQ deliver to different ingests, so the
+			// control leg's delivery branded the coordination REQ's
+			// replay of the same archive event as seen, and the acks
+			// never reached the only handler that consumes them. Replay
+			// suppression is each consumer's own funnel dedup (the
+			// Subscriber marks after its own handoff; the sim pump's
+			// ingest dedup marks after row verification).
 			select {
 			case out <- n:
 			case <-done:

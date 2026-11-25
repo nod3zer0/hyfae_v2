@@ -215,6 +215,11 @@ type pumpWatermarkSet struct {
 	postsStream   *pumpWatermarks
 	controlStream *pumpWatermarks
 	tagsStream    *pumpWatermarks
+	// noticesStream is the notice reception leg's cursor (post-notice
+	// forwarding ticket 07): a distinct wire filter with its own
+	// since-cutoff, so it carries its own stream the same reason the
+	// tags REQ does.
+	noticesStream *pumpWatermarks
 }
 
 func newPumpWatermarkSet(store *sqlstore.SQLStore) *pumpWatermarkSet {
@@ -226,6 +231,8 @@ func newPumpWatermarkSet(store *sqlstore.SQLStore) *pumpWatermarkSet {
 		// wire filter with its own since-cutoff — sharing the posts
 		// stream would let one sub's progress mask the other's.
 		tagsStream: newPumpWatermarks(store, "tags"),
+		// The notice REQ's own cursor, same rule as the tags stream.
+		noticesStream: newPumpWatermarks(store, "notices"),
 	}
 }
 
@@ -257,12 +264,27 @@ func (s *pumpWatermarkSet) control() *pumpWatermarks {
 	return s.controlStream
 }
 
-// flush checkpoints both streams — the pump's stop path calls it, so a clean
+// notices is the notice reception leg's cursor (post-notice forwarding
+// ticket 07): claimants' replaceable-latest post notices. nil-safe like
+// the streams themselves.
+func (s *pumpWatermarkSet) notices() *pumpWatermarks {
+	if s == nil {
+		return nil
+	}
+	return s.noticesStream
+}
+
+// flush checkpoints every stream — the pump's stop path calls it, so a clean
 // shutdown never loses the last few seconds of progress to the write throttle.
+// (The tags stream rode unflushed until the notice leg's addition made the
+// omission visible; both were the same intent, "checkpoint what the reader
+// progressed", so both flush now.)
 func (s *pumpWatermarkSet) flush() {
 	if s == nil {
 		return
 	}
 	s.postsStream.flush()
 	s.controlStream.flush()
+	s.tagsStream.flush()
+	s.noticesStream.flush()
 }

@@ -29,7 +29,9 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"log"
 	"math"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -820,6 +822,9 @@ func (r *Rendezvous) Operations() []module.Operation {
 		module.Op("graph", func(ctx context.Context, _ struct{}) (GraphResponse, error) {
 			return r.handleGraph(ctx)
 		}),
+		module.Op("noticeCoverage", func(ctx context.Context, _ struct{}) (NoticeCoverageResponse, error) {
+			return r.handleNoticeCoverage(ctx)
+		}),
 		module.Op("relayList.fetch", r.handleRelayListFetch),
 		module.Op("participation", r.handleParticipation),
 		module.Op("relayList.publish", r.handleRelayListPublish),
@@ -867,7 +872,65 @@ func (r *Rendezvous) Subscriptions() []module.Subscription {
 				return r.ingestRelayList(mctx, evt)
 			},
 		},
+		{
+			// Post-notice forwarding: peers' presence editions — the
+			// forwarding family's liveness anchor. Recorded ungated by
+			// trust (adoption is computed at read time); emission-gated
+			// inside the view.
+			Name: "forwarder-presence",
+			Filter: func(module.Context) nostr.Filter {
+				return nostr.Filter{Kinds: []int{network.KindPresence}}
+			},
+			Handle: r.ingestForwarderPresence,
+		},
+		{
+			// Post-notice forwarding: peers' forwarder claims. Recorded
+			// here raw; the covered-set gate adopts only claims whose
+			// claimant is fresh, trusted, and connected where it claims
+			// to be.
+			Name: "forwarder-claims",
+			Filter: func(module.Context) nostr.Filter {
+				return nostr.Filter{Kinds: []int{network.KindForwarderClaim}}
+			},
+			Handle: r.ingestForwarderClaim,
+		},
 	}
+}
+
+// ingestForwarderPresence adapts one wire presence edition into the view.
+// Our own edition echoing back is skipped — the local publish already
+// recorded it.
+func (r *Rendezvous) ingestForwarderPresence(_ module.Context, evt *nostr.Event) error {
+	p, ok := network.ParsePresence(network.NoteFromEvent(*evt))
+	if !ok {
+		return nil // a malformed presence is not this node's error to log
+	}
+	if p.From == r.self {
+		return nil
+	}
+	if os.Getenv("HYFSIM_PRESENCE_TRACE") != "" {
+		fmt.Fprintf(os.Stderr, "presence-trace: self=%.8s from=%.8s\n", r.self, p.From)
+	}
+	r.view.RecordPresence(p)
+	return nil
+}
+
+// ingestForwarderClaim adapts one wire claim (or retraction) into the
+// view. Our own claims echo back skipped, same rule as presence.
+func (r *Rendezvous) ingestForwarderClaim(_ module.Context, evt *nostr.Event) error {
+	c, ok := network.ParseForwarderClaim(network.NoteFromEvent(*evt))
+	if !ok {
+		return nil
+	}
+	if c.From == r.self {
+		return nil
+	}
+	if os.Getenv("HYFSIM_PRESENCE_TRACE") != "" {
+		fmt.Fprintf(os.Stderr, "claim-trace: self=%.8s from=%.8s subject=%s:%.8s retracted=%v\n",
+			r.self, c.From, c.SubjectType, c.SubjectID, c.Retracted)
+	}
+	r.view.RecordForwarderClaim(c)
+	return nil
 }
 
 // ingestWatermark adapts one wire watermark into the check: parse,
@@ -1020,6 +1083,8 @@ func (r *Rendezvous) Run(ctx context.Context) error {
 	defer t.Stop()
 	fo := time.NewTimer(0) // network-pooling ticket 08: follow-observed leg
 	defer fo.Stop()
+	pr := time.NewTimer(0) // post-notice forwarding: presence leg
+	defer pr.Stop()
 	// Self's relay list, mirrored into the view before anything can plan
 	// against it. Here and not in Provision because Run is the phase the
 	// engine guarantees every other module — the relay module included,
@@ -1070,6 +1135,22 @@ func (r *Rendezvous) Run(ctx context.Context) error {
 				r.deliverAsync(ctx, note)
 			}
 			fo.Reset(FollowObservedCadence)
+		case <-pr.C:
+			// Post-notice forwarding: the presence edition is the
+			// family's single periodic emission — claims borrow their
+			// freshness from it, so this cadence IS the network's
+			// liveness clock. Best-effort like every leg here: a
+			// failure (nothing connected yet, no signer) skips the
+			// round and retries next cadence.
+			if note, err := r.buildPresence(); err == nil && r.queue != nil {
+				if os.Getenv("HYFSIM_PRESENCE_TRACE") != "" {
+					fmt.Fprintf(os.Stderr, "presence-leg: self=%.8s publish id=%.8s\n", r.self, note.ID)
+				}
+				r.deliverAsync(ctx, note)
+			} else if os.Getenv("HYFSIM_PRESENCE_TRACE") != "" {
+				fmt.Fprintf(os.Stderr, "presence-leg: self=%.8s SKIP err=%v queueNil=%v\n", r.self, err, r.queue == nil)
+			}
+			pr.Reset(PresencePublishCadence)
 		}
 	}
 }
@@ -1260,6 +1341,15 @@ func relayListRoleToRelayType(role repository.RelayListRole) network.RelayType {
 func (r *Rendezvous) ingestRelayList(ctx context.Context, evt *nostr.Event) error {
 	if evt.PubKey == r.self {
 		return nil
+	}
+	if os.Getenv("HYFSIM_NOTICE_TRACE") != "" {
+		parsed := parseRelayListTags(evt.Tags)
+		ids := make([]string, 0, len(parsed))
+		for _, t := range parsed {
+			ids = append(ids, fmt.Sprintf("%s(%s)", t.RelayID, t.Role))
+		}
+		log.Printf("ingest-trace: relaylist self=%.8s author=%.8s tags=%d relays=%v",
+			r.self[:8], evt.PubKey[:8], len(evt.Tags), ids)
 	}
 	// parseRelayListTags is the same walk our own publisher builds its
 	// tags with (relays-as-trackers ticket 01 keeps the pair together for

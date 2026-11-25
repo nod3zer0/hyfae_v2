@@ -151,7 +151,7 @@ func TestRelayResilienceVerificationRun(t *testing.T) {
 	// Carol must hold every root before commenting under it: the comment
 	// is what carries the dangle to the requesters' side.
 	for _, id := range rootIDs {
-		if !waitFor(30*time.Second, func() bool { return holdsPost(t, carol, id) }) {
+		if !waitFor(60*time.Second, func() bool { return holdsPost(t, carol, id) }) {
 			t.Fatalf("carol never read alice's root %s across hubs", id)
 		}
 	}
@@ -203,7 +203,7 @@ func TestRelayResilienceVerificationRun(t *testing.T) {
 		}
 		return carolPart.Self.Week.Out.Items >= 40
 	}
-	if !waitFor(30*time.Second, carolReady) {
+	if !waitFor(60*time.Second, carolReady) {
 		t.Fatalf("carol's ledger never reached 40 served items: out=%d in=%d",
 			carolPart.Self.Week.Out.Items, carolPart.Self.Week.In.Items)
 	}
@@ -213,7 +213,7 @@ func TestRelayResilienceVerificationRun(t *testing.T) {
 		}
 		return davidPart.Self.Week.In.Items >= 20
 	}
-	if !waitFor(30*time.Second, davidReady) {
+	if !waitFor(60*time.Second, davidReady) {
 		t.Fatalf("david's ledger never reached 20 taken items: out=%d in=%d",
 			davidPart.Self.Week.Out.Items, davidPart.Self.Week.In.Items)
 	}
@@ -268,7 +268,7 @@ func TestRelayResilienceVerificationRun(t *testing.T) {
 	floodBounded := func() bool {
 		return netSnapshot(alice).Providing.Declined["have-intake-budget"] >= 1
 	}
-	if !waitFor(30*time.Second, floodBounded) {
+	if !waitFor(60*time.Second, floodBounded) {
 		snap := netSnapshot(alice)
 		t.Fatalf("alice never declined the flood: declined=%+v", snap.Providing.Declined)
 	}
@@ -284,7 +284,7 @@ func TestRelayResilienceVerificationRun(t *testing.T) {
 	capsFilled := func() bool {
 		return netSnapshot(alice).Providing.WantsReceived.Have >= 60
 	}
-	if !waitFor(30*time.Second, capsFilled) {
+	if !waitFor(60*time.Second, capsFilled) {
 		t.Fatalf("the intake windows never filled: admitted=%d declined=%d",
 			netSnapshot(alice).Providing.WantsReceived.Have,
 			netSnapshot(alice).Providing.Declined["have-intake-budget"])

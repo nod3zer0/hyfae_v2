@@ -59,11 +59,14 @@ type Retention struct {
 	// hooksMu guards the interests-changed listeners (network-pooling
 	// ticket 11's consumer): the composition root registers its pump
 	// replan hook before the engine is built, while interest.set fires
-	// from op goroutines.
-	hooksMu       sync.Mutex
-	interestHooks []func()
-	dataDir       string
-	now           func() time.Time
+	// from op goroutines. The same mutex guards subscriptionHooks —
+	// the notice-subscription change listeners (notification-forwarding
+	// ticket 03's want projection) fired by the subscription ops.
+	hooksMu           sync.Mutex
+	interestHooks     []func()
+	subscriptionHooks []func()
+	dataDir           string
+	now               func() time.Time
 
 	admissionMu    sync.Mutex
 	planMu         sync.Mutex
@@ -133,6 +136,9 @@ func (r *Retention) Operations() []module.Operation {
 		module.Op("interest.get", r.handleInterestGet),
 		module.Op("interest.set", r.handleInterestSet),
 		module.Op("interest.touch", r.handleInterestTouch),
+		module.Op("subscription.set", r.handleSubscriptionSet),
+		module.Op("subscription.remove", r.handleSubscriptionRemove),
+		module.Op("subscription.list", r.handleSubscriptionList),
 	}
 }
 
@@ -501,6 +507,34 @@ func (r *Retention) SubscribedTags() []string {
 	return out
 }
 
+// NoticeInterests lists the node's active notice-scope subscriptions as
+// subject values (post-notice forwarding ticket 07's notifier-surfacing
+// match source): the person, tag and thread subjects whose notices are
+// news for this node. Both notify flavors surface — notify-only governs
+// what the fetch plan pulls, not whether the reader hears about it.
+// Empty when no store is wired; a read error is not a match failure, it
+// surfaces nothing this round and the next notice retries.
+func (r *Retention) NoticeInterests(ctx context.Context) ([]network.SubscriptionWant, error) {
+	if r.retentionStore == nil {
+		return nil, nil
+	}
+	rows, err := r.retentionStore.ListActiveInterests(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("retention: list notice interests: %w", err)
+	}
+	out := make([]network.SubscriptionWant, 0, len(rows))
+	for _, row := range rows {
+		if !row.Subscribed || row.Value == "" {
+			continue
+		}
+		switch row.Kind {
+		case network.NoticeScopePerson, network.NoticeScopeTag, network.NoticeScopeThread:
+			out = append(out, network.SubscriptionWant{Kind: row.Kind, Value: row.Value})
+		}
+	}
+	return out, nil
+}
+
 // OnInterestsChanged registers a listener fired after the subscribed
 // exact-tag set changes (network-pooling ticket 11's consumer: the
 // ingestion pump's tags-scoped REQ reads this set at replan time, so a
@@ -519,6 +553,165 @@ func (r *Retention) fireInterestsChanged() {
 	r.hooksMu.Unlock()
 	for _, fn := range hooks {
 		fn()
+	}
+}
+
+// Notice-subscription ops (notification-forwarding ticket 03). A
+// subscription is an active interest of a notice scope kind — person-notice,
+// exact-tag-notice or thread — so it extends the single active-interest
+// mechanism, never a parallel one. What the ops add over interest.set is the
+// notice-specific shape: the subject vocabulary (person/tag/thread), the
+// notify-only vs fetch-everything field, and the change hook the
+// composition root wires to Backfill's want projection so a subscription
+// change publishes — or retracts — its want once, immediately.
+
+// subscriptionSubjects maps the ops' subject vocabulary onto the notice-scope
+// kinds. The UI subscribes to subjects, not to storage kind strings.
+var subscriptionSubjects = map[string]string{
+	"person": network.NoticeScopePerson,
+	"tag":    network.NoticeScopeTag,
+	"thread": network.NoticeScopeThread,
+}
+
+func noticeKindForSubject(subject string) (string, error) {
+	kind, ok := subscriptionSubjects[strings.TrimSpace(subject)]
+	if !ok {
+		return "", fmt.Errorf("retention: subscription subject must be person, tag or thread")
+	}
+	return kind, nil
+}
+
+// normalizeSubscriptionValue trims the subject value the way each kind's
+// sibling content path already does — tags lose their leading # and
+// whitespace exactly like ReplaceExactTagInterests — and rejects empties.
+func normalizeSubscriptionValue(kind, value string) string {
+	value = strings.TrimSpace(value)
+	if kind == network.NoticeScopeTag {
+		value = strings.TrimSpace(strings.TrimPrefix(value, "#"))
+	}
+	return value
+}
+
+func isNoticeKind(kind string) bool {
+	switch kind {
+	case network.NoticeScopePerson, network.NoticeScopeTag, network.NoticeScopeThread:
+		return true
+	default:
+		return false
+	}
+}
+
+type SubscriptionSetRequest struct {
+	Subject    string `json:"subject"`
+	Value      string `json:"value"`
+	NotifyOnly bool   `json:"notifyOnly,omitempty"`
+}
+
+type SubscriptionSetResponse struct {
+	Scope      string `json:"scope"`
+	Kind       string `json:"kind"`
+	NotifyOnly bool   `json:"notifyOnly"`
+}
+
+type SubscriptionRemoveRequest struct {
+	Subject string `json:"subject"`
+	Value   string `json:"value"`
+}
+
+type SubscriptionRemoveResponse struct {
+	Scope string `json:"scope"`
+}
+
+type SubscriptionListResponse struct {
+	Rows []repository.NoticeSubscription `json:"rows"`
+}
+
+func (r *Retention) handleSubscriptionSet(ctx context.Context, req SubscriptionSetRequest) (SubscriptionSetResponse, error) {
+	kind, err := noticeKindForSubject(req.Subject)
+	if err != nil {
+		return SubscriptionSetResponse{}, err
+	}
+	value := normalizeSubscriptionValue(kind, req.Value)
+	if value == "" {
+		return SubscriptionSetResponse{}, fmt.Errorf("retention: subscription value required")
+	}
+	if r.retentionStore == nil {
+		return SubscriptionSetResponse{}, fmt.Errorf("retention: active-interest store unavailable")
+	}
+	if err := r.retentionStore.SubscribeNoticeInterest(ctx, repository.NoticeSubscription{Kind: kind, Value: value, NotifyOnly: req.NotifyOnly}, r.now().Unix()); err != nil {
+		return SubscriptionSetResponse{}, err
+	}
+	// The want projection publishes (or retracts) once per change, here and
+	// now — never on the next sweep tick.
+	r.fireSubscriptionsChanged()
+	return SubscriptionSetResponse{Scope: kind + ":" + value, Kind: kind, NotifyOnly: req.NotifyOnly}, nil
+}
+
+func (r *Retention) handleSubscriptionRemove(ctx context.Context, req SubscriptionRemoveRequest) (SubscriptionRemoveResponse, error) {
+	kind, err := noticeKindForSubject(req.Subject)
+	if err != nil {
+		return SubscriptionRemoveResponse{}, err
+	}
+	value := normalizeSubscriptionValue(kind, req.Value)
+	if value == "" {
+		return SubscriptionRemoveResponse{}, fmt.Errorf("retention: subscription value required")
+	}
+	if r.retentionStore == nil {
+		return SubscriptionRemoveResponse{}, fmt.Errorf("retention: active-interest store unavailable")
+	}
+	if err := r.retentionStore.UnsubscribeNoticeInterest(ctx, kind, value); err != nil {
+		return SubscriptionRemoveResponse{}, err
+	}
+	r.fireSubscriptionsChanged()
+	return SubscriptionRemoveResponse{Scope: kind + ":" + value}, nil
+}
+
+func (r *Retention) handleSubscriptionList(ctx context.Context, _ struct{}) (SubscriptionListResponse, error) {
+	if r.retentionStore == nil {
+		return SubscriptionListResponse{}, fmt.Errorf("retention: active-interest store unavailable")
+	}
+	rows, err := r.retentionStore.ListActiveInterests(ctx)
+	if err != nil {
+		return SubscriptionListResponse{}, err
+	}
+	out := []repository.NoticeSubscription{}
+	for _, row := range rows {
+		if !row.Subscribed || !isNoticeKind(row.Kind) {
+			continue
+		}
+		out = append(out, repository.NoticeSubscription{Kind: row.Kind, Value: row.Value, NotifyOnly: row.NotifyOnly})
+	}
+	return SubscriptionListResponse{Rows: out}, nil
+}
+
+// OnSubscriptionsChanged registers a listener fired after a notice
+// subscription changes (the composition root wires it to Backfill's
+// RefreshSubscriptionWants). Deliberately a separate listener set from
+// OnInterestsChanged: a subscription change does not alter the pump's
+// delivery scope — its tags REQ reads exact-tag interests only — so
+// piggybacking here would re-plan the pump for nothing.
+func (r *Retention) OnSubscriptionsChanged(fn func()) (unregister func()) {
+	r.hooksMu.Lock()
+	defer r.hooksMu.Unlock()
+	r.subscriptionHooks = append(r.subscriptionHooks, fn)
+	slot := len(r.subscriptionHooks) - 1
+	return func() {
+		r.hooksMu.Lock()
+		defer r.hooksMu.Unlock()
+		if slot < len(r.subscriptionHooks) {
+			r.subscriptionHooks[slot] = nil
+		}
+	}
+}
+
+func (r *Retention) fireSubscriptionsChanged() {
+	r.hooksMu.Lock()
+	hooks := append([]func(){}, r.subscriptionHooks...)
+	r.hooksMu.Unlock()
+	for _, fn := range hooks {
+		if fn != nil {
+			fn()
+		}
 	}
 }
 

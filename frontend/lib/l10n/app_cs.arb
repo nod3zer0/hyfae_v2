@@ -1414,19 +1414,6 @@
   },
   "feedActivityCardOverline": "Aktivní štítek",
   "feedActivityCardCount": "{count, plural, one{{count} nedávný příspěvek ve tvé síti} few{{count} nedávné příspěvky ve tvé síti} many{{count} nedávného příspěvku ve tvé síti} other{{count} nedávných příspěvků ve tvé síti}}",
-  "feedObjectCardOverline": "Sdílí se ve vaší síti",
-  "@feedObjectCardOverline": {
-    "description": "The object trend card's overline (the objects feature): names the card as an object being shared, never a post."
-  },
-  "feedObjectCardCount": "{count, plural, one{{count} nedávný příspěvek ve tvé síti} few{{count} nedávné příspěvky ve tvé síti} many{{count} nedávného příspěvku ve tvé síti} other{{count} nedávných příspěvků ve tvé síti}}",
-  "@feedObjectCardCount": {
-    "description": "Count line of the object trend card: how many recent posts carrying the link or media this device holds. Same local-view scoping as the tag card's count. ICU plural because Czech needs one/few/many/other.",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "feedActivityCardSemanticLabel": "#{tag}: {count, plural, one{{count} nedávný příspěvek} few{{count} nedávné příspěvky} many{{count} nedávného příspěvku} other{{count} nedávných příspěvků}} ve tvé síti. Otevře štítek.",
   "interestPickerTitle": "Co tě zajímá?",
   "interestPickerBody": "Vyber si pár štítků a tvůj Domov se podle nich utvoří. Kdykoli je změníš - ten seznam je jen tvůj.",
@@ -2127,82 +2114,77 @@
   "@tagsUnsubscribedEffects": {
     "description": "The snackbar after unsubscribing."
   },
-  "drawerObjects": "Objekty",
-  "@drawerObjects": {
-    "description": "The drawer's Objects section: links and media as addressable things."
+  "tagsSubscribeFailed": "Neodebráno - uzel neodpověděl.",
+  "@tagsSubscribeFailed": {
+    "description": "The snackbar when the subscribe action failed; a failure must not read as delivered."
   },
-  "objectsScreenEmpty": "Zatím žádné objekty - odkazy a obrázky z příspěvků, které čtete, tento seznam rostou.",
-  "@objectsScreenEmpty": {
-    "description": "The Objects screen's empty state."
+  "tagsUnsubscribeFailed": "Stále odebíráno - uzel neodpověděl.",
+  "@tagsUnsubscribeFailed": {
+    "description": "The snackbar when the unsubscribe action failed."
   },
-  "objectsSubscribedSection": "Odebírané",
-  "@objectsSubscribedSection": {
-    "description": "The Objects screen's subscribed section header."
+  "tagsNoticeOnlyUnsubscribed": "Zrušeno: odběr oznámení tohoto štítku byl uvolněn.",
+  "@tagsNoticeOnlyUnsubscribed": {
+    "description": "The snackbar after removing a notice-only subscription - a tag heard about but never contributing to Home - so the copy does not claim a Home removal that never applied."
   },
-  "objectsAllSection": "Všechny držené objekty",
-  "@objectsAllSection": {
-    "description": "The Objects screen's census section header."
+  "fetchPlanNotifyOnly": "Jen oznámení",
+  "@fetchPlanNotifyOnly": {
+    "description": "The relay-fetch plan chip's label in the notify-only state: the subscriber hears about new posts and the content is fetched when they open them."
   },
-  "objectsBlockedSection": "Blokované",
-  "@objectsBlockedSection": {
-    "description": "The Objects screen's blocked-objects section header."
+  "fetchPlanNotifyOnlyTooltip": "Plán relé: o nových příspěvcích se dozvíte; obsah se stáhne, až je otevřete. Klepnutím přepnete na stahování všeho.",
+  "@fetchPlanNotifyOnlyTooltip": {
+    "description": "The notify-only plan chip's tooltip and screen-reader label. Names what the plan does in the subscriber's own terms and what tapping it changes."
   },
-  "objectHeldPosts": "{count, plural, =1{1 držený příspěvek} other{{count} držených příspěvků}}",
-  "@objectHeldPosts": {
-    "description": "An object row's held-post count; {count} is the number."
+  "fetchPlanFetchAll": "Stáhnout vše",
+  "@fetchPlanFetchAll": {
+    "description": "The relay-fetch plan chip's label in the fetch-everything state: new posts are fetched as they arrive."
   },
-  "objectsSubscribeTooltip": "Odebírat: přidá do odběrů, zobrazí v Domově",
-  "@objectsSubscribeTooltip": {
-    "description": "The object subscribe toggle's tooltip; no relay ask - no object query exists."
+  "fetchPlanFetchAllTooltip": "Plán relé: nové příspěvky se stahují, jak přicházejí. Klepnutím přepnete na jen oznámení.",
+  "@fetchPlanFetchAllTooltip": {
+    "description": "The fetch-everything plan chip's tooltip and screen-reader label."
   },
-  "objectsUnsubscribeTooltip": "Zrušit odběr",
-  "@objectsUnsubscribeTooltip": {
-    "description": "The object unsubscribe toggle's tooltip."
+  "fetchPlanSetNotifyOnly": "Plán relé: o nových příspěvcích se dozvíte; obsah se stáhne, až je otevřete.",
+  "@fetchPlanSetNotifyOnly": {
+    "description": "The snackbar after switching a subscription to notify-only, saying what the plan now does rather than just naming the toggle."
   },
-  "objectsSubscribedEffects": "Odebíráno: v odběrech, zobrazuje se v Domově",
-  "@objectsSubscribedEffects": {
-    "description": "The snackbar after subscribing to an object."
+  "fetchPlanSetFetchAll": "Plán relé: nové příspěvky se budou stahovat, jak přicházejí.",
+  "@fetchPlanSetFetchAll": {
+    "description": "The snackbar after switching a subscription to fetch-everything."
   },
-  "objectsUnsubscribedEffects": "Zrušeno: odebráno z odběrů a Domova",
-  "@objectsUnsubscribedEffects": {
-    "description": "The snackbar after unsubscribing from an object."
+  "fetchPlanChangeFailed": "Plán relé se nezměnil - uzel neodpověděl.",
+  "@fetchPlanChangeFailed": {
+    "description": "The snackbar when a plan toggle failed; the chip must not be left implying the backend took the change."
   },
-  "objectBlockedEffects": "Blokovaný: odebráno z Objektů a karet trendů",
-  "@objectBlockedEffects": {
-    "description": "The snackbar after blocking an object."
+  "tagsWatchedThreadsSection": "Sledovaná vlákna",
+  "@tagsWatchedThreadsSection": {
+    "description": "The subscription home's watched-threads section header: thread subscriptions listed where the tag subscriptions are, so a watched thread is never visible only on its own surface."
   },
-  "objectUnblockedEffects": "Odblokováno: počítá se znovu",
-  "@objectUnblockedEffects": {
-    "description": "The snackbar after unblocking an object."
+  "tagsThreadRootNotHeld": "Kořen vlákna zatím není držen",
+  "@tagsThreadRootNotHeld": {
+    "description": "A watched thread's label when the root post is not in the node's own store (or has not resolved yet); opening the thread still asks the network."
   },
-  "feedObjectCardOverline": "Sdílí se ve vaší síti",
-  "@feedObjectCardOverline": {
-    "description": "The object trend card overline: an object, not a post."
+  "threadWatchAction": "Sledovat toto vlákno",
+  "@threadWatchAction": {
+    "description": "The thread subscription affordance's label when not watching, shown where the replies are listed."
   },
-  "feedObjectSliceReading": "Čtu objekt",
-  "@feedObjectSliceReading": {
-    "description": "The pinned app bar overline naming an open object slice."
+  "threadWatchingLabel": "Sledujete toto vlákno",
+  "@threadWatchingLabel": {
+    "description": "The thread subscription affordance's label while watching; the plan chip beside it carries the notify-only vs fetch-everything state."
   },
-  "moreInNetwork": "Více v síti",
-  "@moreInNetwork": {
-    "description": "The chip on cards carrying a link or media object, and the image viewer's action: opens that object's feed slice."
+  "threadWatchedSnackbar": "Sledováno: o nových odpovědích se dozvíte; obsah se stáhne, až je otevřete.",
+  "@threadWatchedSnackbar": {
+    "description": "The snackbar after watching a thread, honest about the notify-only default: notices arrive, content loads on open."
   },
-  "feedEmptyObject": "Zatím žádné držené příspěvky s {object} - toto uzlu drží, ne to, co ví síť.",
-  "@feedEmptyObject": {
-    "description": "The object feed slice's empty state; {object} is the object's display name.",
-    "placeholders": {
-      "object": {
-        "type": "String"
-      }
-    }
+  "threadUnwatchedSnackbar": "Už nesledováno; plán relé pro toto vlákno byl uvolněn.",
+  "@threadUnwatchedSnackbar": {
+    "description": "The snackbar after unwatching a thread."
   },
-  "mediaObjectsSection": "Média",
-  "@mediaObjectsSection": {
-    "description": "The Objects screen's media-hash section header."
+  "threadWatchFailed": "Nesledováno - uzel neodpověděl.",
+  "@threadWatchFailed": {
+    "description": "The snackbar when the watch action failed; a failure must not read as delivered."
   },
-  "linkObjectsSection": "Odkazy",
-  "@linkObjectsSection": {
-    "description": "The Objects screen's link section header."
+  "threadUnwatchFailed": "Stále sledováno - uzel neodpověděl.",
+  "@threadUnwatchFailed": {
+    "description": "The snackbar when the unwatch action failed."
   },
   "settingsTelemetryTitle": "Sdílet data o používání",
   "@settingsTelemetryTitle": {
@@ -2286,6 +2268,44 @@
   "feedAliasPrompt": "Někdo navrhl, že #{a} a #{b} pojmenovávají stejnou komunitu. Souhlasíš?",
   "networkMapHint": "Důvěra barví uzly. Klepni na osobu pro její profil; posouvej a přibliž gesty. Legenda v menu výše.",
   "networkMapHintDismiss": "Rozumím",
+  "menuNetworkCoverage": "pokrytí sítě",
+  "networkCoverageTitle": "Pokrytí sítě",
+  "networkCoverageScope": "Co tento uzel drží: relaye, ke kterým je připojen, koho sleduješ a kdo ti právě teď pokrývá tvoje subjekty. Nic z toho není tvrzení o celé síti.",
+  "networkCoverageMapCaption": "kdo co obsluhuje, jak to vidí tento uzel",
+  "networkCoverageMapSemantics": "Mapa pokrytí: huby relayů nahoře, sledované osoby vlevo dole, pokryté subjekty vpravo dole. Linky spojují osoby s relayi, které inzerují, a forwardery se subjekty, které ti pokrývají.",
+  "networkCoverageMapEmpty": "Zatím není co mapovat: žádné držené relaye a nikdo sledovaný.",
+  "networkCoverageLegendTooltip": "Jak číst mapu pokrytí",
+  "networkCoverageLegendTitle": "Jak číst mapu pokrytí",
+  "networkCoverageLegendRelayServing": "připojen a obsluhuje",
+  "networkCoverageLegendRelayDegraded": "nefunkční: opakované neúspěšné pokusy o připojení",
+  "networkCoverageLegendRelayIdle": "známý, nepřipojen",
+  "networkCoverageLegendRelayOff": "vypnuto vámi",
+  "networkCoverageLegendPerson": "osoba, kterou tento uzel zná; forwarder ukazuje stáří své poslední přítomnosti",
+  "networkCoverageLegendSubject": "subjekt, který ti forwardeři pokrývají: štítek, autor nebo vlákno",
+  "networkCoverageLegendEdgeOutbox": "tato osoba inzeruje tento relay",
+  "networkCoverageLegendEdgeForward": "tento forwarder pokrývá tento subjekt",
+  "networkCoverageRelaysTitle": "Držené relaye",
+  "networkCoverageRelaysIntro": "Stálá připojení, která tento uzel drží právě teď, a kolik tvého seznamu sledovaných každé nese.",
+  "networkCoverageRelayCovers": "{count, plural, =1{pokrývá 1 z tvých sledovaných} few{pokrývá {count} z tvých sledovaných} many{pokrývá {count} z tvých sledovaných} other{pokrývá {count} z tvých sledovaných}}",
+  "networkCoverageRelayEmpty": "Zatím žádné držené relaye. Přidej jeden v nastavení a tento uzel bude mít kde číst i publikovat.",
+  "networkCoverageAuthorsTitle": "Sledovaní autoři",
+  "networkCoverageAuthorsIntro": "Které relaye inzeruje každý autor, kterého sleduješ.",
+  "networkCoverageAuthorVia": "inzeruje {relays}",
+  "networkCoverageAuthorNoOutbox": "zatím žádný inzerovaný relay",
+  "networkCoverageAuthorsEmpty": "Zatím nikdo sledovaný. Sleduj autora a zde se ukáže, kam jeho příspěvky dopadají.",
+  "networkCoverageSubjectsTitle": "Pokryté subjekty",
+  "networkCoverageSubjectsIntro": "Subjekt je pokrytý, když ho nejméně dva forwardeři, kterým tento uzel věří, hlásí a jejich přítomnost je čerstvá. Tento seznam je to, co tvůj uzel právě spočítal, ne fakt o celé síti.",
+  "networkCoverageSubjectForwarders": "{count, plural, =0{žádní forwardeři} =1{1 forwarder} few{{count} forwardery} many{{count} forwarderů} other{{count} forwarderů}}",
+  "networkCoverageClaimantRelays": "oznámení přes {relays}",
+  "networkCoverageSubjectsEmpty": "Zatím žádné pokrytí. Subjekty se zde objeví, jakmile je důvěryhodní forwardeři nahlásí a jejich přítomnost je čerstvá.",
+  "networkCoverageThreadFallback": "vlákno {id}",
+  "networkCoverageTagsTitle": "Štítky na relayích",
+  "networkCoverageTagsIntro": "Kde tento uzel viděl každý štítek a jak se to dozvěděl: pozorováním na relayi nebo převzatím od peer signálu.",
+  "networkCoverageTagObserved": "pozorováno",
+  "networkCoverageTagAdopted": "převzato přes {via}",
+  "networkCoverageTagsEmpty": "Zatím žádné pozorování štítků. Sledované štítky se doplní, jak je relaye nesou.",
+  "networkCoverageLoadFailed": "Nepodařilo se načíst: {error}",
+  "networkCoverageLoadTimedOut": "Odpověď trvala příliš dlouho. Potáhni dolů a zkus to znovu.",
   "trustedContactsScore": "důvěra {score}",
   "@trustedContactsScore": {
     "description": "Row trailing text naming the stated trust score; score is a typed double.",
@@ -2725,5 +2745,91 @@
   "urlUnreachable": "nedostupné ({error})",
   "@urlUnreachable": {
     "description": "ping failure with the error text"
+  },
+  "feedObjectCardOverline": "Sdílí se ve vaší síti",
+  "@feedObjectCardOverline": {
+    "description": "The object trend card overline: an object, not a post."
+  },
+  "feedObjectCardCount": "{count, plural, one{{count} nedávný příspěvek ve tvé síti} few{{count} nedávné příspěvky ve tvé síti} many{{count} nedávného příspěvku ve tvé síti} other{{count} nedávných příspěvků ve tvé síti}}",
+  "@feedObjectCardCount": {
+    "description": "Count line of the object trend card: how many recent posts carrying the link or media this device holds. Same local-view scoping as the tag card's count. ICU plural because Czech needs one/few/many/other.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "drawerObjects": "Objekty",
+  "@drawerObjects": {
+    "description": "The drawer's Objects section: links and media as addressable things."
+  },
+  "objectsScreenEmpty": "Zatím žádné objekty - odkazy a obrázky z příspěvků, které čtete, tento seznam rostou.",
+  "@objectsScreenEmpty": {
+    "description": "The Objects screen's empty state."
+  },
+  "objectsSubscribedSection": "Odebírané",
+  "@objectsSubscribedSection": {
+    "description": "The Objects screen's subscribed section header."
+  },
+  "objectsAllSection": "Všechny držené objekty",
+  "@objectsAllSection": {
+    "description": "The Objects screen's census section header."
+  },
+  "objectsBlockedSection": "Blokované",
+  "@objectsBlockedSection": {
+    "description": "The Objects screen's blocked-objects section header."
+  },
+  "objectHeldPosts": "{count, plural, =1{1 držený příspěvek} other{{count} držených příspěvků}}",
+  "@objectHeldPosts": {
+    "description": "An object row's held-post count; {count} is the number."
+  },
+  "objectsSubscribeTooltip": "Odebírat: přidá do odběrů, zobrazí v Domově",
+  "@objectsSubscribeTooltip": {
+    "description": "The object subscribe toggle's tooltip; no relay ask - no object query exists."
+  },
+  "objectsUnsubscribeTooltip": "Zrušit odběr",
+  "@objectsUnsubscribeTooltip": {
+    "description": "The object unsubscribe toggle's tooltip."
+  },
+  "objectsSubscribedEffects": "Odebíráno: v odběrech, zobrazuje se v Domově",
+  "@objectsSubscribedEffects": {
+    "description": "The snackbar after subscribing to an object."
+  },
+  "objectsUnsubscribedEffects": "Zrušeno: odebráno z odběrů a Domova",
+  "@objectsUnsubscribedEffects": {
+    "description": "The snackbar after unsubscribing from an object."
+  },
+  "objectBlockedEffects": "Blokovaný: odebráno z Objektů a karet trendů",
+  "@objectBlockedEffects": {
+    "description": "The snackbar after blocking an object."
+  },
+  "objectUnblockedEffects": "Odblokováno: počítá se znovu",
+  "@objectUnblockedEffects": {
+    "description": "The snackbar after unblocking an object."
+  },
+  "feedObjectSliceReading": "Čtu objekt",
+  "@feedObjectSliceReading": {
+    "description": "The pinned app bar overline naming an open object slice."
+  },
+  "moreInNetwork": "Více v síti",
+  "@moreInNetwork": {
+    "description": "The chip on cards carrying a link or media object, and the image viewer's action: opens that object's feed slice."
+  },
+  "feedEmptyObject": "Zatím žádné držené příspěvky s {object} - toto uzlu drží, ne to, co ví síť.",
+  "@feedEmptyObject": {
+    "description": "The object feed slice's empty state; {object} is the object's display name.",
+    "placeholders": {
+      "object": {
+        "type": "String"
+      }
+    }
+  },
+  "mediaObjectsSection": "Média",
+  "@mediaObjectsSection": {
+    "description": "The Objects screen's media-hash section header."
+  },
+  "linkObjectsSection": "Odkazy",
+  "@linkObjectsSection": {
+    "description": "The Objects screen's link section header."
   }
 }

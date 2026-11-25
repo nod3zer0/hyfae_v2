@@ -169,12 +169,28 @@ type RetentionDiagnostic struct {
 }
 
 type ActiveInterest struct {
-	Scope        string `json:"scope"`
-	Kind         string `json:"kind"`
-	Value        string `json:"value"`
-	Subscribed   bool   `json:"subscribed"`
-	UpdatedAt    int64  `json:"updatedAt"`
-	LastActivity int64  `json:"lastActivity"`
+	Scope      string `json:"scope"`
+	Kind       string `json:"kind"`
+	Value      string `json:"value"`
+	Subscribed bool   `json:"subscribed"`
+	// NotifyOnly is the per-subscription notify-only vs fetch-everything
+	// distinction (notification-forwarding ticket 03). Meaningful only on the
+	// notice scope kinds (person-notice, exact-tag-notice, thread); the
+	// content kinds always read false.
+	NotifyOnly   bool  `json:"notifyOnly"`
+	UpdatedAt    int64 `json:"updatedAt"`
+	LastActivity int64 `json:"lastActivity"`
+}
+
+// NoticeSubscription is one notice-scope subscription the backend records in
+// retention_active_interests (notification-forwarding ticket 03). Kind is one
+// of the network.NoticeScope* kinds — person-notice, exact-tag-notice,
+// thread — and Value the subject: an author pubkey, an exact tag, or a thread
+// root event ID (Note.ReplyTo.Root).
+type NoticeSubscription struct {
+	Kind       string `json:"kind"`
+	Value      string `json:"value"`
+	NotifyOnly bool   `json:"notifyOnly"`
 }
 
 type EvictionExecution struct {
@@ -198,6 +214,19 @@ type RetentionRepository interface {
 	ReplaceObjectInterests(ctx context.Context, objects []ObjectRef, at int64) error
 	ListActiveInterests(ctx context.Context) ([]ActiveInterest, error)
 	TouchActiveInterest(ctx context.Context, scope string, at int64) error
+	// SubscribeNoticeInterest upserts one notice-scope subscription
+	// (notification-forwarding ticket 03): scope = kind:value, subscribed=1,
+	// notify_only per the subscription. Distinct scopes from the content
+	// kinds (person:<pk> vs person-notice:<pk>), so a notice subscription
+	// never widens what the retention policy keeps.
+	SubscribeNoticeInterest(ctx context.Context, sub NoticeSubscription, at int64) error
+	// UnsubscribeNoticeInterest removes the notice-scope row outright —
+	// unlike the exact-tag registry's subscribed=0 soft-off, thread roots
+	// are unbounded, so dead subscription rows are not kept. The want
+	// ledger row outlives the interest row on purpose: Backfill reads the
+	// orphan there and supersedes its handle with a Retracted edition
+	// before clearing it.
+	UnsubscribeNoticeInterest(ctx context.Context, kind, value string) error
 	ApplyEvictions(ctx context.Context, self string, objects []LogicalObject, orphans []OrphanAnnotation, rebuildable []string) (EvictionExecution, error)
 	RecordDiagnostic(ctx context.Context, diagnostic RetentionDiagnostic) error
 	ListDiagnostics(ctx context.Context, limit int) ([]RetentionDiagnostic, error)

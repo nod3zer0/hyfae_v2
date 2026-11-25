@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/noticeforward"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/noticetrust"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network/repobridge"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
@@ -89,6 +91,13 @@ type simIngest struct {
 	// implementation, not a sim dialect of it.
 	sink *network.DispatchSink
 
+	// store is the persona's SQL store, read after every content-kind
+	// dispatch to prove the row landed before the dedup marks the note
+	// seen — sink.Keep dispatches handlers synchronously but returns no
+	// error, so "dispatched" alone cannot distinguish a persisted row
+	// from a handler that failed inside the engine.
+	store repository.Store
+
 	mu   sync.Mutex
 	seen map[string]struct{}
 }
@@ -103,10 +112,11 @@ const simIngestSeenBound = 4096
 // run's recent working set, and both reset paths are loss-tolerant.
 const simIngestCacheBound = 4096
 
-func newSimIngest(eng *engine.Engine, view *network.NetworkView) *simIngest {
+func newSimIngest(eng *engine.Engine, view *network.NetworkView, store repository.Store) *simIngest {
 	si := &simIngest{
 		eng:   eng,
 		view:  view,
+		store: store,
 		cache: network.NewNoteStore(simIngestCacheBound),
 		seen:  make(map[string]struct{}, 256),
 	}
@@ -123,19 +133,28 @@ func newSimIngest(eng *engine.Engine, view *network.NetworkView) *simIngest {
 // the recency the want planner's capable-peer routing reads, which is
 // what lets a coordination ask travel to a peer on another hub.
 func (s *simIngest) deliver(n network.Note) {
+	if os.Getenv("HYFSIM_INGEST_TRACE") != "" {
+		fmt.Fprintf(os.Stderr, "hyfsim-ingest-trace: deliver kind=%d id=%.8s\n", n.Kind, n.ID)
+	}
 	if n.ID != "" {
 		s.mu.Lock()
 		_, dup := s.seen[n.ID]
-		if !dup {
-			s.seen[n.ID] = struct{}{}
-			if len(s.seen) > simIngestSeenBound {
-				s.seen = make(map[string]struct{}, 256)
-			}
-		}
 		s.mu.Unlock()
 		if dup {
 			return
 		}
+		// NOT marked seen yet. The mark happens after force() below:
+		// the dedup's contract is "don't re-dispatch what already
+		// reached the engine," and marking before dispatch broke that
+		// contract the other way — a replay whose first delivery died
+		// inside the engine (shutdown races, dispatch storms) was
+		// skipped forever, leaving the hub's slicestore holding the
+		// post while the reader's SQL row never materialized. Marking
+		// after dispatch means a failed first delivery is retried on
+		// the next replay, which is the correct semantics for
+		// at-least-once ingestion. The race window (a concurrent
+		// replay dispatching twice) is benign: engine ingest is
+		// idempotent by content-derived id.
 	}
 	if s.view != nil && len(n.Tags) > 0 {
 		for _, tag := range n.Tags {
@@ -143,6 +162,32 @@ func (s *simIngest) deliver(n network.Note) {
 		}
 	}
 	s.force(network.WithThreadRefs(n))
+	if n.ID != "" {
+		// The dedup mark must not precede proof that the engine actually
+		// landed the row. sink.Keep dispatches module handlers
+		// synchronously but returns no error, so "dispatched" is not
+		// "persisted": a handler that failed silently (shutdown race,
+		// dispatch storm) left the row absent while the mark made every
+		// later replay skip — the post was lost forever. For the content
+		// kinds the proof is a store read: the post's SQL row must
+		// exist. Coordination kinds stay unconditional — their handlers
+		// are idempotent upserts, and a read-per-event would double the
+		// ingest cost of the noisiest plane.
+		mark := true
+		if n.Kind == simPostKind || n.Kind == 6 || n.Kind == simReactionKind {
+			if _, err := s.store.Notes().Get(context.Background(), n.ID); err != nil {
+				mark = false
+			}
+		}
+		if mark {
+			s.mu.Lock()
+			if len(s.seen) > simIngestSeenBound {
+				s.seen = make(map[string]struct{}, 256)
+			}
+			s.seen[n.ID] = struct{}{}
+			s.mu.Unlock()
+		}
+	}
 }
 
 // force skips the dedup — it is the re-delivery path (a sink Put for a
@@ -212,7 +257,7 @@ type simCatchup struct {
 // the fulfiller and backfill count into the same accounting, and it is
 // the struct appendNetState exports, so a run reads one number set for
 // the whole persona.
-func standSimCatchup(ingest *simIngest, stack *relayStack, store repository.Store, self string, signer network.SignerOfEvents, cfg *Config, state *network.NetState) (*simCatchup, error) {
+func standSimCatchup(ingest *simIngest, stack *relayStack, store repository.Store, self string, signer network.SignerOfEvents, cfg *Config, state *network.NetState, noticeforwardMod *noticeforward.Module, noticeTrustMod *noticetrust.NoticeTrust) (*simCatchup, error) {
 	source := network.NewMultiSource(repobridge.New(store), ingest.cache)
 	selfContact := social.Contact{Node: social.NewNode(self, "")}
 
@@ -250,6 +295,21 @@ func standSimCatchup(ingest *simIngest, stack *relayStack, store repository.Stor
 	b := network.NewBackfill(stack.conn, source, &simSink{ingest: ingest}, selfContact, stack.queue)
 	b.Signer = signer
 	b.SetParticipationSink(recordParticipation)
+	// Notice-subscription want projection (notification-forwarding ticket
+	// 03), the FFI root's capability assertion: the persisted ledger of
+	// subscribed notice scopes. The sim's subscription scenarios publish
+	// wants exactly as the app would.
+	if subWants, ok := store.(interface {
+		SubscriptionWants() network.SubscriptionWantLedger
+	}); ok {
+		b.SetSubscriptionWants(subWants.SubscriptionWants())
+	}
+	// The negotiation loop's subscriber half (ticket 05): ack freshness
+	// rides the stack view's presence editions, the same borrowed
+	// freshness the app wires. The ack trust classifier stays unwired —
+	// every sender reads VerdictUnknown and is metered, the documented
+	// nil-seam posture for a component without trust state.
+	b.SetNoticePresenceReader(stack.view.ForwarderPresenceAt)
 	if cfg.BackfillSweep > 0 {
 		b.SweepInterval = cfg.BackfillSweep
 	}
@@ -266,8 +326,29 @@ func standSimCatchup(ingest *simIngest, stack *relayStack, store repository.Stor
 	}
 
 	sub := network.NewSubscriber(stack.conn)
+	stack.subscriber = sub
 	sub.SetFulfiller(ful)
 	sub.SetRequester(b)
+	// The negotiation loop's subscriber-side seams (post-notice forwarding
+	// ticket 05), the FFI root's wiring: peers' wants reach the forwarder
+	// matcher on the path they already take to the fulfiller, and
+	// forwarders' acks land on this backfill. nil noticeforwardMod keeps the
+	// matcher unwired (--no-backfill personas), the same nil-seam posture.
+	sub.SetNoticeWantObserver(noticeforwardMod)
+	sub.SetSubscriptionAckHandler(b)
+	// Ticket 12's seams: every recorded ack mirrors into the stack view's
+	// ack-backed claim evidence (the covered-set gate counts the forwarder
+	// the subscriber demand-picked without waiting on claims-and-presence
+	// ingestion that can starve), the noticeforward module counts notice
+	// emissions where its forwarder hands one off, and the noticetrust
+	// module records surfaced deliveries — the claimant ordering's
+	// In-counter — plus files the notice plane's In participation row.
+	// The sim's writer is the same ledger the backfill's and fulfiller's
+	// sinks feed, so one read answers the notice plane too.
+	b.SetNoticeAckSink(stack.view.RecordNoticeAck)
+	if noticeTrustMod != nil {
+		noticeTrustMod.SetDeliveryRecorder(stack.view.RecordNoticeDelivery)
+	}
 	// The coordination subscription is kinds-only by design (the app's own
 	// filter, Since included by its absence): it plans the fallback set —
 	// this persona's pinned home — so fetches and their answers ride the
@@ -276,7 +357,7 @@ func standSimCatchup(ingest *simIngest, stack *relayStack, store repository.Stor
 	// persona boot failure: this node simply answers no peer requests (and
 	// its own Layer-2 fetches go unserved) until the next boot, which the
 	// run's error log records.
-	if _, err := sub.Subscribe(network.Filter{Kinds: network.CoordinationKinds()}); err != nil {
+	if _, err := sub.Subscribe(network.CoordinationFilter()); err != nil {
 		fmt.Fprintf(os.Stderr, "hyfsim: persona %s: wantlist responder not started (%v) — answers no peer requests this session\n", self[:8], err)
 	}
 	if err := sub.Start(); err != nil {

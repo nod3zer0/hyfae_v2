@@ -1,0 +1,117 @@
+package noticetrust_test
+
+import (
+	"context"
+	"encoding/json"
+	"testing"
+	"time"
+
+	"github.com/nbd-wtf/go-nostr"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"nod3zer0/hyfae-v2/backend/pkg/v3/engine"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/engine/enginetest"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
+	noticetrust "nod3zer0/hyfae-v2/backend/pkg/v3/modules/noticetrust"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/retention"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
+	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
+)
+
+// TestNoticeTrust_SurfacesSubscribedSubjectNotices pins the surfacing
+// seam end to end: the retention module is the interests source the
+// noticetrust module resolves as a sibling, a delivered notice whose
+// subject the node subscribes to raises exactly one in-app notification,
+// and a notice outside the subscriptions raises none. This is the
+// sibling-resolution wiring the unit tests cannot see — the seam's two
+// halves only meet inside a running engine.
+func TestNoticeTrust_SurfacesSubscribedSubjectNotices(t *testing.T) {
+	id, err := identity.Generate()
+	require.NoError(t, err)
+	store, err := sqlstore.NewStore(":memory:")
+	require.NoError(t, err)
+	t.Cleanup(func() { store.Close() })
+	notifier := &module.MemoryNotifier{}
+	e, err := engine.New(map[string]module.ModuleInfo{
+		"noticetrust": (&noticetrust.NoticeTrust{}).HyfaeModule(),
+		"retention":   (&retention.Retention{}).HyfaeModule(),
+	},
+		engine.WithSigner(id.Signer),
+		engine.WithStore(store),
+		engine.WithPublisher(enginetest.NewRecordingNet()),
+		engine.WithNotifier(notifier),
+	)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = e.Shutdown(context.Background()) })
+
+	handle := func(mod, op string, req any) json.RawMessage {
+		t.Helper()
+		payload, err := json.Marshal(req)
+		require.NoError(t, err)
+		out, err := e.Handle(context.Background(), mod, op, payload)
+		require.NoError(t, err)
+		return out
+	}
+
+	// subscribe: person-notice on alice, tag notice on mycology
+	handle("retention", "subscription.set", map[string]any{
+		"subject": "person", "value": "pk-alice", "notifyOnly": true,
+	})
+	handle("retention", "subscription.set", map[string]any{
+		"subject": "tag", "value": "mycology", "notifyOnly": true,
+	})
+
+	deliver := func(signer *identity.Identity, notice network.PostNotice) {
+		t.Helper()
+		note := notice.ToNote(social.Contact{Node: social.NewNode(signer.Signer.Pubkey(), "")})
+		signed, err := network.SignNote(signer.Signer, note)
+		require.NoError(t, err)
+		var evt nostr.Event
+		require.NoError(t, json.Unmarshal(signed.Raw, &evt))
+		e.DeliverEvent(&evt)
+	}
+
+	bob, err := identity.Generate()
+	require.NoError(t, err)
+
+	// a notice for the subscribed person surfaces once
+	deliver(bob, network.PostNotice{From: bob.Signer.Pubkey(), Author: "pk-alice", PostID: "p1"})
+	// a notice whose tag hint matches the subscribed tag surfaces
+	deliver(bob, network.PostNotice{From: bob.Signer.Pubkey(), Author: "pk-stranger",
+		PostID: "p2", Tags: []string{"art", "mycology"}})
+	// a notice outside the subscriptions surfaces nothing
+	deliver(bob, network.PostNotice{From: bob.Signer.Pubkey(), Author: "pk-nobody",
+		PostID: "p3", Tags: []string{"art"}})
+
+	// the notifier is async relative to DeliverEvent? No — module
+	// handlers run synchronously in DeliverEvent's path, but the
+	// subscription legs drain through the pump; poll briefly for the
+	// two expected notifications.
+	assert.Eventually(t, func() bool {
+		count := 0
+		for _, n := range notifier.All() {
+			if n.Type == "notice.post" {
+				count++
+			}
+		}
+		return count == 2
+	}, 2*time.Second, 10*time.Millisecond, "two subscribed-subject notices surfaced, the third did not")
+
+	matched := 0
+	for _, n := range notifier.All() {
+		if n.Type != "notice.post" {
+			continue
+		}
+		matched++
+		assert.Equal(t, id.Signer.Pubkey(), n.For, "the notification concerns the subscriber")
+		payload, ok := n.Payload.(map[string]any)
+		require.True(t, ok)
+		author, _ := payload["author"].(string)
+		assert.Contains(t, []string{"pk-alice", "pk-stranger"}, author,
+			"only subscribed subjects surface")
+	}
+	assert.Equal(t, 2, matched)
+}

@@ -12,7 +12,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"log/slog"
+	"os"
 	"reflect"
 	"sort"
 	"sync"
@@ -468,7 +470,11 @@ func (e *Engine) DeliverEvent(evt *nostr.Event) {
 	e.mu.RUnlock()
 
 	for _, inst := range candidates {
-		if !inst.sub.Filter(inst.modCtx).Matches(evt) {
+		matched := inst.sub.Filter(inst.modCtx).Matches(evt)
+		if os.Getenv("HYFSIM_NOTICE_TRACE") != "" && evt.Kind == 1 {
+			log.Printf("dispatch-trace: evt=%.8s module=%s sub=%s matched=%v", evt.ID[:8], inst.moduleID, inst.sub.Name, matched)
+		}
+		if !matched {
 			continue
 		}
 		if err := inst.sub.Handle(inst.modCtx, evt); err != nil {

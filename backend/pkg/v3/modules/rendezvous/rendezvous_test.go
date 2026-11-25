@@ -93,7 +93,9 @@ func (fakeDialer) Transport() network.Transport { return network.TransportWSS }
 
 type fakeConn struct{ ep network.Endpoint }
 
-func (f *fakeConn) Endpoint() network.Endpoint                   { return f.ep }
+func (f *fakeConn) Endpoint() network.Endpoint { return f.ep }
+
+func (f *fakeConn) Healthy() bool                                { return true }
 func (f *fakeConn) Publish(network.Note) error                   { return nil }
 func (f *fakeConn) Query(network.Filter) ([]network.Note, error) { return nil, nil }
 func (f *fakeConn) Subscribe(network.Filter) (<-chan network.Note, func(), error) {

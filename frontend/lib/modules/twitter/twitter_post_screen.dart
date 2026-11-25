@@ -10,10 +10,12 @@ import '../../shared/models/serializers/post_serializer.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/compass_education.dart';
 import '../../shared/widgets/compass_grid.dart';
+import '../../shared/widgets/fetch_plan_chip.dart';
 import '../../shared/widgets/mention_backlinks_panel.dart';
 import '../../shared/widgets/network_ask_consent.dart';
 import '../../shared/widgets/person_mentions_bar.dart';
 import '../../shared/widgets/tag_chip.dart';
+import '../../shared/providers/notice_subscriptions_provider.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../../shared/engine/engine_helper.dart';
 import '../../shared/providers/backfill_status_provider.dart';
@@ -945,6 +947,13 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
                 : ListView(
                     padding: const EdgeInsets.symmetric(vertical: 4),
                     children: <Widget>[
+                      // The thread subscription's one compact state
+                      // (notification-forwarding ticket 09), where the
+                      // replies are listed: watching carries the same
+                      // relay-fetch plan chip the tag subscriptions do,
+                      // and the row is the only watch control on the
+                      // surface - no join buttons sprinkled per reply.
+                      _ThreadWatchRow(rootId: widget.postId),
                       if (_replies.isEmpty)
                         Center(
                           child: Padding(
@@ -1076,6 +1085,64 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The thread subscription's one compact state (notification-forwarding
+/// ticket 09): watch / watching above the reply list, with the same
+/// relay-fetch plan chip the subscription home's rows carry. The whole
+/// row is the watch toggle; the chip inside it toggles only the plan.
+/// While the subscription list has not answered, the row renders
+/// nothing - a Watch affordance that flips to Watching a frame later
+/// would assert a state it has not read yet.
+class _ThreadWatchRow extends ConsumerWidget {
+  const _ThreadWatchRow({required this.rootId});
+
+  final String rootId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final AsyncValue<List<NoticeSubscriptionRow>> notices = ref.watch(
+      noticeSubscriptionsProvider,
+    );
+    if (!notices.hasValue) return const SizedBox.shrink();
+    final NoticeSubscriptionRow? row = (notices.value ?? const [])
+        .where(
+          (NoticeSubscriptionRow r) => r.kind == 'thread' && r.value == rootId,
+        )
+        .firstOrNull;
+    final bool watching = row != null;
+    return ListTile(
+      dense: true,
+      visualDensity: VisualDensity.compact,
+      leading: Icon(
+        watching ? Icons.bookmark : Icons.bookmark_border,
+        color: watching ? HyfaeTokens.accent : HyfaeTokens.textSecondary,
+      ),
+      title: Text(
+        watching ? l10n.threadWatchingLabel : l10n.threadWatchAction,
+        style: HyfaeText.body,
+      ),
+      trailing: watching
+          ? FetchPlanChip(
+              notifyOnly: row.notifyOnly,
+              onToggle: () => toggleFetchPlan(
+                ref: ref,
+                context: context,
+                subject: noticeSubjectThread,
+                value: rootId,
+                currentNotifyOnly: row.notifyOnly,
+              ),
+            )
+          : null,
+      onTap: () => setThreadWatch(
+        ref: ref,
+        context: context,
+        rootId: rootId,
+        watch: !watching,
       ),
     );
   }

@@ -105,6 +105,49 @@ const (
 	// edition's audience leg targets the followed authors' hubs — and the
 	// module-side constant aliases this one.
 	KindRelayList = 10002
+
+	// KindSubscriptionAck is a forwarder's acknowledgment of one
+	// co-follower's subscription want: "I picked up your want for Subject
+	// and will forward its notices to you." Parameterized-replaceable in
+	// the coordination family's addressable range (31007; the original
+	// 21007 sat in NIP-1's ephemeral band, which relays never store — an
+	// ephemeral ack could not survive a replay, so the subscriber's
+	// ack-backed records could never rebuild and every re-stand re-opened
+	// coverage from zero). FulfillmentMarker cannot play this role: it
+	// asserts content delivery for a tracked fetch and the requester's
+	// arithmetic treats an unbacked marker claim as false until ids
+	// arrive, so a subscription — which promises future notices, not
+	// present content — needs its own assertion. Storing loses no
+	// liveness: AckFreshnessWindow ages stale acks out of the gate, and
+	// freshness anchors on the ack event's own creation timestamp.
+	KindSubscriptionAck = 31007
+
+	// KindPresence says "I currently hold standing connections to these
+	// relays." Replaceable (latest per author wins), like the relay-list
+	// edition it complements. It is the forwarding family's single
+	// periodic emission (republished on PresenceRepublishCadence, stale
+	// after PresenceFreshnessWindow): claim freshness borrows from it, so
+	// no per-subject republication exists to burn a per-sender tier.
+	KindPresence = 11005
+
+	// KindForwarderClaim says "I hold a standing connection serving
+	// Subject and will forward its notices." Parameterized-replaceable
+	// per (signaler, subject) — d-tag ClaimDTag — published when the
+	// relationship starts, retracted (Retracted edition) when it ends,
+	// never republished on a timer. Readers adopt claims weighted by
+	// their WoT trust in the claimant, the same discipline kind:30002
+	// topic-relay signals use.
+	KindForwarderClaim = 30010
+
+	// KindPostNotice is the forwarder's "author A posted something new"
+	// hint: replaceable-latest per (forwarder, author) — d-tag = subject
+	// author — so a burst of posts collapses into one edition.
+	// Parameterized-replaceable rather than plain replaceable because
+	// plain replaceable would collapse different forwarders' notices for
+	// the same author into each other. Carries the latest post ID +
+	// timestamp, never content; the watermark (30006) is the
+	// completeness net for anything missed between editions.
+	KindPostNotice = 30011
 )
 
 // IsCoordinationKind reports whether a kind is a relay-coordination event (the
@@ -116,7 +159,8 @@ func IsCoordinationKind(kind int) bool {
 	switch kind {
 	case KindWantList, KindFulfillmentMarker, KindRelayCongestion, KindHave,
 		KindFetchRequest, KindFetchReject, KindRelayMigration,
-		KindFollowObserved, KindRelayVerdict, KindReconciliation, KindTrustAsk:
+		KindFollowObserved, KindRelayVerdict, KindReconciliation, KindTrustAsk,
+		KindSubscriptionAck:
 		return true
 	default:
 		return false
@@ -136,6 +180,7 @@ func CoordinationKinds() []int {
 		KindWantList, KindFulfillmentMarker, KindRelayCongestion, KindHave,
 		KindFetchRequest, KindFetchReject, KindRelayMigration,
 		KindFollowObserved, KindRelayVerdict, KindReconciliation, KindTrustAsk,
+		KindSubscriptionAck,
 	}
 }
 
@@ -721,11 +766,11 @@ func parseEvent[T any, PT interface {
 	return x, true
 }
 
-// clampCoordinationSlices clips the id/author slices the ticket-07 budgets
-// bound. Each coordination type's getter is nil-ignored: a type without
-// the field is untouched. Implemented per type rather than reflectively —
-// the four coordination shapes are a fixed set, and a reflect walk on the
-// hot parse path costs more than four type switches.
+// clampCoordinationSlices clips id/author slices ticket-07 budgets
+// bound. Each coordination type's getter nil-ignored: type without
+// field untouched. Implemented per type reflectively —
+// the switch grows with the coordination family, and a reflect walk on
+// the hot parse path costs more than the type switches.
 func clampCoordinationSlices(x any) {
 	switch v := x.(type) {
 	case *WantList:
@@ -737,6 +782,10 @@ func clampCoordinationSlices(x any) {
 		v.IDs = clipStrings(v.IDs, BudgetWantIDsPerRequest)
 	case *FetchRequest:
 		v.IDs = clipStrings(v.IDs, BudgetWantIDsPerRequest)
+	case *Presence:
+		v.Relays = clipStrings(v.Relays, BudgetPresenceRelays)
+	case *PostNotice:
+		v.Tags = clipStrings(v.Tags, BudgetNoticeTags)
 	}
 }
 

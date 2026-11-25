@@ -4360,22 +4360,6 @@ class AppLocalizationsCs extends AppLocalizations {
   }
 
   @override
-  String get feedObjectCardOverline => 'Sdílí se ve vaší síti';
-
-  @override
-  String feedObjectCardCount(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count nedávných příspěvků ve tvé síti',
-      many: '$count nedávného příspěvku ve tvé síti',
-      few: '$count nedávné příspěvky ve tvé síti',
-      one: '$count nedávný příspěvek ve tvé síti',
-    );
-    return '$_temp0';
-  }
-
-  @override
   String feedActivityCardSemanticLabel(String tag, int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -6400,70 +6384,66 @@ class AppLocalizationsCs extends AppLocalizations {
       'Zrušeno: odebráno z odběrů a Domova, plán relé uvolněn';
 
   @override
-  String get drawerObjects => 'Objekty';
+  String get tagsSubscribeFailed => 'Neodebráno - uzel neodpověděl.';
 
   @override
-  String get objectsScreenEmpty =>
-      'Zatím žádné objekty - odkazy a obrázky z příspěvků, které čtete, tento seznam rostou.';
+  String get tagsUnsubscribeFailed => 'Stále odebíráno - uzel neodpověděl.';
 
   @override
-  String get objectsSubscribedSection => 'Odebírané';
+  String get tagsNoticeOnlyUnsubscribed =>
+      'Zrušeno: odběr oznámení tohoto štítku byl uvolněn.';
 
   @override
-  String get objectsAllSection => 'Všechny držené objekty';
+  String get fetchPlanNotifyOnly => 'Jen oznámení';
 
   @override
-  String get objectsBlockedSection => 'Blokované';
+  String get fetchPlanNotifyOnlyTooltip =>
+      'Plán relé: o nových příspěvcích se dozvíte; obsah se stáhne, až je otevřete. Klepnutím přepnete na stahování všeho.';
 
   @override
-  String objectHeldPosts(num count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count držených příspěvků',
-      one: '1 držený příspěvek',
-    );
-    return '$_temp0';
-  }
+  String get fetchPlanFetchAll => 'Stáhnout vše';
 
   @override
-  String get objectsSubscribeTooltip =>
-      'Odebírat: přidá do odběrů, zobrazí v Domově';
+  String get fetchPlanFetchAllTooltip =>
+      'Plán relé: nové příspěvky se stahují, jak přicházejí. Klepnutím přepnete na jen oznámení.';
 
   @override
-  String get objectsUnsubscribeTooltip => 'Zrušit odběr';
+  String get fetchPlanSetNotifyOnly =>
+      'Plán relé: o nových příspěvcích se dozvíte; obsah se stáhne, až je otevřete.';
 
   @override
-  String get objectsSubscribedEffects =>
-      'Odebíráno: v odběrech, zobrazuje se v Domově';
+  String get fetchPlanSetFetchAll =>
+      'Plán relé: nové příspěvky se budou stahovat, jak přicházejí.';
 
   @override
-  String get objectsUnsubscribedEffects =>
-      'Zrušeno: odebráno z odběrů a Domova';
+  String get fetchPlanChangeFailed =>
+      'Plán relé se nezměnil - uzel neodpověděl.';
 
   @override
-  String get objectBlockedEffects =>
-      'Blokovaný: odebráno z Objektů a karet trendů';
+  String get tagsWatchedThreadsSection => 'Sledovaná vlákna';
 
   @override
-  String get objectUnblockedEffects => 'Odblokováno: počítá se znovu';
+  String get tagsThreadRootNotHeld => 'Kořen vlákna zatím není držen';
 
   @override
-  String get feedObjectSliceReading => 'Čtu objekt';
+  String get threadWatchAction => 'Sledovat toto vlákno';
 
   @override
-  String get moreInNetwork => 'Více v síti';
+  String get threadWatchingLabel => 'Sledujete toto vlákno';
 
   @override
-  String feedEmptyObject(String object) {
-    return 'Zatím žádné držené příspěvky s $object - toto uzlu drží, ne to, co ví síť.';
-  }
+  String get threadWatchedSnackbar =>
+      'Sledováno: o nových odpovědích se dozvíte; obsah se stáhne, až je otevřete.';
 
   @override
-  String get mediaObjectsSection => 'Média';
+  String get threadUnwatchedSnackbar =>
+      'Už nesledováno; plán relé pro toto vlákno byl uvolněn.';
 
   @override
-  String get linkObjectsSection => 'Odkazy';
+  String get threadWatchFailed => 'Nesledováno - uzel neodpověděl.';
+
+  @override
+  String get threadUnwatchFailed => 'Stále sledováno - uzel neodpověděl.';
 
   @override
   String get settingsTelemetryTitle => 'Sdílet data o používání';
@@ -6625,6 +6605,169 @@ class AppLocalizationsCs extends AppLocalizations {
   String get networkMapHintDismiss => 'Rozumím';
 
   @override
+  String get menuNetworkCoverage => 'pokrytí sítě';
+
+  @override
+  String get networkCoverageTitle => 'Pokrytí sítě';
+
+  @override
+  String get networkCoverageScope =>
+      'Co tento uzel drží: relaye, ke kterým je připojen, koho sleduješ a kdo ti právě teď pokrývá tvoje subjekty. Nic z toho není tvrzení o celé síti.';
+
+  @override
+  String get networkCoverageMapCaption =>
+      'kdo co obsluhuje, jak to vidí tento uzel';
+
+  @override
+  String get networkCoverageMapSemantics =>
+      'Mapa pokrytí: huby relayů nahoře, sledované osoby vlevo dole, pokryté subjekty vpravo dole. Linky spojují osoby s relayi, které inzerují, a forwardery se subjekty, které ti pokrývají.';
+
+  @override
+  String get networkCoverageMapEmpty =>
+      'Zatím není co mapovat: žádné držené relaye a nikdo sledovaný.';
+
+  @override
+  String get networkCoverageLegendTooltip => 'Jak číst mapu pokrytí';
+
+  @override
+  String get networkCoverageLegendTitle => 'Jak číst mapu pokrytí';
+
+  @override
+  String get networkCoverageLegendRelayServing => 'připojen a obsluhuje';
+
+  @override
+  String get networkCoverageLegendRelayDegraded =>
+      'nefunkční: opakované neúspěšné pokusy o připojení';
+
+  @override
+  String get networkCoverageLegendRelayIdle => 'známý, nepřipojen';
+
+  @override
+  String get networkCoverageLegendRelayOff => 'vypnuto vámi';
+
+  @override
+  String get networkCoverageLegendPerson =>
+      'osoba, kterou tento uzel zná; forwarder ukazuje stáří své poslední přítomnosti';
+
+  @override
+  String get networkCoverageLegendSubject =>
+      'subjekt, který ti forwardeři pokrývají: štítek, autor nebo vlákno';
+
+  @override
+  String get networkCoverageLegendEdgeOutbox =>
+      'tato osoba inzeruje tento relay';
+
+  @override
+  String get networkCoverageLegendEdgeForward =>
+      'tento forwarder pokrývá tento subjekt';
+
+  @override
+  String get networkCoverageRelaysTitle => 'Držené relaye';
+
+  @override
+  String get networkCoverageRelaysIntro =>
+      'Stálá připojení, která tento uzel drží právě teď, a kolik tvého seznamu sledovaných každé nese.';
+
+  @override
+  String networkCoverageRelayCovers(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'pokrývá $count z tvých sledovaných',
+      many: 'pokrývá $count z tvých sledovaných',
+      few: 'pokrývá $count z tvých sledovaných',
+      one: 'pokrývá 1 z tvých sledovaných',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get networkCoverageRelayEmpty =>
+      'Zatím žádné držené relaye. Přidej jeden v nastavení a tento uzel bude mít kde číst i publikovat.';
+
+  @override
+  String get networkCoverageAuthorsTitle => 'Sledovaní autoři';
+
+  @override
+  String get networkCoverageAuthorsIntro =>
+      'Které relaye inzeruje každý autor, kterého sleduješ.';
+
+  @override
+  String networkCoverageAuthorVia(String relays) {
+    return 'inzeruje $relays';
+  }
+
+  @override
+  String get networkCoverageAuthorNoOutbox => 'zatím žádný inzerovaný relay';
+
+  @override
+  String get networkCoverageAuthorsEmpty =>
+      'Zatím nikdo sledovaný. Sleduj autora a zde se ukáže, kam jeho příspěvky dopadají.';
+
+  @override
+  String get networkCoverageSubjectsTitle => 'Pokryté subjekty';
+
+  @override
+  String get networkCoverageSubjectsIntro =>
+      'Subjekt je pokrytý, když ho nejméně dva forwardeři, kterým tento uzel věří, hlásí a jejich přítomnost je čerstvá. Tento seznam je to, co tvůj uzel právě spočítal, ne fakt o celé síti.';
+
+  @override
+  String networkCoverageSubjectForwarders(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count forwarderů',
+      many: '$count forwarderů',
+      few: '$count forwardery',
+      one: '1 forwarder',
+      zero: 'žádní forwardeři',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String networkCoverageClaimantRelays(String relays) {
+    return 'oznámení přes $relays';
+  }
+
+  @override
+  String get networkCoverageSubjectsEmpty =>
+      'Zatím žádné pokrytí. Subjekty se zde objeví, jakmile je důvěryhodní forwardeři nahlásí a jejich přítomnost je čerstvá.';
+
+  @override
+  String networkCoverageThreadFallback(String id) {
+    return 'vlákno $id';
+  }
+
+  @override
+  String get networkCoverageTagsTitle => 'Štítky na relayích';
+
+  @override
+  String get networkCoverageTagsIntro =>
+      'Kde tento uzel viděl každý štítek a jak se to dozvěděl: pozorováním na relayi nebo převzatím od peer signálu.';
+
+  @override
+  String get networkCoverageTagObserved => 'pozorováno';
+
+  @override
+  String networkCoverageTagAdopted(String via) {
+    return 'převzato přes $via';
+  }
+
+  @override
+  String get networkCoverageTagsEmpty =>
+      'Zatím žádné pozorování štítků. Sledované štítky se doplní, jak je relaye nesou.';
+
+  @override
+  String networkCoverageLoadFailed(String error) {
+    return 'Nepodařilo se načíst: $error';
+  }
+
+  @override
+  String get networkCoverageLoadTimedOut =>
+      'Odpověď trvala příliš dlouho. Potáhni dolů a zkus to znovu.';
+
+  @override
   String trustedContactsScore(double score) {
     return 'důvěra $score';
   }
@@ -6678,4 +6821,86 @@ class AppLocalizationsCs extends AppLocalizations {
   String urlUnreachable(Object error) {
     return 'nedostupné ($error)';
   }
+
+  @override
+  String get feedObjectCardOverline => 'Sdílí se ve vaší síti';
+
+  @override
+  String feedObjectCardCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count nedávných příspěvků ve tvé síti',
+      many: '$count nedávného příspěvku ve tvé síti',
+      few: '$count nedávné příspěvky ve tvé síti',
+      one: '$count nedávný příspěvek ve tvé síti',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get drawerObjects => 'Objekty';
+
+  @override
+  String get objectsScreenEmpty =>
+      'Zatím žádné objekty - odkazy a obrázky z příspěvků, které čtete, tento seznam rostou.';
+
+  @override
+  String get objectsSubscribedSection => 'Odebírané';
+
+  @override
+  String get objectsAllSection => 'Všechny držené objekty';
+
+  @override
+  String get objectsBlockedSection => 'Blokované';
+
+  @override
+  String objectHeldPosts(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count držených příspěvků',
+      one: '1 držený příspěvek',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get objectsSubscribeTooltip =>
+      'Odebírat: přidá do odběrů, zobrazí v Domově';
+
+  @override
+  String get objectsUnsubscribeTooltip => 'Zrušit odběr';
+
+  @override
+  String get objectsSubscribedEffects =>
+      'Odebíráno: v odběrech, zobrazuje se v Domově';
+
+  @override
+  String get objectsUnsubscribedEffects =>
+      'Zrušeno: odebráno z odběrů a Domova';
+
+  @override
+  String get objectBlockedEffects =>
+      'Blokovaný: odebráno z Objektů a karet trendů';
+
+  @override
+  String get objectUnblockedEffects => 'Odblokováno: počítá se znovu';
+
+  @override
+  String get feedObjectSliceReading => 'Čtu objekt';
+
+  @override
+  String get moreInNetwork => 'Více v síti';
+
+  @override
+  String feedEmptyObject(String object) {
+    return 'Zatím žádné držené příspěvky s $object - toto uzlu drží, ne to, co ví síť.';
+  }
+
+  @override
+  String get mediaObjectsSection => 'Média';
+
+  @override
+  String get linkObjectsSection => 'Odkazy';
 }

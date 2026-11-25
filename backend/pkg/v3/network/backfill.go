@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"log"
 	"maps"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -232,6 +233,61 @@ type Backfill struct {
 	// the SQL implementation without this package importing repository.
 	requestHistory RequestHistoryStore
 
+	// subWants is the notice-subscription want ledger's optional seam
+	// (notification-forwarding ticket 03): the persisted subscriptions whose
+	// persistent kind:30008 wants Backfill publishes once per change and
+	// retracts on unsubscribe. Nil (the default) skips the leg entirely,
+	// same posture as savedArticles. Set via SetSubscriptionWants.
+	subWants SubscriptionWantLedger
+	// subWantsMu serializes RefreshSubscriptionWants across its two callers
+	// (the sweep and the subscription-change hook on op goroutines); it is
+	// the reconcile's own mutex, never held with b.mu.
+	subWantsMu sync.Mutex
+
+	// noticeAcks is the subscriber half of the negotiation loop
+	// (notification-forwarding ticket 05): subject (ClaimDTag key) →
+	// claimant → when that claimant's SubscriptionAck for the subject was
+	// last received here. It is the coverage evidence the designated set
+	// is built from: up to NoticeDesignatedForwarders distinct claimants
+	// whose ack is fresh — where fresh borrows the family's presence rule,
+	// so an ack stays credible while the claimant's presence keeps
+	// flowing and goes stale with it (see freshNoticeClaimants). In-memory
+	// by construction: the evidence is about a live relationship, and a
+	// restart without acks costs at most one renegotiation window per
+	// subject. Bounded at noticeAckBound entries, oldest evicted.
+	// Guarded by b.mu.
+	noticeAcks map[string]map[string]time.Time
+	// noticePresence is the presence-freshness read the ack freshness
+	// borrows — the view's ForwarderPresenceAt, adapted at the
+	// composition root. nil makes an ack stand on its own timestamp for
+	// one PresenceFreshnessWindow, which is the correct degradation: the
+	// evidence then simply expires instead of riding a liveness signal
+	// nobody wired. Set via SetNoticePresenceReader.
+	noticePresence func(pubkey string) (time.Time, bool)
+	// ackEmission gates ack INGEST per sender at the family's
+	// coordination tier (post-notice forwarding ticket 01's budget row):
+	// a hostile flood of acks costs its sender the tier, and the
+	// designated set never grows from rejected evidence. Never nil —
+	// NewBackfill constructs one, the per-component-instance rule
+	// EmissionLimiter's own doc pins (kind numbers are globally unique,
+	// sharing a limiter across components would cross-count).
+	ackEmission *EmissionLimiter
+	// noticeAckTrust classifies an ack sender for the gate above
+	// (ClassifyTrust's three states). nil reads every sender as
+	// VerdictUnknown — metered, never rejected for being a stranger,
+	// which is the honest default for a component that holds no trust
+	// state of its own. Set via SetNoticeAckTrust.
+	noticeAckTrust func(pubkey string) Verdict
+	// noticeAckSink (ticket 12) mirrors every recorded ack into the
+	// view's ack-backed claim evidence — NetworkView.RecordNoticeAck,
+	// adapted at the composition root. The Backfill's designated set and
+	// the view's covered-set gate then share one evidence trail: the
+	// subscriber's want drew the ack, and the covered set counts the
+	// forwarder from the ack without waiting on claims-and-presence
+	// ingestion that can starve. nil keeps the ack evidence local to
+	// this component (the documented test posture).
+	noticeAckSink func(subject NoticeSubject, claimant string, at time.Time)
+
 	// MaxPages caps how many older pages Layer 1 fetches per author gap.
 	MaxPages int
 	// SweepInterval is the Loop's tick period. Zero (the default, and what
@@ -432,7 +488,7 @@ type SavedArticle struct {
 // and held-content checks see content sink itself was never told about,
 // while fetched notes still land in sink specifically.
 func NewBackfill(conn *ConnectionManager, store ContentSource, sink NoteSink, self social.Contact, queue *DeliveryQueue) *Backfill {
-	return &Backfill{
+	b := &Backfill{
 		conn:               conn,
 		store:              store,
 		sink:               sink,
@@ -448,6 +504,7 @@ func NewBackfill(conn *ConnectionManager, store ContentSource, sink NoteSink, se
 		wantTargetPending:  make(map[string]struct{}),
 		wanted:             make(map[string]time.Time),
 		closedWants:        make(map[string]closedWant),
+		noticeAcks:         make(map[string]map[string]time.Time),
 		fetches:            make(map[string]*fetchState),
 		pendingIDs:         make(map[string]time.Time),
 		pendingProfiles:    make(map[string]time.Time),
@@ -459,6 +516,12 @@ func NewBackfill(conn *ConnectionManager, store ContentSource, sink NoteSink, se
 		// The counting zero, not a nil interface: see CoordRecorder.
 		coord: (*NetState)(nil),
 	}
+	// The ack gate reads Backfill's own clock, not wall time — a
+	// compressed clock (a sim, a test) must compress the ack tier with
+	// everything else, and the two clocks disagreeing is a second clock
+	// by another name.
+	b.ackEmission = NewEmissionLimiter(func() time.Time { return b.now() })
+	return b
 }
 
 // SetTagExpander installs the viewer-local accepted-group resolver. It is
@@ -523,6 +586,7 @@ func (b *Backfill) sweep() {
 	b.prunePending()
 	b.promotePendingClaims()
 	b.retractSatisfiedWants()
+	b.RefreshSubscriptionWants()
 	for _, gap := range DetectGaps(b.store) {
 		b.fill(gap)
 	}
@@ -1400,6 +1464,9 @@ func (b *Backfill) emitWantLiteral(w WantList) {
 	}
 	if signed, ok := b.signEmit(w.ToNote(b.self)); ok {
 		b.coord.RecordEmitted("discovery")
+		if os.Getenv("HYFSIM_NOTICE_TRACE") != "" && len(w.Kinds) == 1 && w.Kinds[0] == KindPostNotice {
+			log.Printf("notice-trace: wantemit self=%.8s subject=%.8s handle=%s", b.self.Node.Pubkey[:8], noticeWantTargetLabel(w), w.Handle)
+		}
 		b.queue.Enqueue(signed)
 		// Ticket 11's measurement: one published want, plus a reissue
 		// when the same target's previous want is still unanswered.
@@ -1933,4 +2000,19 @@ func (b *Backfill) Stop() error {
 	close(b.done)
 	b.wg.Wait()
 	return nil
+}
+
+// noticeWantTargetLabel names the notice-subscription subject a want
+// targets — the diagnostic trace's one-line subject identity.
+func noticeWantTargetLabel(w WantList) string {
+	switch {
+	case len(w.Authors) > 0:
+		return w.Authors[0]
+	case len(w.Tags) > 0:
+		return "t:" + w.Tags[0]
+	case len(w.RefEvents) > 0:
+		return "e:" + w.RefEvents[0]
+	default:
+		return "?"
+	}
 }

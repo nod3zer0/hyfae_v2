@@ -15,6 +15,15 @@ func SignalFilter(self string, kinds ...int) Filter {
 	}
 }
 
+// CoordinationFilter is the shape of the Subscriber's standing coordination
+// subscription — exactly the coordination kinds, nothing else. The
+// planner's coordination reception leg keys on this exact shape
+// (coordinationOnlyKinds), so every composition root must stand the leg
+// through this constructor or the inbox reception half silently vanishes.
+func CoordinationFilter() Filter {
+	return Filter{Kinds: CoordinationKinds()}
+}
+
 // readPlan is the endpoint set Subscribe runs a standing subscription on: the
 // planner's answer, or — for a plan that would be empty — the day-zero union of
 // pins and bootstrap seeds.

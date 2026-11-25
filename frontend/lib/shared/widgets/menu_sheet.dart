@@ -11,6 +11,7 @@ import '../../modules/twitter/tags_screen.dart';
 import '../../modules/settings/flagger_roster_screen.dart';
 import '../../modules/settings/network_diagnostics_screen.dart';
 import '../../modules/profile/network_map_screen.dart';
+import '../../modules/network/network_view_screen.dart';
 import '../../modules/settings/settings_screen.dart';
 import '../../modules/wot_history/wot_history_screen.dart';
 import '../../src/app/account_screen.dart';
@@ -296,15 +297,28 @@ class MenuSheet extends ConsumerWidget {
                                 name: 'network-diagnostics',
                               ),
                             ),
-                            _MenuTile(
-                              icon: Icons.hub_outlined,
-                              label: l10n.menuNetworkMap,
-                              onTap: () => _push(
-                                context,
-                                const NetworkMapScreen(),
-                                name: 'network-map',
-                              ),
-                            ),
+_MenuTile(
+icon: Icons.hub_outlined,
+label: l10n.menuNetworkMap,
+onTap: () => _push(
+context,
+const NetworkMapScreen(),
+name: 'network-map',
+),
+),
+// network view (network-view ticket 11): the coverage screen —
+// relays held, follow coverage, and the forwarding layer — its
+// own destination next to the map, because "how am I connected"
+// is its own mental object (the ticket's settled placement).
+_MenuTile(
+icon: Icons.route_outlined,
+label: l10n.menuNetworkCoverage,
+onTap: () => _push(
+context,
+const NetworkViewScreen(),
+name: 'network-coverage',
+),
+),
                             // The report flow (product-insights
                             // ticket 02): the drawer is the one entry
                             // point, and the drawer opens from the

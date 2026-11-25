@@ -130,6 +130,8 @@ type memConn struct {
 }
 
 func (c *memConn) Endpoint() Endpoint { return c.ep }
+
+func (c *memConn) Healthy() bool { return true }
 func (c *memConn) Publish(n Note) error {
 	c.relay.publish(n)
 	return nil

@@ -84,6 +84,19 @@ type Filter struct {
 	// measured it as 457 attachment rows published across three hubs with
 	// 0 delivered off their author's hub.
 	GraphScoped bool
+
+	// ServeRead is the post-notice forwarding serve-read leg's planning
+	// directive (ticket 12): the endpoints are THIS node's own NIP-65
+	// inbox relays (NetworkView.InboxRelays of the planner's self) — the
+	// relays the forwarder volunteering to serve names as where it
+	// reads. Like GraphScoped it is a PLANNING directive, not a match
+	// directive: the REQ stays whatever Kinds/Authors say. A caller
+	// whose self-list names no inbox relays plans nothing; the pump's
+	// own emptiness gate keeps the leg from standing onto the day-zero
+	// fallback (pins plus bootstrap seeds) — an author-free firehose REQ
+	// against public bootstrap relays is the one plan this leg must
+	// never degrade into.
+	ServeRead bool
 }
 
 // Subscription is a live handle to a Subscribe call. Notes matching the filter

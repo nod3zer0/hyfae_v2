@@ -52,6 +52,7 @@ type serveConn struct {
 }
 
 func (c *serveConn) Endpoint() network.Endpoint { return network.Endpoint{} }
+func (c *serveConn) Healthy() bool              { return true }
 
 func (c *serveConn) Publish(note network.Note) error {
 	c.mu.Lock()

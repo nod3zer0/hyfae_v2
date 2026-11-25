@@ -131,7 +131,16 @@ func ReferencesNote(m Note, id string) bool {
 // (ratings' "e" tag and friends) do not need one: ReferencesNote matches
 // raw tag values directly.
 func WithThreadRefs(n Note) Note {
-	if n.ReplyTo != nil || n.Kind != 1111 || len(n.Raw) == 0 {
+	if n.ReplyTo != nil || len(n.Raw) == 0 {
+		return n
+	}
+	// Kind 1111 is the shape the heal scenario measures; kind 30011 (the
+	// post notice) joins it because the notice's one #e reference IS its
+	// thread root — the root a thread-subscription want matches through
+	// refsAnyEvent (post-notice forwarding ticket 05). A notice names no
+	// parent: its single reference plays both roles.
+	notice := n.Kind == KindPostNotice
+	if n.Kind != KindComment && !notice {
 		return n
 	}
 	var evt nostr.Event
@@ -152,7 +161,15 @@ func WithThreadRefs(n Note) Note {
 			parentAuthor = tag[1]
 		}
 	}
-	if rootID == "" || parentID == "" {
+	if notice {
+		if rootID == "" {
+			rootID = parentID // the single #e reference is the root itself
+		}
+		if rootID == "" {
+			return n // a top-level post's notice names no thread
+		}
+		parentID = rootID
+	} else if rootID == "" || parentID == "" {
 		return n // the ingest would drop it as malformed too
 	}
 	n.ReplyTo = &NoteRef{ID: parentID, Root: rootID, Author: parentAuthor}

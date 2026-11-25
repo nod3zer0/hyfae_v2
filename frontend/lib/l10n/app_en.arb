@@ -5524,19 +5524,6 @@
       }
     }
   },
-  "feedObjectCardOverline": "Being shared in your network",
-  "@feedObjectCardOverline": {
-    "description": "The object trend card's overline (the objects feature): names the card as an object being shared, never a post."
-  },
-  "feedObjectCardCount": "{count, plural, =1{1 recent post in your network} other{{count} recent posts in your network}}",
-  "@feedObjectCardCount": {
-    "description": "Count line of the object trend card: how many recent posts carrying the link or media this device holds. Same local-view scoping as the tag card's count. ICU plural because Czech needs one/few/many/other.",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "feedActivityCardSemanticLabel": "#{tag}: {count, plural, =1{1 recent post} other{{count} recent posts}} in your network. Opens the tag.",
   "@feedActivityCardSemanticLabel": {
     "description": "Accessibility label of the feed's activity card: tag, recent held-post count, and what tapping does. The card's Join button announces itself separately.",
@@ -7930,82 +7917,77 @@
   "@tagsUnsubscribedEffects": {
     "description": "The snackbar after unsubscribing."
   },
-  "drawerObjects": "Objects",
-  "@drawerObjects": {
-    "description": "The drawer's Objects section: links and media as addressable things."
+  "tagsSubscribeFailed": "Not subscribed - the node did not answer.",
+  "@tagsSubscribeFailed": {
+    "description": "The snackbar when the subscribe action failed; a failure must not read as delivered."
   },
-  "objectsScreenEmpty": "No objects held yet - links and images in the posts you read grow this list.",
-  "@objectsScreenEmpty": {
-    "description": "The Objects screen's empty state."
+  "tagsUnsubscribeFailed": "Still subscribed - the node did not answer.",
+  "@tagsUnsubscribeFailed": {
+    "description": "The snackbar when the unsubscribe action failed."
   },
-  "objectsSubscribedSection": "Subscribed",
-  "@objectsSubscribedSection": {
-    "description": "The Objects screen's subscribed section header."
+  "tagsNoticeOnlyUnsubscribed": "Unsubscribed: the notice subscription for this tag is released.",
+  "@tagsNoticeOnlyUnsubscribed": {
+    "description": "The snackbar after removing a notice-only subscription - a tag heard about but never contributing to Home - so the copy does not claim a Home removal that never applied."
   },
-  "objectsAllSection": "All held objects",
-  "@objectsAllSection": {
-    "description": "The Objects screen's census section header."
+  "fetchPlanNotifyOnly": "Notify only",
+  "@fetchPlanNotifyOnly": {
+    "description": "The relay-fetch plan chip's label in the notify-only state: the subscriber hears about new posts and the content is fetched when they open them."
   },
-  "objectsBlockedSection": "Blocked",
-  "@objectsBlockedSection": {
-    "description": "The Objects screen's blocked-objects section header."
+  "fetchPlanNotifyOnlyTooltip": "Relay plan: you hear about new posts; content is fetched when you open them. Tap to fetch everything instead.",
+  "@fetchPlanNotifyOnlyTooltip": {
+    "description": "The notify-only plan chip's tooltip and screen-reader label. Names what the plan does in the subscriber's own terms and what tapping it changes."
   },
-  "objectHeldPosts": "{count, plural, =1{1 held post} other{{count} held posts}}",
-  "@objectHeldPosts": {
-    "description": "An object row's held-post count; {count} is the number."
+  "fetchPlanFetchAll": "Fetch all",
+  "@fetchPlanFetchAll": {
+    "description": "The relay-fetch plan chip's label in the fetch-everything state: new posts are fetched as they arrive."
   },
-  "objectsSubscribeTooltip": "Subscribe: adds to your subscriptions, shows in Home",
-  "@objectsSubscribeTooltip": {
-    "description": "The object subscribe toggle's tooltip; no relay ask - no object query exists."
+  "fetchPlanFetchAllTooltip": "Relay plan: new posts are fetched as they arrive. Tap to switch to notices only.",
+  "@fetchPlanFetchAllTooltip": {
+    "description": "The fetch-everything plan chip's tooltip and screen-reader label."
   },
-  "objectsUnsubscribeTooltip": "Unsubscribe",
-  "@objectsUnsubscribeTooltip": {
-    "description": "The object unsubscribe toggle's tooltip."
+  "fetchPlanSetNotifyOnly": "Relay plan: you will hear about new posts; content is fetched when you open them.",
+  "@fetchPlanSetNotifyOnly": {
+    "description": "The snackbar after switching a subscription to notify-only, saying what the plan now does rather than just naming the toggle."
   },
-  "objectsSubscribedEffects": "Subscribed: in your subscriptions, shows in Home",
-  "@objectsSubscribedEffects": {
-    "description": "The snackbar after subscribing to an object."
+  "fetchPlanSetFetchAll": "Relay plan: new posts will be fetched as they arrive.",
+  "@fetchPlanSetFetchAll": {
+    "description": "The snackbar after switching a subscription to fetch-everything."
   },
-  "objectsUnsubscribedEffects": "Unsubscribed: removed from your subscriptions and Home",
-  "@objectsUnsubscribedEffects": {
-    "description": "The snackbar after unsubscribing from an object."
+  "fetchPlanChangeFailed": "The relay plan did not change - the node did not answer.",
+  "@fetchPlanChangeFailed": {
+    "description": "The snackbar when a plan toggle failed; the chip must not be left implying the backend took the change."
   },
-  "objectBlockedEffects": "Blocked: struck from Objects and the trend cards",
-  "@objectBlockedEffects": {
-    "description": "The snackbar after blocking an object."
+  "tagsWatchedThreadsSection": "Watched threads",
+  "@tagsWatchedThreadsSection": {
+    "description": "The subscription home's watched-threads section header: thread subscriptions listed where the tag subscriptions are, so a watched thread is never visible only on its own surface."
   },
-  "objectUnblockedEffects": "Unblocked: counts again",
-  "@objectUnblockedEffects": {
-    "description": "The snackbar after unblocking an object."
+  "tagsThreadRootNotHeld": "Thread root not held yet",
+  "@tagsThreadRootNotHeld": {
+    "description": "A watched thread's label when the root post is not in the node's own store (or has not resolved yet); opening the thread still asks the network."
   },
-  "feedObjectCardOverline": "Being shared in your network",
-  "@feedObjectCardOverline": {
-    "description": "The object trend card overline: an object, not a post."
+  "threadWatchAction": "Watch this thread",
+  "@threadWatchAction": {
+    "description": "The thread subscription affordance's label when not watching, shown where the replies are listed."
   },
-  "feedObjectSliceReading": "Reading object",
-  "@feedObjectSliceReading": {
-    "description": "The pinned app bar overline naming an open object slice."
+  "threadWatchingLabel": "Watching this thread",
+  "@threadWatchingLabel": {
+    "description": "The thread subscription affordance's label while watching; the plan chip beside it carries the notify-only vs fetch-everything state."
   },
-  "moreInNetwork": "More in network",
-  "@moreInNetwork": {
-    "description": "The chip on cards carrying a link or media object, and the image viewer's action: opens that object's feed slice."
+  "threadWatchedSnackbar": "Watching: you will hear about new replies; content is fetched when you open them.",
+  "@threadWatchedSnackbar": {
+    "description": "The snackbar after watching a thread, honest about the notify-only default: notices arrive, content loads on open."
   },
-  "feedEmptyObject": "No held posts carry {object} yet - what this node holds, not what the network knows.",
-  "@feedEmptyObject": {
-    "description": "The object feed slice's empty state; {object} is the object's display name.",
-    "placeholders": {
-      "object": {
-        "type": "String"
-      }
-    }
+  "threadUnwatchedSnackbar": "No longer watching; the relay plan for this thread is released.",
+  "@threadUnwatchedSnackbar": {
+    "description": "The snackbar after unwatching a thread."
   },
-  "mediaObjectsSection": "Media",
-  "@mediaObjectsSection": {
-    "description": "The Objects screen's media-hash section header."
+  "threadWatchFailed": "Not watching - the node did not answer.",
+  "@threadWatchFailed": {
+    "description": "The snackbar when the watch action failed; a failure must not read as delivered."
   },
-  "linkObjectsSection": "Links",
-  "@linkObjectsSection": {
-    "description": "The Objects screen's link section header."
+  "threadUnwatchFailed": "Still watching - the node did not answer.",
+  "@threadUnwatchFailed": {
+    "description": "The snackbar when the unwatch action failed."
   },
   "settingsTelemetryTitle": "Share usage data",
   "@settingsTelemetryTitle": {
@@ -8249,6 +8231,193 @@
   "@networkMapHintDismiss": {
     "description": "The hint bar's dismiss control."
   },
+  "menuNetworkCoverage": "network coverage",
+  "@menuNetworkCoverage": {
+    "description": "Menu-sheet destination opening the Network view: relays held, follow coverage, and the forwarding layer (network-view ticket 11). Lowercase, like every menu destination."
+  },
+  "networkCoverageTitle": "Network coverage",
+  "@networkCoverageTitle": {
+    "description": "Title of the Network view screen."
+  },
+  "networkCoverageScope": "What this node holds: the relays it is connected to, who you follow, and who covers your subjects for you right now. Nothing here is a claim about the network at large.",
+  "@networkCoverageScope": {
+    "description": "Honest-scope sentence at the top of the Network view: local truth only, never a global claim (ui-ux-principles #2)."
+  },
+  "networkCoverageMapCaption": "who serves what, as this node sees it",
+  "@networkCoverageMapCaption": {
+    "description": "Caption over the painted coverage map."
+  },
+  "networkCoverageMapSemantics": "Coverage map: relay hubs along the top, people you follow below left, covered subjects below right. Lines connect people to the relays they advertise, and forwarders to the subjects they cover for you.",
+  "@networkCoverageMapSemantics": {
+    "description": "Screen-reader description of the painted coverage map canvas, which draws no widgets a finder could read."
+  },
+  "networkCoverageMapEmpty": "Nothing to map yet: no relays held and nobody followed.",
+  "@networkCoverageMapEmpty": {
+    "description": "Day-zero state of the coverage map: an empty canvas would read as a broken one, so the emptiness says what would fill it."
+  },
+  "networkCoverageLegendTooltip": "How to read the coverage map",
+  "@networkCoverageLegendTooltip": {
+    "description": "Tooltip of the legend action on the Network view."
+  },
+  "networkCoverageLegendTitle": "How to read the coverage map",
+  "@networkCoverageLegendTitle": {
+    "description": "Title of the coverage map's legend sheet."
+  },
+  "networkCoverageLegendRelayServing": "connected and serving",
+  "@networkCoverageLegendRelayServing": {
+    "description": "Legend row for the relay hub state the node is connected to and whose pump reports it alive."
+  },
+  "networkCoverageLegendRelayDegraded": "unhealthy: repeated dial failures",
+  "@networkCoverageLegendRelayDegraded": {
+    "description": "Legend row for the relay hub whose dial failures filled the failover window."
+  },
+  "networkCoverageLegendRelayIdle": "known, not connected",
+  "@networkCoverageLegendRelayIdle": {
+    "description": "Legend row for a relay hub the node knows the address of but holds no connection to."
+  },
+  "networkCoverageLegendRelayOff": "switched off by you",
+  "@networkCoverageLegendRelayOff": {
+    "description": "Legend row for the hub state naming whose act the off verdict was, so a relay the reader forgot switching off does not read as a fault."
+  },
+  "networkCoverageLegendPerson": "a person this node knows; a forwarder shows the age of their latest presence",
+  "@networkCoverageLegendPerson": {
+    "description": "Legend row for person nodes. Presence is an AGE, never an online boolean."
+  },
+  "networkCoverageLegendSubject": "a subject forwarders cover for you: a tag, an author, or a thread",
+  "@networkCoverageLegendSubject": {
+    "description": "Legend row for covered-subject nodes."
+  },
+  "networkCoverageLegendEdgeOutbox": "this person advertises this relay",
+  "@networkCoverageLegendEdgeOutbox": {
+    "description": "Legend row for the plain edge. Worded as the advertisement it is: the graph read reports what a person's relay list says, not a delivery guarantee."
+  },
+  "networkCoverageLegendEdgeForward": "this forwarder covers this subject for you",
+  "@networkCoverageLegendEdgeForward": {
+    "description": "Legend row for the accent forwarding edge, the layer this screen exists to show."
+  },
+  "networkCoverageRelaysTitle": "Relays held",
+  "@networkCoverageRelaysTitle": {
+    "description": "Section title: the standing connections this node holds."
+  },
+  "networkCoverageRelaysIntro": "The standing connections this node holds right now, with how much of your follow list each one carries.",
+  "@networkCoverageRelaysIntro": {
+    "description": "Section intro under the relays title; the coverage number comes from rendezvous.coverage.get, not from the UI."
+  },
+  "networkCoverageRelayCovers": "{count, plural, =1{covers 1 of your follows} other{covers {count} of your follows}}",
+  "@networkCoverageRelayCovers": {
+    "description": "Per-relay coverage figure: how many followed authors publish through this relay. Backend-computed; the row omits it when the read did not answer rather than showing a zero.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "networkCoverageRelayEmpty": "No relays held yet. Add one in settings and this node has somewhere to read and publish.",
+  "@networkCoverageRelayEmpty": {
+    "description": "Empty state of the relays section, with the way out named."
+  },
+  "networkCoverageAuthorsTitle": "Followed authors",
+  "@networkCoverageAuthorsTitle": {
+    "description": "Section title: per-author coverage rows."
+  },
+  "networkCoverageAuthorsIntro": "Which relays each author you follow advertises.",
+  "@networkCoverageAuthorsIntro": {
+    "description": "Section intro under the authors title."
+  },
+  "networkCoverageAuthorVia": "advertises {relays}",
+  "@networkCoverageAuthorVia": {
+    "description": "Per-author row: the hosts the author's relay list names. Advertise is the honest verb; the row never claims delivery.",
+    "placeholders": {
+      "relays": {
+        "type": "String"
+      }
+    }
+  },
+  "networkCoverageAuthorNoOutbox": "no relay advertised yet",
+  "@networkCoverageAuthorNoOutbox": {
+    "description": "Per-author row when the graph holds no relay advertisement for them."
+  },
+  "networkCoverageAuthorsEmpty": "Nobody followed yet. Follow an author and where their posts land shows up here.",
+  "@networkCoverageAuthorsEmpty": {
+    "description": "Empty state of the authors section."
+  },
+  "networkCoverageSubjectsTitle": "Covered subjects",
+  "@networkCoverageSubjectsTitle": {
+    "description": "Section title: the forwarding layer's covered set."
+  },
+  "networkCoverageSubjectsIntro": "A subject is covered when at least two forwarders this node trusts claim it and their presence is fresh. This list is what your node counted just now, not a network-wide fact.",
+  "@networkCoverageSubjectsIntro": {
+    "description": "Section intro stating the covered-set gate's actual conditions, so the list cannot read as a global directory."
+  },
+  "networkCoverageSubjectForwarders": "{count, plural, =0{no forwarders} =1{1 forwarder} other{{count} forwarders}}",
+  "@networkCoverageSubjectForwarders": {
+    "description": "Count of qualifying claimants on one covered subject.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "networkCoverageClaimantRelays": "notices via {relays}",
+  "@networkCoverageClaimantRelays": {
+    "description": "Where a claimant's notices for this subject publish - the notice REQ leg's dial targets.",
+    "placeholders": {
+      "relays": {
+        "type": "String"
+      }
+    }
+  },
+  "networkCoverageSubjectsEmpty": "No forwarder coverage yet. Subjects appear here once trusted forwarders claim them and their presence is fresh.",
+  "@networkCoverageSubjectsEmpty": {
+    "description": "Day-zero state of the covered subjects: a real state, not an error."
+  },
+  "networkCoverageThreadFallback": "thread {id}",
+  "@networkCoverageThreadFallback": {
+    "description": "Label of a thread subject rendered from its root event ID, shortened.",
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "networkCoverageTagsTitle": "Tag evidence",
+  "@networkCoverageTagsTitle": {
+    "description": "Section title: which relays carry each tag the node watches."
+  },
+  "networkCoverageTagsIntro": "Where this node has seen each tag, and how it learned that: observed on the relay''s own traffic, or adopted from a peer signal.",
+  "@networkCoverageTagsIntro": {
+    "description": "Section intro under the tag evidence title; observed-vs-adopted is the atlas's provenance distinction, rendered verbatim."
+  },
+  "networkCoverageTagObserved": "observed",
+  "@networkCoverageTagObserved": {
+    "description": "Provenance word for a tag this node watched traffic for on that relay."
+  },
+  "networkCoverageTagAdopted": "adopted via {via}",
+  "@networkCoverageTagAdopted": {
+    "description": "Provenance word for a tag a peer signal or monitor report brought in; via names the source.",
+    "placeholders": {
+      "via": {
+        "type": "String"
+      }
+    }
+  },
+  "networkCoverageTagsEmpty": "No tag evidence yet. Tags this node watches fill this in as relays carry them.",
+  "@networkCoverageTagsEmpty": {
+    "description": "Empty state of the tag evidence section."
+  },
+  "networkCoverageLoadFailed": "Could not load: {error}",
+  "@networkCoverageLoadFailed": {
+    "description": "Section load failure with the raw diagnostic; red stays on the icon, the words stay readable.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "networkCoverageLoadTimedOut": "The read took too long to answer. Pull down to retry.",
+  "@networkCoverageLoadTimedOut": {
+    "description": "A TimeoutException is a handled state, not prose about an unknown failure; the recovery path is named."
+  },
   "@keysSecurityRevealTitle": {
     "description": "Recovery phrase"
   },
@@ -8360,5 +8529,91 @@
   "urlUnreachable": "unreachable ({error})",
   "@urlUnreachable": {
     "description": "ping failure with the error text"
+  },
+  "feedObjectCardOverline": "Being shared in your network",
+  "@feedObjectCardOverline": {
+    "description": "The object trend card overline: an object, not a post."
+  },
+  "feedObjectCardCount": "{count, plural, =1{1 recent post in your network} other{{count} recent posts in your network}}",
+  "@feedObjectCardCount": {
+    "description": "Count line of the object trend card: how many recent posts carrying the link or media this device holds. Same local-view scoping as the tag card's count. ICU plural because Czech needs one/few/many/other.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "drawerObjects": "Objects",
+  "@drawerObjects": {
+    "description": "The drawer's Objects section: links and media as addressable things."
+  },
+  "objectsScreenEmpty": "No objects held yet - links and images in the posts you read grow this list.",
+  "@objectsScreenEmpty": {
+    "description": "The Objects screen's empty state."
+  },
+  "objectsSubscribedSection": "Subscribed",
+  "@objectsSubscribedSection": {
+    "description": "The Objects screen's subscribed section header."
+  },
+  "objectsAllSection": "All held objects",
+  "@objectsAllSection": {
+    "description": "The Objects screen's census section header."
+  },
+  "objectsBlockedSection": "Blocked",
+  "@objectsBlockedSection": {
+    "description": "The Objects screen's blocked-objects section header."
+  },
+  "objectHeldPosts": "{count, plural, =1{1 held post} other{{count} held posts}}",
+  "@objectHeldPosts": {
+    "description": "An object row's held-post count; {count} is the number."
+  },
+  "objectsSubscribeTooltip": "Subscribe: adds to your subscriptions, shows in Home",
+  "@objectsSubscribeTooltip": {
+    "description": "The object subscribe toggle's tooltip; no relay ask - no object query exists."
+  },
+  "objectsUnsubscribeTooltip": "Unsubscribe",
+  "@objectsUnsubscribeTooltip": {
+    "description": "The object unsubscribe toggle's tooltip."
+  },
+  "objectsSubscribedEffects": "Subscribed: in your subscriptions, shows in Home",
+  "@objectsSubscribedEffects": {
+    "description": "The snackbar after subscribing to an object."
+  },
+  "objectsUnsubscribedEffects": "Unsubscribed: removed from your subscriptions and Home",
+  "@objectsUnsubscribedEffects": {
+    "description": "The snackbar after unsubscribing from an object."
+  },
+  "objectBlockedEffects": "Blocked: struck from Objects and the trend cards",
+  "@objectBlockedEffects": {
+    "description": "The snackbar after blocking an object."
+  },
+  "objectUnblockedEffects": "Unblocked: counts again",
+  "@objectUnblockedEffects": {
+    "description": "The snackbar after unblocking an object."
+  },
+  "feedObjectSliceReading": "Reading object",
+  "@feedObjectSliceReading": {
+    "description": "The pinned app bar overline naming an open object slice."
+  },
+  "moreInNetwork": "More in network",
+  "@moreInNetwork": {
+    "description": "The chip on cards carrying a link or media object, and the image viewer's action: opens that object's feed slice."
+  },
+  "feedEmptyObject": "No held posts carry {object} yet - what this node holds, not what the network knows.",
+  "@feedEmptyObject": {
+    "description": "The object feed slice's empty state; {object} is the object's display name.",
+    "placeholders": {
+      "object": {
+        "type": "String"
+      }
+    }
+  },
+  "mediaObjectsSection": "Media",
+  "@mediaObjectsSection": {
+    "description": "The Objects screen's media-hash section header."
+  },
+  "linkObjectsSection": "Links",
+  "@linkObjectsSection": {
+    "description": "The Objects screen's link section header."
   }
 }

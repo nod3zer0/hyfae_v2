@@ -11,10 +11,12 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/localrelay"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/follow"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/noticeforward"
 	v3post "nod3zer0/hyfae-v2/backend/pkg/v3/modules/post"
 	v3relay "nod3zer0/hyfae-v2/backend/pkg/v3/modules/relay"
 	v3retention "nod3zer0/hyfae-v2/backend/pkg/v3/modules/retention"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
 )
 
@@ -113,6 +115,7 @@ func neuterBootstrap() (restore func()) {
 // plan over the live fabric.
 type relayStack struct {
 	view        *network.NetworkView
+	subscriber  *network.Subscriber
 	conn        *network.ConnectionManager
 	queue       *network.DeliveryQueue
 	follows     *social.FollowGraph
@@ -120,6 +123,16 @@ type relayStack struct {
 	failover    *network.Failover
 	publisher   network.EnginePublisher
 
+	// replanPump re-stands the persona's pump subscriptions on demand —
+	// the harness's handle on the closure startSimPump owns, the same
+	// trigger the FFI root's replanNetPump exposes to its hooks. The
+	// covered-set trim makes it load-bearing: OnConverged fires on
+	// growth only, so a plan that must SHRINK (a covered author's hub
+	// dropping out) reaches the pump only through an explicit replan —
+	// the forwarder's claims-changed hook in production, this seam in
+	// the scenarios that drive the covered set directly. Nil before the
+	// pump stands and after it stops.
+	replanPump func()
 	// planMu guards the read shape the pump last stood, which the report
 	// reads at report time: how many hubs each persona's control
 	// subscription actually sits on (ADR 0036's fan-out number, and the
@@ -127,6 +140,36 @@ type relayStack struct {
 	planMu        sync.Mutex
 	controlRelays []string
 	postRelays    []string
+
+	// noticeforward is the persona's noticeforward module handle — the
+	// studies' diagnostic read into the forwarder's matcher and claim
+	// set. Set by the composition root when the module is created; nil
+	// under --no-noticeforward.
+	noticeforward *noticeforward.Module
+
+	// ingest is the pump's delivery path handle — the diagnostic read
+	// the hold-check failures use (setPlan records the plans, this
+	// records the cache). Set by startSimPump; nil before it stands.
+	ingest *simIngest
+}
+
+// noticeforwardForwarder returns the persona's NoticeForwarder, or nil
+// when the module is absent (the diagnostic callers' gate).
+func (s *relayStack) noticeforwardForwarder() *network.NoticeForwarder {
+	if s == nil || s.noticeforward == nil {
+		return nil
+	}
+	return s.noticeforward.Forwarder()
+}
+
+// ingestCache exposes the pump's delivery cache — the diagnostic half of
+// simIngest the hold-check failures read to split "the wire never
+// delivered" from "the engine dropped the row".
+func (s *relayStack) ingestCache() *network.NoteStore {
+	if s == nil || s.ingest == nil {
+		return network.NewNoteStore(0)
+	}
+	return s.ingest.cache
 }
 
 // setPlan records the relay union the pump's control and post requests stand
@@ -147,13 +190,21 @@ func (s *relayStack) plan() (control, posts []string) {
 	return s.controlRelays, s.postRelays
 }
 
-func newRelayStack(self string, home network.Relay, faults *relayFaults) (*relayStack, error) {
+func newRelayStack(self string, home network.Relay, faults *relayFaults, follows *social.FollowGraph) (*relayStack, error) {
 	view := network.NewNetworkView()
 	view.SetTransportUsable(network.TransportWSS, true)
 	view.PinRelay(home)
 	view.SetRelayList(self, []network.Relay{withRelayType(home, network.RelayOutbox)})
 
-	follows := social.NewFollowGraph()
+	// follows is the composition root's graph — the one the follow module's
+	// ops mutate. The rendezvous must plan against THAT graph: a
+	// stack-private graph would leave every Followers()-keyed audience
+	// (the publish plans' follower-coverage leg, the want plans' audience)
+	// permanently empty, and the whole coordination plane would travel
+	// only by the fallback legs' accidents.
+	if follows == nil {
+		follows = social.NewFollowGraph()
+	}
 	conn := network.NewConnectionManager(network.NewRendezvous(view, self, follows), view)
 	dialer := network.Dialer(&network.WSSDialer{})
 	if faults != nil {
@@ -211,6 +262,17 @@ func withRelayType(r network.Relay, t network.RelayType) network.Relay {
 	return r
 }
 
+// subRelayIDs is the forwarding-leg traces' relay list: nil-safe, since
+// a failed Subscribe returns a nil subscription. Package-level (not
+// test-local) because the notice and serve-read trace lines live in
+// startSimPump, which go build compiles without the test files.
+func subRelayIDs(sub *network.Subscription) []string {
+	if sub == nil {
+		return nil
+	}
+	return sub.Relays
+}
+
 // startSimPump stands the persona's ingestion pump: the sim's mirror of
 // the FFI root's startEventPump. It keeps the parts the substrate
 // measurements depend on — kinds from SubscriptionFilters, the FFI split
@@ -243,7 +305,7 @@ func withRelayType(r network.Relay, t network.RelayType) network.Relay {
 // does, and teardown precedes re-stand so two live pumps never share the
 // dedup map. Every relay here is an in-process loopback hub, so a rebuild
 // costs milliseconds and the sim rebuilds per signal where the app debounces.
-func startSimPump(eng *engine.Engine, stack *relayStack, followMod *follow.Follow, relayMod *v3relay.Relay, retentionMod *v3retention.Retention, self string) (ingest *simIngest, stop func()) {
+func startSimPump(eng *engine.Engine, stack *relayStack, store repository.Store, followMod *follow.Follow, relayMod *v3relay.Relay, retentionMod *v3retention.Retention, self string, noticeClaimants func() []string, serveRead func() []string, recycleAll bool) (ingest *simIngest, stop func()) {
 	var postKinds, otherKinds []int
 	for _, k := range eng.SubscriptionFilters() {
 		switch k {
@@ -254,17 +316,31 @@ func startSimPump(eng *engine.Engine, stack *relayStack, followMod *follow.Follo
 		}
 	}
 
-	ingest = newSimIngest(eng, stack.view)
+	ingest = newSimIngest(eng, stack.view, store)
+	stack.ingest = ingest
 
 	var replanMu sync.Mutex
 	var current []*network.Subscription
+	var replanTimer *time.Timer
 
 	stand := func() {
-		since := time.Now().Add(-time.Minute)
+		// The sim's REQs backfill an hour: the static-overlay study plants
+		// its population's posts at boot and checks the feed minutes
+		// later, and a one-minute since window would skip every planted
+		// post on each replan's re-stand — the feed would never flow no
+		// matter how long the wait rode out the wiring storm.
+		since := time.Now().Add(-time.Hour)
 		var subs []*network.Subscription
 		var controlRelays, postRelays []string
 		if len(postKinds) > 0 {
 			authors := append([]string{self}, stack.follows.Following(self)...)
+			// The posts leg stays out of the GraphScoped trim on
+			// purpose: the covered author's content must keep flowing
+			// through this leg (the notice leg only carries pointers,
+			// and the resolve-on-act fetch would have no hub to fetch
+			// from once the trim removed the author's hub from this
+			// plan). The coverage budget the trim frees is the control
+			// leg's set-cover; the content plane keeps its hub.
 			sub, err := stack.conn.Subscribe(network.Filter{Kinds: postKinds, Authors: authors, Since: since})
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "hyfsim: pump %s: posts subscription not started: %v\n", self[:8], err)
@@ -316,6 +392,59 @@ func startSimPump(eng *engine.Engine, stack *relayStack, followMod *follow.Follo
 				}
 			}
 		}
+		// Post-notice forwarding (ticket 08's sim parity with the FFI
+		// pump's notice leg): the covered subjects' claimants publish
+		// their replaceable-latest notices to their OWN outbox hubs, and
+		// the control leg's coverage plan cannot carry every claimant's
+		// hub at scale — so the notice REQ is its own leg, Authors-scoped
+		// to the qualifying claimants the covered-set gate names, re-read
+		// fresh at every replan (the forwarder's claims-changed hook
+		// replans the pump).
+		if noticeClaimants != nil {
+			if claimants := noticeClaimants(); len(claimants) > 0 {
+				sub, err := stack.conn.Subscribe(network.Filter{
+					Kinds: []int{network.KindPostNotice}, Authors: claimants, Since: since,
+				})
+				if os.Getenv("HYFSIM_PRESENCE_TRACE") != "" {
+					fmt.Fprintf(os.Stderr, "notice-leg: self=%.8s authors=%d relays=%v err=%v\n",
+						self[:8], len(claimants), subRelayIDs(sub), err)
+				}
+				if err != nil {
+					fmt.Fprintf(os.Stderr, "hyfsim: pump %s: notice subscription not started: %v\n", self[:8], err)
+				} else {
+					subs = append(subs, sub)
+				}
+			} else if os.Getenv("HYFSIM_PRESENCE_TRACE") != "" {
+				fmt.Fprintf(os.Stderr, "notice-leg: self=%.8s SKIPPED no claimants\n", self[:8])
+			}
+		}
+		// Post-notice forwarding (ticket 12): the serve-read leg — the
+		// claimant's volunteered firehose. Kinds [1, 1111], author-free,
+		// planned onto self's OWN NIP-65 inbox relays (the relays the
+		// forwarder names as where it reads — the static-overlay study's
+		// bootstrap change), stood when the forwarder exists and its
+		// inbox list names at least one relay, re-stood by the replan
+		// hooks like every leg. What arrives here the noticeforward
+		// module's serve-read leg records into the observed-authors set
+		// — the claim source. The engine union impact is nil: kinds 1 and
+		// 1111 already ride the posts and control legs.
+		if serveRead != nil {
+			if inbox := serveRead(); len(inbox) > 0 {
+				sub, err := stack.conn.Subscribe(network.Filter{
+					Kinds: []int{network.KindTextNote, network.KindComment}, ServeRead: true, Since: since,
+				})
+				if os.Getenv("HYFSIM_PRESENCE_TRACE") != "" {
+					fmt.Fprintf(os.Stderr, "serve-read-leg: self=%.8s inbox=%v err=%v\n", self[:8], subRelayIDs(sub), err)
+				}
+				if err != nil {
+					fmt.Fprintf(os.Stderr, "hyfsim: pump %s: serve-read subscription not started: %v\n", self[:8], err)
+				} else {
+					subs = append(subs, sub)
+				}
+			} else if os.Getenv("HYFSIM_PRESENCE_TRACE") != "" {
+				fmt.Fprintf(os.Stderr, "serve-read-leg: self=%.8s SKIPPED no inbox relays\n", self[:8])
+			}
+		}
 		for _, sub := range subs {
 			go func(sub *network.Subscription) {
 				for n := range sub.Notes {
@@ -349,6 +478,22 @@ func startSimPump(eng *engine.Engine, stack *relayStack, followMod *follow.Follo
 		replanMu.Lock()
 		defer replanMu.Unlock()
 		teardown()
+		// The connection recycle: the teardown cancelled this stand's
+		// subscriptions, so every pooled relay is ref-zeroed. The ticket
+		// 13 transport anomaly showed pooled sockets going deaf-but-
+		// healthy under churn (CLOSE frames stuck un-ACKed in tx, hub
+		// read loop stops servicing) — a REQ on such a conn is never
+		// answered and no later replan fixes it because the conn looks
+		// alive. The recycle's aggressiveness is a config knob: the
+		// large-scale studies need it (dozens of connections under
+		// sustained churn), the smaller tests don't churn enough to hit
+		// the threshold. When off, no recycle — the pool persists across
+		// replans, matching the pre-ticket-13 behavior.
+		if recycleAll {
+			for _, id := range stack.conn.ConnectedRelayIDs() {
+				_ = stack.conn.Disconnect(id)
+			}
+		}
 		stand()
 	}
 	replan()
@@ -368,15 +513,42 @@ func startSimPump(eng *engine.Engine, stack *relayStack, followMod *follow.Follo
 	// followed author's kind:10002 arriving after the last follow change
 	// grows the graph's hub set with no follow-set event at all, and
 	// without this the sim's relay-mode runs — the very runs the fan-out
-	// claim is measured with — would keep measuring the old plan. No
-	// debounce, unlike the FFI root: every hub here is a loopback dial in
-	// the same process, so a rebuild costs milliseconds rather than a
-	// relay timeout, and the run's fan-out record stays exact.
-	unhookConvergence := stack.convergence.OnConverged(replan)
-
+	// claim is measured with — would keep measuring the old plan.
+	//
+	// Debounced at 5s (the FFI root debounces at 5min). The original "no
+	// debounce" posture was right about latency — a loopback rebuild costs
+	// milliseconds — but wrong about cost: every signal fired a full
+	// teardown-and-restand, and a run's convergence churn fires dozens of
+	// them, each tearing down and re-dialing every hub connection. At a
+	// 30-node world that was ~2800 dials and a goroutine population large
+	// enough to starve the ingest loop's scheduler slot (the funnel
+	// counters measured 0.36-0.7 notes/sec through the pump chain, the
+	// rate at which replayed coordination evidence reached ingest). 5s
+	// coalesces a burst of signals into one rebuild while keeping the
+	// scenarios' 30-90s wait budgets comfortable.
+	debouncedReplan := func() {
+		replanMu.Lock()
+		defer replanMu.Unlock()
+		if replanTimer != nil {
+			return // a rebuild is already scheduled inside the window
+		}
+		replanTimer = time.AfterFunc(5*time.Second, func() {
+			replanMu.Lock()
+			replanTimer = nil
+			replanMu.Unlock()
+			replan()
+		})
+	}
+	unhookConvergence := stack.convergence.OnConverged(debouncedReplan)
+	// The harness seam (see relayStack.replanPump): the covered-set trim
+	// is a shrinking plan change, and OnConverged fires on growth only —
+	// scenarios and the claims-changed hook re-stand the pump through
+	// this handle instead.
+	stack.replanPump = replan
 	var once sync.Once
 	return ingest, func() {
 		once.Do(func() {
+			stack.replanPump = nil
 			unhook()
 			unhookPins()
 			retentionUnhook()

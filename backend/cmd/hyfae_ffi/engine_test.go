@@ -37,6 +37,7 @@ func publishedNotes() []network.Note {
 type noopConn struct{ ep network.Endpoint }
 
 func (c *noopConn) Endpoint() network.Endpoint { return c.ep }
+func (c *noopConn) Healthy() bool              { return true }
 func (c *noopConn) Publish(n network.Note) error {
 	publishedMu.Lock()
 	published = append(published, n)

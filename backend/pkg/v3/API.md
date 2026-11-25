@@ -892,6 +892,28 @@ _None._
 | `published` | `bool` |
 | `flaggerTrust` | `float64` |
 
+## noticetrust
+
+### noticetrust.audit
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `forwarder` | `string` |
+| `author` | `string` |
+| `postId` | `string` |
+| `noticedAt` | `time.Time` |
+| `found` | `bool` |
+| `signerPubkey` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `verdict` | `string` |
+| `applied` | `bool` |
+
 ## notification
 
 ### notification.list
@@ -2231,6 +2253,18 @@ _None._
 | `relays` | `[]rendezvous.GraphRelay` |
 | `selfRelays` | `[]rendezvous.GraphSelfRelay` |
 
+### rendezvous.noticeCoverage
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `entries` | `[]rendezvous.NoticeCoverageEntry` |
+
 ### rendezvous.participation
 
 **Request**
@@ -2567,6 +2601,51 @@ _None._
 | `status` | `string` |
 | `config` | `repository.RetentionConfig` |
 | `plan` | `retention.Plan` |
+
+### retention.subscription.list
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `rows` | `[]repository.NoticeSubscription` |
+
+### retention.subscription.remove
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `subject` | `string` |
+| `value` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `scope` | `string` |
+
+### retention.subscription.set
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `subject` | `string` |
+| `value` | `string` |
+| `notifyOnly` | `bool` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `scope` | `string` |
+| `kind` | `string` |
+| `notifyOnly` | `bool` |
 
 ## search
 

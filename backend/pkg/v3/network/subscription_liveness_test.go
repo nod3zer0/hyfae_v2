@@ -58,6 +58,8 @@ type dropConn struct {
 }
 
 func (c *dropConn) Endpoint() Endpoint           { return Endpoint{} }
+
+func (c *dropConn) Healthy() bool                { return true }
 func (c *dropConn) Publish(Note) error           { return nil }
 func (c *dropConn) Query(Filter) ([]Note, error) { return nil, nil }
 func (c *dropConn) Close() error                 { c.noteClose(); return nil }

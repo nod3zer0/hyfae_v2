@@ -26,6 +26,8 @@ import (
 	v3follow "nod3zer0/hyfae-v2/backend/pkg/v3/modules/follow"
 	v3identity "nod3zer0/hyfae-v2/backend/pkg/v3/modules/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/media"
+	v3noticeforward "nod3zer0/hyfae-v2/backend/pkg/v3/modules/noticeforward"
+	v3noticetrust "nod3zer0/hyfae-v2/backend/pkg/v3/modules/noticetrust"
 	v3post "nod3zer0/hyfae-v2/backend/pkg/v3/modules/post"
 	v3profile "nod3zer0/hyfae-v2/backend/pkg/v3/modules/profile"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/relay"
@@ -147,6 +149,14 @@ var (
 	// once per stand: rebuilt per stand, the in-memory half would reset
 	// at exactly the moment it is needed.
 	netPumpMarks *pumpWatermarkSet
+	// netServeRead (ticket 12) is this cycle's serve-read gate: the
+	// closure the pump's serve-read leg reads fresh at every replan —
+	// the NIP-65 inbox relay IDs self's own list names, nil when the
+	// noticeforward module has no forwarder (the leg's emptiness gate:
+	// an empty inbox keeps the leg off the day-zero fallback). Read
+	// under lifecycleMu like the other snapshot fields, nil'd at
+	// shutdown with them.
+	netServeRead func() []string
 	// stopNetPump cancels the ingestion subscription started by this
 	// init cycle's startEventPump. It is the only way the pump's Notes
 	// channel ever closes — the pump's own deferred sub.Cancel runs only
@@ -195,6 +205,62 @@ func (relayHost) Failover() *network.Failover { return netFailover }
 // target, the fair serving queue whose capacity the user's budget sets
 // live.
 func (relayHost) ServeQueue() *network.ServeQueue { return netServeQueue }
+
+// ResolvePost satisfies the noticestrust module's own resolverHost
+// widening (post-notice forwarding ticket 02): the resolve half of the
+// hash-existence audit. Three-valued by the seam's contract, and the
+// three values are what make the penalty fair:
+//
+//   - local store hit → (note, true, nil): resolved; the signer check is
+//     the verdict's input.
+//   - local miss → a bounded historical query against the author's
+//     outbox relays (the same relay-first read the relay-list fetch
+//     uses). An answered-but-empty ask is definitive absence — the only
+//     shape that can ever become a penalty, and only after the TTL. The
+//     ask also kicks the on-demand fetch either way, so acting on the
+//     notice still gets the reader the post.
+//   - query error → inconclusive: an unreachable relay must not read as
+//     a lie, so the error return is the seam's "never evidence" shape.
+//
+// The query is bounded by the connection layer's own request timeout —
+// the same posture handleRelayListFetch's direct query takes — and the
+// audit runs it at the sampling rate or on explicit resolve-on-act, never
+// per notice, so the cost is one roundtrip per audited notice, not per
+// received one.
+func (relayHost) ResolvePost(ctx context.Context, author, postID string) (network.Note, bool, error) {
+	if store == nil {
+		return network.Note{}, false, fmt.Errorf("relayhost: no store configured")
+	}
+	note, err := store.Notes().Get(ctx, postID)
+	if err == nil {
+		return note, true, nil
+	}
+	// Local miss: ask the network before concluding anything, and kick the
+	// on-demand fetch regardless of the answer — the reader acting on the
+	// notice wants the post either way.
+	if netBackfill != nil {
+		netBackfill.RequestByID(postID)
+	}
+	if netConn == nil {
+		return network.Note{}, false, err // no transport: inconclusive
+	}
+	results, qerr := netConn.Query(network.Filter{
+		IDs:     []string{postID},
+		Authors: []string{author},
+		Mode:    network.QueryHistorical,
+	})
+	if qerr != nil {
+		return network.Note{}, false, qerr // could not ask: inconclusive
+	}
+	if len(results) == 0 {
+		return network.Note{}, false, nil // asked and answered no: definitive absence
+	}
+	return results[0], true, nil
+}
+
+var _ interface {
+	ResolvePost(ctx context.Context, author, postID string) (network.Note, bool, error)
+} = relayHost{}
 
 var _ interface {
 	View() *network.NetworkView
@@ -366,6 +432,22 @@ func InitEngine(configJSON string) error {
 
 	publisher := newNetworkPublisher(id.Signer.Pubkey(), s)
 
+	// Post-notice forwarding (ticket 05): a pre-made noticeforward module
+	// instance, the relay/follow/retention pattern, so the composition
+	// root can wire the Subscriber's want-observation seam to it here —
+	// before engine.New runs its Provision, which is when the module
+	// builds the forwarder the seam will delegate to. The module is the
+	// indirection on purpose: it survives an engine-side re-Provision,
+	// which a captured forwarder pointer would not.
+	noticeforwardMod := &v3noticeforward.Module{}
+
+	// Ticket 12: the noticetrust module gets the same pre-made-instance
+	// treatment, so this root can wire the delivery-recorder seam (the
+	// viewer-local claimant ordering's In-counter) after engine.New —
+	// a captured seam on a manifest-built instance would be wiped by the
+	// re-Provision an identity restore runs.
+	noticeTrustMod := &v3noticetrust.NoticeTrust{}
+
 	// Historical fetch: gaps detected over the merged repo+cache source,
 	// requests published through the delivery queue, as this node's identity.
 	netBackfill = startBackfill(
@@ -373,6 +455,7 @@ func InitEngine(configJSON string) error {
 		store,
 		id.Signer,
 		config,
+		noticeforwardMod,
 	)
 
 	// On-demand request completion notifications (relays-as-trackers
@@ -534,6 +617,22 @@ func InitEngine(configJSON string) error {
 	rendezvousInfo.New = func() module.Module { return rendezvousMod }
 	modules["rendezvous"] = rendezvousInfo
 
+	// Post-notice forwarding (ticket 05): the pre-made module instance
+	// whose forwarder the want-observation seam above already points at.
+	// Same override pattern as rendezvous — the registry entry's New
+	// hands back this cycle's instance, so the engine's Provision fills
+	// the exact object the composition root holds.
+	noticeforwardInfo := noticeforwardMod.HyfaeModule()
+	noticeforwardInfo.New = func() module.Module { return noticeforwardMod }
+	modules["noticeforward"] = noticeforwardInfo
+
+	// Ticket 12: the pre-made noticetrust instance rides the same
+	// override pattern — the delivery-recorder seam below wires this
+	// exact object.
+	noticeTrustInfo := noticeTrustMod.HyfaeModule()
+	noticeTrustInfo.New = func() module.Module { return noticeTrustMod }
+	modules["noticetrust"] = noticeTrustInfo
+
 	// Media source priority is a composition decision, not a module-internal
 	// default: locally held bytes, then relay-signaled WebRTC, then HTTP.
 	// The engine supplies the WebRTC fetch and candidate-discovery closures
@@ -681,11 +780,29 @@ func InitEngine(configJSON string) error {
 	// by then. Pre-making it here would hand shutdown a channel nothing ever
 	// closes.
 	netPumpMarks = newPumpWatermarkSet(store)
+	// Ticket 12's serve-read gate: the pump's volunteered firehose leg
+	// stands only while the noticeforward module's forwarder exists, and
+	// only onto relays self's own NIP-65 inbox list names. The planner
+	// resolves InboxRelays(self); this closure is the emptiness gate that
+	// keeps the leg from standing onto the day-zero fallback (pins plus
+	// bootstrap seeds — an author-free firehose against public relays is
+	// the one plan this leg must never degrade into). Read at every
+	// replan through the package var the replan snapshot carries.
+	netServeRead = func() []string {
+		if noticeforwardMod.Forwarder() == nil || netView == nil {
+			return nil
+		}
+		ids := make([]string, 0, 4)
+		for _, r := range netView.InboxRelays(id.Signer.Pubkey()) {
+			ids = append(ids, r.ID)
+		}
+		return ids
+	}
 	pumpMu.Lock()
 	pumpGen++
 	pumpGenClaimed := pumpGen
 	pumpMu.Unlock()
-	standPump(pumpGenClaimed, done, e, netConn, e.SubscriptionFilters(), id.Signer.Pubkey(), netFollows, store, netPumpMarks)
+	standPump(pumpGenClaimed, done, e, netConn, e.SubscriptionFilters(), id.Signer.Pubkey(), netFollows, store, netPumpMarks, netServeRead)
 	// Network-pooling ticket 11: the day-zero network-map backfill — one
 	// query on the fallback fleet for the knowledge kinds strangers
 	// published this month, delivered through the engine so every module
@@ -719,6 +836,35 @@ func InitEngine(configJSON string) error {
 	// Network-pooling ticket 11's consumer: the tags delivery scope —
 	// the same replan, the other half of the feed's standing scope.
 	retentionMod.OnInterestsChanged(func() { replanNetPump() })
+	// Notice-subscription want projection (notification-forwarding ticket 03):
+	// a subscribe/unsubscribe publishes or retracts its persistent want once,
+	// immediately, instead of waiting the sweep out. backfillRef is captured
+	// because reading the netBackfill package var here would race the next
+	// InitEngine's reassignment, same rule as clearDiscoveryFor's listener;
+	// RefreshSubscriptionWants is nil-receiver safe regardless.
+	backfillRef := netBackfill
+	retentionMod.OnSubscriptionsChanged(func() { backfillRef.RefreshSubscriptionWants() })
+	// Post-notice forwarding (ticket 05): the forwarder's claim set drives
+	// the negotiation loop's both halves. A claim published or retracted
+	// re-plans the pump — the post-source legs re-evaluate their filters per
+	// event anyway, so this keeps the wire plan honest about what the node
+	// now serves, OnFollowsChanged's contract exactly; and a follow or
+	// content-interest change re-reads the claimable set, retracting the
+	// claims whose capability ended and making the new ones servable.
+	// noticeforwardMod is this cycle's pre-made instance (its Provision has
+	// run inside engine.New above, so the forwarder exists by here).
+	followMod.OnFollowsChanged(func() { noticeforwardMod.RefreshClaims() })
+	retentionMod.OnInterestsChanged(func() { noticeforwardMod.RefreshClaims() })
+	if noticeFwd := noticeforwardMod.Forwarder(); noticeFwd != nil {
+		noticeFwd.SetOnClaimsChanged(replanNetPump)
+	}
+	// Ticket 12's delivery recorder: one surfaced notice's forwarder
+	// lands in the view's viewer-local counter — the claimant ordering's
+	// In-counter (delivery count descending, seeds first). nil netView
+	// keeps nothing recorded; the ordering then reads pubkey order.
+	if netView != nil {
+		noticeTrustMod.SetDeliveryRecorder(netView.RecordNoticeDelivery)
+	}
 	// ADR 0036's third trigger: the graph's relay set grows as followed
 	// authors' kind:10002s arrive, and a control REQ planned against an
 	// older set silently keeps reading the relays it first found. This is
@@ -1267,7 +1413,7 @@ type pumpSub struct {
 	marks *pumpWatermarks
 }
 
-func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds []int, self string, follows *social.FollowGraph, pumpDone chan struct{}, sink discoverySink, marks *pumpWatermarkSet, subscribedTags []string) (stop func(), dialed func() []string) {
+func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds []int, self string, follows *social.FollowGraph, pumpDone chan struct{}, sink discoverySink, marks *pumpWatermarkSet, subscribedTags []string, noticeClaimants func() []string, serveRead func() []string) (stop func(), dialed func() []string) {
 	// Every stand starts from the streams' own watermarks: the last event that
 	// stream delivered, floored by the ordinary one-minute overlap and capped by
 	// the catch-up bound (see pump_watermarks.go). A first-ever run has no
@@ -1381,6 +1527,52 @@ func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds [
 				log.Printf("Push ingestion not started (relay subscription failed: %v) — module pushes stay poll-only this session\n", err)
 			} else {
 				subs = append(subs, pumpSub{sub: sub, marks: wrapMarks})
+			}
+		}
+	}
+	// Post-notice forwarding (ticket 07): the notice reception leg — a REQ
+	// for the claim-set's post notices on the relays the claimants publish
+	// to. The claimants come from the covered-set gate (>=2 fresh trusted
+	// claimants per subject); the ordinary author-outbox leg resolves their
+	// relays, capped at BudgetNoticeLegRelays so scattered coverage across
+	// many subjects cannot balloon the plan the way an uncapped union
+	// would. The list is fixed at stand time, the same documented pump
+	// limitation the posts leg's authors carry: a claim change replans the
+	// pump through the forwarder's OnClaimsChanged hook, so the leg stays
+	// current within a session the same way a follow does.
+	if noticeClaimants != nil {
+		if claimants := noticeClaimants(); len(claimants) > 0 {
+			sub, err := conn.Subscribe(network.Filter{Kinds: []int{network.KindPostNotice}, Authors: claimants, Since: marks.notices().since(now)})
+			if err != nil {
+				log.Printf("Notice push ingestion not started (relay subscription failed: %v) — notices stay poll-only this session\n", err)
+			} else {
+				subs = append(subs, pumpSub{sub: sub, marks: marks.notices()})
+			}
+		}
+	}
+	// Post-notice forwarding (ticket 12): the serve-read leg — the
+	// claimant's volunteered firehose. Kinds [1, 1111], author-free,
+	// planned onto self's OWN NIP-65 inbox relays (the relays the
+	// forwarder names as where it reads), stood when the forwarder exists
+	// and its inbox list names at least one relay, re-stood by the same
+	// replan hooks every leg rides. What arrives here the noticeforward
+	// module's serve-read leg records into the observed-authors set — the
+	// claim source. The engine union impact is nil: kinds 1 and 1111
+	// already ride the posts and control legs. The leg carries no
+	// watermark on purpose, the gift-wrap leg's rule: a one-minute since
+	// cutoff bounds the re-feed a replan costs, and the store's
+	// idempotence absorbs re-delivery — a second cursor stream would add
+	// state to checkpoint for a leg whose whole job is observing the
+	// present.
+	if serveRead != nil {
+		if inbox := serveRead(); len(inbox) > 0 {
+			sub, err := conn.Subscribe(network.Filter{
+				Kinds: []int{network.KindTextNote, network.KindComment}, ServeRead: true, Since: since,
+			})
+			if err != nil {
+				log.Printf("Serve-read ingestion not started (relay subscription failed: %v) — no serve-read observations this session\n", err)
+			} else {
+				subs = append(subs, pumpSub{sub: sub})
 			}
 		}
 	}
@@ -1710,12 +1902,13 @@ func replanNetPump() {
 		kinds = engRef.SubscriptionFilters()
 	}
 	selfRef, followsRef, storeRef, marksRef, doneRef := selfPubkey, netFollows, store, netPumpMarks, done
+	serveReadRef := netServeRead
 	lifecycleMu.Unlock()
 	if engRef == nil || connRef == nil || doneRef == nil {
 		return // torn down (or never started); nothing to replan
 	}
 
-	standPump(gen, doneRef, engRef, connRef, kinds, selfRef, followsRef, storeRef, marksRef)
+	standPump(gen, doneRef, engRef, connRef, kinds, selfRef, followsRef, storeRef, marksRef, serveReadRef)
 }
 
 // replanQuietPeriod is the minimum spacing between convergence-triggered
@@ -1835,6 +2028,7 @@ func standPump(
 	followsRef *social.FollowGraph,
 	storeRef *sqlstore.SQLStore,
 	marksRef *pumpWatermarkSet,
+	serveReadRef func() []string,
 ) {
 	go func() {
 		startMu.Lock()
@@ -1873,8 +2067,30 @@ func standPump(
 				}
 			}
 		}
+		// The claim-set's forwarders, read fresh at each replan (post-
+		// notice forwarding ticket 07): the covered-set gate's qualifying
+		// claimants flattened across subjects — the notice REQ's Authors
+		// list. A claim change replans the pump through the forwarder's
+		// OnClaimsChanged hook, so the leg tracks the live claim set the
+		// same way a follow does.
+		noticeClaimantsRef := func() []string {
+			if netView == nil {
+				return nil
+			}
+			seen := make(map[string]struct{})
+			var out []string
+			for _, claimants := range netView.NoticeClaimants(time.Now()) {
+				for _, pk := range claimants {
+					if _, dup := seen[pk]; !dup {
+						seen[pk] = struct{}{}
+						out = append(out, pk)
+					}
+				}
+			}
+			return out
+		}
 		if len(kinds) > 0 {
-			stop, dialed = startEventPump(connRef, engRef, kinds, selfRef, followsRef, pumpDone, discoverySink{store: storeRef}, marksRef, subscribedTags)
+			stop, dialed = startEventPump(connRef, engRef, kinds, selfRef, followsRef, pumpDone, discoverySink{store: storeRef}, marksRef, subscribedTags, noticeClaimantsRef, serveReadRef)
 		} else {
 			close(pumpDone)
 		}
@@ -2203,6 +2419,14 @@ func newNetworkPublisher(self string, store repository.Store) network.EnginePubl
 	// ServingTrustLine — the same band TrustGated.Decide already uses
 	// for ingest classification.
 	view.SetTrustOracle(wotTrustOracle{store: store}, network.ServingTrustLine)
+	// Notice-trust reader (post-notice forwarding ticket 02): the
+	// covered-set gate adopts a forwarder claim only when the claimant's
+	// fn:notifications standing clears ServingTrustLine — the same threshold
+	// the oracle above uses for the global axis, applied to the notice
+	// truthfulness axis the audit path accrues. Same rehydrate-per-call
+	// shape: the read rides emission-gated signals, not a hot path, and a
+	// nil-safe fail-closed 0 keeps an unreadable graph from adopting anything.
+	view.SetNoticeTrustReader(wotNoticeTrustReader{store: store}.NoticeTrust)
 
 	// Network-pooling ticket 01: the NIP-11 facts fetcher, installed on
 	// every tier but only usable where real HTTP sockets exist — the js
@@ -2330,6 +2554,27 @@ func (w wotTrustOracle) Trust(pubkey string) float64 {
 	score, _ := engine.GetScore("", pubkey)
 	return score
 }
+
+// wotNoticeTrustReader adapts the WoT engine's fn:notifications axis to
+// the network layer's notice-trust reader (the covered-set gate's
+// adoption threshold, ticket 02 of the forwarding ticket). Fail-closed by
+// the same logic as the oracle above: an unreadable graph or a pubkey
+// with no notice history reads 0, under ServingTrustLine, so nothing is
+// adoptable on a maybe — a forwarder earns the axis through the audit
+// path, not through absence of evidence against it.
+type wotNoticeTrustReader struct {
+	store repository.Store
+}
+
+func (w wotNoticeTrustReader) NoticeTrust(pubkey string) float64 {
+	engine, err := wot.Rehydrate(context.Background(), w.store.WoT())
+	if err != nil {
+		return 0
+	}
+	score, _ := engine.GetScore(v3noticetrust.NoticeTrustTag, pubkey)
+	return score
+}
+
 func (s savedArticleSource) ListSavedArticles(ctx context.Context) ([]network.SavedArticle, error) {
 	entries, err := s.wiki.ListLibrarySaved(ctx)
 	if err != nil {
@@ -2359,7 +2604,7 @@ func (s savedArticleSource) HasRevision(ctx context.Context, authorPubkey, dTag 
 	return false, nil
 }
 
-func startBackfill(self social.Contact, store repository.Store, signer network.SignerOfEvents, config engineConfigSpec) *network.Backfill {
+func startBackfill(self social.Contact, store repository.Store, signer network.SignerOfEvents, config engineConfigSpec, noticeWants network.NoticeWantObserver) *network.Backfill {
 	source := network.NewMultiSource(repobridge.New(store), netNotes)
 	// One source answers every relay request, so serving and fetching observe the
 	// same view of what this node holds.
@@ -2396,11 +2641,20 @@ func startBackfill(self social.Contact, store repository.Store, signer network.S
 	// saved is chased the same way a dangling thread reference is,
 	// instead of waiting for a cold on-read widen.
 	b.SetSavedArticles(savedArticleSource{wiki: store.Wiki()})
-	// Completed requests persist beside the content that satisfied them. The
+	// Completed requests persist beside the content that satisfied them.
 	// optional capability assertion keeps repository.Store's test fakes narrow;
-	// the production SQLStore exposes RequestHistoryStore explicitly.
+	// production SQLStore exposes RequestHistoryStore explicitly.
 	if historyStore, ok := store.(repository.RequestHistoryStore); ok {
 		b.SetRequestHistory(historyStore.RequestHistory())
+	}
+	// Notice-subscription want projection (notification-forwarding ticket 03):
+	// the persisted ledger of subscribed notice scopes Backfill publishes
+	// wants from — once per subscription change, retracted on unsubscribe —
+	// same capability-assertion posture as RequestHistoryStore.
+	if subWants, ok := store.(interface {
+		SubscriptionWants() network.SubscriptionWantLedger
+	}); ok {
+		b.SetSubscriptionWants(subWants.SubscriptionWants())
 	}
 	if err := b.Start(); err != nil {
 		log.Printf("Failed to start backfill: %v\n", err)
@@ -2660,6 +2914,39 @@ func startBackfill(self social.Contact, store repository.Store, signer network.S
 	sub := network.NewSubscriber(netConn)
 	sub.SetFulfiller(ful)
 	sub.SetRequester(b)
+	// The negotiation loop's two subscriber-side seams (post-notice
+	// forwarding ticket 05): peers' wants reach the forwarder matcher on
+	// the path they already take to the fulfiller, and forwarders' acks
+	// land on this backfill — the component that owns the want ledger
+	// the renegotiation rotations rewrite. noticeWants is the module
+	// indirection (it survives an engine-side re-Provision); nil keeps
+	// the matcher unwired, which only a composition root without the
+	// noticeforward module ever is.
+	sub.SetNoticeWantObserver(noticeWants)
+	sub.SetSubscriptionAckHandler(b)
+	// Ack freshness borrows the family's presence rule: the view's
+	// last-seen presence edition per claimant is what keeps an ack
+	// credible past its own receipt, so the designated set tracks
+	// liveness instead of re-acking on a timer.
+	b.SetNoticePresenceReader(netView.ForwarderPresenceAt)
+	// Ticket 12's ack bootstrap: every ack the designated set records
+	// mirrors into the view's ack-backed claim evidence, so the
+	// covered-set gate counts the forwarder the subscriber demand-picked
+	// without waiting on claims-and-presence ingestion that can starve
+	// (the static-overlay study's finding). The audit path holds an
+	// ack-backed claimant accountable, which is why the cross-check is
+	// not required here.
+	if netView != nil {
+		b.SetNoticeAckSink(netView.RecordNoticeAck)
+	}
+	// The ack ingest gate's trust half: the same overall WoT projection
+	// the trust oracle reads, classified through ClassifyTrust — a
+	// trusted forwarder's acks are uncapped, a distrusted one's are
+	// refused, a stranger's are metered. Rehydrate-per-call cost rides
+	// the same bounded path the oracle above documents.
+	b.SetNoticeAckTrust(func(pubkey string) network.Verdict {
+		return network.ClassifyTrust(wotTrustOracle{store: store}.Trust(pubkey), true)
+	})
 	// The coordination subscription rides the same handoff as the ingestion
 	// pump (see InitEngine's pump block): Subscriber.Subscribe dials every
 	// planned relay before it returns, so inline it was a second copy of the
@@ -2678,7 +2965,7 @@ func startBackfill(self social.Contact, store repository.Store, signer network.S
 	// would leak a subscription nobody owns, so it is torn down instead.
 	connRef := netConn
 	go func() {
-		if _, err := sub.Subscribe(network.Filter{Kinds: network.CoordinationKinds()}); err != nil {
+		if _, err := sub.Subscribe(network.CoordinationFilter()); err != nil {
 			log.Printf("Wantlist responder not started (%v) — this node answers no peer requests this session\n", err)
 			return
 		}
@@ -2945,6 +3232,7 @@ func shutdownLocked() {
 	// the next cycle from here on.
 	netPumpMarks.flush()
 	netPumpMarks = nil
+	netServeRead = nil
 	if netSub != nil {
 		netSub.Stop()
 		netSub = nil

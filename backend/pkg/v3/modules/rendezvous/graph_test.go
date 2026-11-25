@@ -361,6 +361,8 @@ type servingConn struct {
 }
 
 func (c *servingConn) Endpoint() network.Endpoint { return c.ep }
+
+func (c *servingConn) Healthy() bool              { return true }
 func (c *servingConn) Publish(network.Note) error { return nil }
 func (c *servingConn) Query(f network.Filter) ([]network.Note, error) {
 	if c.queryFn != nil {

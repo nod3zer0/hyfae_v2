@@ -6613,18 +6613,6 @@ abstract class AppLocalizations {
   /// **'{count, plural, =1{1 recent post in your network} other{{count} recent posts in your network}}'**
   String feedActivityCardCount(int count);
 
-  /// The object trend card overline: an object, not a post.
-  ///
-  /// In en, this message translates to:
-  /// **'Being shared in your network'**
-  String get feedObjectCardOverline;
-
-  /// Count line of the object trend card: how many recent posts carrying the link or media this device holds. Same local-view scoping as the tag card's count. ICU plural because Czech needs one/few/many/other.
-  ///
-  /// In en, this message translates to:
-  /// **'{count, plural, =1{1 recent post in your network} other{{count} recent posts in your network}}'**
-  String feedObjectCardCount(int count);
-
   /// Accessibility label of the feed's activity card: tag, recent held-post count, and what tapping does. The card's Join button announces itself separately.
   ///
   /// In en, this message translates to:
@@ -9465,107 +9453,113 @@ abstract class AppLocalizations {
   /// **'Unsubscribed: removed from your subscriptions and Home, relay plan released'**
   String get tagsUnsubscribedEffects;
 
-  /// The drawer's Objects section: links and media as addressable things.
+  /// The snackbar when the subscribe action failed; a failure must not read as delivered.
   ///
   /// In en, this message translates to:
-  /// **'Objects'**
-  String get drawerObjects;
+  /// **'Not subscribed - the node did not answer.'**
+  String get tagsSubscribeFailed;
 
-  /// The Objects screen's empty state.
+  /// The snackbar when the unsubscribe action failed.
   ///
   /// In en, this message translates to:
-  /// **'No objects held yet - links and images in the posts you read grow this list.'**
-  String get objectsScreenEmpty;
+  /// **'Still subscribed - the node did not answer.'**
+  String get tagsUnsubscribeFailed;
 
-  /// The Objects screen's subscribed section header.
+  /// The snackbar after removing a notice-only subscription - a tag heard about but never contributing to Home - so the copy does not claim a Home removal that never applied.
   ///
   /// In en, this message translates to:
-  /// **'Subscribed'**
-  String get objectsSubscribedSection;
+  /// **'Unsubscribed: the notice subscription for this tag is released.'**
+  String get tagsNoticeOnlyUnsubscribed;
 
-  /// The Objects screen's census section header.
+  /// The relay-fetch plan chip's label in the notify-only state: the subscriber hears about new posts and the content is fetched when they open them.
   ///
   /// In en, this message translates to:
-  /// **'All held objects'**
-  String get objectsAllSection;
+  /// **'Notify only'**
+  String get fetchPlanNotifyOnly;
 
-  /// The Objects screen's blocked-objects section header.
+  /// The notify-only plan chip's tooltip and screen-reader label. Names what the plan does in the subscriber's own terms and what tapping it changes.
   ///
   /// In en, this message translates to:
-  /// **'Blocked'**
-  String get objectsBlockedSection;
+  /// **'Relay plan: you hear about new posts; content is fetched when you open them. Tap to fetch everything instead.'**
+  String get fetchPlanNotifyOnlyTooltip;
 
-  /// An object row's held-post count; {count} is the number.
+  /// The relay-fetch plan chip's label in the fetch-everything state: new posts are fetched as they arrive.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 held post} other{{count} held posts}}'**
-  String objectHeldPosts(num count);
+  /// **'Fetch all'**
+  String get fetchPlanFetchAll;
 
-  /// The object subscribe toggle's tooltip; no relay ask - no object query exists.
+  /// The fetch-everything plan chip's tooltip and screen-reader label.
   ///
   /// In en, this message translates to:
-  /// **'Subscribe: adds to your subscriptions, shows in Home'**
-  String get objectsSubscribeTooltip;
+  /// **'Relay plan: new posts are fetched as they arrive. Tap to switch to notices only.'**
+  String get fetchPlanFetchAllTooltip;
 
-  /// The object unsubscribe toggle's tooltip.
+  /// The snackbar after switching a subscription to notify-only, saying what the plan now does rather than just naming the toggle.
   ///
   /// In en, this message translates to:
-  /// **'Unsubscribe'**
-  String get objectsUnsubscribeTooltip;
+  /// **'Relay plan: you will hear about new posts; content is fetched when you open them.'**
+  String get fetchPlanSetNotifyOnly;
 
-  /// The snackbar after subscribing to an object.
+  /// The snackbar after switching a subscription to fetch-everything.
   ///
   /// In en, this message translates to:
-  /// **'Subscribed: in your subscriptions, shows in Home'**
-  String get objectsSubscribedEffects;
+  /// **'Relay plan: new posts will be fetched as they arrive.'**
+  String get fetchPlanSetFetchAll;
 
-  /// The snackbar after unsubscribing from an object.
+  /// The snackbar when a plan toggle failed; the chip must not be left implying the backend took the change.
   ///
   /// In en, this message translates to:
-  /// **'Unsubscribed: removed from your subscriptions and Home'**
-  String get objectsUnsubscribedEffects;
+  /// **'The relay plan did not change - the node did not answer.'**
+  String get fetchPlanChangeFailed;
 
-  /// The snackbar after blocking an object.
+  /// The subscription home's watched-threads section header: thread subscriptions listed where the tag subscriptions are, so a watched thread is never visible only on its own surface.
   ///
   /// In en, this message translates to:
-  /// **'Blocked: struck from Objects and the trend cards'**
-  String get objectBlockedEffects;
+  /// **'Watched threads'**
+  String get tagsWatchedThreadsSection;
 
-  /// The snackbar after unblocking an object.
+  /// A watched thread's label when the root post is not in the node's own store (or has not resolved yet); opening the thread still asks the network.
   ///
   /// In en, this message translates to:
-  /// **'Unblocked: counts again'**
-  String get objectUnblockedEffects;
+  /// **'Thread root not held yet'**
+  String get tagsThreadRootNotHeld;
 
-  /// The pinned app bar overline naming an open object slice.
+  /// The thread subscription affordance's label when not watching, shown where the replies are listed.
   ///
   /// In en, this message translates to:
-  /// **'Reading object'**
-  String get feedObjectSliceReading;
+  /// **'Watch this thread'**
+  String get threadWatchAction;
 
-  /// The chip on cards carrying a link or media object, and the image viewer's action: opens that object's feed slice.
+  /// The thread subscription affordance's label while watching; the plan chip beside it carries the notify-only vs fetch-everything state.
   ///
   /// In en, this message translates to:
-  /// **'More in network'**
-  String get moreInNetwork;
+  /// **'Watching this thread'**
+  String get threadWatchingLabel;
 
-  /// The object feed slice's empty state; {object} is the object's display name.
+  /// The snackbar after watching a thread, honest about the notify-only default: notices arrive, content loads on open.
   ///
   /// In en, this message translates to:
-  /// **'No held posts carry {object} yet - what this node holds, not what the network knows.'**
-  String feedEmptyObject(String object);
+  /// **'Watching: you will hear about new replies; content is fetched when you open them.'**
+  String get threadWatchedSnackbar;
 
-  /// The Objects screen's media-hash section header.
+  /// The snackbar after unwatching a thread.
   ///
   /// In en, this message translates to:
-  /// **'Media'**
-  String get mediaObjectsSection;
+  /// **'No longer watching; the relay plan for this thread is released.'**
+  String get threadUnwatchedSnackbar;
 
-  /// The Objects screen's link section header.
+  /// The snackbar when the watch action failed; a failure must not read as delivered.
   ///
   /// In en, this message translates to:
-  /// **'Links'**
-  String get linkObjectsSection;
+  /// **'Not watching - the node did not answer.'**
+  String get threadWatchFailed;
+
+  /// The snackbar when the unwatch action failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Still watching - the node did not answer.'**
+  String get threadUnwatchFailed;
 
   /// The usage-data consent toggle's title.
   ///
@@ -9825,6 +9819,234 @@ abstract class AppLocalizations {
   /// **'Got it'**
   String get networkMapHintDismiss;
 
+  /// Menu-sheet destination opening the Network view: relays held, follow coverage, and the forwarding layer (network-view ticket 11). Lowercase, like every menu destination.
+  ///
+  /// In en, this message translates to:
+  /// **'network coverage'**
+  String get menuNetworkCoverage;
+
+  /// Title of the Network view screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Network coverage'**
+  String get networkCoverageTitle;
+
+  /// Honest-scope sentence at the top of the Network view: local truth only, never a global claim (ui-ux-principles #2).
+  ///
+  /// In en, this message translates to:
+  /// **'What this node holds: the relays it is connected to, who you follow, and who covers your subjects for you right now. Nothing here is a claim about the network at large.'**
+  String get networkCoverageScope;
+
+  /// Caption over the painted coverage map.
+  ///
+  /// In en, this message translates to:
+  /// **'who serves what, as this node sees it'**
+  String get networkCoverageMapCaption;
+
+  /// Screen-reader description of the painted coverage map canvas, which draws no widgets a finder could read.
+  ///
+  /// In en, this message translates to:
+  /// **'Coverage map: relay hubs along the top, people you follow below left, covered subjects below right. Lines connect people to the relays they advertise, and forwarders to the subjects they cover for you.'**
+  String get networkCoverageMapSemantics;
+
+  /// Day-zero state of the coverage map: an empty canvas would read as a broken one, so the emptiness says what would fill it.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing to map yet: no relays held and nobody followed.'**
+  String get networkCoverageMapEmpty;
+
+  /// Tooltip of the legend action on the Network view.
+  ///
+  /// In en, this message translates to:
+  /// **'How to read the coverage map'**
+  String get networkCoverageLegendTooltip;
+
+  /// Title of the coverage map's legend sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'How to read the coverage map'**
+  String get networkCoverageLegendTitle;
+
+  /// Legend row for the relay hub state the node is connected to and whose pump reports it alive.
+  ///
+  /// In en, this message translates to:
+  /// **'connected and serving'**
+  String get networkCoverageLegendRelayServing;
+
+  /// Legend row for the relay hub whose dial failures filled the failover window.
+  ///
+  /// In en, this message translates to:
+  /// **'unhealthy: repeated dial failures'**
+  String get networkCoverageLegendRelayDegraded;
+
+  /// Legend row for a relay hub the node knows the address of but holds no connection to.
+  ///
+  /// In en, this message translates to:
+  /// **'known, not connected'**
+  String get networkCoverageLegendRelayIdle;
+
+  /// Legend row for the hub state naming whose act the off verdict was, so a relay the reader forgot switching off does not read as a fault.
+  ///
+  /// In en, this message translates to:
+  /// **'switched off by you'**
+  String get networkCoverageLegendRelayOff;
+
+  /// Legend row for person nodes. Presence is an AGE, never an online boolean.
+  ///
+  /// In en, this message translates to:
+  /// **'a person this node knows; a forwarder shows the age of their latest presence'**
+  String get networkCoverageLegendPerson;
+
+  /// Legend row for covered-subject nodes.
+  ///
+  /// In en, this message translates to:
+  /// **'a subject forwarders cover for you: a tag, an author, or a thread'**
+  String get networkCoverageLegendSubject;
+
+  /// Legend row for the plain edge. Worded as the advertisement it is: the graph read reports what a person's relay list says, not a delivery guarantee.
+  ///
+  /// In en, this message translates to:
+  /// **'this person advertises this relay'**
+  String get networkCoverageLegendEdgeOutbox;
+
+  /// Legend row for the accent forwarding edge, the layer this screen exists to show.
+  ///
+  /// In en, this message translates to:
+  /// **'this forwarder covers this subject for you'**
+  String get networkCoverageLegendEdgeForward;
+
+  /// Section title: the standing connections this node holds.
+  ///
+  /// In en, this message translates to:
+  /// **'Relays held'**
+  String get networkCoverageRelaysTitle;
+
+  /// Section intro under the relays title; the coverage number comes from rendezvous.coverage.get, not from the UI.
+  ///
+  /// In en, this message translates to:
+  /// **'The standing connections this node holds right now, with how much of your follow list each one carries.'**
+  String get networkCoverageRelaysIntro;
+
+  /// Per-relay coverage figure: how many followed authors publish through this relay. Backend-computed; the row omits it when the read did not answer rather than showing a zero.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{covers 1 of your follows} other{covers {count} of your follows}}'**
+  String networkCoverageRelayCovers(int count);
+
+  /// Empty state of the relays section, with the way out named.
+  ///
+  /// In en, this message translates to:
+  /// **'No relays held yet. Add one in settings and this node has somewhere to read and publish.'**
+  String get networkCoverageRelayEmpty;
+
+  /// Section title: per-author coverage rows.
+  ///
+  /// In en, this message translates to:
+  /// **'Followed authors'**
+  String get networkCoverageAuthorsTitle;
+
+  /// Section intro under the authors title.
+  ///
+  /// In en, this message translates to:
+  /// **'Which relays each author you follow advertises.'**
+  String get networkCoverageAuthorsIntro;
+
+  /// Per-author row: the hosts the author's relay list names. Advertise is the honest verb; the row never claims delivery.
+  ///
+  /// In en, this message translates to:
+  /// **'advertises {relays}'**
+  String networkCoverageAuthorVia(String relays);
+
+  /// Per-author row when the graph holds no relay advertisement for them.
+  ///
+  /// In en, this message translates to:
+  /// **'no relay advertised yet'**
+  String get networkCoverageAuthorNoOutbox;
+
+  /// Empty state of the authors section.
+  ///
+  /// In en, this message translates to:
+  /// **'Nobody followed yet. Follow an author and where their posts land shows up here.'**
+  String get networkCoverageAuthorsEmpty;
+
+  /// Section title: the forwarding layer's covered set.
+  ///
+  /// In en, this message translates to:
+  /// **'Covered subjects'**
+  String get networkCoverageSubjectsTitle;
+
+  /// Section intro stating the covered-set gate's actual conditions, so the list cannot read as a global directory.
+  ///
+  /// In en, this message translates to:
+  /// **'A subject is covered when at least two forwarders this node trusts claim it and their presence is fresh. This list is what your node counted just now, not a network-wide fact.'**
+  String get networkCoverageSubjectsIntro;
+
+  /// Count of qualifying claimants on one covered subject.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{no forwarders} =1{1 forwarder} other{{count} forwarders}}'**
+  String networkCoverageSubjectForwarders(int count);
+
+  /// Where a claimant's notices for this subject publish - the notice REQ leg's dial targets.
+  ///
+  /// In en, this message translates to:
+  /// **'notices via {relays}'**
+  String networkCoverageClaimantRelays(String relays);
+
+  /// Day-zero state of the covered subjects: a real state, not an error.
+  ///
+  /// In en, this message translates to:
+  /// **'No forwarder coverage yet. Subjects appear here once trusted forwarders claim them and their presence is fresh.'**
+  String get networkCoverageSubjectsEmpty;
+
+  /// Label of a thread subject rendered from its root event ID, shortened.
+  ///
+  /// In en, this message translates to:
+  /// **'thread {id}'**
+  String networkCoverageThreadFallback(String id);
+
+  /// Section title: which relays carry each tag the node watches.
+  ///
+  /// In en, this message translates to:
+  /// **'Tag evidence'**
+  String get networkCoverageTagsTitle;
+
+  /// Section intro under the tag evidence title; observed-vs-adopted is the atlas's provenance distinction, rendered verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'Where this node has seen each tag, and how it learned that: observed on the relay\'\'s own traffic, or adopted from a peer signal.'**
+  String get networkCoverageTagsIntro;
+
+  /// Provenance word for a tag this node watched traffic for on that relay.
+  ///
+  /// In en, this message translates to:
+  /// **'observed'**
+  String get networkCoverageTagObserved;
+
+  /// Provenance word for a tag a peer signal or monitor report brought in; via names the source.
+  ///
+  /// In en, this message translates to:
+  /// **'adopted via {via}'**
+  String networkCoverageTagAdopted(String via);
+
+  /// Empty state of the tag evidence section.
+  ///
+  /// In en, this message translates to:
+  /// **'No tag evidence yet. Tags this node watches fill this in as relays carry them.'**
+  String get networkCoverageTagsEmpty;
+
+  /// Section load failure with the raw diagnostic; red stays on the icon, the words stay readable.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load: {error}'**
+  String networkCoverageLoadFailed(String error);
+
+  /// A TimeoutException is a handled state, not prose about an unknown failure; the recovery path is named.
+  ///
+  /// In en, this message translates to:
+  /// **'The read took too long to answer. Pull down to retry.'**
+  String get networkCoverageLoadTimedOut;
+
   /// Row trailing text naming the stated trust score; score is a typed double.
   ///
   /// In en, this message translates to:
@@ -9896,6 +10118,120 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'unreachable ({error})'**
   String urlUnreachable(Object error);
+
+  /// The object trend card overline: an object, not a post.
+  ///
+  /// In en, this message translates to:
+  /// **'Being shared in your network'**
+  String get feedObjectCardOverline;
+
+  /// Count line of the object trend card: how many recent posts carrying the link or media this device holds. Same local-view scoping as the tag card's count. ICU plural because Czech needs one/few/many/other.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 recent post in your network} other{{count} recent posts in your network}}'**
+  String feedObjectCardCount(int count);
+
+  /// The drawer's Objects section: links and media as addressable things.
+  ///
+  /// In en, this message translates to:
+  /// **'Objects'**
+  String get drawerObjects;
+
+  /// The Objects screen's empty state.
+  ///
+  /// In en, this message translates to:
+  /// **'No objects held yet - links and images in the posts you read grow this list.'**
+  String get objectsScreenEmpty;
+
+  /// The Objects screen's subscribed section header.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscribed'**
+  String get objectsSubscribedSection;
+
+  /// The Objects screen's census section header.
+  ///
+  /// In en, this message translates to:
+  /// **'All held objects'**
+  String get objectsAllSection;
+
+  /// The Objects screen's blocked-objects section header.
+  ///
+  /// In en, this message translates to:
+  /// **'Blocked'**
+  String get objectsBlockedSection;
+
+  /// An object row's held-post count; {count} is the number.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 held post} other{{count} held posts}}'**
+  String objectHeldPosts(num count);
+
+  /// The object subscribe toggle's tooltip; no relay ask - no object query exists.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscribe: adds to your subscriptions, shows in Home'**
+  String get objectsSubscribeTooltip;
+
+  /// The object unsubscribe toggle's tooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Unsubscribe'**
+  String get objectsUnsubscribeTooltip;
+
+  /// The snackbar after subscribing to an object.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscribed: in your subscriptions, shows in Home'**
+  String get objectsSubscribedEffects;
+
+  /// The snackbar after unsubscribing from an object.
+  ///
+  /// In en, this message translates to:
+  /// **'Unsubscribed: removed from your subscriptions and Home'**
+  String get objectsUnsubscribedEffects;
+
+  /// The snackbar after blocking an object.
+  ///
+  /// In en, this message translates to:
+  /// **'Blocked: struck from Objects and the trend cards'**
+  String get objectBlockedEffects;
+
+  /// The snackbar after unblocking an object.
+  ///
+  /// In en, this message translates to:
+  /// **'Unblocked: counts again'**
+  String get objectUnblockedEffects;
+
+  /// The pinned app bar overline naming an open object slice.
+  ///
+  /// In en, this message translates to:
+  /// **'Reading object'**
+  String get feedObjectSliceReading;
+
+  /// The chip on cards carrying a link or media object, and the image viewer's action: opens that object's feed slice.
+  ///
+  /// In en, this message translates to:
+  /// **'More in network'**
+  String get moreInNetwork;
+
+  /// The object feed slice's empty state; {object} is the object's display name.
+  ///
+  /// In en, this message translates to:
+  /// **'No held posts carry {object} yet - what this node holds, not what the network knows.'**
+  String feedEmptyObject(String object);
+
+  /// The Objects screen's media-hash section header.
+  ///
+  /// In en, this message translates to:
+  /// **'Media'**
+  String get mediaObjectsSection;
+
+  /// The Objects screen's link section header.
+  ///
+  /// In en, this message translates to:
+  /// **'Links'**
+  String get linkObjectsSection;
 }
 
 class _AppLocalizationsDelegate

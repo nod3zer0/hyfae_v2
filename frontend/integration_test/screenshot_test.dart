@@ -28,6 +28,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/l10n/generated/app_localizations.dart';
+import 'package:frontend/modules/network/network_view_screen.dart';
 import 'package:frontend/modules/profile/network_map_screen.dart';
 import 'package:frontend/modules/profile/profile_editor_screen.dart';
 import 'package:frontend/modules/profile/profile_screen.dart';
@@ -204,6 +205,21 @@ Map<String, Map<String, Object?>> _responses({
       ],
     },
     'post.feed': <String, Object?>{'posts': posts ?? <Object>[]},
+    // The watched-thread row on the subscription home resolves its label
+    // through post.get (notification-forwarding ticket 09). Canned with
+    // the feed's first row so the fixture thread id matches what the
+    // provider asks for; a response naming a different post counts as
+    // not-held and renders the honest fallback line instead. Empty-feed
+    // fixtures answer with the default row: nothing asks for it there,
+    // and `.first` on an empty list would fail the fixture build itself.
+    'post.get': <String, Object?>{
+      'post': (posts == null || posts.isEmpty ? _feedPosts() : posts).first,
+    },
+    // The thread screen (reached here through the watched-thread row):
+    // its three mount reads, canned for the same reason post.get is -
+    // a bare ack throws in sendQuery and retries for 40s.
+    'comment.list': <String, Object?>{'comments': <Object>[]},
+    'rating.disputesFor': <String, Object?>{'disputes': <Object>[]},
     'post.trendingTags': <String, Object?>{
       'tags': <Object?>[
         <String, Object?>{'tag': 'foraging', 'count': 7},
@@ -923,6 +939,8 @@ Future<void> _pumpFeed(
   String profileName = _authorName,
   List<Object>? shelf,
   Map<String, Map<String, Object?>>? responseOverrides,
+  List<Map<String, Object?>> noticeSubscriptions =
+      const <Map<String, Object?>>[],
 }) async {
   SharedPreferences.setMockInitialValues(<String, Object>{
     // Deterministic shots: English copy regardless of the machine's
@@ -949,6 +967,7 @@ Future<void> _pumpFeed(
     onSend: (EngineRequest request) =>
         sentOps?.add('${request.module}.${request.operation}'),
     outerWrap: (Widget app) => RepaintBoundary(key: _shotRootKey, child: app),
+    noticeSubscriptions: noticeSubscriptions,
   );
   await _settle(tester);
 }
@@ -1268,6 +1287,26 @@ void main() {
   ) async {
     await _pumpFeed(
       tester,
+      // One pinned tag so the subscription home has a subscribed row,
+      // and notice subscriptions carrying both fetch-plan states plus a
+      // watched thread (notification-forwarding ticket 09): the home
+      // shows state, so the fixture must hold state.
+      prefs: <String, Object>{
+        'pinned_feed_tags': <String>['mycology'],
+      },
+      noticeSubscriptions: <Map<String, Object?>>[
+        <String, Object?>{
+          'kind': 'exact-tag-notice',
+          'value': 'mycology',
+          'notifyOnly': true,
+        },
+        <String, Object?>{
+          'kind': 'exact-tag-notice',
+          'value': 'fermentation',
+          'notifyOnly': false,
+        },
+        <String, Object?>{'kind': 'thread', 'value': 'p1', 'notifyOnly': true},
+      ],
       responseOverrides: <String, Map<String, Object?>>{
         // The drawer reads the tag census inline and the saved list.
         'post.tagCounts': <String, Object?>{
@@ -1323,6 +1362,40 @@ void main() {
     await _settle(tester);
     await _showAndExpectOnScreen(tester, find.text('#mycology'));
     await _capture(tester, 'tags_screen');
+
+    // Narrow-viewport coverage for the subscription home's new rows
+    // (notification-forwarding ticket 09): plan chips and the watched
+    // thread at the doctrine's narrowest width, where trailing clusters
+    // are tightest.
+    await tester.binding.setSurfaceSize(const Size(280, 600));
+    await _settle(tester);
+    expect(
+      find.text('Notify only'),
+      findsNWidgets(2),
+      reason:
+          'the pinned tag AND the watched thread both carry their '
+          'notify-only plan chips at the narrow width',
+    );
+    await _capture(tester, 'tags_screen_280');
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    await _settle(tester);
+
+    // The watched thread opens its own surface, where the one watch
+    // state shows with the plan chip beside it. The row's label is the
+    // root post's first line (ellipsis-clamped), so the tap finds it by
+    // containment.
+    await tester.tap(find.textContaining('First oyster pins'));
+    await _settle(tester);
+    await _showAndExpectOnScreen(tester, find.text('Watching this thread'));
+    await _capture(tester, 'thread_watch_watching');
+
+    // Unwatch from the row: the affordance returns to Watch, and the
+    // release op names the thread subject.
+    await tester.tap(find.text('Watching this thread'));
+    await _settle(tester);
+    await _showAndExpectOnScreen(tester, find.text('Watch this thread'));
+    await _capture(tester, 'thread_watch');
+    await _popTop(tester);
   });
 
   testWidgets('objects screen: the link and media census', (tester) async {
@@ -1795,6 +1868,21 @@ void main() {
       prefs: <String, Object>{
         'pinned_feed_tags': <String>['mycology', 'fermentation'],
       },
+      // The subscriptions sheet's rows carry their relay-fetch plan
+      // (notification-forwarding ticket 09): one of each state so the
+      // artifact shows both chips.
+      noticeSubscriptions: <Map<String, Object?>>[
+        <String, Object?>{
+          'kind': 'exact-tag-notice',
+          'value': 'mycology',
+          'notifyOnly': true,
+        },
+        <String, Object?>{
+          'kind': 'exact-tag-notice',
+          'value': 'fermentation',
+          'notifyOnly': false,
+        },
+      ],
     );
     await tester.tap(find.byTooltip('Menu'));
     await _settle(tester);
@@ -1856,6 +1944,20 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(subs);
     await _settle(tester);
+    // The fixture holds one subscription of each fetch-plan state; the
+    // shot must show them, or it photographs a sheet that no longer
+    // exists (the lying-artifact rule).
+    expect(
+      find.text('Notify only'),
+      findsOneWidget,
+      reason: 'mycology is subscribed notify-only; its chip must render',
+    );
+    expect(
+      find.text('Fetch all'),
+      findsOneWidget,
+      reason:
+          'fermentation is subscribed fetch-everything; its chip must render',
+    );
     await _capture(tester, 'subscriptions_surface');
     await _popTop(tester);
 
@@ -2335,26 +2437,42 @@ void main() {
   // ack would have photographed the EMPTY state as if it were the design.
   // Reached the same way a reader reaches it: menu → profile → the tile.
   Map<String, Object?> emptyWindowMap() => <String, Object?>{
-        'out': <String, Object?>{
-          'items': 0, 'bytes': 0, 'requests': 0, 'answered': 0, 'declined': 0,
-        },
-        'in': <String, Object?>{
-          'items': 0, 'bytes': 0, 'requests': 0, 'answered': 0, 'declined': 0,
-        },
-        'servedRatio': -1.0,
-        'exchangeRatio': 0.0,
-      };
+    'out': <String, Object?>{
+      'items': 0,
+      'bytes': 0,
+      'requests': 0,
+      'answered': 0,
+      'declined': 0,
+    },
+    'in': <String, Object?>{
+      'items': 0,
+      'bytes': 0,
+      'requests': 0,
+      'answered': 0,
+      'declined': 0,
+    },
+    'servedRatio': -1.0,
+    'exchangeRatio': 0.0,
+  };
 
   Map<String, Object?> windowMap(int out, int inb) => <String, Object?>{
-        'out': <String, Object?>{
-          'items': out, 'bytes': 0, 'requests': 0, 'answered': 0, 'declined': 0,
-        },
-        'in': <String, Object?>{
-          'items': inb, 'bytes': 0, 'requests': 0, 'answered': 0, 'declined': 0,
-        },
-        'servedRatio': out + inb > 0 ? out / (out + inb) : -1.0,
-        'exchangeRatio': inb > 0 ? out / inb : 0.0,
-      };
+    'out': <String, Object?>{
+      'items': out,
+      'bytes': 0,
+      'requests': 0,
+      'answered': 0,
+      'declined': 0,
+    },
+    'in': <String, Object?>{
+      'items': inb,
+      'bytes': 0,
+      'requests': 0,
+      'answered': 0,
+      'declined': 0,
+    },
+    'servedRatio': out + inb > 0 ? out / (out + inb) : -1.0,
+    'exchangeRatio': inb > 0 ? out / inb : 0.0,
+  };
 
   testWidgets('network map: the populated graph', (tester) async {
     await _pumpFeed(
@@ -2450,6 +2568,333 @@ void main() {
       reason: 'the graph canvas must lay out at phone width',
     );
     await _capture(tester, 'network_map');
+  });
+
+  // ── network coverage (network-view ticket 11) ────────────────────────
+  //
+  // The Network view's frames: the painted coverage map plus the four
+  // evidence sections, fed the same canned network the map frame uses so
+  // the two artifacts describe one node. The forwarding layer needs every
+  // subject CARRIED BY TWO claimants or the fixture would contradict the
+  // section's own intro (the gate's >=2 rule), so every entry below has a
+  // pair - one named, one nameless - and the nameless claimant renders by
+  // its short key, honestly, until a kind-0 lands.
+  Map<String, Map<String, Object?>> networkCoverageResponses() =>
+      <String, Map<String, Object?>>{
+        'rendezvous.graph': <String, Object?>{
+          'self': _selfPubkey,
+          'people': <Object?>[
+            <String, Object?>{
+              'pubkey': _authorPubkey,
+              'name': _authorName,
+              'followed': true,
+              'follower': false,
+              'friend': '',
+              'trust': 0.72,
+              'trustFound': true,
+              'trustTags': <String, Object?>{'cultivation': 0.8},
+              'agreement': 0.0,
+              'agreementFound': false,
+            },
+            <String, Object?>{
+              'pubkey': _namelessPubkey,
+              'name': '',
+              'followed': false,
+              'follower': true,
+              'friend': '',
+              'trust': 0.4,
+              'trustFound': true,
+              'trustTags': <String, Object?>{'mycology': 0.4},
+              'agreement': 0.0,
+              'agreementFound': false,
+            },
+          ],
+          'follows': <Object?>[],
+          'relays': <Object?>[
+            <String, Object?>{
+              'url': 'wss://shared-relay.example',
+              'kind': 'outbox',
+              'users': <String>[_authorPubkey, _namelessPubkey],
+            },
+            <String, Object?>{
+              'url': 'wss://hyfae-relay.example',
+              'kind': 'inbox',
+              'users': <String>[_authorPubkey],
+            },
+          ],
+          'selfRelays': <Object?>[
+            <String, Object?>{
+              'url': 'wss://seed.hyfae.example',
+              'kind': 'general',
+              'disabled': true,
+            },
+          ],
+        },
+        'net.state': <String, Object?>{
+          'reading': <String, Object?>{
+            'relays': <Object?>[
+              <String, Object?>{
+                'relay': 'wss://shared-relay.example',
+                'connected': true,
+                'alive': true,
+                'userDisabled': false,
+                'subscriptions': 3,
+                'latencyMs': 41,
+                'congested': false,
+                'wipedForMe': false,
+                'usefulness': 2.5,
+              },
+              <String, Object?>{
+                'relay': 'wss://sick-relay.example',
+                'connected': true,
+                'alive': false,
+                'userDisabled': false,
+                'degraded': true,
+                'subscriptions': 1,
+                'latencyMs': 900,
+                'lastError': 'dial timeout',
+              },
+            ],
+          },
+          'providing': <String, Object?>{},
+          'indexing': <String, Object?>{},
+        },
+        'rendezvous.coverage.get': <String, Object?>{
+          'totalFollows': 1,
+          'reachableFollows': 1,
+          'coverageRatio': 1.0,
+          'perRelay': <Object?>[
+            <String, Object?>{
+              'relayUrl': 'wss://shared-relay.example',
+              'coveredCount': 1,
+              'uniqueCount': 1,
+            },
+          ],
+        },
+        'rendezvous.noticeCoverage': <String, Object?>{
+          'entries': <Object?>[
+            <String, Object?>{
+              'subjectType': 'tag',
+              'subjectId': 'mycology',
+              'claimants': <Object?>[
+                <String, Object?>{
+                  'pubkey': _authorPubkey,
+                  'name': _authorName,
+                  'relayIds': <String>['wss://shared-relay.example'],
+                  'presenceAgeSeconds': 120,
+                },
+                <String, Object?>{
+                  'pubkey': _namelessPubkey,
+                  'relayIds': <String>['wss://shared-relay.example'],
+                  'presenceAgeSeconds': 90,
+                },
+              ],
+            },
+            <String, Object?>{
+              'subjectType': 'author',
+              'subjectId': _authorPubkey,
+              'subjectName': _authorName,
+              'claimants': <Object?>[
+                <String, Object?>{
+                  'pubkey': _authorPubkey,
+                  'name': _authorName,
+                  'relayIds': <String>['wss://shared-relay.example'],
+                  'presenceAgeSeconds': 120,
+                },
+                <String, Object?>{
+                  'pubkey': _namelessPubkey,
+                  'relayIds': <String>['wss://shared-relay.example'],
+                  'presenceAgeSeconds': 90,
+                },
+              ],
+            },
+            <String, Object?>{
+              'subjectType': 'thread',
+              'subjectId':
+                  'abc123def4567890abc123def4567890abc123def4567890abc123def4567890',
+              'claimants': <Object?>[
+                <String, Object?>{
+                  'pubkey': _authorPubkey,
+                  'name': _authorName,
+                  'relayIds': <String>['wss://shared-relay.example'],
+                  'presenceAgeSeconds': 45,
+                },
+                <String, Object?>{
+                  'pubkey': _namelessPubkey,
+                  'relayIds': <String>['wss://shared-relay.example'],
+                  'presenceAgeSeconds': 90,
+                },
+              ],
+            },
+          ],
+        },
+        'relay.map': <String, Object?>{
+          'self': <String, Object?>{'pubkey': _selfPubkey},
+          'relays': <Object?>[],
+          'tags': <Object?>[
+            <String, Object?>{
+              'tag': 'mycology',
+              'sources': <Object?>[
+                <String, Object?>{
+                  'relay': 'wss://shared-relay.example',
+                  'kind': 'observed',
+                },
+                <String, Object?>{
+                  'relay': 'wss://quiet-relay.example',
+                  'kind': 'adopted',
+                  'adoptedVia': _namelessPubkey,
+                },
+              ],
+            },
+          ],
+        },
+      };
+
+  testWidgets('network coverage: the populated forwarding layer', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'app_locale_preference': 'en',
+    });
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    await pumpLocalizedApp(
+      tester,
+      const NetworkViewScreen(),
+      outerWrap: (Widget app) => RepaintBoundary(key: _shotRootKey, child: app),
+      responses: networkCoverageResponses(),
+    );
+    await _settle(tester);
+    final AppLocalizations l10n = AppLocalizations.of(
+      tester.element(find.byType(NetworkViewScreen)),
+    );
+    // State before capture: the scope sentence and the map canvas are on
+    // screen, the held relays carry their state words, and the forwarding
+    // layer names its claimants - an empty section under a heading would
+    // be the lying artifact again.
+    expect(find.text(l10n.networkCoverageScope), findsOneWidget);
+    expect(find.byKey(const Key('network-coverage-map')), findsOneWidget);
+    expect(find.text('wss://shared-relay.example'), findsOneWidget);
+    expect(find.textContaining('covers 1 of your follows'), findsOneWidget);
+    expect(find.text(l10n.networkCoverageRelaysTitle), findsOneWidget);
+    expect(tester.takeException(), isNull,
+        reason: 'the coverage map must lay out at phone width');
+    await _capture(tester, 'network_coverage');
+
+    // The forwarding layer's rows are below the fold at phone height; the
+    // artifact that judges claimant names must actually contain them.
+    await _showAndExpectOnScreen(
+      tester,
+      find.text(l10n.networkCoverageSubjectsTitle),
+    );
+    // Two rows legitimately spell the tag: the covered-subject row and
+    // the tag-evidence row below it.
+    expect(find.text('#mycology'), findsNWidgets(2));
+    expect(find.textContaining('notices via shared-relay.example'),
+        findsWidgets);
+    expect(find.textContaining(_authorName), findsWidgets);
+    expect(find.textContaining('2 minutes ago'), findsWidgets);
+    expect(find.textContaining('adopted via'), findsOneWidget);
+    await _capture(tester, 'network_coverage_subjects');
+  });
+
+  testWidgets('network coverage: day zero, every section names itself', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'app_locale_preference': 'en',
+    });
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    await pumpLocalizedApp(
+      tester,
+      const NetworkViewScreen(),
+      outerWrap: (Widget app) => RepaintBoundary(key: _shotRootKey, child: app),
+      responses: <String, Map<String, Object?>>{
+        'rendezvous.graph': <String, Object?>{
+          'self': _selfPubkey,
+          'people': <Object?>[],
+          'follows': <Object?>[],
+          'relays': <Object?>[],
+          'selfRelays': <Object?>[],
+        },
+        'net.state': <String, Object?>{
+          'reading': <String, Object?>{'relays': <Object?>[]},
+          'providing': <String, Object?>{},
+          'indexing': <String, Object?>{},
+        },
+        'rendezvous.coverage.get': <String, Object?>{
+          'totalFollows': 0,
+          'reachableFollows': 0,
+          'coverageRatio': 0.0,
+          'perRelay': <Object?>[],
+        },
+        'rendezvous.noticeCoverage': <String, Object?>{
+          'entries': <Object?>[],
+        },
+        'relay.map': <String, Object?>{
+          'self': <String, Object?>{'pubkey': _selfPubkey},
+          'relays': <Object?>[],
+          'tags': <Object?>[],
+        },
+      },
+    );
+    await _settle(tester);
+    final AppLocalizations l10n = AppLocalizations.of(
+      tester.element(find.byType(NetworkViewScreen)),
+    );
+    // Empty is a real state on every section, and the canvas yields to
+    // its empty sentence instead of drawing an empty graph.
+    expect(find.text(l10n.networkCoverageMapEmpty), findsOneWidget);
+    expect(find.text(l10n.networkCoverageRelayEmpty), findsOneWidget);
+    expect(find.text(l10n.networkCoverageAuthorsEmpty), findsOneWidget);
+    expect(find.text(l10n.networkCoverageSubjectsEmpty), findsOneWidget);
+    expect(find.text(l10n.networkCoverageTagsEmpty), findsOneWidget);
+    expect(find.byKey(const Key('network-coverage-map')), findsNothing);
+    await _capture(tester, 'network_coverage_empty');
+  });
+
+  testWidgets('network coverage: czech copy, populated', (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'app_locale_preference': 'cs',
+    });
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    await pumpLocalizedApp(
+      tester,
+      const NetworkViewScreen(),
+      outerWrap: (Widget app) => RepaintBoundary(key: _shotRootKey, child: app),
+      responses: networkCoverageResponses(),
+    );
+    await _settle(tester);
+    // Czech finders: an English finder here would match nothing and the
+    // shot would silently be the wrong screen's artifact.
+    expect(find.text('Pokrytí sítě'), findsOneWidget);
+    expect(find.text('Držené relaye'), findsOneWidget);
+    expect(find.textContaining('notices via'), findsNothing);
+    expect(find.textContaining('oznámení přes'), findsWidgets);
+    expect(tester.takeException(), isNull,
+        reason: 'Czech copy must not overflow the coverage sections');
+    await _capture(tester, 'network_coverage_cs');
+  });
+
+  testWidgets('network coverage: 280dp, the doctrine narrowest width', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'app_locale_preference': 'en',
+    });
+    await tester.binding.setSurfaceSize(const Size(280, 844));
+    await pumpLocalizedApp(
+      tester,
+      const NetworkViewScreen(),
+      outerWrap: (Widget app) => RepaintBoundary(key: _shotRootKey, child: app),
+      responses: networkCoverageResponses(),
+    );
+    await _settle(tester);
+    // The painted canvas derives its columns from the offered width, so
+    // 280dp is where an overflow would show: labels ellipsize instead.
+    expect(find.byKey(const Key('network-coverage-map')), findsOneWidget);
+    expect(tester.takeException(), isNull,
+        reason: 'the map and rows must lay out at 280 without overflow');
+    await _capture(tester, 'network_coverage_280');
   });
 
   testWidgets('profile: another person, from a tap on the author', (

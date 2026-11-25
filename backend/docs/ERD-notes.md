@@ -122,7 +122,9 @@ comment copied through verbatim, for the reason a reference stays soft.
 @table media_chunk_references
 @note media_chunk_references Root-manifest membership for shared chunk files, kept outside note cascades so valid remaining manifests prevent physical chunk deletion.
 @table retention_active_interests
-@note retention_active_interests Backend-owned exact-tag/person signals used by eviction priority and previews; they do not replace network subscriptions or moderation state.
+@note retention_active_interests Backend-owned active-interest signals used by eviction priority and previews, extended by the notification-forwarding ticket with the notice scope kinds (person-notice, exact-tag-notice, thread) that project to relay wants; they never replace moderation state.
+@table retention_subscription_wants
+@note retention_subscription_wants The handle each subscribed notice scope's want was last published under, persisted so the Backfill sweep re-publishes only what was never recorded and unsubscribe-after-restart still retracts the right edition.
 @table retention_diagnostics
 @note retention_diagnostics Sanitized bounded cache-limit and retain-skip outcomes reported with current policy decisions, never fabricated as successful deletions or claim refetch is guaranteed.
 @table request_history

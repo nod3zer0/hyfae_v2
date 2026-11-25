@@ -41,6 +41,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
+	"os"
 	"sort"
 	"strings"
 	"time"
@@ -111,6 +113,36 @@ func (r *Rendezvous) ownAdvertisedRelays(ctx context.Context) ([]repository.Adve
 	rows, err := r.relayRepo.List(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("rendezvous: read own relay set: %w", err)
+	}
+	// The view's own inbox relays join the repo rows: the relay-added
+	// served hubs (a forwarder's NIP-65 inbox entries) live in the view
+	// via syncOwnRelayListView, but the relayRepo's List can lag the
+	// relay-adds under churn (the static-overlay study's repoRows=1
+	// fingerprint). The union ensures the edition always includes every
+	// hub this node actually listens on, which is what NIP-65 promises.
+	if r.view != nil {
+		for _, inboxRelay := range r.view.InboxRelays(r.self) {
+			found := false
+			for _, row := range rows {
+				if nostr.NormalizeURL(row.URL) == inboxRelay.ID {
+					found = true
+					break
+				}
+			}
+			if !found {
+				rows = append(rows, repository.RelayConfig{
+					URL:       inboxRelay.ID,
+					RelayType: network.RelayInbox,
+				})
+			}
+		}
+	}
+	if os.Getenv("HYFSIM_NOTICE_TRACE") != "" {
+		desc := make([]string, 0, len(rows))
+		for _, row := range rows {
+			desc = append(desc, fmt.Sprintf("%s(type=%d disabled=%v)", row.URL, row.RelayType, row.UserDisabled))
+		}
+		log.Printf("advertised-trace: self=%.8s repoRows=%d %v", r.self[:8], len(rows), desc)
 	}
 	// One entry per normalised URL, whatever the table holds. NIP-65 wants
 	// one r tag per relay, and two rows differing only by a trailing slash
@@ -446,6 +478,13 @@ func (r *Rendezvous) stageRelayList(ctx context.Context, force bool) ([]reposito
 	// dedupe record is written rather than consulted.
 	if !force && !r.markRelayListQueued(relayListBody(relays)) {
 		return relays, network.Note{}, false, nil
+	}
+	if os.Getenv("HYFSIM_NOTICE_TRACE") != "" {
+		urls := make([]string, 0, len(relays))
+		for _, advertised := range relays {
+			urls = append(urls, fmt.Sprintf("%s(%s)", advertised.RelayID, advertised.Role))
+		}
+		log.Printf("edition-trace: stage self=%.8s relays=%v force=%v", r.self[:8], urls, force)
 	}
 	// The snapshot records the edition we just took ownership of: which
 	// relays we advertise and when. Counted at the enqueue rather than at the

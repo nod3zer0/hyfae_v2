@@ -3,6 +3,7 @@ package hyfsim
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -102,6 +103,13 @@ func posted(t *testing.T, p *Persona, content string) string {
 func holdsPost(t *testing.T, p *Persona, postID string) bool {
 	t.Helper()
 	err := p.ActJSON(context.Background(), "post", "get", map[string]any{"postId": postID}, &json.RawMessage{})
+	if err != nil && os.Getenv("HYFSIM_NOTICE_STATIC") != "" {
+		trimmed := postID
+		if len(trimmed) > 8 {
+			trimmed = trimmed[:8]
+		}
+		t.Logf("HOLDSDIAG %s post.get %s: %v", p.Name, trimmed, err)
+	}
 	return err == nil
 }
 

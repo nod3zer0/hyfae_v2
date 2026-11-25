@@ -29,6 +29,8 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/follow"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/media"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/noticeforward"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/noticetrust"
 	v3relay "nod3zer0/hyfae-v2/backend/pkg/v3/modules/relay"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/rendezvous"
 	v3retention "nod3zer0/hyfae-v2/backend/pkg/v3/modules/retention"
@@ -36,6 +38,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 
 	// The full production manifest — the same module set the FFI root
 	// runs, blank-imported the same way. hyfsim adds only the host
@@ -90,6 +93,11 @@ type simRelayHost struct {
 	conn    *network.ConnectionManager
 	follows *social.FollowGraph
 	queue   *network.DeliveryQueue
+	// store backs the noticestrust module's ResolvePost widening (the
+	// hash-existence audit's local-first half). Always set on relay-mode
+	// personas; the nil guard below keeps the seam's documented
+	// inconclusive shape for any store-less construction.
+	store repository.Store
 }
 
 func (h simRelayHost) HyfaeModule() module.ModuleInfo {
@@ -101,11 +109,141 @@ func (h simRelayHost) Conn() *network.ConnectionManager { return h.conn }
 func (h simRelayHost) Follows() *social.FollowGraph     { return h.follows }
 func (h simRelayHost) Queue() *network.DeliveryQueue    { return h.queue }
 
+// ResolvePost satisfies the noticetrust module's resolverHost widening —
+// the sim's mirror of the FFI root's relayHost.ResolvePost (engine.go).
+// Three-valued by the seam's contract, and the three values are what make
+// the audit fair:
+//
+//   - local store hit → (note, true, nil): resolved; the signer check is
+//     the verdict's input.
+//   - local miss → a bounded historical query against the author's outbox
+//     relays. An answered-but-empty ask is definitive absence — the only
+//     shape that can ever become a penalty, and only after the TTL.
+//   - query error → inconclusive: an unreachable relay must not read as
+//     a lie, so the error return is the seam's "never evidence" shape.
+//
+// The query is bounded by the connection layer's own request timeout, and
+// the audit runs it at the sampling rate or on explicit resolve-on-act,
+// never per notice. The sim's catchup stands after this host is
+// registered, so the production adapter's extra RequestByID fetch-kick
+// has no handle to call here; content arrives through the pump and the
+// ordinary store-and-forward path either way.
+func (h simRelayHost) ResolvePost(ctx context.Context, author, postID string) (network.Note, bool, error) {
+	if h.store == nil {
+		return network.Note{}, false, fmt.Errorf("relayhost: no store configured")
+	}
+	note, err := h.store.Notes().Get(ctx, postID)
+	if err == nil {
+		return note, true, nil
+	}
+	if h.conn == nil {
+		return network.Note{}, false, err // no transport: inconclusive
+	}
+	results, qerr := h.conn.Query(network.Filter{
+		IDs:     []string{postID},
+		Authors: []string{author},
+		Mode:    network.QueryHistorical,
+	})
+	if qerr != nil {
+		return network.Note{}, false, qerr // could not ask: inconclusive
+	}
+	if len(results) == 0 {
+		return network.Note{}, false, nil // asked and answered no: definitive absence
+	}
+	return results[0], true, nil
+}
+
 // unreachableRelayID is the single pinned relay in every sim persona's
 // view: never dialed (the FakeNetwork publisher is the wire), but
 // present so any plan the ConnectionManager computes is non-empty and
 // deterministic.
 const unreachableRelayID = "wss://hyfsim.invalid/relay"
+
+// simNoticeTrustReader adapts the persona's store-backed WoT engine's
+// fn:notifications axis to the network layer's notice-trust reader —
+// the sim's mirror of the FFI root's wotNoticeTrustReader (engine.go).
+// Fail-closed by the same logic: an unreadable graph or a pubkey with no
+// notice history reads 0, under ServingTrustLine, so nothing is
+// adoptable on a maybe — a forwarder earns the axis through the audit
+// path, not through absence of evidence against it. Rehydrates per call;
+// the call frequency is bounded by the covered-set gate's own plan-time
+// reads, never a hot path.
+type simNoticeTrustReader struct {
+	store repository.Store
+
+	// cacheMu guards cache, the score cache. The reader runs inside the
+	// covered-set gate, which holds the view's write lock — and the
+	// gate is polled by every persona's replan loop, so an uncached
+	// rehydrate (a full WoT graph read per call) serialized the entire
+	// process behind the view lock. Scores change on the order of
+	// seconds at the fastest (audit verdicts), so a short TTL keeps the
+	// gate's reads effectively free without hiding a verdict for long.
+	cacheMu sync.Mutex
+	cache   map[string]simTrustEntry
+}
+
+type simTrustEntry struct {
+	score float64
+	at    time.Time
+}
+
+// simTrustCacheTTL bounds the score cache. Short by design: a verdict
+// lands and the gate should see it within a tick or two, not a run.
+const simTrustCacheTTL = time.Second
+
+func (w *simNoticeTrustReader) NoticeTrust(pubkey string) float64 {
+	now := time.Now()
+	w.cacheMu.Lock()
+	hit, ok := w.cache[pubkey]
+	w.cacheMu.Unlock()
+	if ok {
+		// Serve the cached score immediately — even stale. A refresh
+		// runs in the background: the caller sits INSIDE the covered-set
+		// gate holding the view's write lock, and a synchronous rehydrate
+		// (a full WoT SQL read per TTL expiry) stalled every view
+		// operation behind it — the slow-ingest trace showed the
+		// subscriber's ingest loop averaging ~200ms/event against that
+		// contention, which is the rate the whole coordination drain
+		// runs at. Scores change on audit verdicts (seconds apart at the
+		// fastest); serving one TTL-window-stale score is within the
+		// gate's own freshness tolerances.
+		if now.Sub(hit.at) >= simTrustCacheTTL {
+			go w.refresh(pubkey)
+		}
+		return hit.score
+	}
+	// First-ever read for this pubkey: compute synchronously. The graph
+	// is tiny at boot and the caller needs a real answer to seed the
+	// cache; every later read is served from it.
+	return w.refreshSync(pubkey)
+}
+
+func (w *simNoticeTrustReader) refresh(pubkey string) {
+	w.refreshSync(pubkey)
+}
+
+func (w *simNoticeTrustReader) refreshSync(pubkey string) float64 {
+	score := w.compute(pubkey)
+	w.cacheMu.Lock()
+	if w.cache == nil {
+		w.cache = make(map[string]simTrustEntry, 64)
+	}
+	if len(w.cache) > 4096 {
+		w.cache = make(map[string]simTrustEntry, 64)
+	}
+	w.cache[pubkey] = simTrustEntry{score: score, at: time.Now()}
+	w.cacheMu.Unlock()
+	return score
+}
+
+func (w *simNoticeTrustReader) compute(pubkey string) float64 {
+	engine, err := wot.Rehydrate(context.Background(), w.store.WoT())
+	if err != nil {
+		return 0
+	}
+	score, _ := engine.GetScore(noticetrust.NoticeTrustTag, pubkey)
+	return score
+}
 
 // NewWorld boots one engine per configured persona into runDir. Each
 // persona gets a fresh identity (or restores the one its config
@@ -237,7 +375,7 @@ func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork
 	follows := social.NewFollowGraph()
 	if fabric != nil {
 		home = fabric.homeFor(cfg, name, idx)
-		stack, err = newRelayStack(id.Signer.Pubkey(), home, fabric.faults)
+		stack, err = newRelayStack(id.Signer.Pubkey(), home, fabric.faults, follows)
 		if err != nil {
 			store.Close()
 			return nil, fmt.Errorf("hyfsim: persona %s: relay stack: %w", name, err)
@@ -262,6 +400,13 @@ func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork
 			return nil, fmt.Errorf("hyfsim: persona %s: seed pinned relay row: %w", name, err)
 		}
 		view, conn, queue, follows = stack.view, stack.conn, stack.queue, stack.follows
+		// Post-notice forwarding ticket 02's covered-set adoption gate, the
+		// FFI root's wiring (engine.go SetNoticeTrustReader): the gate reads
+		// the persona's own fn:notifications axis, fail-closed 0 on an
+		// unreadable graph. Without it no claim is ever adoptable and no sim
+		// scenario can close a covered set.
+		reader := &simNoticeTrustReader{store: store}
+		view.SetNoticeTrustReader(reader.NoticeTrust)
 	} else {
 		view = network.NewNetworkView()
 		view.SetTransportUsable(network.TransportWSS, false)
@@ -282,7 +427,7 @@ func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork
 	}
 
 	modules := module.Registered()
-	modules[v3relay.HostID] = simRelayHost{view: view, conn: conn, follows: follows, queue: queue}.HyfaeModule()
+	modules[v3relay.HostID] = simRelayHost{view: view, conn: conn, follows: follows, queue: queue, store: store}.HyfaeModule()
 
 	// On the relay fabric the sim's pump must rebuild its subscriptions
 	// when self's follow set changes, so the persona needs the follow
@@ -297,6 +442,8 @@ func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork
 	// wire_coordination.go SetCoordRecorder wiring. The recorder is built below,
 	// ahead of engine.New, so the module's boot editions count too.
 	var rendezvousMod *rendezvous.Rendezvous
+	var noticeforwardMod *noticeforward.Module
+	var noticeTrustMod *noticetrust.NoticeTrust
 	var netState *network.NetState
 	if stack != nil {
 		followMod = &follow.Follow{}
@@ -313,6 +460,29 @@ func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork
 		rInfo := modules["rendezvous"]
 		rInfo.New = func() module.Module { return rendezvousMod }
 		modules["rendezvous"] = rInfo
+
+		// Post-notice forwarding (ticket 05): the same pre-made-instance
+		// pattern, so the catchup wiring below can point the Subscriber's
+		// want-observation seam at the module (which delegates to whatever
+		// forwarder its Provision built). The module's own Provision
+		// resolves the queue and follow graph from the sim relayhost, so
+		// the persona's forwarder claims what this persona actually
+		// follows and subscribes — no extra wiring beyond the seams.
+		noticeforwardMod = &noticeforward.Module{}
+		if stack != nil {
+			stack.noticeforward = noticeforwardMod
+		}
+		nfInfo := modules["noticeforward"]
+		nfInfo.New = func() module.Module { return noticeforwardMod }
+		modules["noticeforward"] = nfInfo
+
+		// Ticket 12: the noticetrust module rides the same pre-made
+		// pattern — the catchup wiring below points its delivery recorder
+		// (the claimant ordering's In-counter) at this persona's view.
+		noticeTrustMod = &noticetrust.NoticeTrust{}
+		ntInfo := modules["noticetrust"]
+		ntInfo.New = func() module.Module { return noticeTrustMod }
+		modules["noticetrust"] = ntInfo
 
 		// The coordination recorder must exist BEFORE engine.New: the
 		// rendezvous boot legs publish inside module start, so a
@@ -447,9 +617,42 @@ func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork
 				return stack.failover.StableAutomatic()
 			})
 		}
-		ingest, pumpStop := startSimPump(eng, stack, followMod, relayMod, retentionMod, id.Signer.Pubkey())
+		// The covered-set gate's qualifying claimants, read fresh at every
+		// pump stand (post-notice forwarding): the notice REQ leg's
+		// Authors list. The forwarder's claims-changed hook replans the
+		// pump, so the leg tracks the live claim set.
+		noticeClaimants := func() []string {
+			seen := make(map[string]struct{})
+			var out []string
+			for _, claimants := range view.NoticeClaimants(time.Now()) {
+				for _, pk := range claimants {
+					if _, dup := seen[pk]; !dup {
+						seen[pk] = struct{}{}
+						out = append(out, pk)
+					}
+				}
+			}
+			return out
+		}
+		// Ticket 12's serve-read gate: the persona's own pump stands the
+		// volunteered firehose leg only while the noticeforward module's
+		// forwarder exists, and only onto relays the persona's own NIP-65
+		// inbox list names. The planner resolves InboxRelays(self); this
+		// closure is the emptiness gate that keeps the leg from standing
+		// onto the day-zero fallback.
+		serveRead := func() []string {
+			if noticeforwardMod.Forwarder() == nil {
+				return nil
+			}
+			ids := make([]string, 0, 4)
+			for _, r := range view.InboxRelays(id.Signer.Pubkey()) {
+				ids = append(ids, r.ID)
+			}
+			return ids
+		}
+		ingest, pumpStop := startSimPump(eng, stack, store, followMod, relayMod, retentionMod, id.Signer.Pubkey(), noticeClaimants, serveRead, cfg.AggressiveRecycle)
 		if !cfg.NoBackfill {
-			catchup, err = standSimCatchup(ingest, stack, store, id.Signer.Pubkey(), id.Signer, cfg, netState)
+			catchup, err = standSimCatchup(ingest, stack, store, id.Signer.Pubkey(), id.Signer, cfg, netState, noticeforwardMod, noticeTrustMod)
 			if err != nil {
 				unhookOwnRelayList()
 				pumpStop()
@@ -458,6 +661,56 @@ func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork
 				store.Close()
 				return nil, err
 			}
+			// The negotiation loop's change hooks (post-notice forwarding
+			// ticket 05), the FFI root's listener shape: a subscription
+			// change publishes or retracts its want immediately, and a
+			// follow or content-interest change re-reads the forwarder's
+			// claimable set. No claims-changed → replan hook: the sim
+			// pump's legs are kinds the module's filters already ride and
+			// the filters re-evaluate per delivered event, so routing is
+			// live without a rebuild.
+			catchupRef := catchup.backfill
+			retentionMod.OnSubscriptionsChanged(func() { catchupRef.RefreshSubscriptionWants() })
+			noticeforwardMod.RefreshClaims()
+			followMod.OnFollowsChanged(func() { noticeforwardMod.RefreshClaims() })
+			retentionMod.OnInterestsChanged(func() { noticeforwardMod.RefreshClaims() })
+			// The claims-changed → replan hook, the FFI root's own wiring
+			// (startBackfill's SetOnClaimsChanged(replanNetPump)): a claim
+			// published or retracted changes the covered set the control
+			// plan reads, and the trim direction needs the explicit
+			// replan — OnConverged fires on growth only.
+			if fwd := noticeforwardMod.Forwarder(); fwd != nil {
+				fwd.SetOnClaimsChanged(func() {
+					if stack.replanPump != nil {
+						stack.replanPump()
+					}
+				})
+			}
+			// The ack arrival's replan hook: an inbound subscription ack
+			// can close the covered set, and the notice REQ leg's Authors
+			// read the covered set only at a pump stand — without this
+			// the leg stays skipped until some unrelated replan fires
+			// (the static-overlay study's delivery shortfall).
+			view.SetOnNoticeAcksChanged(func() {
+				if stack.replanPump != nil {
+					stack.replanPump()
+				}
+			})
+			// The coordination subscription's re-plan hook (post-notice
+			// forwarding): the REQ's plan reads the node's NIP-65 inbox
+			// list, and that list grows after boot (a forwarder's served
+			// hubs are relay-added mid-session). Without a re-stand the
+			// leg keeps its boot-time endpoints and wants landing on the
+			// newly-added hubs never reach the forwarder. The relay
+			// module's pins-changed signal is the same one the
+			// rendezvous's relay-list publish rides.
+			catchupSub := catchup.sub
+			unhookCoordReplan := relayMod.OnPinsChanged(func() {
+				if catchupSub != nil {
+					catchupSub.ReplanCoordination()
+				}
+			})
+			_ = unhookCoordReplan
 		}
 		if catchup != nil {
 			// The catchup adopts the pre-engine state, so the exported

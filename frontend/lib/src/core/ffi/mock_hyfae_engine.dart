@@ -9,18 +9,37 @@ class MockHyfaeEngine implements HyfaeEngine {
     Map<String, Map<String, Object?>>? failures,
     void Function(EngineRequest request)? onSend,
     List<String> activeInterests = const <String>[],
-  })  : _responses = responses ?? const {},
-        _failures = failures ?? const {},
-        _onSend = onSend,
-        _activeInterests = List<String>.of(activeInterests);
+    List<Map<String, Object?>> noticeSubscriptions =
+        const <Map<String, Object?>>[],
+  }) : _responses = responses ?? const {},
+       _failures = failures ?? const {},
+       _onSend = onSend,
+       _activeInterests = List<String>.of(activeInterests),
+       _noticeSubscriptions = List<Map<String, Object?>>.of(
+         noticeSubscriptions,
+       );
 
   final Map<String, Map<String, Object?>> _responses;
   final List<String> _activeInterests;
 
+  /// Notice-subscription rows (notification-forwarding ticket 03), each
+  /// `{kind, value, notifyOnly}` — the same shape `subscription.list`
+  /// answers with. The mock upholds the backend's semantics for the
+  /// subscription ops (subject vocabulary mapped onto notice-scope kinds,
+  /// leading `#` stripped from tag values, upsert on set, row removed on
+  /// remove) so provider and widget tests exercise the real contract
+  /// instead of a canned payload that cannot change.
+  final List<Map<String, Object?>> _noticeSubscriptions;
+
   /// Persisted only by this fake backend instance. Reusing the instance across
   /// provider containers models an application restart without making
   /// SharedPreferences a second subscription store.
-  List<String> get activeInterests => List<String>.unmodifiable(_activeInterests);
+  List<String> get activeInterests =>
+      List<String>.unmodifiable(_activeInterests);
+
+  /// Current notice-subscription rows, the backend's list read mirrored.
+  List<Map<String, Object?>> get noticeSubscriptions =>
+      List<Map<String, Object?>>.unmodifiable(_noticeSubscriptions);
 
   /// Requests to fail: keyed `'module.operation'`, the value is the
   /// error event's payload. Without this the mock could only ever
@@ -39,6 +58,22 @@ class MockHyfaeEngine implements HyfaeEngine {
   /// if the FFI callback had delivered it — the test-side stand-in for
   /// the push path built in ticket 32.
   void emit(EngineEvent event) => _controller.add(event);
+
+  /// The backend's `subscriptionSubjects` vocabulary (retention.go),
+  /// mirrored so the mock's rows carry the same notice-scope kinds the
+  /// real list read returns.
+  static String? _noticeKindForSubject(String subject) {
+    switch (subject) {
+      case 'person':
+        return 'person-notice';
+      case 'tag':
+        return 'exact-tag-notice';
+      case 'thread':
+        return 'thread';
+      default:
+        return null;
+    }
+  }
 
   @override
   Future<void> initialize() async {
@@ -78,8 +113,11 @@ class MockHyfaeEngine implements HyfaeEngine {
     if (key == 'retention.interest.set') {
       _activeInterests
         ..clear()
-        ..addAll(List<Object?>.from(request.payload['tags'] as List<Object?>? ?? const <Object?>[])
-            .map((Object? tag) => tag.toString()));
+        ..addAll(
+          List<Object?>.from(
+            request.payload['tags'] as List<Object?>? ?? const <Object?>[],
+          ).map((Object? tag) => tag.toString()),
+        );
       response ??= <String, Object?>{
         'tags': activeInterests,
         'planId': 'mock-retention-plan',
@@ -87,16 +125,67 @@ class MockHyfaeEngine implements HyfaeEngine {
     } else if (key == 'retention.interest.get') {
       response ??= <String, Object?>{
         'rows': _activeInterests
-            .map((String tag) => <String, Object?>{
-                  'scope': 'exact-tag:$tag',
-                  'kind': 'exact-tag',
-                  'value': tag,
-                  'subscribed': true,
-                  'updatedAt': 1,
-                  'lastActivity': 1,
-                })
+            .map(
+              (String tag) => <String, Object?>{
+                'scope': 'exact-tag:$tag',
+                'kind': 'exact-tag',
+                'value': tag,
+                'subscribed': true,
+                'updatedAt': 1,
+                'lastActivity': 1,
+              },
+            )
             .toList(growable: false),
         'sources': 'mock backend active-interest registry',
+      };
+    } else if (key == 'retention.subscription.set') {
+      final String? kind = _noticeKindForSubject(
+        request.payload['subject']?.toString() ?? '',
+      );
+      String value = request.payload['value']?.toString() ?? '';
+      if (kind != null) {
+        value = value.trim();
+        if (kind == 'exact-tag-notice') {
+          value = value.trim().replaceFirst(RegExp('^#'), '').trim();
+        }
+      }
+      if (kind != null && value.isNotEmpty) {
+        _noticeSubscriptions.removeWhere(
+          (Map<String, Object?> row) =>
+              row['kind'] == kind && row['value'] == value,
+        );
+        _noticeSubscriptions.add(<String, Object?>{
+          'kind': kind,
+          'value': value,
+          'notifyOnly': request.payload['notifyOnly'] == true,
+        });
+      }
+      response ??= <String, Object?>{
+        'scope': kind == null || value.isEmpty ? '' : '$kind:$value',
+        'kind': kind ?? '',
+        'notifyOnly': request.payload['notifyOnly'] == true,
+      };
+    } else if (key == 'retention.subscription.remove') {
+      final String? kind = _noticeKindForSubject(
+        request.payload['subject']?.toString() ?? '',
+      );
+      String value = request.payload['value']?.toString() ?? '';
+      if (kind != null) {
+        value = value.trim();
+        if (kind == 'exact-tag-notice') {
+          value = value.trim().replaceFirst(RegExp('^#'), '').trim();
+        }
+      }
+      _noticeSubscriptions.removeWhere(
+        (Map<String, Object?> row) =>
+            row['kind'] == kind && row['value'] == value,
+      );
+      response ??= <String, Object?>{
+        'scope': kind == null || value.isEmpty ? '' : '$kind:$value',
+      };
+    } else if (key == 'retention.subscription.list') {
+      response ??= <String, Object?>{
+        'rows': List<Object?>.of(_noticeSubscriptions),
       };
     }
 

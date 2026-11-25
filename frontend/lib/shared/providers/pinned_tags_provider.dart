@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../engine/engine_helper.dart';
 import '../engine_provider.dart';
+import 'notice_subscriptions_provider.dart';
 
 /// Backend-owned exact-tag active interests, used for both feed tabs and
 /// retention prioritization. SharedPreferences is consulted only once to
@@ -82,12 +83,32 @@ class PinnedTagsController extends Notifier<List<String>> {
     state = next;
     try {
       await _writeBackend(next);
-      return true;
     } on Exception catch (e) {
       state = previous;
       debugPrint('active-interest pin failed: $e');
       return false;
     }
+    // The subscribe action's third effect (the sweep's settled grilling
+    // Q2): the relay-fetch plan. Subscribing creates it fetch-everything —
+    // the plan a tag subscription has always implied — while an existing
+    // plan, a notify-only one in particular, is preserved rather than
+    // reset by the re-subscribe. A plan op that fails rolls the whole
+    // subscribe back: an inventory row whose plan the backend never took
+    // would be the UI promising coverage it has not asked for.
+    final bool planned = await ref
+        .read(noticeSubscriptionsProvider.notifier)
+        .ensureTagPlan(tag, notifyOnly: false);
+    if (!planned) {
+      _revision += 1;
+      state = previous;
+      try {
+        await _writeBackend(previous);
+      } on Exception catch (e) {
+        debugPrint('active-interest pin rollback failed: $e');
+      }
+      return false;
+    }
+    return true;
   }
 
   Future<bool> unpinTag(String tag) async {
@@ -100,11 +121,28 @@ class PinnedTagsController extends Notifier<List<String>> {
     state = next;
     try {
       await _writeBackend(next);
-      return true;
     } on Exception catch (e) {
       state = previous;
       debugPrint('active-interest unpin failed: $e');
       return false;
     }
+    // Unsubscribing releases the relay-fetch plan with the inventory and
+    // Home effects — the want projection's retraction rides the same
+    // change. A failed release rolls the unsubscribe back so the three
+    // effects never half-disappear.
+    final bool released = await ref
+        .read(noticeSubscriptionsProvider.notifier)
+        .remove(subject: noticeSubjectTag, value: tag);
+    if (!released) {
+      _revision += 1;
+      state = previous;
+      try {
+        await _writeBackend(previous);
+      } on Exception catch (e) {
+        debugPrint('active-interest unpin rollback failed: $e');
+      }
+      return false;
+    }
+    return true;
   }
 }

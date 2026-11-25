@@ -1,0 +1,90 @@
+{
+  "boot_seconds": 0.528025991,
+  "claimants": 2,
+  "covered_claimants": [
+    "6034638f0f217f8b485068030e83442cc84f9c40b8ebffa2212c050678769253",
+    "d9ba124fe5efa48d710cfa441b4dd1f4eb71b73fff339ce6ab4da0499b6a274a"
+  ],
+  "delivery_observed": {
+    "s0": {
+      "base": 6,
+      "emitted": 2,
+      "got": 6,
+      "homeHub": 1
+    },
+    "s1": {
+      "base": 6,
+      "emitted": 2,
+      "got": 6,
+      "homeHub": 1
+    }
+  },
+  "delivery_seconds": 96.185151462,
+  "mem_alloc_mb": 1.6051483154296875,
+  "name": "small",
+  "notice_latency_seconds": {
+    "s0": -1,
+    "s1": -1
+  },
+  "personas": 7,
+  "plans": [
+    {
+      "name": "author",
+      "role": "author",
+      "controlBefore": 1,
+      "posts": 1,
+      "controlAfter": 1,
+      "noticeRows": 0
+    },
+    {
+      "name": "c0",
+      "role": "claimant",
+      "controlBefore": 3,
+      "posts": 3,
+      "controlAfter": 3,
+      "noticeRows": 0
+    },
+    {
+      "name": "c1",
+      "role": "claimant",
+      "controlBefore": 3,
+      "posts": 3,
+      "controlAfter": 3,
+      "noticeRows": 0
+    },
+    {
+      "name": "s0",
+      "role": "subscriber",
+      "controlBefore": 3,
+      "posts": 3,
+      "controlAfter": 2,
+      "noticeRows": 6
+    },
+    {
+      "name": "s1",
+      "role": "subscriber",
+      "controlBefore": 3,
+      "posts": 3,
+      "controlAfter": 2,
+      "noticeRows": 6
+    },
+    {
+      "name": "f0",
+      "role": "follower",
+      "controlBefore": 4,
+      "posts": 4,
+      "controlAfter": 3,
+      "noticeRows": 0
+    },
+    {
+      "name": "f1",
+      "role": "follower",
+      "controlBefore": 4,
+      "posts": 4,
+      "controlAfter": 3,
+      "noticeRows": 0
+    }
+  ],
+  "relays": 4,
+  "run_seconds": 2.000411048
+}

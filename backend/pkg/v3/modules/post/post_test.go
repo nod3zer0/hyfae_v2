@@ -943,6 +943,7 @@ type scriptedConn struct {
 }
 
 func (c *scriptedConn) Endpoint() network.Endpoint { return network.Endpoint{} }
+func (c *scriptedConn) Healthy() bool              { return true }
 func (c *scriptedConn) Close() error               { return nil }
 func (c *scriptedConn) Publish(network.Note) error { return nil }
 func (c *scriptedConn) Query(_ network.Filter) ([]network.Note, error) {

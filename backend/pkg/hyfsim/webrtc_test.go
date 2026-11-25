@@ -458,3 +458,163 @@ func TestWebrtcNoResponderFallsThroughToHTTP(t *testing.T) {
 		t.Fatalf("fall-through entry is not classified signaling: %s", logs.String())
 	}
 }
+
+// TestWebrtcSeedPropagation pins the swarm's growth step — the second
+// half of "share what you fetch": a watcher that fetched the blob
+// serves the NEXT watcher. ivo's webrtc fetch lands the blob in his own
+// media store (the same store OpenServe reads), so the moment it lands
+// ivo is as serveable as the original holder; nils's who-has aims at
+// IVO and nobody else, so a webrtc-sourced get can only be second-hand
+// serving. The ledgers close the loop from both ends: ivo records a
+// served session naming nils, and mira's ledger names ivo — the
+// original holder never touched the second watcher.
+func TestWebrtcSeedPropagation(t *testing.T) {
+	cfg := &Config{
+		Net:    "relay",
+		Relays: 3,
+		RelayPins: map[string]int{
+			"mira": 0, // the original holder: seeds via her own HTTP tier
+			"ivo":  1, // the first watcher: fetches from mira, then serves
+			"nils": 2, // the second watcher: may ask IVO only
+		},
+		Personas: []PersonaConfig{
+			{Name: "mira", Card: "webrtc propagation origin"},
+			{Name: "ivo", Card: "webrtc first watcher"},
+			{Name: "nils", Card: "webrtc second watcher"},
+		},
+	}
+	w, err := NewWorld(cfg, t.TempDir())
+	if err != nil {
+		t.Fatalf("NewWorld: %v", err)
+	}
+	defer w.Shutdown()
+
+	mira, ivo, nils := w.Persona("mira"), w.Persona("ivo"), w.Persona("nils")
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	defer cancel()
+
+	data, sum := fabricBlob(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		_, _ = rw.Write(data)
+	}))
+	defer srv.Close()
+
+	// The holder seeds through her own HTTP tier (the shipped produce
+	// path: serving reads the v3 media store, so holding and serving
+	// are the same verified fact).
+	var seeded struct {
+		Source string `json:"source"`
+		SHA256 string `json:"sha256"`
+	}
+	if err := mira.ActJSON(ctx, "media", "get", map[string]any{"sha256": sum, "url": srv.URL}, &seeded); err != nil {
+		t.Fatalf("mira seed fetch: %v", err)
+	}
+	if seeded.Source != "http" {
+		t.Fatalf("seed get came from %q, want http", seeded.Source)
+	}
+
+	waitForPlan := func(p *Persona, want int) []string {
+		t.Helper()
+		deadline := time.Now().Add(15 * time.Second)
+		for {
+			control, _ := p.stack.plan()
+			if len(control) == want || time.Now().After(deadline) {
+				return control
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+	}
+
+	// ivo watches: follows the holder, widens his plan, stands his leg
+	// aimed at mira, and fetches over webrtc.
+	ivo.seedOutbox(mira)
+	if err := ivo.ActJSON(ctx, "follow", "add", map[string]any{"pubkey": mira.Pubkey()}, nil); err != nil {
+		t.Fatalf("ivo follow mira: %v", err)
+	}
+	if plan := waitForPlan(ivo, 2); len(plan) != 2 {
+		t.Fatalf("ivo control plan %v never widened (fabric precondition)", plan)
+	}
+	standLeg(t, mira, func(context.Context, string) []string { return nil })
+	standLeg(t, ivo, func(context.Context, string) []string { return []string{mira.Pubkey()} })
+	time.Sleep(500 * time.Millisecond) // the legs' dial window
+
+	var got struct {
+		Source string `json:"source"`
+		Path   string `json:"path"`
+		SHA256 string `json:"sha256"`
+	}
+	if err := ivo.ActJSON(ctx, "media", "get", map[string]any{"sha256": sum}, &got); err != nil {
+		t.Fatalf("ivo media.get: %v", err)
+	}
+	defer func() {
+		if got.Path != "" {
+			_ = os.Remove(got.Path)
+		}
+	}()
+	if got.Source != "webrtc" {
+		t.Fatalf("ivo fetched from %q, want webrtc — the propagation's first hop never happened", got.Source)
+	}
+
+	// nils watches: follows IVO (not the holder), widens his plan to
+	// ivo's hub, stands his leg aimed at IVO ONLY. Whatever answers his
+	// who-has is the first watcher serving second-hand.
+	nils.seedOutbox(ivo)
+	if err := nils.ActJSON(ctx, "follow", "add", map[string]any{"pubkey": ivo.Pubkey()}, nil); err != nil {
+		t.Fatalf("nils follow ivo: %v", err)
+	}
+	if plan := waitForPlan(nils, 2); len(plan) != 2 {
+		t.Fatalf("nils control plan %v never widened (fabric precondition)", plan)
+	}
+	standLeg(t, nils, func(context.Context, string) []string { return []string{ivo.Pubkey()} })
+	time.Sleep(500 * time.Millisecond)
+
+	var got2 struct {
+		Source string `json:"source"`
+		Path   string `json:"path"`
+		SHA256 string `json:"sha256"`
+	}
+	if err := nils.ActJSON(ctx, "media", "get", map[string]any{"sha256": sum}, &got2); err != nil {
+		t.Fatalf("nils media.get: %v", err)
+	}
+	defer func() {
+		if got2.Path != "" {
+			_ = os.Remove(got2.Path)
+		}
+	}()
+	if got2.Source != "webrtc" {
+		t.Fatalf("nils fetched from %q, want webrtc — the first watcher never became a seeder", got2.Source)
+	}
+	if got2.SHA256 != sum {
+		t.Fatalf("nils get names %s, want %s", got2.SHA256[:12], sum[:12])
+	}
+	if onDisk, err := os.ReadFile(got2.Path); err != nil || !bytes.Equal(onDisk, data) {
+		t.Fatalf("nils's stored bytes differ from served bytes (err %v)", err)
+	}
+
+	// The ledgers close the loop from both ends: ivo's own ledger
+	// records the served session naming nils (the first watcher served
+	// the second), and mira's names ivo — the origin never served the
+	// second watcher directly.
+	for _, tc := range []struct {
+		name      string
+		p         *Persona
+		requester string
+	}{
+		{"ivo served nils", ivo, nils.Pubkey()},
+		{"mira served ivo", mira, ivo.Pubkey()},
+	} {
+		rows, err := tc.p.Store().Contributions().ListContributions(ctx)
+		if err != nil {
+			t.Fatalf("%s contribution ledger: %v", tc.name, err)
+		}
+		found := false
+		for _, row := range rows {
+			if row.Kind == repository.ContributionKindBlob && row.Requester == tc.requester && strings.Contains(row.NoteIDs, sum) {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("%s: no blob contribution row naming %s with the served sha — the serve recorder never fired", tc.name, tc.requester[:8])
+		}
+	}
+}

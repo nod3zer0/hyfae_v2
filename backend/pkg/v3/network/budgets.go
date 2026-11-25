@@ -148,6 +148,94 @@ const (
 	// further one is the same bytes bought at another peer's expense.
 	BudgetDirectDeliveriesPerFetch = 2
 
+	// Forwarding-family caps and cadences (post-notice forwarding ticket).
+	//
+	// BudgetPresenceRelays bounds what one presence event may claim about
+	// the sender's live connections, so a hostile presence cannot spend
+	// our memory on a relay list the protocol never meant to carry.
+	// Sixteen is the want-author scale, generous against honest NIP-65
+	// sized lists (a handful of relays).
+	//
+	// PresenceRepublishCadence is how often a node re-issues its presence
+	// edition, and PresenceFreshnessWindow is how long an edition stays
+	// credible after its timestamp. The pair encodes the family's
+	// freshness discipline: claims and acks are static while the
+	// relationship is unchanged and borrow their freshness from the
+	// claimant's presence, so the only periodic emission in the family is
+	// one presence per node — twelve per hour at the five-minute cadence.
+	//
+	// BudgetNoticeTags bounds the tag hints one post notice may carry, so
+	// a notice cannot smuggle an unbounded tag list past the
+	// tag-subscription matcher. Eight covers an honestly-tagged post.
+	BudgetPresenceRelays     = 16
+	BudgetNoticeTags         = 8
+	PresenceRepublishCadence = 5 * time.Minute
+
+	// AckFreshnessWindow is how long a subscriber keeps treating that
+	// ack as evidence the forwarder relationship holds. The pair gives
+	// the ack its own freshness clock: the subscriber's receipt of the
+	// ack is the direct evidence (it arrived through the p-tag route,
+	// independent of the subscriber's control-plan coverage), and the
+	// renegotiation's periodic re-ack keeps it alive without borrowing
+	// from the claimant's presence — the presence arrives through the
+	// control plane, whose coverage-planned legs lose the claimant hubs
+	// at scale, and a subscriber-side gate keyed on the subscriber's
+	// view of the claimant's presence breaks exactly when that plan
+	// trims. The window is twice the cadence so one missed re-ack (a
+	// slow relay retry, a replan gap) never locks a serving claimant out.
+	// EmissionBudgetPresence caps presence editions per UNKNOWN-trust
+	// sender per EmissionWindow. Honest traffic sits at twelve per hour
+	// (the republish cadence above), so twenty-four is one full window of
+	// headroom — enough that a slow relay retry never locks a node out of
+	// its own liveness, while a presence flood from an unknown sender
+	// still hits a real ceiling. Trusted senders are never capped
+	// (EmissionLimiter.Allow); distrusted senders never allowed.
+	//
+	// BudgetNoticeLegRelays caps how many claimant outbox relays the
+	// notice REQ leg may add to one plan (post-notice forwarding ticket
+	// 06). The leg is the subscriber-side reception point for
+	// replaceable-latest post notices: forwarders publish notices to
+	// their own outboxes, so the leg dials those. Capped at the coverage
+	// budget's scale — the leg substitutes for the coverage slots the
+	// covered authors vacated, and an uncapped union over many covered
+	// subjects would defeat the connection savings it exists to buy.
+	// Claimants' relays overlap heavily in practice (co-followers
+	// converge on the same relays), so the cap binds only on genuinely
+	// scattered coverage, where the honest answer is to keep the closest
+	// hub rather than chase every claimant.
+	BudgetNoticeLegRelays = BudgetCoverageRelays
+
+	// NoticeDesignatedForwarders is K, the redundancy the whole family
+	// is built around (post-notice forwarding ticket 05): a subscriber
+	// treats a subject as covered once up to this many distinct
+	// claimants hold fresh acks for it — one deliverer, one redundancy,
+	// exactly the shape BudgetDirectDeliveriesPerFetch pins for content.
+	// Further acks change nothing: a fourth forwarder is the same bytes
+	// bought at another peer's expense, so the designated set is a cap,
+	// not a quorum to grow into.
+	NoticeDesignatedForwarders = 2
+
+	// NoticeAuditSamplingRate is the fraction
+	// subscriber re-audits per audit sweep (post-notice forwarding ticket 02):
+	// the low-rate random re-check half of the hash-existence audit, for
+	// notices the subscriber never acts on. ~5% per the spec's open defaults —
+	// each sweep samples a held notice with this probability, so a held notice
+	// is re-checked on average once per 1/rate sweeps. The rate prices only
+	// the subscriber's own resolve of the sampled post: minority sampling
+	// keeps the honest cost negligible, while independent draws keep a planted
+	// fake from predicting or outpacing the schedule into safety.
+	//
+	// NoticeAuditTTL is how long after a notice made its claim its referenced
+	// post must resolve before unresolvable counts as fake. A day: long
+	// enough that an honest post has crossed every freshness cycle the
+	// forwarding family runs (the presence freshness window above and the
+	// ≤24h watermark healing), short enough that a planted fake's penalty
+	// lands while the notice still matters. Before the TTL an unresolvable
+	// post is inconclusive — in flight is not a lie — and a found post is
+	// never aged into a penalty at all: stale-but-real is not lying.
+	NoticeAuditSamplingRate = 0.05
+	NoticeAuditTTL          = 24 * time.Hour
+
 	// BudgetHaveAnswersPerWantPerRelay caps the Haves one want may draw from
 	// this node on one relay inside one AnswerTTL window, counted by the
 	// want's content identity (requester plus the filter fields), never its
@@ -237,14 +325,6 @@ const (
 	// those as "no evidence" rather than as a bad report.
 	ServingDistrustLine = 0.5
 
-	// EmissionWindow is the sliding window every EmissionBudget* below is
-	// measured over (flood-control ticket 01). One hour: long enough that a
-	// legitimate burst (a user catching up on several ratings/endorsements
-	// in one sitting) clears it easily, short enough that a flood costs its
-	// sender real, repeated waiting rather than a one-time cap it shrugs off
-	// and then floods again a minute later.
-	EmissionWindow = time.Hour
-
 	// EmissionBudgetSocialSignal caps how many single-fact social-signal
 	// events (one rating, one dispute, one moderation label, one moderation
 	// vote, one wiki endorsement or resolution) an UNKNOWN-trust sender may
@@ -328,6 +408,94 @@ const (
 	// KindWantList budget as well, so this tighter counter is additive rather
 	// than a way to buy extra want-lists by changing the query shape.
 	emissionKeyContentSearch = -KindWantList
+)
+
+// The forwarding family's three clocks are vars, not consts, solely so
+// tests can shrink them before the engines are constructed (the
+// WatermarkCadence rule) — post-notice forwarding ticket 08's seam.
+//
+// PresenceFreshnessWindow is how long a presence edition stays credible
+// after its timestamp. The freshness discipline: claims and acks are
+// static while the relationship is unchanged and borrow their freshness
+// from the claimant's presence, so the only periodic emission in the
+// family is one presence per node — twelve per hour at the five-minute
+// cadence. The covered-set gate's staleness half and the ack freshness
+// check both read it, and a scenario that kills a claimant must be able
+// to wait out the grace in seconds rather than the production half hour.
+//
+// RenegotiationWindow is how long a published subscription want must age
+// before a subscriber holding fewer than NoticeDesignatedForwarders fresh
+// acks for its subject may republish it at a fresh handle (the
+// renegotiation half of ticket 05). Pinned to the presence freshness
+// window — the family's one freshness clock — so an uncovered subject
+// re-advertises at most twice per hour, and a republication is never
+// tighter than the window a forwarder's presence needs to prove the
+// claimant alive. Each republication burns EmissionBudgetDiscovery at
+// every responder, which is exactly why the window floor and the
+// per-subject bookkeeping (the ledger's updated_at) never lets a sweep
+// tick tighten it. It rides the freshness window's value, so the two must
+// move together.
+//
+// EmissionWindow is the sliding window every EmissionBudget* below is
+// measured over (flood-control ticket 01). One hour: long enough that a
+// legitimate burst (a user catching up on several ratings/endorsements in
+// one sitting) clears it easily, short enough that a flood costs its
+// sender real, repeated waiting rather than a one-time cap it shrugs off
+// and then floods again a minute later. A sim that shrinks
+// PresencePublishCadence below the honest twelve-per-hour would otherwise
+// exhaust EmissionBudgetPresence against a wall-clock hour inside the
+// first minute and read as a coverage collapse that is really a budget
+// lockout. Production keeps every value below.
+var (
+	// EmissionBudgetPresence caps presence editions per UNKNOWN-trust
+	// sender per EmissionWindow. Honest traffic sits at twelve per hour
+	// (the republish cadence above), so twenty-four is one full window of
+	// headroom. Trusted senders are never capped (EmissionLimiter.Allow);
+	// distrusted senders never allowed. The family's other members
+	// deliberately reuse existing tiers at their ingest seams: forwarder
+	// claims and post notices ride EmissionBudgetSocialSignal, and
+	// subscription acks ride EmissionBudgetCoordinationSignal.
+	//
+	// A var, not a const, solely so tests can raise it (the WatermarkCadence
+	// rule's budget twin): a sim at a shrunk presence cadence plus the
+	// backfill's re-delivered editions can exhaust the honest-cadence
+	// headroom against a wall-clock window, and one lockout is not
+	// cosmetic — the covered-set prune deletes a claim whose claimant's
+	// presence blipped, and a static claim is never republished on its
+	// own. Production keeps the value below.
+	EmissionBudgetPresence = 24
+
+	PresenceFreshnessWindow = 30 * time.Minute
+	RenegotiationWindow     = PresenceFreshnessWindow
+	EmissionWindow          = time.Hour
+
+	// AckFreshnessWindow is how long a subscriber keeps treating a
+	// SubscriptionAck as evidence the forwarder relationship holds.
+	// Freshness is the ack's OWN receipt time — the subscriber's direct
+	// evidence, refreshed by the claimant's AckRepublishCadence
+	// re-acks — not the claimant's presence: the presence arrives
+	// through the control plane, whose coverage-planned legs lose the
+	// claimant hubs at scale, and a subscriber-side gate keyed on the
+	// subscriber's view of the claimant's presence breaks exactly when
+	// that plan trims (the static-overlay study's bootstrap gap). Twice
+	// the freshness window so one missed re-ack never locks a serving
+	// claimant out. A var (test-shrinkable), like PresenceFreshnessWindow.
+	AckFreshnessWindow  = 2 * PresenceFreshnessWindow
+	AckRepublishCadence = PresenceRepublishCadence
+
+	// CoordinationReplanCadence is how often the Subscriber re-stands its
+	// coordination-only REQs. The coordination REQ stands once and the
+	// hub answers by replaying its whole archive; whatever the leg's
+	// bounded buffer evicted under that burst is gone until something
+	// asks again — and unlike a content leg there is no watermark resume
+	// (the filter carries no Since), so nothing re-requests the dropped
+	// band. A periodic re-stand replays the archive from zero; the
+	// Subscriber's own funnel dedup suppresses what was already
+	// delivered and lets through exactly the dropped band. Recovery, not
+	// resilience: the cadence bounds how long a coordination fact
+	// (want, claim, ack) stays missing after a replay-burst drop.
+	// A var (test-shrinkable), like the freshness windows.
+	CoordinationReplanCadence = 2 * time.Minute
 )
 
 // PeopleActivityHalfLife is the recency decay applied to a peer's

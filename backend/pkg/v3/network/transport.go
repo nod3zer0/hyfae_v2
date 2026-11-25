@@ -64,6 +64,13 @@ type Endpoint struct {
 type Conn interface {
 	// Endpoint reports which relay/transport this connection reaches.
 	Endpoint() Endpoint
+	// Healthy reports whether the underlying connection is still live —
+	// the pool's reuse check. A pooled conn that lost its socket must be
+	// redialed, not handed to another Subscribe: a REQ sent on a dead
+	// socket is silently lost, and the subscription standing on it waits
+	// forever for events nothing will ever send (the rotating static-feed
+	// shortfall the static-overlay study kept hitting).
+	Healthy() bool
 	// Publish sends a note to the relay. The adapter handles protocol
 	// serialisation (e.g. Nostr ["EVENT", {...}] over WebSocket).
 	Publish(note Note) error

@@ -1,7 +1,10 @@
 package network
 
 import (
+	"log"
+	"os"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -24,6 +27,14 @@ import (
 // pin/follow/convergence triggers for exactly that, and a Subscriber caller has
 // whatever trigger it uses to change its tags.
 //
+// subscriberIncomingBuffer bounds the Subscriber's incoming channel — the
+// funnel between every active subscription's delivery goroutine and the
+// single ingest Loop. Sized to absorb a REQ replay burst (the leg's own
+// drop-oldest buffer is the same size) so replayed coordination events —
+// subscription acks among them — survive the handoff instead of being
+// dropped by the leg's overflow while the ingest loop drains.
+const subscriberIncomingBuffer = 256
+
 // Every note it observes is folded back into NetworkView: its tags are recorded
 // against the relay it arrived on (building the tag-activity map that drives
 // topical relay selection), and relay-coordination events (congestion /
@@ -46,16 +57,60 @@ type Subscriber struct {
 	// observes, so it can answer peers' historical content requests. Optional.
 	fulfiller *Fulfiller
 
-	// requester, when set, is handed the discovery/negotiation responses to our own
+	// requester, when set, is handed discovery/negotiation responses to our own
 	// requests (Have, FetchReject), so the two-phase requester can advance. Optional.
 	requester Requester
+	// ackHandler, when set, is handed forwarders' subscription acks
+	// (post-notice forwarding family): the evidence a forwarder picked up
+	// one of our subscription wants, feeding the subscriber-local replan.
+	// Optional — a node that never subscribes through notices never sets
+	// it. Addressing (only the subscriber the ack names) and emission
+	// gating are the handler's business.
+	ackHandler SubscriptionAckHandler
+
+	// wantObserver, when set, is offered every observed peer want
+	// alongside the fulfiller (post-notice forwarding family): the
+	// forwarder matcher discovers wants on this same path instead of a
+	// REQ of its own. Optional; nil observes nothing.
+	wantObserver NoticeWantObserver
 
 	// incoming funnels notes from every active subscription's goroutine into the
 	// single Loop, so ingest is serialised without locking the whole view.
+	// Bounded (the send blocks when full): an unbuffered channel made every
+	// subscription's delivery goroutine wait on the ingest loop's next round
+	// trip, and under a replay burst that backpressure propagated to the
+	// leg's bounded drop-oldest buffer — replayed coordination events (acks
+	// among them) were dropped before the ingest ever saw them,
+	// nondeterministically. 256 slots absorb a REQ replay burst while the
+	// loop drains at its own pace.
 	incoming chan Note
+	// replaySeenMux guards replaySeen, the funnel-level replay dedup:
+	// coordination REQ re-stands replay the same stored editions over and
+	// over, and a per-subscription map resets on every re-stand — the
+	// flood returned with each replan. Persistent across re-stands, so
+	// one re-stand's replay of an edition already delivered suppresses
+	// every later replay of it too. Separate from the ingest-side seen
+	// map (the content queue's multi-relay dedup): the funnel and the
+	// ingest run on different goroutines and different concerns.
+	replaySeenMux sync.Mutex
+	replaySeen    map[string]struct{}
 
-	mu   sync.Mutex
-	subs []*Subscription
+	// funnelCounters diagnose the pump chain stage by stage: wsIn is the
+	// count of notes the forward goroutine pulled off a subscription
+	// (before dedup), deduped counts what survived replaySeen, enqueued
+	// counts what made it into the incoming channel. The WS counters
+	// (WSReadStats) sit one stage earlier; the ingest trace sits one
+	// stage later. The stage whose count collapses is the loss point.
+	funnelWSIn     atomic.Int64
+	funnelDeduped  atomic.Int64
+	funnelEnqueued atomic.Int64
+	mu             sync.Mutex
+	subs           []*Subscription
+	// subFilters remembers the filter each live subscription stood with, so
+	// ReplanCoordination can recognise its own legs and re-stand them
+	// without the composition root having to keep a handle. Entries are
+	// removed when the subscription is cancelled.
+	subFilters map[*Subscription]Filter
 	// watermarks is the latest event timestamp observed on each live
 	// subscription — this package's only per-subscription equivalent of
 	// streamFromRelay's per-leg watermark (which is a goroutine-local
@@ -78,8 +133,9 @@ func NewSubscriber(conn *ConnectionManager) *Subscriber {
 	return &Subscriber{
 		conn:       conn,
 		view:       conn.view,
-		incoming:   make(chan Note),
+		incoming:   make(chan Note, subscriberIncomingBuffer),
 		watermarks: make(map[*Subscription]time.Time),
+		subFilters: make(map[*Subscription]Filter),
 		seen:       make(map[string]struct{}),
 		done:       make(chan struct{}),
 	}
@@ -136,6 +192,40 @@ func (s *Subscriber) SetRequester(r Requester) {
 	s.requester = r
 }
 
+// SubscriptionAckHandler receives forwarders' subscription acks (post-notice
+// forwarding family). Split as an interface so the negotiation state that
+// consumes them (Backfill-side ledger) can evolve without the Subscriber
+// depending on it concretely, the same split Requester uses.
+type SubscriptionAckHandler interface {
+	RecordSubscriptionAck(note Note, ack SubscriptionAck)
+}
+
+// SetSubscriptionAckHandler registers the handler forwarders' subscription
+// acks are routed to. Pass nil to stop tracking acks.
+func (s *Subscriber) SetSubscriptionAckHandler(h SubscriptionAckHandler) {
+	s.ackHandler = h
+}
+
+// NoticeWantObserver observes peers' subscription wants on the same path
+// that already feeds the Fulfiller's discovery half (post-notice
+// forwarding ticket 05): the forwarder matcher needs no wire of its own,
+// only a look at what every peer's kind:30008 already says. Split as an
+// interface so the matcher can evolve without the Subscriber depending on
+// it concretely — the same split Fulfiller and Requester use. The want
+// arrives parsed; the observer decides what is notice-shaped about it.
+type NoticeWantObserver interface {
+	ObserveNoticeWant(want WantList)
+}
+
+// SetNoticeWantObserver registers the matcher peers' wants are offered to
+// alongside the Fulfiller. Pass nil to observe nothing. The observer is
+// called on the ingest path — its work must stay cheap (the forwarder's
+// emissions hand off to the delivery queue off-path), the same posture
+// every ingest-time hook here keeps.
+func (s *Subscriber) SetNoticeWantObserver(o NoticeWantObserver) {
+	s.wantObserver = o
+}
+
 // Subscribe registers filter as a standing subscription and returns its live
 // handle. Notes matching it are forwarded into Loop for ingest; the subscription
 // is kept alive until Cancel (or Stop).
@@ -146,17 +236,74 @@ func (s *Subscriber) Subscribe(filter Filter) (*Subscription, error) {
 	}
 	s.mu.Lock()
 	s.subs = append(s.subs, sub)
+	s.subFilters[sub] = filter
 	s.mu.Unlock()
 
 	go s.forward(sub)
 	return sub, nil
 }
 
+// ReplanCoordination tears down and re-stands every coordination-shaped
+// subscription this Subscriber holds — the post-notice forwarding
+// reception leg's own convergence hook. The coordination REQ's plan reads
+// the node's NIP-65 inbox list, and that list GROWS after boot (a
+// forwarder's served hubs are relay-added mid-session); without a
+// re-stand the leg keeps its boot-time endpoints and a want published
+// onto a hub the inbox gained since never reaches the forwarder that
+// could serve it. The composition root wires this to the relay module's
+// pins-changed signal.
+//
+// The re-stand is an INCREMENTAL catch-up, not an archive replay: each
+// re-stand carries Since = the leg's watermark (the last event actually
+// handed to this Subscriber), so the hub replays only what came after
+// it. A full-archive replay re-floods the leg's bounded buffer every
+// cycle — at boot the coordination archive outgrew the buffer, and each
+// replay's burst evicted the previous cycle's undelivered band before
+// the pump could drain it, so the newest coordination facts (the acks
+// planted latest) stayed perpetually undelivered. The dropped band sits
+// AFTER the watermark by construction (drop-oldest evicts the oldest
+// unread, which are newer than the last read), so the watermark-resumed
+// replay recovers exactly what was lost and nothing else. A sub with no
+// watermark yet (the boot stand) replays the full archive once, which
+// is the bootstrap.
+func (s *Subscriber) ReplanCoordination() {
+	s.mu.Lock()
+	var replan []*Subscription
+	var since time.Time
+	for _, sub := range s.subs {
+		if f, ok := s.subFilters[sub]; ok && coordinationOnlyKinds(f.Kinds) {
+			replan = append(replan, sub)
+			if wm := s.watermarks[sub]; wm.After(since) {
+				since = wm
+			}
+		}
+	}
+	s.mu.Unlock()
+	for _, sub := range replan {
+		s.Cancel(sub)
+		f := CoordinationFilter()
+		if !since.IsZero() {
+			f.Since = since
+		}
+		if _, err := s.Subscribe(f); err != nil {
+			log.Printf("network: subscriber: coordination replan: %v", err)
+		}
+	}
+}
+
 // forward pumps a subscription's notes into the shared incoming channel until the
 // subscription closes or the Subscriber stops. It also advances sub's watermark
 // (RebalanceReads' Since source on redirect) as notes arrive — the one place
 // every note on this subscription is guaranteed to pass through with sub still
-// known.
+//
+// The dedup map guards the funnel: a coordination REQ's re-stands replay
+// the same stored editions over and over (every replan re-queries the
+// archive), and an unbounded replays stream floods the incoming channel
+// — at the shrunk cadences one sender's ack family alone replayed 3137
+// times in one run, evicting other senders' acks from the leg's bounded
+// drop-oldest buffer upstream. Ingest is idempotent per handler, but the
+// WIRE cost of the flood is not: dedup at the funnel, bounded like the
+// pump's own dedup (a re-seen note after a reset re-delivers harmlessly).
 func (s *Subscriber) forward(sub *Subscription) {
 	for {
 		select {
@@ -165,8 +312,34 @@ func (s *Subscriber) forward(sub *Subscription) {
 				return
 			}
 			s.recordWatermark(sub, n.Timestamp)
+			s.funnelWSIn.Add(1)
+			if n.ID != "" {
+				// Check first; mark only after the handoff below succeeds.
+				// Marking at read time would brand an event held-and-lost
+				// on cancellation as delivered — the same
+				// mark-before-dispatch shape the leg dedup had.
+				s.replaySeenMux.Lock()
+				if s.replaySeen == nil {
+					s.replaySeen = make(map[string]struct{}, 256)
+				}
+				_, dup := s.replaySeen[n.ID]
+				s.replaySeenMux.Unlock()
+				if dup {
+					continue
+				}
+			}
+			s.funnelDeduped.Add(1)
 			select {
 			case s.incoming <- n:
+				s.funnelEnqueued.Add(1)
+				if n.ID != "" {
+					s.replaySeenMux.Lock()
+					if len(s.replaySeen) > 4096 {
+						s.replaySeen = make(map[string]struct{}, 256)
+					}
+					s.replaySeen[n.ID] = struct{}{}
+					s.replaySeenMux.Unlock()
+				}
 			case <-s.done:
 				return
 			}
@@ -275,7 +448,29 @@ func (s *Subscriber) redirectSubscription(sub *Subscription, relayID string) {
 // Start launches Loop in the background.
 func (s *Subscriber) Start() error {
 	go s.Loop()
+	if CoordinationReplanCadence > 0 {
+		go s.replanTicker()
+	}
 	return nil
+}
+
+// replanTicker re-stands the coordination-only REQs on
+// CoordinationReplanCadence. The coordination REQ carries no Since, so a
+// re-stand replays the hub's whole archive; the funnel dedup suppresses
+// what was already delivered and delivers exactly the band a replay-burst
+// buffer eviction dropped. Without this, a coordination fact dropped at
+// the leg buffer stays missing until the process restarts.
+func (s *Subscriber) replanTicker() {
+	tick := time.NewTicker(CoordinationReplanCadence)
+	defer tick.Stop()
+	for {
+		select {
+		case <-s.done:
+			return
+		case <-tick.C:
+			s.ReplanCoordination()
+		}
+	}
 }
 
 // Loop drains notes from active subscriptions and ingests each one. Runs until
@@ -286,7 +481,15 @@ func (s *Subscriber) Loop() {
 		case <-s.done:
 			return
 		case n := <-s.incoming:
+			start := time.Now()
 			s.ingest(n)
+			// The pump chain's drain rate is the Loop's per-event cost:
+			// the funnel counters measured 0.3-0.7 notes/sec through the
+			// whole chain, which makes some ingest call take seconds.
+			// This line names them.
+			if d := time.Since(start); d > 50*time.Millisecond && os.Getenv("HYFSIM_ACK_TRACE") != "" {
+				log.Printf("ack-trace: slow ingest id=%.8s kind=%d took=%v", n.ID[:8], n.Kind, d)
+			}
 		}
 	}
 }
@@ -321,8 +524,33 @@ func (s *Subscriber) ingest(n Note) {
 	case KindWantList:
 		// A peer is asking who holds content (phase A); let the Fulfiller answer
 		// with the ids it holds.
+		if os.Getenv("HYFSIM_NOTICE_TRACE") != "" {
+			subscriberWantDeliveries.Add(1)
+		}
 		if s.fulfiller != nil {
 			s.fulfiller.OfferDiscovery(n)
+		}
+		// The forwarder matcher (post-notice forwarding ticket 05) rides
+		// this same case: a notice-subscription want reaches it on the
+		// path every peer want already takes, no REQ of its own. The want
+		// is parsed once here so both consumers share the decode; the
+		// observer's own filtering decides what is notice-shaped about
+		// it, and its emissions hand off to the delivery queue off this
+		// path.
+		// The observation runs OFF the ingest loop: the forwarder's
+		// capability check re-reads its claim source (up to twice per
+		// refused want) and the follow/observed reads contend with the
+		// module writers — the slow-ingest trace measured want ingests
+		// at 250ms-1.2s, and the ingest loop is the pump chain's drain:
+		// every millisecond here throttles ALL coordination delivery.
+		// The observation is idempotent (the matcher declines
+		// already-acked want editions), so a re-delivered edition costs
+		// one no-op dispatch; follow.publishEditionAsync is the same
+		// posture.
+		if s.wantObserver != nil {
+			if want, ok := ParseWantList(n); ok {
+				go s.wantObserver.ObserveNoticeWant(want)
+			}
 		}
 		return
 	case KindHave:
@@ -395,6 +623,26 @@ func (s *Subscriber) ingest(n Note) {
 			s.view.RecordRelayVerdict(verdict)
 		}
 		return
+	case KindSubscriptionAck:
+		// A forwarder's acknowledgment of one of our subscription wants
+		// (post-notice forwarding ticket): coverage evidence for the
+		// subscriber-local replan. Never mirrored or re-gossiped (the
+		// coordination rule). Only the addressed subscriber has state to
+		// update, so addressing and emission gating are the handler's
+		// business — an ack for someone else is dropped there, not here.
+		if os.Getenv("HYFSIM_ACK_TRACE") != "" {
+			ack, pok := ParseSubscriptionAck(n)
+			sub8 := ""
+			if len(ack.Subscriber) >= 8 {
+				sub8 = ack.Subscriber[:8]
+			}
+			log.Printf("ack-trace: id=%.8s parsed=%v handler=%v from=%.8s addressedTo=%.8s",
+				n.ID[:8], pok, s.ackHandler != nil, ack.From[:8], sub8)
+		}
+		if ack, ok := ParseSubscriptionAck(n); ok && s.ackHandler != nil {
+			s.ackHandler.RecordSubscriptionAck(n, ack)
+		}
+		return
 	}
 
 	// Retain the whole note (merging provenance across relays) before offering it,
@@ -440,4 +688,20 @@ func (s *Subscriber) Stop() error {
 		sub.Cancel()
 	}
 	return nil
+}
+
+// subscriberWantDeliveries counts want editions this process's Subscribers
+// delivered to the kind switch — the diagnostic counter the studies read
+// against the hubs' stored-edition counts to localize reception loss.
+var subscriberWantDeliveries atomic.Int64
+
+// SubscriberWantDeliveries reads the diagnostic counter for the studies.
+func SubscriberWantDeliveries() int64 { return subscriberWantDeliveries.Load() }
+
+// FunnelReadStats reads the pump-chain diagnostic counters in order:
+// (ws-stage input, post-dedup, enqueued-into-incoming). Compare with
+// WSReadStats (one stage earlier) and the ingest trace (one stage later)
+// to find the stage that drops replayed coordination events.
+func (s *Subscriber) FunnelReadStats() (wsIn, deduped, enqueued int64) {
+	return s.funnelWSIn.Load(), s.funnelDeduped.Load(), s.funnelEnqueued.Load()
 }

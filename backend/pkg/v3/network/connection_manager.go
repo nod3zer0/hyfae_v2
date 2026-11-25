@@ -3,7 +3,12 @@ package network
 import (
 	"fmt"
 	"log"
+	"os"
+	"runtime"
+	"sort"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -24,7 +29,6 @@ import (
 type ConnectionManager struct {
 	rendezvous *Rendezvous
 	view       *NetworkView
-
 	// dialers holds one transport adapter per supported transport.
 	dialers map[Transport]Dialer
 
@@ -155,6 +159,59 @@ func fanOutEndpoints(endpoints []Endpoint, fn func(i int, ep Endpoint)) {
 		}()
 	}
 	wg.Wait()
+}
+
+// dialStats counts the dial path's outcomes for the studies' leak
+// diagnostics: dials vs pool hits, plus the pool's live entry count.
+// dialSites aggregates dials by the caller's file:line — the ticket 13
+// churn hunt needs to know WHO dials, not just how often: a storm whose
+// source is the library's auto-reconnect looks identical to one whose
+// source is a replan loop until the call sites are counted.
+var dialStats struct {
+	dials    atomic.Int64
+	poolHits atomic.Int64
+	sites    sync.Map // file:line -> *atomic.Int64
+}
+
+// DialStats reads the diagnostic counters.
+func DialStats() (dials, poolHits int64) {
+	return dialStats.dials.Load(), dialStats.poolHits.Load()
+}
+
+// DialSites snapshots the per-callsite dial counts, most-frequent first.
+// The key is the caller's basename:line at the ConnectionManager.Dial /
+// EnsureRelay boundary — the first app-level frame above dial().
+func DialSites() []string {
+	type siteCount struct {
+		site  string
+		count int64
+	}
+	out := []siteCount{}
+	dialStats.sites.Range(func(key, value any) bool {
+		out = append(out, siteCount{key.(string), value.(*atomic.Int64).Load()})
+		return true
+	})
+	sort.Slice(out, func(i, j int) bool { return out[i].count > out[j].count })
+	lines := make([]string, len(out))
+	for i, sc := range out {
+		lines[i] = fmt.Sprintf("%s=%d", sc.site, sc.count)
+	}
+	return lines
+}
+
+// recordDialSite attributes one dial to its caller's file:line.
+func recordDialSite() {
+	_, file, line, ok := runtime.Caller(2)
+	if !ok {
+		return
+	}
+	base := file
+	if i := strings.LastIndexByte(base, '/'); i >= 0 {
+		base = base[i+1:]
+	}
+	key := fmt.Sprintf("%s:%d", base, line)
+	v, _ := dialStats.sites.LoadOrStore(key, &atomic.Int64{})
+	v.(*atomic.Int64).Add(1)
 }
 
 // dialResult is one endpoint's outcome from dialAll.
@@ -789,10 +846,28 @@ func (c *ConnectionManager) Disconnect(relayID string) error {
 		delete(c.conns, relayID)
 	}
 	c.mu.Unlock()
+	if ok && os.Getenv("HYFSIM_NOTICE_TRACE") != "" {
+		log.Printf("dial-trace: DISCONNECT manager=%p relay=%s", c, relayID)
+	}
 	if !ok {
 		return nil
 	}
-	return conn.Close()
+	// The close is asynchronous on purpose. A half-dead socket (ticket
+	// 13: the hub stopped servicing reads, the client's writes queue
+	// un-answered) completes neither its write side nor the close
+	// handshake, and the websocket library's Close waits for that
+	// handshake — a synchronous Close here blocks the caller forever,
+	// which is exactly where a replan-time recycle deadlocked the
+	// static-overlay study. The pool entry is already gone, so the
+	// next dial builds a fresh socket regardless of when (or whether)
+	// the old one finishes closing; the closing goroutine is one per
+	// evicted connection, bounded by the eviction rate.
+	go func() {
+		if err := conn.Close(); err != nil {
+			log.Printf("network: disconnect %s: %v", relayID, err)
+		}
+	}()
+	return nil
 }
 
 // ConnectedRelayIDs returns the relay IDs currently pooled.
@@ -804,6 +879,45 @@ func (c *ConnectionManager) ConnectedRelayIDs() []string {
 		out = append(out, id)
 	}
 	return out
+}
+
+// ForgetConn evicts relayID from the pool without closing the underlying
+// connection. Ticket 13's transport anomaly leaves pooled sockets deaf —
+// TCP stays ESTABLISHED, the websocket read loop idles, Healthy() stays
+// true, and every REQ written into the socket vanishes (the hub never
+// processes it). Disconnect on such a socket is safe in principle, but
+// the websocket library's close handshake can block its unbuffered
+// answer channel when other subscriptions still ride the connection, so
+// a wholesale disconnect at replan time deadlocks the process. Orphaning
+// avoids the close entirely: the next dial for that relay builds a fresh
+// socket, the dead one's goroutines drain when its remote finally gives
+// up, and no caller ever blocks.
+func (c *ConnectionManager) ForgetConn(relayID string) {
+	c.mu.Lock()
+	if _, ok := c.conns[relayID]; ok {
+		delete(c.conns, relayID)
+		if os.Getenv("HYFSIM_NOTICE_TRACE") != "" {
+			log.Printf("dial-trace: FORGET manager=%p relay=%s", c, relayID)
+		}
+	}
+	c.mu.Unlock()
+}
+
+// ProbeRelay runs one query against only the pooled connection for
+// relayID — the response watchdog's round trip. A deaf-but-healthy
+// socket (ticket 13: TCP ESTABLISHED, read loop idle, REQ vanishes)
+// answers nothing; the caller's timeout is the probe's verdict. The
+// probe does NOT touch the rendezvous plan or the fallback rules: it is
+// a liveness check against exactly the socket the pool holds, not a
+// content read.
+func (c *ConnectionManager) ProbeRelay(relayID string, filter Filter) ([]Note, error) {
+	c.mu.Lock()
+	conn, ok := c.conns[relayID]
+	c.mu.Unlock()
+	if !ok {
+		return nil, fmt.Errorf("relay %s not pooled", relayID)
+	}
+	return conn.Query(filter)
 }
 
 // ForgetIdle closes the pooled connection to relayID only when it has become
@@ -984,15 +1098,40 @@ func (c *ConnectionManager) pooledByRelay() map[string]Conn {
 func (c *ConnectionManager) dial(ep Endpoint) (Conn, error) {
 	c.mu.Lock()
 	if conn, ok := c.conns[ep.Relay.ID]; ok {
+		healthy := conn.Healthy()
+		if healthy {
+			c.mu.Unlock()
+			dialStats.poolHits.Add(1)
+			return conn, nil
+		}
+		// The pool's reuse check: a pooled conn that lost its socket is
+		// worse than no conn — a REQ sent on it is silently lost, and
+		// every subscription standing on it starves. Drop the corpse and
+		// redial; the fresh socket re-delivers whatever the dead one
+		// swallowed on its next REQ.
+		if existing, ok := c.conns[ep.Relay.ID]; ok && existing == conn {
+			delete(c.conns, ep.Relay.ID)
+		}
 		c.mu.Unlock()
-		return conn, nil
+		go conn.Close()
+	} else {
+		c.mu.Unlock()
 	}
 	d, ok := c.dialers[ep.Address.Transport]
-	c.mu.Unlock()
 	if !ok {
 		return nil, fmt.Errorf("network: no dialer registered for transport %s", ep.Address.Transport)
 	}
 
+	dialStats.dials.Add(1)
+	recordDialSite()
+	if os.Getenv("HYFSIM_NOTICE_TRACE") != "" {
+		keys := make([]string, 0, len(c.conns))
+		for k := range c.conns {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		log.Printf("dial-trace: MISS manager=%p want=%s pooled=%v", c, ep.Relay.ID, keys)
+	}
 	conn, err := d.Dial(ep.Address)
 	c.view.RecordDial(ep, err)
 	if err != nil {

@@ -58,6 +58,16 @@ mutates state out from under the simulation.
   continue. The current sweep finishes; no new turns start while
   paused. Pause before deep inspection; don't leave the run paused
   overnight out of forgetfulness.
+- **connections(user?)** — per-persona standing-connection plan: the
+  relays the control and posts subscriptions are live on. Pass a persona
+  name for one, or nobody for every persona. This is the number the
+  forwarding comparison reads — coverage cost before and after notice
+  subscriptions trim it.
+- **notices(user?)** — per-persona delivered post-notice count (module
+  noticetrust, type notice.post) plus the total notification-center size.
+  Pass a persona name for one, or nobody for every persona. The notice
+  figure is the forwarding comparison's delivery-ratio input and the
+  churn phases' coverage evidence.
 
 ## What healthy looks like
 

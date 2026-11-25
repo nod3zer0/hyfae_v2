@@ -136,6 +136,12 @@ type Config struct {
 	// gates set it to seconds so a gap-to-fill round finishes inside a
 	// test; LLM runs leave it alone and measure the app's cadence.
 	BackfillSweep time.Duration `yaml:"backfillSweep,omitempty" json:"backfillSweep,omitempty"`
+	// AggressiveRecycle makes every replan disconnect every pooled relay
+	// (pins included) before re-standing, so each stand gets fresh sockets.
+	// The ticket 13 transport anomaly showed pooled sockets going deaf-but-
+	// healthy under the large studies' connection churn; the smaller tests
+	// don't churn enough to hit the threshold, so this is off by default.
+	AggressiveRecycle bool `yaml:"aggressiveRecycle,omitempty" json:"aggressiveRecycle,omitempty"`
 
 	// NoBackfill keeps relay-mode personas without the Backfill,
 	// Fulfiller, and coordination Subscriber entirely — the A/B control

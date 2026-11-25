@@ -10,7 +10,7 @@ erDiagram
     %% when this file and the schema disagree, the same way pkg/v3/API.md is
     %% gated against the module registry.
     %%
-    %% 77 tables, 6 enforced foreign keys, 22 soft references.
+    %% 78 tables, 6 enforced foreign keys, 22 soft references.
     %%
     %% Schema: pkg/v3/repository/sql/schema.sql, opened by pkg/v3/repository/sql.
     %% This is the only database the engine has now. It was one of two until
@@ -972,19 +972,46 @@ erDiagram
         string root_cid PK
         string chunk_cid PK
     }
-    %% Backend-owned active-interest signals. These are local cache-priority facts, not relay
-    %% subscriptions, moderation verdicts, or accepted-tag groups.
+    %% Backend-owned active-interest signals. These are local cache-priority facts, not moderation
+    %% verdicts or accepted-tag groups. The notice scopes added by the notification-forwarding
+    %% ticket (person-notice, exact-tag-notice, thread) additionally project to persistent relay
+    %% wants — tracked beside them in retention_subscription_wants below — while the original
+    %% exact-tag/person kinds stay purely local cache policy.
     %%
-    %% Backend-owned exact-tag/person signals used by eviction priority and previews; they do not
-    %% replace network subscriptions or moderation state.
+    %% notify-only vs fetch-everything per notice subscription (notification- forwarding ticket
+    %% 03's backend field; the subscription UI consumes it). Inert on the content kinds: their
+    %% fetch behavior is the retention policy itself, so they carry the zero default and nothing
+    %% reads it.
+    %%
+    %% Backend-owned active-interest signals used by eviction priority and previews, extended by
+    %% the notification-forwarding ticket with the notice scope kinds (person-notice,
+    %% exact-tag-notice, thread) that project to relay wants; they never replace moderation state.
 
     RetentionActiveInterests {
         string scope PK
         string kind
         string value
         int subscribed
+        int notify_only
         int updated_at
         int last_activity
+    }
+    %% Notice-subscription want ledger (notification-forwarding ticket 03): the handle each
+    %% subscribed notice scope's want was last published under, so Backfill's sweep re-publishes
+    %% only when a scope was never recorded (never every tick — each re-publication burns
+    %% EmissionBudgetDiscovery at every responder), and can still publish the Retracted edition at
+    %% the right handle after a restart. A row whose scope is no longer a subscribed notice
+    %% interest is an orphan: Backfill supersedes the recorded handle with a Retracted edition,
+    %% then deletes the row.
+    %%
+    %% The handle each subscribed notice scope's want was last published under, persisted so the
+    %% Backfill sweep re-publishes only what was never recorded and unsubscribe-after-restart still
+    %% retracts the right edition.
+
+    RetentionSubscriptionWants {
+        string scope PK
+        string handle
+        int updated_at
     }
     %% Sanitized bounded cache-limit and retain-skip outcomes reported with current policy
     %% decisions, never fabricated as successful deletions or claim refetch is guaranteed.

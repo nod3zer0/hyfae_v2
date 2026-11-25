@@ -310,6 +310,11 @@ type relayFaultConn struct {
 
 func (c *relayFaultConn) Endpoint() network.Endpoint { return c.inner.Endpoint() }
 
+// Healthy delegates to the wrapped conn: the fault layer simulates link
+// trouble, not socket death, so the pool's reuse check sees the inner
+// connection's state.
+func (c *relayFaultConn) Healthy() bool { return c.inner.Healthy() }
+
 // wait applies the link's delay and rechecks connectivity afterwards. Both the
 // connection and fabric done channels interrupt a wait during teardown.
 func (c *relayFaultConn) wait() error {

@@ -12,6 +12,7 @@ import (
 	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/identity"
 	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/media"
 	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/moderation"
+	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/noticetrust"
 	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/notification"
 	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/post"
 	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/preview"

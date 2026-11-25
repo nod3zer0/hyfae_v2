@@ -31,6 +31,7 @@ type OverseerDeps struct {
 var OverseerToolNames = []string{
 	"status", "feed", "trust", "labels", "narrative",
 	"inject_scenario", "steer_persona", "pause", "resume_run",
+	"connections", "notices",
 }
 
 // NewOverseerServer builds the MCP server with all nine tools
@@ -76,8 +77,20 @@ func NewOverseerServer(deps OverseerDeps) *mcp.Server {
 			"until resume_run. Use before deep inspection or a fix.",
 		pauseHandler(deps))
 	registerTool(s, "resume_run",
-		"Continue a paused run.",
+		"Continue paused run.",
 		resumeHandler(deps))
+	registerTool(s, "connections",
+		"Per-persona standing-connection plan: the relays the control and posts "+
+			"subscriptions are live on. Pass a persona name for one, or nobody for "+
+			"every persona. This is the number the forwarding comparison reads — "+
+			"coverage cost before and after notice subscriptions trim it.",
+		connectionsHandler(deps))
+	registerTool(s, "notices",
+		"Per-persona delivered post-notice count plus total notification-center "+
+			"size. Pass a persona name for one, or nobody for every persona. The "+
+			"notice figure is the forwarding comparison's delivery-ratio input and "+
+			"the churn phases' coverage evidence.",
+		noticesHandler(deps))
 	return s
 }
 
@@ -397,5 +410,104 @@ func resumeHandler(deps OverseerDeps) ToolHandler[struct{}] {
 	return func(ctx context.Context, req *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, any, error) {
 		deps.Driver.ResumeRun()
 		return textResult(map[string]any{"paused": false})
+	}
+}
+
+// ---- connections ----
+
+// ConnectionsInput names one persona, or nobody for every persona.
+type ConnectionsInput struct {
+	User string `json:"user,omitempty" jsonschema:"persona name; empty = every persona"`
+}
+
+// connectionsHandler reads each persona's standing-connection plan — the
+// relays its control and posts subscriptions are live on. This is the
+// number the post-notice forwarding comparison reads: coverage cost before
+// and after notice subscriptions trim it, and the churn/adversary phases'
+// plan-reaction evidence.
+func connectionsHandler(deps OverseerDeps) ToolHandler[ConnectionsInput] {
+	return func(ctx context.Context, req *mcp.CallToolRequest, in ConnectionsInput) (*mcp.CallToolResult, any, error) {
+		personas := deps.World.Personas()
+		if in.User != "" {
+			p := deps.World.Persona(in.User)
+			if p == nil {
+				return errResult(fmt.Errorf("hyfsim: unknown persona %q", in.User))
+			}
+			personas = []*Persona{p}
+		}
+		out := make([]map[string]any, 0, len(personas))
+		for _, p := range personas {
+			if p.stack == nil {
+				continue // a persona with no relay fabric has no plan to read
+			}
+			control, posts := p.stack.plan()
+			out = append(out, map[string]any{
+				"persona": p.Name,
+				"control": control,
+				"posts":   posts,
+				"total":   len(control) + len(posts),
+			})
+		}
+		payload, err := json.Marshal(out)
+		if err != nil {
+			return errResult(err)
+		}
+		return textResult(json.RawMessage(payload))
+	}
+}
+
+// ---- notices ----
+
+// NoticesInput names one persona, or nobody for every persona.
+type NoticesInput struct {
+	User string `json:"user,omitempty" jsonschema:"persona name; empty = every persona"`
+}
+
+// noticesHandler counts the delivered post notices per persona — the
+// notice-center rows the forwarding comparison reads for the delivery
+// ratio and the churn phases read for coverage reaction. The filter is
+// exact (module "noticetrust", type "notice.post"): everything else in
+// the notification center is a different story.
+func noticesHandler(deps OverseerDeps) ToolHandler[NoticesInput] {
+	return func(ctx context.Context, req *mcp.CallToolRequest, in NoticesInput) (*mcp.CallToolResult, any, error) {
+		personas := deps.World.Personas()
+		if in.User != "" {
+			p := deps.World.Persona(in.User)
+			if p == nil {
+				return errResult(fmt.Errorf("hyfsim: unknown persona %q", in.User))
+			}
+			personas = []*Persona{p}
+		}
+		type noticeCount struct {
+			Persona string `json:"persona"`
+			Total   int    `json:"total"`
+			Notice  int    `json:"notice"`
+		}
+		out := make([]noticeCount, 0, len(personas))
+		for _, p := range personas {
+			var resp struct {
+				Items []struct {
+					Module string          `json:"module"`
+					Type   string          `json:"type"`
+					Read   bool            `json:"read"`
+					Raw    json.RawMessage `json:"payload"`
+				} `json:"items"`
+			}
+			if err := p.ActJSON(ctx, "notification", "list", map[string]any{"limit": 500}, &resp); err != nil {
+				return errResult(fmt.Errorf("hyfsim: notification read for %s: %w", p.Name, err))
+			}
+			c := noticeCount{Persona: p.Name, Total: len(resp.Items)}
+			for _, item := range resp.Items {
+				if item.Module == "noticetrust" && item.Type == "notice.post" {
+					c.Notice++
+				}
+			}
+			out = append(out, c)
+		}
+		payload, err := json.Marshal(out)
+		if err != nil {
+			return errResult(err)
+		}
+		return textResult(json.RawMessage(payload))
 	}
 }

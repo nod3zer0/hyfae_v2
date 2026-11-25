@@ -1,0 +1,327 @@
+{
+  "boot_seconds": 1.188371652,
+  "claimants": 6,
+  "covered_claimants": [
+    "106bf9d717404d4baf15a7bab2459b5087b825af40db2d3d82653e76d4c1a425",
+    "40604b0ce5dc4effef08bc532a414a970d79d058208b666ad597ce956f3205b9",
+    "4b5dbbec76bb10ba0a3c73859bf20bffd502f880715dbf9f90e45bc0f6cc779c",
+    "d0914f11b3a2a4e0ce14088996476c391ffc42dc6541ca6c710f5fc34a5449ca",
+    "e5702908c897081ea145e5edb83d601d300ceb1f865ed9e584543419e56f3ef0"
+  ],
+  "delivery_observed": {
+    "s0": {
+      "base": 10,
+      "emitted": 6,
+      "got": 10,
+      "homeHub": 1
+    },
+    "s1": {
+      "base": 8,
+      "emitted": 6,
+      "got": 8,
+      "homeHub": 1
+    },
+    "s2": {
+      "base": 6,
+      "emitted": 6,
+      "got": 6,
+      "homeHub": 1
+    },
+    "s3": {
+      "base": 6,
+      "emitted": 6,
+      "got": 6,
+      "homeHub": 1
+    },
+    "s4": {
+      "base": 6,
+      "emitted": 6,
+      "got": 6,
+      "homeHub": 1
+    },
+    "s5": {
+      "base": 8,
+      "emitted": 6,
+      "got": 8,
+      "homeHub": 1
+    },
+    "s6": {
+      "base": 10,
+      "emitted": 6,
+      "got": 10,
+      "homeHub": 1
+    },
+    "s7": {
+      "base": 8,
+      "emitted": 6,
+      "got": 8,
+      "homeHub": 1
+    }
+  },
+  "delivery_seconds": 384.555637692,
+  "mem_alloc_mb": 1656.129379272461,
+  "name": "large",
+  "notice_latency_seconds": {
+    "s0": -1,
+    "s1": -1,
+    "s2": -1,
+    "s3": -1,
+    "s4": -1,
+    "s5": -1,
+    "s6": -1,
+    "s7": -1
+  },
+  "personas": 31,
+  "plans": [
+    {
+      "name": "author",
+      "role": "author",
+      "controlBefore": 1,
+      "posts": 1,
+      "controlAfter": 1,
+      "noticeRows": 0
+    },
+    {
+      "name": "c0",
+      "role": "claimant",
+      "controlBefore": 4,
+      "posts": 7,
+      "controlAfter": 4,
+      "noticeRows": 0
+    },
+    {
+      "name": "c1",
+      "role": "claimant",
+      "controlBefore": 4,
+      "posts": 7,
+      "controlAfter": 4,
+      "noticeRows": 0
+    },
+    {
+      "name": "c2",
+      "role": "claimant",
+      "controlBefore": 5,
+      "posts": 7,
+      "controlAfter": 4,
+      "noticeRows": 0
+    },
+    {
+      "name": "c3",
+      "role": "claimant",
+      "controlBefore": 4,
+      "posts": 7,
+      "controlAfter": 4,
+      "noticeRows": 0
+    },
+    {
+      "name": "c4",
+      "role": "claimant",
+      "controlBefore": 4,
+      "posts": 7,
+      "controlAfter": 4,
+      "noticeRows": 0
+    },
+    {
+      "name": "c5",
+      "role": "claimant",
+      "controlBefore": 5,
+      "posts": 7,
+      "controlAfter": 4,
+      "noticeRows": 0
+    },
+    {
+      "name": "s0",
+      "role": "subscriber",
+      "controlBefore": 3,
+      "posts": 3,
+      "controlAfter": 2,
+      "noticeRows": 10
+    },
+    {
+      "name": "s1",
+      "role": "subscriber",
+      "controlBefore": 3,
+      "posts": 3,
+      "controlAfter": 2,
+      "noticeRows": 8
+    },
+    {
+      "name": "s2",
+      "role": "subscriber",
+      "controlBefore": 3,
+      "posts": 3,
+      "controlAfter": 2,
+      "noticeRows": 6
+    },
+    {
+      "name": "s3",
+      "role": "subscriber",
+      "controlBefore": 3,
+      "posts": 3,
+      "controlAfter": 2,
+      "noticeRows": 6
+    },
+    {
+      "name": "s4",
+      "role": "subscriber",
+      "controlBefore": 3,
+      "posts": 3,
+      "controlAfter": 2,
+      "noticeRows": 6
+    },
+    {
+      "name": "s5",
+      "role": "subscriber",
+      "controlBefore": 3,
+      "posts": 3,
+      "controlAfter": 2,
+      "noticeRows": 8
+    },
+    {
+      "name": "s6",
+      "role": "subscriber",
+      "controlBefore": 3,
+      "posts": 3,
+      "controlAfter": 2,
+      "noticeRows": 10
+    },
+    {
+      "name": "s7",
+      "role": "subscriber",
+      "controlBefore": 3,
+      "posts": 3,
+      "controlAfter": 2,
+      "noticeRows": 8
+    },
+    {
+      "name": "f0",
+      "role": "follower",
+      "controlBefore": 4,
+      "posts": 4,
+      "controlAfter": 3,
+      "noticeRows": 0
+    },
+    {
+      "name": "f1",
+      "role": "follower",
+      "controlBefore": 4,
+      "posts": 4,
+      "controlAfter": 3,
+      "noticeRows": 0
+    },
+    {
+      "name": "f2",
+      "role": "follower",
+      "controlBefore": 4,
+      "posts": 4,
+      "controlAfter": 3,
+      "noticeRows": 0
+    },
+    {
+      "name": "f3",
+      "role": "follower",
+      "controlBefore": 4,
+      "posts": 4,
+      "controlAfter": 3,
+      "noticeRows": 0
+    },
+    {
+      "name": "f4",
+      "role": "follower",
+      "controlBefore": 4,
+      "posts": 4,
+      "controlAfter": 3,
+      "noticeRows": 0
+    },
+    {
+      "name": "f5",
+      "role": "follower",
+      "controlBefore": 4,
+      "posts": 4,
+      "controlAfter": 3,
+      "noticeRows": 0
+    },
+    {
+      "name": "f6",
+      "role": "follower",
+      "controlBefore": 4,
+      "posts": 4,
+      "controlAfter": 3,
+      "noticeRows": 0
+    },
+    {
+      "name": "f7",
+      "role": "follower",
+      "controlBefore": 4,
+      "posts": 4,
+      "controlAfter": 3,
+      "noticeRows": 0
+    },
+    {
+      "name": "f8",
+      "role": "follower",
+      "controlBefore": 4,
+      "posts": 4,
+      "controlAfter": 3,
+      "noticeRows": 0
+    },
+    {
+      "name": "f9",
+      "role": "follower",
+      "controlBefore": 4,
+      "posts": 4,
+      "controlAfter": 3,
+      "noticeRows": 0
+    },
+    {
+      "name": "f10",
+      "role": "follower",
+      "controlBefore": 4,
+      "posts": 4,
+      "controlAfter": 3,
+      "noticeRows": 0
+    },
+    {
+      "name": "f11",
+      "role": "follower",
+      "controlBefore": 4,
+      "posts": 4,
+      "controlAfter": 3,
+      "noticeRows": 0
+    },
+    {
+      "name": "f12",
+      "role": "follower",
+      "controlBefore": 4,
+      "posts": 4,
+      "controlAfter": 3,
+      "noticeRows": 0
+    },
+    {
+      "name": "f13",
+      "role": "follower",
+      "controlBefore": 4,
+      "posts": 4,
+      "controlAfter": 3,
+      "noticeRows": 0
+    },
+    {
+      "name": "f14",
+      "role": "follower",
+      "controlBefore": 4,
+      "posts": 4,
+      "controlAfter": 3,
+      "noticeRows": 0
+    },
+    {
+      "name": "f15",
+      "role": "follower",
+      "controlBefore": 4,
+      "posts": 4,
+      "controlAfter": 3,
+      "noticeRows": 0
+    }
+  ],
+  "relays": 11,
+  "run_seconds": 2.000671408
+}

@@ -1178,14 +1178,36 @@ CREATE TABLE IF NOT EXISTS p2p_peer_addr (
 );
 
 -- Backend-owned active-interest signals. These are local cache-priority facts,
--- not relay subscriptions, moderation verdicts, or accepted-tag groups.
+-- not moderation verdicts or accepted-tag groups. The notice scopes added by
+-- the notification-forwarding ticket (person-notice, exact-tag-notice, thread)
+-- additionally project to persistent relay wants — tracked beside them in
+-- retention_subscription_wants below — while the original exact-tag/person
+-- kinds stay purely local cache policy.
 CREATE TABLE IF NOT EXISTS retention_active_interests (
 scope TEXT PRIMARY KEY,
-kind TEXT NOT NULL CHECK(kind IN ('exact-tag', 'person', 'url', 'sha256')),
+kind TEXT NOT NULL CHECK(kind IN ('exact-tag', 'person', 'url', 'sha256', 'person-notice', 'exact-tag-notice', 'thread')),
 value TEXT NOT NULL,
 subscribed INTEGER NOT NULL DEFAULT 1,
+-- notify-only vs fetch-everything per notice subscription (notification-
+-- forwarding ticket 03's backend field; the subscription UI consumes it).
+-- Inert on the content kinds: their fetch behavior is the retention policy
+-- itself, so they carry the zero default and nothing reads it.
+notify_only INTEGER NOT NULL DEFAULT 0,
 updated_at INTEGER NOT NULL,
 last_activity INTEGER NOT NULL
+);
+-- Notice-subscription want ledger (notification-forwarding ticket 03): the
+-- handle each subscribed notice scope's want was last published under, so
+-- Backfill's sweep re-publishes only when a scope was never recorded (never
+-- every tick — each re-publication burns EmissionBudgetDiscovery at every
+-- responder), and can still publish the Retracted edition at the right
+-- handle after a restart. A row whose scope is no longer a subscribed notice
+-- interest is an orphan: Backfill supersedes the recorded handle with a
+-- Retracted edition, then deletes the row.
+CREATE TABLE IF NOT EXISTS retention_subscription_wants (
+scope TEXT PRIMARY KEY,
+handle TEXT NOT NULL,
+updated_at INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS retention_diagnostics (
 id INTEGER PRIMARY KEY AUTOINCREMENT,

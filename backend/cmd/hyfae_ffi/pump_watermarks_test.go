@@ -257,6 +257,7 @@ type feedLeg struct {
 }
 
 func (c *markingFeedConn) Endpoint() network.Endpoint { return network.Endpoint{} }
+func (c *markingFeedConn) Healthy() bool              { return true }
 func (c *markingFeedConn) Publish(network.Note) error { return nil }
 func (c *markingFeedConn) Query(network.Filter) ([]network.Note, error) {
 	return nil, nil
@@ -354,7 +355,7 @@ func TestStartEventPump_ResumesEachStreamFromWhatItReadTo(t *testing.T) {
 	kinds := []int{1, 30007}
 
 	pumpDone := make(chan struct{})
-	stop, _ := startEventPump(mgr, e, kinds, id.Signer.Pubkey(), graph, pumpDone, discoverySink{}, newPumpWatermarkSet(store), nil)
+	stop, _ := startEventPump(mgr, e, kinds, id.Signer.Pubkey(), graph, pumpDone, discoverySink{}, newPumpWatermarkSet(store), nil, nil, nil)
 	t.Cleanup(func() { stop(); <-pumpDone })
 
 	first := conn.legs()
@@ -396,7 +397,7 @@ func TestStartEventPump_ResumesEachStreamFromWhatItReadTo(t *testing.T) {
 	assertCheckpoint(t, store, "posts", readTo)
 
 	secondDone := make(chan struct{})
-	stop2, _ := startEventPump(mgr, e, kinds, id.Signer.Pubkey(), graph, secondDone, discoverySink{}, newPumpWatermarkSet(store), nil)
+	stop2, _ := startEventPump(mgr, e, kinds, id.Signer.Pubkey(), graph, secondDone, discoverySink{}, newPumpWatermarkSet(store), nil, nil, nil)
 	t.Cleanup(func() { stop2(); <-secondDone })
 
 	second := conn.legs()
