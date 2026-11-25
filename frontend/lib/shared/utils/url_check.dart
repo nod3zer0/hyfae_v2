@@ -21,7 +21,7 @@ class UrlCheck {
 
   /// turn: turn:/turns: + host:port (+ optional ?transport=udp|tcp)
   static final RegExp turn = RegExp(
-    r'^turns?://[A-Za-z0-9._-]+:[0-9]{1,5}(\?transport=(udp|tcp))?$',
+    r'^turns?:[A-Za-z0-9._-]+:[0-9]{1,5}(\?transport=(udp|tcp))?$',
   );
 
   /// The TCP port a scheme implies, for the reachability dial.
