@@ -1,187 +1,96 @@
-# Hyfae - Project Overview
+# Hyfae — project overview
 
-A decentralized social platform inspired by mycology networks, combining multiple content sources (Twitter-like feeds, Reddit-like communities, federated wiki) with a Web of Trust (WoT) reputation system. Built on Nostr protocol for federated communication.
+A decentralized social network built on [Nostr](https://github.com/nostr-protocol/nips).
+Every tag is a global topic-community — a subreddit with no admins,
+moderated by a **per-tag distributed Web of Trust** instead of a moderation
+team. The core thesis is **voluntary resource sharing**: peers who serve
+content accrue trust, and trust decides who gets served — payment and zaps
+are deliberately absent.
 
----
+The full argument lives in [VISION.md](VISION.md); this page is the map.
 
-## Architecture
+## What exists today
 
-### Tech Stack
-- **Frontend**: Flutter/Dart (mobile app)
-- **Backend**: Go library compiled as FFI binary
-- **Database**: SQLite (local storage)
-- **Communication**: Nostr protocol (NIP implementations)
-- **Integration**: C FFI (no sockets - direct library linking)
+Two surfaces: a **feed** (tags as communities, traction-ranked) and
+**chat** (gift-wrapped DMs), with trust, moderation-by-flags, search, a
+network map, and relay/media plumbing around them. The wiki and
+fact-checking modules are deliberately absent from the engine boot (owner
+decision, 2026-11) — their code stays shippable as the modularity claim,
+their surfaces stay hidden.
 
-### Core Design Principles
-- **FFI-only integration**: Backend runs as native library, no network sockets
-- **Stream-first UI**: Real-time event-driven updates via callback bridge
-- **Thin frontend**: Business logic in Go, Flutter handles presentation
-- **Modular features**: Independent modules for stories, twitter, reddit, wiki, market
+- **Frontend**: Flutter/Dart (Android, Linux desktop, browser/WASM)
+- **Backend**: Go engine compiled as an FFI library — no sockets between
+  UI and engine; the browser tier runs the same Go code as WASM
+- **Storage**: one per-device SQLite store (pure-Go `modernc` driver,
+  WAL, FTS5 full-text search)
+- **Network**: Nostr relays for events (also the peer-discovery backbone),
+  relay-signaled WebRTC for media bytes, Blossom (BUD-02) HTTP mirrors as
+  fallback, optional libp2p/Yggdrasil swarm behind a config flag
 
----
+## Architecture in one paragraph
 
-## Project Structure
+The Flutter app is presentation only. It talks to the Go engine over a
+JSON-on-FFI bus (`hy_send_json` + event callback; the C ABI is five
+functions). Inside the engine, a **module registry** owns all capability:
+each module implements the module contract, declares its operations and its
+Nostr subscription filters, and receives narrow host interfaces — never the
+whole engine. Requests and events are typed structs whose documentation is
+generated (`backend/pkg/v3/API.md`, mirrored at `frontend/BACKEND_API.md`)
+and kept honest by a freshness test. Trust is per-tag and two-axis
+(quality propagated with damping; agreement only ever shown as the stated
+opinion); the feed ranks by traction; moderation is flags-as-proposals —
+nobody hides anything on your behalf.
+
+Details: [docs/architecture.md](docs/architecture.md).
+
+## Repository layout
 
 ```
-hyfae/
-├── frontend/                 # Flutter application
-│   ├── lib/
-│   │   ├── modules/         # Feature modules (twitter, reddit, wiki, etc.)
-│   │   ├── src/
-│   │   │   ├── app/         # App shell & bootstrap
-│   │   │   ├── core/        # FFI bindings, contracts, domain models
-│   │   │   └── module_host/ # Module registration system
-│   │   └── shared/          # Shared widgets & models
-│   └── BACKEND_API.md       # Backend API contract (source of truth)
-│
-└── backend/                  # Go FFI library
-    ├── cmd/hyfae_ffi/       # FFI entry point (C exports)
-    ├── pkg/
-    │   ├── core/            # Shared utilities (topic tree)
-    │   ├── identity/        # Dual-key identity (Nostr + Yggdrasil)
-    │   ├── network/         # Network/graph operations
-    │   ├── relay/           # Relay pool management
-    │   ├── chat/            # DM/chat functionality
-    │   ├── store/           # SQLite database layer
-    │   ├── twitter/         # Twitter-like microblog
-    │   ├── reddit/          # Community boards
-    │   ├── wiki/            # Federated wiki
-    │   ├── stories/         # Ephemeral stories
-    │   ├── market/          # Marketplace
-    │   └── bazaar/          # Additional marketplace
-    └── libhyfae.h           # C ABI header
+backend/               Go engine (FFI library + wasm build)
+  cmd/hyfae_ffi/       FFI entry point, composition roots (engine.go)
+  pkg/v3/              the engine: modules, network plane, repository, wot
+  pkg/rtc/             WebRTC media sessions (pion, native + js)
+  pkg/chunking/        UnixFS DAG chunking shared by Bitswap + WebRTC
+  pkg/hyfsim/          scripted-persona simulator for overnight campaigns
+frontend/              Flutter app
+  lib/modules/         feature surfaces (feed, chat, settings, …)
+  BACKEND_API.md       generated engine contract (do not edit by hand)
+docs/
+  adr/                 52 architecture decision records
+  nips/                cooperation-protocol specs (NIP-HR, media signaling, …)
+  architecture.md      system architecture
+  developing.md        developer guide (extend & maintain)
+  building.md          build, test, ship
+  using.md             user manual
+.scratch/<feature>/    per-feature spec + ticket trackers (docs/agents/)
 ```
 
----
+## Quick start
 
-## Key Features
+```sh
+make ci          # the full local gate: build, vet, native suite (fts5), wasm suite, analyze
+make engines     # engine binaries for all tiers (needed before frontend tests too)
+cd frontend && flutter run -d chrome   # or: flutter run (desktop/mobile)
 
-### Modules
-
-| Module | Purpose | Status |
-|--------|---------|--------|
-| **Twitter** | Microblog feed with WoT scoring | Implemented |
-| **Reddit** | Community boards with voting | Implemented |
-| **Wiki** | Federated wiki with version negotiation | Implemented |
-| **Stories** | Ephemeral story reactions | Implemented |
-| **Market** | Decentralized marketplace | In progress |
-| **Bazaar** | Extended marketplace | In progress |
-| **Chat/DM** | Direct messaging via Nostr | Implemented |
-| **Identity** | Dual-key generation (Nostr + Ygg) | Implemented |
-
-### Trust & Reputation System
-- **Web of Trust (WoT)**: 1-5 star ratings propagated through trust graph
-- **Trust Compass**: Multi-dimensional reputation evaluation
-- **Reputation Radar**: Visual trust metrics display
-- **Context Aggregation**: Layered context notes on content
-
-### Cross-Module Features
-- **Wiki-to-Post Context**: Attach wiki articles as contextual annotations
-- **Unified WoT Scoring**: Consistent reputation across all modules
-- **Network Visualization**: Trust graph explorer
-
----
-
-## Communication Protocol
-
-### FFI Contract (C ABI)
-```c
-int  hy_init(const char* config_json);              // Initialize engine
-int  hy_send_json(const char* json);                // Send request
-int  hy_set_event_callback(void (*cb)(const char*)); // Register callback
-const char* hy_poll_event_json(void);               // Legacy polling
-void hy_free_string(const char* ptr);               // Free strings
-int  hy_shutdown(void);                              // Shutdown
+make testbuild   # stamped release artifacts of all three tiers into dist/
 ```
 
-### Message Bus (JSON over FFI)
-```
-Flutter --EngineRequest--> Backend
-Backend --EngineEvent--> Flutter (via callback)
-```
+Prerequisites and per-tier details: [docs/building.md](docs/building.md).
 
-See `frontend/BACKEND_API.md` for complete API specification.
+## Documentation map
 
----
+| Read… | for… |
+|---|---|
+| [VISION.md](VISION.md) | the thesis in plain words |
+| [CONTEXT.md](CONTEXT.md) | the domain language (one page) |
+| [docs/architecture.md](docs/architecture.md) | how the system is put together |
+| [docs/developing.md](docs/developing.md) | conventions, extending, maintaining |
+| [docs/building.md](docs/building.md) | build, test, ship, stamp |
+| [docs/testing.md](docs/testing.md) | what the suites pin and how to run them |
+| [docs/hyfsim.md](docs/hyfsim.md) | the social simulator and campaigns |
+| [docs/using.md](docs/using.md) | the user manual |
+| [docs/adr/](docs/adr/) | every hard decision, with rejected alternatives |
+| [docs/nips/](docs/nips/) | the cooperation protocols on top of Nostr |
+| `backend/docs/` | ERD notes + class diagrams (test-anchored to source) |
 
-## Data Models
-
-### Core Entities
-- **Post**: Content with WoT score, author, engagement metrics
-- **Profile**: Public key, nickname, avatar, WoT score
-- **WikiVersion**: Author-specific article versions (subjective consensus)
-- **ContextNote**: Layered annotations on posts
-- **TrustCompassResult**: Multi-axis reputation evaluation
-
-### Database Schema
-SQLite with WAL mode. Key tables:
-- `posts`, `comments`, `reactions`
-- `wiki_articles`, `wiki_versions`
-- `users`, `trust_graph`
-- `relays`, `network_peers`
-
----
-
-## Development Status
-
-### Recent Changes (from git history)
-- Race condition fixes in async handlers
-- NIP-10 tag implementation for Nostr events
-- Database schema improvements
-- New trust evaluation widgets (compass grid, radar charts)
-- Context aggregation system
-
-### Current State
-- **Frontend**: Active development with modular architecture
-- **Backend**: Working FFI binary (`hyfae_ffi`) compiled and linked
-- **Database**: Local SQLite instance (`hyfae.db`)
-- **Tests**: Unit tests present in most backend packages
-
----
-
-## Running the Project
-
-### Build Backend
-```bash
-cd backend
-make build  # or go build -buildmode=c-shared ./cmd/hyfae_ffi
-```
-
-### Run Frontend
-```bash
-cd frontend
-flutter pub get
-flutter run
-```
-
-### Requirements
-- Go 1.25+
-- Flutter SDK 3.9+
-- Dart 3.9+
-- Platform-specific build tools (for native binary)
-
----
-
-## Dependencies
-
-### Backend (Go)
-- `github.com/nbd-wtf/go-nostr` - Nostr protocol implementation
-- `modernc.org/sqlite` - Pure-Go SQLite driver
-- `github.com/decred/dcrd/dcrec/secp256k1` - Cryptography
-- `bip32/bip39` - Mnemonic generation
-
-### Frontend (Flutter)
-- `flutter_riverpod` - State management
-- `shared_preferences` - Local storage
-- `ffi` - Foreign function interface
-- `timeago` - Relative time formatting
-
----
-
-## Notes
-
-- This appears to be a diploma thesis project (Skola Vysoka muni = Masaryk University)
-- The "mycology networks" inspiration suggests fungal/mycelium-inspired information propagation
-- Dual-key system (Nostr + Yggdrasil) provides both mainstream compatibility and alternative network routing
-- The trust compass/reputation radar suggest research into alternative moderation/reputation systems
+Licensed under **GNU AGPL v3.0** — see [LICENSE](LICENSE).

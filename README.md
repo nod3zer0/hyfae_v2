@@ -26,12 +26,16 @@ backend/               Go engine (FFI library + wasm build)
   pkg/rtc/             WebRTC media sessions (pion, native + js)
   pkg/chunking/        UnixFS DAG chunking shared by Bitswap + WebRTC
 frontend/              Flutter app
-  lib/modules/         feature modules (feed, wiki, notifications, …)
+  lib/modules/         feature modules (feed, chat, settings, …)
   BACKEND_API.md       generated engine contract (do not edit by hand)
 docs/
   nips/                Hyfae's cooperation-protocol specs (NIP-HR etc.)
-  adr/                 50+ architecture decision records
-.scratch/              per-feature ticket trackers (see docs/agents/)
+  adr/                 52 architecture decision records
+  architecture.md      how the system is put together
+  developing.md        developer guide: extend & maintain
+  building.md          build, test, ship (stamp regime)
+  using.md             the user manual
+.scratch/<feature>/    per-feature ticket trackers (see docs/agents/)
 ```
 
 ## Building
@@ -66,6 +70,9 @@ Notes the Makefiles encode but a fresh machine trips on:
 - **`BACKEND_API.md` / `frontend/BACKEND_API.md`** are generated
   (`go run ./cmd/apidocgen`); a test-enforced freshness gate keeps
   them in sync with the module registry.
+- **Engine binaries are gitignored and exist only where the last
+  `make engines` left them** — run it after any backend change before
+  trusting frontend tests (the ffi suites load the built `.so`).
 
 ## Running the app
 
@@ -99,11 +106,18 @@ Known caveats, deliberate:
 
 ## Documentation map
 
-- `CONTEXT.md` — the domain language (one page, read first)
-- `VISION.md` / `OVERVIEW.md` — the thesis in plain words
-- `docs/nips/` — the cooperation protocols on top of Nostr:
-  content-requests/backfill (NIP-HR), WebRTC media signaling,
-  compromise alarm & migration attestations
-- `docs/adr/` — every hard decision, with the rejected alternatives
-- `.scratch/<feature>/` — per-feature spec + ticket history
-  (conventions in `docs/agents/issue-tracker.md`)
+| Read… | for… |
+|---|---|
+| [OVERVIEW.md](OVERVIEW.md) | the one-page project map |
+| [VISION.md](VISION.md) | the thesis in plain words |
+| [CONTEXT.md](CONTEXT.md) | the domain language |
+| [docs/architecture.md](docs/architecture.md) | how the system is put together |
+| [docs/developing.md](docs/developing.md) | conventions, extending, maintaining |
+| [docs/building.md](docs/building.md) | build, test, ship, stamp |
+| [docs/testing.md](docs/testing.md) | what the suites pin and how to run them |
+| [docs/hyfsim.md](docs/hyfsim.md) | the social simulator and campaigns |
+| [docs/using.md](docs/using.md) | the user manual |
+| [docs/adr/](docs/adr/) | every hard decision, with rejected alternatives |
+| [docs/nips/](docs/nips/) | the cooperation protocols on top of Nostr |
+| `backend/docs/` | ERD notes + class diagrams (test-anchored to source) |
+| `.scratch/<feature>/` | per-feature spec + ticket history (`docs/agents/issue-tracker.md`) |

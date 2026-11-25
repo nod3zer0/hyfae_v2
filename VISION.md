@@ -12,11 +12,15 @@ WoT filters and ranks. It never gates which tier content may move between, and i
 
 ## Where the backend actually is
 
-Two Go trees exist. The **live tree** (`pkg/engine` + `pkg/router` + 16 modules) has the working feature surface — friendship, twitter, comment, wiki all function — but an unusable backend underneath: rendezvous never converged, WoT couldn't compute anything, multi-relay handling was broken. `pkg/v3` (network, wot, social, repository) is a deliberate bottom-up rewrite fixing specifically that — currently imported by nothing, so it runs nowhere yet.
-
-**The route**: v3 grows upward and supersedes the live tree module by module — friendship first (the smallest surface that still exercises the whole stack: identity, relays, gift-wrap, sync), then twitter, comment, wiki. The live tree stays intact as a working reference until its last covered module is ported, then is retired. One real exception: `pkg/swarm` (Yggdrasil, libp2p, Bitswap, CID) turned out to be the most mature subsystem in the entire codebase, not missing scaffolding — it's kept exactly as it is, wired into the new substrate rather than replaced by v3's currently-nonexistent P2P layer.
-
-Full detail in `docs/adr/0001` onward.
+One engine tree: `backend/pkg/v3` — the bottom-up rewrite that fixed the
+first-generation backend's unusable substrate (rendezvous never converged,
+WoT computed nothing, multi-relay handling broken). It grew upward module by
+module — friendship, twitter/post, comment, wiki, dm, relay, media — until
+it covered the whole feature surface, and the pre-v3 tree was then retired
+(`docs/adr/0045`). What the first pass got right is kept, not rewritten:
+the Yggdrasil/libp2p/Bitswap swarm remains the most mature subsystem in the
+codebase, wired into the v3 substrate behind a config flag rather than
+replaced by a new P2P layer.
 
 ## The least-viable product
 
