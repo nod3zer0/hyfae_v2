@@ -4,6 +4,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/providers/relay_list_provider.dart';
 import '../../shared/providers/coverage_provider.dart';
+import '../../shared/utils/url_check.dart';
 import '../../shared/widgets/copyable_error_text.dart';
 
 class NodeStatusScreen extends ConsumerWidget {
@@ -67,6 +68,26 @@ class _ActiveRelayList extends ConsumerStatefulWidget {
 
 class _ActiveRelayListState extends ConsumerState<_ActiveRelayList> {
   final TextEditingController _controller = TextEditingController();
+  // The URL gate + reachability state for the add row: a bad shape
+  // refuses the add (inline error), the probe answers "does anything
+  // listen there" before the node commits a relay it will retry forever.
+  String? _relayInvalid;
+  PingResult? _relayPing;
+  bool _checkingRelay = false;
+
+  Future<void> _pingRelay() async {
+    final String url = _controller.text.trim();
+    if (!UrlCheck.relay.hasMatch(url)) {
+      setState(() => _relayInvalid = url);
+      return;
+    }
+    setState(() {
+      _checkingRelay = true;
+      _relayInvalid = null;
+    });
+    final PingResult r = await UrlCheck.ping(url);
+    if (mounted) setState(() { _relayPing = r; _checkingRelay = false; });
+  }
 
   @override
   void dispose() {
@@ -110,6 +131,15 @@ class _ActiveRelayListState extends ConsumerState<_ActiveRelayList> {
   Future<void> _addRelay() async {
     final url = _controller.text.trim();
     if (url.isEmpty) return;
+    // The shape gate: a relay added with a bad URL is one the engine
+    // dials and retries forever — refuse it here, inline, where the
+    // typo is still on screen.
+    final String? invalid = UrlCheck.firstInvalid(url, UrlCheck.relay);
+    if (invalid != null) {
+      setState(() => _relayInvalid = invalid);
+      return;
+    }
+    setState(() => _relayInvalid = null);
 
     // Cleared only on success, so a typo can be corrected in place.
     await _mutate((l10n) => l10n.nodeStatusActionAddRelay, (n) async {
@@ -306,6 +336,17 @@ class _ActiveRelayListState extends ConsumerState<_ActiveRelayList> {
                 ),
               ),
               IconButton(
+                icon: _checkingRelay
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.network_check),
+                tooltip: l10n.urlPingTooltip,
+                onPressed: _checkingRelay ? null : _pingRelay,
+              ),
+              IconButton(
                 icon: const Icon(
                   Icons.add_circle_outline,
                   color: HyfaeColors.accent,
@@ -314,6 +355,29 @@ class _ActiveRelayListState extends ConsumerState<_ActiveRelayList> {
               ),
             ],
           ),
+          if (_relayInvalid != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                l10n.urlShapeInvalid(_relayInvalid!),
+                style: const TextStyle(color: HyfaeColors.red, fontSize: 12),
+              ),
+            )
+          else if (_relayPing != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                _relayPing!.reachable
+                    ? l10n.urlReachable(_relayPing!.ms)
+                    : l10n.urlUnreachable('${_relayPing!.error}'),
+                style: TextStyle(
+                  color: _relayPing!.reachable
+                      ? HyfaeColors.accent
+                      : HyfaeColors.red,
+                  fontSize: 12,
+                ),
+              ),
+            ),
         ],
       ),
     );

@@ -7,6 +7,8 @@ import '../../src/core/contracts/backend_contracts.dart';
 import '../../shared/engine_provider.dart';
 import '../../shared/theme/app_theme.dart';
 
+import '../../shared/utils/url_check.dart';
+
 /// The media transport settings: the BUD-02 mirror (Blossom) attachments
 /// upload to, and the TURN relays cross-network media pairs fall back to.
 /// Both ride the engine's persisted transport config (media.transport.get
@@ -26,6 +28,13 @@ class _MediaTransportScreenState extends ConsumerState<MediaTransportScreen> {
   bool _loaded = false;
   bool _saving = false;
   String? _saved;
+  // The shape + reachability state per field: an invalid line refuses the
+  // save; a ping's answer (latency or the error) shows under the field.
+  String? _blossomInvalid;
+  String? _turnInvalid;
+  PingResult? _blossomPing;
+  Map<String, PingResult> _turnPings = const <String, PingResult>{};
+  bool _checking = false;
 
   @override
   void initState() {
@@ -52,12 +61,27 @@ class _MediaTransportScreenState extends ConsumerState<MediaTransportScreen> {
   }
 
   Future<void> _save() async {
-    setState(() => _saving = true);
+    // The shape gate first: a typo committed here fails silently later —
+    // the media pipeline's retries would hide it for days.
+    final String? badBlossom = _blossom.text.trim().isEmpty
+        ? null
+        : UrlCheck.firstInvalid(_blossom.text, UrlCheck.blossom);
+    final List<String> turnLines = UrlCheck.splitLines(_turn.text);
+    final String? badTurn = UrlCheck.firstInvalid(_turn.text, UrlCheck.turn);
+    if (badBlossom != null || badTurn != null) {
+      setState(() {
+        _blossomInvalid = badBlossom;
+        _turnInvalid = badTurn;
+      });
+      return;
+    }
+    setState(() {
+      _blossomInvalid = null;
+      _turnInvalid = null;
+      _saving = true;
+    });
     final blossom = _blossom.text.trim();
-    final turn = _turn.text
-        .split('\n')
-        .map((l) => l.trim())
-        .where((l) => l.isNotEmpty)
+    final turn = turnLines
         .toList();
     try {
       await EngineHelper.sendRequest(
@@ -80,6 +104,32 @@ class _MediaTransportScreenState extends ConsumerState<MediaTransportScreen> {
           SnackBar(content: Text('$e')),
         );
       }
+    }
+  }
+
+  Future<void> _pingBlossom() async {
+    setState(() => _checking = true);
+    final String target = _blossom.text.trim();
+    final PingResult r = await UrlCheck.ping(target);
+    if (mounted) {
+      setState(() {
+        _blossomPing = r;
+        _checking = false;
+      });
+    }
+  }
+
+  Future<void> _pingTurn() async {
+    setState(() => _checking = true);
+    final Map<String, PingResult> results = <String, PingResult>{};
+    for (final String line in UrlCheck.splitLines(_turn.text)) {
+      results[line] = await UrlCheck.ping(line);
+    }
+    if (mounted) {
+      setState(() {
+        _turnPings = results;
+        _checking = false;
+      });
     }
   }
 
@@ -110,14 +160,46 @@ class _MediaTransportScreenState extends ConsumerState<MediaTransportScreen> {
                   ),
                 ),
                 const SizedBox(height: HyfaeTokens.space2),
-                TextField(
-                  controller: _blossom,
-                  decoration: InputDecoration(
-                    hintText: l10n.mediaTransportBlossomHint,
-                    isDense: true,
-                  ),
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: TextField(
+                        controller: _blossom,
+                        decoration: InputDecoration(
+                          hintText: l10n.mediaTransportBlossomHint,
+                          isDense: true,
+                          errorText: _blossomInvalid == null
+                              ? null
+                              : l10n.urlShapeInvalid(_blossomInvalid!),
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      icon: _checking
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.network_check),
+                      tooltip: l10n.urlPingTooltip,
+                      onPressed: _checking ? null : _pingBlossom,
+                    ),
+                  ],
                 ),
                 const SizedBox(height: HyfaeTokens.space2),
+                if (_blossomPing != null)
+                  Text(
+                    _blossomPing!.reachable
+                        ? l10n.urlReachable(_blossomPing!.ms)
+                        : l10n.urlUnreachable('${_blossomPing!.error}'),
+                    style: TextStyle(
+                      color: _blossomPing!.reachable
+                          ? HyfaeColors.accent
+                          : HyfaeColors.red,
+                      fontSize: 12,
+                    ),
+                  ),
                 Text(
                   l10n.mediaTransportBlossomHint,
                   style: const TextStyle(color: HyfaeColors.textDim, fontSize: 12),
@@ -133,15 +215,48 @@ class _MediaTransportScreenState extends ConsumerState<MediaTransportScreen> {
                   ),
                 ),
                 const SizedBox(height: HyfaeTokens.space2),
-                TextField(
-                  controller: _turn,
-                  maxLines: 4,
-                  decoration: InputDecoration(
-                    hintText: l10n.mediaTransportTurnHint,
-                    isDense: true,
-                  ),
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: TextField(
+                        controller: _turn,
+                        maxLines: 4,
+                        decoration: InputDecoration(
+                          hintText: l10n.mediaTransportTurnHint,
+                          isDense: true,
+                          errorText: _turnInvalid == null
+                              ? null
+                              : l10n.urlShapeInvalid(_turnInvalid!),
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      icon: _checking
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.network_check),
+                      tooltip: l10n.urlPingTooltip,
+                      onPressed: _checking ? null : _pingTurn,
+                    ),
+                  ],
                 ),
                 const SizedBox(height: HyfaeTokens.space2),
+                for (final MapEntry<String, PingResult> line
+                    in _turnPings.entries)
+                  Text(
+                    line.value.reachable
+                        ? '${line.key} — ${l10n.urlReachable(line.value.ms)}'
+                        : '${line.key} — ${l10n.urlUnreachable('${line.value.error}')}',
+                    style: TextStyle(
+                      color: line.value.reachable
+                          ? HyfaeColors.accent
+                          : HyfaeColors.red,
+                      fontSize: 12,
+                    ),
+                  ),
                 Text(
                   l10n.mediaTransportTurnHint,
                   style: const TextStyle(color: HyfaeColors.textDim, fontSize: 12),

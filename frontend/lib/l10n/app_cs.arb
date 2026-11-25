@@ -2619,5 +2619,21 @@
   "qrScanHint": "Držte QR druhého zařízení v záběru — follow se otevře hned tady.",
   "@qrScanHint": {
     "description": "framing hint over the camera"
+  },
+  "urlShapeInvalid": "Neplatný tvar URL: {line}",
+  "@urlShapeInvalid": {
+    "description": "the first line that failed the shape regex; line is a string"
+  },
+  "urlPingTooltip": "Ověřit dostupnost",
+  "@urlPingTooltip": {
+    "description": "the network_check button tooltip"
+  },
+  "urlReachable": "dostupné za {ms} ms",
+  "@urlReachable": {
+    "description": "ping success with latency; typed int ms"
+  },
+  "urlUnreachable": "nedostupné ({error})",
+  "@urlUnreachable": {
+    "description": "ping failure with the error text"
   }
 }

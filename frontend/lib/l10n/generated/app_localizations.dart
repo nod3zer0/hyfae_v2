@@ -9758,6 +9758,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Hold the other device\'\'s QR in view — it opens the follow right here.'**
   String get qrScanHint;
+
+  /// the first line that failed the shape regex; line is a string
+  ///
+  /// In en, this message translates to:
+  /// **'Not a valid URL shape: {line}'**
+  String urlShapeInvalid(Object line);
+
+  /// the network_check button tooltip
+  ///
+  /// In en, this message translates to:
+  /// **'Check reachability'**
+  String get urlPingTooltip;
+
+  /// ping success with latency; typed int ms
+  ///
+  /// In en, this message translates to:
+  /// **'reachable in {ms} ms'**
+  String urlReachable(Object ms);
+
+  /// ping failure with the error text
+  ///
+  /// In en, this message translates to:
+  /// **'unreachable ({error})'**
+  String urlUnreachable(Object error);
 }
 
 class _AppLocalizationsDelegate

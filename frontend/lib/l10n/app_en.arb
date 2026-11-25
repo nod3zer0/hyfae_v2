@@ -8254,5 +8254,21 @@
   "qrScanHint": "Hold the other device''s QR in view — it opens the follow right here.",
   "@qrScanHint": {
     "description": "framing hint over the camera"
+  },
+  "urlShapeInvalid": "Not a valid URL shape: {line}",
+  "@urlShapeInvalid": {
+    "description": "the first line that failed the shape regex; line is a string"
+  },
+  "urlPingTooltip": "Check reachability",
+  "@urlPingTooltip": {
+    "description": "the network_check button tooltip"
+  },
+  "urlReachable": "reachable in {ms} ms",
+  "@urlReachable": {
+    "description": "ping success with latency; typed int ms"
+  },
+  "urlUnreachable": "unreachable ({error})",
+  "@urlUnreachable": {
+    "description": "ping failure with the error text"
   }
 }

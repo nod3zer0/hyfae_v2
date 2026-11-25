@@ -6362,4 +6362,22 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get qrScanHint =>
       'Hold the other device\'s QR in view — it opens the follow right here.';
+
+  @override
+  String urlShapeInvalid(Object line) {
+    return 'Not a valid URL shape: $line';
+  }
+
+  @override
+  String get urlPingTooltip => 'Check reachability';
+
+  @override
+  String urlReachable(Object ms) {
+    return 'reachable in $ms ms';
+  }
+
+  @override
+  String urlUnreachable(Object error) {
+    return 'unreachable ($error)';
+  }
 }

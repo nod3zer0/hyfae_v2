@@ -6578,4 +6578,22 @@ class AppLocalizationsCs extends AppLocalizations {
   @override
   String get qrScanHint =>
       'Držte QR druhého zařízení v záběru — follow se otevře hned tady.';
+
+  @override
+  String urlShapeInvalid(Object line) {
+    return 'Neplatný tvar URL: $line';
+  }
+
+  @override
+  String get urlPingTooltip => 'Ověřit dostupnost';
+
+  @override
+  String urlReachable(Object ms) {
+    return 'dostupné za $ms ms';
+  }
+
+  @override
+  String urlUnreachable(Object error) {
+    return 'nedostupné ($error)';
+  }
 }
