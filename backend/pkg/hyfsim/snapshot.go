@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"sort"
 	"time"
+
+	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 )
 
 // attachedCheckEvidence is the attached article exactly as one viewer's feed
@@ -33,12 +35,12 @@ type moderationEvidence struct {
 		FlagCount int    `json:"flagCount"`
 	} `json:"prompt"`
 	Trusted []struct {
-		Value          string  `json:"value"`
+		Value         string  `json:"value"`
 		LabelerPubkey string  `json:"labelerPubkey"`
 		Weight        float64 `json:"weight"`
 	} `json:"trusted"`
 	Untrusted []struct {
-		Value          string  `json:"value"`
+		Value         string  `json:"value"`
 		LabelerPubkey string  `json:"labelerPubkey"`
 		Weight        float64 `json:"weight"`
 	} `json:"untrusted"`
@@ -106,7 +108,7 @@ func (d *Driver) writeSnapshot(ctx context.Context) error {
 		// distinguish "shares sent but refused" from "never sent".
 		PeerTrust           *peerSummary `json:"peerTrust,omitempty"`
 		NotificationBacklog int          `json:"notificationBacklog"`
-		LastAction  string `json:"lastAction"`
+		LastAction          string       `json:"lastAction"`
 	}
 	snap := struct {
 		Turn     int64         `json:"turn"`
@@ -126,7 +128,7 @@ func (d *Driver) writeSnapshot(ctx context.Context) error {
 				Note struct {
 					ID string `json:"id"`
 				} `json:"note"`
-				Blurred      bool `json:"blurred"`
+				Blurred       bool `json:"blurred"`
 				AttachedCheck *struct {
 					AuthorPubkey string `json:"authorPubkey"`
 					DTag         string `json:"dTag"`
@@ -260,24 +262,22 @@ type peerSummary struct {
 // "whom does my network rate" — with ADR 0028 the two are different
 // sets, and the second is what the sim exists to observe.
 func (p *Persona) peerTrustSummary(limit int) peerSummary {
-	matrix, err := p.store.WoT().LoadPeerMatrix(context.Background())
+	cells, err := p.store.WoT().LoadPeerCells(context.Background())
 	if err != nil {
 		return peerSummary{}
 	}
 	senders := map[string]struct{}{}
 	best := map[string]float64{}
-	for _, bySender := range matrix {
-		for sender, byTarget := range bySender {
-			senders[sender] = struct{}{}
-			for target, ev := range byTarget {
-				// Seen-aware max: a target peers only have NEGATIVE
-				// trust in is precisely the echo-chamber evidence,
-				// so it must survive (trustTop's plain > would drop
-				// it against the map's 0 zero value).
-				if p, ok := best[target]; !ok || ev.P() > p {
-					best[target] = ev.P()
-				}
-			}
+	for _, cell := range cells {
+		senders[cell.Sender] = struct{}{}
+		// Seen-aware max: a target peers only have NEGATIVE trust in is
+		// precisely the echo-chamber evidence, so it must survive
+		// (trustTop's plain > would drop it against the map's 0 zero
+		// value). Evidence ages from the sender's stamp now
+		// (trust-share-slices), so the read decays before projecting.
+		target := cell.Target
+		if pv, ok := best[target]; !ok || wot.Decayed(cell.Ev, cell.Stamp, time.Now()).P() > pv {
+			best[target] = wot.Decayed(cell.Ev, cell.Stamp, time.Now()).P()
 		}
 	}
 	return peerSummary{

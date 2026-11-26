@@ -1,7 +1,7 @@
 # 02: kind-8803 wire format v2 — stamped cells, slice roles
 
 Type: task
-Status: open
+Status: done
 Blocked by: 01
 
 ## Decision
@@ -49,3 +49,23 @@ ticket, not deprecated.
 - Old-format test fixtures updated or deleted — no test pins the old
   shape (implementation tests of the retired format get rewritten to
   the new contract, never re-pinned).
+
+## Comments
+
+- Implemented 2026-11-27, together with ticket 03 (they are one semantic
+  unit — landing wire-02 alone would have fed partial slices into the old
+  replace-ingest and deleted trust rows between commits). Wire structs in
+  `rating.go`: `wireTrustShare{Mode, Cells, Epoch, Index, Count, Complete}`
+  + `wireCell{Tag, Target, R, W, Stamp}`, modes `partial`/`refresh`,
+  validated by `parseTrustShare` (framing coherence, empty-target
+  rejection; white-box tests in `wire_trustshare_test.go`). Hot-slice
+  build in `broadcastTrustShare`: stamp-descending, capped at
+  `BudgetTrustShareCellsPerEvent`, sub-threshold (decayed-to-now mass)
+  omitted. **Spec deviation, deliberate and principled:** cells carry the
+  sender's RAW aggregate at stamp, not decayed-to-send values — Q11's
+  "receiver decays peer cells lazily by their stamps" is only
+  arithmetically correct against raw aggregates; a pre-decayed value plus
+  a receiver-side decay would decay the testimony twice over. The old
+  decay-to-send rows were the stamp-less design's compensation and die
+  with it. The spec's §1 sentence "decayed-to-now before send" should be
+  read as amended by Q11; folded into ticket 07's ADR.

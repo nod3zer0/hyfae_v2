@@ -193,11 +193,25 @@ type ScoredNode struct {
 	Score float64
 }
 
-// BulkUpdate is a sender's reported evidence for one tag — the wire
-// carries (r, w) counts, never a score (ADR 0039: the receiver must see
-// the sender's certainty, which a projected probability has already
-// collapsed away; ticket 03's discounting reads it).
-type BulkUpdate = map[string]Evidence
+// PeerCell is one gossiped trust cell plus the freshness bookkeeping
+// stamps-on-the-wire give every receiver (trust-share-slices). Ev is the
+// sender's raw aggregate as of their own last write — never pre-decayed
+// by the sender, because the receiver ages every cell itself from
+// Stamp, and a pre-decayed value would decay twice over. LastSeen is
+// when this receiver last heard the cell in any event from its sender —
+// the GC backstop's clock, distinct from Stamp: a stable opinion the
+// sender keeps re-enumerating is old-stamped but recently-heard, and
+// only silence kills it. Sender is whose testimony the cell carries —
+// persisted rows and store loads keep it, so a flat cell list is the
+// one shape every layer speaks.
+type PeerCell struct {
+	Sender   string
+	Tag      string
+	Target   string
+	Ev       Evidence
+	Stamp    time.Time
+	LastSeen time.Time
+}
 
 // ScoredOpinion is the materialised read of one position: the projected
 // probability P every ranker consumes, plus the uncertainty u of the
@@ -229,17 +243,18 @@ type WoTEngine struct {
 	// The local user's direct ratings. Only this node writes here.
 	selfVector map[string]map[string]Evidence
 
-	// peerMatrix[tag][senderID][targetID] = sender-reported evidence.
-	// Network gossip written by IngestBulk after passing gatekeeping.
-	peerMatrix map[string]map[string]map[string]Evidence
+	// peerMatrix[tag][senderID][targetID] = the sender's cell: their raw
+	// aggregate as of their own last write, plus the stamps gossip now
+	// carries (trust-share-slices). Network gossip written by
+	// MergePeerCells after passing gatekeeping.
+	peerMatrix map[string]map[string]map[string]PeerCell
 
 	// scores[tag][nodeID] = materialised read — populated by RecalculateScores.
 	// selfStamp[tag][targetID] = the write-time stamp forgetting decays
-	// selfVector cells from (ticket 08). Peer rows carry none: a peer
-	// re-broadcasts its decayed-to-at-broadcast vector on every share, so
-	// the receiver's row is already the aged value, and decaying it
-	// again by holding time would decay the sender's fresh testimony
-	// twice over.
+	// selfVector cells from (ticket 08). Peer cells carry their own
+	// stamps on the wire now (trust-share-slices), so both halves age
+	// the same way: lazily, from the stamp, at every read and at
+	// RecalculateScores.
 	selfStamp map[string]map[string]time.Time
 
 	// peerParts[tag][nodeID] = materialised discounted-peer testimony
@@ -263,7 +278,7 @@ func NewWoTEngine(cfg Config) *WoTEngine {
 	return &WoTEngine{
 		config:     cfg,
 		selfVector: make(map[string]map[string]Evidence),
-		peerMatrix: make(map[string]map[string]map[string]Evidence),
+		peerMatrix: make(map[string]map[string]map[string]PeerCell),
 		selfStamp:  make(map[string]map[string]time.Time),
 		peerParts:  make(map[string]map[string]Evidence),
 		now:        time.Now,
@@ -363,48 +378,139 @@ func (e *WoTEngine) GetSelfEvidence(tag, targetID string) (Evidence, bool) {
 
 // ─── Peer matrix (network gossip) ─────────────────────────────────────────────
 
-// IngestBulk processes a trust payload from senderID — always a full
-// current snapshot of the sender's opinions for each included tag, never
-// an incremental diff (this is what "bulk" means here: the wire mechanism
-// this exists for, ADR 0009's "own-opinion broadcast," always sends the
-// sender's entire self vector). Accordingly, each included tag's row for
-// senderID is REPLACED wholesale, not merged into: a target present in a
-// previous payload but absent from this one has been retracted by the
-// sender and must not linger. A tag omitted from updates entirely is left
-// untouched — if a sender's every rating in some tag has been retracted,
-// nothing here can distinguish "no news" from "everything revoked" for
-// that tag, since an empty/absent tag key looks the same either way; that
-// narrower edge case is a known residual gap, not attempted here.
+// MergePeerCells ingests gossip cells (trust-share-slices): merge-only,
+// never a replacement. Cells carry their Sender; the payload is grouped
+// by sender and each sender's group is gated separately — the sender's
+// materialised score must be >= Config.IngestThreshold in at least one
+// tag, else that sender's cells are silently discarded. Each cell
+// upserts by stamp arbitration — an incoming cell wins on a strictly
+// newer Stamp, or an equal Stamp with more mass (the sender
+// re-broadcasting the same cell later in a refresh decays nothing, so
+// equal-stamp-smaller-mass is the same testimony seen later and must
+// not regress the stored one). LastSeen is adopted unconditionally: the
+// sender re-asserted the cell, which is what the GC backstop measures,
+// independent of any value change. Cells below Config.Threshold raw
+// mass are skipped — the same prune the row-building ingest always
+// applied.
 //
-// Gatekeeping: the sender's materialised score must be >= Config.IngestThreshold
-// in at least one tag, otherwise the entire payload is silently discarded and
-// false is returned.
-//
-// Batching: all accepted updates are written to the peer matrix in one pass
-// without triggering recalculation — call RecalculateScores() separately.
-//
-// updates: tag → targetID → reported evidence (r, w)
-func (e *WoTEngine) IngestBulk(senderID string, updates map[string]BulkUpdate) bool {
+// Returns true when every sender group passed the gate (cells were
+// merged); false when any group was declined. No recalculation is
+// triggered — call RecalculateScores() separately; the rating module
+// batches the call after a whole payload lands. Persisted rows arbitrate
+// identically in SQL (SavePeerCells' upsert), so a cell whose value lost
+// arbitration here still gets its last_seen recorded — the sender did
+// re-assert it, and the GC backstop must see that even across a restart.
+func (e *WoTEngine) MergePeerCells(cells []PeerCell) bool {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 
-	if !e.isSenderTrusted(senderID) {
-		return false
+	acceptedAny := false
+	bySender := make(map[string][]PeerCell)
+	for _, cell := range cells {
+		bySender[cell.Sender] = append(bySender[cell.Sender], cell)
 	}
-
-	for tag, targets := range updates {
-		if _, ok := e.peerMatrix[tag]; !ok {
-			e.peerMatrix[tag] = make(map[string]map[string]Evidence)
+	for senderID, group := range bySender {
+		if !e.isSenderTrusted(senderID) {
+			continue
 		}
-		row := make(map[string]Evidence, len(targets))
-		for targetID, ev := range targets {
-			if ev.Mass() >= e.config.Threshold {
-				row[targetID] = ev
+		acceptedAny = true
+		for _, cell := range group {
+			if cell.Ev.Mass() < e.config.Threshold {
+				continue
+			}
+			row, ok := e.peerMatrix[cell.Tag]
+			if !ok {
+				row = make(map[string]map[string]PeerCell)
+				e.peerMatrix[cell.Tag] = row
+			}
+			cellsByTarget, had := row[senderID]
+			if !had {
+				cellsByTarget = make(map[string]PeerCell)
+			}
+			cur, ok := cellsByTarget[cell.Target]
+			if ok {
+				newer := cell.Stamp.After(cur.Stamp)
+				equalFresher := cell.Stamp.Equal(cur.Stamp) && cell.Ev.Mass() > cur.Ev.Mass()
+				if !newer && !equalFresher {
+					// Stale or regressing value: keep the stored counts and
+					// stamp, but the cell WAS heard — adopt LastSeen.
+					cur.LastSeen = cell.LastSeen
+					cellsByTarget[cell.Target] = cur
+					row[senderID] = cellsByTarget
+					continue
+				}
+			}
+			cellsByTarget[cell.Target] = cell
+			row[senderID] = cellsByTarget
+		}
+	}
+	return acceptedAny
+}
+
+// CompletePeerRefresh is the GC half of the trust-share-slices ingest:
+// after a sender's refresh sequence assembles verified-complete, every
+// cell of that sender's matrix not named in keep is retracted — the
+// sender enumerated what it still holds, and omissions are retracts.
+// keep maps tag → set of target ids the pass carried. Returns the cells
+// it dropped, so the caller that owns persistence can delete them too —
+// an in-memory-only retraction would resurrect on the next restart.
+// Decayed-below-threshold cells vanish from the sender's enumeration and
+// GC identically — no special case. A pass that failed its chunk-
+// integrity check must never reach here (the assembler owns that check);
+// nothing in the engine re-verifies it.
+func (e *WoTEngine) CompletePeerRefresh(senderID string, keep map[string]map[string]struct{}) []PeerCell {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+
+	var dropped []PeerCell
+	for tag, row := range e.peerMatrix {
+		cells, ok := row[senderID]
+		if !ok {
+			continue
+		}
+		kept := keep[tag]
+		for target, cell := range cells {
+			if _, ok := kept[target]; ok {
+				continue
+			}
+			delete(cells, target)
+			dropped = append(dropped, cell)
+		}
+		if len(cells) == 0 {
+			delete(row, senderID)
+		}
+	}
+	return dropped
+}
+
+// PrunePeerCellsBefore is the GC backstop: a cell this receiver has not
+// heard in any event from its sender since cutoff dies, sender reachable
+// or not. The primary retraction mechanism is CompletePeerRefresh; this
+// only bounds how long a cell can outlive a sender gone silent entirely
+// (TrustCellGCDays). Returns the cells it dropped, for the same
+// persistence reason CompletePeerRefresh does.
+func (e *WoTEngine) PrunePeerCellsBefore(cutoff time.Time) []PeerCell {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+
+	var dropped []PeerCell
+	for tag, row := range e.peerMatrix {
+		for senderID, cells := range row {
+			for target, cell := range cells {
+				if cell.LastSeen.Before(cutoff) {
+					delete(cells, target)
+					dropped = append(dropped, cell)
+				}
+			}
+			if len(cells) == 0 {
+				delete(row, senderID)
 			}
 		}
-		e.peerMatrix[tag][senderID] = row
+		if len(row) == 0 {
+			delete(e.peerMatrix, tag)
+		}
 	}
-	return true
+	return dropped
 }
 
 // isSenderTrusted returns true if the sender should be allowed to write to the
@@ -489,17 +595,25 @@ func (e *WoTEngine) RecalculateScores() {
 // folding self evidence at face value INTO a peer's discount weight
 // would let stale trust over-credit stale referrals forever. Must be
 // called with e.mu held.
+//
+// Peer cells decay by their own stamps now (trust-share-slices): the
+// wire carries the sender's raw aggregate at their last write, so the
+// same lazy decay folds both halves of the fused view. The materialised
+// cache still freezes at recalc time — the same day-rollover drift the
+// explain sheet documents, healed by the next recalc, which every
+// accepted share triggers.
 func (e *WoTEngine) computeTag(tag string) map[string]Evidence {
 	M := e.peerMatrix[tag]
 	now := e.now()
 
-	// Every owner-trusted peer's report, discounted by the owner's
-	// (decayed) trust opinion of that peer, fused by count addition.
-	// Iterates only the peers the owner trusts (sparse t), then their
-	// outgoing edges (sparse M rows) — never touches the full N×N space,
-	// and never iterates a second hop: M rows are the senders' own self
-	// vectors, so a node carried only through a peer's own fused read
-	// simply isn't in any row here.
+	// Every owner-trusted peer's report, decayed to now from the
+	// sender's stamp, discounted by the owner's (decayed) trust opinion
+	// of that peer, fused by count addition. Iterates only the peers
+	// the owner trusts (sparse t), then their outgoing edges (sparse M
+	// rows) — never touches the full N×N space, and never iterates a
+	// second hop: M rows are the senders' own self vectors, so a node
+	// carried only through a peer's own fused read simply isn't in any
+	// row here.
 	fused := make(map[string]Evidence, len(e.selfVector[tag]))
 	for peerID := range e.selfVector[tag] {
 		trust, ok := e.decayedSelfLocked(tag, peerID, now)
@@ -510,7 +624,8 @@ func (e *WoTEngine) computeTag(tag string) map[string]Evidence {
 		if !ok {
 			continue
 		}
-		for nodeID, reported := range peerRow {
+		for nodeID, cell := range peerRow {
+			reported := Decayed(cell.Ev, cell.Stamp, now)
 			fused[nodeID] = fused[nodeID].Add(Discount(trust, reported))
 		}
 	}
@@ -648,8 +763,9 @@ type ExplainRow struct {
 	// the discount weight the reported evidence was multiplied by.
 	TrustP float64 `json:"trustP"`
 	TrustU float64 `json:"trustU"`
-	// Reported is the sender's own testimony as ingested (pre-decayed by
-	// the sender at broadcast time, per the peerMatrix doc).
+	// Reported is the sender's own testimony decayed to this read's
+	// moment from the stamp the wire carried (trust-share-slices); the
+	// raw aggregate behind it is the cell the sender last wrote.
 	Reported Evidence `json:"reported"`
 	// Discounted is the body that actually reached the fused pot:
 	// Discount(trust, reported). Zero mass is a real row — the sender
@@ -691,7 +807,7 @@ func (e *WoTEngine) ExplainScore(tag, nodeID string) (Explain, bool) {
 
 	peers := make([]ExplainRow, 0, len(e.peerMatrix[tag]))
 	for senderID, row := range e.peerMatrix[tag] {
-		reported, ok := row[nodeID]
+		cell, ok := row[nodeID]
 		if !ok {
 			continue
 		}
@@ -702,6 +818,7 @@ func (e *WoTEngine) ExplainScore(tag, nodeID string) (Explain, bool) {
 		if !ok {
 			continue
 		}
+		reported := Decayed(cell.Ev, cell.Stamp, now)
 		discounted := Discount(trust, reported)
 		_, _, trustU := trust.Opinion()
 		peers = append(peers, ExplainRow{
@@ -815,7 +932,7 @@ func (e *WoTEngine) Known(nodeID string) bool {
 
 // PeerTrustIn averages every peer's reported score for targetID under
 // tag, over the peers whose public share passed this node's emission
-// allowance and whose evidence IngestBulk admitted. This is the inbound
+// allowance and whose cells MergePeerCells admitted. This is the inbound
 // view the own-profile radar renders: "how the people who share their
 // trust with me rate me, per tag". Self's own self-vector scores
 // never appear here; a target nobody reported on is simply absent from
@@ -824,10 +941,11 @@ func (e *WoTEngine) PeerTrustIn(tag, targetID string) (float64, int) {
 	e.mu.RLock()
 	defer e.mu.RUnlock()
 
+	now := e.now()
 	sum, n := 0.0, 0
 	for _, row := range e.peerMatrix[tag] {
-		if ev, ok := row[targetID]; ok {
-			sum += ev.P()
+		if cell, ok := row[targetID]; ok {
+			sum += Decayed(cell.Ev, cell.Stamp, now).P()
 			n++
 		}
 	}
@@ -865,8 +983,8 @@ func (e *WoTEngine) PeerTagsFor(targetID string) []string {
 // "fn:<axis>:<tag>" (e.g. fn:some-axis:golang — contribution itself
 // never has one, serving being a node-level behavior). The WoT
 // engine is the instance, the tag is the axis — any number of
-// expertise axes ride the existing 2-hop recalculation, IngestBulk
-// gossip snapshots, and gatekeeping with zero schema change. Ticket
+// expertise axes ride the existing 2-hop recalculation, MergePeerCells
+// gossip cells, and gatekeeping with zero schema change. Ticket
 // 02's flag / flag:<value> axes are grandfathered as the pattern's
 // first instance (kept as-is, no rename) and ARE moderation's
 // instance of the pattern — there is no separate fn:moderation.
@@ -920,7 +1038,7 @@ func (e *WoTEngine) ExpertiseScore(axis, tag, nodeID string) (float64, bool) {
 // graph: the self vector and peer matrix are loaded, then scores are
 // recomputed in the same order rating's own Provision established
 // (materialise direct trust before ingesting peers, since
-// IngestBulk's gatekeeping reads the score cache). Rating itself keeps
+// MergePeerCells' gatekeeping reads the score cache). Rating itself keeps
 // its in-Provision copy for performance; this is the cold path — the
 // topic module re-reads the trust graph per candidates call so a direct-
 // trust change takes effect on the very next read.
@@ -940,24 +1058,16 @@ func Rehydrate(ctx context.Context, store WoTStore) (*WoTEngine, error) {
 	e.mu.Unlock()
 	e.RecalculateScores()
 
-	peerMatrix, err := store.LoadPeerMatrix(ctx)
+	cells, err := store.LoadPeerCells(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("wot: load peer matrix: %w", err)
+		return nil, fmt.Errorf("wot: load peer cells: %w", err)
 	}
-	// Reshape tag->sender->target into IngestBulk's own
-	// sender->tag->target shape.
-	bySender := make(map[string]map[string]BulkUpdate)
-	for tag, senders := range peerMatrix {
-		for sender, targets := range senders {
-			if bySender[sender] == nil {
-				bySender[sender] = make(map[string]BulkUpdate)
-			}
-			bySender[sender][tag] = targets
-		}
-	}
-	for sender, updates := range bySender {
-		e.IngestBulk(sender, updates)
-	}
+	// Cells carry their sender, so one gated merge covers the whole
+	// stored matrix; stamps ride the cells, so a restart loses no aging —
+	// and no last-seen, which is what keeps the GC backstop honest
+	// across restarts instead of silently resurrecting every cell's
+	// freshness.
+	e.MergePeerCells(cells)
 	e.RecalculateScores()
 	return e, nil
 }
@@ -1022,5 +1132,8 @@ type WoTStore interface {
 	// path cannot rebuild cells without their stamps, or each restart
 	// would reset aging to zero.
 	LoadSelfVectorStamped(ctx context.Context) ([]StampedEvidence, error)
-	LoadPeerMatrix(ctx context.Context) (map[string]map[string]map[string]Evidence, error)
+	// LoadPeerCells returns every persisted gossip cell — sender, stamps
+	// and last-seen ride along — so the cold path rebuilds the aging and
+	// the GC backstop clocks exactly.
+	LoadPeerCells(ctx context.Context) ([]PeerCell, error)
 }

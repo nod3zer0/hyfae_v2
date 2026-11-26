@@ -151,15 +151,13 @@ func drainTrustShares(ctx context.Context, demo *persona, senders []string) erro
 	}
 	deadline := time.Now().Add(30 * time.Second)
 	for {
-		matrix, err := demo.store.WoT().LoadPeerMatrix(ctx)
+		cells, err := demo.store.WoT().LoadPeerCells(ctx)
 		if err != nil {
 			return fmt.Errorf("demoseed: drain: read peer matrix: %w", err)
 		}
 		got := map[string]bool{}
-		for _, bySender := range matrix {
-			for sender := range bySender {
-				got[sender] = true
-			}
+		for _, cell := range cells {
+			got[cell.Sender] = true
 		}
 		missing := []string{}
 		for s := range want {
@@ -231,15 +229,13 @@ func drainProfiles(ctx context.Context, demo *persona, cast map[string]*persona)
 // repository handles — the same source the app's reads will hit after
 // boot) and turns "populated" into numbers.
 func collectCounters(ctx context.Context, cast map[string]*persona, demo *persona) (map[string]int, error) {
-	matrix, err := demo.store.WoT().LoadPeerMatrix(ctx)
+	cells, err := demo.store.WoT().LoadPeerCells(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("demoseed: counters: read peer matrix: %w", err)
 	}
 	senders := map[string]bool{}
-	for _, bySender := range matrix {
-		for sender := range bySender {
-			senders[sender] = true
-		}
+	for _, cell := range cells {
+		senders[cell.Sender] = true
 	}
 
 	nots, err := demo.store.Notifications().List(ctx, demo.pubkey(), false, 1<<20)

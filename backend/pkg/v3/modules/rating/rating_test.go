@@ -659,9 +659,19 @@ func carolPost(t *testing.T, author *user) string {
 	return created.Note.ID
 }
 
-func signedTrustShare(t *testing.T, sender *user, updates map[string]wot.BulkUpdate) nostr.Event {
+// signedTrustShare builds one v2 hot-slice event (trust-share-slices):
+// a single-cell partial whose stamp is now — fresh enough that the
+// receiver's stamp arbitration accepts it and no decay shifts the
+// arithmetic the assertions pin.
+func signedTrustShare(t *testing.T, sender *user, tag, target string, ev wot.Evidence) nostr.Event {
 	t.Helper()
-	content, err := json.Marshal(map[string]any{"updates": updates})
+	content, err := json.Marshal(map[string]any{
+		"mode": "partial",
+		"cells": []map[string]any{{
+			"tag": tag, "target": target, "r": ev.R, "w": ev.W,
+			"stamp": time.Now().Unix(),
+		}},
+	})
 	if err != nil {
 		t.Fatalf("marshal trust-share: %v", err)
 	}
@@ -681,21 +691,30 @@ func deliverTrustShare(receiver *user, evt nostr.Event) {
 	receiver.engine.DeliverEvent(&evt)
 }
 
+// peerCellR fishes one sender's stored evidence out of the flat cell
+// list the stamped store returns.
+func peerCellR(cells []wot.PeerCell, sender, tag, target string) float64 {
+	for _, c := range cells {
+		if c.Sender == sender && c.Tag == tag && c.Target == target {
+			return c.Ev.R
+		}
+	}
+	return math.NaN()
+}
+
 func TestRating_IgnoresOwnPublicTrustShareEcho(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	self := newUser(t, net)
 	target := newUser(t, net)
 
-	deliverTrustShare(self, signedTrustShare(t, self, map[string]wot.BulkUpdate{
-		"golang": {target.pubkey(): {R: 9}},
-	}))
+	deliverTrustShare(self, signedTrustShare(t, self, "golang", target.pubkey(), wot.Evidence{R: 9}))
 
-	matrix, err := self.store.WoT().LoadPeerMatrix(context.Background())
+	cells, err := self.store.WoT().LoadPeerCells(context.Background())
 	if err != nil {
-		t.Fatalf("LoadPeerMatrix: %v", err)
+		t.Fatalf("LoadPeerCells: %v", err)
 	}
-	if len(matrix) != 0 {
-		t.Fatalf("own public echo entered peer matrix: %+v", matrix)
+	if len(cells) != 0 {
+		t.Fatalf("own public echo entered peer matrix: %+v", cells)
 	}
 }
 
@@ -705,16 +724,14 @@ func TestRating_UnknownPublicShareGetsAllowanceButNotPeerMatrixAdmission(t *test
 	receiver := newUser(t, net)
 	target := newUser(t, net)
 
-	deliverTrustShare(receiver, signedTrustShare(t, sender, map[string]wot.BulkUpdate{
-		"golang": {target.pubkey(): {R: 9}},
-	}))
+	deliverTrustShare(receiver, signedTrustShare(t, sender, "golang", target.pubkey(), wot.Evidence{R: 9}))
 
-	matrix, err := receiver.store.WoT().LoadPeerMatrix(context.Background())
+	cells, err := receiver.store.WoT().LoadPeerCells(context.Background())
 	if err != nil {
-		t.Fatalf("LoadPeerMatrix: %v", err)
+		t.Fatalf("LoadPeerCells: %v", err)
 	}
-	if len(matrix) != 0 {
-		t.Fatalf("unknown sender's testimony entered peer matrix: %+v", matrix)
+	if len(cells) != 0 {
+		t.Fatalf("unknown sender's testimony entered peer matrix: %+v", cells)
 	}
 }
 
@@ -732,19 +749,100 @@ func TestRating_IncomingPublicSharesUseTrustShareBudget(t *testing.T) {
 		Person: sender.pubkey(), Score: 0.55,
 	}, nil)
 	for i := 1; i <= network.EmissionBudgetTrustShare+1; i++ {
-		deliverTrustShare(receiver, signedTrustShare(t, sender, map[string]wot.BulkUpdate{
-			"golang": {target.pubkey(): {R: float64(i)}},
-		}))
+		deliverTrustShare(receiver, signedTrustShare(t, sender, "golang", target.pubkey(), wot.Evidence{R: float64(i)}))
 	}
 
-	matrix, err := receiver.store.WoT().LoadPeerMatrix(context.Background())
+	cells, err := receiver.store.WoT().LoadPeerCells(context.Background())
 	if err != nil {
-		t.Fatalf("LoadPeerMatrix: %v", err)
+		t.Fatalf("LoadPeerCells: %v", err)
 	}
-	got := matrix["golang"][sender.pubkey()][target.pubkey()].R
+	got := peerCellR(cells, sender.pubkey(), "golang", target.pubkey())
 	if got != network.EmissionBudgetTrustShare {
 		t.Fatalf("last admitted evidence R = %v, want %d (event %d must be dropped)",
 			got, network.EmissionBudgetTrustShare, network.EmissionBudgetTrustShare+1)
+	}
+}
+
+// signedRefreshChunk builds one v2 refresh event (trust-share-slices): a
+// chunk of a complete-vector sequence with its framing fields.
+func signedRefreshChunk(t *testing.T, sender *user, epoch string, index, count int, complete bool, cells ...map[string]any) nostr.Event {
+	t.Helper()
+	content, err := json.Marshal(map[string]any{
+		"mode": "refresh", "epoch": epoch, "index": index, "count": count,
+		"complete": complete, "cells": cells,
+	})
+	if err != nil {
+		t.Fatalf("marshal refresh chunk: %v", err)
+	}
+	evt := nostr.Event{
+		PubKey:    sender.pubkey(),
+		Kind:      rating.KindTrustShare,
+		Content:   string(content),
+		CreatedAt: nostr.Now(),
+	}
+	if err := sender.id.Signer.Sign(&evt); err != nil {
+		t.Fatalf("sign refresh chunk: %v", err)
+	}
+	return evt
+}
+
+func shareCell(tag, target string, r float64) map[string]any {
+	return map[string]any{"tag": tag, "target": target, "r": r, "w": 0.0, "stamp": time.Now().Unix()}
+}
+
+// TestRating_RefreshChunksRetractOnlyWhenComplete is the GC contract's
+// black-box pin: chunked refreshes merge as they arrive, but the
+// retraction (CompletePeerRefresh) fires only when the sequence verifies
+// complete — a gap must never masquerade as the sender retracting.
+func TestRating_RefreshChunksRetractOnlyWhenComplete(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	receiver := newUser(t, net)
+	sender := newUser(t, net)
+	target := newUser(t, net)
+	other := newUser(t, net)
+
+	// The gate: MergePeerCells only admits a sender the receiver scores
+	// above IngestThreshold.
+	receiver.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "golang", Person: sender.pubkey(), Score: 0.8}, nil)
+
+	// A hot slice plants one cell (target).
+	deliverTrustShare(receiver, signedTrustShare(t, sender, "golang", target.pubkey(), wot.Evidence{R: 6}))
+	cells, err := receiver.store.WoT().LoadPeerCells(context.Background())
+	if err != nil {
+		t.Fatalf("load after hot slice: %v", err)
+	}
+	if peerCellR(cells, sender.pubkey(), "golang", target.pubkey()) != 6 {
+		t.Fatalf("hot slice never landed: %+v", cells)
+	}
+
+	// Chunk 0 of a two-chunk refresh carries target2 only. Incomplete:
+	// merge happens, no retraction — the hot slice's target must survive.
+	deliverTrustShare(receiver, signedRefreshChunk(t, sender, "e1", 0, 2, false,
+		shareCell("golang", other.pubkey(), 2)))
+	cells, err = receiver.store.WoT().LoadPeerCells(context.Background())
+	if err != nil {
+		t.Fatalf("load after chunk 0: %v", err)
+	}
+	if peerCellR(cells, sender.pubkey(), "golang", target.pubkey()) != 6 {
+		t.Fatalf("incomplete sequence retracted a cell: %+v", cells)
+	}
+	if peerCellR(cells, sender.pubkey(), "golang", other.pubkey()) != 2 {
+		t.Fatalf("chunk 0 never merged: %+v", cells)
+	}
+
+	// Chunk 1 completes the sequence: the keep-set is exactly the pass's
+	// enumeration, and the unmentioned target is retracted.
+	deliverTrustShare(receiver, signedRefreshChunk(t, sender, "e1", 1, 2, true,
+		shareCell("golang", other.pubkey(), 2)))
+	cells, err = receiver.store.WoT().LoadPeerCells(context.Background())
+	if err != nil {
+		t.Fatalf("load after chunk 1: %v", err)
+	}
+	if got := peerCellR(cells, sender.pubkey(), "golang", target.pubkey()); got == 6 {
+		t.Fatalf("complete pass must retract the unmentioned target: %+v", cells)
+	}
+	if peerCellR(cells, sender.pubkey(), "golang", other.pubkey()) != 2 {
+		t.Fatalf("complete pass must keep its enumerated cells: %+v", cells)
 	}
 }
 
@@ -1225,13 +1323,16 @@ func TestRating_FriendTrustOfAggregatesPeerReports(t *testing.T) {
 	// itself are the propagation tests' subject). Exact-P evidence:
 	// P = (r + a·W)/(r+w+W) with a = ½, W = 2.
 	ctx := context.Background()
-	if err := self.store.WoT().BatchSavePeerRatings(ctx, friend1.pubkey(),
-		map[string]map[string]wot.Evidence{"mycology": {self.pubkey(): {R: 3}}}); err != nil {
-		t.Fatalf("self BatchSavePeerRatings(f1): %v", err)
+	now := time.Now()
+	if err := self.store.WoT().SavePeerCells(ctx, friend1.pubkey(),
+		[]wot.PeerCell{{Sender: friend1.pubkey(), Tag: "mycology", Target: self.pubkey(),
+			Ev: wot.Evidence{R: 3}, Stamp: now, LastSeen: now}}); err != nil {
+		t.Fatalf("self SavePeerCells(f1): %v", err)
 	}
-	if err := self.store.WoT().BatchSavePeerRatings(ctx, friend2.pubkey(),
-		map[string]map[string]wot.Evidence{"mycology": {self.pubkey(): {R: 8}}}); err != nil {
-		t.Fatalf("self BatchSavePeerRatings(f2): %v", err)
+	if err := self.store.WoT().SavePeerCells(ctx, friend2.pubkey(),
+		[]wot.PeerCell{{Sender: friend2.pubkey(), Tag: "mycology", Target: self.pubkey(),
+			Ev: wot.Evidence{R: 8}, Stamp: now, LastSeen: now}}); err != nil {
+		t.Fatalf("self SavePeerCells(f2): %v", err)
 	}
 
 	var resp rating.FriendTrustOfResponse

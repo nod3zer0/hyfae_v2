@@ -427,7 +427,7 @@ func TestReport_PeerTrustPropagation(t *testing.T) {
 
 	alice, bob := world.Persona("alice"), world.Persona("bob")
 
-	// The share's PRICE, not a formality: IngestBulk only honors a
+	// The share's PRICE, not a formality: MergePeerCells only honors a
 	// sender the receiver already scores >= IngestThreshold, so bob
 	// must first say he trusts alice's judgment. The follow edge
 	// opens the door (trustedShareSender); the score prices it.
@@ -462,14 +462,14 @@ func TestReport_PeerTrustPropagation(t *testing.T) {
 	// fired, the sim's fake wire dropped the share, or the ingest
 	// refused it.
 	deadline := time.Now().Add(5 * time.Second)
-	var matrix map[string]map[string]map[string]wot.Evidence
+	var cells []wot.PeerCell
 	for {
 		var err error
-		matrix, err = world.Persona("bob").Store().WoT().LoadPeerMatrix(context.Background())
+		cells, err = world.Persona("bob").Store().WoT().LoadPeerCells(context.Background())
 		if err != nil {
-			t.Fatalf("bob LoadPeerMatrix: %v", err)
+			t.Fatalf("bob LoadPeerCells: %v", err)
 		}
-		if len(matrix) > 0 {
+		if len(cells) > 0 {
 			break
 		}
 		if time.Now().After(deadline) {

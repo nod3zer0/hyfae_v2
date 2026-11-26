@@ -115,12 +115,21 @@ CREATE TABLE IF NOT EXISTS wot_self (
 );
 
 CREATE TABLE IF NOT EXISTS wot_peers (
-    tag       TEXT NOT NULL,
-    sender_id TEXT NOT NULL,
-    target_id TEXT NOT NULL,
-    r         REAL NOT NULL,
-    w         REAL NOT NULL,
-    PRIMARY KEY (tag, sender_id, target_id)
+ tag TEXT NOT NULL,
+ sender_id TEXT NOT NULL,
+ target_id TEXT NOT NULL,
+ r REAL NOT NULL,
+ w REAL NOT NULL,
+ -- stamp is the SENDER's own last-write time, carried on the wire
+ -- (trust-share-slices): the receiver ages the cell lazily from it,
+ -- exactly like wot_self's materialized_at. Not the receive time.
+ stamp INTEGER NOT NULL DEFAULT 0,
+ -- last_seen is when this receiver last heard the cell in any event
+ -- from its sender — the GC backstop's clock (TrustCellGCDays). A
+ -- stable old-stamped opinion the sender keeps re-enumerating stays
+ -- recently-heard; only silence expires it.
+ last_seen INTEGER NOT NULL DEFAULT 0,
+ PRIMARY KEY (tag, sender_id, target_id)
 );
 
 -- Friendship protocol retirement (2026-11): remove relationship rows from

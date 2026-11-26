@@ -248,6 +248,14 @@ erDiagram
         float w
         int materialized_at
     }
+    %% stamp is the SENDER's own last-write time, carried on the wire (trust-share-slices): the
+    %% receiver ages the cell lazily from it, exactly like wot_self's materialized_at. Not the
+    %% receive time.
+    %%
+    %% last_seen is when this receiver last heard the cell in any event from its sender — the GC
+    %% backstop's clock (TrustCellGCDays). A stable old-stamped opinion the sender keeps
+    %% re-enumerating stays recently-heard; only silence expires it.
+    %%
     %% The peer matrix: testimony received from the network rather than from this node, one cell
     %% per (tag, sender, target). Stored as evidence counts for the same reason wot_self is, and
     %% kept separate because whose testimony a cell is changes what it can be weighed against
@@ -259,6 +267,8 @@ erDiagram
         string target_id PK
         float r
         float w
+        int stamp
+        int last_seen
     }
     %% One rater's two-axis judgement of one post (ADR 0008). A rater has at most one rating per
     %% post; quality is what person-trust aggregates from, agreement never is (ADR 0009).

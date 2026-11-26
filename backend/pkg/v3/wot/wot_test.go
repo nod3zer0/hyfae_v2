@@ -3,6 +3,7 @@ package wot
 import (
 	"math"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -24,6 +25,23 @@ func cfg(prune, ingest float64) Config {
 // unreachable at finite mass, and below 0.1 the counts go negative.
 func leanEv(lean float64) Evidence {
 	return Evidence{R: 10*lean - 1, W: 9 - 10*lean}
+}
+
+// ingestPeer adapts the pre-slices bulk-ingest call shape to
+// MergePeerCells: one sender, one tag, its targets, stamped at the
+// engine's current clock so hand-computed arithmetic pins survive
+// exactly — a stamp equal to the following read's clock means zero
+// decay at that read.
+func ingestPeer(e *WoTEngine, sender, tag string, targets map[string]Evidence) bool {
+	now := e.now()
+	cells := make([]PeerCell, 0, len(targets))
+	for target, ev := range targets {
+		cells = append(cells, PeerCell{
+			Sender: sender, Tag: tag, Target: target, Ev: ev,
+			Stamp: now, LastSeen: now,
+		})
+	}
+	return e.MergePeerCells(cells)
 }
 
 func assertScore(t *testing.T, scores map[string]float64, id string, want float64) {
@@ -85,9 +103,7 @@ func TestTransitive_SinglePeer(t *testing.T) {
 	e.SetSelf("go", "bob", leanEv(0.8))
 	e.RecalculateScores() // materialise so bob is trusted for IngestBulk
 
-	ok := e.IngestBulk("bob", map[string]BulkUpdate{
-		"go": {"dave": leanEv(0.7)},
-	})
+	ok := ingestPeer(e, "bob", "go", map[string]Evidence{"dave": leanEv(0.7)})
 	require.True(t, ok)
 	e.RecalculateScores()
 
@@ -109,8 +125,8 @@ func TestTransitive_MultiplePeersAccumulate(t *testing.T) {
 	e.SetSelf("go", "carol", leanEv(0.6))
 	e.RecalculateScores()
 
-	e.IngestBulk("bob", map[string]BulkUpdate{"go": {"dave": leanEv(0.7)}})
-	e.IngestBulk("carol", map[string]BulkUpdate{"go": {"dave": leanEv(0.9)}})
+	ingestPeer(e, "bob", "go", map[string]Evidence{"dave": leanEv(0.7)})
+	ingestPeer(e, "carol", "go", map[string]Evidence{"dave": leanEv(0.9)})
 	e.RecalculateScores()
 
 	assertScore(t, e.GetFeedScores("go"), "dave", 70.0/97.0)
@@ -135,13 +151,13 @@ func TestTransitive_ConcordantWitnessesAddCertaintyNeverDilute(t *testing.T) {
 	many.RecalculateScores()
 	for i := 0; i < 50; i++ {
 		peer := string(rune('a' + i))
-		many.IngestBulk(peer, map[string]BulkUpdate{"go": {"target": leanEv(0.9)}})
+		ingestPeer(many, peer, "go", map[string]Evidence{"target": leanEv(0.9)})
 	}
 	many.RecalculateScores()
 
 	few.SetSelf("go", "solo", leanEv(0.8))
 	few.RecalculateScores()
-	few.IngestBulk("solo", map[string]BulkUpdate{"go": {"target": leanEv(0.9)}})
+	ingestPeer(few, "solo", "go", map[string]Evidence{"target": leanEv(0.9)})
 	few.RecalculateScores()
 
 	manyScore, ok := many.GetScore("go", "target")
@@ -175,9 +191,9 @@ func TestFusion_TrustedDissenterSurvives(t *testing.T) {
 	e.SetSelf("go", "x3", leanEv(0.5))
 	e.RecalculateScores()
 
-	e.IngestBulk("bob", map[string]BulkUpdate{"go": {"target": {W: 8}}})
+	ingestPeer(e, "bob", "go", map[string]Evidence{"target": Evidence{W: 8}})
 	for _, s := range []string{"x1", "x2", "x3"} {
-		e.IngestBulk(s, map[string]BulkUpdate{"go": {"target": leanEv(0.9)}})
+		ingestPeer(e, s, "go", map[string]Evidence{"target": leanEv(0.9)})
 	}
 	e.RecalculateScores()
 
@@ -200,7 +216,7 @@ func TestFusion_AllPeersUnknownOwnEvidenceOnly(t *testing.T) {
 	// ingest a row about a target only strangers otherwise touch.)
 	e.SetSelf("go", "bob", leanEv(0.8))
 	e.RecalculateScores()
-	e.IngestBulk("bob", map[string]BulkUpdate{"go": {"bob's own node only": leanEv(0.9)}})
+	ingestPeer(e, "bob", "go", map[string]Evidence{"bob's own node only": leanEv(0.9)})
 	e.RecalculateScores()
 
 	scores := e.GetFeedScores("go")
@@ -219,7 +235,7 @@ func TestFusion_AllPeersUnknownOwnEvidenceOnly(t *testing.T) {
 	e2 := NewWoTEngine(cfg(0, 0))
 	e2.SetSelf("go", "mine", leanEv(0.7))
 	e2.RecalculateScores()
-	e2.IngestBulk("stranger", map[string]BulkUpdate{"go": {"mine": leanEv(0.9)}})
+	ingestPeer(e2, "stranger", "go", map[string]Evidence{"mine": leanEv(0.9)})
 	e2.RecalculateScores()
 	assertScore(t, e2.GetFeedScores("go"), "mine", 0.7)
 }
@@ -237,7 +253,7 @@ func TestCombined_DirectPlusTransitive(t *testing.T) {
 	e.SetSelf("go", "carol", leanEv(0.4))
 	e.RecalculateScores()
 
-	e.IngestBulk("bob", map[string]BulkUpdate{"go": {"carol": leanEv(0.6)}})
+	ingestPeer(e, "bob", "go", map[string]Evidence{"carol": leanEv(0.6)})
 	e.RecalculateScores()
 
 	assertScore(t, e.GetFeedScores("go"), "carol", 41.0/92.0)
@@ -280,19 +296,19 @@ func TestPruning_PeerEdgeBelowThresholdNotStored(t *testing.T) {
 
 	// bob's testimony for carol is too thin to keep — pruned on receipt,
 	// so it cannot propagate into the score cache either.
-	e.IngestBulk("bob", map[string]BulkUpdate{"go": {"carol": {R: 0.05, W: 0.025}}})
+	ingestPeer(e, "bob", "go", map[string]Evidence{"carol": Evidence{R: 0.05, W: 0.025}})
 	e.RecalculateScores()
 	assertAbsent(t, e.GetFeedScores("go"), "carol")
 }
 
-// ─── IngestBulk gatekeeping ───────────────────────────────────────────────────
+// ─── Merge/gatekeeping (trust-share-slices) ──────────────────────────────────
 
-func TestIngestBulk_TrustedSenderAccepted(t *testing.T) {
+func TestMergePeerCells_TrustedSenderAccepted(t *testing.T) {
 	e := NewWoTEngine(cfg(0, 0.1))
 	e.SetSelf("go", "bob", leanEv(0.8))
 	e.RecalculateScores() // bob's cache score = 0.8 >= IngestThreshold
 
-	ok := e.IngestBulk("bob", map[string]BulkUpdate{"go": {"dave": leanEv(0.7)}})
+	ok := ingestPeer(e, "bob", "go", map[string]Evidence{"dave": leanEv(0.7)})
 	assert.True(t, ok, "trusted sender should be accepted")
 
 	e.RecalculateScores()
@@ -301,45 +317,148 @@ func TestIngestBulk_TrustedSenderAccepted(t *testing.T) {
 	assert.True(t, present)
 }
 
-func TestIngestBulk_ReplacesRatherThanMergesASendersRowSoRetractionsTakeEffect(t *testing.T) {
-	// IngestBulk always receives a full current snapshot from a sender,
-	// never a diff: a target present in an earlier payload but absent
-	// from a later one for the same tag has been retracted and must stop
-	// contributing, not linger forever.
+// TestCompletePeerRefresh_RetractsWhatThePassOmits is the retraction
+// contract's replacement for the old replace-on-ingest pin: merge-only
+// ingest never deletes on arrival — an omission in a hot slice is "no
+// news", never "revoked" — and retraction happens only when a
+// verified-complete refresh enumerates what the sender still holds.
+func TestCompletePeerRefresh_RetractsWhatThePassOmits(t *testing.T) {
 	e := NewWoTEngine(cfg(0, 0))
 	e.SetSelf("go", "bob", leanEv(0.9))
 	e.RecalculateScores()
 
 	// bob is trusted ⟨0.8, 0, 0.2⟩; his report ⟨0.8, 0, 0.2⟩ discounts to
-	// ⟨0.64, 0, 0.36⟩ → P = 0.82.
-	e.IngestBulk("bob", map[string]BulkUpdate{"go": {"carol": leanEv(0.9)}})
+	// ⟨0.64, 0, 0.36⟩ → P = 0.82. dave: ⟨0.4, 0.4, 0.2⟩ discounted by
+	// ⟨0.8, 0, 0.2⟩ → ⟨0.32, 0.32, 0.36⟩ → P = 0.5.
+	ingestPeer(e, "bob", "go", map[string]Evidence{"carol": leanEv(0.9)})
+	ingestPeer(e, "bob", "go", map[string]Evidence{"dave": leanEv(0.5)})
+	e.RecalculateScores()
+	assertScore(t, e.GetFeedScores("go"), "carol", 0.82)
+	assertScore(t, e.GetFeedScores("go"), "dave", 0.5)
+
+	// A hot slice that no longer mentions carol changes nothing: merge
+	// only, no GC, she still contributes.
+	ingestPeer(e, "bob", "go", map[string]Evidence{"erin": leanEv(0.6)})
 	e.RecalculateScores()
 	assertScore(t, e.GetFeedScores("go"), "carol", 0.82)
 
-	// bob's next broadcast no longer mentions carol at all — she has been
-	// retracted, not merely left unmentioned in this update.
-	e.IngestBulk("bob", map[string]BulkUpdate{"go": {"dave": leanEv(0.5)}})
+	// A verified-complete pass naming dave and erin but not carol is the
+	// retraction: she drops, the others survive.
+	dropped := e.CompletePeerRefresh("bob", map[string]map[string]struct{}{
+		"go": {"dave": {}, "erin": {}},
+	})
 	e.RecalculateScores()
-
+	assert.Len(t, dropped, 1, "exactly carol's cell is retracted")
+	assert.Equal(t, "carol", dropped[0].Target, "the retracted cell is the one the pass omitted")
 	assertAbsent(t, e.GetFeedScores("go"), "carol")
-	// ⟨0.4, 0.4, 0.2⟩ discounted by ⟨0.8, 0, 0.2⟩ → ⟨0.32, 0.32, 0.36⟩ → P = 0.5.
 	assertScore(t, e.GetFeedScores("go"), "dave", 0.5)
 }
 
-func TestIngestBulk_UnknownSenderRejected(t *testing.T) {
+// TestCompletePeerRefresh_StaleStampIsNotStaleData is the Q13 guard:
+// the prune key is absence from a complete pass, never the cell's own
+// stamp age. bob rated carol two years ago, still holds her, and his
+// complete pass re-enumerates her — the old-stamped cell survives, aged
+// by the half-life but present, never mistaken for silence.
+func TestCompletePeerRefresh_StaleStampIsNotStaleData(t *testing.T) {
+	e, clk := clockedEngine(cfg(0, 0))
+	e.SetSelf("go", "bob", leanEv(0.8))
+	e.RecalculateScores()
+	ingestPeer(e, "bob", "go", map[string]Evidence{"carol": leanEv(0.9)})
+	e.RecalculateScores()
+
+	*clk = days(700) // two years of holding a stable opinion
+	e.RecalculateScores()
+	p, found := e.GetScore("go", "carol")
+	require.True(t, found, "aged evidence is thin, not absent")
+	assert.Less(t, p, 0.82, "the half-life aged it — that is forgetting, not deletion")
+	assert.Greater(t, p, 0.5, "still an opinion, not the base rate")
+
+	// The complete pass re-enumerates her: nothing drops, however old
+	// her stamp is.
+	dropped := e.CompletePeerRefresh("bob", map[string]map[string]struct{}{
+		"go": {"carol": {}},
+	})
+	assert.Empty(t, dropped, "re-enumerated is held, however old the stamp")
+}
+
+// TestCompletePeerRefresh_IsGlobalAcrossTags pins what "complete" means:
+// the pass enumerates the sender's ENTIRE vector, every tag — so a pass
+// naming only rust/dave retracts bob's unmentioned go/carol too. This is
+// also where the old per-tag-payload gap died: with whole-vector
+// refreshes there is no "tag omitted entirely" ambiguity left; the only
+// retraction-less case is a sender that never sends a complete pass at
+// all, and the 30d backstop (PrunePeerCellsBefore) is that bound.
+func TestCompletePeerRefresh_IsGlobalAcrossTags(t *testing.T) {
+	e := NewWoTEngine(cfg(0, 0))
+	e.SetSelf("go", "bob", leanEv(0.8))
+	e.SetSelf("rust", "bob", leanEv(0.8))
+	e.RecalculateScores()
+	ingestPeer(e, "bob", "go", map[string]Evidence{"carol": leanEv(0.9)})
+	ingestPeer(e, "bob", "rust", map[string]Evidence{"dave": leanEv(0.9)})
+	e.RecalculateScores()
+	require.True(t, e.Known("carol"))
+
+	// bob's complete refresh says: all I hold is rust/dave.
+	dropped := e.CompletePeerRefresh("bob", map[string]map[string]struct{}{
+		"rust": {"dave": {}},
+	})
+	assert.Len(t, dropped, 1)
+	e.RecalculateScores()
+	assertAbsent(t, e.GetFeedScores("go"), "carol")
+	assertScore(t, e.GetFeedScores("rust"), "dave", 0.78)
+}
+
+// TestPrunePeerCellsBefore_IsTheSilenceBackstop: the backstop kills by
+// last-heard, not last-write — a cell the sender keeps re-asserting is
+// recently heard whatever its stamp.
+func TestPrunePeerCellsBefore_IsTheSilenceBackstop(t *testing.T) {
+	e, clk := clockedEngine(cfg(0, 0))
+	e.SetSelf("go", "bob", leanEv(0.8))
+	e.RecalculateScores()
+	ingestPeer(e, "bob", "go", map[string]Evidence{"carol": leanEv(0.9)})
+	ingestPeer(e, "bob", "rust", map[string]Evidence{"dave": leanEv(0.9)})
+	e.RecalculateScores()
+
+	// Thirty-one silent days: both of bob's cells die, whatever their
+	// stamps say.
+	*clk = days(31)
+	dropped := e.PrunePeerCellsBefore(*clk)
+	assert.Len(t, dropped, 2)
+	e.RecalculateScores()
+	assertAbsent(t, e.GetFeedScores("go"), "carol")
+
+	// A re-asserted cell refreshes last-heard: silence, not age, kills.
+	e2, clk2 := clockedEngine(cfg(0, 0))
+	e2.SetSelf("go", "bob", leanEv(0.8))
+	e2.RecalculateScores()
+	ingestPeer(e2, "bob", "go", map[string]Evidence{"carol": leanEv(0.9)})
+	*clk2 = days(31)
+	ingestPeer(e2, "bob", "go", map[string]Evidence{"carol": leanEv(0.9)}) // re-asserted today
+	dropped = e2.PrunePeerCellsBefore(*clk2)
+	assert.Empty(t, dropped, "heard today is not silent for 31 days")
+	e2.RecalculateScores()
+	// The re-asserted report is stamp-fresh, but the owner's trust in bob
+	// has aged 31 days with everything else — 0.773075, not 0.78. Aging
+	// is global; only silence prunes.
+	p, found := e2.GetScore("go", "carol")
+	require.True(t, found)
+	assert.InDelta(t, 0.7730752, p, 1e-6)
+}
+
+func TestMergePeerCells_UnknownSenderRejected(t *testing.T) {
 	e := NewWoTEngine(cfg(0, 0.1))
 	e.SetSelf("go", "bob", leanEv(0.8))
 	e.RecalculateScores()
 
 	// carol has no score in the cache
-	ok := e.IngestBulk("carol", map[string]BulkUpdate{"go": {"dave": leanEv(0.9)}})
+	ok := ingestPeer(e, "carol", "go", map[string]Evidence{"dave": leanEv(0.9)})
 	assert.False(t, ok, "unknown sender should be rejected")
 
 	e.RecalculateScores()
 	assertAbsent(t, e.GetFeedScores("go"), "dave")
 }
 
-func TestIngestBulk_SenderScoreTooLow(t *testing.T) {
+func TestMergePeerCells_SenderScoreTooLow(t *testing.T) {
 	// bob's score is 0.05, IngestThreshold is 0.1 → rejected
 	e := NewWoTEngine(cfg(0, 0.1))
 	e.SetSelf("go", "bob", leanEv(0.5))
@@ -347,18 +466,42 @@ func TestIngestBulk_SenderScoreTooLow(t *testing.T) {
 	// manually lower bob's score by overwriting with a tiny direct value
 	e2 := NewWoTEngine(cfg(0, 0.1))
 	// bob's cache score in e2 would be 0, so he'd be untrusted
-	ok := e2.IngestBulk("bob", map[string]BulkUpdate{"go": {"dave": leanEv(0.9)}})
+	ok := ingestPeer(e2, "bob", "go", map[string]Evidence{"dave": leanEv(0.9)})
 	assert.False(t, ok, "sender below IngestThreshold should be rejected")
 }
 
-func TestIngestBulk_TrustedInAnyTagSuffices(t *testing.T) {
+func TestMergePeerCells_TrustedInAnyTagSuffices(t *testing.T) {
 	// sender is trusted under "rust" tag; their "go" payload should still be accepted
 	e := NewWoTEngine(cfg(0, 0.1))
 	e.SetSelf("rust", "bob", leanEv(0.9))
 	e.RecalculateScores() // bob's score ≥ IngestThreshold under "rust"
 
-	ok := e.IngestBulk("bob", map[string]BulkUpdate{"go": {"dave": leanEv(0.8)}})
+	ok := ingestPeer(e, "bob", "go", map[string]Evidence{"dave": leanEv(0.8)})
 	assert.True(t, ok)
+}
+
+// TestMergePeerCells_StaleStampLosesButIsHeard is the arbitration rule
+// pinned: a cell carrying an older stamp than the stored one keeps the
+// stored counts — and still updates last-heard, because the sender did
+// re-assert it and the GC backstop must see that even across a restart
+// (the SQL upsert mirrors exactly this branch).
+func TestMergePeerCells_StaleStampLosesButIsHeard(t *testing.T) {
+	e, _ := clockedEngine(cfg(0, 0))
+	e.SetSelf("go", "bob", leanEv(0.8))
+	e.RecalculateScores()
+	ingestPeer(e, "bob", "go", map[string]Evidence{"carol": leanEv(0.9)})
+	e.RecalculateScores()
+	assertScore(t, e.GetFeedScores("go"), "carol", 0.78)
+
+	// A late-arriving slice with yesterday's stamp and a hostile value
+	// must not regress the cell.
+	now := e.now()
+	e.MergePeerCells([]PeerCell{{
+		Sender: "bob", Tag: "go", Target: "carol", Ev: Evidence{R: 0, W: 8},
+		Stamp: now.Add(-24 * time.Hour), LastSeen: now,
+	}})
+	e.RecalculateScores()
+	assertScore(t, e.GetFeedScores("go"), "carol", 0.78)
 }
 
 // ─── Debounce / explicit recalculation ────────────────────────────────────────
@@ -382,7 +525,7 @@ func TestDebounce_IngestWithoutRecalculateKeepsOldScores(t *testing.T) {
 	e.SetSelf("go", "bob", leanEv(0.8))
 	e.RecalculateScores() // cache: bob=0.8
 
-	e.IngestBulk("bob", map[string]BulkUpdate{"go": {"dave": leanEv(0.9)}})
+	ingestPeer(e, "bob", "go", map[string]Evidence{"dave": leanEv(0.9)})
 	// RecalculateScores NOT called — dave must not appear yet
 	assertAbsent(t, e.GetFeedScores("go"), "dave")
 
@@ -399,9 +542,9 @@ func TestDebounce_MultipleIngestsBeforeRecalculate(t *testing.T) {
 	e.SetSelf("go", "dave", leanEv(0.9))
 	e.RecalculateScores()
 
-	e.IngestBulk("bob", map[string]BulkUpdate{"go": {"eve": leanEv(0.5)}})
-	e.IngestBulk("carol", map[string]BulkUpdate{"go": {"eve": leanEv(0.6)}})
-	e.IngestBulk("dave", map[string]BulkUpdate{"go": {"eve": leanEv(0.7)}})
+	ingestPeer(e, "bob", "go", map[string]Evidence{"eve": leanEv(0.5)})
+	ingestPeer(e, "carol", "go", map[string]Evidence{"eve": leanEv(0.6)})
+	ingestPeer(e, "dave", "go", map[string]Evidence{"eve": leanEv(0.7)})
 	e.RecalculateScores()
 
 	// Each sender is trusted ⟨0.8, 0, 0.2⟩ → every report discounts with
@@ -486,8 +629,8 @@ func TestScores_FiniteAndNonNegative(t *testing.T) {
 	e.SetSelf("go", "carol", leanEv(0.5))
 	e.RecalculateScores()
 
-	e.IngestBulk("bob", map[string]BulkUpdate{"go": {"dave": leanEv(0.8)}})
-	e.IngestBulk("carol", map[string]BulkUpdate{"go": {"dave": leanEv(0.3)}})
+	ingestPeer(e, "bob", "go", map[string]Evidence{"dave": leanEv(0.8)})
+	ingestPeer(e, "carol", "go", map[string]Evidence{"dave": leanEv(0.3)})
 	e.RecalculateScores()
 
 	for id, score := range e.GetFeedScores("go") {
@@ -586,7 +729,7 @@ func TestOverallOpinion_PeerTestimonyAloneIsAPosition(t *testing.T) {
 	e := NewWoTEngine(cfg(0, 0))
 	e.SetSelf("go", "bob", leanEv(0.8))
 	e.RecalculateScores()
-	require.True(t, e.IngestBulk("bob", map[string]BulkUpdate{"go": {"dave": leanEv(0.7)}}))
+	require.True(t, ingestPeer(e, "bob", "go", map[string]Evidence{"dave": leanEv(0.7)}))
 	e.RecalculateScores()
 
 	score, ok := e.OverallOpinion("dave")
@@ -679,7 +822,7 @@ func TestScoreFeedItems_WithTransitiveScores(t *testing.T) {
 	e := NewWoTEngine(cfg(0, 0))
 	e.SetSelf("go", "bob", leanEv(0.8))
 	e.RecalculateScores()
-	e.IngestBulk("bob", map[string]BulkUpdate{"go": {"dave": leanEv(0.7)}})
+	ingestPeer(e, "bob", "go", map[string]Evidence{"dave": leanEv(0.7)})
 	e.RecalculateScores()
 
 	// Same derivation as TestTransitive_SinglePeer: discounted report
@@ -693,8 +836,8 @@ func TestScoreFeedItems_WithTransitiveScores(t *testing.T) {
 
 func TestPeerTrustIn_AveragesAcrossSenders(t *testing.T) {
 	e := NewWoTEngine(cfg(0, 0))
-	e.IngestBulk("bob", map[string]BulkUpdate{"go": {"self": leanEv(0.7)}})
-	e.IngestBulk("carol", map[string]BulkUpdate{"go": {"self": leanEv(0.9)}})
+	ingestPeer(e, "bob", "go", map[string]Evidence{"self": leanEv(0.7)})
+	ingestPeer(e, "carol", "go", map[string]Evidence{"self": leanEv(0.9)})
 
 	score, n := e.PeerTrustIn("go", "self")
 	assert.InDelta(t, 0.8, score, eps)
@@ -710,8 +853,9 @@ func TestPeerTrustIn_NoReportsIsZeroCount(t *testing.T) {
 
 func TestPeerTagsFor_DerivesAxesFromTheMatrix(t *testing.T) {
 	e := NewWoTEngine(cfg(0, 0))
-	e.IngestBulk("bob", map[string]BulkUpdate{"go": {"self": leanEv(0.8)}, "rust": {"dave": leanEv(0.9)}})
-	e.IngestBulk("carol", map[string]BulkUpdate{"rust": {"self": leanEv(0.6)}})
+	ingestPeer(e, "bob", "go", map[string]Evidence{"self": leanEv(0.8)})
+	ingestPeer(e, "bob", "rust", map[string]Evidence{"dave": leanEv(0.9)})
+	ingestPeer(e, "carol", "rust", map[string]Evidence{"self": leanEv(0.6)})
 
 	// self is reported under go (by bob) and rust (by carol); dave's
 	// presence under rust must not add dave's tags to self's axis set.

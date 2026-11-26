@@ -26,8 +26,11 @@ package network_test
 // than re-counting here.
 
 import (
-	"golang.org/x/time/rate"
+	"strings"
 	"testing"
+	"time"
+
+	"golang.org/x/time/rate"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
@@ -102,5 +105,48 @@ func TestBudgets_BackgroundAdmitPacer(t *testing.T) {
 	limiter := rate.NewLimiter(rate.Limit(network.BudgetBackgroundAdmitPerSecond), network.BudgetBackgroundAdmitBurst)
 	if limiter.Burst() != network.BudgetBackgroundAdmitBurst {
 		t.Fatalf("pacer burst = %d, want %d", limiter.Burst(), network.BudgetBackgroundAdmitBurst)
+	}
+}
+
+// TestBudgetTrustShareCellsPerEvent_FitsTheMeasuredFloor measures the
+// derivation instead of trusting it (trust-share-slices ticket 01): a
+// worst-case kind-8803 payload — the full cell budget at the most
+// expensive cell the wire format can produce (128-byte tag, worst
+// float64 rendering on both counts, 11-digit stamp, 64-hex target) —
+// must fit inside the usable slice of the smallest measured relay
+// ceiling with the 25% headroom the constant's derivation names. The
+// 512-byte envelope is the Nostr event wrapper around the content
+// (id/pubkey/sig/created_at/kind/tags). If a future cell field grows or
+// the app starts minting tags longer than the 128-byte allowance, this
+// test fails before any relay silently drops the share.
+func TestBudgetTrustShareCellsPerEvent_FitsTheMeasuredFloor(t *testing.T) {
+	cell := `{"tag":"` + strings.Repeat("t", 128) +
+		`","target":"` + strings.Repeat("a", 64) +
+		`","r":0.30000000000000004,"w":1.8000000000000003,"stamp":1764100000}`
+	cells := make([]string, 0, network.BudgetTrustShareCellsPerEvent)
+	for range network.BudgetTrustShareCellsPerEvent {
+		cells = append(cells, cell)
+	}
+	content := "[" + strings.Join(cells, ",") + "]"
+	usable := network.MeasuredRelayMaxMessageLength * 3 / 4
+	if len(content)+512 > usable {
+		t.Fatalf("worst-case 8803 payload = %d bytes + 512 envelope > %d usable — "+
+			"BudgetTrustShareCellsPerEvent no longer fits the measured floor; "+
+			"re-derive the cap from MeasuredRelayMaxMessageLength",
+			len(content), usable)
+	}
+}
+
+// TestBudgets_TrustPruneBackstopOutlivesStaleness pins the two clocks'
+// relationship (trust-share-slices spec §2): the GC backstop must be far
+// longer than the stale window, because ordinary staleness (a sender
+// whose table the receiver has not refreshed in a day) must never prune
+// anything — only a sender silent for the backstop horizon loses cells
+// without a complete pass.
+func TestBudgets_TrustPruneBackstopOutlivesStaleness(t *testing.T) {
+	if network.TrustCellGCDays*24*time.Hour <= network.TrustStaleWindow {
+		t.Fatalf("TrustCellGCDays (%dd) must outlive TrustStaleWindow (%v) — "+
+			"staleness prunes nothing, silence prunes",
+			network.TrustCellGCDays, network.TrustStaleWindow)
 	}
 }

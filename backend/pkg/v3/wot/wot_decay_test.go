@@ -182,14 +182,14 @@ func TestWoT_DecayThenAddIsTheWriteDiscipline(t *testing.T) {
 // stampedFakeStore feeds Rehydrate with persisted cells and stamps.
 type stampedFakeStore struct {
 	cells []StampedEvidence
-	peers map[string]map[string]map[string]Evidence
+	peers []PeerCell
 }
 
 func (s stampedFakeStore) LoadSelfVectorStamped(context.Context) ([]StampedEvidence, error) {
 	return s.cells, nil
 }
 
-func (s stampedFakeStore) LoadPeerMatrix(context.Context) (map[string]map[string]map[string]Evidence, error) {
+func (s stampedFakeStore) LoadPeerCells(context.Context) ([]PeerCell, error) {
 	return s.peers, nil
 }
 
@@ -204,7 +204,7 @@ func TestRehydrate_CarriesStampsAcrossRestart(t *testing.T) {
 			Ev:             Evidence{R: 4, W: 0},
 			MaterializedAt: decayT0,
 		}},
-		peers: map[string]map[string]map[string]Evidence{},
+		peers: []PeerCell{},
 	}
 	e, err := Rehydrate(context.Background(), store)
 	require.NoError(t, err)

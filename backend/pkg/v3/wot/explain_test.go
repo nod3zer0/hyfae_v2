@@ -21,12 +21,8 @@ func TestExplainScore_TotalEqualsGetScore(t *testing.T) {
 	e.SetSelf("myco", "alice", Evidence{R: 4, W: 0})
 	e.SetSelf("myco", "bob", Evidence{R: 1, W: 1})
 	e.RecalculateScores()
-	require.True(t, e.IngestBulk("alice", map[string]BulkUpdate{
-		"myco": {"target": {R: 6, W: 0}},
-	}))
-	require.True(t, e.IngestBulk("bob", map[string]BulkUpdate{
-		"myco": {"target": {R: 1, W: 3}},
-	}))
+	require.True(t, ingestPeer(e, "alice", "myco", map[string]Evidence{"target": Evidence{R: 6, W: 0}}))
+	require.True(t, ingestPeer(e, "bob", "myco", map[string]Evidence{"target": Evidence{R: 1, W: 3}}))
 	e.RecalculateScores()
 
 	ex, ok := e.ExplainScore("myco", "target")
@@ -73,12 +69,8 @@ func TestExplainScore_UntrustedSenderHasNoVoice(t *testing.T) {
 	// nothing for the "myco" discount weight.
 	e.SetSelf("paper", "carol", Evidence{R: 4, W: 0})
 	e.RecalculateScores()
-	require.True(t, e.IngestBulk("alice", map[string]BulkUpdate{
-		"myco": {"target": {R: 6, W: 0}},
-	}))
-	require.True(t, e.IngestBulk("carol", map[string]BulkUpdate{
-		"myco": {"target": {R: 6, W: 0}},
-	}))
+	require.True(t, ingestPeer(e, "alice", "myco", map[string]Evidence{"target": Evidence{R: 6, W: 0}}))
+	require.True(t, ingestPeer(e, "carol", "myco", map[string]Evidence{"target": Evidence{R: 6, W: 0}}))
 	e.RecalculateScores()
 
 	ex, ok := e.ExplainScore("myco", "target")
@@ -113,9 +105,7 @@ func TestExplainScore_SelfOnlyAndPeersOnly(t *testing.T) {
 	e2, _ := clockedEngine(DefaultConfig())
 	e2.SetSelf("myco", "alice", Evidence{R: 4, W: 0})
 	e2.RecalculateScores()
-	require.True(t, e2.IngestBulk("alice", map[string]BulkUpdate{
-		"myco": {"target": {R: 6, W: 0}},
-	}))
+	require.True(t, ingestPeer(e2, "alice", "myco", map[string]Evidence{"target": Evidence{R: 6, W: 0}}))
 	e2.RecalculateScores()
 	ex2, ok := e2.ExplainScore("myco", "target")
 	require.True(t, ok)
@@ -132,9 +122,7 @@ func TestExplainScore_AbsentHonest(t *testing.T) {
 	// still absent — the ingest gate is not a position.
 	e.SetSelf("paper", "alice", Evidence{R: 4})
 	e.RecalculateScores()
-	require.True(t, e.IngestBulk("alice", map[string]BulkUpdate{
-		"paper": {"nobody": {R: 6}},
-	}))
+	require.True(t, ingestPeer(e, "alice", "paper", map[string]Evidence{"nobody": Evidence{R: 6}}))
 	e.RecalculateScores()
 	_, ok = e.ExplainScore("myco", "nobody")
 	assert.False(t, ok)
@@ -145,21 +133,22 @@ func TestExplainScore_DecayFlowsThroughTheSplit(t *testing.T) {
 	e.SetSelf("myco", "target", Evidence{R: 2, W: 0})
 	e.SetSelf("myco", "alice", Evidence{R: 2, W: 0})
 	e.RecalculateScores()
-	require.True(t, e.IngestBulk("alice", map[string]BulkUpdate{
-		"myco": {"target": {R: 6, W: 0}},
-	}))
+	require.True(t, ingestPeer(e, "alice", "myco", map[string]Evidence{"target": Evidence{R: 6, W: 0}}))
 	e.RecalculateScores()
 
 	// One whole half-life on: the own cell halves, the discount weight
-	// halves, and the split's total still equals GetScore — day-floored
-	// decay makes same-instants exact.
+	// halves, the peer cell's stamp halves its mass too — and the split's
+	// total still equals GetScore — day-floored decay makes
+	// same-instants exact.
 	*clk = days(180)
 	ex, ok := e.ExplainScore("myco", "target")
 	require.True(t, ok)
 	assert.InDelta(t, 1.0, ex.Own.R, 1e-12, "180 days in, the own 2-mass cell reads half")
 	expectedTrust := Evidence{R: 1, W: 0}
 	assert.InDelta(t, expectedTrust.P(), ex.Peers[0].TrustP, 1e-12)
-	expectedDisc := Discount(expectedTrust, Evidence{R: 6, W: 0})
+	// The wire cell ages from its own stamp now (trust-share-slices): the
+	// report the split shows is the decayed {3,0}, not the raw {6,0}.
+	expectedDisc := Discount(expectedTrust, Evidence{R: 3, W: 0})
 	assert.InDelta(t, expectedDisc.R, ex.Peers[0].Discounted.R, 1e-12)
 
 	// Without a recheck the materialised cache still carries yesterday's
@@ -170,8 +159,8 @@ func TestExplainScore_DecayFlowsThroughTheSplit(t *testing.T) {
 	pFrozen, found := e.GetScore("myco", "target")
 	require.True(t, found)
 	assert.InDelta(t, 3.2/4.2, pFrozen, 1e-12, "cache: own decayed + yesterday's discount (frozen at t0)")
-	assert.InDelta(t, 2.6666666666666665/3.6666666666666665, ex.FusedP, 1e-12,
-		"split: both halves decayed to now")
+	assert.InDelta(t, 2.5/3.5, ex.FusedP, 1e-12,
+		"split: own, discount weight, and peer cell all decayed to now")
 	assert.NotEqual(t, ex.FusedP, pFrozen)
 
 	// The convergence read: any RecalculateScores (an ingest, an own
@@ -192,9 +181,7 @@ func TestExplainScore_RowOrderTiesBySenderID(t *testing.T) {
 	e.SetSelf("myco", "bee", Evidence{R: 4, W: 0})
 	e.RecalculateScores()
 	for _, name := range []string{"zed", "bee"} {
-		require.True(t, e.IngestBulk(name, map[string]BulkUpdate{
-			"myco": {"target": {R: 6, W: 0}},
-		}))
+		require.True(t, ingestPeer(e, name, "myco", map[string]Evidence{"target": Evidence{R: 6, W: 0}}))
 	}
 	e.RecalculateScores()
 	ex, ok := e.ExplainScore("myco", "target")

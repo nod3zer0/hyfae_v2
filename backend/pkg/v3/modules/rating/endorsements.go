@@ -134,10 +134,10 @@ func (st state) isGraphMember(ctx context.Context, pub string) bool {
 		}
 	}
 	if st.wotStore != nil {
-		matrix, err := st.wotStore.LoadPeerMatrix(ctx)
+		cells, err := st.wotStore.LoadPeerCells(ctx)
 		if err == nil {
-			for _, tagTargets := range matrix {
-				if _, ok := tagTargets[pub]; ok {
+			for _, cell := range cells {
+				if cell.Sender == pub {
 					return true
 				}
 			}

@@ -85,13 +85,74 @@ type wireRating struct {
 	Quality   float64 `json:"quality"`
 }
 
-// wireTrustShare is the trust-share rumor's content: this node's entire
-// current self vector (tag -> targetID -> quality-derived trust score),
-// matching wot.BulkUpdate's shape exactly so it can be handed straight to
-// IngestBulk on receipt. Never carries agreement — it isn't part of the
-// self vector to begin with (ADR 0009).
+// wireTrustShare is the kind-8803 event's content, v2 (trust-share-slices):
+// stamped cells in one of two roles. A "partial" event is the
+// change-triggered hot slice — capped freshest cells of the sender's raw
+// self vector, stamp-descending; a "refresh" event is one chunk of a
+// complete-vector sequence, the last chunk tagged complete. Never carries
+// agreement — it isn't part of the self vector to begin with (ADR 0009).
+// Cells carry the sender's UNDECAYED aggregate at stamp: the receiver
+// ages every cell itself from the stamp, so a pre-decayed value would
+// decay twice over (the old format's decayed-to-broadcast rows die with
+// it — that was the stamp-less design's compensation).
 type wireTrustShare struct {
-	Updates map[string]wot.BulkUpdate `json:"updates"`
+	Mode  string     `json:"mode"` // "partial" or "refresh"
+	Cells []wireCell `json:"cells"`
+	// Refresh-sequence framing (refresh mode only). Epoch identifies one
+	// refresh build; Index/Count verify chunk integrity — a sequence
+	// missing any chunk must never reach the engine's GC, because a gap
+	// would masquerade as retraction.
+	Epoch    string `json:"epoch,omitempty"`
+	Index    int    `json:"index,omitempty"`
+	Count    int    `json:"count,omitempty"`
+	Complete bool   `json:"complete,omitempty"`
+}
+
+// wireCell is one stamped trust cell on the wire.
+type wireCell struct {
+	Tag    string  `json:"tag"`
+	Target string  `json:"target"`
+	R      float64 `json:"r"`
+	W      float64 `json:"w"`
+	Stamp  int64   `json:"stamp"` // sender's last write, unix seconds
+}
+
+// wireTrustSharePartial and wireTrustShareRefresh are Mode's values.
+const (
+	wireTrustSharePartial = "partial"
+	wireTrustShareRefresh = "refresh"
+)
+
+// parseTrustShare decodes and validates one v2 event content. ok is false
+// for a wrong mode, malformed cells, or a refresh chunk whose framing is
+// incoherent (epoch empty, index/count out of range, complete on a
+// non-last chunk).
+func parseTrustShare(content []byte) (wireTrustShare, bool) {
+	var w wireTrustShare
+	if err := json.Unmarshal(content, &w); err != nil {
+		return wireTrustShare{}, false
+	}
+	switch w.Mode {
+	case wireTrustSharePartial:
+		if w.Epoch != "" || w.Index != 0 || w.Count != 0 || w.Complete {
+			return wireTrustShare{}, false
+		}
+	case wireTrustShareRefresh:
+		if w.Epoch == "" || w.Count <= 0 || w.Index < 0 || w.Index >= w.Count {
+			return wireTrustShare{}, false
+		}
+		if w.Complete && w.Index != w.Count-1 {
+			return wireTrustShare{}, false
+		}
+	default:
+		return wireTrustShare{}, false
+	}
+	for _, c := range w.Cells {
+		if c.Target == "" {
+			return wireTrustShare{}, false
+		}
+	}
+	return w, true
 }
 
 // state bundles everything Provision derives from module.Context, swapped
@@ -150,12 +211,43 @@ type Rating struct {
 	// is likewise only ever started once), not per Provision, so it stays
 	// valid across a Restart.
 	trigger chan struct{}
+
+	// refreshMu guards the in-progress refresh-sequence assemblies
+	// (trust-share-slices): a sender's complete vector arrives as chunked
+	// events, and the GC half of the ingest may only fire once every
+	// chunk of one sequence has been seen — a gap must never masquerade
+	// as retraction. Keyed sender|epoch; abandoned assemblies age out
+	// lazily at TrustRefreshAssemblyTTL.
+	refreshMu sync.Mutex
+	refreshes map[string]*refreshAssembly
+	// lastRefresh records, per sender, when this node last accepted any
+	// trust event from them — ticket 06's stale-window ask scheduler
+	// reads it, and every accepted share or chunk updates it.
+	lastRefresh map[string]time.Time
+}
+
+// refreshAssembly accumulates one sender's chunked refresh sequence.
+// keep accumulates the cells the pass has carried so far: when the last
+// chunk lands, keep is exactly the sender's enumeration, and
+// CompletePeerRefresh retracts everything the sender's matrix holds
+// beyond it.
+type refreshAssembly struct {
+	count     int
+	seen      map[int]struct{}
+	keep      map[string]map[string]struct{}
+	lastTouch time.Time
 }
 
 func (*Rating) HyfaeModule() module.ModuleInfo {
 	return module.ModuleInfo{
-		ID:  "rating",
-		New: func() module.Module { return &Rating{trigger: make(chan struct{}, 1)} },
+		ID: "rating",
+		New: func() module.Module {
+			return &Rating{
+				trigger:     make(chan struct{}, 1),
+				refreshes:   make(map[string]*refreshAssembly),
+				lastRefresh: make(map[string]time.Time),
+			}
+		},
 	}
 }
 
@@ -200,7 +292,7 @@ func (r *Rating) Provision(ctx module.Context) error {
 	st.engine.SetNow(func() time.Time { return Now() })
 	if st.wotStore != nil {
 		// Rehydrate in one call: the self vector is loaded and
-		// materialised before the peer matrix is ingested (IngestBulk's
+		// materialised before the peer cells are merged (MergePeerCells'
 		// own gatekeeping reads the score cache, which must already
 		// reflect the just-loaded direct trust for a previously-accepted
 		// sender to be accepted again on reload) — the ordering and its
@@ -334,12 +426,15 @@ func (r *Rating) Run(ctx context.Context) error {
 	}
 }
 
-// broadcastTrustShare publishes one public signed event containing only this
-// node's current directly-held evidence. There is no recipient computation:
-// received evidence is never re-broadcast, which keeps propagation loop-free.
-// Debounce coalesces changes and the generic emission budget bounds the public
-// event stream; failure is best-effort because a later change carries the full
-// current vector again.
+// broadcastTrustShare publishes one public signed event: the hot slice of
+// this node's directly-held evidence — capped freshest cells, not the
+// whole vector (trust-share-slices). There is no recipient computation:
+// received evidence is never re-broadcast, which keeps propagation
+// loop-free. Debounce coalesces changes and the generic emission budget
+// bounds the public event stream. Failure is best-effort under a
+// deliberately weakened guarantee: a lost slice is healed by the
+// receivers' stale-window ask (TrustStaleWindow), not by the next
+// change — the next change carries a different slice.
 func (r *Rating) broadcastTrustShare(ctx context.Context) {
 	st := r.snapshot()
 	if st.wotStore == nil || st.identity == nil || st.publish == nil || st.shareEmission == nil {
@@ -349,29 +444,37 @@ func (r *Rating) broadcastTrustShare(ctx context.Context) {
 		return
 	}
 
-	// The wire carries the vector decayed to send time (ticket 08):
-	// receivers store peer rows without stamps and trust the refresh
-	// cycle, so shipping last-write aggregates verbatim would let a
-	// strong-but-ancient cell read fresh at every receiver. Cells that
-	// decayed to nothing are simply absent — honest, and the receiver's
-	// IngestBulk prunes the rest by its own threshold.
+	// The hot slice (trust-share-slices): the freshest cells up to
+	// BudgetTrustShareCellsPerEvent, stamp-descending, raw aggregates at
+	// their own stamps. A cell whose mass has decayed below the
+	// threshold is omitted — honest absence, and the sender's own
+	// enumeration in a full refresh omits it identically, so the
+	// receiver's complete-pass GC retracts it there too. No
+	// decay-to-send: the stamp rides the cell and the receiver ages it,
+	// so pre-decaying here would decay the testimony twice over.
 	stamped, err := st.wotStore.LoadSelfVectorStamped(ctx)
 	if err != nil {
 		return
 	}
 	now := Now()
-	updates := make(map[string]wot.BulkUpdate)
+	cells := make([]wireCell, 0, len(stamped))
 	for _, cell := range stamped {
-		ev := wot.Decayed(cell.Ev, cell.MaterializedAt, now)
-		if ev.Mass() < wot.DefaultConfig().Threshold {
+		if wot.Decayed(cell.Ev, cell.MaterializedAt, now).Mass() < wot.DefaultConfig().Threshold {
 			continue
 		}
-		if updates[cell.Tag] == nil {
-			updates[cell.Tag] = wot.BulkUpdate{}
-		}
-		updates[cell.Tag][cell.Target] = ev
+		cells = append(cells, wireCell{
+			Tag:    cell.Tag,
+			Target: cell.Target,
+			R:      cell.Ev.R,
+			W:      cell.Ev.W,
+			Stamp:  cell.MaterializedAt.Unix(),
+		})
 	}
-	payload, err := json.Marshal(wireTrustShare{Updates: updates})
+	sort.Slice(cells, func(i, j int) bool { return cells[i].Stamp > cells[j].Stamp })
+	if len(cells) > network.BudgetTrustShareCellsPerEvent {
+		cells = cells[:network.BudgetTrustShareCellsPerEvent]
+	}
+	payload, err := json.Marshal(wireTrustShare{Mode: wireTrustSharePartial, Cells: cells})
 	if err != nil {
 		return
 	}
@@ -535,7 +638,7 @@ type TrustBreakdownResponse struct {
 }
 
 // FriendTrustOfResponse is how publicly received peers whose trust shares
-// IngestBulk's gatekeeping honored report trusting self, per tag. The legacy
+// MergePeerCells' gatekeeping honored report trusting self, per tag. The legacy
 // operation name is unchanged, but no relationship gate remains. Tags come
 // from the data (PeerTagsFor): every tag at least one admitted peer
 // reported self under. Empty means no peer has done so, not a flat zero.
@@ -1088,7 +1191,7 @@ func (r *Rating) handleTrustBreakdown(ctx context.Context, req TrustBreakdownReq
 }
 
 // handleFriendTrustOf is the own-profile radar's read: how peers whose
-// public trust shares passed IngestBulk's gatekeeping report trusting
+// public trust shares passed MergePeerCells' gatekeeping report trusting
 // self, per tag. The name is retained for API compatibility; no follow
 // relationship is required for admission. The tag set comes from the data
 // itself — every tag any ingested peer reported self under — so the
@@ -1331,8 +1434,8 @@ func containsTag(tags []string, tag string) bool {
 // engine's self vector is this node's own direct opinion (ADR 0008/0009);
 // accepting someone else's stated rating into it would silently
 // substitute their opinion for ours. Propagation (ticket 09) instead
-// flows through the separate "trust-shares" subscription below, into the
-// engine's peerMatrix half, exactly as wot.WoTEngine's own IngestBulk was
+// flows through the separate "trust-shares" subscription below, into
+// the engine's peerMatrix half, exactly as wot.MergePeerCells was
 // always designed to be fed — never into selfVector.
 //
 // The public "ratings" and "disputes" subscriptions are volume-gated on
@@ -1340,7 +1443,7 @@ func containsTag(tags []string, tag string) bool {
 // ratings/disputes are capped per EmissionWindow before they ever reach
 // Save, so unbounded storage growth from a stranger costs them headroom,
 // not every subscriber. Public trust-shares have their own budget and
-// signed-authorship, quarantine, and IngestBulk admission checks below.
+// signed-authorship, quarantine, and MergePeerCells admission checks below.
 func (r *Rating) Subscriptions() []module.Subscription {
 	subs := []module.Subscription{
 		{
@@ -1386,8 +1489,16 @@ func (r *Rating) Subscriptions() []module.Subscription {
 // budget, quarantine status, and the WoT engine's own sender threshold. A
 // follow is deliberately not an admission requirement: relationship
 // status does not vouch for an entire evidence vector. Unknown
-// senders get the normal bounded welcome allowance, while IngestBulk's existing
-// threshold keeps their testimony from entering the peer matrix prematurely.
+// senders get the normal bounded welcome allowance, while MergePeerCells'
+// existing threshold keeps their testimony from entering the peer matrix
+// prematurely.
+//
+// Ingest is merge-only (trust-share-slices): every arriving cell upserts
+// by stamp arbitration and updates its last-seen. Retraction is the GC
+// half, and it fires ONLY on a verified-complete refresh sequence — a
+// partial hot slice or an incomplete chunk sequence never deletes
+// anything, because with merge-only semantics an omission in a partial
+// payload is "no news", never "revoked".
 func (r *Rating) ingestTrustShare(ctx module.Context, evt *nostr.Event) error {
 	if evt.Kind != KindTrustShare {
 		return nil
@@ -1406,19 +1517,112 @@ func (r *Rating) ingestTrustShare(ctx module.Context, evt *nostr.Event) error {
 		return nil // ADR 0041: a quarantined key's testimony stops accruing, its history stays
 	}
 
-	var w wireTrustShare
-	if err := json.Unmarshal([]byte(evt.Content), &w); err != nil {
-		ctx.Log.Error("malformed trust-share event", "error", err)
+	w, ok := parseTrustShare([]byte(evt.Content))
+	if !ok {
+		ctx.Log.Warn("malformed trust-share event", "sender", evt.PubKey)
 		return nil
 	}
-	if !st.engine.IngestBulk(evt.PubKey, w.Updates) {
+	now := Now()
+	cells := make([]wot.PeerCell, 0, len(w.Cells))
+	keep := make(map[string]map[string]struct{}, len(w.Cells))
+	for _, c := range w.Cells {
+		cells = append(cells, wot.PeerCell{
+			Sender:   evt.PubKey,
+			Tag:      c.Tag,
+			Target:   c.Target,
+			Ev:       wot.Evidence{R: c.R, W: c.W},
+			Stamp:    time.Unix(c.Stamp, 0).UTC(),
+			LastSeen: now,
+		})
+		if keep[c.Tag] == nil {
+			keep[c.Tag] = make(map[string]struct{})
+		}
+		keep[c.Tag][c.Target] = struct{}{}
+	}
+	if !st.engine.MergePeerCells(cells) {
 		return nil // wot.WoTEngine's own gatekeeping declined the sender
 	}
-	if err := st.wotStore.BatchSavePeerRatings(ctx, evt.PubKey, w.Updates); err != nil {
+	if err := st.wotStore.SavePeerCells(ctx, evt.PubKey, cells); err != nil {
 		return fmt.Errorf("rating: persist trust share from %s: %w", evt.PubKey, err)
+	}
+	r.noteRefresh(evt.PubKey, now)
+
+	complete := false
+	if w.Mode == wireTrustShareRefresh {
+		var keepSet map[string]map[string]struct{}
+		complete, keepSet = r.assembleRefresh(evt.PubKey, w, keep)
+		if complete {
+			// The pass verified complete: the sender enumerated everything
+			// it still holds, and omissions are retracts. Drops first,
+			// then one recalc — the feed and every threshold read a
+			// consistent cache. The dropped cells are deleted from the
+			// store too: an in-memory-only retraction would resurrect on
+			// the next restart.
+			for _, cell := range st.engine.CompletePeerRefresh(evt.PubKey, keepSet) {
+				if err := st.wotStore.DeletePeerRating(ctx, evt.PubKey, cell.Tag, cell.Target); err != nil {
+					return fmt.Errorf("rating: retract trust cell from %s: %w", evt.PubKey, err)
+				}
+			}
+		}
 	}
 	st.engine.RecalculateScores()
 	return nil
+}
+
+// assembleRefresh records one refresh chunk against its sequence and, when
+// the sequence just verified complete, hands back the pass's keep-set.
+// Chunk integrity is the retraction guard: a sequence missing any chunk
+// never verifies, and a stale abandoned assembly is dropped at
+// TrustRefreshAssemblyTTL rather than being allowed to claim completeness
+// with someone else's chunks.
+func (r *Rating) assembleRefresh(sender string, w wireTrustShare, keep map[string]map[string]struct{}) (bool, map[string]map[string]struct{}) {
+	r.refreshMu.Lock()
+	defer r.refreshMu.Unlock()
+
+	key := sender + "|" + w.Epoch
+	now := Now()
+	// Lazy TTL sweep: abandoned assemblies age out on the next ingest
+	// that touches the map, not on a ticker.
+	for k, a := range r.refreshes {
+		if now.Sub(a.lastTouch) > network.TrustRefreshAssemblyTTL {
+			delete(r.refreshes, k)
+		}
+	}
+	a, ok := r.refreshes[key]
+	if !ok {
+		a = &refreshAssembly{
+			count:     w.Count,
+			seen:      make(map[int]struct{}, w.Count),
+			keep:      make(map[string]map[string]struct{}),
+			lastTouch: now,
+		}
+		r.refreshes[key] = a
+	}
+	a.lastTouch = now
+	a.seen[w.Index] = struct{}{}
+	for tag, targets := range keep {
+		if a.keep[tag] == nil {
+			a.keep[tag] = make(map[string]struct{})
+		}
+		for t := range targets {
+			a.keep[tag][t] = struct{}{}
+		}
+	}
+	if len(a.seen) == a.count {
+		keepSet := a.keep
+		delete(r.refreshes, key)
+		return true, keepSet
+	}
+	return false, nil
+}
+
+// noteRefresh records when a sender's trust table was last heard —
+// ticket 06's stale-window scheduler reads it; every accepted event
+// updates it.
+func (r *Rating) noteRefresh(sender string, at time.Time) {
+	r.refreshMu.Lock()
+	defer r.refreshMu.Unlock()
+	r.lastRefresh[sender] = at
 }
 
 // ingestRating ingests a foreign rating row from the wire. Beyond the

@@ -61,7 +61,10 @@ func TestRating_MergedTrustPoolsPeerEvidenceWithPeerCompassHistory(t *testing.T)
 	setAliasingTrust(t, reader, "", peer, 0.9)
 	baseline := mergedTrustScore(t, reader, "go", author.pubkey(), false)
 
-	if err := reader.store.WoT().SavePeerRating(context.Background(), peer, "golang", author.pubkey(), wot.Evidence{R: 1.8, W: 0.2}); err != nil {
+	now := time.Now()
+	if err := reader.store.WoT().SavePeerCells(context.Background(), peer,
+		[]wot.PeerCell{{Sender: peer, Tag: "golang", Target: author.pubkey(),
+			Ev: wot.Evidence{R: 1.8, W: 0.2}, Stamp: now, LastSeen: now}}); err != nil {
 		t.Fatal(err)
 	}
 	withPeerEvidence := mergedTrustScore(t, reader, "go", author.pubkey(), false)

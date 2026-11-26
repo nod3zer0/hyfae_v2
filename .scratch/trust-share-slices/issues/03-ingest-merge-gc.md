@@ -1,7 +1,7 @@
 # 03: IngestBulk merge-only + GC on verified-complete pass
 
 Type: task
-Status: open
+Status: done
 Blocked by: 02
 
 ## Decision
@@ -45,3 +45,37 @@ replace-wholesale semantics (`wot.go:372-381`) die with this ticket.
   and retire via GC.
 - Existing tests that pin the old replace/retraction semantics are
   rewritten to the new contract, never re-pinned.
+
+## Comments
+
+- Implemented 2026-11-27. Engine (`wot/wot.go`): `IngestBulk` deleted;
+  `MergePeerCells(cells)` (sender-keyed cells, per-sender gate, stamp
+  arbitration: newer stamp wins, equal stamp wins only on more mass,
+  LastSeen adopted unconditionally), `CompletePeerRefresh(sender, keep)`
+  (retracts omissions from a verified-complete pass; returns the dropped
+  cells so the module persists the deletion — an in-memory-only retraction
+  resurrected on restart, found and fixed by the black-box chunk test),
+  `PrunePeerCellsBefore(cutoff)` backstop (same persistence rule).
+  `computeTag`/`ExplainScore`/`PeerTrustIn` decay peer cells by their
+  stamps — both halves of the fused view age now. `peerMatrix` cells are
+  `wot.PeerCell{Sender, Tag, Target, Ev, Stamp, LastSeen}`.
+- Storage: `wot_peers` gains `stamp` + `last_seen` (schema + 
+  `ensureWoTPeerColumns`; legacy rows stamped at migration time as
+  received-at, the only honest date a stamp-less row has); queries
+  `LoadPeerCells`/`SavePeerCell` (the SQL upsert mirrors the engine's
+  arbitration exactly; note: keep comments in `wot.sql` plain ASCII —
+  this sqlc build slices query source by bytes over runes and a
+  multibyte comment character ate 3 trailing bytes off the generated
+  constant); `repository.WoTRepository` reshaped
+  (`SavePeerCells`/`LoadPeerCells`). Tests: migration + arbitration pins
+  in `wot_stamps_test.go`; Q13 guard (`StaleStampIsNotStaleData`),
+  global-across-tags complete pass, silence backstop, arbitration, all in
+  `wot_test.go`; black-box chunk-assembly/GC in `rating_test.go`.
+- Spec note worth carrying to ticket 07's ADR: the "phantom tag" residual
+  gap dissolved — a complete refresh enumerates the sender's ENTIRE
+  vector across all tags, so "tag omitted entirely" from a complete pass
+  is a retraction like any other; the only un-retracted case left is a
+  sender that never sends a complete pass at all, and the 30d backstop is
+  that bound. `TestCompletePeerRefresh_IsGlobalAcrossTags` pins it.
+- `TrustRefreshAssemblyTTL = 2min` added to `budgets.go` (abandoned
+  refresh sequences age out lazily on the next ingest).

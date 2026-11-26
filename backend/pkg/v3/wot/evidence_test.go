@@ -155,7 +155,7 @@ func TestEngine_GetOpinionReadSide(t *testing.T) {
 	// Trust ⟨0.6/2.6, 0, 2/2.6⟩ discounts bob's report ⟨0.6, 0.2, 0.2⟩
 	// to b′ = 9/65, d′ = 3/65, u′ = 53/65; dave fuses alone →
 	// P = 71/130, u = 53/65.
-	e.IngestBulk("bob", map[string]BulkUpdate{"go": {"dave": leanEv(0.7)}})
+	ingestPeer(e, "bob", "go", map[string]Evidence{"dave": leanEv(0.7)})
 	e.RecalculateScores()
 	p, u, found = e.GetOpinion("go", "dave")
 	require.True(t, found)
@@ -178,4 +178,3 @@ func TestEvidence_SummaryRecomputeIsIdempotent(t *testing.T) {
 	assert.InDelta(t, (1.8+1)/3.8, first.P(), eps)
 	assert.InDelta(t, 1.0/3.8, after.P(), eps)
 }
-

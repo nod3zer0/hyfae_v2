@@ -107,7 +107,7 @@ func (s *countingWoTStore) LoadSelfVectorStamped(context.Context) ([]wot.Stamped
 	return s.self, nil
 }
 
-func (s *countingWoTStore) LoadPeerMatrix(context.Context) (map[string]map[string]map[string]wot.Evidence, error) {
+func (s *countingWoTStore) LoadPeerCells(context.Context) ([]wot.PeerCell, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.fail != nil {

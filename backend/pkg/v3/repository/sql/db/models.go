@@ -573,6 +573,8 @@ type WotPeer struct {
 	TargetID string
 	R        float64
 	W        float64
+	Stamp    int64
+	LastSeen int64
 }
 
 type WotSelf struct {

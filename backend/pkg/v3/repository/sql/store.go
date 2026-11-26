@@ -121,6 +121,10 @@ func NewStore(dsn string, opts ...StoreOption) (*SQLStore, error) {
 		pool.Close()
 		return nil, fmt.Errorf("rebuild wot tables as evidence: %w", err)
 	}
+	if err := ensureWoTPeerColumns(pool); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("ensure wot_peers columns: %w", err)
+	}
 	if err := ensureAnnotationOrphanPolicy(context.Background(), pool); err != nil {
 		pool.Close()
 		return nil, fmt.Errorf("migrate annotation orphan policy: %w", err)
@@ -237,6 +241,42 @@ func ensureWoTSelfColumns(pool *sql.DB) error {
 	return ensureColumns(pool, "wot_self",
 		columnDef{"materialized_at", "INTEGER NOT NULL DEFAULT 0"},
 	)
+}
+
+// ensureWoTPeerColumns adds trust-share-slices' two freshness clocks to
+// wot_peers for databases created by builds predating them — same
+// data-preserving PRAGMA convention as ensureNoteColumns. Legacy rows
+// (the old full-snapshot protocol, which stamped nothing) get both
+// clocks set to migration time: an honest received-at proxy, since the
+// old wire carried no stamp and the row's only certain date is "before
+// this boot". They then age and expire exactly like everything else —
+// the first complete refresh from their sender re-stamps them, the 30d
+// backstop retires the ones that never come. New rows always carry real
+// stamps; the zero-guard makes the backfill idempotent.
+func ensureWoTPeerColumns(pool *sql.DB) error {
+	if err := ensureColumns(pool, "wot_peers",
+		columnDef{"stamp", "INTEGER NOT NULL DEFAULT 0"},
+		columnDef{"last_seen", "INTEGER NOT NULL DEFAULT 0"},
+	); err != nil {
+		return err
+	}
+	// The backfill only ever means something on a database old enough to
+	// HAVE the table — a fresh one gets the columns from schema.sql below
+	// and has no rows to stamp.
+	var name string
+	err := pool.QueryRow("SELECT name FROM sqlite_master WHERE type='table' AND name='wot_peers'").Scan(&name)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return nil
+	case err != nil:
+		return fmt.Errorf("check wot_peers table: %w", err)
+	}
+	if _, err := pool.Exec(
+		"UPDATE wot_peers SET stamp = strftime('%s','now'), " +
+			"last_seen = strftime('%s','now') WHERE stamp = 0 AND last_seen = 0"); err != nil {
+		return fmt.Errorf("backfill legacy wot_peers stamps: %w", err)
+	}
+	return nil
 }
 
 // ensureLabelMultiplicityKey rebuilds post_labels with the (post_id,

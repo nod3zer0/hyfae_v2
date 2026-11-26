@@ -1,7 +1,7 @@
 # 01: named budget constants + measured cell cap
 
 Type: task
-Status: open
+Status: done
 
 ## Decision
 

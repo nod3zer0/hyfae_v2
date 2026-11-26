@@ -10,7 +10,7 @@ import (
 )
 
 type sqlWoTRepo struct {
-	pool *sql.DB // kept for BatchSavePeerRatings when called outside WithTx
+	pool *sql.DB // kept for SavePeerCells when called outside WithTx
 	q    *db.Queries
 }
 
@@ -77,33 +77,24 @@ func (r *sqlWoTRepo) LoadSelfVectorStamped(ctx context.Context) ([]wot.StampedEv
 
 // ─── Peer matrix ──────────────────────────────────────────────────────────────
 
-func (r *sqlWoTRepo) SavePeerRating(ctx context.Context, senderID, tag, targetID string, ev wot.Evidence) error {
-	return r.q.SavePeerRating(ctx, db.SavePeerRatingParams{
-		Tag:      tag,
-		SenderID: senderID,
-		TargetID: targetID,
-		R:        ev.R,
-		W:        ev.W,
-	})
-}
-
-// BatchSavePeerRatings persists all ratings from senderID atomically.
-// When called inside a WithTx scope the existing transaction is reused;
-// when called standalone a new transaction is started (see withTx).
-func (r *sqlWoTRepo) BatchSavePeerRatings(ctx context.Context, senderID string, updates map[string]map[string]wot.Evidence) error {
+// SavePeerCells upserts one sender's gossip cells atomically. The
+// arbitration lives in the SQL upsert (see queries/wot.sql): last_seen
+// always adopted, r/w/stamp only on a newer stamp or an equal stamp with
+// more mass — identical to wot.MergePeerCells' in-memory rule.
+func (r *sqlWoTRepo) SavePeerCells(ctx context.Context, senderID string, cells []wot.PeerCell) error {
 	return withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
-		for tag, targets := range updates {
-			for targetID, ev := range targets {
-				err := q.SavePeerRating(ctx, db.SavePeerRatingParams{
-					Tag:      tag,
-					SenderID: senderID,
-					TargetID: targetID,
-					R:        ev.R,
-					W:        ev.W,
-				})
-				if err != nil {
-					return err
-				}
+		for _, cell := range cells {
+			err := q.SavePeerCell(ctx, db.SavePeerCellParams{
+				Tag:      cell.Tag,
+				SenderID: senderID,
+				TargetID: cell.Target,
+				R:        cell.Ev.R,
+				W:        cell.Ev.W,
+				Stamp:    cell.Stamp.Unix(),
+				LastSeen: cell.LastSeen.Unix(),
+			})
+			if err != nil {
+				return err
 			}
 		}
 		return nil
@@ -118,21 +109,21 @@ func (r *sqlWoTRepo) DeletePeerRating(ctx context.Context, senderID, tag, target
 	})
 }
 
-func (r *sqlWoTRepo) LoadPeerMatrix(ctx context.Context) (map[string]map[string]map[string]wot.Evidence, error) {
-	rows, err := r.q.LoadPeerMatrix(ctx)
+func (r *sqlWoTRepo) LoadPeerCells(ctx context.Context) ([]wot.PeerCell, error) {
+	rows, err := r.q.LoadPeerCells(ctx)
 	if err != nil {
 		return nil, err
 	}
-	// out[tag][senderID][targetID] = reported evidence
-	out := make(map[string]map[string]map[string]wot.Evidence)
+	out := make([]wot.PeerCell, 0, len(rows))
 	for _, row := range rows {
-		if out[row.Tag] == nil {
-			out[row.Tag] = make(map[string]map[string]wot.Evidence)
-		}
-		if out[row.Tag][row.SenderID] == nil {
-			out[row.Tag][row.SenderID] = make(map[string]wot.Evidence)
-		}
-		out[row.Tag][row.SenderID][row.TargetID] = wot.Evidence{R: row.R, W: row.W}
+		out = append(out, wot.PeerCell{
+			Sender:   row.SenderID,
+			Tag:      row.Tag,
+			Target:   row.TargetID,
+			Ev:       wot.Evidence{R: row.R, W: row.W},
+			Stamp:    time.Unix(row.Stamp, 0).UTC(),
+			LastSeen: time.Unix(row.LastSeen, 0).UTC(),
+		})
 	}
 	return out, nil
 }

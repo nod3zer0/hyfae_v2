@@ -945,15 +945,16 @@ type WoTRepository interface {
 
 	// --- Peer matrix ---
 
-	// SavePeerRating upserts a single peer's reported evidence.
-	SavePeerRating(ctx context.Context, senderID, tag, targetID string, ev wot.Evidence) error
-	// BatchSavePeerRatings persists a bulk payload atomically (maps to IngestBulk batches).
-	// updates: tag → targetID → reported evidence
-	BatchSavePeerRatings(ctx context.Context, senderID string, updates map[string]map[string]wot.Evidence) error
+	// SavePeerCells upserts one sender's gossip cells atomically
+	// (trust-share-slices): last_seen is adopted unconditionally, r/w/
+	// stamp move only on the arbitration rule the SQL upsert encodes —
+	// the same rule wot.MergePeerCells applies in memory.
+	SavePeerCells(ctx context.Context, senderID string, cells []wot.PeerCell) error
 	// DeletePeerRating removes a single peer rating.
 	DeletePeerRating(ctx context.Context, senderID, tag, targetID string) error
-	// LoadPeerMatrix loads the full peer matrix: tag → senderID → targetID → evidence.
-	LoadPeerMatrix(ctx context.Context) (map[string]map[string]map[string]wot.Evidence, error)
+	// LoadPeerCells loads every stored gossip cell — sender, stamps and
+	// last-seen intact — the cold path's exact input.
+	LoadPeerCells(ctx context.Context) ([]wot.PeerCell, error)
 }
 
 // RelayConfig is one stored relay row. Ticket 34 made every row a pin;

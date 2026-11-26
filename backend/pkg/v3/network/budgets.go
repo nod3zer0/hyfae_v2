@@ -389,3 +389,76 @@ const PeopleServeWeight = 5.0
 // within the watermark's weekly window. The emission itself stays
 // gate-bounded by RelayVerdictEmissionGate.
 const RelayDeadThreshold = 72 * time.Hour
+
+// ─── Trust-share plane (trust-share-slices spec) ──────────────────────────────
+
+// MeasuredRelayMaxMessageLength is the smallest relay message ceiling the
+// bootstrap context knows: all five DefaultBootstrapRelays run strfry,
+// whose documented max_message_length default is 131072 bytes — the
+// monoculture bootstrap.go's 2026-10-24 probe records explicitly. Every
+// event-size budget derives from this floor the same way
+// reconciliationFrameLimit does. Runtime refinement is possible —
+// RelayFacts could carry limitation.max_message_length — but no planning
+// path needs it yet, so the floor stays a static claim a test measures
+// against.
+const MeasuredRelayMaxMessageLength = 131072
+
+// BudgetTrustShareCellsPerEvent caps one kind-8803 event's cell count.
+// Derivation: floor × 3/4 = 98304 usable bytes (25% headroom — this is
+// single-event-per-send traffic, unlike negentropy frames which multiply
+// per reconciliation round, so a four-fold cut suffices) minus a 512-byte
+// envelope for the Nostr event wrapper (id/pubkey/sig/created_at/kind/
+// tags), divided by the budgeted worst-case cell: 280 bytes, measured by
+// TestBudgetTrustShareCellsPerEvent_FitsTheMeasuredFloor — 74-byte 64-hex
+// target field, 2×23 bytes for the worst float64 JSON rendering of r/w,
+// 18-byte second-granularity stamp, JSON structure, and a 128-byte tag
+// allowance (every tag the app mints today — topic tags, flag:tag/*, fn:*
+// axes — is far shorter, and the test fails if that stops being true) —
+// plus its 1-byte JSON join separator, so the divisor is 281.
+// (98304 − 512) / 281 = 347.
+const BudgetTrustShareCellsPerEvent = 347
+
+// TrustStaleWindow is how old a sender's last trust refresh may be before
+// a receiver that still discounts through that sender asks again
+// (trust-share-slices spec §4). One day: trust moves at the 180-day
+// evidence half-life's speed, so a day of staleness is invisible to any
+// feed render, while bounding how long a lost slice can delay
+// convergence. The ask is receiver-initiated — this constant is what
+// replaces the old "next change re-carries the full vector" healing
+// guarantee, so it bounds worst-case freshness, not average.
+const TrustStaleWindow = 24 * time.Hour
+
+// EmissionBudgetTrustAsk caps trust-refresh asks (the coordination kind
+// ticket 04 adds) per unknown-trust sender per EmissionWindow. Asks are
+// cheap to answer — one public refresh serves every asker for the same
+// author — so the cap is generous: thirty covers a returning node
+// re-rostering thirty stale trust senders in one catch-up session, and
+// trusted senders pass uncapped per the EmissionLimiter's standing rule.
+const EmissionBudgetTrustAsk = 30
+
+// TrustAskCoalesceWindow is how long the sender side holds a refresh
+// answer open for further asks about the same author before publishing:
+// short enough that the first asker waits one debounce-like beat, long
+// enough that a stale-window cohort arriving together triggers one
+// broadcast instead of one per asker. Five seconds — the 2s
+// TrustShareDebounce's sibling, sized for cohorts rather than bursts of
+// local writes.
+const TrustAskCoalesceWindow = 5 * time.Second
+
+// TrustCellGCDays is the backstop prune: a peer cell unseen in ANY event
+// from its sender for this long dies even without a verified-complete
+// refresh pass — the sender-unreachable case. The primary retraction
+// mechanism is absence from a verified-complete pass (trust-share-slices
+// spec §2); this constant only bounds how long a phantom cell can outlive
+// a sender that has gone silent entirely, and it must be far longer than
+// TrustStaleWindow so ordinary staleness never prunes.
+const TrustCellGCDays = 30
+
+// TrustRefreshAssemblyTTL is how long an incomplete refresh sequence may
+// sit uncompleted before the receiver drops its assembly state: a sender
+// mid-sequence that went away. Generous — chunks travel over normal
+// relay fan-out, seconds apart at worst — but bounded, so abandoned
+// sequences cannot accumulate forever. Expiry loses nothing durable:
+// already-arrived chunks merged (merge-only), and the next ask
+// re-requests the whole sequence.
+const TrustRefreshAssemblyTTL = 2 * time.Minute

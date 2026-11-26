@@ -38,12 +38,15 @@ func (q *Queries) DeleteSelfRating(ctx context.Context, arg DeleteSelfRatingPara
 	return err
 }
 
-const loadPeerMatrix = `-- name: LoadPeerMatrix :many
-SELECT tag, sender_id, target_id, r, w FROM wot_peers
+const loadPeerCells = `-- name: LoadPeerCells :many
+SELECT tag, sender_id, target_id, r, w, stamp, last_seen FROM wot_peers
 `
 
-func (q *Queries) LoadPeerMatrix(ctx context.Context) ([]WotPeer, error) {
-	rows, err := q.db.QueryContext(ctx, loadPeerMatrix)
+// The cold path (wot.Rehydrate) replays gossip cells with both freshness
+// clocks intact (trust-share-slices): stamp ages the evidence lazily,
+// last_seen drives the GC backstop across restarts.
+func (q *Queries) LoadPeerCells(ctx context.Context) ([]WotPeer, error) {
+	rows, err := q.db.QueryContext(ctx, loadPeerCells)
 	if err != nil {
 		return nil, err
 	}
@@ -57,6 +60,8 @@ func (q *Queries) LoadPeerMatrix(ctx context.Context) ([]WotPeer, error) {
 			&i.TargetID,
 			&i.R,
 			&i.W,
+			&i.Stamp,
+			&i.LastSeen,
 		); err != nil {
 			return nil, err
 		}
@@ -145,27 +150,43 @@ func (q *Queries) LoadSelfVectorStamped(ctx context.Context) ([]WotSelf, error) 
 	return items, nil
 }
 
-const savePeerRating = `-- name: SavePeerRating :exec
-INSERT INTO wot_peers (tag, sender_id, target_id, r, w)
-VALUES (?, ?, ?, ?, ?)
-ON CONFLICT(tag, sender_id, target_id) DO UPDATE SET r = excluded.r, w = excluded.w
+const savePeerCell = `-- name: SavePeerCell :exec
+INSERT INTO wot_peers (tag, sender_id, target_id, r, w, stamp, last_seen)
+VALUES (?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(tag, sender_id, target_id) DO UPDATE SET
+    last_seen = excluded.last_seen,
+    r = iif(excluded.stamp > wot_peers.stamp OR (excluded.stamp = wot_peers.stamp AND excluded.r + excluded.w > wot_peers.r + wot_peers.w), excluded.r, wot_peers.r),
+    w = iif(excluded.stamp > wot_peers.stamp OR (excluded.stamp = wot_peers.stamp AND excluded.r + excluded.w > wot_peers.r + wot_peers.w), excluded.w, wot_peers.w),
+    stamp = iif(excluded.stamp > wot_peers.stamp OR (excluded.stamp = wot_peers.stamp AND excluded.r + excluded.w > wot_peers.r + wot_peers.w), excluded.stamp, wot_peers.stamp)
 `
 
-type SavePeerRatingParams struct {
+type SavePeerCellParams struct {
 	Tag      string
 	SenderID string
 	TargetID string
 	R        float64
 	W        float64
+	Stamp    int64
+	LastSeen int64
 }
 
-func (q *Queries) SavePeerRating(ctx context.Context, arg SavePeerRatingParams) error {
-	_, err := q.db.ExecContext(ctx, savePeerRating,
+// The arbitration rule lives HERE, not only in Go: last_seen is adopted
+// unconditionally (the sender re-asserted the cell, which is what the GC
+// backstop measures), while r/w/stamp move only on a strictly newer
+// stamp or an equal stamp with more mass. Mirrors wot.MergePeerCells'
+// in-memory rule exactly; the two must never diverge.
+// (Plain ASCII only in these comments: this sqlc build slices query
+// source by bytes over runes, so a multibyte comment character eats
+// exactly that many trailing bytes off the generated constant.)
+func (q *Queries) SavePeerCell(ctx context.Context, arg SavePeerCellParams) error {
+	_, err := q.db.ExecContext(ctx, savePeerCell,
 		arg.Tag,
 		arg.SenderID,
 		arg.TargetID,
 		arg.R,
 		arg.W,
+		arg.Stamp,
+		arg.LastSeen,
 	)
 	return err
 }
