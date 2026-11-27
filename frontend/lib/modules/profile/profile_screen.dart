@@ -4,7 +4,6 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
@@ -2795,23 +2794,23 @@ class _NpubQrDialog extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            // The quiet zone the spec asks scanners to see: the white pad
-            // IS the scannability requirement (dark modules need a light
-            // border), and the size follows the screen, not a constant —
-            // a 240px square on a narrow dialog overflowed on phones.
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final double side =
-                    (constraints.maxWidth - HyfaeTokens.space6)
-                        .clamp(160.0, 280.0);
-                return Center(
-                  child: Container(
-                    padding: const EdgeInsets.all(HyfaeTokens.space3),
-                    color: Colors.white,
-                    child: QrImageSafe(data: npub, size: side),
-                  ),
-                );
-              },
+            // The QR size: FittedBox, not LayoutBuilder. The AlertDialog
+            // sizes its content by INTRINSIC dimensions, and Flutter's
+            // LayoutBuilder forbids intrinsic callbacks — in debug it
+            // asserts, in release the assertion is stripped and the
+            // speculative layout mutates the live tree, leaving the
+            // dialog's boxes never-sized: the freeze, the invisible QR,
+            // and the dead copy button were one layout bug. FittedBox
+            // renders a fixed 280px module matrix and scales it into
+            // whatever the dialog's width turns out to be, so phones
+            // keep their fit without speculative layout.
+            FittedBox(
+              fit: BoxFit.contain,
+              child: Container(
+                padding: const EdgeInsets.all(HyfaeTokens.space3),
+                color: Colors.white,
+                child: QrImageSafe(data: npub, size: 280),
+              ),
             ),
             const SizedBox(height: HyfaeTokens.space2),
             SelectableText(
