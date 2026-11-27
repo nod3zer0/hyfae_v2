@@ -4,7 +4,6 @@ package demoseed
 // persona whose store lands in Options.SlotDir.
 const demoName = "demo"
 
-// The article dTag the fact-check story hangs off: bee publishes it
 // castEntries is the scenario's dramatis personae. Mnemonics are
 // pinned constants — deterministic pubkeys on every device, which the
 // FFI layer's slot identity and any reproducible screenshot fixture
@@ -15,12 +14,12 @@ func castEntries() []castEntry {
 	return []castEntry{
 		{name: demoName, mnemonic: "deny bind melody alert invest gap bread expect genre under crunch turtle caution drift sign wire moment filter coach push critic negative main furnace"},         // Demo Explorer — the account being seeded
 		{name: "art", mnemonic: "exile card liquid direct author trap goose sad cargo grace kiwi until clump inherit next spring desk steel frost ready cabin tone age snap"},                        // Ari Tiller — showcase post author
-		{name: "bee", mnemonic: "path damage day victory keep bunker depend similar cause general raw oxygen term whale ozone mixed rescue episode provide cluster figure very country army"},        // Bea Morel
+		{name: "bee", mnemonic: "path damage day victory keep bunker depend similar cause general raw oxygen term whale ozone mixed rescue episode provide cluster figure very country army"},        // Bea Moran
 		{name: "cay", mnemonic: "lady response assist glance rigid trend test obvious nominee smoke rebel dove industry kid dwarf spoon exact tuition language fashion tragic budget travel cherry"}, // Cato Moss — skeptic, disputed post
 		{name: "dee", mnemonic: "left lake save fruit rural attend beach flock giggle opinion weapon scatter insane brisk dance special upon benefit giraffe tiger man benefit mercy lemon"},         // Dana Field — a demo followee
-		{name: "elm", mnemonic: "theory effort kitchen family tonight wood attend female marriage drop smart odor minor food melt disorder tortoise bonus lock slight taxi auto mule joke"},          // Eli Spore — flagger
-		{name: "fay", mnemonic: "talent cat ceiling devote motion wreck section sniff ivory giant future space desert tenant method target evil creek canvas crew grid gun powder nice"},             // Faye Cap — follow-only rater, commenter, DM partner
-		{name: "gus", mnemonic: "again circle enact crystal claim symbol street process siege shallow movie sunny cook balance tower eager drill sudden poet loud insane eager miracle wedding"},     // Gus Brine — spam persona, carries the person label
+		{name: "elm", mnemonic: "theory effort kitchen family tonight wood attend female marriage drop smart odor minor food melt disorder tortoise bonus lock slight taxi auto mule joke"},          // Eli Stone — flagger
+		{name: "fay", mnemonic: "talent cat ceiling devote motion wreck section sniff ivory giant future space desert tenant method target evil creek canvas crew grid gun powder nice"},             // Faye Calder — follow-only rater, commenter, DM partner
+		{name: "gus", mnemonic: "again circle enact crystal claim symbol street process siege shallow movie sunny cook balance tower eager drill sudden poet loud insane eager miracle wedding"},     // Gus Barr — spam persona, carries the person label
 		{name: "hal", mnemonic: "twelve budget boil olive celery sadness inside ability laundry reward emotion where slogan suffer know host flip coin river science marine bicycle forest bicycle"}, // Henri Vale — bikes, baking, and workshop projects
 		{name: "ivy", mnemonic: "penalty energy earn miracle supreme notable picnic suffer unaware bacon empty filter rice city syrup concert tenant swap joy ship onion cat lake pony"},             // Iris Fen — gardening, cooking, and her cat
 		{name: "jo", mnemonic: "february there easy helmet switch palm diagram youth canvas marble echo timber duck vibrant project produce tip impose select height cruel shield disease skill"},    // June Park — rehearsals, records, and rainy commutes
@@ -51,12 +50,20 @@ func DemoMnemonic() string {
 // dissent from the friend, setTrust sender gating, a third share
 // sender on day -2); every other batch only adds surfaces the demo
 // account will show: the disputed skeptic post with an untrusted-side
-// label, a flagged spam persona, reposts, a DM thread, comments, and a
-// shelf-mention. Ticket 07's web-run findings appended their deltas at
-// the END of the existing batches (day -2 and day 0: the
-// radar-splitting posts and ratings for Findings B and C) because bare
-// @by: refs resolve to the author's newest entry - inserting before an
-// existing ref would silently retarget it.
+// label, a flagged spam persona, reposts, a DM thread, comments, a
+// shelf-mention, and — the objects feature's own chapter — link posts
+// and photo posts carrying r tags and imeta hashes. Ticket 07's
+// web-run findings appended their deltas at the END of the existing
+// batches (day -2 and day 0: the radar-splitting posts and ratings
+// for Findings B and C) because bare @by: refs resolve to the
+// author's newest entry - inserting before an existing ref would
+// silently retarget it.
+//
+// Theme: the fixtures read like an ordinary feed — cooking, baking,
+// woodworking, photography, pets, travel — with the trust story riding
+// those topics. The tag vocabulary below is the axes vocabulary the
+// radars render; every tag is an everyday hobby word, none of it is
+// the retired mushroom-cultivation scenario.
 func scenario() []Batch {
 	batches := []Batch{
 		{
@@ -82,49 +89,45 @@ func scenario() []Batch {
 				{Who: "dee", Module: "rendezvous", Op: "relayList.publish", Request: map[string]any{}},
 
 				{Who: demoName, Module: "post", Op: "create", Request: map[string]any{
-					"content": "First oyster pins on the coffee-ground block this morning. Four days from soak, right on schedule.",
-					"tags":    []any{"cultivation"},
+					"content": "First proper ramen broth on the new stockpot: six hours of bones and patience. Four days of planning, right on schedule.",
+					"tags":    []any{"cooking"},
 				}},
 				{Who: "art", Module: "post", Op: "create", Request: map[string]any{
-					"content": "Tried the modified pasteurized straw tek with lime instead of heat: eight days to full colonization, no green in any bag.",
-					"tags":    []any{"cultivation", "substrate"},
+					"content": "Built the proving shelf from offcuts this morning and the overnight cold-proof came out perfect on it. Joinery and dough in one afternoon.",
+					"tags":    []any{"cooking", "woodwork"},
 				}},
 				{Who: "cay", Module: "post", Op: "create", Request: map[string]any{
-					"content": "Bleach-dunk your straw and skip pasteurizing entirely. The whole temperature-control thing is mythology my grandfather sold to urban farmers.",
-					"tags":    []any{"cultivation"},
+					"content": "You can skip chilling cookie dough completely - the whole chill-it-or-it-spreads thing is a myth the flour brands sold us.",
+					"tags":    []any{"cooking"},
 				}},
 				{Who: "dee", Module: "post", Op: "create", Request: map[string]any{
-					"content": "Chicken of the woods on the old oak behind the mill. Took a third of the shelf, left the rest to spore.",
-					"tags":    []any{"foraging"},
+					"content": "A kingfisher on the reservoir fence this morning - third visit this week, finally close enough for a sharp frame.",
+					"tags":    []any{"photography"},
 				}},
 				{Who: "gus", Module: "post", Op: "create", Request: map[string]any{
-					"content": "MIRACLE SPORE KIT - triple your yield in SEVEN DAYS - message me now, only 3 left!!!",
-					"tags":    []any{"foraging"},
+					"content": "MIRACLE DETOX TEA - drop TEN kilos in SEVEN DAYS - message me now, only 3 left!!!",
+					"tags":    []any{"photography"},
 				}},
 				{Who: "fay", Module: "post", Op: "create", Request: map[string]any{
-					"content": "Brined king oysters in the last of the summer savory. Two weeks in, the snap is unreal.",
-					"tags":    []any{"fermentation"},
+					"content": "The rye levain finally tastes like the bakery's. Two weeks of feedings, and the cracker batch disappeared in one evening.",
+					"tags":    []any{"baking"},
 				}},
-
-				// The article demo will attach as the fact check on
-				// day -10 (and bee revises on day -2, so its revision
-				// history reads two-deep).
 
 				// Ticket 08: names. Without a profile.set each card
 				// renders a pubkey prefix - these kind-0 publishes are
 				// the names the cast comments only talk about.
 				{Who: demoName, Module: "profile", Op: "set", Request: map[string]any{"name": "Demo Explorer"}},
 				{Who: "art", Module: "profile", Op: "set", Request: map[string]any{"name": "Ari Tiller"}},
-				{Who: "bee", Module: "profile", Op: "set", Request: map[string]any{"name": "Bea Morel"}},
+				{Who: "bee", Module: "profile", Op: "set", Request: map[string]any{"name": "Bea Moran"}},
 				{Who: "cay", Module: "profile", Op: "set", Request: map[string]any{"name": "Cato Moss"}},
 				{Who: "dee", Module: "profile", Op: "set", Request: map[string]any{"name": "Dana Field"}},
-				{Who: "elm", Module: "profile", Op: "set", Request: map[string]any{"name": "Eli Spore"}},
-				{Who: "fay", Module: "profile", Op: "set", Request: map[string]any{"name": "Faye Cap"}},
-				{Who: "gus", Module: "profile", Op: "set", Request: map[string]any{"name": "Gus Brine"}},
+				{Who: "elm", Module: "profile", Op: "set", Request: map[string]any{"name": "Eli Stone"}},
+				{Who: "fay", Module: "profile", Op: "set", Request: map[string]any{"name": "Faye Calder"}},
+				{Who: "gus", Module: "profile", Op: "set", Request: map[string]any{"name": "Gus Barr"}},
 				// dee and cay join the followed set (the friends feed
 				// lists follow.list, not friends): The following tab
 				// goes from art+fay's three cards to eight across four
-				// tags, and cay's distrusted bleach post lands IN the
+				// tags, and cay's distrusted cookie post lands IN the
 				// curated feed as the negative-trust showcase. gus is
 				// deliberately never followed - the spam card stays in
 				// All only, which is what moderation is for.
@@ -153,41 +156,20 @@ func scenario() []Batch {
 				// reader trusts the friend strongly and the
 				// follow-only rater less — different discount weights
 				// in the fan-in map, on purpose.
-				{Who: demoName, Module: "rating", Op: "setTrust", Request: map[string]any{"tag": "cultivation", "person": "@pk:dee", "score": 0.9}},
-				{Who: demoName, Module: "rating", Op: "setTrust", Request: map[string]any{"tag": "cultivation", "person": "@pk:fay", "score": 0.6}},
+				{Who: demoName, Module: "rating", Op: "setTrust", Request: map[string]any{"tag": "cooking", "person": "@pk:dee", "score": 0.9}},
+				{Who: demoName, Module: "rating", Op: "setTrust", Request: map[string]any{"tag": "cooking", "person": "@pk:fay", "score": 0.6}},
 				// The community votes' weight: a check vote counts for
 				// this viewer only when they hold fn:fact-checking
-				// judgment of the voter (checkWeight reads the
-				// expertise axis, community.go:614) — without these two
-				// rows dee's and fay's ballots on the attached checks
-				// carry zero and the checks read hidden for the demo,
-				// the gap ticket 05's spec cross-check caught in the
-				// making.
+				// judgment of the voter — without these two rows dee's
+				// and fay's ballots carry zero weight either way.
 				{Who: demoName, Module: "rating", Op: "setTrust", Request: map[string]any{"tag": "fn:fact-checking", "person": "@pk:dee", "score": 0.9}},
 				{Who: demoName, Module: "rating", Op: "setTrust", Request: map[string]any{"tag": "fn:fact-checking", "person": "@pk:fay", "score": 0.6}},
-
-				// The fact check (ticket 11: article-backed checks only,
-				// community notes retired): demo hangs bee's article off
-				// art's showcase post (kind 30007), then bee hangs dee's
-				// own foraging article off dee's find — a second checked
-				// post so a seeded reader sees more than one. Two votes
-				// put the showcase check over the plain tier.
-				// The foraging check gets its one vote so it clears the
-				// plain floor too — the showcase check is not the only
-				// one a seeded reader sees.
-				// art never votes on purpose: an attachment check's tier
-				// hides below the reader's check-vote thresholds until
-				// someone they hold fn:fact-checking judgment of vouches
-				// for it (community.go's checkWeight — a stranger's vote
-				// is not evidence). A vote from art, whom demo has no
-				// fact-checking judgment of, would carry zero weight for
-				// the demo either way.
 			},
 		},
 		{
 			DayOffset: -6,
 			Acts: []Act{
-				// Moderation: the demo itself flags cay's bleach post (a
+				// Moderation: the demo itself flags cay's cookie post (a
 				// self-label is the one flag a reader always trusts —
 				// it is what pushes the misinformation tally over the
 				// apply cut), elm corroborates from outside the demo's
@@ -196,18 +178,18 @@ func scenario() []Batch {
 				// flags with votes so the flagging-trust tallies move.
 				{Who: demoName, Module: "moderation", Op: "flag", Request: map[string]any{
 					"postId": "@by:cay", "namespace": "ugc", "value": "misinformation",
-					"reason": "Bleach-dunk advice contradicts every cultivation guide; following it ruins the substrate.",
+					"reason": "Skip-the-chill advice contradicts every baking guide; following it ruins the dough.",
 				}},
 				{Who: "elm", Module: "moderation", Op: "flag", Request: map[string]any{
 					"postId": "@by:cay", "namespace": "ugc", "value": "misinformation",
-					"reason": "Same bleach claim as the forum spam wave; pasteurization is not optional.",
+					"reason": "Same skip-the-chill claim as the forum spam wave; chilling is not optional.",
 				}},
 				{Who: "fay", Module: "moderation", Op: "vote", Request: map[string]any{
 					"postId": "@by:cay", "labeler": "@pk:elm", "namespace": "ugc", "value": "misinformation", "agree": true,
 				}},
 				{Who: "elm", Module: "moderation", Op: "flag", Request: map[string]any{
 					"postId": "@by:gus", "namespace": "ugc", "value": "spam",
-					"reason": "Commercial pitch, all caps, zero foraging content.",
+					"reason": "Commercial pitch, all caps, zero photography content.",
 				}},
 				{Who: "fay", Module: "moderation", Op: "flag", Request: map[string]any{
 					"postId": "@by:gus", "namespace": "ugc", "value": "spam",
@@ -218,7 +200,7 @@ func scenario() []Batch {
 				}},
 				{Who: "elm", Module: "moderation", Op: "flagPerson", Request: map[string]any{
 					"pubkey": "@pk:gus", "namespace": "appreciation", "value": "spammer",
-					"reason": "Repeated commercial spam in foraging tags.",
+					"reason": "Repeated commercial spam in photography tags.",
 				}},
 
 				// Reposts: dee and fay resurface the showcase post
@@ -231,11 +213,11 @@ func scenario() []Batch {
 				// The DM thread, both directions.
 				{Who: "fay", Module: "dm", Op: "send", Request: map[string]any{
 					"peerPubkey": "@pk:demo",
-					"content":    "Your oyster block on the shelf - is that the coffee-ground tek from your first post? Mine stalled at pinning.",
+					"content":    "Your broth on the shelf - is that the six-hour bone method from your first post? Mine went cloudy.",
 				}},
 				{Who: demoName, Module: "dm", Op: "send", Request: map[string]any{
 					"peerPubkey": "@pk:fay",
-					"content":    "Same tek. When pins stall, back off misting and give it fresh air - the culture wants gas exchange more than humidity once knots form.",
+					"content":    "Same method. When it clouds, drop the heat and skim early - the broth wants patience more than a rolling boil once it catches.",
 				}},
 			},
 		},
@@ -246,29 +228,28 @@ func scenario() []Batch {
 				{Who: "cay", Module: "comment", Op: "create", Request: map[string]any{
 					"rootId":    "@by:art",
 					"agreement": 0.3, "quality": 0.5,
-					"content": "Heat is not mythology, but I run mine cold and it works too. Keep notes either way.",
+					"content": "Cold proof is not mythology, but I proof mine warm and it works too. Keep notes either way.",
 				}},
 				// post.commented fires to the root's author on ingest:
 				// dee comments demo's P0.
 				{Who: "dee", Module: "comment", Op: "create", Request: map[string]any{
 					"rootId":    "@by:demo",
 					"agreement": 0.0, "quality": 0.5,
-					"content": "Coffee grounds run dense - how deep is your substrate layer?",
+					"content": "Bones go bitter if you boil hard - how gentle is your simmer?",
 				}},
 				// post.mentioned fires on INGEST of a shelf-mention
 				// (post.go:3103), so fay must create a post that
-				// references demo's P0, not just comment it. Ticket 09:
-				// her flop carries substrate as well - a spent-ground
-				// block is as much a substrate story as a cultivation
-				// one - so the demo's day-0 0.3 rating feeds TWO axes
-				// and fay's radar reads fermentation vs cultivation vs
-				// substrate instead of two flat leaves.
+				// references demo's P0, not just comment it. Her flop
+				// carries cooking as well - a failed bake is as much a
+				// cooking story as a baking one - so the demo's day-0
+				// 0.3 rating feeds TWO axes and fay's radar reads
+				// baking vs cooking instead of one flat leaf.
 				{Who: "fay", Module: "post", Op: "create", Request: map[string]any{
-					"content":        "Trying the coffee-ground tek from the block below on my second kit - pins in three days this time.",
-					"tags":           []any{"cultivation", "substrate"},
+					"content":        "Trying the no-knead method from the post below on my second oven - crust in three days this time.",
+					"tags":           []any{"cooking", "baking"},
 					"mentionsPostId": "@by:demo",
 				}},
-				// art rates dee's foraging post: a third share sender
+				// art rates dee's kingfisher post: a third share sender
 				// whose public vector lands in the demo peer matrix.
 				{Who: "art", Module: "rating", Op: "rate", Request: map[string]any{"postId": "@by:dee", "quality": 0.8, "agreement": 0.6}},
 
@@ -277,36 +258,36 @@ func scenario() []Batch {
 				// every tag of the rated post (rating.go's per-tag
 				// applyTrust loop). These three posts exist ONLY to give
 				// the day-0 demo ratings distinct tag taxonomies - dee
-				// needs rated posts under foraging AND fermentation
-				// (ticket 09 made the brine dual-tag, so it feeds both),
-				// and art needs a substrate-only post so a cheaper
-				// rating re-computes substrate without touching
-				// cultivation (ticket 09 considered re-tagging it
-				// [substrate, cultivation]; declined - the mixed
-				// compass would homogenize BOTH of art's axes to ~2.3,
+				// needs rated posts under photography AND baking (the
+				// bake shot is dual-tag, so it feeds both), and art
+				// needs a woodwork-only post so a cheaper rating
+				// re-computes woodwork without touching cooking
+				// (ticket 09 considered re-tagging it
+				// [woodwork, cooking]; declined - the mixed compass
+				// would homogenize BOTH of art's axes to ~2.3,
 				// re-creating the flatness these posts fixed). The new
-				// foraging post has to be a SECOND one: demo's stated
-				// rating of the original chicken post would shadow the
+				// photography post has to be a SECOND one: demo's stated
+				// rating of the original kingfisher would shadow the
 				// repost-derived history row it carries (one history
 				// row per post, stated beats derived), losing the
 				// provenance surface the WoT history pins. Appended
 				// after the day's last bare @by:dee / @by:art refs, so
 				// no earlier ref retargets onto these.
 				{Who: "dee", Module: "post", Op: "create", Request: map[string]any{
-					"content": "Back to the old oak behind the mill - a second, smaller shelf this time. Left this one entirely to spore; the log has earned a rest.",
-					"tags":    []any{"foraging"},
+					"content": "Back to the reservoir hide at dawn - the kingfisher stayed ten minutes this time. Kept the shutter finger patient and got the dive.",
+					"tags":    []any{"photography"},
 				}},
-				// dee's brine carries foraging too (ticket 09): one
-				// rating feeds two axes, and her card shows two valued
-				// chips instead of the single-tag rows the second
+				// dee's bake shot carries photography too (ticket 09):
+				// one rating feeds two axes, and her card shows two
+				// valued chips instead of the single-tag rows the
 				// browser pass complained about.
 				{Who: "dee", Module: "post", Op: "create", Request: map[string]any{
-					"content": "Chanterelles in a three percent brine with juniper, day six: the fizz is right and the color held. Starting a second jar for the stragglers.",
-					"tags":    []any{"fermentation", "foraging"},
+					"content": "Saturday bake: two loaves and the crumb finally opened. Shot the whole proof for the photography club's newsletter.",
+					"tags":    []any{"baking", "photography"},
 				}},
 				{Who: "art", Module: "post", Op: "create", Request: map[string]any{
-					"content": "Ran the straw through the chipper instead of the knife this week - colonization is lagging at the edges of every bag. The fines compacted; easy to overdo.",
-					"tags":    []any{"substrate"},
+					"content": "Ran the pine offcuts through the saw instead of splitting by hand - the joinery lines tear at the edge of every board. The fines clog everything; easy to overdo.",
+					"tags":    []any{"woodwork"},
 				}},
 
 				// Ticket 08: cross-ratings so cards outside the
@@ -323,16 +304,16 @@ func scenario() []Batch {
 				// distinct posts so their axes stay separable.
 				// dee's rating of fay's flop is the counterweight to
 				// his load-bearing showcase dissent. fay#1 carries
-				// cultivation, and dee is a graph member since the
+				// cooking, and dee is a graph member since the
 				// day -14 follow, so every doubly-judged post under
-				// that tag rewrites his cultivation cell from
+				// that tag rewrites his cooking cell from
 				// alignment alone (applyTrust SETs; the setTrust 0.9
 				// is not fused in). A pair matches only when the
 				// lean signs agree: against the demo's day-0 quality
 				// 0.3 (negative side), dee's agreement must be
 				// NEGATIVE - he shares the demo's "this batch
 				// failed" verdict. With one matched and the one
-				// unmatched dissent pair, his cultivation belief
+				// unmatched dissent pair, his cooking belief
 				// clears zero and his fan-in leg re-enters
 				// discounted, not muted - the friend who dissented
 				// once, visibly half-heavy on the showcase card.
@@ -352,25 +333,25 @@ func scenario() []Batch {
 				{Who: "art", Module: "comment", Op: "create", Request: map[string]any{
 					"rootId":    "@by:fay#1",
 					"agreement": 0.6, "quality": 0.5,
-					"content": "Whole batches fail quietly at my place too - the second kit usually redeems the tek. Watch the moisture on the grounds block.",
+					"content": "Whole bakes fail quietly at my place too - the second attempt usually redeems the method. Watch the steam in that oven.",
 				}},
 				{Who: "fay", Module: "comment", Op: "create", Request: map[string]any{
 					"rootId":    "@by:dee#2",
 					"agreement": 0.5, "quality": 0.5,
-					"content": "Juniper in the brine is inspired - how cold is your cellar holding? Mine drifts warm and the jars over-fizz.",
+					"content": "One frame for the whole proof is inspired - how steady is your tripod at that shutter? Mine drifts and the stack goes soft.",
 				}},
 
 				// Ticket 09, findings 1+2: dee's radar read two leaves
 				// because she had no rated post under a third tag.
-				// Drying ceps is a third-axis story on its own word,
-				// "preservation" - the demo rates it on day 0, so the
-				// axis gets a real compass row. Appended at the end of
-				// day -2: every earlier @by:dee ref has already
+				// The meteor shot is a third-axis story on its own
+				// word, "stargazing" - the demo rates it on day 0, so
+				// the axis gets a real compass row. Appended at the end
+				// of day -2: every earlier @by:dee ref has already
 				// resolved, and the day-0 demo rating names #3
 				// explicitly.
 				{Who: "dee", Module: "post", Op: "create", Request: map[string]any{
-					"content": "Drying the season's ceps over the wood stove in slices - three trays down, the room smells like a pine forest. Jars for winter.",
-					"tags":    []any{"preservation", "foraging"},
+					"content": "Meteor shower from the field gate last night - sixty frames stacked into one, and one fireball nobody will believe. Frost on the tripod by two.",
+					"tags":    []any{"stargazing", "photography"},
 				}},
 			},
 		},
@@ -385,18 +366,17 @@ func scenario() []Batch {
 				// Ticket 07 Finding C: split the radars. UI axes derive
 				// from the tags of posts the demo rated, so each person
 				// gets opposite-lean axes on their own pair of tags -
-				// dee foraging 0.55 vs fermentation 0.9 (the ORIGINAL
-				// chicken find #0 stays unrated: a stated rating there
+				// dee photography 0.55 vs baking 0.9 (the ORIGINAL
+				// kingfisher #0 stays unrated: a stated rating there
 				// would shadow the repost-derived history row it
-				// carries), fay fermentation 0.95 vs cultivation 0.3,
-				// art cultivation (the day -10 0.9, left alone) vs
-				// substrate (0.9's evidence plus a fresh 0.45
-				// recompute). Ticket 09 adds dee's third axis:
-				// preservation, via the ceps post. dee#2's dual tag
-				// means its 0.9 rating fills dee/foraging AND
-				// dee/fermentation. Every ref is indexed: a bare @by:
-				// retargets to the author's newest post, which is
-				// exactly the post these must NOT hit.
+				// carries), fay baking 0.95 vs cooking 0.3, art cooking
+				// (the day -10 0.9, left alone) vs woodwork (0.9's
+				// evidence plus a fresh 0.45 recompute). Ticket 09 adds
+				// dee's third axis: stargazing, via the meteor post.
+				// dee#2's dual tag means its 0.9 rating fills
+				// dee/photography AND dee/baking. Every ref is indexed:
+				// a bare @by: retargets to the author's newest post,
+				// which is exactly the post these must NOT hit.
 				{Who: demoName, Module: "rating", Op: "rate", Request: map[string]any{"postId": "@by:dee#1", "quality": 0.55, "agreement": 0.4}},
 				{Who: demoName, Module: "rating", Op: "rate", Request: map[string]any{"postId": "@by:dee#2", "quality": 0.9, "agreement": 0.8}},
 				{Who: demoName, Module: "rating", Op: "rate", Request: map[string]any{"postId": "@by:dee#3", "quality": 0.8, "agreement": 0.6}},
@@ -406,13 +386,13 @@ func scenario() []Batch {
 
 				// The demo's own second post-tag axis (Finding C's
 				// "second own-profile axis"): dee rates a fresh demo
-				// foraging post so the demo's profile reads received
-				// trust under foraging next to cultivation. Must sit
+				// photography post so the demo's profile reads received
+				// trust under photography next to cooking. Must sit
 				// after fay's rate above - the last bare @by:demo ref
 				// in the story - or that rating would retarget here.
 				{Who: demoName, Module: "post", Op: "create", Request: map[string]any{
-					"content": "Chanterelle flush behind the spruce line today - two baskets before noon, all slope-grown. Frost is close; this may be the last pass.",
-					"tags":    []any{"foraging"},
+					"content": "Golden hour on the river path tonight - two frames before the light went. First frost soon; this may have been the last warm walk.",
+					"tags":    []any{"photography"},
 				}},
 				{Who: "dee", Module: "rating", Op: "rate", Request: map[string]any{"postId": "@by:demo#1", "quality": 0.7, "agreement": 0.6}},
 			},
@@ -421,8 +401,8 @@ func scenario() []Batch {
 
 	// The social chapter is deliberately one final day-zero batch. Appending
 	// it keeps every ordinal reference in the original trust story stable:
-	// demo#0/#1, art#0/#1, dee#0..#3, and bee's attached revision all retain
-	// their original meanings. None of these ordinary posts is rated or
+	// demo#0/#1, art#0/#1, dee#0..#3, and every rating and comment retains
+	// its original meaning. None of these ordinary posts is rated or
 	// reposted by demo, so the established history and trust narrative stand.
 	batches = append(batches, Batch{DayOffset: 0, Acts: socialAndCollaborativeActs()})
 	return batches
@@ -430,7 +410,11 @@ func scenario() []Batch {
 
 // socialAndCollaborativeActs gives the demo the ordinary density of a
 // lived social network. All content is emitted through public engine
-// operations.
+// operations. The tail is the objects feature's chapter (grilling
+// Q1-Q3): the demo's media fixture puts, photo posts carrying imeta
+// hashes, and link posts whose body URLs the compose path stamps as
+// r tags — including one URL two people share, which is what makes a
+// trend card eligible (count >= 2).
 func socialAndCollaborativeActs() []Act {
 	acts := []Act{
 		// Names for the seven new members of the fifteen-person cast.
@@ -444,8 +428,8 @@ func socialAndCollaborativeActs() []Act {
 
 		// Forty-one ordinary posts. Meals, pets, music, weather, bikes,
 		// travel, Linux, peer-to-peer sharing, team sports, and making things
-		// are the main timeline rather than a frame around the twelve
-		// fact-checking fixtures.
+		// are the main timeline rather than a frame around the moderation
+		// fixtures.
 		{Who: "hal", Module: "post", Op: "create", Request: map[string]any{
 			"content": "Rain started halfway through my ride, so the long way home became the underpass way home. At least the new brake pads are finally quiet.",
 			"tags":    []any{"cycling", "weather"},
@@ -682,14 +666,65 @@ func socialAndCollaborativeActs() []Act {
 		{Who: "ren", Module: "post", Op: "repost", Request: map[string]any{"postId": "@by:noa#2"}},
 		{Who: "hal", Module: "post", Op: "repost", Request: map[string]any{"postId": "@by:ren#1"}},
 		{Who: "bee", Module: "post", Op: "repost", Request: map[string]any{"postId": "@by:art#2"}},
+
+		// The objects chapter (the objects feature). Three fixture puts
+		// run on the demo's own engine — the surviving store is the one
+		// that must resolve the bytes, and content-addressing makes the
+		// identity the authors' imeta stamps reference. Then photo
+		// posts, then link posts, then one object subscription so the
+		// seeded account's Home union carries a subscribed object too.
+		{Who: demoName, Module: "media", Op: "put", Request: map[string]any{
+			"dataBase64": "@png:workshop", "@fixture": "workshop",
+		}},
+		{Who: demoName, Module: "media", Op: "put", Request: map[string]any{
+			"dataBase64": "@png:kingfisher", "@fixture": "kingfisher",
+		}},
+		{Who: demoName, Module: "media", Op: "put", Request: map[string]any{
+			"dataBase64": "@png:shelf", "@fixture": "shelf",
+		}},
+		{Who: "art", Module: "post", Op: "create", Request: map[string]any{
+			"content": "The proving shelf build tonight - dovetails finally squaring up. One shot before the glue set.",
+			"tags":    []any{"woodwork"},
+			"media":   []any{map[string]any{"@media": "workshop"}},
+		}},
+		{Who: "dee", Module: "post", Op: "create", Request: map[string]any{
+			"content": "The kingfisher, actually sharp this time. Cropped hard; the light did the rest.",
+			"tags":    []any{"photography"},
+			"media":   []any{map[string]any{"@media": "kingfisher"}},
+		}},
+		{Who: demoName, Module: "post", Op: "create", Request: map[string]any{
+			"content": "Shelf brackets up and level at last. Two months of \"I'll fix it next weekend\", done in an afternoon.",
+			"tags":    []any{"making"},
+			"media":   []any{map[string]any{"@media": "shelf"}},
+		}},
+		{Who: demoName, Module: "post", Op: "create", Request: map[string]any{
+			"content": "The ingredient-weight chart finally made hydration percentages click for me: https://www.kingarthurbaking.com/learn/ingredient-weight-chart",
+			"tags":    []any{"baking"},
+		}},
+		{Who: "dee", Module: "post", Op: "create", Request: map[string]any{
+			"content": "Same chart as the post above - weigh everything, including the water. My loaves stopped being random. https://www.kingarthurbaking.com/learn/ingredient-weight-chart",
+			"tags":    []any{"baking"},
+		}},
+		{Who: "fay", Module: "post", Op: "create", Request: map[string]any{
+			"content": "This long read on keeping a starter alive through neglect is worth the tea: https://www.kingarthurbaking.com/blog/2019/05/10/sourdough-starter",
+			"tags":    []any{"baking"},
+		}},
+		// One object subscription (grilling Q6): the seeded account
+		// follows the shared chart link, so the Home union's objects
+		// branch has a live row on first boot. The value is exactly the
+		// normalized form compose stamps - lowercased scheme+host, no
+		// trailing anything - so it matches the census key.
+		{Who: demoName, Module: "retention", Op: "interest.set", Request: map[string]any{
+			"objects": []any{map[string]any{"kind": "url", "value": "https://www.kingarthurbaking.com/learn/ingredient-weight-chart"}},
+		}},
 	}
 	return acts
 }
 
 // expectShareSenders names every persona whose kind-8803 self-vector trust
 // share the scenario counts on landing in the demo store. Delivery is public
-// and no longer depends on a friend or follow audience; the demo's trust
-// threshold still decides which testimony the peer matrix honors.
+// and no longer depends on friend or follow audience; demo's trust
+// threshold still decides which testimony peer matrix honors.
 func expectShareSenders(cast map[string]*persona) []string {
 	// Cato's only current direct rating is neutral, so his self vector is
 	// empty; Bea's single directional entry was the retired fact-check

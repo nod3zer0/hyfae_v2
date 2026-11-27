@@ -166,8 +166,8 @@ func postBy(t *testing.T, rows []feedPost, name string) feedPost {
 // postByExcerpt returns the feed row authored by the named cast
 // member whose prose contains the given substring — the one lookup
 // (author, tag) genuinely can't key, used for dee's two ticket-07
-// foraging posts (the reposted chicken find versus the follow-up
-// shelf).
+// photography posts (the reposted kingfisher find versus the
+// follow-up at the hide).
 func postByExcerpt(t *testing.T, rows []feedPost, name, snippet string) feedPost {
 	t.Helper()
 	pub := castPubkey(t, name)
@@ -184,11 +184,11 @@ func postByExcerpt(t *testing.T, rows []feedPost, name, snippet string) feedPost
 // that carries the given tag — the stable lookup once ticket 07 gave
 // dee, art, and demo a second post each (the trust-ordered feed
 // promises nothing about which of an author's cards comes first; see
-// the brine-post note in seed_clock_test.go). Uniqueness by
+// the bake-post note in seed_clock_test.go). Uniqueness by
 // (author, tag) is a scenario invariant the pins below lean on,
-// EXCEPT dee's foraging posts — those are keyed by excerpt instead
-// (postByExcerpt), because the reposted chicken find must stay
-// unrated while a second foraging post takes the 0.55 rating.
+// EXCEPT dee's photography posts — those are keyed by excerpt
+// instead (postByExcerpt), because the reposted kingfisher find must
+// stay unrated while a second photography post takes the 0.55 rating.
 func postByTag(t *testing.T, rows []feedPost, name, tag string) feedPost {
 	t.Helper()
 	pub := castPubkey(t, name)

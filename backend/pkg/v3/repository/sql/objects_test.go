@@ -2,14 +2,17 @@ package sql_test
 
 import (
 	"context"
+	"database/sql"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/nbd-wtf/go-nostr"
+	_ "github.com/mattn/go-sqlite3"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
+	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
 )
 
 // Objects feature storage tests (.scratch/objects/spec.md): the
@@ -220,5 +223,112 @@ func TestObjects_SearchPostsByURL(t *testing.T) {
 	empty, err := notes.SearchPostsByURL(ctx, "   ", 10)
 	if err != nil || len(empty) != 0 {
 		t.Fatalf("empty fragment = %+v err %v, want nothing", empty, err)
+	}
+}
+
+// The interests table rebuild (grilling Q6): a store created before
+// the objects feature carried a CHECK restricting kinds to
+// exact-tag/person; the migration widens it without losing a single
+// subscribed row, and object subscriptions then write.
+func TestObjects_InterestKindsMigration(t *testing.T) {
+	store := openTestStore(t)
+	ctx := context.Background()
+	retention := store.Retention()
+	if err := retention.ReplaceExactTagInterests(ctx, []string{"music", "go"}, 1000); err != nil {
+		t.Fatalf("seed tag interests: %v", err)
+	}
+	if err := retention.ReplaceObjectInterests(ctx, []repository.ObjectRef{
+		{Kind: "url", Value: "https://example.com/a"},
+		{Kind: "sha256", Value: "beef"},
+	}, 1001); err != nil {
+		t.Fatalf("object interests refused: %v", err)
+	}
+	rows, err := retention.ListActiveInterests(ctx)
+	if err != nil {
+		t.Fatalf("list interests: %v", err)
+	}
+	subscribedTags := map[string]bool{}
+	subscribedObjects := map[string]bool{}
+	for _, row := range rows {
+		if !row.Subscribed {
+			continue
+		}
+		switch row.Kind {
+		case "exact-tag":
+			subscribedTags[row.Value] = true
+		case "url", "sha256":
+			subscribedObjects[row.Kind+":"+row.Value] = true
+		}
+	}
+	if !subscribedTags["music"] || !subscribedTags["go"] {
+		t.Fatalf("the rebuild lost subscribed tags: %v", subscribedTags)
+	}
+	if !subscribedObjects["url:https://example.com/a"] || !subscribedObjects["sha256:beef"] {
+		t.Fatalf("object subscriptions not readable: %v", subscribedObjects)
+	}
+}
+
+// The rebuild's real subject: a store written by a build PREDATING the
+// objects feature — the old CHECK constraint, real subscribed rows —
+// opens, keeps every row, and then accepts object subscriptions.
+func TestObjects_InterestKindsMigrationFromOldShape(t *testing.T) {
+	// A file-backed fixture: the raw open and the store's own open must
+	// see the same database, and ":memory:" is per-connection here by
+	// design (store.go's one-connection rule).
+	dir := t.TempDir()
+	dsn := dir + "/interests.db"
+	db, err := sql.Open("sqlite3", dsn)
+	if err != nil {
+		t.Fatalf("open raw db: %v", err)
+	}
+	oldSchema := `CREATE TABLE retention_active_interests (
+scope TEXT PRIMARY KEY,
+kind TEXT NOT NULL CHECK(kind IN ('exact-tag', 'person')),
+value TEXT NOT NULL,
+subscribed INTEGER NOT NULL DEFAULT 1,
+updated_at INTEGER NOT NULL,
+last_activity INTEGER NOT NULL
+);`
+	if _, err := db.Exec(oldSchema); err != nil {
+		t.Fatalf("create old-shape table: %v", err)
+	}
+	if _, err := db.Exec(`INSERT INTO retention_active_interests
+(scope, kind, value, subscribed, updated_at, last_activity)
+VALUES ('exact-tag:music', 'exact-tag', 'music', 1, 10, 10)`); err != nil {
+		t.Fatalf("seed old row: %v", err)
+	}
+	db.Close()
+
+	store, err := sqlstore.NewStore(dsn)
+	if err != nil {
+		t.Fatalf("open store over old shape: %v", err)
+	}
+	t.Cleanup(func() { store.Close() })
+	ctx := context.Background()
+	retention := store.Retention()
+	if err := retention.ReplaceObjectInterests(ctx, []repository.ObjectRef{
+		{Kind: "url", Value: "https://example.com/a"},
+	}, 2000); err != nil {
+		t.Fatalf("object subscription refused after migration: %v", err)
+	}
+	rows, err := retention.ListActiveInterests(ctx)
+	if err != nil {
+		t.Fatalf("list interests: %v", err)
+	}
+	keptMusic := false
+	gotObject := false
+	for _, row := range rows {
+		if row.Kind == "exact-tag" && row.Value == "music" && row.Subscribed {
+			keptMusic = true
+		}
+		if row.Kind == "url" && row.Value == "https://example.com/a" && row.Subscribed {
+			gotObject = true
+		}
+	}
+	if !keptMusic {
+		t.Fatal("the migration lost the pre-existing subscribed tag")
+	}
+	if !gotObject {
+		t.Fatal("the migrated store refused the object subscription")
 	}
 }

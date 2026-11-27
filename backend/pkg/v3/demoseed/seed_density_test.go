@@ -12,8 +12,8 @@ import (
 func TestSeededTimelineContainsAuthoredEverydayPosts(t *testing.T) {
 	demo, _ := seedAndBoot(t)
 	rows := feedOf(t, demo)
-	if len(rows) != 53 {
-		t.Fatalf("feed rows = %d, want 12 narrative cards plus 41 everyday posts", len(rows))
+	if len(rows) != 59 {
+		t.Fatalf("feed rows = %d, want 12 narrative cards plus 41 everyday posts plus the objects chapter's 6", len(rows))
 	}
 
 	fixtures := []struct {
@@ -129,12 +129,12 @@ func TestSeededTimelineContainsAuthoredEverydayPosts(t *testing.T) {
 	for _, row := range rows {
 		if row.RepostedBySelf {
 			selfReposts++
-			if row.Author != castPubkey(t, "dee") || !strings.Contains(row.Excerpt, "Chicken of the woods") {
+			if row.Author != castPubkey(t, "dee") || !strings.Contains(row.Excerpt, "kingfisher on the reservoir fence") {
 				t.Errorf("unexpected demo self-repost on %q by %s", row.Excerpt, row.Author)
 			}
 		}
 	}
 	if selfReposts != 1 {
-		t.Fatalf("demo self-reposts = %d, want only dee's original foraging find", selfReposts)
+		t.Fatalf("demo self-reposts = %d, want only dee's original kingfisher find", selfReposts)
 	}
 }

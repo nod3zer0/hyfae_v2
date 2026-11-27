@@ -2,6 +2,7 @@ package demoseed
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"strconv"
@@ -51,12 +52,41 @@ func setClockDay(base time.Time, off int) {
 // ref target (hyfsim's World.notePost/resolvePostRef pattern,
 // forcing.go:411/455): a script cannot know a post id ahead of time,
 // it names posts by author and ordinal in creation order.
+//
+// media records the attachment identities media.put returns for the
+// fixtures (@media:<name> ref); pngs holds the fixture bytes
+// (@png:<name> ref expands to the put's dataBase64 payload). Both
+// exist for one reason (the objects feature in the showcase): a post's
+// imeta must carry exactly the identity the demo store's put computed,
+// which content-addressing guarantees as long as the same bytes are
+// the only source of both.
 type registry struct {
 	posts map[string][]string
+	media map[string]map[string]any
+	pngs  map[string][]byte
 }
 
 func (r *registry) notePost(author, id string) {
 	r.posts[strings.ToLower(author)] = append(r.posts[strings.ToLower(author)], id)
+}
+
+// noteMedia records one put response under the fixture's name, folded
+// into the shape a post.create request's media entry carries.
+func (r *registry) noteMedia(name string, resp struct {
+	CID    string `json:"cid"`
+	SHA256 string `json:"sha256"`
+}) {
+	f, ok := mediaFixtureByName(name)
+	if !ok {
+		return
+	}
+	r.media[name] = map[string]any{
+		"cid":      resp.CID,
+		"sha256":   resp.SHA256,
+		"mimeType": mediaMIME,
+		"width":    f.width,
+		"height":   f.height,
+	}
 }
 
 func (r *registry) postRef(author string, index int) (string, error) {
@@ -90,18 +120,40 @@ func (r *registry) resolveString(cast map[string]*persona, s string) (string, er
 			name, index = name[:i], n
 		}
 		return r.postRef(name, index)
+	case strings.HasPrefix(s, "@png:"):
+		name := strings.TrimPrefix(s, "@png:")
+		data, ok := r.pngs[name]
+		if !ok {
+			return "", fmt.Errorf("demoseed: unknown media fixture %q", s)
+		}
+		return base64.StdEncoding.EncodeToString(data), nil
 	default:
 		return s, nil
 	}
 }
 
 // resolveRefs walks the request mapping refs anywhere a string appears
-// (values, nested maps, slices).
+// (values, nested maps, slices). One map special case: {"@media":
+// "<fixture>"} expands to the attachment identity media.put recorded
+// for that fixture — a post's media entry is written exactly that way.
 func (r *registry) resolveRefs(cast map[string]*persona, v any) (any, error) {
 	switch x := v.(type) {
 	case string:
 		return r.resolveString(cast, x)
 	case map[string]any:
+		if len(x) == 1 {
+			if name, ok := x["@media"]; ok {
+				s, isStr := name.(string)
+				if !isStr {
+					return nil, fmt.Errorf("demoseed: @media ref must be a fixture name string")
+				}
+				attachment, ok := r.media[s]
+				if !ok {
+					return nil, fmt.Errorf("demoseed: @media ref %q names no recorded put", s)
+				}
+				return attachment, nil
+			}
+		}
 		out := make(map[string]any, len(x))
 		for k, val := range x {
 			rval, err := r.resolveRefs(cast, val)
@@ -156,6 +208,21 @@ func runBatch(ctx context.Context, cast map[string]*persona, reg *registry, b Ba
 		if err != nil {
 			return fmt.Errorf("demoseed: act %d (day %+d): %w", i, b.DayOffset, err)
 		}
+		// A media put carries its fixture name as a metadata key the
+		// resolver passes through; the runner strips it before the
+		// wire and uses it to record the response's attachment
+		// identity. The put runs on whichever persona's engine the act
+		// names — the demo's own put is what leaves the bytes locally
+		// resolvable in the surviving store.
+		fixture := ""
+		if a.Module == "media" && a.Op == "put" {
+			if m, ok := req.(map[string]any); ok {
+				if name, ok := m["@fixture"].(string); ok {
+					fixture = name
+					delete(m, "@fixture")
+				}
+			}
+		}
 		payload, err := json.Marshal(req)
 		if err != nil {
 			return fmt.Errorf("demoseed: act %d (day %+d): marshal %s.%s request: %w", i, b.DayOffset, a.Module, a.Op, err)
@@ -173,6 +240,19 @@ func runBatch(ctx context.Context, cast map[string]*persona, reg *registry, b Ba
 				return fmt.Errorf("demoseed: act %d (day %+d): post.create returned no note id", i, b.DayOffset)
 			}
 			reg.notePost(p.name, resp.Note.ID)
+		}
+		if a.Module == "media" && a.Op == "put" && fixture != "" && len(out) > 0 {
+			var resp struct {
+				CID    string `json:"cid"`
+				SHA256 string `json:"sha256"`
+			}
+			if err := json.Unmarshal(out, &resp); err != nil {
+				return fmt.Errorf("demoseed: act %d (day %+d): read media.put response: %w", i, b.DayOffset, err)
+			}
+			if resp.CID == "" || resp.SHA256 == "" {
+				return fmt.Errorf("demoseed: act %d (day %+d): media.put returned no identity for %q", i, b.DayOffset, fixture)
+			}
+			reg.noteMedia(fixture, resp)
 		}
 	}
 	return nil

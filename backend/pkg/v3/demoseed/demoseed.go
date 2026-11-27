@@ -111,6 +111,13 @@ func Seed(ctx context.Context, opts Options) (Result, error) {
 	net.ReleaseBoot()
 
 	reg := &registry{posts: map[string][]string{}}
+	// The media fixtures' bytes pre-stage into the registry so a put
+	// act's @png ref can expand without touching the filesystem.
+	reg.pngs = map[string][]byte{}
+	reg.media = map[string]map[string]any{}
+	for _, f := range mediaFixtures {
+		reg.pngs[f.name] = mediaPNG(f)
+	}
 	for _, b := range batches {
 		setClockDay(anchor, b.DayOffset)
 		if err := runBatch(ctx, cast, reg, b); err != nil {
@@ -269,6 +276,24 @@ func collectCounters(ctx context.Context, cast map[string]*persona, demo *person
 		return nil, err
 	}
 
+	// The objects feature's counters (grilling Q1-Q3): link posts carry
+	// r tags (note_urls), media posts carry imeta hashes
+	// (media_attachments) — what "the feature populated" means here,
+	// read through the same repository reads the app performs.
+	var linkPosts, mediaPosts int
+	for _, id := range postIDs {
+		note, err := demo.store.Notes().Get(ctx, id)
+		if err != nil {
+			continue
+		}
+		if len(note.URLs) > 0 {
+			linkPosts++
+		}
+		if len(note.Media) > 0 {
+			mediaPosts++
+		}
+	}
+
 	var dmConversations int
 	if out, err := demo.eng.Handle(ctx, "dm", "conversations", []byte("{}")); err != nil {
 		return nil, fmt.Errorf("demoseed: counters: dm.conversations: %w", err)
@@ -290,6 +315,8 @@ func collectCounters(ctx context.Context, cast map[string]*persona, demo *person
 		"repostedBySelf":   repostedBySelf,
 		"labeledPosts":     labeled,
 		"dmConversations":  dmConversations,
+		"linkPosts":        linkPosts,
+		"mediaPosts":       mediaPosts,
 	}, nil
 }
 
@@ -362,7 +389,6 @@ func countLabeledPosts(ctx context.Context, demo *persona, postIDs []string) (in
 	}
 	return n, nil
 }
-
 
 // workdirEmpty is used by tests to assert Seed leaves no state outside
 // the two directories it was handed.

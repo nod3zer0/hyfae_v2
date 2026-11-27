@@ -41,13 +41,13 @@ func TestSeededDMThreadHoldsBothSides(t *testing.T) {
 		switch m.Author {
 		case fay:
 			fromFay = true
-			if want := "stalled at pinning"; !strings.Contains(m.Content, want) {
-				t.Fatalf("fay's message = %q, want the pinning question", m.Content)
+			if want := "Mine went cloudy"; !strings.Contains(m.Content, want) {
+				t.Fatalf("fay's message = %q, want the cloudy-broth question", m.Content)
 			}
 		case demo.pubkey():
 			fromDemo = true
-			if want := "fresh air"; !strings.Contains(m.Content, want) {
-				t.Fatalf("demo's message = %q, want the tek reply", m.Content)
+			if want := "drop the heat"; !strings.Contains(m.Content, want) {
+				t.Fatalf("demo's message = %q, want the broth reply", m.Content)
 			}
 		default:
 			t.Fatalf("message from %s — a stranger inside the demo's DM thread", m.Author)

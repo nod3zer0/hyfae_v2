@@ -34,7 +34,7 @@ func bootDemo(t *testing.T, dir string) *persona {
 // one person under one tag.
 func trustBreakdown(t *testing.T, p *persona, person string) map[string]any {
 	t.Helper()
-	payload, err := json.Marshal(map[string]any{"person": person, "tags": []string{"cultivation"}})
+	payload, err := json.Marshal(map[string]any{"person": person, "tags": []string{"cooking"}})
 	if err != nil {
 		t.Fatalf("marshal trustBreakdown request: %v", err)
 	}
@@ -55,9 +55,9 @@ func trustBreakdown(t *testing.T, p *persona, person string) map[string]any {
 	if err := json.Unmarshal(out, &resp); err != nil {
 		t.Fatalf("unmarshal trustBreakdown response: %v", err)
 	}
-	tag, ok := resp.Tags["cultivation"]
+	tag, ok := resp.Tags["cooking"]
 	if !ok {
-		t.Fatalf("no cultivation tag in trustBreakdown response: %s", out)
+		t.Fatalf("no cooking tag in trustBreakdown response: %s", out)
 	}
 	return map[string]any{
 		"explained": tag.Explained,
@@ -108,12 +108,12 @@ func TestSeededStoreReopensWithTrustFanIn(t *testing.T) {
 	row := trustBreakdown(t, demo, art)
 
 	if row["explained"] != true {
-		t.Fatalf("cultivation tag not explained: %+v", row)
+		t.Fatalf("cooking tag not explained: %+v", row)
 	}
 	if row["ownR"].(float64) <= 0 {
 		t.Fatalf("own positive evidence absent (ownR = %v) — demo rated art's post highly", row["ownR"])
 	}
-	// Art's required comment evaluation supplies 0.6 on a shared cultivation
+	// Art's required comment evaluation supplies 0.6 on a shared cooking
 	// topic; the demo's existing 0.3 quality verdict disagrees. That one
 	// stated, contradictory prediction pair contributes W=1 under the topic.
 	// This is independent of the polarized low-quality-report count beside it.

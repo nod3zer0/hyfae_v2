@@ -1181,7 +1181,7 @@ CREATE TABLE IF NOT EXISTS p2p_peer_addr (
 -- not relay subscriptions, moderation verdicts, or accepted-tag groups.
 CREATE TABLE IF NOT EXISTS retention_active_interests (
 scope TEXT PRIMARY KEY,
-kind TEXT NOT NULL CHECK(kind IN ('exact-tag', 'person')),
+kind TEXT NOT NULL CHECK(kind IN ('exact-tag', 'person', 'url', 'sha256')),
 value TEXT NOT NULL,
 subscribed INTEGER NOT NULL DEFAULT 1,
 updated_at INTEGER NOT NULL,

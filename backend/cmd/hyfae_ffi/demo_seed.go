@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"nod3zer0/hyfae-v2/backend/pkg/blobfile"
 	"nod3zer0/hyfae-v2/backend/pkg/sealedkey"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/demoseed"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
@@ -35,7 +36,7 @@ type demoSeedRequest struct {
 // scenario changes in a way an old slot cannot grow into (removed
 // modules, retired content): a slot whose marker is missing or old is
 // rewritten on the next tap of the picker row.
-const demoSeedVersion = 2
+const demoSeedVersion = 3
 
 // demoSeedCurrent reads the slot's seed marker: true when the slot was
 // written by this seed version.
@@ -162,6 +163,14 @@ func demoSeedJSON(requestJSON string) (result string) {
 		return fail("hyfae: cannot create the demo slot: %v", err)
 	}
 	workDir := filepath.Join(slotDir, "seed-work")
+	// The seed's own media puts stage through blobfile, whose ""
+	// directory resolves to whatever SetTempBase last registered —
+	// InitEngine pins it to the booted account's tmp, and a forced
+	// re-seed of THIS slot has just removed that directory (the slot
+	// path is the same string, but the tmp subdir is not recreated).
+	// Pointing the seam at the seed's own work dir makes the staging
+	// self-contained; the next InitEngine re-pins it on boot.
+	blobfile.SetTempBase(workDir)
 	res, err := demoseed.Seed(context.Background(), demoseed.Options{
 		SlotDir: slotDir,
 		WorkDir: workDir,
@@ -175,9 +184,9 @@ func demoSeedJSON(requestJSON string) (result string) {
 
 	// The seeded store must be born already-purged: InitEngine's
 	// one-time firehose cleanup deletes kind:1 notes from authors the
-	// node neither is nor follows, and the demo follows only art and
-	// fay — cay's, dee's, and gus's posts would be eaten on the first
-	// boot. The seed ran over a fake wire, so nothing was ever
+	// node neither is nor follows, and the demo follows art, fay, dee,
+	// and cay — gus's posts would be eaten on the first boot. The seed
+	// ran over a fake wire, so nothing was ever
 	// firehose-ingested: writing the marker claims the cleanup's
 	// postcondition without running it. A forced re-seed recreates the
 	// slot directory, and this marker with it.

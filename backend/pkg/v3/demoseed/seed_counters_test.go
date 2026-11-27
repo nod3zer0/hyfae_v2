@@ -12,13 +12,15 @@ import (
 func TestSeededCountersMatchScript(t *testing.T) {
 	_, res := seedAndBoot(t)
 	want := map[string]int{
-		"peerShareSenders": 3, // art, dee, fay; Bea's vector was the retired fact-check vote
-		"notifications":    7, // the counts the wiki-less scenario still produces
-		"feedRows":         53, // the original 12 scenario cards plus 41 distinct ordinary social posts
+		"peerShareSenders": 3,  // art, dee, fay; Bea's vector was the retired fact-check vote
+		"notifications":    7,  // the counts the wiki-less scenario still produces
+		"feedRows":         59, // the original 12 scenario cards plus 41 ordinary social posts plus the objects chapter's 6
 		"reposts":          10, // original showcase/find cards plus eight reposted everyday cards
-		"repostedBySelf":   1, // still only demo's repost of dee's original find
-		"labeledPosts":     2, // cay's original misinformation post and gus's original spam post
-		"dmConversations":  1, // the fay thread
+		"repostedBySelf":   1,  // still only demo's repost of dee's original find
+		"labeledPosts":     2,  // cay's original misinformation post and gus's original spam post
+		"dmConversations":  1,  // the fay thread
+		"linkPosts":        3,  // the shared baking chart (x2) and fay's starter long-read
+		"mediaPosts":       3,  // the workshop, kingfisher, and shelf photo posts
 	}
 	for k, v := range want {
 		if got := res.Counters[k]; got != v {

@@ -56,8 +56,8 @@ func TestDemoSeedCreatesBootableIdempotentSlot(t *testing.T) {
 	if resp.Pubkey != demoPubkey(t) {
 		t.Fatalf("seeded pubkey %s != the pinned demo identity %s", resp.Pubkey, demoPubkey(t))
 	}
-	if resp.Counters["feedRows"] != 53 {
-		t.Fatalf("counters.feedRows = %d, want 12 narrative posts plus 41 ordinary social posts: %v", resp.Counters["feedRows"], resp.Counters)
+	if resp.Counters["feedRows"] != 59 {
+		t.Fatalf("counters.feedRows = %d, want 12 narrative posts plus 41 ordinary social posts plus the objects chapter's 6: %v", resp.Counters["feedRows"], resp.Counters)
 	}
 
 	// The picker lists exactly the demo slot, in demo mode.
@@ -124,8 +124,8 @@ func TestDemoSeedCreatesBootableIdempotentSlot(t *testing.T) {
 	if err := json.Unmarshal(waitForRequest(t, ch, 1, 10e9).Payload, &feed); err != nil {
 		t.Fatalf("parse feed response: %v", err)
 	}
-	if len(feed.Posts) != 53 {
-		t.Fatalf("booted feed rows = %d, want the seeded 53", len(feed.Posts))
+	if len(feed.Posts) != 59 {
+		t.Fatalf("booted feed rows = %d, want the seeded 59", len(feed.Posts))
 	}
 	ShutdownEngine()
 
@@ -156,7 +156,7 @@ func TestDemoSeedCreatesBootableIdempotentSlot(t *testing.T) {
 	if !stale.Reseeded {
 		t.Fatal("a slot without a seed marker did not re-seed")
 	}
-	if stale.Counters == nil || stale.Counters["feedRows"] != 53 {
+	if stale.Counters == nil || stale.Counters["feedRows"] != 59 {
 		t.Fatalf("stale re-seed counters = %+v, want a fresh scenario", stale.Counters)
 	}
 
@@ -168,7 +168,7 @@ func TestDemoSeedCreatesBootableIdempotentSlot(t *testing.T) {
 	if !forced.Reseeded {
 		t.Fatal("forced re-seed does not report reseeded")
 	}
-	if forced.Counters["feedRows"] != 53 {
+	if forced.Counters["feedRows"] != 59 {
 		t.Fatalf("forced re-seed counters.feedRows = %d, want 52: %v", forced.Counters["feedRows"], forced.Counters)
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	_ "embed"
 	"errors"
+	"strings"
 	"fmt"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
@@ -112,6 +113,10 @@ func NewStore(dsn string, opts ...StoreOption) (*SQLStore, error) {
 	if err := ensureLabelMultiplicityKey(pool); err != nil {
 		pool.Close()
 		return nil, fmt.Errorf("rebuild post_labels for value multiplicity: %w", err)
+	}
+	if err := ensureInterestKinds(pool); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("rebuild retention interests for object kinds: %w", err)
 	}
 	if err := ensureNodeColumns(pool); err != nil {
 		pool.Close()
@@ -317,6 +322,43 @@ ALTER TABLE post_labels_new RENAME TO post_labels;
 CREATE INDEX IF NOT EXISTS idx_post_labels_labeler ON post_labels(labeler_pubkey);`
 	if _, err := pool.Exec(rebuild); err != nil {
 		return fmt.Errorf("rebuild post_labels: %w", err)
+	}
+	return nil
+}
+
+// ensureInterestKinds widens retention_active_interests' kind CHECK to
+// accept the objects feature's subscription kinds (grilling Q6:
+// identical treatment to tags). A table created by a build predating
+// the url/sha256 kinds refuses every object-subscription write with a
+// CHECK failure, so this rebuild runs before the schema exec and
+// preserves every existing row - a reader's subscribed tags survive
+// the rebuild untouched.
+func ensureInterestKinds(pool *sql.DB) error {
+	var tableSQL sql.NullString
+	err := pool.QueryRow("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'retention_active_interests'").Scan(&tableSQL)
+	switch {
+	case errors.Is(err, sql.ErrNoRows), err == nil && !tableSQL.Valid:
+		return nil // table doesn't exist yet: schema below creates it
+	case err != nil:
+		return fmt.Errorf("read retention_active_interests schema: %w", err)
+	}
+	if strings.Contains(tableSQL.String, "'sha256'") {
+		return nil // already the widened kinds
+	}
+	const rebuild = `CREATE TABLE retention_active_interests_new (
+    scope TEXT PRIMARY KEY,
+    kind TEXT NOT NULL CHECK(kind IN ('exact-tag', 'person', 'url', 'sha256')),
+    value TEXT NOT NULL,
+    subscribed INTEGER NOT NULL DEFAULT 1,
+    updated_at INTEGER NOT NULL,
+    last_activity INTEGER NOT NULL
+);
+INSERT INTO retention_active_interests_new (scope, kind, value, subscribed, updated_at, last_activity)
+    SELECT scope, kind, value, subscribed, updated_at, last_activity FROM retention_active_interests;
+DROP TABLE retention_active_interests;
+ALTER TABLE retention_active_interests_new RENAME TO retention_active_interests;`
+	if _, err := pool.Exec(rebuild); err != nil {
+		return fmt.Errorf("rebuild retention_active_interests: %w", err)
 	}
 	return nil
 }

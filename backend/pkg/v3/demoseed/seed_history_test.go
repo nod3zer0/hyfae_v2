@@ -36,7 +36,7 @@ func TestSeededHistoryFeedsWoTAndCorrections(t *testing.T) {
 	}
 
 	// The Corrections tab: disagreement only. The demo dissented from
-	// cay's bleach post and endorsed art's straw tek — one row survives
+	// cay's cookie post and endorsed art's proving shelf — one row survives
 	// the filter, and it names cay's post.
 	corrections := 0
 	for _, h := range hist {
@@ -45,8 +45,8 @@ func TestSeededHistoryFeedsWoTAndCorrections(t *testing.T) {
 			if h.Author != castPubkey(t, "cay") {
 				t.Fatalf("the correction row's author = %s, want cay", h.Author)
 			}
-			if want := "Bleach-dunk"; !strings.Contains(h.Excerpt, want) {
-				t.Fatalf("the correction row's excerpt = %q, want cay's bleach post", h.Excerpt)
+			if want := "skip chilling cookie dough"; !strings.Contains(h.Excerpt, want) {
+				t.Fatalf("the correction row's excerpt = %q, want cay's cookie post", h.Excerpt)
 			}
 		}
 	}

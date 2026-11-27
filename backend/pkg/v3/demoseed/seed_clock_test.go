@@ -77,13 +77,13 @@ func TestSeededClockAgesRowsAndRestoresItself(t *testing.T) {
 			continue
 		}
 		for _, tag := range r.Tags {
-			if tag == "foraging" {
+			if tag == "photography" {
 				spamPost = r.ID
 			}
 		}
 	}
 	if spamPost == "" {
-		t.Fatal("feed has no foraging post by gus")
+		t.Fatal("feed has no photography post by gus")
 	}
 	ratePayload, err := json.Marshal(map[string]any{
 		"postId": spamPost, "quality": 0.9, "agreement": 0.8,
@@ -102,7 +102,7 @@ func TestSeededClockAgesRowsAndRestoresItself(t *testing.T) {
 	after := historyOf(t, demo)
 	var oldRow, freshRow historyItem
 	for _, h := range after {
-		if h.PostID == postByTag(t, rows, "art", "cultivation").ID {
+		if h.PostID == postByTag(t, rows, "art", "cooking").ID {
 			oldRow = h
 		}
 		if h.PostID == spamPost {
@@ -126,16 +126,16 @@ func TestSeededClockAgesRowsAndRestoresItself(t *testing.T) {
 
 	// The masses, under the one read clock the booted engine carries:
 	// same lean, lighter mass for the older row.
-	oldCell := breakdownTag(t, demo, castPubkey(t, "art"), "cultivation")
-	newCell := breakdownTag(t, demo, gusPub, "foraging")
+	oldCell := breakdownTag(t, demo, castPubkey(t, "art"), "cooking")
+	newCell := breakdownTag(t, demo, gusPub, "photography")
 	if oldCell["explained"] != true || newCell["explained"] != true {
-		t.Fatalf("a cell under comparison is unexplained: art/cultivation=%v gus/foraging=%v",
+		t.Fatalf("a cell under comparison is unexplained: art/cooking=%v gus/photography=%v",
 			oldCell["explained"], newCell["explained"])
 	}
 	oldR, oldW := oldCell["ownR"].(float64), oldCell["ownW"].(float64)
 	newR, newW := newCell["ownR"].(float64), newCell["ownW"].(float64)
 	// A new comment's required rating added one contradictory alignment
-	// prediction under cultivation. Its W is fresh evidence, not a decay
+	// prediction under cooking. Its W is fresh evidence, not a decay
 	// failure. Compare the positive compass contribution separately, instead
 	// of pretending that total R+W is a pure same-scenario decay measurement.
 	if math.Abs(oldW-1) > 1e-9 {

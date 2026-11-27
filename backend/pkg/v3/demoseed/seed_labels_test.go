@@ -49,7 +49,7 @@ func TestSeededLabelsSpanTiersAndPersonFlags(t *testing.T) {
 		}
 	}
 
-	// cay's bleach post: the demo's own misinformation flag is the
+	// cay's cookie post: the demo's own misinformation flag is the
 	// trusted carrier that pushes the tally over the apply cut - the
 	// acting tier (blur/badge, no reader prompt needed).
 	if !applied["misinformation"] {
