@@ -2,5 +2,19 @@
 frontend/linux/libhyfae.so
 frontend/linux/libhyfae.h
 frontend/web/hyfae.wasm
+frontend/native/lib/libhyfae.so
 frontend/build/
 frontend/.dart_tool/
+
+# dist testbuilds: APKs/bundles produced by `make testbuild-*`, regenerable,
+# hundreds of MB each
+/dist/
+
+# editor and tooling churn
+__pycache__/
+__marimo__/
+b3.log
+.obsidian/workspace.json
+
+# graphify knowledge-graph outputs (regenerable from graphify-out/cache)
+/graphify-out/

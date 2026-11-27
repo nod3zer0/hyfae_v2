@@ -36,7 +36,9 @@ ingest.db
 /runs/overnight-campaign-seeded/run.yaml
 /runs/overnight-campaign-seeded/annotation-catalog.json
 !runs/overnight-campaign-seeded/final/
+xwnpwzoy 2c6f54b1 "claims-long: the 6,000-turn long-horizon validation run on the current engine - all registered criteria PASS (RQ6 invariants, 3/3 claims suppressed, refusal rate 4.2%, zero engine faults); the scenario YAML with the pass criteria registered in the header" (rebase destination)
 backend/hyfsim
+/hyfsim
 # the 2026-11-30 measurement runs: the verification.json artifacts are the
 # deliverables; the run directories (stores, event logs, snapshots) stay on
 # disk only, the same rule every earlier overnight run's dir follows.
