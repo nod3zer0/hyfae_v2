@@ -955,6 +955,10 @@ type WoTRepository interface {
 	// LoadPeerCells loads every stored gossip cell — sender, stamps and
 	// last-seen intact — the cold path's exact input.
 	LoadPeerCells(ctx context.Context) ([]wot.PeerCell, error)
+	// LoadPeerRoster is the stale sweep's one-row-per-sender view: the
+	// newest stamp each sender ever reported. Roster-sized, never a
+	// whole-matrix read per sweep.
+	LoadPeerRoster(ctx context.Context) (map[string]time.Time, error)
 }
 
 // RelayConfig is one stored relay row. Ticket 34 made every row a pin;

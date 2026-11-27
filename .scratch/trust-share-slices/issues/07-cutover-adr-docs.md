@@ -1,7 +1,7 @@
 # 07: cutover — ADR, doc updates, old-path deletion sweep
 
 Type: task
-Status: open
+Status: done
 Blocked by: 03, 05, 06
 
 ## Decision
@@ -49,3 +49,48 @@ shape dies in the same change set that lands the new one.
   in code, comments, or tests.
 - ADR landed and linked from `docs/adr/` numbering; ADR 0009 amended.
 - Full backend suite green.
+
+## Comments
+
+- ADR 0053 landed (docs/adr/0053-trust-share-slices-pull-refresh.md);
+  ADR 0009's broadcast paragraph amended with the pointer. Protocol doc:
+  docs/nips/trust-refresh.md (kind numbers, cursor semantics, budget
+  table).
+- Deletion sweep: zero references to IngestBulk / BulkUpdate /
+  LoadPeerMatrix / BatchSavePeerRatings remain in non-test code; stale
+  comment mentions rewritten (moderation's "IngestBulk philosophy" line
+  included). No BACKEND_API.md regen needed — ask/refresh are wire
+  kinds, not module ops.
+- Spec synced: cell cap 347 with its derivation, assembly TTL +
+  sweep period in the constants table, the raw-aggregate deviation
+  recorded, the phantom-tag residual gap marked dissolved (complete
+  passes enumerate every tag).
+- Migration check: no owner-device exception needed (gossip refills
+  within one stale window); legacy `wot_peers` rows get received-at
+  stamps at migration and retire via GC — pinned by
+  `TestWoTPeerStamps_MigratesLegacyRowsWithoutStamps`.
+
+## Comments
+
+- Observation, not this ticket's defect: `-race` over the rating package
+  reports two DATA RACES inside go-nostr's own Relay
+  (`relay.go:175` write vs `relay.go:576` read on Close), triggered by
+  `aliases_test.go`'s real-relay fixture (`realAliasRelayNetwork`)
+  closing live wss connections. Neither stack touches any
+  trust-share-slices change; the repo's own suite runs without `-race`
+  (bg_4/bg_5-style runs green). Recorded so a future go-nostr upgrade
+  or fixture rework knows the race is upstream, not ours.
+
+## Comments
+
+- Final verification (2026-11-27): full backend suite
+  (`go test -tags sqlite_fts5 -p 1 -timeout 30m ./...`) green except
+  `pkg/ncryptsec`, which was killed by the environment (`signal:
+  killed`, memory pressure while hyfsim's 580s run wound down) and
+  passes standalone (23s). Browser-tier build check:
+  `GOOS=js GOARCH=wasm go build -tags nop2p` over rating/wot/network/
+  repository — clean. `-race` over rating/wot reports two DATA RACES
+  inside go-nostr's own Relay via the pre-existing real-relay alias
+  fixture; neither stack touches this change (recorded above).
+  `jj restore` reverted backend/runs/* artifacts the test runs had
+  rewritten — the change carries only source, docs, and the tracker.

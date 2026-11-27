@@ -1400,7 +1400,7 @@ func TestModeration_DomainStandingRepricesTheSameFlagger(t *testing.T) {
 // the only possible route is the vote itself firing the broadcast. The
 // reads are kept confound-free on purpose: bob prices alice's flagging
 // judgment under "flag" (which both admits alice's share past
-// IngestBulk and weights it in the average), but alice under no "" —
+// MergePeerCells and weights it in the average), but alice under no "" —
 // so the foreign-vote gate at bob stays shut and the 0.54 he reports
 // cannot be his own scaling of alice's vote; and every vote alice casts
 // rides a different post, so the propagated row carries three accruals'

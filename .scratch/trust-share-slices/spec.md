@@ -45,6 +45,14 @@ ingest semantics change. No backward compatibility (repo rule).
 - Cell: `(tag, target) → {r, w, stamp}` — **the sender's own last-write
   stamp travels with every cell**. Stamps make freshness ordering,
   cursor paging, and receiver-side decay all possible.
+- **Implementation note (ticket 02, 2026-11-27):** the wire carries the
+  sender's **raw aggregate** at stamp, not a decayed-to-send value —
+  Q11's "receiver decays peer cells lazily by their stamps" is only
+  arithmetically correct against raw aggregates; pre-decaying on send
+  plus the receiver's own decay would age the testimony twice over.
+  The decay-to-send rows were the stamp-less design's compensation and
+  died with it. Decay-to-*now* still decides threshold omission: a cell
+  whose decayed mass fell under 0.1 is absent from both roles.
 - **Hot slice** (change-triggered, 2s debounce unchanged): capped number
   of cells, ordered by stamp descending (freshest first), each cell
   decayed-to-now before send, sub-threshold mass omitted — tagged
@@ -108,11 +116,13 @@ older than N days" rule would delete opinions the sender actively holds.
 
 | Constant | Value | Notes |
 |---|---|---|
-| Per-event cell cap | measured | derived from the bootstrap relay `max_message_length` measurements (same source as `reconciliationFrameLimit = 4096` hex bytes), never round-numbered |
+| Per-event cell cap | 347 | `BudgetTrustShareCellsPerEvent`, derived from the bootstrap relay `max_message_length` floor (strfry's 131072, the smallest the five seeds declare) with 25% headroom, envelope and measured worst-case cell of 280 bytes + 1-byte join separator |
 | Stale window | 24h | receiver ask trigger |
-| Ask emission budget | new | per-sender per-window cap on trust-refresh asks, `EmissionBudget*` family |
-| Ask coalescing window | new | sender-side, short; bounds answer latency vs N→1 gain |
+| Ask emission budget | 30/h | per-sender per-window cap on trust-refresh asks, `EmissionBudget*` family |
+| Ask coalescing window | 5s | sender-side, short; bounds answer latency vs N→1 gain |
 | GC backstop | 30d | cell unseen in any event |
+| Refresh assembly TTL | 2m | abandoned chunk sequence ages out (ticket 03, landed) |
+| Stale sweep period | 1m | receiver roster scan cadence (ticket 06, landed) |
 
 Unchanged: `TrustShareDebounce = 2s`, `EmissionBudgetTrustShare = 12/h`
 (now prices hot slices *and* refresh answers), sender threshold 0.1,
@@ -141,10 +151,14 @@ within one stale window.
 - Receiver CPU: ingest is per-cell upsert; GC is one walk per completed
   refresh pass. `RecalculateScores` cadence unchanged (on accepted
   ingest / own writes).
-- Honest residual gap (pre-existing, unchanged): a sender whose *entire*
-  tag's evidence vanished cannot distinguish "no news" from "everything
-  revoked" for that tag — the GC backstop bounds how long a phantom tag
-  row can linger (30d).
+- Honest residual gap (pre-existing, **dissolved in implementation**):
+  the spec feared a sender whose entire tag's evidence vanished could
+  not distinguish "no news" from "everything revoked" for that tag —
+  but a complete refresh enumerates the sender's ENTIRE vector across
+  every tag, so a tag's omission from a complete pass is a retraction
+  like any other (`TestCompletePeerRefresh_IsGlobalAcrossTags`). The
+  only un-retracted case left is a sender that never sends a complete
+  pass at all, and the 30d backstop bounds exactly that.
 
 ## Tickets
 

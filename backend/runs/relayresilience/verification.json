@@ -1,5 +1,5 @@
 {
-  "generated": "2026-11-24T12:05:33+01:00",
+  "generated": "2026-11-27T01:58:26+01:00",
   "steps": [
     {
       "step": "route_health_before",
@@ -23,8 +23,8 @@
         "served_items": 40,
         "served_peers": 2,
         "served_to": {
-          "bc5121d258764219b98687c1ac95a111bf15a4a3d67f83cd73faefe63fa452c3": 20,
-          "f468c76c091953d45994acaf02325408bc69b7b3347b862a28bda3565ea94b8f": 20
+          "236cc951addfe54ef25e69d876176f3dc04d192ec4563736472486d96d4f31b4": 20,
+          "a100c4281e734b2e95b6fe308103473861a86bdc903931eec13ebde5811ec73d": 20
         }
       }
     },
@@ -57,11 +57,11 @@
     {
       "step": "dead_home_relay_friend_fallback",
       "detail": {
-        "fallback": "ws://127.0.0.1:36919",
+        "fallback": "ws://127.0.0.1:36735",
         "home_degraded": true,
         "relays": [
           {
-            "relay": "ws://127.0.0.1:36919",
+            "relay": "ws://127.0.0.1:36735",
             "connected": true,
             "alive": true,
             "pinned": false,
@@ -74,7 +74,7 @@
             "usefulness": 0
           },
           {
-            "relay": "ws://127.0.0.1:43169",
+            "relay": "ws://127.0.0.1:42583",
             "connected": false,
             "alive": false,
             "pinned": true,
@@ -102,14 +102,14 @@
         "home_listed_while_dead": true,
         "relay_list_rows": [
           {
-            "url": "ws://127.0.0.1:36919",
+            "url": "ws://127.0.0.1:36735",
             "connected": true,
             "source": "discovered",
             "degraded": false,
             "temporary": false
           },
           {
-            "url": "ws://127.0.0.1:43169",
+            "url": "ws://127.0.0.1:42583",
             "connected": false,
             "source": "pinned",
             "degraded": false,
@@ -121,7 +121,7 @@
     {
       "step": "relay_migration_promotes_fallback",
       "detail": {
-        "stable": "ws://127.0.0.1:36919",
+        "stable": "ws://127.0.0.1:36735",
         "temporary": false,
         "uses": "three successful-use verdicts on the live fallback"
       }

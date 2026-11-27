@@ -82,6 +82,18 @@ const (
 	// over any requested transport: it names the transports the responder does
 	// support, so the requester can re-issue over a compatible route. Ephemeral.
 	KindFetchReject = 21005
+	// KindTrustAsk is a receiver's request for a fresh trust-table refresh
+	// (trust-share-slices): "author, your trust table at my end is stale
+	// past TrustStaleWindow (or I hit a chunk gap); publish your current
+	// vector." Ephemeral, p-tagged at the author whose table is stale, so
+	// only that author's node answers; the ANSWER is the ordinary public
+	// kind-8803 refresh, which serves every peer listening — the ask is
+	// the trigger, never the payload. Cursor semantics ride the content:
+	// "I hold everything stamped <= Cursor" (0 means "send everything"),
+	// which re-orders the refresh so the asker's missing cells land in
+	// the first chunks. Sits after KindReconciliation (21009) in the
+	// coordination family.
+	KindTrustAsk = 21010
 	// KindRelayMigration announces that author moved one of its own
 	// outbox/inbox relays. Replaceable range (10000-19999). 11002 used rather
 	// than 10063 avoid Blossom BUD-03 server-list overlap.
@@ -104,7 +116,7 @@ func IsCoordinationKind(kind int) bool {
 	switch kind {
 	case KindWantList, KindFulfillmentMarker, KindRelayCongestion, KindHave,
 		KindFetchRequest, KindFetchReject, KindRelayMigration,
-		KindFollowObserved, KindRelayVerdict, KindReconciliation:
+		KindFollowObserved, KindRelayVerdict, KindReconciliation, KindTrustAsk:
 		return true
 	default:
 		return false
@@ -123,7 +135,7 @@ func CoordinationKinds() []int {
 	return []int{
 		KindWantList, KindFulfillmentMarker, KindRelayCongestion, KindHave,
 		KindFetchRequest, KindFetchReject, KindRelayMigration,
-		KindFollowObserved, KindRelayVerdict, KindReconciliation,
+		KindFollowObserved, KindRelayVerdict, KindReconciliation, KindTrustAsk,
 	}
 }
 

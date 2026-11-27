@@ -1,7 +1,7 @@
 # 06: receiver freshness scheduler — trust-driven roster, stale asks
 
 Type: task
-Status: open
+Status: done
 Blocked by: 03, 04, 05
 
 ## Decision
@@ -44,3 +44,26 @@ is stale beyond `TrustStaleWindow`.
   gap → immediate re-ask.
 - A sim-scale hygiene check: the scheduler's per-pass work is
   roster-sized, not matrix-sized (no N×cells walk per pass).
+
+## Comments
+
+- Implemented 2026-11-27. `sweepStaleTrust` runs off Run's select (a
+  `TrustStaleSweepPeriod` ticker — the third timer beside the hot-slice
+  debounce and the ask window, all dying with the engine's context).
+  Roster = distinct senders with stored cells (`LoadPeerCells`) —
+  exactly what the discount engine reads through, not the follow set.
+  Ask cursor = the newest stamp held from that sender, so the answer's
+  first chunks carry what is missing. Ask emission is self-priced on a
+  dedicated `askEmission` EmissionLimiter at `EmissionBudgetTrustAsk` —
+  a huge roster sheds instead of flooding.
+- Flood guard: `lastAsked` per sender — the ask resets the staleness
+  clock, so a slow answer earns one ask per window, not one per sweep
+  (`TestRating_StaleSweepAsksOnceThenWaits`).
+- Chunk-gap re-ask: `assembleRefresh` detects a hole (a later chunk
+  arrived with a lower one unseen), latches one re-ask per assembly, and
+  the ingest publishes it immediately with a zero cursor
+  (`TestRating_ChunkGapReasksImmediately` — which also caught a real
+  bug on the way: a zero cursor must serialize as 0, not
+  `time.Time{}.Unix()`).
+- Clock seams: `StaleWindow` and `StaleSweepPeriod` module vars over the
+  budget constants, same test-only shape as TrustShareDebounce.

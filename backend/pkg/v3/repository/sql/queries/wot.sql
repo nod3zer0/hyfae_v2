@@ -41,5 +41,11 @@ ON CONFLICT(tag, sender_id, target_id) DO UPDATE SET
     w = iif(excluded.stamp > wot_peers.stamp OR (excluded.stamp = wot_peers.stamp AND excluded.r + excluded.w > wot_peers.r + wot_peers.w), excluded.w, wot_peers.w),
     stamp = iif(excluded.stamp > wot_peers.stamp OR (excluded.stamp = wot_peers.stamp AND excluded.r + excluded.w > wot_peers.r + wot_peers.w), excluded.stamp, wot_peers.stamp);
 
+-- name: LoadPeerRoster :many
+-- The stale sweep's roster (trust-share-slices ticket 06): one row per
+-- sender with the newest stamp it ever reported, so a sweep reads
+-- roster-sized rows, never the whole cell matrix.
+SELECT sender_id, CAST(MAX(stamp) AS INTEGER) AS newest_stamp FROM wot_peers GROUP BY sender_id;
+
 -- name: DeletePeerRating :exec
 DELETE FROM wot_peers WHERE tag = ? AND sender_id = ? AND target_id = ?;

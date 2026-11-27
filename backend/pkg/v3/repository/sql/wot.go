@@ -109,6 +109,18 @@ func (r *sqlWoTRepo) DeletePeerRating(ctx context.Context, senderID, tag, target
 	})
 }
 
+func (r *sqlWoTRepo) LoadPeerRoster(ctx context.Context) (map[string]time.Time, error) {
+	rows, err := r.q.LoadPeerRoster(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]time.Time, len(rows))
+	for _, row := range rows {
+		out[row.SenderID] = time.Unix(row.NewestStamp, 0).UTC()
+	}
+	return out, nil
+}
+
 func (r *sqlWoTRepo) LoadPeerCells(ctx context.Context) ([]wot.PeerCell, error) {
 	rows, err := r.q.LoadPeerCells(ctx)
 	if err != nil {

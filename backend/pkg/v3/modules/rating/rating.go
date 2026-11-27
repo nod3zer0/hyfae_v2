@@ -19,6 +19,8 @@ package rating
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -72,6 +74,24 @@ const KindTrustShare = 8803
 // against an in-flight Run goroutine's own read.
 var TrustShareDebounce = 2 * time.Second
 
+// AskCoalesceWindow is how long the answerer holds incoming asks for the
+// same author before publishing one refresh — the module's seam over
+// network.TrustAskCoalesceWindow, a package-level variable for the same
+// reason TrustShareDebounce is: tests shorten it, production reads the
+// budget constant. Each Run reads it once at startup; set it before
+// constructing the engine, never concurrently with a running engine.
+var AskCoalesceWindow = network.TrustAskCoalesceWindow
+
+// StaleWindow is how old a sender's last heard trust event may be before
+// the stale sweep (ticket 06) asks for a refresh — the module's seam over
+// network.TrustStaleWindow, same test-only-var shape as the two seams
+// above.
+var StaleWindow = network.TrustStaleWindow
+
+// StaleSweepPeriod is how often the stale sweep runs — the module's seam
+// over network.TrustStaleSweepPeriod, same shape as the seams above.
+var StaleSweepPeriod = network.TrustStaleSweepPeriod
+
 // disputePenaltyFactor is applied to a disputer's current trust in a tag
 // when one of their disputes is resolved invalid — a deliberately simple,
 // documented choice (ticket 08 doesn't prescribe an exact curve): halving
@@ -123,6 +143,16 @@ const (
 	wireTrustShareRefresh = "refresh"
 )
 
+// wireTrustAsk is the kind-21010 ask event's content (trust-share-slices
+// ticket 04): the author whose table is being requested and the asker's
+// cursor — "I hold everything stamped <= Cursor" (0 = "I hold nothing,
+// send everything"). The event is p-tagged at the author; the content
+// repeats the author only so a relay-forwarded ask is self-describing.
+type wireTrustAsk struct {
+	Author string `json:"author"`
+	Cursor int64  `json:"cursor,omitempty"`
+}
+
 // parseTrustShare decodes and validates one v2 event content. ok is false
 // for a wrong mode, malformed cells, or a refresh chunk whose framing is
 // incoherent (epoch empty, index/count out of range, complete on a
@@ -169,8 +199,11 @@ type state struct {
 	// emission meters foreign ratings, disputes, and trust shares.
 	// shareEmission separately meters our own public whole-vector updates so
 	// an echoed share cannot consume this node's publication allowance.
+	// askEmission meters our own trust-refresh asks against the same
+	// number every peer enforces on receipt.
 	emission      *network.EmissionLimiter
 	shareEmission *network.EmissionLimiter
+	askEmission   *network.EmissionLimiter
 	follows       repository.FollowRepository
 	self          string
 	engine        *wot.WoTEngine
@@ -223,7 +256,30 @@ type Rating struct {
 	// lastRefresh records, per sender, when this node last accepted any
 	// trust event from them — ticket 06's stale-window ask scheduler
 	// reads it, and every accepted share or chunk updates it.
+	// lastAsked records when this node last ASKED that sender: the ask
+	// resets the staleness clock, or a slow answer turns one stale entry
+	// into an ask flood.
 	lastRefresh map[string]time.Time
+	lastAsked   map[string]time.Time
+
+	// pendingAsks is the coalescer for incoming trust-refresh asks
+	// (ticket 04): asks for the same author arriving inside
+	// TrustAskCoalesceWindow answer with ONE public refresh, at the most
+	// conservative cursor seen (the asker with the least holds wins —
+	// a complete answer covers every asker anyway). askSignal wakes Run
+	// to arm the window timer; deadline-keeping lives in Run's select so
+	// everything dies with the engine's context instead of leaking
+	// AfterFunc timers past Shutdown.
+	askMu       sync.Mutex
+	pendingAsks map[string]pendingAsk
+	askSignal   chan struct{}
+}
+
+// pendingAsk is one coalescing author entry: the conservative cursor and
+// when its window fires.
+type pendingAsk struct {
+	cursor   time.Time // zero = an asker who holds nothing; send everything first
+	deadline time.Time
 }
 
 // refreshAssembly accumulates one sender's chunked refresh sequence.
@@ -236,6 +292,8 @@ type refreshAssembly struct {
 	seen      map[int]struct{}
 	keep      map[string]map[string]struct{}
 	lastTouch time.Time
+	// reAsked latches the one immediate re-ask a gapped assembly earns.
+	reAsked bool
 }
 
 func (*Rating) HyfaeModule() module.ModuleInfo {
@@ -246,6 +304,9 @@ func (*Rating) HyfaeModule() module.ModuleInfo {
 				trigger:     make(chan struct{}, 1),
 				refreshes:   make(map[string]*refreshAssembly),
 				lastRefresh: make(map[string]time.Time),
+				lastAsked:   make(map[string]time.Time),
+				pendingAsks: make(map[string]pendingAsk),
+				askSignal:   make(chan struct{}, 1),
 			}
 		},
 	}
@@ -287,6 +348,12 @@ func (r *Rating) Provision(ctx module.Context) error {
 	st.quarantine = resolveQuarantine(ctx)
 	st.emission = network.NewEmissionLimiter(func() time.Time { return Now() })
 	st.shareEmission = network.NewEmissionLimiter(func() time.Time { return Now() })
+	// askEmission meters this node's OWN trust-refresh asks (ticket 06's
+	// scheduler and gap re-asks): the receiver-side EmissionBudgetTrustAsk
+	// is what every peer enforces, so a node whose roster is huge must
+	// price itself against the same number or its asks simply vanish at
+	// the far end.
+	st.askEmission = network.NewEmissionLimiter(func() time.Time { return Now() })
 
 	st.engine = wot.NewWoTEngine(wot.DefaultConfig())
 	st.engine.SetNow(func() time.Time { return Now() })
@@ -394,12 +461,17 @@ func (r *Rating) Run(ctx context.Context) error {
 	// which happens-before this goroutine is spawned) is race-free without
 	// needing a mutex around a var production code never mutates at all.
 	debounce := TrustShareDebounce
+	askCoalesceWindow := AskCoalesceWindow
+	staleWindow := StaleWindow
+	sweepPeriod := StaleSweepPeriod
 	if backfill := r.snapshot().aliasBackfill; backfill != nil {
 		backfill.RequestKindsBackfill([]int{KindAlias, KindAliasWithdrawal}, 500)
 	}
 
 	var timer *time.Timer
 	var deadline <-chan time.Time
+	var askTimer *time.Timer
+	var askDeadline <-chan time.Time
 	// One deferred cleanup for Run's entire lifetime, not one per debounce
 	// burst: a defer inside the loop below would accumulate one Stop call
 	// per burst for as long as Run keeps running (process lifetime, in
@@ -408,11 +480,18 @@ func (r *Rating) Run(ctx context.Context) error {
 		if timer != nil {
 			timer.Stop()
 		}
+		if askTimer != nil {
+			askTimer.Stop()
+		}
 	}()
+	sweepTicker := time.NewTicker(sweepPeriod)
+	defer sweepTicker.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
+		case <-sweepTicker.C:
+			r.sweepStaleTrust(ctx, staleWindow)
 		case <-r.trigger:
 			if deadline == nil {
 				timer = time.NewTimer(debounce)
@@ -422,8 +501,155 @@ func (r *Rating) Run(ctx context.Context) error {
 			deadline = nil
 			timer = nil // already fired; nothing left to Stop
 			r.broadcastTrustShare(ctx)
+		case <-r.askSignal:
+			if askDeadline == nil {
+				askTimer = time.NewTimer(askCoalesceWindow)
+				askDeadline = askTimer.C
+			}
+		case <-askDeadline:
+			askDeadline = nil
+			askTimer = nil
+			if r.answerDueAsks(ctx) {
+				// Asks kept arriving while this window drained: arm the
+				// next window instead of leaving them unsignaled.
+				askTimer = time.NewTimer(askCoalesceWindow)
+				askDeadline = askTimer.C
+			}
 		}
 	}
+}
+
+// answerDueAsks fires every coalesced ask whose window closed, answering
+// each with one public refresh, and reports whether any ask remains
+// pending (so Run re-arms its timer).
+func (r *Rating) answerDueAsks(ctx context.Context) bool {
+	now := Now()
+	type dueAsk struct {
+		author string
+		cursor time.Time
+	}
+	var dueAsks []dueAsk
+	r.askMu.Lock()
+	for author, p := range r.pendingAsks {
+		if !p.deadline.After(now) {
+			dueAsks = append(dueAsks, dueAsk{author: author, cursor: p.cursor})
+			delete(r.pendingAsks, author)
+		}
+	}
+	remaining := len(r.pendingAsks)
+	r.askMu.Unlock()
+	for _, d := range dueAsks {
+		r.publishTrustRefresh(ctx, d.author, d.cursor)
+	}
+	return remaining > 0
+}
+
+// registerAsk folds an incoming ask into the coalescer: the most
+// conservative cursor wins (zero — "I hold nothing" — beats any stamp
+// cursor, because a complete answer covers every asker regardless), and
+// the deadline stays at the FIRST ask's window, never pushed back — the
+// same no-push semantics TrustShareDebounce documents for bursts of
+// local writes.
+func (r *Rating) registerAsk(author string, cursor time.Time) {
+	r.askMu.Lock()
+	defer r.askMu.Unlock()
+	if p, ok := r.pendingAsks[author]; ok {
+		switch {
+		case cursor.IsZero():
+			p.cursor = time.Time{}
+		case !p.cursor.IsZero() && cursor.Before(p.cursor):
+			p.cursor = cursor
+		}
+		r.pendingAsks[author] = p
+		return
+	}
+	r.pendingAsks[author] = pendingAsk{
+		cursor:   cursor,
+		deadline: Now().Add(AskCoalesceWindow),
+	}
+}
+
+// scheduleAsk wakes Run to arm (or confirm) the coalescing window.
+func (r *Rating) scheduleAsk() {
+	select {
+	case r.askSignal <- struct{}{}:
+	default:
+	}
+}
+
+// sweepStaleTrust is the stale-window scheduler (ticket 06): every
+// TrustStaleSweepPeriod, scan the roster — senders with stored cells,
+// exactly the set the discount engine still reads through — and ask any
+// sender whose last heard trust event is older than the stale window.
+// The ask names the cursor "newest stamp I hold from this sender", so the
+// answer's first chunks carry exactly what is missing. Ask emission is
+// self-priced against the same budget every peer enforces on receipt: a
+// huge roster sheds, it does not flood.
+func (r *Rating) sweepStaleTrust(ctx context.Context, staleWindow time.Duration) {
+	st := r.snapshot()
+	if st.wotStore == nil || st.identity == nil || st.publish == nil || st.askEmission == nil {
+		return
+	}
+	// Roster-sized, never matrix-sized: one row per sender with its
+	// newest stamp.
+	newest, err := st.wotStore.LoadPeerRoster(ctx)
+	if err != nil {
+		return // a read failure must not become an ask storm
+	}
+	now := Now()
+	r.refreshMu.Lock()
+	lastHeard := make(map[string]time.Time, len(newest))
+	for sender := range newest {
+		lastHeard[sender] = maxTime(r.lastRefresh[sender], r.lastAsked[sender])
+	}
+	r.refreshMu.Unlock()
+	for sender, heard := range lastHeard {
+		if !heard.IsZero() && now.Sub(heard) <= staleWindow {
+			continue
+		}
+		cursor := newest[sender]
+		if !r.publishAsk(ctx, st, sender, cursor) {
+			continue // over the ask budget: shed, retry next sweep
+		}
+		// The ask itself resets the sender's staleness clock: without
+		// this, every sweep until the answer lands re-asks, and a slow
+		// answer turns one stale entry into an ask flood.
+		r.refreshMu.Lock()
+		r.lastAsked[sender] = now
+		r.refreshMu.Unlock()
+	}
+
+	// The GC backstop rides the same sweep: a cell unheard for
+	// TrustCellGCDays dies even without a complete pass, in the engine
+	// and in the store — the same persistence rule the refresh GC has.
+	cutoff := now.Add(-network.TrustCellGCDays * 24 * time.Hour)
+	for _, cell := range st.engine.PrunePeerCellsBefore(cutoff) {
+		if err := st.wotStore.DeletePeerRating(ctx, cell.Sender, cell.Tag, cell.Target); err != nil {
+			continue // a failed delete retries next sweep; never block the roster
+		}
+	}
+}
+
+// maxTime returns the later of two times; both zero yields zero.
+func maxTime(a, b time.Time) time.Time {
+	if a.After(b) {
+		return a
+	}
+	return b
+}
+
+// publishAsk signs and publishes one trust-refresh ask for sender's
+// table, gated on the node's own ask emission ledger. Returns whether the
+// ask went out.
+func (r *Rating) publishAsk(ctx context.Context, st state, sender string, cursor time.Time) bool {
+	if !st.askEmission.Allow(st.self, network.KindTrustAsk, network.VerdictUnknown, network.EmissionBudgetTrustAsk) {
+		return false
+	}
+	evt, err := r.buildTrustAsk(st.self, sender, cursor, st.identity)
+	if err != nil {
+		return false
+	}
+	return st.publish.Publish(ctx, evt) == nil
 }
 
 // broadcastTrustShare publishes one public signed event: the hot slice of
@@ -1468,6 +1694,13 @@ func (r *Rating) Subscriptions() []module.Subscription {
 			Handle: r.ingestTrustShare,
 		},
 		{
+			Name: "trust-asks",
+			Filter: func(module.Context) nostr.Filter {
+				return nostr.Filter{Kinds: []int{network.KindTrustAsk}}
+			},
+			Handle: r.ingestTrustAsk,
+		},
+		{
 			Name: "alias-declarations",
 			Filter: func(module.Context) nostr.Filter {
 				return nostr.Filter{Kinds: []int{KindAlias}}
@@ -1550,7 +1783,8 @@ func (r *Rating) ingestTrustShare(ctx module.Context, evt *nostr.Event) error {
 	complete := false
 	if w.Mode == wireTrustShareRefresh {
 		var keepSet map[string]map[string]struct{}
-		complete, keepSet = r.assembleRefresh(evt.PubKey, w, keep)
+		var gap bool
+		complete, keepSet, gap = r.assembleRefresh(evt.PubKey, w, keep)
 		if complete {
 			// The pass verified complete: the sender enumerated everything
 			// it still holds, and omissions are retracts. Drops first,
@@ -1563,6 +1797,16 @@ func (r *Rating) ingestTrustShare(ctx module.Context, evt *nostr.Event) error {
 					return fmt.Errorf("rating: retract trust cell from %s: %w", evt.PubKey, err)
 				}
 			}
+		} else if gap {
+			// A hole opened mid-sequence (a later chunk arrived over a
+			// relay that lost an earlier one): re-ask immediately rather
+			// than waiting out the stale window — the invariant is
+			// "partial loss converges within <= stale window OR
+			// immediately on a detected gap". Cursor zero: the full
+			// sequence again, which is also the only honest repair when
+			// the receiver cannot tell which chunk went missing. Once
+			// per assembly — three lost chunks must not buy three asks.
+			r.publishAsk(ctx, st, evt.PubKey, time.Time{})
 		}
 	}
 	st.engine.RecalculateScores()
@@ -1575,7 +1819,7 @@ func (r *Rating) ingestTrustShare(ctx module.Context, evt *nostr.Event) error {
 // never verifies, and a stale abandoned assembly is dropped at
 // TrustRefreshAssemblyTTL rather than being allowed to claim completeness
 // with someone else's chunks.
-func (r *Rating) assembleRefresh(sender string, w wireTrustShare, keep map[string]map[string]struct{}) (bool, map[string]map[string]struct{}) {
+func (r *Rating) assembleRefresh(sender string, w wireTrustShare, keep map[string]map[string]struct{}) (bool, map[string]map[string]struct{}, bool) {
 	r.refreshMu.Lock()
 	defer r.refreshMu.Unlock()
 
@@ -1608,12 +1852,20 @@ func (r *Rating) assembleRefresh(sender string, w wireTrustShare, keep map[strin
 			a.keep[tag][t] = struct{}{}
 		}
 	}
+	gap := false
+	if len(a.seen) < w.Index+1 {
+		// The sequence has a hole: a later chunk arrived while an earlier
+		// one did not. The retraction guard stays closed either way; the
+		// caller re-asks immediately, once per assembly.
+		gap = !a.reAsked
+		a.reAsked = true
+	}
 	if len(a.seen) == a.count {
 		keepSet := a.keep
 		delete(r.refreshes, key)
-		return true, keepSet
+		return true, keepSet, gap
 	}
-	return false, nil
+	return false, nil, gap
 }
 
 // noteRefresh records when a sender's trust table was last heard —
@@ -1623,6 +1875,207 @@ func (r *Rating) noteRefresh(sender string, at time.Time) {
 	r.refreshMu.Lock()
 	defer r.refreshMu.Unlock()
 	r.lastRefresh[sender] = at
+}
+
+// ingestTrustAsk admits a trust-refresh ask aimed at this node: the ask
+// is p-tagged at the author whose table is stale (trust-share-slices
+// ticket 04), and only that author's node answers — an ask naming someone
+// else is not mine to serve. Gates: signed authorship, the ask emission
+// budget, quarantine (an ask costs the answerer a broadcast, so a frozen
+// key must not be able to buy one), then the coalescer.
+func (r *Rating) ingestTrustAsk(ctx module.Context, evt *nostr.Event) error {
+	if evt.Kind != network.KindTrustAsk {
+		return nil
+	}
+	st := r.snapshot()
+	if evt.PubKey == st.self {
+		return nil // answering ourselves is noise; our own vector is ours
+	}
+	var ask wireTrustAsk
+	if err := json.Unmarshal([]byte(evt.Content), &ask); err != nil {
+		ctx.Log.Warn("malformed trust ask", "sender", evt.PubKey)
+		return nil
+	}
+	if ask.Author != st.self {
+		return nil // someone else's table; the p-tag aimed elsewhere
+	}
+	if st.emission != nil {
+		score, _, known := st.engine.GetOpinion("", evt.PubKey)
+		if !st.emission.Allow(evt.PubKey, evt.Kind, network.ClassifyTrust(score, known), network.EmissionBudgetTrustAsk) {
+			return nil
+		}
+	}
+	if st.vouchingFrozen(ctx, evt.PubKey) {
+		return nil // ADR 0041: a quarantined key cannot buy a broadcast from us
+	}
+	r.registerAsk(ask.Author, time.Unix(ask.Cursor, 0).UTC())
+	r.scheduleAsk()
+	return nil
+}
+
+// publishTrustRefresh answers coalesced asks with the complete vector
+// (ticket 05): cursor-ordered — cells the asker lacks (stamp > cursor)
+// land in the first chunks — chunked at BudgetTrustShareCellsPerEvent,
+// last chunk tagged complete, one epoch for the whole sequence. Public by
+// construction: the answer rides the ordinary publish plan, serving every
+// listener, which is what makes N coalesced asks cost one broadcast. The
+// cursor is a priority, not a filter: a complete answer must re-enumerate
+// every held cell, because other receivers on the same relays may lack
+// what this asker already has. Budget: refresh events count against
+// EmissionBudgetTrustShare like hot slices; an exhausted budget degrades
+// to one freshest partial slice rather than silence — a stale asker is
+// better served by something than nothing, and a partial never retracts
+// (the receiver's GC fires only on a verified-complete pass).
+func (r *Rating) publishTrustRefresh(ctx context.Context, author string, cursor time.Time) {
+	st := r.snapshot()
+	if st.wotStore == nil || st.identity == nil || st.publish == nil || st.shareEmission == nil {
+		return
+	}
+	// Only the table owner answers. The coalescer should never hold a
+	// foreign author across a Restart (asks are gated on Author == self
+	// before registerAsk), but a defensive check costs nothing and a
+	// wrong-owner refresh would be a forgery of someone else's opinions.
+	if author != st.self {
+		return
+	}
+	stamped, err := st.wotStore.LoadSelfVectorStamped(ctx)
+	if err != nil {
+		return
+	}
+	now := Now()
+	// The enumeration is the sender's live view: cells whose decayed mass
+	// fell under the threshold are gone for the sender too, so they are
+	// absent here — the receiver's complete-pass GC retracts them, which
+	// is exactly how decayed-away evidence retires.
+	cells := orderRefreshCells(stamped, cursor, now)
+
+	cellCap := network.BudgetTrustShareCellsPerEvent
+	count := (len(cells) + cellCap - 1) / cellCap
+	if count == 0 {
+		count = 1 // an empty vector still completes a pass: the GC may now retract everything
+	}
+	epoch, err := refreshEpoch()
+	if err != nil {
+		return
+	}
+	for i := 0; i < count; i++ {
+		if !st.shareEmission.Allow(st.self, KindTrustShare, network.VerdictUnknown, network.EmissionBudgetTrustShare) {
+			// Budget exhausted mid-sequence: the honest answer is a
+			// partial of what is left, tagged partial — never a chunk
+			// sequence that claims completeness it did not finish.
+			remaining := cells[i*cellCap:]
+			if len(remaining) > cellCap {
+				remaining = remaining[:cellCap]
+			}
+			r.publishShareEvent(ctx, st, wireTrustShare{Mode: wireTrustSharePartial, Cells: remaining})
+			return
+		}
+		lo, hi := i*cellCap, (i+1)*cellCap
+		if hi > len(cells) {
+			hi = len(cells)
+		}
+		w := wireTrustShare{
+			Mode:     wireTrustShareRefresh,
+			Epoch:    epoch,
+			Index:    i,
+			Count:    count,
+			Complete: i == count-1,
+			Cells:    cells[lo:hi],
+		}
+		if !r.publishShareEvent(ctx, st, w) {
+			return
+		}
+	}
+}
+
+// publishShareEvent signs and publishes one wireTrustShare event;
+// reports whether the publish path succeeded (a signature or transport
+// failure stops a refresh sequence — the receiver's gap detection and
+// stale-window re-ask are the recovery, not a retry loop here).
+func (r *Rating) publishShareEvent(ctx context.Context, st state, w wireTrustShare) bool {
+	payload, err := json.Marshal(w)
+	if err != nil {
+		return false
+	}
+	now := Now()
+	evt := nostr.Event{
+		PubKey:    st.self,
+		Kind:      KindTrustShare,
+		Content:   string(payload),
+		CreatedAt: nostr.Timestamp(now.Unix()),
+	}
+	if err := st.identity.Sign(&evt); err != nil {
+		return false
+	}
+	return st.publish.Publish(ctx, evt) == nil
+}
+
+// orderRefreshCells is the refresh enumeration order (ticket 05): every
+// above-threshold cell of the sender's vector, the cells the asker lacks
+// (stamp > cursor; a zero cursor means "everything is fresh to me") first,
+// both groups stamp-descending, cursor-stale cells after. Completeness is
+// never traded for the ordering — the cursor is a priority, not a filter.
+func orderRefreshCells(stamped []wot.StampedEvidence, cursor, now time.Time) []wireCell {
+	fresher := make([]wireCell, 0, len(stamped))
+	older := make([]wireCell, 0)
+	for _, cell := range stamped {
+		if wot.Decayed(cell.Ev, cell.MaterializedAt, now).Mass() < wot.DefaultConfig().Threshold {
+			continue
+		}
+		wc := wireCell{
+			Tag:    cell.Tag,
+			Target: cell.Target,
+			R:      cell.Ev.R,
+			W:      cell.Ev.W,
+			Stamp:  cell.MaterializedAt.Unix(),
+		}
+		if cursor.IsZero() || cell.MaterializedAt.After(cursor) {
+			fresher = append(fresher, wc)
+		} else {
+			older = append(older, wc)
+		}
+	}
+	sort.Slice(fresher, func(i, j int) bool { return fresher[i].Stamp > fresher[j].Stamp })
+	sort.Slice(older, func(i, j int) bool { return older[i].Stamp > older[j].Stamp })
+	return append(fresher, older...)
+}
+
+// refreshEpoch mints a refresh sequence identity: eight random bytes, hex
+// — unique per build, so two refreshes an hour apart never share a frame
+// namespace and a receiver's assembler cannot confuse them.
+func refreshEpoch() (string, error) {
+	buf := make([]byte, 8)
+	if _, err := rand.Read(buf); err != nil {
+		return "", fmt.Errorf("rating: refresh epoch: %w", err)
+	}
+	return hex.EncodeToString(buf), nil
+}
+
+// buildTrustAsk signs one kind-21010 ask for a fresh refresh of author's
+// trust table (ticket 06's scheduler publishes these): p-tagged at the
+// author, content carrying the asker's cursor ("everything stamped <=
+// cursor is held"; zero means "send everything").
+func (r *Rating) buildTrustAsk(self string, author string, cursor time.Time, sign identity.Signer) (nostr.Event, error) {
+	ask := wireTrustAsk{Author: author}
+	if !cursor.IsZero() {
+		ask.Cursor = cursor.Unix()
+	}
+	content, err := json.Marshal(ask)
+	if err != nil {
+		return nostr.Event{}, fmt.Errorf("rating: marshal trust ask: %w", err)
+	}
+	now := Now()
+	evt := nostr.Event{
+		PubKey:    self,
+		Kind:      network.KindTrustAsk,
+		Content:   string(content),
+		CreatedAt: nostr.Timestamp(now.Unix()),
+		Tags:      nostr.Tags{nostr.Tag{"p", author}},
+	}
+	if err := sign.Sign(&evt); err != nil {
+		return nostr.Event{}, fmt.Errorf("rating: sign trust ask: %w", err)
+	}
+	return evt, nil
 }
 
 // ingestRating ingests a foreign rating row from the wire. Beyond the

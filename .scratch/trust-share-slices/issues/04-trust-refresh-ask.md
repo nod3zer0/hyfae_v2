@@ -40,3 +40,25 @@ at the author whose table is stale and carries a cursor.
 - Tests: ask parses/validates; over-budget ask dropped silently
   (welcome-allowance posture); N coalesced asks → one refresh; oldest
   cursor wins; own echo ignored.
+
+## Comments
+
+- Implemented 2026-11-27 (with 05 — the coalescer's effect is the
+  responder, so they landed as one unit). `network.KindTrustAsk = 21010`
+  (events.go, after KindReconciliation; in IsCoordinationKind and
+  CoordinationKinds so it rides capable-peer relay plans and the Mirror
+  never re-broadcasts it). Content shape lives in the rating module
+  (`wireTrustAsk{Author, Cursor}` — Cursor 0 = "send everything",
+  omitted from the wire when zero; the year-1 `time.Time{}.Unix()`
+  encoding bug was caught by the chunk-gap test before it shipped).
+- Subscription "trust-asks" + `ingestTrustAsk`: self-skip, foreign-author
+  skip (only the table owner answers), `EmissionBudgetTrustAsk`, then the
+  coalescer. Coalescing runs inside Run's select (a second timer beside
+  the hot-slice debounce) so all timers die with the engine's context —
+  no AfterFunc leaks past Shutdown. Conservative cursor wins: zero beats
+  any stamp cursor. Deadline is the FIRST ask's window, never pushed —
+  the TrustShareDebounce no-push rule, applied to asks.
+- `AskCoalesceWindow` module var seams the budget constant for tests
+  (same shape as TrustShareDebounce). Tests: coalesced N asks → one
+  verified-complete sequence (black-box, RecordingNet), foreign ask
+  answered by nothing.

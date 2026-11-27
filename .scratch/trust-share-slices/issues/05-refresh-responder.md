@@ -1,7 +1,7 @@
 # 05: full-refresh responder — cursor paging, chunked complete answer
 
 Type: task
-Status: open
+Status: done
 Blocked by: 02, 04
 
 ## Decision
@@ -41,3 +41,25 @@ publish plan.
   one event splits into a verifiable complete sequence; budget
   exhaustion degrades to a partial slice; N coalesced asks produce one
   sequence, not N.
+
+## Comments
+
+- Implemented 2026-11-27. `publishTrustRefresh(author, cursor)`:
+  enumerates the sender's live view (decayed-below-threshold cells
+  absent, so the receiver's complete-pass GC retires decayed evidence
+  with no special case), orders via `orderRefreshCells` — cursor-fresher
+  cells first (stamp-desc), then the cursor-stale remainder — chunks at
+  `BudgetTrustShareCellsPerEvent`, one random 8-byte epoch per build,
+  last chunk `complete`. **Ticket-text deviation, deliberate:** the
+  cursor is a PRIORITY, not a filter — the acceptance line "no re-send
+  of cells ≤ T" is wrong for a public answer, because other receivers on
+  the same relays may lack what this asker already has; completeness
+  always wins. Budget degradation as specified: exhausted
+  `EmissionBudgetTrustShare` mid-sequence degrades to one freshest
+  partial slice, tagged partial — never a sequence claiming a
+  completeness it did not finish (a partial can never retract).
+  `publishShareEvent` shares the sign-and-publish path with hot slices;
+  a mid-sequence publish failure just stops — the receiver's gap
+  detection and re-ask are the recovery, not a sender retry loop.
+- Tests: coalesced asks → one sequence, complete, chunk count == Count
+  field; budget degrade → exactly one more 8803 event, mode partial.

@@ -2536,7 +2536,7 @@ func (m *Moderation) Subscriptions() []module.Subscription {
 				// A foreign vote accrues on this node as the voter's unit
 				// verdict discounted by this node's fused trust opinion
 				// of the voter — distributed collaborative scoring with
-				// local trust gating, the IngestBulk philosophy. The old
+				// local trust gating, the MergePeerCells philosophy. The old
 				// flagThreshold floor and foreignVoteScale curve retired
 				// (ticket 05): discounting is the gate-flavored scaling
 				// all at once — a stranger (bT = 0) contributes exactly

@@ -742,7 +742,7 @@ func TestRating_IncomingPublicSharesUseTrustShareBudget(t *testing.T) {
 	target := newUser(t, net)
 
 	// Keep the sender inside the intended gate band. A 0.55 lean creates
-	// R=0.4, so P=(0.4+1)/(0.4+2)=7/12≈0.5833: above IngestBulk's 0.1
+	// R=0.4, so P=(0.4+1)/(0.4+2)=7/12≈0.5833: above MergePeerCells' 0.1
 	// line but below ClassifyTrust's 0.6 trusted line. The thirteenth
 	// event must therefore hit the bounded unknown allowance.
 	receiver.handle(t, "rating", "setTrust", rating.SetTrustRequest{
@@ -1308,7 +1308,7 @@ func TestRating_FriendTrustOfAggregatesPeerReports(t *testing.T) {
 	friend2 := newUser(t, net)
 
 	// The real flow's precondition, mirroring the propagation tests:
-	// IngestBulk's gatekeeping only writes a sender's rows when self
+	// MergePeerCells' gatekeeping only writes a sender's rows when self
 	// trusts them, so self must trust both friends under the tag
 	// before their shares can land in its peer matrix.
 	self.handle(t, "rating", "setTrust", rating.SetTrustRequest{
@@ -1341,5 +1341,263 @@ func TestRating_FriendTrustOfAggregatesPeerReports(t *testing.T) {
 	if len(resp.Tags) != 1 || resp.Tags[0].Tag != "mycology" ||
 		math.Abs(resp.Tags[0].Score-want) > 1e-9 || resp.Tags[0].Peers != 2 {
 		t.Fatalf("friendTrustOf = %+v, want one axis mycology:%v over 2 peers", resp.Tags, want)
+	}
+}
+
+// withShortAskWindow shortens rating.AskCoalesceWindow for the duration
+// of a test, same seam shape as withShortDebounce.
+func withShortAskWindow(t *testing.T) {
+	t.Helper()
+	original := rating.AskCoalesceWindow
+	rating.AskCoalesceWindow = 20 * time.Millisecond
+	t.Cleanup(func() { rating.AskCoalesceWindow = original })
+}
+
+// deliverTrustAsk hands one signed ask event straight to the engine, the
+// shape the pump delivers module subscriptions with.
+func deliverTrustAsk(t *testing.T, receiver *user, asker *user, author string, cursor int64) {
+	t.Helper()
+	content, err := json.Marshal(map[string]any{"author": author, "cursor": cursor})
+	if err != nil {
+		t.Fatalf("marshal ask: %v", err)
+	}
+	evt := nostr.Event{
+		PubKey:    asker.pubkey(),
+		Kind:      network.KindTrustAsk,
+		Content:   string(content),
+		CreatedAt: nostr.Now(),
+		Tags:      nostr.Tags{nostr.Tag{"p", author}},
+	}
+	if err := asker.id.Signer.Sign(&evt); err != nil {
+		t.Fatalf("sign ask: %v", err)
+	}
+	receiver.engine.DeliverEvent(&evt)
+}
+
+func refreshSequences(net *enginetest.RecordingNet) map[string][]nostr.Event {
+	out := map[string][]nostr.Event{}
+	for _, evt := range net.OfKind(rating.KindTrustShare) {
+		var w struct {
+			Mode  string `json:"mode"`
+			Epoch string `json:"epoch"`
+			Index int    `json:"index"`
+			Count int    `json:"count"`
+			Compl bool   `json:"complete"`
+		}
+		if json.Unmarshal([]byte(evt.Content), &w) != nil || w.Mode != "refresh" {
+			continue
+		}
+		out[w.Epoch] = append(out[w.Epoch], evt)
+	}
+	return out
+}
+
+// TestRating_CoalescedAsksAnswerWithOnePublicRefresh: N asks for the same
+// author inside one window publish ONE refresh sequence, at the most
+// conservative cursor, complete — and both askers end holding the whole
+// vector, because the answer is public and complete by construction.
+func TestRating_CoalescedAsksAnswerWithOnePublicRefresh(t *testing.T) {
+	withShortDebounce(t)
+	withShortAskWindow(t)
+	net := enginetest.NewRecordingNet()
+	owner := newUser(t, net)
+	asker1 := newUser(t, net)
+	asker2 := newUser(t, net)
+	p1 := newUser(t, net)
+	p2 := newUser(t, net)
+
+	var post1, post2 post.CreateResponse
+	p1.handle(t, "post", "create", post.CreateRequest{Content: "one", Tags: []string{"golang"}}, &post1)
+	p2.handle(t, "post", "create", post.CreateRequest{Content: "two", Tags: []string{"golang"}}, &post2)
+	owner.handle(t, "rating", "rate", rating.RateRequest{PostID: post1.Note.ID, Quality: 0.9}, nil)
+	owner.handle(t, "rating", "rate", rating.RateRequest{PostID: post2.Note.ID, Quality: 0.9}, nil)
+	// The receivers' gate is unchanged (MergePeerCells admits only a
+	// sender the receiver scores above IngestThreshold), so both askers
+	// hold a trust edge to the owner before any share can land.
+	for _, asker := range []*user{asker1, asker2} {
+		asker.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "golang", Person: owner.pubkey(), Score: 0.8}, nil)
+	}
+	time.Sleep(5 * rating.TrustShareDebounce) // owner's hot slices land on trusted receivers
+
+	// Two asks, one window, different cursors: asker1 claims to hold
+	// everything up to a future stamp; asker2 holds nothing (cursor 0 —
+	// the conservative one must win the ordering).
+	future := time.Now().Add(time.Hour).Unix()
+	deliverTrustAsk(t, owner, asker1, owner.pubkey(), future)
+	deliverTrustAsk(t, owner, asker2, owner.pubkey(), 0)
+	time.Sleep(5 * rating.AskCoalesceWindow)
+
+	seqs := refreshSequences(net)
+	if len(seqs) != 1 {
+		t.Fatalf("refresh sequences = %d, want 1 coalesced answer: %d", len(seqs), len(seqs))
+	}
+	for epoch, evts := range seqs {
+		var last struct {
+			Index int  `json:"index"`
+			Count int  `json:"count"`
+			Compl bool `json:"complete"`
+		}
+		if json.Unmarshal([]byte(evts[len(evts)-1].Content), &last) != nil {
+			t.Fatalf("epoch %s: unreadable last chunk", epoch)
+		}
+		if !last.Compl || last.Index != last.Count-1 {
+			t.Fatalf("epoch %s: sequence not verified complete: %+v", epoch, last)
+		}
+		if len(evts) != last.Count {
+			t.Fatalf("epoch %s: published %d chunks, count says %d", epoch, len(evts), last.Count)
+		}
+	}
+
+	// Both askers hold the whole vector: the answer is public and the
+	// receivers' own engines ingested it through the fake bus.
+	for name, asker := range map[string]*user{"asker1": asker1, "asker2": asker2} {
+		cells, err := asker.store.WoT().LoadPeerCells(context.Background())
+		if err != nil {
+			t.Fatalf("%s LoadPeerCells: %v", name, err)
+		}
+		held := map[string]bool{}
+		for _, c := range cells {
+			if c.Tag == "golang" {
+				held[c.Target] = true
+			}
+		}
+		if !held[p1.pubkey()] || !held[p2.pubkey()] {
+			t.Fatalf("%s holds %v, want both rated authors", name, held)
+		}
+	}
+}
+
+// TestRating_ForeignAskIsNotMineToAnswer: an ask naming a different
+// author triggers nothing — the p-tag aimed elsewhere.
+func TestRating_ForeignAskIsNotMineToAnswer(t *testing.T) {
+	withShortAskWindow(t)
+	net := enginetest.NewRecordingNet()
+	owner := newUser(t, net)
+	asker := newUser(t, net)
+	other := newUser(t, net)
+
+	deliverTrustAsk(t, owner, asker, other.pubkey(), 0)
+	time.Sleep(5 * rating.AskCoalesceWindow)
+	if got := len(refreshSequences(net)); got != 0 {
+		t.Fatalf("foreign ask answered with %d refresh sequences, want none", got)
+	}
+}
+
+// TestRating_RefreshBudgetDegradesToPartial: an ask arriving after the
+// publication allowance is burned gets one freshest partial slice —
+// something, never silence, and never a chunk sequence claiming a
+// completeness it did not finish (a partial never retracts).
+func TestRating_RefreshBudgetDegradesToPartial(t *testing.T) {
+	withShortDebounce(t)
+	withShortAskWindow(t)
+	net := enginetest.NewRecordingNet()
+	owner := newUser(t, net)
+	asker := newUser(t, net)
+	author := newUser(t, net)
+
+	var created post.CreateResponse
+	author.handle(t, "post", "create", post.CreateRequest{Content: "hi", Tags: []string{"golang"}}, &created)
+	// Burn the publication allowance: twelve debounced broadcasts.
+	for i := 0; i < network.EmissionBudgetTrustShare; i++ {
+		owner.handle(t, "rating", "rate", rating.RateRequest{PostID: created.Note.ID, Quality: 0.5 + float64(i%3)*0.1}, nil)
+		time.Sleep(5 * rating.TrustShareDebounce)
+	}
+	before := len(net.OfKind(rating.KindTrustShare))
+
+	deliverTrustAsk(t, owner, asker, owner.pubkey(), 0)
+	time.Sleep(5 * rating.AskCoalesceWindow)
+
+	after := net.OfKind(rating.KindTrustShare)
+	if len(after) != before+1 {
+		t.Fatalf("ask produced %d events, want exactly the one degraded partial (%d before)",
+			len(after)-before, before)
+	}
+	var w struct {
+		Mode string `json:"mode"`
+	}
+	if json.Unmarshal([]byte(after[len(after)-1].Content), &w) != nil || w.Mode != "partial" {
+		t.Fatalf("degraded answer must be a partial slice, got %s", w.Mode)
+	}
+}
+
+// TestRating_StaleSweepAsksOnceThenWaits: a sender whose last heard
+// trust event ages past the stale window earns exactly one ask per
+// window — the ask itself resets the staleness clock, so a slow answer
+// never becomes an ask flood — and the ask carries the cursor "newest
+// stamp I hold from this sender".
+func TestRating_StaleSweepAsksOnceThenWaits(t *testing.T) {
+	withShortDebounce(t)
+	withShortAskWindow(t)
+	originalSweep := rating.StaleSweepPeriod
+	rating.StaleSweepPeriod = 20 * time.Millisecond
+	t.Cleanup(func() { rating.StaleSweepPeriod = originalSweep })
+	savedNow := rating.Now
+	t.Cleanup(func() { rating.Now = savedNow })
+
+	net := enginetest.NewRecordingNet()
+	receiver := newUser(t, net)
+	sender := newUser(t, net)
+	target := newUser(t, net)
+
+	// Trust edge (the ingest gate) plus one ingested share, which stamps
+	// last-heard at now.
+	receiver.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "golang", Person: sender.pubkey(), Score: 0.8}, nil)
+	deliverTrustShare(receiver, signedTrustShare(t, sender, "golang", target.pubkey(), wot.Evidence{R: 6}))
+
+	// Advance the clock past the stale window and let two sweeps run.
+	cur := time.Now()
+	rating.Now = func() time.Time { return cur.Add(25 * time.Hour) }
+	time.Sleep(100 * time.Millisecond)
+
+	asks := net.OfKind(network.KindTrustAsk)
+	if len(asks) == 0 {
+		t.Fatal("stale sender earned no ask at all")
+	}
+	for _, ask := range asks {
+		if evt := ask; evt.PubKey != receiver.pubkey() {
+			t.Fatalf("ask published by %s, want the stale receiver", evt.PubKey)
+		}
+		var w struct {
+			Author string `json:"author"`
+		}
+		if json.Unmarshal([]byte(ask.Content), &w) != nil || w.Author != sender.pubkey() {
+			t.Fatalf("ask aimed at %q, want the stale sender", w.Author)
+		}
+	}
+	if len(asks) > 1 {
+		t.Fatalf("sweep published %d asks over two sweeps, want one per stale window", len(asks))
+	}
+}
+
+// TestRating_ChunkGapReasksImmediately: a chunk sequence that loses an
+// earlier chunk earns ONE immediate re-ask (not a stale-window wait), and
+// the re-ask latches — duplicates must not multiply asks.
+func TestRating_ChunkGapReasksImmediately(t *testing.T) {
+	withShortDebounce(t)
+	withShortAskWindow(t)
+	net := enginetest.NewRecordingNet()
+	receiver := newUser(t, net)
+	sender := newUser(t, net)
+
+	receiver.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "golang", Person: sender.pubkey(), Score: 0.8}, nil)
+
+	// Chunk 1 of 2 arrives with no chunk 0: hole. Once per assembly —
+	// the duplicate chunk must not multiply asks.
+	deliverTrustShare(receiver, signedRefreshChunk(t, sender, "e9", 1, 2, false,
+		shareCell("golang", sender.pubkey(), 1)))
+	deliverTrustShare(receiver, signedRefreshChunk(t, sender, "e9", 1, 2, false,
+		shareCell("golang", sender.pubkey(), 1)))
+
+	if got := len(net.OfKind(network.KindTrustAsk)); got != 1 {
+		t.Fatalf("gapped sequence earned %d asks, want exactly one latched re-ask", got)
+	}
+
+	// The missing chunk arrives: the sequence verifies complete and no
+	// further ask is earned by the completed assembly — the same single
+	// ask is still all the wire ever saw.
+	deliverTrustShare(receiver, signedRefreshChunk(t, sender, "e9", 0, 2, false,
+		shareCell("golang", sender.pubkey(), 2)))
+	if got := len(net.OfKind(network.KindTrustAsk)); got != 1 {
+		t.Fatalf("completed sequence changed the ask count to %d, want still one", got)
 	}
 }

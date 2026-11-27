@@ -76,6 +76,41 @@ func (q *Queries) LoadPeerCells(ctx context.Context) ([]WotPeer, error) {
 	return items, nil
 }
 
+const loadPeerRoster = `-- name: LoadPeerRoster :many
+SELECT sender_id, CAST(MAX(stamp) AS INTEGER) AS newest_stamp FROM wot_peers GROUP BY sender_id
+`
+
+type LoadPeerRosterRow struct {
+	SenderID    string
+	NewestStamp int64
+}
+
+// The stale sweep's roster (trust-share-slices ticket 06): one row per
+// sender with the newest stamp it ever reported, so a sweep reads
+// roster-sized rows, never the whole cell matrix.
+func (q *Queries) LoadPeerRoster(ctx context.Context) ([]LoadPeerRosterRow, error) {
+	rows, err := q.db.QueryContext(ctx, loadPeerRoster)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LoadPeerRosterRow{}
+	for rows.Next() {
+		var i LoadPeerRosterRow
+		if err := rows.Scan(&i.SenderID, &i.NewestStamp); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const loadSelfVector = `-- name: LoadSelfVector :many
 SELECT tag, target_id, r, w FROM wot_self
 `

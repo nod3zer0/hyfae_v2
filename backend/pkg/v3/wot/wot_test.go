@@ -101,7 +101,7 @@ func TestTransitive_SinglePeer(t *testing.T) {
 	// reported u = 1 for peer-only positions).
 	e := NewWoTEngine(cfg(0, 0))
 	e.SetSelf("go", "bob", leanEv(0.8))
-	e.RecalculateScores() // materialise so bob is trusted for IngestBulk
+	e.RecalculateScores() // materialise so bob is trusted for MergePeerCells
 
 	ok := ingestPeer(e, "bob", "go", map[string]Evidence{"dave": leanEv(0.7)})
 	require.True(t, ok)
@@ -212,7 +212,7 @@ func TestFusion_AllPeersUnknownOwnEvidenceOnly(t *testing.T) {
 	e := NewWoTEngine(cfg(0, 0))
 	e.SetSelf("go", "mine", leanEv(0.7))
 	// "stranger" reports loudly but is not in the owner's self vector.
-	// (IngestBulk still needs SOME trusted sender, so let trusted bob
+	// (MergePeerCells still needs SOME trusted sender, so let trusted bob
 	// ingest a row about a target only strangers otherwise touch.)
 	e.SetSelf("go", "bob", leanEv(0.8))
 	e.RecalculateScores()
@@ -818,7 +818,7 @@ func TestScoreFeedItems_EmptyInputReturnsEmpty(t *testing.T) {
 }
 
 func TestScoreFeedItems_WithTransitiveScores(t *testing.T) {
-	// Ensure transitive scores from IngestBulk flow through ScoreFeedItems.
+	// Ensure transitive scores from MergePeerCells flow through ScoreFeedItems.
 	e := NewWoTEngine(cfg(0, 0))
 	e.SetSelf("go", "bob", leanEv(0.8))
 	e.RecalculateScores()

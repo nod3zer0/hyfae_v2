@@ -462,3 +462,10 @@ const TrustCellGCDays = 30
 // already-arrived chunks merged (merge-only), and the next ask
 // re-requests the whole sequence.
 const TrustRefreshAssemblyTTL = 2 * time.Minute
+
+// TrustStaleSweepPeriod is how often the receiver's stale-window
+// scheduler re-scans its roster (trust-share-slices ticket 06): one
+// minute — cheap (the roster is the set of senders with stored cells,
+// one flat read) against a 24h stale window, so a share that lands the
+// moment after a sweep waits at most one more minute to be noticed.
+const TrustStaleSweepPeriod = time.Minute
