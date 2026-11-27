@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -543,9 +544,11 @@ func TestWebrtcSeedPropagation(t *testing.T) {
 		Path   string `json:"path"`
 		SHA256 string `json:"sha256"`
 	}
+	hop1Start := time.Now()
 	if err := ivo.ActJSON(ctx, "media", "get", map[string]any{"sha256": sum}, &got); err != nil {
 		t.Fatalf("ivo media.get: %v", err)
 	}
+	hop1Ms := time.Since(hop1Start).Milliseconds()
 	defer func() {
 		if got.Path != "" {
 			_ = os.Remove(got.Path)
@@ -573,9 +576,11 @@ func TestWebrtcSeedPropagation(t *testing.T) {
 		Path   string `json:"path"`
 		SHA256 string `json:"sha256"`
 	}
+	hop2Start := time.Now()
 	if err := nils.ActJSON(ctx, "media", "get", map[string]any{"sha256": sum}, &got2); err != nil {
 		t.Fatalf("nils media.get: %v", err)
 	}
+	hop2Ms := time.Since(hop2Start).Milliseconds()
 	defer func() {
 		if got2.Path != "" {
 			_ = os.Remove(got2.Path)
@@ -617,4 +622,58 @@ func TestWebrtcSeedPropagation(t *testing.T) {
 			t.Fatalf("%s: no blob contribution row naming %s with the served sha — the serve recorder never fired", tc.name, tc.requester[:8])
 		}
 	}
+
+	// The thesis export: one JSON that reproduces the swarm-growth figure —
+	// each hop's watcher, who served it, the transfer wall time, and the
+	// serve-ledger rows that close the loop from both ends. Regenerated on
+	// every run; the notebook and the charts read it as-is.
+	type propHop struct {
+		Hop          int    `json:"hop"`
+		Watcher      string `json:"watcher"`
+		SeededBy     string `json:"seeded_by"`
+		Source       string `json:"source"`
+		Bytes        int    `json:"bytes"`
+		Milliseconds int64  `json:"milliseconds"`
+		SHA256       string `json:"sha256"`
+	}
+	out := struct {
+		Generated string    `json:"generated"`
+		BlobBytes int       `json:"blob_bytes"`
+		ChunkSize int       `json:"chunk_size"`
+		Hops      []propHop `json:"hops"`
+		Ledgers   []struct {
+			Server    string `json:"server"`
+			Requester string `json:"requester"`
+		} `json:"served_sessions"`
+	}{
+		Generated: time.Now().Format(time.RFC3339),
+		BlobBytes: len(data),
+		Hops: []propHop{
+			{Hop: 1, Watcher: ivo.Pubkey(), SeededBy: mira.Pubkey(), Source: got.Source, Bytes: len(data), Milliseconds: hop1Ms, SHA256: sum},
+			{Hop: 2, Watcher: nils.Pubkey(), SeededBy: ivo.Pubkey(), Source: got2.Source, Bytes: len(data), Milliseconds: hop2Ms, SHA256: sum},
+		},
+	}
+	for _, tc := range []struct {
+		p         *Persona
+		requester string
+	}{
+		{ivo, nils.Pubkey()},
+		{mira, ivo.Pubkey()},
+	} {
+		out.Ledgers = append(out.Ledgers, struct {
+			Server    string `json:"server"`
+			Requester string `json:"requester"`
+		}{tc.p.Pubkey(), tc.requester})
+	}
+	if err := os.MkdirAll(filepath.Join("..", "..", "runs", "webrtc-propagation"), 0o755); err != nil {
+		t.Fatalf("mkdir runs/webrtc-propagation: %v", err)
+	}
+	raw, err := json.MarshalIndent(out, "", "  ")
+	if err != nil {
+		t.Fatalf("marshal propagation export: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join("..", "..", "runs", "webrtc-propagation", "propagation.json"), raw, 0o644); err != nil {
+		t.Fatalf("write propagation export: %v", err)
+	}
+	t.Logf("webrtc-propagation export written: %d hops, blob %d bytes", len(out.Hops), len(data))
 }

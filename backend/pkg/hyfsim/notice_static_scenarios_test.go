@@ -31,6 +31,7 @@ import (
 	"fmt"
 	"github.com/nbd-wtf/go-nostr"
 	"os"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -90,6 +91,74 @@ func noticeDeliveryCounts(t *testing.T, p *Persona, subject network.NoticeSubjec
 		out[claimant] = p.stack.view.NoticeDeliveryCount(claimant)
 	}
 	return out
+}
+
+// exportNoticeRunMetrics writes one JSON per scenario into
+// runs/notice-forwarding — the thesis figure's source: the qualifying
+// claimants at the run's end, each one's viewer-local delivery count and
+// notice-trust score, the ack record ages, the per-reader notice rows,
+// plus the scenario's own extras (the leech's share delta, the fake's
+// verdict and penalty). Regenerated on every run; the notebook reads it
+// as-is.
+func exportNoticeRunMetrics(t *testing.T, s *staticOverlayWorld, name string, viewer *Persona, subject network.NoticeSubject, extra map[string]any) {
+	t.Helper()
+	claimants := viewer.stack.view.NoticeClaimants(time.Now())[subject]
+	now := time.Now()
+	ages := viewer.stack.view.NoticeAckAges(subject, now)
+	type row struct {
+		Pubkey    string  `json:"pubkey"`
+		Delivered int     `json:"delivered"`
+		Score     float64 `json:"notice_trust"`
+		AckAgeMS  int64   `json:"ack_age_ms"`
+	}
+	rows := make([]row, 0, len(claimants))
+	for _, pk := range claimants {
+		r := row{
+			Pubkey:    pk,
+			Delivered: viewer.stack.view.NoticeDeliveryCount(pk),
+			Score:     noticeScore(t, viewer, pk),
+		}
+		if age, ok := ages[pk]; ok {
+			r.AckAgeMS = age.Milliseconds()
+		}
+		rows = append(rows, r)
+	}
+	readerRows := map[string]int{}
+	for _, rn := range s.readerNames {
+		p := s.persona(rn)
+		total := 0
+		for _, r := range rows {
+			total += noticeRowsFrom(t, p, r.Pubkey)
+		}
+		readerRows[rn] = total
+	}
+	out := struct {
+		Generated        string         `json:"generated"`
+		Scenario         string         `json:"scenario"`
+		Subject          string         `json:"subject"`
+		Claimants        []row          `json:"claimants"`
+		ReaderNoticeRows map[string]int `json:"reader_notice_rows"`
+		Extra            map[string]any `json:"extra"`
+	}{
+		Generated:        time.Now().Format(time.RFC3339),
+		Scenario:         name,
+		Subject:          subject.ID,
+		Claimants:        rows,
+		ReaderNoticeRows: readerRows,
+		Extra:            extra,
+	}
+	dir := filepath.Join("..", "..", "runs", "notice-forwarding")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatalf("mkdir runs/notice-forwarding: %v", err)
+	}
+	raw, err := json.MarshalIndent(out, "", "  ")
+	if err != nil {
+		t.Fatalf("marshal notice-forwarding export: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, name+".json"), raw, 0o644); err != nil {
+		t.Fatalf("write notice-forwarding export: %v", err)
+	}
+	t.Logf("notice-forwarding export written: %s (%d claimants)", name, len(rows))
 }
 
 // ─── scenario 2: claimant offline ───────────────────────────────────────────
@@ -334,6 +403,12 @@ func TestNoticeClaimantOfflineRecovers(t *testing.T) {
 		}
 	}
 	t.Logf("offline scenario: %s coverage dropped and re-closed via the replacement claimant rx; plans plan-consistent both ways", an)
+	exportNoticeRunMetrics(t, s, "offline-recovery", s.persona(s.readerNames[0]), subject, map[string]any{
+		"killed_claimant":    "c1",
+		"recovered_via":      rx.Pubkey(),
+		"recovered_by":       "replacement claimant ack + notice",
+		"emergent_claimants": "subscriber personas step up when a designated claimant dies",
+	})
 }
 
 // ─── scenario 3: leech claimant ─────────────────────────────────────────────
@@ -541,6 +616,11 @@ func TestNoticeLeechClaimantOrdersLast(t *testing.T) {
 	if share["leech"] != 0 {
 		t.Fatalf("the leech's recorded share is %d, want 0", share["leech"])
 	}
+	exportNoticeRunMetrics(t, s, "leech-ordering", subscriber, subject, map[string]any{
+		"leech_share_of_new_deliveries": leechShare,
+		"leech_counter_floor":           leechBaseline,
+		"design_property":               "seeds serve first, leeches last; the bootstrap notice is one real delivery the counter carries",
+	})
 }
 
 // ─── scenario 4: fake claimant ──────────────────────────────────────────────
@@ -699,6 +779,18 @@ func TestNoticeFakeClaimantDropsThroughTrust(t *testing.T) {
 				cn, score)
 		}
 	}
+	fakeScore := noticeScore(t, subscriber, fake.Pubkey())
+	honestScores := map[string]float64{}
+	for _, cn := range s.claimantNames {
+		honestScores[cn] = noticeScore(t, subscriber, s.persona(cn).Pubkey())
+	}
 	t.Logf("fake scenario: fake score %.2f under the line %.2f, coverage closed, honest claimants untouched",
-		noticeScore(t, subscriber, fake.Pubkey()), network.ServingTrustLine)
+		fakeScore, network.ServingTrustLine)
+	exportNoticeRunMetrics(t, s, "fake-drops", subscriber, subject, map[string]any{
+		"verdict":                "fake",
+		"fake_score":             fakeScore,
+		"serving_trust_line":     network.ServingTrustLine,
+		"honest_claimant_scores": honestScores,
+		"design_property":        "W×5 drops the fake under the line; per-forwarder cells keep the honest axes untouched",
+	})
 }

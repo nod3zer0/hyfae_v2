@@ -1,0 +1,80 @@
+{
+  "generated": "2026-11-27T18:46:22+01:00",
+  "scenario": "leech-ordering",
+  "subject": "46668140f5f13b05c0b12e36d1087ec6e43150539fa320798b069c5f3aa3a70d",
+  "claimants": [
+    {
+      "pubkey": "ac97ae07c1c00cb6049eb621d7f5d0942b8330a7ba579c3b28e494304a49d33c",
+      "delivered": 8,
+      "notice_trust": 0.8113207547169812,
+      "ack_age_ms": 56815
+    },
+    {
+      "pubkey": "166a7b10fb4ce49a7bf2d73f19ed394ce93977c7a2c5d5d6880fa12bd1f20912",
+      "delivered": 7,
+      "notice_trust": 0.8660714285714286,
+      "ack_age_ms": 0
+    },
+    {
+      "pubkey": "ab2deb397ce076a41578c76cf2f8b5b40da6e208d3015f345cf710d66805f5e6",
+      "delivered": 6,
+      "notice_trust": 0.7712418300653594,
+      "ack_age_ms": 0
+    },
+    {
+      "pubkey": "dfa32cef0087f04ff34feba3f6740d5fa62da124bb683a6906365178ee7d685d",
+      "delivered": 6,
+      "notice_trust": 0.8623853211009174,
+      "ack_age_ms": 37815
+    },
+    {
+      "pubkey": "e5ae075dd1479ea0b628ec522a36682790b7c45e91a9bffccede03de1bc91a46",
+      "delivered": 6,
+      "notice_trust": 0.8170731707317073,
+      "ack_age_ms": 17815
+    },
+    {
+      "pubkey": "9c4ca888e11e64462fedc5d371869bbe12473fc57198ad68b2e46baec350579a",
+      "delivered": 5,
+      "notice_trust": 0.8119122257053292,
+      "ack_age_ms": 0
+    },
+    {
+      "pubkey": "cbc1b1391e9d30c8c48a39c995ed27bcc6f38f95f3971020f0a7fdda852f9a0a",
+      "delivered": 5,
+      "notice_trust": 0.7916666666666666,
+      "ack_age_ms": 0
+    },
+    {
+      "pubkey": "db17b3361db46f4d7bed292014ecee27d0978bb5d892447a16d659f8c7945470",
+      "delivered": 5,
+      "notice_trust": 0.7904191616766466,
+      "ack_age_ms": 0
+    },
+    {
+      "pubkey": "dfab699e6242a21377415a1cd1df1db9809fa5e4392382181c11bb3243b8aeaa",
+      "delivered": 1,
+      "notice_trust": 0.6666666666666666,
+      "ack_age_ms": 1815
+    }
+  ],
+  "reader_notice_rows": {
+    "f0": 43,
+    "f1": 44,
+    "f2": 48,
+    "f3": 47,
+    "f4": 48,
+    "f5": 48,
+    "s0": 47,
+    "s1": 44,
+    "s2": 43,
+    "s3": 47,
+    "s4": 47,
+    "s5": 43
+  },
+  "extra": {
+    "design_property": "seeds serve first, leeches last; the bootstrap notice is one real delivery the counter carries",
+    "leech_counter_floor": 1,
+    "leech_share_of_new_deliveries": 0
+  }
+}

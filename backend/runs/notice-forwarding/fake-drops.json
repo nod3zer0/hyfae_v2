@@ -1,0 +1,74 @@
+{
+  "generated": "2026-11-27T18:47:33+01:00",
+  "scenario": "fake-drops",
+  "subject": "46413276592b737a26567909493dc46f4bf0912a44ea47ff20f13316f4d47e5c",
+  "claimants": [
+    {
+      "pubkey": "ec109e5a29b0c917e06788f8a8f9fa168fefb9eeaff1284d8fd1dd942c215132",
+      "delivered": 7,
+      "notice_trust": 0.8058252427184466,
+      "ack_age_ms": 0
+    },
+    {
+      "pubkey": "74a3574cc7dbde5a3bdefbe80367961f5d0642db9646a9eaadf06bc3bd7fcf88",
+      "delivered": 6,
+      "notice_trust": 0.7333333333333333,
+      "ack_age_ms": 0
+    },
+    {
+      "pubkey": "32b21caa9de4916dbf1f5e7b6554c207db9ccb5410667f562ef5d1a5326d68e2",
+      "delivered": 5,
+      "notice_trust": 0.7058823529411765,
+      "ack_age_ms": 25901
+    },
+    {
+      "pubkey": "253de496cd053a683e9c445129b39f5401935d88cde05bd74f0a606ac0602c9b",
+      "delivered": 4,
+      "notice_trust": 0.7058823529411765,
+      "ack_age_ms": 0
+    },
+    {
+      "pubkey": "baf7d0f69fe812589bdd313e57ed179bf99fef800b6bd31e425ccdf42b2fb645",
+      "delivered": 4,
+      "notice_trust": 0.6666666666666666,
+      "ack_age_ms": 45901
+    },
+    {
+      "pubkey": "f97b6573a34489b17d767e180bc031b802c9fe6ba39270c481423d3bc6049cf4",
+      "delivered": 4,
+      "notice_trust": 0.7894736842105263,
+      "ack_age_ms": 4901
+    },
+    {
+      "pubkey": "955dae7995f1c3ba3fd164fac8a0367b830ee661eaec2d512f8e403823aacd18",
+      "delivered": 2,
+      "notice_trust": 0.7058823529411765,
+      "ack_age_ms": 0
+    }
+  ],
+  "reader_notice_rows": {
+    "f0": 23,
+    "f1": 24,
+    "f2": 30,
+    "f3": 28,
+    "f4": 30,
+    "f5": 28,
+    "s0": 31,
+    "s1": 25,
+    "s2": 28,
+    "s3": 27,
+    "s4": 29,
+    "s5": 25
+  },
+  "extra": {
+    "design_property": "W×5 drops the fake under the line; per-forwarder cells keep the honest axes untouched",
+    "fake_score": 0.25,
+    "honest_claimant_scores": {
+      "c0": 0.7333333333333333,
+      "c1": 0.8058252427184466,
+      "c2": 0.7894736842105263
+    },
+    "serving_trust_line": 0.6,
+    "verdict": "fake"
+  }
+}
