@@ -8615,5 +8615,9 @@
   "linkObjectsSection": "Links",
   "@linkObjectsSection": {
     "description": "The Objects screen's link section header."
+  },
+  "commonCopyFailed": "Copy failed",
+  "@commonCopyFailed": {
+    "description": "Snackbar text when copying text to the platform clipboard failed (an insecure-context WASM build, a denied clipboard permission)."
   }
 }

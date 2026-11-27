@@ -665,18 +665,29 @@ self.onmessage = async (e) => {
         break;
       }
       case "send": {
-        const status = self.hy_send_json(msg.json);
+        // Reply ALWAYS, even when the engine call throws: the bridge's
+        // send() promise correlates on this id and has no timeout — a
+        // swallowed reply hangs the caller's await forever, which is the
+        // "loading infinitely" report from the WASM build (a thrown op
+        // left the reply unposted and every later op queued behind it).
+        let status = -1;
+        let threw = null;
+        try {
+          status = self.hy_send_json(msg.json);
+        } catch (err) {
+          threw = String(err);
+        }
         // Reply with the real status so the bridge's send() promise can
         // resolve it — parity with FfiHyfaeEngine.send, whose Dart side
         // gets hy_send_json's actual return. The {t:"error"} console
         // path stays for loudness; the caller-facing value travels here.
-        postMessage({ t: "sent", id: msg.id, status: status });
+        postMessage({ t: "sent", id: msg.id, status: status, threw: threw });
         // A profile.set among the ops just answered fired the picker-cache
         // hook; the pump would catch it in 50ms, but the reply beat is
         // already here.
         flushSlotProfile();
-        if (status !== 0) {
-          postMessage({ t: "error", message: "hy_send_json failed: " + status });
+        if (status !== 0 || threw !== null) {
+          postMessage({ t: "error", message: "hy_send_json failed: " + (threw !== null ? threw : status) });
         }
         break;
       }

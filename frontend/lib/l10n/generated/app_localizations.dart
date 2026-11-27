@@ -10232,6 +10232,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Links'**
   String get linkObjectsSection;
+
+  /// Snackbar text when copying text to the platform clipboard failed (an insecure-context WASM build, a denied clipboard permission).
+  ///
+  /// In en, this message translates to:
+  /// **'Copy failed'**
+  String get commonCopyFailed;
 }
 
 class _AppLocalizationsDelegate

@@ -2831,5 +2831,9 @@
   "linkObjectsSection": "Odkazy",
   "@linkObjectsSection": {
     "description": "The Objects screen's link section header."
+  },
+  "commonCopyFailed": "Kopírování se nezdařilo",
+  "@commonCopyFailed": {
+    "description": "Snackbar text when copying text to the platform clipboard failed (an insecure-context WASM build, a denied clipboard permission)."
   }
 }

@@ -6903,4 +6903,7 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get linkObjectsSection => 'Odkazy';
+
+  @override
+  String get commonCopyFailed => 'Kopírování se nezdařilo';
 }

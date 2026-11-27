@@ -6682,4 +6682,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get linkObjectsSection => 'Links';
+
+  @override
+  String get commonCopyFailed => 'Copy failed';
 }

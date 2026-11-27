@@ -30,6 +30,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  web: ^1.1.0
+  qr: ^3.0.3
   # All user-facing strings go through the ARB files under lib/l10n; see
   # l10n.yaml and .scratch/i18n/spec.md.
   flutter_localizations:

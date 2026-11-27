@@ -5,7 +5,6 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
@@ -22,6 +21,8 @@ import 'expertise_provider.dart';
 import '../../shared/models/profile.dart';
 import 'profile_service.dart';
 import '../../shared/utils/npub.dart' as npub;
+import '../../shared/utils/copy_text.dart';
+import '../../shared/widgets/qr_image_safe.dart';
 import '../wot_history/wot_history_screen.dart';
 import '../../src/core/identity/identity_provider.dart';
 import '../../shared/engine_provider.dart';
@@ -2807,7 +2808,7 @@ class _NpubQrDialog extends StatelessWidget {
                   child: Container(
                     padding: const EdgeInsets.all(HyfaeTokens.space3),
                     color: Colors.white,
-                    child: QrImageView(data: npub, size: side),
+                    child: QrImageSafe(data: npub, size: side),
                   ),
                 );
               },
@@ -2826,11 +2827,20 @@ class _NpubQrDialog extends StatelessWidget {
       ),
       actions: <Widget>[
         TextButton(
-          onPressed: () {
-            Clipboard.setData(ClipboardData(text: npub));
+          onPressed: () async {
+            // The boolean answer: the browser clipboard is unavailable in
+            // insecure contexts and the failure is silent otherwise — the
+            // fallback path covers a LAN-served WASM build, and the
+            // snackbar reports the truth instead of the wish.
+            final bool copied = await copyText(npub);
+            if (!context.mounted) return;
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                content: Text(l10n.profileKeyCopied),
+                content: Text(
+                  copied
+                      ? l10n.profileKeyCopied
+                      : l10n.commonCopyFailed,
+                ),
                 duration: const Duration(seconds: 2),
               ),
             );
