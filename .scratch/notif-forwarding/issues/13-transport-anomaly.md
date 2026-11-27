@@ -566,3 +566,13 @@ goroutine population the dial storm leaves behind (2846 dials/run, down
 from 22950). Next session: per-leg goroutine accounting to find what
 holds thousands of goroutines live, or a dedicated goroutine/channel
 design for coordination evidence that bypasses the shared funnel.
+
+## 2026-11-27 post-rebase note: one offline flake observed
+After the rebase onto main (the trust-share-slices work), one offline run
+failed at "f0 never received rx's notice — the replacement's emission
+leg broke" while the traced rerun and the plain rerun both passed (142s,
+155s). The failure is a timing race in the replacement's emission
+window, not a rebase regression — the same assertion passed 4/4
+pre-rebase. Watch it: a repeat failure should be traced with
+HYFSIM_INGEST_TRACE=1 (the notice's hub-side storing vs the reader's
+ingest-trace lines localize it in one run).

@@ -91,75 +91,9 @@
   "plans_after": [],
   "plans_before": [
     {
-      "control": 4,
-      "name": "f1",
-      "posts": 7,
-      "role": "follower"
-    },
-    {
-      "control": 4,
-      "name": "s0",
-      "posts": 7,
-      "role": "subscriber"
-    },
-    {
-      "control": 4,
-      "name": "f2",
-      "posts": 7,
-      "role": "follower"
-    },
-    {
-      "control": 4,
-      "name": "f3",
-      "posts": 7,
-      "role": "follower"
-    },
-    {
-      "control": 6,
-      "name": "c2",
-      "posts": 6,
-      "role": "claimant"
-    },
-    {
-      "control": 4,
-      "name": "s5",
-      "posts": 7,
-      "role": "subscriber"
-    },
-    {
-      "control": 4,
-      "name": "f4",
-      "posts": 7,
-      "role": "follower"
-    },
-    {
-      "control": 4,
-      "name": "f5",
-      "posts": 7,
-      "role": "follower"
-    },
-    {
-      "control": 1,
-      "name": "rx",
-      "posts": 1,
-      "role": "overlay"
-    },
-    {
-      "control": 1,
-      "name": "hauthor",
-      "posts": 1,
-      "role": "hyfae-author"
-    },
-    {
       "control": 6,
       "name": "c0",
       "posts": 6,
-      "role": "claimant"
-    },
-    {
-      "control": 7,
-      "name": "c1",
-      "posts": 7,
       "role": "claimant"
     },
     {
@@ -176,7 +110,19 @@
     },
     {
       "control": 4,
-      "name": "s1",
+      "name": "f5",
+      "posts": 7,
+      "role": "follower"
+    },
+    {
+      "control": 7,
+      "name": "c1",
+      "posts": 7,
+      "role": "claimant"
+    },
+    {
+      "control": 4,
+      "name": "s0",
       "posts": 7,
       "role": "subscriber"
     },
@@ -188,7 +134,61 @@
     },
     {
       "control": 4,
+      "name": "f2",
+      "posts": 7,
+      "role": "follower"
+    },
+    {
+      "control": 4,
+      "name": "f3",
+      "posts": 7,
+      "role": "follower"
+    },
+    {
+      "control": 4,
+      "name": "f4",
+      "posts": 7,
+      "role": "follower"
+    },
+    {
+      "control": 1,
+      "name": "rx",
+      "posts": 1,
+      "role": "overlay"
+    },
+    {
+      "control": 4,
+      "name": "f1",
+      "posts": 7,
+      "role": "follower"
+    },
+    {
+      "control": 1,
+      "name": "hauthor",
+      "posts": 1,
+      "role": "hyfae-author"
+    },
+    {
+      "control": 6,
+      "name": "c2",
+      "posts": 6,
+      "role": "claimant"
+    },
+    {
+      "control": 4,
+      "name": "s1",
+      "posts": 7,
+      "role": "subscriber"
+    },
+    {
+      "control": 4,
       "name": "s4",
+      "posts": 7,
+      "role": "subscriber"
+    },
+    {
+      "control": 4,
+      "name": "s5",
       "posts": 7,
       "role": "subscriber"
     }
@@ -207,7 +207,7 @@
     "s4": 1,
     "s5": 1
   },
-  "probe_post_id": "9173bbcb5662a1976a3ed7a4157aa7fbd6949c4c5787e13a29da4969b4e01c5c",
+  "probe_post_id": "3a0e19ea83130b3056d368998b341c476f22bba4ac406a0d1bee98cfb0ff3da9",
   "reader_reads": {
     "f0": [
       "a09",
