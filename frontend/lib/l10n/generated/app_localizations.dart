@@ -6613,6 +6613,18 @@ abstract class AppLocalizations {
   /// **'{count, plural, =1{1 recent post in your network} other{{count} recent posts in your network}}'**
   String feedActivityCardCount(int count);
 
+  /// The object trend card overline: an object, not a post.
+  ///
+  /// In en, this message translates to:
+  /// **'Being shared in your network'**
+  String get feedObjectCardOverline;
+
+  /// Count line of the object trend card: how many recent posts carrying the link or media this device holds. Same local-view scoping as the tag card's count. ICU plural because Czech needs one/few/many/other.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 recent post in your network} other{{count} recent posts in your network}}'**
+  String feedObjectCardCount(int count);
+
   /// Accessibility label of the feed's activity card: tag, recent held-post count, and what tapping does. The card's Join button announces itself separately.
   ///
   /// In en, this message translates to:
@@ -9452,6 +9464,108 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Unsubscribed: removed from your subscriptions and Home, relay plan released'**
   String get tagsUnsubscribedEffects;
+
+  /// The drawer's Objects section: links and media as addressable things.
+  ///
+  /// In en, this message translates to:
+  /// **'Objects'**
+  String get drawerObjects;
+
+  /// The Objects screen's empty state.
+  ///
+  /// In en, this message translates to:
+  /// **'No objects held yet - links and images in the posts you read grow this list.'**
+  String get objectsScreenEmpty;
+
+  /// The Objects screen's subscribed section header.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscribed'**
+  String get objectsSubscribedSection;
+
+  /// The Objects screen's census section header.
+  ///
+  /// In en, this message translates to:
+  /// **'All held objects'**
+  String get objectsAllSection;
+
+  /// The Objects screen's blocked-objects section header.
+  ///
+  /// In en, this message translates to:
+  /// **'Blocked'**
+  String get objectsBlockedSection;
+
+  /// An object row's held-post count; {count} is the number.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 held post} other{{count} held posts}}'**
+  String objectHeldPosts(num count);
+
+  /// The object subscribe toggle's tooltip; no relay ask - no object query exists.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscribe: adds to your subscriptions, shows in Home'**
+  String get objectsSubscribeTooltip;
+
+  /// The object unsubscribe toggle's tooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Unsubscribe'**
+  String get objectsUnsubscribeTooltip;
+
+  /// The snackbar after subscribing to an object.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscribed: in your subscriptions, shows in Home'**
+  String get objectsSubscribedEffects;
+
+  /// The snackbar after unsubscribing from an object.
+  ///
+  /// In en, this message translates to:
+  /// **'Unsubscribed: removed from your subscriptions and Home'**
+  String get objectsUnsubscribedEffects;
+
+  /// The snackbar after blocking an object.
+  ///
+  /// In en, this message translates to:
+  /// **'Blocked: struck from Objects and the trend cards'**
+  String get objectBlockedEffects;
+
+  /// The snackbar after unblocking an object.
+  ///
+  /// In en, this message translates to:
+  /// **'Unblocked: counts again'**
+  String get objectUnblockedEffects;
+
+  /// The pinned app bar overline naming an open object slice.
+  ///
+  /// In en, this message translates to:
+  /// **'Reading object'**
+  String get feedObjectSliceReading;
+
+  /// The chip on cards carrying a link or media object, and the image viewer's action: opens that object's feed slice.
+  ///
+  /// In en, this message translates to:
+  /// **'More in network'**
+  String get moreInNetwork;
+
+  /// The object feed slice's empty state; {object} is the object's display name.
+  ///
+  /// In en, this message translates to:
+  /// **'No held posts carry {object} yet - what this node holds, not what the network knows.'**
+  String feedEmptyObject(String object);
+
+  /// The Objects screen's media-hash section header.
+  ///
+  /// In en, this message translates to:
+  /// **'Media'**
+  String get mediaObjectsSection;
+
+  /// The Objects screen's link section header.
+  ///
+  /// In en, this message translates to:
+  /// **'Links'**
+  String get linkObjectsSection;
 
   /// The usage-data consent toggle's title.
   ///

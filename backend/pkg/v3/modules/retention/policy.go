@@ -25,6 +25,11 @@ type environment struct {
 	interests   []repository.ActiveInterest
 	followed    map[string]bool
 	subscribed  map[string]bool
+	// subscribedObjects carries the object subscriptions (the objects
+	// feature) keyed by the LogicalObject scope form — "url:<value>",
+	// "sha256:<value>" — so admission treats a subscribed link or media
+	// hash exactly like a subscribed tag.
+	subscribedObjects map[string]bool
 	activity    map[string]int64
 	groups      map[string]acceptedgroup.Group
 	groupErrors []string
@@ -53,7 +58,7 @@ func (r *Retention) environment(ctx context.Context) (environment, error) {
 	if err != nil {
 		return environment{}, fmt.Errorf("retention: storage snapshot: %w", err)
 	}
-	env := environment{snapshot: snapshot, followed: map[string]bool{}, subscribed: map[string]bool{}, activity: map[string]int64{}}
+	env := environment{snapshot: snapshot, followed: map[string]bool{}, subscribed: map[string]bool{}, subscribedObjects: map[string]bool{}, activity: map[string]int64{}}
 	follows, err := r.follows.List(ctx, r.self)
 	if err != nil {
 		return environment{}, fmt.Errorf("retention: list follows: %w", err)
@@ -71,6 +76,9 @@ func (r *Retention) environment(ctx context.Context) (environment, error) {
 		for _, interest := range env.interests {
 			if interest.Kind == "exact-tag" && interest.Subscribed {
 				env.subscribed[interest.Value] = true
+			}
+			if interest.Subscribed && (interest.Kind == "url" || interest.Kind == "sha256") && interest.Value != "" {
+				env.subscribedObjects[interest.Kind+":"+interest.Value] = true
 			}
 			env.activity[interest.Scope] = interest.LastActivity
 		}
@@ -105,7 +113,7 @@ func ageAdmits(limits RetentionLimits, authoredAt int64, now time.Time) bool {
 	return authoredAt >= now.Add(-time.Duration(age)*time.Second).Unix()
 }
 
-func objectTier(object repository.LogicalObject, followed map[string]bool, subscribed map[string]bool, activity map[string]int64, now time.Time) (string, bool) {
+func objectTier(object repository.LogicalObject, followed map[string]bool, subscribed map[string]bool, subscribedObjects map[string]bool, activity map[string]int64, now time.Time) (string, bool) {
 	active := followed[object.Author]
 	scopes := []string{"person:" + object.Author}
 	for _, tag := range object.Tags {
@@ -113,6 +121,16 @@ func objectTier(object repository.LogicalObject, followed map[string]bool, subsc
 			active = true
 		}
 		scopes = append(scopes, "exact-tag:"+tag)
+	}
+	// Object subscriptions (the objects feature): a note carrying a
+	// subscribed link or media hash is active content exactly like a
+	// subscribed tag's, and its object scopes ride the same activity
+	// window math.
+	for _, scope := range object.Objects {
+		if subscribedObjects[scope] {
+			active = true
+		}
+		scopes = append(scopes, scope)
 	}
 	newest := false
 	if active {
@@ -180,6 +198,9 @@ func scopesFor(state objectState, cfg RetentionConfig, env environment) []struct
 	for _, tag := range state.object.Tags {
 		candidates = append(candidates, "exact-tag:"+tag)
 	}
+	// Object scopes (the objects feature): a configured per-object
+	// limit rides the same explicit-candidate walk as the tag scopes.
+	candidates = append(candidates, state.object.Objects...)
 	seen := map[string]bool{}
 	for _, scope := range candidates {
 		policy, found := cfg.Scopes[scope]
@@ -188,7 +209,7 @@ func scopesFor(state objectState, cfg RetentionConfig, env environment) []struct
 		}
 		seen[scope] = true
 		base := kindDefault
-		if strings.HasPrefix(scope, "exact-tag:") {
+		if strings.HasPrefix(scope, "exact-tag:") || strings.HasPrefix(scope, "url:") || strings.HasPrefix(scope, "sha256:") {
 			base = cfg.TagDefaults
 		}
 		explicit = append(explicit, struct {
@@ -231,6 +252,19 @@ func scopesFor(state objectState, cfg RetentionConfig, env environment) []struct
 				explicit bool
 			}{"exact-tag:" + tag, mergeLimits(cfg.Global, cfg.TagDefaults), false})
 		}
+	}
+	// Object subscriptions (the objects feature): a subscribed object's
+	// carriers admit under its own scope, merged over the tag defaults'
+	// base.
+	for _, scope := range state.object.Objects {
+		if !env.subscribedObjects[scope] {
+			continue
+		}
+		defaults = append(defaults, struct {
+			name     string
+			limits   RetentionLimits
+			explicit bool
+		}{scope, mergeLimits(cfg.Global, cfg.TagDefaults), false})
 	}
 	if len(defaults) > 0 {
 		return defaults
@@ -280,7 +314,7 @@ func (r *Retention) evaluateEnvironment(cfg RetentionConfig, suppliedID string, 
 			continue
 		}
 		state := objectState{object: object}
-		state.tier, state.active = objectTier(object, env.followed, env.subscribed, env.activity, r.now())
+		state.tier, state.active = objectTier(object, env.followed, env.subscribed, env.subscribedObjects, env.activity, r.now())
 		states = append(states, state)
 		byID[object.ObjectID] = object
 		if object.Protected {
@@ -511,6 +545,12 @@ func scopeKind(scope string) string {
 	if strings.HasPrefix(scope, "exact-tag:") {
 		return "exact-tag"
 	}
+	if strings.HasPrefix(scope, "url:") {
+		return "url"
+	}
+	if strings.HasPrefix(scope, "sha256:") {
+		return "sha256"
+	}
 	return "global"
 }
 
@@ -586,6 +626,17 @@ func (r *Retention) AdmitNote(ctx context.Context, note network.Note, purpose re
 	}
 	object := repository.LogicalObject{ObjectID: fmt.Sprintf("note:kind-%d:%s", note.Kind, note.ID), Kind: fmt.Sprintf("note:kind-%d", note.Kind),
 		Author: note.Author.Node.Pubkey, Tags: append([]string{}, note.Tags...), AuthoredAt: note.Timestamp.Unix(), ContentBytes: int64(len(note.Content))}
+	// Object memberships (the objects feature): the note's link
+	// objects and attachment hashes ride the admission as scopes, so a
+	// subscribed object's carriers admit like a subscribed tag's.
+	for _, link := range note.URLs {
+		object.Objects = append(object.Objects, "url:"+link)
+	}
+	for _, attachment := range note.Media {
+		if attachment.SHA256 != "" {
+			object.Objects = append(object.Objects, "sha256:"+attachment.SHA256)
+		}
+	}
 	return r.admitLogicalObject(ctx, object, exists, purpose)
 }
 

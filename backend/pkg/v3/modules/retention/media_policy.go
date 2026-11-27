@@ -35,6 +35,17 @@ func mediaKey(object repository.MediaObject) string {
 func mediaStateFor(object repository.MediaObject, env environment, now int64) mediaState {
 	state := mediaState{media: object, bytes: mediaBytes(object), key: mediaKey(object)}
 	state.tier, state.active = tierLRUOutsideActive, false
+	// Object subscriptions (the objects feature): a subscribed media
+	// hash protects its own blob, even with no held reference left —
+	// the subscription is on the bytes, not on any post carrying them.
+	if env.subscribedObjects["sha256:"+object.SHA256] {
+		state.active = true
+		state.tier = tierOldActive
+		if object.LastAccess >= now-int64(ActiveInterestWindow.Seconds()) {
+			state.tier = tierNewestActive
+		}
+		return state
+	}
 	for _, ref := range object.References {
 		active := env.followed[ref.Author]
 		for _, tag := range ref.Tags {

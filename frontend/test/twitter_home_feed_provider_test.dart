@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/modules/twitter/twitter_feed_provider.dart';
 import 'package:frontend/modules/twitter/twitter_home_feed_provider.dart';
-import 'package:frontend/modules/twitter/twitter_multi_tag_feed_provider.dart';
+import 'package:frontend/modules/twitter/trending_objects_provider.dart';
 import 'package:frontend/shared/engine_provider.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 import 'package:frontend/src/core/contracts/backend_endpoints.dart';
@@ -31,17 +31,17 @@ void main() {
       addTearDown(container.dispose);
 
       final sub = container.listen(
-        twitterHomeFeedProvider(MultiTagFeedKey(<String>['home-tag'])),
+        twitterHomeFeedProvider(HomeFeedKey(<String>['home-tag'], const <ObjectRef>[])),
         (_, _) {},
       );
       addTearDown(sub.close);
       container.read(
-        twitterHomeFeedProvider(MultiTagFeedKey(<String>['home-tag'])),
+        twitterHomeFeedProvider(HomeFeedKey(<String>['home-tag'], const <ObjectRef>[])),
       );
 
       final state = await _settled(
         container,
-        MultiTagFeedKey(<String>['home-tag']),
+        HomeFeedKey(<String>['home-tag'], const <ObjectRef>[]),
       );
       expect(state.loading, isFalse);
       expect(
@@ -66,21 +66,60 @@ void main() {
     addTearDown(container.dispose);
 
     final sub = container.listen(
-      twitterHomeFeedProvider(MultiTagFeedKey(<String>[])),
+      twitterHomeFeedProvider(HomeFeedKey(const <String>[], const <ObjectRef>[])),
       (_, _) {},
     );
     addTearDown(sub.close);
-    container.read(twitterHomeFeedProvider(MultiTagFeedKey(<String>[])));
+    container.read(
+      twitterHomeFeedProvider(HomeFeedKey(const <String>[], const <ObjectRef>[])),
+    );
 
-    final state = await _settled(container, MultiTagFeedKey(<String>[]));
+    final state = await _settled(
+      container,
+      HomeFeedKey(const <String>[], const <ObjectRef>[]),
+    );
     expect(state.loading, isFalse);
     expect(state.posts.map((post) => post.id).toList(), <String>['all-only']);
+  });
+
+  // The objects branch (the objects feature, grilling Q6): subscribed
+  // objects ride Home as a third union read, merged and deduplicated
+  // like the others — a post that carries a subscribed link lands in
+  // Home even though its author is not followed and its tags are not
+  // subscribed.
+  test('home unions subscribed objects as a third branch', () async {
+    final engine = _HomeEngine(
+      followed: <String>['followed-author'],
+      tagPosts: <String>['tag-only'],
+      authorPosts: <String>['follow-only'],
+      objectPosts: <String>['object-only', 'follow-only'],
+    );
+    final container = ProviderContainer(
+      overrides: <Override>[engineProvider.overrideWithValue(engine)],
+    );
+    addTearDown(container.dispose);
+
+    final HomeFeedKey key = HomeFeedKey(
+      const <String>['home-tag'],
+      const <ObjectRef>[ObjectRef(kind: 'url', value: 'https://a.example/x')],
+    );
+    final sub = container.listen(twitterHomeFeedProvider(key), (_, _) {});
+    addTearDown(sub.close);
+    container.read(twitterHomeFeedProvider(key));
+
+    final state = await _settled(container, key);
+    expect(state.loading, isFalse);
+    expect(
+      state.posts.map((post) => post.id).toSet(),
+      <String>{'follow-only', 'tag-only', 'object-only'},
+      reason: 'the object branch merges into the union and dedupes',
+    );
   });
 }
 
 Future<TwitterFeedState> _settled(
   ProviderContainer container,
-  MultiTagFeedKey key,
+  HomeFeedKey key,
 ) async {
   for (var i = 0; i < 100; i++) {
     await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -95,12 +134,14 @@ class _HomeEngine implements HyfaeEngine {
     required this.followed,
     required this.tagPosts,
     required this.authorPosts,
+    this.objectPosts = const <String>[],
     this.allPosts = const <String>[],
   });
 
   final List<String> followed;
   final List<String> tagPosts;
   final List<String> authorPosts;
+  final List<String> objectPosts;
   final List<String> allPosts;
 
   final StreamController<EngineEvent> _controller =
@@ -129,6 +170,8 @@ class _HomeEngine implements HyfaeEngine {
       final List<String> ids;
       if (request.payload['authors'] != null) {
         ids = authorPosts;
+      } else if (request.payload['objects'] != null) {
+        ids = objectPosts;
       } else if (request.payload['tags'] != null) {
         ids = tagPosts;
       } else {

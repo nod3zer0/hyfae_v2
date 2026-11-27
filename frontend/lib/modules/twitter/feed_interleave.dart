@@ -1,5 +1,6 @@
 import '../../shared/models/post.dart';
 import 'feed_tuning_provider.dart';
+import 'trending_objects_provider.dart';
 import 'trending_tags_provider.dart';
 
 /// One row of the feed's interleaved list. A post is one entry kind
@@ -18,6 +19,15 @@ class FeedPostEntry extends FeedEntry {
 class FeedActivityEntry extends FeedEntry {
   const FeedActivityEntry(this.active);
   final TrendingTagView active;
+}
+
+/// An object trend card's row (the objects feature): the link/media
+/// census's eligible rows ride the same interleaved list as the tag
+/// activity cards — the feed tailors with every addressable thing the
+/// network is discussing, not tags alone.
+class FeedObjectEntry extends FeedEntry {
+  const FeedObjectEntry(this.active);
+  final TrendingObjectView active;
 }
 
 class FeedTuningEntry extends FeedEntry {
@@ -47,6 +57,14 @@ List<FeedEntry> interleaveFeedItems({
   required Set<String> subscribed,
   required Set<String> blocked,
   FeedTuningPrompt? prompt,
+  // The objects feature's half: eligible link/media census rows ride
+  // the same cadence cursor as the tag cards — tags first (the day-one
+  // behavior is unchanged when the object list is empty), objects
+  // after. An object card for a subscribed object is noise, the same
+  // rule the tag card keeps; a blocked row is struck before it
+  // arrives.
+  List<TrendingObjectView> objects = const <TrendingObjectView>[],
+  Set<ObjectRef> subscribedObjects = const <ObjectRef>{},
 }) {
   final List<TrendingTagView> eligible = trending
       .where(
@@ -56,6 +74,19 @@ List<FeedEntry> interleaveFeedItems({
             !blocked.contains(t.tag),
       )
       .toList(growable: false);
+  final List<FeedEntry> objectRows = objects
+      .where(
+        (TrendingObjectView o) =>
+            o.count >= 2 &&
+            !o.blocked &&
+            !subscribedObjects.contains(o.ref),
+      )
+      .map((TrendingObjectView o) => FeedObjectEntry(o) as FeedEntry)
+      .toList(growable: false);
+  final List<FeedEntry> eligibleMixed = <FeedEntry>[
+    ...eligible.map((TrendingTagView t) => FeedActivityEntry(t)),
+    ...objectRows,
+  ];
 
   final List<FeedEntry> out = <FeedEntry>[];
   int activityCursor = 0;
@@ -66,8 +97,8 @@ List<FeedEntry> interleaveFeedItems({
       out.add(FeedTuningEntry(prompt));
       promptPlaced = true;
     }
-    if ((i + 1) % 6 == 0 && activityCursor < eligible.length) {
-      out.add(FeedActivityEntry(eligible[activityCursor++]));
+    if ((i + 1) % 6 == 0 && activityCursor < eligibleMixed.length) {
+      out.add(eligibleMixed[activityCursor++]);
     }
   }
   if (prompt != null && !promptPlaced) {

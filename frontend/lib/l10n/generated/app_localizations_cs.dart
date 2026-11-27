@@ -4360,6 +4360,22 @@ class AppLocalizationsCs extends AppLocalizations {
   }
 
   @override
+  String get feedObjectCardOverline => 'Sdílí se ve vaší síti';
+
+  @override
+  String feedObjectCardCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count nedávných příspěvků ve tvé síti',
+      many: '$count nedávného příspěvku ve tvé síti',
+      few: '$count nedávné příspěvky ve tvé síti',
+      one: '$count nedávný příspěvek ve tvé síti',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String feedActivityCardSemanticLabel(String tag, int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -6382,6 +6398,72 @@ class AppLocalizationsCs extends AppLocalizations {
   @override
   String get tagsUnsubscribedEffects =>
       'Zrušeno: odebráno z odběrů a Domova, plán relé uvolněn';
+
+  @override
+  String get drawerObjects => 'Objekty';
+
+  @override
+  String get objectsScreenEmpty =>
+      'Zatím žádné objekty - odkazy a obrázky z příspěvků, které čtete, tento seznam rostou.';
+
+  @override
+  String get objectsSubscribedSection => 'Odebírané';
+
+  @override
+  String get objectsAllSection => 'Všechny držené objekty';
+
+  @override
+  String get objectsBlockedSection => 'Blokované';
+
+  @override
+  String objectHeldPosts(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count držených příspěvků',
+      one: '1 držený příspěvek',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get objectsSubscribeTooltip =>
+      'Odebírat: přidá do odběrů, zobrazí v Domově';
+
+  @override
+  String get objectsUnsubscribeTooltip => 'Zrušit odběr';
+
+  @override
+  String get objectsSubscribedEffects =>
+      'Odebíráno: v odběrech, zobrazuje se v Domově';
+
+  @override
+  String get objectsUnsubscribedEffects =>
+      'Zrušeno: odebráno z odběrů a Domova';
+
+  @override
+  String get objectBlockedEffects =>
+      'Blokovaný: odebráno z Objektů a karet trendů';
+
+  @override
+  String get objectUnblockedEffects => 'Odblokováno: počítá se znovu';
+
+  @override
+  String get feedObjectSliceReading => 'Čtu objekt';
+
+  @override
+  String get moreInNetwork => 'Více v síti';
+
+  @override
+  String feedEmptyObject(String object) {
+    return 'Zatím žádné držené příspěvky s $object - toto uzlu drží, ne to, co ví síť.';
+  }
+
+  @override
+  String get mediaObjectsSection => 'Média';
+
+  @override
+  String get linkObjectsSection => 'Odkazy';
 
   @override
   String get settingsTelemetryTitle => 'Sdílet data o používání';

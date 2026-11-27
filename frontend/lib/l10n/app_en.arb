@@ -5524,6 +5524,19 @@
       }
     }
   },
+  "feedObjectCardOverline": "Being shared in your network",
+  "@feedObjectCardOverline": {
+    "description": "The object trend card's overline (the objects feature): names the card as an object being shared, never a post."
+  },
+  "feedObjectCardCount": "{count, plural, =1{1 recent post in your network} other{{count} recent posts in your network}}",
+  "@feedObjectCardCount": {
+    "description": "Count line of the object trend card: how many recent posts carrying the link or media this device holds. Same local-view scoping as the tag card's count. ICU plural because Czech needs one/few/many/other.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "feedActivityCardSemanticLabel": "#{tag}: {count, plural, =1{1 recent post} other{{count} recent posts}} in your network. Opens the tag.",
   "@feedActivityCardSemanticLabel": {
     "description": "Accessibility label of the feed's activity card: tag, recent held-post count, and what tapping does. The card's Join button announces itself separately.",
@@ -7916,6 +7929,83 @@
   "tagsUnsubscribedEffects": "Unsubscribed: removed from your subscriptions and Home, relay plan released",
   "@tagsUnsubscribedEffects": {
     "description": "The snackbar after unsubscribing."
+  },
+  "drawerObjects": "Objects",
+  "@drawerObjects": {
+    "description": "The drawer's Objects section: links and media as addressable things."
+  },
+  "objectsScreenEmpty": "No objects held yet - links and images in the posts you read grow this list.",
+  "@objectsScreenEmpty": {
+    "description": "The Objects screen's empty state."
+  },
+  "objectsSubscribedSection": "Subscribed",
+  "@objectsSubscribedSection": {
+    "description": "The Objects screen's subscribed section header."
+  },
+  "objectsAllSection": "All held objects",
+  "@objectsAllSection": {
+    "description": "The Objects screen's census section header."
+  },
+  "objectsBlockedSection": "Blocked",
+  "@objectsBlockedSection": {
+    "description": "The Objects screen's blocked-objects section header."
+  },
+  "objectHeldPosts": "{count, plural, =1{1 held post} other{{count} held posts}}",
+  "@objectHeldPosts": {
+    "description": "An object row's held-post count; {count} is the number."
+  },
+  "objectsSubscribeTooltip": "Subscribe: adds to your subscriptions, shows in Home",
+  "@objectsSubscribeTooltip": {
+    "description": "The object subscribe toggle's tooltip; no relay ask - no object query exists."
+  },
+  "objectsUnsubscribeTooltip": "Unsubscribe",
+  "@objectsUnsubscribeTooltip": {
+    "description": "The object unsubscribe toggle's tooltip."
+  },
+  "objectsSubscribedEffects": "Subscribed: in your subscriptions, shows in Home",
+  "@objectsSubscribedEffects": {
+    "description": "The snackbar after subscribing to an object."
+  },
+  "objectsUnsubscribedEffects": "Unsubscribed: removed from your subscriptions and Home",
+  "@objectsUnsubscribedEffects": {
+    "description": "The snackbar after unsubscribing from an object."
+  },
+  "objectBlockedEffects": "Blocked: struck from Objects and the trend cards",
+  "@objectBlockedEffects": {
+    "description": "The snackbar after blocking an object."
+  },
+  "objectUnblockedEffects": "Unblocked: counts again",
+  "@objectUnblockedEffects": {
+    "description": "The snackbar after unblocking an object."
+  },
+  "feedObjectCardOverline": "Being shared in your network",
+  "@feedObjectCardOverline": {
+    "description": "The object trend card overline: an object, not a post."
+  },
+  "feedObjectSliceReading": "Reading object",
+  "@feedObjectSliceReading": {
+    "description": "The pinned app bar overline naming an open object slice."
+  },
+  "moreInNetwork": "More in network",
+  "@moreInNetwork": {
+    "description": "The chip on cards carrying a link or media object, and the image viewer's action: opens that object's feed slice."
+  },
+  "feedEmptyObject": "No held posts carry {object} yet - what this node holds, not what the network knows.",
+  "@feedEmptyObject": {
+    "description": "The object feed slice's empty state; {object} is the object's display name.",
+    "placeholders": {
+      "object": {
+        "type": "String"
+      }
+    }
+  },
+  "mediaObjectsSection": "Media",
+  "@mediaObjectsSection": {
+    "description": "The Objects screen's media-hash section header."
+  },
+  "linkObjectsSection": "Links",
+  "@linkObjectsSection": {
+    "description": "The Objects screen's link section header."
   },
   "settingsTelemetryTitle": "Share usage data",
   "@settingsTelemetryTitle": {

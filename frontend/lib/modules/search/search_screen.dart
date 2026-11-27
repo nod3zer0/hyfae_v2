@@ -117,6 +117,7 @@ class PostHit {
     required this.content,
     required this.tags,
     required this.createdAt,
+    this.urls = const <String>[],
   });
 
   factory PostHit.fromWire(Map<String, Object?> m) => PostHit(
@@ -126,6 +127,11 @@ class PostHit {
     tags:
         (m['tags'] as List?)?.whereType<String>().toList(growable: false) ??
         const <String>[],
+    // Link objects (the objects feature): the hit's r tags, so the
+    // row carries the same doorway the feed cards do.
+    urls:
+        (m['urls'] as List?)?.whereType<String>().toList(growable: false) ??
+        const <String>[],
     createdAt: (m['createdAt'] as num?)?.toInt() ?? 0,
   );
 
@@ -133,6 +139,7 @@ class PostHit {
   final String authorPubkey;
   final String content;
   final List<String> tags;
+  final List<String> urls;
   final int createdAt;
 }
 
@@ -726,6 +733,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         <String>[
           npub.shortPubkey(hit.authorPubkey),
           for (final String tag in hit.tags) '#$tag',
+          // The hit's link objects (the objects feature): the hosts
+          // the search matched, one doorway line the row's tap then
+          // honors.
+          for (final String link in hit.urls.take(2))
+            Uri.tryParse(link)?.host ?? link,
         ].join(' · '),
         style: HyfaeText.caption.copyWith(color: HyfaeColors.textMuted),
       ),

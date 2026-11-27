@@ -143,3 +143,16 @@ func TestMediaBuildParseRoundTrip(t *testing.T) {
 		t.Fatalf("media label fields parsed incorrectly: %+v", parsed)
 	}
 }
+
+// The URL target (the objects feature): its own tag, exclusive with the
+// other targets, round-tripping through BuildForURL/Parse.
+func TestURLBuildParseRoundTrip(t *testing.T) {
+	evt := BuildForURL("labeler", "https://example.com/a", NamespaceUGC, "spam", "link farm", time.Unix(1000, 0))
+	parsed := Parse(evt)
+	if parsed.TargetURL != "https://example.com/a" || parsed.TargetID != "" || parsed.TargetPubkey != "" || parsed.TargetSHA256 != "" {
+		t.Fatalf("url target parsed incorrectly: %+v", parsed)
+	}
+	if parsed.Namespace != NamespaceUGC || parsed.Value != "spam" || parsed.Reason != "link farm" {
+		t.Fatalf("url label fields parsed incorrectly: %+v", parsed)
+	}
+}

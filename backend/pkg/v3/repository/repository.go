@@ -351,6 +351,12 @@ type NoteRepository interface {
 	// Comments and other note kinds are never indexed. Empty queries return
 	// an empty slice; limit caps the result count.
 	SearchPosts(ctx context.Context, query string, limit int) ([]network.Note, error)
+	// SearchPostsByURL is the objects feature's search leg (grilling
+	// Q7): kind:1 posts whose r-tagged links carry the fragment
+	// anywhere in the normalized URL — host, path, whatever the
+	// searcher typed. Image hashes are deliberately unreachable this
+	// way; the "more in network" sheet is their entry point.
+	SearchPostsByURL(ctx context.Context, fragment string, limit int) ([]network.Note, error)
 
 	// --- Blocked tags (wayfinder ticket 03) ---
 
@@ -371,6 +377,23 @@ type NoteRepository interface {
 	// ListBlockedTags returns every blocked tag, most recently blocked
 	// first — the tag browser's blocked list.
 	ListBlockedTags(ctx context.Context) ([]string, error)
+	// --- Blocked objects (the objects feature, grilling Q10) ---
+
+	// BlockObject records the device-local verdict "strike this object
+	// from the census and from its feed slice". Deliberately NOT the
+	// BlockTag tier: no purge, no ingest gate, no tombstones — a
+	// blocked object is a reference verdict, not a topic verdict, and
+	// posts carrying it stay governed by their own post-level
+	// verdicts.
+	BlockObject(ctx context.Context, obj ObjectRef) error
+	// UnblockObject removes the verdict. Lossy like UnblockTag by the
+	// same reasoning: nothing was deleted, so nothing needs
+	// restoring — the census row simply counts again.
+	UnblockObject(ctx context.Context, obj ObjectRef) error
+	// ListBlockedObjects returns every blocked object, most recently
+	// blocked first — the census's strike list and the Objects
+	// screen's blocked rows.
+	ListBlockedObjects(ctx context.Context) ([]BlockedObject, error)
 	// PurgeBlockedTag re-runs the delete half of BlockTag (purge plus
 	// tombstones, own content excepted) without touching the verdict
 	// rows — the re-block after unblock, and the shared body the block
@@ -403,6 +426,20 @@ type NoteRepository interface {
 	// NOW" over the posts this node holds — a local truth that widens
 	// with relay convergence and backfill, never a global claim.
 	TrendingPostsPerTag(ctx context.Context, kind int, sinceUnix int64, limit int) ([]TagCount, error)
+	// TrendingObjects is the objects feature's census (objects spec,
+	// grilling Q1-Q3): the recency-windowed count of link objects (r
+	// tags over the note_urls junction) and media objects (imeta
+	// SHA256s over the media module's attachment evidence) on held
+	// notes of the given kind, busiest first across BOTH kinds, capped
+	// at limit rows. Same local-truth contract as TrendingPostsPerTag:
+	// what this node holds, never a global claim.
+	TrendingObjects(ctx context.Context, kind int, sinceUnix int64, limit int) ([]ObjectCount, error)
+	// ListByObjectObserved is the object feed slice: every held note of
+	// the given kind carrying the object (an r-tagged URL or an imeta
+	// sha256), newest first, with the mute-filter evidence attached —
+	// the ObservedNotes contract ListByTagObserved keeps, so the object
+	// slice rides the same feed predicates as every tag slice.
+	ListByObjectObserved(ctx context.Context, kind int, obj ObjectRef) (ObservedNotes, error)
 	// ListByRoot returns every note in a thread (a comment at any nesting
 	// depth whose ReplyTo.Root is rootID), oldest first — the storage
 	// behind reading a discussion (ticket 11).
@@ -506,6 +543,13 @@ type NoteRepository interface {
 	// SaveMediaLabel records labeler's current label on one attachment hash,
 	// with the same latest-per-key upsert and stale-replay guard as SaveLabel.
 	SaveMediaLabel(ctx context.Context, l MediaLabel) error
+	// SaveURLLabel records one labeler's current label on one link object
+	// (the objects feature), the media label's upsert semantics keyed by
+	// the normalized URL.
+	SaveURLLabel(ctx context.Context, l URLLabel) error
+	// ListURLLabels returns every labeler's current label on one URL,
+	// oldest first. Trust weighting belongs to the caller, not SQL.
+	ListURLLabels(ctx context.Context, url string) ([]URLLabel, error)
 	// ListMediaLabels returns every labeler's current label on one hash, oldest
 	// first. Trust weighting belongs to the caller, not SQL.
 	ListMediaLabels(ctx context.Context, sha256 string) ([]MediaLabel, error)
@@ -779,6 +823,76 @@ type TagCount struct {
 	// exact row key (lexical first member, not preferred display spelling).
 	Members    []string `json:"members,omitempty"`
 	DisplayTag string   `json:"displayTag,omitempty"`
+}
+
+// ObjectRef names one object: a link object ("url", the normalized URL)
+// or a media object ("sha256", the attachment's hex SHA256). The kinds
+// are the census's wire vocabulary and the blocked-objects table's check
+// constraint; nothing else may join them.
+type ObjectRef struct {
+	Kind  string `json:"kind"`
+	Value string `json:"value"`
+}
+
+// Valid reports whether the ref names a known object kind with a
+// non-empty value.
+func (o ObjectRef) Valid() bool {
+	return (o.Kind == "url" || o.Kind == "sha256") && o.Value != ""
+}
+
+// ObjectCount is one census row: the object, its kind, and how many
+// held posts carry it inside the read's window. Blocked marks the row
+// the user's own object-block verdict shadows — the same read-side
+// shadow TagCount.Blocked carries, so every consumer strikes from one
+// read.
+type ObjectCount struct {
+	Ref     ObjectRef `json:"ref"`
+	Count   int       `json:"count"`
+	Blocked bool      `json:"blocked"`
+}
+
+// BlockedObject is one device-local object verdict, most recently
+// blocked first in list reads.
+type BlockedObject struct {
+	Ref       ObjectRef `json:"ref"`
+	BlockedAt int64     `json:"blockedAt"`
+}
+
+// URLLabel is one labeler's current kind:1985 label on one link object
+// (the objects feature) — the media label's shape with the normalized
+// URL standing where the attachment hash stands.
+type URLLabel struct {
+	URL           string `json:"url"`
+	LabelerPubkey string `json:"labelerPubkey"`
+	Namespace     string `json:"namespace"`
+	Value         string `json:"value"`
+	Reason        string `json:"reason"`
+	CreatedAt     int64  `json:"createdAt"`
+	EventID       string `json:"eventId,omitempty"`
+}
+
+// URLPreview is one cached OpenGraph read for a link object (the
+// objects feature): the preview module's cache row, cache policy never
+// network content — Failed is the negative cache so a hostile or dead
+// origin costs one fetch per TTL window, not one per render.
+type URLPreview struct {
+	URL         string `json:"url"`
+	Title       string `json:"title,omitempty"`
+	Description string `json:"description,omitempty"`
+	ImageURL    string `json:"imageUrl,omitempty"`
+	Failed      bool   `json:"failed"`
+	FetchedAt   int64  `json:"fetchedAt"`
+}
+
+// PreviewRepository is the preview module's cache seam. Optional on
+// lightweight stores: an engine without it renders link objects as the
+// bare URL, never an error.
+type PreviewRepository interface {
+	// GetURLPreviews returns the cached rows for the requested URLs.
+	// Missing URLs are absent from the result, not zero-valued.
+	GetURLPreviews(ctx context.Context, urls []string) ([]URLPreview, error)
+	// SaveURLPreview upserts one row; the store applies the LRU cap.
+	SaveURLPreview(ctx context.Context, p URLPreview) error
 }
 
 // CheckVote is one voter's current verdict on whether one attached

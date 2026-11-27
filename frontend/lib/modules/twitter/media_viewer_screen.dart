@@ -10,6 +10,7 @@ import '../../src/core/ffi/media_bytes_seam.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/utils/media_downloader.dart';
 import '../../shared/widgets/feed_video_player.dart';
+import 'trending_objects_provider.dart';
 
 /// Fullscreen viewer for a post's media — pinch-zoom for images, the same
 /// FeedVideoPlayer (with its controls) at full size for videos, and a
@@ -23,6 +24,7 @@ class MediaViewerScreen extends StatefulWidget {
     required this.media,
     this.initialIndex = 0,
     this.authorPubkey,
+    this.onOpenObject,
   });
 
   final List<MediaAttachment> media;
@@ -32,6 +34,12 @@ class MediaViewerScreen extends StatefulWidget {
   /// P2P holder hint. The backend still verifies the returned bytes.
   final String? authorPubkey;
 
+  /// The objects feature's doorway (grilling Q13): when set, the
+  /// toolbar gains the "More in network" action for the shown
+  /// attachment's hash, popping the viewer and opening that object's
+  /// feed slice in the host.
+  final void Function(ObjectRef target)? onOpenObject;
+
   @override
   State<MediaViewerScreen> createState() => _MediaViewerScreenState();
 }
@@ -40,6 +48,15 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
   late final PageController _pageController;
   late int _index;
   bool _downloading = false;
+
+  /// The shown attachment's hash (the objects feature's doorway
+  /// operand): null when the attachment carries none — a url-only
+  /// attachment is not a media object yet.
+  String? get _currentHash {
+    if (_index < 0 || _index >= widget.media.length) return null;
+    final String? hash = widget.media[_index].sha256;
+    return hash == null || hash.isEmpty ? null : hash;
+  }
 
   @override
   void initState() {
@@ -120,6 +137,26 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
                     icon: const Icon(Icons.close, color: Colors.white),
                     onPressed: () => Navigator.of(context).pop(),
                   ),
+                  // The objects feature's second entry point (grilling
+                  // Q13): the currently shown attachment's hash is an
+                  // object, and its feed slice is one tap away. Shown
+                  // only when the attachment carries a hash AND the host
+                  // passed a slice opener — the viewer has no context
+                  // about where to navigate on its own.
+                  if (_currentHash != null && widget.onOpenObject != null)
+                    IconButton(
+                      tooltip: AppLocalizations.of(context).moreInNetwork,
+                      icon: const Icon(
+                        Icons.travel_explore,
+                        color: Colors.white,
+                      ),
+                      onPressed: () {
+                        Navigator.of(context).pop();
+                        widget.onOpenObject!(
+                          ObjectRef(kind: 'sha256', value: _currentHash!),
+                        );
+                      },
+                    ),
                   if (widget.media.length > 1) ...[
                     const Spacer(),
                     Text(

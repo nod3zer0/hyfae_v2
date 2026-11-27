@@ -4225,6 +4225,20 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get feedObjectCardOverline => 'Being shared in your network';
+
+  @override
+  String feedObjectCardCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count recent posts in your network',
+      one: '1 recent post in your network',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String feedActivityCardSemanticLabel(String tag, int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -6170,6 +6184,72 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get tagsUnsubscribedEffects =>
       'Unsubscribed: removed from your subscriptions and Home, relay plan released';
+
+  @override
+  String get drawerObjects => 'Objects';
+
+  @override
+  String get objectsScreenEmpty =>
+      'No objects held yet - links and images in the posts you read grow this list.';
+
+  @override
+  String get objectsSubscribedSection => 'Subscribed';
+
+  @override
+  String get objectsAllSection => 'All held objects';
+
+  @override
+  String get objectsBlockedSection => 'Blocked';
+
+  @override
+  String objectHeldPosts(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count held posts',
+      one: '1 held post',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get objectsSubscribeTooltip =>
+      'Subscribe: adds to your subscriptions, shows in Home';
+
+  @override
+  String get objectsUnsubscribeTooltip => 'Unsubscribe';
+
+  @override
+  String get objectsSubscribedEffects =>
+      'Subscribed: in your subscriptions, shows in Home';
+
+  @override
+  String get objectsUnsubscribedEffects =>
+      'Unsubscribed: removed from your subscriptions and Home';
+
+  @override
+  String get objectBlockedEffects =>
+      'Blocked: struck from Objects and the trend cards';
+
+  @override
+  String get objectUnblockedEffects => 'Unblocked: counts again';
+
+  @override
+  String get feedObjectSliceReading => 'Reading object';
+
+  @override
+  String get moreInNetwork => 'More in network';
+
+  @override
+  String feedEmptyObject(String object) {
+    return 'No held posts carry $object yet - what this node holds, not what the network knows.';
+  }
+
+  @override
+  String get mediaObjectsSection => 'Media';
+
+  @override
+  String get linkObjectsSection => 'Links';
 
   @override
   String get settingsTelemetryTitle => 'Share usage data';

@@ -171,6 +171,61 @@ LIMIT ?`, expression, limit)
 	return out, nil
 }
 
+// SearchPostsByURL is the objects feature's search leg (grilling Q7):
+// kind:1 posts whose r-tagged links carry the fragment anywhere in the
+// normalized URL. The fragment is escaped against LIKE metacharacters —
+// the searcher's text is a substring, never a pattern — and a post
+// carrying several matching links appears once (the GROUP BY).
+func (r *sqlNoteRepo) SearchPostsByURL(ctx context.Context, fragment string, limit int) ([]network.Note, error) {
+	fragment = strings.TrimSpace(fragment)
+	if fragment == "" || limit <= 0 {
+		return []network.Note{}, nil
+	}
+	escaper := strings.NewReplacer("\\", "\\\\", "%", "\\%", "_", "\\_")
+	pattern := "%" + escaper.Replace(fragment) + "%"
+	// Raw on the pool (the commentCountsSQL precedent): sqlc's SQLite
+	// analyzer cannot type a LIKE-bound fragment parameter.
+	rows, err := r.pool.QueryContext(ctx, `
+SELECT n.id, n.content, n.timestamp, n.author_pubkey, n.kind,
+       n.root_id, n.parent_id, n.parent_author, n.raw_event, n.discovered
+FROM notes n
+JOIN note_urls u ON u.note_id = n.id
+WHERE u.url LIKE ? ESCAPE '\' AND n.kind = 1 AND n.discovered = 0
+GROUP BY n.id
+ORDER BY n.timestamp DESC, n.id DESC
+LIMIT ?`, pattern, limit)
+	if err != nil {
+		return nil, fmt.Errorf("search posts by url: %w", err)
+	}
+	var matched []db.Note
+	for rows.Next() {
+		var row db.Note
+		if err := rows.Scan(
+			&row.ID, &row.Content, &row.Timestamp, &row.AuthorPubkey, &row.Kind,
+			&row.RootID, &row.ParentID, &row.ParentAuthor, &row.RawEvent, &row.Discovered,
+		); err != nil {
+			rows.Close()
+			return nil, fmt.Errorf("scan url search result: %w", err)
+		}
+		matched = append(matched, row)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, fmt.Errorf("iterate url search results: %w", err)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, fmt.Errorf("close url search results: %w", err)
+	}
+	out, err := r.attachTagsToAll(ctx, r.q, notesFromRows(matched))
+	if err != nil {
+		return nil, err
+	}
+	if out == nil {
+		out = []network.Note{}
+	}
+	return out, nil
+}
+
 // Search returns the newest matching revision per article, then orders those
 // article hits by bm25. Keeping the per-article reduction after the MATCH
 // means an older matching revision stays discoverable when the newest drops

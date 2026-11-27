@@ -14,6 +14,7 @@ import (
 	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/moderation"
 	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/notification"
 	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/post"
+	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/preview"
 	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/profile"
 	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/rating"
 	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/relay"

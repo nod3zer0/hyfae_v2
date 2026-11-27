@@ -40,6 +40,52 @@ ON CONFLICT(scope) DO UPDATE SET subscribed = 1, updated_at = excluded.updated_a
 	return tx.Commit()
 }
 
+// ReplaceObjectInterests replaces the subscribed object set (the
+// objects feature): the url and sha256 kinds are each replaced wholesale
+// from the request, the same semantics ReplaceExactTagInterests applies
+// to tags — unsubscribed rows keep their last-activity history, scope
+// remains the identity.
+func (r *sqlRetentionRepo) ReplaceObjectInterests(ctx context.Context, objects []repository.ObjectRef, at int64) error {
+	if r.pool == nil {
+		return fmt.Errorf("retention interests: no database connection")
+	}
+	byKind := map[string][]string{}
+	for _, obj := range objects {
+		if obj.Kind != "url" && obj.Kind != "sha256" {
+			return fmt.Errorf("retention interests: object kind must be url or sha256")
+		}
+		value := strings.TrimSpace(obj.Value)
+		if value == "" {
+			return fmt.Errorf("retention interests: object value is required")
+		}
+		byKind[obj.Kind] = append(byKind[obj.Kind], value)
+	}
+	tx, err := r.pool.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, kind := range []string{"url", "sha256"} {
+		if _, err = tx.ExecContext(ctx, `UPDATE retention_active_interests SET subscribed = 0, updated_at = ? WHERE kind = ?`, at, kind); err != nil {
+			return err
+		}
+		seen := map[string]bool{}
+		for _, value := range byKind[kind] {
+			if seen[value] {
+				continue
+			}
+			seen[value] = true
+			if _, err = tx.ExecContext(ctx, `INSERT INTO retention_active_interests
+(scope, kind, value, subscribed, updated_at, last_activity) VALUES (?, ?, ?, 1, ?, ?)
+ON CONFLICT(scope) DO UPDATE SET subscribed = 1, updated_at = excluded.updated_at, last_activity = excluded.last_activity`,
+				kind+":"+value, kind, value, at, at); err != nil {
+				return err
+			}
+		}
+	}
+	return tx.Commit()
+}
+
 func (r *sqlRetentionRepo) ListActiveInterests(ctx context.Context) ([]repository.ActiveInterest, error) {
 	rows, err := r.pool.QueryContext(ctx, `SELECT scope, kind, value, subscribed, updated_at, last_activity FROM retention_active_interests ORDER BY scope`)
 	if err != nil {

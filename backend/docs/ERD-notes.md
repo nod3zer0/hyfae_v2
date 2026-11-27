@@ -45,7 +45,15 @@ comment copied through verbatim, for the reason a reference stays soft.
 @table tag_alias_local_states
 @note tag_alias_local_states Viewer-local accepted, dismissed and removed choices kept separate from signed history so relay redelivery cannot reverse a local action.
 @table tag_alias_displays
-@note tag_alias_displays Explicit local display spelling keyed by exact accepted membership, never by lexical leadership or a foreign preferred spelling.
+@note tag_alias_displays Explicit local display spelling keyed by exact accepted membership, never lexical leadership or foreign preferred spelling.
+@table note_urls
+@note note_urls The link-object junction (objects feature): one row per normalized URL a held note declares via its r tags. Same membership evidence as note_tags, written at save, read by census and object feed slices; the URL lives in raw_event first.
+@table blocked_objects
+@note blocked_objects Device-local object verdicts (objects feature): strike one link or media hash from census and feed slice. No purge, no gate: reference verdict, not topic verdict, posts stay governed by their own verdicts.
+@table url_labels
+@note url_labels NIP-32 r-target labels on link objects (objects feature), media_labels shape with normalized URL where the hash stands. Orphan-tolerant same reason: label may arrive before the post carrying the link.
+@table url_previews
+@note url_previews Cached OpenGraph read per normalized link (objects feature): fetched by own preview module at render time, plain GET no cookies, failed row is negative cache, table LRU-capped at insert.
 
 @group Trust and ratings
 @table wot_self

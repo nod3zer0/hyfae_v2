@@ -251,7 +251,46 @@ FROM notes`, self, self, self, self, self, self, self, self, self)
 			objects[index].Tags = append(objects[index].Tags, tag)
 		}
 	}
-	return objects, tags.Err()
+	if err := tags.Err(); err != nil {
+		return nil, err
+	}
+	// Object memberships (the objects feature): the note_urls junction
+	// and the media module's attachment evidence, scope-prefixed so a
+	// subscribed object protects its carriers exactly like a subscribed
+	// tag does. Ghost media rows (evidence outliving its note) drop out
+	// on the byID lookup, the same cleanup the census join gives.
+	links, err := r.pool.QueryContext(ctx, `SELECT note_id, url FROM note_urls`)
+	if err != nil {
+		return nil, err
+	}
+	defer links.Close()
+	for links.Next() {
+		var id, link string
+		if err := links.Scan(&id, &link); err != nil {
+			return nil, err
+		}
+		if index, ok := byID[id]; ok {
+			objects[index].Objects = append(objects[index].Objects, "url:"+link)
+		}
+	}
+	if err := links.Err(); err != nil {
+		return nil, err
+	}
+	hashes, err := r.pool.QueryContext(ctx, `SELECT reference_id, sha256 FROM media_attachments WHERE sha256 != ''`)
+	if err != nil {
+		return nil, err
+	}
+	defer hashes.Close()
+	for hashes.Next() {
+		var id, hash string
+		if err := hashes.Scan(&id, &hash); err != nil {
+			return nil, err
+		}
+		if index, ok := byID[id]; ok {
+			objects[index].Objects = append(objects[index].Objects, "sha256:"+hash)
+		}
+	}
+	return objects, hashes.Err()
 }
 
 func (r *sqlAccountingRepo) loadWiki(ctx context.Context, self string) ([]repository.LogicalObject, error) {

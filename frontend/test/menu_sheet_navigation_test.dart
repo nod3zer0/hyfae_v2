@@ -143,6 +143,21 @@ void main() {
     'diagnostics opens the supported node-status view without swarm',
     (WidgetTester tester) async {
       final AppLocalizations l10n = await _pumpMenu(tester);
+      // The Objects row (the objects feature) joined the custody
+      // section, pushing the lower rows deeper into the scrollable
+      // sheet — a tap on an offscreen tile is SILENT (the screenshot
+      // pass's own lesson), so bring the target into view first.
+      await tester.scrollUntilVisible(
+        find.text(l10n.menuNetworkDiagnostics),
+        60,
+        scrollable: find
+            .descendant(
+              of: find.byType(MenuSheet),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.text(l10n.menuNetworkDiagnostics));
       await tester.pumpAndSettle();
       expect(find.byType(NetworkDiagnosticsScreen), findsOneWidget);

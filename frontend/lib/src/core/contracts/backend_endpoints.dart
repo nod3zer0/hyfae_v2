@@ -75,6 +75,18 @@ abstract final class BackendEndpoints {
   // claim; the surfaces reading it scope their copy to the local view.
   static const String postTrendingTags = 'trendingTags';
 
+  // Objects census (the objects feature): the same recency-windowed
+  // read over link objects (r tags) and media hashes (imeta sha256s),
+  // busiest first across both kinds. Blocked rows arrive flagged, not
+  // dropped.
+  static const String postTrendingObjects = 'trendingObjects';
+  // Device-local object verdicts (the objects feature, grilling Q10):
+  // strike one link or media hash from the census and its feed slice.
+  // Lighter than blockTag by design: no purge, no ingest gate.
+  static const String postBlockObject = 'blockObject';
+  static const String postUnblockObject = 'unblockObject';
+  static const String postBlockedObjects = 'blockedObjects';
+
   // Tag suggestion (tag-suggestion ticket 02): the KNN ranker over the
   // device's own ingested corpus. Answers empty on every model-side
   // absence (no model, OOV draft, empty corpus) — never an error the
@@ -265,6 +277,12 @@ abstract final class BackendEndpoints {
   // wantlist broadcast rides rendezvous.wantlist.broadcast with
   // type "name-search" — same wire op as every other variant.
   static const String searchModule = 'search';
+
+  // Link previews (the objects feature, grilling Q11/Q12): the backend
+  // module fetches and caches OG metadata for link objects; the app
+  // never fetches the open internet itself.
+  static const String previewModule = 'preview';
+  static const String previewGet = 'get';
   static const String searchQuery = 'query';
 
   // ── media (the v3 media plane, ticket 21 — the old engine's
@@ -405,6 +423,10 @@ abstract final class BackendEndpoints {
   // media-flags ticket 01: x-targeted NIP-32 labels on one attachment hash.
   static const String moderationFlagMedia = 'flagMedia';
   static const String moderationMediaFlags = 'mediaFlags';
+  // The URL half of the objects feature's label leg (grilling Q10):
+  // the hash leg above already covers media objects.
+  static const String moderationFlagObject = 'flagObject';
+  static const String moderationObjectFlags = 'objectFlags';
   static const String moderationMediaTagSuggestions = 'mediaTagSuggestions';
 
   // ── moderation, key-custody ticket 04/05 (compromise and migration) ─────
@@ -536,6 +558,10 @@ abstract final class BackendEndpoints {
       postTagCounts,
       postTagNewest,
       postTrendingTags,
+      postTrendingObjects,
+      postBlockObject,
+      postUnblockObject,
+      postBlockedObjects,
       postSuggestTags,
       postBlockTag,
       postUnblockTag,
@@ -642,6 +668,7 @@ abstract final class BackendEndpoints {
     ],
     profileModule: [profileGet, profileSet, profileFetch],
     searchModule: [searchQuery],
+    previewModule: [previewGet],
     topicModule: [topicSignal, topicCandidates, topicRetract],
     dmModule: [dmSend, dmHistory, dmConversations],
     notificationModule: [
@@ -673,6 +700,8 @@ abstract final class BackendEndpoints {
       moderationFlaggerDetail,
       moderationFlagMedia,
       moderationMediaFlags,
+      moderationFlagObject,
+      moderationObjectFlags,
       moderationMediaTagSuggestions,
       moderationDeclareCompromised,
       moderationClaimMigration,

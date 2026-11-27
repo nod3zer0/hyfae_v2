@@ -12,6 +12,7 @@ import '../profile/mutes_provider.dart';
 import '../../shared/models/profile.dart';
 import '../../shared/utils/npub.dart' as npub;
 import '../../shared/providers/blocked_tags_provider.dart';
+import '../../shared/providers/object_subscriptions_provider.dart';
 import '../../shared/providers/pinned_tags_provider.dart';
 import '../../shared/providers/tag_counts_provider.dart';
 import '../../shared/providers/topic_candidates_provider.dart';
@@ -56,6 +57,10 @@ import 'widgets/interest_picker_sheet.dart';
 import 'hidden_feed_summary.dart';
 import 'widgets/hidden_feed_affordance.dart';
 import 'widgets/moderation_sheet.dart';
+import 'objects_screen.dart' show objectDisplayName;
+import 'trending_objects_provider.dart';
+import 'twitter_object_feed_provider.dart';
+import 'widgets/object_activity_card.dart';
 import 'widgets/tag_activity_card.dart';
 import 'widgets/tag_subscriptions_sheet.dart';
 import 'widgets/tag_alias_sheet.dart';
@@ -94,12 +99,18 @@ const Color _sheetFill = HyfaeTokens.surface;
 /// feed itself; pinned tags and Friends are chips in the rail. The
 /// 5-destination shell underneath is unchanged.
 class TwitterFeedScreen extends ConsumerStatefulWidget {
-  const TwitterFeedScreen({super.key, this.initialTag});
+  const TwitterFeedScreen({super.key, this.initialTag, this.initialObject});
 
   /// A tag to open directly as the feed's slice — the search screen's
   /// tag-hit rows push the feed this way instead of going dead on
   /// tap (a tag feed is a slice of this screen, not its own route).
   final String? initialTag;
+
+  /// An object to open directly as the feed's slice (the objects
+  /// feature): the Objects screen's rows and the "more in network"
+  /// affordance push the feed this way — an object feed is a slice of
+  /// this screen, not its own route, the tag slice's own rule.
+  final ObjectRef? initialObject;
 
   @override
   ConsumerState<TwitterFeedScreen> createState() => _TwitterFeedScreenState();
@@ -122,6 +133,13 @@ class _FriendsSlice extends _FeedSlice {
 class _TagSlice extends _FeedSlice {
   const _TagSlice(this.tag);
   final String tag;
+}
+
+/// The object slice (the objects feature): posts carrying one link or
+/// media object, its own provider, honestly local.
+class _ObjectSlice extends _FeedSlice {
+  const _ObjectSlice(this.target);
+  final ObjectRef target;
 }
 
 /// The Discovery rail slice (implicit-endorsement ticket 05): the
@@ -235,6 +253,12 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
       // against the moment the reader last looked.
       unawaited(markTagVisited(ref, widget.initialTag!));
     }
+    // The Objects screen's rows and the "more in network" affordance
+    // land here the same way: the pushed feed opens straight into
+    // that object's slice.
+    if (widget.initialObject != null) {
+      _slice = _ObjectSlice(widget.initialObject!);
+    }
   }
 
   @override
@@ -253,8 +277,11 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
     final List<String> homeTags = ref
         .read(tagAggregatesProvider.notifier)
         .subscribedUnion(ref.read(pinnedTagsProvider));
+    final List<ObjectRef> homeObjects = ref.read(objectSubscriptionsProvider);
     ref
-        .read(twitterHomeFeedProvider(MultiTagFeedKey(homeTags)).notifier)
+        .read(
+          twitterHomeFeedProvider(HomeFeedKey(homeTags, homeObjects)).notifier,
+        )
         .setPageSize(pageSize);
     if (_slice is _DiscoverySlice) {
       ref.read(twitterDiscoveryFeedProvider.notifier).setPageSize(pageSize);
@@ -262,6 +289,12 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
     if (_slice is _TagSlice) {
       ref
           .read(twitterTagFeedProvider((_slice as _TagSlice).tag).notifier)
+          .setPageSize(pageSize);
+    }
+    if (_slice is _ObjectSlice) {
+      ref
+          .read(twitterObjectFeedProvider((_slice as _ObjectSlice).target)
+                  .notifier)
           .setPageSize(pageSize);
     }
   }
@@ -396,7 +429,7 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
       final List<String> homeTags = ref
           .read(tagAggregatesProvider.notifier)
           .subscribedUnion(ref.read(pinnedTagsProvider));
-      final homeKey = MultiTagFeedKey(homeTags);
+      final homeKey = HomeFeedKey(homeTags, _homeObjects(ref));
       final homeState = ref.read(twitterHomeFeedProvider(homeKey));
       if (homeState.pageHasMore) {
         unawaited(
@@ -463,6 +496,12 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
     final String? activeTag = _slice is _TagSlice
         ? (_slice as _TagSlice).tag
         : null;
+    // The object slice's identity (the tag slice's rule): the pinned
+    // app bar names what is being read, from the same source the rail
+    // would, so one piece of chrome can never disagree with another.
+    final ObjectRef? activeObject = _slice is _ObjectSlice
+        ? (_slice as _ObjectSlice).target
+        : null;
     final AliasOverview? activeAliases = activeTag == null
         ? null
         : ref.watch(aliasOverviewProvider(activeTag)).value;
@@ -495,7 +534,9 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
         feedState = ref.watch(twitterFeedProvider);
       case _HomeSlice():
         feedState = ref.watch(
-          twitterHomeFeedProvider(MultiTagFeedKey(subscribed)),
+          twitterHomeFeedProvider(
+            HomeFeedKey(subscribed, _homeObjects(ref)),
+          ),
         );
       case _FriendsSlice():
         feedState = ref.watch(twitterFriendsFeedProvider);
@@ -504,6 +545,8 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
         feedState = ref.watch(twitterDiscoveryFeedProvider);
       case _TagSlice(:final tag):
         feedState = ref.watch(twitterTagFeedProvider(tag));
+      case _ObjectSlice(:final target):
+        feedState = ref.watch(twitterObjectFeedProvider(target));
       case _AggregateSlice(:final tags):
         feedState = ref.watch(
           twitterMultiTagFeedProvider(MultiTagFeedKey(tags)),
@@ -599,11 +642,17 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
                   // the widen flag (autoDispose family — invalidating is
                   // the reopen).
                   ref.invalidate(twitterTagFeedProvider(tag));
+                case _ObjectSlice(:final target):
+                  // The object slice is honestly local: invalidating
+                  // re-reads the store, never a network ask.
+                  ref.invalidate(twitterObjectFeedProvider(target));
                 case _AllSlice():
                   ref.read(twitterFeedProvider.notifier).refreshFeed();
                 case _HomeSlice():
                   ref.invalidate(
-                    twitterHomeFeedProvider(MultiTagFeedKey(subscribed)),
+                    twitterHomeFeedProvider(
+                      HomeFeedKey(subscribed, _homeObjects(ref)),
+                    ),
                   );
                 case _AggregateSlice(:final tags):
                   ref.invalidate(
@@ -631,27 +680,47 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
             // convention: the title IS the current view). Two lines the
             // app bar measures itself, so a large system text scale
             // grows the header instead of overflowing a fixed banner.
-            title: activeTag == null
+            title: activeTag == null && activeObject == null
                 ? Text('hyfae', style: HyfaeText.title)
-                : Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(
-                        l10n.feedTagSliceReading,
-                        style: HyfaeText.caption.copyWith(
-                          color: HyfaeTokens.textSecondary,
-                        ),
+                : activeObject != null
+                    ? Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            l10n.feedObjectSliceReading,
+                            style: HyfaeText.caption.copyWith(
+                              color: HyfaeTokens.textSecondary,
+                            ),
+                          ),
+                          Text(
+                            objectDisplayName(activeObject),
+                            style: HyfaeText.title.copyWith(
+                              color: HyfaeTokens.accent,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      )
+                    : Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            l10n.feedTagSliceReading,
+                            style: HyfaeText.caption.copyWith(
+                              color: HyfaeTokens.textSecondary,
+                            ),
+                          ),
+                          Text(
+                            activeTagLabel ?? '#$activeTag',
+                            style: HyfaeText.title.copyWith(
+                              color: HyfaeTokens.accent,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
                       ),
-                      Text(
-                        activeTagLabel ?? '#$activeTag',
-                        style: HyfaeText.title.copyWith(
-                          color: HyfaeTokens.accent,
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ),
             // The drawer affordance lives on the LEFT (owner feedback):
             // the icon sits on the edge the panel slides from - the
             // standard drawer posture, not a right-side menu button.
@@ -949,6 +1018,11 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
                     setState(() => _slice = _TagSlice(tag));
                     _recordTagVisit(tag, tagCounts[tag] ?? 0);
                   },
+                  // The objects feature's doorway: the card's "More in
+                  // network" chips open that object's slice, the same
+                  // in-place setState funnel the tag chips run.
+                  onTapObject: (target) =>
+                      setState(() => _slice = _ObjectSlice(target)),
                 ),
                 // The activity card opens the slice with the same visit
                 // funnel every other tag entry rides; its own button
@@ -964,6 +1038,23 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
                   },
                   onFollow: (tag) =>
                       ref.read(pinnedTagsProvider.notifier).pinTag(tag),
+                ),
+                // The object trend card (the objects feature): the same
+                // doorway shape, pointed at a link or media object's
+                // slice; its own button subscribes, the card tap opens.
+                FeedObjectEntry(:final active) => ObjectActivityCard(
+                  target: active.ref,
+                  count: active.count,
+                  subscribed: ref
+                      .read(objectSubscriptionsProvider)
+                      .contains(active.ref),
+                  onOpenObject: (target) =>
+                      setState(() => _slice = _ObjectSlice(target)),
+                  onSubscribe: (target) => unawaited(
+                    ref
+                        .read(objectSubscriptionsProvider.notifier)
+                        .subscribe(target),
+                  ),
                 ),
                 FeedTuningEntry(:final prompt) => FeedTuningCard(
                   prompt: prompt,
@@ -1139,6 +1230,15 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
     final Set<String> blocked = ref.watch(blockedTagsProvider).toSet();
     final List<TrendingTagView> trending =
         ref.watch(trendingTagsProvider(20)).value ?? const <TrendingTagView>[];
+    // The objects feature's half of the same tailoring: the link/media
+    // census rides the same cadence cursor. The Home slice only — a
+    // tag or object slice's list is its own subject.
+    final List<TrendingObjectView> objectTrends =
+        ref.watch(trendingObjectsProvider(20)).value ??
+            const <TrendingObjectView>[];
+    final Set<ObjectRef> subscribedObjects = ref
+        .watch(objectSubscriptionsProvider)
+        .toSet();
 
     // The tuning prompt: watching the data (not just the notifier) so
     // an answer re-builds and the card leaves the page with its
@@ -1177,6 +1277,8 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
       subscribed: subscribed,
       blocked: blocked,
       prompt: _currentTuningPrompt,
+      objects: objectTrends,
+      subscribedObjects: subscribedObjects,
     );
   }
 
@@ -1239,6 +1341,13 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
     );
   }
 
+  /// The home union's object half (the objects feature): the
+  /// subscribed links and hashes, read fresh at every construction
+  /// site so a subscribe/unsubscribe re-keys the provider the same way
+  /// a pin does.
+  List<ObjectRef> _homeObjects(WidgetRef ref) =>
+      ref.watch(objectSubscriptionsProvider);
+
   void _openFilterSheet({required bool showDials}) {
     // The filter sheet (ticket 05). Language-only on non-composing
     // slices — the dials are composition params those feeds never
@@ -1267,6 +1376,12 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
         return l10n.feedEmptyDiscovery;
       case _TagSlice(:final tag):
         return l10n.feedEmptyTag(tag);
+      case _ObjectSlice(:final target):
+        // The object slice's empty state names the object: an object
+        // this node holds no posts about is a fact about the local
+        // store, and the copy says so by scoping to the network view
+        // the same way the trend cards do.
+        return l10n.feedEmptyObject(objectDisplayName(target));
       case _AggregateSlice(:final name):
         return l10n.feedEmptyAggregate(name);
     }

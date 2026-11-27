@@ -1325,6 +1325,54 @@ void main() {
     await _capture(tester, 'tags_screen');
   });
 
+  testWidgets('objects screen: the link and media census', (tester) async {
+    await _pumpFeed(
+      tester,
+      responseOverrides: <String, Map<String, Object?>>{
+        'post.trendingObjects': <String, Object?>{
+          'objects': <Object>[
+            <String, Object?>{
+              'ref': <String, Object?>{
+                'kind': 'url',
+                'value': 'https://www.example.com/articles/fermentation',
+              },
+              'count': 5,
+              'blocked': false,
+            },
+            <String, Object?>{
+              'ref': <String, Object?>{
+                'kind': 'sha256',
+                'value':
+                    'b6f1c4e9a2d3f4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9',
+              },
+              'count': 3,
+              'blocked': false,
+            },
+          ],
+        },
+        'post.blockedObjects': <String, Object?>{'objects': <Object>[]},
+        'retention.interest.get': <String, Object?>{'rows': <Object>[]},
+      },
+    );
+
+    // The drawer's Objects section opens the census screen.
+    await tester.tap(find.byIcon(Icons.menu));
+    await _settle(tester);
+    await tester.tap(find.byIcon(Icons.category_outlined), warnIfMissed: false);
+    await _settle(tester);
+    // A link row reads its host and path; a media row reads its hash
+    // head; the held counts say HELD, never a global score.
+    await _showAndExpectOnScreen(
+      tester,
+      find.text('www.example.com/articles/fermentation'),
+    );
+    await _showAndExpectOnScreen(
+      tester,
+      find.text('b6f1c4e9a2…'),
+    );
+    await _capture(tester, 'objects_screen');
+  });
+
   testWidgets('home feed: posts, activity card, tuning prompt', (tester) async {
     final List<String> sentOps = <String>[];
     await _pumpFeed(

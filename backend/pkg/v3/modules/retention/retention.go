@@ -300,7 +300,9 @@ func normalizeScope(scope string) string {
 }
 
 func validScope(scope string) bool {
-	return (strings.HasPrefix(scope, "person:") || strings.HasPrefix(scope, "exact-tag:") || strings.HasPrefix(scope, "group:")) && strings.Contains(scope[1:], ":") && !strings.HasSuffix(scope, ":")
+	return (strings.HasPrefix(scope, "person:") || strings.HasPrefix(scope, "exact-tag:") ||
+		strings.HasPrefix(scope, "url:") || strings.HasPrefix(scope, "sha256:") ||
+		strings.HasPrefix(scope, "group:")) && strings.Contains(scope[1:], ":") && !strings.HasSuffix(scope, ":")
 }
 
 func (r *Retention) handlePreview(ctx context.Context, req SetRequest) (Plan, error) {
@@ -465,10 +467,17 @@ func (r *Retention) handleInterestGet(ctx context.Context, _ struct{}) (Interest
 
 type InterestSetRequest struct {
 	Tags []string `json:"tags"`
+	// Objects replaces the subscribed object set (the objects feature):
+	// url and sha256 refs, each kind replaced wholesale. Nil (absent)
+	// leaves the object subscriptions untouched, so a tags-only call
+	// from the tag controller never clobbers them — the field is the
+	// presence switch, empty slice means "unsubscribe all".
+	Objects []repository.ObjectRef `json:"objects"`
 }
 type InterestSetResponse struct {
-	Tags   []string `json:"tags"`
-	PlanID string   `json:"planId,omitempty"`
+	Tags    []string               `json:"tags,omitempty"`
+	Objects []repository.ObjectRef `json:"objects,omitempty"`
+	PlanID  string                 `json:"planId,omitempty"`
 }
 
 // SubscribedTags reads the persisted exact-tag interests and returns
@@ -517,17 +526,29 @@ func (r *Retention) handleInterestSet(ctx context.Context, req InterestSetReques
 	if r.retentionStore == nil {
 		return InterestSetResponse{}, fmt.Errorf("retention: active-interest store unavailable")
 	}
-	if err := r.retentionStore.ReplaceExactTagInterests(ctx, req.Tags, r.now().Unix()); err != nil {
-		return InterestSetResponse{}, err
+	if req.Tags != nil {
+		if err := r.retentionStore.ReplaceExactTagInterests(ctx, req.Tags, r.now().Unix()); err != nil {
+			return InterestSetResponse{}, err
+		}
+	}
+	if req.Objects != nil {
+		if err := r.retentionStore.ReplaceObjectInterests(ctx, req.Objects, r.now().Unix()); err != nil {
+			return InterestSetResponse{}, err
+		}
+	}
+	if req.Tags == nil && req.Objects == nil {
+		return InterestSetResponse{}, fmt.Errorf("retention: interest.set requires tags or objects")
 	}
 	plan, err := r.executeCurrent(ctx)
 	if err != nil {
 		return InterestSetResponse{}, err
 	}
 	// Network-pooling ticket 11: the tags delivery scope changed — the
-	// pump's tags-scoped REQ reads this set at replan time.
+	// pump's tags-scoped REQ reads this set at replan time. Object
+	// subscriptions have no relay query to ride (no nostr filter speaks
+	// URLs), but the replan is harmless and keeps one hook.
 	r.fireInterestsChanged()
-	return InterestSetResponse{Tags: req.Tags, PlanID: plan.PlanID}, nil
+	return InterestSetResponse{Tags: req.Tags, Objects: req.Objects, PlanID: plan.PlanID}, nil
 }
 
 type InterestTouchRequest struct {

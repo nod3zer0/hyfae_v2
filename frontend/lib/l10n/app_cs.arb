@@ -1414,6 +1414,19 @@
   },
   "feedActivityCardOverline": "Aktivní štítek",
   "feedActivityCardCount": "{count, plural, one{{count} nedávný příspěvek ve tvé síti} few{{count} nedávné příspěvky ve tvé síti} many{{count} nedávného příspěvku ve tvé síti} other{{count} nedávných příspěvků ve tvé síti}}",
+  "feedObjectCardOverline": "Sdílí se ve vaší síti",
+  "@feedObjectCardOverline": {
+    "description": "The object trend card's overline (the objects feature): names the card as an object being shared, never a post."
+  },
+  "feedObjectCardCount": "{count, plural, one{{count} nedávný příspěvek ve tvé síti} few{{count} nedávné příspěvky ve tvé síti} many{{count} nedávného příspěvku ve tvé síti} other{{count} nedávných příspěvků ve tvé síti}}",
+  "@feedObjectCardCount": {
+    "description": "Count line of the object trend card: how many recent posts carrying the link or media this device holds. Same local-view scoping as the tag card's count. ICU plural because Czech needs one/few/many/other.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "feedActivityCardSemanticLabel": "#{tag}: {count, plural, one{{count} nedávný příspěvek} few{{count} nedávné příspěvky} many{{count} nedávného příspěvku} other{{count} nedávných příspěvků}} ve tvé síti. Otevře štítek.",
   "interestPickerTitle": "Co tě zajímá?",
   "interestPickerBody": "Vyber si pár štítků a tvůj Domov se podle nich utvoří. Kdykoli je změníš - ten seznam je jen tvůj.",
@@ -2113,6 +2126,83 @@
   "tagsUnsubscribedEffects": "Zrušeno: odebráno z odběrů a Domova, plán relé uvolněn",
   "@tagsUnsubscribedEffects": {
     "description": "The snackbar after unsubscribing."
+  },
+  "drawerObjects": "Objekty",
+  "@drawerObjects": {
+    "description": "The drawer's Objects section: links and media as addressable things."
+  },
+  "objectsScreenEmpty": "Zatím žádné objekty - odkazy a obrázky z příspěvků, které čtete, tento seznam rostou.",
+  "@objectsScreenEmpty": {
+    "description": "The Objects screen's empty state."
+  },
+  "objectsSubscribedSection": "Odebírané",
+  "@objectsSubscribedSection": {
+    "description": "The Objects screen's subscribed section header."
+  },
+  "objectsAllSection": "Všechny držené objekty",
+  "@objectsAllSection": {
+    "description": "The Objects screen's census section header."
+  },
+  "objectsBlockedSection": "Blokované",
+  "@objectsBlockedSection": {
+    "description": "The Objects screen's blocked-objects section header."
+  },
+  "objectHeldPosts": "{count, plural, =1{1 držený příspěvek} other{{count} držených příspěvků}}",
+  "@objectHeldPosts": {
+    "description": "An object row's held-post count; {count} is the number."
+  },
+  "objectsSubscribeTooltip": "Odebírat: přidá do odběrů, zobrazí v Domově",
+  "@objectsSubscribeTooltip": {
+    "description": "The object subscribe toggle's tooltip; no relay ask - no object query exists."
+  },
+  "objectsUnsubscribeTooltip": "Zrušit odběr",
+  "@objectsUnsubscribeTooltip": {
+    "description": "The object unsubscribe toggle's tooltip."
+  },
+  "objectsSubscribedEffects": "Odebíráno: v odběrech, zobrazuje se v Domově",
+  "@objectsSubscribedEffects": {
+    "description": "The snackbar after subscribing to an object."
+  },
+  "objectsUnsubscribedEffects": "Zrušeno: odebráno z odběrů a Domova",
+  "@objectsUnsubscribedEffects": {
+    "description": "The snackbar after unsubscribing from an object."
+  },
+  "objectBlockedEffects": "Blokovaný: odebráno z Objektů a karet trendů",
+  "@objectBlockedEffects": {
+    "description": "The snackbar after blocking an object."
+  },
+  "objectUnblockedEffects": "Odblokováno: počítá se znovu",
+  "@objectUnblockedEffects": {
+    "description": "The snackbar after unblocking an object."
+  },
+  "feedObjectCardOverline": "Sdílí se ve vaší síti",
+  "@feedObjectCardOverline": {
+    "description": "The object trend card overline: an object, not a post."
+  },
+  "feedObjectSliceReading": "Čtu objekt",
+  "@feedObjectSliceReading": {
+    "description": "The pinned app bar overline naming an open object slice."
+  },
+  "moreInNetwork": "Více v síti",
+  "@moreInNetwork": {
+    "description": "The chip on cards carrying a link or media object, and the image viewer's action: opens that object's feed slice."
+  },
+  "feedEmptyObject": "Zatím žádné držené příspěvky s {object} - toto uzlu drží, ne to, co ví síť.",
+  "@feedEmptyObject": {
+    "description": "The object feed slice's empty state; {object} is the object's display name.",
+    "placeholders": {
+      "object": {
+        "type": "String"
+      }
+    }
+  },
+  "mediaObjectsSection": "Média",
+  "@mediaObjectsSection": {
+    "description": "The Objects screen's media-hash section header."
+  },
+  "linkObjectsSection": "Odkazy",
+  "@linkObjectsSection": {
+    "description": "The Objects screen's link section header."
   },
   "settingsTelemetryTitle": "Sdílet data o používání",
   "@settingsTelemetryTitle": {

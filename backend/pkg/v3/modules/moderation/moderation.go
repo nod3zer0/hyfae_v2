@@ -649,6 +649,10 @@ func (m *Moderation) Operations() []module.Operation {
 		module.Op("flaggerDetail", m.handleFlaggerDetail),
 		module.Op("flagMedia", m.handleFlagMedia),
 		module.Op("mediaFlags", m.handleMediaFlags),
+		// The URL half of the objects feature's label leg (grilling
+		// Q10): the hash leg above already covers media objects.
+		module.Op("flagObject", m.handleFlagObject),
+		module.Op("objectFlags", m.handleObjectFlags),
 		module.Op("mediaTagSuggestions", m.handleMediaTagSuggestions),
 		// Identity state (ADR 0041): the compromise alarm, the migration
 		// claim and its attestations, and the per-viewer derivation of all
@@ -2443,6 +2447,19 @@ func (m *Moderation) Subscriptions() []module.Subscription {
 						return nil
 					}
 					return ctx.Store.Notes().SaveMediaLabel(ctx, media)
+				}
+				if urlLabel, ok := ingestedURLLabel(parsed); ok {
+					// The URL half of the label routes (the objects
+					// feature): same orphan-tolerant rule, same
+					// resurrect guard.
+					retracted, err := ctx.Store.Notes().IsLabelRetracted(ctx, evt.ID)
+					if err != nil {
+						return err
+					}
+					if retracted {
+						return nil
+					}
+					return ctx.Store.Notes().SaveURLLabel(ctx, urlLabel)
 				}
 				if pl, ok := ingestedPersonLabel(*evt, parsed); ok {
 					retracted, err := ctx.Store.Notes().IsLabelRetracted(ctx, evt.ID)

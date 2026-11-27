@@ -190,6 +190,12 @@ type EvictionExecution struct {
 // and active-interest persistence. It is optional on lightweight stores.
 type RetentionRepository interface {
 	ReplaceExactTagInterests(ctx context.Context, tags []string, at int64) error
+	// ReplaceObjectInterests replaces the subscribed object set (the
+	// objects feature): the url and sha256 kinds are each replaced
+	// wholesale from the request — unsubscribed rows keep their
+	// last-activity history, the same semantics ReplaceExactTagInterests
+	// applies to tags.
+	ReplaceObjectInterests(ctx context.Context, objects []ObjectRef, at int64) error
 	ListActiveInterests(ctx context.Context) ([]ActiveInterest, error)
 	TouchActiveInterest(ctx context.Context, scope string, at int64) error
 	ApplyEvictions(ctx context.Context, self string, objects []LogicalObject, orphans []OrphanAnnotation, rebuildable []string) (EvictionExecution, error)

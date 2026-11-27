@@ -10,7 +10,7 @@ erDiagram
     %% when this file and the schema disagree, the same way pkg/v3/API.md is
     %% gated against the module registry.
     %%
-    %% 73 tables, 5 enforced foreign keys, 22 soft references.
+    %% 77 tables, 6 enforced foreign keys, 22 soft references.
     %%
     %% Schema: pkg/v3/repository/sql/schema.sql, opened by pkg/v3/repository/sql.
     %% This is the only database the engine has now. It was one of two until
@@ -224,13 +224,81 @@ erDiagram
     %% Exact membership identity, not a preferred spelling. A split or regroup gets a new identity
     %% and cannot accidentally inherit a different group's display.
     %%
-    %% Explicit local display spelling keyed by exact accepted membership, never by lexical
-    %% leadership or a foreign preferred spelling.
+    %% Explicit local display spelling keyed by exact accepted membership, never lexical leadership
+    %% or foreign preferred spelling.
 
     TagAliasDisplays {
         string group_key PK
         string replacement
         int updated_at
+    }
+    %% URL objects (the objects feature, .scratch/objects/spec.md): one row per normalized link a
+    %% held note declares via its r tags. Written at save from the note's URL list -- the same r
+    %% tags reads re-derive from raw_event -- so the census and the object feed slices query this
+    %% junction the way the tag census queries note_tags. Membership evidence, not a copy of
+    %% anything: the FK cascade mirrors note_tags, and a note's URLs always live in its wire form
+    %% first. NOTE: keep comments ASCII only - sqlc's SQLite lexer mis-parses non-ASCII and emits a
+    %% truncated query.
+    %%
+    %% The link-object junction (objects feature): one row per normalized URL a held note declares
+    %% via its r tags. Same membership evidence as note_tags, written at save, read by census and
+    %% object feed slices; the URL lives in raw_event first.
+
+    NoteUrls {
+        string note_id PK
+        string url PK
+    }
+    %% Device-local blocked objects (the objects feature, grilling Q10): the block verdict on one
+    %% link or media hash. Deliberately NOT the blocked_tags tier - no purge, no ingest gate, no
+    %% tombstones - because a blocked object is a reference verdict, not a topic verdict: the rows
+    %% it strikes are the object's census row and its object feed slice, while posts carrying it
+    %% stay governed by their own post-level verdicts. One's own posts keep rendering everywhere
+    %% regardless.
+    %%
+    %% Device-local object verdicts (objects feature): strike one link or media hash from census
+    %% and feed slice. No purge, no gate: reference verdict, not topic verdict, posts stay governed
+    %% by their own verdicts.
+
+    BlockedObjects {
+        string kind PK
+        string value PK
+        int blocked_at
+    }
+    %% URL labels (the objects feature, grilling Q10): one labeler's current kind:1985 label on one
+    %% link object, targeted by the note's own "r" tag. Mirrors media_labels deliberately: no
+    %% foreign key (a label can arrive before the post carrying the link), the
+    %% hash-identifies-bytes rule becomes the URL-identifies-the-resource rule, and the same closed
+    %% namespaces gate the vocabulary.
+    %%
+    %% NIP-32 r-target labels on link objects (objects feature), media_labels shape with normalized
+    %% URL where the hash stands. Orphan-tolerant same reason: label may arrive before the post
+    %% carrying the link.
+
+    UrlLabels {
+        string url PK
+        string labeler_pubkey PK
+        string namespace PK
+        string value PK
+        string reason
+        int created_at
+        string event_id
+    }
+    %% Link previews (the objects feature, grilling Q11/Q12): one cached OpenGraph read per
+    %% normalized URL, fetched by this node's own preview module at render time. The row is cache
+    %% policy, never content of the network: failed is the negative cache (a hostile or dead origin
+    %% must not cost a fetch per render), and the table is LRU-capped at insert.
+    %%
+    %% Cached OpenGraph read per normalized link (objects feature): fetched by own preview module
+    %% at render time, plain GET no cookies, failed row is negative cache, table LRU-capped at
+    %% insert.
+
+    UrlPreviews {
+        string url PK
+        string title
+        string description
+        string image_url
+        int failed
+        int fetched_at
     }
 
     %% === Trust and ratings ===
@@ -1140,6 +1208,8 @@ erDiagram
     Notes ||--o| NoteEmbeddings : "note_id"
 
     Notes ||--o{ NoteTags : "note_id"
+
+    Notes ||--o{ NoteUrls : "note_id"
 
     Notes ||--o{ PostEditions : "original_id"
 

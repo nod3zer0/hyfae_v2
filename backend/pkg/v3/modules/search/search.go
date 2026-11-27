@@ -149,7 +149,10 @@ type PostHit struct {
 	AuthorPubkey string   `json:"authorPubkey"`
 	Content      string   `json:"content"`
 	Tags         []string `json:"tags"`
-	CreatedAt    int64    `json:"createdAt"`
+	// URLs are the post's link objects (the objects feature): the chip
+	// that opens the object's feed slice rides the hit like tags do.
+	URLs      []string `json:"urls,omitempty"`
+	CreatedAt int64    `json:"createdAt"`
 }
 
 // QueryResponse carries one section per requested scope. A section
@@ -267,12 +270,38 @@ func (s *Search) handleQuery(ctx context.Context, req QueryRequest) (QueryRespon
 		if err != nil {
 			return QueryResponse{}, err
 		}
+		// The objects feature's search leg (grilling Q7): the same
+		// fragment matched against the r-tagged links, unioned into the
+		// same section — a post the full-text pass missed because its
+		// words live in a URL is still a hit. Dedupe by id; the URL
+		// pass never outranks FTS relevance ordering.
+		byURL, err := s.notes.SearchPostsByURL(ctx, q, limit)
+		if err != nil {
+			return QueryResponse{}, err
+		}
+		seenPosts := make(map[string]struct{}, len(posts))
 		for _, post := range posts {
+			seenPosts[post.ID] = struct{}{}
 			out.Posts = append(out.Posts, PostHit{
 				ID:           post.ID,
 				AuthorPubkey: post.Author.Node.Pubkey,
 				Content:      post.Content,
 				Tags:         post.Tags,
+				URLs:         post.URLs,
+				CreatedAt:    post.Timestamp.Unix(),
+			})
+		}
+		for _, post := range byURL {
+			if _, dup := seenPosts[post.ID]; dup {
+				continue
+			}
+			seenPosts[post.ID] = struct{}{}
+			out.Posts = append(out.Posts, PostHit{
+				ID:           post.ID,
+				AuthorPubkey: post.Author.Node.Pubkey,
+				Content:      post.Content,
+				Tags:         post.Tags,
+				URLs:         post.URLs,
 				CreatedAt:    post.Timestamp.Unix(),
 			})
 		}

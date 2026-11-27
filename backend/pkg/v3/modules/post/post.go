@@ -568,6 +568,15 @@ type FeedRequest struct {
 	// result, applied after the set matching — the "minus #pokemon"
 	// half of the multitab shape.
 	Exclude []string `json:"exclude"`
+	// Objects scopes the feed to an object slice (the objects feature,
+	// .scratch/objects/spec.md): posts carrying any of the referenced
+	// links (r tags) or media hashes (imeta sha256s), newest first.
+	// Union semantics — the one-object case a chip tap sends is exactly
+	// one member. An object slice is its own read: combining objects
+	// with authors or tags is rejected rather than silently narrowed,
+	// because no surface asks for that intersection yet and a silent
+	// narrowing would be a wire lie.
+	Objects []repository.ObjectRef `json:"objects"`
 	// MatchAll selects the tag set's matching mode: false (default)
 	// is any-of, true is all-of.
 	MatchAll bool `json:"matchAll"`
@@ -1034,6 +1043,10 @@ func (p *Post) Operations() []module.Operation {
 		module.Op("tagCounts", p.handleTagCounts),
 		module.Op("tagNewest", p.handleTagNewest),
 		module.Op("trendingTags", p.handleTrendingTags),
+		module.Op("trendingObjects", p.handleTrendingObjects),
+		module.Op("blockObject", p.handleBlockObject),
+		module.Op("unblockObject", p.handleUnblockObject),
+		module.Op("blockedObjects", p.handleBlockedObjects),
 		module.Op("blockTag", p.handleBlockTag),
 		module.Op("unblockTag", p.handleUnblockTag),
 		// The ticket-03 verdict set: the author block, the tag mute,
@@ -1115,6 +1128,16 @@ func (p *Post) handleCreate(ctx context.Context, req CreateRequest) (CreateRespo
 	}
 	for _, tag := range tags {
 		evt.Tags = append(evt.Tags, nostr.Tag{"t", tag})
+	}
+	// Link objects (the objects feature, .scratch/objects/spec.md):
+	// absolute http(s) URLs extracted from the body at compose time,
+	// light-normalized, stamped as r tags — the census and object feed
+	// slices count and filter exactly like t tags, so the extraction
+	// must happen here, at the only moment the author's own words and
+	// the object index can be stamped together. Media attachments'
+	// hashes are already objects via imeta; nothing extra runs for them.
+	for _, link := range network.ExtractURLs(req.Content) {
+		evt.Tags = append(evt.Tags, nostr.Tag{"r", link})
 	}
 	for _, m := range req.Media {
 		evt.Tags = append(evt.Tags, network.MediaToImetaTag(m))
@@ -1867,6 +1890,43 @@ func (p *Post) handleTrendingTags(ctx context.Context, req TrendingTagsRequest) 
 	return TrendingTagsResponse{Tags: tags}, nil
 }
 
+// TrendingObjectsRequest scopes the objects census (the objects
+// feature, grilling Q1-Q3): the same window and row-count knobs the
+// tag census takes.
+type TrendingObjectsRequest struct {
+	WindowHours int `json:"windowHours"`
+	Limit       int `json:"limit"`
+}
+
+// TrendingObjectsResponse is the recency-windowed object census: which
+// links and media hashes the posts THIS NODE HOLDS carry inside the
+// window, busiest first across both kinds. The same local-truth and
+// no-moderation-statement contracts the tag census keeps; Blocked
+// flags each row the user's own object-block verdict shadows, so every
+// consumer strikes from one read.
+type TrendingObjectsResponse struct {
+	Objects []repository.ObjectCount `json:"objects"`
+}
+
+// handleTrendingObjects reads the object census for the feed's trend
+// cards and the Objects screen.
+func (p *Post) handleTrendingObjects(ctx context.Context, req TrendingObjectsRequest) (TrendingObjectsResponse, error) {
+	window := defaultTrendingWindow
+	if req.WindowHours > 0 {
+		window = time.Duration(req.WindowHours) * time.Hour
+	}
+	limit := defaultTrendingRows
+	if req.Limit > 0 {
+		limit = req.Limit
+	}
+	since := time.Now().Add(-window).Unix()
+	objects, err := p.notes.TrendingObjects(ctx, Kind, since, limit)
+	if err != nil {
+		return TrendingObjectsResponse{}, fmt.Errorf("post: trending objects: %w", err)
+	}
+	return TrendingObjectsResponse{Objects: objects}, nil
+}
+
 // BlockTagRequest is the personal tag-block verdict (wayfinder ticket
 // 03). One verb, strong semantics: blocking removes the tag's content
 // from everywhere (the storage-level gate rejects any note carrying
@@ -1954,6 +2014,68 @@ func (p *Post) handleUnblockTag(ctx context.Context, req UnblockTagRequest) (Unb
 // response so a future need (e.g. reporting how much the tag refilled)
 // does not change the wire shape.
 type UnblockTagResponse struct{}
+
+// BlockObjectRequest is the device-local object verdict (the objects
+// feature, grilling Q10): strike one link or media hash from the
+// census and from its feed slice. Deliberately lighter than
+// blockTag: no purge, no ingest gate, no tombstones — a blocked
+// object is a reference verdict, not a topic verdict, and the posts
+// carrying it stay governed by their own post-level verdicts.
+type BlockObjectRequest struct {
+	// Kind is "url" or "sha256"; Value is the normalized URL or the
+	// attachment's hex SHA256 exactly as the census carried it.
+	Kind  string `json:"kind"`
+	Value string `json:"value"`
+}
+
+type BlockObjectResponse struct{}
+
+// UnblockObjectRequest removes the verdict. Lossy like unblockTag by
+// the same reasoning: nothing was deleted, so nothing needs
+// restoring — the census row simply counts again.
+type UnblockObjectRequest struct {
+	Kind  string `json:"kind"`
+	Value string `json:"value"`
+}
+
+type UnblockObjectResponse struct{}
+
+// BlockedObjectsResponse carries every blocked object, most recently
+// blocked first — the Objects screen's blocked rows and the census's
+// strike list.
+type BlockedObjectsResponse struct {
+	Objects []repository.BlockedObject `json:"objects"`
+}
+
+func (p *Post) handleBlockObject(ctx context.Context, req BlockObjectRequest) (BlockObjectResponse, error) {
+	obj := repository.ObjectRef{Kind: req.Kind, Value: strings.TrimSpace(req.Value)}
+	if !obj.Valid() {
+		return BlockObjectResponse{}, fmt.Errorf("post: block object: kind must be url or sha256 with a non-empty value")
+	}
+	if err := p.notes.BlockObject(ctx, obj); err != nil {
+		return BlockObjectResponse{}, fmt.Errorf("post: block object: %w", err)
+	}
+	return BlockObjectResponse{}, nil
+}
+
+func (p *Post) handleUnblockObject(ctx context.Context, req UnblockObjectRequest) (UnblockObjectResponse, error) {
+	obj := repository.ObjectRef{Kind: req.Kind, Value: strings.TrimSpace(req.Value)}
+	if !obj.Valid() {
+		return UnblockObjectResponse{}, fmt.Errorf("post: unblock object: kind must be url or sha256 with a non-empty value")
+	}
+	if err := p.notes.UnblockObject(ctx, obj); err != nil {
+		return UnblockObjectResponse{}, fmt.Errorf("post: unblock object: %w", err)
+	}
+	return UnblockObjectResponse{}, nil
+}
+
+func (p *Post) handleBlockedObjects(ctx context.Context, _ struct{}) (BlockedObjectsResponse, error) {
+	objects, err := p.notes.ListBlockedObjects(ctx)
+	if err != nil {
+		return BlockedObjectsResponse{}, fmt.Errorf("post: blocked objects: %w", err)
+	}
+	return BlockedObjectsResponse{Objects: objects}, nil
+}
 
 // TombstoneRequest asks why a note id is absent from this store
 // (wayfinder ticket 03): the dead-reference read behind the rescue
@@ -2679,6 +2801,59 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		}, nil
 	}
 
+	// The object slice (the objects feature, .scratch/objects/spec.md):
+	// posts carrying any of the requested objects, newest first, with
+	// the same hidden-evidence, read-filter, page-bound and engagement
+	// attachments the tag path runs. Its own read: objects compose with
+	// neither authors nor tags — the error is the honest contract until
+	// a surface actually asks for that intersection, because a silent
+	// narrowing would be a wire lie.
+	if len(req.Objects) > 0 {
+		if len(req.Authors) > 0 || len(req.Tags) > 0 || req.Tag != "" {
+			return FeedResponse{}, fmt.Errorf("post: an object feed cannot combine with author or tag filters")
+		}
+		hidden, err := p.newFeedHidden(ctx, nil)
+		if err != nil {
+			return FeedResponse{}, err
+		}
+		observed, err := p.notesByObjectSet(ctx, req.Objects)
+		if err != nil {
+			return FeedResponse{}, err
+		}
+		hidden.add(observed)
+		notes := observed.Notes
+		// The object slice's per-viewer pass: the same verdicts every
+		// other feed branch applies, applied here too — an image
+		// object's slice is exactly where a hash's spam verdict must
+		// bite (the objects feature keeps the trust system untouched;
+		// these are the post-level verdicts it already runs).
+		notes, blurred, verdictHidden := p.moderateObjectSlice(ctx, notes)
+		hidden.addVerdicts(verdictHidden)
+		// No network widen on an object slice: relays are queried by
+		// tag and author, and no object-scoped query exists — the slice
+		// is honestly local, like the census behind it.
+		notes = p.orderFeed(ctx, notes)
+		notes, readSet, resurfaced := p.readPass(ctx, notes, req.Limit, req.IncludeRead)
+		hasMore := len(notes) > feedLimit(req.Limit)
+		notes = capFeed(notes, req.Limit)
+		engaged, err := p.attachEngagement(ctx, notes)
+		if err != nil {
+			return FeedResponse{}, err
+		}
+		markBlurred(engaged, blurred)
+		stampRead(engaged, readSet)
+		stampResurfaced(engaged, resurfaced)
+		var nextCursor *FeedCursor
+		if hasMore && len(notes) > 0 {
+			last := notes[len(notes)-1]
+			nextCursor = &FeedCursor{CreatedAt: last.Timestamp.Unix(), EventID: last.ID}
+		}
+		return FeedResponse{
+			Posts: engaged, ConsultedRelays: []string{}, Hidden: hidden.response(),
+			HasMore: hasMore, NextCursor: nextCursor,
+		}, nil
+	}
+
 	// The tag set (main-functions ticket 04's answer 8): Tag alone is
 	// the day-one shape; Tags extends it into the multitab request.
 	// Both fields compose — Tag is just a one-member set.
@@ -3366,6 +3541,80 @@ func (p *Post) notesByTagSet(ctx context.Context, tagSet []string, matchAll bool
 	observed.MutedNotes = filter(observed.MutedNotes)
 	sort.Slice(observed.Notes, func(i, j int) bool { return observed.Notes[i].Timestamp.After(observed.Notes[j].Timestamp) })
 	return observed, nil
+}
+
+// notesByObjectSet assembles the object feed slice (the objects
+// feature, .scratch/objects/spec.md): any-of union of each object's
+// ListByObjectObserved result, deduplicated by event id, newest first.
+// A blocked object contributes nothing — the block verdict's teeth are
+// the census strike and this empty slice, and its posts stay governed
+// by their own post-level verdicts.
+func (p *Post) notesByObjectSet(ctx context.Context, objects []repository.ObjectRef) (repository.ObservedNotes, error) {
+	deduped := make([]repository.ObjectRef, 0, len(objects))
+	seenRefs := make(map[repository.ObjectRef]struct{}, len(objects))
+	for _, obj := range objects {
+		ref := repository.ObjectRef{Kind: obj.Kind, Value: strings.TrimSpace(obj.Value)}
+		if !ref.Valid() {
+			return repository.ObservedNotes{}, fmt.Errorf("post: object slice: kind must be url or sha256 with a non-empty value")
+		}
+		if _, dup := seenRefs[ref]; dup {
+			continue
+		}
+		seenRefs[ref] = struct{}{}
+		deduped = append(deduped, ref)
+	}
+	// The block verdict's teeth live in ListByObjectObserved itself (the
+	// census flags the row, the slice read empties) — one enforcement
+	// point, so this union needs no second opinion.
+	var observed repository.ObservedNotes
+	seenNotes := map[string]struct{}{}
+	merge := func(notes []network.Note, dst *[]network.Note) {
+		for _, n := range notes {
+			if _, dup := seenNotes[n.ID]; dup {
+				continue
+			}
+			seenNotes[n.ID] = struct{}{}
+			*dst = append(*dst, n)
+		}
+	}
+	for _, ref := range deduped {
+		matched, err := p.notes.ListByObjectObserved(ctx, Kind, ref)
+		if err != nil {
+			return repository.ObservedNotes{}, fmt.Errorf("post: object slice %s %q: %w", ref.Kind, ref.Value, err)
+		}
+		merge(matched.Notes, &observed.Notes)
+		merge(matched.MutedNotes, &observed.MutedNotes)
+	}
+	sort.Slice(observed.Notes, func(i, j int) bool {
+		if observed.Notes[i].Timestamp.Equal(observed.Notes[j].Timestamp) {
+			return observed.Notes[i].ID > observed.Notes[j].ID
+		}
+		return observed.Notes[i].Timestamp.After(observed.Notes[j].Timestamp)
+	})
+	return observed, nil
+}
+
+// moderateObjectSlice is the object feed's per-viewer pass: the
+// frozen-author and per-post effect legs every untagged feed runs,
+// plus the media verdicts the tag paths apply — an image object's
+// slice is exactly where a hash's spam verdict must bite. The trust
+// system itself stays untouched (the objects spec's Q4); these are the
+// post-level verdicts the feeds already run.
+func (p *Post) moderateObjectSlice(ctx context.Context, notes []network.Note) ([]network.Note, map[string]bool, []string) {
+	notes, blurred, verdictHidden := p.moderateUntagged(ctx, notes)
+	if p.mediaEffects == nil || len(notes) == 0 {
+		return notes, blurred, verdictHidden
+	}
+	mediaSpam, _ := p.mediaTagVerdicts(ctx, notes)
+	out := notes[:0]
+	for _, n := range notes {
+		if mediaSpam[n.ID] {
+			verdictHidden = append(verdictHidden, n.ID)
+			continue
+		}
+		out = append(out, n)
+	}
+	return out, blurred, verdictHidden
 }
 
 // DiscoveryFeedRequest asks for the bounded cold-start sample
@@ -4442,6 +4691,7 @@ func noteFromEvent(evt nostr.Event) network.Note {
 		Tags:      normalizeTags(tags),
 		Raw:       raw,
 		Media:     network.MediaFromEvent(&evt),
+		URLs:      network.URLsFromEvent(&evt),
 		Lang:      network.LangFromEvent(&evt),
 		QuoteID:   network.QuoteIDFromEvent(&evt),
 		Mentions:  network.PersonMentionsFromEvent(&evt),

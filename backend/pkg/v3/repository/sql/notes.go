@@ -159,6 +159,19 @@ func (r *sqlNoteRepo) saveUngated(ctx context.Context, note network.Note) error 
 				return err
 			}
 		}
+		// URL objects (the objects feature): the note_urls junction is
+		// written from the note's URL list the same way note_tags is
+		// written from its tag list. The junction serves the SQL side
+		// (census, object feed slices); the r tags the rows mirror stay
+		// in raw_event, so the two cannot drift.
+		if err := q.DeleteNoteURLs(ctx, note.ID); err != nil {
+			return err
+		}
+		for _, link := range note.URLs {
+			if err := q.AddNoteURL(ctx, db.AddNoteURLParams{NoteID: note.ID, Url: link}); err != nil {
+				return err
+			}
+		}
 		return nil
 	})
 }
@@ -652,6 +665,159 @@ func (r *sqlNoteRepo) TrendingPostsPerTag(ctx context.Context, kind int, sinceUn
 	return counts, err
 }
 
+// TrendingObjects is the objects feature's census (objects spec): two
+// GROUP BYs — links over the note_urls junction, media hashes over the
+// media module's attachment evidence — merged busiest-first across both
+// kinds, capped. The per-kind queries each cap at limit, so the merge
+// can hold up to 2x limit before the final cap; sorting is stable on
+// the value tiebreak so both queries' own orders survive a merge of
+// equal counts. Blocked objects are flagged here, not dropped — the
+// census carries the strike as data, the same shadow the tag census
+// carries, so every consumer excludes or strikes from one read.
+func (r *sqlNoteRepo) TrendingObjects(ctx context.Context, kind int, sinceUnix int64, limit int) ([]repository.ObjectCount, error) {
+	if limit <= 0 {
+		limit = 20
+	}
+	var counts []repository.ObjectCount
+	err := withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
+		urlRows, err := q.CountPostsPerURLSince(ctx, db.CountPostsPerURLSinceParams{
+			Kind:      int64(kind),
+			Timestamp: sinceUnix,
+			Limit:     int64(limit),
+		})
+		if err != nil {
+			return err
+		}
+		hashRows, err := q.CountPostsPerSHA256Since(ctx, db.CountPostsPerSHA256SinceParams{
+			Kind:      int64(kind),
+			Timestamp: sinceUnix,
+			Limit:     int64(limit),
+		})
+		if err != nil {
+			return err
+		}
+		blockedRows, err := q.ListBlockedObjects(ctx)
+		if err != nil {
+			return err
+		}
+		blocked := make(map[repository.ObjectRef]struct{}, len(blockedRows))
+		for _, row := range blockedRows {
+			blocked[repository.ObjectRef{Kind: row.Kind, Value: row.Value}] = struct{}{}
+		}
+		counts = make([]repository.ObjectCount, 0, len(urlRows)+len(hashRows))
+		for _, row := range urlRows {
+			counts = append(counts, repository.ObjectCount{Ref: repository.ObjectRef{Kind: "url", Value: row.Url}, Count: int(row.N)})
+		}
+		for _, row := range hashRows {
+			counts = append(counts, repository.ObjectCount{Ref: repository.ObjectRef{Kind: "sha256", Value: row.Sha256}, Count: int(row.N)})
+		}
+		sort.SliceStable(counts, func(i, j int) bool {
+			if counts[i].Count != counts[j].Count {
+				return counts[i].Count > counts[j].Count
+			}
+			if counts[i].Ref.Kind != counts[j].Ref.Kind {
+				return counts[i].Ref.Kind < counts[j].Ref.Kind
+			}
+			return counts[i].Ref.Value < counts[j].Ref.Value
+		})
+		if len(counts) > limit {
+			counts = counts[:limit]
+		}
+		for i := range counts {
+			if _, bad := blocked[counts[i].Ref]; bad {
+				counts[i].Blocked = true
+			}
+		}
+		return nil
+	})
+	return counts, err
+}
+
+// ListByObjectObserved is the object feed slice (objects spec): one
+// object's held kind-scoped notes, newest first, with the mute-filter
+// evidence attached — the ObservedNotes contract ListByTagObserved
+// keeps, so the object slice rides the same feed predicates as every
+// tag slice. The media half joins the media module's attachment
+// evidence, whose orphan rows (evidence outliving its note) the join
+// itself drops.
+func (r *sqlNoteRepo) ListByObjectObserved(ctx context.Context, kind int, obj repository.ObjectRef) (repository.ObservedNotes, error) {
+	if !obj.Valid() {
+		return repository.ObservedNotes{}, fmt.Errorf("list by object: kind must be url or sha256 with a non-empty value")
+	}
+	var observed repository.ObservedNotes
+	err := withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
+		// The block verdict's slice-side gate: a blocked object's slice
+		// is empty, enforced at the one read every caller shares. The
+		// census flags the same verdict as data; this empties the
+		// slice. No error — an empty slice is the verdict's shape, not
+		// a failure.
+		blockedCount, err := q.IsObjectBlocked(ctx, db.IsObjectBlockedParams{Kind: obj.Kind, Value: obj.Value})
+		if err != nil {
+			return err
+		}
+		if blockedCount > 0 {
+			return nil
+		}
+		var rows []db.Note
+		switch obj.Kind {
+		case "url":
+			rows, err = q.ListNotesByURL(ctx, db.ListNotesByURLParams{Url: obj.Value, Kind: int64(kind)})
+		case "sha256":
+			rows, err = q.ListNotesBySHA256(ctx, db.ListNotesBySHA256Params{Sha256: obj.Value, Kind: int64(kind)})
+		}
+		if err != nil {
+			return err
+		}
+		notes, err := r.attachTagsToAll(ctx, q, notesFromRows(rows))
+		if err != nil {
+			return err
+		}
+		observed.Notes, observed.MutedNotes, observed.MutedReasons = excludeMutedObserved(ctx, q, r.localPubkey, notes)
+		return nil
+	})
+	return observed, err
+}
+
+// --- Blocked objects (the objects feature, grilling Q10) ---
+
+// BlockObject records the device-local reference verdict: strike this
+// object from the census and empty its feed slice. No purge, no ingest
+// gate — a blocked object is a reference verdict, not a topic verdict,
+// and posts carrying it stay governed by their own post-level verdicts.
+func (r *sqlNoteRepo) BlockObject(ctx context.Context, obj repository.ObjectRef) error {
+	if !obj.Valid() {
+		return fmt.Errorf("block object: kind must be url or sha256 with a non-empty value")
+	}
+	return r.q.BlockObject(ctx, db.BlockObjectParams{Kind: obj.Kind, Value: obj.Value})
+}
+
+// UnblockObject removes the verdict. Lossy like UnblockTag by the same
+// reasoning: nothing was deleted, so nothing needs restoring — the
+// census row simply counts again.
+func (r *sqlNoteRepo) UnblockObject(ctx context.Context, obj repository.ObjectRef) error {
+	if !obj.Valid() {
+		return fmt.Errorf("unblock object: kind must be url or sha256 with a non-empty value")
+	}
+	return r.q.UnblockObject(ctx, db.UnblockObjectParams{Kind: obj.Kind, Value: obj.Value})
+}
+
+// ListBlockedObjects returns every blocked object, most recently
+// blocked first.
+func (r *sqlNoteRepo) ListBlockedObjects(ctx context.Context) ([]repository.BlockedObject, error) {
+	rows, err := r.q.ListBlockedObjects(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]repository.BlockedObject, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, repository.BlockedObject{
+			Ref:       repository.ObjectRef{Kind: row.Kind, Value: row.Value},
+			BlockedAt: row.BlockedAt,
+		})
+	}
+	return out, nil
+}
+
 // excludeMuted drops rows whose author is muted (block-and-report
 // ticket 01). The feed-level teeth, Go-side by judgement call: the
 // blocked-tag precedent purges at write time because a topic verdict
@@ -840,6 +1006,19 @@ func (r *sqlNoteRepo) SaveDiscoveryNote(ctx context.Context, note network.Note) 
 		}
 		for _, tag := range note.Tags {
 			if err := q.AddNoteTag(ctx, db.AddNoteTagParams{NoteID: note.ID, Tag: tag}); err != nil {
+				return err
+			}
+		}
+		// URL objects (the objects feature): the note_urls junction is
+		// written from the note's URL list the same way note_tags is
+		// written from its tag list. The junction serves the SQL side
+		// (census, object feed slices); the r tags the rows mirror stay
+		// in raw_event, so the two cannot drift.
+		if err := q.DeleteNoteURLs(ctx, note.ID); err != nil {
+			return err
+		}
+		for _, link := range note.URLs {
+			if err := q.AddNoteURL(ctx, db.AddNoteURLParams{NoteID: note.ID, Url: link}); err != nil {
 				return err
 			}
 		}
@@ -1124,6 +1303,103 @@ func (r *sqlNoteRepo) SaveMediaLabel(ctx context.Context, l repository.MediaLabe
 		CreatedAt:     l.CreatedAt,
 		EventID:       l.EventID,
 	})
+}
+
+// SaveURLLabel records one labeler's current label on one link object
+// (the objects feature): the media label's latest-per-key upsert keyed
+// by the normalized URL, with the same stale-replay guard.
+func (r *sqlNoteRepo) SaveURLLabel(ctx context.Context, l repository.URLLabel) error {
+	return r.q.UpsertURLLabel(ctx, db.UpsertURLLabelParams{
+		Url:           l.URL,
+		LabelerPubkey: l.LabelerPubkey,
+		Namespace:     l.Namespace,
+		Value:         l.Value,
+		Reason:        l.Reason,
+		CreatedAt:     l.CreatedAt,
+		EventID:       l.EventID,
+	})
+}
+
+// ListURLLabels returns every labeler's current label on one URL,
+// oldest first.
+func (r *sqlNoteRepo) ListURLLabels(ctx context.Context, url string) ([]repository.URLLabel, error) {
+	rows, err := r.q.ListURLLabels(ctx, url)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]repository.URLLabel, len(rows))
+	for i, row := range rows {
+		out[i] = repository.URLLabel{
+			URL:           row.Url,
+			LabelerPubkey: row.LabelerPubkey,
+			Namespace:     row.Namespace,
+			Value:         row.Value,
+			Reason:        row.Reason,
+			CreatedAt:     row.CreatedAt,
+			EventID:       row.EventID,
+		}
+	}
+	return out, nil
+}
+
+// --- Link previews (the objects feature, grilling Q11/Q12) ---
+
+// previewCacheCap is the LRU cap the insert applies: the preview cache
+// is bounded working-set, not an archive — beyond the cap the oldest
+// rows go, and a re-visit simply refetches.
+const previewCacheCap = 500
+
+func (r *sqlNoteRepo) GetURLPreviews(ctx context.Context, urls []string) ([]repository.URLPreview, error) {
+	if len(urls) == 0 {
+		return []repository.URLPreview{}, nil
+	}
+	// json_each's bind is invisible to sqlc's analyzer — the established
+	// raw-on-the-pool shape (the ReadSet discipline applies to feed
+	// paths; a cache read tolerates a separate snapshot the same way
+	// the label batches do).
+	idsJSON, err := json.Marshal(urls)
+	if err != nil {
+		return nil, fmt.Errorf("preview cache: marshal urls: %w", err)
+	}
+	rows, err := r.pool.QueryContext(ctx, `SELECT url, title, description, image_url, failed, fetched_at
+FROM url_previews WHERE url IN (SELECT value FROM json_each(?))`, idsJSON)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []repository.URLPreview{}
+	for rows.Next() {
+		var p repository.URLPreview
+		var failed int
+		if err := rows.Scan(&p.URL, &p.Title, &p.Description, &p.ImageURL, &failed, &p.FetchedAt); err != nil {
+			return nil, err
+		}
+		p.Failed = failed != 0
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+func (r *sqlNoteRepo) SaveURLPreview(ctx context.Context, p repository.URLPreview) error {
+	return withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
+		if err := q.SaveURLPreview(ctx, db.SaveURLPreviewParams{
+			Url:         p.URL,
+			Title:       p.Title,
+			Description: p.Description,
+			ImageUrl:    p.ImageURL,
+			Failed:      previewBoolToInt(p.Failed),
+		}); err != nil {
+			return err
+		}
+		return q.TrimURLPreviews(ctx, previewCacheCap)
+	})
+}
+
+func previewBoolToInt(b bool) int64 {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 func (r *sqlNoteRepo) ListMediaLabels(ctx context.Context, sha256 string) ([]repository.MediaLabel, error) {
@@ -2163,6 +2439,12 @@ func noteFromRow(row db.Note) network.Note {
 		// RawEvents to the store (or one authored locally before signing
 		// ever ran) simply returns no attachments.
 		Media: network.MediaFromNoteRaw(row.RawEvent),
+		// URL objects (the objects feature) ride the same rule: the r
+		// tags live only in the wire form, so reads re-derive them from
+		// Raw. The note_urls junction serves the SQL side (census, object
+		// feed slices); this re-derivation is the Go side, and the two
+		// cannot drift because both consume the same r tags.
+		URLs: network.URLsFromNoteRaw(row.RawEvent),
 		// The comment anchor rides the same rule: quote/prefix/suffix tags
 		// have no columns, so the repository re-derives them from Raw. A
 		// note saved before anchors existed simply returns none.

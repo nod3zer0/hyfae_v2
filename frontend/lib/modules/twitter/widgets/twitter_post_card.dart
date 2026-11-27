@@ -41,7 +41,9 @@ import '../../../shared/widgets/content_rating_mixin.dart';
 import '../../../shared/widgets/context_list_widget.dart';
 import '../../../shared/widgets/feed_video_player.dart';
 import '../../../shared/widgets/tag_chip.dart';
+import '../../../shared/widgets/object_chip.dart';
 import '../../../shared/widgets/wot_score_badge.dart';
+import '../trending_objects_provider.dart';
 import '../../profile/profile_screen.dart';
 import '../../wiki/wiki_article_screen.dart';
 import '../../wiki/wiki_providers.dart';
@@ -66,6 +68,7 @@ class TwitterPostCard extends ConsumerStatefulWidget {
     this.onReplyTo,
     this.onTapAuthor,
     this.onTapTag,
+    this.onTapObject,
     this.onRated,
     this.onDeleted,
     this.onVerdict,
@@ -106,6 +109,11 @@ class TwitterPostCard extends ConsumerStatefulWidget {
   final Post? initialEdition;
   final void Function(Profile author)? onTapAuthor;
   final void Function(String tag)? onTapTag;
+
+  /// The objects feature's doorway (grilling Q13): fired when the
+  /// reader taps a "More in network" chip on a card carrying a link or
+  /// media object. Null where no object slice can open.
+  final void Function(ObjectRef target)? onTapObject;
 
   /// Fired after the compass's own rating on this card succeeded (the
   /// card's copy of the post is final — the host owns refreshing whatever
@@ -449,6 +457,15 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
       _selectedEdition = null;
     }
     final Post display = _displayPost;
+
+    // The media-hash objects (the objects feature): the attachment
+    // hashes this card renders chips for, deduplicated and capped by
+    // the chip row. The display edition's attachments, never the
+    // original's — an edition can carry different media.
+    final List<String> displayHashes = <String>{
+      for (final MediaAttachment m in display.media)
+        if (m.sha256 != null && m.sha256!.isNotEmpty) m.sha256!,
+    }.toList(growable: false);
 
     // The labels read (wayfinder ticket 02): one watch for every
     // acting effect — the spam hide over the prose, the nsfw blur, the
@@ -875,6 +892,52 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
               ),
             ],
 
+            // The objects feature's doorway (grilling Q13): one "More
+            // in network" chip per link object the post carries, then
+            // one per distinct media hash — the tap pushes that
+            // object's feed slice, the same funnel a tag chip's tap
+            // runs. Capped at three: a post past three objects is
+            // spam-shaped, and the slice itself is the complete view.
+            // The chips render wherever the post renders (the tags'
+            // own rule); the tap is wired only where a host can open
+            // the slice.
+            if (display.urls.isNotEmpty || displayHashes.isNotEmpty)
+              ...<Widget>[
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 4,
+                  runSpacing: 4,
+                  children: <Widget>[
+                    for (final String link in display.urls.take(3))
+                      ObjectChip(
+                        isLink: true,
+                        label: Uri.tryParse(link)?.host ?? link,
+                        tooltip: l10n.moreInNetwork,
+                        onTap: widget.onTapObject == null
+                            ? null
+                            : () => widget.onTapObject!(
+                                ObjectRef(kind: 'url', value: link),
+                              ),
+                      ),
+                    for (final String hash in displayHashes.take(3))
+                      ObjectChip(
+                        isLink: false,
+                        // A short fixture hash is not a truncation
+                        // crime; the head is all there is.
+                        label: hash.length <= 8
+                            ? hash
+                            : '${hash.substring(0, 8)}…',
+                        tooltip: l10n.moreInNetwork,
+                        onTap: widget.onTapObject == null
+                            ? null
+                            : () => widget.onTapObject!(
+                                ObjectRef(kind: 'sha256', value: hash),
+                              ),
+                      ),
+                  ],
+                ),
+              ],
+
             if (display.communityTags.isNotEmpty) ...<Widget>[
               const SizedBox(height: 6),
               Wrap(
@@ -1055,6 +1118,10 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
           media: widget.post.media,
           initialIndex: index,
           authorPubkey: widget.post.author.pubkey,
+          // The objects feature's doorway (grilling Q13): the viewer's
+          // toolbar action lands in the host — the card knows which
+          // screen can host an object slice, the viewer does not.
+          onOpenObject: widget.onTapObject,
         ),
       ),
     );
@@ -1209,7 +1276,6 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
       },
     );
   }
-
 
   Future<void> _suggestCommunityTag() async {
     final suggested = await CommunityTagDialog.show(
@@ -1464,7 +1530,8 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                         context,
                         tier: VerdictTier.blocked,
                         authorPubkey: widget.post.author.pubkey,
-                        authorLabel: widget.post.author.nickname ??
+                        authorLabel:
+                            widget.post.author.nickname ??
                             shortPubkey(widget.post.author.pubkey),
                         postTags: widget.post.tags,
                         postId: widget.post.id,
@@ -1490,7 +1557,8 @@ class _TwitterPostCardState extends ConsumerState<TwitterPostCard>
                         context,
                         tier: VerdictTier.muted,
                         authorPubkey: widget.post.author.pubkey,
-                        authorLabel: widget.post.author.nickname ??
+                        authorLabel:
+                            widget.post.author.nickname ??
                             shortPubkey(widget.post.author.pubkey),
                         postTags: widget.post.tags,
                         postId: widget.post.id,
@@ -2571,8 +2639,7 @@ class _LiveAuthorName extends ConsumerWidget {
     // name exists, the npub stays but says why - the row never
     // pretends everything is fine, and it patches away the moment a
     // retry lands.
-    final Widget? issueMark = (profile.failed &&
-            (profile.name ?? '').isEmpty)
+    final Widget? issueMark = (profile.failed && (profile.name ?? '').isEmpty)
         ? Padding(
             padding: const EdgeInsets.only(left: 6),
             child: Text(

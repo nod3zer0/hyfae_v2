@@ -6,6 +6,7 @@ import '../../modules/notifications/notification_center_screen.dart';
 import '../../modules/profile/profile_screen.dart';
 import '../../modules/profile/profile_service.dart';
 import '../../modules/twitter/saved_screen.dart';
+import '../../modules/twitter/objects_screen.dart';
 import '../../modules/twitter/tags_screen.dart';
 import '../../modules/settings/flagger_roster_screen.dart';
 import '../../modules/settings/network_diagnostics_screen.dart';
@@ -213,6 +214,19 @@ class MenuSheet extends ConsumerWidget {
                                 context,
                                 const TagsScreen(),
                                 name: 'tags',
+                              ),
+                            ),
+                            // The objects section (the objects
+                            // feature): links and media as
+                            // addressable things, the tags section's
+                            // own category shape.
+                            _MenuTile(
+                              icon: Icons.category_outlined,
+                              label: l10n.drawerObjects,
+                              onTap: () => _push(
+                                context,
+                                const ObjectsScreen(),
+                                name: 'objects',
                               ),
                             ),
                             const Divider(height: HyfaeTokens.space4),

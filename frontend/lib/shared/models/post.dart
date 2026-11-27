@@ -91,6 +91,7 @@ class Post {
     this.authorTrustPerTag = const {},
     this.isBoostedByNetwork = false,
     this.tags = const [],
+    this.urls = const [],
     this.communityTags = const [],
     this.parentId,
     this.quoteId,
@@ -123,6 +124,11 @@ class Post {
   final Map<String, double> authorTrustPerTag;
   final bool isBoostedByNetwork;
   final List<String> tags;
+  /// The post's link objects (the objects feature): the normalized URLs
+  /// the backend stamped as r tags at compose time. Empty for a post
+  /// with no links — the "more in network" affordance and the object
+  /// feed slices key off exactly these values.
+  final List<String> urls;
 
   /// Trusted, viewer-relative tag proposals. Kept separate from [tags], the
   /// author's immutable claim on this row, so provenance stays visible.
@@ -173,6 +179,7 @@ class Post {
     Map<String, double>? authorTrustPerTag,
     bool? isBoostedByNetwork,
     List<String>? tags,
+    List<String>? urls,
     List<CommunityTag>? communityTags,
     String? parentId,
     String? quoteId,
@@ -194,6 +201,7 @@ class Post {
       authorTrustPerTag: authorTrustPerTag ?? this.authorTrustPerTag,
       isBoostedByNetwork: isBoostedByNetwork ?? this.isBoostedByNetwork,
       tags: tags ?? this.tags,
+      urls: urls ?? this.urls,
       communityTags: communityTags ?? this.communityTags,
       parentId: parentId ?? this.parentId,
       quoteId: quoteId ?? this.quoteId,

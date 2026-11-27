@@ -503,6 +503,24 @@ _None._
 | `label` | `repository.MediaLabel` |
 | `published` | `bool` |
 
+### moderation.flagObject
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `url` | `string` |
+| `namespace` | `string` |
+| `value` | `string` |
+| `reason` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `label` | `repository.URLLabel` |
+| `published` | `bool` |
+
 ### moderation.flagPerson
 
 **Request**
@@ -663,6 +681,21 @@ _None._
 | Field | Type |
 |---|---|
 | `pubkeys` | `[]string` |
+
+### moderation.objectFlags
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `url` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `trusted` | `[]moderation.TrustedURLLabel` |
+| `untrusted` | `[]moderation.TrustedURLLabel` |
 
 ### moderation.personFlagInbox
 
@@ -989,6 +1022,19 @@ _None._
 |---|---|
 | `purged` | `int` |
 
+### post.blockObject
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `kind` | `string` |
+| `value` | `string` |
+
+**Response**
+
+_None._
+
 ### post.blockTag
 
 **Request**
@@ -1041,6 +1087,18 @@ _None._
 | Field | Type |
 |---|---|
 | `pubkeys` | `[]string` |
+
+### post.blockedObjects
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `objects` | `[]repository.BlockedObject` |
 
 ### post.create
 
@@ -1142,6 +1200,7 @@ _None._
 | `limit` | `int` |
 | `tags` | `[]string` |
 | `exclude` | `[]string` |
+| `objects` | `[]repository.ObjectRef` |
 | `matchAll` | `bool` |
 | `rank` | `post.FeedRankParams` |
 | `widen` | `bool` |
@@ -1455,6 +1514,21 @@ _None._
 | `author` | `string` |
 | `stillBlocked` | `bool` |
 
+### post.trendingObjects
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `windowHours` | `int` |
+| `limit` | `int` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `objects` | `[]repository.ObjectCount` |
+
 ### post.trendingTags
 
 **Request**
@@ -1477,6 +1551,19 @@ _None._
 | Field | Type |
 |---|---|
 | `pubkey` | `string` |
+
+**Response**
+
+_None._
+
+### post.unblockObject
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `kind` | `string` |
+| `value` | `string` |
 
 **Response**
 
@@ -1549,6 +1636,23 @@ _None._
 **Response**
 
 _None._
+
+## preview
+
+### preview.get
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `urls` | `[]string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `rows` | `[]repository.URLPreview` |
+| `pending` | `[]string` |
 
 ## profile
 
@@ -2365,12 +2469,14 @@ _None._
 | Field | Type |
 |---|---|
 | `tags` | `[]string` |
+| `objects` | `[]repository.ObjectRef` |
 
 **Response**
 
 | Field | Type |
 |---|---|
 | `tags` | `[]string` |
+| `objects` | `[]repository.ObjectRef` |
 | `planId` | `string` |
 
 ### retention.interest.touch

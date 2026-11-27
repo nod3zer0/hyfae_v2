@@ -78,6 +78,9 @@ class PostSerializer {
     }
 
     final List<String> tags = TypeCasting.asStringList(note['Tags']);
+// Link objects (the objects feature): network.Note marshals `urls`
+// via its json tag; absent means no r tags.
+final List<String> urls = TypeCasting.asStringList(note['urls']);
     final communityTags =
         (engagement['communityTags'] as List<Object?>? ?? const <Object?>[])
             .whereType<Map>()
@@ -137,6 +140,7 @@ class PostSerializer {
       authorTrustPerTag: authorTrust,
       isBoostedByNetwork: engagement['repostedBySelf'] as bool? ?? false,
       tags: tags,
+      urls: urls,
       communityTags: communityTags,
       parentId: ((note['ReplyTo'] as Map?)?['ID'])?.toString(),
       // NIP-18 has its own q target; keeping it off ReplyTo is what

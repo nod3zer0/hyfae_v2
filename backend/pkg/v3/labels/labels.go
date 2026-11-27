@@ -73,6 +73,9 @@ type Label struct {
 	// TargetSHA256 is the labelled attachment's content hash, NIP-92 imeta's
 	// x field. Empty for event and profile labels.
 	TargetSHA256 string
+	// TargetURL is the labelled link object (the objects feature), the
+	// note's own "r" tag form. Empty for every other label shape.
+	TargetURL string
 	// LabelerPubkey is the label's author.
 	LabelerPubkey string
 	// Namespace is "ugc", "annotation", or "appreciation".
@@ -121,6 +124,23 @@ func BuildForProfile(pubkey, subjectPubkey, namespace, value, reason string, cre
 	}
 }
 
+// BuildForURL constructs the unsigned kind:1985 event carrying one link
+// label (the objects feature, grilling Q10). The note's own "r" tag
+// names the target; the L/l pair and vocabulary are unchanged.
+func BuildForURL(pubkey, targetURL, namespace, value, reason string, createdAt time.Time) nostr.Event {
+	return nostr.Event{
+		PubKey:    pubkey,
+		Kind:      Kind,
+		Content:   reason,
+		CreatedAt: nostr.Timestamp(createdAt.Unix()),
+		Tags: nostr.Tags{
+			{"r", targetURL},
+			{"L", namespace},
+			{"l", value, namespace},
+		},
+	}
+}
+
 // BuildForMedia constructs the unsigned kind:1985 event carrying one
 // attachment label (media-flags ticket 01). NIP-92 imeta's x field names the
 // content hash; the L/l pair and vocabulary are unchanged.
@@ -149,7 +169,7 @@ func BuildForMedia(pubkey, sha256, namespace, value, reason string, createdAt ti
 // wins and clears both other targets, so exactly one ingest route fires. This
 // is deliberately the same last-occurrence rule as the other repeated tags.
 func Parse(evt nostr.Event) Label {
-	var target, targetPubkey, targetSHA256, namespace, value string
+	var target, targetPubkey, targetSHA256, targetURL, namespace, value string
 	for _, tag := range evt.Tags {
 		if len(tag) < 2 {
 			continue
@@ -159,14 +179,22 @@ func Parse(evt nostr.Event) Label {
 			target = tag[1]
 			targetPubkey = ""
 			targetSHA256 = ""
+			targetURL = ""
 		case "p":
 			target = ""
 			targetPubkey = tag[1]
 			targetSHA256 = ""
+			targetURL = ""
 		case "x":
 			target = ""
 			targetPubkey = ""
 			targetSHA256 = tag[1]
+			targetURL = ""
+		case "r":
+			target = ""
+			targetPubkey = ""
+			targetSHA256 = ""
+			targetURL = tag[1]
 		case "L":
 			namespace = tag[1]
 		case "l":
@@ -179,6 +207,7 @@ func Parse(evt nostr.Event) Label {
 		TargetID:      target,
 		TargetPubkey:  targetPubkey,
 		TargetSHA256:  targetSHA256,
+		TargetURL:     targetURL,
 		LabelerPubkey: evt.PubKey,
 		Namespace:     namespace,
 		Value:         value,

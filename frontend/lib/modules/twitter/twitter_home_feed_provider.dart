@@ -13,8 +13,8 @@ import '../../src/core/contracts/backend_endpoints.dart';
 import '../../src/core/ffi/hyfae_engine.dart';
 import 'feed_page_size.dart';
 import 'hidden_feed_summary.dart';
+import 'trending_objects_provider.dart';
 import 'twitter_feed_provider.dart';
-import 'twitter_multi_tag_feed_provider.dart';
 
 /// Home is the union surface: posts from people the viewer follows plus
 /// posts carrying any subscribed tag. Friends stays the follow-only
@@ -25,18 +25,60 @@ import 'twitter_multi_tag_feed_provider.dart';
 /// issues the two bounded reads and merges them client-side: dedup by
 /// note id, newest-first, one page.
 
+/// The home union's family key: the subscribed tag set AND the
+/// subscribed object set (the objects feature). Structural equality on
+/// both lists — a fresh key per build mints a new provider and a
+/// request storm (the MultiTagFeedKey lesson), so the lists must
+/// compare element-wise.
+class HomeFeedKey {
+  const HomeFeedKey(this.tags, this.objects);
+
+  final List<String> tags;
+  final List<ObjectRef> objects;
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other is! HomeFeedKey) return false;
+    if (other.tags.length != tags.length ||
+        other.objects.length != objects.length) {
+      return false;
+    }
+    for (int i = 0; i < tags.length; i++) {
+      if (other.tags[i] != tags[i]) return false;
+    }
+    for (int i = 0; i < objects.length; i++) {
+      if (other.objects[i] != objects[i]) return false;
+    }
+    return true;
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(Object.hashAll(tags), Object.hashAll(objects));
+}
+
 final twitterHomeFeedProvider = NotifierProvider.autoDispose
-    .family<TwitterHomeFeedController, TwitterFeedState, MultiTagFeedKey>(
-      (MultiTagFeedKey key) => TwitterHomeFeedController(key.tags),
+    .family<TwitterHomeFeedController, TwitterFeedState, HomeFeedKey>(
+      (HomeFeedKey key) => TwitterHomeFeedController(key.tags, key.objects),
     );
 
 class TwitterHomeFeedController extends Notifier<TwitterFeedState> {
-  TwitterHomeFeedController(this.tags);
+  TwitterHomeFeedController(this.tags, this.objects);
 
   final List<String> tags;
 
+  /// The subscribed object set (the objects feature): the home union's
+  /// third branch — one object-filtered read, merged like the others.
+  final List<ObjectRef> objects;
+
   int _pageSize = defaultFeedPageSize;
   int _refreshGeneration = 0;
+
+  /// The held-page cache key: tags AND objects — two different
+  /// subscription sets must never share a page.
+  late final String _cacheKey = 'home:${tags.join(',')}:'
+      '${objects.map((ObjectRef target) => target.toString()).join(',')}';
 
   @override
   TwitterFeedState build() {
@@ -53,8 +95,8 @@ class TwitterHomeFeedController extends Notifier<TwitterFeedState> {
     ref.keepAlive();
     // Cache-first (the live report): the held union page renders while
     // the two reads fly.
-    return (feedPageCache['home:$tags'] ??= const TwitterFeedState())
-        .copyWith(loading: (feedPageCache['home:$tags']?.posts.isEmpty ??
+    return (feedPageCache[_cacheKey] ??= const TwitterFeedState())
+        .copyWith(loading: (feedPageCache[_cacheKey]?.posts.isEmpty ??
             true));
   }
 
@@ -74,9 +116,11 @@ class TwitterHomeFeedController extends Notifier<TwitterFeedState> {
   /// "another held page exists" keeps the feed's hasMore alive.
   Map<String, Object?>? _authorsCursor;
   Map<String, Object?>? _tagsCursor;
+  Map<String, Object?>? _objectsCursor;
   Map<String, Object?>? _allCursor;
   bool _authorsHasMore = false;
   bool _tagsHasMore = false;
+  bool _objectsHasMore = false;
   bool _allHasMore = false;
 
   Future<void> refresh() async {
@@ -86,7 +130,9 @@ class TwitterHomeFeedController extends Notifier<TwitterFeedState> {
 
   Future<void> loadMore() async {
     if (state.loading) return;
-    if (!_authorsHasMore && !_tagsHasMore && !_allHasMore) return;
+    if (!_authorsHasMore && !_tagsHasMore && !_objectsHasMore && !_allHasMore) {
+      return;
+    }
     state = state.copyWith(loading: true);
     await _requestFeed();
   }
@@ -186,6 +232,35 @@ class TwitterHomeFeedController extends Notifier<TwitterFeedState> {
             hidden = HiddenFeedSummary.fromJson(payload['hidden']);
           }
         }
+        // The objects branch (the objects feature): the subscribed
+        // links and hashes ride one union read. Honestly local — no
+        // widen, no relay query for an object exists. The hidden set
+        // attributes to this branch only when it is the ONLY branch
+        // that ran, the same scoping rule the tags branch keeps.
+        if (objects.isNotEmpty) {
+          final Map<String, Object?> payload = await EngineHelper.sendQuery(
+            engine: engine,
+            module: BackendEndpoints.postModule,
+            operation: BackendEndpoints.twitterFeedGet,
+            payload: <String, Object?>{
+              'objects': <Object?>[
+                for (final ObjectRef target in objects)
+                  <String, Object?>{'kind': target.kind, 'value': target.value},
+              ],
+              'limit': _pageSize,
+              if (_objectsCursor != null) 'before': _objectsCursor!,
+            },
+            timeout: const Duration(seconds: 12),
+          );
+          if (!_stillCurrent(generation)) return;
+          posts.addAll(_parsePosts(payload));
+          _objectsCursor =
+              payload['nextCursor'] as Map<String, Object?>? ?? _objectsCursor;
+          _objectsHasMore = payload['hasMore'] as bool? ?? false;
+          if (authors.isEmpty && tags.isEmpty) {
+            hidden = HiddenFeedSummary.fromJson(payload['hidden']);
+          }
+        }
       }
 
       final List<Post> merged = _mergePosts(posts);
@@ -194,9 +269,10 @@ class TwitterHomeFeedController extends Notifier<TwitterFeedState> {
         posts: merged,
         loading: false,
         hidden: hidden,
-        pageHasMore: _authorsHasMore || _tagsHasMore || _allHasMore,
+        pageHasMore:
+            _authorsHasMore || _tagsHasMore || _objectsHasMore || _allHasMore,
       );
-      feedPageCache['home:$tags'] = state;
+      feedPageCache[_cacheKey] = state;
     } catch (error) {
       // The held page stays: a failed read never blanks the feed (the
       // live report's directive).

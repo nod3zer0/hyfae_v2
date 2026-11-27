@@ -1245,3 +1245,66 @@ CREATE TABLE IF NOT EXISTS pinned_deletion_asks (
 );
 CREATE INDEX IF NOT EXISTS idx_pinned_notes_scope
 ON pinned_notes(scope, pinned_at DESC);
+
+-- URL objects (the objects feature, .scratch/objects/spec.md): one row
+-- per normalized link a held note declares via its r tags. Written at
+-- save from the note's URL list -- the same r tags reads re-derive from
+-- raw_event -- so the census and the object feed slices query this
+-- junction the way the tag census queries note_tags. Membership
+-- evidence, not a copy of anything: the FK cascade mirrors note_tags,
+-- and a note's URLs always live in its wire form first.
+-- NOTE: keep comments ASCII only - sqlc's SQLite lexer mis-parses
+-- non-ASCII and emits a truncated query.
+CREATE TABLE IF NOT EXISTS note_urls (
+    note_id TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+    url     TEXT NOT NULL,
+    PRIMARY KEY (note_id, url)
+);
+CREATE INDEX IF NOT EXISTS idx_note_urls_url ON note_urls(url);
+
+-- Device-local blocked objects (the objects feature, grilling Q10): the
+-- block verdict on one link or media hash. Deliberately NOT the
+-- blocked_tags tier - no purge, no ingest gate, no tombstones - because
+-- a blocked object is a reference verdict, not a topic verdict: the
+-- rows it strikes are the object's census row and its object feed
+-- slice, while posts carrying it stay governed by their own post-level
+-- verdicts. One's own posts keep rendering everywhere regardless.
+CREATE TABLE IF NOT EXISTS blocked_objects (
+    kind       TEXT NOT NULL CHECK (kind IN ('url', 'sha256')),
+    value      TEXT NOT NULL,
+    blocked_at INTEGER NOT NULL DEFAULT (unixepoch()),
+    PRIMARY KEY (kind, value)
+);
+
+-- URL labels (the objects feature, grilling Q10): one labeler's current
+-- kind:1985 label on one link object, targeted by the note's own "r"
+-- tag. Mirrors media_labels deliberately: no foreign key (a label can
+-- arrive before the post carrying the link), the hash-identifies-bytes
+-- rule becomes the URL-identifies-the-resource rule, and the same
+-- closed namespaces gate the vocabulary.
+CREATE TABLE IF NOT EXISTS url_labels (
+    url            TEXT NOT NULL,
+    labeler_pubkey TEXT NOT NULL,
+    namespace      TEXT NOT NULL CHECK(namespace IN ('ugc', 'annotation', 'appreciation')),
+    value          TEXT NOT NULL,
+    reason         TEXT NOT NULL DEFAULT '',
+    created_at     INTEGER NOT NULL,
+    event_id       TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (url, labeler_pubkey, namespace, value)
+);
+CREATE INDEX IF NOT EXISTS idx_url_labels_labeler ON url_labels(labeler_pubkey);
+
+-- Link previews (the objects feature, grilling Q11/Q12): one cached
+-- OpenGraph read per normalized URL, fetched by this node's own preview
+-- module at render time. The row is cache policy, never content of the
+-- network: failed is the negative cache (a hostile or dead origin must
+-- not cost a fetch per render), and the table is LRU-capped at insert.
+CREATE TABLE IF NOT EXISTS url_previews (
+    url          TEXT PRIMARY KEY,
+    title        TEXT NOT NULL DEFAULT '',
+    description  TEXT NOT NULL DEFAULT '',
+    image_url    TEXT NOT NULL DEFAULT '',
+    failed       INTEGER NOT NULL DEFAULT 0,
+    fetched_at   INTEGER NOT NULL DEFAULT (unixepoch())
+);
+CREATE INDEX IF NOT EXISTS idx_url_previews_fetched ON url_previews(fetched_at);

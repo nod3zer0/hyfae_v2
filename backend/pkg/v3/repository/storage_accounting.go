@@ -67,10 +67,17 @@ type PhysicalStorageUsage struct {
 // relation rows and database bookkeeping. A raw signed event is counted once as
 // the stored content when present instead of double-counting decoded columns.
 type LogicalObject struct {
-	ObjectID     string
-	Kind         string
-	Author       string
-	Tags         []string
+	ObjectID string
+	Kind string
+	Author string
+	Tags []string
+	// Objects carries the record's object memberships as scope-prefixed
+	// values ("url:<normalized link>", "sha256:<hex>") — the objects
+	// feature's subscription evidence beside Tags' exact-tag evidence.
+	// Populated for notes from the note_urls junction and the media
+	// module's attachment evidence; admission and scope selection treat
+	// a subscribed object exactly like a subscribed tag.
+	Objects []string
 	ContentBytes int64
 	Protected    bool
 	Rebuildable  bool

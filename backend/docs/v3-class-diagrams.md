@@ -804,6 +804,7 @@ generated from the same registry.
 | moderation | yes | yes | yes | yes | - | - |
 | notification | yes | yes | yes | - | yes | - |
 | post | yes | yes | yes | yes | yes | - |
+| preview | yes | yes | yes | - | - | - |
 | profile | yes | yes | yes | yes | - | - |
 | rating | yes | yes | yes | yes | yes | - |
 | relay | yes | yes | yes | - | - | - |

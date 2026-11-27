@@ -508,6 +508,7 @@ func newTxStore(pool *sql.DB, q *db.Queries, aliasDB aliasQueryDB) *SQLStore {
 
 func (s *SQLStore) Nodes() repository.NodeRepository       { return s.nodes }
 func (s *SQLStore) Notes() repository.NoteRepository       { return s.notes }
+func (s *SQLStore) Previews() repository.PreviewRepository { return s.notes }
 func (s *SQLStore) Pins() repository.PinRepository         { return s.pins }
 func (s *SQLStore) WoT() repository.WoTRepository          { return s.wot }
 func (s *SQLStore) Ratings() repository.RatingRepository   { return s.ratings }

@@ -70,6 +70,16 @@ type Note struct {
 	// share the same conversion in the module.
 	Media []MediaAttachment
 
+	// URLs are the link objects the note declares (the objects feature,
+	// .scratch/objects/spec.md): absolute http(s) URLs extracted from the
+	// body at compose time and stamped as "r" tags, light-normalized so
+	// two spellings of one resource are one object. Populated on ingest
+	// from the event's r tags and re-derived from Raw on repository reads
+	// (Media's own rule); the census and the object feed slices read the
+	// same values from the note_urls junction, which the store writes at
+	// save from this field.
+	URLs []string `json:"urls,omitempty"`
+
 	// Anchor is the comment's text-span anchor (quote/prefix/suffix) when
 	// it discusses a span of its root's text rather than the whole root —
 	// the ui-rework context-note model. Populated from the event's anchor
@@ -151,6 +161,7 @@ func NoteFromEvent(evt nostr.Event) Note {
 		ExtraTags: evt.Tags,
 		Raw:       raw,
 		Media:     MediaFromEvent(&evt),
+		URLs:      URLsFromEvent(&evt),
 		Mentions:  PersonMentionsFromEvent(&evt),
 	}
 	if d := evt.Tags.GetD(); d != "" {

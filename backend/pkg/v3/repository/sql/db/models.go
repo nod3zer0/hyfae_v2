@@ -20,6 +20,12 @@ type BlockedAuthor struct {
 	BlockedAt int64
 }
 
+type BlockedObject struct {
+	Kind      string
+	Value     string
+	BlockedAt int64
+}
+
 type BlockedPerson struct {
 	Pubkey    string
 	BlockedAt int64
@@ -199,6 +205,11 @@ type NoteTombstone struct {
 	NoteID     string
 	BlockedTag string
 	CreatedAt  int64
+}
+
+type NoteUrl struct {
+	NoteID string
+	Url    string
 }
 
 type NoteVerdictTombstone struct {
@@ -492,6 +503,25 @@ type TagDispute struct {
 	DisputerPubkey string
 	Status         string
 	CreatedAt      int64
+}
+
+type UrlLabel struct {
+	Url           string
+	LabelerPubkey string
+	Namespace     string
+	Value         string
+	Reason        string
+	CreatedAt     int64
+	EventID       string
+}
+
+type UrlPreview struct {
+	Url         string
+	Title       string
+	Description string
+	ImageUrl    string
+	Failed      int64
+	FetchedAt   int64
 }
 
 type WikiEndorsement struct {
