@@ -194,7 +194,11 @@ func TestRetention_InterestSetLeavesNoticeScopesAlone(t *testing.T) {
 	assert.True(t, byScope["exact-tag:gigs"], "interest.set still manages the exact-tag registry")
 	assert.True(t, byScope["exact-tag-notice:music"], "the notice subscription is untouched")
 
-	u.handle(t, "interest.set", retention.InterestSetRequest{}, &retention.InterestSetResponse{})
+	// The clear is explicit under the merged interest.set semantics: a
+	// nil field leaves that registry untouched, so clearing the tags
+	// means an empty non-nil slice — the notice scopes stay untouched
+	// either way (they are a different registry).
+	u.handle(t, "interest.set", retention.InterestSetRequest{Tags: []string{}}, &retention.InterestSetResponse{})
 	u.handle(t, "interest.get", struct{}{}, &got)
 	byScope = map[string]bool{}
 	for _, row := range got.Rows {

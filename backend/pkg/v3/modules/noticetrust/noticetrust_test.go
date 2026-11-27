@@ -213,15 +213,37 @@ func TestNoticeTrust_AuditRidesTheTrustShare(t *testing.T) {
 	if share == nil {
 		t.Fatal("no kind:8803 trust share published after the audit")
 	}
+	// The share's wire format is trust-share-slices' v2: stamped cells in
+	// one of two roles. A partial share carries the freshest cells,
+	// stamp-descending; the audit's penalty must ride as one cell.
 	var payload struct {
-		Updates map[string]map[string]wot.Evidence `json:"updates"`
+		Mode  string `json:"mode"`
+		Cells []struct {
+			Tag    string  `json:"tag"`
+			Target string  `json:"target"`
+			R      float64 `json:"r"`
+			W      float64 `json:"w"`
+			Stamp  int64   `json:"stamp"`
+		} `json:"cells"`
 	}
 	if err := json.Unmarshal([]byte(share.Content), &payload); err != nil {
 		t.Fatalf("unmarshal trust share: %v", err)
 	}
-	cell, ok := payload.Updates[noticetrust.NoticeTrustTag][bob]
-	if !ok {
-		t.Fatalf("trust share carries no fn:notifications row for %s: %v", bob[:8], payload.Updates)
+	var cell *struct {
+		Tag    string  `json:"tag"`
+		Target string  `json:"target"`
+		R      float64 `json:"r"`
+		W      float64 `json:"w"`
+		Stamp  int64   `json:"stamp"`
+	}
+	for i := range payload.Cells {
+		if payload.Cells[i].Tag == noticetrust.NoticeTrustTag && payload.Cells[i].Target == bob {
+			cell = &payload.Cells[i]
+		}
+	}
+	if cell == nil {
+		t.Fatalf("trust share carries no fn:notifications cell for %s: mode=%s cells=%d",
+			bob[:8], payload.Mode, len(payload.Cells))
 	}
 	if cell.W != 5 {
 		t.Fatalf("shared fn:notifications cell = %+v, want the W=5 penalty", cell)

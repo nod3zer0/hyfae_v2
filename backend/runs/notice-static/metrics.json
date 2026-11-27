@@ -1,0 +1,326 @@
+{
+  "claimants_of": {
+    "a00": [
+      "c1",
+      "c2"
+    ],
+    "a01": [
+      "c2",
+      "c0"
+    ],
+    "a02": [
+      "c0",
+      "c1"
+    ],
+    "a05": [
+      "c1",
+      "c2"
+    ],
+    "a06": [
+      "c2",
+      "c0"
+    ],
+    "a07": [
+      "c0",
+      "c1"
+    ]
+  },
+  "coverage": {
+    "a00": {
+      "claimants": 2,
+      "covered": true,
+      "followers": 11,
+      "served": true
+    },
+    "a01": {
+      "claimants": 2,
+      "covered": true,
+      "followers": 10,
+      "served": true
+    },
+    "a02": {
+      "claimants": 2,
+      "covered": true,
+      "followers": 12,
+      "served": true
+    },
+    "a03": {
+      "claimants": 0,
+      "followers": 5
+    },
+    "a04": {
+      "claimants": 0,
+      "followers": 3
+    },
+    "a05": {
+      "claimants": 2,
+      "covered": true,
+      "followers": 8,
+      "served": true
+    },
+    "a06": {
+      "claimants": 2,
+      "covered": true,
+      "followers": 6,
+      "served": true
+    },
+    "a07": {
+      "claimants": 2,
+      "covered": true,
+      "followers": 10,
+      "served": true
+    },
+    "a08": {
+      "claimants": 0,
+      "followers": 6
+    },
+    "a09": {
+      "claimants": 0,
+      "followers": 6
+    },
+    "a10": {
+      "claimants": 0,
+      "followers": 2
+    },
+    "a11": {
+      "claimants": 0,
+      "followers": 5
+    }
+  },
+  "hyfae_nodes": 17,
+  "plans_after": [],
+  "plans_before": [
+    {
+      "control": 4,
+      "name": "f1",
+      "posts": 7,
+      "role": "follower"
+    },
+    {
+      "control": 4,
+      "name": "s0",
+      "posts": 7,
+      "role": "subscriber"
+    },
+    {
+      "control": 4,
+      "name": "f2",
+      "posts": 7,
+      "role": "follower"
+    },
+    {
+      "control": 4,
+      "name": "f3",
+      "posts": 7,
+      "role": "follower"
+    },
+    {
+      "control": 6,
+      "name": "c2",
+      "posts": 6,
+      "role": "claimant"
+    },
+    {
+      "control": 4,
+      "name": "s5",
+      "posts": 7,
+      "role": "subscriber"
+    },
+    {
+      "control": 4,
+      "name": "f4",
+      "posts": 7,
+      "role": "follower"
+    },
+    {
+      "control": 4,
+      "name": "f5",
+      "posts": 7,
+      "role": "follower"
+    },
+    {
+      "control": 1,
+      "name": "rx",
+      "posts": 1,
+      "role": "overlay"
+    },
+    {
+      "control": 1,
+      "name": "hauthor",
+      "posts": 1,
+      "role": "hyfae-author"
+    },
+    {
+      "control": 6,
+      "name": "c0",
+      "posts": 6,
+      "role": "claimant"
+    },
+    {
+      "control": 7,
+      "name": "c1",
+      "posts": 7,
+      "role": "claimant"
+    },
+    {
+      "control": 4,
+      "name": "s2",
+      "posts": 7,
+      "role": "subscriber"
+    },
+    {
+      "control": 4,
+      "name": "f0",
+      "posts": 7,
+      "role": "follower"
+    },
+    {
+      "control": 4,
+      "name": "s1",
+      "posts": 7,
+      "role": "subscriber"
+    },
+    {
+      "control": 4,
+      "name": "s3",
+      "posts": 7,
+      "role": "subscriber"
+    },
+    {
+      "control": 4,
+      "name": "s4",
+      "posts": 7,
+      "role": "subscriber"
+    }
+  ],
+  "probe_delivered": {
+    "f0": 1,
+    "f1": 1,
+    "f2": 1,
+    "f3": 1,
+    "f4": 1,
+    "f5": 1,
+    "s0": 1,
+    "s1": 1,
+    "s2": 1,
+    "s3": 1,
+    "s4": 1,
+    "s5": 1
+  },
+  "probe_post_id": "9173bbcb5662a1976a3ed7a4157aa7fbd6949c4c5787e13a29da4969b4e01c5c",
+  "reader_reads": {
+    "f0": [
+      "a09",
+      "a08",
+      "a11",
+      "a02",
+      "a05",
+      "a07",
+      "a01"
+    ],
+    "f1": [
+      "a10",
+      "a00",
+      "a07",
+      "a02",
+      "a01",
+      "a08",
+      "a11"
+    ],
+    "f2": [
+      "a00",
+      "a02",
+      "a08",
+      "a01",
+      "a07",
+      "a03",
+      "a05"
+    ],
+    "f3": [
+      "a09",
+      "a00",
+      "a01",
+      "a02",
+      "a06",
+      "a05",
+      "a10"
+    ],
+    "f4": [
+      "a01",
+      "a00",
+      "a07",
+      "a02",
+      "a03",
+      "a05",
+      "a09"
+    ],
+    "f5": [
+      "a01",
+      "a02",
+      "a00",
+      "a05",
+      "a07",
+      "a08",
+      "a11"
+    ],
+    "s0": [
+      "a02",
+      "a04",
+      "a00",
+      "a03",
+      "a06",
+      "a05",
+      "a08",
+      "a07"
+    ],
+    "s1": [
+      "a07",
+      "a09",
+      "a02",
+      "a01",
+      "a11",
+      "a06",
+      "a00"
+    ],
+    "s2": [
+      "a00",
+      "a08",
+      "a02",
+      "a07",
+      "a09",
+      "a01",
+      "a04",
+      "a05"
+    ],
+    "s3": [
+      "a00",
+      "a07",
+      "a06",
+      "a02",
+      "a01",
+      "a05",
+      "a04"
+    ],
+    "s4": [
+      "a00",
+      "a07",
+      "a02",
+      "a03",
+      "a01",
+      "a05",
+      "a06"
+    ],
+    "s5": [
+      "a03",
+      "a09",
+      "a11",
+      "a02",
+      "a06",
+      "a07",
+      "a00",
+      "a01"
+    ]
+  },
+  "relays": 7,
+  "static_authors": 12
+}
