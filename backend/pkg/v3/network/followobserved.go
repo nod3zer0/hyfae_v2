@@ -130,6 +130,39 @@ func (v *NetworkView) FollowObserved(author string) (FollowStamp, bool) {
 	return stamp, ok
 }
 
+// ObservedAuthors returns every pubkey whose notes this node has observed
+// on the wire, most-recently-updated first — the coldstart relay-list
+// sweep's discovery source: a stranger whose posts arrive on a shared
+// relay is a peer worth a relay-list handshake, whether or not any follow
+// exists yet. Bounded by the wire's own author population.
+func (v *NetworkView) ObservedAuthors() []string {
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	type entry struct {
+		pk string
+		at time.Time
+	}
+	entries := make([]entry, 0, len(v.followObserved))
+	for pk, stamp := range v.followObserved {
+		entries = append(entries, entry{pk: pk, at: stamp.UpdatedAt})
+	}
+	sort.Slice(entries, func(i, j int) bool { return entries[i].at.After(entries[j].at) })
+	out := make([]string, 0, len(entries))
+	for _, e := range entries {
+		out = append(out, e.pk)
+	}
+	return out
+}
+
+// RelayListKnown reports whether any relay list for pubkey has been
+// ingested into the view. The coldstart sweep's skip rule: a peer whose
+// list is already here costs the handshake query nothing and is skipped.
+func (v *NetworkView) RelayListKnown(pubkey string) bool {
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	return len(v.relayLists[pubkey]) > 0
+}
+
 // FollowObservedSnapshot copies the tracked stamps for publication, capped
 // at FollowObservedMaxEntries by most recently updated (the entries most
 // likely to carry signal for a comparing peer), ID-ordered within the same

@@ -80,6 +80,13 @@ var RelayListPublishDebounce = 5 * time.Minute
 // test-shrinkable-var rule as the debounce.
 var RelayListReconcileCadence = 15 * time.Minute
 
+// coldstartSweepAuthorCap bounds the coldstart relay-list sweep's
+// author list per reconcile tick: the most recently observed
+// unknown-list peers win, and the rest wait for the next tick. A busy
+// shared relay introduces strangers faster than one query should name
+// them all.
+const coldstartSweepAuthorCap = 64
+
 // RelayListPublishResponse reports one publish attempt.
 type RelayListPublishResponse struct {
 	// Published is true when a signed edition entered the delivery queue.
@@ -711,6 +718,34 @@ func (r *Rendezvous) runRelayListLeg(ctx context.Context, debounce time.Duration
 			// newly unfollowed author ages out within one reconcile
 			// window rather than staying a fallback candidate forever.
 			r.refreshTrustedFriends(ctx)
+			// The coldstart half of the handshake (the live-app report:
+			// two same-relay clients exchanged nothing for half an hour
+			// because nothing re-asks for a list whose live delivery was
+			// missed). Two sources feed one author-scoped sweep:
+			//   - the people set (the followed), whose lists the live
+			//     tail can always use refreshed, and
+			//   - DISCOVERED strangers — authors whose posts arrived on
+			//     the wire — whose relay list is still unknown. That is
+			//     the chicken-and-egg the live wire cannot break alone:
+			//     coverage planning needs the peer's relay list, and the
+			//     peer's list is only published where the planner never
+			//     looked. One author-scoped query per sweep closes it;
+			//     the ingest is idempotent, known peers are skipped, and
+			//     a peer whose reachable relays hold nothing gets the
+			//     author-shaped want published on its behalf.
+			sweepAuthors := make([]string, 0, 64)
+			for _, pk := range r.view.ObservedAuthors() {
+				if pk == r.self || r.view.RelayListKnown(pk) {
+					continue
+				}
+				sweepAuthors = append(sweepAuthors, pk)
+				if len(sweepAuthors) >= coldstartSweepAuthorCap {
+					break
+				}
+			}
+			if _, err := r.handleRelayListFetch(ctx, RelayListFetchRequest{Pubkeys: sweepAuthors}); err != nil {
+				log.Printf("rendezvous: stale relay-list sweep: %v", err)
+			}
 		case <-trigger:
 			// Only an unarmed leg re-arms: a burst's later signals join the
 			// deadline already running instead of pushing it back.

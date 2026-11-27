@@ -1430,7 +1430,6 @@ type RelayListFetchResponse struct {
 // uses (so a stale edition loses the updated_at guard and a re-fetch
 // is always safe), best-effort errors.
 func (r *Rendezvous) handleRelayListFetch(ctx context.Context, req RelayListFetchRequest) (RelayListFetchResponse, error) {
-	fmt.Println("DEBUG handleRelayListFetch req", req, "self", r.self, "conn", r.conn != nil, "followRepo", r.followRepo != nil)
 	if r.conn == nil {
 		return RelayListFetchResponse{}, nil
 	}
