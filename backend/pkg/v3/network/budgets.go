@@ -506,9 +506,14 @@ var (
 	// owners' own sweeps at a few minutes' cadence, so ten minutes is
 	// two republish cycles - fresh enough that a live want always
 	// answers, stale enough that days-old editions from abandoned test
-	// accounts cost nothing. A var (test-shrinkable), like the
-	// freshness windows.
-	WantFreshnessWindow = 10 * time.Minute
+	// accounts cost nothing. The bound is two renegotiation windows -
+	// the negotiation loop republishes a want edition at a fresh handle
+	// once its edition aged one window, so the replying side drops the
+	// edition exactly when the loop is about to refresh it; a live want
+	// always answers, a dead one costs nothing, and neither side
+	// outraces the other. Derived from RenegotiationWindow the same way
+	// AckFreshnessWindow derives from the presence freshness window.
+	WantFreshnessWindow = 2 * RenegotiationWindow
 
 	// AuthorFreshnessBatch is how many followed authors the backfill's
 	// freshness rotation re-checks per sweep. The rotation is the posts

@@ -32,6 +32,11 @@ Parked so nothing slips. Ordered by the next action each needs.
 - [ ] Hidden posts UX: the review menu moves to the feed's top; the
       bottom becomes the infinite scroll (reaching it loads the next
       page). The bottom section as it exists should not remain.
+- [ ] "Last refreshed X - check now?" header control in the profile UI
+      and the tags UI: the row shows when that surface's data was last
+      refreshed (the provider's last successful query) and offers a
+      check-now button that forces the refresh + the network ask on
+      demand. Applies to the profile feed and the tag surfaces both.
 - [ ] Profile search live repro: the exact query, scopes, whether the
       ask fired; the backend chain is unit-green.
 
