@@ -46,7 +46,20 @@ typedef _HyFreeStringDart = void Function(Pointer<Utf8>);
 typedef _HyShutdownNative = Void Function();
 typedef _HyShutdownDart = void Function();
 
-class HyfaeBindings {
+/// The binding surface the engine's lifecycle reads (init, send, the last
+/// error, the teardown). The logout-ordering test records calls through
+/// this interface instead of dragging the FFI into a widget test; the
+/// production bindings implement it directly.
+abstract interface class EngineBindingSurface {
+  int init(String appName);
+  int sendJson(String jsonPayload);
+  String? lastErrorJson();
+  void shutdown();
+  int setEventCallback(Pointer<NativeFunction<HyEventCallbackNative>> callback);
+  void freeString(Pointer<Utf8> pointer);
+}
+
+class HyfaeBindings implements EngineBindingSurface {
   HyfaeBindings(DynamicLibrary library)
     : _hyInit = library.lookupFunction<_HyInitNative, _HyInitDart>('hy_init'),
       _hySendJson = library.lookupFunction<_HySendJsonNative, _HySendJsonDart>(
@@ -134,6 +147,7 @@ class HyfaeBindings {
 
   // ── Public API ──────────────────────────────────────────────────────────────
 
+  @override
   int init(String appName) {
     final Pointer<Utf8> ptr = appName.toNativeUtf8();
     try {
@@ -143,6 +157,7 @@ class HyfaeBindings {
     }
   }
 
+  @override
   int sendJson(String jsonPayload) {
     final Pointer<Utf8> ptr = jsonPayload.toNativeUtf8();
     try {
@@ -158,7 +173,10 @@ class HyfaeBindings {
   /// [NativeCallable.listener] so it is callable from a non-Dart thread.
   ///
   /// Returns 0 on success, non-zero if the backend rejected the callback.
-  int setEventCallback(Pointer<NativeFunction<HyEventCallbackNative>> callback) {
+  @override
+  int setEventCallback(
+    Pointer<NativeFunction<HyEventCallbackNative>> callback,
+  ) {
     return _hySetEventCallback(callback);
   }
 
@@ -166,6 +184,7 @@ class HyfaeBindings {
   /// (`{"stage":"store","message":"…"}`, `{}` when it succeeded), or null
   /// when this library exports no such symbol. Copies to a Dart String and
   /// releases the C string here, so callers cannot leak the one allocation.
+  @override
   String? lastErrorJson() {
     final _HyLastErrorJsonDart? fn = _hyLastErrorJson;
     if (fn == null) return null;
@@ -243,7 +262,9 @@ class HyfaeBindings {
   // ── Resource Management ─────────────────────────────────────────────────────
 
   /// Frees a string pointer allocated by the Go backend (C.CString).
+  @override
   void freeString(Pointer<Utf8> ptr) => _hyFreeString(ptr);
 
+  @override
   void shutdown() => _hyShutdown();
 }

@@ -374,6 +374,29 @@ const (
 	relaySuccessRecover = 5
 )
 
+// RelayPressureSnapshot reads one relay's AIMD state for reporting (the
+// relay detail page): the current allowance in requests per second, the
+// consecutive failure count, and whether the state has ever left the
+// default (hasPressure distinguishes "healthy, never punished" from
+// "healthy again after punishment" - both read 2 rps).
+func (c *ConnectionManager) RelayPressureSnapshot(relayID string) RelayPressure {
+	r := c.relayRateFor(relayID)
+	c.rateMu.Lock()
+	defer c.rateMu.Unlock()
+	return RelayPressure{
+		ReqPerSec: float64(r.lim.Limit()),
+		Failures:  r.fails,
+		Punished:  r.fails > 0 || r.lim.Limit() < relayRateDefault,
+	}
+}
+
+// RelayPressure is the AIMD state's report shape.
+type RelayPressure struct {
+	ReqPerSec float64 `json:"reqPerSec"`
+	Failures  int     `json:"failures"`
+	Punished  bool    `json:"punished"`
+}
+
 func (c *ConnectionManager) relayRateFor(relayID string) *relayRateState {
 	c.rateMu.Lock()
 	defer c.rateMu.Unlock()

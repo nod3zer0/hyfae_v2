@@ -14,6 +14,7 @@ import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/relative_timestamp.dart';
 import '../profile/network_graph_provider.dart';
 import 'coverage_map.dart';
+import 'relay_detail_screen.dart';
 
 /// The Network view (network-view ticket 11): relays, coverage, and the
 /// forwarding layer, as THIS node holds them. A dedicated destination
@@ -622,7 +623,13 @@ class _RelayRow extends StatelessWidget {
     ];
     return Padding(
       padding: const EdgeInsets.only(bottom: HyfaeTokens.space2),
-      child: Row(
+      child: InkWell(
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (BuildContext _) => RelayDetailScreen(relayId: id),
+          ),
+        ),
+        child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Icon(
@@ -667,6 +674,7 @@ class _RelayRow extends StatelessWidget {
             ),
           ),
         ],
+        ),
       ),
     );
   }

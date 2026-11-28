@@ -2835,5 +2835,106 @@
   "commonCopyFailed": "Kopírování se nezdařilo",
   "@commonCopyFailed": {
     "description": "Snackbar text when copying text to the platform clipboard failed (an insecure-context WASM build, a denied clipboard permission)."
+  },
+  "relayDetailTitle": "Detail relé",
+  "@relayDetailTitle": {},
+  "relayDetailLoadError": "Detail relé není dostupný: {err}",
+  "@relayDetailLoadError": {
+    "placeholders": {
+      "err": {
+        "type": "String"
+      }
+    }
+  },
+  "relayDetailNotFound": "Toto relé právě není na mapě.",
+  "@relayDetailNotFound": {},
+  "relayDetailStatus": "Stav",
+  "@relayDetailStatus": {},
+  "relayDetailBadgePinned": "připnuté",
+  "@relayDetailBadgePinned": {},
+  "relayDetailPressure": "Tlak na požadavky",
+  "@relayDetailPressure": {},
+  "relayDetailPressureHealthy": "bez omezování: povoleno {rate} požadavků/s",
+  "@relayDetailPressureHealthy": {
+    "placeholders": {
+      "rate": {
+        "type": "String"
+      }
+    }
+  },
+  "relayDetailPressureBacking": "odepírání: {rate} požadavků/s po {failures} selháních",
+  "@relayDetailPressureBacking": {
+    "placeholders": {
+      "rate": {
+        "type": "String"
+      },
+      "failures": {
+        "type": "int"
+      }
+    }
+  },
+  "relayDetailCoverage": "Pokrytí",
+  "@relayDetailCoverage": {},
+  "relayDetailCoverageUnique": "{count, plural, =1{1 z nich dosažitelný jen tudy} other{{count} z nich dosažitelných jen tudy}}",
+  "@relayDetailCoverageUnique": {},
+  "relayDetailFacts": "Fakta o relé (NIP-11)",
+  "@relayDetailFacts": {},
+  "relayDetailFactsMissing": "ještě nenačteno - neznámé limity nejsou žádné limity",
+  "@relayDetailFactsMissing": {},
+  "relayDetailMaxLimit": "největší vracená stránka: {count}",
+  "@relayDetailMaxLimit": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "relayDetailMaxSubs": "max. odběry: {count}",
+  "@relayDetailMaxSubs": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "relayDetailNips": "podporované NIPy: {list}",
+  "@relayDetailNips": {
+    "placeholders": {
+      "list": {
+        "type": "String"
+      }
+    }
+  },
+  "relayDetailAuth": "vyžaduje ověření",
+  "@relayDetailAuth": {},
+  "relayDetailPayment": "vyžaduje platbu",
+  "@relayDetailPayment": {},
+  "relayDetailTags": "Tagy aktivní na tomto relé",
+  "@relayDetailTags": {},
+  "relayDetailTagsEmpty": "na tomto relé zatím nejsou pozorované tagy",
+  "@relayDetailTagsEmpty": {},
+  "relayDetailTagObserved": "pozorované",
+  "@relayDetailTagObserved": {},
+  "relayDetailTagAdopted": "převzaté",
+  "@relayDetailTagAdopted": {},
+  "relayDetailVerdicts": "Hodnocení od peerů",
+  "@relayDetailVerdicts": {},
+  "relayDetailVerdictsEmpty": "zatím žádná hlášení od peerů",
+  "@relayDetailVerdictsEmpty": {},
+  "relayDetailLastSeen": "poslední pokus {when}",
+  "@relayDetailLastSeen": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "relayDetailLastAlive": "poslední úspěch {when}",
+  "@relayDetailLastAlive": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
   }
 }

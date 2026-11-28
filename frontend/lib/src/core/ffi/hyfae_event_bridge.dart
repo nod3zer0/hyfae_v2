@@ -24,10 +24,19 @@ typedef _EventCallbackNative = Void Function(Pointer<Utf8>);
 /// `hy_free_string` once the bytes are copied (the Go side's own
 /// contract, main.go: "Dart will call hy_free_string when it's done
 /// copying"). The pointer is NOT owned by the Go CGo runtime.
-class HyfaeEventBridge {
+/// The bridge seam the engine's lifecycle reads: the stream, the callback
+/// registration and the close. The logout-ordering test records through it
+/// without constructing a NativeCallable against a missing library.
+abstract interface class EventBridgeLifecycle {
+  Stream<EngineEvent> get stream;
+  void start();
+  Future<void> close();
+}
+
+class HyfaeEventBridge implements EventBridgeLifecycle {
   HyfaeEventBridge(this._bindings);
 
-  final HyfaeBindings _bindings;
+  final EngineBindingSurface _bindings;
 
   final StreamController<EngineEvent> _controller =
       StreamController<EngineEvent>.broadcast();
@@ -37,10 +46,12 @@ class HyfaeEventBridge {
   /// still tries to call an invalidated pointer.
   NativeCallable<_EventCallbackNative>? _nativeCallable;
 
+  @override
   Stream<EngineEvent> get stream => _controller.stream;
 
   /// Register the native callback with the engine.
   /// Must be called once after [HyfaeEngine.initialize].
+  @override
   void start() {
     if (_nativeCallable != null) return; // idempotent
 
@@ -64,6 +75,7 @@ class HyfaeEventBridge {
     _nativeCallable = null;
   }
 
+  @override
   Future<void> close() async {
     stop();
     await _controller.close();
@@ -78,8 +90,8 @@ class HyfaeEventBridge {
     _bindings.freeString(ptr);
 
     try {
-      final Map<String, Object?> decoded =
-          (jsonDecode(rawJson) as Map).cast<String, Object?>();
+      final Map<String, Object?> decoded = (jsonDecode(rawJson) as Map)
+          .cast<String, Object?>();
       _controller.add(EngineEvent.fromJson(decoded));
     } on Object catch (error, stackTrace) {
       _controller.add(

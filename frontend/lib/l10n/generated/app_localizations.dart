@@ -10238,6 +10238,156 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Copy failed'**
   String get commonCopyFailed;
+
+  /// No description provided for @relayDetailTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Relay details'**
+  String get relayDetailTitle;
+
+  /// No description provided for @relayDetailLoadError.
+  ///
+  /// In en, this message translates to:
+  /// **'Relay details unavailable: {err}'**
+  String relayDetailLoadError(String err);
+
+  /// No description provided for @relayDetailNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'This relay is not in the map right now.'**
+  String get relayDetailNotFound;
+
+  /// No description provided for @relayDetailStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Status'**
+  String get relayDetailStatus;
+
+  /// No description provided for @relayDetailBadgePinned.
+  ///
+  /// In en, this message translates to:
+  /// **'pinned'**
+  String get relayDetailBadgePinned;
+
+  /// No description provided for @relayDetailPressure.
+  ///
+  /// In en, this message translates to:
+  /// **'Request pressure'**
+  String get relayDetailPressure;
+
+  /// No description provided for @relayDetailPressureHealthy.
+  ///
+  /// In en, this message translates to:
+  /// **'no backoff: {rate} requests/s allowed'**
+  String relayDetailPressureHealthy(String rate);
+
+  /// No description provided for @relayDetailPressureBacking.
+  ///
+  /// In en, this message translates to:
+  /// **'backing off: {rate} requests/s after {failures} failures'**
+  String relayDetailPressureBacking(String rate, int failures);
+
+  /// No description provided for @relayDetailCoverage.
+  ///
+  /// In en, this message translates to:
+  /// **'Coverage'**
+  String get relayDetailCoverage;
+
+  /// No description provided for @relayDetailCoverageUnique.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 of them reachable only here} other{{count} of them reachable only here}}'**
+  String relayDetailCoverageUnique(num count);
+
+  /// No description provided for @relayDetailFacts.
+  ///
+  /// In en, this message translates to:
+  /// **'Relay facts (NIP-11)'**
+  String get relayDetailFacts;
+
+  /// No description provided for @relayDetailFactsMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'not fetched yet - limits unknown is not limits absent'**
+  String get relayDetailFactsMissing;
+
+  /// No description provided for @relayDetailMaxLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'largest page returned: {count}'**
+  String relayDetailMaxLimit(int count);
+
+  /// No description provided for @relayDetailMaxSubs.
+  ///
+  /// In en, this message translates to:
+  /// **'max subscriptions: {count}'**
+  String relayDetailMaxSubs(int count);
+
+  /// No description provided for @relayDetailNips.
+  ///
+  /// In en, this message translates to:
+  /// **'supports NIPs: {list}'**
+  String relayDetailNips(String list);
+
+  /// No description provided for @relayDetailAuth.
+  ///
+  /// In en, this message translates to:
+  /// **'auth required'**
+  String get relayDetailAuth;
+
+  /// No description provided for @relayDetailPayment.
+  ///
+  /// In en, this message translates to:
+  /// **'payment required'**
+  String get relayDetailPayment;
+
+  /// No description provided for @relayDetailTags.
+  ///
+  /// In en, this message translates to:
+  /// **'Tags active on this relay'**
+  String get relayDetailTags;
+
+  /// No description provided for @relayDetailTagsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'no tags observed on this relay yet'**
+  String get relayDetailTagsEmpty;
+
+  /// No description provided for @relayDetailTagObserved.
+  ///
+  /// In en, this message translates to:
+  /// **'observed'**
+  String get relayDetailTagObserved;
+
+  /// No description provided for @relayDetailTagAdopted.
+  ///
+  /// In en, this message translates to:
+  /// **'adopted'**
+  String get relayDetailTagAdopted;
+
+  /// No description provided for @relayDetailVerdicts.
+  ///
+  /// In en, this message translates to:
+  /// **'Peer verdicts'**
+  String get relayDetailVerdicts;
+
+  /// No description provided for @relayDetailVerdictsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'no peer reports yet'**
+  String get relayDetailVerdictsEmpty;
+
+  /// No description provided for @relayDetailLastSeen.
+  ///
+  /// In en, this message translates to:
+  /// **'last attempt {when}'**
+  String relayDetailLastSeen(String when);
+
+  /// No description provided for @relayDetailLastAlive.
+  ///
+  /// In en, this message translates to:
+  /// **'last success {when}'**
+  String relayDetailLastAlive(String when);
 }
 
 class _AppLocalizationsDelegate

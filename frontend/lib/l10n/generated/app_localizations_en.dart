@@ -6685,4 +6685,104 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get commonCopyFailed => 'Copy failed';
+
+  @override
+  String get relayDetailTitle => 'Relay details';
+
+  @override
+  String relayDetailLoadError(String err) {
+    return 'Relay details unavailable: $err';
+  }
+
+  @override
+  String get relayDetailNotFound => 'This relay is not in the map right now.';
+
+  @override
+  String get relayDetailStatus => 'Status';
+
+  @override
+  String get relayDetailBadgePinned => 'pinned';
+
+  @override
+  String get relayDetailPressure => 'Request pressure';
+
+  @override
+  String relayDetailPressureHealthy(String rate) {
+    return 'no backoff: $rate requests/s allowed';
+  }
+
+  @override
+  String relayDetailPressureBacking(String rate, int failures) {
+    return 'backing off: $rate requests/s after $failures failures';
+  }
+
+  @override
+  String get relayDetailCoverage => 'Coverage';
+
+  @override
+  String relayDetailCoverageUnique(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count of them reachable only here',
+      one: '1 of them reachable only here',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get relayDetailFacts => 'Relay facts (NIP-11)';
+
+  @override
+  String get relayDetailFactsMissing =>
+      'not fetched yet - limits unknown is not limits absent';
+
+  @override
+  String relayDetailMaxLimit(int count) {
+    return 'largest page returned: $count';
+  }
+
+  @override
+  String relayDetailMaxSubs(int count) {
+    return 'max subscriptions: $count';
+  }
+
+  @override
+  String relayDetailNips(String list) {
+    return 'supports NIPs: $list';
+  }
+
+  @override
+  String get relayDetailAuth => 'auth required';
+
+  @override
+  String get relayDetailPayment => 'payment required';
+
+  @override
+  String get relayDetailTags => 'Tags active on this relay';
+
+  @override
+  String get relayDetailTagsEmpty => 'no tags observed on this relay yet';
+
+  @override
+  String get relayDetailTagObserved => 'observed';
+
+  @override
+  String get relayDetailTagAdopted => 'adopted';
+
+  @override
+  String get relayDetailVerdicts => 'Peer verdicts';
+
+  @override
+  String get relayDetailVerdictsEmpty => 'no peer reports yet';
+
+  @override
+  String relayDetailLastSeen(String when) {
+    return 'last attempt $when';
+  }
+
+  @override
+  String relayDetailLastAlive(String when) {
+    return 'last success $when';
+  }
 }

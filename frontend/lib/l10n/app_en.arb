@@ -8619,5 +8619,106 @@
   "commonCopyFailed": "Copy failed",
   "@commonCopyFailed": {
     "description": "Snackbar text when copying text to the platform clipboard failed (an insecure-context WASM build, a denied clipboard permission)."
+  },
+  "relayDetailTitle": "Relay details",
+  "@relayDetailTitle": {},
+  "relayDetailLoadError": "Relay details unavailable: {err}",
+  "@relayDetailLoadError": {
+    "placeholders": {
+      "err": {
+        "type": "String"
+      }
+    }
+  },
+  "relayDetailNotFound": "This relay is not in the map right now.",
+  "@relayDetailNotFound": {},
+  "relayDetailStatus": "Status",
+  "@relayDetailStatus": {},
+  "relayDetailBadgePinned": "pinned",
+  "@relayDetailBadgePinned": {},
+  "relayDetailPressure": "Request pressure",
+  "@relayDetailPressure": {},
+  "relayDetailPressureHealthy": "no backoff: {rate} requests/s allowed",
+  "@relayDetailPressureHealthy": {
+    "placeholders": {
+      "rate": {
+        "type": "String"
+      }
+    }
+  },
+  "relayDetailPressureBacking": "backing off: {rate} requests/s after {failures} failures",
+  "@relayDetailPressureBacking": {
+    "placeholders": {
+      "rate": {
+        "type": "String"
+      },
+      "failures": {
+        "type": "int"
+      }
+    }
+  },
+  "relayDetailCoverage": "Coverage",
+  "@relayDetailCoverage": {},
+  "relayDetailCoverageUnique": "{count, plural, =1{1 of them reachable only here} other{{count} of them reachable only here}}",
+  "@relayDetailCoverageUnique": {},
+  "relayDetailFacts": "Relay facts (NIP-11)",
+  "@relayDetailFacts": {},
+  "relayDetailFactsMissing": "not fetched yet - limits unknown is not limits absent",
+  "@relayDetailFactsMissing": {},
+  "relayDetailMaxLimit": "largest page returned: {count}",
+  "@relayDetailMaxLimit": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "relayDetailMaxSubs": "max subscriptions: {count}",
+  "@relayDetailMaxSubs": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "relayDetailNips": "supports NIPs: {list}",
+  "@relayDetailNips": {
+    "placeholders": {
+      "list": {
+        "type": "String"
+      }
+    }
+  },
+  "relayDetailAuth": "auth required",
+  "@relayDetailAuth": {},
+  "relayDetailPayment": "payment required",
+  "@relayDetailPayment": {},
+  "relayDetailTags": "Tags active on this relay",
+  "@relayDetailTags": {},
+  "relayDetailTagsEmpty": "no tags observed on this relay yet",
+  "@relayDetailTagsEmpty": {},
+  "relayDetailTagObserved": "observed",
+  "@relayDetailTagObserved": {},
+  "relayDetailTagAdopted": "adopted",
+  "@relayDetailTagAdopted": {},
+  "relayDetailVerdicts": "Peer verdicts",
+  "@relayDetailVerdicts": {},
+  "relayDetailVerdictsEmpty": "no peer reports yet",
+  "@relayDetailVerdictsEmpty": {},
+  "relayDetailLastSeen": "last attempt {when}",
+  "@relayDetailLastSeen": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "relayDetailLastAlive": "last success {when}",
+  "@relayDetailLastAlive": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
   }
 }

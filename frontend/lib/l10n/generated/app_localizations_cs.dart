@@ -6906,4 +6906,105 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get commonCopyFailed => 'Kopírování se nezdařilo';
+
+  @override
+  String get relayDetailTitle => 'Detail relé';
+
+  @override
+  String relayDetailLoadError(String err) {
+    return 'Detail relé není dostupný: $err';
+  }
+
+  @override
+  String get relayDetailNotFound => 'Toto relé právě není na mapě.';
+
+  @override
+  String get relayDetailStatus => 'Stav';
+
+  @override
+  String get relayDetailBadgePinned => 'připnuté';
+
+  @override
+  String get relayDetailPressure => 'Tlak na požadavky';
+
+  @override
+  String relayDetailPressureHealthy(String rate) {
+    return 'bez omezování: povoleno $rate požadavků/s';
+  }
+
+  @override
+  String relayDetailPressureBacking(String rate, int failures) {
+    return 'odepírání: $rate požadavků/s po $failures selháních';
+  }
+
+  @override
+  String get relayDetailCoverage => 'Pokrytí';
+
+  @override
+  String relayDetailCoverageUnique(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count z nich dosažitelných jen tudy',
+      one: '1 z nich dosažitelný jen tudy',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get relayDetailFacts => 'Fakta o relé (NIP-11)';
+
+  @override
+  String get relayDetailFactsMissing =>
+      'ještě nenačteno - neznámé limity nejsou žádné limity';
+
+  @override
+  String relayDetailMaxLimit(int count) {
+    return 'největší vracená stránka: $count';
+  }
+
+  @override
+  String relayDetailMaxSubs(int count) {
+    return 'max. odběry: $count';
+  }
+
+  @override
+  String relayDetailNips(String list) {
+    return 'podporované NIPy: $list';
+  }
+
+  @override
+  String get relayDetailAuth => 'vyžaduje ověření';
+
+  @override
+  String get relayDetailPayment => 'vyžaduje platbu';
+
+  @override
+  String get relayDetailTags => 'Tagy aktivní na tomto relé';
+
+  @override
+  String get relayDetailTagsEmpty =>
+      'na tomto relé zatím nejsou pozorované tagy';
+
+  @override
+  String get relayDetailTagObserved => 'pozorované';
+
+  @override
+  String get relayDetailTagAdopted => 'převzaté';
+
+  @override
+  String get relayDetailVerdicts => 'Hodnocení od peerů';
+
+  @override
+  String get relayDetailVerdictsEmpty => 'zatím žádná hlášení od peerů';
+
+  @override
+  String relayDetailLastSeen(String when) {
+    return 'poslední pokus $when';
+  }
+
+  @override
+  String relayDetailLastAlive(String when) {
+    return 'poslední úspěch $when';
+  }
 }

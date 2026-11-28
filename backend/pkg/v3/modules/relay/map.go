@@ -27,6 +27,10 @@ type MapRelay struct {
 	SubCount   int  `json:"subCount"`
 	Congested  bool `json:"congested"`
 	WipedForMe bool `json:"wipedForMe"`
+	// UserDisabled marks a relay the reader switched off themselves: it
+	// still lists and still shows here, flagged, so the verdict stays
+	// visible and reversible (the list op's own rule).
+	UserDisabled bool `json:"userDisabled"`
 	// Facts holds the relay's NIP-11 document when fetched; nil never means
 	// "no limits" — it means "not fetched".
 	Facts *network.RelayFacts `json:"facts,omitempty"`
@@ -35,6 +39,16 @@ type MapRelay struct {
 	// PeerVerdicts is reporter → verdict: the evidence behind any demotion,
 	// never just the demotion itself.
 	PeerVerdicts map[string]string `json:"peerVerdicts,omitempty"`
+	// Pressure is the relay's AIMD request-allowance state: the detail
+	// page shows whether this node is pacing itself against this relay.
+	Pressure *network.RelayPressure `json:"pressure,omitempty"`
+	// LastErr is the view's "why is this relay not working" answer, kept
+	// exactly as the engine produced it.
+	LastErr string `json:"lastErr,omitempty"`
+	// LastSeen/LastAlive are unix seconds: the last dial attempt and the
+	// last successful one (0 = never dialled / never succeeded).
+	LastSeen  int64 `json:"lastSeen,omitempty"`
+	LastAlive int64 `json:"lastAlive,omitempty"`
 }
 
 // MapTagSource is one relay behind one tag, with the distinction the map
@@ -155,6 +169,7 @@ func (r *Relay) handleMap(_ context.Context, _ struct{}) (MapResponse, error) {
 				row.Pinned = true
 			}
 		}
+		row.UserDisabled = r.view.IsUserDisabled(id)
 		h := r.view.Health(id)
 		row.Alive, row.LatencyMS, row.SubCount = h.Alive, h.LatencyMS, h.SubCount
 		row.Congested, row.WipedForMe = h.Congested, h.WipedForMe
@@ -172,6 +187,17 @@ func (r *Relay) handleMap(_ context.Context, _ struct{}) (MapResponse, error) {
 				row.PeerVerdicts[reporter] = verdict.Verdict
 			}
 		}
+		if r.conn != nil {
+			p := r.conn.RelayPressureSnapshot(id)
+			row.Pressure = &p
+		}
+		// RelayHealth already carries the liveness timestamps and the last
+		// error - the map row lifts them verbatim for the detail page.
+		row.LastSeen = h.LastSeen.Unix()
+		if !h.LastAlive.IsZero() {
+			row.LastAlive = h.LastAlive.Unix()
+		}
+		row.LastErr = h.LastErr
 		out.Relays = append(out.Relays, row)
 	}
 

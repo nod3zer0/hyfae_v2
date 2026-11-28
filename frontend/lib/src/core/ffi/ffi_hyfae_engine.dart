@@ -25,13 +25,14 @@ const bool _verboseLoggingRequested = bool.fromEnvironment('HYF_VERBOSE');
 /// dart:ffi out of the web compile entirely.
 class FfiHyfaeEngine implements HyfaeEngine {
   FfiHyfaeEngine({
-    required HyfaeBindings bindings,
+    required EngineBindingSurface bindings,
+    EventBridgeLifecycle? bridge,
     this.account = BootRequest.unlockExisting,
   }) : _bindings = bindings,
-       _eventBridge = HyfaeEventBridge(bindings);
+       _eventBridge = bridge ?? HyfaeEventBridge(bindings);
 
-  final HyfaeBindings _bindings;
-  final HyfaeEventBridge _eventBridge;
+  final EngineBindingSurface _bindings;
+  final EventBridgeLifecycle _eventBridge;
 
   /// What this boot does with the device's key. Native reads the sealed file
   /// itself (`DataDir/identity.sealed.json`, written by the Go side), so
@@ -55,11 +56,10 @@ class FfiHyfaeEngine implements HyfaeEngine {
     // the choice. The default in engine.go computes the same path after the
     // account opens and remains the answer for a create or a restore, where
     // no host can know the key beforehand.
-    final String? dbDsn =
-        account.accountPubkey8.isEmpty
-            ? null
-            : '${dir.path}${Platform.pathSeparator}${account.accountPubkey8}'
-                '${Platform.pathSeparator}hyfae_v3.db';
+    final String? dbDsn = account.accountPubkey8.isEmpty
+        ? null
+        : '${dir.path}${Platform.pathSeparator}${account.accountPubkey8}'
+              '${Platform.pathSeparator}hyfae_v3.db';
     final config = jsonEncode(<String, Object?>{
       'dataDir': dir.path,
       if (dbDsn != null) 'dbDsn': dbDsn,
