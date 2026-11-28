@@ -364,20 +364,27 @@ func TestRelayListPublish_BurstCollapsesToOnePublish(t *testing.T) {
 // A node with no pins owns no relay to promise, and an empty kind-10002
 // from a node that never advertised would read as "this person is
 // nowhere".
-func TestRelayListPublish_NoPinsPublishesNothing(t *testing.T) {
+// TestRelayListPublish_NoPinsAdvertisesTheSeeds: a node that owns no relay
+// of its own still reads and writes the bootstrap seeds, so its first
+// edition names them (unmarked - NIP-65's "both"). The view's own list
+// stays empty: the serve-read gate treats self's own inbox list as
+// firehose territory, and the fleet must never become one.
+func TestRelayListPublish_NoPinsAdvertisesTheSeeds(t *testing.T) {
 	env := relayListSetup(t, nil)
 
 	_, err := env.e.Handle(context.Background(), "rendezvous", "relayList.publish", []byte(`{}`))
-	require.Error(t, err, "the op says so rather than publishing an empty promise")
+	require.NoError(t, err, "the day-zero edition is the seeds, not an empty promise")
+	_, evt := relayListNote(t, env, 1)
+	assert.NotEmpty(t, advertisedTags(evt), "the seeds are named in the day-zero edition")
 
-	// Several debounce windows' worth of "nothing appears", polled on the
-	// counter so a late publish is reported rather than missed by a
-	// sleep-then-check that read too early.
+	// Several debounce windows' worth of "no further edition", polled on
+	// the counter so a late publish is reported rather than missed.
 	assert.Never(t, func() bool {
-		return countOfKind(env.pub, rendezvous.KindRelayList) > 0
+		return countOfKind(env.pub, rendezvous.KindRelayList) > 1
 	}, 5*rendezvous.RelayListPublishDebounce+50*time.Millisecond, 5*time.Millisecond,
-		"a node with no pins advertises nothing")
-	assert.Empty(t, env.h.view.OutboxRelays(env.self))
+		"the day-zero edition is published once; the set does not change on its own")
+	assert.Empty(t, env.h.view.OutboxRelays(env.self),
+		"the view's own list stays empty: the seeds are the fallback fleet, not pins")
 }
 
 // TestRelayListPublish_EmptySetRevokesOnce covers the one case a string
@@ -393,7 +400,11 @@ func TestRelayListPublish_EmptySetRevokesOnce(t *testing.T) {
 	require.NoError(t, env.store.Relay().Delete(context.Background(), "wss://write.example"))
 	env.mod.RelayListChanged() // the signal relay.remove fires
 	_, evt := relayListNote(t, env, 2)
-	assert.Empty(t, advertisedTags(evt), "the revocation is the same kind with no r tags")
+	tags := advertisedTags(evt)
+	assert.NotEmpty(t, tags,
+		"the departed pin's edition still says where we live: the seeds are the operative fallback now")
+	assert.Contains(t, tags, "wss://relay.damus.io|",
+		"an enabled bootstrap seed is named in the moved edition")
 
 	// Self's view entry follows the wire, or the revocation is half-made:
 	// the network is told we publish nowhere while GetPublishRelays'
@@ -402,14 +413,12 @@ func TestRelayListPublish_EmptySetRevokesOnce(t *testing.T) {
 		2*time.Second, 10*time.Millisecond,
 		"a departed pin must leave self's view as well as the advertised list")
 
-	_, err := env.e.Handle(context.Background(), "rendezvous", "relayList.publish", []byte(`{}`))
-	require.Error(t, err, "the revocation is not repeated every time someone asks")
-	// A wait past the debounce window, so this counts "no further edition"
-	// rather than "no edition yet".
+	// The moved edition (pin gone, seeds in) is itself the change; asking
+	// again changes nothing further, so no third edition appears.
 	assert.Never(t, func() bool {
 		return countOfKind(env.pub, rendezvous.KindRelayList) > 2
 	}, 5*rendezvous.RelayListPublishDebounce+50*time.Millisecond, 5*time.Millisecond,
-		"the revocation is published once; asking twice must not produce a third edition")
+		"the moved edition is published once; asking twice must not produce a third edition")
 }
 
 // TestRelayListPublish_SkipsViewDisabledRelay covers the second of the two
@@ -634,7 +643,11 @@ func TestOwnRelayList_MergesAutomaticRoutesAndDropsDemoted(t *testing.T) {
 	env.h.view.SetDemoted("wss://home.example", time.Now().Add(time.Hour))
 
 	got = env.mod.AdvertisedRelayIDs(context.Background())
-	assert.Empty(t, got, "a demoted pin leaves the edition for its window")
+	assert.NotContains(t, got, "wss://home.example",
+		"a demoted pin leaves the edition for its window")
+	// With every own relay out, the day-zero fallback names the seeds -
+	// the node's operative read/write path while it owns nothing else.
+	assert.NotEmpty(t, got, "the edition still says where the node lives")
 
 	// Expiry restores it: the window ends, the user's pin is what the
 	// edition says again.

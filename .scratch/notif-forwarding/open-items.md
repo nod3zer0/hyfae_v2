@@ -23,8 +23,18 @@ Parked so nothing slips. Ordered by the next action each needs.
   the same built-in fleet, so advertising it inflates the list for zero
   discovery value. The manual relay was shared because setting it made
   it a persisted pin - the publish path works exactly as designed.
-  If the owner wants the seeds advertised anyway, the change is small
-  (ownAdvertisedRelays joins the seed set); the default stays as is.
+  UPDATE (the owner's follow-up): the owner found that weird - 30 minutes
+  of stable operation and the node never claimed its operative relays.
+  FIXED: ownAdvertisedRelays now falls back to the enabled bootstrap seeds
+  (unmarked = NIP-65 "both") when the composed set is empty, so the
+  day-zero edition names the fleet the node actually lives on; the first
+  own pin changes the effective set and the reconcile drops the seeds
+  again. The view's own relay list is deliberately NOT seeded (the
+  unmarked role maps to RelayUnknown in seedOwnRelayList) because the
+  serve-read gate treats self's own inbox list as firehose territory.
+  Tests updated: NoPinsPublishesNothing -> NoPinsAdvertisesTheSeeds,
+  EmptySetRevokesOnce (the moved edition carries the seeds), and the
+  demoted-pin assertion in MergesAutomaticRoutes.
 
 ## Pending rebuild verification (user)
 - [ ] Linux: logout retest (the callback retirement fix, wyvnnkll)

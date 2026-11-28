@@ -212,6 +212,35 @@ func (r *Rendezvous) ownAdvertisedRelays(ctx context.Context) ([]repository.Adve
 			})
 		}
 	}
+	// The day-zero fallback: a node that owns no relay of its own still
+	// reads and writes the bootstrap seeds - the publish fallback and the
+	// request fallback both route through them - and a kind:10002 that
+	// says nothing while the node actively lives on the fleet is a lie by
+	// omission (the copy rule: the list is the network-facing claim about
+	// where we can be reached). When the composed set is empty, the
+	// edition advertises the enabled seeds, unmarked (NIP-65's "both" -
+	// the honest claim for a relay we read and may yet write through).
+	// The user's first own pin changes the effective set, and the
+	// reconcile's publish-on-difference drops the seeds again; the view's
+	// own relay list is deliberately NOT seeded with them (unmarked maps
+	// to RelayUnknown in seedOwnRelayList), because the serve-read gate
+	// treats self's own inbox list as firehose territory and the fleet
+	// must never become one.
+	if len(advertised) == 0 && r.view != nil {
+		for _, seed := range network.DefaultBootstrapRelays {
+			if r.view.IsUserDisabled(seed.ID) {
+				continue // the user's off verdict turns the fallback off everywhere
+			}
+			if !nostr.IsValidRelayURL(seed.ID) {
+				continue
+			}
+			seen[seed.ID] = struct{}{}
+			advertised = append(advertised, repository.AdvertisedRelay{
+				RelayID: seed.ID,
+				Role:    "",
+			})
+		}
+	}
 	sort.Slice(advertised, func(i, j int) bool { return advertised[i].RelayID < advertised[j].RelayID })
 	return advertised, nil
 }
