@@ -2,6 +2,24 @@
 
 Parked so nothing slips. Ordered by the next action each needs.
 
+## Grill answers (2026-11-28) - the live facts
+
+- Logout: the widget test for the Dart-side ordering is mine; the native
+  retest stays with the user (the segfault cannot reproduce in a widget
+  test).
+- Search repro: create user 1 + user 2. User 2 searches user 1's name
+  and requests the wantlist. User 1's log shows wantlist read AND query
+  found (the answer half works). User 2 sees no update - the break is in
+  the Have->fetch->ingest half or the refresh. Also: the node was
+  reacting to its OWN want searches (the self-echo drop is committed;
+  needs the rebuild verification).
+- Raw event: the view opens but the VALUES are empty (not a crash).
+- Relay exchange: both clients used the SEEDED relays only. The manually
+  set relay got shared; the seeded ones did not. The day-zero fallback
+  publishes to the seeds when the plan is empty, so the gap is either in
+  the seed-side publish shape or the older client's REQ not covering the
+  seeds' archive window.
+
 ## Pending rebuild verification (user)
 - [ ] Linux: logout retest (the callback retirement fix, wyvnnkll)
 - [ ] WASM: open posts + CW settings, send the `{t:"error"}` console lines
