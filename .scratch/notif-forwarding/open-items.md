@@ -14,11 +14,17 @@ Parked so nothing slips. Ordered by the next action each needs.
   reacting to its OWN want searches (the self-echo drop is committed;
   needs the rebuild verification).
 - Raw event: the view opens but the VALUES are empty (not a crash).
-- Relay exchange: both clients used the SEEDED relays only. The manually
-  set relay got shared; the seeded ones did not. The day-zero fallback
-  publishes to the seeds when the plan is empty, so the gap is either in
-  the seed-side publish shape or the older client's REQ not covering the
-  seeds' archive window.
+- Relay exchange: RESOLVED AS DESIGN, not a bug. The advertised set
+  (ownAdvertisedRelays) is the persisted relay rows plus the view's
+  inbox hubs - the user's OWN relays. The bootstrap seeds are the shared
+  fallback fleet: they are connected and used for the day-zero publish
+  fallback, but they are not persisted pins, so they are never
+  advertised. That is the point of the design: every peer already holds
+  the same built-in fleet, so advertising it inflates the list for zero
+  discovery value. The manual relay was shared because setting it made
+  it a persisted pin - the publish path works exactly as designed.
+  If the owner wants the seeds advertised anyway, the change is small
+  (ownAdvertisedRelays joins the seed set); the default stays as is.
 
 ## Pending rebuild verification (user)
 - [ ] Linux: logout retest (the callback retirement fix, wyvnnkll)
