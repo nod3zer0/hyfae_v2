@@ -16,8 +16,14 @@ static void call_event_callback(EventCallback cb, const char* json) {
 import "C"
 import (
 	"log"
+	"sync"
 	"unsafe"
 )
+
+// callbackMu serializes event emission against shutdown's callback
+// retirement - the FFI crash class where a late delivery calls into a
+// bridge the Dart side already closed.
+var callbackMu sync.Mutex
 
 var globalCb C.EventCallback
 
@@ -108,16 +114,29 @@ func hy_demo_seed(request_json *C.char) *C.char {
 //export hy_shutdown
 func hy_shutdown() C.int {
 	log.Println("Hyfae engine shutting down")
+	// Belt-and-suspenders beside the Dart-side ordering: the callback
+	// is retired under the emission lock BEFORE the teardown runs, so
+	// no goroutine can fire into a bridge the Dart side is closing.
+	callbackMu.Lock()
+	globalCb = nil
+	callbackMu.Unlock()
 	ShutdownEngine()
 	return 0
 }
 
 func emitEventCGo(jsonBytes []byte) {
-	if globalCb == nil {
+	// The emission lock serializes against hy_shutdown's callback
+	// retirement: a delivery racing the shutdown either sees the live
+	// callback (fires, and the bridge close waits for hy_shutdown to
+	// return) or the nil (drops the event) - never a freed bridge.
+	callbackMu.Lock()
+	cb := globalCb
+	callbackMu.Unlock()
+	if cb == nil {
 		return
 	}
 	cs := C.CString(string(jsonBytes))
-	C.call_event_callback(globalCb, cs)
+	C.call_event_callback(cb, cs)
 	// Do NOT free here! NativeCallable.listener is async.
 	// Dart will call hy_free_string when it's done copying.
 }

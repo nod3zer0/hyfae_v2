@@ -96,7 +96,13 @@ class FfiHyfaeEngine implements HyfaeEngine {
 
   @override
   Future<void> shutdown() async {
-    await _eventBridge.close();
+    // The engine stops BEFORE the event bridge closes: the Go side's
+    // teardown drains every event goroutine while the callback is still
+    // live, and closing the bridge first left a window where a late
+    // delivery called into a freed callback - the logout segfault on the
+    // Linux build. The bridge close is the last step, after hy_shutdown
+    // has returned and nothing on the Go side can fire anymore.
     _bindings.shutdown();
+    await _eventBridge.close();
   }
 }
