@@ -157,6 +157,12 @@ var (
 	// under lifecycleMu like the other snapshot fields, nil'd at
 	// shutdown with them.
 	netServeRead func() []string
+	// netObserveServeRead (the admission fix's pipeline boundary): the
+	// noticeforward's pre-dispatch observation, captured at InitEngine
+	// and niled at teardown with the rest of the cycle's handles. The
+	// replan's standPump call reads the package var because
+	// noticeforwardMod is local to InitEngine.
+	netObserveServeRead func(string)
 	// stopNetPump cancels the ingestion subscription started by this
 	// init cycle's startEventPump. It is the only way the pump's Notes
 	// channel ever closes — the pump's own deferred sub.Cancel runs only
@@ -802,7 +808,8 @@ func InitEngine(configJSON string) error {
 	pumpGen++
 	pumpGenClaimed := pumpGen
 	pumpMu.Unlock()
-	standPump(pumpGenClaimed, done, e, netConn, e.SubscriptionFilters(), id.Signer.Pubkey(), netFollows, store, netPumpMarks, netServeRead)
+	netObserveServeRead = noticeforwardMod.ObserveServeRead
+	standPump(pumpGenClaimed, done, e, netConn, e.SubscriptionFilters(), id.Signer.Pubkey(), netFollows, store, netPumpMarks, netServeRead, noticeforwardMod.ObserveServeRead)
 	// Network-pooling ticket 11: the day-zero network-map backfill — one
 	// query on the fallback fleet for the knowledge kinds strangers
 	// published this month, delivered through the engine so every module
@@ -1424,7 +1431,7 @@ type pumpSub struct {
 	marks *pumpWatermarks
 }
 
-func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds []int, self string, follows *social.FollowGraph, pumpDone chan struct{}, sink discoverySink, marks *pumpWatermarkSet, subscribedTags []string, noticeClaimants func() []string, serveRead func() []string) (stop func(), dialed func() []string) {
+func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds []int, self string, follows *social.FollowGraph, pumpDone chan struct{}, sink discoverySink, marks *pumpWatermarkSet, subscribedTags []string, noticeClaimants func() []string, serveRead func() []string, observeServeRead func(string)) (stop func(), dialed func() []string) {
 	// Every stand starts from the streams' own watermarks: the last event that
 	// stream delivered, floored by the ordinary one-minute overlap and capped by
 	// the catch-up bound (see pump_watermarks.go). A first-ever run has no
@@ -1718,6 +1725,16 @@ func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds [
 					if err := json.Unmarshal(n.Raw, &evt); err != nil {
 						continue // not a signed event this engine could ever dispatch
 					}
+					// The serve-read's observation rides the pipeline
+					// boundary, not the module dispatch: the admission
+					// plane must know the author before the post
+					// module's Save can ask about them (the dispatch's
+					// module order is map iteration order; when the Save
+					// fired first, the admission refused the row and the
+					// funnel's replay dedup made the refusal permanent).
+					if observeServeRead != nil && (evt.Kind == network.KindTextNote || evt.Kind == network.KindComment) {
+						observeServeRead(evt.PubKey)
+					}
 					// The wire seam (the sweep's security M6): anything
 					// arriving over a relay connection is untrusted bytes
 					// until the id and signature check passes.
@@ -1919,7 +1936,7 @@ func replanNetPump() {
 		return // torn down (or never started); nothing to replan
 	}
 
-	standPump(gen, doneRef, engRef, connRef, kinds, selfRef, followsRef, storeRef, marksRef, serveReadRef)
+	standPump(gen, doneRef, engRef, connRef, kinds, selfRef, followsRef, storeRef, marksRef, serveReadRef, netObserveServeRead)
 }
 
 // replanQuietPeriod is the minimum spacing between convergence-triggered
@@ -2040,6 +2057,7 @@ func standPump(
 	storeRef *sqlstore.SQLStore,
 	marksRef *pumpWatermarkSet,
 	serveReadRef func() []string,
+	observeServeRead func(string),
 ) {
 	go func() {
 		startMu.Lock()
@@ -2108,7 +2126,7 @@ func standPump(
 			netBackfill.SetFollowSource(func() []string { return followsRef.Following(selfRef) })
 		}
 		if len(kinds) > 0 {
-			stop, dialed = startEventPump(connRef, engRef, kinds, selfRef, followsRef, pumpDone, discoverySink{store: storeRef}, marksRef, subscribedTags, noticeClaimantsRef, serveReadRef)
+			stop, dialed = startEventPump(connRef, engRef, kinds, selfRef, followsRef, pumpDone, discoverySink{store: storeRef}, marksRef, subscribedTags, noticeClaimantsRef, serveReadRef, observeServeRead)
 		} else {
 			close(pumpDone)
 		}
@@ -3252,6 +3270,7 @@ func shutdownLocked() {
 	netPumpMarks.flush()
 	netPumpMarks = nil
 	netServeRead = nil
+	netObserveServeRead = nil
 	if netSub != nil {
 		netSub.Stop()
 		netSub = nil

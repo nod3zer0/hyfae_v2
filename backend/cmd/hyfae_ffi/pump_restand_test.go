@@ -155,7 +155,7 @@ func (h *restandHarness) claimGen() uint64 {
 }
 
 func (h *restandHarness) stand(gen uint64) {
-	standPump(gen, h.done, h.eng, h.mgr, h.kinds, h.pubkey, nil, nil, nil, nil)
+	standPump(gen, h.done, h.eng, h.mgr, h.kinds, h.pubkey, nil, nil, nil, nil, nil)
 }
 
 func waitForCalls(c *atomic.Int32, want int32, what string) error {

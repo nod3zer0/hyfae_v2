@@ -234,6 +234,22 @@ func (m *Module) observedAuthorsList() []string {
 	return out
 }
 
+// ObserveServeRead records one serve-read observation at the pipeline
+// boundary - BEFORE the event reaches the engine's module dispatch. The
+// post module's Save runs in the same dispatch as this module's
+// serve-read handler, and the dispatch order is the engine's map
+// iteration order: when the Save fired first, the admission plane did
+// not yet know the author, refused the row, and the funnel's replay
+// dedup made that first refusal permanent. Observing here guarantees
+// the admission plane knows the author before the first Save.
+func (m *Module) ObserveServeRead(author string) {
+	if m.observeAuthor(author) {
+		if f := m.Forwarder(); f != nil {
+			f.MarkClaimsDirty()
+		}
+	}
+}
+
 // ObservedAuthorsList is the exported snapshot of the serve-read's
 // claim source: the composition root hands it to the retention's
 // admission plane, where the observed authors are the serving plane's

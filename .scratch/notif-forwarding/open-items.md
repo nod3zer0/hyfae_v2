@@ -68,6 +68,22 @@ observed author's - the spare tier's only difference is the
 observation). The scenario passes at 145s; the leech (71s) and the
 fake-drops (47s) pass; the module suites green.
 
+ORDERING HALF (the flake the first fix left): the observation raced the
+post module's Save in the engine's module dispatch - the dispatch order
+is map iteration order, so when the Save fired first the admission
+plane did not yet know the author, refused the row, and the funnel's
+replay dedup made that first refusal permanent (the failure moved from
+c0 to c1 between runs). The observation now rides the PIPELINE
+BOUNDARY: ObserveServeRead fires in the pump's per-note loop before the
+engine ever sees the event (the sim's startSimPump and the FFI's
+startEventPump, plumbed through standPump; the package var
+netObserveServeRead niled at teardown with the cycle's handles). Also
+updated to the seeds design: the netstate wire test's old premise ("a
+node with no pins publishes nothing at boot") contradicted the owner's
+day-zero decision - the boot's seeds edition plus the pin's edition now
+count as two. The netstate test also needed the queue meter shrunk
+(the edition's publish rode the paced-retry queue past the read).
+
 ## Pending rebuild verification (user)
 - [ ] Linux: logout retest (the callback retirement fix, wyvnnkll)
 - [ ] WASM: open posts + CW settings, send the `{t:"error"}` console lines

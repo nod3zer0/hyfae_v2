@@ -53,12 +53,30 @@ func TestNetState_OpReportsWhatTheNodeDid(t *testing.T) {
 	restore := rendezvous.RelayListPublishDebounce
 	rendezvous.RelayListPublishDebounce = 20 * time.Millisecond
 	t.Cleanup(func() { rendezvous.RelayListPublishDebounce = restore })
+	// The delivery queue's emission meter is out of scope: the test's
+	// counters read what the node DID, and the meter's production pacing
+	// would leave the edition's publish in the paced-retry queue past
+	// the read.
+	ps, burst := network.BudgetDeliveryPublishPerSecond, network.BudgetDeliveryPublishBurst
+	retry, tick := network.BudgetDeliveryPublishPacedRetry, network.BudgetDeliveryQueueTick
+	network.BudgetDeliveryPublishPerSecond, network.BudgetDeliveryPublishBurst = 100000, 100000
+	network.BudgetDeliveryPublishPacedRetry, network.BudgetDeliveryQueueTick = time.Millisecond, 5*time.Millisecond
+	t.Cleanup(func() {
+		network.BudgetDeliveryPublishPerSecond, network.BudgetDeliveryPublishBurst = ps, burst
+		network.BudgetDeliveryPublishPacedRetry, network.BudgetDeliveryQueueTick = retry, tick
+	})
 
 	ch, _ := setupTestEngine(t)
 	defer ShutdownEngine()
 
-	// A node with no pins advertises nothing (ticket 01), so the state this
-	// read reports has to be produced first: pin, wait for the edition, read.
+	// A node with no pins advertises the enabled bootstrap seeds (the
+	// owner's day-zero decision: the node lives on the fleet, and a
+	// kind:10002 that says nothing while the node reads and writes the
+	// fleet is a lie by omission), so the state this read reports has to
+	// be produced first: pin, wait for the edition, read. The pin moves
+	// the edition off the seeds - the effective set changed, the
+	// reconcile republishes - which is why the edition counter below
+	// reads two.
 	pin := EngineRequest{RequestID: 4713, Module: "relay", Operation: "add", Type: "command",
 		Payload: json.RawMessage(`{"url":"wss://state-read.example"}`)}
 	pinRaw, err := json.Marshal(pin)
@@ -92,8 +110,8 @@ func TestNetState_OpReportsWhatTheNodeDid(t *testing.T) {
 	}
 	assert.Contains(t, pinned, "wss://state-read.example",
 		"the relay the user pinned is listed, connected or not — the failing row is the interesting one")
-	assert.Equal(t, 1, snap.Counters.Emitted.RelayLists,
-		"one edition for the pin (a node with no pins publishes nothing at boot), counted once")
+	assert.Equal(t, 2, snap.Counters.Emitted.RelayLists,
+		"two editions: the boot's seeds edition, then the pin's edition moving off it - both counted once")
 	assert.Zero(t, snap.Indexing.NewestListAgeSeconds+1,
 		"staleness the store cannot answer yet reads as -1 (unknown), never as zero (fresh)")
 }

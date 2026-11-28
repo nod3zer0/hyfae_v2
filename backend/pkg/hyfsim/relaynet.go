@@ -305,7 +305,7 @@ func subRelayIDs(sub *network.Subscription) []string {
 // does, and teardown precedes re-stand so two live pumps never share the
 // dedup map. Every relay here is an in-process loopback hub, so a rebuild
 // costs milliseconds and the sim rebuilds per signal where the app debounces.
-func startSimPump(eng *engine.Engine, stack *relayStack, store repository.Store, followMod *follow.Follow, relayMod *v3relay.Relay, retentionMod *v3retention.Retention, self string, noticeClaimants func() []string, serveRead func() []string, recycleAll bool) (ingest *simIngest, stop func()) {
+func startSimPump(eng *engine.Engine, stack *relayStack, store repository.Store, followMod *follow.Follow, relayMod *v3relay.Relay, retentionMod *v3retention.Retention, self string, noticeClaimants func() []string, serveRead func() []string, observeServeRead func(string), recycleAll bool) (ingest *simIngest, stop func()) {
 	var postKinds, otherKinds []int
 	for _, k := range eng.SubscriptionFilters() {
 		switch k {
@@ -448,6 +448,13 @@ func startSimPump(eng *engine.Engine, stack *relayStack, store repository.Store,
 		for _, sub := range subs {
 			go func(sub *network.Subscription) {
 				for n := range sub.Notes {
+					// The serve-read's observation rides the pipeline
+					// boundary, not the module dispatch: the admission
+					// plane must know the author before the post
+					// module's Save can ask about them.
+					if observeServeRead != nil && (n.Kind == simPostKind || n.Kind == network.KindComment) {
+						observeServeRead(n.Author.Node.Pubkey)
+					}
 					ingest.deliver(n)
 				}
 			}(sub)

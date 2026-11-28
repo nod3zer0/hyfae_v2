@@ -650,7 +650,7 @@ func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork
 			}
 			return ids
 		}
-		ingest, pumpStop := startSimPump(eng, stack, store, followMod, relayMod, retentionMod, id.Signer.Pubkey(), noticeClaimants, serveRead, cfg.AggressiveRecycle)
+		ingest, pumpStop := startSimPump(eng, stack, store, followMod, relayMod, retentionMod, id.Signer.Pubkey(), noticeClaimants, serveRead, noticeforwardMod.ObserveServeRead, cfg.AggressiveRecycle)
 		if !cfg.NoBackfill {
 			catchup, err = standSimCatchup(ingest, stack, store, id.Signer.Pubkey(), id.Signer, cfg, netState, noticeforwardMod, noticeTrustMod)
 			if err != nil {
