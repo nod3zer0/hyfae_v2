@@ -10388,6 +10388,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'last success {when}'**
   String relayDetailLastAlive(String when);
+
+  /// No description provided for @surfaceGatheringTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Gathering content for this view'**
+  String get surfaceGatheringTitle;
+
+  /// No description provided for @surfaceGatheringHint.
+  ///
+  /// In en, this message translates to:
+  /// **'New posts and replies arrive as the node finds them. It can take a moment - the view keeps loading while you\'\'re here.'**
+  String get surfaceGatheringHint;
 }
 
 class _AppLocalizationsDelegate

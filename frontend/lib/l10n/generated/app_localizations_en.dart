@@ -6785,4 +6785,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String relayDetailLastAlive(String when) {
     return 'last success $when';
   }
+
+  @override
+  String get surfaceGatheringTitle => 'Gathering content for this view';
+
+  @override
+  String get surfaceGatheringHint =>
+      'New posts and replies arrive as the node finds them. It can take a moment - the view keeps loading while you\'re here.';
 }

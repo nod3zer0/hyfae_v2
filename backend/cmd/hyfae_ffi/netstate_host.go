@@ -42,6 +42,8 @@ func (netStateHost) Operations() []module.Operation {
 	return []module.Operation{
 		module.Op("state", handleNetState),
 		module.Op("cancelRequest", handleCancelRequest),
+		module.Op("surfaceStand", handleSurfaceStand),
+		module.Op("surfaceDrop", handleSurfaceDrop),
 		// Focus mode's registry introspection (the focus-mode spec's
 		// settled design): the ONE source of truth for "what is
 		// standing" — the frontend consults this once at boot to hide
@@ -93,6 +95,62 @@ func handleCancelRequest(_ context.Context, req cancelRequestArgs) (struct{}, er
 		netBackfill.CancelOnDemandProfile(req.ID)
 	case "replies":
 		netBackfill.CancelOnDemandReplies(req.ID)
+	}
+	return struct{}{}, nil
+}
+
+// surfaceStandRequest names one surface-scoped leg: a screen the reader
+// is looking at and the realtime REQ that should live exactly as long as
+// that screen does. Kinds are the wire kinds to ask for; Tags are the
+// topic tags (the planner routes them by tag activity); Authors are the
+// profile surfaces (the planner routes them by the authors' outboxes);
+// Refs are the referenced note ids the leg asks ABOUT (the planner routes
+// them to the thread-home relays via the note's own provenance). The id
+// is the screen's token: a re-stand with the same id replaces the leg,
+// the drop tears it down.
+type surfaceStandRequest struct {
+	ID       string   `json:"id"`
+	Kinds    []int    `json:"kinds"`
+	Tags     []string `json:"tags,omitempty"`
+	Authors  []string `json:"authors,omitempty"`
+	Refs     []string `json:"refs,omitempty"`
+	SinceSec int64    `json:"sinceSec,omitempty"`
+}
+
+// handleSurfaceStand stands one surface leg. The relay hints for the
+// refs resolve here - the pump owns the store, and a referenced note's
+// provenance is the note_origins rows the pump's own deliveries wrote.
+func handleSurfaceStand(_ context.Context, req surfaceStandRequest) (struct{}, error) {
+	if netSurface == nil {
+		return struct{}{}, nil
+	}
+	filter := network.Filter{Kinds: req.Kinds, Tags: req.Tags, Authors: req.Authors}
+	if len(req.Refs) > 0 {
+		filter.TagValues = map[string][]string{"e": append([]string{}, req.Refs...)}
+		for _, ref := range req.Refs {
+			if origins, err := netSurfaceOriginsFor(ref); err == nil {
+				filter.RelayHints = append(filter.RelayHints, origins...)
+			}
+		}
+	}
+	if req.SinceSec > 0 {
+		filter.Since = time.Now().Add(-time.Duration(req.SinceSec) * time.Second)
+	}
+	var deliver func(network.Note)
+	if netSurfaceDeliverFor != nil {
+		deliver = netSurfaceDeliverFor(req.ID)
+	}
+	if deliver == nil {
+		return struct{}{}, nil
+	}
+	_, _ = netSurface.Stand(req.ID, filter, deliver)
+	return struct{}{}, nil
+}
+
+// handleSurfaceDrop tears one surface leg down by its screen token.
+func handleSurfaceDrop(_ context.Context, req cancelRequestArgs) (struct{}, error) {
+	if netSurface != nil {
+		netSurface.Drop(req.ID)
 	}
 	return struct{}{}, nil
 }

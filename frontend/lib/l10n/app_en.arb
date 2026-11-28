@@ -8720,5 +8720,10 @@
         "type": "String"
       }
     }
-  }
+  },
+  "surfaceGatheringTitle": "Gathering content for this view",
+  "surfaceGatheringHint": "New posts and replies arrive as the node finds them. It can take a moment - the view keeps loading while you''re here.",
+  "@surfaceGatheringContext": {},
+  "@surfaceGatheringHint": {},
+  "@surfaceGatheringTitle": {}
 }

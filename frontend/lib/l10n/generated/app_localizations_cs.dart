@@ -7007,4 +7007,11 @@ class AppLocalizationsCs extends AppLocalizations {
   String relayDetailLastAlive(String when) {
     return 'poslední úspěch $when';
   }
+
+  @override
+  String get surfaceGatheringTitle => 'Shromazduji kontext vlakna';
+
+  @override
+  String get surfaceGatheringHint =>
+      'Odpovedi a hodnoceni prichazi, jak je uzel najde. Muze to chvili travet - vlakno se nacita, dokud jste zde.';
 }

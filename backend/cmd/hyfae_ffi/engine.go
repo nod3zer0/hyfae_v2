@@ -163,6 +163,20 @@ var (
 	// replan's standPump call reads the package var because
 	// noticeforwardMod is local to InitEngine.
 	netObserveServeRead func(string)
+	// netSurface is this cycle's surface-legs manager: the screen-scoped
+	// REQs (the tag slice, the profile archive, the post's context) whose
+	// lifetime is the screen's, delivered through the pump's per-note
+	// body. Niled at teardown with the rest of the cycle's handles.
+	netSurface *network.SurfaceLegs
+	// netSurfaceOriginsFor resolves a referenced note's provenance for
+	// the surface legs' relay hints - the pump owns the store, and the
+	// origins are the pump's own deliveries' rows.
+	netSurfaceOriginsFor func(string) ([]string, error)
+	// netSurfaceDeliverFor builds one leg's delivery closure: the leg's
+	// own watermark cursor (persisted per surface id, so a re-opened
+	// screen resumes where it left off) wrapped around the pump's shared
+	// per-note body.
+	netSurfaceDeliverFor func(id string) func(network.Note)
 	// stopNetPump cancels the ingestion subscription started by this
 	// init cycle's startEventPump. It is the only way the pump's Notes
 	// channel ever closes — the pump's own deferred sub.Cancel runs only
@@ -809,6 +823,10 @@ func InitEngine(configJSON string) error {
 	pumpGenClaimed := pumpGen
 	pumpMu.Unlock()
 	netObserveServeRead = noticeforwardMod.ObserveServeRead
+	netSurfaceOriginsFor = func(ref string) ([]string, error) {
+		return store.Notes().OriginsFor(context.Background(), ref)
+	}
+
 	standPump(pumpGenClaimed, done, e, netConn, e.SubscriptionFilters(), id.Signer.Pubkey(), netFollows, store, netPumpMarks, netServeRead, noticeforwardMod.ObserveServeRead)
 	// Network-pooling ticket 11: the day-zero network-map backfill — one
 	// query on the fallback fleet for the knowledge kinds strangers
@@ -1431,7 +1449,7 @@ type pumpSub struct {
 	marks *pumpWatermarks
 }
 
-func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds []int, self string, follows *social.FollowGraph, pumpDone chan struct{}, sink discoverySink, marks *pumpWatermarkSet, subscribedTags []string, noticeClaimants func() []string, serveRead func() []string, observeServeRead func(string)) (stop func(), dialed func() []string) {
+func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds []int, self string, follows *social.FollowGraph, pumpDone chan struct{}, sink discoverySink, marks *pumpWatermarkSet, subscribedTags []string, noticeClaimants func() []string, serveRead func() []string, observeServeRead func(string), store *sqlstore.SQLStore) (stop func(), dialed func() []string) {
 	// Every stand starts from the streams' own watermarks: the last event that
 	// stream delivered, floored by the ordinary one-minute overlap and capped by
 	// the catch-up bound (see pump_watermarks.go). A first-ever run has no
@@ -1629,6 +1647,117 @@ func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds [
 		seen := make(map[string]struct{}, 256)
 		var mu sync.Mutex
 		var wg sync.WaitGroup
+		// The per-note body every leg shares - the standing legs and the
+		// surface legs. Extracted so the surface legs' delivery cannot
+		// drift from the standing legs' (the dedup, the provenance, the
+		// cache and the cursor are one stream's mechanics, not two).
+		pumpNote := func(n network.Note, isDiscoverySub bool, marks *pumpWatermarks) {
+			if n.ID != "" {
+				mu.Lock()
+				_, dup := seen[n.ID]
+				if !dup {
+					seen[n.ID] = struct{}{}
+					if len(seen) > 4096 { // bound the map; a re-seen note re-delivers harmlessly (stores are idempotent)
+						seen = make(map[string]struct{}, 256)
+					}
+				}
+				mu.Unlock()
+				if dup {
+					return
+				}
+			}
+			// Discovery-sub notes never reach the engine: the
+			// ring is a bounded storage sample, not module
+			// input (spec Q20 — the notes are flagged precisely
+			// so no ordinary feed ever mixes them in). The one
+			// exception is self or a followed author's note:
+			// the discovery sub is global, so it sees those
+			// too, and this reader races the authors sub's
+			// reader on the shared dedup map — routing them to
+			// the ring on a win would flag a followed author's
+			// post out of every ordinary feed (the authors
+			// sub's copy would then be dropped as a dup). They
+			// take the ordinary path here instead; Save's
+			// upsert makes the authors sub's later copy a
+			// harmless no-op.
+			followed := follows != nil && follows.IsFollowing(self, n.Author.Node.Pubkey)
+			if isDiscoverySub && n.Author.Node.Pubkey != self && !followed {
+				sink.ingest(n)
+				return
+			}
+			// Relay provenance (i18n ticket 08): record which
+			// relays served this note before the bare event
+			// goes into the engine — the note's own storage
+			// carries no SeenOn, so this write is the only
+			// survival path. Every note that reaches
+			// DeliverEvent gets it; discovery-ring notes
+			// (routed above) never do, and their origins are
+			// never asked for.
+			sink.recordOrigins(n)
+			// People-discovery ticket 01: every delivered
+			// tagged note marks its author as active in that
+			// tag — the posting half of the evidence the people read ranks.
+			for _, tag := range n.Tags {
+				// nil-guarded: startEventPump runs in tests
+				// without an Init cycle, where the package-level
+				// view is unset — and the tags REQ (network-
+				// pooling ticket 11) makes tagged strangers'
+				// notes reachable in exactly those runs.
+				// Production always sets it.
+				if netView != nil {
+					netView.RecordPeerTagActivity(tag, n.Author.Node.Pubkey)
+				}
+			}
+			// The pump retains what it delivered (relay-scale
+			// ticket 01): the cache is the backfill's
+			// observed-notes half — gap detection reads a dropped
+			// comment's dangling ref here (WithThreadRefs supplies
+			// the ReplyTo the module never got to store), and the
+			// DispatchSink's replay re-feeds a refused
+			// comment/rating once its post arrives. A note that
+			// reached neither the store nor this cache is gone
+			// from the node's memory with its since-mark behind
+			// it. Discovery-ring notes branched above do not
+			// land here: they never reach the engine, so they own
+			// no refused class to replay.
+			if netNotes != nil {
+				netNotes.Put(network.WithThreadRefs(n))
+			}
+			var evt nostr.Event
+			if err := json.Unmarshal(n.Raw, &evt); err != nil {
+				return // not a signed event this engine could ever dispatch
+			}
+			// The serve-read's observation rides the pipeline
+			// boundary, not the module dispatch: the admission
+			// plane must know the author before the post
+			// module's Save can ask about them (the dispatch's
+			// module order is map iteration order; when the Save
+			// fired first, the admission refused the row and the
+			// funnel's replay dedup made the refusal permanent).
+			if observeServeRead != nil && (evt.Kind == network.KindTextNote || evt.Kind == network.KindComment) {
+				observeServeRead(evt.PubKey)
+			}
+			// The wire seam (the sweep's security M6): anything
+			// arriving over a relay connection is untrusted bytes
+			// until the id and signature check passes.
+			e.DeliverWireEvent(&evt)
+			// This stream has now read as far as this event, so the
+			// next stand of THIS subscription asks from here instead of
+			// from a minute ago. Recorded after delivery, not after
+			// receipt: a note the engine never saw has not been read,
+			// and moving the cursor past it would make the loss
+			// permanent. (The discovery reader's cursor is nil by
+			// design; pumpWatermarks.record answers nil.)
+			marks.record(n.Timestamp)
+		}
+		// The per-leg delivery factory: the leg's own watermark cursor
+		// (persisted per surface id, so a re-opened screen resumes where
+		// it left off) wrapped around this stand's per-note body. Set
+		// here because pumpNote is this stand's closure.
+		netSurfaceDeliverFor = func(id string) func(network.Note) {
+			legMarks := newPumpWatermarks(store, "surface:"+id)
+			return func(n network.Note) { pumpNote(n, false, legMarks) }
+		}
 		for _, ps := range subs {
 			// One reader per subscription, all sharing one dedup map:
 			// both REQs overlap in nothing today, but the same note
@@ -1650,105 +1779,20 @@ func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds [
 					len(sub.Filter.Tags) == 0 &&
 					len(sub.Filter.Kinds) == 1 && sub.Filter.Kinds[0] == postKind
 				for n := range sub.Notes {
-					if n.ID != "" {
-						mu.Lock()
-						_, dup := seen[n.ID]
-						if !dup {
-							seen[n.ID] = struct{}{}
-							if len(seen) > 4096 { // bound the map; a re-seen note re-delivers harmlessly (stores are idempotent)
-								seen = make(map[string]struct{}, 256)
-							}
-						}
-						mu.Unlock()
-						if dup {
-							continue
-						}
-					}
-					// Discovery-sub notes never reach the engine: the
-					// ring is a bounded storage sample, not module
-					// input (spec Q20 — the notes are flagged precisely
-					// so no ordinary feed ever mixes them in). The one
-					// exception is self or a followed author's note:
-					// the discovery sub is global, so it sees those
-					// too, and this reader races the authors sub's
-					// reader on the shared dedup map — routing them to
-					// the ring on a win would flag a followed author's
-					// post out of every ordinary feed (the authors
-					// sub's copy would then be dropped as a dup). They
-					// take the ordinary path here instead; Save's
-					// upsert makes the authors sub's later copy a
-					// harmless no-op.
-					followed := follows != nil && follows.IsFollowing(self, n.Author.Node.Pubkey)
-					if isDiscoverySub && n.Author.Node.Pubkey != self && !followed {
-						sink.ingest(n)
-						continue
-					}
-					// Relay provenance (i18n ticket 08): record which
-					// relays served this note before the bare event
-					// goes into the engine — the note's own storage
-					// carries no SeenOn, so this write is the only
-					// survival path. Every note that reaches
-					// DeliverEvent gets it; discovery-ring notes
-					// (routed above) never do, and their origins are
-					// never asked for.
-					sink.recordOrigins(n)
-					// People-discovery ticket 01: every delivered
-					// tagged note marks its author as active in that
-					// tag — the posting half of the evidence the people read ranks.
-					for _, tag := range n.Tags {
-						// nil-guarded: startEventPump runs in tests
-						// without an Init cycle, where the package-level
-						// view is unset — and the tags REQ (network-
-						// pooling ticket 11) makes tagged strangers'
-						// notes reachable in exactly those runs.
-						// Production always sets it.
-						if netView != nil {
-							netView.RecordPeerTagActivity(tag, n.Author.Node.Pubkey)
-						}
-					}
-					// The pump retains what it delivered (relay-scale
-					// ticket 01): the cache is the backfill's
-					// observed-notes half — gap detection reads a dropped
-					// comment's dangling ref here (WithThreadRefs supplies
-					// the ReplyTo the module never got to store), and the
-					// DispatchSink's replay re-feeds a refused
-					// comment/rating once its post arrives. A note that
-					// reached neither the store nor this cache is gone
-					// from the node's memory with its since-mark behind
-					// it. Discovery-ring notes branched above do not
-					// land here: they never reach the engine, so they own
-					// no refused class to replay.
-					if netNotes != nil {
-						netNotes.Put(network.WithThreadRefs(n))
-					}
-					var evt nostr.Event
-					if err := json.Unmarshal(n.Raw, &evt); err != nil {
-						continue // not a signed event this engine could ever dispatch
-					}
-					// The serve-read's observation rides the pipeline
-					// boundary, not the module dispatch: the admission
-					// plane must know the author before the post
-					// module's Save can ask about them (the dispatch's
-					// module order is map iteration order; when the Save
-					// fired first, the admission refused the row and the
-					// funnel's replay dedup made the refusal permanent).
-					if observeServeRead != nil && (evt.Kind == network.KindTextNote || evt.Kind == network.KindComment) {
-						observeServeRead(evt.PubKey)
-					}
-					// The wire seam (the sweep's security M6): anything
-					// arriving over a relay connection is untrusted bytes
-					// until the id and signature check passes.
-					e.DeliverWireEvent(&evt)
-					// This stream has now read as far as this event, so the
-					// next stand of THIS subscription asks from here instead of
-					// from a minute ago. Recorded after delivery, not after
-					// receipt: a note the engine never saw has not been read,
-					// and moving the cursor past it would make the loss
-					// permanent. (The discovery reader's cursor is nil by
-					// design; pumpWatermarks.record answers nil.)
-					marks.record(n.Timestamp)
+					pumpNote(n, isDiscoverySub, marks)
 				}
 			}(ps.sub, ps.marks)
+		}
+		// The surface legs: the screen-scoped REQs whose lifetime is the
+		// screen's. Delivery shares the pump's per-note body - one stream's
+		// mechanics for both the standing legs and the surfaces. Built once
+		// per stand; the replan's teardown of the standing legs never
+		// touches it.
+		if netSurface == nil {
+			netSurface = network.NewSurfaceLegs(
+				conn.Subscribe,
+				func(sub *network.Subscription) { sub.Cancel() },
+			)
 		}
 		wg.Wait()
 	}()
@@ -2126,7 +2170,7 @@ func standPump(
 			netBackfill.SetFollowSource(func() []string { return followsRef.Following(selfRef) })
 		}
 		if len(kinds) > 0 {
-			stop, dialed = startEventPump(connRef, engRef, kinds, selfRef, followsRef, pumpDone, discoverySink{store: storeRef}, marksRef, subscribedTags, noticeClaimantsRef, serveReadRef, observeServeRead)
+			stop, dialed = startEventPump(connRef, engRef, kinds, selfRef, followsRef, pumpDone, discoverySink{store: storeRef}, marksRef, subscribedTags, noticeClaimantsRef, serveReadRef, observeServeRead, storeRef)
 		} else {
 			close(pumpDone)
 		}
@@ -3271,6 +3315,10 @@ func shutdownLocked() {
 	netPumpMarks = nil
 	netServeRead = nil
 	netObserveServeRead = nil
+	if netSurface != nil {
+		netSurface.DropAll()
+		netSurface = nil
+	}
 	if netSub != nil {
 		netSub.Stop()
 		netSub = nil

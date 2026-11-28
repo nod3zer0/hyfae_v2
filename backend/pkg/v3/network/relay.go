@@ -140,6 +140,18 @@ func (r *Rendezvous) GetOptimalRelays(filter Filter) []Endpoint {
 		// discovered surface), consulted alongside local observation.
 		relays = append(relays, r.view.DiscoveredRelaysByTag(tag, BudgetTagRelays)...)
 	}
+	// Thread-home relays (the surface legs' post context): a referenced
+	// note's context lives where the note lives - the replies, the
+	// ratings and the labels are stored on the hub that served the note,
+	// and a surface-scoped REQ asking for them lands here instead of
+	// falling back to the seeds. Same rule GetHistoricalRelays applies;
+	// the optimal planner needs it too once screens stand live context
+	// REQs instead of one-shot fetches.
+	for _, hint := range filter.RelayHints {
+		if relay, ok := r.view.RelayByID(hint); ok {
+			relays = append(relays, relay)
+		}
+	}
 	if filter.GraphScoped {
 		// Graph reads go where followed authors publish. self is in
 		// audience so node's own outbox is in plan too —

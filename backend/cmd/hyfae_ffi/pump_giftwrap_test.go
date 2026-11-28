@@ -46,7 +46,7 @@ func TestStartEventPump_GiftWrapSubscriptionsCarryNoSince(t *testing.T) {
 	mgr.RegisterDialer(markingDialer{conn: conn})
 
 	pumpDone := make(chan struct{})
-	stop, _ := startEventPump(mgr, e, []int{nostr.KindGiftWrap, v3post.KindContextAttach}, id.Signer.Pubkey(), nil, pumpDone, discoverySink{}, newPumpWatermarkSet(store), nil, nil, nil, nil)
+	stop, _ := startEventPump(mgr, e, []int{nostr.KindGiftWrap, v3post.KindContextAttach}, id.Signer.Pubkey(), nil, pumpDone, discoverySink{}, newPumpWatermarkSet(store), nil, nil, nil, nil, store)
 	t.Cleanup(func() { stop(); <-pumpDone })
 
 	legs := conn.legs()

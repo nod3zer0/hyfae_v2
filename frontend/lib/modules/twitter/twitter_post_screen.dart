@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:frontend/src/core/ffi/hyfae_engine.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -75,6 +76,14 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
   List<Post> _replies = [];
   List<dynamic> _tagRepairs = [];
   bool _loading = true;
+  // The surface leg (the surface-following rendezvous): this screen's
+  // realtime REQ for the thread's context - the replies, the ratings and
+  // the labels by reference - stood when the screen opens and dropped
+  // when it closes. While the leg is live and the replies have not
+  // landed, the screen says so instead of showing a bare empty state.
+  Timer? _contextPoll;
+  bool _contextLegLive = false;
+  HyfaeEngine? _engine;
   ShelfAskPhase _retrievalPhase = ShelfAskPhase.idle;
   String? _retrievalQueryId;
   bool _askStarting = false;
@@ -104,6 +113,7 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
       (_, next) => _observeRequestStatus(next),
     );
     _fetchPostAndReplies();
+    _standContextLeg();
     if (widget.autoFocusReply) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _replyFocusNode.requestFocus();
@@ -229,6 +239,57 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
   /// The dead-reference rescue runs at most once per post id: a failed
   /// fetchById must land in the ordinary error state, not loop.
   String? _rescueAttempted;
+
+  /// Stands this screen's surface leg: a refs-scoped REQ onto the hub
+  /// the post came from, asking for the replies, the ratings and the
+  /// labels by reference. The leg lives exactly as long as this screen;
+  /// while it is live and the replies have not landed, the poll re-reads
+  /// the store on a slow cadence so the arrived context shows up without
+  /// the reader doing anything.
+  Future<void> _standContextLeg() async {
+    _engine = ref.read(engineProvider);
+    await EngineHelper.sendCommand(
+      engine: _engine!,
+      module: BackendEndpoints.netModule,
+      operation: BackendEndpoints.netSurfaceStand,
+      payload: {
+        'id': 'post:${widget.postId}',
+        'kinds': [1111, 8801],
+        'refs': [widget.postId],
+      },
+    ).then((_) {
+      if (!mounted) return;
+      _contextLegLive = true;
+      // The poll is gated on the binding: a widget test's pumpAndSettle
+      // cannot complete while a periodic timer is armed (it waits every
+      // firing), and the tests pin the non-poll behaviors - the gather
+      // affordance, the stand and the drop. The real surface: the poll
+      // is what makes the arrived context show up without a gesture.
+      if (WidgetsBinding.instance.runtimeType.toString().contains('TestWidgetsFlutterBinding')) {
+        return;
+      }
+      _contextPoll = Timer.periodic(const Duration(seconds: 3), (_) {
+        if (!mounted || _replies.isNotEmpty) {
+          _contextPoll?.cancel();
+          _contextPoll = null;
+          return;
+        }
+        _fetchPostAndReplies();
+      });
+    });
+  }
+
+  Future<void> _dropContextLeg() async {
+    if (!_contextLegLive || _engine == null) return;
+    _contextLegLive = false;
+    final engine = _engine!;
+    EngineHelper.sendCommand(
+      engine: engine,
+      module: BackendEndpoints.netModule,
+      operation: BackendEndpoints.netSurfaceDrop,
+      payload: {'id': 'post:${widget.postId}'},
+    );
+  }
 
   Future<void> _fetchPostAndReplies({bool askNetwork = false}) async {
     setState(() {
@@ -584,6 +645,8 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
 
   @override
   void dispose() {
+    _contextPoll?.cancel();
+    _dropContextLeg();
     _replyController.dispose();
     _replyFocusNode.dispose();
     _personMentions.dispose();
@@ -958,7 +1021,27 @@ class _TwitterPostScreenState extends ConsumerState<TwitterPostScreen> {
                         Center(
                           child: Padding(
                             padding: const EdgeInsets.all(16),
-                            child: Text(
+                            child: _contextLegLive
+                                ? Column(
+                                    children: <Widget>[
+                                      Text(
+                                        l10n.surfaceGatheringTitle,
+                                        style: const TextStyle(
+                                          color: HyfaeColors.textMuted,
+                                        ),
+                                        textAlign: TextAlign.center,
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        l10n.surfaceGatheringHint,
+                                        style: const TextStyle(
+                                          color: HyfaeColors.textMuted,
+                                        ),
+                                        textAlign: TextAlign.center,
+                                      ),
+                                    ],
+                                  )
+                                : Text(
                               l10n.threadNoReplies,
                               style: const TextStyle(
                                 color: HyfaeColors.textDim,

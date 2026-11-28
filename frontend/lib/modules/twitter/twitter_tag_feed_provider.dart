@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../shared/engine_provider.dart';
+import '../../shared/engine/engine_helper.dart';
 import '../../shared/models/post.dart';
 import '../../shared/models/serializers/post_serializer.dart';
 import '../../src/core/contracts/backend_contracts.dart';
@@ -20,6 +21,7 @@ class TwitterTagFeedController extends Notifier<TwitterFeedState> {
   TwitterTagFeedController(this.tag);
 
   final String tag;
+  bool surfaceLegLive = false;
   StreamSubscription<EngineEvent>? _subscription;
   int _requestCounter = 0;
 
@@ -46,6 +48,40 @@ class TwitterTagFeedController extends Notifier<TwitterFeedState> {
   /// viewport (build runs pre-layout).
   int _pageSize = defaultFeedPageSize;
 
+  /// The surface leg (the surface-following rendezvous): this slice's
+  /// realtime tags REQ onto the relays where the tag lives, stood when
+  /// the slice opens and dropped when it disposes. The posts arrive
+  /// through the ordinary ingest, so the next refresh picks them up.
+  Future<void> _standSurfaceLeg() async {
+    await EngineHelper.sendCommand(
+      engine: ref.read(engineProvider),
+      module: BackendEndpoints.netModule,
+      operation: BackendEndpoints.netSurfaceStand,
+      payload: {
+        'id': 'tag:$tag',
+        'kinds': [1],
+        'tags': [tag],
+      },
+    ).then((_) {
+      surfaceLegLive = true;
+    });
+  }
+
+  Future<void> _dropSurfaceLeg() async {
+    if (!surfaceLegLive) return;
+    surfaceLegLive = false;
+    // The onDispose context: the engine is captured at build (the
+    // Riverpod dispose rule: ref is unsafe once the provider is
+    // disposing).
+    final engine = ref.read(engineProvider);
+    await EngineHelper.sendCommand(
+      engine: engine,
+      module: BackendEndpoints.netModule,
+      operation: BackendEndpoints.netSurfaceDrop,
+      payload: {'id': 'tag:$tag'},
+    );
+  }
+
   @override
   TwitterFeedState build() {
     _subscription = ref.read(engineProvider).events.listen(_onEvent);
@@ -56,7 +92,11 @@ class TwitterTagFeedController extends Notifier<TwitterFeedState> {
     ref.onDispose(() {
       _subscription?.cancel();
       _filterDebounce?.cancel();
+      // The surface leg drops with the slice: the screen-scoped REQ's
+      // lifetime is the screen's (the surface-following rendezvous).
+      _dropSurfaceLeg();
     });
+    _standSurfaceLeg();
     // Cache-first (the live report): a rebuild seeds from the last
     // read's page, so an invalidate or re-entry renders the held posts
     // and the refresh appends — never an empty page behind an

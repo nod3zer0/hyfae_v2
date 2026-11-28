@@ -545,6 +545,12 @@ abstract final class BackendEndpoints {
   /// payload - the diagnostics screen's Network section polls it while it
   /// is open, and its copy button pastes the wire truth.
   static const String netState = 'state';
+  // The surface legs (the surface-following rendezvous): a screen's
+  // realtime REQ, stood when the screen opens and dropped when it
+  // closes. The id is the screen's token; a re-stand with the same id
+  // replaces the leg.
+  static const String netSurfaceStand = 'surfaceStand';
+  static const String netSurfaceDrop = 'surfaceDrop';
   // Focus mode's registry introspection: the engine's standing module
   // IDs, consulted once at boot to hide disabled modules' surfaces.
   static const String netModules = 'modules';

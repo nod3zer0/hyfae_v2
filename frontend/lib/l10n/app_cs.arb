@@ -2936,5 +2936,7 @@
         "type": "String"
       }
     }
-  }
+  },
+  "surfaceGatheringTitle": "Shromazduji kontext vlakna",
+  "surfaceGatheringHint": "Odpovedi a hodnoceni prichazi, jak je uzel najde. Muze to chvili travet - vlakno se nacita, dokud jste zde."
 }

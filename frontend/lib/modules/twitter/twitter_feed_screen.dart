@@ -866,7 +866,15 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
-                    if (_slice is _TagSlice)
+                    // The tag slice's surface leg (the surface-following
+                    // rendezvous) is stood the moment the slice opens: when
+                    // it is live, the gathering card's "the node is working
+                    // on it, come back in a moment" affordance shows BESIDE
+                    // the ask card, because the two do different jobs - the
+                    // leg pulls realtime as the node finds it, the ask
+                    // card's want goes deeper into the archive.
+                    if (_slice is _TagSlice &&
+                        !(ref.read(twitterTagFeedProvider((_slice as _TagSlice).tag).notifier).surfaceLegLive))
                       Padding(
                         padding: const EdgeInsets.fromLTRB(
                           HyfaeTokens.space4,

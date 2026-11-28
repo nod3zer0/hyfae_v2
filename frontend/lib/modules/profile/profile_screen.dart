@@ -7,6 +7,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
+import '../../shared/engine/engine_helper.dart';
+import '../../shared/engine_provider.dart';
+import 'package:frontend/src/core/ffi/hyfae_engine.dart';
+import '../../src/core/contracts/backend_endpoints.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/avatar_widget.dart';
 import '../../shared/widgets/copyable_error_text.dart';
@@ -24,7 +28,6 @@ import '../../shared/utils/copy_text.dart';
 import '../../shared/widgets/qr_image_safe.dart';
 import '../wot_history/wot_history_screen.dart';
 import '../../src/core/identity/identity_provider.dart';
-import '../../shared/engine_provider.dart';
 import '../dm/dm_chat_screen.dart';
 import 'hyfae_node_marker.dart';
 import 'identity_state_section.dart';
@@ -82,10 +85,53 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
         authorPostsProvider((author: widget.authorPubkey, tag: null)),
       );
     });
+    _standSurfaceLeg();
   }
+
+  // The profile surface leg (the surface-following rendezvous): the
+  // author's archive REQ, stood when the profile opens and dropped when
+  // it closes. The author's outbox relays come from the relay-list
+  // discovery the profile's own fetch already performed, so the planner
+  // routes without extra work.
+  Future<void> _standSurfaceLeg() async {
+    final String? author = widget.authorPubkey;
+    if (author == null || author.isEmpty) return;
+    await EngineHelper.sendCommand(
+      engine: ref.read(engineProvider),
+      module: BackendEndpoints.netModule,
+      operation: BackendEndpoints.netSurfaceStand,
+      payload: {
+        'id': 'profile:$author',
+        'kinds': [1],
+        'authors': [author],
+      },
+    ).then((_) {
+      if (!mounted) return;
+      _surfaceLegLive = true;
+    });
+  }
+
+  Future<void> _dropSurfaceLeg() async {
+    if (!_surfaceLegLive) return;
+    _surfaceLegLive = false;
+    final String? author = widget.authorPubkey;
+    if (author == null || author.isEmpty) return;
+    await EngineHelper.sendCommand(
+      engine: ref.read(engineProvider),
+      module: BackendEndpoints.netModule,
+      operation: BackendEndpoints.netSurfaceDrop,
+      payload: {'id': 'profile:$author'},
+    );
+  }
+
+  Timer? _contextPoll;
+  bool _surfaceLegLive = false;
+  HyfaeEngine? _engine;
 
   @override
   void dispose() {
+    _contextPoll?.cancel();
+    _dropSurfaceLeg();
     _tabController.dispose();
     super.dispose();
   }
