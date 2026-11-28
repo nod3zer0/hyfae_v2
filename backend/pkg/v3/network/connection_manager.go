@@ -290,8 +290,13 @@ func (c *ConnectionManager) queryAll(endpoints []Endpoint, dials []dialResult, f
 			return
 		}
 		// The AIMD gate, same as the publish path: a relay under
-		// pressure sits this query round out.
+		// pressure sits this query round out. The skip is an ERROR, not
+		// an empty round: a nil-err zero round reads to the caller as
+		// "the relay had nothing", which would bound a pending fetch on
+		// our own pacing decision - the difference between "try again
+		// later" and "there is nothing there".
 		if !c.relayRateAllow(ep.Relay.ID) {
+			rounds[i] = queryRound{err: errRateLimited(ep.Relay.ID)}
 			return
 		}
 		// Network-pooling ticket 01: a relay whose fetched NIP-11 facts
@@ -358,12 +363,16 @@ type relayRateState struct {
 }
 
 const (
-	// relayRateDefault is the steady-state request rate per relay: two
-	// requests per second with a burst of eight covers a feed pull, a
-	// publish fan-out and a reconciliation replay without approaching
-	// relay abuse thresholds.
-	relayRateDefault = rate.Limit(2)
-	relayRateBurst   = 8
+	// relayRateDefault is the steady-state request rate per relay. It is
+	// deliberately generous - sixty-four requests per second with a
+	// burst of one hundred and twenty-eight - because the AIMD's value
+	// is REACTING to pressure signals, not preemptively throttling a
+	// healthy relay: a relay that never signals gets asked at full
+	// speed, and two failures halve the allowance long before any
+	// operator's threshold is threatened. The floor (one request per
+	// eight seconds) keeps a punished relay provable.
+	relayRateDefault = rate.Limit(64)
+	relayRateBurst   = 128
 	// relayRateFloor keeps a repeatedly punished relay at one request
 	// per eight seconds instead of zero - a relay that recovers must be
 	// able to say so.
@@ -373,6 +382,12 @@ const (
 	// rate-limit signal.
 	relaySuccessRecover = 5
 )
+
+// errRateLimited names the pacing skip: the caller must be able to tell
+// "we chose not to ask right now" from "the relay had nothing".
+func errRateLimited(relayID string) error {
+	return fmt.Errorf("relay %s: rate-limited, backing off", relayID)
+}
 
 // RelayPressureSnapshot reads one relay's AIMD state for reporting (the
 // relay detail page): the current allowance in requests per second, the
@@ -529,26 +544,23 @@ func (c *ConnectionManager) publishTo(note Note, endpoints []Endpoint, op string
 	var lastErr error
 	sent := 0
 
+	// No AIMD gate on the publish path, deliberately: the publishes are
+	// new content fan-out and the fulfillment replies to explicit
+	// fetches - traffic that tracks real demand, not the request volume
+	// the limiter exists to pace. The delivery queue's own retry cadence
+	// already paces this path; an AIMD skip here throttles a node's
+	// serving under load and reads to the peers as an unreliable relay.
 	for i, ep := range endpoints {
 		conn, err := dials[i].conn, dials[i].err
 		if err != nil {
 			lastErr = err
 			continue
 		}
-		// The AIMD gate: a relay under pressure is skipped this round
-		// and the delivery queue's retry returns to it - asking slower
-		// is the point, not an error the UI must handle.
-		if !c.relayRateAllow(ep.Relay.ID) {
-			lastErr = fmt.Errorf("relay %s: rate-limited, backing off", ep.Relay.ID)
-			continue
-		}
 		if err := conn.Publish(note); err != nil {
-			c.relayRateFailure(ep.Relay.ID)
 			c.view.RecordDial(ep, err) // mark unhealthy so Rendezvous deprioritises it
 			lastErr = err
 			continue
 		}
-		c.relayRateSuccess(ep.Relay.ID)
 		sent++
 		// The canary's probe input (main-functions ticket 06): this
 		// relay now carries this note of ours. Recorded for every

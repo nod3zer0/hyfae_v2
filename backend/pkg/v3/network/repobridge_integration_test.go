@@ -24,7 +24,7 @@ type recordingConn struct {
 func (c *recordingConn) Endpoint() network.Endpoint { return c.ep }
 
 func (c *recordingConn) Healthy() bool { return true }
-func (c *recordingConn) Close() error               { return nil }
+func (c *recordingConn) Close() error  { return nil }
 func (c *recordingConn) Publish(n network.Note) error {
 	c.published = append(c.published, n)
 	return nil

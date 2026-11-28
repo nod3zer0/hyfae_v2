@@ -707,7 +707,7 @@ func TestFulfiller_ContentSearchHasNoHourlyCap(t *testing.T) {
 		return []string{"n-lichen"} // the store's one matching note
 	})
 
-	for i := 0; i < EmissionBudgetContentSearch + 4; i++ {
+	for i := 0; i < EmissionBudgetContentSearch+4; i++ {
 		req := WantList{
 			Handle: fmt.Sprintf("search-%d", i), Query: "lichen",
 			Kinds: []int{KindTextNote},

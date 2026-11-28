@@ -1,6 +1,8 @@
 package network
 
 import (
+	"golang.org/x/time/rate"
+
 	"sync"
 	"time"
 )
@@ -31,6 +33,9 @@ type DeliveryQueue struct {
 	// path and conn.Mirror for the amplification path, so both reuse this retry
 	// machinery.
 	publish func(Note) error
+	// pace meters the immediate publishes to BudgetDeliveryPublish's
+	// rate; the retry ladder's own cadence covers the failures.
+	pace *rate.Limiter
 
 	// MaxRetries caps how many times a note is attempted before being dropped.
 	MaxRetries int
@@ -57,6 +62,7 @@ func NewDeliveryQueue(conn *ConnectionManager) *DeliveryQueue {
 // function, letting non-Publish paths (e.g. mirroring) reuse the retry logic.
 func NewDeliveryQueueFunc(publish func(Note) error) *DeliveryQueue {
 	return &DeliveryQueue{
+		pace:       rate.NewLimiter(rate.Limit(BudgetDeliveryPublishPerSecond), BudgetDeliveryPublishBurst),
 		publish:    publish,
 		MaxRetries: 10,
 		MaxAge:     24 * time.Hour,
@@ -79,6 +85,26 @@ func NewDeliveryQueueFunc(publish func(Note) error) *DeliveryQueue {
 // afford that latency (an engine op answering a UI request) wrap their
 // Enqueue in their own goroutine, exactly like follow.publishEditionAsync.
 func (q *DeliveryQueue) Enqueue(note Note) {
+	// The emission pace: the queue is the burst source, and an unpaced
+	// burst sheds itself in the receiving side's bounded buffers. The
+	// meter is tried NON-BLOCKING on purpose: Enqueue runs on the ingest
+	// loop's goroutine for several call paths (the ack and want
+	// publications), and a blocking wait there throttles the whole
+	// ingest to the meter's rate - measured: the flood probe's arrivals
+	// went to zero. A denied note returns through the queue's own tick
+	// at the paced-retry cadence instead.
+	if !q.pace.Allow() {
+		now := time.Now()
+		q.mu.Lock()
+		q.pending = append(q.pending, retryEntry{
+			note:      note,
+			attempts:  1,
+			firstTry:  now,
+			nextRetry: now.Add(BudgetDeliveryPublishPacedRetry),
+		})
+		q.mu.Unlock()
+		return
+	}
 	if err := q.publish(note); err == nil {
 		return
 	}
@@ -103,7 +129,7 @@ func (q *DeliveryQueue) Pending() int {
 // Start launches Loop in the background. Non-blocking.
 func (q *DeliveryQueue) Start() error {
 	if q.tick == nil {
-		q.ticker = time.NewTicker(5 * time.Minute)
+		q.ticker = time.NewTicker(BudgetDeliveryQueueTick)
 		q.tick = q.ticker.C
 	}
 	go q.Loop()
@@ -156,7 +182,14 @@ func (q *DeliveryQueue) drainDue(now time.Time) {
 			requeue = append(requeue, e)
 			continue
 		}
-		// Attempt delivery.
+		// Attempt delivery, metered like Enqueue's immediate attempt:
+		// the tick's burst of due notes must not become its own
+		// unpaced burst. A denied note waits one paced-retry step.
+		if !q.pace.Allow() {
+			e.nextRetry = now.Add(BudgetDeliveryPublishPacedRetry)
+			requeue = append(requeue, e)
+			continue
+		}
 		if err := q.publish(e.note); err != nil {
 			e.attempts++
 			e.nextRetry = now.Add(retryBackoff(e.attempts))

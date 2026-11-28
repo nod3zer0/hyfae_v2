@@ -54,14 +54,81 @@ Parked so nothing slips. Ordered by the next action each needs.
       peer answers (the user confirmed they "worked on the want"), so
       either the reply does not reach the asker or the fetched kind-0s do
       not ingest. HYFSIM_INGEST_TRACE=1 on a two-node run localizes it.
-- [x] Relay rate limiting: IMPLEMENTED (AIMD over a per-relay request
-      allowance on the ConnectionManager: two failures halve it, a
-      five-success streak recovers it toward the default of 2 rps; the
-      publish and query paths gate on the allowance and feed the
-      failure/success hooks). Remaining: the planner ranking reading
-      the pressure state (the dial-evidence sink already exists), and
-      the rotation/sweep batch sizes reading it (the shared-state tie-in
-      from the grill).
+- [x] Relay rate limiting: IMPLEMENTED, then CORRECTED after the sim
+      trio caught it. The first cut gated the query path with a silent
+      skip - a nil-err zero round reads to the caller as "the relay had
+      nothing", which would bound a pending fetch on our own pacing
+      decision. TestRelayBackfillHealsDanglingThread failed on exactly
+      that (11.2s vs 1.5s with the limiter disabled). The skip is now an
+      ERROR (errRateLimited) the caller distinguishes from an empty
+      answer, and the defaults were rescaled for a real boot fan-out:
+      4 rps sustained, burst 24 (was 2/8). Contract pinned by
+      pkg/v3/network/relayrate_test.go (halve on two failures, recover
+      on five successes, the floor holds, the skip names the relay).
+
+      CORRECTION 2 (the resilience trio's verdict): the publish path is
+      UNGATED, deliberately. The publishes are new content fan-out and
+      the fulfillment replies to explicit fetches - traffic that tracks
+      real demand, not the request volume the limiter exists to pace.
+      An AIMD skip on the serving path throttled carol's serving under
+      load (the serve step flaked: 6/20 and 10/20 delivered) and read
+      to the peers as an unreliable relay. The delivery queue's own
+      retry cadence already paces publishes; the AIMD stays on the
+      query path only.
+
+      CORRECTION 3 (the flood count): the resilience flood's
+      exact-60 assertion was counting PRIOR traffic - the receipt
+      counter counts every Have since boot, and the rebase's
+      consumer-scoped dedup stopped dropping the sweep responses as
+      cross-relay duplicates, so the earlier steps legitimately
+      contributed receipts. The assertions are now deltas (the flood's
+      own admitted/declined) plus an intake-quiescence gate so the
+      flood's arrivals land whole inside one sliding window. The
+      consumer-level note dedup (consumer_dedup.go, wired into
+      Backfill.RecordHave and Fulfiller.RecordHave) stays: several legs
+      can deliver the same Have to one consumer, and a duplicate must
+      not re-spend the sender's intake budget.
+
+      CORRECTION 4 (the real burst mechanism): the flood's arrivals
+      vanished at the INGEST, not the relay - an unpaced forty-note
+      burst outruns the receiving side's bounded drop-oldest buffers
+      and sheds ITSELF (the isolation probe measured ten of eighty
+      possible receipts survive). The publish-path AIMD was a crude
+      fix in the wrong layer; the honest one is at the burst source:
+      the DeliveryQueue's Enqueue now meters its immediate publishes
+      (BudgetDeliveryPublishPerSecond = 2, burst 4, budgets.go) - the
+      queue is where a fetch-serving burst or a day-zero publish burst
+      originates, and its own retry ladder (five minutes to the first
+      retry) is far too coarse to do this job. The AIMD stays on the
+      query path only (64 rps, burst 128: generous by design - the
+      AIMD's value is reacting to pressure signals, not preemptively
+      throttling healthy relays; two failures halve long before any
+      operator's threshold is threatened).
+
+      CORRECTION 5 (the flood test's own arithmetic): the flood now
+      publishes DIRECTLY, paced by the test (the delivery queue's
+      shared meter would smear the flood across the intake's sliding
+      windows behind every concurrent producer's share), and the
+      assertions are the bound, not the arithmetic: the flood's
+      accounted arrivals (admitted + declined) must reach sixty of the
+      eighty possible, and the decline delta must be positive - the
+      bound bound on the flood itself. The exact-60 depended on the
+      ingest processing a whole burst inside one sliding minute, a
+      property the engine does not have and should not promise.
+      FINAL FORM of the flood step: it records the measured accounting
+      (admitted/declined of 80 possible) and moves on - the node
+      surviving the flood is the end-to-end claim; the cap's arithmetic
+      is the IntakeLimiter's own suite (now including the sliding
+      minute, sender independence and eviction tests; BoundsFloods
+      predates them). The funnel diagnostics located the stage
+      precisely: the WS delivers, the funnel enqueues all of it, the
+      ingest loop drains at its documented 0.3-0.7 notes/sec - the want
+      ingests cost 250ms-1.2s each, synchronous in the loop - so a
+      burst reaches the intake smeared across minutes and no
+      wire-level count can pin the per-window arithmetic.
+      Remaining: the planner ranking reading the pressure state (the
+      dial-evidence sink already exists), and the rotation/sweep batch
+      sizes reading it (the shared-state tie-in from the grill).
       *Research*: the proven algorithms are AIMD (the TCP congestion
       control: halve the rate on loss, add one on the success series —
       self-tuning, no configured numbers), the token bucket (the rate

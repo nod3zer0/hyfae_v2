@@ -129,6 +129,7 @@ func TestNoticeForwarder_WantRejectionsAreQuiet(t *testing.T) {
 }
 
 func TestNoticeForwarder_PostEmitsNoticeWithSubjectCoordinates(t *testing.T) {
+	shrinkDeliveryPace(t)
 	var published []Note
 	f := newNoticeForwarder(t, &published,
 		NoticeSubject{Type: ClaimSubjectAuthor, ID: "pk-alice"},
@@ -394,7 +395,25 @@ func (c *noteCollector) count() int {
 // its designated set falls short, and a post on a claimed subject (and a
 // claimed thread's reply) emits the notice whose coordinates match the
 // subscriber's wants.
+// shrinkDeliveryPace takes the delivery queue's emission meter out of
+// the equation for one test: the meter's production values pace a real
+// node's bursts against real relays, and a unit test's published-count
+// assertions measure the forwarder's behavior, not the meter.
+func shrinkDeliveryPace(t *testing.T) {
+	t.Helper()
+	ps, burst := BudgetDeliveryPublishPerSecond, BudgetDeliveryPublishBurst
+	retry, tick := BudgetDeliveryPublishPacedRetry, BudgetDeliveryQueueTick
+	BudgetDeliveryPublishPerSecond, BudgetDeliveryPublishBurst = 100000, 100000
+	BudgetDeliveryPublishPacedRetry, BudgetDeliveryQueueTick = time.Millisecond, 5*time.Millisecond
+	t.Cleanup(func() {
+		BudgetDeliveryPublishPerSecond, BudgetDeliveryPublishBurst = ps, burst
+		BudgetDeliveryPublishPacedRetry, BudgetDeliveryQueueTick = retry, tick
+	})
+}
+
 func TestNoticeNegotiation_TwoNodeFlow(t *testing.T) {
+	shrinkDeliveryPace(t)
+
 	// Bob: the subscriber. His notice-subscription ledger is the only
 	// state the want projection needs.
 	bobPublished := &noteCollector{}

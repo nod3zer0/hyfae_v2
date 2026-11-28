@@ -41,7 +41,7 @@ func newScriptedConn(ep Endpoint) *scriptedConn {
 
 func (c *scriptedConn) Endpoint() Endpoint { return c.ep }
 
-func (c *scriptedConn) Healthy() bool { return true }
+func (c *scriptedConn) Healthy() bool      { return true }
 func (c *scriptedConn) Close() error       { return nil }
 func (c *scriptedConn) Publish(Note) error { return nil }
 

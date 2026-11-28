@@ -150,6 +150,9 @@ type Fulfiller struct {
 	// intake is the per-sender coordination-event budget
 	// (relays-as-trackers ticket 07). nil-safe at every call site.
 	intake *IntakeLimiter
+	// haveDedup is the consumer-level note-ID dedup, the requester's
+	// mirror: several legs can deliver the same Have to this fulfiller.
+	haveDedup *consumerDedup
 
 	// serveQueue is the fair serving queue (relays-as-trackers ticket
 	// 06): its Begin/End bracket each delivered fetch so the share
@@ -240,6 +243,7 @@ func NewFulfiller(conn *ConnectionManager, store ContentSource, self social.Cont
 		AnswerTTL:        5 * time.Minute,
 		servedRequesters: make(map[string]struct{}),
 		intake:           NewIntakeLimiter(BudgetIntakePerSenderMinute, 1024),
+		haveDedup:        newConsumerDedup(1024),
 		sleep:            time.Sleep,
 		rng:              rand.Int63n,
 		states:           make(map[string]*handleState),
@@ -907,6 +911,11 @@ func (f *Fulfiller) noteServedRequester(requester string) {
 func (f *Fulfiller) RecordHave(note Note) {
 	h, ok := ParseHave(note)
 	if !ok {
+		return
+	}
+	// The consumer-level dedup, the requester's mirror: the same Have
+	// through several legs must not re-spend the sender's intake budget.
+	if !f.haveDedup.firstTime(note.ID) {
 		return
 	}
 	if !f.intake.allowIntake(note.Author.Node.Pubkey) {

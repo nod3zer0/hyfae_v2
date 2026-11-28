@@ -1,12 +1,13 @@
 package network
 
 import (
+	"os"
+
 	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"log"
 	"maps"
-	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -212,6 +213,10 @@ type Backfill struct {
 	// intake is the per-sender coordination-event budget
 	// (relays-as-trackers ticket 07). nil-safe at every call site.
 	intake *IntakeLimiter
+	// haveDedup is the consumer-level note-ID dedup: several legs can
+	// deliver the same Have to this requester, and a duplicate must not
+	// re-spend the sender's intake budget.
+	haveDedup *consumerDedup
 
 	// relayRank is the relay-usefulness sink (relays-as-trackers ticket 03):
 	// when this node had to go and dig for a note, the relays that actually
@@ -510,6 +515,7 @@ func NewBackfill(conn *ConnectionManager, store ContentSource, sink NoteSink, se
 		deliveredPeers:     make(map[string]struct{}),
 		pendingClaims:      make(map[string]pendingClaim),
 		intake:             NewIntakeLimiter(BudgetIntakePerSenderMinute, 1024),
+		haveDedup:          newConsumerDedup(1024),
 		wantTargetPending:  make(map[string]struct{}),
 		wanted:             make(map[string]time.Time),
 		closedWants:        make(map[string]closedWant),
@@ -959,6 +965,14 @@ func (b *Backfill) issueFetch(ids []string, transports []Transport, sent map[Tra
 func (b *Backfill) RecordHave(note Note) {
 	h, ok := ParseHave(note)
 	if !ok {
+		return
+	}
+	// The consumer-level dedup: the same Have can arrive through several
+	// legs, and each leg's own dedup is scoped to that leg. Without this,
+	// a duplicate re-spends the sender's intake budget and the receipt
+	// counter counts one event twice - the flood cap's accounting reads
+	// duplicates as volume.
+	if !b.haveDedup.firstTime(note.ID) {
 		return
 	}
 	if !b.intake.allowIntake(note.Author.Node.Pubkey) {

@@ -57,7 +57,7 @@ type dropConn struct {
 	subErr  error
 }
 
-func (c *dropConn) Endpoint() Endpoint           { return Endpoint{} }
+func (c *dropConn) Endpoint() Endpoint { return Endpoint{} }
 
 func (c *dropConn) Healthy() bool                { return true }
 func (c *dropConn) Publish(Note) error           { return nil }

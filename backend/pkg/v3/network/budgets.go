@@ -410,6 +410,26 @@ const (
 	emissionKeyContentSearch = -KindWantList
 )
 
+// The delivery queue's emission pace, as vars: package-level, never
+// mutated in production, shrinkable by a test before the engine is
+// constructed - the same contract RelayListPublishDebounce and the
+// freshness windows carry. The pace exists because the queue is the
+// burst source: a fetch serving forty notes or a day-zero relay-list
+// publish fires its publishes back to back, and a burst that outruns
+// the receiving side's bounded ingest buffers sheds ITSELF - the
+// drop-oldest buffer drops the very notes the queue exists to deliver
+// (the isolation probe measured ten of eighty possible receipts
+// survive an unpaced forty-note burst). The paced retry is short by
+// design: the meter's denial is a pacing decision, and the callers
+// that enqueue from the ingest loop must never block on it - a blocked
+// ingest sheds everything behind the note that waited.
+var (
+	BudgetDeliveryPublishPerSecond  = 2
+	BudgetDeliveryPublishBurst      = 4
+	BudgetDeliveryPublishPacedRetry = 250 * time.Millisecond
+	BudgetDeliveryQueueTick         = time.Second
+)
+
 // The forwarding family's three clocks are vars, not consts, solely so
 // tests can shrink them before the engines are constructed (the
 // WatermarkCadence rule) — post-notice forwarding ticket 08's seam.

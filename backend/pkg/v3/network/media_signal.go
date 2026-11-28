@@ -72,16 +72,16 @@ type SignalCandidate struct {
 // (the NIP-HR identity rule). Recipients mirrors the p tags — the
 // fetcher's candidate set on a who-has, a single peer on every other op.
 type MediaSignal struct {
-	Op        string           `json:"op"`
-	From      string           `json:"from,omitempty"`
-	Handle    string           `json:"handle"`
-	SHA256    string           `json:"sha256"`
-	CID       string           `json:"cid,omitempty"`
-	Size      int64            `json:"size,omitempty"`
-	SDP       string           `json:"sdp,omitempty"`
+	Op         string            `json:"op"`
+	From       string            `json:"from,omitempty"`
+	Handle     string            `json:"handle"`
+	SHA256     string            `json:"sha256"`
+	CID        string            `json:"cid,omitempty"`
+	Size       int64             `json:"size,omitempty"`
+	SDP        string            `json:"sdp,omitempty"`
 	Candidates []SignalCandidate `json:"candidates,omitempty"`
-	Reason    string           `json:"reason,omitempty"`
-	Chunks    []chunking.Piece `json:"chunks,omitempty"`
+	Reason     string            `json:"reason,omitempty"`
+	Chunks     []chunking.Piece  `json:"chunks,omitempty"`
 
 	Recipients []string `json:"-"`
 }
