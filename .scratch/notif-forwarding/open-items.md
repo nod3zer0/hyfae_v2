@@ -20,11 +20,25 @@ Parked so nothing slips. Ordered by the next action each needs.
       peer answers (the user confirmed they "worked on the want"), so
       either the reply does not reach the asker or the fetched kind-0s do
       not ingest. HYFSIM_INGEST_TRACE=1 on a two-node run localizes it.
-- [ ] Relay rate limiting: research the existing algorithms first (AIMD,
-      token bucket, adaptive throttling — do not reinvent), then the
-      design: reduce-first, per-relay memory of its limits, sink in the
-      planner ranking. Common relay exceptions: 429-style rate limiting,
-      too-many-requests closes, per-relay slow rates.
+- [ ] Relay rate limiting: the research is done, the design is sketched
+      (see below). Implementation remains.
+      *Research*: the proven algorithms are AIMD (the TCP congestion
+      control: halve the rate on loss, add one on the success series —
+      self-tuning, no configured numbers), the token bucket (the rate
+      plus the burst allowance — the same shape hyfae's EmissionLimiter
+      already implements per sender/kind, so the per-relay state reuses
+      one primitive), and exponential backoff with jitter for the
+      connection-level retries. Nostr specifics: relays signal pressure
+      as NOTICE messages, closed connections, or NIP-42 auth demands;
+      strfry does not send structured 429s, so the detection is
+      behavioral (closes/drops/silence), not status-code based.
+      *Design sketch*: per-relay state on the pooled connection
+      {failure count, backoff multiplier, last success}; AIMD over the
+      request rate with the success recovery; the planner's ranking
+      reads the same state so a rate-limited relay sinks; the rotation
+      and the sweep read it for their batch sizes (one shared pressure
+      state, two consumers, per the grill). The emission limiter stays
+      as the local pacing half; the relay state is the remote half.
 - [ ] Freshness rotation optimization (the grill in progress): the
       demand math is 8 wants per 2-min sweep per node; optimizations
       being grilled — the watermark as the skip oracle, replay-first on

@@ -935,6 +935,79 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
               ),
             ),
           if (showingAll) _wikiTeasersSliver(),
+          if (!loading && feedState.hidden.total > 0)
+            SliverToBoxAdapter(
+              child: HiddenFeedAffordance(hidden: feedState.hidden),
+            ),
+          // The hidden section (block-and-report ticket 03's placeholder
+          // contract, second half): each standing mute's removed row
+          // renders as its own compact card with the undo that reverses
+          // exactly its verdict, instead of the count being the only
+          // trace content left.
+          if (!loading && feedState.hidden.entries.isNotEmpty)
+            SliverList(
+              delegate: SliverChildBuilderDelegate(
+                (BuildContext context, int index) => _HiddenEntryRow(
+                  entry: feedState.hidden.entries[index],
+                  onUndo: () async {
+                    final AppLocalizations l10n =
+                        AppLocalizations.of(context);
+                    final messenger = ScaffoldMessenger.of(context);
+                    final HiddenFeedEntrySummary entry =
+                        feedState.hidden.entries[index];
+                    bool undone = false;
+                    switch (entry.reason) {
+                      case 'person':
+                        if (entry.author != null) {
+                          await ref
+                              .read(mutesProvider.notifier)
+                              .unmute(entry.author!, target: entry.author);
+                          undone = true;
+                        }
+                      case 'tag':
+                        undone = await ref
+                            .read(mutedTagsProvider.notifier)
+                            .unmuteTag(entry.tag ?? '');
+                      case 'cross':
+                        undone = await ref
+                            .read(authorTagVerdictsProvider.notifier)
+                            .unmuteTagFrom(entry.author ?? '', entry.tag ?? '');
+                    }
+                    if (!mounted) return;
+                    if (undone) {
+                      if (_slice is _TagSlice) {
+                        ref.invalidate(
+                          twitterTagFeedProvider(
+                            (_slice as _TagSlice).tag,
+                          ),
+                        );
+                      } else {
+                        ref.invalidate(twitterFeedProvider);
+                      }
+                    } else {
+                      messenger.showSnackBar(
+                        SnackBar(
+                          content: Text(l10n.verdictFailed),
+                          backgroundColor: HyfaeColors.red,
+                        ),
+                      );
+                    }
+                  },
+                  onReport: () => ModerationSheet.show(
+                    context,
+                    postId: feedState.hidden.entries[index].id,
+                    authorNickname: _shortAuthor(
+                      feedState.hidden.entries[index].author,
+                    ),
+                    postTags: const <String>[],
+                    postAuthorPubkey:
+                        feedState.hidden.entries[index].author ?? '',
+                    media: const <MediaAttachment>[],
+                  ),
+                ),
+                childCount: feedState.hidden.entries.length,
+              ),
+            ),
           SliverList(
             delegate: SliverChildBuilderDelegate((
               BuildContext context,
@@ -1068,79 +1141,6 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
               };
             }, childCount: feedItems.length),
           ),
-          if (!loading && feedState.hidden.total > 0)
-            SliverToBoxAdapter(
-              child: HiddenFeedAffordance(hidden: feedState.hidden),
-            ),
-          // The hidden section (block-and-report ticket 03's placeholder
-          // contract, second half): each standing mute's removed row
-          // renders as its own compact card with the undo that reverses
-          // exactly its verdict, instead of the count being the only
-          // trace content left.
-          if (!loading && feedState.hidden.entries.isNotEmpty)
-            SliverList(
-              delegate: SliverChildBuilderDelegate(
-                (BuildContext context, int index) => _HiddenEntryRow(
-                  entry: feedState.hidden.entries[index],
-                  onUndo: () async {
-                    final AppLocalizations l10n =
-                        AppLocalizations.of(context);
-                    final messenger = ScaffoldMessenger.of(context);
-                    final HiddenFeedEntrySummary entry =
-                        feedState.hidden.entries[index];
-                    bool undone = false;
-                    switch (entry.reason) {
-                      case 'person':
-                        if (entry.author != null) {
-                          await ref
-                              .read(mutesProvider.notifier)
-                              .unmute(entry.author!, target: entry.author);
-                          undone = true;
-                        }
-                      case 'tag':
-                        undone = await ref
-                            .read(mutedTagsProvider.notifier)
-                            .unmuteTag(entry.tag ?? '');
-                      case 'cross':
-                        undone = await ref
-                            .read(authorTagVerdictsProvider.notifier)
-                            .unmuteTagFrom(entry.author ?? '', entry.tag ?? '');
-                    }
-                    if (!mounted) return;
-                    if (undone) {
-                      if (_slice is _TagSlice) {
-                        ref.invalidate(
-                          twitterTagFeedProvider(
-                            (_slice as _TagSlice).tag,
-                          ),
-                        );
-                      } else {
-                        ref.invalidate(twitterFeedProvider);
-                      }
-                    } else {
-                      messenger.showSnackBar(
-                        SnackBar(
-                          content: Text(l10n.verdictFailed),
-                          backgroundColor: HyfaeColors.red,
-                        ),
-                      );
-                    }
-                  },
-                  onReport: () => ModerationSheet.show(
-                    context,
-                    postId: feedState.hidden.entries[index].id,
-                    authorNickname: _shortAuthor(
-                      feedState.hidden.entries[index].author,
-                    ),
-                    postTags: const <String>[],
-                    postAuthorPubkey:
-                        feedState.hidden.entries[index].author ?? '',
-                    media: const <MediaAttachment>[],
-                  ),
-                ),
-                childCount: feedState.hidden.entries.length,
-              ),
-            ),
           // The FAB band. Without trailing air the LAST card cannot
           // scroll clear of the floating row, so its action bar (rate,
           // thread, improve, repost - every way to act on a post) sits
