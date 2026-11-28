@@ -36,21 +36,37 @@ Parked so nothing slips. Ordered by the next action each needs.
   EmptySetRevokesOnce (the moved edition carries the seeds), and the
   demoted-pin assertion in MergesAutomaticRoutes.
 
-## OPEN (rebase regression, NOT the rate limiter): TestNoticeClaimantOfflineRecovers
+## FIXED (was: rebase regression): TestNoticeClaimantOfflineRecovers
 
-The scenario fails at the serve-read hold: HOLDSDIAG c0 post.get: not
-found - the claimant's serve-read never delivers a static author's
-seeded post within 90s of gentle replans ("the observed-authors claim
-source stays empty"). VERIFIED PRE-EXISTING: the same failure reproduces
-at olsrxpzw (the post-rebase revision, before the rate limiter existed;
-206s, the same HOLDSDIAG, a different per-run post id). The earlier
-session's green 155s run predates the rebase, so the trust-share-slices
-merge broke the serve-read chain. The other two scenarios pass at the
-current tree (the leech 71s, the fake-drops 47s). The investigation
-starts at: the claimant's relay.add + replanPump -> the control REQ's
-authors-scoped replay -> the observed-authors claim source -> the
-pump's post delivery; the rebase's dedup-scoping and pump-watermark
-changes are the suspects.
+The scenario failed at the serve-read hold: the claimant's serve-read
+delivered the static author's seeded post to the ingest (425+ dispatch
+attempts traced), the post module's Save ran, and the SQL row never
+materialized. Root cause chain, located with a per-layer trace (the
+hub's storing log -> the ingest's deliver lines -> the post handler's
+Save trace -> the direct store read):
+
+1. The retention's exact-tag admission gate (admitLogicalObject) refused
+   the post: the claimants do not follow the statics and do not
+   subscribe their tags, so no scope admitted the served content - the
+   plan did not select it, the admission answered Allowed:false.
+2. The post handler swallows IsIngestSkip errors by design (a blocked
+   tag's tombstone is the user's verdict, not an ingest failure), so
+   the refusal was silent.
+3. Every later replay re-ran the same refusal: the serve-read's whole
+   value evaporated - the claimant ingested the post, the storage plane
+   refused the row.
+
+FIX: the serving plane's claim source feeds the storage plane's
+admission (ADR 0054's shared primitives): the retention gains
+SetObservedAuthors, wired at both composition roots (the sim's world.go
+and the FFI root's engine.go) to the noticeforward's observedAuthorsList,
+and admitLogicalObject admits the observed authors OUTSIDE the scopes -
+the spare tier is the service's inventory, not a reader-interest scope.
+Pinned by TestRetention_ObservedAuthorsAdmitOutsideScopes (the
+zero-budget scopes refuse the unobserved stranger's post and admit the
+observed author's - the spare tier's only difference is the
+observation). The scenario passes at 145s; the leech (71s) and the
+fake-drops (47s) pass; the module suites green.
 
 ## Pending rebuild verification (user)
 - [ ] Linux: logout retest (the callback retirement fix, wyvnnkll)

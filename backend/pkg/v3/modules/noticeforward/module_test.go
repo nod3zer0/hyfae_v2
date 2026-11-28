@@ -17,8 +17,8 @@ import (
 	v3noticeforward "nod3zer0/hyfae-v2/backend/pkg/v3/modules/noticeforward"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/relay"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
-	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
 )
 
 // fakeNoticeHost is the noticeforward.Host test stand-in: the queue's
@@ -112,7 +112,28 @@ func deliverServeRead(t *testing.T, e *engine.Engine, id *identity.Identity, aut
 	e.DeliverEvent(evt)
 }
 
+// shrinkDeliveryPace takes the delivery queue's emission meter out of
+// the equation for one test: the meter's production values pace a real
+// node's bursts against real relays; this test measures the claim and
+// ack emission itself.
+func shrinkDeliveryPace(t *testing.T) {
+	t.Helper()
+	ps, burst := network.BudgetDeliveryPublishPerSecond, network.BudgetDeliveryPublishBurst
+	retry, tick := network.BudgetDeliveryPublishPacedRetry, network.BudgetDeliveryQueueTick
+	network.BudgetDeliveryPublishPerSecond, network.BudgetDeliveryPublishBurst = 100000, 100000
+	network.BudgetDeliveryPublishPacedRetry, network.BudgetDeliveryQueueTick = time.Millisecond, 5*time.Millisecond
+	t.Cleanup(func() {
+		network.BudgetDeliveryPublishPerSecond, network.BudgetDeliveryPublishBurst = ps, burst
+		network.BudgetDeliveryPublishPacedRetry, network.BudgetDeliveryQueueTick = retry, tick
+	})
+}
+
 func TestNoticeforward_ClaimsDeriveFromObservationAndInterests(t *testing.T) {
+	// The delivery queue's meter is out of scope here: the test's
+	// published-count assertions measure the claim/ack emission, not
+	// the meter's production pacing.
+	shrinkDeliveryPace(t)
+
 	nf, pub, e, id := noticeSetup(t,
 		[]network.SubscriptionWant{
 			{Kind: network.NoticeScopeTag, Value: "Mycology"},

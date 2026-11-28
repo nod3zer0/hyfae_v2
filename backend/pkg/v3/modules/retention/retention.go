@@ -65,8 +65,18 @@ type Retention struct {
 	hooksMu           sync.Mutex
 	interestHooks     []func()
 	subscriptionHooks []func()
-	dataDir           string
-	now               func() time.Time
+
+	// observedAuthors is the serve-read's claim source (ticket 12): the
+	// authors this node's volunteered firehose has observed. The
+	// storage plane's admission spares them - a claimant that
+	// volunteered to serve an author's content must hold it, or the
+	// serve-read's whole value evaporates the first time the
+	// retention's scopes fail to name the served author. Nil keeps the
+	// scopes-only admission (hosts without a forwarder).
+	observedMu    sync.Mutex
+	observedReads func() []string
+	dataDir       string
+	now           func() time.Time
 
 	admissionMu    sync.Mutex
 	planMu         sync.Mutex
@@ -421,6 +431,33 @@ func (r *Retention) handleRun(ctx context.Context, req RunRequest) (RunResponse,
 		return RunResponse{}, err
 	}
 	return RunResponse{Evicted: plan.Execution.LogicalRemoved + plan.Execution.OrphansRemoved, MediaBytesRemoved: plan.MediaRemovedBytes, Status: plan.Status, Plan: plan}, nil
+}
+
+// SetObservedAuthors installs the serve-read's claim source for the
+// admission plane: the authors the forwarder observed. Composition time,
+// like the other installers.
+func (r *Retention) SetObservedAuthors(reads func() []string) {
+	r.observedMu.Lock()
+	r.observedReads = reads
+	r.observedMu.Unlock()
+}
+
+// observedSet snapshots the observed authors as a set for the admission's
+// membership test. Nil source, empty set.
+func (r *Retention) observedSet() map[string]struct{} {
+	r.observedMu.Lock()
+	reads := r.observedReads
+	r.observedMu.Unlock()
+	out := make(map[string]struct{}, 16)
+	if reads == nil {
+		return out
+	}
+	for _, a := range reads() {
+		if a != "" {
+			out[a] = struct{}{}
+		}
+	}
+	return out
 }
 
 // Run executes required age/count/orphan passes and automatic media policy.

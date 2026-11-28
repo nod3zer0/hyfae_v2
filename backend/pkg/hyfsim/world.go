@@ -674,6 +674,15 @@ func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork
 			noticeforwardMod.RefreshClaims()
 			followMod.OnFollowsChanged(func() { noticeforwardMod.RefreshClaims() })
 			retentionMod.OnInterestsChanged(func() { noticeforwardMod.RefreshClaims() })
+			// The serving plane's claim source feeds the storage plane's
+			// admission (the maintenance planes' shared primitives): the
+			// serve-read's observed authors are the content this node
+			// volunteered to hold, and the retention's scopes alone
+			// refused to admit them - the claimant ingested the post,
+			// the admission refused the row, and the serve-read's value
+			// evaporated (the offline-recovery scenario's serve-read
+			// hold).
+			retentionMod.SetObservedAuthors(noticeforwardMod.ObservedAuthorsList)
 			// The claims-changed → replan hook, the FFI root's own wiring
 			// (startBackfill's SetOnClaimsChanged(replanNetPump)): a claim
 			// published or retracted changes the covered set the control

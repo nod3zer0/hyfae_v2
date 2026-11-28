@@ -26,6 +26,7 @@ type user struct {
 	store  *sqlstore.SQLStore
 	engine *engine.Engine
 	now    *time.Time
+	mod    *retention.Retention
 }
 
 func newUser(t *testing.T, fileBacked bool) *user {
@@ -44,17 +45,21 @@ func newUser(t *testing.T, fileBacked bool) *user {
 	}
 	t.Cleanup(func() { _ = store.Close() })
 	now := time.Unix(2_000_000_000, 0).UTC()
-	e, err := engine.New(map[string]module.ModuleInfo{"retention": (&retention.Retention{}).HyfaeModule()},
+	mod := &retention.Retention{}
+	info := mod.HyfaeModule()
+	info.New = func() module.Module { return mod } // the test holds the provisioned instance
+	e, err := engine.New(map[string]module.ModuleInfo{"retention": info},
 		engine.WithSigner(id.Signer), engine.WithPublisher(&enginetest.FakeNetwork{}), engine.WithStore(store),
 		engine.WithNow(func() time.Time { return now }))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = e.Shutdown(context.Background()) })
-	return &user{id: id, store: store, engine: e, now: &now}
+	return &user{id: id, store: store, engine: e, now: &now, mod: mod}
 }
 
-func (u *user) pubkey() string { return u.id.Signer.Pubkey() }
+func (u *user) pubkey() string                  { return u.id.Signer.Pubkey() }
+func (u *user) retention() *retention.Retention { return u.mod }
 func (u *user) handle(t *testing.T, op string, req, resp any) {
 	t.Helper()
 	payload, err := json.Marshal(req)
@@ -370,5 +375,52 @@ func TestRetention_ExplicitZeroRejectsWithoutGenericFailure(t *testing.T) {
 	var skip *repository.RetainSkipError
 	if !errors.As(err, &skip) || skip.Reason == "" {
 		t.Fatalf("not a typed retain skip: %v", err)
+	}
+}
+
+// The serving plane's spare tier (ticket 12): an author the serve-read
+// has observed is content this node volunteered to hold and serve - the
+// admission admits it outside the reader-interest scopes, and without
+// the spare tier the serve-read's whole value evaporates (the claimant
+// ingested the post, the admission refused the row, every later replay
+// re-ran the same refusal; the offline-recovery scenario's serve-read
+// hold failed on exactly that).
+func TestRetention_ObservedAuthorsAdmitOutsideScopes(t *testing.T) {
+	u := newUser(t, false)
+	// The observed source names one author; the scopes know neither.
+	observed := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	stranger := "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+	u.retention().SetObservedAuthors(func() []string { return []string{observed} })
+
+	// The scopes' explicit zero: nothing the reader's own interests
+	// cover is admitted - the scopes refuse everything unowned. The
+	// observed author's post is admitted anyway: the spare tier is not
+	// a scope, it is the serving plane's inventory.
+	setConfig(t, u, func(cfg *retention.RetentionConfig) {
+		zero := 0
+		cfg.PerFriend = 0
+		cfg.PerTag = 0
+		cfg.PersonDefaults.MaxUniqueItems = &zero
+		cfg.TagDefaults.MaxUniqueItems = &zero
+	})
+
+	observedNote := network.Note{ID: "observed-post-1", Content: "served content", Timestamp: time.Unix(2_000_000_000, 0).UTC(),
+		Kind: 1, Tags: []string{"served-tag"}, Author: social.Contact{Node: social.NewNode(observed, "")}}
+	strangerNote := network.Note{ID: "stranger-post-1", Content: "unowned content", Timestamp: time.Unix(2_000_000_000, 0).UTC(),
+		Kind: 1, Tags: []string{"unowned-tag"}, Author: social.Contact{Node: social.NewNode(stranger, "")}}
+
+	// The same zero-budget tag scope refuses the unobserved stranger's
+	// post and admits the observed author's: the spare tier's only
+	// difference is the serve-read's observation. (The stranger's
+	// refusal is the scopes' own arithmetic; if the scopes' zero-budget
+	// semantics change, this half moves with them - the spare tier's
+	// claim is the OBSERVED half.)
+	strangerDecision, err := u.retention().AdmitNote(context.Background(), strangerNote, repository.AdmissionBackground)
+	if err != nil {
+		t.Fatalf("the unobserved stranger's admission errored: %v", err)
+	}
+	if decision, err := u.retention().AdmitNote(context.Background(), observedNote, repository.AdmissionBackground); err != nil || !decision.Allowed {
+		t.Fatalf("the observed author's post was refused (stranger allowed=%v): allowed=%v err=%v",
+			strangerDecision.Allowed, decision.Allowed, err)
 	}
 }

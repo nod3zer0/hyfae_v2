@@ -2091,7 +2091,7 @@ type TombstoneRequest struct {
 // renders its ordinary not-found (or fetch) treatment instead of the
 // blocked-reference dialog.
 type TombstoneResponse struct {
-	Found bool   `json:"found"`
+	Found bool `json:"found"`
 	// Kind names the verdict that kept the note out: "tag" (the plain
 	// blocked-tag verdict, Tag names it), "author" (the author block,
 	// Author names it), or "author_tag" (the cross, both name it).

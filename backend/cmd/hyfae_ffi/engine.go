@@ -859,6 +859,13 @@ func InitEngine(configJSON string) error {
 	// run inside engine.New above, so the forwarder exists by here).
 	followMod.OnFollowsChanged(func() { noticeforwardMod.RefreshClaims() })
 	retentionMod.OnInterestsChanged(func() { noticeforwardMod.RefreshClaims() })
+	// The serving plane's claim source feeds the storage plane's
+	// admission (the same wiring the sim's composition carries): the
+	// serve-read's observed authors are the content this node
+	// volunteered to hold, and the retention's scopes alone refused to
+	// admit them - the claimant ingested the post, the admission
+	// refused the row, and the serve-read's value evaporated.
+	retentionMod.SetObservedAuthors(noticeforwardMod.ObservedAuthorsList)
 	if noticeFwd := noticeforwardMod.Forwarder(); noticeFwd != nil {
 		noticeFwd.SetOnClaimsChanged(replanNetPump)
 	}

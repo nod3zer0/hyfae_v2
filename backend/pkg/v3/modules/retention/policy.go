@@ -21,18 +21,18 @@ const (
 )
 
 type environment struct {
-	snapshot    repository.StorageSnapshot
-	interests   []repository.ActiveInterest
-	followed    map[string]bool
-	subscribed  map[string]bool
+	snapshot   repository.StorageSnapshot
+	interests  []repository.ActiveInterest
+	followed   map[string]bool
+	subscribed map[string]bool
 	// subscribedObjects carries the object subscriptions (the objects
 	// feature) keyed by the LogicalObject scope form — "url:<value>",
 	// "sha256:<value>" — so admission treats a subscribed link or media
 	// hash exactly like a subscribed tag.
 	subscribedObjects map[string]bool
-	activity    map[string]int64
-	groups      map[string]acceptedgroup.Group
-	groupErrors []string
+	activity          map[string]int64
+	groups            map[string]acceptedgroup.Group
+	groupErrors       []string
 }
 
 type objectState struct {
@@ -655,6 +655,21 @@ func (r *Retention) admitLogicalObject(ctx context.Context, object repository.Lo
 	defer r.admissionMu.Unlock()
 	if object.Author == r.self || exists {
 		return repository.AdmissionDecision{Allowed: true}, nil
+	}
+	// The serving plane's claim source (ticket 12): an author this
+	// node's serve-read has observed is content this node volunteered
+	// to hold and serve. The retention's scopes name what the reader's
+	// own interests cover; the serve-read's authors are the service's
+	// inventory, and refusing their storage at the admission gate
+	// destroyed the serve-read's whole value - the claimant ingested
+	// the post, the retention refused the row, and every later replay
+	// re-ran the same refusal. The observed set is the admission's
+	// spare tier, not a scope: the served author's content is retained
+	// outside the reader-interest budgets.
+	if observed := r.observedSet(); len(observed) > 0 {
+		if _, isObserved := observed[object.Author]; isObserved {
+			return repository.AdmissionDecision{Allowed: true}, nil
+		}
 	}
 	// Build against the actual shared snapshot with the prospective object added.
 	accountingStore, ok := any(r.store).(repository.StorageAccountingStore)

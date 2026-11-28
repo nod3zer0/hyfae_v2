@@ -234,6 +234,15 @@ func (m *Module) observedAuthorsList() []string {
 	return out
 }
 
+// ObservedAuthorsList is the exported snapshot of the serve-read's
+// claim source: the composition root hands it to the retention's
+// admission plane, where the observed authors are the serving plane's
+// spare tier - the content this node volunteered to hold is admitted
+// outside the reader-interest scopes.
+func (m *Module) ObservedAuthorsList() []string {
+	return m.observedAuthorsList()
+}
+
 // observeAuthor records one serve-read observation, returning whether it
 // was NEW — the caller marks the forwarder's snapshot dirty for the
 // want path's reconcile. Evicts the oldest author when the set is full.

@@ -1,63 +1,57 @@
 {
-  "generated": "2026-11-27T18:40:49+01:00",
+  "generated": "2026-11-29T00:19:35+01:00",
   "scenario": "offline-recovery",
-  "subject": "4fab7f78147fe6bd425943c1f95b848bac05c8727240c84d900dddc61b23c329",
+  "subject": "b3dc0cd84ca9763b4bb6b318cd9bdbc4d16c6775afadfe1e2330d7f2e51d166b",
   "claimants": [
     {
-      "pubkey": "828dc03f6e3cc9ee12d1265c632c689e98373d5704483be699807a0d2cd4694c",
-      "delivered": 10,
-      "notice_trust": 0.8941532258064516,
-      "ack_age_ms": 122792
-    },
-    {
-      "pubkey": "a54dbb3786f012126dd72003baa4baf6e249feeb9c88864b5a039e4d63c6697c",
+      "pubkey": "e2bbfa382fc1b62a9780c4520ffef6d8a4d8cdc9a7a0729d4168a8a1874bdeb0",
       "delivered": 9,
-      "notice_trust": 0.868995633187773,
-      "ack_age_ms": 26792
+      "notice_trust": 0.7647058823529411,
+      "ack_age_ms": 52160
     },
     {
-      "pubkey": "be0e24bc13a2ba5dc16e7e509299e6bddbf9862126fd34098275f94667feb4ce",
-      "delivered": 8,
-      "notice_trust": 0.845360824742268,
+      "pubkey": "5c729d876db0d1a758b7ad68e2e52e7cdd42a017c0d2af0e20d9773f38155749",
+      "delivered": 6,
+      "notice_trust": 0.7058823529411765,
       "ack_age_ms": 0
     },
     {
-      "pubkey": "e13d98fe9b5cb3db56bad043433f1210e37b1c673a144d4f875da9bfafba1984",
-      "delivered": 7,
-      "notice_trust": 0.8449612403100775,
+      "pubkey": "90731e2f40048b76eeb57aef9df34253f20efb2435aae3d4f7751846134b22dc",
+      "delivered": 6,
+      "notice_trust": 0.7058823529411765,
       "ack_age_ms": 0
     },
     {
-      "pubkey": "6fa1284407d39a22112d468246dc3f6725d1478304b6c25dd42362949f8f5a15",
-      "delivered": 3,
-      "notice_trust": 0.8427260812581914,
+      "pubkey": "fa2bf4f1cf435d79ed49d13cceb9ae1a92a6783470131b6799f8d3fe8fd274c8",
+      "delivered": 5,
+      "notice_trust": 0.6666666666666666,
       "ack_age_ms": 0
     },
     {
-      "pubkey": "7f6ab56d4d4f844f99d8dadea7855c14c0e6cb56addb5a53b009c5071854e379",
+      "pubkey": "e5d5e86f3bf6c41c3b7fc7f5080cc0d29584c40a6fd15e59081350674cf5ec40",
       "delivered": 2,
-      "notice_trust": 0.8543689320388349,
-      "ack_age_ms": 7792
+      "notice_trust": 0.6666666666666666,
+      "ack_age_ms": 0
     }
   ],
   "reader_notice_rows": {
-    "f0": 32,
-    "f1": 33,
-    "f2": 35,
-    "f3": 35,
-    "f4": 35,
-    "f5": 35,
-    "s0": 35,
-    "s1": 29,
-    "s2": 28,
-    "s3": 38,
-    "s4": 34,
-    "s5": 36
+    "f0": 26,
+    "f1": 27,
+    "f2": 29,
+    "f3": 28,
+    "f4": 29,
+    "f5": 29,
+    "s0": 28,
+    "s1": 22,
+    "s2": 24,
+    "s3": 30,
+    "s4": 30,
+    "s5": 27
   },
   "extra": {
     "emergent_claimants": "subscriber personas step up when a designated claimant dies",
     "killed_claimant": "c1",
     "recovered_by": "replacement claimant ack + notice",
-    "recovered_via": "7f6ab56d4d4f844f99d8dadea7855c14c0e6cb56addb5a53b009c5071854e379"
+    "recovered_via": "e5d5e86f3bf6c41c3b7fc7f5080cc0d29584c40a6fd15e59081350674cf5ec40"
   }
 }
