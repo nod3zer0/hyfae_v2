@@ -36,6 +36,22 @@ Parked so nothing slips. Ordered by the next action each needs.
   EmptySetRevokesOnce (the moved edition carries the seeds), and the
   demoted-pin assertion in MergesAutomaticRoutes.
 
+## OPEN (rebase regression, NOT the rate limiter): TestNoticeClaimantOfflineRecovers
+
+The scenario fails at the serve-read hold: HOLDSDIAG c0 post.get: not
+found - the claimant's serve-read never delivers a static author's
+seeded post within 90s of gentle replans ("the observed-authors claim
+source stays empty"). VERIFIED PRE-EXISTING: the same failure reproduces
+at olsrxpzw (the post-rebase revision, before the rate limiter existed;
+206s, the same HOLDSDIAG, a different per-run post id). The earlier
+session's green 155s run predates the rebase, so the trust-share-slices
+merge broke the serve-read chain. The other two scenarios pass at the
+current tree (the leech 71s, the fake-drops 47s). The investigation
+starts at: the claimant's relay.add + replanPump -> the control REQ's
+authors-scoped replay -> the observed-authors claim source -> the
+pump's post delivery; the rebase's dedup-scoping and pump-watermark
+changes are the suspects.
+
 ## Pending rebuild verification (user)
 - [ ] Linux: logout retest (the callback retirement fix, wyvnnkll)
 - [ ] WASM: open posts + CW settings, send the `{t:"error"}` console lines

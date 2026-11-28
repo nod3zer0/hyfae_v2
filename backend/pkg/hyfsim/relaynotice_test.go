@@ -105,7 +105,23 @@ func shrinkForwardingCadences(t *testing.T) {
 	// name one hub where five exist.
 	rendezvous.RelayListPublishDebounce = time.Second
 	rendezvous.RelayListReconcileCadence = 5 * time.Second
+	// The delivery queue's emission meter lifts with the fabric: the
+	// sim's local relays and in-process ingests have none of the
+	// production path's latency the meter exists to respect, and the
+	// scenarios' wait budgets assume the delivery keeps pace with the
+	// shrunk cadences above. The production default (2/s, burst 4)
+	// stays untouched.
+	pace, burst := network.BudgetDeliveryPublishPerSecond, network.BudgetDeliveryPublishBurst
+	pacedRetry, queueTick := network.BudgetDeliveryPublishPacedRetry, network.BudgetDeliveryQueueTick
+	network.BudgetDeliveryPublishPerSecond = 50
+	network.BudgetDeliveryPublishBurst = 100
+	network.BudgetDeliveryPublishPacedRetry = 10 * time.Millisecond
+	network.BudgetDeliveryQueueTick = 10 * time.Millisecond
 	t.Cleanup(func() {
+		network.BudgetDeliveryPublishPerSecond = pace
+		network.BudgetDeliveryPublishBurst = burst
+		network.BudgetDeliveryPublishPacedRetry = pacedRetry
+		network.BudgetDeliveryQueueTick = queueTick
 		rendezvous.PresencePublishCadence = cadence
 		network.PresenceFreshnessWindow = freshness
 		network.RenegotiationWindow = renegotiation

@@ -1,76 +1,58 @@
 {
-  "generated": "2026-11-27T18:46:22+01:00",
+  "generated": "2026-11-28T22:57:45+01:00",
   "scenario": "leech-ordering",
-  "subject": "46668140f5f13b05c0b12e36d1087ec6e43150539fa320798b069c5f3aa3a70d",
+  "subject": "7bd1232f90a2386b286f2e6f37499def3ac71c73dd9d9d66719ab37332bff629",
   "claimants": [
     {
-      "pubkey": "ac97ae07c1c00cb6049eb621d7f5d0942b8330a7ba579c3b28e494304a49d33c",
-      "delivered": 8,
-      "notice_trust": 0.8113207547169812,
-      "ack_age_ms": 56815
-    },
-    {
-      "pubkey": "166a7b10fb4ce49a7bf2d73f19ed394ce93977c7a2c5d5d6880fa12bd1f20912",
+      "pubkey": "248ccf0837955d06e3401f3618cc3c19071012618d8601f2ef0c0a2f5be2a2ea",
       "delivered": 7,
-      "notice_trust": 0.8660714285714286,
+      "notice_trust": 0.8656,
       "ack_age_ms": 0
     },
     {
-      "pubkey": "ab2deb397ce076a41578c76cf2f8b5b40da6e208d3015f345cf710d66805f5e6",
+      "pubkey": "e2e4605421f9f976c12e143397d5d0b954629456d160a8c787fd4f5f973a21b5",
+      "delivered": 7,
+      "notice_trust": 0.7810218978102189,
+      "ack_age_ms": 0
+    },
+    {
+      "pubkey": "aa18d8fdf6dc2da7aabfec99533d6a3a5e8115106132b0ff9b0f8fe911de9049",
       "delivered": 6,
-      "notice_trust": 0.7712418300653594,
+      "notice_trust": 0.8755186721991701,
       "ack_age_ms": 0
     },
     {
-      "pubkey": "dfa32cef0087f04ff34feba3f6740d5fa62da124bb683a6906365178ee7d685d",
-      "delivered": 6,
-      "notice_trust": 0.8623853211009174,
-      "ack_age_ms": 37815
-    },
-    {
-      "pubkey": "e5ae075dd1479ea0b628ec522a36682790b7c45e91a9bffccede03de1bc91a46",
-      "delivered": 6,
-      "notice_trust": 0.8170731707317073,
-      "ack_age_ms": 17815
-    },
-    {
-      "pubkey": "9c4ca888e11e64462fedc5d371869bbe12473fc57198ad68b2e46baec350579a",
+      "pubkey": "1e6ce8a933203d0ea2c95df1f01cbb9d2d4cf33b05c7abf6f55e271e74d8c552",
       "delivered": 5,
-      "notice_trust": 0.8119122257053292,
+      "notice_trust": 0.8200514138817481,
       "ack_age_ms": 0
     },
     {
-      "pubkey": "cbc1b1391e9d30c8c48a39c995ed27bcc6f38f95f3971020f0a7fdda852f9a0a",
+      "pubkey": "d5434a4fb0561eef47ead40aeb67f8df1f791f58373ec14b087d23ea1c44d187",
       "delivered": 5,
-      "notice_trust": 0.7916666666666666,
+      "notice_trust": 0.8245614035087719,
       "ack_age_ms": 0
     },
     {
-      "pubkey": "db17b3361db46f4d7bed292014ecee27d0978bb5d892447a16d659f8c7945470",
-      "delivered": 5,
-      "notice_trust": 0.7904191616766466,
-      "ack_age_ms": 0
-    },
-    {
-      "pubkey": "dfab699e6242a21377415a1cd1df1db9809fa5e4392382181c11bb3243b8aeaa",
+      "pubkey": "28c3f612b3c3bd280407bd8b74e09591ac134904ab990b1d58932e18b959a324",
       "delivered": 1,
       "notice_trust": 0.6666666666666666,
-      "ack_age_ms": 1815
+      "ack_age_ms": 1082
     }
   ],
   "reader_notice_rows": {
-    "f0": 43,
-    "f1": 44,
-    "f2": 48,
-    "f3": 47,
-    "f4": 48,
-    "f5": 48,
-    "s0": 47,
-    "s1": 44,
-    "s2": 43,
-    "s3": 47,
-    "s4": 47,
-    "s5": 43
+    "f0": 24,
+    "f1": 26,
+    "f2": 28,
+    "f3": 29,
+    "f4": 28,
+    "f5": 28,
+    "s0": 29,
+    "s1": 24,
+    "s2": 23,
+    "s3": 32,
+    "s4": 32,
+    "s5": 25
   },
   "extra": {
     "design_property": "seeds serve first, leeches last; the bootstrap notice is one real delivery the counter carries",
