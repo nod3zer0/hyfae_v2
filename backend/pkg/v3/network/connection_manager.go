@@ -2,6 +2,7 @@ package network
 
 import (
 	"fmt"
+	"golang.org/x/time/rate"
 	"log"
 	"os"
 	"runtime"
@@ -59,6 +60,15 @@ type ConnectionManager struct {
 	// subCounts tracks how many live subscriptions we hold per relay ID, mirrored
 	// into NetworkView so ranking can factor in how hard we lean on each relay.
 	subCounts map[string]int
+
+	// relayRates is the per-relay AIMD request-pressure state (ADR 0054's
+	// shared per-relay memory): a failure halves the allowance, a success
+	// series recovers it toward the default. The request paths gate on
+	// it, so a relay that signals pressure (closes, dropped requests,
+	// NOTICE complaints) is asked slower before the planner even sinks
+	// it.
+	rateMu    sync.Mutex
+	rateState map[string]*relayRateState
 
 	// relayRefresher is ticket 18's recovery hook: installed by
 	// modules/rendezvous (via SetRelayListRefresher), fired after a
@@ -279,6 +289,11 @@ func (c *ConnectionManager) queryAll(endpoints []Endpoint, dials []dialResult, f
 		if dials[i].err != nil || dials[i].conn == nil {
 			return
 		}
+		// The AIMD gate, same as the publish path: a relay under
+		// pressure sits this query round out.
+		if !c.relayRateAllow(ep.Relay.ID) {
+			return
+		}
 		// Network-pooling ticket 01: a relay whose fetched NIP-11 facts
 		// declare a max_limit clamps this endpoint's page request to it —
 		// asking for more would be silently capped by the relay anyway,
@@ -332,6 +347,87 @@ func queryOne(ep Endpoint, conn Conn, filter Filter, budget time.Duration) query
 // Fan-out is best-effort: a failed relay is skipped and the next is tried.
 // Returns an error only when every endpoint failed, and every fallback this
 // method knows about (ticket 18) also failed.
+// relayRateState is one relay's AIMD request-pressure state. The
+// pattern is the TCP congestion control's: a failure halves the
+// allowance, a success series recovers it toward the default.
+// Self-tuning by design - no configured per-relay numbers to guess.
+type relayRateState struct {
+	lim    *rate.Limiter
+	fails  int
+	streak int
+}
+
+const (
+	// relayRateDefault is the steady-state request rate per relay: two
+	// requests per second with a burst of eight covers a feed pull, a
+	// publish fan-out and a reconciliation replay without approaching
+	// relay abuse thresholds.
+	relayRateDefault = rate.Limit(2)
+	relayRateBurst   = 8
+	// relayRateFloor keeps a repeatedly punished relay at one request
+	// per eight seconds instead of zero - a relay that recovers must be
+	// able to say so.
+	relayRateFloor = rate.Limit(0.125)
+	// relaySuccessRecover is the success streak that restores one step
+	// of allowance: five sends that neither failed nor drew a
+	// rate-limit signal.
+	relaySuccessRecover = 5
+)
+
+func (c *ConnectionManager) relayRateFor(relayID string) *relayRateState {
+	c.rateMu.Lock()
+	defer c.rateMu.Unlock()
+	if c.rateState == nil {
+		c.rateState = make(map[string]*relayRateState, 8)
+	}
+	r, ok := c.rateState[relayID]
+	if !ok {
+		r = &relayRateState{lim: rate.NewLimiter(relayRateDefault, relayRateBurst)}
+		c.rateState[relayID] = r
+	}
+	return r
+}
+
+// relayRateAllow spends one request token for the relay, false when the
+// AIMD allowance is exhausted - the caller skips this relay this round
+// and the queue's retry returns to it.
+func (c *ConnectionManager) relayRateAllow(relayID string) bool {
+	return c.relayRateFor(relayID).lim.Allow()
+}
+
+// relayRateFailure records one failed request to the relay: two
+// consecutive failures halve the allowance, floored at relayRateFloor.
+func (c *ConnectionManager) relayRateFailure(relayID string) {
+	r := c.relayRateFor(relayID)
+	r.fails++
+	r.streak = 0
+	if r.fails >= 2 {
+		lim := r.lim.Limit() / 2
+		if lim < relayRateFloor {
+			lim = relayRateFloor
+		}
+		r.lim.SetLimit(lim)
+	}
+}
+
+// relayRateSuccess records one successful request; a streak of
+// relaySuccessRecover recovers one AIMD step toward the default and
+// clears the failure count.
+func (c *ConnectionManager) relayRateSuccess(relayID string) {
+	r := c.relayRateFor(relayID)
+	r.streak++
+	if r.streak >= relaySuccessRecover {
+		r.fails = 0
+		lim := r.lim.Limit() * 3 / 2
+		if lim > relayRateDefault {
+			lim = relayRateDefault
+		}
+		if r.lim.Limit() < relayRateDefault {
+			r.lim.SetLimit(lim)
+		}
+	}
+}
+
 func (c *ConnectionManager) Publish(note Note) error {
 	endpoints := c.rendezvous.GetPublishRelays(note)
 	if len(endpoints) == 0 {
@@ -416,11 +512,20 @@ func (c *ConnectionManager) publishTo(note Note, endpoints []Endpoint, op string
 			lastErr = err
 			continue
 		}
+		// The AIMD gate: a relay under pressure is skipped this round
+		// and the delivery queue's retry returns to it - asking slower
+		// is the point, not an error the UI must handle.
+		if !c.relayRateAllow(ep.Relay.ID) {
+			lastErr = fmt.Errorf("relay %s: rate-limited, backing off", ep.Relay.ID)
+			continue
+		}
 		if err := conn.Publish(note); err != nil {
+			c.relayRateFailure(ep.Relay.ID)
 			c.view.RecordDial(ep, err) // mark unhealthy so Rendezvous deprioritises it
 			lastErr = err
 			continue
 		}
+		c.relayRateSuccess(ep.Relay.ID)
 		sent++
 		// The canary's probe input (main-functions ticket 06): this
 		// relay now carries this note of ours. Recorded for every
@@ -544,10 +649,12 @@ func (c *ConnectionManager) runQueryRound(endpoints []Endpoint, filter Filter, s
 		}
 		notes, err := rounds[di].notes, rounds[di].err
 		if err != nil {
+			c.relayRateFailure(ep.Relay.ID)
 			c.view.RecordDial(ep, err)
 			lastErr = err
 			continue
 		}
+		c.relayRateSuccess(ep.Relay.ID)
 		ok = true
 		for _, n := range notes {
 			if n.ID != "" {

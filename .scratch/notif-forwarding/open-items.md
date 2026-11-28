@@ -20,8 +20,14 @@ Parked so nothing slips. Ordered by the next action each needs.
       peer answers (the user confirmed they "worked on the want"), so
       either the reply does not reach the asker or the fetched kind-0s do
       not ingest. HYFSIM_INGEST_TRACE=1 on a two-node run localizes it.
-- [ ] Relay rate limiting: the research is done, the design is sketched
-      (see below). Implementation remains.
+- [x] Relay rate limiting: IMPLEMENTED (AIMD over a per-relay request
+      allowance on the ConnectionManager: two failures halve it, a
+      five-success streak recovers it toward the default of 2 rps; the
+      publish and query paths gate on the allowance and feed the
+      failure/success hooks). Remaining: the planner ranking reading
+      the pressure state (the dial-evidence sink already exists), and
+      the rotation/sweep batch sizes reading it (the shared-state tie-in
+      from the grill).
       *Research*: the proven algorithms are AIMD (the TCP congestion
       control: halve the rate on loss, add one on the success series —
       self-tuning, no configured numbers), the token bucket (the rate
@@ -43,6 +49,16 @@ Parked so nothing slips. Ordered by the next action each needs.
       demand math is 8 wants per 2-min sweep per node; optimizations
       being grilled — the watermark as the skip oracle, replay-first on
       covered relays, adaptive cadence.
+
+## Frontend (new reports, 2026-11-28)
+- [ ] "Show raw event" is not working — the raw-JSON view for a post does
+      not display. Repro: open a post, tap show raw event; the expected
+      output is the signed event JSON.
+- [ ] Relay detail page: clicking a relay in the network view should open
+      a per-relay stats page — people using it, tags active on it, URL,
+      uptime/liveness, rate-limit state, error history. Most inputs
+      already exist (the coverage response, the relay-list view, the
+      netState panel, the pressure state once the rate limiter lands).
 
 ## Frontend
 - [ ] Hidden posts UX: the review menu moves to the feed's top; the
