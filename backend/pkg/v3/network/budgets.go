@@ -509,6 +509,24 @@ var (
 	// accounts cost nothing. A var (test-shrinkable), like the
 	// freshness windows.
 	WantFreshnessWindow = 10 * time.Minute
+
+	// AuthorFreshnessBatch is how many followed authors the backfill's
+	// freshness rotation re-checks per sweep. The rotation is the posts
+	// plane's proactive net: the weekly watermark only sees the current
+	// week, so a post published Sunday 23:59 while the reader was
+	// offline (the week-boundary drift) or an author whose watermark leg
+	// died went quietly stale forever. The rotation re-asks a bounded
+	// batch per sweep - an author-range want bounded by the reader's
+	// own newest held timestamp for that author, so the reply carries
+	// exactly what the reader missed and nothing else.
+	AuthorFreshnessBatch = 8
+
+	// AuthorFreshnessAskWindow bounds how deep the rotation's ask
+	// reaches for an author the reader holds nothing from (day zero or
+	// a wiped store). Deeper history stays the historical ask's job -
+	// the profile page's author-range fetch - keeping the rotation's
+	// replies bounded even when a follow is brand new.
+	AuthorFreshnessAskWindow = 7 * 24 * time.Hour
 )
 
 // PeopleActivityHalfLife is the recency decay applied to a peer's

@@ -347,6 +347,10 @@ func standSimCatchup(ingest *simIngest, stack *relayStack, store repository.Stor
 	// The sim's writer is the same ledger the backfill's and fulfiller's
 	// sinks feed, so one read answers the notice plane too.
 	b.SetNoticeAckSink(stack.view.RecordNoticeAck)
+	// The freshness rotation's roster: the followed pubkeys read fresh
+	// at each sweep, so a follow added mid-session joins the rotation
+	// without a boot (the same live-read contract the ffi root keeps).
+	b.SetFollowSource(func() []string { return stack.follows.Following(self) })
 	if noticeTrustMod != nil {
 		noticeTrustMod.SetDeliveryRecorder(stack.view.RecordNoticeDelivery)
 	}

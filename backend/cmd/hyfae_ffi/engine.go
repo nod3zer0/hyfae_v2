@@ -833,6 +833,10 @@ func InitEngine(configJSON string) error {
 	// replan, the same reasons (a listener body that only ever fires
 	// while this Init cycle is live; shutdownLocked nils its guards).
 	followMod.OnFollowsChanged(func() { replanNetPump() })
+	// The freshness rotation's roster: the followed pubkeys read fresh
+	// at each sweep, so a follow added mid-session joins the rotation
+	// without a boot (the same live-read contract the pump's legs keep).
+
 	// Network-pooling ticket 11's consumer: the tags delivery scope —
 	// the same replan, the other half of the feed's standing scope.
 	retentionMod.OnInterestsChanged(func() { replanNetPump() })
@@ -2088,6 +2092,13 @@ func standPump(
 				}
 			}
 			return out
+		}
+		// The freshness rotation's roster rides the pump's own cycle
+		// locals: the same followed set, the same self, read at sweep
+		// time - the rotation and the live tail can never disagree about
+		// who the reader follows.
+		if netBackfill != nil {
+			netBackfill.SetFollowSource(func() []string { return followsRef.Following(selfRef) })
 		}
 		if len(kinds) > 0 {
 			stop, dialed = startEventPump(connRef, engRef, kinds, selfRef, followsRef, pumpDone, discoverySink{store: storeRef}, marksRef, subscribedTags, noticeClaimantsRef, serveReadRef)

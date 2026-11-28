@@ -131,7 +131,16 @@ func refIDs(n Note) []string {
 type Backfill struct {
 	conn  *ConnectionManager
 	store ContentSource
-	sink  NoteSink // where relay-fetched notes land; see NoteSink's own doc comment
+
+	// followSource reads the followed pubkeys fresh at each sweep - the
+	// freshness rotation's roster. Nil keeps the rotation off (the
+	// pre-feature shape: the watermark and the live tail only).
+	followSource func() []string
+	// freshnessCursor is the rotation's position in the follow list.
+	// In-memory by design: a boot restarts the rotation from the top,
+	// which only re-orders whose ask fires first.
+	freshnessCursor int
+	sink            NoteSink // where relay-fetched notes land; see NoteSink's own doc comment
 
 	// wantOutcomes is the silence-cost measurement (media-webrtc ticket
 	// 11, report-only — nothing here changes protocol behavior): which
@@ -527,6 +536,13 @@ func NewBackfill(conn *ConnectionManager, store ContentSource, sink NoteSink, se
 // SetTagExpander installs the viewer-local accepted-group resolver. It is
 // called on every outgoing tag-scoped want, never for non-tag requests. Passing
 // nil restores literal-only behavior. Resolver errors retain literal tags.
+// SetFollowSource wires the followed-pubkeys read for the freshness
+// rotation - the posts plane's proactive net. Nil keeps the rotation
+// off; the watermark and the live tail remain the only checks.
+func (b *Backfill) SetFollowSource(src func() []string) {
+	b.followSource = src
+}
+
 func (b *Backfill) SetTagExpander(expander func(context.Context, string) ([]string, error)) {
 	b.mu.Lock()
 	b.tagExpander = expander
@@ -591,6 +607,7 @@ func (b *Backfill) sweep() {
 		b.fill(gap)
 	}
 	b.fillSavedArticleGaps()
+	b.rotateAuthorFreshness()
 	b.fetchWanted()
 	b.checkRepliesReady()
 }
@@ -634,6 +651,59 @@ func (b *Backfill) fillSavedArticleGaps() {
 		}
 		b.emitWant(want)
 	}
+}
+
+// rotateAuthorFreshness is the posts plane's proactive net (ADR 0054's
+// posts row): the watermark sees only the current week, so the
+// week-boundary drift - a post published just before the reader's
+// offline stretch - and a dead watermark leg went quietly stale
+// forever. Each sweep re-asks a bounded batch of follows: an
+// author-range want bounded by the reader's own newest held timestamp
+// for that author (so the reply carries exactly what the reader
+// missed), or the ask window for day-zero authors. The cursor advances
+// per sweep, so the whole follow set is re-checked across
+// AuthorFreshnessBatch-sized batches without a burst.
+func (b *Backfill) rotateAuthorFreshness() {
+	if b.followSource == nil || b.store == nil {
+		return
+	}
+	follows := b.followSource()
+	if len(follows) == 0 {
+		return
+	}
+	// One store walk for the batch: the per-author newest held
+	// timestamp is the ask's Since bound - the "everything since what
+	// I already have" contract.
+	newest := make(map[string]time.Time, len(follows))
+	for _, n := range b.store.Snapshot() {
+		pk := n.Author.Node.Pubkey
+		if pk == "" {
+			continue
+		}
+		if t, ok := newest[pk]; !ok || n.Timestamp.After(t) {
+			newest[pk] = n.Timestamp
+		}
+	}
+	asked := 0
+	i := b.freshnessCursor
+	for len(follows) > 0 && asked < AuthorFreshnessBatch {
+		pk := follows[i%len(follows)]
+		i++
+		if _, ok := newest[pk]; !ok {
+			continue // an author with nothing held: the widen gate's job
+		}
+		since := newest[pk]
+		if since.Before(time.Now().Add(-AuthorFreshnessAskWindow)) {
+			since = time.Now().Add(-AuthorFreshnessAskWindow)
+		}
+		b.emitWant(WantList{
+			Authors: []string{pk},
+			Since:   since,
+			Handle:  b.newHandle(),
+		})
+		asked++
+	}
+	b.freshnessCursor = i % max(len(follows), 1)
 }
 
 // SetSavedArticles wires the wiki library's saved-articles read (relays-
