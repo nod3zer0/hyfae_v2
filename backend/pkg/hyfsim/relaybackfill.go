@@ -327,6 +327,7 @@ func standSimCatchup(ingest *simIngest, stack *relayStack, store repository.Stor
 
 	sub := network.NewSubscriber(stack.conn)
 	stack.subscriber = sub
+	sub.SetSelf(self)
 	sub.SetFulfiller(ful)
 	sub.SetRequester(b)
 	// The negotiation loop's subscriber-side seams (post-notice forwarding

@@ -44,6 +44,13 @@ type Subscriber struct {
 	conn *ConnectionManager
 	view *NetworkView
 
+	// self is this node's own pubkey, set by SetSelf at composition.
+	// The want ingest uses it to drop self-echoed editions: the
+	// coordination REQ replays the hub's archive, and the node's own
+	// wants ride that replay back - reacting to them means answering
+	// one's own name searches (the live-app report).
+	self string
+
 	// mirror, when set, is offered every observed content note so trusted ones can
 	// be amplified to other relays. Optional.
 	mirror *Mirror
@@ -202,6 +209,15 @@ type SubscriptionAckHandler interface {
 
 // SetSubscriptionAckHandler registers the handler forwarders' subscription
 // acks are routed to. Pass nil to stop tracking acks.
+// SetSelf records this node's own pubkey so the want ingest can drop
+// self-echoed editions before they reach the fulfiller or the want
+// observer. Composition time, like the other installers.
+func (s *Subscriber) SetSelf(pubkey string) {
+	s.mu.Lock()
+	s.self = pubkey
+	s.mu.Unlock()
+}
+
 func (s *Subscriber) SetSubscriptionAckHandler(h SubscriptionAckHandler) {
 	s.ackHandler = h
 }
@@ -534,6 +550,9 @@ func (s *Subscriber) ingest(n Note) {
 		// edition is a dead want: dropped before either consumer runs.
 		if time.Since(n.Timestamp) > WantFreshnessWindow {
 			return
+		}
+		if s.self != "" && n.Author.Node.Pubkey == s.self {
+			return // our own want echoing back: nobody answers themselves
 		}
 		if os.Getenv("HYFSIM_NOTICE_TRACE") != "" {
 			subscriberWantDeliveries.Add(1)

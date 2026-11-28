@@ -1472,6 +1472,10 @@ class _TwitterFeedScreenState extends ConsumerState<TwitterFeedScreen> {
           ref.read(pinnedTagsProvider.notifier).unpinTag(tag);
           ref.read(blockedTagsProvider.notifier).blockTag(tag);
           ref.invalidate(tagCountsProvider);
+          // The purge only removes the held rows on the backend; the
+          // already-loaded page keeps them until this re-query (live
+          // report: blocked-tag posts stayed visible for the session).
+          unawaited(ref.read(twitterFeedProvider.notifier).refreshFeed());
           if (mounted) Navigator.of(context).pop();
         },
         onUnblock: (tag) {

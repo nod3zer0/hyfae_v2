@@ -2912,6 +2912,7 @@ func startBackfill(self social.Contact, store repository.Store, signer network.S
 	netState.SetBackfill(b)
 
 	sub := network.NewSubscriber(netConn)
+	sub.SetSelf(self.Node.Pubkey)
 	sub.SetFulfiller(ful)
 	sub.SetRequester(b)
 	// The negotiation loop's two subscriber-side seams (post-notice
