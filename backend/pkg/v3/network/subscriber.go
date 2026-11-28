@@ -524,6 +524,17 @@ func (s *Subscriber) ingest(n Note) {
 	case KindWantList:
 		// A peer is asking who holds content (phase A); let the Fulfiller answer
 		// with the ids it holds.
+		//
+		// The freshness gate: the coordination REQ replays the hub's
+		// whole archive at every re-stand, so a want edition days old —
+		// published by an account that has since gone offline — got
+		// re-answered at every boot: acks to dead subscribers, discovery
+		// queries for subjects nobody holds. Wants are republished by
+		// their owners' sweeps inside WantFreshnessWindow, so an older
+		// edition is a dead want: dropped before either consumer runs.
+		if time.Since(n.Timestamp) > WantFreshnessWindow {
+			return
+		}
 		if os.Getenv("HYFSIM_NOTICE_TRACE") != "" {
 			subscriberWantDeliveries.Add(1)
 		}

@@ -496,6 +496,19 @@ var (
 	// (want, claim, ack) stays missing after a replay-burst drop.
 	// A var (test-shrinkable), like the freshness windows.
 	CoordinationReplanCadence = 2 * time.Minute
+
+	// WantFreshnessWindow bounds how old a wire want edition may be
+	// before the replying side ignores it. The coordination REQ replays
+	// the hub's whole archive at every re-stand, so a want published
+	// days ago by an account that has since gone offline re-answered at
+	// every boot: acks to dead subscribers, discovery queries for
+	// subjects nobody holds anymore. Wants are republished by their
+	// owners' own sweeps at a few minutes' cadence, so ten minutes is
+	// two republish cycles - fresh enough that a live want always
+	// answers, stale enough that days-old editions from abandoned test
+	// accounts cost nothing. A var (test-shrinkable), like the
+	// freshness windows.
+	WantFreshnessWindow = 10 * time.Minute
 )
 
 // PeopleActivityHalfLife is the recency decay applied to a peer's
