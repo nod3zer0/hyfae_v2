@@ -10,10 +10,12 @@ Parked so nothing slips. Ordered by the next action each needs.
       the ask fired (the backfill panel's want count)
 
 ## Network
-- [ ] Want-types republish audit: every want variant (thread/comment
-      sections, tag-range, author-range, d-tag) verified as republished by
-      its sweep BEFORE the 10-minute WantFreshnessWindow bites a
-      long-standing want. One dropped variant = a silent want death.
+- [x] Want-types republish audit: DONE - the audit found the conflict
+      (RefreshSubscriptionWants skips outstanding handles while the
+      freshness window dropped aged editions), fixed by deriving
+      WantFreshnessWindow = 2 x RenegotiationWindow (the ack pattern).
+      The sweep-driven wants re-emit fresh editions each sweep; the
+      one-shot wants are user-triggered and fresh at issue.
 - [ ] Want → Have → fetch → ingest chain trace for the name search: the
       peer answers (the user confirmed they "worked on the want"), so
       either the reply does not reach the asker or the fetched kind-0s do
