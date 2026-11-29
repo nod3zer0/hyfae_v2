@@ -378,6 +378,12 @@ func standSimCatchup(ingest *simIngest, stack *relayStack, store repository.Stor
 	// events.jsonl.
 	b.SetCoordRecorder(state)
 	ful.SetCoordRecorder(state)
+	// The recovery paths' held-check consults the durable store alone: the
+	// delivery cache holds wire-delivered notes the engine's storage filter
+	// declined, and answering held for those silences the Have/fetch
+	// recovery for exactly the ids the node chose not to keep (the
+	// negentropy measurement's unclosable gap, root-caused 2026-11-30).
+	b.SetHeldSource(repobridge.New(store))
 	state.SetBackfill(b)
 
 	// The participation sink (relays-as-trackers ticket 05), the FFI

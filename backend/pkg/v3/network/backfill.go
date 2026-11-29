@@ -132,6 +132,12 @@ func refIDs(n Note) []string {
 type Backfill struct {
 	conn  *ConnectionManager
 	store ContentSource
+	// heldSource, when set, is what "do we hold this id" consults: the
+	// durable store, not the delivery cache. The cache holds wire-delivered
+	// notes the node's storage filter may have declined — answering held
+	// for those silences the Have/fetch recovery for exactly the ids the
+	// node chose not to keep.
+	heldSource ContentSource
 
 	// followSource reads the followed pubkeys fresh at each sweep - the
 	// freshness rotation's roster. Nil keeps the rotation off (the
@@ -886,7 +892,7 @@ func (b *Backfill) fetchWanted() {
 
 	slices.Sort(ids) // deterministic request order
 	for _, id := range ids {
-		if b.store.Has(id) {
+		if b.held(id) {
 			b.recordSatisfaction(CompletedRequest{
 				ID: id, Kind: RequestKindWantedID,
 				RequestedAt: requested[id], SatisfiedAt: b.now(),
@@ -923,10 +929,22 @@ func (b *Backfill) closedWantSatisfied(cw closedWant) bool {
 }
 
 // unheld filters ids down to those not present in the store.
+// held reports whether the node durably holds the id: the heldSource when
+// one is wired, the serving store otherwise. The distinction is the delivery
+// cache's: a wire-delivered note the storage filter declined lives in a
+// cache, not in the store, and answering held for it silences the recovery
+// for exactly the ids the node chose not to keep.
+func (b *Backfill) held(id string) bool {
+	if b.heldSource != nil {
+		return b.heldSource.Has(id)
+	}
+	return b.store.Has(id)
+}
+
 func (b *Backfill) unheld(ids []string) []string {
 	var out []string
 	for _, id := range ids {
-		if !b.store.Has(id) {
+		if !b.held(id) {
 			out = append(out, id)
 		}
 	}
@@ -1039,7 +1057,7 @@ func (b *Backfill) RecordHave(note Note) {
 		}
 	}
 	for _, id := range h.IDs {
-		if id != "" && !b.store.Has(id) {
+		if id != "" && !b.held(id) {
 			b.wanted[id] = b.now()
 			added++
 		}
@@ -1580,6 +1598,14 @@ func (b *Backfill) signEmit(note Note) (Note, bool) {
 		return Note{}, false
 	}
 	return signed, true
+}
+
+// SetHeldSource wires what "do we hold this id" consults for the recovery
+// paths: the durable store, not any delivery cache. Nil keeps the serving
+// store as the answer, which is the right default for a node whose cache
+// and store never disagree.
+func (b *Backfill) SetHeldSource(cs ContentSource) {
+	b.heldSource = cs
 }
 
 // SetServedRecorder wires the contribution ledger's requester-side

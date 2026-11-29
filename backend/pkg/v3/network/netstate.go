@@ -220,6 +220,9 @@ type RequestCounts struct {
 	Marker     int `json:"marker"`
 	Reject     int `json:"reject"`
 	RelayLists int `json:"relayLists"`
+	// Reconciliation counts kind-21009 frames — the Negentropy session's
+	// negotiation cost, the number the Have-enumeration comparison cites.
+	Reconciliation int `json:"reconciliation"`
 }
 
 // IndexingPanel is "what do we actually have, and how stale is it". The
@@ -489,6 +492,8 @@ func addRequestCount(c *RequestCounts, kind string) {
 		c.Reject++
 	case "relayList":
 		c.RelayLists++
+	case "reconciliation":
+		c.Reconciliation++
 	}
 }
 

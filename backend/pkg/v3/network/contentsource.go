@@ -111,6 +111,8 @@ func NewMultiSource(sources ...ContentSource) *MultiSource {
 	return &MultiSource{sources: sources}
 }
 
+
+
 func (m *MultiSource) Has(id string) bool {
 	for _, s := range m.sources {
 		if s.Has(id) {

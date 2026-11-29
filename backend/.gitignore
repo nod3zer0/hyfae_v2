@@ -37,3 +37,19 @@ ingest.db
 /runs/overnight-campaign-seeded/annotation-catalog.json
 !runs/overnight-campaign-seeded/final/
 backend/hyfsim
+# the 2026-11-30 measurement runs: the verification.json artifacts are the
+# deliverables; the run directories (stores, event logs, snapshots) stay on
+# disk only, the same rule every earlier overnight run's dir follows.
+/runs/claims-rep1/
+/runs/claims-rep2/
+/runs/pileon-1/
+/runs/pileon-2/
+/runs/pileon-smoke*/
+/runs/pileon-smoke2/
+/runs/pileon-smoke6/
+/runs/claims-smoke/
+/runs/pileon-smoke3/
+/runs/negentropy/
+!/runs/negentropy/verification.json
+/runs/webrtc-media/
+!/runs/webrtc-media/verification.json

@@ -70,6 +70,18 @@ func (s *NoteStore) Get(id string) (note Note, ok bool) {
 // Has reports whether a note with id is held. Cheaper than Get when the note
 // itself is not needed — e.g. gap detection deciding whether a referenced note is
 // missing.
+// Delete drops one id from the cache and reports whether it was held.
+// The fetched-content bookkeeping pairs with the repository's own delete:
+// a row removed from the store must stop reading as held, or held-checks
+// keep answering yes for content that is gone.
+func (s *NoteStore) Delete(id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, ok := s.notes[id]
+	delete(s.notes, id)
+	return ok
+}
+
 func (s *NoteStore) Has(id string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
