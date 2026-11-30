@@ -149,6 +149,36 @@ func (b *Backfill) RequestAuthorReconciliation(author, peer string) {
 	b.reconciliations[p.handle] = p
 	b.mu.Unlock()
 
+	// The session's HaveNots drain: the library's Reconcile sends every
+	// missing id to an unbuffered channel while the caller invokes it
+	// synchronously, so a large difference deadlocks the exchange at the
+	// first channel send — the requester's Reconcile never returns, the
+	// session never concludes, and the recovery silently hangs (the
+	// negentropy verification run's root cause, 2026-11-30). The drainer
+	// queues the missing ids for the sweep's fetch, the same flow the
+	// conclusion's sweepNow would run, and exits when the library closes
+	// the channels at session end — or after a bounded lifetime if the
+	// session died without closing them.
+	go func() {
+		deadline := time.After(10 * time.Minute)
+		for {
+			select {
+			case id, open := <-p.neg.HaveNots:
+				if !open {
+					b.sweepNow()
+					return
+				}
+				b.mu.Lock()
+				if !b.store.Has(id) {
+					b.wanted[id] = b.now()
+				}
+				b.mu.Unlock()
+			case <-deadline:
+				return
+			}
+		}
+	}()
+
 	// The capable-but-silent fallback: one timer, only on this path. A
 	// claim inside the window stops it; silence degrades to the plain
 	// author want the gap flow always had.

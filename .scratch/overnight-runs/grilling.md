@@ -466,3 +466,31 @@ simIngest's delivery path for fetch-delivered kind-1s vs REQ-delivered ones),
 or the hub 2's fanout filter for the delivered burst. The reconciliation
 path's identical hop demonstrably works (114 recovered), so the delta is in
 the fetch-delivery leg's shape, not the storage filter.
+
+## The deadlock: the negentropy measurement's root cause, found and fixed (2026-11-30)
+
+The frame-level probe chain (the subscriber's arrival logs, the
+RecordReconciliationFrame's accept/claimant logs) narrowed the exchange to a
+single silent point: the requester's frame was **accepted**, the claimant was
+**set** to the bridge — and the requester's `Reconcile` never returned.
+
+**The root cause is a requester-side deadlock in the engine's reconciliation
+exchange**: the library's `Reconcile` sends every missing id to an
+**unbuffered `HaveNots` channel** while the caller invokes it synchronously —
+`RecordReconciliationFrame` calls `p.neg.Reconcile(frame)` and waits. A large
+difference (the measurement's 500-post gap) fills the channel and blocks at
+the first send: the Reconcile never returns, the session never concludes, the
+fallback's plain wants flood, and the gap never closes. The unit probe
+(5-vs-500 vectors) passed because its exchange concluded without hitting the
+channel-send path at that depth; the real exchange's larger difference hits
+it immediately.
+
+**The fix**: `RequestAuthorReconciliation` starts the session's HaveNots
+drainer — a goroutine queuing every missing id into the wanted set (the same
+flow the conclusion's `sweepNow` would run) and exiting when the library
+closes the channels at session end, with a bounded lifetime if a session dies
+without closing them. The production FFI root carries the identical wiring,
+so the deadlock ships there too — this fix is engine-level, not sim-level.
+
+The shimmed verification run (the drainer present) is in flight; its numbers
+decide the artifact's final state and the thesis's frame-count comparison.
