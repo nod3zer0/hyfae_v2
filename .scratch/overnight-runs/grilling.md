@@ -505,3 +505,32 @@ held-source fix and the HaveNots drainer stand; the plain path's
 delivered-note ingest asymmetry remains the open finding (its delivered
 content does not arrive at the reader's node at all — probeHolds=0/3 — while
 the reconciliation path's identical hop delivers and ingests).
+
+## The asymmetry's mechanism, named (2026-11-30, the tag watcher's zero)
+
+The tag watcher on hub 1 (kinds [1], tag "negmeas", attached before traffic)
+counted **zero** delivered notes in every case — while the fetches crossed
+(21004 ×14) and the bridge served them (the markers crossed). The bridge's
+verbatim re-delivery publishes the notes INTO hub 1, and hub 1 **rejects them
+as duplicates**: the bridge's own cross-hub author-REQ pulled the holder's
+posts into hub 1's store before the recovery ran, and a hub never re-fans an
+event it already holds.
+
+The two recovery paths' routes, named:
+- **The plain path is publish-based**: Have → fetch → the bridge re-publishes
+  the notes into the hub the fetch crossed → the hub's dedup eats them → the
+  requester's REQs never see them. Structurally dead whenever the capable
+  peer's own pull already populated the hub.
+- **The reconciliation path is query-based**: the session's conclusion queues
+  the missing ids → the sweep's by-id/author queries **serve the notes from
+  the hub's store** — a query, not a publish — no dedup. This is why the
+  reconciliation sessions recovered 568+32+64 posts across the runs while the
+  plain path recovered zero in every configuration.
+
+The remaining probe for the plain path's fix: the backfill's fetch
+bookkeeping (`b.fetches[handle]`) should trigger the same query-based
+retrieval the reconciliation conclusion triggers — the sweep's Layer-1 by-id
+query exists; the delivered notes' absence after 12 sweeps says the by-id
+query's delivery chain has its own break (the hub's REQ-response handling or
+the sim pump's delivery of query results). The next instrumented run: the
+pump's delivery logs for a by-id query's results.

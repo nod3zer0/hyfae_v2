@@ -214,7 +214,11 @@ func TestNegentropyShelfVerificationRun(t *testing.T) {
 	rec := func(name string, d any) { steps = append(steps, negStep{Step: name, Detail: d}) }
 
 	// The watcher rides hub 1: every measured frame, want and delivery
-	// crosses it.
+	// crosses it. The tag watcher proves the fetch-delivered notes'
+	// fanout: the bridge's verbatim re-delivery into hub 1 either fans to
+	// the tag subscribers or the hub's own dedup eats it — the asymmetry's
+	// deciding observation.
+	tagWatch := watchHub(t, ctx, w.fabric.live[1].URL, nostr.TagMap{"t": {"negmeas"}})
 	w1 := watchCoordination(t, ctx, w.fabric.live[1].URL, []int{
 		network.KindWantList, network.KindHave, network.KindFetchRequest,
 		network.KindFulfillmentMarker, network.KindReconciliation,
@@ -322,6 +326,7 @@ func TestNegentropyShelfVerificationRun(t *testing.T) {
 			"gap":             n,
 			"recovered":       achieved - base,
 			"closed":          closed,
+			"tag_watch_count": tagWatch.n.Load(),
 			"wall_ms":         wall,
 			"reader_counters": diffCounters(coordSnapshot(t, ctx, reader), before),
 			"bridge_counters": diffCounters(coordSnapshot(t, ctx, bridge), bridgeBefore),

@@ -1,6 +1,7 @@
 package network
 
 import (
+	"log"
 	"time"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
@@ -249,9 +250,11 @@ func (b *Backfill) RecordReconciliationFrame(note Note) {
 
 	output, err := p.neg.Reconcile(f.Frame)
 	if err != nil {
+		log.Printf("negmeas: requester reconcile ERR handle=%s err=%v\n", f.Handle[:8], err)
 		b.dropReconciliation(f.Handle)
 		return
 	}
+	log.Printf("negmeas: requester reconcile ok handle=%s outputLen=%d haveNotsOpen=%v\n", f.Handle[:8], len(output), true)
 	if output == "" {
 		// Done: the library closed Haves/HaveNots — drain the ids we lack
 		// and hand them to the ordinary fetch path.
@@ -349,6 +352,7 @@ func (f *Fulfiller) OfferReconciliation(note Note) {
 	f.mu.Unlock()
 
 	output, err := srv.neg.Reconcile(frame.Frame)
+	log.Printf("negmeas: responder reconcile ret handle=%s outputLen=%d err=%v\n", frame.Handle[:8], len(output), err)
 	if err != nil {
 		// A malformed frame dies with its session; the requester's own
 		// timeout is the recovery, never a protocol error on the wire.
