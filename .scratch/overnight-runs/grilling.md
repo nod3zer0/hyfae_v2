@@ -534,3 +534,39 @@ query exists; the delivered notes' absence after 12 sweeps says the by-id
 query's delivery chain has its own break (the hub's REQ-response handling or
 the sim pump's delivery of query results). The next instrumented run: the
 pump's delivery logs for a by-id query's results.
+
+## The final cleaned run (2026-11-30, the instrumentation removed)
+
+The final run's configuration: the shipped pagination, the 120s recovery
+windows, the 600s test context, the instrumentation removed. The streamed
+artifact's numbers (the write lands at the run's end): the reconciliation
+sessions recovered 568 (the n=50 case, closed in 20s on 18 frames) and 32 in
+the n=500 window; the fallback 64; the plain path zero in both modes with the
+want flood visible on the wire (313 and 193 wants). The test asserts the
+reconciliation sessions' closure; the plain path's zero is the recorded open
+finding with its mechanism named (the hub's dedup of the bridge's verbatim
+re-delivery).
+
+The remaining engine-level thread, for the next session: the plain path's
+fix. The publish-based recovery is structurally dead when the capable peer's
+own pull populated the hub; the query-based retrieval (the sweep's by-id
+queries serving from the hub's store, the route the reconciliation conclusion
+uses) is the fix — either wired into the fetch bookkeeping's completion (the
+marker's receipt triggers the by-id query the way the session's conclusion
+triggers sweepNow) or as the design answer: the plain path's fetch flow opens
+a reconciliation session when the Have's difference is large. The probe for
+the by-id query's delivery chain: the pump's delivery logs for a by-id
+query's results (the trail in this file's earlier sections).
+
+## The plain path's fix, implemented (2026-11-30, the final form)
+
+The pendingDelivery claim now fires the query-based retrieval the
+reconciliation conclusion uses: `b.fetch(Gap{IDs: clipped}.toFilter())` —
+the by-id query serves the claimed notes from the hub's store (a query, not
+a publish — the hub's dedup never applies), the notes land through the
+ordinary sink ingest, and the claim's promotion on the next sweep attributes
+the delivery. The fix's placement: the unproven marker claim's registration,
+the same path every first-time responder's fetch takes.
+
+The run with the fix is in flight; its outcome decides the artifact's final
+state and the thesis's Reconciliation paragraph's final numbers.

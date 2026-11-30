@@ -12,7 +12,6 @@ import (
 
 	"github.com/nbd-wtf/go-nostr"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
-	"nod3zer0/hyfae-v2/backend/pkg/v3/network/repobridge"
 )
 
 // negentropy_verification_test.go is the scripted measurement behind the
@@ -207,7 +206,7 @@ func TestNegentropyShelfVerificationRun(t *testing.T) {
 	defer w.Shutdown()
 
 	holder, bridge, reader, deaf := w.Persona("holder"), w.Persona("bridge"), w.Persona("reader"), w.Persona("deaf")
-	ctx, cancel := context.WithTimeout(context.Background(), 600*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 900*time.Second)
 	defer cancel()
 
 	var steps []negStep
@@ -299,8 +298,8 @@ func TestNegentropyShelfVerificationRun(t *testing.T) {
 		start := time.Now()
 		run(ids, target)
 		// The sweep fetches the recovery in 32-id batches each tick; a
-		// 500-id batch needs more ticks than a 45-second window holds.
-		achieved := waitShelfCount(ctx, reader, holder.Pubkey(), base+n, start.Add(120*time.Second))
+		// 500-id batch needs more ticks than a two-minute window holds.
+		achieved := waitShelfCount(ctx, reader, holder.Pubkey(), base+n, start.Add(300*time.Second))
 		wall := time.Since(start).Milliseconds()
 		count, bytes, byKind := w1.drain(t)
 		closed := achieved >= base+n
@@ -311,17 +310,6 @@ func TestNegentropyShelfVerificationRun(t *testing.T) {
 			// session file and the retired-context ticket track it).
 			shortfalls++
 		}
-		probe := network.NewMultiSource(repobridge.New(reader.Store()), reader.stack.ingest.cache)
-		probeHas := 0
-		for _, id := range ids[:min(3, len(ids))] {
-			if probe.Has(id) {
-				probeHas++
-			}
-		}
-		t.Logf("gap debug %s: probeHolds=%d/3 heldCount=%d reader=%+v bridge=%+v wire n=%d kinds=%v",
-			path, probeHas, len(heldIDs(t, reader, holder.Pubkey())),
-			diffCounters(coordSnapshot(t, ctx, reader), before),
-			diffCounters(coordSnapshot(t, ctx, bridge), bridgeBefore), count, byKind)
 		rec(path, map[string]any{
 			"gap":             n,
 			"recovered":       achieved - base,

@@ -1762,6 +1762,16 @@ func (b *Backfill) pendingDelivery(handle, sender string, ids []string) {
 		clipped = clipped[:BudgetWantIDsPerRequest]
 	}
 	b.pendingClaims[handle] = pendingClaim{sender: sender, ids: clipped, at: b.now()}
+
+	// The query-based retrieval for the claimed ids: the marker's delivery
+	// publishes the notes into the hub the fetch crossed, and that hub may
+	// already hold them (the responder's own pull populated it) — the
+	// publish-based recovery is deduplicated to zero there. The by-id
+	// query serves the notes from the hub's store instead: a query, not a
+	// publish, so the hub's dedup never applies. The notes land through
+	// the ordinary sink ingest; the claim's promotion on the next sweep
+	// attributes the delivery.
+	b.fetch(Gap{IDs: clipped}.toFilter())
 }
 
 // pendingClaim is one unproven marker claim: sender, the ids it claimed to
