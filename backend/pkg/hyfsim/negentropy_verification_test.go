@@ -207,7 +207,7 @@ func TestNegentropyShelfVerificationRun(t *testing.T) {
 	defer w.Shutdown()
 
 	holder, bridge, reader, deaf := w.Persona("holder"), w.Persona("bridge"), w.Persona("reader"), w.Persona("deaf")
-	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 600*time.Second)
 	defer cancel()
 
 	var steps []negStep
@@ -294,7 +294,9 @@ func TestNegentropyShelfVerificationRun(t *testing.T) {
 		target := base + n
 		start := time.Now()
 		run(ids, target)
-		achieved := waitShelfCount(ctx, reader, holder.Pubkey(), base+n, start.Add(45*time.Second))
+		// The sweep fetches the recovery in 32-id batches each tick; a
+		// 500-id batch needs more ticks than a 45-second window holds.
+		achieved := waitShelfCount(ctx, reader, holder.Pubkey(), base+n, start.Add(120*time.Second))
 		wall := time.Since(start).Milliseconds()
 		count, bytes, byKind := w1.drain(t)
 		closed := achieved >= base+n

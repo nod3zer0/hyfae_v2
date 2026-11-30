@@ -494,3 +494,14 @@ so the deadlock ships there too — this fix is engine-level, not sim-level.
 
 The shimmed verification run (the drainer present) is in flight; its numbers
 decide the artifact's final state and the thesis's frame-count comparison.
+
+## The window truncation was the test's, not the engine's (2026-11-30)
+
+The neg500 case's 90/500 recovery in the 45-second window: the sweep fetches
+the recovery in 32-id batches each tick (BudgetFetchBatchIDs), so a 500-id
+batch needs ~16 ticks — the 45-second window held fewer. The window is now
+120 seconds and the run's outcome decides the artifact's final numbers. The
+held-source fix and the HaveNots drainer stand; the plain path's
+delivered-note ingest asymmetry remains the open finding (its delivered
+content does not arrive at the reader's node at all — probeHolds=0/3 — while
+the reconciliation path's identical hop delivers and ingests).
