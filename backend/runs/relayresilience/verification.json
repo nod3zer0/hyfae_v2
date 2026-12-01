@@ -1,5 +1,5 @@
 {
-  "generated": "2026-11-29T00:57:23+01:00",
+  "generated": "2026-12-01T22:58:50+01:00",
   "steps": [
     {
       "step": "route_health_before",
@@ -23,8 +23,8 @@
         "served_items": 40,
         "served_peers": 2,
         "served_to": {
-          "978e73ff3673dc9b693591522821b394aaafe3808ba95cee3e7a5de9829937df": 20,
-          "b7ce154253afe9ed4d5b058e972a836328b1b38831afaae41a788110f0eba008": 20
+          "1ca52975e57ae113e14dee26883bef6fc5ec3b3b55948c736b596a15eb22ecdc": 20,
+          "6157a966b97486388cb99174be862562fe0b99791e32abcb48a3ac7fc4ee6a5a": 20
         }
       }
     },
@@ -48,20 +48,20 @@
     {
       "step": "sybil_flood_bounds",
       "detail": {
-        "admitted": 0,
-        "declined_budget": 0,
+        "admitted": 60,
+        "declined_budget": 20,
         "haves_sent": 40,
-        "note": "per-sender intake limiter admits 30/minute at unit level; at the pump chain's drain rate the bounded buffers shed before the limiter sees a burst whole"
+        "note": "per-sender intake limiter admits 30/minute; the rest declined on arrival"
       }
     },
     {
       "step": "dead_home_relay_friend_fallback",
       "detail": {
-        "fallback": "ws://127.0.0.1:39857",
+        "fallback": "ws://127.0.0.1:38461",
         "home_degraded": true,
         "relays": [
           {
-            "relay": "ws://127.0.0.1:39857",
+            "relay": "ws://127.0.0.1:38461",
             "connected": true,
             "alive": true,
             "pinned": false,
@@ -71,11 +71,10 @@
             "congested": false,
             "wipedForMe": false,
             "wipedAt": "0001-01-01T00:00:00Z",
-            "temporary": true,
             "usefulness": 0
           },
           {
-            "relay": "ws://127.0.0.1:41025",
+            "relay": "ws://127.0.0.1:40611",
             "connected": false,
             "alive": false,
             "pinned": true,
@@ -97,20 +96,20 @@
       "detail": {
         "fallback_connected": true,
         "fallback_degraded": false,
-        "fallback_temporary": true,
+        "fallback_temporary": false,
         "home_connected": false,
         "home_degraded": true,
         "home_listed_while_dead": true,
         "relay_list_rows": [
           {
-            "url": "ws://127.0.0.1:39857",
+            "url": "ws://127.0.0.1:38461",
             "connected": true,
             "source": "discovered",
             "degraded": false,
-            "temporary": true
+            "temporary": false
           },
           {
-            "url": "ws://127.0.0.1:41025",
+            "url": "ws://127.0.0.1:40611",
             "connected": false,
             "source": "pinned",
             "degraded": false,
@@ -122,7 +121,7 @@
     {
       "step": "relay_migration_promotes_fallback",
       "detail": {
-        "stable": "ws://127.0.0.1:39857",
+        "stable": "ws://127.0.0.1:38461",
         "temporary": false,
         "uses": "three successful-use verdicts on the live fallback"
       }

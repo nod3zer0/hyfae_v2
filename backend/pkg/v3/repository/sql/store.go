@@ -534,7 +534,7 @@ func newStore(pool *sql.DB, q *db.Queries) *SQLStore {
 	s.nodes = &sqlNodeRepo{q: q}
 	s.notes = &sqlNoteRepo{pool: pool, q: q}
 	s.wot = &sqlWoTRepo{pool: pool, q: q}
-	s.ratings = &sqlRatingRepo{q: q, aliasDB: pool}
+	s.ratings = &sqlRatingRepo{pool: pool, q: q, aliasDB: pool}
 	s.reposts = &sqlRepostRepo{q: q}
 	s.disputes = &sqlDisputeRepo{q: q}
 	s.wiki = &sqlWikiRepo{pool: pool, q: q}
@@ -570,7 +570,7 @@ func newTxStore(pool *sql.DB, q *db.Queries, aliasDB aliasQueryDB) *SQLStore {
 	s.nodes = &sqlNodeRepo{q: q}
 	s.notes = &sqlNoteRepo{pool: nil, q: q}
 	s.wot = &sqlWoTRepo{pool: nil, q: q}
-	s.ratings = &sqlRatingRepo{q: q, aliasDB: aliasDB}
+	s.ratings = &sqlRatingRepo{pool: nil, q: q, aliasDB: aliasDB}
 	s.reposts = &sqlRepostRepo{q: q}
 	s.disputes = &sqlDisputeRepo{q: q}
 	s.wiki = &sqlWikiRepo{pool: nil, q: q}
@@ -593,6 +593,10 @@ func newTxStore(pool *sql.DB, q *db.Queries, aliasDB aliasQueryDB) *SQLStore {
 	s.participation = &sqlParticipationRepo{q: q}
 	s.requestHistory = &sqlRequestHistoryRepo{q: q}
 	s.p2p = &sqlP2PRepo{q: q}
+	// tagActivity was the one repo newTxStore never wired: every WithTx
+	// scope that reached for TagActivity() got a nil interface and any
+	// call nil-derefed. Same wiring as newStore, tx-scoped queries.
+	s.tagActivity = &sqlTagActivityRepo{q: q}
 	return s
 }
 

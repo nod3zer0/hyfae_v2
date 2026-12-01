@@ -13,7 +13,13 @@ import (
 )
 
 type sqlRatingRepo struct {
-	q       *db.Queries
+	// pool is nil in WithTx-scoped stores: withTx then reuses the
+	// caller's transaction instead of starting a nested one.
+	pool *sql.DB
+	q    *db.Queries
+	// aliasDB is the alias-ratings query seam (aliases.go): the same
+	// pool in the plain store, the surrounding transaction in a
+	// WithTx-scoped store.
 	aliasDB aliasQueryDB
 }
 
@@ -22,33 +28,43 @@ func (r *sqlRatingRepo) Save(ctx context.Context, rt repository.Rating) error {
 	if source == "" {
 		source = repository.RatingSourceCompass
 	}
-	if err := r.q.UpsertRating(ctx, db.UpsertRatingParams{
-		PostID:        rt.PostID,
-		RaterPubkey:   rt.RaterPubkey,
-		AuthorPubkey:  rt.AuthorPubkey,
-		Agreement:     rt.Agreement,
-		Quality:       rt.Quality,
-		CreatedAt:     rt.CreatedAt,
-		Source:        source,
-		SourceEventID: sql.NullString{String: rt.SourceEventID, Valid: rt.SourceEventID != ""},
-	}); err != nil {
-		return err
-	}
-	// Ticket 09's refresh-on-ingest discipline: the upsert above may
-	// have created a co-rating or flipped a pair's conflict on this
-	// post, and every consumer of the legs table reads it materialized,
-	// never recomputed.
-	return r.RefreshCoRater(ctx, rt.PostID, rt.RaterPubkey)
+	// One transaction: the upsert and the co-rating legs it may flip are
+	// one fact, and every consumer of the legs table reads it
+	// materialized — a crash between the upsert and the rewrite must
+	// never leave stale legs behind.
+	return withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
+		if err := q.UpsertRating(ctx, db.UpsertRatingParams{
+			PostID:        rt.PostID,
+			RaterPubkey:   rt.RaterPubkey,
+			AuthorPubkey:  rt.AuthorPubkey,
+			Agreement:     rt.Agreement,
+			Quality:       rt.Quality,
+			CreatedAt:     rt.CreatedAt,
+			Source:        source,
+			SourceEventID: sql.NullString{String: rt.SourceEventID, Valid: rt.SourceEventID != ""},
+		}); err != nil {
+			return err
+		}
+		// Ticket 09's refresh-on-ingest discipline: the upsert above may
+		// have created a co-rating or flipped a pair's conflict on this
+		// post, and every consumer of the legs table reads it
+		// materialized, never recomputed.
+		return refreshCoRaterQ(ctx, q, rt.PostID, rt.RaterPubkey)
+	})
 }
 
 func (r *sqlRatingRepo) RefreshCoRater(ctx context.Context, postID, rater string) error {
-	if err := r.q.DeleteCoRatingsForPostRater(ctx, db.DeleteCoRatingsForPostRaterParams{
+	return refreshCoRaterQ(ctx, r.q, postID, rater)
+}
+
+func refreshCoRaterQ(ctx context.Context, q *db.Queries, postID, rater string) error {
+	if err := q.DeleteCoRatingsForPostRater(ctx, db.DeleteCoRatingsForPostRaterParams{
 		PostID: postID,
 		RaterA: rater,
 	}); err != nil {
 		return err
 	}
-	return r.q.InsertCoRatingsForPostRater(ctx, db.InsertCoRatingsForPostRaterParams{
+	return q.InsertCoRatingsForPostRater(ctx, db.InsertCoRatingsForPostRaterParams{
 		PostID:      postID,
 		RaterPubkey: rater,
 	})
@@ -172,22 +188,33 @@ ORDER BY r.post_id ASC, r.rater_pubkey ASC`
 
 func (r *sqlRatingRepo) SummaryForPosts(ctx context.Context, postIDs []string) (map[string]repository.RatingSummary, error) {
 	out := make(map[string]repository.RatingSummary, len(postIDs))
-	for _, id := range postIDs {
-		row, err := r.q.RatingSummaryForPost(ctx, id)
-		if err != nil {
-			return nil, err
+	// One read snapshot across the whole batch, exactly as the query's
+	// comment prescribes (sqlc's sqlite engine has no slice/IN-list
+	// support, so the batch is N queries inside a single transaction): a
+	// concurrent rating write can never interleave between two posts'
+	// aggregates and tear the read.
+	err := withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
+		for _, id := range postIDs {
+			row, err := q.RatingSummaryForPost(ctx, id)
+			if err != nil {
+				return err
+			}
+			if row.NumRaters == 0 {
+				continue
+			}
+			s := repository.RatingSummary{NumRaters: int(row.NumRaters)}
+			if row.AvgQuality.Valid {
+				s.AvgQuality = row.AvgQuality.Float64
+			}
+			if row.AvgAgreement.Valid {
+				s.AvgAgreement = row.AvgAgreement.Float64
+			}
+			out[id] = s
 		}
-		if row.NumRaters == 0 {
-			continue
-		}
-		s := repository.RatingSummary{NumRaters: int(row.NumRaters)}
-		if row.AvgQuality.Valid {
-			s.AvgQuality = row.AvgQuality.Float64
-		}
-		if row.AvgAgreement.Valid {
-			s.AvgAgreement = row.AvgAgreement.Float64
-		}
-		out[id] = s
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	return out, nil
 }
