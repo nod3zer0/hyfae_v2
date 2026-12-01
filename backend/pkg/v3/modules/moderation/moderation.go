@@ -1157,14 +1157,24 @@ func (m *Moderation) tallyLabelsWith(ctx context.Context, excl flaggerExclusions
 				isSelfOrAuthor := c.label.LabelerPubkey == m.self || (author != "" && c.label.LabelerPubkey == author)
 				hasMass := c.contrib.ev.R > 0 || c.contrib.ev.W > 0
 				if !isSelfOrAuthor && hasMass {
+					// Ticket 15's rule: attenuate by the SMALLEST
+					// independence weight against the carriers already
+					// counted — not the product of them all. A ring that
+					// always flags together counts as less than the sum of
+					// its voices, but no worse than its weakest pairwise
+					// independence.
+					minW := 1.0
 					for _, other := range counted {
-						if w := pairIndependence(c.label.LabelerPubkey, other); w < 1 {
-							// The attenuation scales the whole
-							// contribution; the display weight keeps
-							// the labeler's own price.
-							c.contrib.ev.R *= w
-							c.contrib.ev.W *= w
+						if w := pairIndependence(c.label.LabelerPubkey, other); w < minW {
+							minW = w
 						}
+					}
+					if minW < 1 {
+						// The attenuation scales the whole
+						// contribution; the display weight keeps
+						// the labeler's own price.
+						c.contrib.ev.R *= minW
+						c.contrib.ev.W *= minW
 					}
 					counted = append(counted, c.label.LabelerPubkey)
 				}
@@ -1757,17 +1767,18 @@ func (m *Moderation) handleVote(ctx context.Context, req VoteRequest) (VoteRespo
 	if err := m.identity.Sign(&evt); err != nil {
 		return VoteResponse{}, fmt.Errorf("moderation: sign: %w", err)
 	}
-	if err := m.publish.Publish(ctx, evt); err != nil {
-		// The vote still counts locally — publish failure never discards
-		// the user's decision, the same successful-but-unpublished rule
-		// every write op here carries.
-		if err := m.applyVote(ctx, evt, voteEvidenceFor(req.Agree)); err != nil {
-			return VoteResponse{}, err
-		}
-		return VoteResponse{Published: false, FlaggerTrust: m.currentFlagTrust(ctx, req.Labeler)}, nil
-	}
+	// Apply before publishing. The other order strands a vote: a successful
+	// publish followed by a failed local apply leaves the kind:8825 on the
+	// wire while the op errors — and own events are skipped on ingestion, so
+	// the vote never materializes locally. Applying first keeps local
+	// failure wire-silent; publish failure still counts the vote locally
+	// and returns Published:false, the same successful-but-unpublished rule
+	// every write op here carries.
 	if err := m.applyVote(ctx, evt, voteEvidenceFor(req.Agree)); err != nil {
 		return VoteResponse{}, err
+	}
+	if err := m.publish.Publish(ctx, evt); err != nil {
+		return VoteResponse{Published: false, FlaggerTrust: m.currentFlagTrust(ctx, req.Labeler)}, nil
 	}
 	return VoteResponse{Published: true, FlaggerTrust: m.currentFlagTrust(ctx, req.Labeler)}, nil
 }
@@ -1946,6 +1957,7 @@ func (m *Moderation) scoreVoterAlignment(ctx context.Context, postID, labeler, n
 			break
 		}
 	}
+	excl := m.loadFlaggerExclusions(ctx)
 	if castVoter == m.self {
 		if !selfVoted {
 			return nil
@@ -1953,6 +1965,9 @@ func (m *Moderation) scoreVoterAlignment(ctx context.Context, postID, labeler, n
 		for _, v := range votes {
 			if v.VoterPubkey == m.self || v.VoterPubkey == "" {
 				continue
+			}
+			if excludedForAny(excl, v.VoterPubkey, postTags) {
+				continue // ticket 09: excluded voters contribute nothing, comparisons included
 			}
 			if err := m.applyVoterAlignment(ctx, v.VoterPubkey, value, postTags, v.Agree == selfAgree, voterAlignmentMass); err != nil {
 				return err
@@ -1964,6 +1979,9 @@ func (m *Moderation) scoreVoterAlignment(ctx context.Context, postID, labeler, n
 		for _, v := range votes {
 			if v.VoterPubkey != castVoter {
 				continue
+			}
+			if excludedForAny(excl, castVoter, postTags) {
+				return nil // excluded castVoter: the row is recorded, but scores no comparison
 			}
 			return m.applyVoterAlignment(ctx, v.VoterPubkey, value, postTags, v.Agree == selfAgree, voterAlignmentMass)
 		}

@@ -302,3 +302,51 @@ func TestFlaggerExclusionGate_OpContract(t *testing.T) {
 		t.Fatalf("tags after clearing absent scope = %v, want unchanged", resp.Tags)
 	}
 }
+
+// TestFlaggerExclusionGate_GatesVoterAlignment pins ticket 09's "votes
+// included" half on scoreVoterAlignment's two explicit branches: an
+// excluded voter's comparison scores no judgment evidence, whether the
+// excluded person votes after the viewer's own verdict (foreign branch)
+// or before it (self branch). The vote row itself persists either way —
+// the gate stops the voice, not the fact — and applyVote's flagger-side
+// gate is pinned elsewhere; this is the voter-comparison half.
+func TestFlaggerExclusionGate_GatesVoterAlignment(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net, true, true) // the viewer
+	bob := newUser(t, net, true, true)   // the flagger
+	carol := newUser(t, net, true, true) // the excluded voter
+
+	var created post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "a post", Tags: []string{"golang"}}, &created)
+	trustFully(t, alice, bob.pubkey())
+	flagPost(t, bob, created.Note.ID, "spam")
+
+	// Foreign branch: carol is already excluded when her vote arrives,
+	// and the viewer has voted, so the comparison runs — and must score
+	// nothing for the excluded voter.
+	alice.handle(t, "moderation", "vote", moderation.VoteRequest{
+		PostID: created.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "spam", Agree: true,
+	}, nil)
+	excludeFlagger(t, alice, carol.pubkey(), "", true)
+	carol.handle(t, "moderation", "vote", moderation.VoteRequest{
+		PostID: created.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "spam", Agree: true,
+	}, nil)
+
+	assertNoCarolAxes := func(stage string) {
+		t.Helper()
+		v := selfVector(t, alice)
+		for _, axis := range []string{"flag", "flag:spam", "flag:tag/golang"} {
+			if _, ok := v[axis][carol.pubkey()]; ok {
+				t.Fatalf("%s: excluded voter carol accrued comparison evidence on axis %q: %+v", stage, axis, v[axis])
+			}
+		}
+	}
+	assertNoCarolAxes("foreign branch")
+
+	// Self branch: the viewer votes again, now against carol's
+	// (excluded) earlier row — the comparison must still score nothing.
+	alice.handle(t, "moderation", "vote", moderation.VoteRequest{
+		PostID: created.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "spam", Agree: true,
+	}, nil)
+	assertNoCarolAxes("self branch")
+}

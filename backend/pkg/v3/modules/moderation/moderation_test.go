@@ -6,6 +6,7 @@ package moderation_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"math"
 	"strconv"
 	"testing"
@@ -2218,5 +2219,98 @@ func TestModeration_CoFlagRingDiscountsButLoneFlaggerDoesNot(t *testing.T) {
 	// but the fused evidence the ruling prices is untouched.
 	if want := 0.6025641025641025; math.Abs(loneRow.Tally-want) > 1e-9 {
 		t.Fatalf("lone flagger tally = %v, want the unchanged %.4f", loneRow.Tally, want)
+	}
+}
+
+// TestModeration_CoFlagTriangleAttenuatesBySmallestPair pins ticket 15's
+// fusion rule on a three-way ring: the third carrier of a mutual echo
+// triangle attenuates by the SMALLEST independence weight against the
+// carriers already counted (min = the pairwise 1/4), not the product of
+// them all (1/4 × 1/4 = 1/16 — the old code's cumulative multiplication,
+// which its own comment never described).
+func TestModeration_CoFlagTriangleAttenuatesBySmallestPair(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net, true, true)
+	carol := newUser(t, net, true, true)
+	dave := newUser(t, net, true, true)
+	erin := newUser(t, net, true, true)
+	for _, voter := range []*user{carol, dave, erin} {
+		alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: voter.pubkey(), Score: 0.9}, nil)
+	}
+
+	// A complete three-way echo ring: every pair shares five history
+	// posts (plus the target = six), all flagged with the same value —
+	// every pairwise independence weight is the echo pair's 1/4.
+	history := func(a, b *user, i int) {
+		t.Helper()
+		var h post.CreateResponse
+		alice.handle(t, "post", "create", post.CreateRequest{
+			Content: "history " + time.Now().Format("150405.000000000") + "-" + strconv.Itoa(i),
+			Tags:    []string{"golang"},
+		}, &h)
+		a.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: h.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+		b.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: h.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+	}
+	for i := range 5 {
+		history(carol, dave, i)      // ring leg 1
+		history(carol, erin, 100+i)  // ring leg 2
+		history(dave, erin, 200+i)   // ring leg 3
+	}
+
+	// The target post: all three ring members flag it.
+	var triangle post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "triangle", Tags: []string{"golang"}}, &triangle)
+	for _, u := range []*user{carol, dave, erin} {
+		u.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: triangle.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
+	}
+
+	var summary moderation.PostLabelsResponse
+	alice.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: triangle.Note.ID}, &summary)
+	row := findPrompted(summary, "spam")
+	if row == nil {
+		t.Fatalf("trusted flags never surfaced: %+v", summary)
+	}
+
+	// Per-voice display weight (same manual trust as the ring test), the
+	// pairwise echo weight (six shared same-value posts → (0+1)/(6+2) =
+	// 1/8 conflict rate → 1 − |2/8 − 1| = 1/4), and the min rule: first
+	// carrier c, second c·w, third min(1/4, 1/4)·c = c·w. Under the old
+	// product rule the third voice would be c·w² and this exact tally
+	// would fail — that is the point.
+	c := 0.5161290322580645
+	w := 1 - math.Abs(2*(1.0/8.0)-1)
+	r := c + c*w + c*w
+	if want := (r + 1) / (r + 2); math.Abs(row.Tally-want) > 1e-9 {
+		t.Fatalf("triangle tally = %v, want the smallest-pair fused %.9f (product rule would give %.9f)",
+			row.Tally, want, (c+c*w+c*w*w+1)/(c+c*w+c*w*w+2))
+	}
+}
+
+// TestModeration_VotePublishFailureStillCountsLocally pins the
+// successful-but-unpublished rule under the apply-before-publish order:
+// a wire failure leaves the vote counted locally and returns
+// Published:false instead of surfacing an error for a decision the
+// viewer already made.
+func TestModeration_VotePublishFailureStillCountsLocally(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net, true, true)
+	bob := newUser(t, net, true, true)
+
+	var created post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "a post", Tags: []string{"golang"}}, &created)
+	trustFully(t, alice, bob.pubkey())
+	flagPost(t, bob, created.Note.ID, "spam")
+
+	net.PublishHook = func(nostr.Event) error { return fmt.Errorf("relay down") }
+	var resp moderation.VoteResponse
+	alice.handle(t, "moderation", "vote", moderation.VoteRequest{
+		PostID: created.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "spam", Agree: true,
+	}, &resp)
+	if resp.Published {
+		t.Fatalf("vote = %+v, want Published:false on wire failure", resp)
+	}
+	v := selfVector(t, alice)
+	if got := v["flag"][bob.pubkey()]; got <= 0 {
+		t.Fatalf("publish-failed vote never counted locally: %+v", v["flag"])
 	}
 }

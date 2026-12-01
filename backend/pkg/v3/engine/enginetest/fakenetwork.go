@@ -23,6 +23,11 @@ type FakeNetwork struct {
 	// module test's usage — delivers exactly as it always has.
 	bootBuffer   []nostr.Event
 	bootBuffered bool
+
+	// PublishHook, when non-nil, is consulted by Publish before fan-out:
+	// returning an error fails the publish (wire-absent) while local
+	// application proceeds — the successful-but-unpublished rule's test seam.
+	PublishHook func(nostr.Event) error
 }
 
 // Register adds e to the set of engines Publish broadcasts to.
@@ -69,6 +74,12 @@ func (n *FakeNetwork) ReleaseBoot() {
 
 func (n *FakeNetwork) Publish(_ context.Context, evt nostr.Event) error {
 	n.mu.Lock()
+	if n.PublishHook != nil {
+		if err := n.PublishHook(evt); err != nil {
+			n.mu.Unlock()
+			return err
+		}
+	}
 	if n.bootBuffered {
 		n.bootBuffer = append(n.bootBuffer, evt)
 		n.mu.Unlock()
