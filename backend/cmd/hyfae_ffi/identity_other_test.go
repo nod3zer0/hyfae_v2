@@ -256,9 +256,7 @@ func openAccountForTest(t *testing.T, dir string, create bool, passphrase string
 	if err != nil {
 		t.Fatalf("accountFor: %v", err)
 	}
-	lifecycleMu.Lock()
-	currentAccount = answer
-	lifecycleMu.Unlock()
+	currentAccountPtr.Store(&answer)
 	// forgetAccount is the production logout path, so the cleanup leaves the
 	// package as the next test expects to find it rather than holding a phrase
 	// across test boundaries.
@@ -466,14 +464,14 @@ func TestInitEngineBootsAnAccountAndDropsItOnShutdown(t *testing.T) {
 	if err := InitEngine(string(config)); err != nil {
 		t.Fatalf("InitEngine: %v", err)
 	}
-	opened := currentAccount.Mnemonic
+	opened := accountSnapshot().Mnemonic
 	if opened == "" {
 		t.Fatal("a booted engine holds no opened account")
 	}
 	t.Cleanup(ShutdownEngine)
 
 	ShutdownEngine()
-	if currentAccount.Mnemonic != "" || currentAccount.Identity != nil {
+	if acc := accountSnapshot(); acc.Mnemonic != "" || acc.Identity != nil {
 		t.Fatal("the opened account survived ShutdownEngine — logout would leave a signer reachable in this process")
 	}
 
@@ -501,7 +499,7 @@ func TestInitEngineBootsAnAccountAndDropsItOnShutdown(t *testing.T) {
 	if err := InitEngine(string(unlocked)); err != nil {
 		t.Fatalf("re-init with the passphrase: %v", err)
 	}
-	if currentAccount.Mnemonic != opened {
+	if accountSnapshot().Mnemonic != opened {
 		t.Fatal("the reopened account is a different identity than the one that booted first")
 	}
 }
@@ -526,9 +524,7 @@ func TestCustody_AnImportedAccountHasNoPhraseButChangesItsPassphrase(t *testing.
 	if imported.Identity.Signer.Pubkey() != fixturePubkey {
 		t.Fatalf("imported %s, want the fixture key %s", imported.Identity.Signer.Pubkey(), fixturePubkey)
 	}
-	lifecycleMu.Lock()
-	currentAccount = imported
-	lifecycleMu.Unlock()
+	currentAccountPtr.Store(&imported)
 	t.Cleanup(forgetAccount)
 
 	// reveal's gate, read the way the settings row reads it: not an empty box, a
@@ -592,13 +588,14 @@ func TestInitEngineAdoptsABackupUnderTheNamesTheHostSends(t *testing.T) {
 		t.Fatalf("InitEngine with the host's spelling: %v", err)
 	}
 	t.Cleanup(ShutdownEngine)
-	if got := currentAccount.Identity.Signer.Pubkey(); got != fixturePubkey {
+	acc := accountSnapshot()
+	if got := acc.Identity.Signer.Pubkey(); got != fixturePubkey {
 		t.Fatalf("booted %s, want the key the fixture phrase derives (%s)", got, fixturePubkey)
 	}
-	if currentAccount.Mnemonic != "" {
-		t.Fatalf("the imported account reported a phrase %q; it has none", currentAccount.Mnemonic)
+	if acc.Mnemonic != "" {
+		t.Fatalf("the imported account reported a phrase %q; it has none", acc.Mnemonic)
 	}
-	if currentAccount.SealedContent != hexKey {
+	if acc.SealedContent != hexKey {
 		t.Fatal("the engine booted something other than the imported key")
 	}
 	ShutdownEngine()

@@ -227,6 +227,14 @@ func servingInputs(follows *social.FollowGraph, rank *network.PeerRanker, wotSto
 // at runtime. A disabled gate installs nothing at all and returns nil, which is
 // the pre-ticket posture — NewFulfiller's nil trust, nil oracle — byte for byte,
 // decline string included.
+// netServeGate is the trust gate wireServePolicy built for this cycle.
+// startWebrtcTier attaches it to the leg AFTER relayleg.Stand: the
+// wiring order (startBackfill's wireServePolicy runs before the tier
+// stands) made every wiring-time `netWebrtcLeg != nil` attach dead on
+// every boot. Declared here (not in wire_webrtc.go) because
+// wireServePolicy writes it in every build shape.
+var netServeGate *network.TrustGated
+
 func wireServePolicy(ful *network.Fulfiller, state *network.NetState, follows *social.FollowGraph, rank *network.PeerRanker, wotStore wot.WoTStore, self string, config engineConfigSpec) *servingTrust {
 	if ful == nil {
 		return nil // a boot that never built the fulfiller has nothing to gate
@@ -261,14 +269,15 @@ func wireServePolicy(ful *network.Fulfiller, state *network.NetState, follows *s
 	ful.SetServing(queue, gate.Welcome())
 	ful.SetServeQueue(queue)
 	netServeQueue = queue
-	// The same allowance supplies relay serving and its diagnostics; there is no
+	// Same allowance supplies relay serving and diagnostics; no
 	// second direct-event server with its own spending window.
 	if state != nil {
 		state.SetWelcomeMeter(gate.Welcome())
 	}
-	if netWebrtcLeg != nil {
-		netWebrtcLeg.ServeChunks(gate, gate.Welcome())
-	}
+	// The leg (if this cycle stands one) attaches this gate and its
+	// welcome in startWebrtcTier, after relayleg.Stand — this function
+	// runs before the tier stands, so any attach here was dead code.
+	netServeGate = gate
 	return reader
 }
 

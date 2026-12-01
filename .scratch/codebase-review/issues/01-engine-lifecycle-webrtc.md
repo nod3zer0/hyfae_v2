@@ -12,3 +12,11 @@ Source: `.scratch/codebase-review/2026-12-01-codebase-review.md` P0 #1, #2 + bac
 Acceptance: shutdown exercised (hyfsim smoke or targeted test) without hang; `-race` build passes on the subscription/boot path; blob serve events appear in ledgers.
 
 ## Comments
+
+## Answer (2026-12-01)
+All three fixed in the hyfae_ffi composition seam.
+- Shutdown deadlock: `currentAccount` is now `atomic.Pointer[accountAnswer]` and `netSub` an `atomic.Pointer[network.Subscriber]`. Reads are lock-free on exactly the paths that used to deadlock: `accountSnapshot()` (identity.reveal/changePassword, custody seams — request threads), `recordSealedKey` (changePassword — CAS loop that yields to forgetAccount instead of resurrecting), and the healer's RebalanceReads closure. Writers keep lifecycleMu for cycle serialization; shutdown's swap-then-stop cannot lose a Stop.
+- Failed-init leak: engine.New and wireMediaChunks failure paths run nil-safe `shutdownLocked()` (which ends in forgetAccount) instead of a bare forgetAccount; `eng = e` moved before wireMediaChunks so a media failure tears down the already-built engine.
+- WebRTC blob plane: the gate wireServePolicy builds is retained (`netServeGate`), and startWebrtcTier attaches `ServeChunks(gate, welcome)` + the contribution/participation recorders AFTER relayleg.Stand — the wiring-time `netWebrtcLeg != nil` guards were dead on every boot (wiring runs before the tier stands), which left `allowChunk` ungated and blob serving invisible to both ledgers.
+Bonus: fixed a pre-existing `-tags nowebrtc` build breakage (defaultBlossomServer lived in the !nowebrtc-tagged file while engine.go uses it untagged; const moved to engine.go; startWebrtcTier stub gained the store param both shapes now share).
+Verification: go build for both tags; go vet; `go test -tags sqlite_fts5 ./cmd/hyfae_ffi/` green (51s, full engines); `-race` on Custody/InitEngine/Shutdown/Account green. The deadlock itself had no reproducible test (it needs a handler mid-flight during shutdown); the mechanism is removed at the type level — no lock acquisition remains on any op/async path.

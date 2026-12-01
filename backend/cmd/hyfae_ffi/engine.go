@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/nbd-wtf/go-nostr"
@@ -101,7 +102,12 @@ var (
 	netNotes    *network.NoteStore
 	netQueue    *network.DeliveryQueue
 	netBackfill *network.Backfill
-	netSub      *network.Subscriber
+	// netSubPtr is the live read subscription, swapped in by
+	// startBackfill's dial goroutine and swapped out by shutdown. Atomic:
+	// the healer's RebalanceReads closure reads it from a listener
+	// goroutine that must not take lifecycleMu — shutdown holds that lock
+	// across netHealer.Stop(), which waits for exactly that goroutine.
+	netSubPtr   atomic.Pointer[network.Subscriber]
 	netFul      *network.Fulfiller
 	netHealer   *network.Healer
 	convergence *network.Convergence
@@ -133,15 +139,21 @@ var (
 	// run outside InitEngine's own scope (replanNetPump building the
 	// follow-scoped posts sub) but still inside the cycle.
 	selfPubkey string
-	// currentAccount is this init cycle's opened account: the identity every
-	// module signs with, plus the recovery phrase the identity module reveals
-	// on request and re-seals on a password change (user-testing ticket 05).
-	// It is the decrypted half of the key, so it exists exactly as long as the
-	// engine that needs it — shutdownLocked drops it, which is what makes
-	// "log out" more than a flag: the phrase, and with it the ability to sign,
-	// stops being reachable in this process. Guarded by lifecycleMu like the
-	// rest of this block.
-	currentAccount accountAnswer
+	// currentAccountPtr is this init cycle's opened account: the identity
+	// every module signs with, plus the recovery phrase the identity
+	// module reveals on request and re-seals on a password change
+	// (user-testing ticket 05). It is the decrypted half of the key, so it
+	// exists exactly as long as the engine that needs it — shutdownLocked
+	// drops it, which is what makes "log out" more than a flag: the
+	// phrase, and with it the ability to sign, stops being reachable in
+	// this process. WRITES happen under lifecycleMu (InitEngine,
+	// forgetAccount) or via CAS (recordSealedKey); READS are lock-free —
+	// module operations (identity.reveal, identity.changePassword, the
+	// custody seams) read it from request threads that must not take
+	// lifecycleMu, because shutdown holds that lock across eng.Shutdown,
+	// the drain that waits for exactly those handlers: taking it there
+	// deadlocked shutdown.
+	currentAccountPtr atomic.Pointer[accountAnswer]
 	// netPumpMarks is this cycle's pump cursors: where each watermarked
 	// stream last read to, shared by every stand of the cycle's pump
 	// (the first one and each replan) so a replan resumes where the
@@ -399,7 +411,7 @@ func InitEngine(configJSON string) error {
 	// The opened account, kept for the identity module's own ops (state,
 	// reveal, change password) and dropped again on every path that does not
 	// end with a running engine — see forgetAccount.
-	currentAccount = account
+	currentAccountPtr.Store(&account)
 	id := account.Identity
 	selfPubkey = id.Signer.Pubkey()
 
@@ -724,9 +736,24 @@ func InitEngine(configJSON string) error {
 		v3engine.WithLogger(slog.New(newLogSinkHandler(slog.Default().Handler()))),
 	)
 	if err != nil {
-		forgetAccount()
+		// Everything InitEngine started before this line (store, the
+		// backfill dial goroutine, the publisher stack) has to go now:
+		// leaving it alive leaked it until a later InitEngine happened
+		// to run shutdownLocked. shutdownLocked is nil-safe by design and
+		// forgetAccount is its last step.
+		shutdownLocked()
 		return initFailed("engine", err)
 	}
+	// Assign eng before wireMediaChunks: a media-wiring failure tears the
+	// engine down through shutdownLocked, which needs eng set to reach
+	// the module Provision teardown. The event loop is not running yet
+	// (reqQueue is wired at the end of InitEngine), and InitEngine holds
+	// lifecycleMu, so no op path can observe the interim assignment.
+	eng = e
+	// Focus mode's registry introspection (netstate_host.go's modules
+	// op): the one engine the cycle built — set before any op can be
+	// reached, nil'd by shutdown.
+	moduleListRef = e
 	candidates, err := wireMediaChunks(
 		store,
 		id.Signer.Pubkey(),
@@ -737,15 +764,12 @@ func InitEngine(configJSON string) error {
 		},
 	)
 	if err != nil {
-		forgetAccount()
+		// eng and moduleListRef are set above, so this tears the just-built
+		// engine down along with the store and the network half-cycle.
+		shutdownLocked()
 		return initFailed("media chunks", err)
 	}
 	webrtcCandidates = candidates
-	eng = e
-	// Focus mode's registry introspection (netstate_host.go's modules
-	// op): the one engine the cycle built — set before any op can be
-	// reached, nil'd by shutdown.
-	moduleListRef = e
 
 	// Relay robustness (main-functions ticket 06), standing after the
 	// engine because the redeliverer's state hook reads the live module
@@ -1068,23 +1092,26 @@ var (
 // shutdown nothing in this process can still sign, or show the phrase, because
 // nothing holds the object that knows it.
 func forgetAccount() {
-	currentAccount = accountAnswer{}
+	currentAccountPtr.Store(nil)
 }
 
-// accountSnapshot copies this cycle's opened account, taking lifecycleMu itself.
+// accountSnapshot copies this cycle's opened account, reading the atomic
+// pointer without lifecycleMu.
 //
 // That is the opposite convention from forgetAccount, which callers reach with the
 // lock already held, and the split is deliberate: these two are reached from module
 // operations (identity.reveal, identity.changePassword) dispatched on request
 // threads, which have no business knowing the lifecycle lock exists — and because
-// they release before returning, a caller can safely keep using the copy while an
+// they take no lock at all, a caller can safely keep using the copy while an
 // unrelated shutdown happens, which is what a module operation should do (it either
-// saw an open account or it did not). Never call these while holding lifecycleMu:
-// it is not reentrant.
+// saw an open account or it did not). Never take lifecycleMu here: shutdown holds
+// it across eng.Shutdown, the drain that waits for this handler — the old
+// lock-and-copy shape deadlocked shutdown against any in-flight op.
 func accountSnapshot() accountAnswer {
-	lifecycleMu.Lock()
-	defer lifecycleMu.Unlock()
-	return currentAccount
+	if acc := currentAccountPtr.Load(); acc != nil {
+		return *acc
+	}
+	return accountAnswer{}
 }
 
 // recordSealedKey points the live account at the envelope it now lives in, after
@@ -1093,10 +1120,33 @@ func accountSnapshot() accountAnswer {
 // longer this device's key — which fails, and fails as "wrong passphrase", for a
 // user who just typed correctly.
 func recordSealedKey(blob string) {
-	lifecycleMu.Lock()
-	defer lifecycleMu.Unlock()
-	currentAccount.Blob = blob
+	// Lock-free compare-and-swap: the changePassword handler runs on a
+	// request thread that must not take lifecycleMu (shutdown holds it
+	// across eng.Shutdown). The CAS loop keeps the update honest against
+	// forgetAccount winning the race — if the account was dropped between
+	// Load and Store, the retry sees nil and does not resurrect it.
+	for {
+		acc := currentAccountPtr.Load()
+		if acc == nil {
+			return // no live account to re-seal
+		}
+		next := *acc
+		next.Blob = blob
+		if currentAccountPtr.CompareAndSwap(acc, &next) {
+			return
+		}
+	}
 }
+
+// defaultBlossomServer is the out-of-the-box BUD-02 mirror: put
+// fan-out uploads composer-created attachments there, the post's imeta
+// carries the URL, and a plain Nostr client (or a node whose webrtc
+// tier declined) fetches the bytes through it. NIP-98 authorization
+// means the upload is signed by the node's own identity — the server
+// never sees a passphrase. Lives in engine.go (not wire_webrtc.go)
+// because the media module's composition uses it in every build shape,
+// including -tags nowebrtc.
+const defaultBlossomServer = "https://cdn.hzrd149.com"
 
 // initFailed records a boot failure for hy_last_error_json and returns it for
 // the Go callers. The stage name leads the message because that is the half the
@@ -2935,50 +2985,13 @@ func startBackfill(self social.Contact, store repository.Store, signer network.S
 	// writer, and the fulfiller's want-list outcomes land as relay-plane
 	// rows — answered or declined, the service ratio's inputs.
 	ful.SetParticipationSink(recordParticipation)
-	// blob-plane twin (media-webrtc ticket 09): one WebRTC fetch session
-	// served — first verified chunk out or a completed whole-file stream
-	// — files the same own-pubkey row with kind=blob, the served sha256
-	// as its one item, and the requesting peer. The panel count rides
-	// the same callback so the diagnostics ledger and the durable ledger
-	// cannot disagree about what this node served. The participation
-	// row rides the widened callback: the blob plane's bytes are the
-	// claim's size, the session's whole payload.
-	if netWebrtcLeg != nil {
-		// The whole-file dialect: one completed stream books the whole
-		// payload once — correct there.
-		netWebrtcLeg.SetServeRecorder(func(requester string, sha256 string, bytes int64) {
-			recordContribution(self.Node.Pubkey, []string{sha256}, repository.ContributionKindBlob, requester)
-			netState.RecordServed(requester, 1)
-			recordParticipation(network.ParticipationRecord{
-				Peer:      requester,
-				Direction: network.ParticipationOut,
-				Plane:     network.ParticipationPlaneBlob,
-				Items:     1,
-				Bytes:     bytes,
-			})
-		})
-		// The chunk dialect's split (the participation ledger's own
-		// invariant — "amounts are what actually moved"): the
-		// contribution is once per session (ticket 09), the
-		// participation bytes are per delivered chunk with the actual
-		// moved size. A session that dies after one 16 KiB chunk books
-		// 16 KiB, not the whole advertised blob.
-		netWebrtcLeg.SetChunkRecorders(
-			func(requester string, sha256 string) {
-				recordContribution(self.Node.Pubkey, []string{sha256}, repository.ContributionKindBlob, requester)
-				netState.RecordServed(requester, 1)
-			},
-			func(requester string, bytes int64) {
-				recordParticipation(network.ParticipationRecord{
-					Peer:      requester,
-					Direction: network.ParticipationOut,
-					Plane:     network.ParticipationPlaneBlob,
-					Items:     0,
-					Bytes:     bytes,
-				})
-			},
-		)
-	}
+	// blob-plane twin (media-webrtc ticket 09): the WebRTC leg's
+	// contribution/participation recorders and its ServeChunks trust gate
+	// attach in startWebrtcTier, AFTER relayleg.Stand — this wiring ran
+	// while the leg did not exist yet, so the old `netWebrtcLeg != nil`
+	// guards here were dead on every boot: the rtc manager kept no gate
+	// (allowChunk ungated for every peer) and the blob plane was invisible
+	// to both ledgers.
 	// The requester-side participation rows (relays-as-trackers ticket
 	// 05): the backfill's marker attribution (event plane, in) and the
 	// verified Haves that answered this node's own wants (relay plane,
@@ -3061,7 +3074,8 @@ func startBackfill(self social.Contact, store repository.Store, signer network.S
 			_ = ful.Stop() // and the fulfiller it would have owned
 			return
 		}
-		netSub, netFul = sub, ful
+		netSubPtr.Store(sub)
+		netFul = ful
 	}()
 	return b
 }
@@ -3170,9 +3184,10 @@ func startRelayRobustness(self string, store repository.Store,
 	// realistic run; a tick that lands in the dial window itself just
 	// skips rebalancing once, same posture as emission being disabled.
 	healer.SetReadRebalancer(network.ReadRebalancerFunc(func(congested, alt network.Relay) {
-		lifecycleMu.Lock()
-		sub := netSub
-		lifecycleMu.Unlock()
+		// Lock-free read: this fires from the healer's listener goroutine,
+		// and netHealer.Stop() waits for that goroutine while shutdown
+		// holds lifecycleMu — taking the lock here deadlocked shutdown.
+		sub := netSubPtr.Load()
 		if sub != nil {
 			sub.RebalanceReads(congested, alt)
 		}
@@ -3319,10 +3334,12 @@ func shutdownLocked() {
 		netSurface.DropAll()
 		netSurface = nil
 	}
-	if netSub != nil {
-		netSub.Stop()
-		netSub = nil
-	}
+	// Swap the subscriber out atomically, then stop it: a rebalance
+	// closure running concurrently now reads nil (no rebalance) instead
+	// of deadlocking on lifecycleMu, and the swap-then-stop shape cannot
+	// lose a Stop to the race the old read-then-nil had.
+	if sub := netSubPtr.Swap(nil); sub != nil {
+		sub.Stop()	}
 	// The fulfiller the October review flagged as "written, nil'd, never
 	// stopped": it owns jitter goroutines answering other peers'
 	// want-lists, so shutdown stops it the same instant the subscriber

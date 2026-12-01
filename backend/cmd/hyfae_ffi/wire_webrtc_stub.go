@@ -9,6 +9,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/rtc/relayleg"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/media"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 )
 
 // netWebrtcLeg mirrors wire_webrtc.go's declaration for this build:
@@ -37,8 +38,9 @@ func webrtcTierEnabled(config engineConfigSpec) bool {
 }
 
 // startWebrtcTier keeps the composition root build-neutral; unreachable
-// while webrtcTierEnabled answers false, and inert if ever called.
-func startWebrtcTier(_ network.SignerOfEvents, _ string, _ *media.Media, _ *media.WebRTCSource, _ func(context.Context, string) []string, _ engineConfigSpec) {
+// while webrtcTierEnabled answers false, and inert if ever called. The
+// repository param exists so both build shapes share one call site.
+func startWebrtcTier(_ network.SignerOfEvents, _ string, _ *media.Media, _ *media.WebRTCSource, _ func(context.Context, string) []string, _ engineConfigSpec, _ repository.Store) {
 }
 
 func stopWebrtcTier() {}

@@ -5,6 +5,8 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"log"
+	"time"
 
 	"nod3zer0/hyfae-v2/backend/pkg/rtc"
 	"nod3zer0/hyfae-v2/backend/pkg/rtc/relayleg"
@@ -65,13 +67,9 @@ var defaultTurnServers = []string{
 	"turn:openrelayproject:openrelayproject@openrelay.metered.ca:443?transport=tcp",
 }
 
-// defaultBlossomServer is the out-of-the-box BUD-02 mirror: put
-// fan-out uploads composer-created attachments there, the post's imeta
-// carries the URL, and a plain Nostr client (or a node whose webrtc
-// tier declined) fetches the bytes through it. NIP-98 authorization
-// means the upload is signed by the node's own identity — the server
-// never sees a passphrase.
-const defaultBlossomServer = "https://cdn.hzrd149.com"
+// defaultBlossomServer (the const and its composition use) lives in
+// engine.go: the media module's Blossom fallback applies in every build
+// shape, including -tags nowebrtc where this file does not compile.
 
 // startWebrtcTier stands the leg. candidates is the swarm module's
 // live friend view (nil under nop2p, where the rung declines unseen
@@ -115,9 +113,107 @@ func startWebrtcTier(signer network.SignerOfEvents, selfPub string, mediaMod *me
 		Config:         rtc.Config{IceServers: iceServers, ChunkStore: mediaMod.Chunks()},
 		ManagerFactory: rtcManagerFactory,
 	})
-	// wireServePolicy attaches its gate below, after this leg and its input
-	// ranker both exist. Do not construct a second welcome meter here: the
-	// relay-content and chunk byte ledgers have to be literally the same one.
+	// The serve policy's wiring ran earlier in the boot (startBackfill →
+	// wireServePolicy), while the leg did not exist yet — the old
+	// `netWebrtcLeg != nil` guards at wiring time were dead on every boot,
+	// which left the rtc manager without a gate (allowChunk ungated for
+	// every peer, the trust-gating default-ON posture silently absent for
+	// the blob plane) and the blob plane invisible to the contribution and
+	// participation ledgers. Attach now, after the leg stands. Do not
+	// construct a second welcome meter here: the relay-content and chunk
+	// byte ledgers have to be literally the same one wireServePolicy built.
+	if netServeGate != nil {
+		netWebrtcLeg.ServeChunks(netServeGate, netServeGate.Welcome())
+	}
+	wireBlobPlaneRecorders(selfPub, store)
+}
+
+// wireBlobPlaneRecorders installs the WebRTC leg's ledger recorders
+// (media-webrtc ticket 09): one WebRTC fetch session served — first
+// verified chunk out or a completed whole-file stream — files the same
+// own-pubkey ledger row with kind=blob, the served sha256 as its one
+// item, and the requesting peer. The panel count rides the same callback
+// so the diagnostics ledger and the durable ledger cannot disagree about
+// what this node served. The participation rows ride the split: the
+// whole-file dialect books the claim's size once, the chunk dialect
+// books each delivered chunk's actual moved size — a session that dies
+// after one 16 KiB chunk books 16 KiB, not the whole advertised blob.
+func wireBlobPlaneRecorders(selfPub string, store repository.Store) {
+	if netWebrtcLeg == nil {
+		return
+	}
+	recordContribution := func(requester string, sha256 string) {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		raw, err := json.Marshal([]string{sha256})
+		if err != nil {
+			return
+		}
+		entry := repository.ContributionEntry{Peer: selfPub, NoteIDs: string(raw), Weight: 1, Kind: repository.ContributionKindBlob, Requester: requester}
+		if err := store.Contributions().RecordContribution(ctx, entry); err != nil {
+			log.Printf("Contribution ledger write: %v\n", err)
+		}
+	}
+	recordParticipation := func(rec network.ParticipationRecord) {
+		if rec.At.IsZero() {
+			rec.At = time.Now()
+		}
+		participation, ok := store.(repository.ParticipationStore)
+		if !ok {
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := participation.Participation().Record(ctx, repository.ParticipationEntry{
+			Peer:      rec.Peer,
+			Direction: string(rec.Direction),
+			Plane:     string(rec.Plane),
+			Day:       repository.ParticipationDay(rec.At),
+			Items:     int64(rec.Items),
+			Bytes:     rec.Bytes,
+			Requests:  int64(rec.Requests),
+			Answered:  int64(rec.Answered),
+			Declined:  int64(rec.Declined),
+		}); err != nil {
+			log.Printf("Participation ledger write: %v\n", err)
+		}
+	}
+	// The whole-file dialect: one completed stream books the whole
+	// payload once — correct there.
+	netWebrtcLeg.SetServeRecorder(func(requester string, sha256 string, bytes int64) {
+		recordContribution(requester, sha256)
+		if netState != nil {
+			netState.RecordServed(requester, 1)
+		}
+		recordParticipation(network.ParticipationRecord{
+			Peer:      requester,
+			Direction: network.ParticipationOut,
+			Plane:     network.ParticipationPlaneBlob,
+			Items:     1,
+			Bytes:     bytes,
+		})
+	})
+	// The chunk dialect's split (the participation ledger's own
+	// invariant — "amounts are what actually moved"): the contribution is
+	// once per session (ticket 09), the participation bytes are per
+	// delivered chunk with the actual moved size.
+	netWebrtcLeg.SetChunkRecorders(
+		func(requester string, sha256 string) {
+			recordContribution(requester, sha256)
+			if netState != nil {
+				netState.RecordServed(requester, 1)
+			}
+		},
+		func(requester string, bytes int64) {
+			recordParticipation(network.ParticipationRecord{
+				Peer:      requester,
+				Direction: network.ParticipationOut,
+				Plane:     network.ParticipationPlaneBlob,
+				Items:     0,
+				Bytes:     bytes,
+			})
+		},
+	)
 }
 
 // stopWebrtcTier tears the leg down with the other network halves.

@@ -107,7 +107,7 @@ func TestDemoSeedCreatesBootableIdempotentSlot(t *testing.T) {
 		t.Fatalf("InitEngine with the demo passphrase: %v", err)
 	}
 	t.Cleanup(ShutdownEngine)
-	if currentAccount.Identity == nil || currentAccount.Identity.Signer.Pubkey() != resp.Pubkey {
+	if acc := accountSnapshot(); acc.Identity == nil || acc.Identity.Signer.Pubkey() != resp.Pubkey {
 		t.Fatal("booted engine opened a different account than the seeded one")
 	}
 	feedReq, err := json.Marshal(EngineRequest{
