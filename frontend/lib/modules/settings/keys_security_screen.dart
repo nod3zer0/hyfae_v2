@@ -10,6 +10,7 @@ import '../../shared/engine_provider.dart';
 import '../../src/app/account_form_copy.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../src/core/contracts/backend_contracts.dart';
+import '../../src/core/contracts/backend_endpoints.dart';
 
 /// Keys & Security: the account key's three actions — reveal the
 /// recovery phrase (with the informed-consent warning), export the
@@ -41,7 +42,7 @@ class _KeysSecurityScreenState extends ConsumerState<KeysSecurityScreen> {
   Future<Map<String, Object?>> _op(String op, Map<String, Object?> payload) async {
     final evt = await EngineHelper.sendRequest(
       engine: ref.read(engineProvider),
-      module: 'identity',
+      module: BackendEndpoints.identityModule,
       operation: op,
       type: EngineOperationType.query,
       payload: payload,
@@ -71,7 +72,7 @@ class _KeysSecurityScreenState extends ConsumerState<KeysSecurityScreen> {
     if (consent != true) return;
     setState(() => _revealing = true);
     try {
-      final payload = await _op('reveal', {});
+      final payload = await _op(BackendEndpoints.identityReveal, {});
       setState(() {
         _phrase = payload['mnemonic'].toString();
         _phraseVisible = true;
@@ -93,7 +94,7 @@ class _KeysSecurityScreenState extends ConsumerState<KeysSecurityScreen> {
       _exportReason = null;
     });
     try {
-      final payload = await _op('exportEncrypted', <String, Object?>{
+      final payload = await _op(BackendEndpoints.identityExportEncrypted, <String, Object?>{
         // The backup's own password, chosen at export (NOT the account's
         // sealing passphrase — ADR 0037 re-seats sealing on change, so an
         // export under it would go quietly stale; the engine's contract).
@@ -147,7 +148,7 @@ class _KeysSecurityScreenState extends ConsumerState<KeysSecurityScreen> {
       _changeError = null;
     });
     try {
-      await _op('changePassword', {
+      await _op(BackendEndpoints.identityChangePassword, {
         'old': _oldPass.text,
         'new': _newPass.text,
       });

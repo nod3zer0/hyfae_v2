@@ -1,4 +1,5 @@
 import 'dart:ffi';
+import '../contracts/backend_endpoints.dart';
 import 'dart:convert';
 import 'dart:async';
 
@@ -97,8 +98,8 @@ class HyfaeEventBridge implements EventBridgeLifecycle {
       _controller.add(
         EngineEvent(
           type: 'decode_error',
-          module: 'core',
-          operation: 'event_callback',
+          module: BackendEndpoints.transportEventsModule,
+          operation: BackendEndpoints.transportEventCallback,
           payload: <String, Object?>{
             'raw': rawJson,
             'error': error.toString(),

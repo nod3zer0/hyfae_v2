@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../shared/engine/engine_helper.dart';
 import '../../src/core/contracts/backend_contracts.dart';
+import '../../src/core/contracts/backend_endpoints.dart';
 import '../../shared/engine_provider.dart';
 import '../../shared/theme/app_theme.dart';
 
@@ -50,8 +51,8 @@ class _MediaTransportScreenState extends ConsumerState<MediaTransportScreen> {
     try {
       final evt = await EngineHelper.sendRequest(
         engine: ref.read(engineProvider),
-        module: 'media',
-        operation: 'transport.get',
+        module: BackendEndpoints.mediaModule,
+        operation: BackendEndpoints.mediaTransportGet,
         type: EngineOperationType.query,
       );
       final cfg = evt.payload;
@@ -95,8 +96,8 @@ class _MediaTransportScreenState extends ConsumerState<MediaTransportScreen> {
     try {
       await EngineHelper.sendRequest(
         engine: ref.read(engineProvider),
-        module: 'media',
-        operation: 'transport.set',
+        module: BackendEndpoints.mediaModule,
+        operation: BackendEndpoints.mediaTransportSet,
         type: EngineOperationType.command,
         payload: {'blossomServer': blossom, 'turnUrls': turn},
       );

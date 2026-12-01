@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../contracts/backend_endpoints.dart';
 
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 import 'package:frontend/src/core/ffi/hyfae_engine.dart';
@@ -80,8 +81,8 @@ class MockHyfaeEngine implements HyfaeEngine {
     _controller.add(
       const EngineEvent(
         type: 'engine_ready',
-        module: 'core',
-        operation: 'initialize',
+        module: BackendEndpoints.ffiEventsModule,
+        operation: BackendEndpoints.ffiInitialize,
         payload: <String, Object?>{'mode': 'mock'},
       ),
     );

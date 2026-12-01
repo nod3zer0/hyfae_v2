@@ -9,6 +9,7 @@ import '../../shared/theme/app_theme.dart';
 import '../../shared/utils/npub.dart' as npub;
 import '../../shared/widgets/avatar_widget.dart';
 import '../../src/core/contracts/backend_contracts.dart';
+import '../../src/core/contracts/backend_endpoints.dart';
 import '../profile/profile_screen.dart';
 
 /// One row of the self-vector screens: the viewer's stated trust
@@ -34,8 +35,8 @@ class _TrustCell {
 Future<List<_TrustCell>> _loadSelfVector(WidgetRef ref) async {
   final evt = await EngineHelper.sendRequest(
     engine: ref.read(engineProvider),
-    module: 'rating',
-    operation: 'selfVector',
+    module: BackendEndpoints.ratingModule,
+    operation: BackendEndpoints.ratingSelfVector,
     type: EngineOperationType.query,
     payload: {},
   );
@@ -64,8 +65,8 @@ Future<void> _setTrust(
 ) async {
   await EngineHelper.sendRequest(
     engine: ref.read(engineProvider),
-    module: 'rating',
-    operation: 'setTrust',
+    module: BackendEndpoints.ratingModule,
+    operation: BackendEndpoints.ratingSetTrust,
     type: EngineOperationType.query,
     payload: <String, Object?>{
       'tag': tag,

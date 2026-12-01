@@ -21,7 +21,6 @@ abstract final class BackendEndpoints {
   static const String followModule = 'follow';
   static const String relayModule = 'relay';
   static const String rendezvousModule = 'rendezvous';
-  static const String participationGet = 'participation';
   static const String mediaModule = 'media';
   static const String identityModule = 'identity';
   static const String topicModule = 'topic';
@@ -209,6 +208,7 @@ abstract final class BackendEndpoints {
   static const String ratingTrust = 'trust';
   static const String ratingSetTrust = 'setTrust';
   static const String ratingFriendTrustOf = 'friendTrustOf';
+  static const String ratingSelfVector = 'selfVector';
 
   // The trust-breakdown sheet's read (rating.trustBreakdown): the
   // per-sender fan-in rows behind the fused score trustForPerson
@@ -278,6 +278,12 @@ abstract final class BackendEndpoints {
   // valid day-zero answer, not an error.
   static const String rendezvousNoticeCoverage = 'noticeCoverage';
 
+  // The participation snapshot (relays-as-trackers ticket 05): the
+  // exchange ratios the serving panel and the queue's classes read. It
+  // used to sit in the module-ID block above — an operation among
+  // module ids, the exact misfile that made moduleOps miss it.
+  static const String participationGet = 'participation';
+
   // ── search (the unified search surface, user-search ticket 01) ──────────
 
   // One op over every module's searchable domain: {query, scopes,
@@ -304,6 +310,8 @@ abstract final class BackendEndpoints {
   static const String mediaPin = 'pin';
   static const String mediaUnpin = 'unpin';
   static const String mediaStats = 'stats';
+  static const String mediaTransportGet = 'transport.get';
+  static const String mediaTransportSet = 'transport.set';
 
   // ── identity ───────────────────────────────────────────────────────────
   //
@@ -561,6 +569,20 @@ abstract final class BackendEndpoints {
   /// from moduleOps as netState above.
   static const String netCancelRequest = 'cancelRequest';
 
+  // ── client-synthesized event namespaces (not registry pairs) ───────────
+
+  /// The FFI bridge and the mock/wasm tiers synthesize events the UI
+  /// routes by module/operation shape: decode errors from the transport
+  /// bridge, the mock's engine-ready lifecycle ping. These are not
+  /// backend registry pairs — moduleOps deliberately does not list them —
+  /// but the freehand-literal rule covers them all the same: one home,
+  /// referenced everywhere. The old labels rode the retired `core`
+  /// namespace (ticket 14's doc-drift item).
+  static const String transportEventsModule = 'transport';
+  static const String ffiEventsModule = 'ffi';
+  static const String transportEventCallback = 'event_callback';
+  static const String ffiInitialize = 'initialize';
+
   // ── the canonical pairing ──────────────────────────────────────────────
 
   /// Every (module, operation) pair the app can send, derived from the
@@ -577,6 +599,7 @@ abstract final class BackendEndpoints {
       twitterPostRepost,
       twitterPostGet,
       postAttachWikiContext,
+      postDetachWikiContext,
       postGetWikiContext,
       postShelf,
       postRelated,
@@ -664,6 +687,7 @@ abstract final class BackendEndpoints {
       ratingTrustForPerson,
       ratingTrust,
       ratingSetTrust,
+      ratingSelfVector,
       ratingFriendTrustOf,
       ratingTrustBreakdown,
     ],
@@ -694,7 +718,15 @@ rendezvousGraph,
 rendezvousNoticeCoverage,
 ],
 
-    mediaModule: [mediaPut, mediaGet, mediaPin, mediaUnpin, mediaStats],
+    mediaModule: [
+      mediaPut,
+      mediaGet,
+      mediaPin,
+      mediaUnpin,
+      mediaStats,
+      mediaTransportGet,
+      mediaTransportSet,
+    ],
     identityModule: [
       identityWhoami,
       identityState,
@@ -716,10 +748,15 @@ rendezvousNoticeCoverage,
       moderationFlag,
       moderationTagPost,
       moderationPostLabels,
+      moderationPostLabelsBatch,
+      moderationUnflag,
+      moderationSetLabelSuppression,
       moderationFriendFlags,
       moderationVote,
       moderationGetEffects,
       moderationSetEffects,
+      moderationEffectPrefsGet,
+      moderationEffectPrefsSet,
       moderationCwSettingsGet,
       moderationCwSettingsSet,
       moderationCwCategories,
