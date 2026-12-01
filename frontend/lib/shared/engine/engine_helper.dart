@@ -24,6 +24,16 @@ class EngineHelper {
   /// a clock.
   static int _nextRequestId = 0;
 
+  /// Public hand-out from the same monotonic source [sendQuery] uses.
+  /// The feed controllers build EngineRequests by hand (they listen on
+  /// the shared events stream with their own per-request predicates),
+  /// and per-controller counters made two `post.feed` requests with
+  /// equal ids in flight consumable by BOTH controllers — deterministic
+  /// on feed-screen entry, where the All provider and the tag provider
+  /// each minted id 1 from their own counter. One app-wide source: the
+  /// id space every waiter filters is one space.
+  static int nextRequestId() => ++_nextRequestId;
+
   /// One-shot latch for the cold-start telemetry line; process-lifetime like
   /// the request counter, with the same test reset the suites need.
   static bool _firstDataRecorded = false;
