@@ -28,6 +28,10 @@ class _MediaTransportScreenState extends ConsumerState<MediaTransportScreen> {
   bool _loaded = false;
   bool _saving = false;
   String? _saved;
+  // The failed-load state: the form stays hidden (blank fields must never
+  // reach _save) until a retry lands the stored config. Retrying re-runs
+  // _load rather than showing blanks as truth.
+  String? _loadError;
   // The shape + reachability state per field: an invalid line refuses the
   // save; a ping's answer (latency or the error) shows under the field.
   String? _blossomInvalid;
@@ -54,10 +58,15 @@ class _MediaTransportScreenState extends ConsumerState<MediaTransportScreen> {
       _blossom.text = (cfg['blossomServer'] ?? '').toString();
       final turn = (cfg['turnUrls'] as List?) ?? const [];
       _turn.text = turn.join('\n');
+      if (mounted) setState(() => _loaded = true);
     } catch (e) {
+      // A failed load must not blank the fields and then let a save write
+      // those blanks over the stored config — the settings screen's
+      // overwrite-on-failed-load data loss. The form stays hidden until
+      // the real values are in hand; the reader retries instead.
       debugPrint('transport.get: $e');
+      if (mounted) setState(() => _loadError = e.toString());
     }
-    if (mounted) setState(() => _loaded = true);
   }
 
   Future<void> _save() async {
@@ -145,7 +154,32 @@ class _MediaTransportScreenState extends ConsumerState<MediaTransportScreen> {
     final l10n = AppLocalizations.of(context);
     return Scaffold(
       appBar: AppBar(title: Text(l10n.mediaTransportTitle)),
-      body: !_loaded
+      body: _loadError != null
+          ? Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '$_loadError',
+                    style: const TextStyle(color: HyfaeColors.red),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: HyfaeTokens.space3),
+                  FilledButton(
+                    // A retry re-reads the stored config before the form is
+                    // allowed to exist — a save from blank fields is the
+                    // overwrite this screen must never do.
+                    onPressed: () =>
+                        setState(() {
+                          _loadError = null;
+                          _load();
+                        }),
+                    child: Text(l10n.commonRetry),
+                  ),
+                ],
+              ),
+            )
+          : !_loaded
           ? const Center(child: CircularProgressIndicator())
           : ListView(
               padding: const EdgeInsets.all(HyfaeTokens.space4),

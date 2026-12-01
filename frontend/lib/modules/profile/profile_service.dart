@@ -1,9 +1,27 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../shared/engine/engine_helper.dart';
+import '../../../shared/engine_provider.dart';
 import '../../../shared/models/profile.dart';
+import '../../../src/core/ffi/hyfae_engine.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
-import '../../src/core/ffi/hyfae_engine.dart';
+
+/// One author's stored profile, cached for as long as someone watches
+/// it. The profile screen used to hand `ProfileService.get` to
+/// FutureBuilders directly: every rebuild re-issued the profile.get FFI
+/// round trip, and a screen that rebuilds per keystroke turned one
+/// profile view into N+1 engine calls. autoDispose keeps the cache
+/// honest — leave the screen and the entry dies with its watchers.
+final profileProvider = FutureProvider.autoDispose.family<Profile, String>((
+  ref,
+  pubkey,
+) {
+  return ProfileService.get(
+    engine: ref.read(engineProvider),
+    pubkey: pubkey,
+  );
+});
 
 /// kind-0-profiles ticket 03: the frontend's profile surface — self's
 /// stored profile (the editor's initial values), the set path that

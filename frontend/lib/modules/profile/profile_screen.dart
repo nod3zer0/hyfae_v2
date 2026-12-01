@@ -241,7 +241,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
       // rendered hard-coded fake nodes, and a real graph-read API
       // stays on map's fog list. The follow list below is the
       // real data that survives.
-      body: followsAsync.when(
+      // The viewer's own follow list gates only the OWN profile's body:
+      // its tabs consume the list (the network-map count, the follows
+      // section — every other-profile use is behind a !viewingOther
+      // branch). Gating a STRANGER's profile on it made viewing anyone
+      // wait for a list this screen does not read for them.
+      body: viewingOther
+          ? _profileTabs(const <String>[], identityState, authorPubkey, ref)
+          : followsAsync.when(
         loading: () => const Center(
           child: CircularProgressIndicator(color: HyfaeColors.accent),
         ),
@@ -252,36 +259,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
           ),
         ),
         data: (List<String> follows) {
-          return TabBarView(
-            controller: _tabController,
-            children: <Widget>[
-              // ── Tab 1: Posts ───────────────────────────────────────
-              _PostsTab(
-                follows: follows,
-                identityState: identityState,
-                authorPubkey: authorPubkey,
-                viewingOther: viewingOther,
-                ref: ref,
-              ),
-
-              // ── Tab 2: Corrections ────────────────────────────────
-              _CorrectionsTab(viewingOther: viewingOther),
-
-              // ── Tab 3: Reputation ─────────────────────────────────
-              _ReputationTab(
-                authorPubkey: authorPubkey,
-                viewingOther: viewingOther,
-                ref: ref,
-                onTagSelected: () => _tabController.animateTo(0),
-              ),
-              if (authorPubkey != null)
-                FlaggerDetailBody(
-                  labeler: authorPubkey,
-                  profileBuilder: (pubkey) =>
-                      ProfileScreen(authorPubkey: pubkey),
-                ),
-            ],
-          );
+          return _profileTabs(follows, identityState, authorPubkey, ref);
         },
       ),
       floatingActionButton: viewingOther
@@ -312,6 +290,48 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                 style: const TextStyle(fontWeight: FontWeight.bold),
               ),
             ),
+    );
+  }
+
+  /// The profile's three tabs (plus a followed labeler's detail when one
+  /// is named). Extracted from the body's followsAsync.when so the own
+  /// profile's load can gate it while a stranger's profile renders
+  /// immediately — the tabs' only real consumption of the follows list
+  /// sits behind the !viewingOther branches.
+  Widget _profileTabs(
+    List<String> follows,
+    AsyncValue<Map<String, dynamic>?> identityState,
+    String? authorPubkey,
+    WidgetRef ref,
+  ) {
+    return TabBarView(
+      controller: _tabController,
+      children: <Widget>[
+        // ── Tab 1: Posts ───────────────────────────────────────
+        _PostsTab(
+          follows: follows,
+          identityState: identityState,
+          authorPubkey: authorPubkey,
+          viewingOther: authorPubkey != null,
+          ref: ref,
+        ),
+
+        // ── Tab 2: Corrections ────────────────────────────────
+        _CorrectionsTab(viewingOther: authorPubkey != null),
+
+        // ── Tab 3: Reputation ─────────────────────────────────
+        _ReputationTab(
+          authorPubkey: authorPubkey,
+          viewingOther: authorPubkey != null,
+          ref: ref,
+          onTagSelected: () => _tabController.animateTo(0),
+        ),
+        if (authorPubkey != null)
+          FlaggerDetailBody(
+            labeler: authorPubkey,
+            profileBuilder: (pubkey) => ProfileScreen(authorPubkey: pubkey),
+          ),
+      ],
     );
   }
 
@@ -469,9 +489,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                             .read(followsProvider.notifier)
                             .follow(targetPubkey, target: targetNpub);
 
+                        // The guard and the pop must name the SAME
+                        // context: ctx is the sheet the reader tapped in,
+                        // and only ctx.mounted answers "is the sheet
+                        // still there?" — checking the screen's context
+                        // (always mounted) then popping the sheet's threw
+                        // the async-gap crash whenever the sheet was
+                        // already dismissed during the await. The
+                        // snackbar rides the screen's context, which
+                        // survives the sheet closing either way.
+                        if (ctx.mounted) Navigator.pop(ctx);
                         if (!context.mounted) return;
-
-                        Navigator.pop(ctx);
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
                             content: Text(
@@ -494,7 +522,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                     },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: HyfaeColors.accent,
-                      foregroundColor: Colors.white,
+                      // The accent fill's label reads HyfaeColors.bg —
+                      // Colors.white on accent is the one pairing the
+                      // theme forbids (theme_contrast_test.dart asserts
+                      // it; this button was the file's last holdout).
+                      foregroundColor: HyfaeColors.bg,
                       padding: const EdgeInsets.symmetric(vertical: 16),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
@@ -826,9 +858,13 @@ class _PostsTab extends ConsumerWidget {
                           // because they are derived from one value.
                           Expanded(
                             child: FutureBuilder<Profile>(
-                              future: ProfileService.get(
-                                engine: watchRef.read(engineProvider),
-                                pubkey: follow,
+                              // The cached family future: a bare
+                              // ProfileService.get here re-issued the
+                              // profile.get round trip on every rebuild of
+                              // the parent (one profile view became N+1
+                              // engine calls).
+                              future: watchRef.read(
+                                profileProvider(follow).future,
                               ),
                               builder: (context, snapshot) {
                                 // The stored kind-0 name when this node
@@ -1123,7 +1159,10 @@ class _ProfileIdentityHeader extends ConsumerWidget {
     final String pubkey = viewingOther
         ? (authorPubkey ?? '')
         : (await ref.read(identityProvider.future))['pubkey'] as String;
-    return ProfileService.get(engine: ref.read(engineProvider), pubkey: pubkey);
+    // The cached family future: read() returns the SAME future instance
+    // across rebuilds, so the FutureBuilder does not re-run and the
+    // profile.get round trip happens once per pubkey per screen visit.
+    return ref.read(profileProvider(pubkey).future);
   }
 }
 
@@ -1933,8 +1972,12 @@ class _AuthorPostsList extends ConsumerWidget {
           // clause): an author's profile shows one card per thought,
           // not one card per language — the same collapse the feed
           // applies, because the feed's editionRoot grouping key rides
-          // every row regardless of which list rendered it.
-          for (final post in groupEditions(posts.posts))
+          // every row regardless of which list rendered it. The
+          // quick-search's filtered list is what renders: the child's
+          // provider re-watch used to shadow the field and render the
+          // unfiltered list, so the search box narrowed nothing (the
+          // computed `searched` had zero readers).
+          for (final post in groupEditions(searched))
             TwitterPostCard(
               post: post,
               onOpen: () => Navigator.of(context).push(
