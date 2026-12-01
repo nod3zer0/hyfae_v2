@@ -997,8 +997,12 @@ func TestBackfill_WantOutcomesMeasuresSilenceCost(t *testing.T) {
 
 	// Report-only, verified structurally: the dead ends changed no
 	// protocol state — the still-missing id can be wanted again and
-	// the counter still counts.
+	// the counter still counts. Reissued stays at 1: the horizon
+	// charged the dead ends and freed their target (prunePending's own
+	// contract), so the fresh emission for missing-1 is a first want,
+	// not a re-issue. (The number here used to say 2 — the leaky shape
+	// where a dead want left its target marked pending forever.)
 	b.emitWantLiteral(WantList{IDs: []string{"missing-1"}})
 	out = b.Pending()
-	assert.Equal(t, 2, out.WantOutcomes.Reissued, "the target freed at the horizon, so the fresh emission is not a re-issue")
+	assert.Equal(t, 1, out.WantOutcomes.Reissued, "the target freed at the horizon, so the fresh emission is not a re-issue")
 }

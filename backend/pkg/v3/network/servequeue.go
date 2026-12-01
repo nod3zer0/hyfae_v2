@@ -50,8 +50,11 @@ type ServeQueue struct {
 	// junk is per-peer unwanted-traffic counts (the composition root's
 	// decline hook feeds them); junkDemoteAt strikes demote the peer one
 	// class for junkDemoteWindow.
-	junk     map[string]int
-	junkAt   map[string]time.Time
+	junk   map[string]int
+	junkAt map[string]time.Time
+	// lastGc stamps the per-peer maps' lazy GC (classifyVerdictsLocked):
+	// ServeQueue has no goroutine of its own, so the admission path sweeps.
+	lastGc   time.Time
 	verdicts map[string]serveVerdict
 	now      func() time.Time
 	// blobLoad is the blob plane's in-flight counter (SetBlobLoad); the
@@ -166,8 +169,33 @@ func (q *ServeQueue) Capacity() int {
 }
 
 // classifyVerdictsLocked re-derives every cached verdict after the
-// classifier or the floor changes. Caller holds mu.
+// classifier or the floor changes, and lazily garbage-collects the
+// per-peer maps: verdicts past their TTL and junk strikes whose demote
+// window closed have no reader left, and ServeQueue has no goroutine of
+// its own to sweep them — without this both maps grew one entry per
+// distinct peer the node ever served, for the process's whole life.
+// Throttled to once per ClassificationTTL so the admission path pays
+// the walk once per TTL, not per request. Caller holds mu.
 func (q *ServeQueue) classifyVerdictsLocked() {
+	now := q.now()
+	if now.Sub(q.lastGc) >= ClassificationTTL {
+		q.lastGc = now
+		for peer, v := range q.verdicts {
+			if now.Sub(v.at) >= ClassificationTTL {
+				delete(q.verdicts, peer)
+				continue
+			}
+			v.class = q.classifyLocked(peer)
+			q.verdicts[peer] = v
+		}
+		for peer, at := range q.junkAt {
+			if now.Sub(at) > junkDemoteWindow {
+				delete(q.junkAt, peer)
+				delete(q.junk, peer)
+			}
+		}
+		return
+	}
 	for peer, v := range q.verdicts {
 		v.class = q.classifyLocked(peer)
 		q.verdicts[peer] = v

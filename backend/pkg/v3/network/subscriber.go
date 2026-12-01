@@ -129,11 +129,23 @@ type Subscriber struct {
 	watermarks map[*Subscription]time.Time
 	// queue holds notes confirmed for delivery to the caller.
 	queue []Note
-	// seen deduplicates notes arriving from multiple relays.
-	seen map[string]struct{}
+	// seen deduplicates notes arriving from multiple relays. Bounded: it
+	// exists to bridge multi-relay fan-in bursts, not to remember history
+	// — the store is the durable dedup (event upserts are idempotent by
+	// ID), so the oldest IDs drop FIFO once the set passes maxSeen; the
+	// cost is one possible duplicate delivery of an aged-out note a
+	// second relay re-offers later.
+	seen      map[string]struct{}
+	seenOrder []string
 
 	done chan struct{}
 }
+
+// maxSeen bounds the subscriber's fan-in dedup set (see the seen field's
+// comment): 100k event IDs is a generous multi-relay burst window at a
+// few dozen bytes each, and a duplicate of anything older costs one
+// idempotent store upsert.
+const maxSeen = 100_000
 
 // NewSubscriber creates a Subscriber that runs against conn.
 func NewSubscriber(conn *ConnectionManager) *Subscriber {
@@ -693,6 +705,12 @@ func (s *Subscriber) ingest(n Note) {
 			return
 		}
 		s.seen[n.ID] = struct{}{}
+		s.seenOrder = append(s.seenOrder, n.ID)
+		for len(s.seenOrder) > maxSeen {
+			oldest := s.seenOrder[0]
+			s.seenOrder = s.seenOrder[1:]
+			delete(s.seen, oldest)
+		}
 	}
 	s.queue = append(s.queue, n)
 }

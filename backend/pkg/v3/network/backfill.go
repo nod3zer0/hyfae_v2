@@ -848,6 +848,13 @@ func (b *Backfill) prunePending() {
 		}
 		delete(b.wantTrackPublished, handle)
 		delete(b.wantAnswered, handle)
+		// The target frees with its want: without this, a want that aged
+		// out left its target marked pending forever — every later want
+		// for the same target miscounted as a reissue, and the map grew
+		// without bound (prunePending covered the other two maps only).
+		if wt.target != "" {
+			delete(b.wantTargetPending, wt.target)
+		}
 	}
 	for id, requestedAt := range b.pendingIDs {
 		if now.Sub(requestedAt) >= b.PendingTTL {

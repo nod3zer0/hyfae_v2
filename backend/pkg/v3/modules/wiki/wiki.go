@@ -355,7 +355,19 @@ type ListRevisionsResponse struct {
 // FeedRequest asks for the tag feed of wiki revisions carrying Tag.
 type FeedRequest struct {
 	Tag string `json:"tag"`
+	// Limit caps the returned revisions (newest first, after the sort).
+	// Zero means WikiFeedDefaultLimit: the alias group's whole revision
+	// history unbounded was one popular tag away from a very large
+	// response, and the feed read only ever needs the newest slice —
+	// the caller reduces to one entry per article anyway.
+	Limit int `json:"limit,omitempty"`
 }
+
+// WikiFeedDefaultLimit is the feed read's default cap. Generous enough
+// that the caller-side newest-per-article reduction loses nothing for
+// any realistic tag, small enough that a hostile tag group cannot turn
+// one feed read into a whole-table dump.
+const WikiFeedDefaultLimit = 200
 
 // FeedResponse carries every revision found for the requested tag, most
 // recently published first. Like ListRevisionsResponse, this can surface
@@ -1000,6 +1012,13 @@ func (w *Wiki) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		}
 		return revs[i].CreatedAt > revs[j].CreatedAt
 	})
+	limit := req.Limit
+	if limit <= 0 {
+		limit = WikiFeedDefaultLimit
+	}
+	if len(revs) > limit {
+		revs = revs[:limit]
+	}
 	return FeedResponse{Revisions: revs}, nil
 }
 
