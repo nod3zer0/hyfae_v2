@@ -270,12 +270,20 @@ class _AccountGateState extends ConsumerState<AccountGate> {
       if (!mounted) return;
       setState(() {
         _demoOffered = offered;
-        // A demo is a selectable account even though it has no stored
-        // slot yet. Do not force a fresh device through account creation
-        // first just because the initial `no-account` reason chose create.
+        // A demo is a selectable account even though no stored slot
+        // exists yet. Do not force a fresh device through account
+        // creation first just because the initial `no-account` reason
+        // chose create. The listing gate matters only for the locked
+        // case: there an in-flight listing makes empty _slots a lie, and
+        // pinning the picker on it raced the listing — the reader saw a
+        // rowless picker with no passphrase form. For noAccount the
+        // empty listing IS the truth (a fresh device has no slots), and
+        // the probe legitimately overrides the create mode build()
+        // settled while the probe was still in flight.
         if (offered &&
             (widget.failure.reason == AccountReasons.noAccount ||
                 (widget.failure.reason == AccountReasons.locked &&
+                    _listingLoaded &&
                     _slots.isEmpty))) {
           _mode = AccountGateMode.picker;
           _modeReady = true;
@@ -394,12 +402,14 @@ class _AccountGateState extends ConsumerState<AccountGate> {
   AccountGateMode _modeFor(String reason) =>
       accountGateModeFor(reason, hasSlots: _slots.isNotEmpty);
 
-  Future<void> _boot(BootRequest account) async {
-    await widget.onBoot(account);
-    // Nothing to clear on success (this widget is gone with the old engine) and
+  Future<bool> _boot(BootRequest account) async {
+    // The bool travels: _askExtension turns a refusal into a visible
+    // sentence, and the picker's extension row needs the same. Nothing to
+    // clear on success (this widget is gone with the old engine) and
     // nothing to clear on failure either: the passphrase stays typed so a
-    // misread word can be fixed rather than retyped, and the fields of a boot
-    // that *succeeded* are wiped with the state that held them.
+    // misread word can be fixed rather than retyped, and the fields of a
+    // boot that *succeeded* are wiped with the state that held them.
+    return widget.onBoot(account);
   }
 
   /// Checks the two passphrase fields the way the engine will, and shows the
@@ -424,6 +434,17 @@ class _AccountGateState extends ConsumerState<AccountGate> {
       return true;
     }
     return false;
+  }
+
+  /// The picker's extension row boots with no secret typed (multi-account
+  /// ticket 01, decision 4), and its refusal has to land visibly — the
+  /// same sentence _askExtension shows — instead of vanishing into a tap
+  /// that did nothing the reader can see.
+  Future<void> _bootExtension(String pubkey) async {
+    if (widget.busy || _demoSeeding) return;
+    setState(() => _extensionRefused = false);
+    final bool opened = await _boot(BootRequest(accountPubkey: pubkey));
+    if (!opened && mounted) setState(() => _extensionRefused = true);
   }
 
   void _submitCreate() {
@@ -480,13 +501,28 @@ class _AccountGateState extends ConsumerState<AccountGate> {
   /// is a "did you paste the right thing" check and nothing more.
   static const String _ncryptsecPrefix = 'ncryptsec1';
 
-  void _submitRestore() => _boot(
-    BootRequest(
-      passphrase: _passphrase.text,
-      restoreMnemonic: _phrase.text.trim(),
-      keepSignedIn: _keepSignedIn,
-    ),
-  );
+  void _submitRestore() {
+    // _submitBackup's local half: an empty paste must not boot. The
+    // engine answers a boot with no restore phrase as a plain unlock of
+    // nothing — no such slot — and the gate lands on the picker/create
+    // path the reader never asked for. badMnemonic is the engine's own
+    // vocabulary for unusable words; an empty paste is one, so the
+    // refusal reuses that sentence instead of inventing a second one.
+    if (_phrase.text.trim().isEmpty) {
+      setState(() {
+        _formError = AccountReasons.badMnemonic;
+      });
+      return;
+    }
+    if (_passphraseFieldsFail()) return;
+    _boot(
+      BootRequest(
+        passphrase: _passphrase.text,
+        restoreMnemonic: _phrase.text.trim(),
+        keepSignedIn: _keepSignedIn,
+      ),
+    );
+  }
 
   void _submitUnlock() => _boot(
     // A narrowed boot names its account (multi-account ticket 02/04): the
@@ -525,7 +561,7 @@ class _AccountGateState extends ConsumerState<AccountGate> {
       return;
     }
     if (slot.isExtension) {
-      _boot(BootRequest(accountPubkey: slot.pubkey));
+      _bootExtension(slot.pubkey);
       return;
     }
     setState(() {
@@ -751,6 +787,18 @@ class _AccountGateState extends ConsumerState<AccountGate> {
     }
     if (_listingLoaded && !_modeReady) {
       _mode = _modeFor(widget.failure.reason);
+      // A demo is a selectable account even though no stored slot exists
+      // yet — a fresh device must not be forced through account creation
+      // just because the initial `no-account` reason chose create, and a
+      // locked-empty device has the demo row as its only way in. Same
+      // condition _resolveDemoOffered pins when its answer arrives after
+      // the listing; this is the settle point for the reverse race.
+      if ((_demoOffered ?? false) &&
+          (widget.failure.reason == AccountReasons.noAccount ||
+              (widget.failure.reason == AccountReasons.locked &&
+                  _slots.isEmpty))) {
+        _mode = AccountGateMode.picker;
+      }
       _modeReady = true;
     }
     if (!_modeReady) {
@@ -921,11 +969,17 @@ class _AccountGateState extends ConsumerState<AccountGate> {
     l10n: l10n,
   );
 
-  /// Whether this state is *choosing* a passphrase (create, import) rather than
-  /// typing one that already exists. It decides two things: the length rule is
-  /// the reader's problem, and the field has to be typed twice.
+  /// Whether this state is *choosing* a passphrase (create, import, restore)
+  /// rather than typing one that already exists. It decides two things: the
+  /// length rule is the reader's problem, and the field has to be typed
+  /// twice. Restore belongs here: its passphrase seals the restored key on
+  /// this device — a brand-new secret the reader is choosing, not an
+  /// existing one — and excluding it meant a weak sealing passphrase was
+  /// caught only after it had paid for an Argon2id round trip.
   bool get _choosingPassphrase =>
-      _mode == AccountGateMode.create || _mode == AccountGateMode.backup;
+      _mode == AccountGateMode.create ||
+      _mode == AccountGateMode.backup ||
+      _mode == AccountGateMode.restore;
 
   String? _errorText(AppLocalizations l10n) => accountGateErrorText(
     l10n,
@@ -996,7 +1050,13 @@ class _AccountGateState extends ConsumerState<AccountGate> {
   Widget _confirmField(AppLocalizations l10n) => _PasswordField(
     controller: _confirm,
     label: l10n.accountGatePassphraseConfirmLabel,
-    onSubmitted: _submitCreate,
+    // The confirm field renders in create AND backup (import) mode —
+    // _choosingPassphrase covers both — but it used to hardcode the
+    // create submit: pressing enter/done on an import form ignored
+    // the pasted ncryptsec and created a fresh empty account instead.
+    onSubmitted: _mode == AccountGateMode.create
+        ? _submitCreate
+        : _submitBackup,
     enabled: !widget.busy,
   );
 

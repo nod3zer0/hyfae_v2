@@ -246,14 +246,17 @@ void main() {
     expect(find.text(l10n.accountGateRecoveryPhraseLabel), findsOneWidget);
     // The sealing passphrase is still asked for: the words are the key, the
     // passphrase is what this device seals it with, and a restore needs both.
-    expect(find.byType(TextFormField), findsNWidgets(2));
+    // It is a passphrase being CHOSEN, not typed-from-memory, so it is
+    // confirmed exactly as create and import confirm theirs.
+    expect(find.byType(TextFormField), findsNWidgets(3));
 
     // Tree order: the words first (they are what is being recovered), then the
-    // passphrase this device will seal them with.
+    // passphrase this device will seal them with, then its confirmation.
     await tester.enterText(
       find.byType(TextFormField).first,
       '  pod academy crane shift  ',
     );
+    await tester.enterText(find.byType(TextFormField).at(1), _longEnough);
     await tester.enterText(find.byType(TextFormField).last, _longEnough);
     await tester.tap(
       find.widgetWithText(FilledButton, l10n.accountGateActionRestore),
