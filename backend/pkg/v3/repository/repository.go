@@ -2382,30 +2382,7 @@ type P2PSeeder struct {
 	HTTPGateway string
 	AnnouncedAt int64
 	ExpiresAt   int64
-}
-
-// P2PLedger is Bitswap byte accounting per peer. Read-only post-port:
-// the exchange never had accounting wired in v2 either, so rows can
-// only be legacy data (ticket 03's census, T1).
-type P2PLedger struct {
-	PeerID         string
-	BytesSent      int64
-	BytesReceived  int64
-	BlocksSent     int64
-	BlocksReceived int64
-	LastExchange   int64
-}
-
-// P2PLedgerSummary is the swarm-wide fold of the ledger.
-type P2PLedgerSummary struct {
-	TotalBytesSent      int64
-	TotalBytesReceived  int64
-	TotalBlocksSent     int64
-	TotalBlocksReceived int64
-	PeerCount           int64
-}
-
-// P2PAttestation is one peer-attested serving record ("I received X
+}// P2PLedgerSummary is the swarm-wide fold of the ledger.// P2PAttestation is one peer-attested serving record ("I received X
 // from subject"). UpdatedAt is the attestation event's own created_at,
 // so a replayed older attestation cannot clobber a newer one.
 type P2PAttestation struct {
@@ -2513,10 +2490,6 @@ type P2PRepository interface {
 	// DeleteExpiredSeeders prunes announcements past their TTL.
 	DeleteExpiredSeeders(ctx context.Context) error
 
-	// ListLedgers returns ledger rows, most received-from first.
-	ListLedgers(ctx context.Context, limit int64) ([]P2PLedger, error)
-	// GetLedgerSummary folds the whole ledger into one row.
-	GetLedgerSummary(ctx context.Context) (P2PLedgerSummary, error)
 
 	// SaveAttestation records a peer attestation; replays of events
 	// older than the stored one are dropped by the timestamp guard.

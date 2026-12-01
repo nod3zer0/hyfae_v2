@@ -1068,7 +1068,7 @@ CREATE TABLE IF NOT EXISTS post_reads (
 -- upgrade would re-address the node out of the swarm. Two deliberate
 -- non-merges with neighbours above: p2p_block is per-block (PutFileChunked's
 -- DAG leaves are each a row), media_blobs is per-file - unification is its
--- own ticket; p2p_ledger/p2p_reputation are Bitswap byte accounting on the
+-- own ticket; p2p_reputation is peer-attested accounting on the
 -- swarm plane, contribution_ledger is fetch serving on the relay and
 -- WebRTC planes (event rows and blob rows, media-webrtc ticket 09) - same
 -- honour-the-tally instinct, different wires.
@@ -1123,22 +1123,13 @@ CREATE TABLE IF NOT EXISTS p2p_seeder (
 
 CREATE INDEX IF NOT EXISTS idx_p2p_seeder_cid ON p2p_seeder(cid);
 
--- Local Bitswap ledger (bytes sent/received per peer). A read-only
--- zombie post-port: Bitswap accounting was never wired into the
--- exchange in v2 either (v2-retirement ticket 03's census), so the
--- writes do not exist and every row read here is a legacy one. The
--- table is kept so old databases open cleanly, but MigrateLegacyP2P
--- deliberately carries no rows across: there is nothing truthful to
--- carry. Dropping the table is a product call, not a retirement call -
--- ticket 05's ADR owns build-ledger-accounting-or-delete.
-CREATE TABLE IF NOT EXISTS p2p_ledger (
-    peer_id         TEXT PRIMARY KEY,
-    bytes_sent      INTEGER NOT NULL DEFAULT 0,
-    bytes_received  INTEGER NOT NULL DEFAULT 0,
-    blocks_sent     INTEGER NOT NULL DEFAULT 0,
-    blocks_received INTEGER NOT NULL DEFAULT 0,
-    last_exchange   INTEGER NOT NULL DEFAULT 0
-);
+-- Local Bitswap ledger (bytes sent/received per peer): retired. Bitswap
+-- accounting was never wired into the v2 exchange (v2-retirement ticket
+-- 03's census), so no producer ever wrote it and the zombie ledger reads
+-- are gone with it. No CREATE TABLE anymore: fresh databases do not
+-- carry a table nothing writes, and old databases keep their dead rows
+-- harmlessly — MigrateLegacyP2P deliberately carries none across.
+-- Building ledger accounting back is ticket 05's ADR's call.
 
 -- Peer attestations: "I (attester) received X from pubkey Y (subject)"
 CREATE TABLE IF NOT EXISTS p2p_reputation (

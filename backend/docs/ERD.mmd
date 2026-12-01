@@ -10,7 +10,7 @@ erDiagram
     %% when this file and the schema disagree, the same way pkg/v3/API.md is
     %% gated against the module registry.
     %%
-    %% 78 tables, 6 enforced foreign keys, 22 soft references.
+    %% 77 tables, 6 enforced foreign keys, 22 soft references.
     %%
     %% Schema: pkg/v3/repository/sql/schema.sql, opened by pkg/v3/repository/sql.
     %% This is the only database the engine has now. It was one of two until
@@ -1164,25 +1164,6 @@ erDiagram
         int blocks_received
         string event_id
         int updated_at
-    }
-    %% Local Bitswap ledger (bytes sent/received per peer). A read-only zombie post-port: Bitswap
-    %% accounting was never wired into the exchange in v2 either (v2-retirement ticket 03's
-    %% census), so the writes do not exist and every row read here is a legacy one. The table is
-    %% kept so old databases open cleanly, but MigrateLegacyP2P deliberately carries no rows
-    %% across: there is nothing truthful to carry. Dropping the table is a product call, not a
-    %% retirement call - ticket 05's ADR owns build-ledger-accounting-or-delete.
-    %%
-    %% A read-only zombie kept so old databases open cleanly: Bitswap accounting was never wired
-    %% into the exchange in v2 either (ticket 03's census found no writer), MigrateLegacyP2P
-    %% carries no rows across, and build-accounting-or-delete is ticket 05's ADR call.
-
-    P2pLedger {
-        string peer_id PK
-        int bytes_sent
-        int bytes_received
-        int blocks_sent
-        int blocks_received
-        int last_exchange
     }
 
     %% === Messaging and local settings ===

@@ -73,7 +73,6 @@ type EngineEvent struct {
 	Module    string          `json:"module"`
 	Operation string          `json:"operation"`
 	RequestID int             `json:"requestId"`
-	JobID     *int            `json:"jobId"`
 	Payload   json.RawMessage `json:"payload"`
 }
 
@@ -128,11 +127,6 @@ var (
 	// op answers as an empty snapshot rather than an error.
 	netState *network.NetState
 	reqQueue chan string
-	// tmpdirRestore puts the process's pre-boot TMPDIR back at shutdown:
-	// the env is process-global and the engine's temp dir dies with its
-	// data dir, so a second InitEngine must not inherit a deleted
-	// directory (the demo-seed tests tripped this on the first cut).
-	tmpdirRestore func()
 	done          chan struct{}
 	netPumpDone   chan struct{}
 	// selfPubkey is this init cycle's identity pubkey, for callers that

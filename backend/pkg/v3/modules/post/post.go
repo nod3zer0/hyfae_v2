@@ -4743,14 +4743,3 @@ func normalizeTags(in []string) []string {
 	}
 	return out
 }
-
-// containsTag reports whether tags carries tag, compared the same
-// normalized way the tag feed matches (normalizeTag's lowercase trim).
-func containsTag(tags []string, tag string) bool {
-	for _, t := range tags {
-		if strings.EqualFold(t, tag) {
-			return true
-		}
-	}
-	return false
-}

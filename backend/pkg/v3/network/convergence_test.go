@@ -190,35 +190,6 @@ func TestConvergence_NeverDisconnectsARelayWithALiveSubscription(t *testing.T) {
 	assert.Contains(t, mgr.ConnectedRelayIDs(), "r-alice-v2", "the new relay is still connected alongside it")
 }
 
-func TestConvergence_SetCoverageWeightIsRaceSafeWithARunningLoop(t *testing.T) {
-	follows := social.NewFollowGraph()
-	follows.Follow("self", "alice")
-
-	conv, _, view := newConvergenceSetup(t, follows, "self")
-	view.SetRelayList("alice", []Relay{relayA("r-alice", RelayOutbox)})
-
-	tick := make(chan time.Time)
-	conv.tick = tick
-	require.NoError(t, conv.Start())
-	defer conv.Stop()
-
-	stop := make(chan struct{})
-	go func() {
-		defer close(stop)
-		for i := 0; i < 50; i++ {
-			conv.SetCoverageWeight(func(pk string) float64 { return 1 })
-		}
-	}()
-
-	for i := 0; i < 20; i++ {
-		select {
-		case tick <- time.Now():
-		case <-stop:
-		}
-	}
-	<-stop
-}
-
 func TestConvergence_PinnedRelayCoexistsAndIsNeverAutoDisconnected(t *testing.T) {
 	follows := social.NewFollowGraph()
 	follows.Follow("self", "alice")

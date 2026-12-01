@@ -254,16 +254,6 @@ func commentWithoutRating(a ScriptedAction) bool {
 // the bool-in-string-field family coerceRequest repairs). A bool is not
 // a score and never becomes one.
 
-func clampFloat(v, lo, hi float64) float64 {
-	if v < lo {
-		return lo
-	}
-	if v > hi {
-		return hi
-	}
-	return v
-}
-
 // flagTarget extracts the dedup key of a flag request — the post it
 // targets, under whichever name the model called it. Empty means
 // untargetable (no dedup). The granularity is deliberately coarse:

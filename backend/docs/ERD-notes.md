@@ -144,8 +144,6 @@ comment copied through verbatim, for the reason a reference stays soft.
 @table p2p_route
 @table p2p_seeder
 @table p2p_reputation
-@table p2p_ledger
-@note p2p_ledger A read-only zombie kept so old databases open cleanly: Bitswap accounting was never wired into the exchange in v2 either (ticket 03's census found no writer), MigrateLegacyP2P carries no rows across, and build-accounting-or-delete is ticket 05's ADR call.
 
 @group Messaging and local settings
 @table dm_messages

@@ -1153,21 +1153,6 @@ func (c *ConnectionManager) SeedReport() []SeedOutcome {
 	return out
 }
 
-// SubscribeReady reports nil once at least one relay connection is
-// pooled — the observable side of "a subscription (or a publish) has
-// really taken hold". Callers that just started a pump poll it briefly
-// before touching the relay: a nostr relay only delivers events to
-// subscriptions it has registered, and knowing the conn is pooled is
-// the closest client-visible stand-in.
-func (c *ConnectionManager) SubscribeReady() error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if len(c.conns) == 0 {
-		return fmt.Errorf("no relay connection pooled yet")
-	}
-	return nil
-}
-
 // incSub / decSub adjust the live subscription count for a relay and mirror it
 // into NetworkView so ranking can see how heavily we depend on each relay.
 func (c *ConnectionManager) incSub(relayID string) {

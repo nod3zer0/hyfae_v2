@@ -386,26 +386,6 @@ func (r *sqlRatingRepo) saveLegacyAlias(ctx context.Context, a repository.TagAli
 	})
 }
 
-// ListAliases returns every declaration touching tag, newest first. The
-// row set is deliberately not trust-filtered: the reader weights or
-// discards by its own view of each declarer.
-func (r *sqlRatingRepo) listLegacyAliases(ctx context.Context, tag string) ([]repository.TagAlias, error) {
-	rows, err := r.q.ListTagAliasesFor(ctx, db.ListTagAliasesForParams{TagA: tag, TagB: tag})
-	if err != nil {
-		return nil, err
-	}
-	out := make([]repository.TagAlias, len(rows))
-	for i, row := range rows {
-		out[i] = repository.TagAlias{
-			TagA:           row.TagA,
-			TagB:           row.TagB,
-			DeclarerPubkey: row.DeclarerPubkey,
-			CreatedAt:      row.CreatedAt,
-		}
-	}
-	return out, nil
-}
-
 // HotRated is the ratings axis of ADR 0032's hot list: posts with at
 // least minCount ratings since the window opened, hottest first.
 // Derived rows (source repost/reaction) count too - an endorsement is

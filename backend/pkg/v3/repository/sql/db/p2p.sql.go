@@ -125,37 +125,6 @@ func (q *Queries) GetP2PIdentity(ctx context.Context) (P2pIdentity, error) {
 	return i, err
 }
 
-const getP2PLedgerSummary = `-- name: GetP2PLedgerSummary :one
-SELECT
-    COALESCE(SUM(bytes_sent), 0) as total_bytes_sent,
-    COALESCE(SUM(bytes_received), 0) as total_bytes_received,
-    COALESCE(SUM(blocks_sent), 0) as total_blocks_sent,
-    COALESCE(SUM(blocks_received), 0) as total_blocks_received,
-    COUNT(*) as peer_count
-FROM p2p_ledger
-`
-
-type GetP2PLedgerSummaryRow struct {
-	TotalBytesSent      interface{}
-	TotalBytesReceived  interface{}
-	TotalBlocksSent     interface{}
-	TotalBlocksReceived interface{}
-	PeerCount           int64
-}
-
-func (q *Queries) GetP2PLedgerSummary(ctx context.Context) (GetP2PLedgerSummaryRow, error) {
-	row := q.db.QueryRowContext(ctx, getP2PLedgerSummary)
-	var i GetP2PLedgerSummaryRow
-	err := row.Scan(
-		&i.TotalBytesSent,
-		&i.TotalBytesReceived,
-		&i.TotalBlocksSent,
-		&i.TotalBlocksReceived,
-		&i.PeerCount,
-	)
-	return i, err
-}
-
 const getP2PPeer = `-- name: GetP2PPeer :one
 SELECT peer_id, nostr_pub, multiaddr, http_gateway, role, last_seen, created_at FROM p2p_peer WHERE peer_id = ?
 `
@@ -415,43 +384,6 @@ func (q *Queries) ListP2PBlocksPage(ctx context.Context, arg ListP2PBlocksPagePa
 	return items, nil
 }
 
-const listP2PLedgers = `-- name: ListP2PLedgers :many
-
-SELECT peer_id, bytes_sent, bytes_received, blocks_sent, blocks_received, last_exchange FROM p2p_ledger ORDER BY bytes_received DESC LIMIT ?
-`
-
-// P2P ledger queries (read-only zombie: no writer is wired anywhere,
-// so these rows can only be legacy data carried forward).
-func (q *Queries) ListP2PLedgers(ctx context.Context, limit int64) ([]P2pLedger, error) {
-	rows, err := q.db.QueryContext(ctx, listP2PLedgers, limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []P2pLedger{}
-	for rows.Next() {
-		var i P2pLedger
-		if err := rows.Scan(
-			&i.PeerID,
-			&i.BytesSent,
-			&i.BytesReceived,
-			&i.BlocksSent,
-			&i.BlocksReceived,
-			&i.LastExchange,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listP2PPeers = `-- name: ListP2PPeers :many
 SELECT peer_id, nostr_pub, multiaddr, http_gateway, role, last_seen, created_at FROM p2p_peer ORDER BY last_seen DESC LIMIT ?
 `
@@ -696,7 +628,8 @@ type UpsertP2PReputationParams struct {
 	UpdatedAt      int64
 }
 
-// P2P reputation queries (peer-attested)
+// P2P ledger queries (read-only zombie: no writer is wired anywhere,
+// so these rows can only be legacy data carried forward).
 // updated_at holds the attestation event's own created_at (not unixepoch() at write
 // time) specifically so this guard works: a stale/replayed older attestation can't
 // clobber a newer one, the same bug class the edition-guarded replace-all repos

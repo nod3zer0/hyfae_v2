@@ -859,14 +859,3 @@ func planID(cfg RetentionConfig) string {
 	digest := sha256.Sum256(raw)
 	return hex.EncodeToString(digest[:8])
 }
-
-// Kept for source compatibility with older focused fixtures; actual enforcement
-// is driven by the unique snapshot rather than per-loop cleanup.
-func hasAny(tags []string, set map[string]bool) bool {
-	for _, tag := range tags {
-		if set[tag] {
-			return true
-		}
-	}
-	return false
-}

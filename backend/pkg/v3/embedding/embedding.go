@@ -76,16 +76,6 @@ func (m *Model) Embed(text string) (v []float32, ok bool) {
 	return acc, true
 }
 
-// Cosine returns the cosine similarity of two vectors the model
-// produced (unit length, so a dot product).
-func Cosine(a, b []float32) float32 {
-	var s float32
-	for i := range a {
-		s += a[i] * b[i]
-	}
-	return s
-}
-
 // Tokenize runs the reference pipeline's text half: charsmap
 // normalization, the metaspace rewrite, and Unigram Viterbi
 // segmentation of each metaspace piece into sub-word pieces. It

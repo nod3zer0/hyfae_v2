@@ -45,7 +45,6 @@ type Rendezvous struct {
 	view    *NetworkView
 	self    string                      // local user's pubkey; its outbox is always in the write set
 	follows *social.FollowGraph         // source of our follower audience; may be nil
-	weight  func(pubkey string) float64 // optional trust weighting for coverage; may be nil
 }
 
 // NewRendezvous creates a planner reading from view. self is the local user's
@@ -54,13 +53,6 @@ type Rendezvous struct {
 // (coverage is then skipped).
 func NewRendezvous(view *NetworkView, self string, follows *social.FollowGraph) *Rendezvous {
 	return &Rendezvous{view: view, self: self, follows: follows}
-}
-
-// SetCoverageWeight installs an optional per-follower weight so coverage
-// selection favours reaching high-trust followers. Typically wired to a WoT
-// score. Passing nil restores flat (count-based) coverage.
-func (r *Rendezvous) SetCoverageWeight(weight func(pubkey string) float64) {
-	r.weight = weight
 }
 
 // GetOptimalRelays returns the read-side endpoints best suited to satisfy filter:
@@ -172,7 +164,6 @@ func (r *Rendezvous) GetOptimalRelays(filter Filter) []Endpoint {
 			}
 			audience = filtered
 		}
-		relays = append(relays, r.view.SelectByCoverageOutbox(audience, BudgetCoverageRelays, r.weight)...)
 		// Post-notice forwarding: the qualifying claimants' outbox hubs
 		// are the notice plane's INFRASTRUCTURE — the claims, presence
 		// and notices that keep the covered set alive arrive through
@@ -196,6 +187,7 @@ func (r *Rendezvous) GetOptimalRelays(filter Filter) []Endpoint {
 		// inbox is its own home hub, already pinned, so this is inert for
 		// the subscribers the trim serves.
 		relays = append(relays, r.view.InboxRelays(r.self)...)
+		relays = append(relays, r.view.SelectByCoverageOutbox(audience, BudgetCoverageRelays, nil)...)
 		// The pin is not a coverage survivor: whatever the set-cover
 		// picks, the user's own relay keeps carrying the subscription.
 		// (An empty graph plan still reaches Subscribe's day-zero
@@ -344,7 +336,7 @@ func (r *Rendezvous) GetPublishRelays(note Note) []Endpoint {
 	// audience leg below serves.
 	if r.follows != nil {
 		audience := r.follows.Followers(r.self)
-		relays = append(relays, r.view.SelectByCoverage(audience, BudgetCoverageRelays, r.weight)...)
+		relays = append(relays, r.view.SelectByCoverage(audience, BudgetCoverageRelays, nil)...)
 	}
 
 	// Plus: for each topic tag, the relays where that tag is most active.
@@ -508,7 +500,7 @@ func (r *Rendezvous) GetMirrorRelays(note Note) []Endpoint {
 	var relays []Relay
 
 	if r.follows != nil {
-		relays = append(relays, r.view.SelectByCoverage(r.follows.Followers(r.self), BudgetCoverageRelays, r.weight)...)
+		relays = append(relays, r.view.SelectByCoverage(r.follows.Followers(r.self), BudgetCoverageRelays, nil)...)
 	}
 	for _, tag := range note.Tags {
 		relays = append(relays, r.view.RelaysByTagActivity(tag, BudgetTagRelays)...)

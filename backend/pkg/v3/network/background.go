@@ -21,9 +21,7 @@ type BackgroundService interface {
 var (
 	_ BackgroundService = (*Subscriber)(nil)
 	_ BackgroundService = (*Healer)(nil)
-	_ BackgroundService = (*Signaler)(nil)
 	_ BackgroundService = (*DeliveryQueue)(nil)
-	_ BackgroundService = (*Mirror)(nil)
 	_ BackgroundService = (*Fulfiller)(nil)
 	_ BackgroundService = (*Backfill)(nil)
 	_ BackgroundService = (*Convergence)(nil)

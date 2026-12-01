@@ -36,8 +36,6 @@ type Convergence struct {
 	follows *social.FollowGraph
 	self    string
 
-	weightMu sync.RWMutex
-	weight   func(pubkey string) float64
 
 	// MaxRelays caps how many coverage relays convergence keeps connected,
 	// on top of the pinned set.
@@ -158,15 +156,6 @@ func (c *Convergence) fireGained() {
 	}
 }
 
-// SetCoverageWeight installs an optional per-followed-author weight so
-// coverage selection favours relays serving high-trust authors. Passing nil
-// restores flat (count-based) coverage. Safe to call while Loop is running.
-func (c *Convergence) SetCoverageWeight(weight func(pubkey string) float64) {
-	c.weightMu.Lock()
-	defer c.weightMu.Unlock()
-	c.weight = weight
-}
-
 // SetFailover wires the failover service (relays-as-trackers ticket 03):
 // the profile budget source and the whole-plan-failure ladder. Composition
 // time — the field is read without a lock on the pass path, so it must be
@@ -186,12 +175,6 @@ func (c *Convergence) relayBudget() int {
 		return c.failover.RelayBudget()
 	}
 	return c.MaxRelays
-}
-
-func (c *Convergence) coverageWeight() func(pubkey string) float64 {
-	c.weightMu.RLock()
-	defer c.weightMu.RUnlock()
-	return c.weight
 }
 
 // Start launches Loop in the background.
@@ -437,7 +420,7 @@ func (c *Convergence) targetRelaysFor(pinned []Relay) []Relay {
 		}
 		audience = filtered
 	}
-	coverage := c.view.SelectByCoverageOutbox(audience, c.relayBudget(), c.coverageWeight())
+	coverage := c.view.SelectByCoverageOutbox(audience, c.relayBudget(), nil)
 	if len(coverage) == 0 {
 		coverage = DefaultBootstrapRelays
 	}

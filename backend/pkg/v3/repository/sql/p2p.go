@@ -183,39 +183,6 @@ func (r *sqlP2PRepo) DeleteExpiredSeeders(ctx context.Context) error {
 	return r.q.DeleteExpiredSeeders(ctx)
 }
 
-func (r *sqlP2PRepo) ListLedgers(ctx context.Context, limit int64) ([]repository.P2PLedger, error) {
-	rows, err := r.q.ListP2PLedgers(ctx, limit)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]repository.P2PLedger, len(rows))
-	for i, row := range rows {
-		out[i] = repository.P2PLedger{
-			PeerID:         row.PeerID,
-			BytesSent:      row.BytesSent,
-			BytesReceived:  row.BytesReceived,
-			BlocksSent:     row.BlocksSent,
-			BlocksReceived: row.BlocksReceived,
-			LastExchange:   row.LastExchange,
-		}
-	}
-	return out, nil
-}
-
-func (r *sqlP2PRepo) GetLedgerSummary(ctx context.Context) (repository.P2PLedgerSummary, error) {
-	row, err := r.q.GetP2PLedgerSummary(ctx)
-	if err != nil {
-		return repository.P2PLedgerSummary{}, err
-	}
-	return repository.P2PLedgerSummary{
-		TotalBytesSent:      asInt64(row.TotalBytesSent),
-		TotalBytesReceived:  asInt64(row.TotalBytesReceived),
-		TotalBlocksSent:     asInt64(row.TotalBlocksSent),
-		TotalBlocksReceived: asInt64(row.TotalBlocksReceived),
-		PeerCount:           row.PeerCount,
-	}, nil
-}
-
 func (r *sqlP2PRepo) SaveAttestation(ctx context.Context, att repository.P2PAttestation) error {
 	return r.q.UpsertP2PReputation(ctx, db.UpsertP2PReputationParams{
 		SubjectPub:     att.SubjectPub,

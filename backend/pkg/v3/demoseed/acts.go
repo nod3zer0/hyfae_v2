@@ -187,12 +187,6 @@ type createResponse struct {
 	} `json:"note"`
 }
 
-type publishResponse struct {
-	Revision struct {
-		ID string `json:"id"`
-	} `json:"revision"`
-}
-
 // runBatch executes one batch's acts against the live cast, resolving
 // refs and recording creates for later refs. Synchronous FakeNetwork
 // delivery means every subscription-side ingest of a published act is

@@ -144,21 +144,6 @@ func TestP2PRepo_SeederExpiry(t *testing.T) {
 	assert.Empty(t, got)
 }
 
-func TestP2PRepo_LedgerReadsAreLegacyOnly(t *testing.T) {
-	r := newP2PStore(t)
-	ctx := context.Background()
-
-	// The ledger has no writer post-port (ticket 03 census T1), so the
-	// summary of an empty table is the zeros the stats ops always saw.
-	summary, err := r.GetLedgerSummary(ctx)
-	require.NoError(t, err)
-	assert.Equal(t, repository.P2PLedgerSummary{}, summary)
-
-	ledgers, err := r.ListLedgers(ctx, 100)
-	require.NoError(t, err)
-	assert.Empty(t, ledgers)
-}
-
 func TestP2PRepo_AttestationStaleGuard(t *testing.T) {
 	r := newP2PStore(t)
 	ctx := context.Background()

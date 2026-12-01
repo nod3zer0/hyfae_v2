@@ -44,16 +44,12 @@ type Subscriber struct {
 	conn *ConnectionManager
 	view *NetworkView
 
-	// self is this node's own pubkey, set by SetSelf at composition.
-	// The want ingest uses it to drop self-echoed editions: the
+	// self is this node's own pubkey, set by SetSelf at composition.	// The want ingest uses it to drop self-echoed editions: the
 	// coordination REQ replays the hub's archive, and the node's own
 	// wants ride that replay back - reacting to them means answering
 	// one's own name searches (the live-app report).
 	self string
 
-	// mirror, when set, is offered every observed content note so trusted ones can
-	// be amplified to other relays. Optional.
-	mirror *Mirror
 
 	// store, when set, retains every observed content note whole (merging its
 	// provenance across relays) so it can later be republished verbatim. Shared
@@ -158,12 +154,6 @@ func NewSubscriber(conn *ConnectionManager) *Subscriber {
 		seen:       make(map[string]struct{}),
 		done:       make(chan struct{}),
 	}
-}
-
-// SetMirror attaches an amplifier that observed content notes are offered to, so
-// trusted ones are copied to relays lacking them. Pass nil to disable.
-func (s *Subscriber) SetMirror(m *Mirror) {
-	s.mirror = m
 }
 
 // SetStore attaches the note store, populated from every observed content note,
@@ -691,11 +681,6 @@ func (s *Subscriber) ingest(n Note) {
 	// so the mirror can copy the stored original verbatim with its full SeenOn set.
 	if s.store != nil {
 		s.store.Put(n)
-	}
-
-	// Content note: offer it for amplification (Mirror trust-gates and dedups).
-	if s.mirror != nil {
-		s.mirror.Offer(n)
 	}
 
 	s.mu.Lock()
