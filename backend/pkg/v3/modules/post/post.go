@@ -2003,8 +2003,18 @@ func (p *Post) handleUnblockTag(ctx context.Context, req UnblockTagRequest) (Unb
 	if tag == "" {
 		return UnblockTagResponse{}, fmt.Errorf("post: unblock tag: tag is required")
 	}
-	if err := p.notes.UnblockTag(ctx, tag); err != nil {
-		return UnblockTagResponse{}, fmt.Errorf("post: unblock tag %q: %w", tag, err)
+	// Block and unblock are inverses over the same alias group:
+	// handleBlockTag resolves acceptedAliases and blocks every member, so
+	// unblocking only the literal spelling would leave the alias
+	// spellings blocked with no UI-visible connection between them.
+	group, err := p.acceptedAliases(ctx, tag)
+	if err != nil {
+		return UnblockTagResponse{}, err
+	}
+	for _, member := range group {
+		if err := p.notes.UnblockTag(ctx, member); err != nil {
+			return UnblockTagResponse{}, fmt.Errorf("post: unblock tag %q: %w", member, err)
+		}
 	}
 	return UnblockTagResponse{}, nil
 }
@@ -3539,7 +3549,16 @@ func (p *Post) notesByTagSet(ctx context.Context, tagSet []string, matchAll bool
 	// an excluded note is not hidden by this query at all.
 	observed.Notes = filter(observed.Notes)
 	observed.MutedNotes = filter(observed.MutedNotes)
-	sort.Slice(observed.Notes, func(i, j int) bool { return observed.Notes[i].Timestamp.After(observed.Notes[j].Timestamp) })
+	// The cursor contract (FeedCursor): timestamp descending, then event
+	// ID descending — without the ID tiebreak a same-second cohort can
+	// skip or duplicate rows across pages. Same comparator the author
+	// and object feeds use.
+	sort.Slice(observed.Notes, func(i, j int) bool {
+		if observed.Notes[i].Timestamp.Equal(observed.Notes[j].Timestamp) {
+			return observed.Notes[i].ID > observed.Notes[j].ID
+		}
+		return observed.Notes[i].Timestamp.After(observed.Notes[j].Timestamp)
+	})
 	return observed, nil
 }
 

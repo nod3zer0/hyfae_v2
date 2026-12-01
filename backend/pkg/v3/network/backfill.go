@@ -211,11 +211,16 @@ type Backfill struct {
 	// delivery to this node (relays-as-trackers ticket 07): a marker or a
 	// Have from a peer in this set is honored immediately; one from an
 	// unknown peer must prove itself (the marker's ids arriving). Bounded
-	// at maxAnswered, oldest evicted.
+	// at maxAnswered, oldest evicted; deliveredOrder is the FIFO for that
+	// bound.
 	deliveredPeers map[string]struct{}
+	deliveredOrder []string
 	// pendingClaims is the unproven marker claims waiting for their ids
-	// to arrive (relays-as-trackers ticket 07). Bounded at maxAnswered.
+	// to arrive (relays-as-trackers ticket 07). Bounded at maxAnswered;
+	// pendingOrder keeps insertion order so the bound evicts the oldest
+	// claim first instead of a random map pick.
 	pendingClaims map[string]pendingClaim
+	pendingOrder  []string
 	// intake is the per-sender coordination-event budget
 	// (relays-as-trackers ticket 07). nil-safe at every call site.
 	intake *IntakeLimiter
@@ -405,7 +410,7 @@ type Backfill struct {
 	// shutdown with the resources it's using possibly already torn down.
 	wg sync.WaitGroup
 
-	tick <-chan time.Time
+	tick *time.Ticker
 	done chan struct{}
 
 	// inFlight marks an early sweep (sweepNow) currently running, so a
@@ -588,7 +593,7 @@ func (b *Backfill) Start() error {
 		if interval <= 0 {
 			interval = 2 * time.Minute
 		}
-		b.tick = time.NewTicker(interval).C
+		b.tick = time.NewTicker(interval)
 	}
 	go b.Loop()
 	return nil
@@ -600,8 +605,15 @@ func (b *Backfill) Loop() {
 		select {
 		case <-b.done:
 			return
-		case <-b.tick:
-			b.sweep()
+		case <-b.tick.C:
+			// The tick path used to call sweep() directly, bypassing the
+			// inFlight guard: a tick landing while a Have-triggered
+			// sweepNow sweep was still running ran two sweeps at once,
+			// exactly the stacking the guard exists to prevent
+			// ("only one sweep" is false for ticks otherwise). sweepNow
+			// coalesces instead: a skipped tick's ids are picked up by
+			// the running sweep's fetchWanted or the next tick.
+			b.sweepNow()
 		}
 	}
 }
@@ -1470,12 +1482,22 @@ func (b *Backfill) checkRepliesReady() {
 		return
 	}
 	slices.Sort(ready)
+	// Compare-and-delete, completePendingID's shape: only remove the ask
+	// still identical to the snapshot this decision was made from. A
+	// re-registered ask for the same parent (new baseline, new stamp)
+	// wins the race and keeps its place — the old code deleted it
+	// unconditionally off the stale snapshot and fired the notifier for
+	// a completion that belonged to the earlier ask.
+	completed := make([]string, 0, len(ready))
 	b.mu.Lock()
 	for _, parentID := range ready {
-		delete(b.pendingReplies, parentID)
+		if b.pendingReplies[parentID] == snapshot[parentID] {
+			completed = append(completed, parentID)
+			delete(b.pendingReplies, parentID)
+		}
 	}
 	b.mu.Unlock()
-	for _, parentID := range ready {
+	for _, parentID := range completed {
 		b.recordSatisfaction(CompletedRequest{
 			ID: parentID, Kind: RequestKindReplies,
 			RequestedAt: snapshot[parentID].requestedAt, SatisfiedAt: b.now(),
@@ -1484,7 +1506,7 @@ func (b *Backfill) checkRepliesReady() {
 	if notify == nil {
 		return
 	}
-	for _, parentID := range ready {
+	for _, parentID := range completed {
 		wait := snapshot[parentID]
 		notify(wait.queryID, parentID, wait.requestedAt)
 	}
@@ -1751,13 +1773,17 @@ func (b *Backfill) pendingDelivery(handle, sender string, ids []string) {
 	if b.pendingClaims == nil {
 		b.pendingClaims = make(map[string]pendingClaim)
 	}
-	if len(b.pendingClaims) >= maxAnswered {
-		// Bounded like every ledger here: the oldest claim expires first,
-		// which is what a forged flood hits after maxAnswered entries.
-		for h := range b.pendingClaims {
-			delete(b.pendingClaims, h)
-			break
-		}
+	if _, known := b.pendingClaims[handle]; !known {
+		b.pendingOrder = append(b.pendingOrder, handle)
+	}
+	// Bounded like every ledger here: the oldest claim expires first,
+	// which is what a forged flood hits after maxAnswered entries. The
+	// FIFO order slice makes "oldest" true — the old code deleted a
+	// random map-iteration pick.
+	for len(b.pendingClaims) >= maxAnswered && len(b.pendingOrder) > 0 {
+		oldest := b.pendingOrder[0]
+		b.pendingOrder = b.pendingOrder[1:]
+		delete(b.pendingClaims, oldest)
 	}
 	clipped := ids
 	if len(clipped) > BudgetWantIDsPerRequest {
@@ -1825,14 +1851,28 @@ func (b *Backfill) promotePendingClaims() {
 		delete(b.fetches, handle)
 		promote = append(promote, promotion{sender: claim.sender, ids: claim.ids, handle: handle})
 	}
+	// Compact the FIFO order slice against the map once, after the pass:
+	// expired, emptied, or promoted handles must not accumulate in it
+	// (Fulfiller.prune's discipline for servedOrder).
+	order := b.pendingOrder[:0]
+	for _, h := range b.pendingOrder {
+		if _, ok := b.pendingClaims[h]; ok {
+			order = append(order, h)
+		}
+	}
+	b.pendingOrder = order
 	b.mu.Unlock()
 	for _, p := range promote {
 		b.mu.Lock()
-		if len(b.deliveredPeers) >= maxAnswered {
-			for peer := range b.deliveredPeers {
-				delete(b.deliveredPeers, peer)
-				break
-			}
+		// The delivered set is bounded the same way, oldest member out
+		// first — the old code evicted a random map pick here too.
+		if _, known := b.deliveredPeers[p.sender]; !known {
+			b.deliveredOrder = append(b.deliveredOrder, p.sender)
+		}
+		for len(b.deliveredPeers) >= maxAnswered && len(b.deliveredOrder) > 0 {
+			oldest := b.deliveredOrder[0]
+			b.deliveredOrder = b.deliveredOrder[1:]
+			delete(b.deliveredPeers, oldest)
 		}
 		b.deliveredPeers[p.sender] = struct{}{}
 		record := b.recordServedBy
@@ -2119,6 +2159,12 @@ func (b *Backfill) IsProfilePending(pubkey string) bool {
 func (b *Backfill) Stop() error {
 	close(b.done)
 	b.wg.Wait()
+	// The sweep ticker is a runtime timer: without Stop it keeps firing
+	// into a channel nobody reads until GC — the leak the stopped
+	// siblings (healer, failover, convergence) all avoid.
+	if b.tick != nil {
+		b.tick.Stop()
+	}
 	return nil
 }
 

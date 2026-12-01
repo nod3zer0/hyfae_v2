@@ -209,7 +209,7 @@ type Fulfiller struct {
 	// per session and the library instance bound to it.
 	reconciliations map[string]*serverReconciliation
 
-	tick <-chan time.Time
+	tick *time.Ticker
 	done chan struct{}
 }
 
@@ -1358,7 +1358,7 @@ func (f *Fulfiller) jitter() time.Duration {
 // Start launches the housekeeping loop in the background.
 func (f *Fulfiller) Start() error {
 	if f.tick == nil {
-		f.tick = time.NewTicker(f.ServeTTL).C
+		f.tick = time.NewTicker(f.ServeTTL)
 	}
 	go f.Loop()
 	return nil
@@ -1370,7 +1370,7 @@ func (f *Fulfiller) Loop() {
 		select {
 		case <-f.done:
 			return
-		case now := <-f.tick:
+		case now := <-f.tick.C:
 			f.prune(now)
 		}
 	}
@@ -1412,5 +1412,9 @@ func (f *Fulfiller) prune(now time.Time) {
 // Stop signals Loop to exit.
 func (f *Fulfiller) Stop() error {
 	close(f.done)
+	// Same runtime-timer leak the Backfill fix covers: stop the ticker.
+	if f.tick != nil {
+		f.tick.Stop()
+	}
 	return nil
 }

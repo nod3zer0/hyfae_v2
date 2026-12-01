@@ -13,3 +13,11 @@ Source: review P0 #8, #9, #17, #18
 Acceptance: pagination test with same-second cohorts; block/unblock symmetry test; growth capped under a long simulated run.
 
 ## Comments
+
+## Comments
+### 2026-12-01 — part 1 landed
+- Author-feed tiebreak: the drifted site was the TAG-feed sort in `notesByTagSet` (post.go:3542), not listAuthorFeedNotes — the author and object sorts already had it. Tag feed now matches the FeedCursor contract.
+- `handleUnblockTag` resolves the same acceptedAliases group as `handleBlockTag` — they are inverses now.
+- Backfill: `Loop`'s tick path routes through `sweepNow`'s inFlight guard (was calling sweep() directly — two concurrent sweeps); `checkRepliesReady` uses completePendingID's compare-and-delete so a re-registered ask survives a stale-snapshot completion; `pendingClaims` and `deliveredPeers` evict FIFO (order slices + compaction, Fulfiller.servedRequesters discipline) instead of random map picks.
+- Backfill/Fulfiller tickers are `*time.Ticker` and `Stop()` now stops them (runtime-timer leak; the four siblings already did).
+Status: still open — unbounded-growth half remains (wantTargetPending prune, subscriber.seen cap, servequeue verdict GC, wiki handleFeed revision fan-out).
