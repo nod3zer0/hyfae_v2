@@ -147,7 +147,7 @@ func (c *ConnectionManager) streamFromRelay(ep Endpoint, filter Filter, leg subL
 	// first value — and re-standing in a loop must not accumulate a defer per
 	// attempt.
 	current := leg
-	defer current.release()
+	defer func() { current.release() }()
 
 	// A bounded REQ is expected to end: a filter with an `until`, or one asking a
 	// relay for history, describes a finite result, and a stream that closes after

@@ -681,14 +681,18 @@ func (v *NetworkView) TrustedFriendRelays() []Relay {
 // where traffic can go. Role is kept as claimed; the caller decides which
 // roles it can use.
 func (v *NetworkView) PeerListRelays(self string) []Relay {
+	// The whole body runs under the read lock: withKnownAddresses resolves
+	// addresses from the registry lock-free (its contract requires callers to
+	// hold at least the read lock), and relayLists must not be read while
+	// SetRelayList installs a replacement.
 	v.mu.RLock()
+	defer v.mu.RUnlock()
 	pubkeys := make([]string, 0, len(v.relayLists))
 	for pubkey := range v.relayLists {
 		if pubkey != self {
 			pubkeys = append(pubkeys, pubkey)
 		}
 	}
-	v.mu.RUnlock()
 	sort.Strings(pubkeys) // deterministic order for tests and logs
 	out := make([]Relay, 0, len(pubkeys))
 	seen := make(map[string]struct{})
@@ -1530,9 +1534,21 @@ func (v *NetworkView) applyMigrationLocked(m RelayMigration) {
 		next = append(next, r)
 	}
 	newRelay := Relay{ID: m.NewRelay, Addresses: m.Addresses, Type: m.Type}
-	next = append(next, newRelay)
+	alreadyListed := false
+	for _, r := range next {
+		if r.ID == m.NewRelay {
+			alreadyListed = true
+			break
+		}
+	}
+	if !alreadyListed {
+		next = append(next, newRelay)
+	}
 	v.relayLists[m.From] = next
-	v.registry[m.NewRelay] = newRelay
+	// Fold instead of clobber: a migration carrying no addresses must not
+	// erase a dialable address the registry already learned for this relay,
+	// and a pinned relay's role outranks the migrator's claim.
+	v.registry[m.NewRelay] = v.foldedLocked(newRelay)
 }
 
 // congestedLocked combines local congestion with trusted peer reports that

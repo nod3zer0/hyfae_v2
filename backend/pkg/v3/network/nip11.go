@@ -211,6 +211,8 @@ func (v *NetworkView) factsDue(relayID string) bool {
 
 // RelayFact returns the relay's fetched facts, if any.
 func (v *NetworkView) RelayFact(relayID string) (RelayFacts, bool) {
+	v.mu.RLock()
+	defer v.mu.RUnlock()
 	f, ok := v.relayFacts[relayID]
 	return f, ok
 }

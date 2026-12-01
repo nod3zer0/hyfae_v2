@@ -2,6 +2,7 @@ package network
 
 import (
 	"context"
+	"sync"
 	"testing"
 	"time"
 )
@@ -11,11 +12,16 @@ import (
 // cumulative counts until the 30-day prune cliff removes them wholesale.
 // These tests pin the three behaviors the ticket's acceptance named.
 
-// fixedClock is the view's now seam driven by a mutable instant.
-type fixedClock struct{ at time.Time }
+// fixedClock is the view's now seam driven by a mutable instant. The mutex
+// makes it safe for the background goroutines (NIP-11 fetcher, decay sweeps)
+// that read the clock while the test goroutine ticks it.
+type fixedClock struct {
+	mu sync.Mutex
+	at time.Time
+}
 
-func (c *fixedClock) tick(d time.Duration) { c.at = c.at.Add(d) }
-func (c *fixedClock) now() time.Time       { return c.at }
+func (c *fixedClock) tick(d time.Duration) { c.mu.Lock(); c.at = c.at.Add(d); c.mu.Unlock() }
+func (c *fixedClock) now() time.Time       { c.mu.Lock(); defer c.mu.Unlock(); return c.at }
 
 func newDecayView() (*NetworkView, *fixedClock) {
 	clock := &fixedClock{at: time.Now()}
