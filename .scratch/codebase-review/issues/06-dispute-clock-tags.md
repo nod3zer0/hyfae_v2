@@ -1,7 +1,7 @@
 # 06 — rating dispute path: clock seam + tag normalization
 
 Type: task
-Status: open
+Status: resolved
 Priority: P0
 Source: review P0 #23
 
@@ -10,3 +10,7 @@ Source: review P0 #23
 Acceptance: fake-clock test for dispute ordering; case-insensitive dispute test.
 
 ## Comments
+
+## Answer (2026-12-01)
+Dispute path now routes through the rebindable Now() seam (event CreatedAt = nostr.Timestamp(Now().Unix()), row CreatedAt = Now().Unix()) and normalizes tags per ADR 0010 at three boundaries: handleDispute entry, handleResolveDispute entry, and remote-dispute ingestion. Added the rating-local normalizeTag (same trim+lowercase rule as post/topic). One logical tag = one dispute key; a "Golang" dispute finds a "golang" post tag.
+Tests: TestRating_DisputeTimestampsFollowTheClockSeam (10 fake-seconds apart, newest first), TestRating_DisputeTagIsNormalizedCaseInsensitively (dispute + resolve across casings, penalty arithmetic pinned).

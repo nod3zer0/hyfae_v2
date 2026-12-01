@@ -994,6 +994,80 @@ func TestRating_DisputesForPostListsThePostsDisputes(t *testing.T) {
 	}
 }
 
+// TestRating_DisputeTimestampsFollowTheClockSeam pins the rebindable
+// Now() seam on the dispute path: two disputes filed ten fake-seconds
+// apart order most-recent-first by THEIR stamps. The old wall-clock
+// stamps (time.Now/nostr.Now bypasses) made both rows share the same
+// real second under a fake clock and left the read order arbitrary.
+func TestRating_DisputeTimestampsFollowTheClockSeam(t *testing.T) {
+	savedNow := rating.Now
+	t.Cleanup(func() { rating.Now = savedNow })
+	cur := time.Now()
+	rating.Now = func() time.Time { return cur }
+
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+	carol := newUser(t, net)
+
+	var created post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "hi", Tags: []string{"golang"}}, &created)
+
+	bob.handle(t, "rating", "dispute", rating.DisputeRequest{PostID: created.Note.ID, Tag: "golang"}, nil)
+	cur = cur.Add(10 * time.Second)
+	carol.handle(t, "rating", "dispute", rating.DisputeRequest{PostID: created.Note.ID, Tag: "golang"}, nil)
+
+	var listed rating.DisputesForPostResponse
+	alice.handle(t, "rating", "disputesFor", rating.DisputesForPostRequest{PostID: created.Note.ID}, &listed)
+	if len(listed.Disputes) != 2 {
+		t.Fatalf("disputes = %v, want both rows", listed.Disputes)
+	}
+	if listed.Disputes[0].DisputerPubkey != carol.pubkey() {
+		t.Fatalf("newest dispute = %s, want carol (filed 10 fake-seconds later)", listed.Disputes[0].DisputerPubkey)
+	}
+	if listed.Disputes[0].CreatedAt != listed.Disputes[1].CreatedAt+10 {
+		t.Fatalf("stamps %d and %d, want exactly 10 fake-seconds apart", listed.Disputes[0].CreatedAt, listed.Disputes[1].CreatedAt)
+	}
+}
+
+// TestRating_DisputeTagIsNormalizedCaseInsensitively pins the ADR-0010
+// normalization on the dispute path end to end: disputing "Golang" on a
+// post tagged "golang" finds the post's tag, stores the normalized key,
+// and a resolver's "GOLANG" spelling finds the same row — so one
+// logical tag never splinters into per-casing dispute records.
+func TestRating_DisputeTagIsNormalizedCaseInsensitively(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+	carol := newUser(t, net)
+
+	var created post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "hi", Tags: []string{"golang"}}, &created)
+	carol.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "golang", Person: bob.pubkey(), Score: 0.9}, nil)
+
+	var disputed rating.DisputeResponse
+	bob.handle(t, "rating", "dispute", rating.DisputeRequest{PostID: created.Note.ID, Tag: "Golang"}, &disputed)
+	if disputed.Dispute.Status != "pending" {
+		t.Fatalf("dispute status = %q, want pending (differently-cased tag must still match the post)", disputed.Dispute.Status)
+	}
+	if disputed.Dispute.Tag != "golang" {
+		t.Fatalf("stored dispute tag = %q, want the normalized %q", disputed.Dispute.Tag, "golang")
+	}
+
+	carol.handle(t, "rating", "resolveDispute", rating.ResolveDisputeRequest{
+		PostID: created.Note.ID, Tag: "GOLANG", DisputerPubkey: bob.pubkey(), Valid: false,
+	}, nil)
+
+	var trust rating.TrustResponse
+	carol.handle(t, "rating", "trust", rating.TrustRequest{Tag: "golang", Person: bob.pubkey()}, &trust)
+	// The resolution found the dispute under its normalized key and the
+	// penalty ran: halving R=3.2 gives P=13/18 (same arithmetic as the
+	// same-case resolution test).
+	if !approxEq(trust.Score, 13.0/18) {
+		t.Fatalf("bob's trust after resolving the differently-cased dispute = %v, want 13/18", trust.Score)
+	}
+}
+
 func TestRating_IngestNotifiesThePostAuthorButNotTheSelfRater(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	alice := newUser(t, net)

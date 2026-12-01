@@ -25,6 +25,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -1570,6 +1571,11 @@ func (r *Rating) handleTrust(ctx context.Context, req TrustRequest) (TrustRespon
 // wot.WoTEngine's own peer-matrix ingestion already uses.
 func (r *Rating) handleDispute(ctx context.Context, req DisputeRequest) (DisputeResponse, error) {
 	st := r.snapshot()
+	// ADR 0010 basic normalization before anything touches the tag: the
+	// post's stored tags are normalized, so a dispute on "Go" must find
+	// the row for "go" — and the stored dispute key must be the same
+	// normalized form, or one logical tag splinters into dispute keys.
+	req.Tag = normalizeTag(req.Tag)
 	post, err := st.notes.Get(ctx, req.PostID)
 	if err != nil {
 		return DisputeResponse{}, fmt.Errorf("rating: look up post %q: %w", req.PostID, err)
@@ -1581,7 +1587,7 @@ func (r *Rating) handleDispute(ctx context.Context, req DisputeRequest) (Dispute
 	evt := nostr.Event{
 		PubKey:    st.self,
 		Kind:      KindDispute,
-		CreatedAt: nostr.Now(),
+		CreatedAt: nostr.Timestamp(Now().Unix()),
 		Tags:      nostr.Tags{{"e", req.PostID}, {"t", req.Tag}},
 	}
 	if err := st.identity.Sign(&evt); err != nil {
@@ -1592,7 +1598,7 @@ func (r *Rating) handleDispute(ctx context.Context, req DisputeRequest) (Dispute
 		PostID:         req.PostID,
 		Tag:            req.Tag,
 		DisputerPubkey: st.self,
-		CreatedAt:      time.Now().Unix(),
+		CreatedAt:      Now().Unix(),
 	}
 	if err := st.disputes.Save(ctx, d); err != nil {
 		return DisputeResponse{}, fmt.Errorf("rating: save dispute: %w", err)
@@ -1618,6 +1624,9 @@ func (r *Rating) handleDispute(ctx context.Context, req DisputeRequest) (Dispute
 // without reversing it.
 func (r *Rating) handleResolveDispute(ctx context.Context, req ResolveDisputeRequest) (ResolveDisputeResponse, error) {
 	st := r.snapshot()
+	// Same normalization as handleDispute: the resolution must find the
+	// row under the normalized key the dispute was stored under.
+	req.Tag = normalizeTag(req.Tag)
 	if _, err := st.disputes.Get(ctx, req.PostID, req.Tag, req.DisputerPubkey); err != nil {
 		return ResolveDisputeResponse{}, fmt.Errorf("rating: look up dispute: %w", err)
 	}
@@ -1652,6 +1661,14 @@ func containsTag(tags []string, tag string) bool {
 		}
 	}
 	return false
+}
+
+// normalizeTag applies the "basic normalization" ADR 0010 sanctions —
+// trim + lowercase — the same rule post and topic apply to their tags.
+// Dispute keys must live in that normalized space or "Go" and "go"
+// splinter into two dispute records for one logical tag.
+func normalizeTag(s string) string {
+	return strings.ToLower(strings.TrimSpace(s))
 }
 
 // Subscriptions ingests other parties' ratings and disputes for local
@@ -2191,8 +2208,10 @@ func (r *Rating) ingestDispute(ctx module.Context, evt *nostr.Event) error {
 		}
 	}
 	return ctx.Store.Disputes().Save(ctx, repository.TagDispute{
-		PostID:         postTag[1],
-		Tag:            tagTag[1],
+		PostID: postTag[1],
+		// ADR 0010 basic normalization on ingest too: a remote disputer's
+		// raw "Go" and a local "go" must land on one dispute key.
+		Tag:            normalizeTag(tagTag[1]),
 		DisputerPubkey: evt.PubKey,
 		CreatedAt:      int64(evt.CreatedAt),
 	})
