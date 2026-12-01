@@ -1,6 +1,7 @@
 package hyfsim
 
 import (
+	"fmt"
 	"context"
 	"encoding/json"
 	"os"
@@ -116,12 +117,15 @@ func waitShelfCount(ctx context.Context, p *Persona, author string, want int, de
 			} `json:"posts"`
 		}
 		if err := p.ActJSON(ctx, "post", "shelf", map[string]any{"author": author}, &shelf); err != nil {
+			fmt.Fprintf(os.Stderr, "negmeas: poll error want=%d got=%d err=%v\n", want, len(shelf.Posts), err)
 			return -1
 		}
 		if len(shelf.Posts) >= want {
+			fmt.Fprintf(os.Stderr, "negmeas: poll target reached want=%d got=%d\n", want, len(shelf.Posts))
 			return len(shelf.Posts)
 		}
 		if time.Now().After(deadline) {
+			fmt.Fprintf(os.Stderr, "negmeas: poll deadline hit want=%d got=%d\n", want, len(shelf.Posts))
 			return len(shelf.Posts)
 		}
 		time.Sleep(100 * time.Millisecond)

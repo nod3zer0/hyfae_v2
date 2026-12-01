@@ -49,7 +49,9 @@ backend/hyfsim
 /runs/pileon-smoke6/
 /runs/claims-smoke/
 /runs/pileon-smoke3/
+/runs/claims-long/
 /runs/negentropy/
-!/runs/negentropy/verification.json
+!/runs/claims-long/
+/runs/negentropy/verification.json
 /runs/webrtc-media/
 !/runs/webrtc-media/verification.json

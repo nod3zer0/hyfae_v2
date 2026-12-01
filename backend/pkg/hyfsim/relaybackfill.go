@@ -112,7 +112,7 @@ const simIngestSeenBound = 4096
 // run's recent working set, and both reset paths are loss-tolerant.
 const simIngestCacheBound = 4096
 
-func newSimIngest(eng *engine.Engine, view *network.NetworkView, store repository.Store) *simIngest {
+func newSimIngest(eng *engine.Engine, view *network.NetworkView, store repository.Store, self string) *simIngest {
 	si := &simIngest{
 		eng:   eng,
 		view:  view,

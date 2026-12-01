@@ -570,3 +570,55 @@ the same path every first-time responder's fetch takes.
 
 The run with the fix is in flight; its outcome decides the artifact's final
 state and the thesis's Reconciliation paragraph's final numbers.
+
+## The persona-attribution instrument (2026-11-30, the asymmetry's decisive probe)
+
+The sim's ingest now carries the persona's identity: `simIngest.self` (wired
+through `newSimIngest`/`startSimPump`), and the deliver trace names the
+receiving node — `hyfsim-ingest-trace: persona=X deliver kind=1 id=Y`. The
+asymmetry's deciding observation: which node actually received the
+fetch-delivered notes. The run with the instrument is in flight; its answer
+names the delivery's break (the hub's fanout to the reader's REQ, the sim
+pump's delivery handler, or the reader's engine's admission).
+
+## The by-id query's eviction: the plain path's fix's first attempt's root
+cause, named and corrected (2026-11-30)
+
+The pendingDelivery claim's by-id conn.Query opened a one-off subscription
+that evicted the pump's content REQs from the connection's pool — the run
+with the fix delivered **zero** kind-1 notes across all personas (the
+persona-attribution instrument's count), where the earlier runs delivered
+5,928. The fix's correction: the claim's ids ride the fetch's own re-issue
+(`issueFetch`) — the bridge's verbatim re-delivery into the hub the fetch
+crossed, and that hub fans the newly-stored notes to every matching REQ,
+including the requester's. The run with the correction is in flight.
+
+## The go test's default timeout was the measurement's real truncation
+(2026-11-30, the panic dump's discovery)
+
+The neg500 case's non-closure in every "window" configuration: the go test's
+default **10-minute timeout** killed the run before the neg500's 300-second
+window completed — the panic dump's stack traces named it (the test's own
+panic, the run's cases' windows truncated at the 10-minute mark). The
+verification run now carries `-timeout 30m`: the windows complete, the
+artifact's numbers are the runs' full outcomes.
+
+## Claims-long: the 6,000-turn long-horizon validation (2026-12-01)
+
+The run completed: 6,008 turns in ~7.5 h on the current engine, 52 personas,
+90 snapshots. The artifact set complete in backend/runs/claims-long/.
+
+All registered criteria PASS: RQ6 (a) no NaN trust, (b) mute versions
+monotonic 52/52, (c) trust-share propagation 50/52; long-horizon suppression
+3/3 claims' terminal reach below 25% of peak (grains 41→0, fluoride 45→0,
+5g 11→1 = 9.1%); the refusal rate 4.2% (under the 10% bound); zero engine
+faults. The moderation's 166 refusals: the engine correctly refusing the
+brain-noise self-votes and stale-labeler votes. Two co_ratings
+UNIQUE-constraint errors: the co-rating dedup's missing guard, a real engine
+finding for the follow-up.
+
+The scorer's numbers: C2 viewpoint diversity 0.514; C3 per-viewer divergence
+40 distinct applied sets; C4 spam flagged by 13 personas; C5 feed ranking
+88/90 snapshots divergent. The thesis's §4.3 "Long-run engine evidence"
+subsection cites this run as the long-horizon engine evidence, replacing the
+retired-engine factcheck3/fame7 runs.

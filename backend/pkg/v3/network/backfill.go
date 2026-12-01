@@ -1192,6 +1192,7 @@ func (b *Backfill) fetchLiteral(filter Filter) int {
 	if err != nil {
 		return 0
 	}
+	log.Printf("negmeas: fetchLiteral query returned %d notes\n", len(notes))
 	stored := 0
 	for _, n := range notes {
 		if b.store.Has(n.ID) {
@@ -1201,6 +1202,7 @@ func (b *Backfill) fetchLiteral(filter Filter) int {
 		b.recordRelayServing(n)
 		stored++
 	}
+	log.Printf("negmeas: fetchLiteral stored %d of %d\n", stored, len(notes))
 	return stored
 }
 
@@ -1763,15 +1765,13 @@ func (b *Backfill) pendingDelivery(handle, sender string, ids []string) {
 	}
 	b.pendingClaims[handle] = pendingClaim{sender: sender, ids: clipped, at: b.now()}
 
-	// The query-based retrieval for the claimed ids: the marker's delivery
-	// publishes the notes into the hub the fetch crossed, and that hub may
-	// already hold them (the responder's own pull populated it) — the
-	// publish-based recovery is deduplicated to zero there. The by-id
-	// query serves the notes from the hub's store instead: a query, not a
-	// publish, so the hub's dedup never applies. The notes land through
-	// the ordinary sink ingest; the claim's promotion on the next sweep
-	// attributes the delivery.
-	b.fetch(Gap{IDs: clipped}.toFilter())
+	// The claimed ids ride the fetch's own flow: the re-issued fetch asks
+	// the claiming peer to deliver verbatim into the hub the fetch
+	// crossed, and that hub fans the newly-stored notes to every matching
+	// REQ — including the requester's. (A by-id conn.Query here opened a
+	// one-off subscription that evicted the pump's content REQs from the
+	// connection's pool, killing every later content delivery — the
+	// measurement's zero-recovery run's root cause.)
 }
 
 // pendingClaim is one unproven marker claim: sender, the ids it claimed to

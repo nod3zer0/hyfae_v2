@@ -316,7 +316,7 @@ func startSimPump(eng *engine.Engine, stack *relayStack, store repository.Store,
 		}
 	}
 
-	ingest = newSimIngest(eng, stack.view, store)
+	ingest = newSimIngest(eng, stack.view, store, self)
 	stack.ingest = ingest
 
 	var replanMu sync.Mutex
