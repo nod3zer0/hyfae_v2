@@ -7,8 +7,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:frontend/modules/twitter/twitter_feed_screen.dart';
-import 'package:frontend/modules/twitter/widgets/language_picker_section.dart';
+import 'package:frontend/modules/feed/feed_screen.dart';
+import 'package:frontend/modules/feed/widgets/language_picker_section.dart';
 
 import 'localized_app_harness.dart';
 
@@ -54,7 +54,7 @@ Future<void> _pumpFeed(
   await tester.binding.setSurfaceSize(const Size(400, 2000));
   await pumpLocalizedApp(
     tester,
-    TwitterFeedScreen(),
+    FeedScreen(),
     responses: <String, Map<String, Object?>>{
       'identity.whoami': <String, Object?>{
         'success': true,

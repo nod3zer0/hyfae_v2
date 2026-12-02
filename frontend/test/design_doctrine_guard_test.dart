@@ -127,7 +127,7 @@ const int _maxFontSizeLiterals = 286;
 ///
 /// 59, measured: 51 at 10px and 8 at 9px, across 25 files. Worst first:
 /// `wiki_revision_screen.dart` (7), `wot_history_screen.dart` (5),
-/// `twitter_post_card.dart` (5), `feed_video_player.dart` (4).
+/// `post_card.dart` (5), `feed_video_player.dart` (4).
 ///
 /// The 9s deserve naming, because they are two defects standing on each other:
 /// all eight are overlay text on a video frame, three of them visible here —

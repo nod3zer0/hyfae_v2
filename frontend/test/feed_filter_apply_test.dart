@@ -3,8 +3,8 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/l10n/generated/app_localizations.dart';
-import 'package:frontend/modules/twitter/feed_filter_provider.dart';
-import 'package:frontend/modules/twitter/widgets/feed_filter_sheet.dart';
+import 'package:frontend/modules/feed/feed_filter_provider.dart';
+import 'package:frontend/modules/feed/widgets/feed_filter_sheet.dart';
 
 import 'package:frontend/shared/l10n/locale_provider.dart';
 

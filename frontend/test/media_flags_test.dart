@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:frontend/modules/twitter/widgets/moderation_sheet.dart';
-import 'package:frontend/modules/twitter/widgets/tag_repair_sheet.dart';
-import 'package:frontend/modules/twitter/widgets/twitter_post_card.dart';
+import 'package:frontend/modules/feed/widgets/moderation_sheet.dart';
+import 'package:frontend/modules/feed/widgets/tag_repair_sheet.dart';
+import 'package:frontend/modules/feed/widgets/post_card.dart';
 import 'package:frontend/shared/models/post.dart';
 import 'package:frontend/shared/models/profile.dart';
 import 'package:frontend/shared/providers/media_labels_provider.dart';
@@ -278,7 +278,7 @@ void main() {
     );
     await pumpLocalizedApp(
       tester,
-      Scaffold(body: TwitterPostCard(post: post)),
+      Scaffold(body: PostCard(post: post)),
       overrides: <Override>[
         mediaFlagsProvider(
           _hashA,
@@ -310,7 +310,7 @@ void main() {
     );
     await pumpLocalizedApp(
       tester,
-      Scaffold(body: TwitterPostCard(post: post)),
+      Scaffold(body: PostCard(post: post)),
       overrides: <Override>[
         mediaFlagsProvider(
           _hashA,

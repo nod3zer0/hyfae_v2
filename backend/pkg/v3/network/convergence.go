@@ -424,15 +424,6 @@ func (c *Convergence) targetRelaysFor(pinned []Relay) []Relay {
 	if len(coverage) == 0 {
 		coverage = DefaultBootstrapRelays
 	}
-	// Post-notice forwarding: the qualifying claimants' outbox hubs join
-	// the target unconditionally while the covered set holds — the
-	// claims, presence and notices that keep the coverage alive arrive
-	// through them (the notice plane's infrastructure; the trim drops
-	// the covered AUTHORS' hubs, never the claimants').
-	var claimantHubs []Relay
-	for _, subjectRelays := range c.view.NoticeCoverage(c.view.clock()) {
-		claimantHubs = append(claimantHubs, subjectRelays...)
-	}
 
 	// Topic-discovered relays (trusted peers' kind:30002 signals): every
 	// tag's adopted set, deduplicated against what's already chosen.
@@ -460,13 +451,6 @@ func (c *Convergence) targetRelaysFor(pinned []Relay) []Relay {
 		out = append(out, r)
 	}
 	for _, r := range discovered {
-		if _, dup := seen[r.ID]; dup {
-			continue
-		}
-		seen[r.ID] = struct{}{}
-		out = append(out, r)
-	}
-	for _, r := range claimantHubs {
 		if _, dup := seen[r.ID]; dup {
 			continue
 		}

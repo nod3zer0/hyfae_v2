@@ -9,7 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:frontend/modules/twitter/twitter_compose_screen.dart';
+import 'package:frontend/modules/feed/compose_screen.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 
 import 'localized_app_harness.dart';
@@ -35,7 +35,7 @@ void main() {
   Future<void> pumpComposer(WidgetTester tester) async {
     await pumpLocalizedApp(
       tester,
-      const Scaffold(body: TwitterComposeScreen()),
+      const Scaffold(body: ComposeScreen()),
       // post.create answers a CreateResponse carrying the created
       // note's id — the chain must link to what the previous call
       // actually returned.

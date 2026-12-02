@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
-import '../../modules/twitter/widgets/interest_picker_sheet.dart';
+import '../../modules/feed/widgets/interest_picker_sheet.dart';
 import '../../shared/providers/first_run_tour_provider.dart';
 import '../../shared/theme/app_theme.dart';
 

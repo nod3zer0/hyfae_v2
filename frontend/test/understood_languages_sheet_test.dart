@@ -10,8 +10,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:frontend/l10n/generated/app_localizations.dart';
-import 'package:frontend/modules/twitter/understood_languages_provider.dart';
-import 'package:frontend/modules/twitter/widgets/feed_filter_sheet.dart';
+import 'package:frontend/modules/feed/understood_languages_provider.dart';
+import 'package:frontend/modules/feed/widgets/feed_filter_sheet.dart';
 import 'package:frontend/shared/l10n/locale_provider.dart';
 
 void main() {

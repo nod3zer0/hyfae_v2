@@ -15,7 +15,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:frontend/modules/twitter/widgets/twitter_post_card.dart';
+import 'package:frontend/modules/feed/widgets/post_card.dart';
 import 'package:frontend/shared/models/post.dart';
 import 'package:frontend/shared/models/profile.dart';
 import 'package:frontend/shared/providers/media_provider.dart';
@@ -77,7 +77,7 @@ void main() {
       tester,
       Scaffold(
         body: ListView(
-          children: <Widget>[TwitterPostCard(post: _planePost(media))],
+          children: <Widget>[PostCard(post: _planePost(media))],
         ),
       ),
       responses: responses,

@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:frontend/modules/twitter/twitter_post_screen.dart';
+import 'package:frontend/modules/feed/post_screen.dart';
 
 import 'localized_app_harness.dart';
 
@@ -60,7 +60,7 @@ void main() {
     final fetched = <String>[];
     final engine = await pumpLocalizedApp(
       tester,
-      const TwitterPostScreen(postId: 'disco-1'),
+      const PostScreen(postId: 'disco-1'),
       responses: responses,
       failures: failures,
       onSend: (request) {
@@ -111,7 +111,7 @@ void main() {
     var fetches = 0;
     final engine = await pumpLocalizedApp(
       tester,
-      const TwitterPostScreen(postId: 'gone-1'),
+      const PostScreen(postId: 'gone-1'),
       responses: const <String, Map<String, Object?>>{
         'identity.whoami': <String, Object?>{
           'pubkey': 'signed-in',

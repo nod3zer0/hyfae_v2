@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:frontend/modules/twitter/understood_languages_provider.dart';
+import 'package:frontend/modules/feed/understood_languages_provider.dart';
 
 void main() {
   setUp(() {

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/l10n/generated/app_localizations.dart';
-import 'package:frontend/modules/twitter/twitter_compose_screen.dart';
+import 'package:frontend/modules/feed/compose_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'localized_app_harness.dart';
@@ -18,7 +18,7 @@ void main() {
   });
 
   Future<void> pumpComposer(WidgetTester tester) async {
-    await pumpLocalizedApp(tester, const TwitterComposeScreen());
+    await pumpLocalizedApp(tester, const ComposeScreen());
     await tester.pumpAndSettle();
   }
 

@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/l10n/generated/app_localizations.dart';
-import 'package:frontend/modules/twitter/widgets/content_warning_picker.dart';
-import 'package:frontend/modules/twitter/widgets/moderation_sheet.dart';
+import 'package:frontend/modules/feed/widgets/content_warning_picker.dart';
+import 'package:frontend/modules/feed/widgets/moderation_sheet.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 
 import 'localized_app_harness.dart';

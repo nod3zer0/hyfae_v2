@@ -5,7 +5,7 @@
 // unknown rather than guessing, and only a confident recognition feeds
 // the understood-language filter.
 import 'package:flutter_test/flutter_test.dart';
-import 'package:frontend/modules/twitter/edition_display.dart';
+import 'package:frontend/modules/feed/edition_display.dart';
 import 'package:frontend/shared/models/post.dart';
 import 'package:frontend/shared/models/profile.dart';
 

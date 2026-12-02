@@ -5,7 +5,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/utils/npub.dart';
 import '../../shared/widgets/copyable_error_text.dart';
-import '../twitter/twitter_post_screen.dart';
+import '../feed/post_screen.dart';
 import '../../shared/widgets/relative_timestamp.dart';
 import 'hidden_content_log_provider.dart';
 
@@ -314,7 +314,7 @@ class _AppliedVerdictRow extends ConsumerWidget {
         if (context.mounted) {
           await Navigator.of(context).push(
             MaterialPageRoute<void>(
-              builder: (_) => TwitterPostScreen(postId: row.postId),
+              builder: (_) => PostScreen(postId: row.postId),
             ),
           );
         }

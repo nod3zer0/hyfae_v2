@@ -4,9 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:frontend/modules/twitter/feed_filter_provider.dart';
-import 'package:frontend/modules/twitter/twitter_feed_provider.dart';
-import 'package:frontend/modules/twitter/twitter_tag_feed_provider.dart';
+import 'package:frontend/modules/feed/feed_filter_provider.dart';
+import 'package:frontend/modules/feed/feed_provider.dart';
+import 'package:frontend/modules/feed/tag_feed_provider.dart';
 import 'package:frontend/shared/engine_provider.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 import 'package:frontend/src/core/contracts/backend_endpoints.dart';
@@ -49,8 +49,8 @@ void main() {
             ),
           );
 
-      final ProviderSubscription<TwitterFeedState> s = container.listen(
-        twitterTagFeedProvider('golang'),
+      final ProviderSubscription<FeedState> s = container.listen(
+        tagFeedProvider('golang'),
         (_, _) {},
       );
       addTearDown(s.close);
@@ -63,7 +63,7 @@ void main() {
       final EngineRequest feed = requests.firstWhere(
         (EngineRequest r) =>
             r.module == BackendEndpoints.postModule &&
-            r.operation == BackendEndpoints.twitterFeedGet,
+            r.operation == BackendEndpoints.postFeedGet,
       );
       final dynamic payload = feed.payload is String
           ? jsonDecode(feed.payload as String)
@@ -92,8 +92,8 @@ void main() {
       );
       addTearDown(container.dispose);
 
-      final ProviderSubscription<TwitterFeedState> s = container.listen(
-        twitterTagFeedProvider('golang'),
+      final ProviderSubscription<FeedState> s = container.listen(
+        tagFeedProvider('golang'),
         (_, _) {},
       );
       addTearDown(s.close);
@@ -105,7 +105,7 @@ void main() {
       final EngineRequest feed = requests.firstWhere(
         (EngineRequest r) =>
             r.module == BackendEndpoints.postModule &&
-            r.operation == BackendEndpoints.twitterFeedGet,
+            r.operation == BackendEndpoints.postFeedGet,
       );
       final dynamic payload = feed.payload is String
           ? jsonDecode(feed.payload as String)
@@ -140,8 +140,8 @@ void main() {
       );
       addTearDown(container.dispose);
 
-      final ProviderSubscription<TwitterFeedState> s = container.listen(
-        twitterTagFeedProvider('golang'),
+      final ProviderSubscription<FeedState> s = container.listen(
+        tagFeedProvider('golang'),
         (_, _) {},
       );
       addTearDown(s.close);
@@ -153,7 +153,7 @@ void main() {
           .where(
             (EngineRequest r) =>
                 r.module == BackendEndpoints.postModule &&
-                r.operation == BackendEndpoints.twitterFeedGet,
+                r.operation == BackendEndpoints.postFeedGet,
           )
           .length;
       expect(before, 1);
@@ -181,7 +181,7 @@ void main() {
           .where(
             (EngineRequest r) =>
                 r.module == BackendEndpoints.postModule &&
-                r.operation == BackendEndpoints.twitterFeedGet,
+                r.operation == BackendEndpoints.postFeedGet,
           )
           .toList();
       expect(
@@ -214,8 +214,8 @@ void main() {
     );
     addTearDown(container.dispose);
 
-    final ProviderSubscription<TwitterFeedState> s = container.listen(
-      twitterTagFeedProvider('golang'),
+    final ProviderSubscription<FeedState> s = container.listen(
+      tagFeedProvider('golang'),
       (_, _) {},
     );
     addTearDown(s.close);
@@ -239,7 +239,7 @@ void main() {
         .where(
           (EngineRequest r) =>
               r.module == BackendEndpoints.postModule &&
-              r.operation == BackendEndpoints.twitterFeedGet,
+              r.operation == BackendEndpoints.postFeedGet,
         )
         .length;
     expect(
@@ -255,7 +255,7 @@ void main() {
         .where(
           (EngineRequest r) =>
               r.module == BackendEndpoints.postModule &&
-              r.operation == BackendEndpoints.twitterFeedGet,
+              r.operation == BackendEndpoints.postFeedGet,
         )
         .toList();
     expect(feeds.length, 2, reason: 'one re-request after the settle');
@@ -287,8 +287,8 @@ void main() {
       );
       addTearDown(container.dispose);
 
-      final ProviderSubscription<TwitterFeedState> s = container.listen(
-        twitterTagFeedProvider('golang'),
+      final ProviderSubscription<FeedState> s = container.listen(
+        tagFeedProvider('golang'),
         (_, _) {},
       );
       addTearDown(s.close);
@@ -308,7 +308,7 @@ void main() {
 
       // And the invalidate (pull-to-refresh on the tag slice) rebuilds
       // the provider — the same widen-carrying open request again.
-      container.invalidate(twitterTagFeedProvider('golang'));
+      container.invalidate(tagFeedProvider('golang'));
       for (int i = 0; i < 20; i++) {
         await Future<void>.delayed(Duration.zero);
       }
@@ -316,7 +316,7 @@ void main() {
           .where(
             (EngineRequest r) =>
                 r.module == BackendEndpoints.postModule &&
-                r.operation == BackendEndpoints.twitterFeedGet,
+                r.operation == BackendEndpoints.postFeedGet,
           )
           .toList();
       expect(feeds, hasLength(2));

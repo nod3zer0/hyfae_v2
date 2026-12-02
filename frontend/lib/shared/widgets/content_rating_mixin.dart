@@ -6,9 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../modules/profile/expertise_provider.dart';
 import '../../modules/trust/rating_service.dart';
-import '../../modules/twitter/feed_tuning_provider.dart';
-import '../../modules/twitter/interest_profile_provider.dart';
-import '../../modules/twitter/twitter_post_screen.dart';
+import '../../modules/feed/feed_tuning_provider.dart';
+import '../../modules/feed/interest_profile_provider.dart';
+import '../../modules/feed/post_screen.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../../src/core/modules/active_modules_provider.dart';
 import '../engine/engine_helper.dart';
@@ -27,7 +27,7 @@ import 'compass_toggle_button.dart';
 const double lowQualityThreshold = 0.3;
 
 /// The shared rate/escalate/repost behavior every content item (post, reply, quote)
-/// needs — previously duplicated across `TwitterPostCard` and `twitter_post_screen.dart`.
+/// needs — previously duplicated across `PostCard` and `post_screen.dart`.
 /// A widget mixing this in provides [ratingSubject]; everything else (compass state,
 /// submitting a rating, the low-quality/disagree nudges and their Improve-sheet
 /// route, reposting) is shared code.
@@ -207,7 +207,7 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) =>
-            TwitterPostScreen(postId: ratingSubject.id, autoFocusReply: true),
+            PostScreen(postId: ratingSubject.id, autoFocusReply: true),
       ),
     );
   }
@@ -227,7 +227,7 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         await EngineHelper.sendCommand(
           engine: ref.read(engineProvider),
           module: BackendEndpoints.postModule,
-          operation: BackendEndpoints.twitterPostCreate,
+          operation: BackendEndpoints.postCreate,
           payload: <String, Object?>{
             'content': content,
             'quoteId': ratingSubject.id,
@@ -241,7 +241,7 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         await EngineHelper.sendCommand(
           engine: ref.read(engineProvider),
           module: BackendEndpoints.postModule,
-          operation: BackendEndpoints.twitterPostRepost,
+          operation: BackendEndpoints.postRepost,
           payload: <String, Object?>{'postId': ratingSubject.id},
         );
       }

@@ -93,7 +93,7 @@ void main() {
     final event = await _sendAndWait(
       requestId: 101,
       module: BackendEndpoints.postModule,
-      operation: BackendEndpoints.twitterFeedGet,
+      operation: BackendEndpoints.postFeedGet,
       type: EngineOperationType.query,
     );
 
@@ -108,7 +108,7 @@ void main() {
       final create = await _sendAndWait(
         requestId: 103,
         module: BackendEndpoints.postModule,
-        operation: BackendEndpoints.twitterPostCreate,
+        operation: BackendEndpoints.postCreate,
         type: EngineOperationType.command,
         payload: {
           'content': 'ffi roundtrip post',
@@ -124,7 +124,7 @@ void main() {
       final get = await _sendAndWait(
         requestId: 104,
         module: BackendEndpoints.postModule,
-        operation: BackendEndpoints.twitterPostGet,
+        operation: BackendEndpoints.postGet,
         type: EngineOperationType.query,
         payload: {'postId': postId},
       );
@@ -178,7 +178,7 @@ void main() {
       final before = await _sendAndWait(
         requestId: 120,
         module: BackendEndpoints.postModule,
-        operation: BackendEndpoints.twitterFeedGet,
+        operation: BackendEndpoints.postFeedGet,
         type: EngineOperationType.query,
         payload: {'tag': 'mycology'},
       );
@@ -206,7 +206,7 @@ void main() {
       final after = await _sendAndWait(
         requestId: 122,
         module: BackendEndpoints.postModule,
-        operation: BackendEndpoints.twitterFeedGet,
+        operation: BackendEndpoints.postFeedGet,
         type: EngineOperationType.query,
         payload: {'tag': 'mycology'},
       );
@@ -225,7 +225,7 @@ void main() {
       final create = await _sendAndWait(
         requestId: 150,
         module: BackendEndpoints.postModule,
-        operation: BackendEndpoints.twitterPostCreate,
+        operation: BackendEndpoints.postCreate,
         type: EngineOperationType.command,
         payload: {
           'content': 'ticket 26 roundtrip post',
@@ -239,7 +239,7 @@ void main() {
       final get = await _sendAndWait(
         requestId: 151,
         module: BackendEndpoints.postModule,
-        operation: BackendEndpoints.twitterPostGet,
+        operation: BackendEndpoints.postGet,
         type: EngineOperationType.query,
         payload: {'postId': postId},
       );
@@ -250,7 +250,7 @@ void main() {
       final repost = await _sendAndWait(
         requestId: 152,
         module: BackendEndpoints.postModule,
-        operation: BackendEndpoints.twitterPostRepost,
+        operation: BackendEndpoints.postRepost,
         type: EngineOperationType.command,
         payload: {'postId': postId},
       );
@@ -328,7 +328,7 @@ void main() {
       final authorFeed = await _sendAndWait(
         requestId: 158,
         module: BackendEndpoints.postModule,
-        operation: BackendEndpoints.twitterFeedGet,
+        operation: BackendEndpoints.postFeedGet,
         type: EngineOperationType.query,
         payload: {
           'authors': <String>[selfPubkey],
@@ -349,7 +349,7 @@ void main() {
       final feed = await _sendAndWait(
         requestId: 156,
         module: BackendEndpoints.postModule,
-        operation: BackendEndpoints.twitterFeedGet,
+        operation: BackendEndpoints.postFeedGet,
         type: EngineOperationType.query,
         payload: {'tag': 'golang'},
       );
@@ -391,7 +391,7 @@ void main() {
       final feed = await _sendAndWait(
         requestId: 142,
         module: BackendEndpoints.postModule,
-        operation: BackendEndpoints.twitterFeedGet,
+        operation: BackendEndpoints.postFeedGet,
         type: EngineOperationType.query,
         payload: {
           'authors': <String>[target],
@@ -447,7 +447,7 @@ void main() {
       final create = await _sendAndWait(
         requestId: 181,
         module: BackendEndpoints.postModule,
-        operation: BackendEndpoints.twitterPostCreate,
+        operation: BackendEndpoints.postCreate,
         type: EngineOperationType.command,
         payload: {
           'content': 'media roundtrip post',
@@ -470,7 +470,7 @@ void main() {
       final get = await _sendAndWait(
         requestId: 182,
         module: BackendEndpoints.postModule,
-        operation: BackendEndpoints.twitterPostGet,
+        operation: BackendEndpoints.postGet,
         type: EngineOperationType.query,
         payload: {'postId': postId},
       );

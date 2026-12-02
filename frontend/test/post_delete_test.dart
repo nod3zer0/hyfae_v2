@@ -9,7 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:frontend/modules/twitter/widgets/twitter_post_card.dart';
+import 'package:frontend/modules/feed/widgets/post_card.dart';
 import 'package:frontend/shared/models/post.dart';
 import 'package:frontend/shared/models/profile.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
@@ -41,7 +41,7 @@ void main() {
     );
     await pumpLocalizedApp(
       tester,
-      Scaffold(body: TwitterPostCard(post: stranger)),
+      Scaffold(body: PostCard(post: stranger)),
       responses: <String, Map<String, Object?>>{
         'identity.whoami': <String, Object?>{
           'pubkey': 'selfpk',
@@ -67,7 +67,7 @@ void main() {
     await pumpLocalizedApp(
       tester,
       Scaffold(
-        body: TwitterPostCard(
+        body: PostCard(
           post: _ownPost(),
           onDeleted: () => deletedId = 'fired',
         ),
@@ -94,7 +94,7 @@ void main() {
     // test warms it first — nothing else in this bare tree watches it
     // (in the app, the shell does).
     final ProviderContainer container = ProviderScope.containerOf(
-      tester.element(find.byType(TwitterPostCard)),
+      tester.element(find.byType(PostCard)),
     );
     container.listen(identityProvider, (_, __) {});
     await tester.pumpAndSettle(const Duration(seconds: 1));
@@ -133,7 +133,7 @@ void main() {
     await pumpLocalizedApp(
       tester,
       Scaffold(
-        body: TwitterPostCard(
+        body: PostCard(
           post: _ownPost(),
           onDeleted: () => deletedId = 'fired',
         ),
@@ -150,7 +150,7 @@ void main() {
       },
     );
     final ProviderContainer container = ProviderScope.containerOf(
-      tester.element(find.byType(TwitterPostCard)),
+      tester.element(find.byType(PostCard)),
     );
     container.listen(identityProvider, (_, __) {});
     await tester.pumpAndSettle(const Duration(seconds: 1));

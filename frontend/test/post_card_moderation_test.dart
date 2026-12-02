@@ -7,7 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:frontend/modules/settings/settings_screen.dart' as settings;
-import 'package:frontend/modules/twitter/widgets/twitter_post_card.dart';
+import 'package:frontend/modules/feed/widgets/post_card.dart';
 import 'package:frontend/shared/models/post.dart';
 import 'package:frontend/shared/models/profile.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
@@ -35,7 +35,7 @@ Future<MockHyfaeEngine> _pumpCard(
   final MockHyfaeEngine engine = await pumpLocalizedApp(
     tester,
     Scaffold(
-      body: ListView(children: <Widget>[TwitterPostCard(post: _post())]),
+      body: ListView(children: <Widget>[PostCard(post: _post())]),
     ),
     responses: {
       'moderation.postLabels': postLabels,
@@ -193,7 +193,7 @@ void main() {
       await pumpLocalizedApp(
         tester,
         Scaffold(
-          body: ListView(children: <Widget>[TwitterPostCard(post: _post())]),
+          body: ListView(children: <Widget>[PostCard(post: _post())]),
         ),
         responses: <String, Map<String, Object?>>{
           'moderation.postLabels': <String, Object?>{

@@ -9,7 +9,7 @@ import '../../shared/utils/npub.dart';
 import '../../shared/widgets/avatar_widget.dart';
 import '../../shared/widgets/copyable_error_text.dart';
 import '../../shared/widgets/relative_timestamp.dart';
-import '../twitter/twitter_post_screen.dart';
+import '../feed/post_screen.dart';
 
 typedef FlaggerProfileBuilder = Widget Function(String pubkey);
 
@@ -373,7 +373,7 @@ class _FlaggerFlagRow extends StatelessWidget {
     final VoidCallback? onTap = switch (flag.kind) {
       'post' when flag.targetId.isNotEmpty => () => Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) => TwitterPostScreen(postId: flag.targetId),
+          builder: (_) => PostScreen(postId: flag.targetId),
         ),
       ),
       'person' when flag.targetId.isNotEmpty =>

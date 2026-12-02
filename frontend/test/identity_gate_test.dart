@@ -8,8 +8,8 @@ import 'dart:ui' show Size;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:frontend/modules/twitter/twitter_feed_screen.dart';
-import 'package:frontend/modules/twitter/widgets/twitter_post_card.dart';
+import 'package:frontend/modules/feed/feed_screen.dart';
+import 'package:frontend/modules/feed/widgets/post_card.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 import 'package:frontend/src/core/ffi/mock_hyfae_engine.dart';
 
@@ -52,7 +52,7 @@ Future<MockHyfaeEngine> pumpTagFeed(
   await tester.binding.setSurfaceSize(const Size(390, 844));
   return pumpLocalizedApp(
     tester,
-    const TwitterFeedScreen(initialTag: 'golang'),
+    const FeedScreen(initialTag: 'golang'),
     responses: responses,
     failures: failures,
   ).then((MockHyfaeEngine engine) async {
@@ -178,7 +178,7 @@ void main() {
 
     // The row kept its slot (the npub fallback) and carries the label.
     expect(find.text('the network-issue row'), findsOneWidget);
-    expect(find.byType(TwitterPostCard), findsOneWidget);
+    expect(find.byType(PostCard), findsOneWidget);
     expect(find.text('network issue'), findsOneWidget);
   });
 }

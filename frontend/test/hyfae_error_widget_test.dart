@@ -71,7 +71,7 @@ void main() {
     final FlutterErrorDetails details = FlutterErrorDetails(
       exception: offendingException(),
       stack: StackTrace.fromString(
-        '#0  _broken (package:frontend/modules/twitter/sheet.dart:10:2)',
+        '#0  _broken (package:frontend/modules/feed/sheet.dart:10:2)',
       ),
     );
     final Widget widget = hyfaeErrorWidget(details);

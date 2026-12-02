@@ -136,7 +136,7 @@ class Post {
 
   /// Non-null when this Post is itself a reply — the id of the post/reply it's a
   /// direct child of. Lets a reply tree be represented and rendered (recursively, via
-  /// TwitterPostCard) as ordinary Posts instead of a separate model.
+  /// PostCard) as ordinary Posts instead of a separate model.
   final String? parentId;
 
   /// NIP-18 target of a kind-1 quote post. Separate from [parentId]:

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/shared/widgets/compass_grid.dart';
-import 'package:frontend/modules/twitter/twitter_post_screen.dart';
+import 'package:frontend/modules/feed/post_screen.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 
 import 'localized_app_harness.dart';
@@ -34,7 +34,7 @@ void main() {
     final asks = <EngineRequest>[];
     final engine = await pumpLocalizedApp(
       tester,
-      const TwitterPostScreen(postId: 'root'),
+      const PostScreen(postId: 'root'),
       responses: responses,
       failures: failures,
       onSend: (request) {
@@ -194,7 +194,7 @@ void main() {
     final requests = <EngineRequest>[];
     await pumpLocalizedApp(
       tester,
-      const TwitterPostScreen(postId: 'root'),
+      const PostScreen(postId: 'root'),
       responses: <String, Map<String, Object?>>{
         'identity.whoami': <String, Object?>{'pubkey': 'signed-in'},
         'follow.list': <String, Object?>{

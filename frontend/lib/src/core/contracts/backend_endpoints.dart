@@ -32,7 +32,7 @@ abstract final class BackendEndpoints {
 
   // ── post / feed (the v3 post module) ────────────────────────────────────
 
-  static const String twitterFeedGet = 'feed';
+  static const String postFeedGet = 'feed';
 
   // ADR 0031 read state: the client reports full-view impressions, the
   // feed then drops already-read posts (with a fallback when the
@@ -44,9 +44,9 @@ abstract final class BackendEndpoints {
   // stranger kind:1 posts sampled by the third pump sub, flagged in
   // storage and excluded from every ordinary feed.
   static const String postDiscoveryFeed = 'discoveryFeed';
-  static const String twitterPostCreate = 'create';
-  static const String twitterPostRepost = 'repost';
-  static const String twitterPostGet = 'get';
+  static const String postCreate = 'create';
+  static const String postRepost = 'repost';
+  static const String postGet = 'get';
 
   // Cross-module (post module's wiki-context pair, ticket 27)
   static const String postAttachWikiContext = 'attachContext';
@@ -238,16 +238,6 @@ abstract final class BackendEndpoints {
   // axes, self's own agreement averages, their advertised NIP-65
   // relay edges, and self's own relays.
   static const String rendezvousGraph = 'graph';
-
-  // Notice coverage (notification-forwarding / network-view ticket 11):
-  // the covered-set gate's verdict as THIS viewer computed it — per
-  // covered subject, the qualifying claimants and the relays their
-  // notices publish to. A read-only projection of NetworkView memory
-  // (claims, presence, trust-gated adoption all live there; nothing
-  // persisted), so the answer is honest about being local: "who covers
-  // this subject for me, right now" — never a global claim. Empty is a
-  // valid day-zero answer, not an error.
-  static const String rendezvousNoticeCoverage = 'noticeCoverage';
 
   // The participation snapshot (relays-as-trackers ticket 05): the
   // exchange ratios the serving panel and the queue's classes read. It
@@ -454,17 +444,6 @@ abstract final class BackendEndpoints {
   static const String retentionInterestSet = 'interest.set';
   static const String retentionInterestTouch = 'interest.touch';
 
-  // Notice-subscription ops (notification-forwarding ticket 03): the
-  // relay-fetch plan per subject — subject is the UI vocabulary
-  // (person | tag | thread), notifyOnly the notify-only vs
-  // fetch-everything state the subscription surfaces label. Distinct
-  // storage scopes from the content kinds (exact-tag-notice vs
-  // exact-tag), so a notice subscription never widens what the
-  // retention policy keeps.
-  static const String retentionSubscriptionSet = 'subscription.set';
-  static const String retentionSubscriptionRemove = 'subscription.remove';
-  static const String retentionSubscriptionList = 'subscription.list';
-
   // Active-account storage accounting, scoped local cleanup and compaction.
   static const String storageSummary = 'summary';
   static const String storagePeople = 'people';
@@ -487,6 +466,7 @@ abstract final class BackendEndpoints {
   /// The viewer's verdict on one fact check of a post (kind:8823,
   /// fact-checks ticket 06): agree/disagree on an attached article,
   /// federated so every node's tally can count it.
+
 
   // ── topic (relay-routing signals, ticket 20) ────────────────────────────
 
@@ -527,12 +507,6 @@ abstract final class BackendEndpoints {
   /// payload - the diagnostics screen's Network section polls it while it
   /// is open, and its copy button pastes the wire truth.
   static const String netState = 'state';
-  // The surface legs (the surface-following rendezvous): a screen's
-  // realtime REQ, stood when the screen opens and dropped when it
-  // closes. The id is the screen's token; a re-stand with the same id
-  // replaces the leg.
-  static const String netSurfaceStand = 'surfaceStand';
-  static const String netSurfaceDrop = 'surfaceDrop';
   // Focus mode's registry introspection: the engine's standing module
   // IDs, consulted once at boot to hide disabled modules' surfaces.
   static const String netModules = 'modules';
@@ -566,12 +540,12 @@ abstract final class BackendEndpoints {
   /// constants call sites use.
   static const Map<String, List<String>> moduleOps = {
     postModule: [
-      twitterFeedGet,
+      postFeedGet,
       postMarkRead,
       postDiscoveryFeed,
-      twitterPostCreate,
-      twitterPostRepost,
-      twitterPostGet,
+      postCreate,
+      postRepost,
+      postGet,
       postAttachWikiContext,
       postDetachWikiContext,
       postGetWikiContext,
@@ -649,24 +623,15 @@ abstract final class BackendEndpoints {
       relaySetProfile,
       relaySetServeCapacity,
     ],
-rendezvousModule: [
-rendezvousCoverageGet,
-rendezvousWantlistBroadcast,
-rendezvousContribution,
-rendezvousPeopleActiveInTag,
-rendezvousPeopleRecommend,
-// network map's read (network-map-v2 ticket 01): the constant existed
-// and networkGraphProvider has always called it, but this list omitted
-// it — the conformance gate walked the manifest against the pairs the
-// app DECLARES, so a screen could ship calling an op no gate had seen
-// declared. Listed now, not noted.
-rendezvousGraph,
-// notice coverage (network-view ticket 11): the forwarding layer's
-// read — covered subjects with qualifying claimants and their outbox
-// relays.
-rendezvousNoticeCoverage,
-],
-
+    rendezvousModule: [
+      rendezvousCoverageGet,
+      rendezvousWantlistBroadcast,
+      rendezvousContribution,
+      rendezvousPeopleActiveInTag,
+      rendezvousPeopleRecommend,
+      rendezvousGraph,
+      participationGet,
+    ],
     mediaModule: [
       mediaPut,
       mediaGet,
@@ -745,9 +710,6 @@ rendezvousNoticeCoverage,
       retentionInterestGet,
       retentionInterestSet,
       retentionInterestTouch,
-      retentionSubscriptionSet,
-      retentionSubscriptionRemove,
-      retentionSubscriptionList,
     ],
     storageModule: <String>[
       storageSummary,

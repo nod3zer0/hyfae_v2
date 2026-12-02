@@ -4,7 +4,7 @@
 // the inbox screen casts, after which the card leaves.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:frontend/modules/twitter/twitter_feed_screen.dart';
+import 'package:frontend/modules/feed/feed_screen.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 
 import 'localized_app_harness.dart';
@@ -34,7 +34,7 @@ Map<String, Object?> _inboxItem() => <String, Object?>{
 Future<void> _pump(WidgetTester tester, List<EngineRequest> requests) async {
   await pumpLocalizedApp(
     tester,
-    const TwitterFeedScreen(),
+    const FeedScreen(),
     responses: <String, Map<String, Object?>>{
       'moderation.personFlagInbox': <String, Object?>{
         'items': <Object?>[_inboxItem()],
@@ -69,7 +69,7 @@ void main() {
     final List<EngineRequest> requests = <EngineRequest>[];
     await pumpLocalizedApp(
       tester,
-      const TwitterFeedScreen(),
+      const FeedScreen(),
       responses: <String, Map<String, Object?>>{
         'rating.aliasOverview': <String, Object?>{
           'suggestions': <Object?>[
@@ -118,7 +118,7 @@ void main() {
     final List<EngineRequest> requests = <EngineRequest>[];
     await pumpLocalizedApp(
       tester,
-      const TwitterFeedScreen(),
+      const FeedScreen(),
       responses: <String, Map<String, Object?>>{
         'rating.aliasOverview': <String, Object?>{
           'suggestions': <Object?>[

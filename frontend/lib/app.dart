@@ -6,7 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'l10n/generated/app_localizations.dart';
 import 'modules/dm/dm_home_screen.dart';
-import 'modules/twitter/twitter_feed_screen.dart';
+import 'modules/feed/feed_screen.dart';
 import 'shared/diagnostics/diagnostics_store.dart';
 import 'shared/telemetry/telemetry_service.dart';
 import 'shared/engine_provider.dart';
@@ -558,7 +558,7 @@ class _NavigationShellState extends ConsumerState<_NavigationShell> {
   // and destinations can never disagree.
   static const List<String> _tabModules = <String>['post', 'dm'];
   final List<Widget> _screens = const <Widget>[
-    TwitterFeedScreen(),
+    FeedScreen(),
     DmHomeScreen(),
   ];
 

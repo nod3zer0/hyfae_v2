@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:frontend/l10n/generated/app_localizations.dart';
 import 'package:frontend/shared/providers/verdicts_provider.dart';
-import 'package:frontend/modules/twitter/widgets/block_mute_sheet.dart';
+import 'package:frontend/modules/feed/widgets/block_mute_sheet.dart';
 
 import 'localized_app_harness.dart';
 

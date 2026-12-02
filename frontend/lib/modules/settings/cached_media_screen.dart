@@ -10,7 +10,7 @@ import '../../shared/providers/author_profiles_provider.dart';
 import '../../shared/utils/npub.dart' as npub;
 import '../../shared/widgets/avatar_widget.dart';
 import '../profile/profile_screen.dart';
-import '../twitter/media_viewer_screen.dart';
+import '../feed/media_viewer_screen.dart';
 import '../../shared/providers/retention_provider.dart';
 import '../../shared/providers/storage_provider.dart';
 import '../../shared/theme/app_theme.dart';

@@ -8,8 +8,8 @@ import 'package:frontend/l10n/generated/app_localizations.dart';
 import 'package:frontend/modules/settings/cached_media_screen.dart';
 import 'package:frontend/modules/settings/storage_scope_screen.dart';
 import 'package:frontend/modules/settings/storage_settings_screen.dart';
-import 'package:frontend/modules/twitter/twitter_post_screen.dart';
-import 'package:frontend/modules/twitter/widgets/twitter_post_card.dart';
+import 'package:frontend/modules/feed/post_screen.dart';
+import 'package:frontend/modules/feed/widgets/post_card.dart';
 import 'package:frontend/shared/l10n/locale_provider.dart';
 import 'package:frontend/shared/models/storage_models.dart';
 import 'package:frontend/shared/providers/media_provider.dart';
@@ -461,7 +461,7 @@ void main() {
       addTearDown(tester.view.reset);
       await pumpLocalizedApp(
         tester,
-        const TwitterPostScreen(postId: 'transient-post'),
+        const PostScreen(postId: 'transient-post'),
         responses: <String, Map<String, Object?>>{
           'comment.list': <String, Object?>{'comments': <Object>[]},
           'rating.disputesFor': <String, Object?>{'disputes': <Object>[]},
@@ -511,9 +511,9 @@ void main() {
         find.textContaining('Shown temporarily, not kept'),
         findsOneWidget,
       );
-      final anchor = tester.getRect(find.byType(TwitterPostCard).first);
+      final anchor = tester.getRect(find.byType(PostCard).first);
       await tester.pump(const Duration(seconds: 1));
-      expect(tester.getRect(find.byType(TwitterPostCard).first), anchor);
+      expect(tester.getRect(find.byType(PostCard).first), anchor);
       expect(
         find.text('Readable explicitly without durable retention'),
         findsOneWidget,
@@ -526,7 +526,7 @@ void main() {
         requests.where(
           (r) =>
               r.module == BackendEndpoints.postModule &&
-              r.operation == BackendEndpoints.twitterPostGet,
+              r.operation == BackendEndpoints.postGet,
         ),
         hasLength(1),
       );

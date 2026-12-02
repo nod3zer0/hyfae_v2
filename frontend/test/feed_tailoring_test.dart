@@ -9,10 +9,10 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:frontend/modules/twitter/feed_interleave.dart';
-import 'package:frontend/modules/twitter/feed_tuning_provider.dart';
-import 'package:frontend/modules/twitter/interest_profile_provider.dart';
-import 'package:frontend/modules/twitter/trending_tags_provider.dart';
+import 'package:frontend/modules/feed/feed_interleave.dart';
+import 'package:frontend/modules/feed/feed_tuning_provider.dart';
+import 'package:frontend/modules/feed/interest_profile_provider.dart';
+import 'package:frontend/modules/feed/trending_tags_provider.dart';
 import 'package:frontend/shared/engine_provider.dart';
 import 'package:frontend/shared/models/post.dart';
 import 'package:frontend/shared/models/profile.dart';

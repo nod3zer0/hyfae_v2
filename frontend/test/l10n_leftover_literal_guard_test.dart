@@ -40,10 +40,10 @@ void main() {
       "lib/shared/widgets/menu_sheet.dart: 'hyfae'",
       // Protocol field names in the raw-event debug screen — these are
       // the JSON payload's own keys, translated nowhere.
-      "lib/modules/twitter/post_debug_screen.dart: 'sha256'",
-      "lib/modules/twitter/post_debug_screen.dart: 'cid'",
-      "lib/modules/twitter/post_debug_screen.dart: 'mime'",
-      "lib/modules/twitter/post_debug_screen.dart: 'url'",
+      "lib/modules/feed/post_debug_screen.dart: 'sha256'",
+      "lib/modules/feed/post_debug_screen.dart: 'cid'",
+      "lib/modules/feed/post_debug_screen.dart: 'mime'",
+      "lib/modules/feed/post_debug_screen.dart: 'url'",
       // Markdown heading glyphs on the editor toolbar; the tooltip (what
       // screen readers and long-press reveal) is localized instead.
       // Compact duration abbreviations are unit glyphs ('5m', '3h'), not

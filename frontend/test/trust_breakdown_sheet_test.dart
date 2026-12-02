@@ -7,7 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:frontend/modules/trust/trust_breakdown_sheet.dart';
-import 'package:frontend/modules/twitter/widgets/twitter_post_card.dart';
+import 'package:frontend/modules/feed/widgets/post_card.dart';
 import 'package:frontend/shared/models/post.dart';
 import 'package:frontend/shared/models/profile.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
@@ -285,7 +285,7 @@ void main() {
       Scaffold(
         body: ListView(
           children: <Widget>[
-            TwitterPostCard(
+            PostCard(
               post: Post(
                 id: 'post1',
                 author: _author,
@@ -338,7 +338,7 @@ void main() {
       Scaffold(
         body: ListView(
           children: <Widget>[
-            TwitterPostCard(
+            PostCard(
               post: Post(
                 id: 'post1',
                 author: _author,

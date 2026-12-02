@@ -7,7 +7,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/l10n/generated/app_localizations.dart';
-import 'package:frontend/modules/twitter/objects_screen.dart';
+import 'package:frontend/modules/feed/objects_screen.dart';
 import 'dart:convert';
 
 import 'package:frontend/src/core/contracts/backend_contracts.dart';

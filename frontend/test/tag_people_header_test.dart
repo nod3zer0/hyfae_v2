@@ -7,7 +7,7 @@ import 'dart:ui' show Size;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:frontend/modules/twitter/twitter_feed_screen.dart';
+import 'package:frontend/modules/feed/feed_screen.dart';
 
 import 'localized_app_harness.dart';
 
@@ -62,7 +62,7 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     await pumpLocalizedApp(
       tester,
-      const TwitterFeedScreen(initialTag: 'mycology'),
+      const FeedScreen(initialTag: 'mycology'),
       responses: _baseResponses(),
     );
     await tester.pumpAndSettle();
@@ -88,7 +88,7 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     await pumpLocalizedApp(
       tester,
-      const TwitterFeedScreen(initialTag: 'mycology'),
+      const FeedScreen(initialTag: 'mycology'),
       responses: responses,
     );
     await tester.pumpAndSettle();

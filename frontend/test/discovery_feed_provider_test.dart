@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:frontend/modules/twitter/twitter_discovery_feed_provider.dart';
+import 'package:frontend/modules/feed/discovery_feed_provider.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 import 'package:frontend/src/core/contracts/backend_endpoints.dart';
 import 'package:frontend/shared/engine_provider.dart';
@@ -154,7 +154,7 @@ void main() {
       addTearDown(container.dispose);
 
       final listener = container.listen(
-        twitterDiscoveryFeedProvider,
+        discoveryFeedProvider,
         (_, __) {},
       );
 
@@ -185,7 +185,7 @@ void main() {
       addTearDown(container.dispose);
 
       final listener = container.listen(
-        twitterDiscoveryFeedProvider,
+        discoveryFeedProvider,
         (_, __) {},
       );
 
@@ -205,7 +205,7 @@ void main() {
     );
     addTearDown(container.dispose);
 
-    final listener = container.listen(twitterDiscoveryFeedProvider, (_, __) {});
+    final listener = container.listen(discoveryFeedProvider, (_, __) {});
 
     await Future<void>.delayed(Duration.zero);
     await Future<void>.delayed(const Duration(milliseconds: 50));
@@ -216,7 +216,7 @@ void main() {
     );
 
     // The scroll trigger: page two appends, no overlap with page one.
-    await container.read(twitterDiscoveryFeedProvider.notifier).loadMore();
+    await container.read(discoveryFeedProvider.notifier).loadMore();
     await Future<void>.delayed(const Duration(milliseconds: 50));
     final List<String> afterTwo = listener
         .read()
@@ -228,13 +228,13 @@ void main() {
 
     // The ring has three posts past the two full pages; the next
     // loadMore fetches the short page and marks the ring exhausted.
-    await container.read(twitterDiscoveryFeedProvider.notifier).loadMore();
+    await container.read(discoveryFeedProvider.notifier).loadMore();
     await Future<void>.delayed(const Duration(milliseconds: 50));
     expect(listener.read().posts, hasLength(33));
     final int pagedRequests = engine.requests
         .where((r) => r.operation == BackendEndpoints.postDiscoveryFeed)
         .length;
-    await container.read(twitterDiscoveryFeedProvider.notifier).loadMore();
+    await container.read(discoveryFeedProvider.notifier).loadMore();
     await Future<void>.delayed(const Duration(milliseconds: 50));
     final int afterExhausted = engine.requests
         .where((r) => r.operation == BackendEndpoints.postDiscoveryFeed)
@@ -260,15 +260,15 @@ void main() {
     );
     addTearDown(container.dispose);
 
-    final listener = container.listen(twitterDiscoveryFeedProvider, (_, __) {});
+    final listener = container.listen(discoveryFeedProvider, (_, __) {});
 
     await Future<void>.delayed(Duration.zero);
     await Future<void>.delayed(const Duration(milliseconds: 50));
-    await container.read(twitterDiscoveryFeedProvider.notifier).loadMore();
+    await container.read(discoveryFeedProvider.notifier).loadMore();
     await Future<void>.delayed(const Duration(milliseconds: 50));
     expect(listener.read().posts, hasLength(30));
 
-    await container.read(twitterDiscoveryFeedProvider.notifier).refresh();
+    await container.read(discoveryFeedProvider.notifier).refresh();
     await Future<void>.delayed(const Duration(milliseconds: 50));
     expect(
       listener.read().posts,
@@ -277,7 +277,7 @@ void main() {
     );
 
     // And the walk resumes from the rewritten state.
-    await container.read(twitterDiscoveryFeedProvider.notifier).loadMore();
+    await container.read(discoveryFeedProvider.notifier).loadMore();
     await Future<void>.delayed(const Duration(milliseconds: 50));
     expect(listener.read().posts, hasLength(30));
   });

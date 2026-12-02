@@ -9,7 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
-import 'package:frontend/modules/twitter/twitter_compose_screen.dart';
+import 'package:frontend/modules/feed/compose_screen.dart';
 import 'package:frontend/shared/widgets/compass_grid.dart';
 
 import 'localized_app_harness.dart';
@@ -25,7 +25,7 @@ void main() {
 
     await pumpLocalizedApp(
       tester,
-      const TwitterComposeScreen(),
+      const ComposeScreen(),
       responses: const <String, Map<String, Object?>>{
         'post.suggestTags': <String, Object?>{'suggestions': <Object>[]},
       },
@@ -91,7 +91,7 @@ void main() {
     final sent = <EngineRequest>[];
     await pumpLocalizedApp(
       tester,
-      const TwitterComposeScreen(),
+      const ComposeScreen(),
       responses: <String, Map<String, Object?>>{
         'post.suggestTags': <String, Object?>{'suggestions': <Object>[]},
         'follow.list': <String, Object?>{'pubkeys': <String>[]},
@@ -142,7 +142,7 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     await pumpLocalizedApp(
       tester,
-      const TwitterComposeScreen(),
+      const ComposeScreen(),
       responses: const <String, Map<String, Object?>>{
         'post.suggestTags': <String, Object?>{'suggestions': <Object>[]},
       },

@@ -4,9 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/modules/settings/hidden_content_log_screen.dart';
 import 'package:frontend/modules/settings/settings_screen.dart';
-import 'package:frontend/modules/twitter/twitter_feed_screen.dart';
-import 'package:frontend/modules/twitter/twitter_post_screen.dart';
-import 'package:frontend/modules/twitter/widgets/hidden_feed_affordance.dart';
+import 'package:frontend/modules/feed/feed_screen.dart';
+import 'package:frontend/modules/feed/post_screen.dart';
+import 'package:frontend/modules/feed/widgets/hidden_feed_affordance.dart';
 import 'package:frontend/shared/utils/npub.dart';
 import 'package:frontend/shared/widgets/relative_timestamp.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
@@ -161,7 +161,7 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await pumpLocalizedApp(
       tester,
-      const TwitterFeedScreen(initialTag: 'fungi'),
+      const FeedScreen(initialTag: 'fungi'),
       responses: <String, Map<String, Object?>>{
         'identity.whoami': <String, Object?>{
           'pubkey': 'local',
@@ -228,7 +228,7 @@ void main() {
       addTearDown(tester.view.reset);
       await pumpLocalizedApp(
         tester,
-        const TwitterPostScreen(postId: 'missing-post'),
+        const PostScreen(postId: 'missing-post'),
         responses: <String, Map<String, Object?>>{
           'comment.list': <String, Object?>{'comments': <Object?>[]},
           'rating.disputesFor': <String, Object?>{'disputes': <Object?>[]},

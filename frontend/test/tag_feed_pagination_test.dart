@@ -9,9 +9,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:frontend/modules/twitter/twitter_feed_provider.dart';
+import 'package:frontend/modules/feed/feed_provider.dart';
 import 'package:frontend/shared/models/post.dart';
-import 'package:frontend/modules/twitter/twitter_tag_feed_provider.dart';
+import 'package:frontend/modules/feed/tag_feed_provider.dart';
 import 'package:frontend/shared/engine_provider.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 import 'package:frontend/src/core/contracts/backend_endpoints.dart';
@@ -53,8 +53,8 @@ void main() {
       overrides: [engineProvider.overrideWithValue(engine)],
     );
     addTearDown(container.dispose);
-    final ProviderSubscription<TwitterFeedState> sub = container.listen(
-      twitterTagFeedProvider('golang'),
+    final ProviderSubscription<FeedState> sub = container.listen(
+      tagFeedProvider('golang'),
       (_, _) {},
     );
     addTearDown(sub.close);
@@ -66,7 +66,7 @@ void main() {
 
   Map<String, dynamic> payloadOf(List<EngineRequest> requests, int index) {
     final EngineRequest feed = requests[index];
-    expect(feed.operation, BackendEndpoints.twitterFeedGet);
+    expect(feed.operation, BackendEndpoints.postFeedGet);
     final dynamic payload = feed.payload is String
         ? jsonDecode(feed.payload as String)
         : feed.payload;
@@ -95,8 +95,8 @@ void main() {
       requests,
     );
 
-    final TwitterFeedState state = container.read(
-      twitterTagFeedProvider('golang'),
+    final FeedState state = container.read(
+      tagFeedProvider('golang'),
     );
     expect(state.pageHasMore, isTrue);
     expect(state.pageCursor, <String, Object?>{
@@ -140,7 +140,7 @@ void main() {
       'hidden': <String, Object?>{},
     };
 
-    await container.read(twitterTagFeedProvider('golang').notifier).loadMore();
+    await container.read(tagFeedProvider('golang').notifier).loadMore();
     await tester.pumpAndSettle();
 
     // The load-more read went past the first page's boundary.
@@ -149,8 +149,8 @@ void main() {
       'eventId': 'post-b',
     });
 
-    final TwitterFeedState state = container.read(
-      twitterTagFeedProvider('golang'),
+    final FeedState state = container.read(
+      tagFeedProvider('golang'),
     );
     expect(
       state.posts.map((Post p) => p.id),

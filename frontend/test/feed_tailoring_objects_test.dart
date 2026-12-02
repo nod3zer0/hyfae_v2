@@ -3,10 +3,10 @@
 // first, objects after, the same eligibility (>= 2 held posts, not
 // subscribed, not blocked) — and never masquerade as posts.
 import 'package:flutter_test/flutter_test.dart';
-import 'package:frontend/modules/twitter/feed_interleave.dart';
-import 'package:frontend/modules/twitter/feed_tuning_provider.dart';
-import 'package:frontend/modules/twitter/trending_objects_provider.dart';
-import 'package:frontend/modules/twitter/trending_tags_provider.dart';
+import 'package:frontend/modules/feed/feed_interleave.dart';
+import 'package:frontend/modules/feed/feed_tuning_provider.dart';
+import 'package:frontend/modules/feed/trending_objects_provider.dart';
+import 'package:frontend/modules/feed/trending_tags_provider.dart';
 import 'package:frontend/shared/models/post.dart';
 import 'package:frontend/shared/models/profile.dart';
 

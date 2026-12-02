@@ -2,7 +2,6 @@ package network
 
 import (
 	"fmt"
-	"log"
 	"os"
 	"sort"
 
@@ -78,51 +77,7 @@ func NewRendezvous(view *NetworkView, self string, follows *social.FollowGraph) 
 // be replaced by Authors.
 func (r *Rendezvous) GetOptimalRelays(filter Filter) []Endpoint {
 	var relays []Relay
-	// The serve-read leg plans before the author outboxes on purpose
-	// (ticket 12): its endpoints are self's own NIP-65 inbox relays, not
-	// a function of the filter's authors — which a serve-read REQ does
-	// not name at all. The pump gates on the list being non-empty, so an
-	// empty inbox keeps the leg off the day-zero fallback.
-	if filter.ServeRead {
-		relays = append(relays, r.view.InboxRelays(r.self)...)
-	}
-	// The coordination reception leg: the Subscriber's coordination
-	// subscription is kinds-only, so without a leg of its own its plan is
-	// empty and falls back to pins+bootstrap — and a want published onto
-	// a hub this node's NIP-65 inbox list names never reaches the
-	// forwarder that could serve it. The want's audience leg lands on the
-	// followers' inbox relays; for a claimant those are exactly the served
-	// hubs this leg covers. The user's pins join alongside: the home hub
-	// is pinned but OUTBOX-only in the advertised list, so the inbox read
-	// alone misses it — and the wants a co-homed subscriber publishes land
-	// on the claimant's home first, before any served hub is knowable.
-	// A pure subscriber's inbox is its own pinned home hub, so the leg is
-	// inert there.
-	if coordinationOnlyKinds(filter.Kinds) {
-		relays = append(relays, r.view.InboxRelays(r.self)...)
-		relays = append(relays, r.view.PinnedRelays()...)
-	}
-	coveredAuthors := r.view.NoticeCoveredAuthors(r.view.clock())
-	if os.Getenv("HYFSIM_EXCL_TRACE") != "" && len(coveredAuthors) > 0 {
-		names := make([]string, 0, len(coveredAuthors))
-		for pk := range coveredAuthors {
-			names = append(names, pk[:8])
-		}
-		sort.Strings(names)
-		log.Printf("plan-trace: self=%.8s graphScoped=%v covered=%v authorsIn=%d",
-			r.self[:8], filter.GraphScoped, names, len(filter.Authors))
-	}
 	for _, author := range filter.Authors {
-		// The covered-set exclusion applies only to GraphScoped plans
-		// (the control leg's set-cover audience). The posts leg (no
-		// GraphScoped) must include covered authors — the content
-		// plane keeps their hubs so the resolve-on-act fetch has a
-		// source the trim never removed.
-		if filter.GraphScoped {
-			if _, isCovered := coveredAuthors[author]; isCovered {
-				continue
-			}
-		}
 		relays = append(relays, r.view.OutboxRelays(author)...)
 	}
 	// Topical reads go to the relays where the tag actually lives…
@@ -132,21 +87,9 @@ func (r *Rendezvous) GetOptimalRelays(filter Filter) []Endpoint {
 		// discovered surface), consulted alongside local observation.
 		relays = append(relays, r.view.DiscoveredRelaysByTag(tag, BudgetTagRelays)...)
 	}
-	// Thread-home relays (the surface legs' post context): a referenced
-	// note's context lives where the note lives - the replies, the
-	// ratings and the labels are stored on the hub that served the note,
-	// and a surface-scoped REQ asking for them lands here instead of
-	// falling back to the seeds. Same rule GetHistoricalRelays applies;
-	// the optimal planner needs it too once screens stand live context
-	// REQs instead of one-shot fetches.
-	for _, hint := range filter.RelayHints {
-		if relay, ok := r.view.RelayByID(hint); ok {
-			relays = append(relays, relay)
-		}
-	}
 	if filter.GraphScoped {
-		// Graph reads go where followed authors publish. self is in
-		// audience so node's own outbox is in plan too —
+		// Graph reads go where the followed authors publish. self is in
+		// the audience so the node's own outbox is in the plan too —
 		// annotations on its own posts live there.
 		audience := append([]string{r.self}, r.followed()...)
 		// Post-notice forwarding: an author covered by >=2 fresh trusted
@@ -164,29 +107,6 @@ func (r *Rendezvous) GetOptimalRelays(filter Filter) []Endpoint {
 			}
 			audience = filtered
 		}
-		// Post-notice forwarding: the qualifying claimants' outbox hubs
-		// are the notice plane's INFRASTRUCTURE — the claims, presence
-		// and notices that keep the covered set alive arrive through
-		// them, so they join the plan unconditionally while the covered
-		// set holds. The trim drops the covered AUTHORS' hubs; the
-		// claimants' hubs are what keeps the coverage working — without
-		// them the claim/presence ingestion starves, the qualifying count
-		// falls under K, and the plan flaps (observed in the static-overlay
-		// study's death spiral).
-		for _, subjectRelays := range r.view.NoticeCoverage(r.view.clock()) {
-			relays = append(relays, subjectRelays...)
-		}
-		// The claimant's own INBOX relays join the control plan: the
-		// WANTS (kind 30008) for the subjects this node serves arrive on
-		// the served hubs — the subscriber's want's audience leg covers
-		// the followers' inbox relays, which are exactly these — and the
-		// claimant's control REQ must cover them to observe the wants.
-		// Without them the wants stop reaching the claimant, the re-acks
-		// stop, and the subscriber-side covered set opens — the
-		// want-routing half of the coverage spiral. A pure subscriber's
-		// inbox is its own home hub, already pinned, so this is inert for
-		// the subscribers the trim serves.
-		relays = append(relays, r.view.InboxRelays(r.self)...)
 		relays = append(relays, r.view.SelectByCoverageOutbox(audience, BudgetCoverageRelays, nil)...)
 		// The pin is not a coverage survivor: whatever the set-cover
 		// picks, the user's own relay keeps carrying the subscription.
@@ -199,19 +119,7 @@ func (r *Rendezvous) GetOptimalRelays(filter Filter) []Endpoint {
 	// the live legs) gets no further standing subscription from this plan —
 	// the relay would silently ignore it. Pins are exempt (the user's
 	// choice is not a budget question) and unknown facts never drop a relay.
-	eps := r.rankEndpoints(r.view.WithinSubCap(relays, r.view.PinnedRelayIDs()))
-	// Post-notice forwarding (ticket 07): the notice reception leg's plan
-	// caps at BudgetNoticeLegRelays. The leg substitutes for the coverage
-	// slots the covered authors vacated — an uncapped union of claimant
-	// outboxes over many subjects would defeat the connection savings it
-	// exists to buy, so scattered coverage keeps its best hubs and loses
-	// the long tail (the honest tradeoff, documented on the constant).
-	// Best-N, post-ranking: the cap keeps the ranked head, never a
-	// lexicographic accident.
-	if len(filter.Kinds) == 1 && filter.Kinds[0] == KindPostNotice && len(eps) > BudgetNoticeLegRelays {
-		eps = eps[:BudgetNoticeLegRelays]
-	}
-	return eps
+	return r.rankEndpoints(r.view.WithinSubCap(relays, r.view.PinnedRelayIDs()))
 }
 
 // followed is the audience a graph-scoped read covers: everyone self
@@ -225,31 +133,7 @@ func (r *Rendezvous) followed() []string {
 	return r.follows.Following(r.self)
 }
 
-// coordinationOnlyKinds reports whether the filter's kind list is exactly
-// the coordination set — the Subscriber's standing coordination
-// subscription's shape. A notice REQ (one kind) or a pump leg (several
-// content kinds) must not trip the inbox reception leg.
-func coordinationOnlyKinds(kinds []int) bool {
-	if len(kinds) == 0 {
-		return false
-	}
-	coord := CoordinationKinds()
-	if len(kinds) != len(coord) {
-		return false
-	}
-	seen := make(map[int]struct{}, len(coord))
-	for _, k := range coord {
-		seen[k] = struct{}{}
-	}
-	for _, k := range kinds {
-		if _, ok := seen[k]; !ok {
-			return false
-		}
-	}
-	return true
-}
-
-// GetHistoricalRelays returns read-side endpoints best suited to reconstruct
+// GetHistoricalRelays returns the read-side endpoints best suited to reconstruct
 // *older* history for filter, which differs from the recent planner:
 //
 //   - thread-home relays (filter.RelayHints) — where a referenced note was seen,
@@ -342,31 +226,6 @@ func (r *Rendezvous) GetPublishRelays(note Note) []Endpoint {
 	// Plus: for each topic tag, the relays where that tag is most active.
 	for _, tag := range note.Tags {
 		relays = append(relays, r.view.RelaysByTagActivity(tag, BudgetTagRelays)...)
-	}
-
-	// Post-notice forwarding: a forwarder claim is a declaration ABOUT a
-	// subject, and the audience that needs to see it is the subject's own
-	// community — the readers whose covered-set gate consumes the claim.
-	// Those readers stand on the subject's advertised outbox hubs, so the
-	// claim joins its subject's hubs alongside the claimant's own outbox.
-	// Without this leg a claim publishes only where the claimant already
-	// listens, and a reader homed on the subject's hub never learns the
-	// coverage exists (the static-overlay study's negotiation gap).
-	if note.Kind == KindForwarderClaim {
-		if subject, ok := parseNoticeSubjectKey(note.DTag); ok {
-			switch subject.Type {
-			case ClaimSubjectAuthor:
-				relays = append(relays, r.view.OutboxRelays(subject.ID)...)
-			case ClaimSubjectTag:
-				relays = append(relays, r.view.RelaysByTagActivity(subject.ID, BudgetTagRelays)...)
-			case ClaimSubjectThread:
-				if note.ReplyTo != nil {
-					for _, hint := range note.ReplyTo.RelayHints {
-						relays = append(relays, Relay{ID: hint, Addresses: []Address{{Transport: TransportWSS, Addr: hint}}, Type: RelayTemp})
-					}
-				}
-			}
-		}
 	}
 
 	// Plus: the inbox of everyone the note addresses.
@@ -481,12 +340,12 @@ func (r *Rendezvous) GetPublishRelays(note Note) []Endpoint {
 		kept = append(kept, relay)
 	}
 
-	if os.Getenv("HYFSIM_PLAN_TRACE") != "" && (note.Kind == KindWantList || note.Kind == KindPostNotice) {
+	if os.Getenv("HYFSIM_PLAN_TRACE") != "" {
 		ids := make([]string, 0, len(relays))
 		for _, r := range relays {
 			ids = append(ids, r.ID)
 		}
-		fmt.Fprintf(os.Stderr, "plan-trace: kind=%d self=%.8s assembled=%v\n", note.Kind, r.self[:8], ids)
+		fmt.Fprintf(os.Stderr, "plan-trace: kind=%d assembled=%v\n", note.Kind, ids)
 	}
 	return r.rankEndpoints(kept)
 }

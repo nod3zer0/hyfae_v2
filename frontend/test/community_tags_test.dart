@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:frontend/modules/twitter/widgets/twitter_post_card.dart';
+import 'package:frontend/modules/feed/widgets/post_card.dart';
 import 'package:frontend/shared/models/post.dart';
 import 'package:frontend/shared/models/profile.dart';
 import 'package:frontend/shared/models/serializers/post_serializer.dart';
@@ -52,7 +52,7 @@ void main() {
     await pumpLocalizedApp(
       tester,
       Scaffold(
-          body: TwitterPostCard(
+          body: PostCard(
             post: _post(),
             onTapTag: (String tag) => tappedTags.add(tag),
           ),
@@ -97,7 +97,7 @@ void main() {
     await pumpLocalizedApp(
       tester,
       Scaffold(
-        body: TwitterPostCard(
+        body: PostCard(
           post: _post().copyWith(communityTags: const <CommunityTag>[]),
           onRated: () => refreshed = true,
         ),

@@ -2,9 +2,9 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:frontend/modules/twitter/twitter_feed_provider.dart';
-import 'package:frontend/modules/twitter/twitter_home_feed_provider.dart';
-import 'package:frontend/modules/twitter/trending_objects_provider.dart';
+import 'package:frontend/modules/feed/feed_provider.dart';
+import 'package:frontend/modules/feed/home_feed_provider.dart';
+import 'package:frontend/modules/feed/trending_objects_provider.dart';
 import 'package:frontend/shared/engine_provider.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 import 'package:frontend/src/core/contracts/backend_endpoints.dart';
@@ -31,12 +31,12 @@ void main() {
       addTearDown(container.dispose);
 
       final sub = container.listen(
-        twitterHomeFeedProvider(HomeFeedKey(<String>['home-tag'], const <ObjectRef>[])),
+        homeFeedProvider(HomeFeedKey(<String>['home-tag'], const <ObjectRef>[])),
         (_, _) {},
       );
       addTearDown(sub.close);
       container.read(
-        twitterHomeFeedProvider(HomeFeedKey(<String>['home-tag'], const <ObjectRef>[])),
+        homeFeedProvider(HomeFeedKey(<String>['home-tag'], const <ObjectRef>[])),
       );
 
       final state = await _settled(
@@ -66,12 +66,12 @@ void main() {
     addTearDown(container.dispose);
 
     final sub = container.listen(
-      twitterHomeFeedProvider(HomeFeedKey(const <String>[], const <ObjectRef>[])),
+      homeFeedProvider(HomeFeedKey(const <String>[], const <ObjectRef>[])),
       (_, _) {},
     );
     addTearDown(sub.close);
     container.read(
-      twitterHomeFeedProvider(HomeFeedKey(const <String>[], const <ObjectRef>[])),
+      homeFeedProvider(HomeFeedKey(const <String>[], const <ObjectRef>[])),
     );
 
     final state = await _settled(
@@ -103,9 +103,9 @@ void main() {
       const <String>['home-tag'],
       const <ObjectRef>[ObjectRef(kind: 'url', value: 'https://a.example/x')],
     );
-    final sub = container.listen(twitterHomeFeedProvider(key), (_, _) {});
+    final sub = container.listen(homeFeedProvider(key), (_, _) {});
     addTearDown(sub.close);
-    container.read(twitterHomeFeedProvider(key));
+    container.read(homeFeedProvider(key));
 
     final state = await _settled(container, key);
     expect(state.loading, isFalse);
@@ -117,16 +117,16 @@ void main() {
   });
 }
 
-Future<TwitterFeedState> _settled(
+Future<FeedState> _settled(
   ProviderContainer container,
   HomeFeedKey key,
 ) async {
   for (var i = 0; i < 100; i++) {
     await Future<void>.delayed(const Duration(milliseconds: 10));
-    final state = container.read(twitterHomeFeedProvider(key));
+    final state = container.read(homeFeedProvider(key));
     if (!state.loading) return state;
   }
-  return container.read(twitterHomeFeedProvider(key));
+  return container.read(homeFeedProvider(key));
 }
 
 class _HomeEngine implements HyfaeEngine {

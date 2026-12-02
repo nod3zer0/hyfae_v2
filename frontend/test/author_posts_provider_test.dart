@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:frontend/modules/twitter/twitter_friends_feed_provider.dart';
+import 'package:frontend/modules/feed/friends_feed_provider.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 import 'package:frontend/src/core/contracts/backend_endpoints.dart';
 import 'package:frontend/shared/engine_provider.dart';
@@ -88,7 +88,7 @@ class _FailingEngine implements HyfaeEngine {
 
 EngineRequest? _feedRequestIn(_AuthorPostsEngine engine) {
   final matches = engine.requests
-      .where((r) => r.operation == BackendEndpoints.twitterFeedGet)
+      .where((r) => r.operation == BackendEndpoints.postFeedGet)
       .toList();
   return matches.isEmpty ? null : matches.single;
 }

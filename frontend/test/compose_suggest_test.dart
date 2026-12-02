@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:frontend/modules/twitter/twitter_compose_screen.dart';
-import 'package:frontend/modules/twitter/suggest_tags_provider.dart';
+import 'package:frontend/modules/feed/compose_screen.dart';
+import 'package:frontend/modules/feed/suggest_tags_provider.dart';
 
 import 'localized_app_harness.dart';
 
@@ -21,7 +21,7 @@ void main() {
   }) async {
     await pumpLocalizedApp(
       tester,
-      const TwitterComposeScreen(),
+      const ComposeScreen(),
       responses: responses,
     );
     await tester.pumpAndSettle();

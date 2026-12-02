@@ -33,8 +33,8 @@ import '../../src/core/contracts/backend_endpoints.dart';
 import '../profile/network_provider.dart';
 import '../profile/profile_screen.dart';
 import '../profile/profile_service.dart';
-import '../twitter/twitter_feed_screen.dart';
-import '../twitter/twitter_post_screen.dart';
+import '../feed/feed_screen.dart';
+import '../feed/post_screen.dart';
 
 /// One people-section row: everything needed to render avatar + name
 /// + npub + a follow button.
@@ -709,7 +709,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       ),
       onTap: () => Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) => TwitterPostScreen(postId: hit.id),
+          builder: (_) => PostScreen(postId: hit.id),
         ),
       ),
     );
@@ -720,7 +720,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final List<String> members = hit.exactMembers;
     void openFeed() => Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => TwitterFeedScreen(initialTag: hit.tag),
+        builder: (_) => FeedScreen(initialTag: hit.tag),
       ),
     );
     final Widget title = Text(

@@ -4,9 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:frontend/modules/twitter/twitter_feed_provider.dart';
-import 'package:frontend/modules/twitter/twitter_object_feed_provider.dart';
-import 'package:frontend/modules/twitter/trending_objects_provider.dart';
+import 'package:frontend/modules/feed/feed_provider.dart';
+import 'package:frontend/modules/feed/object_feed_provider.dart';
+import 'package:frontend/modules/feed/trending_objects_provider.dart';
 import 'package:frontend/shared/engine_provider.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 import 'package:frontend/src/core/contracts/backend_endpoints.dart';
@@ -34,8 +34,8 @@ void main() {
     );
     addTearDown(container.dispose);
 
-    final ProviderSubscription<TwitterFeedState> s = container.listen(
-      twitterObjectFeedProvider(
+    final ProviderSubscription<FeedState> s = container.listen(
+      objectFeedProvider(
         const ObjectRef(kind: 'url', value: 'https://example.com/a'),
       ),
       (_, _) {},
@@ -49,7 +49,7 @@ void main() {
     final EngineRequest feed = requests.firstWhere(
       (EngineRequest r) =>
           r.module == BackendEndpoints.postModule &&
-          r.operation == BackendEndpoints.twitterFeedGet,
+          r.operation == BackendEndpoints.postFeedGet,
     );
     final dynamic payload = feed.payload is String
         ? jsonDecode(feed.payload as String)

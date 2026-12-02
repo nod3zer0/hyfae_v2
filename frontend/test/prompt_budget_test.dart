@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/l10n/generated/app_localizations.dart';
-import 'package:frontend/modules/twitter/widgets/twitter_post_card.dart';
+import 'package:frontend/modules/feed/widgets/post_card.dart';
 import 'package:frontend/shared/models/post.dart';
 import 'package:frontend/shared/models/profile.dart';
 import 'package:frontend/shared/providers/post_labels_provider.dart';
@@ -62,7 +62,7 @@ void main() {
       );
       await pumpLocalizedApp(
         tester,
-        Scaffold(body: TwitterPostCard(post: _post())),
+        Scaffold(body: PostCard(post: _post())),
         responses: <String, Map<String, Object?>>{
           'profile.get': <String, Object?>{'name': 'Author'},
           'moderation.postLabelsBatch': <String, Object?>{

@@ -37,13 +37,13 @@ import 'qr_scan_screen.dart';
 import 'mutes_provider.dart';
 import '../../shared/providers/participation_provider.dart';
 import '../../shared/providers/person_labels_provider.dart';
-import '../twitter/widgets/moderation_sheet.dart';
-import '../twitter/twitter_feed_provider.dart';
-import '../twitter/twitter_friends_feed_provider.dart';
-import '../twitter/edition_display.dart';
+import '../feed/widgets/moderation_sheet.dart';
+import '../feed/feed_provider.dart';
+import '../feed/friends_feed_provider.dart';
+import '../feed/edition_display.dart';
 import '../../shared/models/post.dart';
-import '../twitter/widgets/twitter_post_card.dart';
-import '../twitter/twitter_post_screen.dart';
+import '../feed/widgets/post_card.dart';
+import '../feed/post_screen.dart';
 import '../../shared/widgets/network_ask_consent.dart';
 
 /// The profile screen owns its [TabController] (not a
@@ -1768,7 +1768,7 @@ class _AuthorPostsSectionState extends ConsumerState<_AuthorPostsSection> {
     final String? selectedTag = ref.watch(
       selectedProfileTagProvider(widget.authorPubkey),
     );
-    final TwitterFeedState posts = ref.watch(
+    final FeedState posts = ref.watch(
       authorPostsProvider(
         (author: widget.authorPubkey, tag: selectedTag),
       ),
@@ -1863,7 +1863,7 @@ class _AuthorPostsList extends ConsumerWidget {
 
   final String? authorPubkey;
   final String? selectedTag;
-  final TwitterFeedState posts;
+  final FeedState posts;
   final List<Post> searched;
 
   @override
@@ -1876,7 +1876,7 @@ class _AuthorPostsList extends ConsumerWidget {
     final String? selectedTag = ref.watch(
       selectedProfileTagProvider(authorPubkey),
     );
-    final TwitterFeedState posts = ref.watch(
+    final FeedState posts = ref.watch(
       authorPostsProvider((author: authorPubkey, tag: selectedTag)),
     );
 
@@ -1972,11 +1972,11 @@ class _AuthorPostsList extends ConsumerWidget {
           // unfiltered list, so the search box narrowed nothing (the
           // computed `searched` had zero readers).
           for (final post in groupEditions(searched))
-            TwitterPostCard(
+            PostCard(
               post: post,
               onOpen: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
-                  builder: (_) => TwitterPostScreen(postId: post.id),
+                  builder: (_) => PostScreen(postId: post.id),
                 ),
               ),
             ),
@@ -1999,7 +1999,7 @@ class _ShelfNetworkControls extends ConsumerWidget {
 
   final String? authorPubkey;
   final String? selectedTag;
-  final TwitterFeedState posts;
+  final FeedState posts;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:frontend/modules/twitter/twitter_compose_screen.dart';
+import 'package:frontend/modules/feed/compose_screen.dart';
 import 'package:frontend/shared/models/post.dart';
 import 'package:frontend/shared/models/profile.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
@@ -23,7 +23,7 @@ void main() {
     );
     await pumpLocalizedApp(
       tester,
-      Scaffold(body: TwitterComposeScreen(editOf: source)),
+      Scaffold(body: ComposeScreen(editOf: source)),
       responses: <String, Map<String, Object?>>{
         'identity.whoami': <String, Object?>{
           'pubkey': 'b' * 64,

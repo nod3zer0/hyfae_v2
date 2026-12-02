@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:frontend/modules/twitter/model_download_provider.dart';
+import 'package:frontend/modules/feed/model_download_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// The browser tier's download state machine (tag-suggestion ticket

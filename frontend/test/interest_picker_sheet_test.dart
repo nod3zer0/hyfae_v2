@@ -6,8 +6,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:frontend/modules/twitter/interest_profile_provider.dart';
-import 'package:frontend/modules/twitter/widgets/interest_picker_sheet.dart';
+import 'package:frontend/modules/feed/interest_profile_provider.dart';
+import 'package:frontend/modules/feed/widgets/interest_picker_sheet.dart';
 import 'package:frontend/shared/providers/pinned_tags_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 

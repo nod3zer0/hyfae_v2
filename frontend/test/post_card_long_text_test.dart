@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:frontend/modules/twitter/widgets/twitter_post_card.dart';
+import 'package:frontend/modules/feed/widgets/post_card.dart';
 import 'package:frontend/shared/models/post.dart';
 import 'package:frontend/shared/models/profile.dart';
 
@@ -26,7 +26,7 @@ void main() {
     // grows past the viewport without erroring — the test host
     // must allow the same or every expansion overflows the
     // fixed test surface.
-    body: SingleChildScrollView(child: TwitterPostCard(post: post)),
+    body: SingleChildScrollView(child: PostCard(post: post)),
   );
 
   testWidgets('a long post folds behind show more and expands on tap', (

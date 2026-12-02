@@ -5,7 +5,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:frontend/modules/twitter/widgets/twitter_post_card.dart';
+import 'package:frontend/modules/feed/widgets/post_card.dart';
 import 'package:frontend/shared/models/post.dart';
 import 'package:frontend/shared/models/profile.dart';
 
@@ -26,7 +26,7 @@ Future<void> _pumpCard(WidgetTester tester, {String? lang}) async {
     tester,
     Scaffold(
       body: ListView(
-        children: <Widget>[TwitterPostCard(post: _post(lang: lang))],
+        children: <Widget>[PostCard(post: _post(lang: lang))],
       ),
     ),
   );

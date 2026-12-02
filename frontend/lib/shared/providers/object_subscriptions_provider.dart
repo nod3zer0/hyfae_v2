@@ -6,7 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../engine/engine_helper.dart';
 import '../engine_provider.dart';
-import '../../modules/twitter/trending_objects_provider.dart';
+import '../../modules/feed/trending_objects_provider.dart';
 
 /// Backend-owned object subscriptions (the objects feature, grilling
 /// Q6): the pinned-tags model applied to link and media objects — same

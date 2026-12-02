@@ -5,7 +5,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:frontend/modules/twitter/widgets/twitter_post_card.dart';
+import 'package:frontend/modules/feed/widgets/post_card.dart';
 import 'package:frontend/shared/models/post.dart';
 import 'package:frontend/shared/models/profile.dart';
 
@@ -16,7 +16,7 @@ void main() {
     return Scaffold(
       body: ListView(
         children: <Widget>[
-          TwitterPostCard(
+          PostCard(
             post: Post(
               id: 'post1',
               author: Profile(pubkey: 'a' * 64, nickname: 'Alice'),

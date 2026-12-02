@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:frontend/l10n/generated/app_localizations.dart';
-import 'package:frontend/modules/twitter/widgets/friend_split_badge.dart';
+import 'package:frontend/modules/feed/widgets/friend_split_badge.dart';
 import 'package:frontend/shared/engine_provider.dart';
 import 'package:frontend/src/core/ffi/mock_hyfae_engine.dart';
 

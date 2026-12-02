@@ -5,7 +5,7 @@ import 'dart:ui' show Size;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:frontend/modules/twitter/twitter_feed_screen.dart';
+import 'package:frontend/modules/feed/feed_screen.dart';
 
 import 'localized_app_harness.dart';
 
@@ -57,7 +57,7 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(400, 1200));
     await pumpLocalizedApp(
       tester,
-      const TwitterFeedScreen(),
+      const FeedScreen(),
       responses: _responses(),
     );
     // The gathering card carries a live spinner, so bounded pumps—not

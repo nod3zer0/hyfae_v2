@@ -3,8 +3,8 @@
 // honesty, and bounded rendering when the target itself has a q tag.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:frontend/modules/twitter/widgets/quoted_post_block.dart';
-import 'package:frontend/modules/twitter/widgets/twitter_post_card.dart';
+import 'package:frontend/modules/feed/widgets/quoted_post_block.dart';
+import 'package:frontend/modules/feed/widgets/post_card.dart';
 import 'package:frontend/shared/models/post.dart';
 import 'package:frontend/shared/models/profile.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
@@ -45,7 +45,7 @@ void main() {
     final List<EngineRequest> requests = <EngineRequest>[];
     await pumpLocalizedApp(
       tester,
-      Scaffold(body: TwitterPostCard(post: _source())),
+      Scaffold(body: PostCard(post: _source())),
       onSend: requests.add,
     );
     await tester.tap(find.byIcon(Icons.repeat));
@@ -80,7 +80,7 @@ void main() {
       Scaffold(
         body: ListView(
           children: <Widget>[
-            TwitterPostCard(
+            PostCard(
               post: _source().copyWith(
                 id: 'b' * 64,
                 content: 'my commentary',
@@ -101,7 +101,7 @@ void main() {
     expect(find.byType(QuotedPostBlock), findsOneWidget);
     // Exactly one card exists: the source is a bounded inline preview,
     // not a recursively nested post card (the q-back-ref is harmless).
-    expect(find.byType(TwitterPostCard), findsOneWidget);
+    expect(find.byType(PostCard), findsOneWidget);
   });
 
   testWidgets('an unavailable q target stays an honest source placeholder', (

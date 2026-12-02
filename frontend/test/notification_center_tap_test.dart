@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/modules/notifications/notification_center_screen.dart';
 import 'package:frontend/modules/profile/profile_screen.dart';
-import 'package:frontend/modules/twitter/twitter_post_screen.dart';
+import 'package:frontend/modules/feed/post_screen.dart';
 import 'package:frontend/shared/theme/hyfae_tokens.dart';
 import 'package:frontend/shared/widgets/relative_timestamp.dart';
 
@@ -18,7 +18,7 @@ const String _hexPubkey =
 /// module's payload carries `commentId`/`rootId` — the commented-on post
 /// is the rootId — while the old reader looked for `postId`, so the tap
 /// was a dead InkWell. This drives the real screen: the row renders,
-/// the tap pushes TwitterPostScreen with the ROOT id, and a
+/// the tap pushes PostScreen with the ROOT id, and a
 /// post.rated row (which does use postId) still works beside it.
 void main() {
   setUp(() {
@@ -98,7 +98,7 @@ void main() {
     await tester.tap(find.text('comment on your post'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(TwitterPostScreen), findsOneWidget);
+    expect(find.byType(PostScreen), findsOneWidget);
     expect(postGetRequests, hasLength(1));
     expect(postGetRequests.single['postId'], 'root-post-1');
 
@@ -108,7 +108,7 @@ void main() {
     await tester.tap(find.text('rating on your post'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(TwitterPostScreen), findsOneWidget);
+    expect(find.byType(PostScreen), findsOneWidget);
     expect(postGetRequests, hasLength(2));
     expect(postGetRequests.last['postId'], 'rated-post-1');
   });

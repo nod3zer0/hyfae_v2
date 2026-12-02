@@ -8,7 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:frontend/modules/twitter/widgets/tag_subscriptions_sheet.dart';
+import 'package:frontend/modules/feed/widgets/tag_subscriptions_sheet.dart';
 import 'package:frontend/shared/engine_provider.dart';
 import 'package:frontend/shared/providers/pinned_tags_provider.dart';
 import 'package:frontend/shared/providers/tag_aggregates_provider.dart';

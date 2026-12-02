@@ -12,8 +12,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:frontend/modules/twitter/twitter_feed_screen.dart';
-import 'package:frontend/modules/twitter/widgets/twitter_post_card.dart';
+import 'package:frontend/modules/feed/feed_screen.dart';
+import 'package:frontend/modules/feed/widgets/post_card.dart';
 
 import 'localized_app_harness.dart';
 
@@ -69,7 +69,7 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(390, 1600));
     await pumpLocalizedApp(
       tester,
-      const TwitterFeedScreen(),
+      const FeedScreen(),
       responses: <String, Map<String, Object?>>{
         'identity.whoami': <String, Object?>{
           'success': true,
@@ -103,7 +103,7 @@ void main() {
     final Finder chip = find.descendant(
       of: find.ancestor(
         of: find.text('#cultivation'),
-        matching: find.byType(TwitterPostCard),
+        matching: find.byType(PostCard),
       ),
       matching: find.text('#cultivation'),
     );
@@ -158,7 +158,7 @@ void main() {
       reason: 'the chip X must leave the slice, not just look tappable',
     );
     expect(
-      find.byType(TwitterPostCard),
+      find.byType(PostCard),
       findsWidgets,
       reason: 'leaving the slice lands on a feed, not a blank page',
     );

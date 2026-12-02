@@ -15,7 +15,7 @@ import '../../shared/widgets/copyable_error_text.dart';
 import '../../shared/widgets/relative_timestamp.dart';
 import '../profile/profile_screen.dart';
 import '../settings/flagger_roster_screen.dart';
-import '../twitter/twitter_post_screen.dart';
+import '../feed/post_screen.dart';
 
 /// The pubkey a `content.requestReady` (relays-as-trackers ticket 21)
 /// profile-kind row opens — its own tiny ref, WikiArticleRef's sibling,
@@ -113,7 +113,7 @@ class NotificationCenterScreen extends ConsumerWidget {
                                 Navigator.of(context).push(
                                   MaterialPageRoute<void>(
                                     builder: (_) => switch (target) {
-                                      String() => TwitterPostScreen(
+                                      String() => PostScreen(
                                         postId: target,
                                       ),
                                       _ProfileRequestRef() => ProfileScreen(
@@ -782,7 +782,7 @@ Object? _tapTarget(AppNotification n) {
     // ticket 21: an on-demand ask (the "ask network" button on an empty
     // profile or thread) completed — return the user to what they asked
     // for. A "replies" row's target is the thread's own post id, so it
-    // rides the existing TwitterPostScreen(postId:) path exactly like
+    // rides the existing PostScreen(postId:) path exactly like
     // post.commented/mentioned/rated; "profile" needs its own ref since
     // a bare pubkey String here would collide with the post-id case.
     final String kind = n.payload['kind']?.toString() ?? '';

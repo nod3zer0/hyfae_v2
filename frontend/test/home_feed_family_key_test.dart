@@ -16,8 +16,8 @@ import 'dart:ui' show Size;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:frontend/modules/twitter/twitter_feed_screen.dart';
-import 'package:frontend/modules/twitter/widgets/twitter_post_card.dart';
+import 'package:frontend/modules/feed/feed_screen.dart';
+import 'package:frontend/modules/feed/widgets/post_card.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 
 import 'localized_app_harness.dart';
@@ -57,7 +57,7 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(400, 2000));
       await pumpLocalizedApp(
         tester,
-        const TwitterFeedScreen(),
+        const FeedScreen(),
         responses: <String, Map<String, Object?>>{
           'identity.whoami': <String, Object?>{
             'success': true,
@@ -100,7 +100,7 @@ void main() {
             'frame (see MultiTagFeedKey)',
       );
       expect(
-        find.byType(TwitterPostCard),
+        find.byType(PostCard),
         findsWidgets,
         reason: 'the settled Home page must actually render its cards',
       );
@@ -115,7 +115,7 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(400, 2000));
     await pumpLocalizedApp(
       tester,
-      const TwitterFeedScreen(),
+      const FeedScreen(),
       responses: <String, Map<String, Object?>>{
         'follow.list': <String, Object?>{
           'success': true,

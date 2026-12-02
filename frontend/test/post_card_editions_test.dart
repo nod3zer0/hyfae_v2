@@ -7,7 +7,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:frontend/modules/twitter/widgets/twitter_post_card.dart';
+import 'package:frontend/modules/feed/widgets/post_card.dart';
 import 'package:frontend/shared/models/post.dart';
 import 'package:frontend/shared/models/profile.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
@@ -70,7 +70,7 @@ Future<void> _pumpCards(
     Scaffold(
       body: ListView(
         children: <Widget>[
-          for (final Post p in posts) TwitterPostCard(post: p),
+          for (final Post p in posts) PostCard(post: p),
         ],
       ),
     ),
@@ -210,7 +210,7 @@ void main() {
         body: ListView(
           children: <Widget>[
             for (final Post p in <Post>[_post(lang: 'cs')])
-              TwitterPostCard(post: p),
+              PostCard(post: p),
           ],
         ),
       ),

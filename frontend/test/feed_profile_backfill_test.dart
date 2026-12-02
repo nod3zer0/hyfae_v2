@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:frontend/modules/twitter/twitter_feed_provider.dart';
+import 'package:frontend/modules/feed/feed_provider.dart';
 import 'package:frontend/shared/engine_provider.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 import 'package:frontend/src/core/ffi/hyfae_engine.dart';
@@ -27,9 +27,9 @@ void main() {
       // Keep the provider alive across microtask turns, like the open feed
       // does; an unwatched autoDispose notifier between steps would make
       // every re-read look like a first build.
-      final sub = container.listen(twitterFeedProvider, (_, _) {});
+      final sub = container.listen(feedProvider, (_, _) {});
       addTearDown(sub.close);
-      container.read(twitterFeedProvider);
+      container.read(feedProvider);
 
       for (var i = 0; i < 100 && engine.feedCalls < 2; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -43,7 +43,7 @@ void main() {
       ]);
       expect(engine.feedCalls, 2);
       for (var i = 0; i < 100; i++) {
-        final posts = container.read(twitterFeedProvider).posts;
+        final posts = container.read(feedProvider).posts;
         if (posts.isNotEmpty && posts.single.author.nickname == 'alice') {
           return;
         }

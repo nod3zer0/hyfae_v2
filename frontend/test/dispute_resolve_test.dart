@@ -5,7 +5,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:frontend/modules/twitter/twitter_post_screen.dart';
+import 'package:frontend/modules/feed/post_screen.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 
 import 'localized_app_harness.dart';
@@ -40,7 +40,7 @@ void main() {
     final List<EngineRequest> sent = <EngineRequest>[];
     await pumpLocalizedApp(
       tester,
-      const TwitterPostScreen(postId: 'root'),
+      const PostScreen(postId: 'root'),
       responses: <String, Map<String, Object?>>{
         'identity.whoami': <String, Object?>{
           'pubkey': _authorPubkey,
@@ -99,7 +99,7 @@ void main() {
   ) async {
     await pumpLocalizedApp(
       tester,
-      const TwitterPostScreen(postId: 'root'),
+      const PostScreen(postId: 'root'),
       responses: <String, Map<String, Object?>>{
         'identity.whoami': <String, Object?>{
           'pubkey': 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee',

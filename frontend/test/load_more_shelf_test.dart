@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:frontend/modules/twitter/twitter_friends_feed_provider.dart';
-import 'package:frontend/modules/twitter/twitter_feed_provider.dart';
+import 'package:frontend/modules/feed/friends_feed_provider.dart';
+import 'package:frontend/modules/feed/feed_provider.dart';
 import 'package:frontend/shared/engine_provider.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 import 'package:frontend/src/core/ffi/mock_hyfae_engine.dart';

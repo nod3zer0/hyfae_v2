@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:frontend/modules/twitter/widgets/tag_alias_sheet.dart';
+import 'package:frontend/modules/feed/widgets/tag_alias_sheet.dart';
 import 'package:frontend/shared/providers/aliases_provider.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 import 'package:shared_preferences/shared_preferences.dart';

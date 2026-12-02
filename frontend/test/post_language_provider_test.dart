@@ -1,6 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:frontend/modules/twitter/post_language_provider.dart';
+import 'package:frontend/modules/feed/post_language_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// The composer's language chip state (i18n ticket 03, spec decision

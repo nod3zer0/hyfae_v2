@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 import 'package:frontend/src/core/contracts/backend_endpoints.dart';
 import 'package:frontend/l10n/generated/app_localizations.dart';
-import 'package:frontend/modules/twitter/twitter_compose_screen.dart';
+import 'package:frontend/modules/feed/compose_screen.dart';
 
 import 'localized_app_harness.dart';
 
@@ -18,7 +18,7 @@ void main() {
       'the composer open', (WidgetTester tester) async {
     await pumpLocalizedApp(
       tester,
-      const TwitterComposeScreen(),
+      const ComposeScreen(),
       responses: <String, Map<String, Object?>>{
         'identity.whoami': <String, Object?>{
           'success': true,
@@ -57,7 +57,7 @@ void main() {
     // for a retry.
     final AppLocalizations l10n = lookupAppLocalizations(const Locale('en'));
     expect(find.textContaining(l10n.composeFailed('')), findsOneWidget);
-    expect(find.byType(TwitterComposeScreen), findsOneWidget);
+    expect(find.byType(ComposeScreen), findsOneWidget);
   });
 
   testWidgets(
@@ -66,7 +66,7 @@ void main() {
       final List<EngineRequest> sent = <EngineRequest>[];
       await pumpLocalizedApp(
         tester,
-        const TwitterComposeScreen(),
+        const ComposeScreen(),
         onSend: sent.add,
       );
 
@@ -83,11 +83,11 @@ void main() {
       expect(
         sent.where(
           (EngineRequest r) =>
-              r.operation == BackendEndpoints.twitterPostCreate,
+              r.operation == BackendEndpoints.postCreate,
         ),
         isEmpty,
       );
-      expect(find.byType(TwitterComposeScreen), findsOneWidget);
+      expect(find.byType(ComposeScreen), findsOneWidget);
     },
   );
 }

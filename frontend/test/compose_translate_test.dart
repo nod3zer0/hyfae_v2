@@ -8,8 +8,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:frontend/modules/twitter/twitter_compose_screen.dart';
-import 'package:frontend/modules/twitter/widgets/twitter_post_card.dart';
+import 'package:frontend/modules/feed/compose_screen.dart';
+import 'package:frontend/modules/feed/widgets/post_card.dart';
 import 'package:frontend/shared/models/post.dart';
 import 'package:frontend/shared/models/profile.dart';
 
@@ -32,12 +32,12 @@ Widget _cardWithSheetOpen(Post post) {
     body: Builder(
       builder: (BuildContext context) => Column(
         children: <Widget>[
-          TwitterPostCard(post: post),
+          PostCard(post: post),
           Builder(
             builder: (BuildContext innerContext) => TextButton(
               onPressed: () => Navigator.of(innerContext).push(
                 MaterialPageRoute<void>(
-                  builder: (_) => TwitterComposeScreen(translateOf: post),
+                  builder: (_) => ComposeScreen(translateOf: post),
                 ),
               ),
               child: const Text('open-composer'),
@@ -123,7 +123,7 @@ void main() {
     );
     await pumpLocalizedApp(
       tester,
-      Scaffold(body: TwitterPostCard(post: stranger)),
+      Scaffold(body: PostCard(post: stranger)),
       responses: <String, Map<String, Object?>>{
         'identity.whoami': <String, Object?>{
           'pubkey': 'selfpk',

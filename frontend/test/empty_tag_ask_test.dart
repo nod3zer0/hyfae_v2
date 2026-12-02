@@ -2,7 +2,7 @@
 // the relay plan, publishes the want only after consent, reports a
 // failed ask, and re-reads the slice when the ask's arrival lands.
 import 'package:flutter_test/flutter_test.dart';
-import 'package:frontend/modules/twitter/twitter_feed_screen.dart';
+import 'package:frontend/modules/feed/feed_screen.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -55,7 +55,7 @@ Future<MockHyfaeEngine> _pump(
   SharedPreferences.setMockInitialValues(<String, Object>{});
   return pumpLocalizedApp(
     tester,
-    const TwitterFeedScreen(initialTag: _tag),
+    const FeedScreen(initialTag: _tag),
     responses: _responses(candidateCount: candidateCount),
     failures: askFails
         ? <String, Map<String, Object?>>{
@@ -129,7 +129,7 @@ void main() {
     engine =
         await pumpLocalizedApp(
           tester,
-          const TwitterFeedScreen(initialTag: _tag),
+          const FeedScreen(initialTag: _tag),
           responses: _responses(candidateCount: 1),
           onSend: requests.add,
         ).then((MockHyfaeEngine e) async {

@@ -15,7 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:frontend/modules/twitter/twitter_compose_screen.dart';
+import 'package:frontend/modules/feed/compose_screen.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 
 import 'localized_app_harness.dart';
@@ -59,7 +59,7 @@ Future<void> _attachFromGallery(
   SharedPreferences.setMockInitialValues(<String, Object>{});
   await pumpLocalizedApp(
     tester,
-    TwitterComposeScreen(pickerOverride: _FakePicker([_pickedPng()])),
+    ComposeScreen(pickerOverride: _FakePicker([_pickedPng()])),
     responses: const <String, Map<String, Object?>>{
       'post.suggestTags': <String, Object?>{'suggestions': <Object>[]},
       'media.put': <String, Object?>{'cid': 'bafyweb', 'sha256': 'aa11'},
@@ -73,12 +73,12 @@ Future<void> _attachFromGallery(
 }
 
 void main() {
-  tearDown(() => TwitterComposeScreen.composeOnWeb = kIsWeb);
+  tearDown(() => ComposeScreen.composeOnWeb = kIsWeb);
 
   testWidgets('the web tier previews from picked bytes, never a file', (
     WidgetTester tester,
   ) async {
-    TwitterComposeScreen.composeOnWeb = true;
+    ComposeScreen.composeOnWeb = true;
     final List<EngineRequest> sent = <EngineRequest>[];
     await _attachFromGallery(tester, sent);
 
@@ -97,7 +97,7 @@ void main() {
   testWidgets('the native tier previews from the picked path', (
     WidgetTester tester,
   ) async {
-    TwitterComposeScreen.composeOnWeb = false;
+    ComposeScreen.composeOnWeb = false;
     final List<EngineRequest> sent = <EngineRequest>[];
     await _attachFromGallery(tester, sent);
 
@@ -116,7 +116,7 @@ void main() {
   testWidgets('the web tier uploads through putBytes on submit', (
     WidgetTester tester,
   ) async {
-    TwitterComposeScreen.composeOnWeb = true;
+    ComposeScreen.composeOnWeb = true;
     final List<EngineRequest> sent = <EngineRequest>[];
     await _attachFromGallery(tester, sent);
 
