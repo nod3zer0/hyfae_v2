@@ -1,0 +1,176 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../shared/engine/engine_helper.dart';
+import '../../shared/engine_provider.dart';
+import '../../shared/models/post.dart';
+import '../../shared/models/serializers/post_serializer.dart';
+import '../../src/core/contracts/backend_contracts.dart';
+import '../../src/core/contracts/backend_endpoints.dart';
+import 'feed_page_size.dart';
+import 'feed_provider.dart';
+import 'hidden_feed_summary.dart';
+
+
+/// The shared machinery behind the feed controllers: subscription
+/// lifecycle, request-id staleness guard, page-size management, the
+/// append-merge, and the error-result handling. Each controller supplies
+/// its payload shape and cache key; the base owns everything the seven
+/// siblings used to copy-paste (and drift on).
+///
+/// Subclasses override [buildPayload] to shape their request and
+/// [cacheKey] to select their page-cache slot. The [onResult] hook
+/// fires after the state update for controllers that need post-write
+/// bookkeeping (the All feed's profile backfill).
+abstract class FeedControllerBase extends Notifier<FeedState> {
+  StreamSubscription<EngineEvent>? _subscription;
+  int? _latestRequestId;
+  int _pageSize = defaultFeedPageSize;
+  bool _appending = false;
+
+  /// The page-cache slot this controller reads and writes.
+  String get cacheKey;
+
+  /// Builds the request payload for one page read. The base adds
+  /// `limit` and `before` — subclasses add their scope fields, and
+  /// [isInitial] marks the build-time (re)open read (the tag feed's
+  /// widen decision rides on it).
+  Map<String, Object?> buildPayload({
+    Map<String, Object?>? before,
+    required int limit,
+    bool isInitial = false,
+  });
+
+  /// Whether the controller keeps its state alive across navigation.
+  /// Default false; the tag slices and home override to true.
+  bool get keepAlive => false;
+
+  /// Post-write bookkeeping (the All feed's profile backfill).
+  /// No-op by default.
+  void afterResult(List<Post> parsed) {}
+
+  /// Extra dispose work (the tag controller's filter debounce).
+  void onControllerDispose() {}
+
+  /// Build-time extras (the tag controller's filter listener and widen
+  /// throttle). Called before the initial request fires.
+  void onBuild() {}
+
+  @override
+  FeedState build() {
+    _subscription = ref.read(engineProvider).events.listen(_onEvent);
+    if (keepAlive) ref.keepAlive();
+    ref.onDispose(() {
+      _subscription?.cancel();
+      onControllerDispose();
+    });
+    onBuild();
+    final FeedState held =
+        (feedPageCache[cacheKey] ??= const FeedState());
+    unawaited(_requestFeed(isInitial: true));
+    return held.copyWith(loading: held.posts.isEmpty);
+  }
+
+  /// Records the viewport-computed page size and refreshes when it grew.
+  void setPageSize(int size) {
+    if (size <= _pageSize) {
+      _pageSize = size;
+      return;
+    }
+    _pageSize = size;
+    unawaited(refresh());
+  }
+
+  /// Re-runs the feed query.
+  Future<void> refresh() {
+    state = state.copyWith(loading: true);
+    return _requestFeed();
+  }
+
+  /// The scroll-to-bottom read: asks for the next page past the wire's
+  /// cursor and appends it.
+  Future<void> loadMore() async {
+    if (state.loading || !state.pageHasMore) return;
+    final Map<String, Object?>? cursor = state.pageCursor;
+    if (cursor == null) return;
+    _appending = true;
+    state = state.copyWith(loading: true);
+    await _requestFeed(before: cursor);
+  }
+
+  Future<void> _requestFeed({
+    Map<String, Object?>? before,
+    bool isInitial = false,
+  }) async {
+    final int requestId = EngineHelper.nextRequestId();
+    _latestRequestId = requestId;
+    try {
+      await ref.read(engineProvider).send(
+            EngineRequest(
+              requestId: requestId,
+              module: BackendEndpoints.postModule,
+              operation: BackendEndpoints.postFeedGet,
+              type: EngineOperationType.query,
+              payload: buildPayload(
+                before: before,
+                limit: _pageSize,
+                isInitial: isInitial,
+              ),
+            ),
+          );
+    } catch (e) {
+      // Named rather than silent. The held page stays: a failed read
+      // never blanks the feed. _appending clears too — a load-more whose
+      // send threw would poison the next head refresh into a merge.
+      debugPrint('$runtimeType fetch failed: $e');
+      _appending = false;
+      state = state.copyWith(loading: false);
+    }
+  }
+
+  void _onEvent(EngineEvent event) {
+    if (event.module != BackendEndpoints.postModule) return;
+    if (event.operation != BackendEndpoints.postFeedGet) return;
+    if (event.type == 'error') {
+      // The engine can answer a feed read with an error result carrying
+      // the same requestId: the send succeeded, so no catch runs. Held
+      // posts stay (a failed read never blanks the feed).
+      if (event.requestId == null || event.requestId != _latestRequestId) {
+        return;
+      }
+      _appending = false;
+      state = state.copyWith(loading: false);
+      return;
+    }
+    if (event.type != 'result') return;
+    if (event.requestId == null || event.requestId != _latestRequestId) {
+      return;
+    }
+    final List<dynamic> rawPosts = event.payload['posts'] as List? ?? [];
+    final List<Post> parsed = rawPosts
+        .map((raw) =>
+            PostSerializer.fromJson((raw as Map).cast<String, Object?>()))
+        .toList(growable: false);
+    final bool appending = _appending;
+    _appending = false;
+    final List<Post> merged = appending
+        ? <Post>[
+            ...state.posts,
+            ...parsed.where(
+              (Post p) => !state.posts.any((Post held) => held.id == p.id),
+            ),
+          ]
+        : parsed;
+    state = state.copyWith(
+      posts: merged,
+      loading: false,
+      hidden: HiddenFeedSummary.fromJson(event.payload['hidden']),
+      pageHasMore: event.payload['hasMore'] as bool? ?? false,
+      pageCursor: event.payload['nextCursor'] as Map<String, Object?>?,
+    );
+    feedPageCache[cacheKey] = state;
+    afterResult(parsed);
+  }
+}
