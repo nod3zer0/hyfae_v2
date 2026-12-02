@@ -122,12 +122,12 @@ func (h simRelayHost) Queue() *network.DeliveryQueue    { return h.queue }
 //   - query error → inconclusive: an unreachable relay must not read as
 //     a lie, so the error return is the seam's "never evidence" shape.
 //
-// The query is bounded by the connection layer's own request timeout, and
-// the audit runs it at the sampling rate or on explicit resolve-on-act,
-// never per notice. The sim's catchup stands after this host is
-// registered, so the production adapter's extra RequestByID fetch-kick
-// has no handle to call here; content arrives through the pump and the
-// ordinary store-and-forward path either way.
+// The query is bounded by the connection layer's own request timeout.
+// Subscribed notices resolve immediately through this seam; the sampling
+// audit is the fallback for unmatched notices. The sim's catchup stands
+// after this host is registered, so the production adapter's extra
+// RequestByID fetch-kick has no handle here; content arrives through the
+// ordinary store-and-forward path. Only store hits report found.
 func (h simRelayHost) ResolvePost(ctx context.Context, author, postID string) (network.Note, bool, error) {
 	if h.store == nil {
 		return network.Note{}, false, fmt.Errorf("relayhost: no store configured")
@@ -150,7 +150,7 @@ func (h simRelayHost) ResolvePost(ctx context.Context, author, postID string) (n
 	if len(results) == 0 {
 		return network.Note{}, false, nil // asked and answered no: definitive absence
 	}
-	return results[0], true, nil
+	return network.Note{}, false, fmt.Errorf("relayhost: post %s was returned without a sim ingest path", postID)
 }
 
 // unreachableRelayID is the single pinned relay in every sim persona's

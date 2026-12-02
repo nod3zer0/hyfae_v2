@@ -26,6 +26,8 @@ type sqlNoteRepo struct {
 	// which keeps the module-test setups unchanged.
 	localPubkey string
 	retention   repository.RetentionController
+	pools       *sqlFeedPoolRepo
+	asks        *sqlFeedAskRepo
 }
 
 // Save upserts the note and replaces its tag set atomically: the old tags
@@ -81,7 +83,7 @@ func (r *sqlNoteRepo) Save(ctx context.Context, note network.Note) error {
 	} else if !decision.Allowed {
 		return &repository.RetainSkipError{Reason: decision.Reason, Scope: decision.Scope, Transient: false}
 	}
-	return r.saveUngated(ctx, note)
+	return r.saveAndMaterialize(ctx, note)
 }
 
 // SaveIgnoringBlock is Save past the blocked-tag gate (the
@@ -118,7 +120,7 @@ func (r *sqlNoteRepo) SaveIgnoringBlock(ctx context.Context, note network.Note) 
 	} else if !decision.Allowed {
 		return &repository.RetainSkipError{Reason: decision.Reason, Scope: decision.Scope, Transient: true}
 	}
-	return r.saveUngated(ctx, note)
+	return r.saveAndMaterialize(ctx, note)
 }
 
 func (r *sqlNoteRepo) admit(ctx context.Context, note network.Note, purpose repository.AdmissionPurpose) (repository.AdmissionDecision, error) {
@@ -126,6 +128,18 @@ func (r *sqlNoteRepo) admit(ctx context.Context, note network.Note, purpose repo
 		return repository.AdmissionDecision{Allowed: true}, nil
 	}
 	return r.retention.AdmitNote(ctx, note, purpose)
+}
+
+func (r *sqlNoteRepo) saveAndMaterialize(ctx context.Context, note network.Note) error {
+	if err := r.saveUngated(ctx, note); err != nil {
+		return err
+	}
+	// Kind-1111 comments affect thread engagement only; they are pool rows
+	// neither at ingest nor after a later recompute.
+	if note.Kind == 1 && r.pools != nil {
+		r.pools.refreshAfterMutation(ctx)
+	}
+	return nil
 }
 
 // saveUngated is Save's storage body, shared by both entry points so
@@ -951,6 +965,8 @@ func (r *sqlNoteRepo) DeleteByKindOutsideAuthors(ctx context.Context, kind int, 
 // rating/compass read paths evaluate strangers) while feeds and the
 // retention pass exclude them by that flag.
 func (r *sqlNoteRepo) SaveDiscoveryNote(ctx context.Context, note network.Note) error {
+	// discovered records arrival provenance only. Pool membership derives from
+	// the author's current relationship, exactly as for an ordinary Save.
 	// The same gate as Save: a blocked tag excludes a stranger's sampled
 	// post exactly as it excludes a followed author's — the verdict is
 	// about the tag, not the arrival path.
@@ -987,7 +1003,7 @@ func (r *sqlNoteRepo) SaveDiscoveryNote(ctx context.Context, note network.Note) 
 		parentID = sql.NullString{String: note.ReplyTo.ID, Valid: true}
 		parentAuthor = sql.NullString{String: note.ReplyTo.Author, Valid: true}
 	}
-	return withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
+	err := withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
 		if err := q.SaveDiscoveryNote(ctx, db.SaveDiscoveryNoteParams{
 			ID:           note.ID,
 			Content:      note.Content,
@@ -1024,6 +1040,10 @@ func (r *sqlNoteRepo) SaveDiscoveryNote(ctx context.Context, note network.Note) 
 		}
 		return nil
 	})
+	if err == nil && note.Kind == 1 && r.pools != nil {
+		r.pools.refreshAfterMutation(ctx)
+	}
+	return err
 }
 
 // ListDiscoveryNotes is the discovery feed's storage: the ring, newest
@@ -1166,7 +1186,7 @@ func (r *sqlNoteRepo) ListLabelsByPostAuthor(ctx context.Context, authorPubkey s
 // SavePersonLabel upserts labeler's current label on one person, the
 // same created_at stale-replay guard SaveLabel carries.
 func (r *sqlNoteRepo) SavePersonLabel(ctx context.Context, l repository.PersonLabel) error {
-	return r.q.UpsertPersonLabel(ctx, db.UpsertPersonLabelParams{
+	if err := r.q.UpsertPersonLabel(ctx, db.UpsertPersonLabelParams{
 		SubjectPubkey: l.SubjectPubkey,
 		LabelerPubkey: l.LabelerPubkey,
 		Namespace:     l.Namespace,
@@ -1174,7 +1194,25 @@ func (r *sqlNoteRepo) SavePersonLabel(ctx context.Context, l repository.PersonLa
 		Reason:        l.Reason,
 		CreatedAt:     l.CreatedAt,
 		EventID:       l.EventID,
-	})
+	}); err != nil {
+		return err
+	}
+	if r.asks != nil && r.localPubkey != l.SubjectPubkey {
+		return r.asks.Offer(ctx, repository.FeedAsk{
+			ID:   personAskID(l.EventID, l.SubjectPubkey, l.LabelerPubkey, l.Namespace, l.Value),
+			Kind: "person_flag", ReferenceID: l.EventID, AskedAt: l.CreatedAt,
+			SubjectPubkey: l.SubjectPubkey, LabelerPubkey: l.LabelerPubkey,
+			Namespace: l.Namespace, Value: l.Value, Reason: l.Reason,
+		})
+	}
+	return nil
+}
+
+func personAskID(eventID, subject, labeler, namespace, value string) string {
+	if eventID != "" {
+		return "person:" + eventID
+	}
+	return "person:" + subject + ":" + labeler + ":" + namespace + ":" + value
 }
 
 // ListPersonLabels returns every labeler's current label on one
@@ -1214,7 +1252,7 @@ func (r *sqlNoteRepo) SavePersonFlagVote(ctx context.Context, v repository.Perso
 	if v.Agree {
 		agree = 1
 	}
-	return r.q.UpsertPersonFlagVote(ctx, db.UpsertPersonFlagVoteParams{
+	if err := r.q.UpsertPersonFlagVote(ctx, db.UpsertPersonFlagVoteParams{
 		LabelEventID:  v.LabelEventID,
 		LabelerPubkey: v.LabelerPubkey,
 		Namespace:     v.Namespace,
@@ -1222,7 +1260,13 @@ func (r *sqlNoteRepo) SavePersonFlagVote(ctx context.Context, v repository.Perso
 		VoterPubkey:   v.VoterPubkey,
 		Agree:         agree,
 		CreatedAt:     v.CreatedAt,
-	})
+	}); err != nil {
+		return err
+	}
+	if r.asks != nil && v.LabelEventID != "" && (r.localPubkey == "" || v.VoterPubkey == r.localPubkey) {
+		return r.asks.Resolve(ctx, "person:"+v.LabelEventID)
+	}
+	return nil
 }
 
 // ListPersonFlagVotes returns every held verdict on one person-label event,

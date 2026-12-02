@@ -99,6 +99,12 @@ type Filter struct {
 	ServeRead bool
 }
 
+// RelayFailure identifies one attempted relay and its concrete refusal.
+type RelayFailure struct {
+	Relay string `json:"relay"`
+	Error string `json:"error"`
+}
+
 // Subscription is a live handle to a Subscribe call. Notes matching the filter
 // arrive on Notes until the subscription is cancelled — and only until then: a
 // relay whose push stream dies mid-subscription is re-dialled and re-stood by the
@@ -126,6 +132,13 @@ type Subscription struct {
 	// that a graph-scoped plan and a pinned fallback are distinguishable
 	// from the outside rather than only from the log).
 	Relays []string
+
+	// Attempted is the concrete plan in order; Failed names every endpoint
+	// that was not accepted. Fallback distinguishes pin/bootstrap routing from
+	// a source-directed author, tag, or origin plan.
+	Attempted []string       `json:"attempted"`
+	Failed    []RelayFailure `json:"failed,omitempty"`
+	Fallback  bool           `json:"fallback"`
 
 	cancel func()
 }

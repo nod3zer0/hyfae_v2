@@ -1,144 +1,335 @@
 package network
 
 import (
+	"errors"
+	"fmt"
+	"log"
+	"reflect"
+	"sort"
 	"sync"
+	"time"
 )
 
-// SurfaceLegBound caps the live surface-scoped subscriptions. A surface
-// is a screen the reader is looking at: its leg lives exactly as long as
-// the screen does, and the bound is the slot budget a relay's
-// max_subscriptions leaves after the standing legs take their share.
-// Overflow evicts the least-recently-touched surface first - the oldest
-// idle screen loses its realtime leg, not the one the reader is on.
+// SurfaceLegBound caps live screen legs. Rendezvous separately bounds each
+// Attention plan to four simultaneous source relays.
 const SurfaceLegBound = 8
 
-// SurfaceLegs manages the surface-scoped subscriptions: the screen-scoped
-// REQs whose lifetime is the screen's, not the session's. The standing
-// legs (posts, control, notice, serve-read) cover what follows the user
-// everywhere; a surface leg covers what follows the user's ATTENTION -
-// the tag screen's topic feed, the profile's archive, the post's context
-// (replies, ratings, labels by reference).
-//
-// Two properties the standing legs' replan machinery deliberately does
-// not have, and must not grow:
-//
-//   - Surface legs survive a replan. The standing legs tear down and
-//     re-stand on every follow/relay-list change; a surface leg is
-//     keyed by the screen's id, and tearing it down because the reader
-//     followed someone would drop the context mid-read for no reason.
-//   - Overflow evicts by recency, not by plan priority. The standing
-//     legs' plan is a set-cover decision; a surface's claim to its slot
-//     is "the reader is looking at it right now", and the LRU is the
-//     honest order of that claim.
-//
-// Delivery shares the pump's ingest path: a surface leg's notes go
-// through the same dedup and dispatch as the standing legs', so the
-// storage plane sees one stream and the admission gates apply once.
+// DefaultSurfaceNavigationGrace absorbs the dispose/init pair of ordinary
+// navigation without dropping and re-standing the same REQ.
+const DefaultSurfaceNavigationGrace = 2 * time.Second
+
+// SurfaceStandResult is the actual network path of one display leg. Accepted is
+// never inferred from the plan: it is exactly the relays whose dial and REQ
+// handshake succeeded.
+type SurfaceStandResult struct {
+	Accepted  []string       `json:"accepted"`
+	Attempted []string       `json:"attempted"`
+	Failed    []RelayFailure `json:"failed,omitempty"`
+	Fallback  bool           `json:"fallback"`
+	// SourceErrors names provenance/plan-source lookup failures supplied by the
+	// composition root rather than hiding them behind a successful fallback.
+	SourceErrors []string `json:"sourceErrors,omitempty"`
+}
+
+func surfaceResult(sub *Subscription) SurfaceStandResult {
+	if sub == nil {
+		return SurfaceStandResult{}
+	}
+	return SurfaceStandResult{
+		Accepted:  append([]string(nil), sub.Relays...),
+		Attempted: append([]string(nil), sub.Attempted...),
+		Failed:    append([]RelayFailure(nil), sub.Failed...),
+		Fallback:  sub.Fallback,
+	}
+}
+
 type SurfaceLegs struct {
 	mu     sync.Mutex
 	legs   map[string]*surfaceLeg
+	graced map[string]*surfaceLeg
+	timers map[string]*time.Timer
 	order  []string
 	subber func(Filter) (*Subscription, error)
 	cancel func(*Subscription)
+	grace  time.Duration
+	closed bool
 }
 
 type surfaceLeg struct {
 	sub *Subscription
+
+	cursorMu sync.Mutex
+	cursor   time.Time
 }
 
-// NewSurfaceLegs builds the manager. subber stands a subscription (the
-// connection manager's Subscribe: the planner resolves the relays);
-// cancel tears one down. The delivery is per-leg - Stand takes it -
-// because each leg's notes ride that leg's own cursor and backpressure
-// posture, not one shared drain.
+func (l *surfaceLeg) watermark() time.Time {
+	l.cursorMu.Lock()
+	defer l.cursorMu.Unlock()
+	return l.cursor
+}
+
+func (l *surfaceLeg) record(note Note) {
+	l.cursorMu.Lock()
+	if note.Timestamp.After(l.cursor) {
+		l.cursor = note.Timestamp
+	}
+	l.cursorMu.Unlock()
+}
+
+// NewSurfaceLegs builds the screen-scoped Attention owner over the existing
+// ConnectionManager.Subscribe → Rendezvous → dial path.
 func NewSurfaceLegs(subber func(Filter) (*Subscription, error), cancel func(*Subscription)) *SurfaceLegs {
 	return &SurfaceLegs{
 		legs:   make(map[string]*surfaceLeg, 4),
+		graced: make(map[string]*surfaceLeg),
+		timers: make(map[string]*time.Timer),
 		subber: subber,
 		cancel: cancel,
+		grace:  DefaultSurfaceNavigationGrace,
 	}
 }
 
-// Stand stands the surface's leg. An existing leg for the same id is
-// replaced (a screen re-opened with different parameters - a different
-// tag slice, a different post - is a new leg wearing the old id). The
-// leg's notes pump into deliver on their own goroutine; a slow screen
-// backpressures into the relay, which is the honest shape for a leg
-// whose lifetime the reader controls.
+// Stand performs make-before-break. A material source change therefore re-stands
+// only this id, keeps its cursor, and leaves the old leg live if the replacement
+// fails. Reopening from the navigation-grace set reuses the identical REQ.
 func (s *SurfaceLegs) Stand(id string, filter Filter, deliver func(Note)) (*Subscription, error) {
 	if id == "" || s.subber == nil || deliver == nil {
-		return nil, nil
-	}
-	sub, err := s.subber(filter)
-	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("surface stand requires an id, subscription path, and delivery")
 	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if old, ok := s.legs[id]; ok {
-		s.cancel(old.sub)
-		for i, o := range s.order {
-			if o == id {
-				s.order = append(s.order[:i], s.order[i+1:]...)
-				break
-			}
+	if s.closed {
+		s.mu.Unlock()
+		return nil, errors.New("surface legs are shut down")
+	}
+	if old := s.graced[id]; old != nil && reflect.DeepEqual(old.sub.Filter, filter) {
+		delete(s.graced, id)
+		if timer := s.timers[id]; timer != nil {
+			timer.Stop()
+			delete(s.timers, id)
+		}
+		s.legs[id] = old
+		s.touchLocked(id)
+		s.mu.Unlock()
+		return old.sub, nil
+	}
+	gracedOld := s.graced[id]
+	if gracedOld != nil {
+		delete(s.graced, id)
+		if timer := s.timers[id]; timer != nil {
+			timer.Stop()
+			delete(s.timers, id)
 		}
 	}
-	s.legs[id] = &surfaceLeg{sub: sub}
-	s.order = append(s.order, id)
-	// The recency eviction: the oldest idle surface loses its leg first.
-	for len(s.legs) > SurfaceLegBound {
-		oldest := s.order[0]
-		if leg, ok := s.legs[oldest]; ok {
-			s.cancel(leg.sub)
-			delete(s.legs, oldest)
+	old := s.legs[id]
+	if old != nil {
+		cursor := old.watermark()
+		if filter.Since.IsZero() || cursor.After(filter.Since) {
+			filter.Since = cursor
 		}
+	}
+	s.mu.Unlock()
+
+	sub, err := s.subber(filter)
+	if err != nil {
+		if gracedOld != nil {
+			s.mu.Lock()
+			if !s.closed {
+				s.graced[id] = gracedOld
+				s.armDropLocked(id, gracedOld)
+			}
+			s.mu.Unlock()
+		}
+		return nil, err
+	}
+	leg := &surfaceLeg{sub: sub, cursor: filter.Since}
+
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		s.cancel(sub)
+		return nil, errors.New("surface legs are shut down")
+	}
+	// A concurrent newer Stand may have replaced the old leg while this dial
+	// ran. Cancel exactly what this call observed, never that newer surface.
+	current := s.legs[id]
+	s.legs[id] = leg
+	s.touchLocked(id)
+	var evicted []*Subscription
+	for len(s.legs) > SurfaceLegBound && len(s.order) > 0 {
+		oldest := s.order[0]
 		s.order = s.order[1:]
+		if evict := s.legs[oldest]; evict != nil {
+			evicted = append(evicted, evict.sub)
+			delete(s.legs, oldest)
+			s.removeOrderLocked(oldest)
+		}
+	}
+	s.mu.Unlock()
+
+	if gracedOld != nil {
+		s.cancel(gracedOld.sub)
+	}
+	if current != nil && current != leg {
+		s.cancel(current.sub)
+	}
+	if old != nil && old != current {
+		s.cancel(old.sub)
+	}
+	for _, cancelled := range evicted {
+		s.cancel(cancelled)
 	}
 	go func() {
-		for n := range sub.Notes {
-			deliver(n)
+		for note := range sub.Notes {
+			leg.record(note)
+			deliver(note)
 		}
 	}()
 	return sub, nil
 }
 
-// Drop cancels the surface's leg. A screen closed or navigated away
-// from calls this; an unknown id is a no-op (the screen's dispose may
-// race its own stand).
-func (s *SurfaceLegs) Drop(id string) {
-	if id == "" {
-		return
-	}
-	s.mu.Lock()
-	leg, ok := s.legs[id]
-	delete(s.legs, id)
-	for i, o := range s.order {
-		if o == id {
+func (s *SurfaceLegs) touchLocked(id string) {
+	s.removeOrderLocked(id)
+	s.order = append(s.order, id)
+}
+
+func (s *SurfaceLegs) removeOrderLocked(id string) {
+	for i, existing := range s.order {
+		if existing == id {
 			s.order = append(s.order[:i], s.order[i+1:]...)
-			break
+			return
 		}
-	}
-	s.mu.Unlock()
-	if ok {
-		s.cancel(leg.sub)
 	}
 }
 
-// DropAll tears every surface leg down - the shutdown path's cleanup,
-// called with the rest of the cycle's handles.
+// Drop moves only this Attention lease into short navigation grace. Durable
+// gather/watch work is not represented here and is intentionally untouched.
+func (s *SurfaceLegs) Drop(id string) {
+	s.mu.Lock()
+	leg := s.legs[id]
+	if leg == nil {
+		s.mu.Unlock()
+		return
+	}
+	delete(s.legs, id)
+	s.removeOrderLocked(id)
+	s.graced[id] = leg
+	s.armDropLocked(id, leg)
+	s.mu.Unlock()
+}
+
+func (s *SurfaceLegs) armDropLocked(id string, leg *surfaceLeg) {
+	if old := s.timers[id]; old != nil {
+		old.Stop()
+	}
+	s.timers[id] = time.AfterFunc(s.grace, func() {
+		s.mu.Lock()
+		if s.graced[id] != leg {
+			s.mu.Unlock()
+			return
+		}
+		delete(s.graced, id)
+		delete(s.timers, id)
+		s.mu.Unlock()
+		s.cancel(leg.sub)
+	})
+}
+
+// DropAll bypasses grace: shutdown and explicit account teardown are not
+// navigation, and no timer may resurrect work afterwards.
 func (s *SurfaceLegs) DropAll() {
 	s.mu.Lock()
 	legs := s.legs
+	graced := s.graced
+	timers := s.timers
 	s.legs = make(map[string]*surfaceLeg)
+	s.graced = make(map[string]*surfaceLeg)
+	s.timers = make(map[string]*time.Timer)
 	s.order = nil
+	s.closed = true
 	s.mu.Unlock()
+	for _, timer := range timers {
+		timer.Stop()
+	}
 	for _, leg := range legs {
+		s.cancel(leg.sub)
+	}
+	for _, leg := range graced {
 		s.cancel(leg.sub)
 	}
 }
 
-// Count reports the live surface legs - the diagnostics read.
+// ReplanAuthors re-stands only screens that name an author whose
+// outbox/source information changed. The filter and delivery cursor stay the
+// same; a fresh identical endpoint plan is a no-op, not a REQ churn event.
+func (s *SurfaceLegs) ReplanAuthors(author string, deliverFor func(string) func(Note), planFor func(Filter) []string) {
+	if s == nil || author == "" || deliverFor == nil || planFor == nil {
+		return
+	}
+	s.mu.Lock()
+	var ids []string
+	for id, leg := range s.legs {
+		for _, named := range leg.sub.Filter.Authors {
+			if named == author {
+				ids = append(ids, id)
+				break
+			}
+		}
+	}
+	sort.Strings(ids)
+	s.mu.Unlock()
+	for _, id := range ids {
+		s.mu.Lock()
+		leg := s.legs[id]
+		var filter Filter
+		if leg != nil {
+			filter = leg.sub.Filter
+		}
+		s.mu.Unlock()
+		if leg == nil {
+			continue
+		}
+		planned := planFor(filter)
+		if len(planned) > 4 {
+			planned = planned[:4]
+		}
+		s.mu.Lock()
+		current := s.legs[id]
+		if current == nil {
+			s.mu.Unlock()
+			continue
+		}
+		actual := append([]string(nil), current.sub.Relays...)
+		s.mu.Unlock()
+		if sameRelayIDs(planned, actual) {
+			continue
+		}
+		if _, err := s.Stand(id, filter, deliverFor(id)); err != nil {
+			// Stand's make-before-break contract keeps the old surface usable.
+			log.Printf("network: surface %s source replan failed: %v", id, err)
+		}
+	}
+}
+
+func sameRelayIDs(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	counts := make(map[string]int, len(a)+len(b))
+	for _, id := range a {
+		counts[id]++
+	}
+	for _, id := range b {
+		counts[id]--
+	}
+	for _, n := range counts {
+		if n != 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// Count reports visible surface legs, excluding those awaiting grace expiry.
 func (s *SurfaceLegs) Count() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()

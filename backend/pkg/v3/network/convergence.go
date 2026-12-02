@@ -2,6 +2,7 @@ package network
 
 import (
 	"context"
+	"log"
 	"sync"
 	"time"
 
@@ -35,7 +36,6 @@ type Convergence struct {
 	view    *NetworkView
 	follows *social.FollowGraph
 	self    string
-
 
 	// MaxRelays caps how many coverage relays convergence keeps connected,
 	// on top of the pinned set.
@@ -295,8 +295,8 @@ func (c *Convergence) converge() {
 		if _, isPinned := pinnedIDs[id]; isPinned {
 			continue
 		}
-		if c.view.Health(id).SubCount > 0 {
-			continue // a standing subscription is relying on this relay
+		if c.view.Health(id).SubCount > 0 || c.conn.leases.protected(id) {
+			continue // a stable role, live subscription, or in-flight query relies on this relay
 		}
 		_ = c.conn.Disconnect(id)
 	}
@@ -400,6 +400,14 @@ func (c *Convergence) targetRelays() []Relay {
 // removes or reorders what coverage alone selected, so its presence or
 // absence cannot change which relays keep the user's follows reachable.
 func (c *Convergence) targetRelaysFor(pinned []Relay) []Relay {
+	// An unreachable initial Home lease must retry here, not wait for a
+	// later pin edit. Bare planners leave Home ownership disabled, so a
+	// pure plan cannot dial bootstrap relays as a side effect.
+	if c.conn.homeEnabled {
+		if err := c.conn.EnsureHomeAnchors(c.self); err != nil {
+			log.Printf("network: home anchor refresh failed: %v", err)
+		}
+	}
 	var audience []string
 	if c.follows != nil {
 		audience = c.follows.Following(c.self)
@@ -441,8 +449,19 @@ func (c *Convergence) targetRelaysFor(pinned []Relay) []Relay {
 		discovered = append(discovered, c.view.DiscoveredRelaysByTag(tag, 0)...)
 	}
 
-	seen := make(map[string]struct{}, len(pinned)+len(coverage)+len(discovered))
-	out := make([]Relay, 0, len(pinned)+len(coverage)+len(discovered))
+	anchors := c.conn.homeRelays()
+	seen := make(map[string]struct{}, len(anchors)+len(pinned)+len(coverage)+len(discovered))
+	out := make([]Relay, 0, len(anchors)+len(pinned)+len(coverage)+len(discovered))
+	for _, r := range anchors {
+		if c.view.IsUserDisabled(r.ID) {
+			continue
+		}
+		if _, duplicate := seen[r.ID]; duplicate {
+			continue
+		}
+		seen[r.ID] = struct{}{}
+		out = append(out, r)
+	}
 	for _, r := range pinned {
 		// The user's off-verdict outranks even a pin here (lvp-finishing
 		// ticket 02): a disabled relay is connected by nobody.

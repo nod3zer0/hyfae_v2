@@ -203,6 +203,12 @@ func (f *Failover) RelayBudget() int {
 // re-stand's fresh dial fails, and dial failures are what the window
 // counts.
 func (f *Failover) NoteDial(relayID string, err error) {
+	f.NoteDialTopology(relayID, err, true)
+}
+
+// NoteDialTopology clears failure history on any healthy read while allowing
+// only explicit stable connects to promote or advertise a temporary relay.
+func (f *Failover) NoteDialTopology(relayID string, err error, allowTopology bool) {
 	if errors.Is(err, subStreamEnd) {
 		return
 	}
@@ -219,7 +225,9 @@ func (f *Failover) NoteDial(relayID string, err error) {
 		// first one's record.
 		delete(f.failures, relayID)
 		delete(f.degradedNotified, relayID)
-		promote = f.recordTemporarySuccessLocked(relayID, now)
+		if allowTopology {
+			promote = f.recordTemporarySuccessLocked(relayID, now)
+		}
 		f.failuresMu.Unlock()
 		if promote {
 			// Promotion runs off the lock: it touches the view and fires

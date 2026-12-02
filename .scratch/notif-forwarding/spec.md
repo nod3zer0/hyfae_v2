@@ -1,10 +1,12 @@
 # Post-notice relay coverage (notification forwarding)
 
-Status: draft — grilling complete (rounds 1–6), collision audit incorporated; awaiting owner confirmation
+Status: amended 2026-12-02 — owner settled immediate notice resolution and notify-after-ingest; see `.scratch/subscription-liveness/spec.md`
+
+Superseding correction: post notices are delivery hints, never a completeness oracle. Every matching notice immediately resolves its referenced event through direct and/or two-phase content recovery. Notify-only mode is removed rather than preserved. A normal user-facing `notice.post` notification is emitted only after that event passes ordinary module ingestion; an unresolved item exposes pending/degraded health instead. Watched threads additionally keep a durable content-shaped root want independent of this notice optimization. Closing a display drops only its Attention lease, not durable watched-thread/profile work.
 
 ## Goal
 
-Fewer standing relay connections per node at equal content coverage: co-followers of an author forward **post notices**, so not every follower needs a standing connection to the author's relay. **Complement role**: standing connections are trimmed only where forwarder coverage is proven; pump legs remain the safety net for the core graph. Content is never carried by a notice — always resolved on demand from the origin relay.
+Fewer standing relay connections per node at equal content coverage: co-followers of an author forward **post notices**, so not every follower needs a standing connection to the author's relay. **Complement role**: Notice leases exist only while forwarder coverage is proven and fresh; direct replay and durable content recovery remain the safety nets. Content is never carried by a notice — on receipt it is automatically resolved from usable origin-relay and peer sources, then ingested before an ordinary notification is shown.
 
 Headline metric: standing-connection reduction at equal notice-delivery ratio (measure and report, no fixed bars). Verified in an interactive hyfsim session.
 

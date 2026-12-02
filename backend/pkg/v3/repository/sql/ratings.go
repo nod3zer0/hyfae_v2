@@ -21,6 +21,8 @@ type sqlRatingRepo struct {
 	// pool in the plain store, the surrounding transaction in a
 	// WithTx-scoped store.
 	aliasDB aliasQueryDB
+	pools   *sqlFeedPoolRepo
+	asks    *sqlFeedAskRepo
 }
 
 func (r *sqlRatingRepo) Save(ctx context.Context, rt repository.Rating) error {
@@ -32,7 +34,7 @@ func (r *sqlRatingRepo) Save(ctx context.Context, rt repository.Rating) error {
 	// one fact, and every consumer of the legs table reads it
 	// materialized — a crash between the upsert and the rewrite must
 	// never leave stale legs behind.
-	return withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
+	err := withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
 		if err := q.UpsertRating(ctx, db.UpsertRatingParams{
 			PostID:        rt.PostID,
 			RaterPubkey:   rt.RaterPubkey,
@@ -51,6 +53,10 @@ func (r *sqlRatingRepo) Save(ctx context.Context, rt repository.Rating) error {
 		// materialized, never recomputed.
 		return refreshCoRaterQ(ctx, q, rt.PostID, rt.RaterPubkey)
 	})
+	if err == nil && r.pools != nil {
+		r.pools.refreshAfterMutation(ctx)
+	}
+	return err
 }
 
 func (r *sqlRatingRepo) RefreshCoRater(ctx context.Context, postID, rater string) error {

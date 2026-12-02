@@ -193,6 +193,10 @@ type NetworkView struct {
 	// state; a relay inside its window stays dialable but ranks below the
 	// healthy alternatives, so the old route survives without dominating.
 	demoted map[string]time.Time
+	// relayListHooks notifies actual NIP-65 source changes, never queries.
+	relayListHooks   map[int]func(string)
+	relayListHookSeq int
+
 	// dialWatcher, when set, observes every dial result RecordDial
 	// records — failover service's failure-window input
 	// (relays-as-trackers ticket 03). Invoked outside view's lock;
@@ -558,11 +562,12 @@ func (v *NetworkView) WithinSubCap(relays []Relay, pinned map[string]struct{}) [
 // registry, and the read side resolves them there.
 func (v *NetworkView) SetRelayList(pubkey string, relays []Relay) {
 	v.mu.Lock()
-	defer v.mu.Unlock()
 	v.relayLists[pubkey] = relays
 	for _, r := range relays {
 		v.registry[r.ID] = v.foldedLocked(r)
 	}
+	v.mu.Unlock()
+	v.relayListChanged(pubkey)
 }
 
 // foldedLocked returns what to remember about claim's ID, given what this node
@@ -780,6 +785,13 @@ func (v *NetworkView) KnownRelayIDs() []string {
 // watcher sees every observation the liveness record sees: dial attempts,
 // publish round failures, probe results, stream deaths.
 func (v *NetworkView) RecordDial(ep Endpoint, err error) {
+	v.RecordDialTopology(ep, err, true)
+}
+
+// RecordDialTopology records health for every attempt, but permits automatic
+// advertised-topology transitions only for explicit stable-connect work. A
+// maintenance/display read is health evidence, never a promotion trigger.
+func (v *NetworkView) RecordDialTopology(ep Endpoint, err error, allowTopology bool) {
 	relayID := ep.Relay.ID
 	var notify DialWatcher
 	v.mu.Lock()
@@ -808,7 +820,13 @@ func (v *NetworkView) RecordDial(ep Endpoint, err error) {
 	notify = v.dialWatcher
 	v.mu.Unlock()
 	if notify != nil {
-		notify.NoteDial(relayID, err)
+		if watcher, ok := notify.(interface {
+			NoteDialTopology(string, error, bool)
+		}); ok {
+			watcher.NoteDialTopology(relayID, err, allowTopology)
+		} else if allowTopology || err != nil {
+			notify.NoteDial(relayID, err)
+		}
 	}
 }
 
@@ -1065,13 +1083,6 @@ func (v *NetworkView) clock() time.Time {
 	return time.Now()
 }
 
-
-
-
-
-
-
-
 // ─── Follower coverage ────────────────────────────────────────────────────────
 
 // SetRelayPreference installs the tie-break the coverage plans below use when
@@ -1098,9 +1109,6 @@ func (v *NetworkView) SetRelayPreference(pref func(relayID string) float64) {
 	defer v.mu.Unlock()
 	v.relayPref = pref
 }
-
-
-
 
 // ─── Trust gating & congestion ────────────────────────────────────────────────
 
@@ -1275,7 +1283,3 @@ func (v *NetworkView) BestAlternative(exclude string) (Relay, bool) {
 }
 
 // ─── Discovered relays (topic signals, ticket 10) ─────────────────────────────
-
-
-
-

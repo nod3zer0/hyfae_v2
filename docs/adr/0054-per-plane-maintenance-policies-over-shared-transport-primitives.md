@@ -43,10 +43,16 @@ The planes and their policies, as the design stands:
 | --- | --- | --- | --- |
 | Presence / claims / acks | presence freshness window | republish on cadence; prune + renegotiate on expiry | liveness — no fetch can prove a dead claimant alive |
 | Relay lists | reconcile window | reconcile-tick sweep (observed-but-unknown peers, author-scoped fetch, want fallback) + follow-flip fetch | chicken-and-egg: the planner needs this plane before any other can route |
-| Posts completeness | weekly watermark | author-ordered backfill, layer 1 (home relay) then layer 2 (direct fetch) | completeness is a per-author monotone sequence, not a snapshot |
+| Followed-author pool representation | one hour per author; bootstrap at follow | live author pump plus bounded scoped relay replay until the author's trusted-pool representation is sufficient; latest-observed and current/previous-ISO-week counts are deficit hints | the feed needs fair per-author candidates, not an archive of every author |
+| Pinned-tag freshness | one hour per pinned tag | live tags pump plus bounded latest-100 replay on selected tag relays | tags draw useful material from chosen relays, not an exhaustive arbitrary-peer corpus |
+| Watched-thread coverage | 15 minutes per watched root | latest-100 bootstrap, resumable forward paging, durable root-scoped content want and two-phase Have/fetch | a watch is an exact post-subscription thread-content contract distinct from a notice hint |
+| Post-notice content | immediate on notice; retry state visible | direct ID read + durable two-phase request; user notification only after ordinary ingest | receiving a notice is an intent to resolve its event, not a user invitation to download |
+| Profile archives | starts on profile entry; continues across navigation/restart | direct relay pagination plus author-content want; resumable until every declared source is exhausted or reports error | opening a person explicitly asks for everything obtainable, unlike routine pool maintenance |
 | Trust | stale window, GC backstop | bidirectional ask/refresh with stamped cells | mutual protocol: the receiver asks, the sender refreshes, cells age by stamps |
-| Profiles / people | on search | name-search wants answered through the two-phase handshake | reachable-people ceiling is honest, not a network-wide directory |
+| Profile metadata / people | on search | name-search wants answered through the two-phase handshake | reachable-people ceiling is honest, not a network-wide directory |
 | Media blobs | none (pull) | WebRTC swarm, WhoHas → claim → serve | bandwidth-heavy; transport is peer data channels, not relay REQs |
+
+All relay work declares one of four logical lease roles over the shared physical connection pool: persistent **Home** anchors for our inbox/outbox/control; screen-lived **Attention** leases; coverage-lived **Notice** leases with grace; and bounded, low-priority **Maintenance** leases for direct replay/fetch/exploration. Roles multiplex one physical relay connection and independently own their replan policies. Routine display or maintenance dial success does not itself promote a relay to Home or replan standing legs. Resource-aware admission reserves Home, then admits visible Attention, healthy Notice, and finally Maintenance; the OS TCP ceiling is a resource guard, never a target. Temporary display teardown does not end a durable watched-thread want or profile archive.
 
 **The invariant the design commits to:** every plane's staleness is
 bounded by its declared window — a fact missing on the live wire is

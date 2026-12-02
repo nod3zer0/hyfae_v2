@@ -94,8 +94,23 @@ func (r *sqlRatingRepo) SaveAliasDeclaration(ctx context.Context, a repository.T
 			  AND w.tag_a = tag_alias_declarations.tag_a
 			  AND w.tag_b = tag_alias_declarations.tag_b
 			ORDER BY w.created_at DESC, w.event_id DESC LIMIT 1), 0)
-		WHERE event_id = ?`, a.EventID)
-	return err
+	 WHERE event_id = ?`, a.EventID)
+	if err != nil {
+		return err
+	}
+	if r.asks != nil {
+		current, err := r.AliasDeclaration(ctx, a.EventID)
+		if err != nil {
+			return err
+		}
+		if current.WithdrawnBy == "" && current.LocalState == "pending" {
+			return r.asks.Offer(ctx, repository.FeedAsk{
+				ID: "alias:" + a.EventID, Kind: "alias", ReferenceID: a.EventID,
+				AskedAt: a.CreatedAt, TagA: a.TagA, TagB: a.TagB,
+			})
+		}
+	}
+	return nil
 }
 
 func (r *sqlRatingRepo) AliasDeclaration(ctx context.Context, eventID string) (repository.TagAlias, error) {
@@ -165,6 +180,9 @@ func (r *sqlRatingRepo) SetAliasLocalState(ctx context.Context, eventID, state s
 		    ELSE '' END,
 		  state = excluded.state,
 		  updated_at = excluded.updated_at`, eventID, state, time.Now().Unix())
+	if err == nil && r.asks != nil && state != "pending" {
+		return r.asks.Resolve(ctx, "alias:"+eventID)
+	}
 	return err
 }
 
@@ -201,6 +219,9 @@ func (r *sqlRatingRepo) SaveAliasWithdrawal(ctx context.Context, w repository.Ta
 		SET withdrawn_by = ?, withdrawn_at = ?
 		WHERE event_id = ? AND declarer_pubkey = ? AND tag_a = ? AND tag_b = ?`,
 		w.EventID, w.CreatedAt, w.OriginalEventID, w.WithdrawerPubkey, w.TagA, w.TagB)
+	if err == nil && r.asks != nil {
+		return r.asks.Resolve(ctx, "alias:"+w.OriginalEventID)
+	}
 	return err
 }
 

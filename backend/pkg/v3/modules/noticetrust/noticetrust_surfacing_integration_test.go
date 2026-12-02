@@ -21,13 +21,27 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
 )
 
-// TestNoticeTrust_SurfacesSubscribedSubjectNotices pins the surfacing
-// seam end to end: the retention module is the interests source the
-// noticetrust module resolves as a sibling, a delivered notice whose
-// subject the node subscribes to raises exactly one in-app notification,
-// and a notice outside the subscriptions raises none. This is the
-// sibling-resolution wiring the unit tests cannot see — the seam's two
-// halves only meet inside a running engine.
+// storedPostResolver supplies the sibling seam with posts that are already
+// ingested, the resolverHost found=true contract. It deliberately has no
+// network fallback: the unit surface tests exercise request/dedup behavior.
+type storedPostResolver struct{ store *sqlstore.SQLStore }
+
+func (r storedPostResolver) HyfaeModule() module.ModuleInfo {
+	return module.ModuleInfo{ID: "relayhost", New: func() module.Module { return r }}
+}
+
+func (r storedPostResolver) ResolvePost(ctx context.Context, author, postID string) (network.Note, bool, error) {
+	note, err := r.store.Notes().Get(ctx, postID)
+	if err != nil {
+		return network.Note{}, false, nil
+	}
+	return note, true, nil
+}
+
+// TestNoticeTrust_SurfacesSubscribedSubjectNotices joins the durable
+// retention-interest source to asynchronous resolution through real module
+// sibling lookup. Pointer receipt alone must not notify; locally ingested
+// matching content is what completes the interaction.
 func TestNoticeTrust_SurfacesSubscribedSubjectNotices(t *testing.T) {
 	id, err := identity.Generate()
 	require.NoError(t, err)
@@ -38,6 +52,7 @@ func TestNoticeTrust_SurfacesSubscribedSubjectNotices(t *testing.T) {
 	e, err := engine.New(map[string]module.ModuleInfo{
 		"noticetrust": (&noticetrust.NoticeTrust{}).HyfaeModule(),
 		"retention":   (&retention.Retention{}).HyfaeModule(),
+		"relayhost":   storedPostResolver{store: store}.HyfaeModule(),
 	},
 		engine.WithSigner(id.Signer),
 		engine.WithStore(store),
@@ -58,11 +73,17 @@ func TestNoticeTrust_SurfacesSubscribedSubjectNotices(t *testing.T) {
 
 	// subscribe: person-notice on alice, tag notice on mycology
 	handle("retention", "subscription.set", map[string]any{
-		"subject": "person", "value": "pk-alice", "notifyOnly": true,
+		"subject": "person", "value": "pk-alice",
 	})
 	handle("retention", "subscription.set", map[string]any{
-		"subject": "tag", "value": "mycology", "notifyOnly": true,
+		"subject": "tag", "value": "mycology",
 	})
+	for _, post := range []network.Note{
+		{ID: "p1", Kind: 1, Author: social.Contact{Node: social.NewNode("pk-alice", "")}, Content: "already local"},
+		{ID: "p2", Kind: 1, Author: social.Contact{Node: social.NewNode("pk-stranger", "")}, Content: "also local", Timestamp: time.Now()},
+	} {
+		require.NoError(t, store.Notes().Save(context.Background(), post))
+	}
 
 	deliver := func(signer *identity.Identity, notice network.PostNotice) {
 		t.Helper()

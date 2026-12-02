@@ -100,9 +100,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
     // Fire-and-forget by design (the tag feed's own rule): the send's
     // return value carries nothing the screen needs, and awaiting would
     // make teardown race the engine's own leg teardown.
+    _engine = ref.read(engineProvider);
     unawaited(
-      ref
-          .read(engineProvider)
+      _engine!
           .send(
             EngineRequest(
               requestId: EngineHelper.nextRequestId(),
@@ -116,15 +116,35 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
               },
             ),
           )
-          .then((_) {
+          .then((Object? response) {
         if (!mounted) return;
-        _surfaceLegLive = true;
-      }).catchError((Object _) => 0),
+        final Map<Object?, Object?> report = response is Map
+            ? response
+            : const <Object?, Object?>{};
+        final Object? accepted = report['accepted'];
+        _surfaceLegLive = accepted is List && accepted.isNotEmpty;
+        _surfaceRelays = accepted is List
+            ? accepted.map((Object? relay) => relay.toString()).toList()
+            : const <String>[];
+        _surfaceFallback = report['fallback'] == true;
+        final Object? failed = report['failed'];
+        final Object? sourceErrors = report['sourceErrors'];
+        if (!_surfaceLegLive ||
+            _surfaceFallback ||
+            (failed is List && failed.isNotEmpty) ||
+            (sourceErrors is List && sourceErrors.isNotEmpty)) {
+          _showSurfaceProblem(response ?? 'surfaceStand returned no route');
+        }
+      }).catchError((Object error) {
+        _surfaceLegLive = false;
+        _surfaceRelays = const <String>[];
+        if (mounted) _showSurfaceProblem(error);
+        return null;
+      }),
     );
   }
 
   Future<void> _dropSurfaceLeg() async {
-    if (!_surfaceLegLive) return;
     _surfaceLegLive = false;
     final String? author = widget.authorPubkey;
     if (author == null || author.isEmpty) return;
@@ -150,7 +170,20 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
 
   Timer? _contextPoll;
   bool _surfaceLegLive = false;
+  bool _surfaceFallback = false;
+  List<String> _surfaceRelays = const <String>[];
   HyfaeEngine? _engine;
+
+  void _showSurfaceProblem(Object report) {
+    final String accepted = _surfaceRelays.join(', ');
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: CopyableErrorText(
+          '$report\naccepted: $accepted\nfallback: $_surfaceFallback',
+        ),
+      ),
+    );
+  }
 
   @override
   void dispose() {

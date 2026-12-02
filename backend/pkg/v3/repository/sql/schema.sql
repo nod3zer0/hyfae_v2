@@ -84,6 +84,46 @@ CREATE TABLE IF NOT EXISTS note_tags (
 
 CREATE INDEX IF NOT EXISTS idx_note_tags_tag ON note_tags(tag);
 
+-- Write-time feed projections (materialized-pools). Kind-1111 comments never
+-- receive a row. The note remains canonical; these columns are fully derivable
+-- and Rebuild replaces them at boot as the corruption/cutover backstop.
+CREATE TABLE IF NOT EXISTS feed_pool_posts (
+    note_id            TEXT PRIMARY KEY REFERENCES notes(id) ON DELETE CASCADE,
+    created_at         INTEGER NOT NULL,
+    rated              INTEGER NOT NULL,
+    crowd_quality      REAL NOT NULL,
+    projected_quality  REAL NOT NULL,
+    lean               REAL NOT NULL,
+    own_rated          INTEGER NOT NULL,
+    own_agreement      REAL NOT NULL,
+    trust              REAL NOT NULL,
+    in_graph           INTEGER NOT NULL,
+    followed           INTEGER NOT NULL,
+    unknown            INTEGER NOT NULL,
+    posting_rate_day   REAL NOT NULL,
+    campaign_key       TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_feed_pool_posts_created ON feed_pool_posts(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_feed_pool_posts_author ON feed_pool_posts(created_at DESC);
+
+-- Asks are serveable pool items, not notes. Resolution removes the row, while
+-- the composed cursor's served set prevents repetition before resolution.
+CREATE TABLE IF NOT EXISTS feed_asks (
+    id              TEXT PRIMARY KEY,
+    kind            TEXT NOT NULL,
+    reference_id    TEXT NOT NULL,
+    asked_at        INTEGER NOT NULL,
+    subject_pubkey  TEXT NOT NULL DEFAULT '',
+    labeler_pubkey  TEXT NOT NULL DEFAULT '',
+    namespace       TEXT NOT NULL DEFAULT '',
+    value           TEXT NOT NULL DEFAULT '',
+    reason          TEXT NOT NULL DEFAULT '',
+    tag             TEXT NOT NULL DEFAULT '',
+    tag_a           TEXT NOT NULL DEFAULT '',
+    tag_b           TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_feed_asks_fifo ON feed_asks(asked_at, id);
+
 -- Per-note static embeddings (tag-suggestion ticket 01): one vector
 -- per note, the KNN corpus behind tag suggestions. Derived data -
 -- written by the embedder (ingest path or on demand), never by the
@@ -1200,6 +1240,18 @@ scope TEXT PRIMARY KEY,
 handle TEXT NOT NULL,
 updated_at INTEGER NOT NULL
 );
+-- Witness that a concrete relay accepted a request. The handle payload is not
+-- proof of fulfillment; it lets a restarted node reattach response listeners.
+CREATE TABLE IF NOT EXISTS request_response_leases (
+handle TEXT NOT NULL,
+relay_id TEXT NOT NULL,
+kind INTEGER NOT NULL,
+content TEXT NOT NULL,
+accepted_at INTEGER NOT NULL,
+PRIMARY KEY(handle, relay_id)
+);
+CREATE INDEX IF NOT EXISTS idx_request_response_leases_relay ON request_response_leases(relay_id);
+
 CREATE TABLE IF NOT EXISTS retention_diagnostics (
 id INTEGER PRIMARY KEY AUTOINCREMENT,
 kind TEXT NOT NULL,

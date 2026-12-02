@@ -28,9 +28,14 @@ func CoordinationFilter() Filter {
 // planner's answer, or — for a plan that would be empty — the day-zero union of
 // pins and bootstrap seeds.
 func (c *ConnectionManager) readPlan(filter Filter) []Endpoint {
+	endpoints, _ := c.readPlanDetailed(filter)
+	return endpoints
+}
+
+func (c *ConnectionManager) readPlanDetailed(filter Filter) ([]Endpoint, bool) {
 	endpoints := c.rendezvous.GetOptimalRelays(filter)
 	if len(endpoints) > 0 {
-		return endpoints
+		return endpoints, false
 	}
 	// A pinned relay is the user saying "I want this one in my
 	// plan" — the kinds-only pump's plan is otherwise empty, and
@@ -42,7 +47,7 @@ func (c *ConnectionManager) readPlan(filter Filter) []Endpoint {
 	fallback := make([]Relay, 0, len(pinned)+len(DefaultBootstrapRelays))
 	fallback = append(fallback, pinned...)
 	fallback = append(fallback, DefaultBootstrapRelays...)
-	return c.rendezvous.rankEndpoints(fallback)
+	return c.rendezvous.rankEndpoints(fallback), true
 }
 
 // StandRelays names the relays a standing subscription on filter would run on,

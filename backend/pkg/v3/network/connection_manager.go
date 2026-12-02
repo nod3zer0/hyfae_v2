@@ -59,7 +59,12 @@ type ConnectionManager struct {
 	conns map[string]Conn
 	// subCounts tracks how many live subscriptions we hold per relay ID, mirrored
 	// into NetworkView so ranking can factor in how hard we lean on each relay.
-	subCounts map[string]int
+	subCounts   map[string]int
+	leases      *relayLeaseBook
+	homeMu      sync.Mutex
+	home        map[string]*RelayLease
+	homeEnabled bool
+	responses   *responseBroker
 
 	// relayRates is the per-relay AIMD request-pressure state (ADR 0054's
 	// shared per-relay memory): a failure halves the allowance, a success
@@ -99,13 +104,49 @@ func (c *ConnectionManager) SetRelayListRefresher(r RelayListRefresher) {
 // NewConnectionManager creates a manager backed by the given planner and view.
 // Register a Dialer for each supported transport before use.
 func NewConnectionManager(rendezvous *Rendezvous, view *NetworkView) *ConnectionManager {
-	return &ConnectionManager{
+	c := &ConnectionManager{
 		rendezvous: rendezvous,
 		view:       view,
 		dialers:    make(map[Transport]Dialer),
 		conns:      make(map[string]Conn),
 		subCounts:  make(map[string]int),
+		leases:     newRelayLeaseBook(),
+		home:       make(map[string]*RelayLease),
 	}
+	c.responses = newResponseBroker(c)
+	return c
+}
+
+// EnableHomeAnchors opts a production connection manager into selecting
+// and maintaining Home leases. Composer/planner tests leave this off so a
+// bare target computation cannot cause unsolicited real network dials.
+// Call before Start; convergence consumes it on its next plan pass.
+func (c *ConnectionManager) EnableHomeAnchors() {
+	c.homeEnabled = true
+}
+
+// SetRelayCapacity sets a resource ceiling, not a TCP-count target. The default
+// is a conservative platform budget; the operating system may still refuse a
+// lower number, in which case sustained pressure reduces the dynamic limit.
+func (c *ConnectionManager) SetRelayCapacity(limit int) {
+	c.leases.setCeiling(limit)
+}
+
+// RelayCapacityHealth reports admitted relays, reserved Home capacity, and any
+// visible shortfall caused by resource admission.
+func (c *ConnectionManager) RelayCapacityHealth() RelayCapacityHealth {
+	return c.leases.health()
+}
+
+func (c *ConnectionManager) acquireRelay(role RelayRole, relayID string, kind relayLeaseKind) (*RelayLease, error) {
+	c.mu.Lock()
+	live := c.subCounts[relayID]
+	c.mu.Unlock()
+	maxSubscriptions := 0
+	if facts, ok := c.view.RelayFact(relayID); ok {
+		maxSubscriptions = facts.MaxSubscriptions
+	}
+	return c.leases.acquire(role, relayID, kind, maxSubscriptions, live)
 }
 
 // RegisterDialer adds a transport adapter. Call once per supported transport at
@@ -226,8 +267,9 @@ func recordDialSite() {
 
 // dialResult is one endpoint's outcome from dialAll.
 type dialResult struct {
-	conn Conn
-	err  error
+	conn  Conn
+	err   error
+	lease *RelayLease
 }
 
 // dialAll connects every endpoint concurrently. results[i] corresponds to
@@ -236,6 +278,23 @@ func (c *ConnectionManager) dialAll(endpoints []Endpoint) []dialResult {
 	results := make([]dialResult, len(endpoints))
 	fanOutEndpoints(endpoints, func(i int, ep Endpoint) {
 		results[i].conn, results[i].err = c.dial(ep)
+	})
+	return results
+}
+
+func (c *ConnectionManager) dialAllQueries(endpoints []Endpoint, role RelayRole) []dialResult {
+	results := make([]dialResult, len(endpoints))
+	fanOutEndpoints(endpoints, func(i int, ep Endpoint) {
+		lease, err := c.acquireRelay(role, ep.Relay.ID, leaseQuery)
+		if err != nil {
+			results[i].err = err
+			return
+		}
+		results[i].lease = lease
+		results[i].conn, results[i].err = c.dial(ep)
+		if results[i].err != nil {
+			c.leases.recordOutcome(results[i].err)
+		}
 	})
 	return results
 }
@@ -540,6 +599,9 @@ func (c *ConnectionManager) Mirror(note Note) error {
 // use on one relay, and preserving order keeps the "last:" error the serial
 // loop reported the same error, not one raced into place.
 func (c *ConnectionManager) publishTo(note Note, endpoints []Endpoint, op string) error {
+	if err := c.prepareResponse(note, responseHandleForPublish(note), endpoints); err != nil {
+		log.Printf("network: response listener setup for %s: %v", op, err)
+	}
 	dials := c.dialAll(endpoints)
 	var lastErr error
 	sent := 0
@@ -562,6 +624,7 @@ func (c *ConnectionManager) publishTo(note Note, endpoints []Endpoint, op string
 			continue
 		}
 		sent++
+		c.markResponseAccepted(note, ep.Relay.ID)
 		// The canary's probe input (main-functions ticket 06): this
 		// relay now carries this note of ours. Recorded for every
 		// publish, not just the author's own content — coordination
@@ -615,6 +678,16 @@ func (c *ConnectionManager) Plan(filter Filter) []Endpoint {
 }
 
 func (c *ConnectionManager) Query(filter Filter) ([]Note, error) {
+	// Foreground is the legacy default: these reads predate explicit
+	// roles. Backfill/maintenance callers choose QueryRole explicitly so
+	// the shared budget does not turn ordinary bootstrap reads into a
+	// hard two-endpoint coverage failure.
+	return c.QueryRole(RoleAttention, filter)
+}
+
+// QueryRole performs a source-directed read under an explicit in-flight query
+// lease. Convergence cannot disconnect the socket until every read releases.
+func (c *ConnectionManager) QueryRole(role RelayRole, filter Filter) ([]Note, error) {
 	var endpoints []Endpoint
 	if filter.Mode == QueryHistorical {
 		endpoints = c.rendezvous.GetHistoricalRelays(filter)
@@ -636,7 +709,7 @@ func (c *ConnectionManager) Query(filter Filter) ([]Note, error) {
 		endpoints = c.rendezvous.rankEndpoints(DefaultBootstrapRelays)
 		seedsOnly = true
 	}
-	notes, ok, err := c.runQueryRound(endpoints, filter, seedsOnly)
+	notes, ok, err := c.runQueryRound(role, endpoints, filter, seedsOnly)
 	if ok {
 		return notes, nil
 	}
@@ -647,7 +720,7 @@ func (c *ConnectionManager) Query(filter Filter) ([]Note, error) {
 	// relays, for this read only.
 	if !emptyPlan && filter.FallbackToBootstrap {
 		if fallback := c.unreachableFallbackEndpoints(); len(fallback) > 0 {
-			fnotes, fok, _ := c.runQueryRound(fallback, filter, true)
+			fnotes, fok, _ := c.runQueryRound(role, fallback, filter, true)
 			if fok {
 				c.afterUnreachableFallback()
 				return fnotes, nil
@@ -669,8 +742,13 @@ func (c *ConnectionManager) Query(filter Filter) ([]Note, error) {
 // whenever every endpoint failed (ok is false) — callers that go on to try a
 // fallback should treat a non-nil err with ok false as "this round found
 // nothing," not as fatal on its own.
-func (c *ConnectionManager) runQueryRound(endpoints []Endpoint, filter Filter, seedsOnly bool) ([]Note, bool, error) {
-	dials := c.dialAll(endpoints)
+func (c *ConnectionManager) runQueryRound(role RelayRole, endpoints []Endpoint, filter Filter, seedsOnly bool) ([]Note, bool, error) {
+	dials := c.dialAllQueries(endpoints, role)
+	defer func() {
+		for _, result := range dials {
+			result.lease.Release()
+		}
+	}()
 	rounds := c.queryAll(endpoints, dials, filter, seedsOnly)
 	var out []Note
 	idx := make(map[string]int) // note ID -> position in out, for merging origins
@@ -685,11 +763,13 @@ func (c *ConnectionManager) runQueryRound(endpoints []Endpoint, filter Filter, s
 		notes, err := rounds[di].notes, rounds[di].err
 		if err != nil {
 			c.relayRateFailure(ep.Relay.ID)
+			c.leases.recordOutcome(err)
 			c.view.RecordDial(ep, err)
 			lastErr = err
 			continue
 		}
 		c.relayRateSuccess(ep.Relay.ID)
+		c.leases.recordOutcome(nil)
 		ok = true
 		for _, n := range notes {
 			if n.ID != "" {
@@ -748,27 +828,73 @@ func (c *ConnectionManager) runQueryRound(endpoints []Endpoint, filter Filter, s
 // blocks on its unbuffered send until this method's mux goroutine starts
 // reading it.
 func (c *ConnectionManager) Subscribe(filter Filter) (*Subscription, error) {
-	endpoints := c.readPlan(filter)
+	return c.SubscribeRole(RoleAttention, filter)
+}
 
+// RelaySubscribeError retains the actual plan and every refusal on a total
+// failure. Callers must not turn this into a successful, empty live surface.
+type RelaySubscribeError struct {
+	Attempted []string
+	Failed    []RelayFailure
+}
+
+func (e *RelaySubscribeError) Error() string {
+	if len(e.Failed) == 0 {
+		return "subscribe: no usable relay endpoints"
+	}
+	return fmt.Sprintf("subscribe: all %d relay(s) failed, last: %s", len(e.Attempted), e.Failed[len(e.Failed)-1].Error)
+}
+
+// SubscribeRole stands one logical role lease per accepted relay on the shared
+// physical pool. Attention plans are bounded to four simultaneous sources.
+func (c *ConnectionManager) SubscribeRole(role RelayRole, filter Filter) (*Subscription, error) {
+	endpoints, fallback := c.readPlanDetailed(filter)
+	if role == RoleAttention && len(endpoints) > 4 {
+		endpoints = endpoints[:4]
+	}
+	return c.subscribeRoleEndpoints(role, filter, endpoints, fallback)
+}
+
+// subscribeEndpoint pins a listener to the concrete relay that accepted a
+// request. Response delivery must not silently re-plan onto a different relay.
+func (c *ConnectionManager) subscribeEndpoint(role RelayRole, ep Endpoint, filter Filter) (*Subscription, error) {
+	return c.subscribeRoleEndpoints(role, filter, []Endpoint{ep}, false)
+}
+
+func (c *ConnectionManager) subscribeRoleEndpoints(role RelayRole, filter Filter, endpoints []Endpoint, fallback bool) (*Subscription, error) {
 	type subAttempt struct {
 		conn   Conn
 		ch     <-chan Note
 		cancel func()
+		lease  *RelayLease
 		err    error
 	}
 	attempts := make([]subAttempt, len(endpoints))
 	fanOutEndpoints(endpoints, func(i int, ep Endpoint) {
-		conn, err := c.dial(ep)
+		lease, err := c.acquireRelay(role, ep.Relay.ID, leaseSubscription)
 		if err != nil {
 			attempts[i].err = err
+			return
+		}
+		attempts[i].lease = lease
+		conn, err := c.dial(ep)
+		if err != nil {
+			c.leases.recordOutcome(err)
+			attempts[i].err = err
+			lease.Release()
+			attempts[i].lease = nil
 			return
 		}
 		ch, cancel, err := conn.Subscribe(filter)
 		if err != nil {
+			c.leases.recordOutcome(err)
 			c.view.RecordDial(ep, err)
 			attempts[i].err = err
+			lease.Release()
+			attempts[i].lease = nil
 			return
 		}
+		c.leases.recordOutcome(nil)
 		attempts[i].conn, attempts[i].ch, attempts[i].cancel = conn, ch, cancel
 	})
 
@@ -776,12 +902,13 @@ func (c *ConnectionManager) Subscribe(filter Filter) (*Subscription, error) {
 	done := make(chan struct{})
 	var wg sync.WaitGroup
 	var cancels []func()
-	var subbed []string
-	var lastErr error
+	var subbed, attempted []string
+	var failed []RelayFailure
 
 	for i, ep := range endpoints {
+		attempted = append(attempted, ep.Relay.ID)
 		if attempts[i].err != nil {
-			lastErr = attempts[i].err
+			failed = append(failed, RelayFailure{Relay: ep.Relay.ID, Error: attempts[i].err.Error()})
 			continue
 		}
 		relayID := ep.Relay.ID
@@ -806,10 +933,10 @@ func (c *ConnectionManager) Subscribe(filter Filter) (*Subscription, error) {
 
 	if len(subbed) == 0 {
 		close(out)
-		if lastErr != nil {
-			return nil, fmt.Errorf("subscribe: all %d relay(s) failed, last: %w", len(endpoints), lastErr)
+		for _, attempt := range attempts {
+			attempt.lease.Release()
 		}
-		return &Subscription{Filter: filter, Notes: out, cancel: func() {}}, nil
+		return nil, &RelaySubscribeError{Attempted: attempted, Failed: failed}
 	}
 
 	var once sync.Once
@@ -822,14 +949,22 @@ func (c *ConnectionManager) Subscribe(filter Filter) (*Subscription, error) {
 			for _, id := range subbed {
 				c.decSub(id)
 			}
+			for _, attempt := range attempts {
+				attempt.lease.Release()
+			}
 			go func() {
 				wg.Wait()
 				close(out)
 			}()
 		})
 	}
+	for _, attempt := range attempts {
+		if attempt.lease != nil && role == RoleMaintenance {
+			c.leases.setCancel(attempt.lease.handle, cancelAll)
+		}
+	}
 
-	return &Subscription{Filter: filter, Notes: out, Relays: subbed, cancel: cancelAll}, nil
+	return &Subscription{Filter: filter, Notes: out, Relays: subbed, Attempted: attempted, Failed: failed, Fallback: fallback, cancel: cancelAll}, nil
 }
 
 // Fulfill publishes each note verbatim to a specific set of relays (by ID),
@@ -966,6 +1101,107 @@ func (c *ConnectionManager) endpointOn(relay Relay, prefer []Transport) (Endpoin
 	return Endpoint{}, false
 }
 
+// EnsureHomeAnchors keeps two independent declared inbox/outbox anchors under
+// persistent Home holds. Repeating the same configuration is a no-op; an
+// ordinary content replan therefore cannot churn the anchors.
+func (c *ConnectionManager) EnsureHomeAnchors(self string) error {
+	relays := append(c.view.InboxRelays(self), c.view.OutboxRelays(self)...)
+	if len(relays) == 0 {
+		relays = c.view.PinnedRelays()
+	}
+	if len(relays) == 0 {
+		relays = append(relays, DefaultBootstrapRelays[:min(homeAnchorTarget, len(DefaultBootstrapRelays))]...)
+	}
+	return c.SetHomeAnchors(relays)
+}
+
+// homeRelays exposes the currently accepted anchors to convergence so a
+// persistent lease also has a reconnect target after a dropped socket.
+func (c *ConnectionManager) homeRelays() []Relay {
+	c.homeMu.Lock()
+	defer c.homeMu.Unlock()
+	ids := make([]string, 0, len(c.home))
+	for id := range c.home {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	out := make([]Relay, 0, len(ids))
+	for _, id := range ids {
+		if relay, ok := c.view.RelayByID(id); ok {
+			out = append(out, relay)
+		}
+	}
+	return out
+}
+
+// SetHomeAnchors applies an explicit Home configuration make-before-break.
+// Content coverage and one-shot relay success never call this method.
+func (c *ConnectionManager) SetHomeAnchors(relays []Relay) error {
+	c.homeMu.Lock()
+	defer c.homeMu.Unlock()
+	chosen := make([]Relay, 0, homeAnchorTarget)
+	seen := make(map[string]struct{}, homeAnchorTarget)
+	for _, relay := range relays {
+		if _, duplicate := seen[relay.ID]; duplicate || relay.ID == "" {
+			continue
+		}
+		seen[relay.ID] = struct{}{}
+		chosen = append(chosen, relay)
+		if len(chosen) == homeAnchorTarget {
+			break
+		}
+	}
+	c.leases.expectHomes(len(chosen))
+	same := len(chosen) == len(c.home)
+	if same {
+		for _, relay := range chosen {
+			if c.home[relay.ID] == nil {
+				same = false
+				break
+			}
+		}
+	}
+	if same {
+		return nil
+	}
+	newHolds := make(map[string]*RelayLease, len(chosen))
+	for _, relay := range chosen {
+		if c.home[relay.ID] != nil {
+			newHolds[relay.ID] = c.home[relay.ID]
+			continue
+		}
+		lease, err := c.acquireRelay(RoleHome, relay.ID, leaseHold)
+		if err != nil {
+			for id, held := range newHolds {
+				if c.home[id] == nil {
+					held.Release()
+				}
+			}
+			return err
+		}
+		if err := c.Connect(relay); err != nil {
+			lease.Release()
+			for id, held := range newHolds {
+				if c.home[id] == nil {
+					held.Release()
+				}
+			}
+			// Do not evict a working incumbent until every replacement
+			// anchor connects. Retrying may happen on the next plan pass;
+			// the failure remains a relay-health error, not a Home swap.
+			return fmt.Errorf("home anchor %s: %w", relay.ID, err)
+		}
+		newHolds[relay.ID] = lease
+	}
+	for id, old := range c.home {
+		if newHolds[id] == nil {
+			old.Release()
+		}
+	}
+	c.home = newHolds
+	return nil
+}
+
 // Connect ensures a live pooled connection to relay exists over its best
 // usable transport, dialing it if needed. It is the exported counterpart to
 // dial for callers that manage connection lifetime themselves, such as
@@ -975,13 +1211,20 @@ func (c *ConnectionManager) Connect(relay Relay) error {
 	if !ok {
 		return fmt.Errorf("network: relay %s has no usable transport", relay.ID)
 	}
-	_, err := c.dial(ep)
+	_, err := c.dialTopology(ep, true)
 	return err
 }
 
 // Disconnect closes and removes any pooled connection to relayID. A no-op if
 // no connection is pooled.
 func (c *ConnectionManager) Disconnect(relayID string) error {
+	return c.disconnect(relayID, false)
+}
+
+func (c *ConnectionManager) disconnect(relayID string, force bool) error {
+	if !force && c.leases.protected(relayID) {
+		return fmt.Errorf("relay %s has active role/query leases", relayID)
+	}
 	c.mu.Lock()
 	conn, ok := c.conns[relayID]
 	if ok {
@@ -1103,8 +1346,15 @@ func (c *ConnectionManager) ForgetIdle(relayID string) {
 // disconnects every relay ID it currently knows about regardless of any
 // single one failing to close cleanly.
 func (c *ConnectionManager) DisconnectAll() {
+	c.responseBook().close()
+	c.homeMu.Lock()
+	for id, lease := range c.home {
+		lease.Release()
+		delete(c.home, id)
+	}
+	c.homeMu.Unlock()
 	for _, id := range c.ConnectedRelayIDs() {
-		_ = c.Disconnect(id)
+		_ = c.disconnect(id, true)
 	}
 }
 
@@ -1223,6 +1473,10 @@ func (c *ConnectionManager) pooledByRelay() map[string]Conn {
 // loser's connection is closed and discarded in favor of whichever pooled
 // first.
 func (c *ConnectionManager) dial(ep Endpoint) (Conn, error) {
+	return c.dialTopology(ep, false)
+}
+
+func (c *ConnectionManager) dialTopology(ep Endpoint, allowTopology bool) (Conn, error) {
 	c.mu.Lock()
 	if conn, ok := c.conns[ep.Relay.ID]; ok {
 		healthy := conn.Healthy()
@@ -1260,7 +1514,7 @@ func (c *ConnectionManager) dial(ep Endpoint) (Conn, error) {
 		log.Printf("dial-trace: MISS manager=%p want=%s pooled=%v", c, ep.Relay.ID, keys)
 	}
 	conn, err := d.Dial(ep.Address)
-	c.view.RecordDial(ep, err)
+	c.view.RecordDialTopology(ep, err, allowTopology)
 	if err != nil {
 		return nil, err
 	}

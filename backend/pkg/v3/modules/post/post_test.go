@@ -37,6 +37,7 @@ type user struct {
 	view     *network.NetworkView
 	conn     *network.ConnectionManager
 	notifier *module.MemoryNotifier
+	net      testNet
 }
 
 // testNet is everything newUser needs from a network: the publisher
@@ -74,7 +75,7 @@ func newUser(t *testing.T, net testNet) *user {
 	t.Cleanup(func() { e.Shutdown(context.Background()) })
 	net.Register(e)
 
-	return &user{id: id, store: store, engine: e}
+	return &user{id: id, store: store, engine: e, net: net}
 }
 
 func (u *user) pubkey() string { return u.id.Signer.Pubkey() }

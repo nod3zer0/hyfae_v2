@@ -8,8 +8,9 @@ import (
 )
 
 type sqlFollowRepo struct {
-	pool *sql.DB
-	q    *db.Queries
+	pool  *sql.DB
+	q     *db.Queries
+	pools *sqlFeedPoolRepo
 }
 
 // ReplaceAll installs a whole kind-3 edition in one transaction: a stale
@@ -27,7 +28,7 @@ func (r *sqlFollowRepo) ReplaceAll(ctx context.Context, follower string, followe
 	if updatedAt < stored {
 		return nil // a stale replay; the newer edition already won
 	}
-	return withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
+	err = withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
 		if err := q.ReplaceFollowList(ctx, db.ReplaceFollowListParams{
 			Follower:  follower,
 			UpdatedAt: updatedAt,
@@ -53,6 +54,10 @@ func (r *sqlFollowRepo) ReplaceAll(ctx context.Context, follower string, followe
 			UpdatedAt: updatedAt,
 		})
 	})
+	if err == nil && r.pools != nil {
+		r.pools.refreshAfterMutation(ctx)
+	}
+	return err
 }
 
 // List returns follower's followed set, sorted. An empty result is a

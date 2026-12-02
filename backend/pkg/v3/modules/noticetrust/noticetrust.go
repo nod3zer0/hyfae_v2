@@ -121,6 +121,10 @@ type NoticeTrust struct {
 	// pair, with the verdict that edition earned. Guarded by mu.
 	mu   sync.Mutex
 	held map[string]*heldNotice
+
+	// Resolution work is per post ID, with one waiter per distinct
+	// forwarder/author/edition. Its lifetime follows Run, not a screen.
+	delivery *noticeDeliveryState
 }
 
 // trustSharer is rating's live self-vector write, resolved as a sibling so
@@ -141,8 +145,8 @@ type trustSharer interface {
 // degradation, since without a resolver there is nothing to ask and
 // nothing to conclude. The return contract is three-valued on purpose:
 //
-//   - (note, true, nil): the post resolved; its Author pubkey is the
-//     signature check the verdict turns on.
+//   - (note, true, nil): the signed post is ingested and locally readable;
+//     its Author pubkey is the signature check the verdict turns on.
 //   - (Note{}, false, nil): the ask completed and the post does not
 //     resolve — definitive absence, the only shape that can ever become a
 //     penalty (and only once the TTL has passed).
@@ -225,6 +229,7 @@ func (n *NoticeTrust) Provision(ctx module.Context) error {
 	n.mu.Lock()
 	n.held = make(map[string]*heldNotice)
 	n.mu.Unlock()
+	n.initNoticeDelivery(ctx)
 	return nil
 }
 
@@ -522,7 +527,7 @@ func (n *NoticeTrust) Subscriptions() []module.Subscription {
 					return nil // own notice, nothing to audit
 				}
 				n.Hold(notice, evt.CreatedAt.Time())
-				n.surface(ctx, notice)
+				n.surfaceAt(ctx, notice, evt.CreatedAt.Time())
 				return nil
 			},
 		},
@@ -553,57 +558,55 @@ func (n *NoticeTrust) Subscriptions() []module.Subscription {
 	}
 }
 
-// surface raises the in-app notifier for a notice whose subject this node
-// subscribes to (post-notice forwarding ticket 07's in-app half). The
-// match is the subscription's own shape — person notices match the named
-// author, tag notices any of the notice's tag hints; thread subjects need
-// the notice's root reference, which lands with ticket 05's root field on
-// the notice. Surfacing is display, not trust: the audit path owns
-// honesty, so a notice from an unproven forwarder still surfaces and
-// still gets audited — the same rule Score's doc states for delivery.
-// Best-effort: an interests read error surfaces nothing this round, and
-// one notification per notice is enough however many scopes match.
+// surface queues content resolution for a subscribed notice. Reception
+// itself is not a user-facing notification: offerNoticeResolution waits
+// for ingested content signed by the claimed author and re-checks the
+// still-current subscription immediately before notifying.
 func (n *NoticeTrust) surface(mctx module.Context, notice network.PostNotice) {
+	at := notice.PublishedAt
+	if n.now != nil {
+		at = n.now()
+	} else if at.IsZero() {
+		at = time.Now()
+	}
+	n.surfaceAt(mctx, notice, at)
+}
+
+func (n *NoticeTrust) surfaceAt(mctx module.Context, notice network.PostNotice, at time.Time) {
+	if n.matchesNotice(mctx, notice) {
+		n.queueNoticeDelivery(mctx, notice, at)
+	}
+}
+
+// matchesNotice projects current person/tag/thread subscriptions onto the
+// hint. One matching scope is enough to resolve the post once, however
+// many scopes it also satisfies. Current thread match uses the notice's
+// root field, the same root scope durable thread watches use.
+func (n *NoticeTrust) matchesNotice(mctx module.Context, notice network.PostNotice) bool {
 	if n.interests == nil {
-		return
+		return false
 	}
 	interests, err := n.interests.NoticeInterests(mctx)
 	if err != nil {
-		return
+		return false
 	}
-	n.mu.Lock()
-	record := n.deliveries
-	n.mu.Unlock()
 	for _, want := range interests {
-		matched := false
 		switch want.Kind {
 		case network.NoticeScopePerson:
-			matched = want.Value == notice.Author
+			if want.Value == notice.Author {
+				return true
+			}
 		case network.NoticeScopeTag:
-			matched = slices.Contains(notice.Tags, want.Value)
+			if slices.Contains(notice.Tags, want.Value) {
+				return true
+			}
+		case network.NoticeScopeThread:
+			if want.Value != "" && want.Value == notice.RootID {
+				return true
+			}
 		}
-		if !matched {
-			continue
-		}
-		// The delivery counter (ticket 12) records the serving evidence
-		// the claimant ordering reads: this forwarder's notice actually
-		// surfaced in this viewer. One row per surfaced notice, before
-		// the notifier call — the count must not depend on whether the
-		// notifier sink accepted it.
-		if record != nil {
-			record(notice.From)
-		}
-		_ = mctx.Notify.Notify(mctx, module.Notification{
-			Type: "notice.post",
-			For:  n.self,
-			Payload: map[string]any{
-				"author":    notice.Author,
-				"postId":    notice.PostID,
-				"forwarder": notice.From,
-			},
-		})
-		return
 	}
+	return false
 }
 
 // noticeArrived audits every held notice whose referenced post just
@@ -629,6 +632,7 @@ func (n *NoticeTrust) noticeArrived(ctx module.Context, postID, signer string) {
 	for _, m := range matches {
 		_, _, _ = n.applyAudit(ctx, m.notice, true, signer, m.age)
 	}
+	n.retryNoticeDelivery(ctx, postID)
 }
 
 // Run sweeps the held notices on the audit cadence. Each pending notice is
@@ -637,6 +641,7 @@ func (n *NoticeTrust) noticeArrived(ctx module.Context, postID, signer string) {
 // notice the subscriber never opens is still re-checked on average once
 // per 1/rate sweeps.
 func (n *NoticeTrust) Run(ctx context.Context) error {
+	defer n.stopNoticeDelivery()
 	ticker := time.NewTicker(auditSweepInterval)
 	defer ticker.Stop()
 	for {
@@ -693,4 +698,5 @@ func (n *NoticeTrust) checkHeld(ctx context.Context, held heldNotice) {
 	// The accrual's error was already counted by applyAudit leaving the
 	// edition pending; the sweep has nothing better to do with it.
 	_, _, _ = n.applyAudit(ctx, held.notice, found, signer, held.noticedAt)
+	n.offerNoticeResolution(ctx, held.notice.PostID, note, found)
 }

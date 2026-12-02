@@ -547,6 +547,9 @@ func NewBackfill(conn *ConnectionManager, store ContentSource, sink NoteSink, se
 	// everything else, and the two clocks disagreeing is a second clock
 	// by another name.
 	b.ackEmission = NewEmissionLimiter(func() time.Time { return b.now() })
+	if conn != nil {
+		conn.SetResponseHandler(b.deliverResponse)
+	}
 	return b
 }
 
@@ -586,12 +589,14 @@ func randomHandle() string {
 	return hex.EncodeToString(b[:])
 }
 
+const defaultBackfillSweepInterval = 2 * time.Minute
+
 // Start launches Loop in the background.
 func (b *Backfill) Start() error {
 	if b.tick == nil {
 		interval := b.SweepInterval
 		if interval <= 0 {
-			interval = 2 * time.Minute
+			interval = defaultBackfillSweepInterval
 		}
 		b.tick = time.NewTicker(interval)
 	}
@@ -687,47 +692,75 @@ func (b *Backfill) fillSavedArticleGaps() {
 // missed), or the ask window for day-zero authors. The cursor advances
 // per sweep, so the whole follow set is re-checked across
 // AuthorFreshnessBatch-sized batches without a burst.
+// rotateAuthorFreshness gives every followed author a bounded pool-representation
+// turn. Authors visited, not successful network responses, bound the loop: an
+// all-day-zero roster and a roster smaller than the batch both terminate without
+// repeats. The batch spreads the whole roster over one hour instead of pinning
+// starvation behind a fixed emission count.
 func (b *Backfill) rotateAuthorFreshness() {
-	if b.followSource == nil || b.store == nil {
+	if b.followSource == nil || b.store == nil || b.conn == nil {
 		return
 	}
 	follows := b.followSource()
 	if len(follows) == 0 {
 		return
 	}
-	// One store walk for the batch: the per-author newest held
-	// timestamp is the ask's Since bound - the "everything since what
-	// I already have" contract.
 	newest := make(map[string]time.Time, len(follows))
 	for _, n := range b.store.Snapshot() {
 		pk := n.Author.Node.Pubkey
-		if pk == "" {
+		if pk == "" || n.Kind != KindTextNote {
 			continue
 		}
 		if t, ok := newest[pk]; !ok || n.Timestamp.After(t) {
-			newest[pk] = n.Timestamp
+			newest[pk] = t
 		}
 	}
-	asked := 0
-	i := b.freshnessCursor
-	for len(follows) > 0 && asked < AuthorFreshnessBatch {
-		pk := follows[i%len(follows)]
-		i++
-		if _, ok := newest[pk]; !ok {
-			continue // an author with nothing held: the widen gate's job
+
+	interval := b.SweepInterval
+	if interval <= 0 {
+		interval = defaultBackfillSweepInterval
+	}
+	passes := int((time.Hour + interval - 1) / interval)
+	batch := AuthorFreshnessBatch
+	remainingSweeps := passes
+	if totalSweeps := (len(follows) + batch - 1) / batch; totalSweeps > 0 {
+		remainingSweeps = max(1, passes-totalSweeps+1)
+	}
+	// Avoid a short final cycle caused by rounding: e.g. 1000 authors must
+	// be 34+29*33+9, not 30 identical batches of 34 with the first 20
+	// repeated before some tail authors are ever reached.
+	batch = (len(follows) + remainingSweeps - 1) / remainingSweeps
+	batch = max(AuthorFreshnessBatch, batch)
+	batch = min(batch, len(follows)) // each roster position is visited at most once
+	for visited := 0; visited < batch; visited++ {
+		pk := follows[(b.freshnessCursor+visited)%len(follows)]
+		latest, held := newest[pk]
+		since := time.Time{} // day zero: one bounded candidate, not an archive
+		if held {
+			if b.now().Sub(latest) <= time.Hour {
+				continue // a fresh representative is enough; no archive catch-up
+			}
+			since = latest
+			if since.Before(b.now().Add(-AuthorFreshnessAskWindow)) {
+				since = b.now().Add(-AuthorFreshnessAskWindow)
+			}
 		}
-		since := newest[pk]
-		if since.Before(time.Now().Add(-AuthorFreshnessAskWindow)) {
-			since = time.Now().Add(-AuthorFreshnessAskWindow)
-		}
-		b.emitWant(WantList{
-			Authors: []string{pk},
-			Since:   since,
-			Handle:  b.newHandle(),
+		notes, err := b.conn.QueryRole(RoleMaintenance, Filter{
+			Authors: []string{pk}, Kinds: []int{KindTextNote}, Since: since,
+			Mode: QueryRecent, Limit: 1, FallbackToBootstrap: true,
 		})
-		asked++
+		if err != nil {
+			continue // failed, not fresh: this author must appear in a later turn
+		}
+		for _, n := range notes {
+			if n.Kind != KindTextNote || n.Timestamp.Before(since) || b.held(n.ID) {
+				continue
+			}
+			b.sink.Put(n)
+			b.recordRelayServing(n)
+		}
 	}
-	b.freshnessCursor = i % max(len(follows), 1)
+	b.freshnessCursor = (b.freshnessCursor + batch) % len(follows)
 }
 
 // SetSavedArticles wires the wiki library's saved-articles read (relays-
@@ -2164,6 +2197,9 @@ func (b *Backfill) IsProfilePending(pubkey string) bool {
 // Stop having returned to mean "no more Backfill network activity" —
 // including anything RequestProfile started.
 func (b *Backfill) Stop() error {
+	if b.conn != nil {
+		b.conn.SetResponseHandler(nil)
+	}
 	close(b.done)
 	b.wg.Wait()
 	// The sweep ticker is a runtime timer: without Stop it keeps firing

@@ -47,6 +47,8 @@ type CoordSnapshot struct {
 
 // ReadingPanel is "am I getting anything, and from where".
 type ReadingPanel struct {
+	// Capacity reports actual role admission and any degraded resource ceiling.
+	Capacity RelayCapacityHealth `json:"capacity"`
 	// Relays is one row per relay this node holds a liveness record for —
 	// connected or not. A relay that is failing is the interesting case, so
 	// the panel lists it with the error behind the failure rather than
@@ -526,6 +528,9 @@ func (s *NetState) Snapshot(ctx context.Context) CoordSnapshot {
 	s.mu.Unlock()
 
 	snap.Reading.Relays = s.relayReadouts()
+	if s.conn != nil {
+		snap.Reading.Capacity = s.conn.RelayCapacityHealth()
+	}
 	snap.Reading.Pending = s.backfill.PendingContext(ctx)
 	// The welcome rows come off the meter's own lock rather than s.mu, after the
 	// unlock above: it is another object's state, and reading it must not prune,

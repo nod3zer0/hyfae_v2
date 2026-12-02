@@ -9,7 +9,7 @@ Project every explicit thread watch into a durable content-shaped `WantList` for
 
 Bootstrap with at most the latest 100 comments, but continue all post-subscription backlog with resumable forward paging. Include direct and nested descendants, not only one reply level. Direct relay replay and two-phase Have/fetch may run concurrently with the live pump, but their ingestion and in-flight requests dedupe.
 
-Fix durable publication semantics: recording a handle before an in-memory enqueue currently allows restart to suppress a want or retraction forever. Retrying must reuse the same replaceable edition/handle until a relay accepts it or reconciliation supersedes it; no duplicate handles merely for unconfirmed delivery. Queue acceptance, Have arrival, content ingest, and healthy coverage are separate telemetry fields.
+Fix durable publication semantics: recording a handle before an in-memory enqueue currently allows restart to suppress a want or retraction forever. Retrying must reuse the same replaceable edition/handle until a relay accepts it or reconciliation supersedes it; no duplicate handles merely for unconfirmed delivery. Every published want/fetch owns the response leases in ticket 08 on its actual accepted endpoints plus Home; they are shared per relay and renewed on bounded recheck, not one dead connection per watched thread. Queue acceptance, listener attachment, peer Have/content answer, local ingest, and healthy coverage are separate telemetry fields.
 
 ## Acceptance
 

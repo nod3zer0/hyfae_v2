@@ -11,7 +11,7 @@ import (
 func TestSurfaceLegsStandAndDrop(t *testing.T) {
 	var cancelled []*Subscription
 	subber := func(f Filter) (*Subscription, error) {
-		sub := &Subscription{}
+		sub := &Subscription{Filter: f}
 		ch := make(chan Note, 8)
 		sub.Notes = ch
 		return sub, nil
@@ -42,12 +42,23 @@ func TestSurfaceLegsStandAndDrop(t *testing.T) {
 		t.Fatalf("the replaced leg must be cancelled: %d", len(cancelled))
 	}
 
+	s.grace = 10 * time.Millisecond
 	s.Drop("post:abc")
 	if s.Count() != 0 {
-		t.Fatalf("count after drop: %d", s.Count())
+		t.Fatalf("drop relinquishes the visible slot immediately: %d", s.Count())
 	}
+	if len(cancelled) != 1 {
+		t.Fatal("navigation grace must not cancel the leg immediately")
+	}
+	if _, err := s.Stand("post:abc", Filter{Kinds: []int{1111}, TagValues: map[string][]string{"e": {"abc"}}}, deliver); err != nil {
+		t.Fatalf("reopen during navigation grace: %v", err)
+	}
+	if len(cancelled) != 1 {
+		t.Fatal("reopening during grace must reuse the identical leg")
+	}
+	s.DropAll()
 	if len(cancelled) != 2 {
-		t.Fatalf("the dropped leg must be cancelled: %d", len(cancelled))
+		t.Fatalf("final teardown must cancel the surviving leg: %d", len(cancelled))
 	}
 	// Dropping an unknown id is a no-op (the screen's dispose may race
 	// its own stand).

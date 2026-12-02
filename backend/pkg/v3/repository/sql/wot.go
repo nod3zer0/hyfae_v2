@@ -10,8 +10,9 @@ import (
 )
 
 type sqlWoTRepo struct {
-	pool *sql.DB // kept for SavePeerCells when called outside WithTx
-	q    *db.Queries
+	pool  *sql.DB // kept for SavePeerCells when called outside WithTx
+	q     *db.Queries
+	pools *sqlFeedPoolRepo
 }
 
 // ─── Self vector ──────────────────────────────────────────────────────────────
@@ -21,26 +22,28 @@ func (r *sqlWoTRepo) SaveSelfRating(ctx context.Context, tag, targetID string, e
 	// as a (0,0) ghost whose P would read the base rate ½ from a
 	// "known" position. The engine prunes sub-threshold mass on its
 	// own side; the store only honours exact zero.
+	var err error
 	if ev.Mass() <= 0 {
-		return r.q.DeleteSelfRating(ctx, db.DeleteSelfRatingParams{
-			Tag:      tag,
-			TargetID: targetID,
+		err = r.q.DeleteSelfRating(ctx, db.DeleteSelfRatingParams{Tag: tag, TargetID: targetID})
+	} else {
+		err = r.q.SaveSelfRating(ctx, db.SaveSelfRatingParams{
+			Tag: tag, TargetID: targetID, R: ev.R, W: ev.W, MaterializedAt: at.Unix(),
 		})
 	}
-	return r.q.SaveSelfRating(ctx, db.SaveSelfRatingParams{
-		Tag:            tag,
-		TargetID:       targetID,
-		R:              ev.R,
-		W:              ev.W,
-		MaterializedAt: at.Unix(),
-	})
+	if err == nil && r.pools != nil {
+		r.pools.invalidateTrust()
+		r.pools.refreshAfterMutation(ctx)
+	}
+	return err
 }
 
 func (r *sqlWoTRepo) DeleteSelfRating(ctx context.Context, tag, targetID string) error {
-	return r.q.DeleteSelfRating(ctx, db.DeleteSelfRatingParams{
-		Tag:      tag,
-		TargetID: targetID,
-	})
+	err := r.q.DeleteSelfRating(ctx, db.DeleteSelfRatingParams{Tag: tag, TargetID: targetID})
+	if err == nil && r.pools != nil {
+		r.pools.invalidateTrust()
+		r.pools.refreshAfterMutation(ctx)
+	}
+	return err
 }
 
 func (r *sqlWoTRepo) LoadSelfVector(ctx context.Context) (map[string]map[string]wot.Evidence, error) {
@@ -82,7 +85,7 @@ func (r *sqlWoTRepo) LoadSelfVectorStamped(ctx context.Context) ([]wot.StampedEv
 // always adopted, r/w/stamp only on a newer stamp or an equal stamp with
 // more mass — identical to wot.MergePeerCells' in-memory rule.
 func (r *sqlWoTRepo) SavePeerCells(ctx context.Context, senderID string, cells []wot.PeerCell) error {
-	return withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
+	err := withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
 		for _, cell := range cells {
 			err := q.SavePeerCell(ctx, db.SavePeerCellParams{
 				Tag:      cell.Tag,
@@ -99,14 +102,20 @@ func (r *sqlWoTRepo) SavePeerCells(ctx context.Context, senderID string, cells [
 		}
 		return nil
 	})
+	if err == nil && r.pools != nil {
+		r.pools.invalidateTrust()
+		r.pools.refreshAfterMutation(ctx)
+	}
+	return err
 }
 
 func (r *sqlWoTRepo) DeletePeerRating(ctx context.Context, senderID, tag, targetID string) error {
-	return r.q.DeletePeerRating(ctx, db.DeletePeerRatingParams{
-		Tag:      tag,
-		SenderID: senderID,
-		TargetID: targetID,
-	})
+	err := r.q.DeletePeerRating(ctx, db.DeletePeerRatingParams{Tag: tag, SenderID: senderID, TargetID: targetID})
+	if err == nil && r.pools != nil {
+		r.pools.invalidateTrust()
+		r.pools.refreshAfterMutation(ctx)
+	}
+	return err
 }
 
 func (r *sqlWoTRepo) LoadPeerRoster(ctx context.Context) (map[string]time.Time, error) {

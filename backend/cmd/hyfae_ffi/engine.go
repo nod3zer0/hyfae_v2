@@ -125,10 +125,10 @@ var (
 	// the rendezvous module report into it, and net.state reads it. Nil
 	// before the network publisher is built and after shutdown, which the
 	// op answers as an empty snapshot rather than an error.
-	netState *network.NetState
-	reqQueue chan string
-	done          chan struct{}
-	netPumpDone   chan struct{}
+	netState    *network.NetState
+	reqQueue    chan string
+	done        chan struct{}
+	netPumpDone chan struct{}
 	// selfPubkey is this init cycle's identity pubkey, for callers that
 	// run outside InitEngine's own scope (replanNetPump building the
 	// follow-scoped posts sub) but still inside the cycle.
@@ -248,11 +248,12 @@ func (relayHost) ServeQueue() *network.ServeQueue { return netServeQueue }
 //   - query error → inconclusive: an unreachable relay must not read as
 //     a lie, so the error return is the seam's "never evidence" shape.
 //
-// The query is bounded by the connection layer's own request timeout —
-// the same posture handleRelayListFetch's direct query takes — and the
-// audit runs it at the sampling rate or on explicit resolve-on-act, never
-// per notice, so the cost is one roundtrip per audited notice, not per
-// received one.
+// The query is bounded by the connection layer's own request timeout.
+// A notice matching a current person/tag/thread subscription resolves
+// immediately, single-flighted per post ID; independent random audit
+// sampling still covers notices that did not match a subscription. Every
+// admission uses the pump's signed-event path and found means store-read,
+// so resolver expenditure cannot create notifications to unread content.
 func (relayHost) ResolvePost(ctx context.Context, author, postID string) (network.Note, bool, error) {
 	if store == nil {
 		return network.Note{}, false, fmt.Errorf("relayhost: no store configured")
@@ -261,9 +262,12 @@ func (relayHost) ResolvePost(ctx context.Context, author, postID string) (networ
 	if err == nil {
 		return note, true, nil
 	}
+	if !errors.Is(err, repository.ErrNotFound) {
+		return network.Note{}, false, err
+	}
 	// Local miss: ask the network before concluding anything, and kick the
-	// on-demand fetch regardless of the answer — the reader acting on the
-	// notice wants the post either way.
+	// on-demand fetch regardless of the answer. found=true below is a
+	// store-read contract, not merely raw bytes returned by a relay.
 	if netBackfill != nil {
 		netBackfill.RequestByID(postID)
 	}
@@ -281,7 +285,39 @@ func (relayHost) ResolvePost(ctx context.Context, author, postID string) (networ
 	if len(results) == 0 {
 		return network.Note{}, false, nil // asked and answered no: definitive absence
 	}
-	return results[0], true, nil
+	for _, n := range results {
+		if n.ID != postID || n.Author.Node.Pubkey != author || len(n.Raw) == 0 {
+			continue
+		}
+		discoverySink{store: store}.recordOrigins(n)
+		if netNotes != nil {
+			netNotes.Put(network.WithThreadRefs(n))
+		}
+		var evt nostr.Event
+		if err := json.Unmarshal(n.Raw, &evt); err != nil || eng == nil {
+			continue
+		}
+		// Same pipeline boundary and signature/admission path as pump
+		// ingestion. The notification is not allowed to race a raw
+		// network answer that ordinary module ingest never accepted.
+		if netObserveServeRead != nil && (evt.Kind == network.KindTextNote || evt.Kind == network.KindComment) {
+			netObserveServeRead(evt.PubKey)
+		}
+		if !eng.DeliverWireEvent(&evt) {
+			continue
+		}
+		held, err := store.Notes().Get(ctx, postID)
+		if err == nil {
+			return held, true, nil
+		}
+		if !errors.Is(err, repository.ErrNotFound) {
+			return network.Note{}, false, err
+		}
+	}
+	// A relay returning bytes is different from proving absence. If none
+	// could pass wire verification and ordinary ingestion, this attempt
+	// is inconclusive and a later pump/audit retry can still succeed.
+	return network.Note{}, false, fmt.Errorf("relayhost: post %s was returned but not ingested", postID)
 }
 
 var _ interface {
@@ -1504,6 +1540,9 @@ func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds [
 	// silently loses whatever arrived in between.
 	now := time.Now()
 	since := now.Add(-pumpStandOverlap)
+	if err := conn.EnsureHomeAnchors(self); err != nil {
+		log.Printf("Home relay anchors degraded: %v\n", err)
+	}
 
 	var postKinds, otherKinds []int
 	for _, k := range kinds {
@@ -1532,7 +1571,7 @@ func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds [
 	// ring with the samples the reader has already forgotten and re-dial the
 	// firehose the posts sub's authors filter exists to avoid.
 	if sink.enabled() {
-		if sub, err := conn.Subscribe(network.Filter{Kinds: []int{postKind}, Since: since}); err != nil {
+		if sub, err := conn.SubscribeRole(network.RoleMaintenance, network.Filter{Kinds: []int{postKind}, Since: since}); err != nil {
 			log.Printf("Discovery sampling not started (relay subscription failed: %v) — the discovery tab stays empty this session\n", err)
 		} else {
 			subs = append(subs, pumpSub{sub: sub})
@@ -1543,7 +1582,7 @@ func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds [
 		if follows != nil {
 			authors = append(authors, follows.Following(self)...)
 		}
-		sub, err := conn.Subscribe(network.Filter{Kinds: postKinds, Authors: authors, Since: marks.posts().since(now)})
+		sub, err := conn.SubscribeRole(network.RoleAttention, network.Filter{Kinds: postKinds, Authors: authors, Since: marks.posts().since(now)})
 		if err != nil {
 			log.Printf("Push ingestion of posts not started (relay subscription failed: %v) — post pushes stay poll-only this session\n", err)
 		} else {
@@ -1558,7 +1597,7 @@ func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds [
 	// the atlas relays where the tags live, pins/bootstrap at day zero —
 	// the same "few selected relays" the rest of the pump rides.
 	if len(subscribedTags) > 0 {
-		sub, err := conn.Subscribe(network.Filter{Kinds: []int{postKind}, Tags: subscribedTags, Since: marks.tags().since(now)})
+		sub, err := conn.SubscribeRole(network.RoleAttention, network.Filter{Kinds: []int{postKind}, Tags: subscribedTags, Since: marks.tags().since(now)})
 		if err != nil {
 			log.Printf("Tags push ingestion not started (relay subscription failed: %v) — tag pushes stay widen-only this session\n", err)
 		} else {
@@ -1601,7 +1640,7 @@ func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds [
 			if slices.Contains(filter.Kinds, nostr.KindGiftWrap) {
 				wrapMarks = nil
 			}
-			sub, err := conn.Subscribe(filter)
+			sub, err := conn.SubscribeRole(network.RoleHome, filter)
 			if err != nil {
 				log.Printf("Push ingestion not started (relay subscription failed: %v) — module pushes stay poll-only this session\n", err)
 			} else {
@@ -1621,7 +1660,7 @@ func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds [
 	// current within a session the same way a follow does.
 	if noticeClaimants != nil {
 		if claimants := noticeClaimants(); len(claimants) > 0 {
-			sub, err := conn.Subscribe(network.Filter{Kinds: []int{network.KindPostNotice}, Authors: claimants, Since: marks.notices().since(now)})
+			sub, err := conn.SubscribeRole(network.RoleNotice, network.Filter{Kinds: []int{network.KindPostNotice}, Authors: claimants, Since: marks.notices().since(now)})
 			if err != nil {
 				log.Printf("Notice push ingestion not started (relay subscription failed: %v) — notices stay poll-only this session\n", err)
 			} else {
@@ -1645,7 +1684,7 @@ func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds [
 	// present.
 	if serveRead != nil {
 		if inbox := serveRead(); len(inbox) > 0 {
-			sub, err := conn.Subscribe(network.Filter{
+			sub, err := conn.SubscribeRole(network.RoleNotice, network.Filter{
 				Kinds: []int{network.KindTextNote, network.KindComment}, ServeRead: true, Since: since,
 			})
 			if err != nil {
@@ -1833,9 +1872,14 @@ func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds [
 		// touches it.
 		if netSurface == nil {
 			netSurface = network.NewSurfaceLegs(
-				conn.Subscribe,
+				func(filter network.Filter) (*network.Subscription, error) {
+					return conn.SubscribeRole(network.RoleAttention, filter)
+				},
 				func(sub *network.Subscription) { sub.Cancel() },
 			)
+		}
+		if netSurfaceRelayListUnregister == nil {
+			netSurfaceRelayListUnregister = watchSurfaceRelayLists(conn)
 		}
 		wg.Wait()
 	}()
@@ -2555,7 +2599,11 @@ func newNetworkPublisher(self string, store repository.Store) network.EnginePubl
 	follows := social.NewFollowGraph()
 
 	conn := network.NewConnectionManager(network.NewRendezvous(view, self, follows), view)
+	conn.EnableHomeAnchors()
 	conn.RegisterDialer(peerDialer())
+	if journal, ok := store.(network.ResponseJournal); ok {
+		conn.SetResponseJournal(journal)
+	}
 	netView = view
 	netConn = conn
 	netFollows = follows
@@ -3311,6 +3359,10 @@ func shutdownLocked() {
 	netPumpMarks = nil
 	netServeRead = nil
 	netObserveServeRead = nil
+	if netSurfaceRelayListUnregister != nil {
+		netSurfaceRelayListUnregister()
+		netSurfaceRelayListUnregister = nil
+	}
 	if netSurface != nil {
 		netSurface.DropAll()
 		netSurface = nil

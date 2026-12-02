@@ -60,6 +60,8 @@ type SQLStore struct {
 	requestHistory *sqlRequestHistoryRepo
 	p2p            *sqlP2PRepo
 	tagActivity    *sqlTagActivityRepo
+	pools          *sqlFeedPoolRepo
+	asks           *sqlFeedAskRepo
 }
 
 // NewStore opens (or creates) the SQLite database at dsn and applies the
@@ -155,6 +157,10 @@ func NewStore(dsn string, opts ...StoreOption) (*SQLStore, error) {
 	for _, opt := range opts {
 		opt(st)
 	}
+	if err := st.pools.Rebuild(context.Background()); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("rebuild materialized feed pools: %w", err)
+	}
 	return st, nil
 }
 
@@ -175,6 +181,8 @@ func WithLocalPubkey(pubkey string) StoreOption {
 	return func(s *SQLStore) {
 		s.notes.localPubkey = pubkey
 		s.dms.localPubkey = pubkey
+		s.pools.self = pubkey
+		s.asks.self = pubkey
 	}
 }
 
@@ -558,6 +566,14 @@ func newStore(pool *sql.DB, q *db.Queries) *SQLStore {
 	s.requestHistory = &sqlRequestHistoryRepo{q: q}
 	s.p2p = &sqlP2PRepo{q: q}
 	s.tagActivity = &sqlTagActivityRepo{q: q}
+	s.pools = &sqlFeedPoolRepo{pool: pool, q: q}
+	s.asks = &sqlFeedAskRepo{pool: pool}
+	s.notes.pools = s.pools
+	s.notes.asks = s.asks
+	s.ratings.pools = s.pools
+	s.ratings.asks = s.asks
+	s.wot.pools = s.pools
+	s.follows.pools = s.pools
 	return s
 }
 
@@ -676,6 +692,8 @@ func (s *SQLStore) P2P() repository.P2PRepository { return s.p2p }
 // TagActivity returns the durable topic-activity atlas
 // (network-resilience ticket 02).
 func (s *SQLStore) TagActivity() repository.TagActivityRepository { return s.tagActivity }
+func (s *SQLStore) FeedPools() repository.FeedPoolRepository      { return s.pools }
+func (s *SQLStore) FeedAsks() repository.FeedAskRepository        { return s.asks }
 
 // WithTx runs fn inside a single SQLite transaction.
 // All repository calls inside fn share the same *sql.Tx via a new db.Queries

@@ -23,6 +23,8 @@ package main
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"time"
 
 	v3engine "nod3zer0/hyfae-v2/backend/pkg/v3/engine"
@@ -120,17 +122,24 @@ type surfaceStandRequest struct {
 // handleSurfaceStand stands one surface leg. The relay hints for the
 // refs resolve here - the pump owns the store, and a referenced note's
 // provenance is the note_origins rows the pump's own deliveries wrote.
-func handleSurfaceStand(_ context.Context, req surfaceStandRequest) (struct{}, error) {
+func handleSurfaceStand(_ context.Context, req surfaceStandRequest) (network.SurfaceStandResult, error) {
+	var result network.SurfaceStandResult
 	if netSurface == nil {
-		return struct{}{}, nil
+		return result, fmt.Errorf("surface %s: network surface manager unavailable", req.ID)
 	}
 	filter := network.Filter{Kinds: req.Kinds, Tags: req.Tags, Authors: req.Authors}
 	if len(req.Refs) > 0 {
 		filter.TagValues = map[string][]string{"e": append([]string{}, req.Refs...)}
 		for _, ref := range req.Refs {
-			if origins, err := netSurfaceOriginsFor(ref); err == nil {
-				filter.RelayHints = append(filter.RelayHints, origins...)
+			if netSurfaceOriginsFor == nil {
+				continue
 			}
+			origins, err := netSurfaceOriginsFor(ref)
+			if err != nil {
+				result.SourceErrors = append(result.SourceErrors, fmt.Sprintf("%s: %v", ref, err))
+				continue
+			}
+			filter.RelayHints = append(filter.RelayHints, origins...)
 		}
 	}
 	if req.SinceSec > 0 {
@@ -141,10 +150,22 @@ func handleSurfaceStand(_ context.Context, req surfaceStandRequest) (struct{}, e
 		deliver = netSurfaceDeliverFor(req.ID)
 	}
 	if deliver == nil {
-		return struct{}{}, nil
+		return result, fmt.Errorf("surface %s: shared ingestion unavailable", req.ID)
 	}
-	_, _ = netSurface.Stand(req.ID, filter, deliver)
-	return struct{}{}, nil
+	sub, err := netSurface.Stand(req.ID, filter, deliver)
+	if err != nil {
+		var standErr *network.RelaySubscribeError
+		if errors.As(err, &standErr) {
+			result.Attempted = standErr.Attempted
+			result.Failed = standErr.Failed
+		}
+		return result, err
+	}
+	result.Accepted = append(result.Accepted, sub.Relays...)
+	result.Attempted = append(result.Attempted, sub.Attempted...)
+	result.Failed = append(result.Failed, sub.Failed...)
+	result.Fallback = sub.Fallback
+	return result, nil
 }
 
 // handleSurfaceDrop tears one surface leg down by its screen token.
@@ -153,6 +174,24 @@ func handleSurfaceDrop(_ context.Context, req cancelRequestArgs) (struct{}, erro
 		netSurface.Drop(req.ID)
 	}
 	return struct{}{}, nil
+}
+
+var netSurfaceRelayListUnregister func()
+
+// watchSurfaceRelayLists is the composition-root observer for late source
+// discovery. It shares the surface's delivery path and current read planner,
+// and removes itself before the surface manager is torn down.
+func watchSurfaceRelayLists(conn *network.ConnectionManager) func() {
+	if conn == nil || netView == nil {
+		return func() {}
+	}
+	return netView.OnRelayListChanged(func(author string) {
+		manager, deliver := netSurface, netSurfaceDeliverFor
+		if manager == nil || deliver == nil {
+			return
+		}
+		manager.ReplanAuthors(author, deliver, conn.StandRelays)
+	})
 }
 
 // handleNetState answers with the live snapshot. A node booted without the

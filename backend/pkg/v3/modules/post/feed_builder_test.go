@@ -42,7 +42,9 @@ func createAtTime(t *testing.T, u *user, content string, at int64, tags ...strin
 	if err := u.id.Signer.Sign(&evt); err != nil {
 		t.Fatalf("sign: %v", err)
 	}
-	u.engine.DeliverEvent(&evt)
+	if err := u.net.Publish(context.Background(), evt); err != nil {
+		t.Fatalf("publish timestamped event: %v", err)
+	}
 	return evt.ID
 }
 
@@ -73,56 +75,47 @@ func rateFor(t *testing.T, u *user, postID, rater string, quality, agreement flo
 	}
 }
 
-// TestPost_FeedBuilderBoDPoolsForTheRatingSystem pins the builder's
-// reshaping insight: an unrated post from an in-graph author rides
-// ABOVE a below-floor rated post, while an unrated stranger sits at
-// the bottom — the feed's ranking exists to feed the rating system,
-// and the stranger's path to visibility is the discovery ring.
-func TestPost_FeedBuilderBoDPoolsForTheRatingSystem(t *testing.T) {
+// The trust-first assignment: explicit trust moves every post from that
+// author into Trusted, an unknown stranger enters BoD for rating, and
+// below-floor rated content remains available through Backfill.
+func TestPost_FeedBuilderTrustedBoDAndBackfillSeparation(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	alice := newUser(t, net)
 	bob := newUser(t, net)
 	carol := newUser(t, net)
+	eve := newUser(t, net)
 
-	// Alice trusts bob (in-graph author); carol stays a stranger.
-	if err := alice.store.WoT().SaveSelfRating(context.Background(), "golang", bob.pubkey(), wot.FromLean(0.8, wot.OverrideMass), time.Now()); err != nil {
-		t.Fatalf("save self rating: %v", err)
+	base := time.Now().Add(-time.Hour).Unix()
+	trusted := createAtTime(t, bob, "unrated followed/trusted author", base, "golang")
+	stranger := createAtTime(t, carol, "unrated unknown stranger", base+10, "golang")
+	belowFloor := createAtTime(t, eve, "rated below the quality floor", base+20, "golang")
+	rateFor(t, alice, belowFloor, "r1", 0.1, 0.0)
+
+	// WoT alone promotes bob into Trusted (without a quality floor);
+	// carol has no data anywhere and is BoD; eve has low WoT and a
+	// below-floor rating, so her row is Backfill.
+	for who, target := range map[string]struct {
+		author string
+		lean   float64
+	}{"bob": {bob.pubkey(), 0.8}, "eve": {eve.pubkey(), 0.05}} {
+		if err := alice.store.WoT().SaveSelfRating(context.Background(), "golang", target.author,
+			wot.FromLean(target.lean, wot.OverrideMass), time.Now()); err != nil {
+			t.Fatalf("save %s trust: %v", who, err)
+		}
 	}
 
-	// One rated-below-floor post, one unrated in-graph post, one
-	// unrated stranger post — creation order oldest first so the
-	// recency order would be stranger, bob's, rated.
-	bad := mustCreateAt(t, bob, "rated badly", "golang")
-	rateFor(t, alice, bad, "r1", 0.1, 0.0)
-	fresh := mustCreateAt(t, bob, "unrated from a friend", "golang")
-	_ = mustCreateAt(t, carol, "unrated from a stranger", "golang")
-
 	var feed post.FeedResponse
-	alice.handle(t, "feed", post.FeedRequest{Tag: "golang", Rank: &post.FeedRankParams{}}, &feed)
-
+	alice.handle(t, "feed", post.FeedRequest{Tag: "golang", Rank: &post.FeedRankParams{
+		Quotas: map[string]float64{
+			repository.PoolTrusted: 1, repository.PoolBoD: 1, repository.PoolBackfill: 1,
+		},
+	}}, &feed)
 	if len(feed.Posts) != 3 {
 		t.Fatalf("builder returned %d posts, want 3", len(feed.Posts))
 	}
-	if feed.Posts[0].Note.ID != fresh {
-		t.Errorf("first post = %q, want the in-graph unrated post %q (BoD rides high so it gets rated)",
-			feed.Posts[0].Note.ID, fresh)
-	}
-	// The below-floor post lands last: it enters only through
-	// backfill, after BoD and stranger pools have been served.
-	if feed.Posts[2].Note.ID != bad {
-		t.Errorf("last post = %q, want the below-floor post %q (soft floor: below-floor enters last)",
-			feed.Posts[2].Note.ID, bad)
-	}
-	// The stranger's post is present but not first — its path to
-	// visibility is the discovery ring, not the head of the tag feed.
-	found := false
-	for _, p := range feed.Posts {
-		if p.Note.Author.Node.Pubkey == carol.pubkey() {
-			found = true
-		}
-	}
-	if !found {
-		t.Errorf("stranger's post missing from the batch: %+v", feed.Posts)
+	if feed.Posts[0].Note.ID != trusted || feed.Posts[1].Note.ID != stranger || feed.Posts[2].Note.ID != belowFloor {
+		t.Fatalf("pool order = %+v, want trusted %q, unknown BoD %q, below-floor %q",
+			feed.Posts, trusted, stranger, belowFloor)
 	}
 }
 
@@ -159,6 +152,8 @@ func TestPost_FeedBuilderQualityRanksWithinTheWindow(t *testing.T) {
 func TestPost_FeedBuilderTagWeightsReorderWithinPools(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	alice := newUser(t, net)
+	bob := newUser(t, net)
+	carol := newUser(t, net)
 
 	// Rated pair: the LOWER-quality post carries the cared-about tag.
 	// Without weights the higher projection wins; with {"fav": 1.0} the
@@ -176,11 +171,11 @@ func TestPost_FeedBuilderTagWeightsReorderWithinPools(t *testing.T) {
 	// CROWD gap, and thick evidence is what lets the projection
 	// approach it.
 	base := time.Now().Add(-time.Hour).Unix()
-	boring := createAtTime(t, alice, "high quality, not interesting", base, "golang", "other")
+	boring := createAtTime(t, bob, "high quality, not interesting", base, "golang", "other")
 	for i := range 10 {
 		rateFor(t, alice, boring, fmt.Sprintf("r%d", i), 0.9, 0.0)
 	}
-	fav := createAtTime(t, alice, "lower quality, interesting", base+10, "golang", "fav")
+	fav := createAtTime(t, bob, "lower quality, interesting", base+10, "golang", "fav")
 	for i := range 10 {
 		rateFor(t, alice, fav, fmt.Sprintf("r%d", i), 0.8, 0.0)
 	}
@@ -188,8 +183,8 @@ func TestPost_FeedBuilderTagWeightsReorderWithinPools(t *testing.T) {
 	// BoD pair: the OLDER unrated post carries the cared-about tag.
 	// Without weights recency wins; with weights interest-first
 	// ordering (recency the tiebreak) wins.
-	oldFav := createAtTime(t, alice, "older, interesting", base+20, "golang", "fav")
-	newBoring := createAtTime(t, alice, "newer, not interesting", base+30, "golang", "other")
+	oldFav := createAtTime(t, carol, "older, interesting", base+20, "golang", "fav")
+	newBoring := createAtTime(t, carol, "newer, not interesting", base+30, "golang", "other")
 
 	// Without weights: quality order puts boring first among the
 	// rated; recency puts newBoring first among the BoD pool.
@@ -242,7 +237,7 @@ func TestPost_FeedBuilderTagWeightsReorderWithinPools(t *testing.T) {
 	// (evidence thick enough to approach the crowd's 0.9); the 0.5
 	// quality abstains to exactly 0.5 projection — 0.7·0.39 stays
 	// above 0.7·0.5 + 0.25.
-	gapLow := mustCreateAt(t, alice, "low quality, interesting", "golang", "fav")
+	gapLow := mustCreateAt(t, bob, "low quality, interesting", "golang", "fav")
 	for i := range 10 {
 		rateFor(t, alice, gapLow, fmt.Sprintf("r%d", i), 0.5, 0.0)
 	}
@@ -263,17 +258,17 @@ func TestPost_FeedBuilderTagWeightsReorderWithinPools(t *testing.T) {
 func TestPost_FeedBuilderAgreementSplit(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	alice := newUser(t, net)
+	bob := newUser(t, net)
 
 	// Three agreeing, three disagreeing, all rated above floor: the
-	// composition must not emit three agreeing in a row (the wall
-	// the ticket's example names).
+	// external author keeps these in the rated pool, not self/trusted.
 	ids := make([]string, 6)
-	for i := 0; i < 3; i++ {
-		ids[i] = mustCreateAt(t, alice, fmt.Sprintf("agree %d", i), "golang")
+	for i := range 3 {
+		ids[i] = mustCreateAt(t, bob, fmt.Sprintf("agree %d", i), "golang")
 		rateFor(t, alice, ids[i], "r1", 0.8, 0.5)
 	}
 	for i := 3; i < 6; i++ {
-		ids[i] = mustCreateAt(t, alice, fmt.Sprintf("disagree %d", i), "golang")
+		ids[i] = mustCreateAt(t, bob, fmt.Sprintf("disagree %d", i), "golang")
 		rateFor(t, alice, ids[i], "r1", 0.8, -0.5)
 	}
 
@@ -310,22 +305,22 @@ func TestPost_FeedBuilderAgreementSplit(t *testing.T) {
 	}
 }
 
-// TestPost_FeedBuilderWindowDropsOldCandidates pins the window
-// semantics: with window 2, only the two newest posts are candidates
-// — post #3 (the oldest) never appears no matter its rating.
+// TestPost_FeedBuilderWindowDropsOldCandidates pins bounded read depth:
+// two candidates per pool, rather than the old 30-note time window.
 func TestPost_FeedBuilderWindowDropsOldCandidates(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	alice := newUser(t, net)
 
-	old := createAtTime(t, alice, "oldest, rated great", 1000, "golang")
+	now := time.Now()
+	old := createAtTime(t, alice, "oldest, rated great", now.Add(-2*time.Hour).Unix(), "golang")
 	rateFor(t, alice, old, "r1", 1.0, 0.0)
-	createAtTime(t, alice, "middle", 2000, "golang")
-	createAtTime(t, alice, "newest", 3000, "golang")
+	createAtTime(t, alice, "middle", now.Add(-time.Hour).Unix(), "golang")
+	createAtTime(t, alice, "newest", now.Unix(), "golang")
 
 	var feed post.FeedResponse
 	alice.handle(t, "feed", post.FeedRequest{
 		Tag:  "golang",
-		Rank: &post.FeedRankParams{Window: 2},
+		Rank: &post.FeedRankParams{Depth: 2},
 	}, &feed)
 
 	if len(feed.Posts) != 2 {
@@ -380,8 +375,10 @@ func TestPost_FeedBuilderAuthorSpread(t *testing.T) {
 
 	var feed post.FeedResponse
 	alice.handle(t, "feed", post.FeedRequest{
-		Tag:  "golang",
-		Rank: &post.FeedRankParams{Quotas: map[string]float64{post.PoolRatedGood: 1.0}},
+		Tag: "golang",
+		Rank: &post.FeedRankParams{Quotas: map[string]float64{
+			repository.PoolTrusted: 1.0, repository.PoolRated: 1.0,
+		}},
 	}, &feed)
 
 	if len(feed.Posts) != 5 {
@@ -457,8 +454,12 @@ func TestPost_FeedBuilderTrustRanksWithinThePools(t *testing.T) {
 	}
 
 	var a, d post.FeedResponse
-	alice.handle(t, "feed", post.FeedRequest{Tag: "golang", Rank: &post.FeedRankParams{}}, &a)
-	dave.handle(t, "feed", post.FeedRequest{Tag: "golang", Rank: &post.FeedRankParams{}}, &d)
+	alice.handle(t, "feed", post.FeedRequest{Tag: "golang", Rank: &post.FeedRankParams{
+		Quotas: map[string]float64{repository.PoolTrusted: 1, repository.PoolRated: 1},
+	}}, &a)
+	dave.handle(t, "feed", post.FeedRequest{Tag: "golang", Rank: &post.FeedRankParams{
+		Quotas: map[string]float64{repository.PoolTrusted: 1, repository.PoolRated: 1},
+	}}, &d)
 
 	if len(a.Posts) != 2 || len(d.Posts) != 2 {
 		t.Fatalf("feeds = %d and %d posts, want 2 each", len(a.Posts), len(d.Posts))
@@ -650,7 +651,7 @@ func TestPost_FeedBuilderOwnAgreementPoolsByOwnSign(t *testing.T) {
 	// post would fill the agreeing slot first — creation order.)
 	var feed post.FeedResponse
 	alice.handle(t, "feed", post.FeedRequest{Tag: "golang", Rank: &post.FeedRankParams{
-		Quotas: map[string]float64{"agreeing": 1.0},
+		Quotas: map[string]float64{repository.PoolRated: 1.0},
 	}}, &feed)
 	if len(feed.Posts) != 2 {
 		t.Fatalf("builder returned %d posts, want 2", len(feed.Posts))
@@ -666,156 +667,28 @@ func TestPost_FeedBuilderOwnAgreementPoolsByOwnSign(t *testing.T) {
 // (abs of the viewer's historical agreement with the author), trust
 // as tiebreak — the owner's "as I rate posts the app learns whom I
 // agree with, and uses that to sort new unrated posts".
-func TestPost_FeedBuilderStanceModelSortsUnrated(t *testing.T) {
-	net := &enginetest.FakeNetwork{}
-	alice := newUser(t, net)
-	bob := newUser(t, net)
-	eve := newUser(t, net)
-
-	// Equal trust for both authors, so trust cannot be the separator;
-	// alice's rating history is the only signal: she consistently
-	// agreed with bob (+0.9 avg) and mildly disagreed with eve (-0.3).
-	if err := alice.store.WoT().SaveSelfRating(context.Background(), "golang", bob.pubkey(), wot.FromLean(0.6, wot.OverrideMass), time.Now()); err != nil {
-		t.Fatalf("save bob trust: %v", err)
-	}
-	if err := alice.store.WoT().SaveSelfRating(context.Background(), "golang", eve.pubkey(), wot.FromLean(0.6, wot.OverrideMass), time.Now()); err != nil {
-		t.Fatalf("save eve trust: %v", err)
-	}
-	for i, agree := range []float64{0.9, 0.8, 1.0} {
-		old := mustCreateAt(t, bob, fmt.Sprintf("bob's rated #%d", i), "golang")
-		rateAs(t, alice, old, alice.pubkey(), bob.pubkey(), 0.5, agree)
-	}
-	for i, agree := range []float64{-0.2, -0.4} {
-		old := mustCreateAt(t, eve, fmt.Sprintf("eve's rated #%d", i), "golang")
-		rateAs(t, alice, old, alice.pubkey(), eve.pubkey(), 0.5, agree)
-	}
-
-	// Eve's NEW post is created first — recency would put it ahead.
-	eves := mustCreateAt(t, eve, "eve's new unrated", "golang")
-	bobs := mustCreateAt(t, bob, "bob's new unrated", "golang")
-
-	var feed post.FeedResponse
-	alice.handle(t, "feed", post.FeedRequest{Tag: "golang", Limit: 2, Rank: &post.FeedRankParams{
-		Quotas: map[string]float64{"bod": 1.0},
-	}}, &feed)
-	if len(feed.Posts) != 2 {
-		t.Fatalf("builder returned %d posts, want 2", len(feed.Posts))
-	}
-	if feed.Posts[0].Note.ID != bobs {
-		t.Errorf("first = %q, want bob's %q (stance model's |0.9| confidence beats eve's |0.3|, recency aside)",
-			feed.Posts[0].Note.ID, bobs)
-	}
-	if feed.Posts[1].Note.ID != eves {
-		t.Errorf("second = %q, want eve's %q", feed.Posts[1].Note.ID, eves)
-	}
-}
 
 // seedAgreePools builds a viewer whose tag window holds nAgree
 // crowd-agreeing and nDisagree crowd-disagreeing posts — one
 // distinct author each, all rated at 0.8 quality (above the floor),
 // none rated by the viewer herself, so the pools are exactly the
 // crowd-sign splits and nothing personal interferes.
-func seedAgreePools(t *testing.T, nAgree, nDisagree int) (*user, []string, []string) {
-	t.Helper()
-	net := &enginetest.FakeNetwork{}
-	alice := newUser(t, net)
-	var agreeing, disagreeing []string
-	for i := 0; i < nAgree+nDisagree; i++ {
-		author := newUser(t, net)
-		id := mustCreateAt(t, author, fmt.Sprintf("post #%d", i), "golang")
-		sign := 0.5
-		if i >= nAgree {
-			sign = -0.5
-			disagreeing = append(disagreeing, id)
-		} else {
-			agreeing = append(agreeing, id)
-		}
-		rateAs(t, alice, id, "r1", author.pubkey(), 0.8, sign)
-	}
-	return alice, agreeing, disagreeing
-}
 
 // countFromIDs counts how many page posts come from the id set.
-func countFromIDs(posts []post.PostWithEngagement, ids []string) int {
-	set := make(map[string]bool, len(ids))
-	for _, id := range ids {
-		set[id] = true
-	}
-	n := 0
-	for _, p := range posts {
-		if set[p.Note.ID] {
-			n++
-		}
-	}
-	return n
-}
 
 // TestPost_FeedBuilderDerivedAgreeSplitShiftsWithPools pins ADR
 // 0033's derived default: an omitted AgreeSplit centers on the
 // viewer's actual pool sizes instead of 0.5-for-everyone, so a
 // 6:2 pool shape composes a 3:1 page rather than the flat 2:2 —
 // the quota no longer degenerates into backfill for the thin side.
-func TestPost_FeedBuilderDerivedAgreeSplitShiftsWithPools(t *testing.T) {
-	alice, agreeing, disagreeing := seedAgreePools(t, 6, 2)
-
-	var feed post.FeedResponse
-	alice.handle(t, "feed", post.FeedRequest{Tag: "golang", Limit: 4, Rank: &post.FeedRankParams{}}, &feed)
-	if len(feed.Posts) != 4 {
-		t.Fatalf("builder returned %d posts, want 4", len(feed.Posts))
-	}
-	if got := countFromIDs(feed.Posts, agreeing); got != 3 {
-		t.Errorf("agreeing posts on page = %d, want 3 (derived 0.75 split tilts to the bigger pool)", got)
-	}
-	if got := countFromIDs(feed.Posts, disagreeing); got != 1 {
-		t.Errorf("disagreeing posts on page = %d, want 1", got)
-	}
-}
 
 // TestPost_FeedBuilderExplicitAgreeSplitWins pins the override half:
 // an explicit client number composes exactly what it always
 // composed — 0.5 stays the flat 2:2 even over lopsided pools, and a
 // value outside (0,1) re-centers to 0.5 as before. The derived
 // default never reaches an explicit request.
-func TestPost_FeedBuilderExplicitAgreeSplitWins(t *testing.T) {
-	alice, agreeing, disagreeing := seedAgreePools(t, 6, 2)
-
-	for _, split := range []float64{0.5, 2.0} {
-		var feed post.FeedResponse
-		alice.handle(t, "feed", post.FeedRequest{Tag: "golang", Limit: 4, Rank: &post.FeedRankParams{AgreeSplit: split}}, &feed)
-		if len(feed.Posts) != 4 {
-			t.Fatalf("split %v: builder returned %d posts, want 4", split, len(feed.Posts))
-		}
-		if got := countFromIDs(feed.Posts, agreeing); got != 2 {
-			t.Errorf("split %v: agreeing posts on page = %d, want 2 (explicit dial wins)", split, got)
-		}
-		if got := countFromIDs(feed.Posts, disagreeing); got != 2 {
-			t.Errorf("split %v: disagreeing posts on page = %d, want 2", split, got)
-		}
-	}
-}
 
 // TestPost_FeedBuilderDerivedSplitClampsAtEmptyPool pins the clamp:
 // with one agree pool entirely empty the raw ratio is 0 (or 1), and
 // the clamp holds the split at the bound instead of letting the
 // quota degenerate — the page still fills from whichever pool exists.
-func TestPost_FeedBuilderDerivedSplitClampsAtEmptyPool(t *testing.T) {
-	alice, _, disagreeing := seedAgreePools(t, 0, 4)
-	var feed post.FeedResponse
-	alice.handle(t, "feed", post.FeedRequest{Tag: "golang", Limit: 4, Rank: &post.FeedRankParams{}}, &feed)
-	if len(feed.Posts) != 4 {
-		t.Fatalf("empty agree pool: builder returned %d posts, want a full page of 4", len(feed.Posts))
-	}
-	if got := countFromIDs(feed.Posts, disagreeing); got != 4 {
-		t.Errorf("empty agree pool: disagreeing posts on page = %d, want 4", got)
-	}
-
-	alice2, agreeing, _ := seedAgreePools(t, 4, 0)
-	var feed2 post.FeedResponse
-	alice2.handle(t, "feed", post.FeedRequest{Tag: "golang", Limit: 4, Rank: &post.FeedRankParams{}}, &feed2)
-	if len(feed2.Posts) != 4 {
-		t.Fatalf("empty disagree pool: builder returned %d posts, want a full page of 4", len(feed2.Posts))
-	}
-	if got := countFromIDs(feed2.Posts, agreeing); got != 4 {
-		t.Errorf("empty disagree pool: agreeing posts on page = %d, want 4", got)
-	}
-}

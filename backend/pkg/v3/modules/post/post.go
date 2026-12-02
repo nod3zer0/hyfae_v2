@@ -628,6 +628,12 @@ type FeedRequest struct {
 type FeedCursor struct {
 	CreatedAt int64  `json:"createdAt"`
 	EventID   string `json:"eventId"`
+	// Served is the composed continuation: post ids already emitted, grouped
+	// by their pool at serve time. It is not a recency fallback boundary.
+	Served map[string][]string `json:"served,omitempty"`
+	// Asks is the already-served ask set. Resolution removes a stored ask;
+	// this set covers a still-open ask once it has consumed its one page slot.
+	Asks []string `json:"asks,omitempty"`
 }
 
 // FeedRankParams is the feed builder's composition config
@@ -638,11 +644,10 @@ type FeedCursor struct {
 // additive: a new pool axis plugs in as a new field plus its quota,
 // never a redesign (the user's extendability requirement, answer 7).
 type FeedRankParams struct {
-	// Window is how many of the tag's newest held posts the builder
-	// draws from (default DefaultRankWindow, 0/negative likewise).
-	// Recency is fetch/window semantics — post #N+1 pushes the oldest
-	// out of candidacy — never the display order.
-	Window int `json:"window"`
+	// Depth is the read horizon into each materialized pool's ranked rows
+	// (default 150). Recency loosens or tightens stored depth at read time;
+	// it never triggers projection maintenance and is not a display sort.
+	Depth int `json:"depth"`
 	// QualityFloor is the soft floor on avgQuality (default 0.4, the
 	// ticket's answer 4): a below-floor post enters the batch only
 	// when the pools above the floor cannot fill it. Absolute value
@@ -780,6 +785,9 @@ type FeedResponse struct {
 	// exhaustion claim about any peer or relay. NextCursor is its lower bound.
 	HasMore    bool        `json:"hasMore"`
 	NextCursor *FeedCursor `json:"nextCursor,omitempty"`
+	// Ask is at most one currently-eligible typed request served early in
+	// this composed page. NextCursor.Asks prevents re-serving it.
+	Ask *repository.FeedAsk `json:"ask,omitempty"`
 }
 
 // TrendingTagsRequest scopes the trending read (feed tailoring): how
@@ -2649,7 +2657,6 @@ func (p *Post) listAuthorFeedNotes(ctx context.Context, authors map[string]struc
 	return observed, nil
 }
 
-
 // capAndCursor caps the held page to the request's limit and derives the
 // next-page cursor from the last surviving row. Shared by every non-composed
 // feed path: the author, tag, multi-tag, and object slices all end the same
@@ -2770,17 +2777,17 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		// The composed (Rank) path on the author feeds too (user report:
 		// "Rank by trust disabled in most feeds"): the same trust-tilted
 		// composition the tag feeds run, over the author-matched set.
-		// The tag context ranks (the resolved alias set); without one the
-		// overall trust axis ranks. Composed pages return without the
-		// recency cursor — the tag feeds' own contract.
 		if req.Rank != nil {
 			notes, readSet, resurfaced := p.readPass(ctx, notes, req.Limit, req.IncludeRead)
 			tagSet := hiddenTags
 			if len(tagSet) == 0 {
 				tagSet = nil
 			}
-			notes = p.buildFeed(ctx, notes, *req.Rank, tagSet, req.Limit)
-			engaged, err := p.attachEngagement(ctx, notes)
+			page, err := p.composedFeed(ctx, notes, *req.Rank, tagSet, authors, req.Before, req.Limit)
+			if err != nil {
+				return FeedResponse{}, err
+			}
+			engaged, err := p.attachEngagement(ctx, page.notes)
 			if err != nil {
 				return FeedResponse{}, err
 			}
@@ -2789,6 +2796,7 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 			stampResurfaced(engaged, resurfaced)
 			return FeedResponse{
 				Posts: engaged, ConsultedRelays: []string{}, Hidden: hidden.response(),
+				HasMore: page.hasMore, NextCursor: page.cursor, Ask: page.ask,
 			}, nil
 		}
 		// A single-author full-history Shelf keeps the chronological ordering
@@ -3070,11 +3078,11 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 	}
 	notes, readSet, resurfaced := p.readPass(ctx, notes, req.Limit, req.IncludeRead)
 	if req.Rank != nil {
-		// The feed builder (main-functions ticket 04): the tag feed's
-		// composed default experience. Window + rank + pools, per the
-		// answer's shape; the builder caps internally.
-		notes = p.buildFeed(ctx, notes, *req.Rank, expandedTagSet, req.Limit)
-		engaged, err := p.attachEngagement(ctx, notes)
+		page, err := p.composedFeed(ctx, notes, *req.Rank, expandedTagSet, nil, req.Before, req.Limit)
+		if err != nil {
+			return FeedResponse{}, err
+		}
+		engaged, err := p.attachEngagement(ctx, page.notes)
 		if err != nil {
 			return FeedResponse{}, err
 		}
@@ -3084,7 +3092,8 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		if consulted == nil {
 			consulted = []string{} // wire shape: always a JSON array
 		}
-		return FeedResponse{Posts: engaged, ConsultedRelays: consulted, Hidden: hidden.response()}, nil
+		return FeedResponse{Posts: engaged, ConsultedRelays: consulted, Hidden: hidden.response(),
+			HasMore: page.hasMore, NextCursor: page.cursor, Ask: page.ask}, nil
 	}
 	// The page bound and its cursor (the Shelf read's own shape): one
 	// row past the page says another held page exists, and the last
