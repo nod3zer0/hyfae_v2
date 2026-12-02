@@ -16,6 +16,8 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{
       'app_locale_preference': 'en',
     });
+    await tester.binding.setSurfaceSize(const Size(600, 2400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     await pumpLocalizedApp(
       tester,
       const Scaffold(body: SettingsScreen()),
@@ -26,7 +28,8 @@ void main() {
       },
     );
     await tester.pumpAndSettle();
-
+    // The settings screen grew (auto signals + relay budget); scroll the
+    // CW blur tile into view.
     expect(find.text('Which warnings blur for you'), findsOneWidget);
     // The loaded selection renders in the subtitle count (the chips
     // list the starter set; a custom category like food is counted,
@@ -49,6 +52,8 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{
       'app_locale_preference': 'en',
     });
+    await tester.binding.setSurfaceSize(const Size(600, 2400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     await pumpLocalizedApp(
       tester,
       const Scaffold(body: SettingsScreen()),

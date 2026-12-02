@@ -3049,14 +3049,14 @@ class AppLocalizationsCs extends AppLocalizations {
   String get threadTagRepairTitle => 'Návrhy oprav štítků';
 
   @override
-  String get threadDisputeResolveValid => 'Valid repair';
+  String get threadDisputeResolveValid => 'Správná oprava';
 
   @override
-  String get threadDisputeResolveInvalid => 'Wrong repair';
+  String get threadDisputeResolveInvalid => 'Špatná oprava';
 
   @override
   String get threadDisputeResolveHint =>
-      'You are the posts author: judging a repair claim costs or spares the disputers trust in this tag.';
+      'Jste autor příspěvku: posouzení opravy ovlivní důvěru navrhovatele v tento tag.';
 
   @override
   String get threadDisputesWord => ' zpochybňuje ';
