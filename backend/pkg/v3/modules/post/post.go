@@ -3134,6 +3134,57 @@ func (p *Post) handleMarkRead(ctx context.Context, req MarkReadRequest) (MarkRea
 // detach-only seam — an engine whose moderation answers both never
 // pays for two weighted passes over the same labels, and an engine
 // with neither gets the zero verdict (every feed renders as before).
+//
+// feedVerdicts is the shared plumbing behind detachOffTopic and
+// detachOffTopicSet: the kill-switch guard, one media-verdict batch,
+// and the exclusion batch seam (ticket 16's M8: one rehydrate + one
+// exclusion load per page when the engine answers the batch). The two
+// callers keep their own detachment decision loops — single-tag
+// resolves the alias group (one logical tag: any member revoked
+// evicts), the set mode re-derives what each note actually carries
+// (all-of vs any-of arithmetic) — but the per-note hidden/blur/
+// detached lookup was copy-pasted between them, and this is the seam
+// where drift actually bit.
+type feedVerdicts struct {
+	p             *Post
+	mediaSpam     map[string]bool
+	mediaDetached map[string]map[string]bool
+	hiddenByID    map[string]bool
+	blurredByID   map[string]bool
+	detachedByID  map[string]map[string]bool
+}
+
+// loadFeedVerdicts returns nil when the effects seams are all absent
+// (the kill-switch posture) or the page is empty — the callers treat
+// nil as "nothing to detach, keep everything". Callers drop frozen
+// authors themselves: the single-tag path must resolve its alias
+// group AFTER the drop, and the set path's guard is on tagSet length
+// rather than note count.
+func (p *Post) loadFeedVerdicts(ctx context.Context, notes []network.Note) *feedVerdicts {
+	if (p.effects == nil && p.detacher == nil && p.mediaEffects == nil) || len(notes) == 0 {
+		return nil
+	}
+	mediaSpam, mediaDetached := p.mediaTagVerdicts(ctx, notes)
+	ids := make([]string, 0, len(notes))
+	for _, n := range notes {
+		ids = append(ids, n.ID)
+	}
+	v := &feedVerdicts{p: p, mediaSpam: mediaSpam, mediaDetached: mediaDetached}
+	if p.effectsBatch != nil {
+		v.hiddenByID, v.blurredByID, v.detachedByID = p.effectsBatch.FeedEffectsBatch(ctx, ids)
+	}
+	return v
+}
+
+// lookup resolves one note's hidden/blur/detached through the batch
+// when the engine answered it, falling back to the per-note call.
+func (v *feedVerdicts) lookup(ctx context.Context, n network.Note) (hidden, blur bool, detached map[string]bool) {
+	if v.hiddenByID != nil {
+		return v.hiddenByID[n.ID], v.blurredByID[n.ID], v.detachedByID[n.ID]
+	}
+	return v.p.noteEffects(ctx, n.ID)
+}
+
 func (p *Post) noteEffects(ctx context.Context, id string) (hidden, blurred bool, detached map[string]bool) {
 	if p.effects != nil {
 		return p.effects.FeedEffects(ctx, id)
@@ -3314,38 +3365,20 @@ func (p *Post) detachOffTopic(ctx context.Context, notes []network.Note, tag str
 	blurred := map[string]bool{}
 	verdictHidden := []string{}
 	notes = p.dropFrozenAuthors(ctx, notes) // author leg, ahead of the guard
-	if (p.effects == nil && p.detacher == nil && p.mediaEffects == nil) || len(notes) == 0 {
+	v := p.loadFeedVerdicts(ctx, notes)
+	if v == nil {
 		return notes, blurred, verdictHidden
 	}
-	mediaSpam, mediaDetached := p.mediaTagVerdicts(ctx, notes)
 	group := []string{tag}
 	if tag != "" {
 		if resolved, err := p.acceptedAliases(ctx, tag); err == nil {
 			group = resolved
 		}
 	}
-	ids := make([]string, 0, len(notes))
-	for _, n := range notes {
-		ids = append(ids, n.ID)
-	}
-	var hiddenByID, blurredByID map[string]bool
-	var detachedByID map[string]map[string]bool
-	if p.effectsBatch != nil {
-		hiddenByID, blurredByID, detachedByID = p.effectsBatch.FeedEffectsBatch(ctx, ids)
-	}
 	out := notes[:0]
 	for _, n := range notes {
-		var hidden bool
-		var blur bool
-		var detached map[string]bool
-		if hiddenByID != nil {
-			hidden = hiddenByID[n.ID]
-			blur = blurredByID[n.ID]
-			detached = detachedByID[n.ID]
-		} else {
-			hidden, blur, detached = p.noteEffects(ctx, n.ID)
-		}
-		if hidden || mediaSpam[n.ID] {
+		hidden, blur, detached := v.lookup(ctx, n)
+		if hidden || v.mediaSpam[n.ID] {
 			if hidden {
 				verdictHidden = append(verdictHidden, n.ID)
 			}
@@ -3353,7 +3386,7 @@ func (p *Post) detachOffTopic(ctx context.Context, notes []network.Note, tag str
 		}
 		detachedFromFeed := false
 		for _, member := range group {
-			detachedFromFeed = detachedFromFeed || detached[member] || mediaDetached[n.ID][member]
+			detachedFromFeed = detachedFromFeed || detached[member] || v.mediaDetached[n.ID][member]
 		}
 		if tag != "" && detachedFromFeed {
 			continue
@@ -3380,34 +3413,17 @@ func (p *Post) detachOffTopicSet(ctx context.Context, notes []network.Note, tagS
 	blurred := map[string]bool{}
 	verdictHidden := []string{}
 	notes = p.dropFrozenAuthors(ctx, notes) // author leg, ahead of the guard
-	if (p.effects == nil && p.detacher == nil && p.mediaEffects == nil) || len(tagSet) == 0 || len(notes) == 0 {
+	if len(tagSet) == 0 {
 		return notes, blurred, verdictHidden
 	}
-	mediaSpam, mediaDetached := p.mediaTagVerdicts(ctx, notes)
-	// The batch seam (ticket 16's M8): one rehydrate + one exclusion
-	// load per page when the engine answers the batch.
-	ids := make([]string, 0, len(notes))
-	for _, n := range notes {
-		ids = append(ids, n.ID)
-	}
-	var hiddenByID, blurredByID map[string]bool
-	var detachedByID map[string]map[string]bool
-	if p.effectsBatch != nil {
-		hiddenByID, blurredByID, detachedByID = p.effectsBatch.FeedEffectsBatch(ctx, ids)
+	v := p.loadFeedVerdicts(ctx, notes)
+	if v == nil {
+		return notes, blurred, verdictHidden
 	}
 	out := notes[:0]
 	for _, n := range notes {
-		var hidden bool
-		var blur bool
-		var detached map[string]bool
-		if hiddenByID != nil {
-			hidden = hiddenByID[n.ID]
-			blur = blurredByID[n.ID]
-			detached = detachedByID[n.ID]
-		} else {
-			hidden, blur, detached = p.noteEffects(ctx, n.ID)
-		}
-		if hidden || mediaSpam[n.ID] {
+		hidden, blur, detached := v.lookup(ctx, n)
+		if hidden || v.mediaSpam[n.ID] {
 			if hidden {
 				verdictHidden = append(verdictHidden, n.ID)
 			}
@@ -3436,7 +3452,7 @@ func (p *Post) detachOffTopicSet(ctx context.Context, notes []network.Note, tagS
 		}
 		revoked := 0
 		for tag := range carried {
-			if detached[tag] || mediaDetached[n.ID][tag] {
+			if detached[tag] || v.mediaDetached[n.ID][tag] {
 				revoked++
 			}
 		}

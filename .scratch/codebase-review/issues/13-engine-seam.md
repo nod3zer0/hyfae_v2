@@ -1,7 +1,7 @@
 # 13 — frontend engine seam: ref-taking wrappers, event router, keepAlive storm
 
 Type: task
-Status: open
+Status: done
 Priority: P2
 Source: review P2 #2, M23
 
@@ -13,3 +13,22 @@ Source: review P2 #2, M23
 Acceptance: one dial gesture fires one `post.feed` per active slice; integration test if available.
 
 ## Comments
+
+
+## Answer (2026-12-02)
+
+Shipped as extension methods on the engine itself (`HyfaeEngineOps on
+HyfaeEngine`: query/command/request), not free functions taking an
+engine parameter — the 170 lib/ call sites plus 4 test files read as
+`ref.read(engineProvider).query(...)` or `engine.query(...)`, the
+receiver they already hold. The ref-taking-wrapper shape from the
+review would have kept the `engine:` boilerplate as a named argument;
+the extension drops it entirely.
+
+The migration also swept test/ (4 files had the pattern; the rest
+build EngineRequests directly against the mock, which is fine).
+
+Pitfall recorded: the regex migration rewrote the extension methods'
+own internal calls into self-calls (infinite recursion — StackOverflow
+in the composer tests). The extensions call EngineHelper.sendQuery/
+sendCommand/sendRequest explicitly.
