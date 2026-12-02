@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../shared/theme/app_theme.dart';
-import '../models/wiki_block.dart';
+import 'wiki_block.dart';
 import 'wot_badge.dart';
 
 /// A read-only excerpt of an attached wiki revision.

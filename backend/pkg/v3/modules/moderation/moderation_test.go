@@ -22,7 +22,6 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/labels"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/post"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/rating"
-	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/wiki"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
 )
 
@@ -37,7 +36,7 @@ type user struct {
 // newModules is the module set each engine boots: moderation always,
 // plus whatever a test's read paths need (rating for trust, post for
 // the flagged feed surface, wiki for revision-rooted flags).
-func newModules(withPost, withRating, withWiki bool) map[string]module.ModuleInfo {
+func newModules(withPost, withRating bool) map[string]module.ModuleInfo {
 	mods := map[string]module.ModuleInfo{
 		"moderation": (&moderation.Moderation{}).HyfaeModule(),
 	}
@@ -46,9 +45,6 @@ func newModules(withPost, withRating, withWiki bool) map[string]module.ModuleInf
 	}
 	if withRating {
 		mods["rating"] = (&rating.Rating{}).HyfaeModule()
-	}
-	if withWiki {
-		mods["wiki"] = (&wiki.Wiki{}).HyfaeModule()
 	}
 	return mods
 }
@@ -62,7 +58,7 @@ type testNet interface {
 }
 
 func newUser(t *testing.T, net testNet, withPost, withRating bool) *user {
-	return newUserModules(t, net, newModules(withPost, withRating, false))
+	return newUserModules(t, net, newModules(withPost, withRating))
 }
 
 // newUserModules boots an engine with an explicit module set, for the
@@ -767,9 +763,9 @@ func TestModeration_SelfLabelRules(t *testing.T) {
 // and stays in the All feed and its other tag feeds.
 func TestModeration_OffTopicDetachesTag(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
-	alice := newUserModules(t, net, newModules(true, true, false))
-	bob := newUserModules(t, net, newModules(true, true, false))
-	carol := newUserModules(t, net, newModules(true, true, false))
+	alice := newUserModules(t, net, newModules(true, true))
+	bob := newUserModules(t, net, newModules(true, true))
+	carol := newUserModules(t, net, newModules(true, true))
 
 	var created post.CreateResponse
 	bob.handle(t, "post", "create", post.CreateRequest{Content: "a post", Tags: []string{"golang", "rust"}}, &created)
@@ -811,8 +807,8 @@ func TestModeration_OffTopicDetachesTag(t *testing.T) {
 // flag itself).
 func TestModeration_EffectsKillSwitch(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
-	alice := newUserModules(t, net, newModules(true, true, false))
-	carol := newUserModules(t, net, newModules(true, true, false))
+	alice := newUserModules(t, net, newModules(true, true))
+	carol := newUserModules(t, net, newModules(true, true))
 
 	var created post.CreateResponse
 	alice.handle(t, "post", "create", post.CreateRequest{Content: "a post", Tags: []string{"golang"}}, &created)
@@ -881,38 +877,9 @@ func TestModeration_FlagNeverRemovesContent(t *testing.T) {
 }
 
 // TestModeration_FlagAcceptsWikiRevision proves the wiki half of the
-// root lookup (ui-rework ticket 09's whole-article labels): a flag whose
-// target is a wiki revision event id resolves through the wiki store,
-// not the notes store, and publishes the same kind:1985 label it would
-// for a post. The label is whole-content — a revision id is the only
-// immutable thing to point at — and postLabels on that id reads it back
-// the same way.
-func TestModeration_FlagAcceptsWikiRevision(t *testing.T) {
-	net := enginetest.NewRecordingNet()
-	alice := newUserModules(t, net, newModules(false, false, true))
-
-	var published wiki.PublishResponse
-	alice.handle(t, "wiki", "publish", wiki.PublishRequest{
-		DTag: "mycology-101", Title: "Mycology 101", Content: "fruiting bodies", Tags: []string{"fungi"},
-	}, &published)
-
-	var flagged moderation.FlagResponse
-	alice.handle(t, "moderation", "flag", moderation.FlagRequest{
-		PostID: published.Revision.ID, Namespace: "annotation", Value: "missing-source", Reason: "no citations",
-	}, &flagged)
-	if !flagged.Published {
-		t.Fatalf("flag = %+v, want published", flagged)
-	}
-	if flagged.Label.PostID != published.Revision.ID {
-		t.Fatalf("label PostID = %q, want the revision id", flagged.Label.PostID)
-	}
-
-	var labels moderation.PostLabelsResponse
-	alice.handle(t, "moderation", "postLabels", moderation.PostLabelsRequest{PostID: published.Revision.ID}, &labels)
-	if len(labels.Trusted) != 1 || labels.Trusted[0].Value != "missing-source" {
-		t.Fatalf("postLabels on the revision = %+v, want the stored flag", labels.Trusted)
-	}
-}
+// (TestModeration_FlagAcceptsWikiRevision and
+// TestModeration_SelfLabelRulesHoldForWikiRevisions exercised the wiki
+// revision root lookups — retired with the wiki module.)
 
 // TestModeration_OffTopicSetDetachRespectsMatchMode (code-review fix
 // over ticket 04): a tag SET detaches per its matching mode — any-of
@@ -922,8 +889,8 @@ func TestModeration_FlagAcceptsWikiRevision(t *testing.T) {
 // put the note in the feed).
 func TestModeration_OffTopicSetDetachRespectsMatchMode(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
-	alice := newUserModules(t, net, newModules(true, true, false))
-	carol := newUserModules(t, net, newModules(true, true, false))
+	alice := newUserModules(t, net, newModules(true, true))
+	carol := newUserModules(t, net, newModules(true, true))
 
 	var created post.CreateResponse
 	alice.handle(t, "post", "create", post.CreateRequest{Content: "a post", Tags: []string{"golang", "rust"}}, &created)
@@ -952,42 +919,6 @@ func TestModeration_OffTopicSetDetachRespectsMatchMode(t *testing.T) {
 	alice.handle(t, "post", "feed", post.FeedRequest{Tags: []string{"golang", "rust"}, MatchAll: true}, &allOf)
 	if len(allOf.Posts) != 0 {
 		t.Fatalf("all-of set after the golang detach = %d posts, want 0 (the match itself is broken)", len(allOf.Posts))
-	}
-}
-
-// TestModeration_SelfLabelRulesHoldForWikiRevisions pins the revision
-// leg of the self-label rule (codebase-review round 1): postAuthor
-// used to return "" for wiki revisions, so the revision's own author
-// fell through checkSelfLabel's "no author rule applies" and could
-// off-topic or community-verdict flag their own revision — the exact
-// assertion the note-side guard exists to forbid. The author rule now
-// resolves through the wiki store too, same two-leg shape rootExists
-// already had.
-func TestModeration_SelfLabelRulesHoldForWikiRevisions(t *testing.T) {
-	net := enginetest.NewRecordingNet()
-	alice := newUserModules(t, net, newModules(false, false, true))
-
-	var published wiki.PublishResponse
-	alice.handle(t, "wiki", "publish", wiki.PublishRequest{
-		DTag: "self-label-test", Title: "T", Content: "C", Tags: []string{"t"},
-	}, &published)
-
-	// The author's own nsfw label on their own revision: allowed (a
-	// genuine own-content warning).
-	alice.handle(t, "moderation", "flag", moderation.FlagRequest{
-		PostID: published.Revision.ID, Namespace: "annotation", Value: "nsfw",
-	}, nil)
-
-	// The author's off-topic label on their own revision: rejected.
-	payload, _ := json.Marshal(moderation.FlagRequest{PostID: published.Revision.ID, Namespace: "annotation", Value: "off-topic/t"})
-	if _, err := alice.engine.Handle(context.Background(), "moderation", "flag", payload); err == nil {
-		t.Fatal("an author's off-topic self-label on their own revision should be rejected")
-	}
-
-	// The author's spam label on their own revision: rejected.
-	payload, _ = json.Marshal(moderation.FlagRequest{PostID: published.Revision.ID, Namespace: "ugc", Value: "spam"})
-	if _, err := alice.engine.Handle(context.Background(), "moderation", "flag", payload); err == nil {
-		t.Fatal("an author's spam self-label on their own revision should be rejected")
 	}
 }
 

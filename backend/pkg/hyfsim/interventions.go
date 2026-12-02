@@ -8,7 +8,6 @@ type InterventionState struct {
 	LastPostPersona map[string]int   `json:"lastPostPersona,omitempty"`
 	Flagged         map[string]bool  `json:"flagged,omitempty"`
 	Voted           map[string]bool  `json:"voted,omitempty"`
-	CheckVoted      map[string]bool  `json:"checkVoted,omitempty"`
 	Reposted        map[string]bool  `json:"reposted,omitempty"`
 }
 
@@ -28,7 +27,6 @@ func (d *Driver) restoreInterventions(s InterventionState) {
 	d.lastPostPersona = cloneInts(s.LastPostPersona)
 	d.flagged = cloneInts(s.Flagged)
 	d.voted = cloneInts(s.Voted)
-	d.checkVoted = cloneInts(s.CheckVoted)
 	d.reposted = cloneInts(s.Reposted)
 }
 
@@ -43,7 +41,6 @@ func (d *Driver) captureInterventionsLocked() {
 		LastPostPersona: d.lastPostPersona,
 		Flagged:         d.flagged,
 		Voted:           d.voted,
-		CheckVoted:      d.checkVoted,
 		Reposted:        d.reposted,
 	}
 }

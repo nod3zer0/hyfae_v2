@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../l10n/generated/app_localizations.dart';
-import '../../modules/wiki/models/wiki_block.dart';
-import '../../modules/wiki/widgets/wiki_paragraph_block.dart';
+import '../context_blocks/wiki_block.dart';
+import '../context_blocks/wiki_paragraph_block.dart';
 import '../theme/app_theme.dart';
-import 'attachment_vote_row.dart';
 
 /// Renders a list of attached federated wiki blocks below a post.
 ///
@@ -57,16 +56,8 @@ class ContextListWidget extends StatelessWidget {
                   key: ValueKey(block.id),
                   block: block,
                 ),
-                if (postId != null &&
-                    (block.dTag?.isNotEmpty ?? false) &&
-                    (block.attacher?.isNotEmpty ?? false) &&
-                    block.author.isNotEmpty)
-                  AttachmentVoteRow(
-                    key: ValueKey('${block.id}-vote'),
-                    postId: postId!,
-                    block: block,
-                    initialVote: block.myVote,
-                  ),
+                // (The attachment vote row rode the retired community
+                // module — the blocks stay readable, the vote goes.)
               ],
             ),
           ),

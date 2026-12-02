@@ -65,7 +65,7 @@ void main() {
     );
   });
 
-  testWidgets('trust confirmation preserves both existing action nudges', (
+  testWidgets('trust confirmation preserves the reply nudge', (
     WidgetTester tester,
   ) async {
     final hostKey = GlobalKey<_RatingHostState>();
@@ -79,14 +79,14 @@ void main() {
     await tester.pump();
 
     // The causality line is additional context, not a replacement for the
-    // existing improve/reply explanation and its two optional actions.
+    // reply explanation. (The improve nudge rode the wiki module's sheet —
+    // retired; the reply nudge is the one that remains.)
     final finder = find.textContaining(
       'Updated your trust in Alice under #botany, #fungi\n',
     );
     expect(finder, findsOneWidget);
     final text = tester.widget<Text>(finder).data!;
     expect(text, contains('Low quality & disagree'));
-    expect(find.text('Improve'), findsOneWidget);
     expect(find.text('Reply'), findsOneWidget);
   });
 

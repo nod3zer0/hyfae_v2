@@ -16,8 +16,6 @@ import '../../shared/widgets/relative_timestamp.dart';
 import '../profile/profile_screen.dart';
 import '../settings/flagger_roster_screen.dart';
 import '../twitter/twitter_post_screen.dart';
-import '../wiki/wiki_article_screen.dart';
-import '../wiki/wiki_providers.dart';
 
 /// The pubkey a `content.requestReady` (relays-as-trackers ticket 21)
 /// profile-kind row opens — its own tiny ref, WikiArticleRef's sibling,
@@ -121,9 +119,7 @@ class NotificationCenterScreen extends ConsumerWidget {
                                       _ProfileRequestRef() => ProfileScreen(
                                         authorPubkey: target.pubkey,
                                       ),
-                                      _ => WikiArticleScreen(
-                                        article: target as WikiArticleRef,
-                                      ),
+                                      _ => const SizedBox.shrink(),
                                     },
                                   ),
                                 );
@@ -781,13 +777,7 @@ Object? _tapTarget(AppNotification n) {
     final String pubkey = n.payload['pubkey']?.toString() ?? '';
     return pubkey.isEmpty ? null : _ProfileRequestRef(pubkey);
   }
-  if (n.type == 'wiki.revised') {
-    final String author = n.payload['authorPubkey']?.toString() ?? '';
-    final String dTag = n.payload['dTag']?.toString() ?? '';
-    if (author.isNotEmpty && dTag.isNotEmpty) {
-      return WikiArticleRef(authorPubkey: author, dTag: dTag);
-    }
-  }
+  // (wiki.revised rows no longer navigate: the wiki module is retired.)
   if (n.type == 'content.requestReady') {
     // ticket 21: an on-demand ask (the "ask network" button on an empty
     // profile or thread) completed — return the user to what they asked

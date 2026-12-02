@@ -691,13 +691,6 @@ func buildMetrics(ctx context.Context, world *World, cfg *Config, runDir string)
 				fmt.Sprintf("%s: list notifications: %v", p.Name, err))
 		} else {
 			m.Invariants.NotificationsPerPersona[p.Name] = len(nots)
-			// wiki.revised counts (ADR 0034) ride the same read — the
-			// fact-check report's notification metric, one pass.
-			for _, n := range nots {
-				if n.Module == "wiki" && n.Type == "wiki.revised" {
-					revisedNots[p.Name]++
-				}
-			}
 			hourly := map[string]int{}
 			for _, n := range nots {
 				hourly[time.Unix(n.CreatedAt, 0).Format("2006-01-02 15:00")]++
@@ -942,24 +935,6 @@ func buildMetrics(ctx context.Context, world *World, cfg *Config, runDir string)
 		RevisedNotifications: map[string]int{},
 		WikiActivity:         map[string]WikiActivity{}}
 
-	// Successful wiki acts are the only authorship facts here.
-	for _, e := range events {
-		if e.Kind != EventAct || e.Err != "" {
-			continue // a failed act is not a wiki authorship fact
-		}
-		switch {
-		case e.Module == "wiki" && e.Op == "publish":
-			fc.WikiActivity[e.Persona] = WikiActivity{
-				Published: fc.WikiActivity[e.Persona].Published + 1,
-				Forked:    fc.WikiActivity[e.Persona].Forked,
-			}
-		case e.Module == "wiki" && e.Op == "fork":
-			fc.WikiActivity[e.Persona] = WikiActivity{
-				Published: fc.WikiActivity[e.Persona].Published,
-				Forked:    fc.WikiActivity[e.Persona].Forked + 1,
-			}
-		}
-	}
 	fc.CheckReach = buildCheckReachMetrics(snaps, m.ReachDecay)
 	fc.RevisedNotifications = revisedNots
 	m.FactChecks = fc

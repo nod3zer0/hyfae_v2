@@ -35,8 +35,6 @@ import '../profile/profile_screen.dart';
 import '../profile/profile_service.dart';
 import '../twitter/twitter_feed_screen.dart';
 import '../twitter/twitter_post_screen.dart';
-import '../wiki/wiki_article_screen.dart';
-import '../wiki/wiki_providers.dart';
 
 /// One people-section row: everything needed to render avatar + name
 /// + npub + a follow button.
@@ -86,27 +84,6 @@ class TagHit {
   List<String> get exactMembers => members.isEmpty ? <String>[tag] : members;
 }
 
-/// One articles-section row: the article identity (author, d-tag)
-/// plus title — navigating needs only the identity pair.
-@immutable
-class ArticleHit {
-  const ArticleHit({
-    required this.authorPubkey,
-    required this.dTag,
-    required this.title,
-  });
-
-  factory ArticleHit.fromWire(Map<String, Object?> m) => ArticleHit(
-    authorPubkey: m['authorPubkey']?.toString() ?? '',
-    dTag: m['dTag']?.toString() ?? '',
-    title: m['title']?.toString() ?? '',
-  );
-
-  final String authorPubkey;
-  final String dTag;
-  final String title;
-}
-
 /// One posts-section row from the content FTS index. Opening the full thread
 /// needs only the id; the other fields make the result readable in place.
 @immutable
@@ -150,13 +127,11 @@ class SearchResults {
   const SearchResults({
     this.people = const <PersonHit>[],
     this.tags = const <TagHit>[],
-    this.articles = const <ArticleHit>[],
     this.posts = const <PostHit>[],
     this.scopes = const <SearchScope>{
       SearchScope.people,
       SearchScope.posts,
       SearchScope.tags,
-      SearchScope.articles,
     },
     this.loading = false,
     this.networkAsked = false,
@@ -165,7 +140,6 @@ class SearchResults {
 
   final List<PersonHit> people;
   final List<TagHit> tags;
-  final List<ArticleHit> articles;
   final List<PostHit> posts;
 
   /// The current query was published, not answered. Peers ingest matches
@@ -182,12 +156,11 @@ class SearchResults {
   final String? error;
 
   bool get isEmpty =>
-      people.isEmpty && tags.isEmpty && articles.isEmpty && posts.isEmpty;
+      people.isEmpty && tags.isEmpty && posts.isEmpty;
 
   SearchResults withNetworkAsked() => SearchResults(
     people: people,
     tags: tags,
-    articles: articles,
     posts: posts,
     scopes: scopes,
     loading: loading,
@@ -198,7 +171,7 @@ class SearchResults {
 
 /// The scopes the screen offers, in chip order. The strings are the
 /// backend's scope names — the query op passes them through.
-enum SearchScope { people, posts, tags, articles }
+enum SearchScope { people, posts, tags }
 
 /// The search state: the last query's results plus the chip
 /// selection. A Notifier (not a FutureProvider) because the query is
@@ -334,7 +307,6 @@ class SearchController extends Notifier<SearchResults> {
       state = SearchResults(
         people: section<PersonHit>('people', PersonHit.fromWire),
         tags: section<TagHit>('tags', TagHit.fromWire),
-        articles: section<ArticleHit>('articles', ArticleHit.fromWire),
         posts: section<PostHit>('posts', PostHit.fromWire),
         scopes: state.scopes,
         networkAsked: _lastNetworkQuery == trimmed && state.networkAsked,
@@ -353,7 +325,7 @@ class SearchController extends Notifier<SearchResults> {
     final Set<SearchScope> scopes = state.scopes;
     final bool content =
         scopes.contains(SearchScope.posts) ||
-        scopes.contains(SearchScope.articles);
+        scopes.contains(SearchScope.tags);
     final bool people = scopes.contains(SearchScope.people);
     if (trimmed.isEmpty || (!content && !people)) return false;
 
@@ -519,7 +491,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         SearchScope.people => l10n.searchScopePeople,
         SearchScope.posts => l10n.searchScopePosts,
         SearchScope.tags => l10n.searchScopeTags,
-        SearchScope.articles => l10n.searchScopeArticles,
       };
 
   Widget _buildBody(SearchResults results, String rawQuery) {
@@ -583,11 +554,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           ),
         if (results.tags.isNotEmpty)
           _section(l10n.searchScopeTags, results.tags.map(_tagTile).toList()),
-        if (results.articles.isNotEmpty)
-          _section(
-            l10n.searchScopeArticles,
-            results.articles.map(_articleTile).toList(),
-          ),
       ],
     );
   }
@@ -794,33 +760,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     );
   }
 
-  Widget _articleTile(ArticleHit hit) {
-    final AppLocalizations l10n = AppLocalizations.of(context);
-    return ListTile(
-      leading: const Icon(Icons.article, color: HyfaeColors.accent, size: 20),
-      title: Text(
-        hit.title,
-        style: const TextStyle(
-          color: HyfaeColors.text,
-          fontWeight: FontWeight.w500,
-        ),
-      ),
-      subtitle: Text(
-        l10n.searchArticleBy(npub.shortPubkey(hit.authorPubkey)),
-        style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 12),
-      ),
-      onTap: () => Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => WikiArticleScreen(
-            article: WikiArticleRef(
-              authorPubkey: hit.authorPubkey,
-              dTag: hit.dTag,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 /// The people row's follow button — the profile screen's

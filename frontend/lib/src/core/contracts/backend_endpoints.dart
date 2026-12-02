@@ -15,7 +15,6 @@ abstract final class BackendEndpoints {
   // ── module IDs ─────────────────────────────────────────────────────────
 
   static const String postModule = 'post';
-  static const String wikiModule = 'wiki';
   static const String commentModule = 'comment';
   static const String ratingModule = 'rating';
   static const String followModule = 'follow';
@@ -29,7 +28,6 @@ abstract final class BackendEndpoints {
   static const String moderationModule = 'moderation';
   static const String retentionModule = 'retention';
   static const String storageModule = 'storage';
-  static const String communityModule = 'community';
   static const String profileModule = 'profile';
 
   // ── post / feed (the v3 post module) ────────────────────────────────────
@@ -148,43 +146,14 @@ abstract final class BackendEndpoints {
   static const String profileSet = 'set';
   static const String profileFetch = 'fetch';
 
-  // ── wiki (the complete v3 wiki op surface per the generated manifest —
   // some are not called from the UI yet, but the full set is mirrored here
   // deliberately for ticket 33's contract gate) ──────────────────────────
 
-  static const String wikiTrending = 'trending';
-  static const String wikiSearch = 'search';
-  static const String wikiByDTag = 'byDTag';
-  static const String wikiFeed = 'feed';
-  static const String wikiPublish = 'publish';
-  static const String wikiGet = 'get';
-  static const String wikiFork = 'fork';
-  static const String wikiListRevisions = 'listRevisions';
-  static const String wikiSave = 'save';
-  static const String wikiUnsave = 'unsave';
-  static const String wikiLibrary = 'library';
-  static const String wikiProposeMerge = 'proposeMerge';
-  static const String wikiListMergeRequests = 'listMergeRequests';
-  static const String wikiRespondMerge = 'respondMerge';
-  static const String wikiMergeInbox = 'mergeInbox';
-  static const String wikiAcceptVersion = 'acceptVersion';
-  static const String wikiSeedFromPost = 'seedFromPost';
-  static const String wikiBlame = 'blame';
-  static const String wikiEndorse = 'endorse';
-  static const String wikiViewerEndorsement = 'viewerEndorsement';
-  static const String wikiBacklinks = 'backlinks';
-  static const String wikiDag = 'dag';
 
   /// The viewer-trust resolution (ADR 0034): which revision of an
   /// article this reader's graph honors, plus the changed-since-read
   /// badge inputs. The article reader's default selection.
-  static const String wikiResolveCurrent = 'resolveCurrent';
 
-  /// The two node-local article mute switches (fact-checks ticket 05):
-  /// revision-notification mute and hide-attachments. wiki.mute replaces
-  /// the whole row, wiki.mutes is the read that knows the current one.
-  static const String wikiMute = 'mute';
-  static const String wikiMutes = 'mutes';
 
   // ── comment ─────────────────────────────────────────────────────────────
 
@@ -506,7 +475,6 @@ abstract final class BackendEndpoints {
   static const String storagePurgeExecute = 'purgeExecute';
   static const String storageCompact = 'compact';
 
-  // ── community (fact-check votes on attached articles, ADR 0034) ─────────
   //
   // Community notes (kind:30005, sketch-gaps ticket 01) were retired —
   // ticket 11 — in favor of article-backed checks only: every
@@ -516,7 +484,6 @@ abstract final class BackendEndpoints {
   /// The viewer's verdict on one fact check of a post (kind:8823,
   /// fact-checks ticket 06): agree/disagree on an attached article,
   /// federated so every node's tally can count it.
-  static const String communityVote = 'vote';
 
   // ── topic (relay-routing signals, ticket 20) ────────────────────────────
 
@@ -636,33 +603,6 @@ abstract final class BackendEndpoints {
       postPinDeletionAsks,
       postAnswerDeletionAsk,
       postPersonContent,
-    ],
-    wikiModule: [
-      wikiTrending,
-      wikiSearch,
-      wikiByDTag,
-      wikiFeed,
-      wikiPublish,
-      wikiGet,
-      wikiFork,
-      wikiListRevisions,
-      wikiSave,
-      wikiUnsave,
-      wikiLibrary,
-      wikiProposeMerge,
-      wikiListMergeRequests,
-      wikiRespondMerge,
-      wikiMergeInbox,
-      wikiAcceptVersion,
-      wikiSeedFromPost,
-      wikiBlame,
-      wikiEndorse,
-      wikiViewerEndorsement,
-      wikiBacklinks,
-      wikiDag,
-      wikiResolveCurrent,
-      wikiMute,
-      wikiMutes,
     ],
     commentModule: [commentList, commentCreate],
     ratingModule: [
@@ -811,6 +751,5 @@ rendezvousNoticeCoverage,
       storagePurgeExecute,
       storageCompact,
     ],
-    communityModule: [communityVote],
   };
 }

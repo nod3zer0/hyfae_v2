@@ -56,7 +56,7 @@ func newCountedMediaUser(t *testing.T, net testNet) (*user, *countingNoteReposit
 	t.Cleanup(func() { base.Close() })
 	notes := &countingNoteRepository{NoteRepository: base.Notes()}
 	store := &countingStore{Store: base, notes: notes}
-	e, err := engine.New(newModules(true, true, false),
+	e, err := engine.New(newModules(true, true),
 		engine.WithSigner(id.Signer), engine.WithPublisher(net), engine.WithStore(store))
 	if err != nil {
 		t.Fatal(err)

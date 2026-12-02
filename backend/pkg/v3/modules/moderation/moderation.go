@@ -346,12 +346,11 @@ var (
 
 func (m *Moderation) Provision(ctx module.Context) error {
 	m.publish = ctx.Publish
-	m.notes, m.wotStore, m.wiki, m.follows, m.settings = nil, nil, nil, nil, nil
+	m.notes, m.wotStore, m.follows, m.settings = nil, nil, nil, nil
 	m.mutes = nil
 	if ctx.Store != nil {
 		m.notes = ctx.Store.Notes()
 		m.wotStore = ctx.Store.WoT()
-		m.wiki = ctx.Store.Wiki()
 		m.follows = ctx.Store.Follows()
 		m.settings = ctx.Store.Settings()
 		m.mutes = ctx.Store.Mutes()
@@ -758,14 +757,6 @@ func (m *Moderation) postAuthor(ctx context.Context, postID string) (string, err
 		if !errors.Is(err, repository.ErrNotFound) {
 			return "", fmt.Errorf("moderation: look up post %q: %w", postID, err)
 		}
-		// Not a note; a wiki revision (rootExists' own two-leg rule).
-		if m.wiki != nil {
-			if rev, err := m.wiki.GetRevision(ctx, postID); err == nil {
-				return rev.AuthorPubkey, nil
-			} else if !errors.Is(err, repository.ErrNotFound) {
-				return "", fmt.Errorf("moderation: look up revision %q: %w", postID, err)
-			}
-		}
 		return "", nil
 	}
 	return n.Author.Node.Pubkey, nil
@@ -783,13 +774,6 @@ func (m *Moderation) rootExists(ctx context.Context, postID string) error {
 		return nil
 	} else if !errors.Is(err, repository.ErrNotFound) {
 		return fmt.Errorf("moderation: look up post %q: %w", postID, err)
-	}
-	if m.wiki != nil {
-		if _, err := m.wiki.GetRevision(ctx, postID); err == nil {
-			return nil
-		} else if !errors.Is(err, repository.ErrNotFound) {
-			return fmt.Errorf("moderation: look up revision %q: %w", postID, err)
-		}
 	}
 	return fmt.Errorf("moderation: look up post %q: %w", postID, repository.ErrNotFound)
 }

@@ -12,8 +12,7 @@ func replayEntityIDs(events []Event) map[string]string {
 		if (event.Kind != EventAct && event.Kind != EventBeat) || event.Err != "" || len(event.Response) == 0 {
 			continue
 		}
-		if !((event.Module == "post" || event.Module == "comment") && event.Op == "create") &&
-			!(event.Module == "wiki" && (event.Op == "publish" || event.Op == "fork")) {
+		if !((event.Module == "post" || event.Module == "comment") && event.Op == "create") {
 			continue
 		}
 		var response struct {

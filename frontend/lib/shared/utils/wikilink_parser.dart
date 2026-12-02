@@ -1,6 +1,17 @@
 import 'package:flutter/rendering.dart' show TextRange;
 
-import '../../modules/wiki/wiki_providers.dart' show normalizeWikiSlug;
+/// The wiki slug rule, inlined now that the wiki module is retired:
+/// trim, lowercase, non-letter/digit runs collapse to one dash.
+String normalizeWikiSlug(String input) {
+  final String lowered = input.trim().toLowerCase();
+  final String collapsed = lowered.replaceAll(
+    RegExp(r'[^\p{L}\p{N}]+', unicode: true),
+    '-',
+  );
+  return collapsed.replaceAll(RegExp(r'^-+|-+$'), '');
+}
+
+
 
 // [[Title@id]]: an optional '@'-separated revision id after the label.
 // The id is a hex nostr event id naming one revision of the target

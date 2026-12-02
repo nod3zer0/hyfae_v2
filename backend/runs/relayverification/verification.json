@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-02T01:10:59+01:00",
+  "generated": "2026-12-02T14:03:42+01:00",
   "steps": [
     {
       "step": "coverage_before_any_follow",
@@ -30,8 +30,8 @@
       "detail": {
         "author": "lena",
         "authorHub": 0,
-        "lagMs": 1018,
-        "post": "3a6afdbfac02510d821c262bb2eb73d2e232901689480fb307b0f1c5795f6b85",
+        "lagMs": 1016,
+        "post": "d1a18d23562a27743f0ffcf5737f3f7758aa185e992ecde13cf510ba7ce22327",
         "reader": "eva",
         "readerHub": 2
       }
@@ -41,16 +41,6 @@
       "detail": {
         "foreignHubUnfollowed_absent": true,
         "sameHubUnfollowed_absent": true
-      }
-    },
-    {
-      "step": "nonpost_kinds_cross_hub",
-      "detail": {
-        "eva_visible_contexts": 1,
-        "hub0_30007_events": 1,
-        "hub2_8823_events": 1,
-        "lena_tally_unchanged": true,
-        "reader_knows_author_hub": true
       }
     },
     {
@@ -73,18 +63,18 @@
       "detail": [
         {
           "index": 0,
-          "stored": 10,
-          "url": "ws://127.0.0.1:44399"
+          "stored": 8,
+          "url": "ws://127.0.0.1:45677"
         },
         {
           "index": 1,
           "stored": 3,
-          "url": "ws://127.0.0.1:42377"
+          "url": "ws://127.0.0.1:33055"
         },
         {
           "index": 2,
-          "stored": 6,
-          "url": "ws://127.0.0.1:41191"
+          "stored": 5,
+          "url": "ws://127.0.0.1:37435"
         }
       ]
     }

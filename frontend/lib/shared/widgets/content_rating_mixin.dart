@@ -21,7 +21,6 @@ import 'quote_commentary_field.dart';
 import 'compass_education.dart';
 import 'compass_grid.dart';
 import 'compass_toggle_button.dart';
-import 'improve_sheet.dart';
 
 /// A rating below this quality is treated as a clear enough signal to offer
 /// improving the content through the wiki - an arbitrary but reasonable default.
@@ -189,21 +188,6 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
                 ].whereType<String>().join('\n'),
               ),
             ),
-            if (lowQuality &&
-                ref.read(moduleVisibilityProvider).factChecksAvailable)
-              TextButton(
-                // Post-improve-flow 05: the nudge routes to the same
-                // Improve sheet the card's one verb opens - the sheet
-                // itself is the linked-article routing, not a special
-                // branch here.
-                onPressed: () => ImproveSheet.show(
-                  context,
-                  postId: ratingSubject.id,
-                  targetNickname: ratingSubject.author.nickname ?? 'anon',
-                  targetContent: ratingSubject.content,
-                ),
-                child: Text(l10n.ratingNudgeImprove),
-              ),
             if (disagree)
               TextButton(
                 onPressed: navigateToThread,

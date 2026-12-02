@@ -50,7 +50,6 @@ final class ModuleVisibility {
   /// Registry-read failure stays fail-open for same reason as the tabs:
   /// a read/host unavailable in isolated harnesses is not evidence of a
   /// deliberately discontinued backend.
-  bool get factChecksAvailable => visible('wiki') && visible('community');
 }
 
 final moduleVisibilityProvider = Provider<ModuleVisibility>(

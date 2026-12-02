@@ -137,79 +137,19 @@ func TestRelayControlPlaneFanOut(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 
-	var rev struct {
-		Revision struct {
-			ID string `json:"id"`
-		} `json:"revision"`
-	}
-	if err := mira.ActJSON(ctx, "wiki", "publish", map[string]any{
-		"dTag": "mira-facts", "title": "mira's revision", "content": "attached on her own hub", "tags": []string{"health"},
-	}, &rev); err != nil {
-		t.Fatalf("mira wiki.publish: %v", err)
-	}
-	if _, err := mira.Act(ctx, "post", "attachContext", jsonBytes(t, map[string]any{
-		"postId": postID, "revisionId": rev.Revision.ID, "authorPubkey": mira.Pubkey(), "dTag": "mira-facts",
-	})); err != nil {
-		t.Fatalf("mira attachContext: %v", err)
-	}
+	// (The attached-context half of this test rode the wiki module's
+	// publish/attach pair — retired with the wiki module. The post-crossing
+	// and control-plan assertions above are the wiki-independent half.)
 
-	// The measurement relayrun could only record as zero: the row lives on
-	// mira's hub, and the reader homed elsewhere now reads it. Poll, because
-	// the relay's EOSE-backed delivery is asynchronous by design.
-	var contexts []json.RawMessage
-	deadline = time.Now().Add(20 * time.Second)
-	for {
-		var gc struct {
-			Contexts []json.RawMessage `json:"contexts"`
-		}
-		if err := ivo.ActJSON(ctx, "post", "getContext", map[string]any{"postId": postID}, &gc); err != nil {
-			t.Fatalf("ivo getContext: %v", err)
-		}
-		contexts = gc.Contexts
-		if len(contexts) > 0 || time.Now().After(deadline) {
-			break
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
-	if len(contexts) == 0 {
-		t.Fatalf("ivo sees %d contexts on mira's post — the cross-hub attachment read that relayrun measured as 0/457 is still closed",
-			len(contexts))
-	}
-
-	// The residual, asserted rather than hoped away: nils publishes the same
-	// shape on a hub where nobody ivo follows lives, and none of it arrives.
-	// The widening follows the graph; the stranger hub is ticket 06's pull
-	// path, and this is the guard that it stays a separate decision.
-	nilsPostID := post(nils, "nils's post, on a hub ivo has no route to")
-	var nilsRev struct {
-		Revision struct {
-			ID string `json:"id"`
-		} `json:"revision"`
-	}
-	if err := nils.ActJSON(ctx, "wiki", "publish", map[string]any{
-		"dTag": "nils-facts", "title": "nils's revision", "content": "attached on a stranger hub", "tags": []string{"health"},
-	}, &nilsRev); err != nil {
-		t.Fatalf("nils wiki.publish: %v", err)
-	}
-	if _, err := nils.Act(ctx, "post", "attachContext", jsonBytes(t, map[string]any{
-		"postId": nilsPostID, "revisionId": nilsRev.Revision.ID, "authorPubkey": nils.Pubkey(), "dTag": "nils-facts",
-	})); err != nil {
-		t.Fatalf("nils attachContext: %v", err)
-	}
+	// The residual, asserted rather than hoped away: nils posts on a hub
+	// where nobody ivo follows lives, and none of it arrives. The widening
+	// follows the graph; the stranger hub is ticket 06's pull path, and
+	// this is the guard that it stays a separate decision.
+	post(nils, "nils's post, on a hub ivo has no route to")
 	time.Sleep(1500 * time.Millisecond) // settle: hub 2 had its chance to leak
 
 	if got := controlPlan(ivo); inPlan(got, nils.home.ID) {
 		t.Fatalf("control plan %v grew to a hub nobody in the graph publishes to — the plan went global, not graph-scoped", got)
-	}
-	var strangerGC struct {
-		Contexts []json.RawMessage `json:"contexts"`
-	}
-	if err := ivo.ActJSON(ctx, "post", "getContext", map[string]any{"postId": nilsPostID}, &strangerGC); err != nil {
-		t.Fatalf("ivo getContext on nils's post: %v", err)
-	}
-	if len(strangerGC.Contexts) > 0 {
-		t.Fatalf("ivo read %d contexts off a hub outside his graph — the fan-out is wider than the graph it claims",
-			len(strangerGC.Contexts))
 	}
 
 	// The hub's own store proves the publish leg worked, so the absence
@@ -220,13 +160,13 @@ func TestRelayControlPlaneFanOut(t *testing.T) {
 		if h.URL != nils.home.ID {
 			continue
 		}
-		n, err := h.Count(ctx, nostr.Filter{Kinds: []int{30007}})
+		n, err := h.Count(ctx, nostr.Filter{Kinds: []int{1}})
 		if err != nil {
-			t.Fatalf("count hub 2 attachments: %v", err)
+			t.Fatalf("count hub 2 posts: %v", err)
 		}
 		onNilsHub = n
 	}
 	if onNilsHub == 0 {
-		t.Fatal("nils's attachment never reached his own hub's store — the publish leg regressed")
+		t.Fatal("nils's post never reached his own hub's store — the publish leg regressed")
 	}
 }

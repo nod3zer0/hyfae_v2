@@ -1,7 +1,7 @@
 # 17 — unreachable ops: wire or delete (owner decision)
 
 Type: task
-Status: open
+Status: resolved
 Priority: P2
 Source: review cross-cut MEDIUM 7
 
@@ -13,3 +13,10 @@ Source: review cross-cut MEDIUM 7
 Needs owner decision per op: wire, or delete. Default if unanswered: leave ops in place, record decision here.
 
 ## Comments
+
+## Answer (2026-12-02) — owner decisions
+- rating.resolveDispute: WIRE a resolve path (the ADR-0039 disputer-penalty needs its resolver UI).
+- wiki.unmute: DO NOT WIRE — owner: "wiki and fact checks were retired." This resolves the wiki/community cutover direction too (ticket 22): deletion.
+- topic.autoSignals: WIRE THE TOGGLE (owner chose wire after context: the auto-relay-signal opt-in, interest-gated, own-tags-only, ≤1 pass/day).
+- relay.set_profile/set_serve_capacity: WIRE THE SETTINGS UI.
+Follow-up tickets created: 23 (resolve path), 24 (autoSignals toggle), 25 (relay settings UI), 22 (wiki/community cutover — deletion direction, owner-decided).

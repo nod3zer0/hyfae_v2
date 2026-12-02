@@ -285,16 +285,16 @@ func TestModeration_TheOldKeyNeverAuthorisesItsSuccessor(t *testing.T) {
 // the hide follows the alarm, not the WoT.
 func TestModeration_AFlaggedAuthorsPostsLeaveThisViewersFeed(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
-	alice := newUserModules(t, net, newModules(true, false, false)) // the viewer
-	bob := newUserModules(t, net, newModules(true, false, false))   // the flagged author
-	carol := newUserModules(t, net, newModules(true, false, false)) // an ordinary author
+	alice := newUserModules(t, net, newModules(true, false)) // the viewer
+	bob := newUserModules(t, net, newModules(true, false))   // the flagged author
+	carol := newUserModules(t, net, newModules(true, false)) // an ordinary author
 
 	bob.handle(t, "moderation", "declareCompromised", moderation.DeclareCompromisedRequest{},
 		&moderation.DeclareCompromisedResponse{})
 
 	// Dana boots after the alarm, so the wire never carried it to him: the
 	// same posts, no flag, and a feed that must say so.
-	dana := newUserModules(t, net, newModules(true, false, false))
+	dana := newUserModules(t, net, newModules(true, false))
 
 	var bobPost, carolPost post.CreateResponse
 	bob.handle(t, "post", "create",

@@ -18,7 +18,6 @@ import (
 	comment "nod3zer0/hyfae-v2/backend/pkg/v3/modules/comment"
 	post "nod3zer0/hyfae-v2/backend/pkg/v3/modules/post"
 	rating "nod3zer0/hyfae-v2/backend/pkg/v3/modules/rating"
-	wiki "nod3zer0/hyfae-v2/backend/pkg/v3/modules/wiki"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
@@ -45,9 +44,7 @@ type fakeStoreNotes struct {
 func (f fakeStoreNotes) Notes() repository.NoteRepository { return f.notes }
 
 // fakeWikiRepoGetErr reports ErrNotFound from GetRevision and
-// GetMergeRequest — the ingest fallback's wiki-bridge legs, so a
 // genuinely-unknown root still drops silently rather than panicking on
-// a nil wiki repository.
 type fakeWikiRepoGetErr struct {
 	repository.WikiRepository
 }
@@ -89,7 +86,6 @@ func newUser(t *testing.T, net *enginetest.FakeNetwork) *user {
 		"post":    (&post.Post{}).HyfaeModule(),
 		"comment": (&comment.Comment{}).HyfaeModule(),
 		"rating":  (&rating.Rating{}).HyfaeModule(),
-		"wiki":    (&wiki.Wiki{}).HyfaeModule(),
 	},
 		engine.WithSigner(id.Signer),
 		engine.WithPublisher(net),
@@ -310,47 +306,8 @@ func TestComment_ReplyingWithAParentFromADifferentThreadFails(t *testing.T) {
 	}
 }
 
-func TestComment_CanCommentOnAWikiRevisionWithASpanAnchor(t *testing.T) {
-	net := &enginetest.FakeNetwork{}
-	alice := newUser(t, net)
-	bob := newUser(t, net)
-
-	// A wiki revision is a valid comment root even though it lives in the
-	// wiki store, not the notes store — the ui-rework context-note bridge.
-	var published wiki.PublishResponse
-	alice.handle(t, "wiki", "publish", wiki.PublishRequest{
-		DTag: "anchoring", Title: "Anchoring", Content: "the quoted span sits here", Tags: []string{"testing"},
-	}, &published)
-
-	var commented comment.CreateResponse
-	bob.handle(t, "comment", "create", comment.CreateRequest{
-		RootID:  published.Revision.ID,
-		Content: "this specific claim is disputed",
-		Quote:   "quoted span",
-		Prefix:  "the ",
-		Suffix:  " sits here",
-	}, &commented)
-
-	if commented.Comment.ReplyTo == nil || commented.Comment.ReplyTo.Root != published.Revision.ID {
-		t.Fatalf("ReplyTo = %+v, want the revision as root", commented.Comment.ReplyTo)
-	}
-	if commented.Comment.Anchor == nil || commented.Comment.Anchor.Quote != "quoted span" {
-		t.Fatalf("Anchor = %+v, want the quote to round-trip on create", commented.Comment.Anchor)
-	}
-
-	// The anchor survives the repository round-trip: list re-derives it
-	// from the stored raw event, so the reader can re-anchor against
-	// whatever revision it is rendering.
-	var list comment.ListResponse
-	bob.handle(t, "comment", "list", comment.ListRequest{RootID: published.Revision.ID}, &list)
-	if len(list.Comments) != 1 {
-		t.Fatalf("list = %+v, want the one revision-rooted comment", list)
-	}
-	if list.Comments[0].Anchor == nil || list.Comments[0].Anchor.Quote != "quoted span" ||
-		list.Comments[0].Anchor.Prefix != "the " || list.Comments[0].Anchor.Suffix != " sits here" {
-		t.Fatalf("Anchor = %+v, want quote/prefix/suffix re-derived from the raw event", list.Comments[0].Anchor)
-	}
-}
+// (TestComment_CanCommentOnAWikiRevisionWithASpanAnchor tested the wiki
+// revision root — retired with the wiki module.)
 
 func TestComment_AnAnchorlessCommentCarriesNoAnchor(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
@@ -723,122 +680,10 @@ func TestComment_ListCarriesAuthorNameAndAvatar(t *testing.T) {
 	}
 }
 
-// A merge request (kind 8819) is a discussable event like any other:
-// the merge-request screen's thread roots at the event itself, and the
-// comment bridge has to reach it in the wiki store's merge-request
-// half — the same bridge revisions get. Before the bridge covered it,
-// every reply on the merge-request screen errored ("root not found").
-func TestComment_CanCommentOnAMergeRequest(t *testing.T) {
-	net := &enginetest.FakeNetwork{}
-	alice := newUser(t, net)
-	bob := newUser(t, net)
-
-	var source wiki.PublishResponse
-	alice.handle(t, "wiki", "publish", wiki.PublishRequest{DTag: "merged", Title: "Merged", Content: "alice's version"}, &source)
-
-	var forked wiki.ForkResponse
-	bob.handle(t, "wiki", "fork", wiki.ForkRequest{
-		SourceRevisionID: source.Revision.ID, DTag: "merged", Title: "Merged", Content: "bob's improvement",
-	}, &forked)
-
-	var proposed wiki.ProposeMergeResponse
-	bob.handle(t, "wiki", "proposeMerge", wiki.ProposeMergeRequest{
-		TargetAuthorPubkey: alice.pubkey(), TargetDTag: source.Revision.DTag,
-		BaseRevisionID: source.Revision.ID, ProposedRevisionID: forked.Revision.ID, Message: "please merge",
-	}, &proposed)
-
-	// The target author discusses the merge request on its own event.
-	var commented comment.CreateResponse
-	alice.handle(t, "comment", "create", comment.CreateRequest{
-		RootID:  proposed.MergeRequest.ID,
-		Content: "proposed revision looks good, merging next week",
-	}, &commented)
-
-	if commented.Comment.ReplyTo == nil || commented.Comment.ReplyTo.Root != proposed.MergeRequest.ID {
-		t.Fatalf("ReplyTo = %+v, want the merge request as root", commented.Comment.ReplyTo)
-	}
-
-	// The thread lists like any root's: one comment on the merge
-	// request itself.
-	var list comment.ListResponse
-	alice.handle(t, "comment", "list", comment.ListRequest{RootID: proposed.MergeRequest.ID}, &list)
-	if len(list.Comments) != 1 {
-		t.Fatalf("list = %+v, want the one merge-request-rooted comment", list.Comments)
-	}
-}
-
-// TestComment_IngestAcceptsMergeRequestRoots pins the federation leg of
-// the merge-request bridge: a peer's comment on a kind-8819 root must
-// ingest and notify, exactly like a comment on a post or revision does.
-// ingestComment used to resolve the root only through Notes().Get and
-// Wiki().GetRevision — merge requests live in neither, so the other
-// participant of a merge-request discussion never saw the comment, and
-// no post.commented fired for it. resolveRoot (the local create path)
-// has had the GetMergeRequest leg since live-testing-fixes ticket 03;
-// this test pins the ingest twin.
-func TestComment_IngestAcceptsMergeRequestRoots(t *testing.T) {
-	net := &enginetest.FakeNetwork{}
-	alice := newUser(t, net)
-	bob := newUser(t, net)
-
-	var source wiki.PublishResponse
-	alice.handle(t, "wiki", "publish", wiki.PublishRequest{DTag: "merged", Title: "Merged", Content: "alice's version"}, &source)
-
-	var forked wiki.ForkResponse
-	bob.handle(t, "wiki", "fork", wiki.ForkRequest{
-		SourceRevisionID: source.Revision.ID, DTag: "merged", Title: "Merged", Content: "bob's improvement",
-	}, &forked)
-
-	var proposed wiki.ProposeMergeResponse
-	bob.handle(t, "wiki", "proposeMerge", wiki.ProposeMergeRequest{
-		TargetAuthorPubkey: alice.pubkey(), TargetDTag: source.Revision.DTag,
-		BaseRevisionID: source.Revision.ID, ProposedRevisionID: forked.Revision.ID, Message: "please merge",
-	}, &proposed)
-
-	// Bob's comment travels the wire to ALICE's node: the subscription
-	// handler is what a peer's kind-1111 comment runs on arrival, with
-	// alice's store and notifier as the module context.
-	notifier := &module.MemoryNotifier{}
-	ctx := module.Context{
-		Context: context.Background(),
-		Store:   alice.store,
-		Notify:  notifier,
-	}
-	// ALICE comments on bob's merge request: the root author (bob) is
-	// a different party than the commenter, which is exactly the
-	// post.commented condition.
-	evt := &nostr.Event{
-		ID:      "comment-on-mr",
-		PubKey:  alice.pubkey(),
-		Kind:    comment.Kind,
-		Content: "merging next week",
-		Tags: nostr.Tags{
-			{"E", proposed.MergeRequest.ID},
-			{"e", proposed.MergeRequest.ID},
-			{"p", bob.pubkey()},
-		},
-	}
-	handle := (&comment.Comment{}).Subscriptions()[0].Handle
-	if err := handle(ctx, evt); err != nil {
-		t.Fatalf("Handle: %v", err)
-	}
-
-	// The comment lands where the merge-request thread lists from.
-	var list comment.ListResponse
-	alice.handle(t, "comment", "list", comment.ListRequest{RootID: proposed.MergeRequest.ID}, &list)
-	if len(list.Comments) != 1 || list.Comments[0].ID != "comment-on-mr" {
-		t.Fatalf("list = %+v, want bob's comment on the merge request", list.Comments)
-	}
-
-	// And the merge request's PROPOSER (its root author) is notified.
-	notifs := notifier.All()
-	if len(notifs) != 1 {
-		t.Fatalf("notifications = %d, want exactly one (bob's comment on bob's merge request)", len(notifs))
-	}
-	if notifs[0].Type != "post.commented" || notifs[0].For != bob.pubkey() {
-		t.Fatalf("notification = %+v, want post.commented for bob (the MR's root author)", notifs[0])
-	}
-}
+// (The wiki-bridge comment tests — TestComment_CanCommentOnAMergeRequest,
+// TestComment_IngestAcceptsMergeRequestRoots, and the revision-anchor
+// test — retired with the wiki module: merge requests and revisions no
+// longer exist as comment roots.)
 
 // ─── on-demand reply backfill (relays-as-trackers ticket 21) ───────────────
 
@@ -885,7 +730,6 @@ func newUserWithBackfill(t *testing.T, net *enginetest.FakeNetwork) (*user, *net
 		"post":      (&post.Post{}).HyfaeModule(),
 		"comment":   (&comment.Comment{}).HyfaeModule(),
 		"rating":    (&rating.Rating{}).HyfaeModule(),
-		"wiki":      (&wiki.Wiki{}).HyfaeModule(),
 	},
 		engine.WithSigner(id.Signer),
 		engine.WithPublisher(net),

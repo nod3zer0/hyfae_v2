@@ -552,10 +552,9 @@ func InitEngine(configJSON string) error {
 		delete(modules, id)
 	}
 	// Owner 2026-11-15: wiki and fact checks are no longer supported,
-	// independently of focus mode. Their operations are absent, not
-	// hidden-only UI routes; no existing records are deleted.
-	delete(modules, "wiki")
-	delete(modules, "community")
+	// independently of focus mode. (Their modules are deleted outright
+	// since the 2026-12-02 cutover; the wiki tables and their repository
+	// reader stay so existing records remain on disk, unread.)
 	modules["relayhost"] = relayHost{}.HyfaeModule()
 	// Tag-suggestion host (tag-suggestion ticket 01/02): always
 	// registered now — Embed lazily loads the disk artifact when one

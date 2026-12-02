@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/modules/profile/profile_screen.dart';
 import 'package:frontend/modules/search/search_screen.dart';
 import 'package:frontend/modules/twitter/twitter_feed_screen.dart';
-import 'package:frontend/modules/wiki/wiki_article_screen.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -44,7 +43,7 @@ void main() {
     return sent;
   }
 
-  testWidgets('a query runs search.query and renders all four sections', (
+  testWidgets('a query runs search.query and renders its sections', (
     WidgetTester tester,
   ) async {
     final List<EngineRequest> sent = await pumpSearch(
@@ -80,13 +79,6 @@ void main() {
           'tags': <Object?>[
             <String, Object?>{'tag': 'mycology', 'count': 2},
           ],
-          'articles': <Object?>[
-            <String, Object?>{
-              'authorPubkey': alicePubkey,
-              'dTag': 'my-article',
-              'title': 'Golang Basics',
-            },
-          ],
         },
       },
     );
@@ -104,7 +96,6 @@ void main() {
     expect(find.text('Alice'), findsOneWidget);
     expect(find.text('Follow'), findsOneWidget);
     expect(find.text('#mycology'), findsOneWidget);
-    expect(find.text('Golang Basics'), findsOneWidget);
     expect(find.text('Fungal networks exchange nutrients.'), findsOneWidget);
   });
 
@@ -127,7 +118,6 @@ void main() {
             'success': true,
             'people': <Object?>[],
             'tags': <Object?>[],
-            'articles': <Object?>[],
           },
           'rendezvous.wantlist.broadcast': <String, Object?>{
             'success': true,
@@ -220,7 +210,6 @@ void main() {
             },
           ],
           'tags': <Object?>[],
-          'articles': <Object?>[],
         },
       },
     );
@@ -235,7 +224,7 @@ void main() {
     );
     expect(
       first.payload['scopes'],
-      containsAll(<String>['people', 'posts', 'tags', 'articles']),
+      containsAll(<String>['people', 'posts', 'tags']),
     );
 
     // Deselect People: the re-run carries only the rest.
@@ -247,7 +236,7 @@ void main() {
     expect(second.payload['scopes'], isNot(contains('people')));
     expect(
       second.payload['scopes'],
-      containsAll(<String>['posts', 'tags', 'articles']),
+      containsAll(<String>['posts', 'tags']),
     );
     expect(second.payload['query'], 'alice');
   });
@@ -306,86 +295,6 @@ void main() {
     );
   });
 
-  // The three row types must navigate, not dead-tap (the user's
-  // live-test report: "when I click on something on the search it
-  // does nothing"). The tag row was the concrete regression — no
-  // onTap at all; the people and article rows push the profile and
-  // article screens, which the navigation assertions pin from the
-  // pushed screen being there after the tap.
-  testWidgets('search result rows navigate on tap', (
-    WidgetTester tester,
-  ) async {
-    await pumpSearch(
-      tester,
-      responses: <String, Map<String, Object?>>{
-        'identity.whoami': <String, Object?>{
-          'success': true,
-          'pubkey': 'localkey',
-          'npub': 'npub1localidentity0000000000000000000000',
-        },
-        'follow.list': <String, Object?>{
-          'success': true,
-          'pubkeys': <String>[],
-        },
-        'search.query': <String, Object?>{
-          'success': true,
-          'people': <Object?>[
-            <String, Object?>{
-              'pubkey': alicePubkey,
-              'name': 'Alice',
-              'avatarUrl': '',
-            },
-          ],
-          'posts': <Object?>[
-            <String, Object?>{
-              'id': 'post-1',
-              'authorPubkey': alicePubkey,
-              'content': 'Fungal networks exchange nutrients.',
-              'tags': <String>['mycology'],
-              'createdAt': 123,
-            },
-          ],
-          'tags': <Object?>[
-            <String, Object?>{'tag': 'mycology', 'count': 2},
-          ],
-          'articles': <Object?>[
-            <String, Object?>{
-              'authorPubkey': alicePubkey,
-              'dTag': 'my-article',
-              'title': 'Golang Basics',
-            },
-          ],
-        },
-      },
-    );
-
-    await tester.enterText(find.byType(TextField), 'myc');
-    await tester.testTextInput.receiveAction(TextInputAction.search);
-    await tester.pumpAndSettle(const Duration(seconds: 1));
-
-    // A tag hit pushes the feed screen opened into that tag's slice.
-    await tester.tap(find.text('#mycology'));
-    await tester.pumpAndSettle();
-    expect(find.byType(TwitterFeedScreen), findsOneWidget);
-
-    // Back on the search screen: a person hit pushes the profile.
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Alice'));
-    await tester.pumpAndSettle();
-    expect(find.byType(ProfileScreen), findsOneWidget);
-
-    // Back again: an article hit pushes the wiki article screen. The new
-    // posts section made this row lazy-list content below the first viewport.
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Golang Basics'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Golang Basics'));
-    await tester.pumpAndSettle();
-    expect(find.byType(WikiArticleScreen), findsOneWidget);
-  });
-
   testWidgets(
     'merged tag hits use compact +N labels and disclose every member',
     (WidgetTester tester) async {
@@ -405,7 +314,6 @@ void main() {
             'success': true,
             'people': <Object?>[],
             'posts': <Object?>[],
-            'articles': <Object?>[],
             'tags': <Object?>[
               <String, Object?>{
                 'tag': 'go',

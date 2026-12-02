@@ -422,14 +422,8 @@ func (b *LLMBrain) observe(ctx context.Context, p *Persona, d *Driver) string {
 		}
 	}
 
-	digest := b.wikiDigest(ctx, p, d)
 	if sb.Len() == 0 {
-		if digest == "" {
-			return "(your feed is empty)"
-		}
-		sb.WriteString("(your feed is empty)\n")
-		sb.WriteString(digest)
-		return sb.String()
+		return "(your feed is empty)"
 	}
 	// The observation IS the viewport (ADR 0031): the posts rendered
 	// into this prompt are the ones the persona has now actually seen,
@@ -446,49 +440,6 @@ func (b *LLMBrain) observe(ctx context.Context, p *Persona, d *Driver) string {
 			_ = d.log.Append(Event{Kind: EventObserve, Persona: p.Name, Turn: d.turns.load(),
 				Module: "post", Op: "markRead", Err: err.Error()})
 		}
-	}
-	sb.WriteString(digest)
-	return sb.String()
-}
-
-// wikiDigest renders the shared-wiki surface beneath the feed: every
-// article this node holds (synced revisions arrive from anywhere),
-// newest pages first, others' and own alike. This is the only honest
-// supply line for foreign attaches and forks: attachContext is a
-// node-local annotation that never federates, so the attached-check
-// marker shows only what THIS node attached — without this digest a
-// persona never lays eyes on another checker's dTag at all and can
-// only ever attach its own articles, which leaves wiki.revised
-// stake-holders zero by construction (ADR 0034, factcheck1: 811
-// attaches, all self).
-func (b *LLMBrain) wikiDigest(ctx context.Context, p *Persona, d *Driver) string {
-	var got struct {
-		Articles []struct {
-			AuthorPubkey string `json:"authorPubkey"`
-			DTag         string `json:"dTag"`
-			Revision     struct {
-				Title string `json:"title"`
-			} `json:"revision"`
-		} `json:"articles"`
-	}
-	if err := p.ActJSON(ctx, "wiki", "trending", map[string]any{"limit": 8}, &got); err != nil {
-		return ""
-	}
-	if len(got.Articles) == 0 {
-		return ""
-	}
-	var sb strings.Builder
-	sb.WriteString("\nThe shared wiki holds, newest first — attach one to a post it fits (attachContext), fork it (wiki.fork), or save it (wiki.save) to stay notified of its revisions:\n")
-	for _, a := range got.Articles {
-		who := a.AuthorPubkey
-		if name := d.world.personaName(who); name != "" {
-			who = name
-		}
-		mine := ""
-		if a.AuthorPubkey == p.Pubkey() {
-			mine = " [yours]"
-		}
-		fmt.Fprintf(&sb, "  - \"%s\" by %s%s: %q\n", a.DTag, who, mine, clip(a.Revision.Title, 60))
 	}
 	return sb.String()
 }

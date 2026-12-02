@@ -6,7 +6,6 @@ package standard
 
 import (
 	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/comment"
-	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/community"
 	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/dm"
 	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/follow"
 	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/identity"
@@ -24,5 +23,4 @@ import (
 	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/search"
 	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/storage"
 	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/topic"
-	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/wiki"
 )

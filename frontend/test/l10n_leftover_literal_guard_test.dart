@@ -46,9 +46,6 @@ void main() {
       "lib/modules/twitter/post_debug_screen.dart: 'url'",
       // Markdown heading glyphs on the editor toolbar; the tooltip (what
       // screen readers and long-press reveal) is localized instead.
-      "lib/modules/wiki/wiki_edit_screen.dart: 'H1'",
-      "lib/modules/wiki/wiki_edit_screen.dart: 'H2'",
-      "lib/modules/wiki/wiki_edit_screen.dart: 'H3'",
       // Compact duration abbreviations are unit glyphs ('5m', '3h'), not
       // sentences; the localized relative rendering is RelativeTimestamp.
     ];

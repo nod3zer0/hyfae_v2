@@ -11,7 +11,6 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	notification "nod3zer0/hyfae-v2/backend/pkg/v3/modules/notification"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/rating"
-	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/wiki"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
 )
@@ -52,7 +51,6 @@ func newImpactUser(t *testing.T) *impactUser {
 	e, err := engine.New(map[string]module.ModuleInfo{
 		"notification": (&quietNotification{}).HyfaeModule(),
 		"rating":       (&rating.Rating{}).HyfaeModule(),
-		"wiki":         (&wiki.Wiki{}).HyfaeModule(),
 	}, engine.WithSigner(id.Signer), engine.WithPublisher(&enginetest.FakeNetwork{}), engine.WithStore(store))
 	if err != nil {
 		t.Fatal(err)
@@ -78,6 +76,9 @@ func newImpactUser(t *testing.T) *impactUser {
 	return u
 }
 
+// TestNotification_ImpactDigestCountsExactTrustedAdoptionsOnce counts one
+// exact trusted adoption per contribution group; the wiki-endorsement leg
+// retired with the wiki module, so four groups remain.
 func TestNotification_ImpactDigestCountsExactTrustedAdoptionsOnce(t *testing.T) {
 	u := newImpactUser(t)
 	ctx := context.Background()
@@ -124,21 +125,6 @@ func TestNotification_ImpactDigestCountsExactTrustedAdoptionsOnce(t *testing.T) 
 		}
 	}
 
-	var revision wiki.PublishResponse
-	u.handle(t, "wiki", "publish", wiki.PublishRequest{Title: "Fix", Content: "corrected"}, &revision)
-	u.handle(t, "wiki", "endorse", wiki.EndorseRequest{RevisionID: revision.Revision.ID, Verdict: "endorse"}, nil)
-	if err := u.store.Wiki().SaveEndorsement(ctx, repository.WikiEndorsement{
-		RevisionID: revision.Revision.ID, LabelerPubkey: bob, Verdict: "endorse", CreatedAt: 60,
-	}); err != nil {
-		t.Fatal(err)
-	}
-	// A debunk is not an endorsement of the fix.
-	if err := u.store.Wiki().SaveEndorsement(ctx, repository.WikiEndorsement{
-		RevisionID: revision.Revision.ID, LabelerPubkey: dan, Verdict: "debunk", CreatedAt: 61,
-	}); err != nil {
-		t.Fatal(err)
-	}
-
 	run := func() notification.ImpactDigestResponse {
 		t.Helper()
 		var got notification.ImpactDigestResponse
@@ -152,12 +138,12 @@ func TestNotification_ImpactDigestCountsExactTrustedAdoptionsOnce(t *testing.T) 
 		return got.Items
 	}
 
-	if got := run(); got.Raised != 5 {
-		t.Fatalf("first digest raised %d rows, want post-cw/tag/person/media/wiki = 5", got.Raised)
+	if got := run(); got.Raised != 4 {
+		t.Fatalf("first digest raised %d rows, want post-cw/tag/person/media = 4", got.Raised)
 	}
 	rows := list()
-	if len(rows) != 5 {
-		t.Fatalf("digest list = %d rows, want 5", len(rows))
+	if len(rows) != 4 {
+		t.Fatalf("digest list = %d rows, want 4", len(rows))
 	}
 	byKind := make(map[string]notification.ImpactDigestPayload)
 	for _, row := range rows {
@@ -173,19 +159,19 @@ func TestNotification_ImpactDigestCountsExactTrustedAdoptionsOnce(t *testing.T) 
 	if got := byKind["post:post-cw:cw-graphic"].TrustedAdopters; got != 2 {
 		t.Fatalf("cw trusted adopters = %d, want 2; stranger excluded", got)
 	}
-	for _, key := range []string{"post:post-tag:tag/rust", "person:carol:spam", "media:media-hash:nsfw", "wiki:" + revision.Revision.ID + ":endorse"} {
+	for _, key := range []string{"post:post-tag:tag/rust", "person:carol:spam", "media:media-hash:nsfw"} {
 		if got := byKind[key].TrustedAdopters; got != 1 {
 			t.Errorf("%s trusted adopters = %d, want Bob only", key, got)
 		}
 	}
-	if got := run(); got.Raised != 0 || len(list()) != 5 {
+	if got := run(); got.Raised != 0 || len(list()) != 4 {
 		t.Fatalf("unchanged recount = %+v rows %d, want no new notification", got, len(list()))
 	}
 	// An unrelated contribution appears later but does not resurrect any
 	// already-notified row; one exact group moves, one row is filed.
 	savePost(u.pubkey, "post-tag", "annotation", "tag/go", 70)
 	savePost(bob, "post-tag", "annotation", "tag/go", 71)
-	if got := run(); got.Raised != 1 || len(list()) != 6 {
+	if got := run(); got.Raised != 1 || len(list()) != 5 {
 		t.Fatalf("new own contribution = %+v rows %d, want one new row", got, len(list()))
 	}
 }

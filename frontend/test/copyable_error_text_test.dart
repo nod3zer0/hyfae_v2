@@ -245,7 +245,6 @@ void main() {
       'lib/modules/settings/node_status_screen.dart': 1,
       'lib/shared/widgets/comment_thread_widget.dart': 1,
       'lib/shared/widgets/content_rating_mixin.dart': 2,
-      'lib/shared/widgets/improve_sheet.dart': 2,
     };
     final RegExp usage = RegExp(r'CopyableErrorText\(');
     for (final MapEntry<String, int> entry in expectedUsages.entries) {

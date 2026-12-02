@@ -8,7 +8,6 @@ import '../models/trust_compass_result.dart';
 import '../theme/app_theme.dart';
 import 'compass_education.dart';
 import 'compass_grid.dart';
-import 'improve_sheet.dart';
 import 'post_preview_widget.dart';
 
 /// The universal two-axis rating sheet — replaces the old 1-5 chip picker
@@ -114,44 +113,6 @@ class _CompassRatingSheetState extends ConsumerState<CompassRatingSheet> {
               }),
             ),
             const SizedBox(height: 16),
-            if (ref.watch(moduleVisibilityProvider).factChecksAvailable)
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  // Post-improve-flow 05: one verb. The low-rating escape
-                  // opens the same Improve sheet as the card's button; the
-                  // old sheet's attach/new motions live inside it.
-                  onPressed: () {
-                    // Capture the Navigator BEFORE popping: showing the next
-                    // sheet from this route's own context after the pop is a
-                    // deactivated-ancestor lookup.
-                    final NavigatorState navigator = Navigator.of(context);
-                    navigator.pop();
-                    ImproveSheet.show(
-                      navigator.context,
-                      postId: widget.targetId,
-                      targetNickname: widget.targetNickname,
-                      targetContent: widget.targetContent,
-                    );
-                  },
-                  style: FilledButton.styleFrom(
-                    backgroundColor: HyfaeColors.accent,
-                    foregroundColor: HyfaeColors.bg,
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                  ),
-                  icon: const Icon(Icons.auto_fix_high_outlined, size: 20),
-                  label: Text(
-                    l10n.postActionImprove,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-              ),
             const SizedBox(height: 12),
             Row(
               mainAxisAlignment: MainAxisAlignment.end,

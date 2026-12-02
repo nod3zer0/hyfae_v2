@@ -97,10 +97,6 @@ type Comment struct {
 	// wiki backs the revision-rooted half of the root lookup: a comment
 	// may discuss a wiki revision (ADR 0019's "any event" includes the
 	// 8818 revision kind), but revisions live in the wiki store, not the
-	// notes store — see resolveRoot. Nil in an engine that provisions
-	// comment without the wiki module; revision-rooted comments then fail
-	// with "root not found" rather than panicking.
-	wiki repository.WikiRepository
 	// backfill is the on-demand two-phase want-list path (relays-as-
 	// trackers ticket 21), resolved from the relayhost pseudo-module the
 	// same way post.go resolves conn/view. Nil in an engine without that
@@ -134,12 +130,10 @@ func (c *Comment) Provision(ctx module.Context) error {
 	c.publish = ctx.Publish
 	c.operation = ctx
 	c.notes = nil
-	c.wiki = nil
 	c.nodes = nil
 	c.ratings = nil
 	if ctx.Store != nil {
 		c.notes = ctx.Store.Notes()
-		c.wiki = ctx.Store.Wiki()
 		c.nodes = ctx.Store.Nodes()
 		c.ratings = ctx.Store.Ratings()
 		// The ingest gate's inputs (the sweep's security M2, ticket 03).
@@ -278,38 +272,10 @@ func (c *Comment) resolveRoot(ctx context.Context, rootID string) (network.Note,
 	if !errors.Is(err, repository.ErrNotFound) {
 		return network.Note{}, fmt.Errorf("comment: look up root %q: %w", rootID, err)
 	}
-	if c.wiki == nil {
-		return network.Note{}, fmt.Errorf("comment: look up root %q: %w", rootID, err)
-	}
-	rev, err := c.wiki.GetRevision(ctx, rootID)
-	if err == nil {
-		return network.Note{
-			ID:        rev.ID,
-			Kind:      wikiKindRevision,
-			Timestamp: time.Unix(rev.CreatedAt, 0).UTC(),
-			Author:    social.Contact{Node: social.NewNode(rev.AuthorPubkey, "")},
-			Tags:      rev.Tags,
-		}, nil
-	}
-	if !errors.Is(err, repository.ErrNotFound) {
-		return network.Note{}, fmt.Errorf("comment: look up root %q: %w", rootID, err)
-	}
-	// Merge requests (8819) are discussable events too — the merge
-	// request's own message thread roots at the kind:8819 event. Same
-	// store, same bridge: the wiki repo holds merge requests alongside
-	// revisions. A merge request has no tags of its own, so the note
-	// carries none (the "a comment inherits its root's tags" rule then
-	// yields an empty inheritance, the same as an untagged post root).
-	mr, err := c.wiki.GetMergeRequest(ctx, rootID)
-	if err != nil {
-		return network.Note{}, fmt.Errorf("comment: look up root %q: %w", rootID, err)
-	}
-	return network.Note{
-		ID:        mr.ID,
-		Kind:      wikiKindMergeRequest,
-		Timestamp: time.Unix(mr.CreatedAt, 0).UTC(),
-		Author:    social.Contact{Node: social.NewNode(mr.ProposerPubkey, "")},
-	}, nil
+	// (The wiki-revision/merge-request root half is retired with the wiki
+	// module: revision-rooted comments fail as "root not found", the same
+	// answer an unknown id always gave.)
+	return network.Note{}, fmt.Errorf("comment: look up root %q: %w", rootID, err)
 }
 
 func (c *Comment) handleCreate(ctx context.Context, req CreateRequest) (CreateResponse, error) {
