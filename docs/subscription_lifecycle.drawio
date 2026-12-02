@@ -1,0 +1,116 @@
+<mxfile host="app.diagrams.net" agent="hyfae-v2" version="28.2.5">
+  <diagram id="relay-lease-roles" name="Relay lease roles">
+    <mxGraphModel dx="1680" dy="1340" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1680" pageHeight="1340" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+
+        <mxCell id="title" value="Hyfae — role-scoped relay leases" style="text;html=1;align=left;verticalAlign=middle;fontSize=26;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="40" y="20" width="1560" height="40" as="geometry"/>
+        </mxCell>
+        <mxCell id="subtitle" value="Home + Attention + Notice + Maintenance · four logical lifetimes over ONE shared physical connection pool · owner-agreed 2026-12-02" style="text;html=1;align=left;verticalAlign=middle;fontSize=14;fontColor=#555555;" vertex="1" parent="1">
+          <mxGeometry x="40" y="60" width="1560" height="28" as="geometry"/>
+        </mxCell>
+
+        <!-- Role 1: persistent anchors -->
+        <mxCell id="role_home" value="&lt;b&gt;1 · HOME — stable anchors&lt;/b&gt;&lt;br&gt;&lt;br&gt;&lt;b&gt;Lifetime:&lt;/b&gt; persistent; target 2 independent relays&lt;br&gt;&lt;b&gt;Carries:&lt;/b&gt; our inbox/outbox, DMs/control, coordination, own relay list&lt;br&gt;&lt;b&gt;Replace:&lt;/b&gt; explicit configuration or sustained failure — never coverage scoring&lt;br&gt;&lt;br&gt;&lt;i&gt;Home is identity and coordination, not every content source.&lt;/i&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;strokeWidth=2;fontSize=13;align=left;verticalAlign=top;spacing=12;" vertex="1" parent="1">
+          <mxGeometry x="40" y="105" width="370" height="250" as="geometry"/>
+        </mxCell>
+
+        <!-- Role 2: visible intent -->
+        <mxCell id="role_attention" value="&lt;b&gt;2 · ATTENTION — follows the screen&lt;/b&gt;&lt;br&gt;&lt;br&gt;&lt;b&gt;Lifetime:&lt;/b&gt; visible screen + short navigation grace&lt;br&gt;&lt;b&gt;Initial budget:&lt;/b&gt; measure at most 4 source leases&lt;br&gt;&lt;b&gt;Carries:&lt;/b&gt; current Home / profile / tag / thread; foreground archive reads&lt;br&gt;&lt;b&gt;Replan:&lt;/b&gt; screen intent or material source change; surface-local, make-before-break, cursor preserved" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;strokeWidth=2;fontSize=13;align=left;verticalAlign=top;spacing=12;" vertex="1" parent="1">
+          <mxGeometry x="440" y="105" width="370" height="250" as="geometry"/>
+        </mxCell>
+
+        <!-- Role 3: opportunistic forwarding -->
+        <mxCell id="role_notice" value="&lt;b&gt;3 · NOTICE — opportunistic forwarding&lt;/b&gt;&lt;br&gt;&lt;br&gt;&lt;b&gt;Lifetime:&lt;/b&gt; claim + presence + ack validity, plus grace&lt;br&gt;&lt;b&gt;Initial budget:&lt;/b&gt; retain existing notice-relay cap for measurement&lt;br&gt;&lt;b&gt;Carries:&lt;/b&gt; forwarder hubs and post notices&lt;br&gt;&lt;b&gt;Expires:&lt;/b&gt; stale/retracted coverage — NOT a quiet author with no new notices&lt;br&gt;&lt;br&gt;&lt;i&gt;Latency optimization, never the completeness oracle.&lt;/i&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;strokeWidth=2;fontSize=13;align=left;verticalAlign=top;spacing=12;" vertex="1" parent="1">
+          <mxGeometry x="840" y="105" width="370" height="250" as="geometry"/>
+        </mxCell>
+
+        <!-- Role 4: bounded background work -->
+        <mxCell id="role_maintenance" value="&lt;b&gt;4 · MAINTENANCE — bounded exploration&lt;/b&gt;&lt;br&gt;&lt;br&gt;&lt;b&gt;Lifetime:&lt;/b&gt; one work unit + short idle timeout&lt;br&gt;&lt;b&gt;Initial budget:&lt;/b&gt; 1–2 concurrent queries&lt;br&gt;&lt;b&gt;Carries:&lt;/b&gt; author-pool turns, tag replay, profile pages, Have→fetch, exploration&lt;br&gt;&lt;b&gt;Replan:&lt;/b&gt; freely within this role as work needs&lt;br&gt;&lt;br&gt;&lt;i&gt;Lowest priority; never evicts an active screen.&lt;/i&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;strokeWidth=2;fontSize=13;align=left;verticalAlign=top;spacing=12;" vertex="1" parent="1">
+          <mxGeometry x="1240" y="105" width="400" height="250" as="geometry"/>
+        </mxCell>
+
+        <!-- Priority admission -->
+        <mxCell id="coordinator" value="&lt;b&gt;Role-aware lease coordinator — admission, priority, lifetime, preemption&lt;/b&gt;&lt;br&gt;&lt;br&gt;&lt;b&gt;HOME / control &amp;gt; visible ATTENTION &amp;gt; healthy NOTICE &amp;gt; MAINTENANCE / exploration&lt;/b&gt;&lt;br&gt;Foreground demand can postpone or preempt IDLE maintenance. Background work cannot evict Home or an active surface.&lt;br&gt;I2P-inspired bounded exploratory leases — always source-directed, never blind random relay substitution." style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#333333;strokeWidth=2;fontSize=14;align=center;verticalAlign=middle;spacing=12;" vertex="1" parent="1">
+          <mxGeometry x="250" y="425" width="1180" height="135" as="geometry"/>
+        </mxCell>
+
+        <!-- Routing -->
+        <mxCell id="rendezvous" value="&lt;b&gt;Rendezvous — turns intent + current evidence into concrete endpoint plans&lt;/b&gt;&lt;br&gt;&lt;br&gt;&lt;b&gt;Home:&lt;/b&gt; declared persistent anchors &amp;nbsp;·&amp;nbsp; &lt;b&gt;Attention:&lt;/b&gt; author outboxes / tag activity + discovery / root origins&lt;br&gt;&lt;b&gt;Notice:&lt;/b&gt; claimant hubs with valid coverage &amp;nbsp;·&amp;nbsp; &lt;b&gt;Maintenance:&lt;/b&gt; due scope's best current sources and recipient inboxes&lt;br&gt;Report attempted, accepted, fallback, and failed relays. Source budgets cap concurrency — durable profile archives still visit every required source over rounds." style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;strokeWidth=2;fontSize=14;align=left;verticalAlign=middle;spacing=16;" vertex="1" parent="1">
+          <mxGeometry x="250" y="625" width="1180" height="145" as="geometry"/>
+        </mxCell>
+
+        <!-- Physical connection pool -->
+        <mxCell id="pool" value="" style="rounded=1;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#333333;strokeWidth=2;" vertex="1" parent="1">
+          <mxGeometry x="180" y="835" width="1320" height="190" as="geometry"/>
+        </mxCell>
+        <mxCell id="pool_title" value="&lt;b&gt;Shared physical ConnectionManager — role/query leases reference-count ONE socket per relay&lt;/b&gt;&lt;br&gt;NIP-11 subscription limits count requested + live legs · explicit query lease protects in-flight reads · release final lease → idle close" style="text;html=1;align=center;verticalAlign=top;fontSize=14;fontStyle=1;whiteSpace=wrap;" vertex="1" parent="1">
+          <mxGeometry x="210" y="845" width="1260" height="48" as="geometry"/>
+        </mxCell>
+        <mxCell id="relay_a" value="&lt;b&gt;relay-a.example&lt;/b&gt;&lt;br&gt;ONE SOCKET&lt;br&gt;leases = { Home, Notice }" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=13;align=center;" vertex="1" parent="1">
+          <mxGeometry x="220" y="910" width="285" height="88" as="geometry"/>
+        </mxCell>
+        <mxCell id="relay_b" value="&lt;b&gt;relay-b.example&lt;/b&gt;&lt;br&gt;ONE SOCKET&lt;br&gt;leases = { Home }" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;align=center;" vertex="1" parent="1">
+          <mxGeometry x="545" y="910" width="285" height="88" as="geometry"/>
+        </mxCell>
+        <mxCell id="relay_c" value="&lt;b&gt;author-outbox.example&lt;/b&gt;&lt;br&gt;ONE SOCKET&lt;br&gt;leases = { Attention, Maintenance }" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=13;align=center;" vertex="1" parent="1">
+          <mxGeometry x="870" y="910" width="285" height="88" as="geometry"/>
+        </mxCell>
+        <mxCell id="relay_d" value="&lt;b&gt;tag-origin.example&lt;/b&gt;&lt;br&gt;ONE SOCKET&lt;br&gt;leases = { Attention }" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=13;align=center;" vertex="1" parent="1">
+          <mxGeometry x="1195" y="910" width="265" height="88" as="geometry"/>
+        </mxCell>
+
+        <!-- Lease-independent durable state -->
+        <mxCell id="durable" value="&lt;b&gt;Durable state — outlives displays and sockets&lt;/b&gt;&lt;br&gt;&lt;br&gt;Follow/tag/thread cursor + next-due + health&lt;br&gt;Profile archive pagination and source progress&lt;br&gt;Watched-thread want handles, delivery retry, supersede/retract&lt;br&gt;&lt;b&gt;Closing a screen drops only its Attention lease — never durable gather/watch state.&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;strokeWidth=2;dashed=1;fontSize=13;align=left;verticalAlign=middle;spacing=14;" vertex="1" parent="1">
+          <mxGeometry x="40" y="1090" width="650" height="150" as="geometry"/>
+        </mxCell>
+
+        <!-- Common content ingress -->
+        <mxCell id="ingest" value="&lt;b&gt;All live and historical arrivals share one content boundary&lt;/b&gt;&lt;br&gt;&lt;br&gt;Standing pump + SurfaceLegs + direct replay + Have→fetch + notice resolution&lt;br&gt;&lt;b&gt;dedupe → ordinary module ingest / moderation / storage → materialized pools&lt;/b&gt;&lt;br&gt;Relay role and display lifetime never change the event's admission or persistence rules." style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;strokeWidth=2;fontSize=14;align=left;verticalAlign=middle;spacing=16;" vertex="1" parent="1">
+          <mxGeometry x="750" y="1090" width="890" height="150" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="principle" value="&lt;b&gt;Core distinction:&lt;/b&gt; leases express who needs a relay and for how long; a physical socket is shared infrastructure. Role lifecycle changes must not implicitly change durable subscription intent or another role's topology." style="text;html=1;align=left;verticalAlign=middle;fontSize=13;whiteSpace=wrap;" vertex="1" parent="1">
+          <mxGeometry x="40" y="1270" width="1560" height="42" as="geometry"/>
+        </mxCell>
+
+        <!-- Role admission edges -->
+        <mxCell id="edge_home_coordinator" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#82b366;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.15;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="role_home" target="coordinator">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="edge_attention_coordinator" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#6c8ebf;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.38;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="role_attention" target="coordinator">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="edge_notice_coordinator" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#9673a6;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.62;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="role_notice" target="coordinator">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="edge_maintenance_coordinator" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#d79b00;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.85;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="role_maintenance" target="coordinator">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+        <!-- Planning and data-path edges -->
+        <mxCell id="coordinator_to_rendezvous" value="role leases + explicit intent" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#333333;fontSize=12;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="coordinator" target="rendezvous">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="rendezvous_to_pool" value="concrete dial plan + lease ownership" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#333333;fontSize=12;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="rendezvous" target="pool">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="pool_to_ingest" value="all delivered events" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#6c8ebf;fontSize=12;exitX=0.7;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="pool" target="ingest">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="durable_to_coordinator" value="lease-independent policy and recovery state" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=open;endFill=0;dashed=1;strokeWidth=2;strokeColor=#777777;fontSize=12;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=1;entryDx=0;entryDy=0;" edge="1" parent="1" source="durable" target="coordinator">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="20" y="1165"/>
+              <mxPoint x="20" y="585"/>
+              <mxPoint x="225" y="585"/>
+              <mxPoint x="225" y="450"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
