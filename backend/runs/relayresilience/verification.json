@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-02T14:02:51+01:00",
+  "generated": "2026-12-02T15:31:10+01:00",
   "steps": [
     {
       "step": "route_health_before",
@@ -23,8 +23,8 @@
         "served_items": 40,
         "served_peers": 2,
         "served_to": {
-          "6473a8d757e57cee56db286c82021f27e8bee2f7665a5fa2d4eec92a6a9ed46d": 20,
-          "b3f5211d4e48bd5be6d3be713641c13aaf105037579a6d7ed006cc1369756e5c": 20
+          "4c2872a6a11d303673c9d1ae1da38819c243b3532d2e6e8476ecf5e8a20d286b": 20,
+          "9e2313f80160fcac7532c508e7f4c197c87884d5599cd50ae62d5a008b1d64e9": 20
         }
       }
     },
@@ -57,11 +57,24 @@
     {
       "step": "dead_home_relay_friend_fallback",
       "detail": {
-        "fallback": "ws://127.0.0.1:41227",
+        "fallback": "ws://127.0.0.1:39347",
         "home_degraded": true,
         "relays": [
           {
-            "relay": "ws://127.0.0.1:38071",
+            "relay": "ws://127.0.0.1:39347",
+            "connected": true,
+            "alive": true,
+            "pinned": false,
+            "userDisabled": false,
+            "subscriptions": 0,
+            "latencyMs": 0,
+            "congested": false,
+            "wipedForMe": false,
+            "wipedAt": "0001-01-01T00:00:00Z",
+            "usefulness": 0
+          },
+          {
+            "relay": "ws://127.0.0.1:44213",
             "connected": false,
             "alive": false,
             "pinned": true,
@@ -73,19 +86,6 @@
             "wipedAt": "0001-01-01T00:00:00Z",
             "lastError": "hyfsim: relay link 0 -\u003e 0 is down or partitioned",
             "degraded": true,
-            "usefulness": 0
-          },
-          {
-            "relay": "ws://127.0.0.1:41227",
-            "connected": true,
-            "alive": true,
-            "pinned": false,
-            "userDisabled": false,
-            "subscriptions": 0,
-            "latencyMs": 0,
-            "congested": false,
-            "wipedForMe": false,
-            "wipedAt": "0001-01-01T00:00:00Z",
             "usefulness": 0
           }
         ]
@@ -102,14 +102,14 @@
         "home_listed_while_dead": true,
         "relay_list_rows": [
           {
-            "url": "ws://127.0.0.1:41227",
+            "url": "ws://127.0.0.1:39347",
             "connected": true,
             "source": "discovered",
             "degraded": false,
             "temporary": false
           },
           {
-            "url": "ws://127.0.0.1:38071",
+            "url": "ws://127.0.0.1:44213",
             "connected": false,
             "source": "pinned",
             "degraded": false,
@@ -121,7 +121,7 @@
     {
       "step": "relay_migration_promotes_fallback",
       "detail": {
-        "stable": "ws://127.0.0.1:41227",
+        "stable": "ws://127.0.0.1:39347",
         "temporary": false,
         "uses": "three successful-use verdicts on the live fallback"
       }

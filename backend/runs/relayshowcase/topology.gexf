@@ -4,7 +4,7 @@
     <creator>hyfae relay-resilience sim</creator>
     <description>Relay resilience showcase: eight hubs, six users on six of them, a graph that reconciles itself along the social graph, a cross-hub wantlist fetch, and a loner whose hub dies twice — recovering through the fallback ladder each time. Edge spells are the sim's real connection intervals.</description>
   </meta>
-  <graph defaultedgetype="directed" mode="dynamic" timeformat="double" start="0" end="47.35">
+  <graph defaultedgetype="directed" mode="dynamic" timeformat="double" start="0" end="47.93">
     <attributes class="node">
       <attribute id="0" title="type" type="string"/>
       <attribute id="1" title="alive" type="boolean"/>
@@ -69,8 +69,8 @@
       <node id="r:1" label="hub1">
         <attvalues>
           <attvalue for="0" value="relay"/>
-          <attvalue for="1" value="true" start="0" end="42.24"/>
-          <attvalue for="1" value="false" start="42.24"/>
+          <attvalue for="1" value="true" start="0" end="42.83"/>
+          <attvalue for="1" value="false" start="42.83"/>
         </attvalues>
         <viz:color r="249" g="168" b="37" a="1"/>
       </node>
@@ -91,8 +91,8 @@
       <node id="r:4" label="hub4">
         <attvalues>
           <attvalue for="0" value="relay"/>
-          <attvalue for="1" value="true" start="0" end="6.17"/>
-          <attvalue for="1" value="false" start="6.17"/>
+          <attvalue for="1" value="true" start="0" end="6.76"/>
+          <attvalue for="1" value="false" start="6.76"/>
         </attvalues>
         <viz:color r="249" g="168" b="37" a="1"/>
       </node>
@@ -162,226 +162,226 @@
       <edge id="e11" source="p:alice" target="r:0" weight="2">
         <attvalues>
           <attvalue for="0" value="connected"/>
-          <attvalue for="1" value="false" start="0.25" end="47.35"/>
-          <attvalue for="2" value="false" start="0.25" end="47.35"/>
+          <attvalue for="1" value="false" start="0.25" end="47.93"/>
+          <attvalue for="2" value="false" start="0.25" end="47.93"/>
         </attvalues>
         <spells>
-          <spell start="0.25" end="47.35"/>
+          <spell start="0.25" end="47.93"/>
         </spells>
         <viz:color r="46" g="125" b="50" a="0.9"/>
       </edge>
       <edge id="e12" source="p:alice" target="r:1" weight="2">
         <attvalues>
           <attvalue for="0" value="connected"/>
-          <attvalue for="1" value="false" start="0.50" end="42.00"/>
-          <attvalue for="2" value="false" start="0.50" end="42.00"/>
+          <attvalue for="1" value="false" start="0.25" end="42.75"/>
+          <attvalue for="2" value="false" start="0.25" end="42.75"/>
         </attvalues>
         <spells>
-          <spell start="0.50" end="42.00"/>
+          <spell start="0.25" end="42.75"/>
         </spells>
         <viz:color r="46" g="125" b="50" a="0.9"/>
       </edge>
       <edge id="e13" source="p:alice" target="r:1" weight="1">
         <attvalues><attvalue for="0" value="degraded"/></attvalues>
         <spells>
-          <spell start="42.75" end="47.35"/>
+          <spell start="43.25" end="47.93"/>
         </spells>
         <viz:color r="211" g="47" b="47" a="0.9"/>
       </edge>
-      <edge id="e14" source="p:carol" target="r:3" weight="2">
-        <attvalues>
-          <attvalue for="0" value="connected"/>
-          <attvalue for="1" value="false" start="0.50" end="47.35"/>
-          <attvalue for="2" value="false" start="0.50" end="47.35"/>
-        </attvalues>
+      <edge id="e14" source="p:carol" target="r:4" weight="1">
+        <attvalues><attvalue for="0" value="degraded"/></attvalues>
         <spells>
-          <spell start="0.50" end="47.35"/>
+          <spell start="11.25" end="47.93"/>
         </spells>
-        <viz:color r="46" g="125" b="50" a="0.9"/>
+        <viz:color r="211" g="47" b="47" a="0.9"/>
       </edge>
       <edge id="e15" source="p:carol" target="r:0" weight="2">
         <attvalues>
           <attvalue for="0" value="connected"/>
-          <attvalue for="1" value="false" start="0.25" end="47.35"/>
-          <attvalue for="2" value="false" start="0.25" end="47.35"/>
+          <attvalue for="1" value="false" start="0.25" end="47.93"/>
+          <attvalue for="2" value="false" start="0.25" end="47.93"/>
         </attvalues>
         <spells>
-          <spell start="0.25" end="47.35"/>
+          <spell start="0.25" end="47.93"/>
         </spells>
         <viz:color r="46" g="125" b="50" a="0.9"/>
       </edge>
       <edge id="e16" source="p:carol" target="r:1" weight="2">
         <attvalues>
           <attvalue for="0" value="connected"/>
-          <attvalue for="1" value="false" start="0.25" end="42.00"/>
-          <attvalue for="2" value="false" start="0.25" end="42.00"/>
+          <attvalue for="1" value="false" start="0.25" end="42.75"/>
+          <attvalue for="2" value="false" start="0.25" end="42.75"/>
         </attvalues>
         <spells>
-          <spell start="0.25" end="42.00"/>
+          <spell start="0.25" end="42.75"/>
         </spells>
         <viz:color r="46" g="125" b="50" a="0.9"/>
       </edge>
       <edge id="e17" source="p:carol" target="r:1" weight="1">
         <attvalues><attvalue for="0" value="degraded"/></attvalues>
         <spells>
-          <spell start="42.50" end="47.35"/>
+          <spell start="43.00" end="47.93"/>
         </spells>
         <viz:color r="211" g="47" b="47" a="0.9"/>
       </edge>
-      <edge id="e18" source="p:carol" target="r:4" weight="1">
-        <attvalues><attvalue for="0" value="degraded"/></attvalues>
-        <spells>
-          <spell start="10.50" end="47.35"/>
-        </spells>
-        <viz:color r="211" g="47" b="47" a="0.9"/>
-      </edge>
-      <edge id="e19" source="p:heidi" target="r:3" weight="2">
+      <edge id="e18" source="p:carol" target="r:3" weight="2">
         <attvalues>
           <attvalue for="0" value="connected"/>
-          <attvalue for="1" value="false" start="0.25" end="47.35"/>
-          <attvalue for="2" value="false" start="0.25" end="47.35"/>
+          <attvalue for="1" value="false" start="0.50" end="47.93"/>
+          <attvalue for="2" value="false" start="0.50" end="47.93"/>
         </attvalues>
         <spells>
-          <spell start="0.25" end="47.35"/>
+          <spell start="0.50" end="47.93"/>
         </spells>
         <viz:color r="46" g="125" b="50" a="0.9"/>
+      </edge>
+      <edge id="e19" source="p:heidi" target="r:4" weight="1">
+        <attvalues><attvalue for="0" value="degraded"/></attvalues>
+        <spells>
+          <spell start="11.25" end="47.93"/>
+        </spells>
+        <viz:color r="211" g="47" b="47" a="0.9"/>
       </edge>
       <edge id="e20" source="p:heidi" target="r:1" weight="2">
         <attvalues>
           <attvalue for="0" value="connected"/>
-          <attvalue for="1" value="false" start="0.25" end="42.00"/>
-          <attvalue for="2" value="false" start="0.25" end="42.00"/>
+          <attvalue for="1" value="false" start="0.25" end="42.75"/>
+          <attvalue for="2" value="false" start="0.25" end="42.75"/>
         </attvalues>
         <spells>
-          <spell start="0.25" end="42.00"/>
+          <spell start="0.25" end="42.75"/>
         </spells>
         <viz:color r="46" g="125" b="50" a="0.9"/>
       </edge>
       <edge id="e21" source="p:heidi" target="r:1" weight="1">
         <attvalues><attvalue for="0" value="degraded"/></attvalues>
         <spells>
-          <spell start="42.50" end="47.35"/>
+          <spell start="43.00" end="47.93"/>
         </spells>
         <viz:color r="211" g="47" b="47" a="0.9"/>
       </edge>
-      <edge id="e22" source="p:heidi" target="r:4" weight="1">
+      <edge id="e22" source="p:heidi" target="r:3" weight="2">
+        <attvalues>
+          <attvalue for="0" value="connected"/>
+          <attvalue for="1" value="false" start="0.25" end="47.93"/>
+          <attvalue for="2" value="false" start="0.25" end="47.93"/>
+        </attvalues>
+        <spells>
+          <spell start="0.25" end="47.93"/>
+        </spells>
+        <viz:color r="46" g="125" b="50" a="0.9"/>
+      </edge>
+      <edge id="e23" source="p:ivan" target="r:4" weight="2">
+        <attvalues>
+          <attvalue for="0" value="connected"/>
+          <attvalue for="1" value="false" start="0.25" end="6.75"/>
+          <attvalue for="2" value="false" start="0.25" end="6.75"/>
+        </attvalues>
+        <spells>
+          <spell start="0.25" end="6.75"/>
+        </spells>
+        <viz:color r="46" g="125" b="50" a="0.9"/>
+      </edge>
+      <edge id="e24" source="p:ivan" target="r:4" weight="1">
         <attvalues><attvalue for="0" value="degraded"/></attvalues>
         <spells>
-          <spell start="10.50" end="47.35"/>
+          <spell start="7.00" end="47.93"/>
         </spells>
         <viz:color r="211" g="47" b="47" a="0.9"/>
       </edge>
-      <edge id="e23" source="p:ivan" target="r:5" weight="2">
+      <edge id="e25" source="p:ivan" target="r:5" weight="2">
         <attvalues>
           <attvalue for="0" value="connected"/>
-          <attvalue for="1" value="false" start="0.25" end="47.35"/>
-          <attvalue for="2" value="false" start="0.25" end="47.35"/>
+          <attvalue for="1" value="false" start="0.25" end="47.93"/>
+          <attvalue for="2" value="false" start="0.25" end="47.93"/>
         </attvalues>
         <spells>
-          <spell start="0.25" end="47.35"/>
+          <spell start="0.25" end="47.93"/>
         </spells>
         <viz:color r="46" g="125" b="50" a="0.9"/>
       </edge>
-      <edge id="e24" source="p:ivan" target="r:1" weight="2">
+      <edge id="e26" source="p:ivan" target="r:1" weight="2">
         <attvalues>
           <attvalue for="0" value="connected"/>
-          <attvalue for="1" value="true" start="6.75" end="10.00"/>
-          <attvalue for="2" value="false" start="6.75" end="10.00"/>
-          <attvalue for="1" value="false" start="10.25" end="42.00"/>
-          <attvalue for="2" value="false" start="10.25" end="42.00"/>
+          <attvalue for="1" value="true" start="7.00" end="10.75"/>
+          <attvalue for="2" value="false" start="7.00" end="10.75"/>
+          <attvalue for="1" value="false" start="11.00" end="42.75"/>
+          <attvalue for="2" value="false" start="11.00" end="42.75"/>
         </attvalues>
         <spells>
-          <spell start="6.75" end="10.00"/>
-          <spell start="10.25" end="42.00"/>
+          <spell start="7.00" end="10.75"/>
+          <spell start="11.00" end="42.75"/>
         </spells>
         <viz:color r="46" g="125" b="50" a="0.9"/>
       </edge>
-      <edge id="e25" source="p:ivan" target="r:1" weight="1">
+      <edge id="e27" source="p:ivan" target="r:1" weight="1">
         <attvalues><attvalue for="0" value="degraded"/></attvalues>
         <spells>
-          <spell start="42.75" end="47.35"/>
-        </spells>
-        <viz:color r="211" g="47" b="47" a="0.9"/>
-      </edge>
-      <edge id="e26" source="p:ivan" target="r:4" weight="2">
-        <attvalues>
-          <attvalue for="0" value="connected"/>
-          <attvalue for="1" value="false" start="0.25" end="6.00"/>
-          <attvalue for="2" value="false" start="0.25" end="6.00"/>
-        </attvalues>
-        <spells>
-          <spell start="0.25" end="6.00"/>
-        </spells>
-        <viz:color r="46" g="125" b="50" a="0.9"/>
-      </edge>
-      <edge id="e27" source="p:ivan" target="r:4" weight="1">
-        <attvalues><attvalue for="0" value="degraded"/></attvalues>
-        <spells>
-          <spell start="6.75" end="47.35"/>
+          <spell start="43.25" end="47.93"/>
         </spells>
         <viz:color r="211" g="47" b="47" a="0.9"/>
       </edge>
       <edge id="e28" source="p:judy" target="r:5" weight="2">
         <attvalues>
           <attvalue for="0" value="connected"/>
-          <attvalue for="1" value="false" start="0.25" end="47.35"/>
-          <attvalue for="2" value="false" start="0.25" end="47.35"/>
+          <attvalue for="1" value="false" start="0.50" end="47.93"/>
+          <attvalue for="2" value="false" start="0.50" end="47.93"/>
         </attvalues>
         <spells>
-          <spell start="0.25" end="47.35"/>
+          <spell start="0.50" end="47.93"/>
         </spells>
         <viz:color r="46" g="125" b="50" a="0.9"/>
       </edge>
       <edge id="e29" source="p:judy" target="r:2" weight="2">
         <attvalues>
           <attvalue for="0" value="connected"/>
-          <attvalue for="1" value="false" start="0.25" end="47.35"/>
-          <attvalue for="2" value="false" start="0.25" end="47.35"/>
+          <attvalue for="1" value="false" start="0.25" end="47.93"/>
+          <attvalue for="2" value="false" start="0.25" end="47.93"/>
         </attvalues>
         <spells>
-          <spell start="0.25" end="47.35"/>
+          <spell start="0.25" end="47.93"/>
         </spells>
         <viz:color r="46" g="125" b="50" a="0.9"/>
       </edge>
-      <edge id="e30" source="p:mallory" target="r:5" weight="2">
+      <edge id="e30" source="p:mallory" target="r:4" weight="2">
         <attvalues>
           <attvalue for="0" value="connected"/>
-          <attvalue for="1" value="false" start="0.25" end="47.35"/>
-          <attvalue for="2" value="false" start="0.25" end="47.35"/>
+          <attvalue for="1" value="false" start="0.25" end="6.75"/>
+          <attvalue for="2" value="false" start="0.25" end="6.75"/>
         </attvalues>
         <spells>
-          <spell start="0.25" end="47.35"/>
+          <spell start="0.25" end="6.75"/>
         </spells>
         <viz:color r="46" g="125" b="50" a="0.9"/>
       </edge>
-      <edge id="e31" source="p:mallory" target="r:2" weight="2">
-        <attvalues>
-          <attvalue for="0" value="connected"/>
-          <attvalue for="1" value="false" start="0.25" end="47.35"/>
-          <attvalue for="2" value="false" start="0.25" end="47.35"/>
-        </attvalues>
-        <spells>
-          <spell start="0.25" end="47.35"/>
-        </spells>
-        <viz:color r="46" g="125" b="50" a="0.9"/>
-      </edge>
-      <edge id="e32" source="p:mallory" target="r:4" weight="2">
-        <attvalues>
-          <attvalue for="0" value="connected"/>
-          <attvalue for="1" value="false" start="0.25" end="6.00"/>
-          <attvalue for="2" value="false" start="0.25" end="6.00"/>
-        </attvalues>
-        <spells>
-          <spell start="0.25" end="6.00"/>
-        </spells>
-        <viz:color r="46" g="125" b="50" a="0.9"/>
-      </edge>
-      <edge id="e33" source="p:mallory" target="r:4" weight="1">
+      <edge id="e31" source="p:mallory" target="r:4" weight="1">
         <attvalues><attvalue for="0" value="degraded"/></attvalues>
         <spells>
-          <spell start="6.50" end="47.35"/>
+          <spell start="7.25" end="47.93"/>
         </spells>
         <viz:color r="211" g="47" b="47" a="0.9"/>
+      </edge>
+      <edge id="e32" source="p:mallory" target="r:5" weight="2">
+        <attvalues>
+          <attvalue for="0" value="connected"/>
+          <attvalue for="1" value="false" start="0.25" end="47.93"/>
+          <attvalue for="2" value="false" start="0.25" end="47.93"/>
+        </attvalues>
+        <spells>
+          <spell start="0.25" end="47.93"/>
+        </spells>
+        <viz:color r="46" g="125" b="50" a="0.9"/>
+      </edge>
+      <edge id="e33" source="p:mallory" target="r:2" weight="2">
+        <attvalues>
+          <attvalue for="0" value="connected"/>
+          <attvalue for="1" value="false" start="0.25" end="47.93"/>
+          <attvalue for="2" value="false" start="0.25" end="47.93"/>
+        </attvalues>
+        <spells>
+          <spell start="0.25" end="47.93"/>
+        </spells>
+        <viz:color r="46" g="125" b="50" a="0.9"/>
       </edge>
       <edge id="e34" source="p:carol" target="p:heidi" weight="1">
         <attvalues><attvalue for="0" value="serves"/><attvalue for="3" value="1"/></attvalues>

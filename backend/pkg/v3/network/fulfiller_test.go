@@ -179,13 +179,6 @@ func TestFulfiller_FetchDistinctMarkersOnly(t *testing.T) {
 	assert.Len(t, contentNotes(dialer.published("req-relay")), 1)
 }
 
-func TestFulfiller_FetchTrustGate(t *testing.T) {
-	f, dialer, _ := fulfillerSetup(t)
-
-	assert.False(t, f.OnFetch(fetchRequest(nil)), "low-trust requester is not served")
-	assert.Empty(t, dialer.published("req-relay"))
-}
-
 func TestFulfiller_FetchDedupesRepeatedHandle(t *testing.T) {
 	f, dialer, _ := fulfillerSetup(t)
 

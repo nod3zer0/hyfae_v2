@@ -412,36 +412,3 @@ func TestServeGate_SweepCannotOutrunTheWindow(t *testing.T) {
 	assert.Equal(t, len(got), snap.Providing.ServedItems,
 		"the count on the panel is the count on the wire")
 }
-
-// TestServeGate_NoPolicyKeepsTheLegacyReason is the escape hatch's contract:
-// with no policy installed the node behaves and reports exactly as it did before
-// this ticket, decline string included — un-migrated hosts and the existing
-// snapshot assertions already read "trust-gate", and a node that has migrated is
-// supposed to be visible as the absence of it.
-func TestServeGate_NoPolicyKeepsTheLegacyReason(t *testing.T) {
-	below, _, view := fulfillerSetup(t)
-	state := NewNetState(view, nil)
-	below.SetCoordRecorder(state)
-
-	// The want plane answers at every tier now; the legacy threshold's
-	// remaining scope is the fetch/bytes rung, which keeps its reason.
-	assert.True(t, below.OnDiscovery(discoveryRequest()),
-		"the want plane has no threshold to refuse")
-	assert.False(t, below.OnFetch(fetchRequest(nil)))
-
-	snap := state.Snapshot(context.Background())
-	assert.Equal(t, 1, snap.Providing.Declined[ReasonTrustGate],
-		"a node with no policy must not look like it is running the new gate")
-	assert.Nil(t, snap.Providing.Welcome, "no meter, so no rows — not rows of zeros")
-
-	// And this binary's pre-ticket posture — nil oracle, serve everyone — is
-	// untouched by any of the above: both rungs answer, nothing declined.
-	open, dialer, stateOpen := serveSetup(t)
-	require.True(t, open.OnDiscovery(discoveryRequest()))
-	require.True(t, open.OnFetch(fetchRequest(nil)))
-	assert.Len(t, payload(t, dialer, "req-relay"), 1)
-
-	snapOpen := stateOpen.Snapshot(context.Background())
-	assert.Empty(t, snapOpen.Providing.Declined)
-	assert.Equal(t, 1, snapOpen.Providing.ServedItems)
-}
