@@ -96,8 +96,7 @@ class PersonFlagsView {
 final personFlagsProvider = FutureProvider.autoDispose
     .family<PersonFlagsView, String>((ref, pubkey) async {
       final engine = ref.watch(engineProvider);
-      final payload = await EngineHelper.sendQuery(
-        engine: engine,
+      final payload = await engine.query(
         module: BackendEndpoints.moderationModule,
         operation: BackendEndpoints.moderationPersonFlags,
         payload: <String, Object?>{'pubkey': pubkey},

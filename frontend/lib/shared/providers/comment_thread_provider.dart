@@ -70,8 +70,7 @@ class CommentThreadController extends Notifier<List<ThreadComment>> {
   Future<void> refresh() async {
     final generation = ++_refreshGeneration;
     try {
-      final payload = await EngineHelper.sendQuery(
-        engine: ref.read(engineProvider),
+      final payload = await ref.read(engineProvider).query(
         module: BackendEndpoints.commentModule,
         operation: BackendEndpoints.commentList,
         payload: {'rootId': root.eventId},
@@ -89,8 +88,7 @@ class CommentThreadController extends Notifier<List<ThreadComment>> {
 
   /// Posts a top-level comment ([parentEventId] omitted) or a threaded reply.
   Future<void> post(String content, {String? parentEventId}) async {
-    await EngineHelper.sendCommand(
-      engine: ref.read(engineProvider),
+    await ref.read(engineProvider).command(
       module: BackendEndpoints.commentModule,
       operation: BackendEndpoints.commentCreate,
       payload: {

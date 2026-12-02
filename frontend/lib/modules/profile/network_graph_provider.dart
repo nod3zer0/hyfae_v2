@@ -160,8 +160,7 @@ class NetworkGraphController extends Notifier<AsyncValue<NetworkGraph>> {
 
   Future<void> _refresh() async {
     try {
-      final Map<String, dynamic> payload = await EngineHelper.sendQuery(
-        engine: ref.read(engineProvider),
+      final Map<String, dynamic> payload = await ref.read(engineProvider).query(
         module: BackendEndpoints.rendezvousModule,
         operation: BackendEndpoints.rendezvousGraph,
         // Ticket 07: store-local read — a timeout is a dropped/congested

@@ -44,8 +44,7 @@ class RelayListNotifier extends AsyncNotifier<List<RelayModel>> {
     // that buffers for nobody), matches on a fresh requestId, and accepts
     // 'error' as an answer — so a rejected request now throws instead of
     // being silently reported as an empty relay list.
-    final payload = await EngineHelper.sendQuery(
-      engine: ref.read(engineProvider),
+    final payload = await ref.read(engineProvider).query(
       module: BackendEndpoints.relayModule,
       operation: BackendEndpoints.relayList,
     );
@@ -81,8 +80,7 @@ class RelayListNotifier extends AsyncNotifier<List<RelayModel>> {
     if (trimmed.isEmpty) return;
 
     try {
-      await EngineHelper.sendCommand(
-        engine: ref.read(engineProvider),
+      await ref.read(engineProvider).command(
         module: BackendEndpoints.relayModule,
         operation: BackendEndpoints.relayAdd,
         payload: {'url': trimmed, 'isCustom': true},
@@ -94,8 +92,7 @@ class RelayListNotifier extends AsyncNotifier<List<RelayModel>> {
 
   Future<void> removeRelay(String url) async {
     try {
-      await EngineHelper.sendCommand(
-        engine: ref.read(engineProvider),
+      await ref.read(engineProvider).command(
         module: BackendEndpoints.relayModule,
         operation: BackendEndpoints.relayRemove,
         payload: {'url': url},
@@ -109,8 +106,7 @@ class RelayListNotifier extends AsyncNotifier<List<RelayModel>> {
 
   Future<void> setRelayType(String url, String relayType) async {
     try {
-      await EngineHelper.sendCommand(
-        engine: ref.read(engineProvider),
+      await ref.read(engineProvider).command(
         module: BackendEndpoints.relayModule,
         operation: BackendEndpoints.relaySetType,
         payload: {'url': url, 'relayType': relayType},
@@ -125,8 +121,7 @@ class RelayListNotifier extends AsyncNotifier<List<RelayModel>> {
   /// directions — the pump's fallback union and every publish plan.
   Future<void> setRelayEnabled(String url, bool enabled) async {
     try {
-      await EngineHelper.sendCommand(
-        engine: ref.read(engineProvider),
+      await ref.read(engineProvider).command(
         module: BackendEndpoints.relayModule,
         operation: BackendEndpoints.relaySetEnabled,
         payload: {'url': url, 'enabled': enabled},

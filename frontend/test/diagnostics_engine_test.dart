@@ -27,8 +27,7 @@ void main() {
       addTearDown(engine.shutdown);
 
       await expectLater(
-        EngineHelper.sendQuery(
-          engine: engine,
+        engine.query(
           module: 'post',
           operation: 'sync',
         ),
@@ -50,8 +49,7 @@ void main() {
     addTearDown(engine.shutdown);
 
     await expectLater(
-      EngineHelper.sendQuery(
-        engine: engine,
+      engine.query(
         module: 'wiki',
         operation: 'getPage',
       ),
@@ -70,8 +68,7 @@ void main() {
     addTearDown(engine.shutdown);
 
     await expectLater(
-      EngineHelper.sendQuery(
-        engine: engine,
+      engine.query(
         module: 'post',
         operation: 'getFeed',
         timeout: const Duration(milliseconds: 50),
@@ -90,7 +87,7 @@ void main() {
     addTearDown(engine.shutdown);
 
     await expectLater(
-      EngineHelper.sendCommand(engine: engine, module: 'dm', operation: 'send'),
+      engine.command( module: 'dm', operation: 'send'),
       throwsA(isA<Exception>()),
     );
 
@@ -107,8 +104,7 @@ void main() {
     addTearDown(engine.shutdown);
 
     await expectLater(
-      EngineHelper.sendQuery(
-        engine: engine,
+      engine.query(
         module: 'media',
         operation: 'upload',
       ),
@@ -135,8 +131,7 @@ void main() {
     addTearDown(engine.shutdown);
 
     await expectLater(
-      EngineHelper.sendCommand(
-        engine: engine,
+      engine.command(
         module: 'post',
         operation: 'publish',
         payload: const <String, Object?>{
@@ -162,8 +157,7 @@ void main() {
     addTearDown(engine.shutdown);
 
     await expectLater(
-      EngineHelper.sendQuery(
-        engine: engine,
+      engine.query(
         module: 'post',
         operation: 'getFeed',
         payload: const <String, Object?>{'q': 'PRIVATE CONTENT MARKER'},

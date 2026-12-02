@@ -93,8 +93,7 @@ class _RecoveryPhraseScreenState extends ConsumerState<RecoveryPhraseScreen> {
 
   Future<void> _reveal() async {
     try {
-      final Map<String, Object?> payload = await EngineHelper.sendQuery(
-        engine: ref.read(engineProvider),
+      final Map<String, Object?> payload = await ref.read(engineProvider).query(
         module: BackendEndpoints.identityModule,
         operation: BackendEndpoints.identityReveal,
       );
@@ -127,8 +126,7 @@ class _RecoveryPhraseScreenState extends ConsumerState<RecoveryPhraseScreen> {
   /// allowed to look like one.
   Future<void> _identify() async {
     try {
-      final Map<String, Object?> payload = await EngineHelper.sendQuery(
-        engine: ref.read(engineProvider),
+      final Map<String, Object?> payload = await ref.read(engineProvider).query(
         module: BackendEndpoints.identityModule,
         operation: BackendEndpoints.identityWhoami,
       );
@@ -168,8 +166,7 @@ class _RecoveryPhraseScreenState extends ConsumerState<RecoveryPhraseScreen> {
       // The one request on this screen that carries a secret, which is why
       // nothing between here and the engine logs a payload (ticket 02's guard
       // test is what keeps that true after the next person adds a debug line).
-      final Map<String, Object?> payload = await EngineHelper.sendQuery(
-        engine: ref.read(engineProvider),
+      final Map<String, Object?> payload = await ref.read(engineProvider).query(
         module: BackendEndpoints.identityModule,
         operation: BackendEndpoints.identityExportEncrypted,
         payload: <String, Object?>{'password': password},

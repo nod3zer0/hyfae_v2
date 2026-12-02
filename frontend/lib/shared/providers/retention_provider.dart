@@ -310,8 +310,7 @@ class RetentionNotifier extends AsyncNotifier<RetentionConfig> {
   Future<RetentionConfig> build() => _fetch();
 
   Future<RetentionConfig> _fetch() async {
-    final payload = await EngineHelper.sendQuery(
-      engine: ref.read(engineProvider),
+    final payload = await ref.read(engineProvider).query(
       module: BackendEndpoints.retentionModule,
       operation: BackendEndpoints.retentionGet,
     );
@@ -320,8 +319,7 @@ class RetentionNotifier extends AsyncNotifier<RetentionConfig> {
 
   Future<RetentionPlan> previewRetentionPolicy(RetentionUpdate change) async {
     final current = state.value ?? await future;
-    final response = await EngineHelper.sendQuery(
-      engine: ref.read(engineProvider),
+    final response = await ref.read(engineProvider).query(
       module: BackendEndpoints.retentionModule,
       operation: BackendEndpoints.retentionPreview,
       payload: _payloadFor(current, change),
@@ -366,8 +364,7 @@ class RetentionNotifier extends AsyncNotifier<RetentionConfig> {
     RetentionUpdate change,
   ) async {
     final current = state.value ?? await future;
-    final response = await EngineHelper.sendQuery(
-      engine: ref.read(engineProvider),
+    final response = await ref.read(engineProvider).query(
       module: BackendEndpoints.retentionModule,
       operation: BackendEndpoints.retentionSet,
       payload: _payloadFor(current, change),
@@ -379,8 +376,7 @@ class RetentionNotifier extends AsyncNotifier<RetentionConfig> {
   }
 
   Future<RetentionPlan> apply(String planId) async {
-    final response = await EngineHelper.sendQuery(
-      engine: ref.read(engineProvider),
+    final response = await ref.read(engineProvider).query(
       module: BackendEndpoints.retentionModule,
       operation: BackendEndpoints.retentionApply,
       payload: <String, Object?>{'planId': planId, 'confirm': true},
@@ -392,8 +388,7 @@ class RetentionNotifier extends AsyncNotifier<RetentionConfig> {
   }
 
   Future<RetentionConfig> cancel(String planId) async {
-    final response = await EngineHelper.sendQuery(
-      engine: ref.read(engineProvider),
+    final response = await ref.read(engineProvider).query(
       module: BackendEndpoints.retentionModule,
       operation: BackendEndpoints.retentionCancel,
       payload: <String, Object?>{'planId': planId},

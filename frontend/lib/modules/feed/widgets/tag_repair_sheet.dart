@@ -88,8 +88,7 @@ class _TagRepairSheetState extends ConsumerState<TagRepairSheet> {
           .toSet();
       for (final tag in _suggestedTags) {
         final newSuggestion = !current.contains(tag);
-        await EngineHelper.sendCommand(
-          engine: ref.read(engineProvider),
+        await ref.read(engineProvider).command(
           module: newSuggestion
               ? BackendEndpoints.moderationModule
               : BackendEndpoints.ratingModule,

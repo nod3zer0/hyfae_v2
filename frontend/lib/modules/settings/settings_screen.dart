@@ -628,8 +628,7 @@ class _CwBlurTileState extends ConsumerState<_CwBlurTile> {
 
   Future<void> _load() async {
     try {
-      final Map<String, Object?> payload = await EngineHelper.sendQuery(
-        engine: ref.read(engineProvider),
+      final Map<String, Object?> payload = await ref.read(engineProvider).query(
         module: BackendEndpoints.moderationModule,
         operation: BackendEndpoints.moderationCwSettingsGet,
       );
@@ -656,8 +655,7 @@ class _CwBlurTileState extends ConsumerState<_CwBlurTile> {
       _writing = true;
     });
     try {
-      await EngineHelper.sendCommand(
-        engine: ref.read(engineProvider),
+      await ref.read(engineProvider).command(
         module: BackendEndpoints.moderationModule,
         operation: BackendEndpoints.moderationCwSettingsSet,
         payload: <String, Object?>{'unblurred': _unblurred.toList()},
@@ -710,8 +708,7 @@ class _ModerationEffectsTileState
 
   Future<void> _load() async {
     try {
-      final Map<String, Object?> payload = await EngineHelper.sendQuery(
-        engine: ref.read(engineProvider),
+      final Map<String, Object?> payload = await ref.read(engineProvider).query(
         module: BackendEndpoints.moderationModule,
         operation: BackendEndpoints.moderationGetEffects,
         payload: const <String, Object?>{},
@@ -729,8 +726,7 @@ class _ModerationEffectsTileState
     if (_writing) return;
     setState(() => _writing = true);
     try {
-      await EngineHelper.sendCommand(
-        engine: ref.read(engineProvider),
+      await ref.read(engineProvider).command(
         module: BackendEndpoints.moderationModule,
         operation: BackendEndpoints.moderationSetEffects,
         payload: <String, Object?>{'enabled': value},
@@ -820,8 +816,7 @@ class _AutoSignalsTileState extends ConsumerState<_AutoSignalsTile> {
   /// re-arms — but the snackbar names the miss.
   Future<bool> _send(bool value) async {
     try {
-      await EngineHelper.sendCommand(
-        engine: ref.read(engineProvider),
+      await ref.read(engineProvider).command(
         module: BackendEndpoints.topicModule,
         operation: BackendEndpoints.topicAutoSignals,
         payload: <String, Object?>{'enabled': value},
@@ -880,8 +875,7 @@ class _RelayBudgetTileState extends ConsumerState<_RelayBudgetTile> {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final int? capacity = int.tryParse(_capacity.text.trim());
     try {
-      await EngineHelper.sendCommand(
-        engine: ref.read(engineProvider),
+      await ref.read(engineProvider).command(
         module: BackendEndpoints.relayModule,
         operation: BackendEndpoints.relaySetProfile,
         payload: <String, Object?>{'profile': _profile},
@@ -889,8 +883,7 @@ class _RelayBudgetTileState extends ConsumerState<_RelayBudgetTile> {
       if (capacity != null &&
           capacity >= 1 &&
           capacity <= 4096) {
-        await EngineHelper.sendCommand(
-          engine: ref.read(engineProvider),
+        await ref.read(engineProvider).command(
           module: BackendEndpoints.relayModule,
           operation: BackendEndpoints.relaySetServeCapacity,
           payload: <String, Object?>{'capacity': capacity},
@@ -1029,8 +1022,7 @@ class _EffectPrefsTileState extends ConsumerState<_EffectPrefsTile> {
 
   Future<void> _load() async {
     try {
-      final Map<String, Object?> payload = await EngineHelper.sendQuery(
-        engine: ref.read(engineProvider),
+      final Map<String, Object?> payload = await ref.read(engineProvider).query(
         module: BackendEndpoints.moderationModule,
         operation: BackendEndpoints.moderationEffectPrefsGet,
       );
@@ -1064,8 +1056,7 @@ class _EffectPrefsTileState extends ConsumerState<_EffectPrefsTile> {
       _prefs = next;
     });
     try {
-      await EngineHelper.sendCommand(
-        engine: ref.read(engineProvider),
+      await ref.read(engineProvider).command(
         module: BackendEndpoints.moderationModule,
         operation: BackendEndpoints.moderationEffectPrefsSet,
         payload: <String, Object?>{'prefs': _prefs},

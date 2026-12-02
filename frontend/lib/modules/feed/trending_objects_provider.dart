@@ -72,8 +72,7 @@ class TrendingObjectView {
 /// window rides the backend's own default (48h).
 final trendingObjectsProvider = FutureProvider.autoDispose
     .family<List<TrendingObjectView>, int>((ref, limit) async {
-  final Map<String, Object?> payload = await EngineHelper.sendQuery(
-    engine: ref.watch(engineProvider),
+  final Map<String, Object?> payload = await ref.watch(engineProvider).query(
     module: BackendEndpoints.postModule,
     operation: BackendEndpoints.postTrendingObjects,
     payload: <String, Object?>{
@@ -94,8 +93,7 @@ final trendingObjectsProvider = FutureProvider.autoDispose
 /// state plus the row's own flag).
 final blockedObjectsProvider =
     FutureProvider.autoDispose<List<ObjectRef>>((ref) async {
-  final Map<String, Object?> payload = await EngineHelper.sendQuery(
-    engine: ref.watch(engineProvider),
+  final Map<String, Object?> payload = await ref.watch(engineProvider).query(
     module: BackendEndpoints.postModule,
     operation: BackendEndpoints.postBlockedObjects,
   );
@@ -113,8 +111,7 @@ final blockedObjectsProvider =
 /// tag block by design — no purge, no ingest gate; the posts carrying
 /// it stay governed by their own verdicts.
 Future<void> blockObject(WidgetRef ref, ObjectRef target) async {
-  await EngineHelper.sendQuery(
-    engine: ref.read(engineProvider),
+  await ref.read(engineProvider).query(
     module: BackendEndpoints.postModule,
     operation: BackendEndpoints.postBlockObject,
     payload: target.toJson(),
@@ -124,8 +121,7 @@ Future<void> blockObject(WidgetRef ref, ObjectRef target) async {
 }
 
 Future<void> unblockObject(WidgetRef ref, ObjectRef target) async {
-  await EngineHelper.sendQuery(
-    engine: ref.read(engineProvider),
+  await ref.read(engineProvider).query(
     module: BackendEndpoints.postModule,
     operation: BackendEndpoints.postUnblockObject,
     payload: target.toJson(),

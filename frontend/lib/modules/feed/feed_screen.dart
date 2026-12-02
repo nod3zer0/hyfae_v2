@@ -2570,8 +2570,7 @@ class _AliasPromptCard extends ConsumerWidget {
     final messenger = ScaffoldMessenger.of(context);
     final Locale locale = Localizations.localeOf(context);
     try {
-      await EngineHelper.sendCommand(
-        engine: ref.read(engineProvider),
+      await ref.read(engineProvider).command(
         module: BackendEndpoints.ratingModule,
         operation: agree
             ? BackendEndpoints.ratingAcceptAliases

@@ -25,8 +25,7 @@ class LinkPreview {
 
 final linkPreviewProvider = FutureProvider.autoDispose
     .family<LinkPreview?, String>((ref, url) async {
-  final Map<String, Object?> payload = await EngineHelper.sendQuery(
-    engine: ref.watch(engineProvider),
+  final Map<String, Object?> payload = await ref.watch(engineProvider).query(
     module: BackendEndpoints.previewModule,
     operation: BackendEndpoints.previewGet,
     payload: <String, Object?>{

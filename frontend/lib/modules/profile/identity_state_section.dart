@@ -199,8 +199,7 @@ class _MigrationCardState extends ConsumerState<_MigrationCard> {
       return;
     }
     try {
-      final Map<String, Object?> payload = await EngineHelper.sendQuery(
-        engine: ref.read(engineProvider),
+      final Map<String, Object?> payload = await ref.read(engineProvider).query(
         module: BackendEndpoints.moderationModule,
         operation: BackendEndpoints.moderationAttestMigration,
         payload: <String, Object?>{

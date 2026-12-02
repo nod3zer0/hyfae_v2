@@ -160,8 +160,7 @@ class HomeFeedController extends Notifier<FeedState> {
     try {
       final HyfaeEngine engine = ref.read(engineProvider);
 
-      final Map<String, Object?> followed = await EngineHelper.sendQuery(
-        engine: engine,
+      final Map<String, Object?> followed = await engine.query(
         module: BackendEndpoints.followModule,
         operation: BackendEndpoints.followList,
         timeout: const Duration(seconds: 8),
@@ -176,8 +175,7 @@ class HomeFeedController extends Notifier<FeedState> {
       HiddenFeedSummary hidden = _appending ? state.hidden : const HiddenFeedSummary();
 
       if (authors.isEmpty && tags.isEmpty && (_allCursor == null || _allHasMore)) {
-        final Map<String, Object?> payload = await EngineHelper.sendQuery(
-          engine: engine,
+        final Map<String, Object?> payload = await engine.query(
           module: BackendEndpoints.postModule,
           operation: BackendEndpoints.postFeedGet,
           payload: <String, Object?>{
@@ -200,8 +198,7 @@ class HomeFeedController extends Notifier<FeedState> {
         hidden = HiddenFeedSummary.fromJson(payload['hidden']);
       } else {
         if (authors.isNotEmpty && (_authorsCursor == null || _authorsHasMore)) {
-          final Map<String, Object?> payload = await EngineHelper.sendQuery(
-            engine: engine,
+          final Map<String, Object?> payload = await engine.query(
             module: BackendEndpoints.postModule,
             operation: BackendEndpoints.postFeedGet,
             payload: <String, Object?>{
@@ -225,8 +222,7 @@ class HomeFeedController extends Notifier<FeedState> {
           // response's count is a truthfully scoped Home total.
         }
         if (tags.isNotEmpty && (_tagsCursor == null || _tagsHasMore)) {
-          final Map<String, Object?> payload = await EngineHelper.sendQuery(
-            engine: engine,
+          final Map<String, Object?> payload = await engine.query(
             module: BackendEndpoints.postModule,
             operation: BackendEndpoints.postFeedGet,
             payload: <String, Object?>{
@@ -257,8 +253,7 @@ class HomeFeedController extends Notifier<FeedState> {
         // attributes to this branch only when it is the ONLY branch
         // that ran, the same scoping rule the tags branch keeps.
         if (objects.isNotEmpty && (_objectsCursor == null || _objectsHasMore)) {
-          final Map<String, Object?> payload = await EngineHelper.sendQuery(
-            engine: engine,
+          final Map<String, Object?> payload = await engine.query(
             module: BackendEndpoints.postModule,
             operation: BackendEndpoints.postFeedGet,
             payload: <String, Object?>{

@@ -124,8 +124,7 @@ class PersonFlagInboxController extends Notifier<PersonFlagInboxState> {
   Future<void> refresh() async {
     final generation = ++_refreshGeneration;
     try {
-      final payload = await EngineHelper.sendQuery(
-        engine: ref.read(engineProvider),
+      final payload = await ref.read(engineProvider).query(
         module: BackendEndpoints.moderationModule,
         operation: BackendEndpoints.moderationPersonFlagInbox,
         payload: <String, Object?>{'limit': 30},
@@ -149,8 +148,7 @@ class PersonFlagInboxController extends Notifier<PersonFlagInboxState> {
   /// rejects a missing anchor; this is a wire call, never a local
   /// fabricated vote.
   Future<void> vote(PersonFlagInboxItem item, bool agree) async {
-    await EngineHelper.sendCommand(
-      engine: ref.read(engineProvider),
+    await ref.read(engineProvider).command(
       module: BackendEndpoints.moderationModule,
       operation: BackendEndpoints.moderationVotePerson,
       payload: <String, Object?>{

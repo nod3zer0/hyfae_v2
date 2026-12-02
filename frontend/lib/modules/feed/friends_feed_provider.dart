@@ -150,8 +150,7 @@ class AuthorPostsController extends Notifier<FeedState> {
     if (author != null && author!.isNotEmpty) return author!;
     final resolved = _resolvedAuthor;
     if (resolved != null && resolved.isNotEmpty) return resolved;
-    final identity = await EngineHelper.sendQuery(
-      engine: ref.read(engineProvider),
+    final identity = await ref.read(engineProvider).query(
       module: BackendEndpoints.identityModule,
       operation: BackendEndpoints.identityWhoami,
     );
@@ -177,8 +176,7 @@ class AuthorPostsController extends Notifier<FeedState> {
         );
         return;
       }
-      final payload = await EngineHelper.sendQuery(
-        engine: ref.read(engineProvider),
+      final payload = await ref.read(engineProvider).query(
         module: BackendEndpoints.postModule,
         operation: BackendEndpoints.postFeedGet,
         payload: <String, Object?>{
@@ -357,8 +355,7 @@ class FriendsFeedController extends Notifier<FeedState> {
       final engine = ref.read(engineProvider);
 
       // 1. Resolve the followed set.
-      final followed = await EngineHelper.sendQuery(
-        engine: engine,
+      final followed = await engine.query(
         module: BackendEndpoints.followModule,
         operation: BackendEndpoints.followList,
       );
@@ -375,8 +372,7 @@ class FriendsFeedController extends Notifier<FeedState> {
         state = state.copyWith(posts: <Post>[], loading: false, pageHasMore: false);
         return;
       }
-      final payload = await EngineHelper.sendQuery(
-        engine: engine,
+      final payload = await engine.query(
         module: BackendEndpoints.postModule,
         operation: BackendEndpoints.postFeedGet,
         payload: <String, Object?>{

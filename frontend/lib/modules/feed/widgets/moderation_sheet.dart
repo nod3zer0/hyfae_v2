@@ -370,8 +370,7 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
         }
       }
       for (final request in requests) {
-        await EngineHelper.sendCommand(
-          engine: ref.read(engineProvider),
+        await ref.read(engineProvider).command(
           module: BackendEndpoints.moderationModule,
           operation: request.operation,
           payload: <String, Object?>{

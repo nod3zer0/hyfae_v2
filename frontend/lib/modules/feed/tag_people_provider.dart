@@ -57,8 +57,7 @@ final tagPeopleProvider = FutureProvider.autoDispose.family<TagPeople, String>((
   ref,
   tag,
 ) async {
-  final Map<String, Object?> payload = await EngineHelper.sendQuery(
-    engine: ref.watch(engineProvider),
+  final Map<String, Object?> payload = await ref.watch(engineProvider).query(
     module: BackendEndpoints.rendezvousModule,
     operation: BackendEndpoints.rendezvousPeopleActiveInTag,
     payload: <String, Object?>{'tag': tag},

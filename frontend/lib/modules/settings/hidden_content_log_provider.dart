@@ -168,8 +168,7 @@ class HiddenContentLogController
   Future<void> refresh() async {
     final int generation = ++_generation;
     try {
-      final Map<String, Object?> payload = await EngineHelper.sendQuery(
-        engine: ref.read(engineProvider),
+      final Map<String, Object?> payload = await ref.read(engineProvider).query(
         module: BackendEndpoints.moderationModule,
         operation: BackendEndpoints.moderationHiddenLog,
       );

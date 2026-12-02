@@ -21,8 +21,7 @@ void main() {
         },
       );
 
-      final payload = await EngineHelper.sendQuery(
-        engine: engine,
+      final payload = await engine.query(
         module: BackendEndpoints.identityModule,
         operation: BackendEndpoints.identityWhoami,
       ).timeout(const Duration(seconds: 1));
@@ -42,8 +41,7 @@ void main() {
       // crashes far from the real cause ("Null is not a subtype of type
       // String").
       await expectLater(
-        EngineHelper.sendQuery(
-          engine: engine,
+        engine.query(
           module: 'unknown',
           operation: 'op',
         ).timeout(const Duration(seconds: 1)),
@@ -63,13 +61,11 @@ void main() {
         'post.feed': {'posts': <Object?>[]},
       },
     );
-    final f1 = EngineHelper.sendQuery(
-      engine: engine,
+    final f1 = engine.query(
       module: 'post',
       operation: 'feed',
     );
-    final f2 = EngineHelper.sendQuery(
-      engine: engine,
+    final f2 = engine.query(
       module: 'post',
       operation: 'feed',
     );
@@ -92,8 +88,7 @@ void main() {
       // and the stream carries no stale predicate.
       final controller = StreamController<EngineEvent>.broadcast();
       final engine = _SilentEngine(controller);
-      final neverAnswered = EngineHelper.sendRequest(
-        engine: engine,
+      final neverAnswered = engine.request(
         module: 'post',
         operation: 'never',
         type: EngineOperationType.query,
@@ -133,8 +128,7 @@ void main() {
         onCancel: () => detached = true,
       );
       final engine = _SilentEngine(controller, sendStatus: 1);
-      final sent = EngineHelper.sendRequest(
-        engine: engine,
+      final sent = engine.request(
         module: 'post',
         operation: 'feed',
         type: EngineOperationType.query,

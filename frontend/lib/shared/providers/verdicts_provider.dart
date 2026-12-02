@@ -70,8 +70,7 @@ class BlockedAuthorsController extends Notifier<List<String>> {
   Future<void> _load() async {
     final generation = ++_loadGeneration;
     try {
-      final Map<String, dynamic> resp = await EngineHelper.sendQuery(
-        engine: ref.read(engineProvider),
+      final Map<String, dynamic> resp = await ref.read(engineProvider).query(
         module: BackendEndpoints.postModule,
         operation: BackendEndpoints.postBlockedAuthors,
       );
@@ -97,8 +96,7 @@ class BlockedAuthorsController extends Notifier<List<String>> {
     final List<String> previous = state;
     state = <String>[...state, pubkey];
     try {
-      await EngineHelper.sendCommand(
-        engine: ref.read(engineProvider),
+      await ref.read(engineProvider).command(
         module: BackendEndpoints.postModule,
         operation: BackendEndpoints.postBlockAuthor,
         payload: <String, Object?>{'pubkey': pubkey},
@@ -118,8 +116,7 @@ class BlockedAuthorsController extends Notifier<List<String>> {
     final List<String> previous = state;
     state = state.where((p) => p != pubkey).toList();
     try {
-      await EngineHelper.sendCommand(
-        engine: ref.read(engineProvider),
+      await ref.read(engineProvider).command(
         module: BackendEndpoints.postModule,
         operation: BackendEndpoints.postUnblockAuthor,
         payload: <String, Object?>{'pubkey': pubkey},
@@ -151,8 +148,7 @@ class MutedTagsController extends Notifier<List<String>> {
   Future<void> _load() async {
     final generation = ++_loadGeneration;
     try {
-      final Map<String, dynamic> resp = await EngineHelper.sendQuery(
-        engine: ref.read(engineProvider),
+      final Map<String, dynamic> resp = await ref.read(engineProvider).query(
         module: BackendEndpoints.postModule,
         operation: BackendEndpoints.postMutedTags,
       );
@@ -176,8 +172,7 @@ class MutedTagsController extends Notifier<List<String>> {
     final List<String> previous = state;
     state = <String>[...state, t];
     try {
-      await EngineHelper.sendCommand(
-        engine: ref.read(engineProvider),
+      await ref.read(engineProvider).command(
         module: BackendEndpoints.postModule,
         operation: BackendEndpoints.postMuteTag,
         payload: <String, Object?>{'tag': t},
@@ -197,8 +192,7 @@ class MutedTagsController extends Notifier<List<String>> {
     final List<String> previous = state;
     state = state.where((x) => x != t).toList();
     try {
-      await EngineHelper.sendCommand(
-        engine: ref.read(engineProvider),
+      await ref.read(engineProvider).command(
         module: BackendEndpoints.postModule,
         operation: BackendEndpoints.postUnmuteTag,
         payload: <String, Object?>{'tag': t},
@@ -230,8 +224,7 @@ class AuthorTagVerdictsController extends Notifier<List<AuthorTagVerdict>> {
   Future<void> _load() async {
     final generation = ++_loadGeneration;
     try {
-      final Map<String, dynamic> resp = await EngineHelper.sendQuery(
-        engine: ref.read(engineProvider),
+      final Map<String, dynamic> resp = await ref.read(engineProvider).query(
         module: BackendEndpoints.postModule,
         operation: BackendEndpoints.postAuthorTagVerdicts,
       );
@@ -286,8 +279,7 @@ class AuthorTagVerdictsController extends Notifier<List<AuthorTagVerdict>> {
       ...state,
     ];
     try {
-      await EngineHelper.sendCommand(
-        engine: ref.read(engineProvider),
+      await ref.read(engineProvider).command(
         module: BackendEndpoints.postModule,
         operation: op,
         payload: <String, Object?>{'pubkey': author, 'tag': t},
@@ -316,8 +308,7 @@ class AuthorTagVerdictsController extends Notifier<List<AuthorTagVerdict>> {
         )
         .toList();
     try {
-      await EngineHelper.sendCommand(
-        engine: ref.read(engineProvider),
+      await ref.read(engineProvider).command(
         module: BackendEndpoints.postModule,
         operation: op,
         payload: <String, Object?>{'pubkey': author, 'tag': t},

@@ -37,8 +37,7 @@ class MutesController extends Notifier<AsyncValue<List<String>>> {
     // supersedes an in-flight refresh with the latest one.
     final generation = ++_refreshGeneration;
     try {
-      final payload = await EngineHelper.sendQuery(
-        engine: ref.read(engineProvider),
+      final payload = await ref.read(engineProvider).query(
         module: BackendEndpoints.moderationModule,
         operation: BackendEndpoints.moderationMutes,
       );
@@ -72,8 +71,7 @@ class MutesController extends Notifier<AsyncValue<List<String>>> {
   Future<void> mute(String pubkey, {String? target}) async {
     _applyOptimistic((mutes) => mutes..add(pubkey));
     try {
-      await EngineHelper.sendCommand(
-        engine: ref.read(engineProvider),
+      await ref.read(engineProvider).command(
         module: BackendEndpoints.moderationModule,
         operation: BackendEndpoints.moderationMute,
         payload: {'pubkey': pubkey},
@@ -98,8 +96,7 @@ class MutesController extends Notifier<AsyncValue<List<String>>> {
   Future<void> unmute(String pubkey, {String? target}) async {
     _applyOptimistic((mutes) => mutes..remove(pubkey));
     try {
-      await EngineHelper.sendCommand(
-        engine: ref.read(engineProvider),
+      await ref.read(engineProvider).command(
         module: BackendEndpoints.moderationModule,
         operation: BackendEndpoints.moderationUnmute,
         payload: {'pubkey': pubkey},

@@ -202,8 +202,7 @@ class _HyfaeAppState extends ConsumerState<HyfaeApp> {
         account.keepSignedIn &&
         account.passphrase.isNotEmpty) {
       try {
-        final evt = await EngineHelper.sendRequest(
-          engine: next.engine,
+        final evt = await next.engine.request(
           module: BackendEndpoints.identityModule,
           operation: BackendEndpoints.identityWhoami,
           type: EngineOperationType.query,

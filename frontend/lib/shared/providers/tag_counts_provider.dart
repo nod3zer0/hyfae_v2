@@ -52,8 +52,7 @@ class TagCountView {
 /// compose, a pull-to-refresh) and the next read is current.
 final tagCountsProvider = FutureProvider.autoDispose
     .family<List<TagCountView>, String>((ref, prefix) async {
-      final Map<String, Object?> payload = await EngineHelper.sendQuery(
-        engine: ref.watch(engineProvider),
+      final Map<String, Object?> payload = await ref.watch(engineProvider).query(
         module: BackendEndpoints.postModule,
         operation: BackendEndpoints.postTagCounts,
         payload: <String, Object?>{'prefix': prefix},
@@ -73,8 +72,7 @@ final tagCountsProvider = FutureProvider.autoDispose
 final tagNewestProvider = FutureProvider.autoDispose<Map<String, int>>((
   ref,
 ) async {
-  final payload = await EngineHelper.sendQuery(
-    engine: ref.watch(engineProvider),
+  final payload = await ref.watch(engineProvider).query(
     module: BackendEndpoints.postModule,
     operation: BackendEndpoints.postTagNewest,
   );

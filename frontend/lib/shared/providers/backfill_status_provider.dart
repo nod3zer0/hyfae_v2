@@ -180,8 +180,7 @@ class WantlistBroadcaster {
     required int until,
   }) async {
     final queryId = 'tag-range:$tag:$since:$until';
-    await EngineHelper.sendCommand(
-      engine: engine,
+    await engine.command(
       module: BackendEndpoints.rendezvousModule,
       operation: BackendEndpoints.rendezvousWantlistBroadcast,
       payload: {
@@ -201,8 +200,7 @@ class WantlistBroadcaster {
     String mode = 'full',
   }) async {
     final queryId = 'author-range:$author:$since:$until';
-    await EngineHelper.sendCommand(
-      engine: engine,
+    await engine.command(
       module: BackendEndpoints.rendezvousModule,
       operation: BackendEndpoints.rendezvousWantlistBroadcast,
       payload: {
@@ -228,8 +226,7 @@ class WantlistBroadcaster {
   /// author who has published under [dTag].
   Future<String> dTag(String dTag, {String? author, int kind = 30818}) async {
     final queryId = 'd-tag:$kind:$dTag:${author ?? ''}';
-    await EngineHelper.sendCommand(
-      engine: engine,
+    await engine.command(
       module: BackendEndpoints.rendezvousModule,
       operation: BackendEndpoints.rendezvousWantlistBroadcast,
       payload: {
@@ -244,8 +241,7 @@ class WantlistBroadcaster {
 
   Future<String> event(String eventId) async {
     final queryId = 'event:$eventId';
-    await EngineHelper.sendCommand(
-      engine: engine,
+    await engine.command(
       module: BackendEndpoints.rendezvousModule,
       operation: BackendEndpoints.rendezvousWantlistBroadcast,
       payload: {'type': 'event', 'eventId': eventId},
@@ -262,8 +258,7 @@ class WantlistBroadcaster {
   /// network; the honest ceiling of a serverless search).
   Future<String> nameSearch(String query) async {
     final queryId = 'name-search:$query';
-    await EngineHelper.sendCommand(
-      engine: engine,
+    await engine.command(
       module: BackendEndpoints.rendezvousModule,
       operation: BackendEndpoints.rendezvousWantlistBroadcast,
       payload: {'type': 'name-search', 'query': query},

@@ -16,8 +16,7 @@ class StorageService {
     Map<String, Object?> payload = const <String, Object?>{},
     Duration timeout = const Duration(seconds: 8),
   }) {
-    return EngineHelper.sendQuery(
-      engine: _ref.read(engineProvider),
+    return _ref.read(engineProvider).query(
       module: BackendEndpoints.storageModule,
       operation: operation,
       payload: payload,
@@ -95,8 +94,7 @@ class StorageService {
   }
 
   Future<MediaStats> mediaStats() async {
-    final response = await EngineHelper.sendQuery(
-      engine: _ref.read(engineProvider),
+    final response = await _ref.read(engineProvider).query(
       module: BackendEndpoints.mediaModule,
       operation: BackendEndpoints.mediaStats,
     );
@@ -107,8 +105,7 @@ class StorageService {
     if (item.cid.isEmpty) {
       throw Exception('media pin requires a CID');
     }
-    await EngineHelper.sendCommand(
-      engine: _ref.read(engineProvider),
+    await _ref.read(engineProvider).command(
       module: BackendEndpoints.mediaModule,
       operation: pinned
           ? BackendEndpoints.mediaPin

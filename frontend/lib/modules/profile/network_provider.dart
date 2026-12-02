@@ -43,8 +43,7 @@ class FollowsController extends Notifier<AsyncValue<List<String>>> {
     // one, so a slow older load never overwrites a newer result.
     final generation = ++_refreshGeneration;
     try {
-      final payload = await EngineHelper.sendQuery(
-        engine: ref.read(engineProvider),
+      final payload = await ref.read(engineProvider).query(
         module: BackendEndpoints.followModule,
         operation: BackendEndpoints.followList,
       );
@@ -78,8 +77,7 @@ class FollowsController extends Notifier<AsyncValue<List<String>>> {
   Future<void> follow(String pubkey, {String? target}) async {
     _applyOptimistic((follows) => follows..add(pubkey));
     try {
-      await EngineHelper.sendCommand(
-        engine: ref.read(engineProvider),
+      await ref.read(engineProvider).command(
         module: BackendEndpoints.followModule,
         operation: BackendEndpoints.followAdd,
         payload: {'pubkey': pubkey},
@@ -104,8 +102,7 @@ class FollowsController extends Notifier<AsyncValue<List<String>>> {
   Future<void> unfollow(String pubkey, {String? target}) async {
     _applyOptimistic((follows) => follows..remove(pubkey));
     try {
-      await EngineHelper.sendCommand(
-        engine: ref.read(engineProvider),
+      await ref.read(engineProvider).command(
         module: BackendEndpoints.followModule,
         operation: BackendEndpoints.followRemove,
         payload: {'pubkey': pubkey},

@@ -50,8 +50,7 @@ void main() {
       );
       addTearDown(engine.shutdown);
 
-      await EngineHelper.sendQuery(
-        engine: engine,
+      await engine.query(
         module: 'post',
         operation: 'getFeed',
       );
@@ -95,13 +94,11 @@ void main() {
       );
       addTearDown(engine.shutdown);
 
-      await EngineHelper.sendQuery(
-        engine: engine,
+      await engine.query(
         module: 'profile',
         operation: 'getOwn',
       );
-      await EngineHelper.sendQuery(
-        engine: engine,
+      await engine.query(
         module: 'post',
         operation: 'getFeed',
       );
@@ -125,8 +122,7 @@ void main() {
       addTearDown(engine.shutdown);
 
       await expectLater(
-        EngineHelper.sendQuery(
-          engine: engine,
+        engine.query(
           module: 'post',
           operation: 'sync',
         ),

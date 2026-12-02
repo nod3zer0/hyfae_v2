@@ -11,8 +11,7 @@ import '../../shared/context_blocks/wiki_block.dart' show WikiBlock, wotScoreFro
 /// is the right weight.
 final postWikiContextProvider = FutureProvider.autoDispose
     .family<List<WikiBlock>, String>((ref, postId) async {
-      final Map<String, Object?> payload = await EngineHelper.sendQuery(
-        engine: ref.read(engineProvider),
+      final Map<String, Object?> payload = await ref.read(engineProvider).query(
         module: BackendEndpoints.postModule,
         operation: BackendEndpoints.postGetWikiContext,
         payload: <String, Object?>{'postId': postId},

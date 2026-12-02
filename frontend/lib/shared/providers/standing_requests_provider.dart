@@ -158,8 +158,7 @@ final standingRequestsProvider = FutureProvider<StandingRequestsSnapshot>((
   final Timer timer = Timer(standingRequestsRefresh, ref.invalidateSelf);
   ref.onDispose(timer.cancel);
 
-  final Map<String, Object?> payload = await EngineHelper.sendQuery(
-    engine: ref.watch(engineProvider),
+  final Map<String, Object?> payload = await ref.watch(engineProvider).query(
     module: BackendEndpoints.netModule,
     operation: BackendEndpoints.netState,
   );
@@ -225,8 +224,7 @@ Future<void> cancelStandingRequest({
 }) async {
   final String? kind = entry.cancelWireKind;
   if (kind == null) return;
-  await EngineHelper.sendCommand(
-    engine: engine,
+  await engine.command(
     module: BackendEndpoints.netModule,
     operation: BackendEndpoints.netCancelRequest,
     payload: <String, Object?>{'kind': kind, 'id': entry.id},

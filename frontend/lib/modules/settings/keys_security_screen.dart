@@ -40,8 +40,7 @@ class _KeysSecurityScreenState extends ConsumerState<KeysSecurityScreen> {
   String? _changeError;
 
   Future<Map<String, Object?>> _op(String op, Map<String, Object?> payload) async {
-    final evt = await EngineHelper.sendRequest(
-      engine: ref.read(engineProvider),
+    final evt = await ref.read(engineProvider).request(
       module: BackendEndpoints.identityModule,
       operation: op,
       type: EngineOperationType.query,

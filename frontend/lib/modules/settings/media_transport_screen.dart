@@ -49,8 +49,7 @@ class _MediaTransportScreenState extends ConsumerState<MediaTransportScreen> {
 
   Future<void> _load() async {
     try {
-      final evt = await EngineHelper.sendRequest(
-        engine: ref.read(engineProvider),
+      final evt = await ref.read(engineProvider).request(
         module: BackendEndpoints.mediaModule,
         operation: BackendEndpoints.mediaTransportGet,
         type: EngineOperationType.query,
@@ -94,8 +93,7 @@ class _MediaTransportScreenState extends ConsumerState<MediaTransportScreen> {
     final turn = turnLines
         .toList();
     try {
-      await EngineHelper.sendRequest(
-        engine: ref.read(engineProvider),
+      await ref.read(engineProvider).request(
         module: BackendEndpoints.mediaModule,
         operation: BackendEndpoints.mediaTransportSet,
         type: EngineOperationType.command,

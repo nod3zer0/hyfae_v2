@@ -23,8 +23,7 @@ class SeenCwCategory {
 final seenCwCategoriesProvider =
     FutureProvider.autoDispose<List<SeenCwCategory>>((ref) async {
       try {
-        final Map<String, Object?> payload = await EngineHelper.sendQuery(
-          engine: ref.read(engineProvider),
+        final Map<String, Object?> payload = await ref.read(engineProvider).query(
           module: BackendEndpoints.moderationModule,
           operation: BackendEndpoints.moderationCwCategories,
         );

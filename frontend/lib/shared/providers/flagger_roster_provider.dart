@@ -198,8 +198,7 @@ class FlaggerRosterController extends Notifier<FlaggerRosterState> {
   Future<void> refresh() async {
     final int generation = ++_refreshGeneration;
     try {
-      final payload = await EngineHelper.sendQuery(
-        engine: ref.read(engineProvider),
+      final payload = await ref.read(engineProvider).query(
         module: BackendEndpoints.moderationModule,
         operation: BackendEndpoints.moderationFlaggerRoster,
       );
@@ -221,8 +220,7 @@ class FlaggerRosterController extends Notifier<FlaggerRosterState> {
   }
 
   Future<void> setExclusion(String labeler, String tag, bool excluded) async {
-    final response = await EngineHelper.sendRequest(
-      engine: ref.read(engineProvider),
+    final response = await ref.read(engineProvider).request(
       module: BackendEndpoints.moderationModule,
       operation: BackendEndpoints.moderationSetFlaggerExclusion,
       type: EngineOperationType.command,
@@ -254,8 +252,7 @@ class FlaggerRosterController extends Notifier<FlaggerRosterState> {
 
 final flaggerDetailProvider = FutureProvider.autoDispose
     .family<FlaggerDetailView, String>((ref, labeler) async {
-      final payload = await EngineHelper.sendQuery(
-        engine: ref.read(engineProvider),
+      final payload = await ref.read(engineProvider).query(
         module: BackendEndpoints.moderationModule,
         operation: BackendEndpoints.moderationFlaggerDetail,
         payload: <String, Object?>{'labeler': labeler},

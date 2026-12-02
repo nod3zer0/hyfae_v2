@@ -22,8 +22,7 @@ final _quotedSourceProvider = FutureProvider.autoDispose.family<Post?, String>((
   id,
 ) async {
   try {
-    final Map<String, Object?> payload = await EngineHelper.sendQuery(
-      engine: ref.read(engineProvider),
+    final Map<String, Object?> payload = await ref.read(engineProvider).query(
       module: BackendEndpoints.postModule,
       operation: BackendEndpoints.postGet,
       payload: <String, Object?>{'postId': id},

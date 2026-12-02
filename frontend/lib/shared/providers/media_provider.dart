@@ -106,8 +106,7 @@ class MediaPlane {
   }
 
   Future<Map<String, Object?>> _put(Map<String, Object?> payload) {
-    return EngineHelper.sendQuery(
-      engine: _engine,
+    return _engine.query(
       module: BackendEndpoints.mediaModule,
       operation: BackendEndpoints.mediaPut,
       payload: payload,
@@ -147,8 +146,7 @@ class MediaPlane {
       return null;
     }
     try {
-      final Map<String, Object?> payload = await EngineHelper.sendQuery(
-        engine: _engine,
+      final Map<String, Object?> payload = await _engine.query(
         module: BackendEndpoints.mediaModule,
         operation: BackendEndpoints.mediaGet,
         payload: <String, Object?>{

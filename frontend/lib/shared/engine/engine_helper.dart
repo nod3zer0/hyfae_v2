@@ -343,3 +343,55 @@ class EngineHelper {
     }
   }
 }
+
+/// Short-form engine ops: the same [EngineHelper] sends, with the engine
+/// as the receiver instead of a named parameter. The 170 call sites that
+/// used to pass `engine: ref.read(engineProvider)` as boilerplate shrink
+/// to a method call on the engine they already hold.
+extension HyfaeEngineOps on HyfaeEngine {
+  Future<Map<String, Object?>> query({
+    required String module,
+    required String operation,
+    Map<String, Object?>? payload,
+    Duration timeout = const Duration(seconds: 4),
+    int retries = 0,
+  }) =>
+      EngineHelper.sendQuery(
+        engine: this,
+        module: module,
+        operation: operation,
+        payload: payload,
+        timeout: timeout,
+        retries: retries,
+      );
+
+  Future<void> command({
+    required String module,
+    required String operation,
+    Map<String, Object?>? payload,
+    Duration timeout = const Duration(seconds: 4),
+  }) =>
+      EngineHelper.sendCommand(
+        engine: this,
+        module: module,
+        operation: operation,
+        payload: payload,
+        timeout: timeout,
+      );
+
+  Future<EngineEvent> request({
+    required String module,
+    required String operation,
+    EngineOperationType type = EngineOperationType.command,
+    Map<String, Object?>? payload,
+    Duration timeout = const Duration(seconds: 4),
+  }) =>
+      EngineHelper.sendRequest(
+        engine: this,
+        module: module,
+        operation: operation,
+        type: type,
+        payload: payload,
+        timeout: timeout,
+      );
+}

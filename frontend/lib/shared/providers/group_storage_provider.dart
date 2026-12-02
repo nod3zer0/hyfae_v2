@@ -66,8 +66,7 @@ final acceptedGroupPolicyProvider = FutureProvider.family<GroupPolicy?, String>(
   ref,
   key,
 ) async {
-  final response = await EngineHelper.sendQuery(
-    engine: ref.read(engineProvider),
+  final response = await ref.read(engineProvider).query(
     module: BackendEndpoints.retentionModule,
     operation: BackendEndpoints.retentionGroupPolicies,
     payload: const <String, Object?>{},

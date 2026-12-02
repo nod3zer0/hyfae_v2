@@ -144,8 +144,7 @@ class IdentityStatusView {
 final identityStatusProvider = FutureProvider.autoDispose
     .family<IdentityStatusView, String>((ref, pubkey) async {
       final engine = ref.watch(engineProvider);
-      final payload = await EngineHelper.sendQuery(
-        engine: engine,
+      final payload = await engine.query(
         module: BackendEndpoints.moderationModule,
         operation: BackendEndpoints.moderationIdentityStatus,
         payload: <String, Object?>{'pubkey': pubkey},

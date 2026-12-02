@@ -27,8 +27,7 @@ class PinnedTagsController extends Notifier<List<String>> {
   }
 
   Future<List<String>> _readBackend() async {
-    final Map<String, Object?> response = await EngineHelper.sendQuery(
-      engine: ref.read(engineProvider),
+    final Map<String, Object?> response = await ref.read(engineProvider).query(
       module: BackendEndpoints.retentionModule,
       operation: BackendEndpoints.retentionInterestGet,
     );
@@ -46,8 +45,7 @@ class PinnedTagsController extends Notifier<List<String>> {
   }
 
   Future<void> _writeBackend(List<String> tags) async {
-    await EngineHelper.sendQuery(
-      engine: ref.read(engineProvider),
+    await ref.read(engineProvider).query(
       module: BackendEndpoints.retentionModule,
       operation: BackendEndpoints.retentionInterestSet,
       payload: <String, Object?>{'tags': tags},

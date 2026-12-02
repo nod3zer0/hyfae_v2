@@ -276,8 +276,7 @@ class PostLabelsView {
 final postLabelsProvider = FutureProvider.autoDispose
     .family<PostLabelsView, String>((ref, postId) async {
       final engine = ref.watch(engineProvider);
-      final payload = await EngineHelper.sendQuery(
-        engine: engine,
+      final payload = await engine.query(
         module: BackendEndpoints.moderationModule,
         operation: BackendEndpoints.moderationPostLabels,
         payload: <String, Object?>{'postId': postId},
@@ -346,8 +345,7 @@ class PostLabelsStore extends Notifier<Map<String, PostLabelsView>> {
     _pending.clear();
     try {
       final engine = ref.read(engineProvider);
-      final payload = await EngineHelper.sendQuery(
-        engine: engine,
+      final payload = await engine.query(
         module: BackendEndpoints.moderationModule,
         operation: BackendEndpoints.moderationPostLabelsBatch,
         payload: <String, Object?>{'postIds': ids},
@@ -468,8 +466,7 @@ Future<void> retractModerationFlag(
   required String namespace,
   required String value,
 }) {
-  return EngineHelper.sendCommand(
-    engine: engine,
+  return engine.command(
     module: BackendEndpoints.moderationModule,
     operation: BackendEndpoints.moderationUnflag,
     payload: <String, Object?>{
@@ -491,8 +488,7 @@ Future<void> setModerationLabelSuppression(
   required String value,
   required bool suppressed,
 }) {
-  return EngineHelper.sendCommand(
-    engine: engine,
+  return engine.command(
     module: BackendEndpoints.moderationModule,
     operation: BackendEndpoints.moderationSetLabelSuppression,
     payload: <String, Object?>{
@@ -514,8 +510,7 @@ Future<void> castModerationVote(
   required String value,
   required bool agree,
 }) {
-  return EngineHelper.sendCommand(
-    engine: engine,
+  return engine.command(
     module: BackendEndpoints.moderationModule,
     operation: BackendEndpoints.moderationVote,
     payload: <String, Object?>{

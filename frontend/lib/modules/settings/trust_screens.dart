@@ -33,8 +33,7 @@ class _TrustCell {
 /// vector (stored, not decayed), so the screens edit exactly what was
 /// set, never what forgetting has already thinned.
 Future<List<_TrustCell>> _loadSelfVector(WidgetRef ref) async {
-  final evt = await EngineHelper.sendRequest(
-    engine: ref.read(engineProvider),
+  final evt = await ref.read(engineProvider).request(
     module: BackendEndpoints.ratingModule,
     operation: BackendEndpoints.ratingSelfVector,
     type: EngineOperationType.query,
@@ -63,8 +62,7 @@ Future<void> _setTrust(
   String person,
   double score,
 ) async {
-  await EngineHelper.sendRequest(
-    engine: ref.read(engineProvider),
+  await ref.read(engineProvider).request(
     module: BackendEndpoints.ratingModule,
     operation: BackendEndpoints.ratingSetTrust,
     type: EngineOperationType.query,

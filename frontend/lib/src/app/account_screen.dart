@@ -280,8 +280,7 @@ class _CompromisedSectionState extends ConsumerState<_CompromisedSection> {
     try {
       // A query, not a command: the answer IS the payload (whether the relay took
       // it), and a command's bare ack would throw it away.
-      final Map<String, Object?> payload = await EngineHelper.sendQuery(
-        engine: ref.read(engineProvider),
+      final Map<String, Object?> payload = await ref.read(engineProvider).query(
         module: BackendEndpoints.moderationModule,
         operation: BackendEndpoints.moderationDeclareCompromised,
         payload: <String, Object?>{},
@@ -432,8 +431,7 @@ class _ClaimMigrationSectionState
       // string into every reader's derivation, and a derivation that compares
       // `npub1…` against `0a3f…` never matches, so a claim saved in either
       // spelling would be a claim that silently never resolves.
-      final Map<String, Object?> payload = await EngineHelper.sendQuery(
-        engine: ref.read(engineProvider),
+      final Map<String, Object?> payload = await ref.read(engineProvider).query(
         module: BackendEndpoints.moderationModule,
         operation: BackendEndpoints.moderationClaimMigration,
         payload: <String, Object?>{'fromPubkey': old},
@@ -604,8 +602,7 @@ class _ChangePassphraseSectionState
       // A query, not a command: the FFI layer answers a command with a bare ack
       // and drops the payload, and this answer IS the payload - the reason a
       // refusal happened, and the new envelope a browser has to go and store.
-      final Map<String, Object?> payload = await EngineHelper.sendQuery(
-        engine: ref.read(engineProvider),
+      final Map<String, Object?> payload = await ref.read(engineProvider).query(
         module: BackendEndpoints.identityModule,
         operation: BackendEndpoints.identityChangePassword,
         payload: <String, Object?>{

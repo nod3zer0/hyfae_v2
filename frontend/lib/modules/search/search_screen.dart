@@ -281,8 +281,7 @@ class SearchController extends Notifier<SearchResults> {
       networkAsked: _lastNetworkQuery == trimmed && state.networkAsked,
     );
     try {
-      final Map<String, Object?> payload = await EngineHelper.sendQuery(
-        engine: ref.read(engineProvider),
+      final Map<String, Object?> payload = await ref.read(engineProvider).query(
         module: BackendEndpoints.searchModule,
         operation: BackendEndpoints.searchQuery,
         payload: <String, Object?>{

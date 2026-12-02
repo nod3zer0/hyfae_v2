@@ -133,8 +133,7 @@ final participationProvider = FutureProvider<ParticipationSnapshot>((ref) async 
   final timer = Timer(const Duration(minutes: 1), ref.invalidateSelf);
   ref.onDispose(timer.cancel);
 
-  final Map<String, Object?> payload = await EngineHelper.sendQuery(
-    engine: ref.watch(engineProvider),
+  final Map<String, Object?> payload = await ref.watch(engineProvider).query(
     module: BackendEndpoints.rendezvousModule,
     operation: BackendEndpoints.participationGet,
   );

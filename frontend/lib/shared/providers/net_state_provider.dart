@@ -251,8 +251,7 @@ final netStateProvider = FutureProvider<NetStateSnapshot>((ref) async {
   final timer = Timer(netStateRefresh, ref.invalidateSelf);
   ref.onDispose(timer.cancel);
 
-  final payload = await EngineHelper.sendQuery(
-    engine: ref.watch(engineProvider),
+  final payload = await ref.watch(engineProvider).query(
     module: BackendEndpoints.netModule,
     operation: BackendEndpoints.netState,
   );

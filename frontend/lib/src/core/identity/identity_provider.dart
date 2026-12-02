@@ -21,8 +21,7 @@ final identityProvider = AsyncNotifierProvider<IdentityNotifier, Map<String, dyn
 class IdentityNotifier extends AsyncNotifier<Map<String, dynamic>> {
   @override
   Future<Map<String, dynamic>> build() async {
-    final payload = await EngineHelper.sendQuery(
-      engine: ref.read(engineProvider),
+    final payload = await ref.read(engineProvider).query(
       module: BackendEndpoints.identityModule,
       operation: BackendEndpoints.identityWhoami,
     );
@@ -62,8 +61,7 @@ final accountStateProvider =
 class AccountStateNotifier extends AsyncNotifier<AccountState> {
   @override
   Future<AccountState> build() async {
-    final Map<String, Object?> payload = await EngineHelper.sendQuery(
-      engine: ref.read(engineProvider),
+    final Map<String, Object?> payload = await ref.read(engineProvider).query(
       module: BackendEndpoints.identityModule,
       operation: BackendEndpoints.identityState,
     );

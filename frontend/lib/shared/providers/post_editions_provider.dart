@@ -22,8 +22,7 @@ import '../../src/core/contracts/backend_endpoints.dart';
 /// hang.
 final postEditionsProvider = FutureProvider.autoDispose
     .family<List<Post>, String>((ref, postId) async {
-  final Map<String, dynamic> resp = await EngineHelper.sendQuery(
-    engine: ref.read(engineProvider),
+  final Map<String, dynamic> resp = await ref.read(engineProvider).query(
     module: BackendEndpoints.postModule,
     operation: BackendEndpoints.postEditions,
     payload: <String, Object?>{'id': postId},

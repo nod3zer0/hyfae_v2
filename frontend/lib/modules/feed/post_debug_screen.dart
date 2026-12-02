@@ -37,8 +37,7 @@ class _PostDebugScreenState extends ConsumerState<PostDebugScreen> {
     // v3 has no post.debug op; the raw-event view backs onto post.get.
     // The note's Raw field (the signed wire form, exactly as published)
     // is what this screen exists to show.
-    final payload = await EngineHelper.sendQuery(
-      engine: ref.read(engineProvider),
+    final payload = await ref.read(engineProvider).query(
       module: BackendEndpoints.postModule,
       operation: BackendEndpoints.postGet,
       payload: {'postId': widget.postId},

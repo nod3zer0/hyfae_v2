@@ -182,8 +182,7 @@ class RelayMapNotifier extends AsyncNotifier<RelayMapModel> {
   Future<RelayMapModel> build() => _fetch();
 
   Future<RelayMapModel> _fetch() async {
-    final payload = await EngineHelper.sendQuery(
-      engine: ref.read(engineProvider),
+    final payload = await ref.read(engineProvider).query(
       module: BackendEndpoints.relayModule,
       operation: BackendEndpoints.relayMap,
     );

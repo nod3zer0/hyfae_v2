@@ -40,8 +40,7 @@ class TopicCandidateView {
 /// honest empty surface, not an error.
 final topicCandidatesProvider = FutureProvider.autoDispose
     .family<List<TopicCandidateView>, String>((ref, tag) async {
-  final Map<String, Object?> payload = await EngineHelper.sendQuery(
-    engine: ref.watch(engineProvider),
+  final Map<String, Object?> payload = await ref.watch(engineProvider).query(
     module: BackendEndpoints.topicModule,
     operation: BackendEndpoints.topicCandidates,
     payload: <String, Object?>{'tag': tag},

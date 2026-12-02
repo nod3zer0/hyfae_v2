@@ -245,8 +245,7 @@ class _PostScreenState extends ConsumerState<PostScreen> {
       // All three are store-local reads (ticket 07), so a timeout can
       // only be a dropped/congested answer — the retry asks again.
       final results = await Future.wait<dynamic>([
-        EngineHelper.sendQuery(
-          engine: engine,
+        engine.query(
           module: BackendEndpoints.postModule,
           operation: BackendEndpoints.postGet,
           payload: {'postId': widget.postId},
@@ -255,8 +254,7 @@ class _PostScreenState extends ConsumerState<PostScreen> {
           // explicit fetch path must then undo.
           retries: 0,
         ),
-        EngineHelper.sendQuery(
-          engine: engine,
+        engine.query(
           module: BackendEndpoints.commentModule,
           operation: BackendEndpoints.commentList,
           payload: {
@@ -268,8 +266,7 @@ class _PostScreenState extends ConsumerState<PostScreen> {
           },
           retries: 2,
         ),
-        EngineHelper.sendQuery(
-          engine: engine,
+        engine.query(
           module: BackendEndpoints.ratingModule,
           operation: BackendEndpoints.ratingDisputesFor,
           payload: {'postId': widget.postId},
@@ -371,8 +368,7 @@ class _PostScreenState extends ConsumerState<PostScreen> {
   /// to rescue.
   Future<String?> _tombstoneTag() async {
     try {
-      final Map<String, dynamic> resp = await EngineHelper.sendQuery(
-        engine: ref.read(engineProvider),
+      final Map<String, dynamic> resp = await ref.read(engineProvider).query(
         module: BackendEndpoints.postModule,
         operation: BackendEndpoints.postTombstone,
         payload: <String, Object?>{'id': widget.postId},
@@ -404,8 +400,7 @@ class _PostScreenState extends ConsumerState<PostScreen> {
         await ref.read(blockedTagsProvider.notifier).unblockTag(tag);
         ref.invalidate(tagCountsProvider);
       }
-      final response = await EngineHelper.sendQuery(
-        engine: ref.read(engineProvider),
+      final response = await ref.read(engineProvider).query(
         module: BackendEndpoints.postModule,
         operation: BackendEndpoints.postFetchById,
         payload: <String, Object?>{'id': widget.postId},
@@ -540,8 +535,7 @@ class _PostScreenState extends ConsumerState<PostScreen> {
     try {
       // A reply is a comment on the thread root, parented at whatever
       // post/reply is currently targeted.
-      await EngineHelper.sendCommand(
-        engine: ref.read(engineProvider),
+      await ref.read(engineProvider).command(
         module: BackendEndpoints.commentModule,
         operation: BackendEndpoints.commentCreate,
         payload: <String, Object?>{
@@ -614,8 +608,7 @@ class _PostScreenState extends ConsumerState<PostScreen> {
     bool valid,
   ) async {
     try {
-      await EngineHelper.sendCommand(
-        engine: ref.read(engineProvider),
+      await ref.read(engineProvider).command(
         module: BackendEndpoints.ratingModule,
         operation: BackendEndpoints.ratingResolveDispute,
         payload: <String, Object?>{
@@ -628,8 +621,7 @@ class _PostScreenState extends ConsumerState<PostScreen> {
       if (!mounted) return;
       // Re-read the dispute list so the resolved row moves to its
       // resolved status.
-      final payload = await EngineHelper.sendQuery(
-        engine: ref.read(engineProvider),
+      final payload = await ref.read(engineProvider).query(
         module: BackendEndpoints.ratingModule,
         operation: BackendEndpoints.ratingDisputesFor,
         payload: <String, Object?>{'postId': postId},

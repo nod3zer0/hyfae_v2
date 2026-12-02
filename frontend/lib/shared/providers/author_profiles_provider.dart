@@ -141,8 +141,7 @@ class AuthorProfiles {
         // documented null shape for "nothing ingested", not a failed query;
         // sendQuery's no-data guard would turn that absence into a thrown
         // exception before profile.fetch ever ran.
-        final heldEvent = await EngineHelper.sendRequest(
-          engine: _ref.read(engineProvider),
+        final heldEvent = await _ref.read(engineProvider).request(
           module: BackendEndpoints.profileModule,
           operation: BackendEndpoints.profileGet,
           type: EngineOperationType.query,
@@ -177,8 +176,7 @@ class AuthorProfiles {
         // profile.fetch is the network ask for a genuinely missing kind-0.
         // Its response is a count, not the kind-0 itself; profile.updated
         // events patch the cache when ingestion completes.
-        await EngineHelper.sendCommand(
-          engine: _ref.read(engineProvider),
+        await _ref.read(engineProvider).command(
           module: BackendEndpoints.profileModule,
           operation: BackendEndpoints.profileFetch,
           payload: <String, Object?>{
@@ -192,8 +190,7 @@ class AuthorProfiles {
         // has already landed: a profile that was fetched on this very
         // command must not be parked as fetched-and-nameless until some
         // later event happens to arrive.
-        final afterFetch = await EngineHelper.sendRequest(
-          engine: _ref.read(engineProvider),
+        final afterFetch = await _ref.read(engineProvider).request(
           module: BackendEndpoints.profileModule,
           operation: BackendEndpoints.profileGet,
           type: EngineOperationType.query,

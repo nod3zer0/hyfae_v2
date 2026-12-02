@@ -80,8 +80,7 @@ class TagSuggestController extends Notifier<List<String>> {
       // was in flight must survive into this request's filtering.
       _excluded = {..._excluded, ...selectedTags};
       try {
-        final payload = await EngineHelper.sendQuery(
-          engine: ref.read(engineProvider),
+        final payload = await ref.read(engineProvider).query(
           module: BackendEndpoints.postModule,
           operation: BackendEndpoints.postSuggestTags,
           payload: <String, Object?>{

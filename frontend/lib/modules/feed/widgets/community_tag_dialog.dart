@@ -43,8 +43,7 @@ class _CommunityTagDialogState extends ConsumerState<CommunityTagDialog> {
     final l10n = AppLocalizations.of(context);
     setState(() => _submitting = true);
     try {
-      await EngineHelper.sendCommand(
-        engine: ref.read(engineProvider),
+      await ref.read(engineProvider).command(
         module: BackendEndpoints.moderationModule,
         operation: BackendEndpoints.moderationTagPost,
         payload: <String, Object?>{'postId': widget.postId, 'tag': tag},

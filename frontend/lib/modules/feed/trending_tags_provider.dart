@@ -34,8 +34,7 @@ class TrendingTagView {
 /// widen it into a lie about "all time".
 final trendingTagsProvider = FutureProvider.autoDispose
     .family<List<TrendingTagView>, int>((ref, limit) async {
-  final Map<String, Object?> payload = await EngineHelper.sendQuery(
-    engine: ref.watch(engineProvider),
+  final Map<String, Object?> payload = await ref.watch(engineProvider).query(
     module: BackendEndpoints.postModule,
     operation: BackendEndpoints.postTrendingTags,
     payload: <String, Object?>{

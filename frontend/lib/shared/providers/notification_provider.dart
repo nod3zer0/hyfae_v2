@@ -128,8 +128,7 @@ class NotificationCenterController extends Notifier<NotificationCenterState> {
   Future<void> _refresh() async {
     final generation = ++_refreshGeneration;
     try {
-      final payload = await EngineHelper.sendQuery(
-        engine: ref.read(engineProvider),
+      final payload = await ref.read(engineProvider).query(
         module: BackendEndpoints.notificationModule,
         operation: BackendEndpoints.notificationList,
       );
@@ -159,8 +158,7 @@ class NotificationCenterController extends Notifier<NotificationCenterState> {
   /// refreshes the unread count.
   Future<void> markRead({List<String>? ids}) async {
     try {
-      final payload = await EngineHelper.sendQuery(
-        engine: ref.read(engineProvider),
+      final payload = await ref.read(engineProvider).query(
         module: BackendEndpoints.notificationModule,
         operation: BackendEndpoints.notificationMarkRead,
         payload: {'ids': ids ?? const <String>[]},

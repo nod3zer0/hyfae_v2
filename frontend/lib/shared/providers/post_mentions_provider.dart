@@ -12,8 +12,7 @@ import '../models/serializers/post_serializer.dart';
 final postMentionBacklinksProvider = FutureProvider.autoDispose
     .family<List<Post>, String>((ref, postId) async {
   final engine = ref.watch(engineProvider);
-  final payload = await EngineHelper.sendQuery(
-    engine: engine,
+  final payload = await engine.query(
     module: BackendEndpoints.postModule,
     operation: BackendEndpoints.postMentions,
     payload: <String, Object?>{'postId': postId},

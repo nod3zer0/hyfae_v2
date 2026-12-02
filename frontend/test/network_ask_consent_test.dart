@@ -43,8 +43,7 @@ class _ConsentProbe extends ConsumerWidget {
           action: action,
         );
         if (!granted || !context.mounted) return;
-        await EngineHelper.sendQuery(
-          engine: ref.read(engineProvider),
+        await ref.read(engineProvider).query(
           module: 'rendezvous',
           operation: 'wantlist.broadcast',
           payload: <String, Object?>{'type': action.name},

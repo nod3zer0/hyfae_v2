@@ -26,8 +26,7 @@ class ActionFailureNotifier {
     required String reason,
   }) async {
     try {
-      await EngineHelper.sendCommand(
-        engine: engine,
+      await engine.command(
         module: BackendEndpoints.notificationModule,
         operation: BackendEndpoints.notificationRaise,
         payload: <String, Object?>{

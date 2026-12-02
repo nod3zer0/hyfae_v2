@@ -34,8 +34,7 @@ class ProfileService {
     required HyfaeEngine engine,
     required String pubkey,
   }) async {
-    final payload = await EngineHelper.sendQuery(
-      engine: engine,
+    final payload = await engine.query(
       module: BackendEndpoints.profileModule,
       operation: BackendEndpoints.profileGet,
       payload: <String, Object?>{'pubkey': pubkey},
@@ -63,8 +62,7 @@ class ProfileService {
     String? avatarCid,
     String? avatarSha256,
   }) async {
-    await EngineHelper.sendCommand(
-      engine: engine,
+    await engine.command(
       module: BackendEndpoints.profileModule,
       operation: BackendEndpoints.profileSet,
       payload: <String, Object?>{
@@ -89,8 +87,7 @@ class ProfileService {
       return;
     }
     try {
-      await EngineHelper.sendCommand(
-        engine: engine,
+      await engine.command(
         module: BackendEndpoints.profileModule,
         operation: BackendEndpoints.profileFetch,
         payload: <String, Object?>{'pubkeys': pubkeys},

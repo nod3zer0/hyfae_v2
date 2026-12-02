@@ -224,8 +224,7 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         // NIP-18 quote: an ordinary kind-1 post carrying the source's
         // q tag. A thread comment would put it in the source's replies
         // and omit the embedded-original reading surface entirely.
-        await EngineHelper.sendCommand(
-          engine: ref.read(engineProvider),
+        await ref.read(engineProvider).command(
           module: BackendEndpoints.postModule,
           operation: BackendEndpoints.postCreate,
           payload: <String, Object?>{
@@ -238,8 +237,7 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
           },
         );
       } else {
-        await EngineHelper.sendCommand(
-          engine: ref.read(engineProvider),
+        await ref.read(engineProvider).command(
           module: BackendEndpoints.postModule,
           operation: BackendEndpoints.postRepost,
           payload: <String, Object?>{'postId': ratingSubject.id},

@@ -70,8 +70,7 @@ class _PersonMentionPickerState extends ConsumerState<PersonMentionPicker> {
       _error = null;
     });
     try {
-      final payload = await EngineHelper.sendQuery(
-        engine: ref.read(engineProvider),
+      final payload = await ref.read(engineProvider).query(
         module: BackendEndpoints.searchModule,
         operation: BackendEndpoints.searchQuery,
         payload: <String, Object?>{

@@ -54,8 +54,7 @@ class RecommendedPerson {
 /// empty answer is an honest cold start, never an error.
 final peopleRecommendProvider = FutureProvider.autoDispose
     .family<List<RecommendedPerson>, String>((ref, viewerPubkey) async {
-      final Map<String, Object?> payload = await EngineHelper.sendQuery(
-        engine: ref.watch(engineProvider),
+      final Map<String, Object?> payload = await ref.watch(engineProvider).query(
         module: BackendEndpoints.rendezvousModule,
         operation: BackendEndpoints.rendezvousPeopleRecommend,
       );

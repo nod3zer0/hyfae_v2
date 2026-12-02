@@ -36,8 +36,7 @@ class RelayCoverageItem {
 /// an engine error ("unknown module") made a broken backend indistinguishable
 /// from an uncovered one. The caller's error branch is the honest state.
 final coverageProvider = FutureProvider<CoverageData>((ref) async {
-  final payload = await EngineHelper.sendQuery(
-    engine: ref.watch(engineProvider),
+  final payload = await ref.watch(engineProvider).query(
     module: BackendEndpoints.rendezvousModule,
     operation: BackendEndpoints.rendezvousCoverageGet,
   );

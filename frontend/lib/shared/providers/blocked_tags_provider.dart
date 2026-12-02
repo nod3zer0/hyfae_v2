@@ -42,8 +42,7 @@ class BlockedTagsController extends Notifier<List<String>> {
   Future<void> _load() async {
     final generation = ++_loadGeneration;
     try {
-      final Map<String, dynamic> resp = await EngineHelper.sendQuery(
-        engine: ref.read(engineProvider),
+      final Map<String, dynamic> resp = await ref.read(engineProvider).query(
         module: BackendEndpoints.postModule,
         operation: BackendEndpoints.postTagCounts,
         payload: <String, Object?>{'prefix': ''},
@@ -73,8 +72,7 @@ class BlockedTagsController extends Notifier<List<String>> {
     final List<String> previous = state;
     state = <String>[...state, tag];
     try {
-      await EngineHelper.sendCommand(
-        engine: ref.read(engineProvider),
+      await ref.read(engineProvider).command(
         module: BackendEndpoints.postModule,
         operation: BackendEndpoints.postBlockTag,
         payload: <String, Object?>{'tag': tag},
@@ -95,8 +93,7 @@ class BlockedTagsController extends Notifier<List<String>> {
     final List<String> previous = state;
     state = state.where((t) => t != tag).toList();
     try {
-      await EngineHelper.sendCommand(
-        engine: ref.read(engineProvider),
+      await ref.read(engineProvider).command(
         module: BackendEndpoints.postModule,
         operation: BackendEndpoints.postUnblockTag,
         payload: <String, Object?>{'tag': tag},

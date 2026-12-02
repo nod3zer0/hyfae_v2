@@ -29,8 +29,7 @@ class ObjectSubscriptionsController extends Notifier<List<ObjectRef>> {
   }
 
   Future<List<ObjectRef>> _readBackend() async {
-    final Map<String, Object?> response = await EngineHelper.sendQuery(
-      engine: ref.read(engineProvider),
+    final Map<String, Object?> response = await ref.read(engineProvider).query(
       module: BackendEndpoints.retentionModule,
       operation: BackendEndpoints.retentionInterestGet,
     );
@@ -47,8 +46,7 @@ class ObjectSubscriptionsController extends Notifier<List<ObjectRef>> {
   }
 
   Future<void> _writeBackend(List<ObjectRef> objects) async {
-    await EngineHelper.sendQuery(
-      engine: ref.read(engineProvider),
+    await ref.read(engineProvider).query(
       module: BackendEndpoints.retentionModule,
       operation: BackendEndpoints.retentionInterestSet,
       payload: <String, Object?>{

@@ -11,8 +11,7 @@ import '../contracts/backend_endpoints.dart';
 /// is absent from this answer — no config passthrough that could drift.
 final activeModulesProvider = FutureProvider<Set<String>>((Ref ref) async {
   try {
-    final Map<String, Object?> payload = await EngineHelper.sendQuery(
-      engine: ref.read(engineProvider),
+    final Map<String, Object?> payload = await ref.read(engineProvider).query(
       module: BackendEndpoints.netModule,
       operation: BackendEndpoints.netModules,
       payload: const <String, Object?>{},

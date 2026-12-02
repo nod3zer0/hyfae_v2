@@ -207,8 +207,7 @@ class RatingService {
   }) async {
     // rate is a command with a real result payload: updatedTrust is the
     // server's causality, not tags inferred from the post being rated.
-    final response = await EngineHelper.sendRequest(
-      engine: engine,
+    final response = await engine.request(
       module: BackendEndpoints.ratingModule,
       operation: BackendEndpoints.ratingRate,
       type: EngineOperationType.command,
@@ -236,8 +235,7 @@ class RatingService {
     required HyfaeEngine engine,
     required String postId,
   }) async {
-    final Map<String, Object?> payload = await EngineHelper.sendQuery(
-      engine: engine,
+    final Map<String, Object?> payload = await engine.query(
       module: BackendEndpoints.ratingModule,
       operation: BackendEndpoints.ratingGet,
       payload: <String, Object?>{'postId': postId},
@@ -258,8 +256,7 @@ class RatingService {
     required HyfaeEngine engine,
     required String postId,
   }) async {
-    final Map<String, Object?> payload = await EngineHelper.sendQuery(
-      engine: engine,
+    final Map<String, Object?> payload = await engine.query(
       module: BackendEndpoints.ratingModule,
       operation: BackendEndpoints.ratingFollowedAgreements,
       payload: <String, Object?>{'postId': postId},
@@ -276,8 +273,7 @@ class RatingService {
     String person = '',
     int limit = 200,
   }) async {
-    final Map<String, Object?> payload = await EngineHelper.sendQuery(
-      engine: engine,
+    final Map<String, Object?> payload = await engine.query(
       module: BackendEndpoints.ratingModule,
       operation: BackendEndpoints.ratingHistory,
       payload: <String, Object?>{'person': person, 'limit': limit},
@@ -302,8 +298,7 @@ class RatingService {
     required List<String> tags,
   }) async {
     if (tags.isEmpty) return const <String, double>{};
-    final Map<String, Object?> payload = await EngineHelper.sendQuery(
-      engine: engine,
+    final Map<String, Object?> payload = await engine.query(
       module: BackendEndpoints.ratingModule,
       operation: BackendEndpoints.ratingTrustForPerson,
       payload: <String, Object?>{'person': person, 'tags': tags},
@@ -323,8 +318,7 @@ class RatingService {
   static Future<List<({String tag, double score, int peers})>> followedTrustOf({
     required HyfaeEngine engine,
   }) async {
-    final Map<String, Object?> payload = await EngineHelper.sendQuery(
-      engine: engine,
+    final Map<String, Object?> payload = await engine.query(
       module: BackendEndpoints.ratingModule,
       operation: BackendEndpoints.ratingFollowedTrustOf,
       payload: const <String, Object?>{},
@@ -355,8 +349,7 @@ class RatingService {
     required List<String> tags,
   }) async {
     if (tags.isEmpty) return const <String, TrustBreakdownTag>{};
-    final Map<String, Object?> payload = await EngineHelper.sendQuery(
-      engine: engine,
+    final Map<String, Object?> payload = await engine.query(
       module: BackendEndpoints.ratingModule,
       operation: BackendEndpoints.ratingTrustBreakdown,
       payload: <String, Object?>{'person': person, 'tags': tags},

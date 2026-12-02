@@ -96,8 +96,7 @@ class MediaTagSuggestionView {
 
 final mediaTagSuggestionsProvider = FutureProvider.autoDispose
     .family<List<MediaTagSuggestionView>, String>((ref, postId) async {
-      final payload = await EngineHelper.sendQuery(
-        engine: ref.watch(engineProvider),
+      final payload = await ref.watch(engineProvider).query(
         module: BackendEndpoints.moderationModule,
         operation: BackendEndpoints.moderationMediaTagSuggestions,
         payload: <String, Object?>{'postId': postId},
@@ -117,8 +116,7 @@ final mediaTagSuggestionsProvider = FutureProvider.autoDispose
 /// prevent one image's warning from leaking onto its siblings in the same post.
 final mediaFlagsProvider = FutureProvider.autoDispose
     .family<MediaFlagsView, String>((ref, sha256) async {
-      final payload = await EngineHelper.sendQuery(
-        engine: ref.watch(engineProvider),
+      final payload = await ref.watch(engineProvider).query(
         module: BackendEndpoints.moderationModule,
         operation: BackendEndpoints.moderationMediaFlags,
         payload: <String, Object?>{'sha256': sha256},

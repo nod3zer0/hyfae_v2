@@ -14,8 +14,7 @@ import '../models/serializers/post_serializer.dart';
 /// state, this node's store, this user's verdict.
 final savedPostsProvider = FutureProvider.autoDispose<List<Post>>((ref) async {
   final engine = ref.watch(engineProvider);
-  final payload = await EngineHelper.sendQuery(
-    engine: engine,
+  final payload = await engine.query(
     module: BackendEndpoints.postModule,
     operation: BackendEndpoints.postSavedList,
   );
@@ -36,8 +35,7 @@ final personContentProvider = FutureProvider.autoDispose
       pubkey,
     ) async {
       final engine = ref.watch(engineProvider);
-      final payload = await EngineHelper.sendQuery(
-        engine: engine,
+      final payload = await engine.query(
         module: BackendEndpoints.postModule,
         operation: BackendEndpoints.postPersonContent,
         payload: <String, Object?>{'pubkey': pubkey},
@@ -58,8 +56,7 @@ final personContentProvider = FutureProvider.autoDispose
 final postPinStateProvider = FutureProvider.autoDispose
     .family<({bool saved, bool evidence}), String>((ref, noteId) async {
       final engine = ref.watch(engineProvider);
-      final payload = await EngineHelper.sendQuery(
-        engine: engine,
+      final payload = await engine.query(
         module: BackendEndpoints.postModule,
         operation: BackendEndpoints.postPinState,
         payload: <String, Object?>{'noteId': noteId},
@@ -73,8 +70,7 @@ final postPinStateProvider = FutureProvider.autoDispose
 /// Saves one post (scope save, owner = self). The caller invalidates
 /// [savedPostsProvider] and [postPinStateProvider] on success.
 Future<void> savePost(HyfaeEngine engine, {required String noteId}) {
-  return EngineHelper.sendCommand(
-    engine: engine,
+  return engine.command(
     module: BackendEndpoints.postModule,
     operation: BackendEndpoints.postPinNote,
     payload: <String, Object?>{'noteId': noteId, 'scope': 'save'},
@@ -83,8 +79,7 @@ Future<void> savePost(HyfaeEngine engine, {required String noteId}) {
 
 /// Unsaves one post.
 Future<void> unsavePost(HyfaeEngine engine, {required String noteId}) {
-  return EngineHelper.sendCommand(
-    engine: engine,
+  return engine.command(
     module: BackendEndpoints.postModule,
     operation: BackendEndpoints.postUnpinNote,
     payload: <String, Object?>{'noteId': noteId, 'scope': 'save'},
@@ -98,8 +93,7 @@ Future<void> pinEvidence(
   required String noteId,
   required String value,
 }) {
-  return EngineHelper.sendCommand(
-    engine: engine,
+  return engine.command(
     module: BackendEndpoints.postModule,
     operation: BackendEndpoints.postPinNote,
     payload: <String, Object?>{
@@ -113,8 +107,7 @@ Future<void> pinEvidence(
 /// Unpins every evidence pin one flag value owns - the person-flag
 /// retraction's unpin-all leg.
 Future<void> unpinEvidence(HyfaeEngine engine, {required String value}) {
-  return EngineHelper.sendCommand(
-    engine: engine,
+  return engine.command(
     module: BackendEndpoints.postModule,
     operation: BackendEndpoints.postUnpinNote,
     payload: <String, Object?>{'scope': 'evidence', 'value': value},
@@ -129,8 +122,7 @@ Future<void> answerDeletionAsk(
   required String noteId,
   required String answer,
 }) {
-  return EngineHelper.sendCommand(
-    engine: engine,
+  return engine.command(
     module: BackendEndpoints.postModule,
     operation: BackendEndpoints.postAnswerDeletionAsk,
     payload: <String, Object?>{'noteId': noteId, 'answer': answer},

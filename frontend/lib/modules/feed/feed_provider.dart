@@ -189,8 +189,7 @@ class FeedController extends Notifier<FeedState> {
       // EngineHelper owns the subscription lifecycle: a hand-rolled
       // firstWhere().timeout() leaves its predicate listener attached to the
       // broadcast stream forever when a response never arrives.
-      final EngineEvent event = await EngineHelper.sendRequest(
-        engine: ref.read(engineProvider),
+      final EngineEvent event = await ref.read(engineProvider).request(
         module: BackendEndpoints.postModule,
         operation: BackendEndpoints.postDelete,
         type: EngineOperationType.command,
@@ -251,8 +250,7 @@ class FeedController extends Notifier<FeedState> {
     state = state.copyWith(posts: <Post>[localPost, ...state.posts]);
 
     try {
-      final EngineEvent event = await EngineHelper.sendRequest(
-        engine: ref.read(engineProvider),
+      final EngineEvent event = await ref.read(engineProvider).request(
         module: BackendEndpoints.postModule,
         operation: BackendEndpoints.postCreate,
         type: EngineOperationType.command,

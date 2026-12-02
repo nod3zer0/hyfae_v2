@@ -319,8 +319,7 @@ class AliasAcceptanceResult {
 /// for tag-browser management and accepted-group tab labels.
 final aliasOverviewProvider = FutureProvider.autoDispose
     .family<AliasOverview, String>((ref, tag) async {
-      final Map<String, Object?> payload = await EngineHelper.sendQuery(
-        engine: ref.watch(engineProvider),
+      final Map<String, Object?> payload = await ref.watch(engineProvider).query(
         module: BackendEndpoints.ratingModule,
         operation: BackendEndpoints.ratingAliasOverview,
         payload: <String, Object?>{'tag': tag},
@@ -334,8 +333,7 @@ final aliasOverviewProvider = FutureProvider.autoDispose
 /// accept/dismiss ops the alias sheet casts.
 final aliasPromptProvider =
     FutureProvider.autoDispose<AliasSuggestion?>((ref) async {
-      final Map<String, Object?> payload = await EngineHelper.sendQuery(
-        engine: ref.watch(engineProvider),
+      final Map<String, Object?> payload = await ref.watch(engineProvider).query(
         module: BackendEndpoints.ratingModule,
         operation: BackendEndpoints.ratingAliasOverview,
         payload: <String, Object?>{'tag': ''},
@@ -348,8 +346,7 @@ final aliasPromptProvider =
 /// SharedPreferences, not the backend's accepted-alias store.
 final aliasPreviewProvider = FutureProvider.autoDispose
     .family<AliasPreview, AliasPreviewQuery>((ref, query) async {
-      final Map<String, Object?> payload = await EngineHelper.sendQuery(
-        engine: ref.watch(engineProvider),
+      final Map<String, Object?> payload = await ref.watch(engineProvider).query(
         module: BackendEndpoints.ratingModule,
         operation: BackendEndpoints.ratingAliasPreview,
         payload: <String, Object?>{
@@ -405,8 +402,7 @@ final aliasGroupTrustProvider = FutureProvider.autoDispose
       final HyfaeEngine engine = ref.watch(engineProvider);
       final List<Map<String, Object?>> responses = await Future.wait(
         <Future<Map<String, Object?>>>[
-          EngineHelper.sendQuery(
-            engine: engine,
+          engine.query(
             module: BackendEndpoints.ratingModule,
             operation: BackendEndpoints.ratingTrust,
             payload: <String, Object?>{
@@ -414,8 +410,7 @@ final aliasGroupTrustProvider = FutureProvider.autoDispose
               'tag': query.members.first,
             },
           ),
-          EngineHelper.sendQuery(
-            engine: engine,
+          engine.query(
             module: BackendEndpoints.ratingModule,
             operation: BackendEndpoints.ratingTrustForPerson,
             payload: <String, Object?>{
@@ -552,8 +547,7 @@ Future<Map<String, Object?>> _aliasCommand(
   String operation,
   Map<String, Object?> payload,
 ) async {
-  final EngineEvent event = await EngineHelper.sendRequest(
-    engine: engine,
+  final EngineEvent event = await engine.request(
     module: BackendEndpoints.ratingModule,
     operation: operation,
     type: EngineOperationType.command,

@@ -113,8 +113,7 @@ class DmConversationsController extends Notifier<DmConversationsState> {
   Future<void> _refresh() async {
     final generation = ++_refreshGeneration;
     try {
-      final payload = await EngineHelper.sendQuery(
-        engine: ref.read(engineProvider),
+      final payload = await ref.read(engineProvider).query(
         module: BackendEndpoints.dmModule,
         operation: BackendEndpoints.dmConversations,
       );
@@ -203,8 +202,7 @@ class DmThreadController extends Notifier<DmThreadState> {
   Future<void> _refresh() async {
     final generation = ++_refreshGeneration;
     try {
-      final payload = await EngineHelper.sendQuery(
-        engine: ref.read(engineProvider),
+      final payload = await ref.read(engineProvider).query(
         module: BackendEndpoints.dmModule,
         operation: BackendEndpoints.dmHistory,
         payload: {'peerPubkey': _peer},
@@ -223,8 +221,7 @@ class DmThreadController extends Notifier<DmThreadState> {
   }
 
   Future<void> send(String content) async {
-    await EngineHelper.sendCommand(
-      engine: ref.read(engineProvider),
+    await ref.read(engineProvider).command(
       module: BackendEndpoints.dmModule,
       operation: BackendEndpoints.dmSend,
       payload: {'peerPubkey': _peer, 'content': content},
