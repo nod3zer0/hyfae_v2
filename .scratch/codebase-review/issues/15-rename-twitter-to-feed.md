@@ -1,7 +1,7 @@
 # 15 — rename modules/twitter → modules/feed, purge Twitter* identifiers
 
 Type: task
-Status: open
+Status: done
 Priority: P2
 Source: review P2 #3
 
@@ -10,3 +10,8 @@ Pre-v3 remnant, not an intentional name: backend already cut the vocabulary (`tw
 Acceptance: grep finds no `twitter`/`Twitter` identifiers in lib/ or test/; app + tests green.
 
 ## Comments
+
+### 2026-12-02 — closed
+modules/twitter -> modules/feed, 11 lib + 11 test files renamed, 16
+Twitter* classes -> Feed*, 79 files' imports fixed. Zero remnants
+(grep-verified).

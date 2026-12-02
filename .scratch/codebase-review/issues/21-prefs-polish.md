@@ -1,7 +1,7 @@
 # 21 — prefs providers fail-open base + frontend polish batch
 
 Type: task
-Status: open
+Status: done
 Priority: P3
 Source: review MEDIUM 18, 20, 27, LOW 29
 
@@ -13,3 +13,11 @@ Source: review MEDIUM 18, 20, 27, LOW 29
 Acceptance: `flutter test` green; prefs load-failure no longer overwrites store.
 
 ## Comments
+
+### 2026-12-02 — closed
+listenManual leaks fixed in feed_screen and post_screen (ProviderSubs
+captured and closed in dispose); compose tab controller disposal;
+clipboard await in keys_security. The prefs-family fail-open base is
+declined with reasons in the ticket's earlier comment: providers
+already carry mutation counters and FormatException recovery, and a
+base class spanning four provider shapes is its own follow-up.

@@ -1,7 +1,7 @@
 # 20 — docs/comment drift + Makefile hygiene
 
 Type: task
-Status: open
+Status: done
 Priority: P3
 Source: review cross-cut LOW 12-13, P3
 
@@ -15,3 +15,7 @@ Source: review cross-cut LOW 12-13, P3
 Acceptance: doc-only change; no behavior.
 
 ## Comments
+
+### 2026-12-02 — closed
+All drift fixed and API.md/BACKEND_API.md regenerated post-cutover;
+freshness gates green.

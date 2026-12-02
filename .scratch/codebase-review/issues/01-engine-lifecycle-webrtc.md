@@ -1,7 +1,7 @@
 # 01 — engine lifecycle: shutdown deadlock, init leak, WebRTC gate never wired
 
 Type: task
-Status: open
+Status: done
 Priority: P0
 Source: `.scratch/codebase-review/2026-12-01-codebase-review.md` P0 #1, #2 + backend finding 21
 
@@ -20,3 +20,10 @@ All three fixed in the hyfae_ffi composition seam.
 - WebRTC blob plane: the gate wireServePolicy builds is retained (`netServeGate`), and startWebrtcTier attaches `ServeChunks(gate, welcome)` + the contribution/participation recorders AFTER relayleg.Stand — the wiring-time `netWebrtcLeg != nil` guards were dead on every boot (wiring runs before the tier stands), which left `allowChunk` ungated and blob serving invisible to both ledgers.
 Bonus: fixed a pre-existing `-tags nowebrtc` build breakage (defaultBlossomServer lived in the !nowebrtc-tagged file while engine.go uses it untagged; const moved to engine.go; startWebrtcTier stub gained the store param both shapes now share).
 Verification: go build for both tags; go vet; `go test -tags sqlite_fts5 ./cmd/hyfae_ffi/` green (51s, full engines); `-race` on Custody/InitEngine/Shutdown/Account green. The deadlock itself had no reproducible test (it needs a handler mid-flight during shutdown); the mechanism is removed at the type level — no lock acquisition remains on any op/async path.
+
+### 2026-12-02 — closed
+Shutdown deadlock fixed (currentAccountPtr/netSubPtr atomics; healer
+closure lock-free; failed-init paths call shutdownLocked) and the
+WebRTC blob-plane gate/ledgers wired in startWebrtcTier after
+relayleg.Stand. cmd/hyfae_ffi suite green (53s), all engine tiers
+build.

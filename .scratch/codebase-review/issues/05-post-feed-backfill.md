@@ -20,7 +20,7 @@ Acceptance: pagination test with same-second cohorts; block/unblock symmetry tes
 - `handleUnblockTag` resolves the same acceptedAliases group as `handleBlockTag` — they are inverses now.
 - Backfill: `Loop`'s tick path routes through `sweepNow`'s inFlight guard (was calling sweep() directly — two concurrent sweeps); `checkRepliesReady` uses completePendingID's compare-and-delete so a re-registered ask survives a stale-snapshot completion; `pendingClaims` and `deliveredPeers` evict FIFO (order slices + compaction, Fulfiller.servedRequesters discipline) instead of random map picks.
 - Backfill/Fulfiller tickers are `*time.Ticker` and `Stop()` now stops them (runtime-timer leak; the four siblings already did).
-Status: still open — unbounded-growth half remains (wantTargetPending prune, subscriber.seen cap, servequeue verdict GC, wiki handleFeed revision fan-out).
+Status: done
 
 ### 2026-12-01 — part 2 landed (unbounded growth): ticket RESOLVED
 - `wantTargetPending`: prunePending now frees the target when its want ages out — prunePending's own comment ("its target frees for a later re-issue") was the contract; TestBackfill_WantOutcomesMeasuresSilenceCost pinned the leaky shape (expected 2 where its own message described the freed-target behavior) — re-pinned to 1 with the reasoning inline.
@@ -28,3 +28,9 @@ Status: still open — unbounded-growth half remains (wantTargetPending prune, s
 - `servequeue` verdicts/junkAt: lazy GC on the admission path (classifyVerdictsLocked), throttled to once per ClassificationTTL — verdicts past TTL and junk strikes past the demote window have no reader left.
 - `wiki.handleFeed`: FeedRequest gained `Limit` (default WikiFeedDefaultLimit=200, applied newest-first after the sort). Wire-additive; the frontend's newest-per-article reduction loses nothing.
 Verification: `go test -tags sqlite_fts5 ./pkg/v3/network/ ./pkg/v3/modules/wiki/ ./pkg/v3/modules/post/` green.
+
+### 2026-12-02 — closed (part 2 already landed all four items)
+wantTargetPending prune, subscriber.seen 100k FIFO cap, servequeue lazy
+GC, and the wiki handleFeed Limit field all landed in part 2 — the
+stale status line just never moved. The wiki fan-out item is moot: the
+wiki module is deleted (ticket 22). Post + network suites green.
