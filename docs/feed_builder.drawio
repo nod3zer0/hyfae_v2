@@ -1,205 +1,181 @@
 <mxfile host="65bd71144e">
-    <diagram id="feed-pools" name="Feed pools">
-        <mxGraphModel dx="2400" dy="1600" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="2400" pageHeight="1500" math="0" shadow="0">
+    <diagram id="feed-pools" name="Feed pools (trust-first target)">
+        <mxGraphModel dx="2400" dy="1700" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="2400" pageHeight="1650" math="0" shadow="0">
             <root>
                 <mxCell id="0"/>
                 <mxCell id="1" parent="0"/>
-                <mxCell id="title" value="hyfae v2 — feed building from the pools&lt;br&gt;&lt;i&gt;backend/pkg/v3/modules/post/feed_builder.go (buildFeed) + post.go feed read paths&lt;/i&gt;" style="text;html=1;align=left;verticalAlign=top;fontSize=13;fontStyle=1;" vertex="1" parent="1">
-                    <mxGeometry x="40" y="20" width="1600" height="50" as="geometry"/>
+                <mxCell id="title" value="hyfae v2 — feed building from materialized pools (trust-first redesign, 2026-12-02)&lt;br&gt;&lt;i&gt;.scratch/materialized-pools/spec.md — WoT trust is the primary signal; pools classify by author relationship, not rating state&lt;/i&gt;" style="text;html=1;align=left;verticalAlign=top;fontSize=13;fontStyle=1;" vertex="1" parent="1">
+                    <mxGeometry x="40" y="20" width="1900" height="50" as="geometry"/>
                 </mxCell>
 
-                <!-- ============ 1 · assembly before the builder ============ -->
-                <mxCell id="secA" value="1 · Feed read path — assembling the candidate set (post.go, tag feed)" style="rounded=1;html=1;verticalAlign=top;align=left;spacing=8;fontSize=12;fontStyle=1;fillColor=none;dashed=1;strokeColor=#666666;fontColor=#333333;" vertex="1" parent="1">
-                    <mxGeometry x="40" y="90" width="2320" height="380" as="geometry"/>
+                <!-- ============ 1 · ingest fan-in (write path) ============ -->
+                <mxCell id="sec1" value="1 · Ingest fan-in — pools maintained at WRITE time" style="rounded=1;html=1;verticalAlign=top;align=left;spacing=8;fontSize=12;fontStyle=1;fillColor=none;dashed=1;strokeColor=#666666;fontColor=#333333;" vertex="1" parent="1">
+                    <mxGeometry x="40" y="90" width="2320" height="330" as="geometry"/>
                 </mxCell>
 
-                <mxCell id="a_local" value="&lt;b&gt;Local store read — notesByTagSet&lt;/b&gt;&lt;br&gt;per tag: acceptedAliases → listByTagObserved per alias member&lt;br&gt;global dedupe by event id · matchAll: note must match every member&lt;br&gt;exclude tags dropped · MutedNotes kept aside as the hidden set" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=10;" vertex="1" parent="1">
-                    <mxGeometry x="70" y="150" width="300" height="120" as="geometry"/>
+                <mxCell id="src_note" value="&lt;b&gt;Note ingested&lt;/b&gt;&lt;br&gt;kind:1, tag-bearing — enters once, at ingest" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="70" y="150" width="290" height="70" as="geometry"/>
+                </mxCell>
+                <mxCell id="src_rating" value="&lt;b&gt;Rating ingested / revised&lt;/b&gt;&lt;br&gt;latest-valid-revision — one row per (rater, post)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="70" y="235" width="290" height="70" as="geometry"/>
+                </mxCell>
+                <mxCell id="src_wot" value="&lt;b&gt;WoT cell merged&lt;/b&gt;&lt;br&gt;recomputes projection AND trusted-set membership" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="70" y="320" width="290" height="70" as="geometry"/>
+                </mxCell>
+                <mxCell id="src_label" value="&lt;b&gt;Moderation label&lt;/b&gt;&lt;br&gt;off-topic detach evaluated at read time" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="70" y="405" width="290" height="60" as="geometry"/>
                 </mxCell>
 
-                <mxCell id="a_gate" value="&lt;b&gt;Thin-feed gate&lt;/b&gt;&lt;br&gt;widen when: empty ∨ req.Widen ∨ tagFeedIsStale&lt;br&gt;(staleness, not emptiness — a cold tag must keep its tail moving)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#6c8ebf;fontSize=10;" vertex="1" parent="1">
-                    <mxGeometry x="410" y="150" width="200" height="110" as="geometry"/>
+                <mxCell id="maint" value="&lt;b&gt;Pool maintenance — per post (single-user node: viewer-local = per-node)&lt;/b&gt;&lt;br&gt;• facts: tags, author, timestamp, rated flag, per-rater rows, own rating&lt;br&gt;• crowd avgQuality · WoT-projected quality P (recomputed on cell merges)&lt;br&gt;• lean: averaged over the POST'S OWN tags → per-author → cold → crowd&lt;br&gt;• trust: authorTrust over the POST'S OWN tags · followed flag · inGraph&lt;br&gt;• author posting rate (posts/author/day) — feeds the fairness multiplier&lt;br&gt;• campaignKey (normalized 80-char content prefix)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#6c8ebf;fontSize=10;align=left;spacingLeft=6;" vertex="1" parent="1">
+                    <mxGeometry x="420" y="150" width="400" height="250" as="geometry"/>
                 </mxCell>
 
-                <mxCell id="a_widen" value="&lt;b&gt;widenThinTagFeed — per set member&lt;/b&gt;&lt;br&gt;consulted = planner RelaysByTagActivity(tag) else bootstrap relays&lt;br&gt;bounded Query(Tags, Kind, QueryRecent, Limit = maxFeedLimit = 100)&lt;br&gt;failed fan-in still dialed: report consulted, local feed stands" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#6c8ebf;fontSize=10;" vertex="1" parent="1">
-                    <mxGeometry x="650" y="150" width="290" height="130" as="geometry"/>
+                <mxCell id="store" value="&lt;b&gt;Pool store — materialized, bounded (SQLite)&lt;/b&gt;&lt;br&gt;one scored row per post; the 4 pools are LOGICAL views&lt;br&gt;&lt;b&gt;Eviction (open grill):&lt;/b&gt; global depth bound (~10× batch) · age-eviction · per-pool reserved minimums — replaces the implicit 30-post window; deep content stays a candidate until evicted" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=10;align=left;spacingLeft=6;" vertex="1" parent="1">
+                    <mxGeometry x="890" y="150" width="560" height="180" as="geometry"/>
                 </mxCell>
 
-                <mxCell id="a_labels" value="&lt;b&gt;Label union — annotationTags&lt;/b&gt;&lt;br&gt;HeldNotesWithAnnotationTags: held posts carrying a standing&lt;br&gt;label:tag/&lt;member&gt; join the literal note_tags rows&lt;br&gt;an applied tag acts as any other tag" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#6c8ebf;fontSize=10;" vertex="1" parent="1">
-                    <mxGeometry x="70" y="320" width="280" height="100" as="geometry"/>
+                <mxCell id="rebuild" value="&lt;b&gt;Rebuild backstop&lt;/b&gt;&lt;br&gt;re-derive from store — corruption recovery + one-time cutover (no compat shims); ADR 0033 amendment lands with the cutover" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;dashed=1;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="890" y="350" width="560" height="60" as="geometry"/>
                 </mxCell>
 
-                <mxCell id="a_merged" value="&lt;b&gt;Merged candidate set&lt;/b&gt;&lt;br&gt;newest-first (ListByTag contract)&lt;br&gt;recency is candidacy here, never display order" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=10;" vertex="1" parent="1">
-                    <mxGeometry x="410" y="320" width="200" height="100" as="geometry"/>
+                <mxCell id="removed" value="&lt;b&gt;Deleted (no compat)&lt;/b&gt;&lt;br&gt;stance-model pool assignment · disagreeing + distrusted pools · stranger-backfill-only rule · byPrediction sort · derived-split clamps · 3-slot author spread · wot.Rehydrate on the read path · &lt;b&gt;the All feed itself&lt;/b&gt; (unscoped store read + _AllSlice + twitterFeedProvider read path; its createPost/deletePost ops re-home)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;dashed=1;fontSize=10;align=left;spacingLeft=6;" vertex="1" parent="1">
+                    <mxGeometry x="1500" y="150" width="420" height="160" as="geometry"/>
                 </mxCell>
 
-                <mxCell id="a_cursor" value="&lt;b&gt;Older-page cursor cut&lt;/b&gt;&lt;br&gt;Before: keep rows strictly older than the (CreatedAt, EventID) boundary" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#6c8ebf;fontSize=10;" vertex="1" parent="1">
-                    <mxGeometry x="650" y="320" width="240" height="90" as="geometry"/>
+                <mxCell id="kept" value="&lt;b&gt;Kept unchanged&lt;/b&gt;&lt;br&gt;compose core: quota interleave · backfill (targets, not gates) · campaign-cluster filter — its tests and the adversarial suite's assertions ride along · soft floor · read/resurfacing as read-time facts" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=10;align=left;spacingLeft=6;" vertex="1" parent="1">
+                    <mxGeometry x="1500" y="330" width="420" height="130" as="geometry"/>
                 </mxCell>
 
-                <mxCell id="a_detach" value="&lt;b&gt;Off-topic detach — detachOffTopicSet&lt;/b&gt;&lt;br&gt;expandAcceptedTagSet first; an applied-tier off-topic/&lt;tag&gt; label removes the post from THIS tag's feed at read time&lt;br&gt;all-of: any member revoked detaches · any-of: one standing member keeps the note" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#6c8ebf;fontSize=10;" vertex="1" parent="1">
-                    <mxGeometry x="930" y="320" width="320" height="110" as="geometry"/>
+                <!-- ============ 2 · read path ============ -->
+                <mxCell id="sec2" value="2 · Read path — filter by where the user is, apply the dials, compose from the pools" style="rounded=1;html=1;verticalAlign=top;align=left;spacing=8;fontSize=12;fontStyle=1;fillColor=none;dashed=1;strokeColor=#666666;fontColor=#333333;" vertex="1" parent="1">
+                    <mxGeometry x="40" y="450" width="2320" height="850" as="geometry"/>
                 </mxCell>
 
-                <mxCell id="a_rank" value="req.Rank?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=10;" vertex="1" parent="1">
-                    <mxGeometry x="1300" y="335" width="80" height="80" as="geometry"/>
+                <mxCell id="surfbox" value="3 · Surface filter — where the user is" style="rounded=1;html=1;verticalAlign=top;align=left;spacing=6;fontSize=11;fontStyle=1;fillColor=none;strokeColor=#666666;fontColor=#333333;" vertex="1" parent="1">
+                    <mxGeometry x="70" y="510" width="280" height="360" as="geometry"/>
+                </mxCell>
+                <mxCell id="surf_tag" value="&lt;b&gt;Tag page&lt;/b&gt;&lt;br&gt;tag match + aliases · off-topic detach (all-of / any-of)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#6c8ebf;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="90" y="560" width="240" height="100" as="geometry"/>
+                </mxCell>
+                <mxCell id="surf_home" value="&lt;b&gt;Home / friends&lt;/b&gt;&lt;br&gt;follows union" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#6c8ebf;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="90" y="675" width="240" height="80" as="geometry"/>
+                </mxCell>
+                <mxCell id="surf_all" value="&lt;b&gt;Discovery&lt;/b&gt;&lt;br&gt;the pure-stranger VIEW over the same pool rows: authors with NO data yet — thins as the graph grows (follow/rate re-classifies an author's posts into pools); the global tail ingests into bod, never a separate lane" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#6c8ebf;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="90" y="770" width="240" height="80" as="geometry"/>
                 </mxCell>
 
-                <mxCell id="a_recency" value="&lt;b&gt;Recency path (req.Rank == nil)&lt;/b&gt;&lt;br&gt;orderFeed (ADR 0032 traction blend — the two rankings never stack) → spreadByCampaign (anti-astroturf) → readPass → capFeed → hasMore / NextCursor pagination" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#6c8ebf;fontSize=10;" vertex="1" parent="1">
-                    <mxGeometry x="1430" y="150" width="330" height="150" as="geometry"/>
+                <mxCell id="dials" value="&lt;b&gt;Dials — pure re-query&lt;/b&gt;&lt;br&gt;quality → soft floor (rated pool)&lt;br&gt;agreement → agree/disagree ALTERNATION ratio in the rated interleave (0.5 = even)&lt;br&gt;trust → trusted pool share&lt;br&gt;recency → READ HORIZON: how deep into each pool's ranked rows the read reaches (tight = newest slice, loose = full stored depth) — candidacy is eviction's job, taste is the dial's&lt;br&gt;&lt;i&gt;req.Quotas map stays as the extension axis (ticket 04 answer 7)&lt;/i&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=10;align=left;spacingLeft=6;" vertex="1" parent="1">
+                    <mxGeometry x="410" y="510" width="290" height="260" as="geometry"/>
                 </mxCell>
 
-                <mxCell id="a_readpass" value="&lt;b&gt;readPass — ADR 0031 read filter&lt;/b&gt;&lt;br&gt;marks Read + resurfaced; the pool the builder composes over is already read-filtered" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#6c8ebf;fontSize=10;" vertex="1" parent="1">
-                    <mxGeometry x="1430" y="330" width="330" height="90" as="geometry"/>
+                <mxCell id="derive" value="&lt;b&gt;Derive the pools — first-match over stored columns&lt;/b&gt;&lt;br&gt;asks: typed request rows awaiting the viewer's input, surfaced per surface rules&lt;br&gt;1 followed ∨ trust ≥ 0.5 (post's own tags) → trusted&lt;br&gt;2 rated (external ratings), author not trusted → rated&lt;br&gt;3 unrated, NO data on the author → bod&lt;br&gt;4 else → backfill (below-floor rated · distrusted &lt; 0.15 · BoD overflow)&lt;br&gt;&lt;i&gt;no page-dependent axis: the same post sits in the same pool on every surface&lt;/i&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=10;align=left;spacingLeft=6;" vertex="1" parent="1">
+                    <mxGeometry x="760" y="510" width="360" height="330" as="geometry"/>
                 </mxCell>
 
-                <!-- ============ 2 · buildFeed ============ -->
-                <mxCell id="secB" value="2 · buildFeed — compose the ranked feed from the pools (feed_builder.go)" style="rounded=1;html=1;verticalAlign=top;align=left;spacing=8;fontSize=12;fontStyle=1;fillColor=none;dashed=1;strokeColor=#666666;fontColor=#333333;" vertex="1" parent="1">
-                    <mxGeometry x="40" y="510" width="2320" height="790" as="geometry"/>
+                <mxCell id="poolbox" value="6 · The pools — logical views · default quota · author-level sweep" style="rounded=1;html=1;verticalAlign=top;align=left;spacing=6;fontSize=11;fontStyle=1;fillColor=none;strokeColor=#666666;fontColor=#333333;" vertex="1" parent="1">
+                    <mxGeometry x="1180" y="510" width="600" height="560" as="geometry"/>
+                </mxCell>
+                <mxCell id="p_asks" value="&lt;b&gt;asks — the system asks YOU&lt;/b&gt;&lt;br&gt;person-flag verdicts · alias prompts · feed-tuning prompts — typed request rows (kind · ref · asked-at · resolved), not posts&lt;br&gt;≤ 1 slot per page, placed EARLY · FIFO (oldest first) · resolved at write time, never re-served · NOT dial-driven — attention asks are not composition taste" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="1200" y="560" width="270" height="150" as="geometry"/>
+                </mxCell>
+                <mxCell id="p_trust" value="&lt;b&gt;trusted&lt;/b&gt;&lt;br&gt;followed ∨ trust ≥ 0.5 — rated OR unrated, never floor-gated: we chose to hear from them; OUR rating is how their quality calibrates&lt;br&gt;quota: the trust dial · rank: trust ↓, then RECENCY ↓ — the one pool where recency is a first-class sort key&lt;br&gt;&lt;i&gt;fixes 'new posts from people we follow and trust'&lt;/i&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="1490" y="560" width="270" height="180" as="geometry"/>
+                </mxCell>
+                <mxCell id="p_rated" value="&lt;b&gt;rated&lt;/b&gt;&lt;br&gt;external ratings, author outside the trusted set&lt;br&gt;rank: WoT-projected quality × light trust weight · the floor dial splits visible vs backfill portion · lean is NOT a pool here — it is the interleave alternation ratio&lt;br&gt;&lt;i&gt;echo-chamber guarantee lives in the alternation, not a pool&lt;/i&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="1200" y="725" width="270" height="180" as="geometry"/>
+                </mxCell>
+                <mxCell id="p_bod" value="&lt;b&gt;bod — every unknown&lt;/b&gt;&lt;br&gt;unrated posts from authors with NO data (not followed, never rated, absent from graph) — regardless of arrival path: the SINGLE channel strangers enter the personalized feeds through&lt;br&gt;quota: capped · frequency-normalized + campaign-checked so it cannot be bought by Sybils" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="1490" y="755" width="270" height="180" as="geometry"/>
+                </mxCell>
+                <mxCell id="p_back" value="&lt;b&gt;backfill&lt;/b&gt;&lt;br&gt;below-floor rated · distrusted (&lt; 0.15) · BoD overflow&lt;br&gt;fills slots only when the pools above cannot · distrusted ranks last inside it" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="1200" y="920" width="270" height="120" as="geometry"/>
+                </mxCell>
+                <mxCell id="fair" value="&lt;b&gt;Author fairness — frequency normalization (replaces the 3-slot spread)&lt;/b&gt;&lt;br&gt;each sweep takes ONE post per author; authors ordered by best candidate × rate multiplier (observed posts/author/day) — an occasional poster's post outranks a firehose account's surplus · later posts of the same author wait for later sweeps · campaign cluster (same content, different authors) stays a slot filter" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;align=left;spacingLeft=6;" vertex="1" parent="1">
+                    <mxGeometry x="1200" y="960" width="560" height="100" as="geometry"/>
                 </mxCell>
 
-                <mxCell id="b_window" value="&lt;b&gt;1 · Sliding window&lt;/b&gt;&lt;br&gt;keep the tag's newest defaultRankWindow = 30 posts&lt;br&gt;recency is candidacy, never display order" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#6c8ebf;fontSize=10;" vertex="1" parent="1">
-                    <mxGeometry x="70" y="580" width="280" height="90" as="geometry"/>
+                <mxCell id="compose" value="&lt;b&gt;Compose — quota-weighted round-robin, author-level sweeps&lt;/b&gt;&lt;br&gt;asks first: ≤ 1 slot per page from the asks pool, FIFO — placed at the page's head&lt;br&gt;demand = quota·batch − served · ties → fixed poolOrder [trusted, rated, bod, backfill] · exhausted pool spills to the richest live pool (batch stays full) · degradation: empty composition → recency order" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#6c8ebf;fontSize=10;align=left;spacingLeft=6;" vertex="1" parent="1">
+                    <mxGeometry x="410" y="820" width="700" height="130" as="geometry"/>
                 </mxCell>
 
-                <mxCell id="b_dials" value="&lt;b&gt;2 · Normalize dials (zero/negative = default)&lt;/b&gt;&lt;br&gt;window 30 · QualityFloor 0.4 · BoDShare 0.3&lt;br&gt;TrustShare 0.3 · DistrustFloor 0.15 · AgreeSplit&lt;br&gt;split ≥ 1 re-centers to 0.5; split ≤ 0 → derived later from the pool sizes" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#6c8ebf;fontSize=10;" vertex="1" parent="1">
-                    <mxGeometry x="70" y="710" width="280" height="140" as="geometry"/>
+                <mxCell id="overlay" value="&lt;b&gt;Overlay pass — client interleave (feed_interleave.dart, display cards only)&lt;/b&gt;&lt;br&gt;pure display cadence cards stay client-side, NO pool quota:&lt;br&gt;• TagActivityCard 'Active tag #x — N recent posts in your network' + ObjectActivityCard: eligible ≥ 2 held posts, not subscribed, not blocked — one every 6 posts (tags then objects)&lt;br&gt;• counts from post.trendingTags · silence when nothing eligible · deterministic&lt;br&gt;&lt;i&gt;feed-tuning + flag prompts MOVED into the asks pool (one prompt stream, one dedup authority — no double render)&lt;/i&gt;&lt;br&gt;&lt;i&gt;the cursor advances over SERVED slots only; overlay dedup is overlay state, not pool state&lt;/i&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=10;align=left;spacingLeft=6;" vertex="1" parent="1">
+                    <mxGeometry x="410" y="975" width="700" height="140" as="geometry"/>
                 </mxCell>
 
-                <mxCell id="b_reads" value="&lt;b&gt;3 · Reads for the window&lt;/b&gt;&lt;br&gt;ratings.SummaryForPosts → crowd AvgQuality / AvgAgreement&lt;br&gt;ratings.RatingsForPosts → per-rater rows (pre-loaded once)&lt;br&gt;ratings.Get per post → the viewer's own agreement&lt;br&gt;wot.Rehydrate → the viewer's trust engine&lt;br&gt;loadStances → viewer-private stance model (ADR 0033): per-(tag, author) averages, then per-author averages of THEIR stated agreements" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#6c8ebf;fontSize=10;" vertex="1" parent="1">
-                    <mxGeometry x="70" y="890" width="280" height="180" as="geometry"/>
+                <mxCell id="cursor" value="&lt;b&gt;Pool cursor — pagination over the composed stream&lt;/b&gt;&lt;br&gt;per-pool served state = continuation token · loadMore = NEXT COMPOSED PAGE — scroll never falls to time-ordered wantlist backfill · must not re-serve resurfaced posts (ADR 0032 overlay: 2 new comments, 1 if interacted, ≤ 2/page — read posts stay pool-excluded)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=10;align=left;spacingLeft=6;" vertex="1" parent="1">
+                    <mxGeometry x="410" y="1140" width="700" height="140" as="geometry"/>
                 </mxCell>
 
-                <mxCell id="b_class" value="&lt;b&gt;4 · Classify every window note (builderNote)&lt;/b&gt;&lt;br&gt;quality ← crowd AvgQuality; with an engine and ≥ 1 qualified rater: WoT-projected P = b + 0.5·u (subjective logic: self-ratings excluded, unknown raters unqualified; a qualified rater orders, thin evidence never falls back to the crowd mean)&lt;br&gt;lean ← viewer's own rating &gt; stance-model prediction &gt; crowd AvgAgreement&lt;br&gt;interest ← max req.TagWeights over the note's tags (unknown tag = 0, not disliked)&lt;br&gt;trust ← authorTrust: best per-tag score in tagSet, else overall best, else 0.5 neutral&lt;br&gt;inGraph ← engine.Known(author); self always in-graph; no engine → everyone in-graph" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#6c8ebf;fontSize=10;align=left;spacingLeft=6;" vertex="1" parent="1">
-                    <mxGeometry x="390" y="580" width="300" height="300" as="geometry"/>
+                <mxCell id="out" value="&lt;b&gt;Composed page → FeedResponse&lt;/b&gt;&lt;br&gt;attachEngagement · markBlurred · stampRead · stampResurfaced — post-processing unchanged" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="410" y="1305" width="700" height="90" as="geometry"/>
                 </mxCell>
 
-                <mxCell id="b_rank" value="&lt;b&gt;Within-pool rank&lt;/b&gt;&lt;br&gt;byScore (rated pools) = (1−TrustShare)·quality + TrustShare·trust + 0.25·interest — ratings primary, trust tilts ties, interest a capped nudge (reorders near-equals, never outweighs quality)&lt;br&gt;byPrediction (unrated pools) = |pred| ↓, then interest ↓, then trust ↓ — stable sort, so a cold model degrades to interest-then-trust, a trust-neutral graph to recency" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=10;align=left;spacingLeft=6;" vertex="1" parent="1">
-                    <mxGeometry x="390" y="910" width="300" height="160" as="geometry"/>
+                <mxCell id="opendec" value="&lt;b&gt;Open decisions (grill before tickets)&lt;/b&gt;&lt;br&gt;1 · trusted set: follows ∪ WoT ≥ 0.5, or WoT only? (spec default: the union — follows are explicit intent)&lt;br&gt;2 · echo-chamber guarantee: alternation ratio replaces the disagreeing pool — confirm adversarial suite scenario 5 still holds (it asserts pool quotas today; its assertions will need remapping)&lt;br&gt;3 · eviction policy + the rate window for the fairness multiplier" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;dashed=1;fontSize=10;align=left;spacingLeft=6;" vertex="1" parent="1">
+                    <mxGeometry x="1180" y="1080" width="600" height="180" as="geometry"/>
                 </mxCell>
 
-                <mxCell id="b_switch" value="&lt;b&gt;5 · Pool assignment — first match wins&lt;/b&gt;&lt;br&gt;1 author trust &lt; DistrustFloor → distrusted (the gate comes first: low trust costs slots before quality can earn them back)&lt;br&gt;2 unrated ∧ in-graph → bod&lt;br&gt;3 unrated → stranger&lt;br&gt;4 quality &lt; floor → ratedBad (NOT dropped — the floor is soft)&lt;br&gt;5 lean &lt; 0 → disagreeing&lt;br&gt;6 else → ratedGood" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=10;align=left;spacingLeft=6;" vertex="1" parent="1">
-                    <mxGeometry x="730" y="580" width="270" height="210" as="geometry"/>
+                <mxCell id="ranknote" value="&lt;b&gt;Within-pool rank&lt;/b&gt;&lt;br&gt;byScore = (1−TrustShare)·quality + TrustShare·trust + 0.25·interest — TrustShare 0.3, backend constant&lt;br&gt;trusted pool: trust ↓ then RECENCY ↓ · bod/backfill: recency with the rate multiplier&lt;br&gt;&lt;b&gt;TAG INTEREST (pins)&lt;/b&gt;&lt;br&gt;device-local profile (pins base 0.6 · visits · ratings · tuning answers) rides every request as tagWeights — a post's STRONGEST tag weight lifts it WITHIN its pool, capped 0.25, quotas untouched; a pin never moves a post between pools; pool rows never store interest (device-local purity)&lt;br&gt;&lt;i&gt;page context reorders WITHIN a pool, never BETWEEN pools&lt;/i&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=10;align=left;spacingLeft=6;" vertex="1" parent="1">
+                    <mxGeometry x="1820" y="510" width="530" height="260" as="geometry"/>
                 </mxCell>
 
-                <mxCell id="poolsbox" value="6 · The pools (quota = default share of the batch; rank = within-pool order)" style="rounded=1;html=1;verticalAlign=top;align=left;spacing=6;fontSize=11;fontStyle=1;fillColor=none;strokeColor=#666666;fontColor=#333333;" vertex="1" parent="1">
-                    <mxGeometry x="730" y="820" width="790" height="340" as="geometry"/>
+                <mxCell id="foot" value="Principles (owner, 2026-12-02): WoT trust is the primary signal — use it more, not as a tiebreak · never miss new posts from followed/trusted authors · benefit of the doubt = strangers with no data, shown in tag feeds · pools exist to mix the feed correctly — normalize posting frequency · simplify: the current builder is complex for what it delivers." style="text;html=1;align=left;verticalAlign=top;fontSize=10;fontColor=#666666;whiteSpace=wrap;" vertex="1" parent="1">
+                    <mxGeometry x="40" y="1330" width="2320" height="60" as="geometry"/>
                 </mxCell>
 
-                <mxCell id="p_good" value="&lt;b&gt;ratedGood&lt;/b&gt;&lt;br&gt;rated ≥ floor, leaning agree (lean ≥ 0)&lt;br&gt;default quota (1−BoDShare)·split&lt;br&gt;rank: byScore" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=10;" vertex="1" parent="1">
-                    <mxGeometry x="750" y="870" width="240" height="120" as="geometry"/>
-                </mxCell>
-                <mxCell id="p_dis" value="&lt;b&gt;disagreeing&lt;/b&gt;&lt;br&gt;rated ≥ floor, lean &lt; 0&lt;br&gt;default quota (1−BoDShare)·(1−split)&lt;br&gt;rank: byScore" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=10;" vertex="1" parent="1">
-                    <mxGeometry x="1010" y="870" width="240" height="120" as="geometry"/>
-                </mxCell>
-                <mxCell id="p_bad" value="&lt;b&gt;ratedBad&lt;/b&gt;&lt;br&gt;rated below the soft floor&lt;br&gt;quota 0 → backfill only&lt;br&gt;rank: byScore" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=10;" vertex="1" parent="1">
-                    <mxGeometry x="1270" y="870" width="240" height="120" as="geometry"/>
-                </mxCell>
-                <mxCell id="p_bod" value="&lt;b&gt;bod — benefit of the doubt&lt;/b&gt;&lt;br&gt;unrated, in-graph author: shown precisely so people can rate them&lt;br&gt;default quota BoDShare (0.3)&lt;br&gt;rank: byPrediction" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=10;" vertex="1" parent="1">
-                    <mxGeometry x="750" y="1010" width="240" height="130" as="geometry"/>
-                </mxCell>
-                <mxCell id="p_str" value="&lt;b&gt;stranger&lt;/b&gt;&lt;br&gt;unrated, out-of-graph author&lt;br&gt;quota 0 → backfill only&lt;br&gt;rank: byPrediction" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="1">
-                    <mxGeometry x="1010" y="1010" width="240" height="130" as="geometry"/>
-                </mxCell>
-                <mxCell id="p_distr" value="&lt;b&gt;distrusted&lt;/b&gt;&lt;br&gt;author below DistrustFloor — demoted regardless of the post's own ratings; only graph-known authors fall here (absent = neutral 0.5)&lt;br&gt;quota 0 → backfill only · rank: byScore" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;dashed=1;fontSize=10;" vertex="1" parent="1">
-                    <mxGeometry x="1270" y="1010" width="240" height="130" as="geometry"/>
-                </mxCell>
-
-                <mxCell id="b_quota" value="&lt;b&gt;7 · Quotas — targets, not gates&lt;/b&gt;&lt;br&gt;explicit req.Quotas (recognized pools, w &gt; 0) win; else derived:&lt;br&gt;ratedGood = (1−BoDShare)·split · disagreeing = (1−BoDShare)·(1−split) · bod = BoDShare · stranger / ratedBad / distrusted = 0 (backfill only)&lt;br&gt;derived split (omitted): clamp(agreePool / (agree+disagree), 0.25, 0.75); no rated candidates → 0.5 — tilts toward the viewer's bigger pool, never monopolizes either side" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#6c8ebf;fontSize=10;align=left;spacingLeft=6;" vertex="1" parent="1">
-                    <mxGeometry x="1560" y="580" width="380" height="230" as="geometry"/>
-                </mxCell>
-
-                <mxCell id="b_inter" value="&lt;b&gt;8 · Interleave — quota-weighted round-robin&lt;/b&gt;&lt;br&gt;batch = capFeedLen(window, limit); loop until the batch is full:&lt;br&gt;• pick the live pool with the highest demand = quota·batch − served; ties → fixed poolOrder [ratedGood, disagreeing, ratedBad, bod, stranger, distrusted] (deterministic)&lt;br&gt;• all demand spent, pools still hold items → backfill from the richest live pool — the batch stays full&lt;br&gt;• author spread (a constraint on the whole composition): a pool whose every candidate repeats the last 3 slots' authors or campaign clusters yields the slot to a pool that can offer a fresh author; within the pool, skip candidates repeating an author or campaignKey (normalized 80-char content prefix — a Sybil wall is ONE voice); everything repeats → take the head&lt;br&gt;• each pick appends to the page and updates the 3-slot recency windows" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#6c8ebf;fontSize=10;align=left;spacingLeft=6;" vertex="1" parent="1">
-                    <mxGeometry x="1560" y="850" width="380" height="310" as="geometry"/>
-                </mxCell>
-
-                <mxCell id="b_out" value="&lt;b&gt;Composed page&lt;/b&gt;&lt;br&gt;the interleave order IS the display order&lt;br&gt;(composed path returns without hasMore / NextCursor)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=10;" vertex="1" parent="1">
-                    <mxGeometry x="1980" y="580" width="350" height="140" as="geometry"/>
-                </mxCell>
-
-                <mxCell id="b_post" value="&lt;b&gt;Post-processing&lt;/b&gt;&lt;br&gt;attachEngagement (ADR 0032 traction blend) · markBlurred · stampRead · stampResurfaced → FeedResponse" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#6c8ebf;fontSize=10;" vertex="1" parent="1">
-                    <mxGeometry x="1980" y="760" width="350" height="150" as="geometry"/>
-                </mxCell>
-
-                <mxCell id="b_fallback" value="&lt;b&gt;Degradation — full feed beats pure composition&lt;/b&gt;&lt;br&gt;ratings or WoT read fails → capFeed on the recency order&lt;br&gt;all-zero quotas / empty composition → recency order" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#b85450;fontSize=10;dashed=1;" vertex="1" parent="1">
-                    <mxGeometry x="900" y="1190" width="620" height="90" as="geometry"/>
-                </mxCell>
-
-                <!-- ============ footer notes ============ -->
-                <mxCell id="note1" value="&lt;b&gt;Author &amp;amp; All feeds&lt;/b&gt; (post.go): req.Rank != nil runs the same buildFeed over the author-matched set — tag context is the resolved alias set, else the overall trust axis. The recency path there: orderFeed + spreadByCampaign + capFeed + cursor pagination." style="text;html=1;align=left;verticalAlign=top;fontSize=10;fontColor=#666666;" vertex="1" parent="1">
-                    <mxGeometry x="40" y="1330" width="1150" height="70" as="geometry"/>
-                </mxCell>
-                <mxCell id="note2" value="Below-floor and stranger posts are never dropped — pools are soft: ratedBad / stranger / distrusted enter only through backfill once the quota pools cannot fill the batch. Pool names are typed wire values (Quotas keys); unknown keys from a future client are ignored, not a failure." style="text;html=1;align=left;verticalAlign=top;fontSize=10;fontColor=#666666;" vertex="1" parent="1">
-                    <mxGeometry x="1230" y="1330" width="1130" height="70" as="geometry"/>
-                </mxCell>
-
-                <!-- ============ edges: assembly ============ -->
-                <mxCell id="e1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=9;" edge="1" parent="1" source="a_local" target="a_gate">
+                <!-- ============ edges: write path ============ -->
+                <mxCell id="e1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=9;exitX=1;exitY=0.5;" edge="1" parent="1" source="src_note" target="maint">
                     <mxGeometry relative="1" as="geometry"/>
                 </mxCell>
-                <mxCell id="e2" value="empty ∨ Widen ∨ stale" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=9;" edge="1" parent="1" source="a_gate" target="a_widen">
+                <mxCell id="e2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=9;exitX=1;exitY=0.5;" edge="1" parent="1" source="src_rating" target="maint">
                     <mxGeometry relative="1" as="geometry"/>
                 </mxCell>
-                <mxCell id="e3" value="ingested; re-read merges local + fetched" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=9;exitX=0.5;exitY=1;" edge="1" parent="1" source="a_widen" target="a_cursor">
+                <mxCell id="e3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=9;exitX=1;exitY=0.5;" edge="1" parent="1" source="src_wot" target="maint">
                     <mxGeometry relative="1" as="geometry"/>
                 </mxCell>
-                <mxCell id="e4" value="fresh" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=9;exitX=0.5;exitY=1;" edge="1" parent="1" source="a_gate" target="a_merged">
+                <mxCell id="e4" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=9;exitX=1;exitY=0.5;" edge="1" parent="1" source="src_label" target="maint">
                     <mxGeometry relative="1" as="geometry"/>
                 </mxCell>
-                <mxCell id="e5" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=9;" edge="1" parent="1" source="a_labels" target="a_merged">
+                <mxCell id="e5" value="upsert scored row" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=9;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="maint" target="store">
                     <mxGeometry relative="1" as="geometry"/>
                 </mxCell>
-                <mxCell id="e6" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=9;" edge="1" parent="1" source="a_cursor" target="a_detach">
-                    <mxGeometry relative="1" as="geometry"/>
-                </mxCell>
-                <mxCell id="e7" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=9;" edge="1" parent="1" source="a_detach" target="a_rank">
-                    <mxGeometry relative="1" as="geometry"/>
-                </mxCell>
-                <mxCell id="e8" value="nil" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=9;exitX=0.5;exitY=0;" edge="1" parent="1" source="a_rank" target="a_recency">
-                    <mxGeometry relative="1" as="geometry"/>
-                </mxCell>
-                <mxCell id="e9" value="Rank != nil" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=9;exitX=1;exitY=0.5;" edge="1" parent="1" source="a_rank" target="a_readpass">
-                    <mxGeometry relative="1" as="geometry"/>
-                </mxCell>
-                <mxCell id="e10" value="composed path — the builder caps internally" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=9;strokeColor=#82b366;strokeWidth=2;" edge="1" parent="1" source="a_readpass" target="b_window">
+                <mxCell id="e6" value="re-derive" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=9;dashed=1;exitX=0.5;exitY=0;entryX=0.5;entryY=1;" edge="1" parent="1" source="rebuild" target="store">
                     <mxGeometry relative="1" as="geometry"/>
                 </mxCell>
 
-                <!-- ============ edges: builder ============ -->
-                <mxCell id="e11" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=9;" edge="1" parent="1" source="b_window" target="b_dials">
+                <!-- ============ edges: read path ============ -->
+                <mxCell id="e7" value="rows for the surface" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=9;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="store" target="surfbox">
                     <mxGeometry relative="1" as="geometry"/>
                 </mxCell>
-                <mxCell id="e12" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=9;" edge="1" parent="1" source="b_dials" target="b_reads">
+                <mxCell id="e8" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=9;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="surfbox" target="derive">
                     <mxGeometry relative="1" as="geometry"/>
                 </mxCell>
-                <mxCell id="e13" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=9;exitX=1;exitY=0.5;entryX=0;entryY=0.75;" edge="1" parent="1" source="b_reads" target="b_class">
+                <mxCell id="e9" value="floor · alternation · share · depth" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=9;exitX=1;exitY=0.5;entryX=0.5;entryY=0;" edge="1" parent="1" source="dials" target="derive">
                     <mxGeometry relative="1" as="geometry"/>
                 </mxCell>
-                <mxCell id="e14" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=9;exitX=1;exitY=0.5;" edge="1" parent="1" source="b_class" target="b_switch">
+                <mxCell id="e10" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=9;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="derive" target="poolbox">
                     <mxGeometry relative="1" as="geometry"/>
                 </mxCell>
-                <mxCell id="e15" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=9;exitX=0.5;exitY=1;" edge="1" parent="1" source="b_switch" target="poolsbox">
+                <mxCell id="e11" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=9;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" edge="1" parent="1" source="poolbox" target="compose">
                     <mxGeometry relative="1" as="geometry"/>
                 </mxCell>
-                <mxCell id="e16" value="pools ranked within" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=9;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="poolsbox" target="b_quota">
+                <mxCell id="e12" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=9;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="compose" target="overlay">
                     <mxGeometry relative="1" as="geometry"/>
                 </mxCell>
-                <mxCell id="e17" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=9;exitX=0.75;exitY=1;" edge="1" parent="1" source="b_quota" target="b_inter">
+                <mxCell id="e12b" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=9;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="overlay" target="cursor">
                     <mxGeometry relative="1" as="geometry"/>
                 </mxCell>
-                <mxCell id="e18" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=9;exitX=1;exitY=0.75;entryX=0;entryY=0.5;" edge="1" parent="1" source="b_inter" target="b_out">
+                <mxCell id="e13" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=9;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="cursor" target="out">
                     <mxGeometry relative="1" as="geometry"/>
                 </mxCell>
-                <mxCell id="e19" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=9;" edge="1" parent="1" source="b_out" target="b_post">
-                    <mxGeometry relative="1" as="geometry"/>
+                <mxCell id="e14" value="scroll: next COMPOSED page" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=9;dashed=1;strokeColor=#82b366;exitX=0;exitY=0.5;entryX=0.5;entryY=1;" edge="1" parent="1" source="cursor" target="store">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="330" y="1045"/>
+                            <mxPoint x="330" y="390"/>
+                        </Array>
+                    </mxGeometry>
                 </mxCell>
-                <mxCell id="e20" value="ratings / WoT read fails" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=9;dashed=1;strokeColor=#b85450;exitX=0.5;exitY=1;entryX=0;entryY=0.5;" edge="1" parent="1" source="b_reads" target="b_fallback">
-                    <mxGeometry relative="1" as="geometry"/>
-                </mxCell>
-                <mxCell id="e21" value="all-zero quotas" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=9;dashed=1;strokeColor=#b85450;exitX=0.25;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="b_quota" target="b_fallback">
-                    <mxGeometry relative="1" as="geometry"/>
-                </mxCell>
-                <mxCell id="e22" value="empty composition" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=9;dashed=1;strokeColor=#b85450;exitX=0.5;exitY=1;entryX=1;entryY=0.5;" edge="1" parent="1" source="b_inter" target="b_fallback">
+                <mxCell id="e15" value="pools as views" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=9;dashed=1;exitX=0.75;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="store" target="derive">
                     <mxGeometry relative="1" as="geometry"/>
                 </mxCell>
             </root>
