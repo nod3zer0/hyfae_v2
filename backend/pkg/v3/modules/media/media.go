@@ -14,7 +14,7 @@
 // One rule runs through all of it: the CID a blob is named by must be the
 // CID its bytes are actually retrievable by elsewhere in the app — the raw
 // leaf of the file's own sha256 below one chunk, and above it the UnixFS
-// DAG root pkg/swarm chunks those bytes into (pkg/chunking owns that
+// DAG root: pkg/chunking chunks those bytes into (it owns that
 // recipe, so both sides of the name derive it the same way). Two stores
 // hold these bytes and peers resolve them by CID: announce a CID only this
 // module agrees with and every other node is handed an address nothing was
@@ -1084,7 +1084,7 @@ func (m *Media) evictOverBudget(ctx context.Context) {
 }
 
 // SHA256ToCID derives the raw-leaf CIDv1 for a sha256 hex digest — the same
-// content addressing pkg/swarm established (ADR 0012): CIDv1, SHA2-256
+// content addressing established at the pre-v3 pkg/swarm cutover (ADR 0012): CIDv1, SHA2-256
 // multihash, raw codec.
 //
 // That is the whole file's address exactly when the file is one block: a
@@ -1117,7 +1117,7 @@ func SHA256ToCID(hexHash string) (cid.Cid, error) {
 //
 // Below one chunk the answer is the raw leaf, hashed directly. Above it the
 // bytes go through pkg/chunking — the same splitter, link cap, raw-leaf setting
-// and balanced layout pkg/swarm's PutFileChunked uses when it seeds this file to
+// and balanced layout the chunkstore's PutFileChunked (the pre-v3 pkg/swarm home is retired) uses when it seeds this file to
 // the swarm — and the DAG root is the name. The DAG is built over a service that
 // discards the blocks because this store keeps whole files: the chunks are worth
 // computing and not worth keeping.

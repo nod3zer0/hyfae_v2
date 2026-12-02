@@ -112,7 +112,7 @@ actual participants (not just "my follows" in general) should converge onto
 a small, shared relay set scoped to that thread, so replies land fast and
 everyone knows where the live conversation is without needing broad relay
 lists. This is a new selection mode alongside the existing per-user one, not
-a replacement — extend `pkg/v3/network/p2p/relay.Manager`'s existing role system
+a replacement — extend the connection manager's existing role system (ConnectionManager; the retired p2p/relay stack it replaced is deleted)
 (`inbox|outbox|general|topic`) with a `thread` role, and adapt the greedy
 set-cover to run against "who's currently replying to event X."
 

@@ -12,6 +12,7 @@ func Markdown(docs []ModuleDoc) string {
 	var b strings.Builder
 	b.WriteString("# Hyfae v3 API\n\n")
 	b.WriteString("Generated from the module registry — do not hand-edit; regenerate instead (see cmd/apidocgen).\n\n")
+	b.WriteString("Scope note: this lists the statically-registered modules. The composition root's host modules (`relayhost`, `suggesthost`, `net`) are registered at boot in cmd/hyfae_ffi and documented there, not here.\n\n")
 	for _, m := range docs {
 		fmt.Fprintf(&b, "## %s\n\n", m.ID)
 		if len(m.Operations) == 0 {

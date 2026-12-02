@@ -2,6 +2,8 @@
 
 Generated from the module registry — do not hand-edit; regenerate instead (see cmd/apidocgen).
 
+Scope note: this lists the statically-registered modules. The composition root's host modules (`relayhost`, `suggesthost`, `net`) are registered at boot in cmd/hyfae_ffi and documented there, not here.
+
 ## comment
 
 ### comment.create

@@ -224,7 +224,7 @@ func (bs *SQLiteBlockstore) PutFileChunked(ctx context.Context, filePath string)
 
 // SetFileMetadata overwrites a root block's indexed sha256/size with the
 // real file-level values. Needed both after building a DAG (PutFileChunked)
-// and after fetching one from peers (pkg/swarm/prefetch.go's Bitswap tier),
+// and after fetching one from peers (the pre-v3 pkg/swarm/prefetch.go Bitswap tier is retired — ADR 0045; today's fetch path is the want-list/backfill rung),
 // since the generic Put() called for every block during DAG
 // construction/reception derives sha256_hash from the block's own raw bytes
 // — correct for a raw leaf, wrong for a multi-block dag-pb root.

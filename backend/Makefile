@@ -3,7 +3,7 @@ include go.mk
 STAMP ?= $(shell jj log -r @ --no-graph -T 'change_id.short(8) ++ "+" ++ commit_id.short(8)' 2>/dev/null || echo unstamped)
 LDFLAGS_STAMP = -X main.buildStamp=$(STAMP)
 
-.PHONY: all build clean copy android android-arm64 android-x86_64 android-copy wasm wasmtest testbench docs resetdb model model-frontend
+.PHONY: all build clean copy android android-arm64 android-x86_64 android-copy wasm wasmtest docs erd resetdb model model-frontend
 
 # Points at the NDK this machine actually has installed (see
 # ~/Android/Sdk/ndk/); override with NDK_ROOT=... if yours differs.

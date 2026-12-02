@@ -181,7 +181,7 @@ func WithLocalPubkey(pubkey string) StoreOption {
 // ensureNoteColumns adds the ticket 11 thread-linkage columns (root_id,
 // parent_id, parent_author) and the ticket 13 raw_event column to a notes
 // table that was created by a build predating them — a data-preserving
-// column addition, the same PRAGMA table_info convention pkg/store's own
+// column addition, the same PRAGMA table_info convention the pre-v3 pkg/store (retired, ADR 0045) used for its own
 // ensureRawEventColumn uses, rather than bumping some schema version and
 // wiping the database.
 func ensureNoteColumns(pool *sql.DB) error {
@@ -461,7 +461,7 @@ type columnDef struct {
 
 // ensureColumns adds any of columns missing from table — a data-preserving
 // column addition for a database created by a build predating them, the
-// same PRAGMA table_info convention pkg/store's own ensureRawEventColumn
+// same PRAGMA table_info convention the retired pkg/store's own ensureRawEventColumn
 // uses, rather than bumping some schema version and wiping the database.
 // A no-op if table doesn't exist yet: schema below creates it with every
 // column already.

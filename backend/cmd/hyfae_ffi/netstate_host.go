@@ -5,7 +5,7 @@ package main
 // NetState this init cycle built.
 //
 // The ticket named this read `hy_net_state()`. That is not how this ABI
-// works: the C surface is a fixed seven symbols (main.go:24-83) and every
+// works: the C surface is the nine hy_* exports main.go declares and every
 // read rides the `hy_send_json` module/operation envelope — adding an export
 // per read would mean re-shipping the Dart FFI bindings for each new panel.
 // So the read is an operation, which is what the diagnostics screen calls

@@ -69,12 +69,19 @@ System architecture, data flow, and cross-cutting concerns.
 #### Contract
 ```c
 int  hy_init(const char* config_json);
-int  hy_send_json(const char* json);
+int  hy_last_error_json(void);          /* const char* return */
+int  hy_send_json(const char* json);    /* const char* return */
 int  hy_set_event_callback(void (*cb)(const char*));
-const char* hy_poll_event_json(void);
 void hy_free_string(const char* ptr);
+const char* hy_slots_json(void);
+const char* hy_demo_seed_json(const char* config_json);
 int  hy_shutdown(void);
 ```
+
+Eight exports in `backend/cmd/hyfae_ffi/main.go` plus the demo-seed
+export (`hy_demo_seed_json`, implemented in `demo_seed.go`) — the retired
+`hy_poll_event_json` poll stub is gone; events ride
+`hy_set_event_callback` (or the wasm tier's poller).
 
 #### Request/Response Flow
 ```

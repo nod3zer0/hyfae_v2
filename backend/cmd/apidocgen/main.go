@@ -5,17 +5,12 @@
 //
 //	go run ./cmd/apidocgen -out pkg/v3/API.md
 //
-// This deliberately writes pkg/v3/API.md, not frontend/BACKEND_API.md —
-// even though ADR 0020 names the latter as this mechanism's eventual
-// target — because the Flutter app still talks to the OLD engine until
-// ticket 17's own Phase B (the actual cutover) lands; overwriting
-// frontend/BACKEND_API.md now would replace documentation that is
-// currently accurate (for the engine the app actually runs today) with
-// documentation for one it doesn't yet. Phase B's cutover is what should
-// point frontend/BACKEND_API.md at this generator's output (or delete the
-// hand-written file and regenerate straight into that path) — the two
-// engines switching over is exactly the moment the ADR-designated path
-// stops being premature.
+// The default -out writes pkg/v3/API.md; the freshness tests in pkg/v3
+// and cmd/hyfae_ffi also expect frontend/BACKEND_API.md and
+// frontend/BACKEND_API.json regenerated from this same registry (the
+// pre-v3 engine those docs described is retired — ADR 0045 — and the
+// Flutter app talks to this engine today, so the ADR 0020-designated
+// frontend paths are no longer premature).
 package main
 
 import (
