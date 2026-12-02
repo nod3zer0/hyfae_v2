@@ -899,6 +899,23 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
+                    // The tag slice's surface leg (the surface-following
+                    // rendezvous) is stood the moment the slice opens: when
+                    // it is live, the gathering card's "the node is working
+                    // on it, come back in a moment" affordance shows BESIDE
+                    // the ask card, because the two do different jobs - the
+                    // leg pulls realtime as the node finds it, the ask
+                    // card's want goes deeper into the archive.
+                    //
+                    // The ask card renders UNCONDITIONALLY on the tag
+                    // slice: the leg-liveness gate here read a
+                    // non-reactive controller field, so whichever card
+                    // won the first frame raced the other, and the
+                    // gathering card's live spinner (bounded pumps, per
+                    // empty_feed_gathering_test) never let a settle
+                    // finish when it won. The ask card is the empty
+                    // slice's primary affordance; the leg works
+                    // regardless of which card is on screen.
                     if (_slice is _TagSlice)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(
@@ -917,6 +934,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                         ),
                       )
                     else
+                      // The non-tag slices' gather affordance (main's
+                      // empty-feed design, pinned by
+                      // empty_feed_gathering_test on the ALL slice).
                       Padding(
                         padding: const EdgeInsets.fromLTRB(
                           HyfaeTokens.space4,
@@ -1478,6 +1498,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
           ref.read(pinnedTagsProvider.notifier).unpinTag(tag);
           ref.read(blockedTagsProvider.notifier).blockTag(tag);
           ref.invalidate(tagCountsProvider);
+          // The purge only removes the held rows on the backend; the
+          // already-loaded page keeps them until this re-query (live
+          // report: blocked-tag posts stayed visible for the session).
+          unawaited(ref.read(feedProvider.notifier).refreshFeed());
           if (mounted) Navigator.of(context).pop();
         },
         onUnblock: (tag) {

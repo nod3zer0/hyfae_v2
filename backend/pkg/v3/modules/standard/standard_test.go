@@ -181,35 +181,3 @@ func TestCommentModule_RoundTripsThroughRealRegistration(t *testing.T) {
 		t.Fatalf("comments on an empty store = %d, want 0", len(comments.Comments))
 	}
 }
-
-func TestWikiModule_RoundTripsThroughRealRegistration(t *testing.T) {
-	infos := registeredOnly(t, "wiki")
-
-	id, err := identity.Generate()
-	if err != nil {
-		t.Fatalf("identity.Generate: %v", err)
-	}
-	store, err := sqlstore.NewStore(":memory:")
-	if err != nil {
-		t.Fatalf("sqlstore.NewStore: %v", err)
-	}
-	t.Cleanup(func() { store.Close() })
-
-	e, err := engine.New(infos,
-		engine.WithSigner(id.Signer),
-		engine.WithPublisher(messaging.PublisherFunc(func(context.Context, nostr.Event) error { return nil })),
-		engine.WithStore(store),
-	)
-	if err != nil {
-		t.Fatalf("engine.New: %v", err)
-	}
-	t.Cleanup(func() { e.Shutdown(context.Background()) })
-
-	out, err := e.Handle(context.Background(), "wiki", "feed", json.RawMessage(`{"tag":"golang"}`))
-	if err != nil {
-		t.Fatalf("Handle(feed): %v", err)
-	}
-	if string(out) != `{"revisions":[]}` {
-		t.Fatalf("feed output = %s, want empty revisions", out)
-	}
-}

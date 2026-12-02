@@ -244,6 +244,15 @@ abstract final class BackendEndpoints {
   // used to sit in the module-ID block above — an operation among
   // module ids, the exact misfile that made moduleOps miss it.
   static const String participationGet = 'participation';
+  // Notice coverage (notification-forwarding / network-view ticket 11):
+  // the covered-set gate's verdict as THIS viewer computed it — per
+  // covered subject, the qualifying claimants and the relays their
+  // notices publish to. A read-only projection of NetworkView memory
+  // (claims, presence, trust-gated adoption all live there; nothing
+  // persisted), so the answer is honest about being local: "who covers
+  // this subject for me, right now" — never a global claim. Empty is a
+  // valid day-zero answer, not an error.
+  static const String rendezvousNoticeCoverage = 'noticeCoverage';
 
   // ── search (the unified search surface, user-search ticket 01) ──────────
 
@@ -444,6 +453,17 @@ abstract final class BackendEndpoints {
   static const String retentionInterestSet = 'interest.set';
   static const String retentionInterestTouch = 'interest.touch';
 
+  // Notice-subscription ops (notification-forwarding ticket 03): the
+  // relay-fetch plan per subject — subject is the UI vocabulary
+  // (person | tag | thread), notifyOnly the notify-only vs
+  // fetch-everything state the subscription surfaces label. Distinct
+  // storage scopes from the content kinds (exact-tag-notice vs
+  // exact-tag), so a notice subscription never widens what the
+  // retention policy keeps.
+  static const String retentionSubscriptionSet = 'subscription.set';
+  static const String retentionSubscriptionRemove = 'subscription.remove';
+  static const String retentionSubscriptionList = 'subscription.list';
+
   // Active-account storage accounting, scoped local cleanup and compaction.
   static const String storageSummary = 'summary';
   static const String storagePeople = 'people';
@@ -466,7 +486,6 @@ abstract final class BackendEndpoints {
   /// The viewer's verdict on one fact check of a post (kind:8823,
   /// fact-checks ticket 06): agree/disagree on an attached article,
   /// federated so every node's tally can count it.
-
 
   // ── topic (relay-routing signals, ticket 20) ────────────────────────────
 
@@ -507,6 +526,12 @@ abstract final class BackendEndpoints {
   /// payload - the diagnostics screen's Network section polls it while it
   /// is open, and its copy button pastes the wire truth.
   static const String netState = 'state';
+  // The surface legs (the surface-following rendezvous): a screen's
+  // realtime REQ, stood when the screen opens and dropped when it
+  // closes. The id is the screen's token; a re-stand with the same id
+  // replaces the leg.
+  static const String netSurfaceStand = 'surfaceStand';
+  static const String netSurfaceDrop = 'surfaceDrop';
   // Focus mode's registry introspection: the engine's standing module
   // IDs, consulted once at boot to hide disabled modules' surfaces.
   static const String netModules = 'modules';
@@ -631,6 +656,7 @@ abstract final class BackendEndpoints {
       rendezvousPeopleRecommend,
       rendezvousGraph,
       participationGet,
+      rendezvousNoticeCoverage,
     ],
     mediaModule: [
       mediaPut,
@@ -640,8 +666,7 @@ abstract final class BackendEndpoints {
       mediaStats,
       mediaTransportGet,
       mediaTransportSet,
-    ],
-    identityModule: [
+    ],    identityModule: [
       identityWhoami,
       identityState,
       identityReveal,
@@ -710,6 +735,9 @@ abstract final class BackendEndpoints {
       retentionInterestGet,
       retentionInterestSet,
       retentionInterestTouch,
+      retentionSubscriptionSet,
+      retentionSubscriptionRemove,
+      retentionSubscriptionList,
     ],
     storageModule: <String>[
       storageSummary,

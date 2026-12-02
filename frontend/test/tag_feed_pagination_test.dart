@@ -127,7 +127,14 @@ void main() {
       responses,
       requests,
     );
-    expect(requests, hasLength(1));
+    final List<EngineRequest> feeds = requests
+        .where(
+          (EngineRequest r) =>
+              r.module == BackendEndpoints.postModule &&
+              r.operation == BackendEndpoints.postFeedGet,
+        )
+        .toList();
+    expect(feeds, hasLength(1));
 
     // The second page: one new post and one the first page already
     // carried (an ingest that landed between the reads hands it back).
@@ -144,7 +151,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // The load-more read went past the first page's boundary.
-    expect(payloadOf(requests, 1)['before'], <String, Object?>{
+    expect(payloadOf(requests, 2)['before'], <String, Object?>{
       'createdAt': 90,
       'eventId': 'post-b',
     });

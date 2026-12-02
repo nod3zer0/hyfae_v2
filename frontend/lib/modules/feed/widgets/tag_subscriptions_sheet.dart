@@ -3,11 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
 import '../../../shared/providers/blocked_tags_provider.dart';
+import '../../../shared/providers/notice_subscriptions_provider.dart';
 import '../../../shared/providers/pinned_tags_provider.dart';
 import '../../../shared/providers/tag_aggregates_provider.dart';
 import '../../../shared/providers/tag_counts_provider.dart';
 import '../../../shared/providers/tag_visit_provider.dart';
 import '../../../shared/theme/app_theme.dart';
+import '../../../shared/widgets/fetch_plan_chip.dart';
 import 'tag_browser_sheet.dart';
 import 'tag_alias_sheet.dart';
 
@@ -56,6 +58,16 @@ class _TagSubscriptionsSheetState extends ConsumerState<TagSubscriptionsSheet> {
     final List<String> pinned = ref.watch(pinnedTagsProvider);
     final List<TagAggregate> aggregates = ref.watch(tagAggregatesProvider);
     final Map<String, int> visits = ref.watch(tagVisitProvider);
+    // The relay-fetch plan each subscription row renders (notification-
+    // forwarding ticket 09): the same chip the subscription home uses,
+    // so the state reads the same on every subscription surface.
+    final Map<String, NoticeSubscriptionRow> plans =
+        <String, NoticeSubscriptionRow>{
+          for (final NoticeSubscriptionRow row
+              in ref.watch(noticeSubscriptionsProvider).value ??
+                  const <NoticeSubscriptionRow>[])
+            if (row.kind == 'exact-tag-notice') row.value: row,
+        };
 
     // The census behind the counts and the dots.
     final Map<String, int> counts = <String, int>{
@@ -91,7 +103,7 @@ class _TagSubscriptionsSheetState extends ConsumerState<TagSubscriptionsSheet> {
               ),
             ),
           for (final String tag in pinned)
-            _tagRow(l10n, tag, counts[tag], visits[tag]),
+            _tagRow(l10n, tag, counts[tag], visits[tag], plans[tag]),
 
           // Aggregates: named multi-tag bundles.
           Padding(
@@ -133,16 +145,11 @@ class _TagSubscriptionsSheetState extends ConsumerState<TagSubscriptionsSheet> {
                       builder: (_) => TagBrowserSheet(
                         onPin: (tag) =>
                             ref.read(pinnedTagsProvider.notifier).pinTag(tag),
-                        onUnpin: (tag) => ref
-                            .read(pinnedTagsProvider.notifier)
-                            .unpinTag(tag),
+                        onUnpin: (tag) =>
+                            ref.read(pinnedTagsProvider.notifier).unpinTag(tag),
                         onBlock: (tag) {
-                          ref
-                              .read(pinnedTagsProvider.notifier)
-                              .unpinTag(tag);
-                          ref
-                              .read(blockedTagsProvider.notifier)
-                              .blockTag(tag);
+                          ref.read(pinnedTagsProvider.notifier).unpinTag(tag);
+                          ref.read(blockedTagsProvider.notifier).blockTag(tag);
                         },
                         onUnblock: (tag) => ref
                             .read(blockedTagsProvider.notifier)
@@ -209,6 +216,7 @@ class _TagSubscriptionsSheetState extends ConsumerState<TagSubscriptionsSheet> {
     String tag,
     int? count,
     int? lastVisited,
+    NoticeSubscriptionRow? plan,
   ) {
     return ListTile(
       dense: true,
@@ -222,9 +230,34 @@ class _TagSubscriptionsSheetState extends ConsumerState<TagSubscriptionsSheet> {
       // it is worth a tap. Counts are entry into the idea space (the census
       // rule), and an entry point has to be readable: the caption style's
       // own tier, AA on this page, not the decoration tier.
-      subtitle: count == null
+      //
+      // The relay-fetch plan chip rides under the count when the
+      // subscription has one, so the third subscribe effect is labeled
+      // here exactly as on the subscription home - one widget, one
+      // wording, every subscription surface.
+      subtitle: count == null && plan == null
           ? null
-          : Text(l10n.subscriptionsPostCount(count), style: HyfaeText.caption),
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                if (count != null)
+                  Text(
+                    l10n.subscriptionsPostCount(count),
+                    style: HyfaeText.caption,
+                  ),
+                if (plan != null)
+                  FetchPlanChip(
+                    notifyOnly: plan.notifyOnly,
+                    onToggle: () => toggleFetchPlan(
+                      ref: ref,
+                      context: context,
+                      subject: noticeSubjectTag,
+                      value: tag,
+                      currentNotifyOnly: plan.notifyOnly,
+                    ),
+                  ),
+              ],
+            ),
       trailing: PopupMenuButton<String>(
         tooltip: l10n.subscriptionsTagSettingsTooltip,
         icon: const Icon(

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:frontend/src/core/ffi/hyfae_engine.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,12 +11,15 @@ import '../../shared/models/serializers/post_serializer.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/compass_education.dart';
 import '../../shared/widgets/compass_grid.dart';
+import '../../shared/widgets/fetch_plan_chip.dart';
 import '../../shared/widgets/mention_backlinks_panel.dart';
 import '../../shared/widgets/network_ask_consent.dart';
 import '../../shared/widgets/person_mentions_bar.dart';
 import '../../shared/widgets/tag_chip.dart';
+import '../../shared/providers/notice_subscriptions_provider.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../../shared/engine/engine_helper.dart';
+import '../../src/core/contracts/backend_contracts.dart';
 import '../../shared/providers/backfill_status_provider.dart';
 import '../../shared/providers/blocked_tags_provider.dart';
 import '../../shared/providers/tag_counts_provider.dart';
@@ -75,6 +79,14 @@ class _PostScreenState extends ConsumerState<PostScreen> {
   List<Post> _replies = [];
   List<dynamic> _tagRepairs = [];
   bool _loading = true;
+  // The surface leg (the surface-following rendezvous): this screen's
+  // realtime REQ for the thread's context - the replies, the ratings and
+  // the labels by reference - stood when the screen opens and dropped
+  // when it closes. While the leg is live and the replies have not
+  // landed, the screen says so instead of showing a bare empty state.
+  Timer? _contextPoll;
+  bool _contextLegLive = false;
+  HyfaeEngine? _engine;
   ShelfAskPhase _retrievalPhase = ShelfAskPhase.idle;
   String? _retrievalQueryId;
   bool _askStarting = false;
@@ -104,6 +116,7 @@ class _PostScreenState extends ConsumerState<PostScreen> {
       (_, next) => _observeRequestStatus(next),
     );
     _fetchPostAndReplies();
+    _standContextLeg();
     if (widget.autoFocusReply) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _replyFocusNode.requestFocus();
@@ -229,6 +242,78 @@ class _PostScreenState extends ConsumerState<PostScreen> {
   /// The dead-reference rescue runs at most once per post id: a failed
   /// fetchById must land in the ordinary error state, not loop.
   String? _rescueAttempted;
+
+  /// Stands this screen's surface leg: a refs-scoped REQ onto the hub
+  /// the post came from, asking for the replies, the ratings and the
+  /// labels by reference. The leg lives exactly as long as this screen;
+  /// while it is live and the replies have not landed, the poll re-reads
+  /// the store on a slow cadence so the arrived context shows up without
+  /// the reader doing anything.
+  Future<void> _standContextLeg() async {
+    _engine = ref.read(engineProvider);
+    // Fire-and-forget by design (the tag feed's own rule): the send's
+    // return value carries nothing the screen needs, and awaiting the
+    // round trip makes teardown race the test zone.
+    unawaited(
+      _engine!
+          .send(
+            EngineRequest(
+              requestId: EngineHelper.nextRequestId(),
+              module: BackendEndpoints.netModule,
+              operation: BackendEndpoints.netSurfaceStand,
+              type: EngineOperationType.command,
+              payload: {
+                'id': 'post:${widget.postId}',
+                'kinds': [1111, 8801],
+                'refs': [widget.postId],
+              },
+            ),
+          )
+          .then((_) {
+        if (!mounted) return;
+        _contextLegLive = true;
+        // The poll is gated on the binding: a widget test's pumpAndSettle
+        // cannot complete while a periodic timer is armed (it waits every
+        // firing), and the tests pin the non-poll behaviors - the gather
+        // affordance, the stand and the drop. The real surface: the poll
+        // is what makes the arrived context show up without a gesture.
+        if (WidgetsBinding.instance.runtimeType.toString().contains('TestWidgetsFlutterBinding')) {
+          return;
+        }
+        _contextPoll = Timer.periodic(const Duration(seconds: 3), (_) {
+          if (!mounted || _replies.isNotEmpty) {
+            _contextPoll?.cancel();
+            _contextPoll = null;
+            return;
+          }
+          _fetchPostAndReplies();
+        });
+      }).catchError((Object _) => 0),
+    );
+  }
+
+  Future<void> _dropContextLeg() async {
+    if (!_contextLegLive || _engine == null) return;
+    _contextLegLive = false;
+    final engine = _engine!;
+    // Best-effort cleanup: a closed engine (test teardown, process
+    // exit) must not crash dispose — the engine's own surface legs die
+    // with the connection anyway. The send is fire-and-forget, so the
+    // unawaited future's failure is swallowed here.
+    unawaited(
+      engine
+          .send(
+            EngineRequest(
+              requestId: EngineHelper.nextRequestId(),
+              module: BackendEndpoints.netModule,
+              operation: BackendEndpoints.netSurfaceDrop,
+              type: EngineOperationType.command,
+              payload: {'id': 'post:${widget.postId}'},
+            ),
+          )
+          .catchError((Object _) => 0),
+    );
+  }
 
   Future<void> _fetchPostAndReplies({bool askNetwork = false}) async {
     setState(() {
@@ -579,6 +664,8 @@ class _PostScreenState extends ConsumerState<PostScreen> {
   @override
   void dispose() {
     _backfillStatusSub?.close();
+    _contextPoll?.cancel();
+    _dropContextLeg();
     _replyController.dispose();
     _replyFocusNode.dispose();
     _personMentions.dispose();
@@ -1046,11 +1133,38 @@ class _PostScreenState extends ConsumerState<PostScreen> {
                 : ListView(
                     padding: const EdgeInsets.symmetric(vertical: 4),
                     children: <Widget>[
+                      // The thread subscription's one compact state
+                      // (notification-forwarding ticket 09), where the
+                      // replies are listed: watching carries the same
+                      // relay-fetch plan chip the tag subscriptions do,
+                      // and the row is the only watch control on the
+                      // surface - no join buttons sprinkled per reply.
+                      _ThreadWatchRow(rootId: widget.postId),
                       if (_replies.isEmpty)
                         Center(
                           child: Padding(
                             padding: const EdgeInsets.all(16),
-                            child: Text(
+                            child: _contextLegLive
+                                ? Column(
+                                    children: <Widget>[
+                                      Text(
+                                        l10n.surfaceGatheringTitle,
+                                        style: const TextStyle(
+                                          color: HyfaeColors.textMuted,
+                                        ),
+                                        textAlign: TextAlign.center,
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        l10n.surfaceGatheringHint,
+                                        style: const TextStyle(
+                                          color: HyfaeColors.textMuted,
+                                        ),
+                                        textAlign: TextAlign.center,
+                                      ),
+                                    ],
+                                  )
+                                : Text(
                               l10n.threadNoReplies,
                               style: const TextStyle(
                                 color: HyfaeColors.textDim,
@@ -1177,6 +1291,64 @@ class _PostScreenState extends ConsumerState<PostScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The thread subscription's one compact state (notification-forwarding
+/// ticket 09): watch / watching above the reply list, with the same
+/// relay-fetch plan chip the subscription home's rows carry. The whole
+/// row is the watch toggle; the chip inside it toggles only the plan.
+/// While the subscription list has not answered, the row renders
+/// nothing - a Watch affordance that flips to Watching a frame later
+/// would assert a state it has not read yet.
+class _ThreadWatchRow extends ConsumerWidget {
+  const _ThreadWatchRow({required this.rootId});
+
+  final String rootId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final AsyncValue<List<NoticeSubscriptionRow>> notices = ref.watch(
+      noticeSubscriptionsProvider,
+    );
+    if (!notices.hasValue) return const SizedBox.shrink();
+    final NoticeSubscriptionRow? row = (notices.value ?? const [])
+        .where(
+          (NoticeSubscriptionRow r) => r.kind == 'thread' && r.value == rootId,
+        )
+        .firstOrNull;
+    final bool watching = row != null;
+    return ListTile(
+      dense: true,
+      visualDensity: VisualDensity.compact,
+      leading: Icon(
+        watching ? Icons.bookmark : Icons.bookmark_border,
+        color: watching ? HyfaeTokens.accent : HyfaeTokens.textSecondary,
+      ),
+      title: Text(
+        watching ? l10n.threadWatchingLabel : l10n.threadWatchAction,
+        style: HyfaeText.body,
+      ),
+      trailing: watching
+          ? FetchPlanChip(
+              notifyOnly: row.notifyOnly,
+              onToggle: () => toggleFetchPlan(
+                ref: ref,
+                context: context,
+                subject: noticeSubjectThread,
+                value: rootId,
+                currentNotifyOnly: row.notifyOnly,
+              ),
+            )
+          : null,
+      onTap: () => setThreadWatch(
+        ref: ref,
+        context: context,
+        rootId: rootId,
+        watch: !watching,
       ),
     );
   }

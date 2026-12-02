@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../theme/app_theme.dart';
 import 'package:qr/qr.dart';
 
 /// WASM-safe QR rendering. [QrImageView] (qr_flutter 4.1.x) freezes the
@@ -26,7 +28,7 @@ class _QrMatrixPainter extends CustomPainter {
 
   final String data;
 
-  static const Color _dark = Color(0xFF000000);
+  
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -40,7 +42,7 @@ class _QrMatrixPainter extends CustomPainter {
     final int modules = image.moduleCount;
     final double cell = size.width / modules;
 
-    final Paint paint = Paint()..color = _dark;
+    final Paint paint = Paint()..color = HyfaeColors.bg;
     // White background: the quiet zone IS the scannability requirement —
     // dark modules need a light border or scanners refuse the code.
     canvas.drawRect(Offset.zero & size, Paint()..color = Colors.white);

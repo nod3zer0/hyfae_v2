@@ -2,7 +2,13 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../src/core/ffi/hyfae_engine.dart';
 import '../../shared/engine_provider.dart';
+
+
+import '../../shared/engine/engine_helper.dart';
+import '../../shared/models/post.dart';
+import '../../shared/models/serializers/post_serializer.dart';
 import '../../src/core/contracts/backend_contracts.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import 'feed_controller_base.dart';
@@ -22,6 +28,11 @@ class TagFeedController extends FeedControllerBase {
   TagFeedController(this.tag);
 
   final String tag;
+  bool surfaceLegLive = false;
+
+  /// The engine captured at build: the dispose rule makes ref unsafe
+  /// once the provider is disposing, and the drop leg runs exactly then.
+  HyfaeEngine? _surfaceEngine;
 
   /// The last widen this tag's controller issued (the widen throttle's
   /// window anchor): one network re-consult per five minutes per tag,
@@ -76,7 +87,18 @@ class TagFeedController extends FeedControllerBase {
 
   @override
   void onBuild() {
-    // The feed builder (main-functions ticket 04): the tag feed's
+    // The surface leg stands with the slice: the screen-scoped REQ's
+    // lifetime is the screen's (the surface-following rendezvous).
+    _surfaceEngine = ref.read(engineProvider);
+    // The stand is deferred one microtask: the first widget frame must
+    // read the leg as not-yet-live (the ask card renders; the gathering
+    // card's spinner is permanently animating and would never let a
+    // settle finish if it won the first frame). The leg itself is live
+    // from the next tick on.
+    Future.microtask(() {
+      if (ref.mounted) unawaited(_standSurfaceLeg());
+    });
+  // The feed builder (main-functions ticket 04): the tag feed's
     // default experience is COMPOSED, not recency-stacked — the dials'
     // current positions ride every request as composition params, and
     // a dial move re-requests (live composition cannot be honored by
@@ -109,10 +131,67 @@ class TagFeedController extends FeedControllerBase {
     _widenPending = _lastWidenAt == null ||
         now.difference(_lastWidenAt!) > const Duration(minutes: 5);
     _lastWidenAt = now;
+  
   }
 
-  @override
+  /// The surface leg (the surface-following rendezvous): this slice's
+  /// realtime tags REQ onto the relays where the tag lives, stood when
+  /// the slice opens and dropped when it disposes. The posts arrive
+  /// through the ordinary ingest, so the next refresh picks them up.
+  Future<void> _standSurfaceLeg() async {
+    // Fire-and-forget by design: the leg's lifetime is the slice's, and
+    // the send's return value carries nothing the slice needs. Awaiting
+    // the round trip would only make teardown race the test zone and
+    // logout race the engine's own leg teardown.
+    _surfaceEngine = ref.read(engineProvider);
+    unawaited(
+      _surfaceEngine!
+          .send(
+            EngineRequest(
+              requestId: EngineHelper.nextRequestId(),
+              module: BackendEndpoints.netModule,
+              operation: BackendEndpoints.netSurfaceStand,
+              type: EngineOperationType.command,
+              payload: {
+                'id': 'tag:$tag',
+                'kinds': [1],
+                'tags': [tag],
+              },
+            ),
+          )
+          .then((_) => surfaceLegLive = true)
+          .catchError((Object _) => 0),
+    );
+  }
+
+  Future<void> _dropSurfaceLeg() async {
+    if (!surfaceLegLive) return;
+    surfaceLegLive = false;
+    final HyfaeEngine? engine = _surfaceEngine;
+    if (engine == null) return;
+    // Best-effort cleanup: a closed engine (test teardown, process
+    // exit) must not crash dispose — the engine's own surface legs die
+    // with the connection anyway.
+    unawaited(
+      engine
+          .send(
+            EngineRequest(
+              requestId: EngineHelper.nextRequestId(),
+              module: BackendEndpoints.netModule,
+              operation: BackendEndpoints.netSurfaceDrop,
+              type: EngineOperationType.command,
+              payload: {'id': 'tag:$tag'},
+            ),
+          )
+          .catchError((Object _) => 0),
+    );
+  }
+
+    @override
   void onControllerDispose() {
     _filterDebounce?.cancel();
+    // The surface leg drops with the slice: the screen-scoped REQ's
+    // lifetime is the screen's (the surface-following rendezvous).
+    _dropSurfaceLeg();
   }
 }

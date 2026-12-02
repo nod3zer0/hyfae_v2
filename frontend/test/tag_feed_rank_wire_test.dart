@@ -297,9 +297,18 @@ void main() {
         await Future<void>.delayed(Duration.zero);
       }
 
-      final dynamic payload = requests.first.payload is String
-          ? jsonDecode(requests.first.payload as String)
-          : requests.first.payload;
+      // The surface-following leg's stand command rides the same open
+      // (net module), so the feed read is selected by module+operation.
+      final List<EngineRequest> firstFeeds = requests
+          .where(
+            (EngineRequest r) =>
+                r.module == BackendEndpoints.postModule &&
+                r.operation == BackendEndpoints.postFeedGet,
+          )
+          .toList();
+      final dynamic payload = firstFeeds.first.payload is String
+          ? jsonDecode(firstFeeds.first.payload as String)
+          : firstFeeds.first.payload;
       expect(
         payload['widen'],
         isTrue,

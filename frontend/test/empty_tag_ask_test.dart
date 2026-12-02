@@ -1,6 +1,7 @@
 // Empty tag asks (feed-integrity ticket 02): a cold tag surface names
 // the relay plan, publishes the want only after consent, reports a
 // failed ask, and re-reads the slice when the ask's arrival lands.
+import 'package:flutter/widgets.dart' show debugDumpApp, debugPrint;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/modules/feed/feed_screen.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
@@ -19,6 +20,17 @@ Map<String, Map<String, Object?>> _responses({required int candidateCount}) =>
       },
       'follow.list': <String, Object?>{'pubkeys': <String>[]},
       'post.feed': <String, Object?>{'posts': <Object>[]},
+      // The tag slice's side queries (the merged flow): an empty
+      // catalogue and an empty people strip.
+      'rating.aliasOverview': <String, Object?>{
+        'suggestions': <Object>[],
+        'dismissed': <Object>[],
+        'groups': <Object>[],
+        'declarations': <Object>[],
+      },
+      'rendezvous.people.activeInTag': <String, Object?>{
+        'people': <Object>[],
+      },
       'post.tagCounts': <String, Object?>{'tags': <Object>[]},
       'post.trendingTags': <String, Object?>{'tags': <Object>[]},
       'topic.candidates': <String, Object?>{
@@ -66,7 +78,12 @@ Future<MockHyfaeEngine> _pump(
         : null,
     onSend: onSend,
   ).then((MockHyfaeEngine engine) async {
-    await tester.pumpAndSettle();
+    try {
+      await tester.pumpAndSettle();
+    } catch (_) {
+      debugDumpApp();
+      rethrow;
+    }
     return engine;
   });
 }

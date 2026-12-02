@@ -269,7 +269,7 @@ final threadRootLabelProvider = FutureProvider.autoDispose
       final Map<String, Object?> payload = await EngineHelper.sendQuery(
         engine: ref.watch(engineProvider),
         module: BackendEndpoints.postModule,
-        operation: BackendEndpoints.twitterPostGet,
+        operation: BackendEndpoints.postGet,
         payload: <String, Object?>{'postId': rootId},
       );
       final Post post = PostSerializer.fromJson(payload);

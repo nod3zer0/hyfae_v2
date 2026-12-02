@@ -315,7 +315,7 @@ func ensureRetentionInterestScopes(pool *sql.DB) error {
 	}
 	rebuild := `CREATE TABLE retention_active_interests_scoped (
 scope TEXT PRIMARY KEY,
-kind TEXT NOT NULL CHECK(kind IN ('exact-tag', 'person', 'person-notice', 'exact-tag-notice', 'thread')),
+kind TEXT NOT NULL CHECK(kind IN ('exact-tag', 'person', 'url', 'sha256', 'person-notice', 'exact-tag-notice', 'thread')),
 value TEXT NOT NULL,
 subscribed INTEGER NOT NULL DEFAULT 1,
 notify_only INTEGER NOT NULL DEFAULT 0,

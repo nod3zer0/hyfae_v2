@@ -472,17 +472,20 @@ classDiagram
 The asymmetry between the two implementations is a real constraint, not a
 cleanup left undone: `hy_init` is synchronous, and a worker blocked inside it
 cannot answer the reverse calls init makes back into JS — so the browser tier
-runs the engine in a worker behind `hyfae_worker_bridge.dart` and pushes events
-with `postMessage`, while the native tier gets the C callback directly.
-`hy_poll_event_json` exists because a wasm guest cannot be called back into at
-all.
+runs the engine in a worker behind `hyfae_worker_bridge.dart`, while the native
+tier gets the C callback directly. Event delivery differs the same way: the
+native tier pushes through the callback, but the browser guest cannot call
+synchronously into the worker while its event-queue mutex is held (a synchronous
+drain deadlocks the wasm tab), so the guest's deferred wake signals readiness
+and the worker PULLS the batch with `hy_poll_event_json`, forwarding it to the
+main thread with `postMessage`.
 
 Notifications ride the same sink as request responses, as an event type carrying
 no `requestId`; `EngineHelper`'s waiters filter by type and never see them, and
 the app's `events` stream is what a provider listens to for push delivery (the
 DM provider's unread badge is the live example).
 
-<!-- @src cmd/hyfae_ffi/main.go hy_init hy_send_json hy_set_event_callback hy_poll_event_json hy_shutdown hy_free_string hy_last_error_json -->
+<!-- @src cmd/hyfae_ffi/main.go hy_init hy_send_json hy_set_event_callback hy_shutdown hy_free_string hy_last_error_json -->
 <!-- @src cmd/hyfae_ffi/engine.go EngineRequest EngineEvent EnqueueRequest handleRequest eventSink sinkEvent emitError -->
 <!-- @src cmd/hyfae_ffi/main_js.go hy_init hy_send_json hy_poll_event_json -->
 <!-- @src ../frontend/lib/src/core/ffi/hyfae_engine.dart HyfaeEngine BootRequest EngineInitException -->
@@ -747,7 +750,8 @@ goroutines are safe to stop: pump first (and wait on its `done` channel), then
 subscriber, fulfiller, backfill, healer, queue, convergence, then
 `eng.Shutdown`, then `DisconnectAll`, then the three leaf pointers.
 
-<!-- @src pkg/v3/network/netview.go NetworkView NewNetworkView PinRelay SetRelayList SelectByCoverage RecordDial BestAlternative SetTrustOracle -->
+<!-- @src pkg/v3/network/netview.go NetworkView NewNetworkView PinRelay SetRelayList RecordDial BestAlternative SetTrustOracle -->
+<!-- @src pkg/v3/network/netview_tag_atlas.go SelectByCoverage SelectByCoverageOutbox -->
 <!-- @src pkg/v3/network/relay.go Rendezvous NewRendezvous GetOptimalRelays GetHistoricalRelays GetPublishRelays GetMirrorRelays -->
 <!-- @src pkg/v3/network/connection_manager.go ConnectionManager NewConnectionManager RegisterDialer Publish Query Subscribe Fulfill Connect Disconnect Plan Mirror -->
 <!-- @src pkg/v3/network/enginepublisher.go EnginePublisher Conn -->
@@ -764,14 +768,11 @@ subscriber, fulfiller, backfill, healer, queue, convergence, then
 <!-- @src pkg/v3/network/dispatchsink.go DispatchSink Put Keep ReferencesNote -->
 <!-- @src pkg/v3/network/repobridge/repobridge.go Source New -->
 <!-- @src pkg/v3/social/follows.go FollowGraph NewFollowGraph Follow Unfollow Following Followers -->
-<!-- @src pkg/v3/network/mirror.go Mirror NewMirror -->
-<!-- @src pkg/v3/network/signaler.go Signaler NewSignaler -->
 <!-- @src pkg/v3/modules/relay/relay.go HostID Host View Conn Provision -->
 <!-- @src pkg/v3/modules/rendezvous/rendezvous.go Host View Conn Follows Queue Provision -->
 <!-- @src pkg/v3/modules/follow/follow.go Host Follows Provision -->
 <!-- @src pkg/v3/modules/topic/topic.go HostID Host View Conn Provision -->
 <!-- @src pkg/v3/modules/post/post.go relay Provision -->
-<!-- @src pkg/v3/modules/wiki/wiki.go relay Provision -->
 <!-- @src pkg/v3/modules/profile/profile.go relay Provision -->
 <!-- @src pkg/v3/network/media.go MediaFromEvent MediaAttachment -->
 <!-- @src pkg/rtc/relayleg/leg.go Deps Conn ManagerFactory Stand -->
@@ -796,7 +797,6 @@ generated from the same registry.
 | ID | Provision | Validate | Operations | Subscriptions | Worker | Cleanup |
 |---|---|---|---|---|---|---|
 | comment | yes | yes | yes | yes | - | - |
-| community | yes | yes | yes | yes | - | - |
 | dm | yes | yes | yes | yes | - | - |
 | follow | yes | yes | yes | yes | - | - |
 | identity | yes | yes | yes | - | - | - |
@@ -814,7 +814,6 @@ generated from the same registry.
 | search | yes | yes | yes | - | - | - |
 | storage | yes | yes | yes | - | - | - |
 | topic | yes | yes | yes | yes | yes | - |
-| wiki | yes | yes | yes | yes | - | - |
 
 `retention` is worth noticing: it provisions and exposes operations but validates
 nothing, having no signer, publisher, or store requirement. Every module exposes

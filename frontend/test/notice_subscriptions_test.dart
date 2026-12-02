@@ -10,8 +10,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:frontend/modules/twitter/tags_screen.dart';
-import 'package:frontend/modules/twitter/twitter_post_screen.dart';
+import 'package:frontend/modules/feed/tags_screen.dart';
+import 'package:frontend/modules/feed/post_screen.dart';
 import 'package:frontend/shared/engine_provider.dart';
 import 'package:frontend/shared/providers/notice_subscriptions_provider.dart';
 import 'package:frontend/shared/providers/pinned_tags_provider.dart';
@@ -420,7 +420,7 @@ void main() {
       SharedPreferences.setMockInitialValues(<String, Object>{});
       await pumpLocalizedApp(
         tester,
-        const TwitterPostScreen(postId: 'root'),
+        const PostScreen(postId: 'root'),
         responses: responses,
         onSend: sent.add,
         appTheme: true,

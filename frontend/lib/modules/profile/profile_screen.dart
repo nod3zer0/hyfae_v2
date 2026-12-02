@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../../shared/engine/engine_helper.dart';
+import '../../src/core/contracts/backend_contracts.dart';
 import '../../shared/engine_provider.dart';
 import 'package:frontend/src/core/ffi/hyfae_engine.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
@@ -96,19 +97,30 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
   Future<void> _standSurfaceLeg() async {
     final String? author = widget.authorPubkey;
     if (author == null || author.isEmpty) return;
-    await EngineHelper.sendCommand(
-      engine: ref.read(engineProvider),
-      module: BackendEndpoints.netModule,
-      operation: BackendEndpoints.netSurfaceStand,
-      payload: {
-        'id': 'profile:$author',
-        'kinds': [1],
-        'authors': [author],
-      },
-    ).then((_) {
-      if (!mounted) return;
-      _surfaceLegLive = true;
-    });
+    // Fire-and-forget by design (the tag feed's own rule): the send's
+    // return value carries nothing the screen needs, and awaiting would
+    // make teardown race the engine's own leg teardown.
+    unawaited(
+      ref
+          .read(engineProvider)
+          .send(
+            EngineRequest(
+              requestId: EngineHelper.nextRequestId(),
+              module: BackendEndpoints.netModule,
+              operation: BackendEndpoints.netSurfaceStand,
+              type: EngineOperationType.command,
+              payload: {
+                'id': 'profile:$author',
+                'kinds': [1],
+                'authors': [author],
+              },
+            ),
+          )
+          .then((_) {
+        if (!mounted) return;
+        _surfaceLegLive = true;
+      }).catchError((Object _) => 0),
+    );
   }
 
   Future<void> _dropSurfaceLeg() async {
@@ -116,11 +128,23 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
     _surfaceLegLive = false;
     final String? author = widget.authorPubkey;
     if (author == null || author.isEmpty) return;
-    await EngineHelper.sendCommand(
-      engine: ref.read(engineProvider),
-      module: BackendEndpoints.netModule,
-      operation: BackendEndpoints.netSurfaceDrop,
-      payload: {'id': 'profile:$author'},
+    final HyfaeEngine? engine = _engine;
+    if (engine == null) return;
+    // Best-effort cleanup (the tag feed's own rule): a closed engine
+    // must not crash dispose — the engine's own surface legs die with
+    // the connection anyway.
+    unawaited(
+      engine
+          .send(
+            EngineRequest(
+              requestId: EngineHelper.nextRequestId(),
+              module: BackendEndpoints.netModule,
+              operation: BackendEndpoints.netSurfaceDrop,
+              type: EngineOperationType.command,
+              payload: {'id': 'profile:$author'},
+            ),
+          )
+          .catchError((Object _) => 0),
     );
   }
 
