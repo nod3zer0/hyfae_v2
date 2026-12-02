@@ -3681,6 +3681,14 @@
   "@subscriptionsEmptyHint": {
     "description": "Subscriptions sheet (pinned-tags overhaul ticket 11)."
   },
+  "subscriptionsSubscribed": "Subscribed",
+  "@subscriptionsSubscribed": {
+    "description": "Label shown for a tag with an active resolved-content subscription."
+  },
+  "tagsSubscribed": "Subscribed",
+  "@tagsSubscribed": {
+    "description": "Label shown for a tag with an active resolved-content subscription."
+  },
   "subscriptionsPostCount": "{count, plural, =1{{count} post} other{{count} posts}}",
   "@subscriptionsPostCount": {
     "placeholders": {
@@ -7972,34 +7980,6 @@
   "tagsNoticeOnlyUnsubscribed": "Unsubscribed: the notice subscription for this tag is released.",
   "@tagsNoticeOnlyUnsubscribed": {
     "description": "The snackbar after removing a notice-only subscription - a tag heard about but never contributing to Home - so the copy does not claim a Home removal that never applied."
-  },
-  "fetchPlanNotifyOnly": "Notify only",
-  "@fetchPlanNotifyOnly": {
-    "description": "The relay-fetch plan chip's label in the notify-only state: the subscriber hears about new posts and the content is fetched when they open them."
-  },
-  "fetchPlanNotifyOnlyTooltip": "Relay plan: you hear about new posts; content is fetched when you open them. Tap to fetch everything instead.",
-  "@fetchPlanNotifyOnlyTooltip": {
-    "description": "The notify-only plan chip's tooltip and screen-reader label. Names what the plan does in the subscriber's own terms and what tapping it changes."
-  },
-  "fetchPlanFetchAll": "Fetch all",
-  "@fetchPlanFetchAll": {
-    "description": "The relay-fetch plan chip's label in the fetch-everything state: new posts are fetched as they arrive."
-  },
-  "fetchPlanFetchAllTooltip": "Relay plan: new posts are fetched as they arrive. Tap to switch to notices only.",
-  "@fetchPlanFetchAllTooltip": {
-    "description": "The fetch-everything plan chip's tooltip and screen-reader label."
-  },
-  "fetchPlanSetNotifyOnly": "Relay plan: you will hear about new posts; content is fetched when you open them.",
-  "@fetchPlanSetNotifyOnly": {
-    "description": "The snackbar after switching a subscription to notify-only, saying what the plan now does rather than just naming the toggle."
-  },
-  "fetchPlanSetFetchAll": "Relay plan: new posts will be fetched as they arrive.",
-  "@fetchPlanSetFetchAll": {
-    "description": "The snackbar after switching a subscription to fetch-everything."
-  },
-  "fetchPlanChangeFailed": "The relay plan did not change - the node did not answer.",
-  "@fetchPlanChangeFailed": {
-    "description": "The snackbar when a plan toggle failed; the chip must not be left implying the backend took the change."
   },
   "tagsWatchedThreadsSection": "Watched threads",
   "@tagsWatchedThreadsSection": {

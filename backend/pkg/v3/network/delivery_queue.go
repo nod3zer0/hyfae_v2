@@ -84,15 +84,17 @@ func NewDeliveryQueueFunc(publish func(Note) error) *DeliveryQueue {
 // is the caller's latency budget, not the queue's. Callers that cannot
 // afford that latency (an engine op answering a UI request) wrap their
 // Enqueue in their own goroutine, exactly like follow.publishEditionAsync.
-func (q *DeliveryQueue) Enqueue(note Note) {
-	// The emission pace: the queue is the burst source, and an unpaced
-	// burst sheds itself in the receiving side's bounded buffers. The
-	// meter is tried NON-BLOCKING on purpose: Enqueue runs on the ingest
-	// loop's goroutine for several call paths (the ack and want
-	// publications), and a blocking wait there throttles the whole
-	// ingest to the meter's rate - measured: the flood probe's arrivals
-	// went to zero. A denied note returns through the queue's own tick
-	// at the paced-retry cadence instead.
+// DeliveryReceipt reports the immediate attempt's outcome. Accepted means at
+// least one publish path accepted the note; queued means the retry queue owns
+// it. Neither can mean "fulfilled" or "delivered to peers".
+type DeliveryReceipt struct {
+	Accepted bool
+	Queued   bool
+}
+
+// EnqueueWithReceipt is Enqueue with the synchronous outcome needed by
+// publication-state ledgers that must not record un-delivered handles.
+func (q *DeliveryQueue) EnqueueWithReceipt(note Note) DeliveryReceipt {
 	if !q.pace.Allow() {
 		now := time.Now()
 		q.mu.Lock()
@@ -103,10 +105,10 @@ func (q *DeliveryQueue) Enqueue(note Note) {
 			nextRetry: now.Add(BudgetDeliveryPublishPacedRetry),
 		})
 		q.mu.Unlock()
-		return
+		return DeliveryReceipt{Queued: true}
 	}
-	if err := q.publish(note); err == nil {
-		return
+	if q.publish(note) == nil {
+		return DeliveryReceipt{Accepted: true}
 	}
 	now := time.Now()
 	q.mu.Lock()
@@ -117,6 +119,24 @@ func (q *DeliveryQueue) Enqueue(note Note) {
 		nextRetry: now.Add(retryBackoff(1)),
 	})
 	q.mu.Unlock()
+	return DeliveryReceipt{Queued: true}
+}
+
+// Enqueue attempts to publish note immediately via ConnectionManager. If every
+// relay fails the note is added to the retry queue — the caller does not need to
+// handle transient relay failures.
+//
+// The immediate attempt runs on the caller's goroutine: the publish path's
+// own rule (widenThinTagFeed's fetch, follow's edition publish, the app's
+// request timeout) is that a network round trip must never block the
+// requester longer than it takes to hand the note off, so Enqueue only
+// blocks for the local bookkeeping — the deferred-retry Loop owns
+// re-delivery, and an Enqueue whose publish hangs on an unreachable relay
+// is the caller's latency budget, not the queue's. Callers that cannot
+// afford that latency (an engine op answering a UI request) wrap their
+// Enqueue in their own goroutine, exactly like follow.publishEditionAsync.
+func (q *DeliveryQueue) Enqueue(note Note) {
+	q.EnqueueWithReceipt(note)
 }
 
 // Pending returns the number of notes currently awaiting delivery.

@@ -23,8 +23,8 @@ import 'package:riverpod/misc.dart' show Override;
 
 import 'localized_app_harness.dart';
 
-Map<String, Object?> _notice(String kind, String value, bool notifyOnly) =>
-    <String, Object?>{'kind': kind, 'value': value, 'notifyOnly': notifyOnly};
+Map<String, Object?> _notice(String kind, String value) =>
+    <String, Object?>{'kind': kind, 'value': value};
 
 Map<String, Object?> _tagCount(String tag, int count) => <String, Object?>{
   'tag': tag,
@@ -61,9 +61,9 @@ void main() {
     test('subscription.list rows parse into the typed state', () async {
       final MockHyfaeEngine engine = MockHyfaeEngine(
         noticeSubscriptions: <Map<String, Object?>>[
-          _notice('exact-tag-notice', 'mycology', true),
-          _notice('thread', 'root-1', false),
-          _notice('person-notice', 'alice', true),
+          _notice('exact-tag-notice', 'mycology'),
+          _notice('thread', 'root-1'),
+          _notice('person-notice', 'alice'),
         ],
       );
       final ProviderContainer container = newContainer(engine);
@@ -76,10 +76,6 @@ void main() {
         'thread:root-1',
         'person-notice:alice',
       ]);
-      expect(
-        rows.where((NoticeSubscriptionRow r) => r.notifyOnly),
-        hasLength(2),
-      );
     });
 
     test('setPlan sends the op, normalizes #, and takes the answer', () async {
@@ -91,18 +87,14 @@ void main() {
 
       final bool ok = await container
           .read(noticeSubscriptionsProvider.notifier)
-          .setPlan(subject: noticeSubjectTag, value: '#myco', notifyOnly: true);
+          .setPlan(subject: noticeSubjectTag, value: '#myco');
       expect(ok, isTrue);
       expect(engine.noticeSubscriptions, <Map<String, Object?>>[
-        _notice('exact-tag-notice', 'myco', true),
+        _notice('exact-tag-notice', 'myco'),
       ]);
       expect(
         container.read(noticeSubscriptionsProvider).value!.single.scope,
         'exact-tag-notice:myco',
-      );
-      expect(
-        container.read(noticeSubscriptionsProvider).value!.single.notifyOnly,
-        isTrue,
       );
     });
 
@@ -119,7 +111,7 @@ void main() {
 
       final bool ok = await container
           .read(noticeSubscriptionsProvider.notifier)
-          .setPlan(subject: noticeSubjectTag, value: 'myco', notifyOnly: true);
+          .setPlan(subject: noticeSubjectTag, value: 'myco');
       expect(ok, isFalse);
       expect(engine.noticeSubscriptions, isEmpty);
       expect(container.read(noticeSubscriptionsProvider).value, isEmpty);
@@ -128,7 +120,7 @@ void main() {
     test('remove sends the op and drops the row', () async {
       final MockHyfaeEngine engine = MockHyfaeEngine(
         noticeSubscriptions: <Map<String, Object?>>[
-          _notice('exact-tag-notice', 'mycology', false),
+          _notice('exact-tag-notice', 'mycology'),
         ],
       );
       final ProviderContainer container = newContainer(engine);
@@ -144,10 +136,10 @@ void main() {
       expect(container.read(noticeSubscriptionsProvider).value, isEmpty);
     });
 
-    test('ensureTagPlan preserves an existing notify-only plan', () async {
+    test('ensureTagPlan preserves an existing subscription', () async {
       final MockHyfaeEngine engine = MockHyfaeEngine(
         noticeSubscriptions: <Map<String, Object?>>[
-          _notice('exact-tag-notice', 'mycology', true),
+          _notice('exact-tag-notice', 'mycology'),
         ],
       );
       final ProviderContainer container = newContainer(engine);
@@ -158,16 +150,16 @@ void main() {
       // Re-subscribing must not reset a plan the subscriber chose.
       final bool ok = await container
           .read(noticeSubscriptionsProvider.notifier)
-          .ensureTagPlan('mycology', notifyOnly: false);
+          .ensureTagPlan('mycology');
       expect(ok, isTrue);
       expect(engine.noticeSubscriptions, <Map<String, Object?>>[
-        _notice('exact-tag-notice', 'mycology', true),
+        _notice('exact-tag-notice', 'mycology'),
       ]);
     });
   });
 
-  group('the pin flow composes the relay-fetch plan', () {
-    test('pinning creates the fetch-everything plan end-to-end', () async {
+  group('the pin flow composes the resolved-content subscription', () {
+    test('pinning creates the resolved-content subscription end-to-end', () async {
       final MockHyfaeEngine engine = MockHyfaeEngine();
       final ProviderContainer container = newContainer(engine);
       addTearDown(container.dispose);
@@ -180,15 +172,15 @@ void main() {
       expect(ok, isTrue);
       expect(engine.activeInterests, <String>['myco']);
       expect(engine.noticeSubscriptions, <Map<String, Object?>>[
-        _notice('exact-tag-notice', 'myco', false),
+        _notice('exact-tag-notice', 'myco'),
       ]);
     });
 
-    test('unpinning releases the plan with the inventory', () async {
+    test('unpinning releases the subscription with the inventory', () async {
       final MockHyfaeEngine engine = MockHyfaeEngine(
         activeInterests: <String>['myco'],
         noticeSubscriptions: <Map<String, Object?>>[
-          _notice('exact-tag-notice', 'myco', true),
+          _notice('exact-tag-notice', 'myco'),
         ],
       );
       final ProviderContainer container = newContainer(engine);
@@ -213,7 +205,7 @@ void main() {
       expect(engine.noticeSubscriptions, isEmpty);
     });
 
-    test('a failed plan rolls the whole subscribe back', () async {
+    test('a failed subscription rolls the whole subscribe back', () async {
       final MockHyfaeEngine engine = MockHyfaeEngine(
         failures: <String, Map<String, Object?>>{
           'retention.subscription.set': <String, Object?>{'message': 'refused'},
@@ -276,51 +268,41 @@ void main() {
       return engine;
     }
 
-    testWidgets('subscribed rows carry their relay-fetch plan chip', (
+    testWidgets('subscribed rows show resolved-content state', (
       tester,
     ) async {
       final List<EngineRequest> sent = <EngineRequest>[];
-      final MockHyfaeEngine engine = await pumpHome(
+      await pumpHome(
         tester,
         activeInterests: <String>['mycology'],
         noticeSubscriptions: <Map<String, Object?>>[
-          _notice('exact-tag-notice', 'mycology', true),
+          _notice('exact-tag-notice', 'mycology'),
         ],
         onSend: sent.add,
       );
       await tester.pumpAndSettle();
 
-      // The subscribed tag leads and shows its notify-only plan.
+      // The subscribed tag leads and shows its resolved-content state.
       expect(find.text('#mycology'), findsOneWidget);
-      expect(find.text('Notify only'), findsOneWidget);
-      expect(find.text('Fetch all'), findsNothing);
+      final Finder mycologyRow = find.ancestor(
+        of: find.text('#mycology'),
+        matching: find.byType(ListTile),
+      );
+      expect(
+        find.descendant(
+          of: mycologyRow,
+          matching: find.text('Subscribed'),
+        ),
+        findsOneWidget,
+      );
 
-      // Tapping the chip toggles the plan end-to-end: the op names the
-      // subject, the value, and the flipped state.
-      await tester.tap(find.text('Notify only'));
-      await tester.pumpAndSettle();
+      // There is no plan chip or toggle left to tap.
       expect(
         sent.where(
           (EngineRequest r) =>
               r.module == 'retention' && r.operation == 'subscription.set',
         ),
-        hasLength(1),
-      );
-      final EngineRequest set = sent.lastWhere(
-        (EngineRequest r) => r.operation == 'subscription.set',
-      );
-      expect(set.payload['subject'], 'tag');
-      expect(set.payload['value'], 'mycology');
-      expect(set.payload['notifyOnly'], isFalse);
-      expect(engine.noticeSubscriptions, <Map<String, Object?>>[
-        _notice('exact-tag-notice', 'mycology', false),
-      ]);
-      // The chip now reads the state the backend took, and the snackbar
-      // says what the plan does - not just that something toggled.
-      expect(find.text('Fetch all'), findsOneWidget);
-      expect(
-        find.text('Relay plan: new posts will be fetched as they arrive.'),
-        findsOneWidget,
+        isEmpty,
       );
     });
 
@@ -330,22 +312,26 @@ void main() {
       await pumpHome(
         tester,
         noticeSubscriptions: <Map<String, Object?>>[
-          _notice('exact-tag-notice', 'identification', false),
+          _notice('exact-tag-notice', 'identification'),
         ],
       );
       await tester.pumpAndSettle();
       // The tag holds no posts the census knows, yet it leads the
       // subscribed section: it IS a subscription.
       expect(find.text('#identification'), findsOneWidget);
-      expect(find.text('Fetch all'), findsOneWidget);
-      // Its bookmark reads subscribed - a notice subscription IS a
-      // subscription; tapping it releases the notice leg (the Home leg
-      // never existed, and the snackbar says so rather than claiming a
-      // Home removal).
       final Finder identificationRow = find.ancestor(
         of: find.text('#identification'),
         matching: find.byType(ListTile),
       );
+      final Finder identificationLabel = find.descendant(
+        of: identificationRow,
+        matching: find.text('Subscribed'),
+      );
+      expect(identificationLabel, findsOneWidget);
+      // Its bookmark reads subscribed - a notice subscription IS a
+      // subscription; tapping it releases the notice leg (the Home leg
+      // never existed, and the snackbar says so rather than claiming a
+      // Home removal).
       expect(
         find.descendant(
           of: identificationRow,
@@ -368,8 +354,8 @@ void main() {
       await pumpHome(
         tester,
         noticeSubscriptions: <Map<String, Object?>>[
-          _notice('thread', 'root-1', true),
-          _notice('thread', 'root-missing', false),
+          _notice('thread-content', 'root-1'),
+          _notice('thread-content', 'root-missing'),
         ],
       );
       await tester.pumpAndSettle();
@@ -388,11 +374,11 @@ void main() {
         locale: 'cs',
         activeInterests: <String>['mycology'],
         noticeSubscriptions: <Map<String, Object?>>[
-          _notice('exact-tag-notice', 'mycology', true),
+          _notice('exact-tag-notice', 'mycology'),
         ],
       );
       await tester.pumpAndSettle();
-      expect(find.text('Jen oznámení'), findsOneWidget);
+      expect(find.text('Odebíráno'), findsOneWidget);
       expect(find.text('Sledovaná vlákna'), findsNothing);
     });
   });
@@ -430,7 +416,7 @@ void main() {
       return sent;
     }
 
-    testWidgets('watching sends the thread subject with notify-only', (
+    testWidgets('watching sends the durable thread-content subject', (
       tester,
     ) async {
       final List<EngineRequest> sent = await pumpThread(tester);
@@ -442,41 +428,24 @@ void main() {
         (EngineRequest r) => r.operation == 'subscription.set',
       );
       expect(sets, hasLength(1));
-      expect(sets.single.payload['subject'], 'thread');
+      expect(sets.single.payload['subject'], 'thread-content');
       expect(sets.single.payload['value'], 'root');
-      expect(sets.single.payload['notifyOnly'], isTrue);
       expect(find.text('Watching this thread'), findsOneWidget);
-      expect(find.text('Notify only'), findsOneWidget);
-      expect(
-        find.text(
-          'Watching: you will hear about new replies; '
-          'content is fetched when you open them.',
-        ),
-        findsOneWidget,
-      );
     });
 
-    testWidgets('the plan chip flips and the row releases the watch', (
+    testWidgets('the row releases the durable watch', (
       tester,
     ) async {
       final List<EngineRequest> sent = await pumpThread(
         tester,
         noticeSubscriptions: <Map<String, Object?>>[
-          _notice('thread', 'root', true),
+          _notice('thread-content', 'root'),
         ],
       );
       expect(find.text('Watching this thread'), findsOneWidget);
 
-      await tester.tap(find.text('Notify only'));
-      await tester.pumpAndSettle();
-      final EngineRequest flip = sent.lastWhere(
-        (EngineRequest r) => r.operation == 'subscription.set',
-      );
-      expect(flip.payload['notifyOnly'], isFalse);
-      expect(find.text('Fetch all'), findsOneWidget);
-
-      // Tapping the row itself (not the chip) unwatches: the release op
-      // names the thread subject, and the affordance returns to Watch.
+      // Tapping the row itself unwatches: the release op names the
+      // durable subject, and the affordance returns to Watch.
       await tester.tap(find.text('Watching this thread'));
       await tester.pumpAndSettle();
       expect(
@@ -486,7 +455,7 @@ void main() {
       final EngineRequest removed = sent.lastWhere(
         (EngineRequest r) => r.operation == 'subscription.remove',
       );
-      expect(removed.payload['subject'], 'thread');
+      expect(removed.payload['subject'], 'thread-content');
       expect(removed.payload['value'], 'root');
       expect(find.text('Watch this thread'), findsOneWidget);
     });

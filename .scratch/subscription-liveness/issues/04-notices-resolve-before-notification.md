@@ -21,3 +21,12 @@ Preserve notice-audit evidence: arrival-triggered verification must finish in an
 - Unwatch before completion suppresses subscription notification without deleting unrelated ordinary content notifications.
 - Existing notice trust audit verdicts still record verified/fake/inconclusive correctly at the ingest boundary.
 - No notify-only option or consumer remains in the active UI/API path, and generated API artifacts match the cutover.
+
+## Answer
+
+### Storage/UI/API cutover (the notify-only removal above), done 2026-12-03
+
+- **Backend**: `subscription.set` takes subject+value only (the `notifyOnly` request/response field is gone); `retention_active_interests` lost the `notify_only` column and its CHECK now also accepts `thread-content` (the durable watch scope). `ensureRetentionInterestScopes` triggers on the CHECK not naming `thread-content` — any pre-cutover table (with or without `notify_only`) rebuilds data-preserving. Docs synced: `backend/pkg/v3/API.md` + its `frontend/BACKEND_API.md` copy.
+- **Frontend**: `FetchPlanChip` and the notify-only/fetch-everything toggle are gone; `setThreadWatch` writes the durable `thread-content` subject directly; `pinTag` composes the tag subscription (existing one preserved). Subscription surfaces label the row "Subscribed" (`subscriptionsSubscribed`); the four `fetchPlan*` l10n keys were removed and localizations regenerated. `_ThreadWatchRow` selects `kind == 'thread-content'` rows.
+- **Sim tests**: the four notice scenarios' `notifyOnly: true` payload fields dropped.
+- Tests: retention/sql/network packages green; the 25 subscription-related frontend tests green (`test/notice_subscriptions_test.dart`, `pinned_tags_provider_test.dart`, `tag_subscriptions_test.dart`). The remaining ticket work (immediate resolution, notification gating) stays open.

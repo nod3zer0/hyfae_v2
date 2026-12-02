@@ -110,7 +110,7 @@ func TestNoticeInteractiveVerification(t *testing.T) {
 	}
 	for _, subscriber := range []*Persona{sana, tari} {
 		if _, err := subscriber.Act(ctx, "retention", "subscription.set", jsonBytes(t, map[string]any{
-			"subject": "person", "value": aria.Pubkey(), "notifyOnly": true,
+			"subject": "person", "value": aria.Pubkey(),
 		})); err != nil {
 			t.Fatalf("%s subscription.set: %v", subscriber.Name, err)
 		}

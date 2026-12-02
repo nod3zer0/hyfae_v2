@@ -24,8 +24,8 @@ class MockHyfaeEngine implements HyfaeEngine {
   final List<String> _activeInterests;
 
   /// Notice-subscription rows (notification-forwarding ticket 03), each
-  /// `{kind, value, notifyOnly}` — the same shape `subscription.list`
-  /// answers with. The mock upholds the backend's semantics for the
+  /// `{kind, value}` — the same shape `subscription.list` answers with.
+  /// The mock upholds the backend's semantics for the
   /// subscription ops (subject vocabulary mapped onto notice-scope kinds,
   /// leading `#` stripped from tag values, upsert on set, row removed on
   /// remove) so provider and widget tests exercise the real contract
@@ -71,6 +71,8 @@ class MockHyfaeEngine implements HyfaeEngine {
         return 'exact-tag-notice';
       case 'thread':
         return 'thread';
+      case 'thread-content':
+        return 'thread-content';
       default:
         return null;
     }
@@ -158,13 +160,11 @@ class MockHyfaeEngine implements HyfaeEngine {
         _noticeSubscriptions.add(<String, Object?>{
           'kind': kind,
           'value': value,
-          'notifyOnly': request.payload['notifyOnly'] == true,
         });
       }
       response ??= <String, Object?>{
         'scope': kind == null || value.isEmpty ? '' : '$kind:$value',
         'kind': kind ?? '',
-        'notifyOnly': request.payload['notifyOnly'] == true,
       };
     } else if (key == 'retention.subscription.remove') {
       final String? kind = _noticeKindForSubject(

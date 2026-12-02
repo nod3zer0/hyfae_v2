@@ -42,7 +42,10 @@ func TestAuthorRotation_SmallerRosterVisitsOnlyDeficits(t *testing.T) {
 	b.sink.Put(Note{ID: "fresh-representative", Kind: KindTextNote, Timestamp: b.now(),
 		Author: social.Contact{Node: social.NewNode("fresh-author", "")}})
 	b.rotateAuthorFreshness()
-	assert.Len(t, dialer.calls, len(DefaultBootstrapRelays), "only the missing author is asked; a fresh local representative needs no replay")
+	assert.Positive(t, totalDialCalls(dialer), "the deficit author must be asked even when its neighbour already has a fresh representative")
+	for _, seed := range DefaultBootstrapRelays {
+		assert.LessOrEqual(t, dialer.calls[seed.ID], 1, "a bounded cold read must not replay a source that already answered")
+	}
 	assert.Equal(t, 0, b.freshnessCursor)
 }
 
@@ -56,7 +59,7 @@ func TestAuthorRotation_ThousandAuthorsCompleteOneFairCyclePerHour(t *testing.T)
 		b.rotateAuthorFreshness()
 	}
 	assert.Equal(t, 0, b.freshnessCursor, "ceil(1000/34) covers the entire roster over 30 two-minute turns")
-	assert.Equal(t, 1000, totalDialCalls(dialer), "each followed author gets exactly one scoped read across the hour")
+	assert.Equal(t, len(DefaultBootstrapRelays), totalDialCalls(dialer), "one thousand fair turns reuse the warm relay pool instead of opening per-author connections")
 	assert.Empty(t, b.wantTrackPublished, "there are no per-author open-want handles left accumulating")
 }
 

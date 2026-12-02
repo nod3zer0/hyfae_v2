@@ -1371,6 +1371,14 @@
   "subscriptionsAggregatesHeader": "Agregace",
   "subscriptionsAggregatesEmptyHint": "Zatím žádné. Agregace seskupí několik štítků, abyste je mohli sledovat spolu.",
   "subscriptionsEmptyHint": "Není nic připnuto. Použijte + u feedu k nalezení a připnutí štítků.",
+  "subscriptionsSubscribed": "Odebíráno",
+  "@subscriptionsSubscribed": {
+    "description": "Label shown for a tag with an active resolved-content subscription."
+  },
+  "tagsSubscribed": "Odebíráno",
+  "@tagsSubscribed": {
+    "description": "Label shown for a tag with an active resolved-content subscription."
+  },
   "subscriptionsPostCount": "{count, plural, =1{{count} příspěvek} few{{count} příspěvky} other{{count} příspěvků}}",
   "subscriptionsOpenTag": "Otevřít",
   "subscriptionsUnpin": "Odepnout",
@@ -2136,34 +2144,6 @@
   "tagsNoticeOnlyUnsubscribed": "Zrušeno: odběr oznámení tohoto štítku byl uvolněn.",
   "@tagsNoticeOnlyUnsubscribed": {
     "description": "The snackbar after removing a notice-only subscription - a tag heard about but never contributing to Home - so the copy does not claim a Home removal that never applied."
-  },
-  "fetchPlanNotifyOnly": "Jen oznámení",
-  "@fetchPlanNotifyOnly": {
-    "description": "The relay-fetch plan chip's label in the notify-only state: the subscriber hears about new posts and the content is fetched when they open them."
-  },
-  "fetchPlanNotifyOnlyTooltip": "Plán relé: o nových příspěvcích se dozvíte; obsah se stáhne, až je otevřete. Klepnutím přepnete na stahování všeho.",
-  "@fetchPlanNotifyOnlyTooltip": {
-    "description": "The notify-only plan chip's tooltip and screen-reader label. Names what the plan does in the subscriber's own terms and what tapping it changes."
-  },
-  "fetchPlanFetchAll": "Stáhnout vše",
-  "@fetchPlanFetchAll": {
-    "description": "The relay-fetch plan chip's label in the fetch-everything state: new posts are fetched as they arrive."
-  },
-  "fetchPlanFetchAllTooltip": "Plán relé: nové příspěvky se stahují, jak přicházejí. Klepnutím přepnete na jen oznámení.",
-  "@fetchPlanFetchAllTooltip": {
-    "description": "The fetch-everything plan chip's tooltip and screen-reader label."
-  },
-  "fetchPlanSetNotifyOnly": "Plán relé: o nových příspěvcích se dozvíte; obsah se stáhne, až je otevřete.",
-  "@fetchPlanSetNotifyOnly": {
-    "description": "The snackbar after switching a subscription to notify-only, saying what the plan now does rather than just naming the toggle."
-  },
-  "fetchPlanSetFetchAll": "Plán relé: nové příspěvky se budou stahovat, jak přicházejí.",
-  "@fetchPlanSetFetchAll": {
-    "description": "The snackbar after switching a subscription to fetch-everything."
-  },
-  "fetchPlanChangeFailed": "Plán relé se nezměnil - uzel neodpověděl.",
-  "@fetchPlanChangeFailed": {
-    "description": "The snackbar when a plan toggle failed; the chip must not be left implying the backend took the change."
   },
   "tagsWatchedThreadsSection": "Sledovaná vlákna",
   "@tagsWatchedThreadsSection": {

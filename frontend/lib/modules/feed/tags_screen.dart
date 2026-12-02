@@ -7,7 +7,6 @@ import '../../shared/providers/pinned_tags_provider.dart';
 import '../../shared/providers/tag_counts_provider.dart';
 import '../../shared/l10n/relative_time.dart';
 import '../../shared/theme/app_theme.dart';
-import '../../shared/widgets/fetch_plan_chip.dart';
 import 'feed_screen.dart';
 import 'post_screen.dart';
 
@@ -71,7 +70,7 @@ class TagsScreen extends ConsumerWidget {
               ref.watch(noticeSubscriptionsProvider).value ??
               const <NoticeSubscriptionRow>[];
           final watchedThreads = noticeRows
-              .where((NoticeSubscriptionRow row) => row.kind == 'thread')
+              .where((NoticeSubscriptionRow row) => row.kind == 'thread-content')
               .toList(growable: false);
           final noticeTagValues = noticeRows
               .where(
@@ -224,15 +223,9 @@ class _SubscriptionRow extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           if (plan != null)
-            FetchPlanChip(
-              notifyOnly: plan!.notifyOnly,
-              onToggle: () => toggleFetchPlan(
-                ref: ref,
-                context: context,
-                subject: noticeSubjectTag,
-                value: row.tag,
-                currentNotifyOnly: plan!.notifyOnly,
-              ),
+            Text(
+              l10n.tagsSubscribed,
+              style: const TextStyle(color: HyfaeTokens.accent, fontSize: 12),
             ),
           if (newLine != null)
             Text(
@@ -353,16 +346,7 @@ class _WatchedThreadRow extends ConsumerWidget {
         overflow: TextOverflow.ellipsis,
         style: const TextStyle(color: HyfaeColors.text, fontSize: 14),
       ),
-      trailing: FetchPlanChip(
-        notifyOnly: row.notifyOnly,
-        onToggle: () => toggleFetchPlan(
-          ref: ref,
-          context: context,
-          subject: noticeSubjectThread,
-          value: row.value,
-          currentNotifyOnly: row.notifyOnly,
-        ),
-      ),
+      trailing: const Icon(Icons.chevron_right, color: HyfaeColors.textMuted),
       onTap: () {
         Navigator.of(context).push(
           MaterialPageRoute<void>(

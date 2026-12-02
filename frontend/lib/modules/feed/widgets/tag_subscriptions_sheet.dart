@@ -9,7 +9,6 @@ import '../../../shared/providers/tag_aggregates_provider.dart';
 import '../../../shared/providers/tag_counts_provider.dart';
 import '../../../shared/providers/tag_visit_provider.dart';
 import '../../../shared/theme/app_theme.dart';
-import '../../../shared/widgets/fetch_plan_chip.dart';
 import 'tag_browser_sheet.dart';
 import 'tag_alias_sheet.dart';
 
@@ -58,10 +57,11 @@ class _TagSubscriptionsSheetState extends ConsumerState<TagSubscriptionsSheet> {
     final List<String> pinned = ref.watch(pinnedTagsProvider);
     final List<TagAggregate> aggregates = ref.watch(tagAggregatesProvider);
     final Map<String, int> visits = ref.watch(tagVisitProvider);
-    // The relay-fetch plan each subscription row renders (notification-
-    // forwarding ticket 09): the same chip the subscription home uses,
-    // so the state reads the same on every subscription surface.
-    final Map<String, NoticeSubscriptionRow> plans =
+    // The notice subscription each row renders (notification-
+    // forwarding ticket 09): the "Subscribed" label the subscription
+    // home shows, so the state reads the same on every subscription
+    // surface.
+    final Map<String, NoticeSubscriptionRow> subscriptions =
         <String, NoticeSubscriptionRow>{
           for (final NoticeSubscriptionRow row
               in ref.watch(noticeSubscriptionsProvider).value ??
@@ -103,7 +103,7 @@ class _TagSubscriptionsSheetState extends ConsumerState<TagSubscriptionsSheet> {
               ),
             ),
           for (final String tag in pinned)
-            _tagRow(l10n, tag, counts[tag], visits[tag], plans[tag]),
+            _tagRow(l10n, tag, counts[tag], visits[tag], subscriptions[tag]),
 
           // Aggregates: named multi-tag bundles.
           Padding(
@@ -216,7 +216,7 @@ class _TagSubscriptionsSheetState extends ConsumerState<TagSubscriptionsSheet> {
     String tag,
     int? count,
     int? lastVisited,
-    NoticeSubscriptionRow? plan,
+    NoticeSubscriptionRow? subscription,
   ) {
     return ListTile(
       dense: true,
@@ -231,11 +231,11 @@ class _TagSubscriptionsSheetState extends ConsumerState<TagSubscriptionsSheet> {
       // rule), and an entry point has to be readable: the caption style's
       // own tier, AA on this page, not the decoration tier.
       //
-      // The relay-fetch plan chip rides under the count when the
-      // subscription has one, so the third subscribe effect is labeled
+      // The "Subscribed" line rides under the count when the tag carries
+      // a notice subscription, so the third subscribe effect is labeled
       // here exactly as on the subscription home - one widget, one
       // wording, every subscription surface.
-      subtitle: count == null && plan == null
+      subtitle: count == null && subscription == null
           ? null
           : Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -245,16 +245,10 @@ class _TagSubscriptionsSheetState extends ConsumerState<TagSubscriptionsSheet> {
                     l10n.subscriptionsPostCount(count),
                     style: HyfaeText.caption,
                   ),
-                if (plan != null)
-                  FetchPlanChip(
-                    notifyOnly: plan.notifyOnly,
-                    onToggle: () => toggleFetchPlan(
-                      ref: ref,
-                      context: context,
-                      subject: noticeSubjectTag,
-                      value: tag,
-                      currentNotifyOnly: plan.notifyOnly,
-                    ),
+                if (subscription != null)
+                  Text(
+                    l10n.subscriptionsSubscribed,
+                    style: HyfaeText.caption,
                   ),
               ],
             ),

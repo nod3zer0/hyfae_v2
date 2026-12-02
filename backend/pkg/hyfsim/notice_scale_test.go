@@ -363,7 +363,7 @@ func runNoticeScaleWorld(t *testing.T, spec noticeScaleSpec) {
 	// The notice subscriptions mint the wants the claims answer.
 	for _, subscriber := range subscriberPs {
 		if _, err := subscriber.Act(ctx, "retention", "subscription.set", jsonBytes(t, map[string]any{
-			"subject": "person", "value": author.Pubkey(), "notifyOnly": true,
+			"subject": "person", "value": author.Pubkey(),
 		})); err != nil {
 			t.Fatalf("%s subscription.set: %v", subscriber.Name, err)
 		}

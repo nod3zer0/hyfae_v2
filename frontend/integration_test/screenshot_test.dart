@@ -1298,14 +1298,12 @@ void main() {
         <String, Object?>{
           'kind': 'exact-tag-notice',
           'value': 'mycology',
-          'notifyOnly': true,
         },
         <String, Object?>{
           'kind': 'exact-tag-notice',
           'value': 'fermentation',
-          'notifyOnly': false,
         },
-        <String, Object?>{'kind': 'thread', 'value': 'p1', 'notifyOnly': true},
+        <String, Object?>{'kind': 'thread-content', 'value': 'p1'},
       ],
       responseOverrides: <String, Map<String, Object?>>{
         // The drawer reads the tag census inline and the saved list.
@@ -1364,26 +1362,26 @@ void main() {
     await _capture(tester, 'tags_screen');
 
     // Narrow-viewport coverage for the subscription home's new rows
-    // (notification-forwarding ticket 09): plan chips and the watched
-    // thread at the doctrine's narrowest width, where trailing clusters
-    // are tightest.
+    // (notification-forwarding ticket 09): subscribed tags and the
+    // watched thread at the doctrine's narrowest width, where trailing
+    // clusters are tightest.
     await tester.binding.setSurfaceSize(const Size(280, 600));
     await _settle(tester);
     expect(
-      find.text('Notify only'),
+      find.text('Subscribed'),
       findsNWidgets(2),
       reason:
-          'the pinned tag AND the watched thread both carry their '
-          'notify-only plan chips at the narrow width',
+          'both subscribed tags carry their subscription label at the '
+          'narrow width',
     );
+    expect(find.text('Watching this thread'), findsOneWidget);
     await _capture(tester, 'tags_screen_280');
     await tester.binding.setSurfaceSize(const Size(390, 844));
     await _settle(tester);
 
     // The watched thread opens its own surface, where the one watch
-    // state shows with the plan chip beside it. The row's label is the
-    // root post's first line (ellipsis-clamped), so the tap finds it by
-    // containment.
+    // state shows. The row's label is the root post's first line
+    // (ellipsis-clamped), so the tap finds it by containment.
     await tester.tap(find.textContaining('First oyster pins'));
     await _settle(tester);
     await _showAndExpectOnScreen(tester, find.text('Watching this thread'));
@@ -1868,19 +1866,17 @@ void main() {
       prefs: <String, Object>{
         'pinned_feed_tags': <String>['mycology', 'fermentation'],
       },
-      // The subscriptions sheet's rows carry their relay-fetch plan
-      // (notification-forwarding ticket 09): one of each state so the
-      // artifact shows both chips.
+      // The subscriptions sheet's rows carry their subscription label
+      // (notification-forwarding ticket 09): the same "Subscribed" the
+      // home shows.
       noticeSubscriptions: <Map<String, Object?>>[
         <String, Object?>{
           'kind': 'exact-tag-notice',
           'value': 'mycology',
-          'notifyOnly': true,
         },
         <String, Object?>{
           'kind': 'exact-tag-notice',
           'value': 'fermentation',
-          'notifyOnly': false,
         },
       ],
     );
@@ -1944,19 +1940,13 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(subs);
     await _settle(tester);
-    // The fixture holds one subscription of each fetch-plan state; the
-    // shot must show them, or it photographs a sheet that no longer
-    // exists (the lying-artifact rule).
+    // The fixture holds two subscribed tags; the shot must show their
+    // labels, or it photographs a sheet that no longer exists (the
+    // lying-artifact rule).
     expect(
-      find.text('Notify only'),
-      findsOneWidget,
-      reason: 'mycology is subscribed notify-only; its chip must render',
-    );
-    expect(
-      find.text('Fetch all'),
-      findsOneWidget,
-      reason:
-          'fermentation is subscribed fetch-everything; its chip must render',
+      find.text('Subscribed'),
+      findsNWidgets(2),
+      reason: 'both tags are subscribed; their labels must render',
     );
     await _capture(tester, 'subscriptions_surface');
     await _popTop(tester);

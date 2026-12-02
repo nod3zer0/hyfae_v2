@@ -2617,7 +2617,6 @@ _None._
 |---|---|
 | `subject` | `string` |
 | `value` | `string` |
-| `notifyOnly` | `bool` |
 
 **Response**
 
@@ -2625,7 +2624,6 @@ _None._
 |---|---|
 | `scope` | `string` |
 | `kind` | `string` |
-| `notifyOnly` | `bool` |
 
 ## search
 

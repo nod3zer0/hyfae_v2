@@ -159,11 +159,12 @@ func TestBackfill_SubscriptionWantShapes(t *testing.T) {
 	ledger.desired = []SubscriptionWant{
 		{Scope: "exact-tag-notice:music", Kind: NoticeScopeTag, Value: "music"},
 		{Scope: "thread:root-1", Kind: NoticeScopeThread, Value: "root-1"},
+		{Scope: "thread-content:root-1", Kind: WatchScopeThread, Value: "root-1"},
 	}
 	b := newSubscriptionBackfill(t, &published, ledger)
 
 	b.RefreshSubscriptionWants()
-	require.Len(t, published, 2)
+	require.Len(t, published, 3)
 
 	byDTag := map[string]WantList{}
 	for _, note := range published {
@@ -181,6 +182,12 @@ func TestBackfill_SubscriptionWantShapes(t *testing.T) {
 	require.NotNil(t, threadWant)
 	assert.Equal(t, []int{KindPostNotice}, threadWant.Kinds)
 	assert.Equal(t, []string{"root-1"}, threadWant.RefEvents, "thread scopes by the root the notices reference")
+
+	contentWant := byDTag[ledger.recordedHandle("thread-content:root-1")]
+	require.NotNil(t, contentWant)
+	assert.Equal(t, []int{KindTextNote, KindComment}, contentWant.Kinds,
+		"thread-content is an actual content watch, not a notice hint")
+	assert.Equal(t, []string{"root-1"}, contentWant.RefEvents)
 }
 
 // TestBackfill_SubscriptionWantWithRecordedHandleStaysOutstanding pins the

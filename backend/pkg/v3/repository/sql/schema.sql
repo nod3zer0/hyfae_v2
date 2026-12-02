@@ -1216,14 +1216,9 @@ CREATE TABLE IF NOT EXISTS p2p_peer_addr (
 -- kinds stay purely local cache policy.
 CREATE TABLE IF NOT EXISTS retention_active_interests (
 scope TEXT PRIMARY KEY,
-kind TEXT NOT NULL CHECK(kind IN ('exact-tag', 'person', 'url', 'sha256', 'person-notice', 'exact-tag-notice', 'thread')),
+kind TEXT NOT NULL CHECK(kind IN ('exact-tag', 'person', 'url', 'sha256', 'person-notice', 'exact-tag-notice', 'thread', 'thread-content')),
 value TEXT NOT NULL,
 subscribed INTEGER NOT NULL DEFAULT 1,
--- notify-only vs fetch-everything per notice subscription (notification-
--- forwarding ticket 03's backend field; the subscription UI consumes it).
--- Inert on the content kinds: their fetch behavior is the retention policy
--- itself, so they carry the zero default and nothing reads it.
-notify_only INTEGER NOT NULL DEFAULT 0,
 updated_at INTEGER NOT NULL,
 last_activity INTEGER NOT NULL
 );

@@ -2,6 +2,8 @@ package network
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"log"
 	"os"
 	"time"
@@ -17,6 +19,9 @@ const (
 	NoticeScopePerson = "person-notice"
 	NoticeScopeTag    = "exact-tag-notice"
 	NoticeScopeThread = "thread"
+	// WatchScopeThread is the durable content watch. The original thread
+	// notice scope remains the optional forwarder/ack optimization.
+	WatchScopeThread = "thread-content"
 )
 
 // SubscriptionWant is one notice-subscription scope's want-projection row: a
@@ -167,15 +172,15 @@ func (b *Backfill) RefreshSubscriptionWants() {
 			log.Printf("network: subscription wants: unknown scope kind %q for %s", w.Kind, w.Scope)
 			continue
 		}
-		want.Handle = b.newHandle()
-		if err := ledger.RecordSubscriptionWant(ctx, w.Scope, want.Handle, b.now().Unix()); err != nil {
-			log.Printf("network: subscription wants: record %s: %v", w.Scope, err)
-			continue
+		if w.Handle == "" {
+			want.Handle = scopedWantHandle(w.Scope)
 		}
-		// emitWantLiteral, not emitWant: a subscription want is one exact
-		// subject under one ledgered handle, and accepted-group expansion
-		// would mint sibling alias handles the ledger could never retract.
-		b.emitWantLiteral(want)
+		if !b.publishAcceptedWant(want) {
+			continue // queued/unaccepted: retain the deterministic handle for the next retry
+		}
+		if err := ledger.RecordSubscriptionWant(ctx, w.Scope, want.Handle, b.now().Unix()); err != nil {
+			log.Printf("network: subscription wants: record accepted %s: %v", w.Scope, err)
+		}
 	}
 
 	b.renegotiateNoticeWants(ctx, ledger, desired)
@@ -208,6 +213,28 @@ func (b *Backfill) RefreshSubscriptionWants() {
 // acks received. Called with subWantsMu held; takes b.mu only for the
 // ack read, the same subWantsMu→b.mu order emitWantLiteral already
 // uses.
+// scopedWantHandle is stable across process restarts and retry passes. The
+// original handle was random, so an unaccepted first publication vanished at
+// restart and a fresh handle could duplicate the same standing scope.
+func scopedWantHandle(scope string) string {
+	digest := sha256.Sum256([]byte(scope))
+	return "watch:" + hex.EncodeToString(digest[:16])
+}
+
+// publishAcceptedWant returns true only when the queue's immediate publish
+// attempt was accepted. A queued note retains its own deterministic handle;
+// the caller must not write that handle into durable state yet.
+func (b *Backfill) publishAcceptedWant(want WantList) bool {
+	if b == nil || b.queue == nil {
+		return false
+	}
+	if signed, ok := b.signEmit(want.ToNote(b.self)); ok {
+		b.coord.RecordEmitted("discovery")
+		return b.queue.EnqueueWithReceipt(signed).Accepted
+	}
+	return false
+}
+
 func (b *Backfill) renegotiateNoticeWants(ctx context.Context, ledger SubscriptionWantLedger, desired []SubscriptionWant) {
 	now := b.now()
 	for _, w := range desired {
@@ -236,12 +263,13 @@ func (b *Backfill) renegotiateNoticeWants(ctx context.Context, ledger Subscripti
 		if !ok {
 			continue // unknown scope kind: nothing publishable to rotate into
 		}
-		want.Handle = b.newHandle()
-		if err := ledger.RecordSubscriptionWant(ctx, w.Scope, want.Handle, now.Unix()); err != nil {
-			log.Printf("network: subscription wants: renegotiate %s: %v", w.Scope, err)
+		want.Handle = scopedWantHandle(w.Scope + "@" + now.Format(time.RFC3339))
+		if !b.publishAcceptedWant(want) {
 			continue
 		}
-		b.emitWantLiteral(want)
+		if err := ledger.RecordSubscriptionWant(ctx, w.Scope, want.Handle, now.Unix()); err != nil {
+			log.Printf("network: subscription wants: renegotiate accepted %s: %v", w.Scope, err)
+		}
 	}
 }
 
@@ -275,6 +303,8 @@ func subscriptionWantList(w SubscriptionWant) (WantList, bool) {
 		return WantList{Kinds: []int{KindPostNotice}, Tags: []string{w.Value}}, true
 	case NoticeScopeThread:
 		return WantList{Kinds: []int{KindPostNotice}, RefEvents: []string{w.Value}}, true
+	case WatchScopeThread:
+		return WantList{Kinds: []int{KindTextNote, KindComment}, RefEvents: []string{w.Value}}, true
 	default:
 		return WantList{}, false
 	}

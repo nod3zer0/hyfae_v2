@@ -16,14 +16,15 @@ import (
 )
 
 // TestNewStore_RebuildsLegacyRetentionInterestsForNoticeScopes simulates
-// opening a database created before the notification-forwarding ticket 03:
-// retention_active_interests carries the legacy CHECK(kind IN ('exact-tag',
-// 'person')) that would reject every notice kind at insert time, and no
-// notify_only column. SQLite cannot alter a CHECK constraint in place, so
-// NewStore must rebuild the table data-preserving before the schema's CREATE
-// TABLE IF NOT EXISTS (a no-op against a table that already exists) runs.
+// opening a database created before the durable thread-content watch scope:
+// retention_active_interests carries the notification-forwarding ticket 03
+// shape — CHECK(kind ...) stopping at 'thread' plus the retired notify_only
+// column — whose CHECK would reject thread-content at insert time. SQLite
+// cannot alter a CHECK constraint in place, so NewStore must rebuild the
+// table data-preserving before the schema's CREATE TABLE IF NOT EXISTS (a
+// no-op against a table that already exists) runs.
 func TestNewStore_RebuildsLegacyRetentionInterestsForNoticeScopes(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "pre-ticket-03.db")
+	path := filepath.Join(t.TempDir(), "pre-thread-content.db")
 
 	raw, err := sql.Open("sqlite3", path)
 	if err != nil {
@@ -31,9 +32,10 @@ func TestNewStore_RebuildsLegacyRetentionInterestsForNoticeScopes(t *testing.T) 
 	}
 	if _, err := raw.Exec(`CREATE TABLE retention_active_interests (
 scope TEXT PRIMARY KEY,
-kind TEXT NOT NULL CHECK(kind IN ('exact-tag', 'person')),
+kind TEXT NOT NULL CHECK(kind IN ('exact-tag', 'person', 'url', 'sha256', 'person-notice', 'exact-tag-notice', 'thread')),
 value TEXT NOT NULL,
 subscribed INTEGER NOT NULL DEFAULT 1,
+notify_only INTEGER NOT NULL DEFAULT 0,
 updated_at INTEGER NOT NULL,
 last_activity INTEGER NOT NULL
 )`); err != nil {
@@ -71,15 +73,14 @@ last_activity INTEGER NOT NULL
 	// And the rebuilt table accepts the notice kinds the legacy CHECK would
 	// have rejected — the whole point of the migration.
 	require.NoError(t, store.Retention().SubscribeNoticeInterest(ctx, repository.NoticeSubscription{
-		Kind: network.NoticeScopeThread, Value: "root-1", NotifyOnly: true,
-	}, 30))
+		Kind: network.NoticeScopeThread, Value: "root-1"}, 30))
 	rows, err = store.Retention().ListActiveInterests(ctx)
 	require.NoError(t, err)
 	require.Len(t, rows, 3)
 	assert.Equal(t, repository.ActiveInterest{
 		Scope: "thread:root-1", Kind: network.NoticeScopeThread, Value: "root-1",
-		Subscribed: true, NotifyOnly: true, UpdatedAt: 30, LastActivity: 30,
-	}, rows[2], "thread subscription persists with its notify-only flag")
+		Subscribed: true, UpdatedAt: 30, LastActivity: 30,
+	}, rows[2], "thread subscription persists through the rebuild")
 }
 
 // TestRetentionRepo_SubscriptionLedgerRoundTrip walks the seam Backfill's
@@ -98,7 +99,7 @@ func TestRetentionRepo_SubscriptionLedgerRoundTrip(t *testing.T) {
 	// desired set — only subscribed notice scopes do.
 	require.NoError(t, retention.ReplaceExactTagInterests(ctx, []string{"legacy"}, 5))
 
-	require.NoError(t, retention.SubscribeNoticeInterest(ctx, repository.NoticeSubscription{Kind: network.NoticeScopePerson, Value: "alice", NotifyOnly: true}, 10))
+	require.NoError(t, retention.SubscribeNoticeInterest(ctx, repository.NoticeSubscription{Kind: network.NoticeScopePerson, Value: "alice"}, 10))
 	require.NoError(t, retention.SubscribeNoticeInterest(ctx, repository.NoticeSubscription{Kind: network.NoticeScopeTag, Value: "music"}, 11))
 	require.NoError(t, retention.SubscribeNoticeInterest(ctx, repository.NoticeSubscription{Kind: network.NoticeScopeThread, Value: "root-1"}, 12))
 
@@ -128,7 +129,7 @@ func TestRetentionRepo_SubscriptionLedgerRoundTrip(t *testing.T) {
 
 	// An interest update (mode flip) keeps the handle: the want's filter is
 	// unchanged, so no re-publication is owed.
-	require.NoError(t, retention.SubscribeNoticeInterest(ctx, repository.NoticeSubscription{Kind: network.NoticeScopePerson, Value: "alice", NotifyOnly: false}, 30))
+	require.NoError(t, retention.SubscribeNoticeInterest(ctx, repository.NoticeSubscription{Kind: network.NoticeScopePerson, Value: "alice"}, 30))
 	desired, err = ledger.DesiredSubscriptionWants(ctx)
 	require.NoError(t, err)
 	found := false

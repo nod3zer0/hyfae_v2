@@ -819,7 +819,7 @@ func bootStaticOverlay(t *testing.T) *staticOverlayWorld {
 		for _, a := range s.readerReads[reader] {
 			st := s.statics[staticIdx(a)]
 			if _, err := rp.Act(context.Background(), "retention", "subscription.set", jsonBytes(t, map[string]any{
-				"subject": "person", "value": st.pubkey, "notifyOnly": true,
+				"subject": "person", "value": st.pubkey,
 			})); err != nil {
 				t.Fatalf("%s subscription.set %s: %v", reader, st.name, err)
 			}

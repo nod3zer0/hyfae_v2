@@ -2827,6 +2827,12 @@ class AppLocalizationsEn extends AppLocalizations {
       'Nothing pinned yet. Use the + next to the feed to find and pin tags.';
 
   @override
+  String get subscriptionsSubscribed => 'Subscribed';
+
+  @override
+  String get tagsSubscribed => 'Subscribed';
+
+  @override
   String subscriptionsPostCount(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -6217,32 +6223,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get tagsNoticeOnlyUnsubscribed =>
       'Unsubscribed: the notice subscription for this tag is released.';
-
-  @override
-  String get fetchPlanNotifyOnly => 'Notify only';
-
-  @override
-  String get fetchPlanNotifyOnlyTooltip =>
-      'Relay plan: you hear about new posts; content is fetched when you open them. Tap to fetch everything instead.';
-
-  @override
-  String get fetchPlanFetchAll => 'Fetch all';
-
-  @override
-  String get fetchPlanFetchAllTooltip =>
-      'Relay plan: new posts are fetched as they arrive. Tap to switch to notices only.';
-
-  @override
-  String get fetchPlanSetNotifyOnly =>
-      'Relay plan: you will hear about new posts; content is fetched when you open them.';
-
-  @override
-  String get fetchPlanSetFetchAll =>
-      'Relay plan: new posts will be fetched as they arrive.';
-
-  @override
-  String get fetchPlanChangeFailed =>
-      'The relay plan did not change - the node did not answer.';
 
   @override
   String get tagsWatchedThreadsSection => 'Watched threads';

@@ -2915,6 +2915,12 @@ class AppLocalizationsCs extends AppLocalizations {
       'Není nic připnuto. Použijte + u feedu k nalezení a připnutí štítků.';
 
   @override
+  String get subscriptionsSubscribed => 'Odebíráno';
+
+  @override
+  String get tagsSubscribed => 'Odebíráno';
+
+  @override
   String subscriptionsPostCount(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -6427,32 +6433,6 @@ class AppLocalizationsCs extends AppLocalizations {
   @override
   String get tagsNoticeOnlyUnsubscribed =>
       'Zrušeno: odběr oznámení tohoto štítku byl uvolněn.';
-
-  @override
-  String get fetchPlanNotifyOnly => 'Jen oznámení';
-
-  @override
-  String get fetchPlanNotifyOnlyTooltip =>
-      'Plán relé: o nových příspěvcích se dozvíte; obsah se stáhne, až je otevřete. Klepnutím přepnete na stahování všeho.';
-
-  @override
-  String get fetchPlanFetchAll => 'Stáhnout vše';
-
-  @override
-  String get fetchPlanFetchAllTooltip =>
-      'Plán relé: nové příspěvky se stahují, jak přicházejí. Klepnutím přepnete na jen oznámení.';
-
-  @override
-  String get fetchPlanSetNotifyOnly =>
-      'Plán relé: o nových příspěvcích se dozvíte; obsah se stáhne, až je otevřete.';
-
-  @override
-  String get fetchPlanSetFetchAll =>
-      'Plán relé: nové příspěvky se budou stahovat, jak přicházejí.';
-
-  @override
-  String get fetchPlanChangeFailed =>
-      'Plán relé se nezměnil - uzel neodpověděl.';
 
   @override
   String get tagsWatchedThreadsSection => 'Sledovaná vlákna';

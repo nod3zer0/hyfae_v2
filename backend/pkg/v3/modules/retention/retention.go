@@ -547,8 +547,8 @@ func (r *Retention) SubscribedTags() []string {
 // NoticeInterests lists the node's active notice-scope subscriptions as
 // subject values (post-notice forwarding ticket 07's notifier-surfacing
 // match source): the person, tag and thread subjects whose notices are
-// news for this node. Both notify flavors surface — notify-only governs
-// what the fetch plan pulls, not whether the reader hears about it.
+// news for this node. Every subscription is resolved-content — the want
+// projection pulls the content, not just the announcement.
 // Empty when no store is wired; a read error is not a match failure, it
 // surfaces nothing this round and the next notice retries.
 func (r *Retention) NoticeInterests(ctx context.Context) ([]network.SubscriptionWant, error) {
@@ -565,7 +565,7 @@ func (r *Retention) NoticeInterests(ctx context.Context) ([]network.Subscription
 			continue
 		}
 		switch row.Kind {
-		case network.NoticeScopePerson, network.NoticeScopeTag, network.NoticeScopeThread:
+		case network.NoticeScopePerson, network.NoticeScopeTag, network.NoticeScopeThread, network.WatchScopeThread:
 			out = append(out, network.SubscriptionWant{Kind: row.Kind, Value: row.Value})
 		}
 	}
@@ -593,27 +593,28 @@ func (r *Retention) fireInterestsChanged() {
 	}
 }
 
-// Notice-subscription ops (notification-forwarding ticket 03). A
-// subscription is an active interest of a notice scope kind — person-notice,
-// exact-tag-notice or thread — so it extends the single active-interest
-// mechanism, never a parallel one. What the ops add over interest.set is the
-// notice-specific shape: the subject vocabulary (person/tag/thread), the
-// notify-only vs fetch-everything field, and the change hook the
-// composition root wires to Backfill's want projection so a subscription
-// change publishes — or retracts — its want once, immediately.
+// Notice-subscription ops (notification-forwarding ticket 03, resolved by
+// the thread-content cutover). A subscription is an active interest of a
+// notice scope kind — person-notice, exact-tag-notice, thread or the
+// durable thread-content watch — so it extends the single active-interest
+// mechanism, never a parallel one. What the ops add over interest.set is
+// the notice-specific shape: the subject vocabulary, and the change hook
+// the composition root wires to Backfill's want projection so a
+// subscription change publishes — or retracts — its want once, immediately.
 
 // subscriptionSubjects maps the ops' subject vocabulary onto the notice-scope
 // kinds. The UI subscribes to subjects, not to storage kind strings.
 var subscriptionSubjects = map[string]string{
-	"person": network.NoticeScopePerson,
-	"tag":    network.NoticeScopeTag,
-	"thread": network.NoticeScopeThread,
+	"person":         network.NoticeScopePerson,
+	"tag":            network.NoticeScopeTag,
+	"thread":         network.NoticeScopeThread,
+	"thread-content": network.WatchScopeThread,
 }
 
 func noticeKindForSubject(subject string) (string, error) {
 	kind, ok := subscriptionSubjects[strings.TrimSpace(subject)]
 	if !ok {
-		return "", fmt.Errorf("retention: subscription subject must be person, tag or thread")
+		return "", fmt.Errorf("retention: subscription subject must be person, tag, thread or thread-content")
 	}
 	return kind, nil
 }
@@ -631,7 +632,7 @@ func normalizeSubscriptionValue(kind, value string) string {
 
 func isNoticeKind(kind string) bool {
 	switch kind {
-	case network.NoticeScopePerson, network.NoticeScopeTag, network.NoticeScopeThread:
+	case network.NoticeScopePerson, network.NoticeScopeTag, network.NoticeScopeThread, network.WatchScopeThread:
 		return true
 	default:
 		return false
@@ -639,15 +640,13 @@ func isNoticeKind(kind string) bool {
 }
 
 type SubscriptionSetRequest struct {
-	Subject    string `json:"subject"`
-	Value      string `json:"value"`
-	NotifyOnly bool   `json:"notifyOnly,omitempty"`
+	Subject string `json:"subject"`
+	Value   string `json:"value"`
 }
 
 type SubscriptionSetResponse struct {
-	Scope      string `json:"scope"`
-	Kind       string `json:"kind"`
-	NotifyOnly bool   `json:"notifyOnly"`
+	Scope string `json:"scope"`
+	Kind  string `json:"kind"`
 }
 
 type SubscriptionRemoveRequest struct {
@@ -675,13 +674,13 @@ func (r *Retention) handleSubscriptionSet(ctx context.Context, req SubscriptionS
 	if r.retentionStore == nil {
 		return SubscriptionSetResponse{}, fmt.Errorf("retention: active-interest store unavailable")
 	}
-	if err := r.retentionStore.SubscribeNoticeInterest(ctx, repository.NoticeSubscription{Kind: kind, Value: value, NotifyOnly: req.NotifyOnly}, r.now().Unix()); err != nil {
+	if err := r.retentionStore.SubscribeNoticeInterest(ctx, repository.NoticeSubscription{Kind: kind, Value: value}, r.now().Unix()); err != nil {
 		return SubscriptionSetResponse{}, err
 	}
 	// The want projection publishes (or retracts) once per change, here and
 	// now — never on the next sweep tick.
 	r.fireSubscriptionsChanged()
-	return SubscriptionSetResponse{Scope: kind + ":" + value, Kind: kind, NotifyOnly: req.NotifyOnly}, nil
+	return SubscriptionSetResponse{Scope: kind + ":" + value, Kind: kind}, nil
 }
 
 func (r *Retention) handleSubscriptionRemove(ctx context.Context, req SubscriptionRemoveRequest) (SubscriptionRemoveResponse, error) {
@@ -716,7 +715,7 @@ func (r *Retention) handleSubscriptionList(ctx context.Context, _ struct{}) (Sub
 		if !row.Subscribed || !isNoticeKind(row.Kind) {
 			continue
 		}
-		out = append(out, repository.NoticeSubscription{Kind: row.Kind, Value: row.Value, NotifyOnly: row.NotifyOnly})
+		out = append(out, repository.NoticeSubscription{Kind: row.Kind, Value: row.Value})
 	}
 	return SubscriptionListResponse{Rows: out}, nil
 }

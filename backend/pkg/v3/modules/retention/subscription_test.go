@@ -83,7 +83,7 @@ func (u *subscriptionUser) handleErr(t *testing.T, op string, req, resp any, wan
 }
 
 // The subscription ops cover ticket 03's backend half: subscribe/unsubscribe
-// persist notice-scope interests with the notify-only flag, fire the change
+// persist notice-scope interests, fire the change
 // hook once per change (the want projection's publish trigger), and never
 // disturb the exact-tag registry the existing consumers read.
 
@@ -99,10 +99,10 @@ func TestRetention_SubscriptionSetPersistsAndFiresHookOnce(t *testing.T) {
 	})
 
 	var set retention.SubscriptionSetResponse
-	u.handle(t, "subscription.set", retention.SubscriptionSetRequest{Subject: "person", Value: "alice", NotifyOnly: true}, &set)
+	u.handle(t, "subscription.set", retention.SubscriptionSetRequest{Subject: "person", Value: "alice"}, &set)
 	assert.Equal(t, "person-notice:alice", set.Scope)
 	assert.Equal(t, "person-notice", set.Kind)
-	assert.True(t, set.NotifyOnly)
+	assert.Equal(t, "person-notice", set.Kind)
 
 	firedMu.Lock()
 	assert.Equal(t, 1, fired, "one change, one hook fire")
@@ -113,7 +113,7 @@ func TestRetention_SubscriptionSetPersistsAndFiresHookOnce(t *testing.T) {
 	require.Len(t, list.Rows, 1)
 	assert.Equal(t, "person-notice", list.Rows[0].Kind)
 	assert.Equal(t, "alice", list.Rows[0].Value)
-	assert.True(t, list.Rows[0].NotifyOnly)
+	assert.Equal(t, "person-notice", list.Rows[0].Kind)
 
 	// The row is visible through the same active-interest read every
 	// existing consumer uses, with its scope key distinct from the content
@@ -122,7 +122,7 @@ func TestRetention_SubscriptionSetPersistsAndFiresHookOnce(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, rows, 1)
 	assert.Equal(t, "person-notice:alice", rows[0].Scope)
-	assert.True(t, rows[0].NotifyOnly)
+	assert.Equal(t, "person-notice", rows[0].Kind)
 }
 
 func TestRetention_SubscriptionRemoveFiresHookAndDropsRow(t *testing.T) {
@@ -165,7 +165,7 @@ func TestRetention_SubscriptionRemoveFiresHookAndDropsRow(t *testing.T) {
 func TestRetention_SubscriptionRejectsUnknownSubjectAndEmptyValue(t *testing.T) {
 	u := newSubscriptionUser(t)
 
-	u.handleErr(t, "subscription.set", retention.SubscriptionSetRequest{Subject: "group", Value: "x"}, nil, "person, tag or thread")
+	u.handleErr(t, "subscription.set", retention.SubscriptionSetRequest{Subject: "group", Value: "x"}, nil, "person, tag, thread or thread-content")
 	u.handleErr(t, "subscription.set", retention.SubscriptionSetRequest{Subject: "person", Value: "   "}, nil, "value required")
 	u.handleErr(t, "subscription.remove", retention.SubscriptionRemoveRequest{Subject: "tag", Value: "#"}, nil, "value required")
 

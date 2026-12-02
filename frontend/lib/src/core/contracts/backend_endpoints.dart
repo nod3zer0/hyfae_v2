@@ -453,13 +453,12 @@ abstract final class BackendEndpoints {
   static const String retentionInterestSet = 'interest.set';
   static const String retentionInterestTouch = 'interest.touch';
 
-  // Notice-subscription ops (notification-forwarding ticket 03): the
-  // relay-fetch plan per subject — subject is the UI vocabulary
-  // (person | tag | thread), notifyOnly the notify-only vs
-  // fetch-everything state the subscription surfaces label. Distinct
-  // storage scopes from the content kinds (exact-tag-notice vs
-  // exact-tag), so a notice subscription never widens what the
-  // retention policy keeps.
+  // Notice-subscription ops (notification-forwarding ticket 03): a
+  // subscription per subject — subject is the UI vocabulary
+  // (person | tag | thread | thread-content) the subscription ops take;
+  // one state, subscribed. Distinct storage scopes from the content
+  // kinds (exact-tag-notice vs exact-tag), so a notice subscription
+  // never widens what the retention policy keeps.
   static const String retentionSubscriptionSet = 'subscription.set';
   static const String retentionSubscriptionRemove = 'subscription.remove';
   static const String retentionSubscriptionList = 'subscription.list';

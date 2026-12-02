@@ -13,31 +13,29 @@ import '../models/serializers/post_serializer.dart';
 const String noticeSubjectPerson = 'person';
 const String noticeSubjectTag = 'tag';
 const String noticeSubjectThread = 'thread';
+const String watchSubjectThread = 'thread-content';
 
-/// One notice subscription (notification-forwarding ticket 03): a subject
-/// the node hears about through post notices, with the relay-fetch plan
-/// the subscription surfaces label — notify-only ("you hear about new
-/// posts; content is fetched when you open them") vs fetch-everything.
+/// One notice subscription (notification-forwarding ticket 03, resolved
+/// by the thread-content ticket): a subject the node hears about through
+/// post notices, or a thread it durably watches. There is one state —
+/// subscribed — so the surfaces label the row "Subscribed".
 class NoticeSubscriptionRow {
   const NoticeSubscriptionRow({
     required this.kind,
     required this.value,
-    required this.notifyOnly,
   });
 
   factory NoticeSubscriptionRow.fromJson(Map<Object?, Object?> row) {
     return NoticeSubscriptionRow(
       kind: row['kind']?.toString() ?? '',
       value: row['value']?.toString() ?? '',
-      notifyOnly: row['notifyOnly'] == true,
     );
   }
 
-  /// The notice-scope kind: person-notice | exact-tag-notice | thread.
-  /// Storage vocabulary, not the subject the ops take.
+  /// The subscription scope kind: person-notice, exact-tag-notice, thread,
+  /// or thread-content.
   final String kind;
   final String value;
-  final bool notifyOnly;
 
   String get scope => '$kind:$value';
 }
@@ -49,6 +47,7 @@ const Map<String, String> _noticeKinds = <String, String>{
   noticeSubjectPerson: 'person-notice',
   noticeSubjectTag: 'exact-tag-notice',
   noticeSubjectThread: 'thread',
+  watchSubjectThread: 'thread-content',
 };
 
 String? noticeKindForSubject(String subject) => _noticeKinds[subject];
@@ -130,7 +129,6 @@ class NoticeSubscriptionsController
   Future<bool> setPlan({
     required String subject,
     required String value,
-    required bool notifyOnly,
   }) async {
     final String? kind = noticeKindForSubject(subject);
     final String normalized = normalizeSubscriptionValue(subject, value);
@@ -139,39 +137,21 @@ class NoticeSubscriptionsController
     final NoticeSubscriptionRow next = NoticeSubscriptionRow(
       kind: kind,
       value: normalized,
-      notifyOnly: notifyOnly,
     );
     state = AsyncData(<NoticeSubscriptionRow>[
       ...previous.where((NoticeSubscriptionRow row) => row.scope != next.scope),
       next,
     ]);
     try {
-      final Map<String, Object?> response = await EngineHelper.sendQuery(
+      await EngineHelper.sendQuery(
         engine: ref.read(engineProvider),
         module: BackendEndpoints.retentionModule,
         operation: BackendEndpoints.retentionSubscriptionSet,
         payload: <String, Object?>{
           'subject': subject,
           'value': normalized,
-          'notifyOnly': notifyOnly,
         },
       );
-      // The op answers the plan it took; trust the answer over the
-      // optimistic value so the row never shows a plan the backend
-      // refused.
-      final bool taken = response['notifyOnly'] == true;
-      if (taken != notifyOnly) {
-        state = AsyncData(<NoticeSubscriptionRow>[
-          ...previous.where(
-            (NoticeSubscriptionRow row) => row.scope != next.scope,
-          ),
-          NoticeSubscriptionRow(
-            kind: kind,
-            value: normalized,
-            notifyOnly: taken,
-          ),
-        ]);
-      }
       return true;
     } on Exception catch (e) {
       debugPrint('notice-subscription set failed: $e');
@@ -209,14 +189,13 @@ class NoticeSubscriptionsController
     }
   }
 
-  /// The tag subscription's plan, creating the fetch-everything one when
-  /// the tag has no notice subscription yet. Used by the pin flow: the
-  /// subscribe action's third effect (relay-fetch plan) must exist once
-  /// the tag is subscribed, but an existing plan — a notify-only one in
-  /// particular — is never silently reset by re-subscribing.
-  Future<bool> ensureTagPlan(String tag, {required bool notifyOnly}) async {
-    // The preserve-existing-plan check needs the loaded list; a
-    // notify-only plan in particular is never reset by re-subscribing.
+  /// The tag subscription, creating it when the tag has no notice
+  /// subscription yet. Used by the pin flow: the subscribe action's
+  /// third effect must exist once the tag is subscribed, but an
+  /// existing subscription is never silently reset by re-subscribing.
+  Future<bool> ensureTagPlan(String tag) async {
+    // The preserve-existing check needs the loaded list; re-subscribing
+    // is intentionally idempotent.
     final List<NoticeSubscriptionRow> rows = await _rows();
     final NoticeSubscriptionRow? existing = rows
         .where(
@@ -226,37 +205,9 @@ class NoticeSubscriptionsController
         )
         .firstOrNull;
     if (existing != null) return true;
-    return setPlan(
-      subject: noticeSubjectTag,
-      value: tag,
-      notifyOnly: notifyOnly,
-    );
+    return setPlan(subject: noticeSubjectTag, value: tag);
   }
 }
-
-/// The tag census can only list tags this node holds posts for; a notice
-/// subscription to a tag with nothing held yet is still a subscription,
-/// so the subscription home merges these rows into its inventory.
-final noticeOnlyTagValuesProvider = Provider<List<String>>((ref) {
-  return ref
-          .watch(noticeSubscriptionsProvider)
-          .value
-          ?.where((NoticeSubscriptionRow row) => row.kind == 'exact-tag-notice')
-          .map((NoticeSubscriptionRow row) => row.value)
-          .toList(growable: false) ??
-      const <String>[];
-});
-
-/// Watched threads, keyed by thread root id — the value the thread
-/// subscription carries (`Note.ReplyTo.Root`).
-final watchedThreadsProvider = Provider<List<NoticeSubscriptionRow>>((ref) {
-  return ref
-          .watch(noticeSubscriptionsProvider)
-          .value
-          ?.where((NoticeSubscriptionRow row) => row.kind == 'thread')
-          .toList(growable: false) ??
-      const <NoticeSubscriptionRow>[];
-});
 
 /// One watched thread's label for the subscription home: the root post's
 /// first line when the node holds it, otherwise the honest "not held"

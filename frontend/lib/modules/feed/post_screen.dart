@@ -1317,7 +1317,8 @@ class _ThreadWatchRow extends ConsumerWidget {
     if (!notices.hasValue) return const SizedBox.shrink();
     final NoticeSubscriptionRow? row = (notices.value ?? const [])
         .where(
-          (NoticeSubscriptionRow r) => r.kind == 'thread' && r.value == rootId,
+          (NoticeSubscriptionRow r) =>
+              r.kind == 'thread-content' && r.value == rootId,
         )
         .firstOrNull;
     final bool watching = row != null;
@@ -1332,18 +1333,7 @@ class _ThreadWatchRow extends ConsumerWidget {
         watching ? l10n.threadWatchingLabel : l10n.threadWatchAction,
         style: HyfaeText.body,
       ),
-      trailing: watching
-          ? FetchPlanChip(
-              notifyOnly: row.notifyOnly,
-              onToggle: () => toggleFetchPlan(
-                ref: ref,
-                context: context,
-                subject: noticeSubjectThread,
-                value: rootId,
-                currentNotifyOnly: row.notifyOnly,
-              ),
-            )
-          : null,
+      trailing: const Icon(Icons.chevron_right, color: HyfaeColors.textMuted),
       onTap: () => setThreadWatch(
         ref: ref,
         context: context,

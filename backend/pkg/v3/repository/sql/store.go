@@ -298,14 +298,17 @@ func ensureWoTPeerColumns(pool *sql.DB) error {
 }
 
 // ensureRetentionInterestScopes rebuilds retention_active_interests when it
-// was created by a build predating the notification-forwarding ticket 03
-// notice scopes: the legacy CHECK(kind IN ('exact-tag', 'person')) rejects
-// every new kind at insert time, and SQLite cannot alter a CHECK constraint
-// in place, so the table is rebuilt data-preserving — same shape as
-// ensureLabelMultiplicityKey. notify_only rides the same rebuild because the
-// migration's trigger is detecting its absence (any table that has it was
-// already created with the extended CHECK). A no-op when the table doesn't
-// exist yet: the schema below creates it with every column already.
+// was created by a build predating the durable thread-content watch scope:
+// the CHECK list stops at 'thread' (the notification-forwarding ticket 03
+// shape), and the column list still carries notify_only — the notify-only vs
+// fetch-everything plan field, retired when every notice subscription became
+// a resolved-content subscription. SQLite cannot alter a CHECK constraint in
+// place, so the table is rebuilt data-preserving — same shape as
+// ensureLabelMultiplicityKey. Either trigger suffices: any table carrying
+// notify_only predates thread-content, and any table whose CHECK lacks
+// thread-content would reject the watch scope at insert time. A no-op when
+// the table doesn't exist yet: the schema below creates it with the current
+// shape already.
 func ensureRetentionInterestScopes(pool *sql.DB) error {
 	var columns int
 	if err := pool.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('retention_active_interests')`).Scan(&columns); err != nil {
@@ -314,19 +317,18 @@ func ensureRetentionInterestScopes(pool *sql.DB) error {
 	if columns == 0 {
 		return nil
 	}
-	var hasNotifyOnly int
-	if err := pool.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('retention_active_interests') WHERE name = 'notify_only'`).Scan(&hasNotifyOnly); err != nil {
-		return fmt.Errorf("read retention_active_interests columns: %w", err)
+	var hasLegacyShape int
+	if err := pool.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'retention_active_interests' AND sql NOT LIKE '%thread-content%'`).Scan(&hasLegacyShape); err != nil {
+		return fmt.Errorf("read retention_active_interests check: %w", err)
 	}
-	if hasNotifyOnly > 0 {
+	if hasLegacyShape == 0 {
 		return nil
 	}
 	rebuild := `CREATE TABLE retention_active_interests_scoped (
 scope TEXT PRIMARY KEY,
-kind TEXT NOT NULL CHECK(kind IN ('exact-tag', 'person', 'url', 'sha256', 'person-notice', 'exact-tag-notice', 'thread')),
+kind TEXT NOT NULL CHECK(kind IN ('exact-tag', 'person', 'url', 'sha256', 'person-notice', 'exact-tag-notice', 'thread', 'thread-content')),
 value TEXT NOT NULL,
 subscribed INTEGER NOT NULL DEFAULT 1,
-notify_only INTEGER NOT NULL DEFAULT 0,
 updated_at INTEGER NOT NULL,
 last_activity INTEGER NOT NULL
 );

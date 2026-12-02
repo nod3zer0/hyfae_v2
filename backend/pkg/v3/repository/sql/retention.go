@@ -88,7 +88,7 @@ ON CONFLICT(scope) DO UPDATE SET subscribed = 1, updated_at = excluded.updated_a
 }
 
 func (r *sqlRetentionRepo) ListActiveInterests(ctx context.Context) ([]repository.ActiveInterest, error) {
-	rows, err := r.pool.QueryContext(ctx, `SELECT scope, kind, value, subscribed, notify_only, updated_at, last_activity FROM retention_active_interests ORDER BY scope`)
+	rows, err := r.pool.QueryContext(ctx, `SELECT scope, kind, value, subscribed, updated_at, last_activity FROM retention_active_interests ORDER BY scope`)
 	if err != nil {
 		return nil, err
 	}
@@ -96,12 +96,11 @@ func (r *sqlRetentionRepo) ListActiveInterests(ctx context.Context) ([]repositor
 	out := []repository.ActiveInterest{}
 	for rows.Next() {
 		var item repository.ActiveInterest
-		var subscribed, notifyOnly int
-		if err := rows.Scan(&item.Scope, &item.Kind, &item.Value, &subscribed, &notifyOnly, &item.UpdatedAt, &item.LastActivity); err != nil {
+		var subscribed int
+		if err := rows.Scan(&item.Scope, &item.Kind, &item.Value, &subscribed, &item.UpdatedAt, &item.LastActivity); err != nil {
 			return nil, err
 		}
 		item.Subscribed = subscribed != 0
-		item.NotifyOnly = notifyOnly != 0
 		out = append(out, item)
 	}
 	return out, rows.Err()
@@ -116,14 +115,10 @@ func (r *sqlRetentionRepo) SubscribeNoticeInterest(ctx context.Context, sub repo
 	if r.pool == nil {
 		return fmt.Errorf("retention interests: no database connection")
 	}
-	notifyOnly := 0
-	if sub.NotifyOnly {
-		notifyOnly = 1
-	}
 	_, err := r.pool.ExecContext(ctx, `INSERT INTO retention_active_interests
-(scope, kind, value, subscribed, notify_only, updated_at, last_activity) VALUES (?, ?, ?, 1, ?, ?, ?)
-ON CONFLICT(scope) DO UPDATE SET subscribed = 1, notify_only = excluded.notify_only, updated_at = excluded.updated_at, last_activity = excluded.last_activity`,
-		sub.Kind+":"+sub.Value, sub.Kind, sub.Value, notifyOnly, at, at)
+(scope, kind, value, subscribed, updated_at, last_activity) VALUES (?, ?, ?, 1, ?, ?)
+ON CONFLICT(scope) DO UPDATE SET subscribed = 1, updated_at = excluded.updated_at, last_activity = excluded.last_activity`,
+		sub.Kind+":"+sub.Value, sub.Kind, sub.Value, at, at)
 	return err
 }
 

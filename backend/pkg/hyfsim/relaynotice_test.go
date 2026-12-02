@@ -548,7 +548,7 @@ func TestNoticeForwarderChurnCoversAndHeals(t *testing.T) {
 	// notice is a pointer, content resolves on demand).
 	for _, subscriber := range []*Persona{sana, tari} {
 		if _, err := subscriber.Act(ctx, "retention", "subscription.set", jsonBytes(t, map[string]any{
-			"subject": "person", "value": aria.Pubkey(), "notifyOnly": true,
+			"subject": "person", "value": aria.Pubkey(),
 		})); err != nil {
 			t.Fatalf("%s subscription.set: %v", subscriber.Name, err)
 		}
@@ -786,7 +786,7 @@ func TestNoticeAdversaryLosesAdoption(t *testing.T) {
 	// The subscriber notice-subscribes the author; the honest claimant
 	// discovers the want on its own hub and claims.
 	if _, err := sana.Act(ctx, "retention", "subscription.set", jsonBytes(t, map[string]any{
-		"subject": "person", "value": aria.Pubkey(), "notifyOnly": true,
+		"subject": "person", "value": aria.Pubkey(),
 	})); err != nil {
 		t.Fatalf("sana subscription.set: %v", err)
 	}
@@ -946,7 +946,7 @@ func buildHeadlineWorld(t *testing.T, forwarding bool) (*World, *headlineCast) {
 	}
 	for _, subscriber := range []*Persona{cast.sana, cast.tari} {
 		if _, err := subscriber.Act(context.Background(), "retention", "subscription.set", jsonBytes(t, map[string]any{
-			"subject": "person", "value": cast.aria.Pubkey(), "notifyOnly": true,
+			"subject": "person", "value": cast.aria.Pubkey(),
 		})); err != nil {
 			t.Fatalf("%s subscription.set: %v", subscriber.Name, err)
 		}

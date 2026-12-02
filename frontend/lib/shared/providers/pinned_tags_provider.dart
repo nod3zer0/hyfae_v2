@@ -95,7 +95,7 @@ class PinnedTagsController extends Notifier<List<String>> {
     // would be the UI promising coverage it has not asked for.
     final bool planned = await ref
         .read(noticeSubscriptionsProvider.notifier)
-        .ensureTagPlan(tag, notifyOnly: false);
+        .ensureTagPlan(tag);
     if (!planned) {
       _revision += 1;
       state = previous;

@@ -4513,6 +4513,18 @@ abstract class AppLocalizations {
   /// **'Nothing pinned yet. Use the + next to the feed to find and pin tags.'**
   String get subscriptionsEmptyHint;
 
+  /// Label shown for a tag with an active resolved-content subscription.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscribed'**
+  String get subscriptionsSubscribed;
+
+  /// Label shown for a tag with an active resolved-content subscription.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscribed'**
+  String get tagsSubscribed;
+
   /// Subscriptions sheet (pinned-tags overhaul ticket 11).
   ///
   /// In en, this message translates to:
@@ -9536,48 +9548,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Unsubscribed: the notice subscription for this tag is released.'**
   String get tagsNoticeOnlyUnsubscribed;
-
-  /// The relay-fetch plan chip's label in the notify-only state: the subscriber hears about new posts and the content is fetched when they open them.
-  ///
-  /// In en, this message translates to:
-  /// **'Notify only'**
-  String get fetchPlanNotifyOnly;
-
-  /// The notify-only plan chip's tooltip and screen-reader label. Names what the plan does in the subscriber's own terms and what tapping it changes.
-  ///
-  /// In en, this message translates to:
-  /// **'Relay plan: you hear about new posts; content is fetched when you open them. Tap to fetch everything instead.'**
-  String get fetchPlanNotifyOnlyTooltip;
-
-  /// The relay-fetch plan chip's label in the fetch-everything state: new posts are fetched as they arrive.
-  ///
-  /// In en, this message translates to:
-  /// **'Fetch all'**
-  String get fetchPlanFetchAll;
-
-  /// The fetch-everything plan chip's tooltip and screen-reader label.
-  ///
-  /// In en, this message translates to:
-  /// **'Relay plan: new posts are fetched as they arrive. Tap to switch to notices only.'**
-  String get fetchPlanFetchAllTooltip;
-
-  /// The snackbar after switching a subscription to notify-only, saying what the plan now does rather than just naming the toggle.
-  ///
-  /// In en, this message translates to:
-  /// **'Relay plan: you will hear about new posts; content is fetched when you open them.'**
-  String get fetchPlanSetNotifyOnly;
-
-  /// The snackbar after switching a subscription to fetch-everything.
-  ///
-  /// In en, this message translates to:
-  /// **'Relay plan: new posts will be fetched as they arrive.'**
-  String get fetchPlanSetFetchAll;
-
-  /// The snackbar when a plan toggle failed; the chip must not be left implying the backend took the change.
-  ///
-  /// In en, this message translates to:
-  /// **'The relay plan did not change - the node did not answer.'**
-  String get fetchPlanChangeFailed;
 
   /// The subscription home's watched-threads section header: thread subscriptions listed where the tag subscriptions are, so a watched thread is never visible only on its own surface.
   ///
