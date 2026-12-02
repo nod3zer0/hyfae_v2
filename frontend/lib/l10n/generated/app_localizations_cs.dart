@@ -1754,6 +1754,24 @@ class AppLocalizationsCs extends AppLocalizations {
   }
 
   @override
+  String get settingsRelayTitle => 'Relay rozpočet';
+
+  @override
+  String get settingsRelayProfileLabel => 'Profil rozpočtu';
+
+  @override
+  String get settingsRelayProfileForeground => 'Popředí (plný rozpočet)';
+
+  @override
+  String get settingsRelayProfileBackground => 'Pozadí (jen pinované relays)';
+
+  @override
+  String get settingsRelayCapacityLabel => 'Kapacita fronty pro obsluhu';
+
+  @override
+  String get settingsRelayCapacitySaved => 'Nastavení relayů aplikováno';
+
+  @override
   String get settingsAutoSignalsTitle => 'Automatické relay signály';
 
   @override

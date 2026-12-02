@@ -44,6 +44,10 @@ class SettingsScreen extends StatelessWidget {
           _ModerationEffectsTile(),
           const _AutoSignalsTile(),
           _EffectPrefsTile(),
+          _SettingsSection(
+            title: l10n.settingsRelayTitle,
+            children: const <Widget>[_RelayBudgetTile()],
+          ),
           _CwBlurTile(),
           // Ticket 01 localized only this section, to prove the machinery
           // end to end (ARB → delegate → widget → rebuild on change); ticket
@@ -841,6 +845,117 @@ class _AutoSignalsTileState extends ConsumerState<_AutoSignalsTile> {
       subtitle: Text(l10n.settingsAutoSignalsSubtitle),
       value: _enabled ?? false,
       onChanged: _writing ? null : _write,
+    );
+  }
+}
+
+/// The relay budget settings (relays-as-trackers ticket 03): the
+/// failover budget posture (foreground/background) and the serve queue
+/// capacity. Both ops write live state on the failover and serve
+/// services — session-local by design (the composition root's defaults
+/// re-arm on the next boot).
+class _RelayBudgetTile extends ConsumerStatefulWidget {
+  const _RelayBudgetTile();
+
+  @override
+  ConsumerState<_RelayBudgetTile> createState() => _RelayBudgetTileState();
+}
+
+class _RelayBudgetTileState extends ConsumerState<_RelayBudgetTile> {
+  String _profile = 'foreground';
+  final TextEditingController _capacity = TextEditingController(
+    text: '64',
+  );
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _capacity.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final int? capacity = int.tryParse(_capacity.text.trim());
+    try {
+      await EngineHelper.sendCommand(
+        engine: ref.read(engineProvider),
+        module: BackendEndpoints.relayModule,
+        operation: BackendEndpoints.relaySetProfile,
+        payload: <String, Object?>{'profile': _profile},
+      );
+      if (capacity != null &&
+          capacity >= 1 &&
+          capacity <= 4096) {
+        await EngineHelper.sendCommand(
+          engine: ref.read(engineProvider),
+          module: BackendEndpoints.relayModule,
+          operation: BackendEndpoints.relaySetServeCapacity,
+          payload: <String, Object?>{'capacity': capacity},
+        );
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.settingsRelayCapacitySaved)),
+        );
+      }
+    } catch (e) {
+      debugPrint('relay settings write failed: $e');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: Text(
+            l10n.settingsRelayProfileLabel,
+            style: const TextStyle(
+              color: HyfaeColors.textDim,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        RadioListTile<String>(
+          title: Text(l10n.settingsRelayProfileForeground),
+          value: 'foreground',
+          groupValue: _profile,
+          onChanged: (v) => setState(() => _profile = v ?? 'foreground'),
+        ),
+        RadioListTile<String>(
+          title: Text(l10n.settingsRelayProfileBackground),
+          value: 'background',
+          groupValue: _profile,
+          onChanged: (v) => setState(() => _profile = v ?? 'foreground'),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          child: TextField(
+            controller: _capacity,
+            keyboardType: TextInputType.number,
+            decoration: InputDecoration(
+              labelText: l10n.settingsRelayCapacityLabel,
+              border: const OutlineInputBorder(),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: FilledButton(
+            onPressed: _saving ? null : _save,
+            child: Text(l10n.settingsRelayCapacitySaved),
+          ),
+        ),
+      ],
     );
   }
 }

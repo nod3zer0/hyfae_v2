@@ -2195,6 +2195,30 @@
   "@settingsVersionTitle": {
     "description": "Title of the row showing the app version. Hyfae is the app's proper name, not translated."
   },
+  "settingsRelayTitle": "Relay budget",
+  "@settingsRelayTitle": {
+    "description": "Section header for the relay budget settings."
+  },
+  "settingsRelayProfileLabel": "Budget posture",
+  "@settingsRelayProfileLabel": {
+    "description": "Label for the budget posture selector."
+  },
+  "settingsRelayProfileForeground": "Foreground (full budget)",
+  "@settingsRelayProfileForeground": {
+    "description": "Foreground posture option label."
+  },
+  "settingsRelayProfileBackground": "Background (pinned relays only)",
+  "@settingsRelayProfileBackground": {
+    "description": "Background posture option label."
+  },
+  "settingsRelayCapacityLabel": "Serve queue capacity",
+  "@settingsRelayCapacityLabel": {
+    "description": "Label for the serve queue capacity field."
+  },
+  "settingsRelayCapacitySaved": "Relay settings applied",
+  "@settingsRelayCapacitySaved": {
+    "description": "Snackbar after the relay ops apply."
+  },
   "settingsAutoSignalsTitle": "Auto relay signals",
   "@settingsAutoSignalsTitle": {
     "description": "Title of the auto topic-signal toggle on the Settings screen."

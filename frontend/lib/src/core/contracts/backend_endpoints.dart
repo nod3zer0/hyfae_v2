@@ -215,6 +215,8 @@ abstract final class BackendEndpoints {
   static const String relayRemove = 'remove';
   static const String relaySetType = 'set_type';
   static const String relaySetEnabled = 'set_enabled';
+  static const String relaySetProfile = 'set_profile';
+  static const String relaySetServeCapacity = 'set_serve_capacity';
 
   // ── rendezvous / wantlist (archive mode) ────────────────────────────────
 
@@ -644,6 +646,8 @@ abstract final class BackendEndpoints {
       relayRemove,
       relaySetType,
       relaySetEnabled,
+      relaySetProfile,
+      relaySetServeCapacity,
     ],
 rendezvousModule: [
 rendezvousCoverageGet,

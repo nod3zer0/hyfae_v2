@@ -1704,6 +1704,25 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get settingsRelayTitle => 'Relay budget';
+
+  @override
+  String get settingsRelayProfileLabel => 'Budget posture';
+
+  @override
+  String get settingsRelayProfileForeground => 'Foreground (full budget)';
+
+  @override
+  String get settingsRelayProfileBackground =>
+      'Background (pinned relays only)';
+
+  @override
+  String get settingsRelayCapacityLabel => 'Serve queue capacity';
+
+  @override
+  String get settingsRelayCapacitySaved => 'Relay settings applied';
+
+  @override
   String get settingsAutoSignalsTitle => 'Auto relay signals';
 
   @override

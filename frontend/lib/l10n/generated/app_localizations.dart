@@ -2713,6 +2713,42 @@ abstract class AppLocalizations {
   /// **'Build {stamp}'**
   String settingsBuildStamp(String stamp);
 
+  /// Section header for the relay budget settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Relay budget'**
+  String get settingsRelayTitle;
+
+  /// Label for the budget posture selector.
+  ///
+  /// In en, this message translates to:
+  /// **'Budget posture'**
+  String get settingsRelayProfileLabel;
+
+  /// Foreground posture option label.
+  ///
+  /// In en, this message translates to:
+  /// **'Foreground (full budget)'**
+  String get settingsRelayProfileForeground;
+
+  /// Background posture option label.
+  ///
+  /// In en, this message translates to:
+  /// **'Background (pinned relays only)'**
+  String get settingsRelayProfileBackground;
+
+  /// Label for the serve queue capacity field.
+  ///
+  /// In en, this message translates to:
+  /// **'Serve queue capacity'**
+  String get settingsRelayCapacityLabel;
+
+  /// Snackbar after the relay ops apply.
+  ///
+  /// In en, this message translates to:
+  /// **'Relay settings applied'**
+  String get settingsRelayCapacitySaved;
+
   /// Title of the auto topic-signal toggle on the Settings screen.
   ///
   /// In en, this message translates to:

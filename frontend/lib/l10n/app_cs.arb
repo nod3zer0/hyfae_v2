@@ -531,6 +531,12 @@
       }
     }
   },
+  "settingsRelayTitle": "Relay rozpočet",
+  "settingsRelayProfileLabel": "Profil rozpočtu",
+  "settingsRelayProfileForeground": "Popředí (plný rozpočet)",
+  "settingsRelayProfileBackground": "Pozadí (jen pinované relays)",
+  "settingsRelayCapacityLabel": "Kapacita fronty pro obsluhu",
+  "settingsRelayCapacitySaved": "Nastavení relayů aplikováno",
   "settingsAutoSignalsTitle": "Automatické relay signály",
   "settingsAutoSignalsSubtitle": "Zveřejňujte své top relays pro tagy, do kterých přispíváte, automaticky — nejvýše jedno obnovení denně na tag, a jen pro tagy, do kterých jste sami přispěli.",
   "settingsLabelEffectsTitle": "Vliv označení",
