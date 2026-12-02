@@ -1,7 +1,7 @@
 # 24 — wire the topic.autoSignals settings toggle
 
 Type: task
-Status: open
+Status: resolved
 Priority: P2
 Source: ticket 17 owner decision 2026-12-02: wire the toggle.
 
@@ -15,3 +15,9 @@ Wire:
 Acceptance: the toggle flips the engine's auto-signaling on/off across restarts; suites green.
 
 ## Comments
+
+## Answer (2026-12-02)
+- topicAutoSignals constant + moduleOps entry added to backend_endpoints.dart; API.md + BACKEND_API.md/json regenerated (conformance test green).
+- The settings screen gained an _AutoSignalsTile: a SharedPreferences-backed switch (autoSignalsEnabled key) that persists the choice, sends topic.autoSignals{enabled} on toggle, and re-arms the worker on every boot (the topic module's worker state is per-cycle; a restart resets it to off unless the op re-arms). A send failure shows a Retry snackbar but does not roll the preference back — the next boot re-arms.
+- l10n: settingsAutoSignalsTitle/Subtitle in en + cs.
+- Tests: auto_signals_settings_test.dart — 3 tests (default off + toggle sends; stored true re-arms on boot; toggle off sends disable). All green; contract gates green; settings locale suite green.
