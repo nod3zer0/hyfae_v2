@@ -1,7 +1,7 @@
 # 23 — wire the dispute resolve path (ADR-0039 disputer penalty)
 
 Type: task
-Status: open
+Status: resolved
 Priority: P2
 Source: ticket 17 owner decision 2026-12-02: wire.
 
@@ -15,3 +15,10 @@ Source: ticket 17 owner decision 2026-12-02: wire.
 Acceptance: a dispute filed by a followed author can be resolved from the app; the penalty lands; suites green.
 
 ## Comments
+
+## Answer (2026-12-02)
+- ratingResolveDispute constant + moduleOps entry added to backend_endpoints.dart; the backend op already exists and is tested.
+- The post screen's tag-repair section gained resolve buttons on pending dispute rows: Valid repair (spares the disputer) / Wrong repair (halves their trust in the disputed tag, the ADR-0039 penalty). The buttons render only when the viewer is the post's author and the dispute status is 'pending'. An explainer names the stakes.
+- On resolve: rating.resolveDispute posts the verdict, then the disputes list re-reads so the resolved row moves to its resolved status.
+- l10n: threadDisputeResolveValid/Invalid/Hint in en + cs.
+- Tests: dispute_resolve_test.dart — 2 tests (author sees buttons + tap sends rating.resolveDispute with the claimed identity; non-author sees no buttons). Contract gates green; load_more_thread green.
